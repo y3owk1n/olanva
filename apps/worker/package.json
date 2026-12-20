@@ -17,11 +17,13 @@
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1194.0",
+    "@fluxwren/config": "workspace:*",
     "@fluxwren/db": "workspace:*",
     "@fluxwren/spec": "workspace:*",
     "drizzle-orm": "0.45.4"
   },
   "devDependencies": {
+    "@fluxwren/destinations": "workspace:*",
     "@fluxwren/ingest": "workspace:*",
     "@fluxwren/testkit": "workspace:*",
     "@types/node": "26.6.12",

@@ -1,0 +1,174 @@
+import { randomBytes } from "node:crypto";
+import { and, asc, eq } from "drizzle-orm";
+import { afterAll, beforeAll, expect, test } from "vitest";
+import { catalogue } from "@fluxwren/destinations";
+import { asSystem, deliveries, events } from "@fluxwren/db";
+import { createIngest } from "@fluxwren/ingest";
+import { fakeVendor, freshDatabase, seedConfig, seedSource, type FakeVendor, type TestDatabase } from "@fluxwren/testkit";
+import { deliverDue, routeBatch, VersionCache } from "../src/index.js";
+
+let t: TestDatabase;
+let now = new Date();
+const clock = () => now;
+const advance = (ms: number) => (now = new Date(now.getTime() + ms));
+const vendors: FakeVendor[] = [];
+
+beforeAll(async () => {
+  t = await freshDatabase();
+});
+afterAll(async () => {
+  for (const v of vendors) await v.close();
+  await t.drop();
+});
+
+// A workspace with a browser source "web", a server source "api", a fake
+// vendor, and config published an hour ago.
+async function setup(config: (url: string) => unknown, extra: { version: number; at: Date; body: unknown }[] = []) {
+  const web = await seedSource(t.db, "browser", ["https://shop.example"], undefined, "web");
+  const api = await seedSource(t.db, "server", [], web.workspaceId, "api");
+  const vendor = await fakeVendor();
+  vendors.push(vendor);
+  await seedConfig(t.db, web.workspaceId, 1, config(vendor.url), new Date(Date.now() - 3_600_000));
+  for (const e of extra) await seedConfig(t.db, web.workspaceId, e.version, e.body, e.at);
+  const versions = new VersionCache(t.db);
+  await versions.refresh();
+  const ingest = createIngest(t.db);
+  const deps = { db: t.db, versions, catalogue, now: clock, secretKey: randomBytes(32), random: () => 1 };
+  return {
+    ws: web.workspaceId,
+    vendor,
+    web: (batch: unknown[]) =>
+      ingest.request("/v1/batch", { method: "POST", headers: { origin: "https://shop.example" }, body: JSON.stringify({ writeKey: web.writeKey, batch }) }),
+    api: (batch: unknown[]) =>
+      ingest.request("/v1/batch", { method: "POST", headers: { authorization: `Basic ${btoa(`${api.writeKey}:${api.secret}`)}` }, body: JSON.stringify({ batch }) }),
+    route: () => routeBatch(deps),
+    deliver: () => deliverDue(deps),
+    deliveries: () =>
+      asSystem(t.db, (tx) => tx.select().from(deliveries).where(eq(deliveries.workspaceId, web.workspaceId)).orderBy(asc(deliveries.id))),
+  };
+}
+
+const hook = (url: string, extra: Record<string, unknown> = {}) => ({ module: "webhook", settings: { url }, purposes: ["necessary"], ...extra });
+const track = (event: string, messageId: string, extra: Record<string, unknown> = {}) => ({ type: "track", event, messageId, anonymousId: "a1", ...extra });
+
+test("B30 each event gets one delivery per destination and path, and a skip names its reason", async () => {
+  const s = await setup((url) => ({ v: 1, destinations: { hook: hook(url), ads: hook(url, { purposes: ["marketing"] }) } }));
+  await s.web([track("Order Completed", "b30")]);
+  await s.route();
+  const rows = async () => (await s.deliveries()).map((d) => [d.destination, d.path, d.status, d.skipReason]).sort();
+  expect(await rows()).toEqual([
+    ["ads", "server", "skipped", "consent not granted for marketing"],
+    ["hook", "server", "pending", null],
+  ]);
+  await s.deliver();
+  expect((await rows()).map((r) => r[2])).toEqual(["skipped", "sent"]);
+  expect(s.vendor.requests).toHaveLength(1);
+});
+
+test("B31 a retryable failure retries with growing gaps for 24 hours, then is dead", async () => {
+  const s = await setup((url) => ({ v: 1, destinations: { hook: hook(url) } }));
+  s.vendor.respond(...Array.from({ length: 200 }, () => ({ status: 503 })));
+  await s.web([track("Order Completed", "b31")]);
+  await s.route();
+  const start = now.getTime();
+  const gaps: number[] = [];
+  for (let i = 0; i < 100; i++) {
+    await s.deliver();
+    const [d] = await s.deliveries();
+    if (d!.status === "dead") break;
+    expect(d!.status).toBe("retrying");
+    gaps.push(d!.nextAt!.getTime() - now.getTime());
+    now = d!.nextAt!;
+  }
+  const [d] = await s.deliveries();
+  expect(d!.status).toBe("dead");
+  expect(gaps[1]!).toBeGreaterThan(gaps[0]!);
+  expect(now.getTime() - start).toBeLessThanOrEqual(24 * 3_600_000);
+  expect(now.getTime() - start).toBeGreaterThan(20 * 3_600_000);
+});
+
+test("B32 a permanent vendor error goes to dead without a retry", async () => {
+  const s = await setup((url) => ({ v: 1, destinations: { hook: hook(url) } }));
+  s.vendor.respond({ status: 400, body: { error: { message: "bad field" } } });
+  await s.web([track("Order Completed", "b32")]);
+  await s.route();
+  await s.deliver();
+  const [d] = await s.deliveries();
+  expect(d).toMatchObject({ status: "dead", attempts: 1, lastError: { message: "bad field", status: 400 } });
+  advance(3_600_000);
+  await s.deliver();
+  expect(s.vendor.requests).toHaveLength(1);
+});
+
+test("B33 a 429 with Retry-After holds the destination's deliveries until then", async () => {
+  const s = await setup((url) => ({ v: 1, destinations: { hook: hook(url) } }));
+  s.vendor.respond({ status: 429, headers: { "retry-after": "120" } });
+  await s.web([track("Order Completed", "b33-1")]);
+  await s.route();
+  await s.deliver();
+  await s.web([track("Order Completed", "b33-2")]);
+  await s.route();
+  advance(60_000);
+  await s.deliver();
+  expect(s.vendor.requests).toHaveLength(1);
+  advance(61_000);
+  await s.deliver();
+  expect(s.vendor.requests).toHaveLength(2);
+  expect((await s.deliveries()).map((d) => d.status)).toEqual(["sent", "sent"]);
+});
+
+test("B35 a destination gets batches no larger than its module's batchSize", async () => {
+  const s = await setup((url) => ({ v: 1, destinations: { hook: hook(url) } }));
+  await s.web(Array.from({ length: 250 }, (_, i) => track("Product Viewed", `b35-${i}`)));
+  await s.route();
+  await s.deliver();
+  expect(s.vendor.requests.map((r) => r.body.batch.length)).toEqual([100, 100, 50]);
+});
+
+test("B37 an event is routed under the version in force when it arrived, and records it", async () => {
+  const s = await setup(
+    (url) => ({ v: 1, destinations: { old: hook(url) } }),
+    [{ version: 2, at: new Date(Date.now() + 3_600_000), body: { v: 1, destinations: { next: hook("https://next.example/hook") } } }],
+  );
+  await s.web([track("Order Completed", "b37")]);
+  await s.route();
+  const [ev] = await asSystem(t.db, (tx) => tx.select().from(events).where(and(eq(events.workspaceId, s.ws), eq(events.eventId, "b37"))));
+  expect(ev!.configVersion).toBe(1);
+  expect((await s.deliveries()).map((d) => [d.destination, d.configVersion])).toEqual([["old", 1]]);
+});
+
+test("B27 with routeFrom the server copy is used, the browser copy is a duplicate, and a missing copy falls back", async () => {
+  const s = await setup((url) => ({ v: 1, plan: { "Order Completed": { routeFrom: "api", wait: "10m" } }, destinations: { hook: hook(url) } }));
+
+  // The browser copy arrives first and waits for the backend's.
+  await s.web([track("Order Completed", "b27-a", { properties: { total: 10 } })]);
+  await s.route();
+  await s.deliver();
+  expect(s.vendor.requests).toHaveLength(0);
+  await s.api([track("Order Completed", "b27-a", { userId: "u1", properties: { total: 99 } })]);
+  await s.route();
+  await s.deliver();
+  expect(s.vendor.requests.map((r) => r.body.batch[0].properties.total)).toEqual([99]);
+
+  // The backend's copy never comes: the browser copy goes after the wait.
+  await s.web([track("Order Completed", "b27-b", { properties: { total: 5 } })]);
+  await s.route();
+  advance(10 * 60_000 + 1000);
+  await s.deliver();
+  expect(s.vendor.requests.map((r) => r.body.batch[0].properties.total)).toEqual([99, 5]);
+
+  // No routeFrom: the first copy wins.
+  await s.api([track("Lead Created", "b27-c", { userId: "u1" })]);
+  await s.web([track("Lead Created", "b27-c")]);
+  await s.route();
+  await s.deliver();
+
+  const rows = (await s.deliveries()).map((d) => [d.eventId, d.status, d.skipReason, d.fallback]);
+  expect(rows).toEqual([
+    ["b27-a", "skipped", "duplicate", false],
+    ["b27-a", "sent", null, false],
+    ["b27-b", "sent", null, true],
+    ["b27-c", "sent", null, false],
+    ["b27-c", "skipped", "duplicate", false],
+  ]);
+});

@@ -1,0 +1,149 @@
+import { and, asc, eq, inArray, isNull, lt, ne, or } from "drizzle-orm";
+import { parseDuration, type DestinationModule } from "@fluxwren/destinations";
+import { asSystem, deliveries, events, ingestQueue, sources, type Tx } from "@fluxwren/db";
+import type { Clock } from "./clock.js";
+import type { VersionCache } from "./versions.js";
+
+type Body = Record<string, any>;
+type Row = typeof ingestQueue.$inferSelect;
+type NewDelivery = typeof deliveries.$inferInsert;
+
+const DEFAULT_WAIT = "10m";
+
+// The name config keys on: the event name for track, the call type otherwise.
+export function eventKey(body: Body): string {
+  return body["type"] === "track" ? String(body["event"]) : String(body["type"]);
+}
+
+export type RouterDeps = {
+  db: Parameters<typeof asSystem>[0];
+  versions: VersionCache;
+  catalogue: Record<string, DestinationModule<any>>;
+  now: Clock;
+};
+
+// Takes queued events and records each one with its deliveries and skips (prd/architecture.md, Router order).
+export async function routeBatch(deps: RouterDeps, limit = 500): Promise<number> {
+  const now = deps.now();
+  return asSystem(deps.db, async (tx) => {
+    const rows = await tx
+      .select()
+      .from(ingestQueue)
+      .where(or(isNull(ingestQueue.lockedUntil), lt(ingestQueue.lockedUntil, now)))
+      .orderBy(asc(ingestQueue.id))
+      .limit(limit)
+      .for("update", { skipLocked: true });
+    if (rows.length === 0) return 0;
+    const srcRows = await tx.select({ id: sources.id, name: sources.name, type: sources.type }).from(sources).where(inArray(sources.id, [...new Set(rows.map((r) => r.sourceId))]));
+    const src = new Map(srcRows.map((s) => [s.id, s]));
+    for (const row of rows) {
+      try {
+        await tx.transaction((sp) => routeOne(deps, sp, row, src.get(row.sourceId)!, now));
+        await tx.delete(ingestQueue).where(eq(ingestQueue.id, row.id));
+      } catch (err) {
+        // Park a poison event for an hour instead of blocking the queue.
+        process.stderr.write(`routing event ${row.eventId} failed: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}\n`);
+        await tx.update(ingestQueue).set({ lockedUntil: new Date(now.getTime() + 3_600_000) }).where(eq(ingestQueue.id, row.id));
+      }
+    }
+    return rows.length;
+  });
+}
+
+async function routeOne(deps: RouterDeps, tx: Tx, row: Row, source: { name: string; type: string }, now: Date): Promise<void> {
+  const body = row.body as Body;
+  const v = deps.versions.at(row.workspaceId, row.receivedAt);
+  const [ev] = await tx
+    .insert(events)
+    .values({
+      workspaceId: row.workspaceId,
+      sourceId: row.sourceId,
+      eventId: row.eventId,
+      receivedAt: row.receivedAt,
+      type: String(body["type"]),
+      name: body["type"] === "track" ? String(body["event"]) : null,
+      anonymousId: body["anonymousId"] ?? null,
+      userId: body["userId"] ?? null,
+      configVersion: v?.version ?? null,
+      body,
+    })
+    .onConflictDoNothing()
+    .returning({ id: events.id });
+  if (!ev || !v) return;
+
+  const key = eventKey(body);
+  const plan = v.config.plan[key];
+  const granted = new Set<string>(["necessary", ...((body["context"]?.consent?.purposes as string[] | undefined) ?? [])]);
+
+  for (const [dest, d] of Object.entries(v.config.destinations)) {
+    if (!d.enabled) continue;
+    const module = deps.catalogue[d.module];
+    if (!module) continue;
+    const rule = d.events ? (d.events[key] ?? d.events["*"]) : {};
+    if (!rule) continue; // not routed to this destination
+    const path = rule.path ?? module.defaultPath;
+    for (const p of path === "both" ? (["server", "browser"] as const) : [path]) {
+      const base: NewDelivery = {
+        workspaceId: row.workspaceId,
+        eventRow: ev.id,
+        eventId: row.eventId,
+        destination: dest,
+        path: p,
+        status: "pending",
+        configVersion: v.version,
+        createdAt: now,
+        updatedAt: now,
+      };
+      const missing = d.purposes.filter((x) => !granted.has(x));
+      if (missing.length) {
+        await insertSkip(tx, base, `consent not granted for ${missing.join(", ")}`);
+        continue;
+      }
+      if (p === "browser" && source.type !== "browser") {
+        await insertSkip(tx, base, "no browser for a server event");
+        continue;
+      }
+      if (p === "browser") {
+        if (!(await insertActive(tx, base))) await insertSkip(tx, base, "duplicate");
+        continue;
+      }
+      await routeServer(tx, base, source.name, plan, now);
+    }
+  }
+}
+
+// B27: with routeFrom, wait for that source's copy, else the first copy wins.
+async function routeServer(tx: Tx, base: NewDelivery, sourceName: string, plan: { routeFrom?: string | undefined; wait?: string | undefined } | undefined, now: Date) {
+  const routeFrom = plan?.routeFrom;
+  const [active] = await tx
+    .select()
+    .from(deliveries)
+    .where(and(eq(deliveries.workspaceId, base.workspaceId), eq(deliveries.eventId, base.eventId), eq(deliveries.destination, base.destination), eq(deliveries.path, "server"), ne(deliveries.status, "skipped")));
+
+  if (!active) {
+    const wait = routeFrom && routeFrom !== sourceName;
+    const ok = await insertActive(tx, {
+      ...base,
+      nextAt: wait ? new Date(now.getTime() + parseDuration(plan?.wait ?? DEFAULT_WAIT)) : now,
+      waitingFor: wait ? routeFrom : null,
+    });
+    if (!ok) await insertSkip(tx, base, "duplicate");
+    return;
+  }
+  // The copy we were waiting for arrived before the wait ran out: it takes over.
+  if (routeFrom === sourceName && active.waitingFor === routeFrom && active.status === "pending") {
+    await tx.update(deliveries).set({ status: "skipped", skipReason: "duplicate", waitingFor: null, nextAt: null, updatedAt: now }).where(eq(deliveries.id, active.id));
+    await tx.insert(deliveries).values({ ...base, nextAt: now });
+    return;
+  }
+  await insertSkip(tx, base, "duplicate");
+}
+
+async function insertActive(tx: Tx, d: NewDelivery): Promise<boolean> {
+  const r = await tx.insert(deliveries).values(d).onConflictDoNothing().returning({ id: deliveries.id });
+  return r.length > 0;
+}
+
+async function insertSkip(tx: Tx, d: NewDelivery, reason: string): Promise<void> {
+  await tx.insert(deliveries).values({ ...d, status: "skipped", skipReason: reason, nextAt: null });
+}

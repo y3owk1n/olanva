@@ -1,0 +1,153 @@
+import { and, asc, eq, gt, inArray, lte, sql } from "drizzle-orm";
+import { decryptSecrets } from "@fluxwren/config";
+import type { DestinationModule, Result, RoutedEvent } from "@fluxwren/destinations";
+import { asSystem, connections, deliveries, destinationState, events, type Db, type Tx } from "@fluxwren/db";
+import type { Clock } from "./clock.js";
+import type { VersionCache } from "./versions.js";
+
+const RETRY_FOR_MS = 24 * 3_600_000;
+const BACKOFF_BASE_MS = 30_000;
+const BACKOFF_MAX_MS = 3_600_000;
+
+export type DeliverDeps = {
+  db: Db;
+  versions: VersionCache;
+  catalogue: Record<string, DestinationModule<any>>;
+  now: Clock;
+  secretKey: Buffer;
+  fetch?: typeof fetch;
+  random?: () => number;
+};
+
+type Due = typeof deliveries.$inferSelect & { body: unknown; receivedAt: Date };
+
+// Sends due server deliveries, a batch per destination (B30 to B35).
+export async function deliverDue(deps: DeliverDeps, limit = 1000): Promise<number> {
+  const now = deps.now();
+  return asSystem(deps.db, async (tx) => {
+    // A destination paused by Retry-After waits (B33).
+    const blocked = sql`not exists (select 1 from ${destinationState} s where s.workspace_id = ${deliveries.workspaceId} and s.destination = ${deliveries.destination} and s.blocked_until > ${now})`;
+    const due = (await tx
+      .select({ d: deliveries, body: events.body, receivedAt: events.receivedAt })
+      .from(deliveries)
+      .innerJoin(events, eq(events.id, deliveries.eventRow))
+      .where(and(inArray(deliveries.status, ["pending", "retrying"]), eq(deliveries.path, "server"), lte(deliveries.nextAt, now), blocked))
+      .orderBy(asc(deliveries.nextAt), asc(deliveries.id))
+      .limit(limit)
+      .for("update", { of: deliveries, skipLocked: true })) as { d: typeof deliveries.$inferSelect; body: unknown; receivedAt: Date }[];
+    if (due.length === 0) return 0;
+
+    const groups = new Map<string, Due[]>();
+    for (const { d, body, receivedAt } of due) {
+      const k = `${d.workspaceId}\u0000${d.destination}\u0000${d.configVersion}`;
+      groups.set(k, [...(groups.get(k) ?? []), { ...d, body, receivedAt }]);
+    }
+    for (const group of groups.values()) await deliverGroup(deps, tx, group, now);
+    return due.length;
+  });
+}
+
+async function deliverGroup(deps: DeliverDeps, tx: Tx, group: Due[], now: Date): Promise<void> {
+  const first = group[0]!;
+  const dest = deps.versions.get(first.workspaceId, first.configVersion)?.config.destinations[first.destination];
+  const module = dest ? deps.catalogue[dest.module] : undefined;
+  if (!dest || !module?.server) {
+    for (const d of group) await finish(tx, d, now, { status: "dead", lastError: { message: "destination or its config version is gone" } });
+    return;
+  }
+  let settings: unknown;
+  try {
+    let secrets: Record<string, string> = {};
+    if (dest.connection) {
+      const [conn] = await tx.select().from(connections).where(and(eq(connections.workspaceId, first.workspaceId), eq(connections.name, dest.connection)));
+      if (!conn) throw new Error(`connection ${dest.connection} is missing`);
+      secrets = decryptSecrets(deps.secretKey, conn.secrets);
+    }
+    settings = module.settings.parse({ ...dest.settings, ...secrets });
+  } catch (err) {
+    // Fixable by the marketer, so retry rather than lose the events.
+    for (const d of group) await retryOrDie(deps, tx, d, now, { ok: false, retryable: true, error: { message: `settings: ${String(err instanceof Error ? err.message : err)}` } });
+    return;
+  }
+
+  const ready: { d: Due; payload: unknown }[] = [];
+  for (const d of group) {
+    const event = d.body as RoutedEvent;
+    if (now.getTime() - d.receivedAt.getTime() > module.maxEventAgeMs) {
+      await finish(tx, d, now, { status: "dead", lastError: { message: `older than ${module.title} accepts` } });
+      continue;
+    }
+    const payload = module.map(event, settings);
+    if (payload === null || payload === undefined) {
+      await finish(tx, d, now, { status: "skipped", skipReason: "nothing to send for this event" });
+      continue;
+    }
+    const issues = module.validate(payload);
+    if (issues.length) {
+      await finish(tx, d, now, { status: "dead", payload, lastError: { message: "payload failed validation", issues } });
+      continue;
+    }
+    ready.push({ d, payload });
+  }
+
+  for (let i = 0; i < ready.length; i += module.server.batchSize) {
+    const chunk = ready.slice(i, i + module.server.batchSize);
+    let results: Result[];
+    try {
+      results = await module.server.send(chunk.map((c) => c.payload), settings, { fetch: deps.fetch ?? fetch, now: deps.now });
+    } catch (err) {
+      results = chunk.map(() => ({ ok: false, retryable: true, error: { message: String(err instanceof Error ? err.message : err) } }));
+    }
+    for (const [j, { d, payload }] of chunk.entries()) {
+      const r = results[j] ?? { ok: false, retryable: true, error: { message: "module returned no result" } };
+      const known = !r.ok ? module.errors?.find((e) => e.match.test(r.error.message)) : undefined;
+      if (r.ok) {
+        await finish(tx, d, now, { status: "sent", payload, response: r.response ?? null, attempts: d.attempts + 1 });
+      } else {
+        const error = { ...r.error, ...(known ? { field: r.error.field ?? known.field, fix: known.fix } : {}) };
+        if (r.retryAfter) await pause(tx, d, r.retryAfter);
+        if (r.retryable) await retryOrDie(deps, tx, d, now, { ...r, error }, payload);
+        else await finish(tx, d, now, { status: "dead", payload, lastError: error, attempts: d.attempts + 1 });
+      }
+    }
+  }
+}
+
+// Exponential backoff with jitter for 24 hours, then dead (B31). Retry-After sets the time (B33).
+async function retryOrDie(deps: DeliverDeps, tx: Tx, d: Due, now: Date, r: Extract<Result, { ok: false }>, payload?: unknown) {
+  const firstAt = d.firstAttemptAt ?? now;
+  const attempts = d.attempts + 1;
+  const backoff = Math.min(BACKOFF_BASE_MS * 2 ** (attempts - 1), BACKOFF_MAX_MS) * (0.5 + (deps.random ?? Math.random)() / 2);
+  const nextAt = r.retryAfter ?? new Date(now.getTime() + backoff);
+  const expired = nextAt.getTime() - firstAt.getTime() > RETRY_FOR_MS;
+  await finish(tx, d, now, {
+    status: expired ? "dead" : "retrying",
+    attempts,
+    firstAttemptAt: firstAt,
+    nextAt: expired ? null : nextAt,
+    lastError: r.error,
+    ...(payload === undefined ? {} : { payload }),
+  });
+}
+
+async function pause(tx: Tx, d: Due, until: Date) {
+  await tx
+    .insert(destinationState)
+    .values({ workspaceId: d.workspaceId, destination: d.destination, blockedUntil: until })
+    .onConflictDoUpdate({ target: [destinationState.workspaceId, destinationState.destination], set: { blockedUntil: until } });
+}
+
+async function finish(tx: Tx, d: Due, now: Date, set: Partial<typeof deliveries.$inferInsert>) {
+  await tx
+    .update(deliveries)
+    .set({
+      firstAttemptAt: d.firstAttemptAt ?? now,
+      // A send that waited for a routeFrom copy that never came (B27).
+      fallback: d.waitingFor !== null,
+      waitingFor: null,
+      updatedAt: now,
+      ...(set.status === "sent" || set.status === "dead" || set.status === "skipped" ? { nextAt: null } : {}),
+      ...set,
+    })
+    .where(eq(deliveries.id, d.id));
+}
