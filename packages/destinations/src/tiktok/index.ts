@@ -44,6 +44,10 @@ export const tiktok = defineDestination<TikTokSettings>({
     { match: /pixel|event_source_id/i, field: "pixelCode", fix: "Check the pixel code in TikTok Events Manager under Web events." },
   ],
   browser: true,
+  csp: () => {
+    const hosts = ["analytics.tiktok.com", "analytics-ipv6.tiktokw.us"];
+    return { "script-src": hosts, "img-src": hosts, "connect-src": hosts };
+  },
   server: {
     // TikTok takes up to 1,000 a request and recommends under 100.
     batchSize: 100,

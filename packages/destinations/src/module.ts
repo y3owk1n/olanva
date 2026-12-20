@@ -4,6 +4,7 @@ import type { Hashed } from "./pii.js";
 // The destination module contract (D6, prd/architecture.md, Destination module).
 
 export type Path = "server" | "browser";
+export type CspDirective = "script-src" | "connect-src" | "img-src" | "frame-src";
 
 // An event as the router hands it to a module: the wire format plus its id.
 export type RoutedEvent = Record<string, unknown> & { messageId: string; type: string; event?: string };
@@ -57,6 +58,8 @@ export type DestinationModule<S = Record<string, unknown>> = {
   sentLabel?: string;
   // Has a prebuilt browser part, dist/browser/<name>.iife.js (D16).
   browser?: true;
+  // The hosts the browser part loads from or sends to, by CSP directive, for the CSP report (B133).
+  csp?(settings: S): Partial<Record<CspDirective, readonly string[]>>;
   server?: {
     batchSize: number;
     // One result per payload, in order.

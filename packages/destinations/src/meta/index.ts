@@ -49,6 +49,7 @@ export const meta = defineDestination<MetaSettings>({
     { match: /does not exist|unsupported post request|object with ID/i, field: "pixelId", fix: "Check the pixel id in Events Manager under Data sources." },
   ],
   browser: true,
+  csp: () => ({ "script-src": ["connect.facebook.net"], "img-src": ["www.facebook.com"], "connect-src": ["www.facebook.com"] }),
   server: {
     batchSize: 1000,
     async send(payloads, s, ctx) {

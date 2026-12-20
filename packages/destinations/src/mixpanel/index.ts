@@ -42,6 +42,7 @@ export const mixpanel = defineDestination<MixpanelSettings>({
     { match: /token/i, field: "token", fix: "Check the project token under Project settings in Mixpanel." },
   ],
   browser: true,
+  csp: (s) => ({ "connect-src": [new URL(s.host).host] }),
   server: {
     // Mixpanel takes 2000 events and 10 MB a request.
     batchSize: 1000,

@@ -11,6 +11,8 @@ export type BrowserDestination = {
   purposes: string[];
   all: boolean;
   events: Record<string, { as?: string }>;
+  // Hosts the part uses, so the SDK can report a CSP violation on them (B133).
+  hosts: string[];
 };
 
 export function browserPlan(config: Config, catalogue: Record<string, DestinationModule<any>>): BrowserDestination[] {
@@ -26,7 +28,8 @@ export function browserPlan(config: Config, catalogue: Record<string, Destinatio
     const settings = publicSettings(module, d.settings);
     // Publish checks settings (B38), so a failure here is an older version. Leave it off the page.
     if (!settings.success) continue;
-    out.push({ name, module: d.module, settings: settings.data, purposes: d.purposes, all, events });
+    const hosts = [...new Set(Object.values(module.csp?.(settings.data) ?? {}).flat())];
+    out.push({ name, module: d.module, settings: settings.data, purposes: d.purposes, all, events, hosts });
   }
   return out;
 }

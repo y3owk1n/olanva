@@ -33,6 +33,7 @@ export const posthog = defineDestination<PostHogSettings>({
   sentLabel: "accepted by PostHog",
   errors: [{ match: /api[ _]?key|token/i, field: "apiKey", fix: "Check the project API key, which starts with phc_, under Project settings in PostHog." }],
   browser: true,
+  csp: (s) => ({ "connect-src": [new URL(s.host).host] }),
   server: {
     // The batch body must stay under 20 MB.
     batchSize: 500,

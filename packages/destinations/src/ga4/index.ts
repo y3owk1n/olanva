@@ -44,6 +44,11 @@ export const ga4 = defineDestination<Ga4Settings>({
   sentLabel: "taken by Google Analytics, which does not check events",
   errors: [{ match: /api_secret|measurement_id/i, field: "apiSecret", fix: "Check the measurement id and create a new Measurement Protocol API secret in the web stream." }],
   browser: true,
+  csp: () => ({
+    "script-src": ["www.googletagmanager.com"],
+    "img-src": ["www.googletagmanager.com", "*.google-analytics.com", "*.g.doubleclick.net"],
+    "connect-src": ["www.googletagmanager.com", "*.google-analytics.com", "*.analytics.google.com", "*.g.doubleclick.net"],
+  }),
   server: {
     // Each payload is one request, since a request has one client id.
     batchSize: 25,

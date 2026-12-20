@@ -58,6 +58,11 @@ export const googleAds = defineDestination<GoogleAdsSettings>({
     { match: /productDestinationId|conversion action/i, field: "conversionActionId", fix: "Check the conversion action id, the ctId in the action's address in Google Ads." },
   ],
   browser: true,
+  csp: () => ({
+    "script-src": ["www.googletagmanager.com", "www.googleadservices.com", "www.google.com"],
+    "img-src": ["www.googletagmanager.com", "www.googleadservices.com", "googleads.g.doubleclick.net", "pagead2.googlesyndication.com", "www.google.com"],
+    "connect-src": ["www.googletagmanager.com", "www.googleadservices.com", "googleads.g.doubleclick.net", "pagead2.googlesyndication.com", "ad.doubleclick.net", "www.google.com"],
+  }),
   server: {
     batchSize: 2000,
     async send(payloads, s, ctx) {
