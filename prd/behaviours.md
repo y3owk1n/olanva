@@ -156,6 +156,11 @@ payload a destination module produces. The tag is the build order step in
   consent mode state, GPC and the CMP read) reach destinations unchanged
   under `context.consent.signals`. A server event built with `fromRequest`
   carries the purposes from `fw_consent` and the GPC signal only (D11).
+- B205 [4] In the console a marketer lists the workspace's purposes, picks
+  the consent banner and maps its ids to purposes, and ticks a destination's
+  purposes from that list. Once published the page reads that banner with
+  that map. A purpose still needed by a destination or the visitor id cannot
+  be removed, and the console names what needs it.
 - B56 [5] Destinations that accept consent fields (Google consent mode
   parameters, Meta and TikTok data processing options) receive the event's
   consent in that form.
