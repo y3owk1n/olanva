@@ -247,19 +247,25 @@ const WEEK = 7 * 86_400_000;
 const DAY = 86_400_000;
 
 // B164: how often each published codeless rule fired per day (UTC), the last 8 days and today.
-// A rule that fired on each of the 7 days before yesterday and not at all yesterday is silent.
+// A rule that fired on 7 days running and then not on a whole day is silent until it fires again.
+// History goes back 30 days, so a rule silent for longer drops the warning.
 async function ruleFires(tx: Tx, ws: string, config: Config, now: Date) {
   const today = Math.floor(now.getTime() / DAY) * DAY;
-  const days = Array.from({ length: 9 }, (_, i) => new Date(today - (8 - i) * DAY).toISOString().slice(0, 10));
+  const day = (ago: number) => new Date(today - ago * DAY).toISOString().slice(0, 10);
   const rows = await tx.execute<{ rule: string; day: string; n: number }>(
     sql`select body->'context'->>'rule' as rule, to_char(received_at at time zone 'UTC', 'YYYY-MM-DD') as day, count(*)::int as n
-        from events where workspace_id = ${ws} and received_at >= ${new Date(today - 8 * DAY)} and body->'context'->>'rule' is not null group by 1, 2`,
+        from events where workspace_id = ${ws} and received_at >= ${new Date(today - 30 * DAY)} and body->'context'->>'rule' is not null group by 1, 2`,
   );
   const counts = new Map(rows.rows.map((r) => [`${r.rule}\n${r.day}`, r.n]));
   return Object.entries(config.rules).map(([id, r]) => {
-    const fired = days.map((day) => ({ day, count: counts.get(`${id}\n${day}`) ?? 0 }));
-    const silent = r.enabled && fired.slice(0, 7).every((d) => d.count > 0) && fired[7]!.count === 0;
-    return { id, event: r.event, enabled: r.enabled, days: fired, silent };
+    const n = (ago: number) => counts.get(`${id}\n${day(ago)}`) ?? 0;
+    const days = Array.from({ length: 9 }, (_, i) => ({ day: day(8 - i), count: n(8 - i) }));
+    // The last day it fired before today, then the 7 days ending there.
+    let last = 1;
+    while (last <= 30 && n(last) === 0) last++;
+    const streak = Array.from({ length: 7 }, (_, i) => n(last + i)).every((c) => c > 0);
+    const silent = r.enabled && n(0) === 0 && last > 1 && last + 6 <= 30 && streak;
+    return { id, event: r.event, enabled: r.enabled, days, silent };
   });
 }
 type Shares = { conversions: number; clickId: number; email: number; cookie: number };

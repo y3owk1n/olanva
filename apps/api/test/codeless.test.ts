@@ -60,7 +60,7 @@ test("a rule aimed at a form field or reading a value attribute is refused when 
   expect(r.body.error.issues.map((i: any) => i.path)).toContain("rules.r.event");
 });
 
-test("B164 health shows each rule's fires per day, and calls a rule silent once it fired each of 7 days and then none in a day", async () => {
+test("B164 health shows each rule's fires per day, and calls a rule silent once it fired 7 days running and then not for a day, until it fires again", async () => {
   const { ws, path, users } = await h.workspace({ mia: { role: "marketer" } });
   const api = await seedSource(h.t.db, "server", [], ws, "api");
   const off = { ...viewed, enabled: false };
@@ -80,17 +80,25 @@ test("B164 health shows each rule's fires per day, and calls a rule silent once 
     await routeBatch({ db: h.t.db, versions, catalogue, now: () => clock });
   };
   try {
-    for (let ago = 8; ago >= 2; ago--) await fire(ago, { viewed: 1, lead: 2, off: 1 });
+    for (let ago = 9; ago >= 3; ago--) await fire(ago, { viewed: 1, lead: 2, off: 1 });
+    await fire(2, { viewed: 1, lead: 2, off: 1 });
     await fire(1, { lead: 3 });
-    await fire(0, { viewed: 4 });
-    const { rules } = (await users.mia!.get(`${path}/health`)).body;
-    const by = Object.fromEntries(rules.map((r: any) => [r.id, r]));
-    expect(by.viewed.days.map((d: any) => d.count)).toEqual([1, 1, 1, 1, 1, 1, 1, 0, 4]);
-    expect(by.viewed.silent).toBe(true);
-    expect(by.lead.days.map((d: any) => d.count)).toEqual([2, 2, 2, 2, 2, 2, 2, 3, 0]);
-    expect(by.lead.silent).toBe(false);
-    expect(by.off.silent).toBe(false);
+    clock = new Date(noon);
+    const rules = async () => Object.fromEntries((await users.mia!.get(`${path}/health`)).body.rules.map((r: any) => [r.id, r]));
+    let by = await rules();
+    expect(by.viewed.days.map((d: any) => d.count)).toEqual([1, 1, 1, 1, 1, 1, 1, 0, 0]);
     expect(by.viewed.days[8].day).toBe(new Date(noon).toISOString().slice(0, 10));
+    expect(by.lead.days.map((d: any) => d.count)).toEqual([2, 2, 2, 2, 2, 2, 2, 3, 0]);
+    expect([by.viewed.silent, by.lead.silent, by.off.silent]).toEqual([true, false, false]);
+
+    // Still silent a day later, and no longer once it fires again.
+    const later = noon + day;
+    clock = new Date(later);
+    by = await rules();
+    expect(by.viewed.silent).toBe(true);
+    await fire(-1, { viewed: 1 });
+    by = await rules();
+    expect(by.viewed.silent).toBe(false);
   } finally {
     clock = new Date();
   }
