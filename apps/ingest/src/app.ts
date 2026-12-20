@@ -534,8 +534,13 @@ export function connectorQueue(db: Db, opts: { now?: () => Date } = {}) {
   };
 }
 
-// B202: the hidden form fields the workspace's CRM sources read the visitor's id from.
+// B202: the hidden form fields the workspace's CRM sources read the visitor's id from. A HubSpot
+// form names its input by the property. A Salesforce form may name it otherwise (formField).
 async function visitorFields(db: Db, workspaceId: string): Promise<string[]> {
   const rows = await inWorkspace(db, workspaceId, (tx) => tx.select({ settings: sources.settings }).from(sources).where(and(eq(sources.workspaceId, workspaceId), eq(sources.type, "connector"))));
-  return [...new Set(rows.map((r) => (r.settings as { visitorProperty?: unknown } | null)?.visitorProperty).filter((v): v is string => typeof v === "string" && v !== ""))];
+  const named = rows.map((r) => {
+    const s = (r.settings ?? {}) as Record<string, unknown>;
+    return s["visitorProperty"] ?? s["formField"] ?? s["visitorField"];
+  });
+  return [...new Set(named.filter((v): v is string => typeof v === "string" && v !== ""))];
 }

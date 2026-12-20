@@ -588,3 +588,16 @@ test("B186 and B187 an event from a site cannot claim to come from a connected a
   expect(stored!.context).toEqual({ app: { name: "hubspot", version: "1.0" } });
   expect(s.hs.upserts).toEqual([{ portal: 111, inputs: [{ idProperty: "email", id: "zed@shop.example", properties: { firstname: "Zed", email: "zed@shop.example" } }] }]);
 });
+
+test("B202 the browser bundle names each CRM's hidden visitor field, by its form name where that differs", async () => {
+  const w = await h.workspace({ mia: { role: "owner" } });
+  const mia = w.users.mia!;
+  await mia.put(`${w.path}/connections/hs`, { module: "hubspot", secrets: { accessToken: "pat-1" } });
+  await mia.put(`${w.path}/connections/sf`, { module: "salesforce", secrets: { clientId: "ck-1", clientSecret: "cs-1" } });
+  expect((await mia.post(`${w.path}/sources`, { name: "hs", type: "connector", module: "hubspot", connection: "hs", settings: { visitorProperty: "fw_visitor" } })).status).toBe(201);
+  expect((await mia.post(`${w.path}/sources`, { name: "sf", type: "connector", module: "salesforce", connection: "sf", settings: { domain: "acme.my.salesforce.com", visitorField: "Visitor_Id__c", formField: "00N5e00000AbCdE" } })).status).toBe(201);
+  const web = await seedSource(h.t.db, "browser", ["https://shop.example"], w.ws, "web");
+  const sdk = await (await createIngest(h.t.db).request(`/v1/sdk.js?k=${web.writeKey}`)).text();
+  const config = JSON.parse(JSON.parse(sdk.match(/"(\{\\"workspaceId.*?\})"/)![0]));
+  expect(config.formFields.sort()).toEqual(["00N5e00000AbCdE", "fw_visitor"]);
+});

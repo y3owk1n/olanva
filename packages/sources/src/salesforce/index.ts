@@ -23,7 +23,12 @@ const settings = z.object({
     .meta({ title: "Opportunity stage events", description: "One per line, stage: event, such as Closed Won: Deal Won" }),
   currency: z.string().regex(/^[A-Z]{3}$/).optional().meta({ title: "Currency", description: "The org's currency, such as USD. Leave empty in a multi-currency org, which names it per opportunity" }),
   consent: z.record(z.string(), z.string().regex(FIELD)).default({}).meta({ title: "Consent fields", description: "One per line, purpose: a checkbox field on leads and contacts, such as marketing: Marketing_Opt_In__c" }),
-  visitorField: z.string().regex(FIELD).optional().meta({ title: "Visitor id field", description: "The lead and contact field your forms fill with the visitor's id (B202)" }),
+  visitorField: z.string().regex(FIELD).optional().meta({ title: "Visitor id field", description: "The lead and contact field holding the visitor's id, by its API name, such as Visitor_Id__c (B202)" }),
+  formField: z
+    .string()
+    .regex(/^[A-Za-z0-9_]{1,80}$/)
+    .optional()
+    .meta({ title: "Visitor id form field", description: "The hidden input's name in your forms, when it differs from the field's API name. In Web-to-Lead it is the field's id, such as 00N5e00000AbCdE" }),
   leadIdField: z.string().regex(FIELD).optional().meta({ title: "Meta lead id field", description: "The lead and contact field holding the Lead Ads lead id" }),
 });
 type Settings = z.infer<typeof settings>;
