@@ -1,2 +1,3 @@
-# Status 200 makes Netlify proxy instead of redirect.
-/_e/*  https://collector.internal/:splat  200
+# Status 200 makes Netlify proxy instead of redirect. The ! stops a file at
+# the same path from shadowing the rule.
+/_e/*  https://collector.internal/:splat  200!

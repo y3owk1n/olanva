@@ -23,11 +23,16 @@ window.fluxwren=window.fluxwren||[];["track","page","identify","group"].forEach(
 
 Replace `https://collector.internal` in each recipe with your collector's URL.
 
-| Platform | File |
-| --- | --- |
-| nginx | `nginx.conf` |
-| Caddy | `Caddyfile` |
-| Next.js | `next.config.ts` |
-| Vercel (any framework) | `vercel.json` |
-| Netlify | `_redirects` |
-| Cloudflare Workers | `cloudflare-worker.ts` |
+| Platform | File | Checked |
+| --- | --- | --- |
+| nginx | `nginx.conf` | run against the collector, Origin kept |
+| Caddy | `Caddyfile` | run against the collector, Origin kept |
+| Next.js | `next.config.ts` | run with `next dev` 16.5, Origin kept |
+| Vercel (any framework) | `vercel.json` | syntax per Vercel docs, not run |
+| Netlify | `_redirects` | syntax per Netlify docs, not run |
+| Cloudflare Workers | `cloudflare-worker.ts` | per Workers docs, not run |
+
+Vercel sends `x-forwarded-for` and `x-forwarded-host` itself and caches
+external rewrites by the upstream `cache-control`, which the collector sets to
+`no-store` on event posts. Netlify does not document which client IP header
+it sends.
