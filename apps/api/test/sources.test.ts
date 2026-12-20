@@ -660,7 +660,8 @@ test("B211 a CRM conversion to TikTok goes as a custom CRM event with the lead i
     { tiktokLeadIdProperty: "tiktok_lead" },
   );
   s.hs.contacts.push({ id: "901", properties: { email: "rae@shop.example", tiktok_lead: "7312345678901234567", createdate: daysAgo(4).toISOString(), lastmodifieddate: daysAgo(2).toISOString() } });
-  s.hs.deals.push({ id: "9901", properties: { amount: "75", deal_currency_code: "USD", hs_lastmodifieddate: daysAgo(1).toISOString(), hs_v2_date_entered_closedwon: daysAgo(1).toISOString() } });
+  // Won 30 days ago, past the 7 days TikTok's web events are kept to.
+  s.hs.deals.push({ id: "9901", properties: { amount: "75", deal_currency_code: "USD", hs_lastmodifieddate: daysAgo(1).toISOString(), hs_v2_date_entered_closedwon: daysAgo(30).toISOString() } });
   s.hs.links.set("9901", "901");
   // The site's own purchase, routed in the same pass.
   expect((await s.visited([{ type: "track", event: "Order Completed", messageId: "web-1", userId: "u-rae", properties: { order_id: "w1", revenue: 20, currency: "USD" }, context: { page: { url: "https://shop.example/thanks" }, ip: "203.0.113.9" } }])).status).toBe(200);
