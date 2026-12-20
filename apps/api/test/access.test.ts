@@ -55,20 +55,20 @@ test("B124 a saved vendor secret is never returned, only its last four character
 
 test("B122 a new secret for a published destination waits in the draft like any other change", async () => {
   const { path, users } = await h.workspace({ mia: { role: "marketer" } });
-  await users.mia!.put(`${path}/connections/hook`, { module: "webhook", secrets: { signingSecret: "whsec_first_0123456789", authorization: "Bearer old-token" } });
+  await users.mia!.put(`${path}/connections/hook`, { module: "webhook", secrets: { signingSecret: "whsec_first_0123456789", authorization: "Bearer old-token-AAAA" } });
   await users.mia!.put(`${path}/draft`, { config: hookConfig(undefined, { connection: "hook" }) });
   await users.mia!.post(`${path}/publish`);
 
   // Overwriting the connection would change what the published config sends, with no publish.
-  const over = await users.mia!.put(`${path}/connections/hook`, { module: "webhook", secrets: { authorization: "Bearer new-token" } });
+  const over = await users.mia!.put(`${path}/connections/hook`, { module: "webhook", secrets: { authorization: "Bearer new-token-BBBB" } });
   expect(over.status).toBe(409);
   expect((await users.mia!.del(`${path}/connections/hook`)).status).toBe(409);
 
-  const copy = await users.mia!.put(`${path}/connections/hook-2`, { module: "webhook", secrets: { authorization: "Bearer new-token" }, copyFrom: "hook" });
-  expect(copy.body.hints).toEqual({ signingSecret: "6789", authorization: "oken" });
+  const copy = await users.mia!.put(`${path}/connections/hook-2`, { module: "webhook", secrets: { authorization: "Bearer new-token-BBBB" }, copyFrom: "hook" });
+  expect(copy.body.hints).toEqual({ signingSecret: "6789", authorization: "BBBB" });
   await users.mia!.put(`${path}/draft`, { config: hookConfig(undefined, { connection: "hook-2" }) });
   const draft = (await users.mia!.get(`${path}/draft`)).body;
-  expect(draft.changes).toMatchObject([{ item: "destinations.hook", change: "changed", before: { connection: "hook" }, after: { connection: "hook-2" } }]);
+  expect(draft.changes).toMatchObject([{ item: "destinations.hook", change: "changed", before: { connection: "hook", secrets: { signingSecret: "ends in 6789", authorization: "ends in AAAA" } }, after: { connection: "hook-2", secrets: { signingSecret: "ends in 6789", authorization: "ends in BBBB" } } }]);
   // Even unpublished, a saved connection never changes, so an approval of hook-2 means these secrets.
   expect((await users.mia!.put(`${path}/connections/hook-2`, { module: "webhook", secrets: { authorization: "Bearer other" } })).status).toBe(409);
   expect((await users.mia!.del(`${path}/connections/hook-2`)).status).toBe(409);

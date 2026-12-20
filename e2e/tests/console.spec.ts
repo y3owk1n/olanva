@@ -92,6 +92,8 @@ test("B122 a new secret for a published destination waits in the draft until it 
   await page.getByRole("button", { name: "Save to draft" }).click();
   await page.getByRole("button", { name: "Review changes" }).click();
   await expect(page.getByText(/^connection$/)).toBeVisible();
+  await expect(page.getByText(/^secrets\.authorization$/)).toBeVisible();
+  await expect(page.getByText('"ends in BBBB"')).toBeVisible();
 
   const send = async () => {
     await s.fromServer([{ type: "track", event: "Signed Up", messageId: crypto.randomUUID(), userId: "u-1" }]);

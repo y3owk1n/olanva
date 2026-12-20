@@ -35,14 +35,26 @@ export async function draftView(deps: ApiDeps, tx: Tx, ws: string) {
   const di = items(config);
   const rows = await tx.select().from(approvals).where(eq(approvals.workspaceId, ws));
   const bi = items(base);
+  // A destination is shown with its connection's secret hints, so a new secret reads as one.
+  const named = [...bi.values(), ...di.values()].map((v) => (v as { connection?: string } | undefined)?.connection).filter((x): x is string => !!x);
+  const hints = new Map(
+    named.length
+      ? (await tx.select({ name: connections.name, hints: connections.hints }).from(connections).where(and(eq(connections.workspaceId, ws), inArray(connections.name, named)))).map((r) => [r.name, r.hints as Record<string, string>])
+      : [],
+  );
+  const shown = (v: unknown) => {
+    const conn = (v as { connection?: string } | undefined)?.connection;
+    const h = conn ? hints.get(conn) : undefined;
+    return h ? { ...(v as object), secrets: Object.fromEntries(Object.entries(h).map(([k, x]) => [k, `ends in ${x}`])) } : (v ?? null);
+  };
   const changes = diff(base, config).map((c) => {
     const hash = itemHash(c.item, di.get(c.item));
     const editors = d.authors[c.item] ?? [];
     // What the approver reviews (D23): the item as published and as it would be.
     return {
       ...c,
-      before: bi.get(c.item) ?? null,
-      after: di.get(c.item) ?? null,
+      before: shown(bi.get(c.item)),
+      after: shown(di.get(c.item)),
       hash,
       editors,
       protected: isProtected(c.item, [pub.config, config], deps.catalogue),
