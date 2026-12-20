@@ -11,6 +11,12 @@ type NewDelivery = typeof deliveries.$inferInsert;
 
 const DEFAULT_WAIT = "10m";
 
+// An order id is a string or a number in practice. Anything else is not searchable.
+function orderId(body: Body): string | null {
+  const v = body["properties"]?.["order_id"];
+  return typeof v === "string" || typeof v === "number" ? String(v) : null;
+}
+
 export { eventKey };
 
 export type RouterDeps = {
@@ -63,6 +69,7 @@ async function routeOne(deps: RouterDeps, tx: Tx, row: Row, source: { name: stri
       anonymousId: body["anonymousId"] ?? null,
       userId: body["userId"] ?? null,
       ownOrigin: row.ownOrigin,
+      orderId: orderId(body),
       configVersion: v?.version ?? null,
       body,
     })

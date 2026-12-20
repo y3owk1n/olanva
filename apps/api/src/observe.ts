@@ -44,7 +44,7 @@ export function observe(deps: ApiDeps) {
                   eq(events.userId, q["q"]),
                   eq(events.name, q["q"]),
                   eq(events.eventId, q["q"]),
-                  sql`(${events.body}->'properties'->>'order_id') = ${q["q"]}`,
+                  eq(events.orderId, q["q"]),
                 )
               : undefined,
           ),

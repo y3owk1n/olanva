@@ -112,6 +112,8 @@ export const events = pgTable(
     anonymousId: text(),
     userId: text(),
     ownOrigin: boolean(),
+    // properties.order_id, a column so search can use an index under row-level security.
+    orderId: text(),
     configVersion: integer(),
     body: jsonb().notNull(),
   },
@@ -123,7 +125,7 @@ export const events = pgTable(
     index().on(t.workspaceId, t.name),
     index().on(t.workspaceId, t.receivedAt),
     // Search by order id (prd/architecture.md, Console).
-    index("events_order_id").on(t.workspaceId, sql`(${t.body}->'properties'->>'order_id')`),
+    index().on(t.workspaceId, t.orderId),
   ],
 );
 

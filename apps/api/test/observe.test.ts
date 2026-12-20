@@ -34,7 +34,7 @@ async function setup() {
     body: JSON.stringify({
       writeKey: web.writeKey,
       batch: [
-        { type: "track", event: "Order Completed", messageId: "o1", anonymousId: "a1", properties: { total: 42 } },
+        { type: "track", event: "Order Completed", messageId: "o1", anonymousId: "a1", properties: { total: 42, order_id: "A-1001" } },
         { type: "page", messageId: "p1", anonymousId: "a1" },
         { type: "page", messageId: "p2", anonymousId: "a2", context: { consent: { purposes: ["marketing"] } } },
       ],
@@ -67,6 +67,16 @@ test("B34 one event shows each destination's status, the payload sent and the ve
   expect(by.good).toMatchObject({ status: "sent", label: "sent", payload: { event: "Order Completed", properties: { total: 42 } }, response: { status: 200, body: { received: 1 } } });
   expect(by.missing.status).toBe("dead");
   expect(by.ads).toMatchObject({ status: "skipped", skipReason: "consent not granted for marketing" });
+});
+
+test("event search finds an event by visitor, event name, event id or order id", async () => {
+  const find = async (q: string) =>
+    ((await s.users.vic!.get(`${s.path}/events?q=${encodeURIComponent(q)}`)).body.events as { eventId: string }[]).map((e) => e.eventId);
+  expect(await find("a1")).toEqual(["p1", "o1"]);
+  expect(await find("Order Completed")).toEqual(["o1"]);
+  expect(await find("p2")).toEqual(["p2"]);
+  expect(await find("A-1001")).toEqual(["o1"]);
+  expect(await find("nothing")).toEqual([]);
 });
 
 test("B132 a vendor error shows the vendor's message, the field it names and the module's fix", async () => {
