@@ -12,9 +12,10 @@ const USAGE = `usage:
   fluxwren source create --workspace <id> --name <name> --type browser|server [--origin <url>]... [--auth writeKey] [--json]
   fluxwren tail [--workspace <id>] [--source <id>] [--event <name>] [--id <anonymous or user id>] [--json]
   fluxwren replay --destination <name>... (--dead | --from <time> --to <time>) [--force] [--json]
+  fluxwren doctor [--json]
 
 admin, workspace, source and tail are operator commands over DATABASE_URL.
-replay uses the admin API: FLUXWREN_API_URL and FLUXWREN_API_KEY (made in the console).`;
+replay and doctor use the admin API: FLUXWREN_API_URL and FLUXWREN_API_KEY (made in the console).`;
 
 function fail(message: string): never {
   process.stderr.write(`${message}\n`);
@@ -95,6 +96,19 @@ async function replay(f: ReplayFlags, print: (human: string, data: object) => vo
   }
 }
 
+// B173: the setup checklist from the CLI. Exits 1 naming each item that is not true now.
+async function doctor(json: boolean): Promise<void> {
+  const { call, ws } = await api();
+  const list = (await call("GET", `${ws}/checklist`)) as { items: { id: string; title: string; ok: boolean; missing?: string; warning?: string }[] };
+  const failing = list.items.filter((i) => !i.ok);
+  if (json) process.stdout.write(`${JSON.stringify(list)}\n`);
+  else for (const i of list.items) process.stdout.write(`${i.ok ? "ok  " : "FAIL"}  ${i.title}${i.ok ? "" : `\n      ${i.missing ?? i.warning ?? ""}`}\n`);
+  if (failing.length) {
+    process.stderr.write(`failing: ${failing.map((i) => i.id).join(", ")}\n`);
+    process.exit(1);
+  }
+}
+
 async function main(argv: string[]): Promise<void> {
   const { values, positionals } = parseArgs({
     args: argv,
@@ -122,6 +136,7 @@ async function main(argv: string[]): Promise<void> {
   const print = (human: string, data: object) =>
     process.stdout.write(values.json ? `${JSON.stringify(data)}\n` : `${human}\n`);
   if (noun === "replay") return replay(values, print);
+  if (noun === "doctor") return doctor(values.json ?? false);
   const url = process.env["DATABASE_URL"] ?? fail("DATABASE_URL is not set");
   const db = connect(url);
 
