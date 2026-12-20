@@ -138,6 +138,8 @@ test("B55 a withdrawal applies to every event after it on both paths, and to non
   await page.evaluate(() => fetch("/api/order", { method: "POST" }));
   await expect.poll(async () => (await stored([kept, after])).length, { timeout: 10_000 }).toBe(2);
   expect(await delivery(kept, "hook")).toMatchObject({ status: "sent" });
+  // Sent before the withdrawal, under the cookie it was tracked with.
+  expect((await stored([kept]))[0]).toMatchObject({ ephemeral: false });
   expect(await delivery(after, "hook")).toMatchObject({ status: "skipped" });
   // The backend's event, sent with the cookie the withdrawal left.
   await route();

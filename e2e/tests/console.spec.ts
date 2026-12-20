@@ -310,7 +310,10 @@ test("B205 in the console a marketer maps the consent banner to purposes, and a 
   await expect(page.getByLabel("analytics", { exact: true })).toHaveValue("C0002");
   await page.getByLabel("analytics", { exact: true }).fill("C0002, C0005");
   await page.getByLabel("analytics", { exact: true }).blur();
+  // Saved before leaving the page, so the next edit starts from it.
+  const saved = page.waitForResponse((r) => r.url().endsWith("/draft") && r.request().method() === "PUT");
   await page.getByRole("checkbox", { name: "GPC withdraws support_chat" }).click();
+  await saved;
 
   await addWebhook(page, ws, "stats", vendor.url);
   await page.getByRole("checkbox", { name: "Needs analytics" }).click();
