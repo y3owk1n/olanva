@@ -1,6 +1,6 @@
-import { decodeFwConsent, decodeFwId, parseCookies } from "@fluxwren/cookies";
+import { clientIp, decodeFwConsent, decodeFwId, parseCookies, vendorCookies, type IpOptions } from "@fluxwren/cookies";
 import { deriveEventId, uuidv7 } from "@fluxwren/ids";
-import { clientIp, type IpOptions } from "./ip.js";
+
 
 export const VERSION = "0.0.0";
 
@@ -37,7 +37,6 @@ export type AnyRequest =
   | { headers: { get(name: string): string | null } }
   | { headers: Record<string, string | string[] | undefined>; socket?: { remoteAddress?: string } };
 
-const VENDOR_COOKIES = ["_fbp", "_fbc", "_ttp", "_ga", "_gcl_aw"];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function headerGetter(req: AnyRequest): (name: string) => string | undefined {
@@ -149,17 +148,22 @@ export function createFluxwren(opts: FluxwrenOptions) {
     const ip = clientIp(get, peer, opts.ip);
     const ua = get("user-agent");
 
-    const vendor: Props = {};
-    for (const [k, v] of Object.entries(cookies)) if (VENDOR_COOKIES.includes(k) || k.startsWith("_ga_")) vendor[k] = v;
+    const vendor: Props = vendorCookies(cookies);
     const clickIds: Props = {};
-    // B10: 90 days from the landing page.
-    for (const [k, v] of Object.entries(fwId?.c ?? {})) if (v && Date.now() - v.t <= 90 * 864e5) clickIds[k] = v.v;
+    const clickSeen: Props = {};
+    // B10: 90 days from the landing page. When each was first seen, for Meta's fbc (B47).
+    for (const [k, v] of Object.entries(fwId?.c ?? {})) {
+      if (v && Date.now() - v.t <= 90 * 864e5) {
+        clickIds[k] = v.v;
+        clickSeen[k] = v.t;
+      }
+    }
 
     const context: Props = {};
     if (fwId?.s) context["session"] = { id: fwId.s.id, startedAt: new Date(fwId.s.st).toISOString() };
     // The cookie's purposes already have GPC applied. The signal goes on for vendors that take it.
     if (fwConsent) context["consent"] = { purposes: fwConsent.p, signals: get("sec-gpc") === "1" ? { gpc: true } : {} };
-    if (Object.keys(clickIds).length) context["clickIds"] = clickIds;
+    if (Object.keys(clickIds).length) Object.assign(context, { clickIds, clickSeen });
     if (Object.keys(vendor).length) context["cookies"] = vendor;
     if (ip) context["ip"] = ip;
     if (ua) context["userAgent"] = ua;

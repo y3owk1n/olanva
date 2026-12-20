@@ -66,3 +66,12 @@ export function parseCookies(header: string | null | undefined): Record<string, 
   }
   return out;
 }
+
+// The vendor cookies a site's pages set, as vendors take them on their server APIs (B20, B41).
+export function vendorCookies(cookies: Record<string, string>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(cookies)) if (["_fbp", "_fbc", "_ttp", "_ga", "_gcl_aw"].includes(k) || k.startsWith("_ga_")) out[k] = v;
+  return out;
+}
+
+export { clientIp, type IpOptions } from "./ip.js";
