@@ -4,7 +4,9 @@ import { defineDestination, resultFromResponse, type Result } from "../module.js
 
 const settings = z.object({
   url: z.url().meta({ title: "URL", description: "Where to POST each batch of events." }),
-  headers: z.record(z.string(), z.string()).default({}).meta({ title: "Headers", description: "Sent with every request, such as an Authorization header." }),
+  headers: z.record(z.string(), z.string()).default({}).meta({ title: "Headers", description: "Sent with every request. Anyone who can read the config sees these, so put credentials under Authorization." }),
+  // A credential, so it lives in the connection, not the config (B124).
+  authorization: z.string().min(1).optional().meta({ title: "Authorization", description: "Optional. Sent as the Authorization header, such as Bearer and a token." }),
   // Signs each request body with HMAC-SHA256 when set.
   signingSecret: z.string().min(16).optional().meta({ title: "Signing secret", description: "Optional. Signs each body with HMAC-SHA256 in the X-Fluxwren-Signature header." }),
 });
@@ -15,13 +17,13 @@ export const webhook = defineDestination<z.infer<typeof settings>>({
   title: "Webhook",
   category: "other",
   settings,
-  secrets: ["signingSecret"],
+  secrets: ["signingSecret", "authorization"],
   defaultPath: "server",
   map: (event) => event,
   validate: () => [],
   maxEventAgeMs: 30 * 86_400_000,
   errors: [
-    { match: /^HTTP 40[13]$/, field: "headers", fix: "The receiving server refused the request. Check the auth header in the destination's headers." },
+    { match: /^HTTP 40[13]$/, field: "authorization", fix: "The receiving server refused the request. Check the destination's Authorization." },
     { match: /^HTTP 404$/, field: "url", fix: "Nothing answers at this URL. Check the destination's url." },
     { match: /^could not reach /, field: "url", fix: "The host did not answer. Check the url and that the server is up." },
   ],
@@ -30,6 +32,7 @@ export const webhook = defineDestination<z.infer<typeof settings>>({
     async send(payloads, s, ctx) {
       const body = JSON.stringify({ batch: payloads });
       const headers: Record<string, string> = { ...s.headers, "content-type": "application/json" };
+      if (s.authorization) headers["authorization"] = s.authorization;
       if (s.signingSecret) headers["x-fluxwren-signature"] = `sha256=${createHmac("sha256", s.signingSecret).update(body).digest("hex")}`;
       let result: Result;
       try {
