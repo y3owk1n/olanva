@@ -321,6 +321,8 @@ export default defineDestination({
   hashed: [{ path: "user_data.em", kind: "email" }, ...],      // normalised and hashed by the platform (D14)
   filter?(event, settings) -> boolean,                          // false skips with reason `filter`
   purposes: ["marketing"],                                      // what a new destination needs by default
+  match?: { clickIds, cookies, profile?: { clickWindowMs, ids } }, // what a connector event borrows from its profile (B185)
+  app?: { account(settings), write(payload), only(payload, values) }, // an app that is also a source (B187)
   server: { batchSize: 1000, send(batch, settings, { test? }) -> Result[],
             erase?(identifiers, settings) },
   browser?: { load(settings), consent(allowed, settings), send(payload, settings) },
@@ -354,6 +356,7 @@ workspaces(id, name, approvals)                                        # off | a
 approvals(id, workspace_id, approver, items, at)                       # D23, item hashes seen
 sources.module, .connection, .settings                                # a connector source (D27)
 source_state(source_id, cursor, last_run_at, running_until, last_ok_at, last_error, last_error_at)   # D27, B183, B189. running_until is a pull's lease
+destination_values(workspace_id, destination, key, values)          # B187, what was last written to an app's record
 source_records(source_id, record, consent)                            # B59, a pulled record's last consent fields, so only a change counts
 source_days(source_id, day, received, rejected)                       # B189
 source_rejections(source_id, reason, count, last_seen_at, sample)     # B180, B189. No sample of an unsigned request

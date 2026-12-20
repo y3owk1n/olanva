@@ -462,9 +462,19 @@ with the anonymous id and the CRM stores it (B202). Forms embedded in another
 origin's iframe can use only the last, through the form vendor's own hidden
 field support.
 The profile keeps the last click id of each type with its capture time, so a
-CRM conversion weeks later can carry it (B185). Events carry their origin
-connection, and the router never sends an event back to the app account it
-came from. Trait writes to a CRM are skipped when the value is unchanged.
+CRM conversion weeks later can carry it (B185). At delivery, an event from a
+connected app borrows from its profile what the ad module asks for: the
+click id last seen inside the vendor's click window before the event
+happened, and the email, phone or lead id it lacks. Preview shows the same.
+Each connector event carries its app (`context.app`: name, title, whether
+it is a CRM, and for a pull the account read). A destination that is also
+an app reads the account its own credentials reach (HubSpot's portal id)
+and skips an event from that same account with reason `own account`, so two
+HubSpot portals can still feed each other. A write to an app's record sends
+only the values that differ from what Fluxwren last wrote there, and one
+that changes nothing is skipped with reason `unchanged`. Vendors are judged
+by when an event happened, not when it arrived, as Meta refuses a whole
+request for one event older than 7 days.
 Why: marketers already have their customers and conversions in other tools.
 Bringing them in, and sending CRM outcomes back to ad platforms, is where a
 CDP pays for itself.
