@@ -3,7 +3,7 @@ import type { RoutedEvent } from "../module.js";
 
 // Pure, so the browser part shares it. From docs.mixpanel.com/reference/import-events and
 // the Simplified ID Merge page (read 2026-12-21).
-export type MixpanelSettings = { host: string; token: string; pageEventName: string };
+export type MixpanelSettings = { host: string; token: string; pageEventName: string; gdprToken?: string | undefined };
 
 export type MixpanelEvent = { event: string; properties: Record<string, unknown> & { time: number; distinct_id: string; $insert_id: string } };
 export type MixpanelProfile = { $engage: { $distinct_id: string; $set: Record<string, unknown> } };

@@ -26,6 +26,11 @@ export type Result =
 // test: a test send through the vendor's test facility (B127), with the code the vendor gave.
 export type SendContext = { fetch: typeof fetch; now: () => Date; signal?: AbortSignal; test?: { code?: string } };
 
+// What a vendor said to a deletion request (B92). ref is the vendor's id for a queued one.
+export type Erasure = { status: "requested" | "confirmed" | "failed"; ref?: string; message?: string };
+// An identifier as the graph keeps it.
+export type ErasedId = { type: string; value: string };
+
 // A known vendor error, matched on its message, with the fix in plain words (B132).
 export type KnownError = { match: RegExp; field?: string; fix: string };
 
@@ -52,6 +57,10 @@ export type DestinationModule<S = Record<string, unknown>> = {
   match?: { clickIds: readonly string[]; cookies: readonly string[]; profile?: { clickWindowMs?: number; ids: readonly string[] } };
   // Where in the vendor's own screens each setting comes from, shown when connecting (D19).
   guide?: readonly string[];
+  // B90: asks the vendor to delete everything it holds on a person. Absent means not offered.
+  erase?(ids: ErasedId[], settings: S, ctx: SendContext): Promise<Erasure>;
+  // A requested deletion's status now, by its ref.
+  erasureStatus?(ref: string, settings: S, ctx: SendContext): Promise<Erasure>;
   // Checks the credentials against the vendor without sending an event.
   check?(settings: S, ctx: SendContext): Promise<{ ok: boolean; message: string; field?: string }>;
   // How the vendor takes test events (B127). Absent means test is not available.

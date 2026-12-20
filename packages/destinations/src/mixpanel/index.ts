@@ -9,7 +9,13 @@ const settings: z.ZodType<MixpanelSettings> = z.object({
   token: z.string().min(1).meta({ title: "Project token", description: "In Mixpanel under Project settings." }),
   // Mixpanel's docs name no page view event. This is the name its JS library uses, not verified.
   pageEventName: z.string().min(1).default("$mp_web_page_view").meta({ title: "Page view event", description: "The event name page views arrive as." }),
+  gdprToken: z.string().min(1).optional().meta({ title: "GDPR API token", description: "Optional. An OAuth token for Mixpanel's GDPR API, so an erasure here deletes the person in Mixpanel too." }),
 });
+
+// The GDPR API's host for an ingestion host (prd/research.md): mixpanel.com, eu. or in.
+const gdprHost = (host: string) => (host.includes("api-eu.") ? "https://eu.mixpanel.com" : host.includes("api-in.") ? "https://in.mixpanel.com" : "https://mixpanel.com");
+const DONE = new Set(["SUCCESS"]);
+const FAILED = new Set(["FAILURE", "REVOKED", "NOT_FOUND", "UNKNOWN"]);
 
 const isProfile = (p: MixpanelPayload): p is MixpanelProfile => "$engage" in p;
 
@@ -19,9 +25,36 @@ export const mixpanel = defineDestination<MixpanelSettings>({
   title: "Mixpanel",
   category: "analytics",
   settings,
-  secrets: [],
+  secrets: ["gdprToken"],
   defaultPath: "server",
   map: mapMixpanel,
+  // A deletion task for the person's distinct ids, as this module sends them. Mixpanel takes up
+  // to 30 days. From the GDPR API overview, not verified against a live project.
+  async erase(ids, s, ctx) {
+    if (!s.gdprToken) return { status: "failed", message: "add a GDPR API token to the Mixpanel connection, then erase again" };
+    const distinct = [...ids.filter((i) => i.type === "user_id").map((i) => i.value), ...ids.filter((i) => i.type === "anonymous_id").map((i) => `$device:${i.value}`)].slice(0, 1999);
+    if (distinct.length === 0) return { status: "confirmed", message: "holds nothing for this person, who had no user or anonymous id" };
+    const res = await ctx.fetch(`${gdprHost(s.host)}/api/app/data-deletions/v3.0/?token=${encodeURIComponent(s.token)}`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${s.gdprToken}`, "content-type": "application/json" },
+      body: JSON.stringify({ distinct_ids: distinct, compliance_type: "GDPR" }),
+      ...(ctx.signal ? { signal: ctx.signal } : {}),
+    });
+    const body = (await res.json().catch(() => ({}))) as { results?: { tracking_id?: string | number }[]; error?: string };
+    const ref = body.results?.[0]?.tracking_id;
+    if (!res.ok || ref === undefined) return { status: "failed", message: `Mixpanel answered ${res.status}${body.error ? `: ${body.error}` : ""}` };
+    return { status: "requested", ref: String(ref), message: `task ${ref}` };
+  },
+  async erasureStatus(ref, s, ctx) {
+    const res = await ctx.fetch(`${gdprHost(s.host)}/api/app/data-deletions/v3.0/${encodeURIComponent(ref)}?token=${encodeURIComponent(s.token)}`, {
+      headers: { authorization: `Bearer ${s.gdprToken ?? ""}` },
+      ...(ctx.signal ? { signal: ctx.signal } : {}),
+    });
+    const status = ((await res.json().catch(() => ({}))) as { results?: { status?: string } }).results?.status ?? "";
+    if (DONE.has(status)) return { status: "confirmed", ref, message: `task ${ref} done` };
+    if (FAILED.has(status)) return { status: "failed", ref, message: `task ${ref} ended ${status}` };
+    return { status: "requested", ref, message: `task ${ref} ${status ? status.toLowerCase() : "not answered"}` };
+  },
   validate(payload) {
     const p = payload as MixpanelPayload;
     const issues: Issue[] = [];

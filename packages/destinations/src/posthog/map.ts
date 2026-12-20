@@ -1,7 +1,7 @@
 import type { RoutedEvent } from "../module.js";
 
 // Pure, so the browser part shares it. Field names from posthog.com/docs/api/capture (read 2026-12-21).
-export type PostHogSettings = { host: string; apiKey: string; groupType: string };
+export type PostHogSettings = { host: string; apiKey: string; groupType: string; projectId?: string | undefined; personalApiKey?: string | undefined };
 
 export type PostHogEvent = { event: string; distinct_id: string; properties: Record<string, unknown>; timestamp?: string; uuid?: string };
 

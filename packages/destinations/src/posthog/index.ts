@@ -10,7 +10,12 @@ const settings: z.ZodType<PostHogSettings> = z.object({
   // The project API key (phc_...). PostHog treats it as public, so it is a setting, not a secret.
   apiKey: z.string().min(1).meta({ title: "Project API key", description: "Starts with phc_. In PostHog under Project settings." }),
   groupType: z.string().min(1).max(400).default("company").meta({ title: "Group type", description: "The PostHog group type that group calls set." }),
+  projectId: z.string().regex(/^\d+$/).optional().meta({ title: "Project id", description: "Optional, for erasure. The number in your PostHog project's address." }),
+  personalApiKey: z.string().min(1).optional().meta({ title: "Personal API key", description: "Optional, for erasure. Starts with phx_, with the person write scope." }),
 });
+
+// The private API's host: us.posthog.com for us.i.posthog.com, eu. likewise, else your own.
+const apiHost = (host: string) => host.replace(/\/$/, "").replace(".i.posthog.com", ".posthog.com");
 
 // Not verified against a live PostHog project. Built from the capture docs read 2026-12-21.
 export const posthog = defineDestination<PostHogSettings>({
@@ -18,9 +23,38 @@ export const posthog = defineDestination<PostHogSettings>({
   title: "PostHog",
   category: "analytics",
   settings,
-  secrets: [],
+  secrets: ["personalApiKey"],
   defaultPath: "server",
   map: mapPostHog,
+  // Each person with one of the distinct ids this module sends, deleted with their events.
+  // PostHog removes the person at once and the events later (prd/research.md).
+  async erase(ids, s, ctx) {
+    if (!s.personalApiKey || !s.projectId) return { status: "failed", message: "add the project id and a personal API key to the PostHog connection, then erase again" };
+    const base = `${apiHost(s.host)}/api/projects/${s.projectId}/persons`;
+    const auth = { authorization: `Bearer ${s.personalApiKey}` };
+    const opt = ctx.signal ? { signal: ctx.signal } : {};
+    const people = new Set<string>();
+    for (const id of ids.filter((i) => i.type === "user_id" || i.type === "anonymous_id")) {
+      const res = await ctx.fetch(`${base}/?distinct_id=${encodeURIComponent(id.value)}`, { headers: auth, ...opt });
+      if (!res.ok) return { status: "failed", message: `PostHog answered ${res.status} finding the person` };
+      for (const p of ((await res.json()) as { results?: { id: string }[] }).results ?? []) people.add(p.id);
+    }
+    if (people.size === 0) return { status: "confirmed", message: "holds no person for these ids" };
+    for (const uuid of people) {
+      const res = await ctx.fetch(`${base}/${uuid}/?delete_events=true`, { method: "DELETE", headers: auth, ...opt });
+      if (!res.ok) return { status: "failed", message: `PostHog answered ${res.status} deleting person ${uuid}` };
+    }
+    return { status: "requested", ref: [...people].join(","), message: "person deleted, events queued for deletion" };
+  },
+  async erasureStatus(ref, s, ctx) {
+    const base = `${apiHost(s.host)}/api/projects/${s.projectId ?? ""}/persons`;
+    for (const uuid of ref.split(",")) {
+      const res = await ctx.fetch(`${base}/deletion_status/?person_uuid=${encodeURIComponent(uuid)}`, { headers: { authorization: `Bearer ${s.personalApiKey ?? ""}` }, ...(ctx.signal ? { signal: ctx.signal } : {}) });
+      const rows = ((await res.json().catch(() => ({}))) as { results?: { status?: string }[] }).results ?? [];
+      if (!res.ok || !rows.length || rows.some((r) => r.status !== "completed")) return { status: "requested", ref, message: "events queued for deletion" };
+    }
+    return { status: "confirmed", ref, message: "person and events deleted" };
+  },
   validate(payload) {
     const p = payload as PostHogEvent;
     const issues: Issue[] = [];

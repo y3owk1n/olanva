@@ -40,6 +40,22 @@ export const hubspot = defineDestination<Settings>({
     if (!(payload as Upsert).email.includes("@")) issues.push({ field: "email", message: "a contact needs an email" });
     return issues;
   },
+  // GDPR delete by email: permanent, and an email HubSpot does not have is blocklisted. Not
+  // verified against a live portal, nor which scope it needs (prd/research.md).
+  async erase(ids, s, ctx) {
+    const emails = ids.filter((i) => i.type === "email").map((i) => i.value);
+    if (emails.length === 0) return { status: "confirmed", message: "holds no contact for this person, as contacts are written by email" };
+    for (const email of emails) {
+      const res = await ctx.fetch(`${API}/crm/v3/objects/contacts/gdpr-delete`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${s.accessToken}`, "content-type": "application/json" },
+        body: JSON.stringify({ objectId: email, idProperty: "email" }),
+        ...(ctx.signal ? { signal: ctx.signal } : {}),
+      });
+      if (!res.ok) return { status: "failed", message: `HubSpot answered ${res.status}: ${(await res.text()).slice(0, 300)}` };
+    }
+    return { status: "confirmed", message: `deleted ${emails.length === 1 ? "the contact" : `${emails.length} contacts`} for good` };
+  },
   maxEventAgeMs: 365 * 86_400_000,
   sentLabel: "saved in HubSpot",
   errors: [{ match: /authentication|expired|invalid.*token|401/i, field: "accessToken", fix: "Create a new access token for the private app in HubSpot, under Settings, Integrations, Private apps." }],
