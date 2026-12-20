@@ -1,5 +1,6 @@
 import type { DestinationModule } from "./module.js";
 import { fixtures as ga4Fixtures, ga4 } from "./ga4/index.js";
+import { fixtures as googleAdsFixtures, googleAds } from "./google-ads/index.js";
 import { fixtures as metaFixtures, meta } from "./meta/index.js";
 import { fixtures as mixpanelFixtures, mixpanel } from "./mixpanel/index.js";
 import { fixtures as posthogFixtures, posthog } from "./posthog/index.js";
@@ -19,6 +20,7 @@ export const catalogue: Record<string, DestinationModule<any>> = {
   [meta.name]: meta,
   [tiktok.name]: tiktok,
   [ga4.name]: ga4,
+  [googleAds.name]: googleAds,
 };
 
 // Input events and the exact payloads expected, per module (B39).
@@ -30,4 +32,5 @@ export const fixtures: Record<string, Fixture[]> = {
   meta: metaFixtures,
   tiktok: tiktokFixtures,
   ga4: ga4Fixtures,
+  "google-ads": googleAdsFixtures,
 };
