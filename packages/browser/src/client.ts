@@ -400,7 +400,7 @@ export function createClient(opts: ClientOptions) {
     },
     group: (groupId: string, traits: Props = {}) => enqueue({ type: "group", groupId, traits }),
     // For the api adapter: the site's own banner gives the purposes granted.
-    consent: (purposes: string[]) => (rules.adapter.adapter === "api" ? decide(purposes, { cmp: "api" }) : Promise.resolve()),
+    consent: (purposes: string[]) => (rules.adapter.adapter === "api" ? decide(purposes, { cmp: "api", answered: true }) : Promise.resolve()),
     alias: (to: string, previousId?: string) => {
       const from = previousId ?? userId ?? who.anonymousId;
       userId = to;
@@ -410,7 +410,7 @@ export function createClient(opts: ClientOptions) {
     // For calls a page made before the script loaded, with their own time.
     replay: (timestamp: string, method: string, args: unknown[]) => {
       if (method === "consent" && Array.isArray(args[0])) {
-        if (rules.adapter.adapter === "api") void decide(args[0] as string[], { cmp: "api" });
+        if (rules.adapter.adapter === "api") void decide(args[0] as string[], { cmp: "api", answered: true });
         return;
       }
       if (method === "identify" && typeof args[0] === "string") userId = args[0];

@@ -26,7 +26,8 @@ export type EventOptions = Who & {
   timestamp?: Date | string;
   // Purposes granted for this event. Without them the router uses the
   // profile's consent, or necessary only (D31).
-  consent?: { purposes: string[] };
+  // answered: the person chose these, so their profile keeps the choice for events with no consent (D31).
+  consent?: { purposes: string[]; answered?: boolean };
   context?: Props;
 };
 
@@ -132,7 +133,7 @@ export function createFluxwren(opts: FluxwrenOptions) {
     } else messageId = fallbackId ?? uuidv7();
     const ts = o.timestamp === undefined ? new Date() : new Date(o.timestamp);
     const context: Props = { ...o.context, library: { name: "@fluxwren/server", version: VERSION } };
-    if (o.consent) context["consent"] = { purposes: o.consent.purposes, signals: {} };
+    if (o.consent) context["consent"] = { purposes: o.consent.purposes, signals: o.consent.answered ? { answered: true } : {} };
     queue.push({
       type,
       ...fields,

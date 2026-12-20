@@ -17,7 +17,7 @@ const CMPS = {
       cb(Object.assign({}, base, { eventStatus: "cmpuishown", purpose: { consents: {}, legitimateInterests: { "2": true } } }), true);
       setTimeout(function () { cb(Object.assign({}, base, { tcString: "CQ-done", eventStatus: "useractioncomplete", purpose: { consents: { "1": true, "8": true }, legitimateInterests: {} } }), true); }, 300);
     };`,
-    signals: { cmp: "tcf", tcf: "CQ-done" },
+    signals: { cmp: "tcf", answered: true, tcf: "CQ-done" },
   },
   gpp: {
     adapter: { adapter: "gpp", map: { analytics: [1], marketing: [1] }, optOut: ["marketing"] },
@@ -29,7 +29,7 @@ const CMPS = {
           parsedSections: { usnat: [{ Version: 1, SaleOptOutNotice: 1, SaleOptOut: 2, SharingOptOut: 2, TargetedAdvertisingOptOut: 1 }, { SubsectionType: 1, Gpc: false }] } } }, true);
       }, 300);
     };`,
-    signals: { cmp: "gpp", gpp: "DBABLA~BVQqAAAAAgA.QA" },
+    signals: { cmp: "gpp", answered: false, gpp: "DBABLA~BVQqAAAAAgA.QA" },
   },
   gcm: {
     adapter: { adapter: "gcm", map: { analytics: ["analytics_storage"], marketing: ["ad_storage"] } },
@@ -39,20 +39,20 @@ const CMPS = {
       // For California only, so it grants nothing here.
       gtag("consent", "default", { ad_storage: "granted", region: ["US-CA"] });
       setTimeout(function () { gtag("consent", "update", { analytics_storage: "granted" }); }, 300);`,
-    signals: { cmp: "gcm", gcm: { analytics_storage: "granted", ad_storage: "denied" } },
+    signals: { cmp: "gcm", answered: true, gcm: { analytics_storage: "granted", ad_storage: "denied" } },
   },
   onetrust: {
     adapter: { adapter: "onetrust", map: { analytics: ["C0002"], marketing: ["C0004"] } },
-    stub: `var closed = false;
-      window.OneTrust = { IsAlertBoxClosed: function () { return closed; } };
+    stub: `var bannerClosed = false;
+      window.OneTrust = { IsAlertBoxClosed: function () { return bannerClosed; } };
       window.OnetrustActiveGroups = ",C0001,";
       dispatchEvent(new CustomEvent("OneTrustGroupsUpdated", { detail: ["C0001"] }));
       setTimeout(function () {
-        closed = true;
+        bannerClosed = true;
         window.OnetrustActiveGroups = ",C0001,C0002,";
         dispatchEvent(new CustomEvent("OneTrustGroupsUpdated", { detail: ["C0001", "C0002"] }));
       }, 300);`,
-    signals: { cmp: "onetrust" },
+    signals: { cmp: "onetrust", answered: true },
   },
   cookiebot: {
     adapter: { adapter: "cookiebot", map: { analytics: ["statistics"], marketing: ["marketing"] } },
@@ -61,7 +61,7 @@ const CMPS = {
         Cookiebot.consent.statistics = true; Cookiebot.hasResponse = true;
         dispatchEvent(new Event("CookiebotOnConsentReady"));
       }, 300);`,
-    signals: { cmp: "cookiebot" },
+    signals: { cmp: "cookiebot", answered: true },
   },
 } as const;
 

@@ -2,7 +2,8 @@ import { fromCmp, type CmpState, type Policy } from "@fluxwren/consent";
 
 // Reads the site's CMP through its own API and reports each answer as purposes
 // (prd/research.md, Consent and law). Each CMP's state counts as its answer once it
-// has one: TCF after tcloaded or useractioncomplete, GPP once ready.
+// has one: TCF after tcloaded or useractioncomplete, GPP once ready. answered marks a choice
+// the visitor made, as opposed to a default the CMP or the site assumed (D31).
 type Report = (purposes: string[], signals: Record<string, unknown>) => void;
 const w = window as unknown as Record<string, any>;
 
@@ -21,7 +22,7 @@ function whenPresent(found: () => boolean, then: () => void) {
 const groups = (s: unknown) => (typeof s === "string" ? s.split(",").filter(Boolean) : []);
 
 export function watchCmp(p: Policy, report: Report) {
-  const send = (s: CmpState, signals: Record<string, unknown> = {}) => report(fromCmp(p, s), { cmp: s.adapter, ...signals });
+  const send = (s: CmpState, answered: boolean, signals: Record<string, unknown> = {}) => report(fromCmp(p, s), { cmp: s.adapter, answered, ...signals });
   switch (p.adapter.adapter) {
     case "tcf":
       return whenPresent(
@@ -30,7 +31,9 @@ export function watchCmp(p: Policy, report: Report) {
           w["__tcfapi"]("addEventListener", 2, (d: any, ok: boolean) => {
             if (!ok || !d) return;
             if (d.gdprApplies !== false && d.eventStatus !== "tcloaded" && d.eventStatus !== "useractioncomplete") return;
-            send({ adapter: "tcf", gdprApplies: d.gdprApplies, consents: d.purpose?.consents ?? {} }, d.tcString ? { tcf: d.tcString } : {});
+            // A TC string exists only once the visitor answered, now or on an earlier visit.
+            const answered = d.gdprApplies !== false && (d.eventStatus === "useractioncomplete" || d.eventStatus === "tcloaded");
+            send({ adapter: "tcf", gdprApplies: d.gdprApplies, consents: d.purpose?.consents ?? {} }, answered, d.tcString ? { tcf: d.tcString } : {});
           }),
       );
     case "gpp":
@@ -43,7 +46,8 @@ export function watchCmp(p: Policy, report: Report) {
             const applicable: number[] = ping.applicableSections ?? [];
             // [0] means not determined yet, and none at all is no answer either.
             if (applicable.length === 0 || (applicable.length === 1 && applicable[0] === 0)) return;
-            send({ adapter: "gpp", applicable, sections: ping.parsedSections ?? {} }, ping.gppString ? { gpp: ping.gppString } : {});
+            // US sections carry opt-outs that hold by default, so GPP alone never shows an answer.
+            send({ adapter: "gpp", applicable, sections: ping.parsedSections ?? {} }, false, ping.gppString ? { gpp: ping.gppString } : {});
           }),
       );
     case "gcm": {
@@ -56,7 +60,7 @@ export function watchCmp(p: Policy, report: Report) {
       let read = 0;
       let updated = false;
       let wait: ReturnType<typeof setTimeout> | undefined;
-      const report = () => send({ adapter: "gcm", state: { ...state } }, { gcm: { ...state } });
+      const report = () => send({ adapter: "gcm", state: { ...state } }, updated, { gcm: { ...state } });
       const scan = (): void => {
         const dl = w["dataLayer"];
         if (!Array.isArray(dl)) return;
@@ -88,7 +92,7 @@ export function watchCmp(p: Policy, report: Report) {
       // the defaults grant more than strictly necessary (no banner needed there).
       const read = (ids: string[]) => {
         const closed = typeof w["OneTrust"]?.IsAlertBoxClosed === "function" && w["OneTrust"].IsAlertBoxClosed() === true;
-        if (closed || ids.some((g) => g !== "C0001")) send({ adapter: "onetrust", groups: ids });
+        if (closed || ids.some((g) => g !== "C0001")) send({ adapter: "onetrust", groups: ids }, closed);
       };
       addEventListener("OneTrustGroupsUpdated", (e) => {
         const d = (e as CustomEvent).detail;
@@ -101,7 +105,7 @@ export function watchCmp(p: Policy, report: Report) {
       // Before a response the consent is Cookiebot's default, not the visitor's answer.
       const read = () => {
         const c = w["Cookiebot"]?.consent;
-        if (c && w["Cookiebot"].hasResponse) send({ adapter: "cookiebot", consent: { preferences: !!c.preferences, statistics: !!c.statistics, marketing: !!c.marketing } });
+        if (c && w["Cookiebot"].hasResponse) send({ adapter: "cookiebot", consent: { preferences: !!c.preferences, statistics: !!c.statistics, marketing: !!c.marketing } }, true);
       };
       for (const name of ["CookiebotOnConsentReady", "CookiebotOnAccept", "CookiebotOnDecline"]) addEventListener(name, read);
       if (w["Cookiebot"]?.hasResponse) read();
