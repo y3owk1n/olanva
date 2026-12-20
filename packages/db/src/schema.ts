@@ -48,6 +48,20 @@ export const sourceState = pgTable("source_state", {
   lastErrorAt: timestamp({ withTimezone: true }),
 });
 
+// A CSV import, with the consent it declared (B188, B59).
+export const imports = pgTable("imports", {
+  id: uuid().primaryKey().defaultRandom(),
+  workspaceId: uuid().notNull().references(() => workspaces.id),
+  sourceId: uuid().notNull().references(() => sources.id),
+  actor: text().notNull(),
+  file: text(),
+  spec: jsonb().notNull(),
+  rows: integer().notNull(),
+  imported: integer().notNull(),
+  skipped: integer().notNull(),
+  createdAt: timestamp({ withTimezone: true }).notNull(),
+});
+
 // What a pull last saw of a record's consent fields, so only a change counts (B59, D31).
 export const sourceRecords = pgTable(
   "source_records",
