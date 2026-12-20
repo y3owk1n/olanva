@@ -1,4 +1,5 @@
 import { and, asc, eq, inArray, isNull, lt, ne, or } from "drizzle-orm";
+import { eventKey, ruleFor } from "@fluxwren/config";
 import { parseDuration, type DestinationModule } from "@fluxwren/destinations";
 import { asSystem, deliveries, events, ingestQueue, sources, type Tx } from "@fluxwren/db";
 import type { Clock } from "./clock.js";
@@ -10,10 +11,7 @@ type NewDelivery = typeof deliveries.$inferInsert;
 
 const DEFAULT_WAIT = "10m";
 
-// The name config keys on: the event name for track, the call type otherwise.
-export function eventKey(body: Body): string {
-  return body["type"] === "track" ? String(body["event"]) : String(body["type"]);
-}
+export { eventKey };
 
 export type RouterDeps = {
   db: Parameters<typeof asSystem>[0];
@@ -79,7 +77,7 @@ async function routeOne(deps: RouterDeps, tx: Tx, row: Row, source: { name: stri
     if (!d.enabled) continue;
     const module = deps.catalogue[d.module];
     if (!module) continue;
-    const rule = d.events ? (d.events[key] ?? d.events["*"]) : {};
+    const rule = ruleFor(d, key);
     if (!rule) continue; // not routed to this destination
     const path = rule.path ?? module.defaultPath;
     for (const p of path === "both" ? (["server", "browser"] as const) : [path]) {

@@ -3,3 +3,4 @@ export * from "./schema.js";
 export * from "./validate.js";
 export * from "./secrets.js";
 export * from "./browser.js";
+export * from "./rules.js";

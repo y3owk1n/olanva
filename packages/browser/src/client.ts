@@ -162,7 +162,7 @@ export function createClient(opts: ClientOptions) {
       const rule = d.events[key] ?? d.events["*"] ?? (d.all ? {} : undefined);
       if (!rule || d.purposes.some((p) => p !== "necessary")) continue;
       const part = parts()[d.module];
-      const copy = rule.as ? { ...event, event: rule.as } : { ...event };
+      const copy = rule.as && event["type"] === "track" ? { ...event, event: rule.as } : { ...event };
       Promise.resolve()
         .then(() => (part ? part.send(copy, d.settings) : Promise.reject(new Error(`no browser part for ${d.module}`))))
         .then(

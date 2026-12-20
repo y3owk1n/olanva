@@ -1,5 +1,5 @@
 import { and, asc, eq, gt, inArray, lte, sql } from "drizzle-orm";
-import { decryptSecrets } from "@fluxwren/config";
+import { decryptSecrets, eventKey, renamed, ruleFor } from "@fluxwren/config";
 import type { DestinationModule, Result, RoutedEvent } from "@fluxwren/destinations";
 import { asSystem, connections, deliveries, destinationState, events, type Db, type Tx } from "@fluxwren/db";
 import type { Clock } from "./clock.js";
@@ -84,7 +84,8 @@ async function deliverGroup(deps: DeliverDeps, tx: Tx, group: Due[], now: Date):
   const ready: { d: Due; payload: unknown }[] = [];
   for (const d of group) {
     // receivedAt as Segment names it, for vendors that need a time when the event has none.
-    const event = { ...(d.body as RoutedEvent), receivedAt: d.receivedAt.toISOString() };
+    const body = d.body as RoutedEvent;
+    const event = renamed({ ...body, receivedAt: d.receivedAt.toISOString() }, ruleFor(dest, eventKey(body)));
     if (now.getTime() - d.receivedAt.getTime() > module.maxEventAgeMs) {
       await finish(tx, d, now, { status: "dead", lastError: { message: `older than ${module.title} accepts` } });
       continue;
