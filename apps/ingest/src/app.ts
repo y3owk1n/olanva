@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
-import { browserPlan, check, configSchema, consentPolicy, EMPTY_CONFIG, type Config, type Verdict } from "@fluxwren/config";
+import { browserPlan, check, pageRules, configSchema, consentPolicy, EMPTY_CONFIG, type Config, type Verdict } from "@fluxwren/config";
 import { granted, type Policy } from "@fluxwren/consent";
 import { clientIp, encodeFwConsent, parseCookies, vendorCookies, type IpOptions } from "@fluxwren/cookies";
 import { uuidv7 } from "@fluxwren/ids";
@@ -252,7 +252,8 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
     const { config: published_, policy } = await published(deps, source.workspaceId);
     const destinations = source.type === "browser" ? browserPlan(published_, catalogue) : [];
     const parts = [...new Set(destinations.map((d) => d.module))].map(part);
-    const config = JSON.stringify(JSON.stringify({ workspaceId: source.workspaceId, destinations, consent: policy }));
+    const rules = source.type === "browser" ? pageRules(published_) : [];
+    const config = JSON.stringify(JSON.stringify({ workspaceId: source.workspaceId, destinations, consent: policy, rules }));
     const body = [...parts, sdk.replace(/(["'`])%%FW_CONFIG%%\1/, () => config)].join("\n");
     // Short enough that a publish reaches pages within B120's 60 seconds.
     const etag = `"${createHash("sha256").update(body).digest("base64url").slice(0, 22)}"`;
