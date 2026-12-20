@@ -32,7 +32,21 @@ export type Workspace = { id: string; name: string; kind: "shop" | "leads"; appr
 export type Me = { email: string; instanceAdmin: boolean; mail: boolean };
 
 export type Path = "server" | "browser" | "both";
-export type Rule = { path?: Path; as?: string };
+// Mapping overrides (D21), as @fluxwren/config's schema has them.
+export type Scalar = string | number | boolean;
+export type Condition =
+  | { path: string; op: "equals"; value: Scalar }
+  | { path: string; op: "in"; values: Scalar[] }
+  | { path: string; op: "exists" | "missing" };
+export type Transform =
+  | { op: "lowercase" | "uppercase" | "trim" | "toNumber" | "toString" }
+  | { op: "multiply" | "divide"; by: number }
+  | { op: "round"; digits: number }
+  | { op: "default"; value: Scalar }
+  | { op: "join"; separator: string }
+  | { op: "pick"; field: string };
+export type FieldRule = { to: string; from?: string; value?: Scalar; transforms?: Transform[]; when?: Condition };
+export type Rule = { path?: Path; as?: string; when?: Condition; fields?: FieldRule[] };
 export type Destination = {
   module: string;
   connection?: string;
