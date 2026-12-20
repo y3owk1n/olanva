@@ -1,0 +1,48 @@
+import { z } from "zod";
+
+// Wire format: Segment's six calls with their common fields (D3).
+const json = z.record(z.string(), z.unknown());
+
+const common = {
+  messageId: z.string().min(1).max(100).optional(),
+  anonymousId: z.string().min(1).max(200).optional(),
+  userId: z.string().min(1).max(200).optional(),
+  timestamp: z.iso.datetime({ offset: true }).optional(),
+  sentAt: z.iso.datetime({ offset: true }).optional(),
+  context: z.looseObject({}).optional(),
+  integrations: json.optional(),
+};
+
+const track = z.object({ ...common, type: z.literal("track"), event: z.string().min(1).max(200), properties: json.optional() });
+const identify = z.object({ ...common, type: z.literal("identify"), traits: json.optional() });
+const page = z.object({ ...common, type: z.literal("page"), name: z.string().max(200).optional(), properties: json.optional() });
+const screen = z.object({ ...common, type: z.literal("screen"), name: z.string().max(200).optional(), properties: json.optional() });
+const group = z.object({ ...common, type: z.literal("group"), groupId: z.string().min(1).max(200), traits: json.optional() });
+const alias = z.object({ ...common, type: z.literal("alias"), previousId: z.string().min(1).max(200) });
+
+export const eventSchema = z
+  .discriminatedUnion("type", [track, identify, page, screen, group, alias])
+  .refine((e) => e.anonymousId !== undefined || e.userId !== undefined, {
+    message: "anonymousId or userId is required",
+  })
+  .refine((e) => e.type !== "alias" || e.userId !== undefined, {
+    message: "alias needs userId",
+    path: ["userId"],
+  });
+
+export type Event = z.infer<typeof eventSchema>;
+export type EventType = Event["type"];
+
+export const MAX_BATCH_EVENTS = 1000;
+
+export const batchSchema = z.object({
+  batch: z.array(z.unknown()).min(1).max(MAX_BATCH_EVENTS),
+  sentAt: z.iso.datetime({ offset: true }).optional(),
+  writeKey: z.string().optional(),
+  context: z.looseObject({}).optional(),
+});
+
+export type Batch = z.infer<typeof batchSchema>;
+
+// Segment's single-event paths (B2).
+export const pathTypes = { t: "track", i: "identify", p: "page", s: "screen", g: "group", a: "alias" } as const;
