@@ -160,7 +160,7 @@ function AddMember({ save }: { save: (email: string, role: Role, approver: boole
   const { me } = useWorkspace();
   const [open, setOpen] = useState(false);
   const [role, setRole] = useState<Role>("marketer");
-  const [made, setMade] = useState<{ email: string; password: string }>();
+  const [made, setMade] = useState<{ email: string; password: string; added: boolean }>();
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
@@ -176,9 +176,10 @@ function AddMember({ save }: { save: (email: string, role: Role, approver: boole
         return showError(err);
       }
     }
-    if (!(await save(email, role, f.get("approver") === "on"))) return;
-    if (password) setMade({ email, password });
-    else setOpen(false);
+    const added = await save(email, role, f.get("approver") === "on");
+    // The account exists now, so its password is shown even when adding it here failed.
+    if (password) setMade({ email, password, added });
+    else if (added) setOpen(false);
   }
   return (
     <Dialog
@@ -195,7 +196,8 @@ function AddMember({ save }: { save: (email: string, role: Role, approver: boole
         {made ? (
           <div className="grid gap-4">
             <DialogHeader>
-              <DialogTitle>{made.email} can sign in</DialogTitle>
+              <DialogTitle>{made.added ? `${made.email} can sign in` : `${made.email} has an account but is not in this workspace`}</DialogTitle>
+              {!made.added && <DialogDescription>Add them again with the name left empty.</DialogDescription>}
             </DialogHeader>
             <Shown title="One-time password" value={made.password} note="Shown this once. Send it to them privately. They change it under Change password after signing in." />
           </div>
