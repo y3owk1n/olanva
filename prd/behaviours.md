@@ -198,6 +198,14 @@ payload a destination module produces. The tag is the build order step in
   profile, its identifiers and its traits. The endpoint needs an admin key.
 - B77 [7] A merge emits a `Profile Merged` event that destinations can
   subscribe to. It reaches only destinations whose events name it.
+- B206 [7] A page-scoped anonymous id, or an event without the identity
+  purpose, links nothing and makes no profile. Its choice still reaches a
+  profile its other identifiers already have.
+- B207 [7] A profile keeps a daily count and value sum of each track event.
+  An event id sent from both browser and server counts once, and a merge
+  adds the two profiles' counts.
+- B208 [7] Two routers working at once on events that share identifiers end
+  with one profile and nothing parked.
 
 ## Privacy operations
 
@@ -466,6 +474,10 @@ payload a destination module produces. The tag is the build order step in
 - B58 [7] An event with no browser context (a source connector record, a CSV
   row, a server event without a request, an audience sync, a flow send) is
   checked against its profile's consent at routing time.
+- B209 [7] A known visitor's withdrawal reaches their profile with no event
+  after it, a banner replaying an older answer never outdates a newer
+  choice, and an opt-out alone (GPC, a GPP US opt-out) denies only the
+  purposes it names.
 - B59 [8] A source connector can map a field to a purpose (for example a
   HubSpot marketing opt-in to `marketing`), and a CSV import must name a
   consent column or a declared basis before it runs.

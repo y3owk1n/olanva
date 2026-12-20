@@ -560,7 +560,13 @@ closed OneTrust banner, a Cookiebot response, the site's own banner through
 say the choice is the person's. It records the purposes it denies as well
 as those it grants, at the time the choice was made: for a browser event
 the collector sets `consent.at` from `fw_consent`, so a CMP replaying a
-stored answer on a later page never outdates a newer choice made elsewhere. "No browser context" means
+stored answer on a later page never outdates a newer choice made elsewhere.
+Giving the same answer again does not move that time, so a withdrawal made
+elsewhere stands until the visitor changes their answer. A server or API
+caller may send `consent.at` itself, which a CRM source uses for the time an
+opt-in changed. An opt-out alone (`Sec-GPC`, a GPP US opt-out) is a choice
+too, carried as `signals.optedOut`. It records only those purposes as
+denied, since the rest of the state is a default. "No browser context" means
 the event carries no consent of its own. Events with no browser context
 (sources, CSV rows, server events without a request, audience syncs and
 flows) use the profile's consent at routing time. A profile with no record
