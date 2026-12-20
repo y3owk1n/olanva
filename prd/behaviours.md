@@ -1,0 +1,446 @@
+# Behaviours
+
+What the product promises. Each line is testable through a public boundary:
+an SDK call, the collector's HTTP API, the CLI, the config schema, or the
+payload a destination module produces. The tag is the build order step in
+`prd/product.md`.
+
+## Collection
+
+- B1 [1] `POST /v1/batch` with a valid write key and events in the wire
+  format returns 200 only after every event is in the ingest queue. A batch
+  with one invalid event returns 400 naming its index, and no event from the
+  batch is queued.
+- B2 [1] The collector accepts Segment's single event paths (`/v1/t`,
+  `/v1/i`, `/v1/p`, `/v1/s`, `/v1/g`, `/v1/a`) and an analytics.js client
+  pointed at it sends events that arrive unchanged in the raw log.
+- B3 [1] A browser source rejects a request whose `Origin` is not in its
+  `origins` list with 403.
+- B4 [1] Every accepted event appears in the raw log within 60 seconds,
+  under the partition for its source and receive hour.
+- B5 [4] The first response that carries the identity purpose as granted
+  sets `fw_id`, `HttpOnly`, `Secure`, `SameSite=Lax`, on the request's host
+  with a 400 day max age. Every later response refreshes its expiry. Before
+  that purpose is granted, or after it is denied, no `fw_id` is set and
+  events carry a page-scoped anonymous id marked `ephemeral`.
+- B13 [4] A response to a batch that changes consent sets `fw_consent` with
+  the granted purposes, the time and the config version.
+- B6 [1] A second event more than 30 minutes after the last one from the same
+  anonymous id gets a new session id. Within 30 minutes it keeps the old one.
+- B7 [1] An event with the same event id and source as one accepted in the
+  last 24 hours is accepted and not queued again.
+- B8 [1] The browser SDK loads from the own-origin path and sends events to
+  the same origin. No request goes to any other host unless a destination's
+  browser part makes it.
+- B9 [1] Events tracked while the network is down are sent once it returns,
+  in order, with their original timestamps. Events tracked just before
+  `pagehide` reach the collector.
+- B10 [4] Click ids on the landing URL (`gclid`, `gbraid`, `wbraid`,
+  `fbclid`, `ttclid`, `msclkid`, `li_fat_id`, and the configured `gclid`
+  fallback param) appear under `context.clickIds` on every later event from
+  that browser for 90 days, when the click id purpose is granted on the
+  landing page. Granted on a later page, they are gone and later events carry
+  none.
+- B11 [3] `/v1/sdk.js` for a source whose published destinations are all
+  `server` path contains no destination browser code.
+- B12 [1] `fluxwren tail` prints events as the collector accepts them, filtered by
+  source, event name or identifier.
+
+## Browser and server as one stream
+
+- B20 [2] An event sent with `fluxwren.fromRequest(req)` carries the anonymous
+  id, session, consent state, click ids and vendor cookies of the browser that
+  made the request.
+- B21 [2] `fromRequest` takes the client IP from the configured trusted proxy
+  headers and ignores those headers from an untrusted hop.
+- B22 [2] The browser and the server SDK, given the same event name and
+  `dedupKey`, produce the same event id.
+- B23 [2] A server event with an `x-fw-event-id` header passed through
+  `fromRequest` and no `dedupKey` uses that id.
+- B24 [2] A server event with no request and no explicit consent is routed
+  under its profile's consent (B57), or under `necessary` only when the
+  profile has none.
+- B25 [2] A server source request without a valid secret returns 401.
+- B26 [2] The server SDK runs unchanged in Node, Bun, Deno and Cloudflare
+  Workers.
+- B27 [3] When a browser source and a server source both send an event with
+  the same id, each destination gets one delivery. With `routeFrom` set on the
+  event's plan entry, server deliveries wait up to its `wait` (default 10
+  minutes) for that source's copy and use it. If it does not come, they use
+  the other copy and record `fallback`. Without `routeFrom`, the first copy
+  to arrive wins. The unused copy is recorded as `skipped` with reason
+  `duplicate`.
+
+## Routing and delivery
+
+- B30 [3] Every accepted event gets one delivery record per configured
+  destination and path. A server delivery is `pending`, `sent`, `retrying`,
+  `dead` or `skipped`. A browser delivery is `pending`, `fired`, `failed`,
+  `unconfirmed` (no receipt within 24 hours) or `skipped`. A skipped delivery
+  has a skip reason.
+- B31 [3] A delivery that fails with a retryable error retries with
+  exponential backoff for up to 24 hours, then goes to `dead`.
+- B32 [3] A delivery that fails with a permanent error (vendor 4xx other than
+  408 and 429) goes to `dead` without retrying.
+- B33 [3] A 429 with `Retry-After` delays that destination's deliveries until
+  the given time.
+- B34 [3] The console shows, for one event, each destination's status, the
+  payload sent and the vendor's response.
+- B35 [3] A destination receives events in batches no larger than its
+  module's `batchSize`.
+- B36 [3] Replay, from the console or `fluxwren replay`, resends dead deliveries,
+  or raw log events for a time range, to the named destinations with their
+  original event ids. It skips deliveries already `sent` unless forced, and
+  reports, without sending, events older than the module's `maxEventAge`.
+- B37 [3] A published config routes every event received from 60 seconds
+  after publish. Each event records the config version it was routed under.
+- B38 [3] Publishing a draft that fails the config schema is refused with the
+  failing fields named, and the published version stays in place.
+- B39 [3] A destination module's `map` returns the payload its fixtures
+  expect for every fixture event.
+
+## Dual path delivery
+
+- B40 [5] An event on a `both` path destination is sent by the browser tag
+  and by the server API with the same vendor dedup id, which is the event id.
+  The console shows both deliveries of the event, the browser one from its
+  receipt.
+- B41 [5] Meta receives `event_id`, `event_name`, `fbp` and `fbc` unhashed,
+  `em` and `ph` normalised and SHA-256 hashed, and `client_ip_address` and
+  `client_user_agent` from the event context.
+- B42 [5] TikTok receives the event id as `event_id`, `_ttp` and `ttclid`
+  when present, and hashed email and phone.
+- B43 [5] GA4 defaults to the `browser` path. A GA4 server delivery carries
+  `client_id` and `session_id` taken from the `_ga` and `_ga_<id>` cookies of
+  the event context. An event with no GA cookies on a GA4 server path is
+  skipped with reason `filter`. The module never generates either id (D17).
+- B44 [5] A Google Ads conversion carries whichever of `gclid`, `gbraid` and
+  `wbraid` the event has, and hashed user data for enhanced conversions.
+- B45 [5] Phone numbers are normalised to E.164 using the event's country
+  or the source default before hashing. Emails are trimmed and lowercased.
+- B46 [5] A personal field never leaves the deployment unhashed for a
+  destination whose module marks it hashed.
+- B47 [5] A Meta delivery for an event with a captured `fbclid` and no
+  `_fbc` cookie carries `fbc` as `fb.1.<ms when first seen>.<fbclid>` with the
+  `fbclid` unchanged. A Meta delivery never carries an `fbp` the platform made
+  up.
+
+## Consent
+
+- B50 [4] A destination receives an event only when every purpose it
+  declares is in the event's consent state. Otherwise the delivery is
+  `skipped` with reason `consent`.
+- B51 [4] The browser part of a destination never loads or runs until its
+  purposes are granted.
+- B52 [4] Browser events tracked before the CMP answers are held on the page
+  and sent with the answer attached. If the page closes first they are sent
+  with `consent: pending` and routed under `necessary` only.
+- B53 [4] A TCF v2.3 string, a GPP string, Google consent mode state, and
+  OneTrust and Cookiebot state each map to purposes through the configured
+  adapter.
+- B54 [4] A browser sending `Sec-GPC: 1` gets the purposes in `gpc.deny`
+  removed from its consent state.
+- B55 [4] A withdrawal of a purpose applies to every event collected after
+  it, on both paths, and to no event before it.
+- B56 [4] Destinations that accept consent fields (Google consent mode
+  parameters, Meta and TikTok data processing options) receive the event's
+  consent in that form.
+
+## Tracking plan
+
+- B60 [6] An event that breaks its plan schema with `onViolation: "flag"` is
+  routed and recorded as a violation. With `"block"` it is recorded, written
+  to the raw log and not routed. `fluxwren replay` routes it once it passes the
+  current plan.
+- B61 [6] An event name not in the plan follows the plan's `unplanned` rule:
+  `allow`, `flag` or `block`.
+- B62 [6] `fluxwren types` emits types from the published tracking plan that make
+  `track` reject an unknown event name or a wrong property type at compile
+  time.
+- B63 [6] The console lists violations by rule with a sample payload and a
+  count per day.
+
+## Identity and profiles
+
+- B70 [7] Events that share any identifier resolve to the same profile.
+- B71 [7] `identify` with a user id links the anonymous id to it, and earlier
+  events from that anonymous id resolve to the user's profile.
+- B72 [7] A link that would give a profile more identifiers of one type than
+  its limit is refused and recorded, and the event resolves to the profile of
+  its highest priority identifier.
+- B73 [7] An identifier value on the blocklist never links anything.
+- B74 [7] A merge keeps the older profile id. `GET /v1/profiles/<old id>` of
+  the absorbed profile returns the surviving profile.
+- B75 [7] A trait set later by event timestamp wins, unless the trait has a
+  source priority in config.
+- B76 [7] `GET /v1/profiles?email=...` (or any identifier type) returns the
+  profile, its identifiers and its traits. The endpoint needs an admin key.
+- B77 [7] A merge emits a `Profile Merged` event that destinations can
+  subscribe to.
+
+## Privacy operations
+
+- B90 [9] `fluxwren erase` with any identifier suppresses the profile and
+  deletes its traits, identifiers, click ids, rollups, subscriptions, flow
+  runs, send ledger rows and audience memberships, deletes the raw log keys
+  of all its identifiers, removes it from synced audiences, and calls
+  `erase` on every destination module that has one. The suppression keeps
+  only hashed identifiers.
+- B91 [9] An event carrying a suppressed identifier is dropped and counted,
+  and written to neither the raw log nor the queue. This covers collected
+  events, source connector records and CSV rows, so a pull source cannot
+  bring an erased person back. An event that resolves to a suppressed
+  profile through the graph is dropped at the router.
+- B92 [9] `fluxwren erase` prints a report naming each destination as requested,
+  confirmed, failed or not offered.
+- B93 [9] After erasure, raw log lines for that profile return personal
+  fields as undecryptable on read and in replay.
+- B94 [9] `fluxwren export` with any identifier writes the profile, traits,
+  click ids, consent and subscriptions, audience memberships, sends, and
+  every raw log event for it to one JSON file.
+- B95 [9] Raw log partitions older than the configured retention are
+  deleted.
+
+## Warehouses
+
+- B100 [10] A warehouse destination creates one table per event name plus
+  `tracks`, `identifies`, `pages` and `profiles`, and adds a column when a
+  new property appears.
+- B101 [10] A property whose type changes lands in a new column suffixed with
+  the type and the load does not fail.
+- B102 [10] Loading the same raw log hour twice leaves each event in the
+  warehouse once.
+
+## Audiences
+
+- B110 [11] An audience's members are re-evaluated within 15 minutes of an
+  event that changes membership, and at least hourly for rules with a time
+  window, so a member whose window expires leaves with no new event.
+- B111 [11] Joining and leaving members sync to Meta custom audiences, Google
+  Data Manager audiences and TikTok audiences, as add and remove deltas or a
+  full replace as each module declares, with identifiers normalised and
+  hashed per vendor (D14). Delta modules also reconcile in full daily.
+- B112 [11] An audience never syncs a profile whose consent lacks the
+  destination's purposes.
+- B113 [11] A trait read from a warehouse query on a schedule is set on the
+  matching profiles.
+- B114 [11] The builder shows the audience's current size and the share of
+  members with a hashable email or phone before it is saved.
+- B115 [11] Each synced audience shows the vendor's own reported status,
+  size or match figures, as the vendor returns them, and the time of the
+  last sync. The console does not invent a minimum size.
+- B116 [11] A profile that is erased, suppressed or loses the destination's
+  purposes is removed from every synced audience at the next sync.
+- B117 [11] A rule over an event count in a window uses the profile's daily
+  rollups and accepts windows up to the configured lookback (default 90
+  days). A longer window is refused with the limit named.
+- B118 [11] An audience is a draft until published, and its rules use only
+  the closed shape of D25.
+
+## Console and publishing
+
+- B120 [3] A destination added from the catalogue and published receives
+  events with no site deploy, and its browser part is in `/v1/sdk.js` within
+  60 seconds of publish.
+- B121 [3] Every publish creates a config version with its author, time and
+  a diff against the one before. Rollback publishes the chosen earlier
+  version as a new version.
+- B122 [3] A draft changes no routing and no bundle until it is published.
+- B123 [3] The admin API refuses an edit from a `viewer`, user and source
+  changes from anyone but the workspace's `owner`, approval from anyone
+  without the `approver` permission, and erasure from anyone but `privacy`
+  or `owner`. Plugin installs need an instance admin.
+- B124 [3] A saved vendor secret is never returned by the admin API. The
+  console shows only that it is set and its last four characters.
+- B125 [3] Every edit, publish, rollback, replay and erasure is in the audit
+  log with its actor and time.
+- B126 [5] Preview of a draft shows, for the last 100 matching raw log events,
+  the payload each changed destination gets under the published config and
+  under the draft. No request reaches a vendor.
+- B127 [5] Test on a destination sends chosen events through its vendor test
+  facility (`test_event_code` for Meta and TikTok, `/debug/mp/collect` for
+  GA4, `validateOnly` for Google Data Manager) and shows the vendor's answer.
+  A destination with no test facility shows that test is not available.
+- B128 [5] A standard event with no user mapping reaches each ad destination
+  as that vendor's standard event, with value, currency and item ids mapped by
+  the module's defaults.
+- B129 [3] Destination health shows, for the last 24 hours and 7 days, the
+  count of deliveries in each status of B30, per path, with skips grouped by
+  reason in plain words. For each destination the counts add up to the
+  events routed to it. GA4 shows `accepted by Google`, never `counted`, and
+  a browser delivery shows `tag fired`, never `sent`.
+- B130 [5] Each ad destination shows the share of its delivered conversions
+  that carried a click id, a hashed email, and the vendor cookie, and warns
+  when a share falls by half against the 7 days before.
+- B131 [3] When a destination's dead deliveries or a chosen event's volume
+  crosses its threshold, the console raises an alert and posts it to the
+  configured email or Slack webhook.
+- B132 [3] A vendor error shows the vendor's message, the field it names and
+  the fix suggested by the module's error catalogue.
+- B133 [5] When the SDK reports a CSP violation from a destination's browser
+  part, the console names the host the site must allow.
+- B134 [4] Console counts show events with an `ephemeral` anonymous id apart
+  from the rest, as before consent, and do not count them as visitors.
+- B135 [5] A server delivery whose mapped payload fails the module's
+  `validate` is not sent. It goes to `dead` with the failing fields named.
+- B136 [5] Preview lists the `validate` issues of each previewed payload.
+  Publishing a draft whose preview has issues asks for confirmation and
+  shows their count.
+- B137 [5] A test send uses new event ids, never the ids of real events.
+- B138 [5] A mapping override accepts only the fields, sources, transforms
+  and conditions D21 lists. Anything else is refused with the field named.
+
+## Workspaces
+
+- B140 [1] Every source, write key, config version, profile, identifier key,
+  suppression, delivery and raw log partition belongs to one workspace. A
+  request with one workspace's write key never reads or writes another's
+  data.
+- B141 [7] Profiles never merge across workspaces. Two sites in one
+  workspace share a profile only through a shared user id, email or phone.
+- B142 [3] A user can belong to several workspaces with a different role in
+  each, and the console shows only the workspaces they belong to.
+- B143 [1] The UUIDv5 event id of D8 uses the workspace id as its namespace,
+  so the same `dedupKey` in two workspaces gives two ids.
+
+## Approvals
+
+- B150 [3] With approvals on, a draft cannot be published until a user other
+  than its author with the `approver` permission approves it.
+- B151 [3] An approval covers the exact draft content it was given on. Any
+  edit to the draft after approval clears it.
+- B152 [3] A workspace has one draft at a time, and publish can take a chosen
+  subset of its changed items, leaving the rest in the draft. Publishing is
+  refused when the version the draft was based on is no longer the published
+  one, and the console offers to rebase the draft.
+- B153 [3] Rollback to an earlier published version needs no approval and is
+  recorded in the audit log with who did it and why.
+- B154 [3] Approvals can be required for every draft, or only for drafts that
+  touch protected items (ad destinations, conversion events, consent map).
+
+## Codeless events
+
+- B160 [6] A codeless rule with a URL match, a click on a selector, a form
+  submit or an element becoming visible emits its planned event once per
+  match, with the properties its extractors name.
+- B161 [6] A codeless rule never reads the value of an input, textarea or
+  select, with one exception: a form rule may name one email or phone field
+  as its identify field. Its value is read only on submit, only when the
+  identity purpose is granted, and sent as an `identify`. Other extractors
+  read only URL parts, element text, attributes and dataLayer keys.
+- B162 [6] A codeless rule is part of the draft, previews and gets approved
+  like any other change, and reaches the bundle only on publish.
+- B163 [6] Test on URL opens the page on the live site with the tagger's
+  signed token and shows which rules matched which elements, without sending
+  events.
+- B164 [6] Health shows how often each codeless rule fired per day, and
+  alerts when a rule that fired in each of the last 7 days fires zero times
+  in a day.
+- B165 [6] A `dataLayer.push` whose event name matches a dataLayer rule emits
+  the mapped event, so sites already on GTM work without new code.
+- B166 [6] Mapping a codeless event to an ad platform's purchase event warns
+  that browser-observed revenue can be wrong and suggests the server event.
+- B167 [6] The visual tagger opens on the live site only with a signed token
+  from the console that expires within 10 minutes, and creates draft rules
+  only.
+
+## First run
+
+- B170 [3] A new workspace shows a setup checklist whose items tick
+  themselves from observed traffic: a page event through the own-origin
+  path, `fw_id` set after consent, a consent signal read, a server event
+  carrying request context, a standard event seen, a browser and server pair
+  with one event id for the workspace's main conversion (`Order Completed`
+  for shops, `Lead Created` for lead sites), an `identify` that links a web
+  visitor to an email, and a destination tested and published.
+- B171 [3] An unticked item names what is missing and, for engineer items,
+  offers a share link to an install page with the workspace's keys and the
+  snippet for the detected platform filled in.
+- B172 [3] The install page link works without a console account, shows no
+  secrets, and expires after 7 days.
+- B173 [3] `fluxwren doctor` checks the same items from the CLI and exits
+  non-zero naming each failing item.
+- B174 [3] Once complete, the checklist leaves the home screen. An item that
+  later stops being true (no events for an hour, consent signal gone) shows
+  as a warning on the home screen.
+
+## Sources and integrations
+
+- B180 [8] A webhook source verifies the vendor's signature and rejects an
+  unsigned or badly signed request with 401, recording it.
+- B181 [8] A Shopify `orders/create` webhook becomes one `Order Completed`
+  with the order id as `dedupKey`, so it dedups with the storefront's own
+  event (B22).
+- B182 [8] A Stripe `invoice.paid` or `checkout.session.completed` webhook
+  becomes the mapped standard event with the Stripe customer id as an
+  identifier.
+- B183 [8] A pull source (HubSpot, Salesforce) fetches only records changed
+  since its stored cursor, and a restart resumes from the cursor without
+  gaps or repeats of the same change.
+- B184 [8] A CRM record becomes an `identify` with its email, phone and CRM
+  id as identifiers, and a configured stage change becomes the mapped event,
+  such as `Lead Qualified` or `Deal Won`.
+- B185 [8] A CRM conversion sent to Google Ads carries the `gclid`, `gbraid`
+  or `wbraid` the profile was last seen with inside the vendor's click
+  window, or hashed email and phone for enhanced conversions when it has
+  none.
+- B186 [8] A CRM conversion sent to Meta has `action_source`
+  `system_generated` and the Meta lead id when the record has one, and its
+  `event_time` within the vendor's limit. Older ones are reported, not sent.
+- B187 [8] An event that came from a connected app is never delivered back
+  to the same app account, and a trait write that would not change the
+  destination's value is skipped with reason `unchanged`.
+- B188 [8] A CSV import maps columns to identifiers, traits or event fields,
+  previews the first 100 rows with `validate` issues, and imports only after
+  the marketer confirms.
+- B189 [8] Each source shows its last successful run or webhook, records
+  received, records rejected with reasons, and alerts after a configured
+  silence.
+
+## Activation
+
+- B190 [12] An audience synced to Klaviyo, Customer.io, Braze, Mailchimp,
+  Brevo or Dittofeed adds and removes members as they join and leave, and
+  chosen traits update on the vendor's profile.
+- B191 [12] A flow runs its steps in order for each profile that meets its
+  trigger, at most once per trigger occurrence.
+- B192 [12] A marketing send goes only to a profile subscribed to that
+  channel. A missing subscription skips the step with reason `not
+  subscribed`.
+- B193 [12] Quiet hours delay a send to the next allowed time in the
+  recipient's time zone, and a frequency cap skips it with reason `cap`.
+- B194 [12] A retried send step never delivers a second message to the same
+  profile for the same flow run and step.
+- B195 [12] An unsubscribe link, a one-click unsubscribe header, an SMS STOP
+  or a WhatsApp opt-out ends that channel's subscription within one minute,
+  and records `Unsubscribed` with its source.
+- B196 [12] A WhatsApp send uses an approved template chosen in the console,
+  with its variables mapped to traits. A template not approved by Meta
+  cannot be selected.
+- B197 [12] Flow preview shows how many profiles would receive each send now
+  and a sample of them, and test sends only to the author.
+- B198 [12] Pausing a flow stops all pending sends within one minute. Resume
+  continues from each run's current step.
+- B199 [12] Delivery and engagement webhooks from a channel provider become
+  events on the profile (`Email Delivered`, `Email Opened`,
+  `Email Bounced`, `Message Read`).
+- B200 [12] A hard bounce or a spam complaint suppresses that email address
+  for marketing sends.
+- B201 [12] Installing a plugin shows the hosts it calls and the purposes it
+  needs, and a plugin with a browser part stays off the site until an admin
+  enables that part.
+
+## Profile consent
+
+- B57 [7] A profile keeps the latest explicit choice for each purpose with
+  its time and source (browser, CRM field, CSV column, API). The most recent
+  explicit choice from any source wins for that purpose.
+- B58 [7] An event with no browser context (a source connector record, a CSV
+  row, a server event without a request, an audience sync, a flow send) is
+  checked against its profile's consent at routing time.
+- B59 [8] A source connector can map a field to a purpose (for example a
+  HubSpot marketing opt-in to `marketing`), and a CSV import must name a
+  consent column or a declared basis before it runs.
+- B202 [8] A form's hidden field named in the source settings is filled with
+  the anonymous id on submit, and a CRM record carrying that field links to
+  the web profile.

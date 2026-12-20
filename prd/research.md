@@ -1,0 +1,274 @@
+# Research
+
+What the market and the browsers looked like on 2026-12-20. Facts here age.
+Each carries how sure it is. Re-check a fact before a decision leans on it.
+
+Confidence: **primary** means the vendor's or standard body's own page was
+read in full. **snippet** means a search result excerpt from that page, not
+read in full. **secondary** means vendor blogs or press, not confirmed
+upstream.
+
+## Prior art
+
+| Product | Model | Licence | Strength | Gap this project fills |
+|---|---|---|---|---|
+| Segment (Twilio) | SaaS CDP | closed | spec everyone copies, huge catalogue, Unify profiles | price by volume, vendor domain, no self-host |
+| mParticle, Tealium | SaaS CDP, enterprise | closed | mobile, governance, EventStream server side | price, weight |
+| RudderStack | warehouse-first CDP | SDKs MIT, server and transformer ELv2 since Sept 2023 (snippet) | Segment-compatible API, many destinations | not OSI open source, profiles are cloud only |
+| Snowplow | behavioural data pipeline | Snowplow Limited Use Licence for new core versions, no production use without a commercial licence (snippet) | schemas (Iglu), data quality | not a CDP for activation, licence |
+| Jitsu | event ingestion to warehouse | MIT (snippet) | simple, self-host, cheap | few ad destinations, no profiles |
+| PostHog CDP | analytics with realtime destinations | MIT core | Hog functions for transforms and destinations | tied to PostHog as the store |
+| Server-side GTM, Stape | tag container on a server | closed, GTM | marketer UX, Google ecosystem | GTM model, no identity or profiles |
+| Google tag gateway | first-party serving of Google tags via CDN or sGTM | closed | GA 2025-05-08, Google reports +11% signals (snippet) | Google tags only |
+| Cloudflare Zaraz, Managed Components | edge tag runtime | Managed Components open spec (2022) | runs vendor logic off the page | Cloudflare only, no profiles |
+| walkerOS (elbwalker) | event collection framework, source to collector to destination | MIT (primary) | browser sources, server sources (Express, fetch runtimes, Lambda, Cloud Functions), server destinations (Meta CAPI, GA4 MP, Data Manager, TikTok Events API, warehouses), events wait for consent | no identity or profiles, a bounded in-memory dead letter list (100 by default), no documented durable queue, replay or erasure (primary) |
+| Hightouch, Census | composable CDP on the warehouse | closed | audiences from warehouse SQL | needs a warehouse and a collector |
+
+Takeaway: walkerOS already covers browser and server collection, consent
+gating and server destinations under MIT. No open source project adds a
+durable delivery log with per destination status and replay, a
+deterministic identity graph with profiles, and erasure on top. That is this
+project's gap. Building collection on walkerOS is an open question in
+`prd/product.md`.
+
+## Event spec
+
+- Segment's spec has six calls: `identify`, `track`, `page`, `screen`,
+  `group`, `alias`. Each message has common fields (`messageId`,
+  `anonymousId`, `userId`, `timestamp`, `context`) plus `properties` or
+  `traits` (snippet). RudderStack and Customer.io accept the same shape.
+  Being compatible lets an existing analytics.js setup switch by changing the
+  endpoint and key.
+
+## Browsers
+
+- **Chrome** keeps third-party cookies on by default. Google dropped the
+  user choice prompt (April 2025) and retired Privacy Sandbox APIs (October
+  2025). CHIPS and FedCM stay. (secondary, consistent across sources)
+- **Safari ITP** (primary, webkit.org/tracking-prevention):
+  - Script-writeable storage, including cookies set by `document.cookie`, is
+    deleted after 7 days without user interaction on the site.
+  - After a visit through a decorated link from a classified tracker, cookies
+    created in JavaScript on the landing page are capped at 24 hours.
+  - Cookies set in an HTTP response through third-party CNAME cloaking or
+    "third-party IP address cloaking" are capped at 7 days. A CNAME into the
+    site's own domain is not capped. WebKit does not define the IP rule.
+- **Safari Link Tracking Protection** strips `gclid`, `fbclid`, `msclkid` in
+  Private Browsing, Mail and Messages since Safari 17. `gbraid` and `wbraid`
+  survive. (secondary)
+- **Safari 27 beta** (Stape, 2026-07-16, inference from beta code): adds
+  `twclid`, `si`, `xmt` to stripping, adds Segment, Tealium and LinkedIn
+  Insight endpoints to the Advanced Fingerprinting Protection list, and may
+  check destination IPs. Only Tealium and `twclid` were confirmed by Stape's
+  own tests. (secondary, unconfirmed)
+
+Design consequence: collect on a path of the site's own origin, served by the
+site's own infrastructure, and set the identity cookie from the server
+response, not from script (D4).
+
+## Vendor APIs
+
+- **Meta Conversions API**: pixel and server events dedup on `event_name`
+  plus `event_id`, or on `event_name` plus `fbp` or `external_id` (snippet).
+  `fbp`, `fbc`, IP and user agent go unhashed. Email and phone go SHA-256
+  hashed after normalising (snippet). From the fbp and fbc page (primary):
+  `fbc` is `fb.<subdomainIndex>.<creationTime ms>.<fbclid>`, and without a
+  pixel the advertiser may build it from the `fbclid` in the request URL,
+  with subdomain index 1 and the time the `fbclid` was first seen, leaving
+  the `fbclid` unchanged. `fbp` is `fb.<subdomainIndex>.<creationTime>.<random>`
+  and its random part is described as generated by the pixel. The page does
+  not say a server may create one.
+- **Meta keeps the first copy** (snippet): among duplicates within 48 hours
+  of the first receipt, Meta considers only the first, and favours the
+  browser copy when both arrive within 5 minutes. `event_time` may be at most
+  7 days old or the whole request fails. Purchases may use a 28 day dedup
+  window. Meta's Events Manager generates a Conversions API token for users
+  with developer rights on the business.
+- **TikTok standard events** (snippet): since 2025-05-01 for web,
+  `CompletePayment` is `Purchase` and `SubmitForm` is `Lead`. Old names keep
+  working and show under the new ones.
+- **TikTok Events API** (snippet): dedup needs pixel id, event name and the
+  same `event_id` on both paths. Falls back to the `_ttp` cookie when
+  `event_id` is missing. Window up to 48 hours. `ttclid` is the click id.
+- **GA4 Measurement Protocol** (primary): `client_id` should match the id
+  the Google tag generated. "Don't generate a synthetic `session_id`" on the
+  server, since that starts a server-only session that may lack source,
+  medium and landing page. To inherit session attributes send the matching
+  `session_id` within 24 hours of session start. `session_start` and
+  `first_visit` are reserved. `/mp/collect` returns 204 even when the payload
+  has errors or attribution fails. 25 events per request, 130 kB body,
+  backdating up to 72 hours. Since 2026-02-17 it accepts the raw cookie
+  values (snippet).
+- **Google Data Manager API** (snippet): GA since December 2025. Offline and
+  enhanced conversions for leads since v1.2 (August 2025). Full audience
+  lifecycle since v1.5 (February 2026), targetable at 100 members. Google
+  publishes upgrade mappings from the Google Ads API. No end-of-life date for
+  the Google Ads API upload was found.
+
+- **Vendor test facilities**: Meta takes a `test_event_code` and shows the
+  events in Events Manager, Test Events, within about 20 minutes (snippet).
+  TikTok takes a `test_event_code` from its Test Events tab, and third-party
+  guides say live events carrying it are not saved (snippet). GA4 has a
+  validation server at `/debug/mp/collect` that returns `validationMessages`,
+  since `/mp/collect` reports no errors (snippet). Google Data Manager
+  `events.ingest` takes `validateOnly`, which checks the request without
+  running it (snippet).
+
+## Audience sync
+
+- **Meta custom audiences** (primary): add with `POST /{audience_id}/users`,
+  remove with `DELETE`, full replace with `/usersreplace` in a session. Up
+  to 10,000 records per request. Identifiers include email, phone, name,
+  location, `MADID` and `EXTERN_ID`, SHA-256 hashed and normalised except
+  `MADID` and external ids. Responses report received and invalid counts.
+  Changes take up to 24 hours. Custom Audience terms must be accepted. The
+  page gives no targeting minimum. Third-party docs say 100 or 1,000
+  (secondary, conflicting).
+- **Google Data Manager Customer Match** (primary): create a user list, then
+  `audienceMembers.ingest` up to 10,000 per request, `removeAll` to clear.
+  Email and phone SHA-256 hashed, E.164 phone. Customer Match terms must be
+  accepted on ingest. `adUserData` and `adPersonalization` consent is
+  optional per request. Targetable at 100 members. Reports match rate
+  percentage.
+- **TikTok custom audiences** (secondary): the Ads Manager customer file
+  needs at least 1,000 entries and accepts hashed or plain email, phone or
+  mobile ad id. The Business API docs did not load, so API limits are
+  unverified.
+- **Segment Engage** (snippet): audiences combine events, traits, computed
+  traits and other audiences with "within N days" windows. Real-time and
+  batch computation, with batch windows not updating in real time.
+
+## Sources and CRM
+
+- **Meta Conversions API for CRM** (snippet): `action_source`
+  `system_generated`, a CRM name in `custom_data`, the Meta lead id as the
+  best match key, `event_time` at most 7 days old. Send every lead stage.
+- **HubSpot** (snippet): webhook subscriptions on contact, company and deal
+  property changes are configured per app. Private apps can use webhooks.
+- **Salesforce** (snippet): Change Data Capture over the gRPC Pub/Sub API,
+  for example `/data/OpportunityChangeEvent`, with managed subscriptions to
+  resume.
+- **Shopify** (snippet): checkout tracking only through web pixels, which
+  run in a sandbox and wait for the customer's consent before replaying
+  events.
+- **Shopify app proxy** (snippet): requests through `/apps/...` reach the
+  app from the shop's domain, but Shopify removes `Cookie` from the request
+  and `Set-Cookie` from the response.
+- **Not yet read**: Shopify and Stripe webhook topic names, the HubSpot and
+  Salesforce endpoints for incremental pulls, Klaviyo, Customer.io, Braze,
+  Mailchimp, Brevo and Dittofeed APIs, TikTok's audience API, WhatsApp opt-in
+  policy, and Better Auth custom role definitions. Check each before its
+  module is built.
+- **Airbyte** (snippet): connectors are ELv2, the protocol is MIT. Reusing
+  connectors would bring ELv2 code into an Apache-2.0 project.
+
+## Activation
+
+- **WhatsApp Business Platform** (snippet): business-initiated messages use
+  pre-approved templates in marketing, utility or authentication categories,
+  billed per delivered message from Meta's rate card. Pricing changes landed
+  2026-08-01 and 2026-10-01. Opt-in rules were not found in these results
+  and need checking before build.
+- **Dittofeed** (snippet): open source customer engagement, MIT core,
+  journeys and broadcasts over email, SMS, WhatsApp, push and Slack,
+  self-hostable with Docker Compose. Multi-tenancy and white-labelling are
+  commercial.
+
+## Codeless events
+
+- PostHog actions and Heap's visual labeling define events on a live site
+  without code, and Heap defines them retroactively over autocaptured
+  history (snippet, vendor comparisons).
+
+## Stack, checked 2026-12-20 on the npm registry
+
+next 16.5.3, react 19.3.1, vite 8.4.4, @tanstack/react-router 1.171.0,
+@tanstack/react-query 5.108.9, hono 5.0.3, better-auth 1.7.31,
+drizzle-orm 0.45.4, zod 4.6.7, tailwindcss 4.3.5, pg-boss 12.43.0,
+vitest 5.1.2, @playwright/test 1.66.1, tsdown 0.23.11, turbo 2.11.17.
+Node LTS is 26. Better Auth (primary, docs): organization plugin with
+invitations and per-organization SSO (OIDC and SAML), API keys with expiry,
+permissions, rate limits and organization ownership, a Drizzle adapter for
+Postgres, Hono mounting. Custom role definitions were read only in summary
+and need checking. No built-in way to force 2FA enrolment.
+
+## Consent and law
+
+- **IAB TCF v2.3** was mandatory from 2026-02-28 (IAB) or 2026-03-01 (Google
+  Ad Manager). It adds the disclosed vendors segment. (snippet)
+- **Google Consent Mode v2** signals: `ad_storage`, `analytics_storage`,
+  `ad_user_data`, `ad_personalization`. Basic mode blocks tags until consent.
+  Advanced mode sends cookieless pings on denial. (secondary)
+- **EU Digital Omnibus** (proposal, not law): would add a closed list of
+  consent-exempt purposes and make machine-readable browser preference
+  signals binding on sites. Compromise texts disagree on whether the rule
+  moves into the GDPR or stays in ePrivacy Article 5(3). Lawyers expect
+  third-party analytics to still need consent. (secondary, conflicting)
+- **GPC** (Global Privacy Control) is a legally recognised opt-out signal in
+  several US states.
+
+## Identity resolution
+
+- Segment Unify's rules (snippet): a priority order of identifier types, a
+  limit of values per identifier type per profile, and a blocklist of junk
+  values. When a profile is at a limit, no further merges happen but events
+  still resolve to it. Up to 1,000 identifier mappings per profile. Tightening
+  rules does not rewrite existing profiles. Cyclic merges inflate profiles.
+
+## Sources
+
+- https://www.rudderstack.com/docs/get-started/rudderstack-open-source/license/
+- https://docs.snowplow.io/docs/licensing/limited-use-license-faq/
+- https://jitsu.com/tos
+- https://posthog.com/docs/cdp/destinations
+- https://blog.cloudflare.com/zaraz-open-source-managed-components-and-webcm/
+- https://developers.google.com/tag-platform/tag-manager/gateway
+- https://support.google.com/google-ads/answer/16214371
+- https://webkit.org/tracking-prevention/
+- https://stape.io/news/safari-27-update-tracking-protection
+- https://ppc.land/safari-is-quietly-killing-your-gclid-and-here-is-the-fix/
+- https://privacysandbox.google.com/blog/update-on-plans-for-privacy-sandbox-technologies
+- https://developers.facebook.com/docs/marketing-api/conversions-api/deduplicate-pixel-and-server-events
+- https://developers.facebook.com/docs/marketing-api/conversions-api/best-practices
+- https://ads.tiktok.com/help/article/event-deduplication
+- https://developers.google.com/analytics/devguides/collection/protocol/ga4/use-cases
+- https://developers.google.com/analytics/devguides/collection/protocol/ga4/changelog
+- https://developers.google.com/ads/blog/posts/2025/12/the-data-manager-api-is-now-generally
+- https://developers.google.com/data-manager/api/reference
+- https://support.google.com/admanager/answer/10076805
+- https://osborneclarke.com/insights/digital-omnibus-reshapes-eu-cookie-rules-leaves-banner-fatigue-largely-intact
+- https://www.heuking.de/en/news-events/newsletter-articles/detail/cookie-consent-under-the-digital-omnibus-planned-changes-and-technical-implementation.html
+- https://www.twilio.com/docs/segment/connections/spec/common
+- https://www.twilio.com/docs/segment/unify/identity-resolution/identity-resolution-settings
+- https://www.twilio.com/docs/segment/unify/product-limits
+- https://github.com/elbwalker/walkerOS
+- https://www.walkeros.io/docs/
+- https://www.walkeros.io/docs/destinations/
+- https://developers.facebook.com/docs/marketing-api/conversions-api/parameters/fbp-and-fbc
+- https://developers.google.com/analytics/devguides/collection/protocol/ga4/sending-events
+- https://developers.google.com/analytics/devguides/collection/protocol/ga4/reference
+- https://developers.google.com/analytics/devguides/collection/protocol/ga4/validating-events
+- https://developers.google.com/data-manager/api/reference/rest/v1/events/ingest
+- https://developers.facebook.com/docs/marketing-api/audiences/guides/custom-audiences
+- https://developers.google.com/data-manager/api/devguides/audiences/google-ads/customer-match
+- https://ads.tiktok.com/help/article/customer-file
+- https://www.twilio.com/docs/segment/engage/audiences
+- https://developers.facebook.com/docs/marketing-api/conversions-api/conversion-leads-integration
+- https://developers.hubspot.com/docs/api-reference/latest/webhooks/guide.md
+- https://developer.salesforce.com/docs/platform/change-data-capture/guide/cdc-subscribe-pubsub-api.html
+- https://shopify.dev/docs/apps/build/marketing-analytics/pixels
+- https://docs.airbyte.com/community/licenses/
+- https://developers.facebook.com/docs/whatsapp/pricing
+- https://raw.githubusercontent.com/dittofeed/dittofeed/main/README.md
+- https://shopify.dev/docs/apps/build/online-store/app-proxies/authenticate-app-proxies
+- https://posthog.com/compare/posthog-vs-heap
+- https://www.better-auth.com/docs/plugins/organization
+- https://www.better-auth.com/docs/plugins/sso
+- https://www.better-auth.com/docs/plugins/api-key
+- https://www.better-auth.com/docs/adapters/drizzle
+- https://www.better-auth.com/docs/integrations/hono
+- https://developers.facebook.com/docs/marketing-api/conversions-api/using-the-api
+- https://ads.tiktok.com/help/article/tiktok-events-manager-monitor-and-diagnose
+- https://ads.tiktok.com/help/article/how-to-adopt-tiktoks-updated-standard-events
+- https://developers.facebook.com/docs/marketing-api/conversions-api/get-started
+- https://developers.facebook.com/docs/marketing-api/conversions-api/parameters/server-event

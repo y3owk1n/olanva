@@ -1,0 +1,249 @@
+# Architecture
+
+## Flow
+
+```
+browser SDK ---- POST /_e/v1/batch (site origin) ------.
+  | runs browser parts of destinations                 |
+  | (same map, same event id)                          v
+  v                                   site proxy -> collector
+vendor tags / vendor endpoints                          |
+                                                        | suppression, plan verdict, enrich, cookies
+server SDK ---- POST /v1/batch (write key + secret) --->| write raw log (bucket)
+  ^ request context bridge reads cookies                | enqueue (Postgres)       (200 here)
+                                                        v
+                                                     router
+                    blocked? -> suppression -> identity -> profile -> fan out
+                                                        |
+                                                        v
+                                           delivery jobs, one per destination
+                                                        |
+                                                        v
+                                     delivery workers: batch -> map -> send
+                                       retry with backoff -> dead letter queue
+                                                        |
+                                                        v
+                                          vendor APIs, warehouses, webhooks
+```
+
+The collector answers once the event is in the queue (D10). Everything after
+that is asynchronous. The browser parts of destinations run on the page in
+parallel with the post to the collector. After a browser part runs, the SDK
+sends a receipt (`POST /v1/receipts` with event id, destination and outcome)
+and the router records that delivery as `fired` or `failed`. A browser
+delivery with no receipt after 24 hours becomes `unconfirmed`.
+
+## Repo layout
+
+A pnpm workspace.
+
+```
+packages/spec/          wire format types, zod schemas, consent and identifier types
+packages/browser/       browser SDK                          @fluxwren/browser
+packages/server/        server SDK, request context bridge   @fluxwren/server
+packages/destinations/  one folder per destination module    @fluxwren/destination-<name>
+packages/sources/       one folder per source connector      @fluxwren/source-<name>
+packages/channels/      email, SMS, WhatsApp channel modules @fluxwren/channel-<name>
+packages/ui/            shadcn/ui components for the console
+packages/config/        defineConfig, config schema, build   @fluxwren/config
+packages/cli/           fluxwren init | pull | push | types | tail | replay | erase | export | doctor
+apps/ingest/            Hono: collector, receipts, source webhooks
+apps/api/               Hono: admin API, Better Auth, serves the console build
+apps/worker/            router, delivery workers, pg-boss jobs (pulls, audiences, syncs, alerts)
+apps/console/           Vite SPA: editor, drafts, approvals, preview, test, health, setup checklist
+recipes/                own-origin proxy snippets per platform
+deploy/                 compose.yaml, one-click host templates
+```
+
+`ingest`, `api` and `worker` build into one image with a role flag. The
+stack is D28.
+
+## Wire format
+
+Segment-shaped (D3). Endpoints on the collector:
+
+```
+POST /v1/batch          { batch: Event[], sentAt, writeKey }
+POST /v1/{t,i,p,s,g,a}  one event, Segment path aliases
+POST /v1/receipts       browser part outcomes: { eventId, destination, outcome, error? }[]
+POST /v1/hooks/:source  source connector webhooks, signature checked (D27)
+GET  /v1/sdk.js         browser bundle for this source
+GET  /v1/settings       per source runtime settings (consent map, browser destinations)
+```
+
+Extensions under `context`:
+
+```
+context.consent   { purposes: string[], signals: { tcf?, gpp?, gcm?, gpc?, cmp? } }
+context.session   { id, startedAt }
+context.clickIds  { gclid?, gbraid?, wbraid?, fbclid?, ttclid?, msclkid?, li_fat_id? }
+context.cookies   { _fbp?, _fbc?, _ttp?, _ga?, "_ga_<id>"?, _gcl_aw? }
+```
+
+Server sources authenticate with the write key and a secret in a basic auth
+header, or the write key alone when the source sets `auth: "writeKey"` for
+Segment library compatibility (D3). Browser sources send the write key only
+and are bound to the origins the config allows.
+
+## Browser SDK
+
+- Loaded from the own-origin path as one bundle the collector assembles on publish (D16).
+- Holds a queue in memory and in `localStorage`. Flushes on 10 events, 2
+  seconds, or `pagehide` (via `sendBeacon` or `fetch` with `keepalive`).
+- Reads the anonymous id and session from `/v1/settings` on first load. The
+  collector sets and refreshes `fw_id` and `fw_consent` (D5).
+- Sends click ids from the landing URL to the collector, which keeps them in
+  `fw_id`. Reads `gclid` and a fallback param the user configures, since
+  Safari strips the first.
+- Waits for consent. Events before consent resolves stay in the queue and
+  leave once a decision arrives, with the decision attached. Events that the
+  decision denies for every destination are dropped on the page.
+- Runs the browser part of each destination the event's path includes, with
+  the same `map` output and event id.
+
+## Server SDK
+
+```ts
+import { fluxwren } from "@fluxwren/server";
+
+const ctx = fluxwren.fromRequest(req);  // anonymous id, session, consent, click ids, vendor cookies, ip, ua
+await ctx.track("Order Completed", { orderId, revenue }, { dedupKey: orderId });  // same id as the browser's (D8)
+```
+
+- `fromRequest` reads `fw_id`, `fw_consent` and the vendor cookies from
+  the request, and the client IP from a trusted proxy header list.
+- With no request, events need an explicit `userId` or `anonymousId` and an
+  explicit consent state, or the router treats them as `necessary` only.
+- Batches and retries like the browser SDK. Works in Node, Bun, Deno and edge
+  runtimes through `fetch`.
+
+## Config
+
+The console edits config as a draft and publishes versions (D7). This is the
+same config as a file, as `fluxwren pull` writes it and `fluxwren push` reads it.
+Credentials appear only as connection names. `fluxwren pull` never writes a
+secret (B124).
+
+```ts
+export default defineConfig({
+  sources: { web: { type: "browser", origins: ["https://shop.example"] }, api: { type: "server" } },
+  consent: {
+    purposes: ["necessary", "analytics", "marketing"],
+    adapter: tcf({ analytics: [1, 8, 9], marketing: [1, 3, 4] }),
+    gpc: { deny: ["marketing"] },
+  },
+  plan: { "Order Completed": { properties: z.object({ orderId: z.string(), revenue: z.number() }), onViolation: "flag", routeFrom: "api" } },
+  destinations: {
+    meta: metaCapi({ pixelId, connection: "meta-main", purposes: ["marketing"],
+                     events: { "Order Completed": { as: "Purchase", path: "both" } } }),
+    posthog: posthog({ connection: "posthog", purposes: ["analytics"] }),
+  },
+  identity: { limits: { user_id: 1, email: 5, anonymous_id: 100 }, blocklist: ["test@example.com"] },
+});
+```
+
+On publish the collector stores the version, assembles each browser
+source's bundle from catalogue modules (D16) and serves it at `/v1/sdk.js`.
+Collectors and workers poll for the published version every 10 seconds. Each
+event records the config version it was routed under.
+
+## Console
+
+A server-rendered app over the admin API. Every screen is backed by an admin
+API route, and roles are checked there (D19).
+
+- **Destinations**: catalogue, connect (OAuth or token), standard event
+  defaults with overrides, delivery path per event, purposes.
+- **Draft bar**: always visible while a draft exists, with its diff,
+  preview (D20), test and publish.
+- **Health**: per destination counts that add up, skip reasons in plain
+  words, match signal coverage, alerts.
+- **Events**: live tail and search by event id, order id or identifier,
+  with every delivery's payload and vendor response.
+- **Consent**: CMP adapter, purpose map, which destinations each purpose
+  unlocks.
+- **History**: versions, diffs, rollback, audit log.
+
+## Destination module
+
+```ts
+export default defineDestination({
+  name: "meta",
+  settings: z.object({ pixelId: z.string(), token: secret() }),
+  map(event, settings, overrides) -> VendorPayload | null,   // pure, shared by both parts
+  validate(payload) -> Issue[],                               // required fields, types, formats
+  maxEventAge: "7d",                                          // oldest event the vendor accepts
+  testMode?: { kind: "test_event_code" | "validation_endpoint" | "validate_only" },
+  server: { batchSize: 1000, send(batch, settings) -> Result[], retryable(err) -> boolean,
+            erase?(identifiers, settings) },
+  browser?: { load(settings), send(payload, settings) },
+});
+```
+
+Each module ships fixtures: input events and the exact vendor payload
+expected. The module test suite runs `map` against them. Nothing calls the
+vendor in tests.
+
+## Postgres tables
+
+```
+config_versions(id, status, author, created_at, published_at, body)   # status draft | published
+users(id, email, role, oidc_subject)
+connections(destination, kind, secret_encrypted, expires_at)            # OAuth tokens or keys
+audit_log(id, actor, action, target, at, detail)
+workspaces(id, name, approvals_mode)
+approvals(draft_id, draft_hash, approver, at)                          # D23
+source_cursors(source_id, cursor, last_run_at, last_error)            # D27
+profile_click_ids(profile_id, type, value, captured_at)               # D27, latest per type
+rollups(profile_id, event_name, day, dims, count, value_sum)          # D25
+audiences(id, status, rule, last_evaluated_at)
+audience_members(audience_id, profile_id, joined_at, left_at)
+audience_syncs(audience_id, destination, last_sync_at, vendor_status)
+checklist(item, satisfied_at, last_seen_at)                           # D26
+subscriptions(profile_id, channel, status, source, changed_at)        # D29
+flows(id, status, kind, trigger, steps)                               # kind marketing | transactional
+flow_runs(id, flow_id, profile_id, step, next_at, status)
+sends(flow_run_id, step, profile_id, channel, provider_id, status)    # ledger, unique per run and step
+plugins(package, version, enabled_browser, hosts, purposes)           # D30
+alerts(id, destination, rule, raised_at, cleared_at)
+ingest_queue(id, event_id, source_id, received_at, body, locked_until)
+deliveries(event_id, destination, path, status, attempts, next_at, last_error, skip_reason)   # one row per path
+profiles(id, created_at, merged_into)
+identifiers(type, value, profile_id, first_seen, last_seen)
+identity_links(a_type, a_value, b_type, b_value, event_id, refused_reason)
+traits(profile_id, name, value, source, updated_at)
+identifier_keys(type, value, key)        # D12, deleted on erasure
+suppressions(type, value, created_at, reason)
+violations(event_id, rule, payload, created_at)
+```
+
+## Raw log
+
+`s3://<bucket>/raw/source=<id>/dt=<yyyy-mm-dd>/hr=<hh>/<collector>-<seq>.ndjson.gz`
+
+One line per accepted event, as received plus enrichment. Personal fields
+are encrypted with the anchor identifier's key (D12). Blocked events are
+kept too. Retention defaults to 90 days.
+
+## Router order
+
+The collector has already dropped events with a suppressed identifier on
+them, attached the plan verdict and written the raw log.
+
+1. Plan: skip events the collector marked blocked (D15).
+2. Suppression: drop events whose resolved profile is suppressed.
+3. Identity: resolve identifiers to a profile, apply merge rules (D13).
+4. Profile: write traits from `identify` and `group`.
+5. Fan out: for each destination, check purposes against the event's consent,
+   the event filter, the delivery path and the `routeFrom` rule (B27), then
+   create a delivery or a skip.
+
+## Deployment
+
+```
+compose.yaml   postgres, minio, ingest, api, worker
+```
+
+Every table above carries `workspace_id` and has a row-level security
+policy (D22). Ingest, api and worker scale horizontally. Workers coordinate
+only through Postgres row locks and pg-boss.

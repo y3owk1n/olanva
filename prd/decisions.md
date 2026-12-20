@@ -1,0 +1,508 @@
+# Decisions
+
+Each entry: the choice, then why. Reopen one only with new information.
+D2 and D9 are defaults the owner has not confirmed yet.
+
+## D1. Self-hosted open source first, Apache-2.0
+
+SDKs, collector, router, destinations and console ship under Apache-2.0.
+Users host it themselves. A hosted product may come later, when the product
+is ready (build step 14). Until then hosting must be easy: one image, Docker
+Compose, one-click templates for common hosts, and a guide per host. Why:
+confirmed by the owner. The gap in
+`prd/research.md` is an open source project that does collection, delivery,
+consent and profiles together. RudderStack and Snowplow left that space when
+they changed licence. Apache over MIT for the patent grant. The risk is
+someone reselling it as a service. Owner's call.
+
+## D2. TypeScript everywhere
+
+Browser SDK, server SDK, collector, router, workers, destination modules and
+console share one language and one repo. Why: a destination's mapping must
+run in the browser for its tag and on the server for its API, and give the
+same payload in both (D6). Edge runtimes run JS. One language keeps the event
+types shared end to end. The cost is raw throughput against Go, which the
+targets in `prd/product.md` do not need.
+
+## D3. Segment-compatible wire format, with extensions
+
+`identify`, `track`, `page`, `screen`, `group`, `alias` with Segment's common
+fields. Extensions live under `context` (`consent`, `clickIds`, `cookies`,
+`session`) and are ignored by Segment-shaped consumers. Why: analytics.js
+users switch by changing the endpoint and the key. Segment's server libraries
+send only the write key, so they work against a server source set to
+`auth: "writeKey"`, which belongs on a private network. Destinations written
+against the Segment spec map with little change.
+
+## D4. Collect on a path of the site's own origin
+
+The browser loads the SDK from and posts events to `https://site.com/<path>/`,
+for example `/_e/` (the default, with no brand in it). The site's own server or edge forwards that path to the
+collector. A CNAME subdomain pointing at a hosted collector is not supported
+as the main recipe. Why: WebKit caps cookies set through third-party CNAME
+cloaking or third-party IP cloaking at 7 days, blocklists match vendor
+domains and script names, and Safari 27 reportedly adds IP checks. A path on
+the real origin, served by the real origin's infrastructure, meets none of
+these. Recipes ship for Next.js, nginx, Caddy, Cloudflare Workers, Vercel and
+Netlify.
+
+## D5. Cookies are set by the server, and the identity cookie waits for consent
+
+The collector sets two cookies on the site's origin, both `HttpOnly`,
+`Secure`, `SameSite=Lax`.
+
+- `fw_id` holds the anonymous id, the session and captured click ids. 400
+  day max age (Chrome's ceiling), refreshed on every response. Set only once
+  the identity purpose (`identity.purpose`, default `analytics`) is granted.
+  Until then, and when it is denied, events carry a page-scoped anonymous id
+  marked `ephemeral` and no cookie is written. Click ids are written into it
+  only when the click id purpose (default `marketing`) is granted too. Before
+  that the SDK holds them in page memory, attaches them if consent arrives on
+  the same page, and loses them on navigation.
+- `fw_consent` holds the granted purposes, when they were granted and the
+  config version. Written on every response that carries a consent change.
+  Storing the choice itself is strictly necessary.
+
+The SDK learns the values from the collector's responses, not from
+`document.cookie`. The server SDK reads both cookies from the request.
+
+Why: Safari deletes script-written storage after 7 days without interaction
+and caps it at 24 hours after link decoration. Server-set cookies on the real
+origin are not script-writeable storage. A persistent id is itself storage
+that needs consent under ePrivacy, so it waits for the purpose.
+
+## D6. A destination is one module with a shared mapping
+
+A destination module exports a pure `map(event, settings)` that returns the
+vendor payload, a `server` part that sends batches, and an optional `browser`
+part that loads or calls the vendor on the page. Both parts use the same
+`map`. Why: the payload a vendor gets must not depend on which path sent it,
+or dedup and reporting drift. A pure function also makes each module testable
+with fixtures and no network.
+
+## D7. The console is the editor. Config is versioned as draft and publish
+
+Sources, destinations, mappings, delivery paths, the consent map, the
+tracking plan and audiences are edited in the console as a draft. Publishing
+makes the draft a new config version with an author, a time and a diff, and
+the collector and workers pick it up within 60 seconds. Rollback publishes
+an earlier version again. Engineers who want git review use `fluxwren pull` to
+write the published config to a file and `fluxwren push` to turn a file into a
+draft, which still needs a publish. Why: the marketer is the primary user
+and a change must not wait on a deploy. Versions, diffs and rollback give the
+safety git gave, inside the tool the marketer already uses.
+
+## D8. One event id, generated where the event starts
+
+The SDK that first creates an event sets `messageId`, a UUIDv7. Every
+destination gets that id as its dedup key (`event_id` for Meta and TikTok,
+`transaction_id` where a vendor uses it for dedup).
+
+When the browser and the backend both report the same business event, they
+agree on the id one of two ways. Either both pass a `dedupKey` (an order id,
+say) and each SDK derives the event id as a UUIDv5 of the workspace id,
+the event name and the key, with no coordination. Or the page passes its
+event id to the backend in the `x-fw-event-id` header and the backend
+reuses it.
+
+Both copies then reach the collector. Deliveries are unique per event id and
+destination, and a plan entry's `routeFrom` names which source's copy feeds
+the server deliveries, usually the backend's, which knows the real revenue
+(B27).
+
+Why: dual-path dedup only works when both paths agree on the id. A derived id
+covers the common case where the browser and a webhook fire independently.
+UUIDv7 sorts by time, which helps the log.
+
+## D9. Postgres for queue, profiles and state. Object storage for the raw log
+
+The ingest queue and delivery jobs are Postgres tables read with
+`FOR UPDATE SKIP LOCKED`. Profiles, identity graph and delivery status live
+in Postgres too. Every accepted event is also written to an S3-compatible
+bucket as gzipped NDJSON in hourly partitions. Why: one database to run is
+the right weight for the first users. The queue sits behind an interface so a
+Kafka or Redpanda adapter can replace it when volume needs it. The raw log is
+the replay source and the warehouse loader's input, and storage is cheap.
+
+## D10. Delivery is at-least-once with per destination batching
+
+The collector returns 200 only after the event is durable in the queue.
+Workers batch per destination up to the vendor's limit, retry with
+exponential backoff and jitter for 24 hours on retryable errors, and move the
+event to the dead letter queue after that or on a permanent error. Why:
+exactly-once to third parties is not possible. Vendor dedup keys (D8) absorb
+the duplicates retries cause.
+
+## D11. Consent is a set of purposes carried on the event
+
+Purposes are names (`necessary`, `analytics`, `marketing`,
+`personalization`, plus any the user adds). Each destination declares the
+purposes it needs. CMP adapters turn TCF, GPP, Google consent mode and vendor
+CMP state into purposes. GPC maps to a denial of `marketing` by default. The
+event carries the purposes granted when it was collected, and the router
+checks them per destination. Why: a CMP's categories differ by vendor and by
+law, so the mapping must be data the user owns. Carrying consent on the event
+makes server events as gated as browser ones and gives an audit trail.
+
+## D12. Personal fields in the raw log are encrypted per identifier
+
+The collector writes the raw log before any profile exists, so it keys on
+what the event already has. Fields the tracking plan marks as personal
+(email, phone, name, address, IP) are encrypted with the key of the event's
+anchor identifier: its anonymous id, or its user id when it has no anonymous
+id. Keys live in Postgres, one per identifier. Erasure deletes the keys of
+every identifier in the profile. Why: the raw log is append-only and
+rewriting files for each erasure request does not scale. Crypto-shredding
+makes the old lines unreadable for that person without touching them.
+
+## D13. Identity is a deterministic graph with explicit merge rules
+
+Identifiers are typed (`anonymous_id`, `user_id`, `email`, `phone`, plus
+custom types). An event that carries two identifiers links them. Profiles are
+connected components of that graph, bounded by rules: a priority order, a
+maximum count per type per profile (`user_id` 1, `email` 5,
+`anonymous_id` 100 by default) and a blocklist. A link that would break a rule
+is recorded and refused, and the event resolves to the profile of its highest
+priority identifier. Why: overmerging is the failure CDPs fear most and the
+hardest to undo. Refusing and recording keeps it visible.
+
+## D14. Hashing is done by the platform, per vendor rules
+
+Destinations receive personal fields normalised and SHA-256 hashed in the
+form each vendor documents (lowercase and trim email, E.164 phone). Cookies,
+click ids, IP and user agent pass unhashed where the vendor asks for that.
+Why: each vendor's rules differ slightly and teams get them wrong. Raw
+personal data then never leaves the deployment for an ad platform.
+
+## D15. Tracking plan validation happens at the collector
+
+The collector validates each event and attaches the verdict. An event that
+breaks the plan is flagged, or blocked, per event and per rule as the config
+says. A blocked event still goes to the raw log, so it can be replayed once
+the plan or the code is fixed, and the router never routes it. Violations
+show in the console with the offending payload. Why: bad data is cheapest to
+catch where it enters. Accept and flag is the default so a deploy mismatch
+does not lose revenue events.
+
+## D16. Browser destination code is assembled from the catalogue, never pasted in
+
+The browser bundle contains the SDK and the browser parts of the destinations
+the published config uses. The collector assembles it on publish from
+catalogue modules and serves it at `/v1/sdk.js` through the own-origin path,
+so adding a destination needs no site deploy. There is no way to paste
+arbitrary script. A vendor tag that must
+load from the vendor's own URL goes through the own-origin path when the
+vendor supports proxying, as Google tag gateway does. When it does not (the
+Meta and TikTok pixels are the likely cases), the module loads it from the
+vendor's host and declares that host. The console lists the CSP entries the
+published bundle needs, and the SDK reports CSP violations so the console can
+say which host the site still blocks (B133). Why: everything that runs on the
+page is a reviewed module, and the CSP stays short and known.
+
+## D17. The platform builds only the vendor ids a vendor documents
+
+The Meta module builds `fbc` as `fb.1.<first seen ms>.<fbclid>` from a
+captured `fbclid` when no `_fbc` cookie exists, which Meta's docs allow. It
+does not make up `_fbp`, GA `client_id` or GA `session_id`, and sends
+`external_id` (the hashed anonymous id and user id) for Meta matching
+instead. GA4 defaults to the `browser` path, with gtag served through the
+own-origin path, and server deliveries go out only for events that carry GA
+cookies. Why: Google says not to generate a `session_id` on the server, since
+it starts a server-only session with no source or medium. An id the vendor
+did not issue risks rejected or misattributed events.
+
+## D18. A standard event vocabulary with default mappings
+
+The catalogue defines standard events, starting from Segment's e-commerce and
+B2B names (`Product Viewed`, `Product Added`, `Checkout Started`,
+`Order Completed`, `Signed Up`, `Lead Created`, and so on) and their
+properties (`value`, `currency`, `products[]`, `order_id`). Every destination
+module ships a default mapping from each standard event to the vendor's own
+standard event. A marketer only edits a mapping to change a default. Why:
+mapping `Purchase` by hand in five tools is where most errors come from. One
+vocabulary, mapped once by the module author and covered by fixtures, is
+correct by default.
+
+## D19. Console accounts, roles, secrets and connections
+
+Console users sign in with email and password or OIDC. An install has
+instance admins, who create workspaces and install plugins. Each user has a
+role per workspace (D22): `owner` (users, sources, settings, everything),
+`marketer` (destinations, mappings, codeless rules, consent map, audiences,
+flows, publish when approvals allow, replay), `privacy` (erasure and
+export), `viewer` (read only). `approver` is a permission an owner grants to
+any owner or marketer. The admin API enforces roles, not just the UI. Vendor
+credentials are encrypted at rest with a key from the environment and are
+never returned after saving. Self-hosted, a marketer pastes a token once,
+with a guided panel per vendor: Meta's and TikTok's Events Managers each
+generate an access token for their server API, and Google needs a service
+account or OAuth client that the admin registers once at install. One-click
+OAuth needs apps registered with each vendor, so it arrives with the hosted
+mode (build step 14). Every change,
+publish, rollback, replay and erasure goes to an audit log. Why: editing in
+the console moves trust from git into the product, so the product must carry
+identity, permissions and history itself.
+
+## D20. Preview, then vendor test, then publish
+
+Preview runs the draft's `map` over the last 100 matching raw log events and
+shows, per changed destination, the payload under the published config and
+under the draft, side by side. Nothing is sent. D6's pure `map` makes this
+cheap. Test sends chosen events through the vendor's own test facility:
+Meta and TikTok `test_event_code`, the GA4 validation server
+(`/debug/mp/collect`), Google Data Manager `validateOnly`. Test sends use new
+event ids, never real ones, so a test cannot claim a real event's dedup slot.
+The console shows the vendor's answer and notes that some vendors may still
+count test events. A destination without a test facility says so. Why:
+correctness first means a marketer sees the effect of a change before any
+real data moves.
+
+## D21. Mapping overrides are a closed, declarative shape
+
+A marketer changes a default mapping only through these parts, per event per
+destination.
+
+- `as`: the vendor event name.
+- Field rules: `to` a vendor field, `from` an event path or a constant.
+- Transforms, from a fixed list: `lowercase`, `uppercase`, `trim`,
+  `multiply`, `divide`, `round`, `toNumber`, `toString`, `default` (when
+  missing), `join`, `pick` (an item field from `products[]`).
+- Conditions, `when`: a property `equals`, `in`, `exists` or `missing`.
+
+No code. Every destination module also exports `validate(payload)`, which
+checks the vendor's required fields, types and formats (ISO 4217 currency,
+numeric value, hashed email shape). Preview runs it, publish warns on it, and
+the worker refuses to send a payload that fails it (B135, B136). Why: a
+closed shape can be checked, diffed and previewed. Free code cannot, and a
+wrong value once sent stays in the vendor's reports.
+
+## D22. Workspaces partition everything
+
+An install holds one or more workspaces, one per site, brand or client. The
+workspace id is on every table, every write key, every raw log path
+(`raw/ws=<id>/...`), every identifier key and suppression, and is the
+namespace of D8's derived event ids. Postgres row-level security keyed on
+the request's workspace backs the application's own filtering, so a missed
+filter cannot leak another workspace's data. Profiles never merge across
+workspaces. Users have a role per workspace. Why: agencies and multi-brand
+teams run several sites, and mixing their customers would be the worst
+possible bug. Putting the id in from step 1 avoids a migration of every
+table later. This is not the hosted multi-tenancy of step 14, which also
+isolates compute and secrets between customers.
+
+## D23. Approvals bind to exact draft content
+
+Approvals are a workspace setting: off, on for every draft, or on for drafts
+that touch protected items (ad destinations, conversion events, the consent
+map). A workspace has one shared draft, and publish can take a chosen
+subset of its items so an unfinished flow never blocks an urgent fix. An
+approval records a hash of the items it covers. Any edit to them voids it,
+and the author cannot approve their own change.
+Publishing checks that the draft's base version is still the published one.
+Rollback to an earlier published version is exempt and audited, so a bad
+change can be stopped without waiting for a second person. Why: a wrong
+conversion value cannot be undone in the vendor, so a second pair of eyes
+pays for itself, but it must never block stopping the damage.
+
+## D24. Codeless events are declarative rules, never code
+
+A marketer defines an event with a trigger and extractors.
+
+- Triggers: page URL match (path, query, regex), click on a selector, form
+  submit on a selector, element becoming visible, `dataLayer` event name.
+- Extractors: URL parts, query params, element text, element attributes,
+  `dataLayer` keys, constants. Never input values.
+- The rule emits a planned event, and the tracking plan validates it like
+  any other.
+
+Rules ship in the bundle on publish (D16) and go through draft, preview,
+test on URL and approval. The visual tagger and test on URL both run on the
+live site, opened from the console with a signed token valid for 10 minutes,
+because a console frame cannot inspect another origin and many sites refuse
+framing. The tagger highlights elements, warns about unstable selectors
+(generated class names) and writes draft rules only. A form rule may name
+one email or phone field as its identify field (B161), the one input value a
+rule can read, so a lead form can link the visitor to the CRM record. Rules fire forward only. There is no autocapture to define events
+against history. Why: marketers need events without a ticket, but arbitrary
+script is the tag manager failure mode, and capturing every click and input
+to allow retroactive events collects data nobody consented to. Purchases
+should still come from the server, and the console says so (B166).
+
+## D25. Audiences run on rollups and a closed rule shape
+
+From step 7 the router keeps, per profile, a daily rollup per event name:
+count and value sum, for the configured lookback (default 90 days). Rules
+combine, with and, or and not:
+
+- trait conditions (`equals`, `in`, `contains`, `exists`, number and date
+  comparisons),
+- event conditions (did or did not do an event at least N times, or with a
+  value sum over X, within the last N days, filtered by up to 3 event
+  properties the marketer promotes to rollup dimensions),
+- membership in another audience.
+
+Membership re-evaluates on events and hourly for windowed rules. Sync is add
+and remove deltas, at most 10,000 members per request (Meta and Google's
+limit), with a daily full reconcile. The console shows each vendor's own
+reported status and match figures and does not hard-code a minimum size,
+since vendors disagree and change it (Google states 100 members). Google
+syncs carry Customer Match terms acceptance and consent fields, Meta needs
+its Custom Audience terms accepted. Erasure, suppression or a consent loss
+removes the member at the next sync. Why: audiences need event history the
+raw log cannot answer quickly, and a small rollup answers the questions
+marketers ask without becoming a warehouse. A closed shape can be previewed
+and approved like everything else.
+
+## D26. First run is a checklist verified by traffic
+
+Each workspace starts with a checklist split into engineer and marketer
+halves. Items tick themselves from what the collector and router observe,
+never by hand (B170). Engineer items come with a share link to an install
+page that fills in the workspace's keys and the snippet for the detected
+platform, so the marketer can hand the install over without copying
+anything. `fluxwren doctor` runs the same checks from the CLI. Why: a
+checklist ticked by hand lies. One that reads traffic tells the marketer the
+install is actually working, which is the first correctness promise they
+meet.
+
+## D27. Source connectors: webhook, pull and file
+
+A source connector is a catalogue module, the mirror of a destination
+module: `verify` (webhook signature), `pull(cursor)` (incremental fetch),
+and a pure `map(record) -> Event[]` with fixtures. Three kinds:
+
+- **Webhook**: the vendor calls `/v1/hooks/<source id>`. Shopify, Stripe,
+  Typeform, generic signed webhooks.
+- **Pull**: a scheduled job fetches records changed since the stored cursor.
+  HubSpot and Salesforce. Webhooks or Salesforce change events can be added
+  later as a speed-up, but pull is the self-hosted default because HubSpot
+  registers webhooks per app and Salesforce streams over gRPC.
+- **File**: CSV upload with column mapping, preview and validation.
+
+CRM records become `identify` calls with email, phone and a typed CRM id
+(`hubspot_id`, `salesforce_id`), and configured stage changes become events.
+A CRM record joins the web visitor in one of three ways, in order of
+preference: the engineer calls `identify` on form submit, a codeless form
+rule names its identify field (D24), or the SDK fills a hidden form field
+with the anonymous id and the CRM stores it (B202). Forms embedded in another
+origin's iframe can use only the last, through the form vendor's own hidden
+field support.
+The profile keeps the last click id of each type with its capture time, so a
+CRM conversion weeks later can carry it (B185). Events carry their origin
+connection, and the router never sends an event back to the app account it
+came from. Trait writes to a CRM are skipped when the value is unchanged.
+Why: marketers already have their customers and conversions in other tools.
+Bringing them in, and sending CRM outcomes back to ad platforms, is where a
+CDP pays for itself.
+
+## D28. Stack
+
+- **Language and runtime**: TypeScript on the current Node LTS (D2).
+- **Monorepo**: pnpm workspaces and Turborepo.
+- **HTTP**: Hono for `ingest` (collector) and `api` (admin API). Hono runs on
+  Node, Bun and Workers, so the step 14 edge collector reuses the code.
+- **Console**: React single-page app with Vite, TanStack Router and TanStack
+  Query, styled with shadcn/ui and Tailwind. Built to static files and
+  served by the `api` role. Charts with shadcn charts, tables with TanStack
+  Table, forms with React Hook Form and zod.
+- **Auth**: Better Auth inside the `api` role. Email and password, OIDC and
+  SAML through its SSO plugin, workspaces through its organization plugin
+  with custom roles, and API keys for the CLI scoped to a workspace.
+- **Database**: Postgres with Drizzle for schema, queries and migrations,
+  and row-level security per D22.
+- **Jobs**: delivery and ingest queues are Fluxwren's own tables with
+  `SKIP LOCKED` (D9), because per-destination batching needs them. Scheduled
+  work (pulls, audience evaluation, syncs, alerts, retention) runs on
+  pg-boss.
+- **Validation**: zod on the server and in config. The browser SDK uses no
+  zod, to stay under its size budget.
+- **Build**: tsdown for packages. The browser bundle is assembled on publish
+  by joining prebuilt, minified module files with the source's settings, so
+  the collector needs no bundler at runtime.
+- **Tests**: Vitest for modules, fixtures and services. Playwright for the
+  console journeys and for the browser SDK in Chromium, Firefox and WebKit.
+- **Operations**: pino logs, OpenTelemetry traces, a Prometheus metrics
+  endpoint.
+
+Why not Next.js for the console: it is an app behind a login with no public
+pages to render. The admin API must be a separate HTTP API anyway, because
+the CLI and role checks (B123) run against it. A static SPA served by that
+API is one process, one port and one origin for auth cookies, which keeps
+self-hosting simple. Next.js fits a public website and docs later.
+
+## D29. Activation: sync to engagement tools first, built-in flows second
+
+Marketers act on segments in two ways, and the console offers both from the
+audience screen.
+
+- **Sync** (the default path): audiences, traits and chosen events go to the
+  team's engagement tool as a destination (Klaviyo, Customer.io, Braze,
+  Mailchimp, Brevo, or Dittofeed, which is MIT and self-hostable). The tool
+  owns templates, journeys and deliverability.
+- **Flows** (built in): a trigger (event, audience joined or left, trait
+  changed), then up to 5 linear steps from a closed set: wait (up to 30
+  days), check a condition (stop if false), send through a channel, set a
+  trait, call a webhook. No branching, no loops.
+
+Channels are channel modules, the third catalogue kind after sources and
+destinations: email (SES, Resend, Postmark, SMTP), SMS (Twilio, Vonage),
+WhatsApp (Meta Cloud API, approved templates only). Each module sends,
+receives delivery and engagement webhooks as events (`Email Delivered`,
+`Message Read`, `Unsubscribed`), and handles opt-outs (unsubscribe link and
+one-click header for email, STOP for SMS, WhatsApp opt-out).
+
+Rules every send obeys:
+
+- A flow is marked marketing or transactional. Marketing sends need the
+  profile's subscription to that channel, a separate record from cookie
+  consent with its source and time. Double opt-in is available per channel.
+- Suppression, quiet hours in the recipient's time zone, and a frequency cap
+  per channel apply before every send.
+- Every send has a ledger row keyed by flow run, step and profile, so a retry
+  never sends twice.
+- Flows are drafts until published, need approval when the workspace says
+  so, preview who would receive them now, send a test to the author, and
+  have a pause switch.
+
+Templates use trait variables with defaults, in a closed syntax, previewed
+against real profiles. Rich email design comes from the engagement tool or
+pasted HTML.
+
+Why: most teams already pay for an engagement tool, and feeding it clean
+segments is the cheapest win. Teams without one, or who need a simple
+WhatsApp or email trigger, get flows without adopting another product. A
+full journey builder is a product of its own, so flows stay short.
+
+## D30. Plugins are catalogue modules an admin installs
+
+Sources, destinations and channels share one module contract and one
+catalogue. The catalogue ships with the core modules. An admin can install
+more from npm packages that export a module, and a marketer can then use
+them like any other. Self-hosted, an installed plugin is trusted code that
+runs in the worker, and a plugin with a browser part needs a separate admin
+switch because it lands on the site. Each plugin declares the hosts it calls
+and the purposes it needs, and the console shows both before install. Why:
+nobody can build every integration, and a public module contract lets the
+community and the marketer's own engineers add the tool the team uses.
+Running untrusted plugins for many customers needs sandboxing, which comes
+with hosted mode (step 14).
+
+Distribution: an install records each plugin's package name, pinned version
+and integrity hash in Postgres. Every container installs the pinned set into
+its plugin directory at start and refuses a package whose hash differs, so
+all replicas run the same code. Teams that build their own image can bake
+plugins in instead.
+
+## D31. Profiles carry consent for events with no browser
+
+Consent lives on the event (D11) and, from step 7, also on the profile: the
+latest explicit choice per purpose with its time and source. The most recent
+explicit choice from any source wins, so a withdrawal on one device or in
+the CRM applies everywhere from then on. Events with no browser context
+(sources, CSV rows, server events without a request, audience syncs and
+flows) use the profile's consent at routing time. A profile with no record
+gets `necessary` only. Source connectors can map a CRM field to a purpose,
+and a CSV import must say where its consent comes from. Why: without this, a
+CRM deal or a webhook could never reach an ad platform (B50), or would reach
+one with no consent at all. Messaging subscriptions (D29) are a separate
+record because channel opt-in is a different legal basis.
