@@ -40,6 +40,7 @@ A pnpm workspace.
 ```
 packages/spec/          wire format types, zod schemas, consent and identifier types
 packages/db/            Drizzle schema, migrations, connection   @fluxwren/db
+packages/testkit/       test helpers: a migrated database and a bucket per test file
 packages/browser/       browser SDK                          @fluxwren/browser
 packages/server/        server SDK, request context bridge   @fluxwren/server
 packages/destinations/  one folder per destination module    @fluxwren/destination-<name>
@@ -52,6 +53,7 @@ apps/ingest/            Hono: collector, receipts, source webhooks
 apps/api/               Hono: admin API, Better Auth, serves the console build
 apps/worker/            router, delivery workers, pg-boss jobs (pulls, audiences, syncs, alerts)
 apps/console/           Vite SPA: editor, drafts, approvals, preview, test, health, setup checklist
+e2e/                    Playwright (Chromium, WebKit) against a page and collector on one origin
 recipes/                own-origin proxy snippets per platform
 deploy/                 compose.yaml, one-click host templates
 ```
@@ -69,6 +71,7 @@ Segment-shaped (D3). Endpoints on the collector:
 
 ```
 POST /v1/batch          { batch: Event[], sentAt, writeKey }
+POST /v1/b               same as /v1/batch, the path analytics.js batches to
 POST /v1/{t,i,p,s,g,a}  one event, Segment path aliases
 POST /v1/receipts       browser part outcomes: { eventId, destination, outcome, error? }[]
 POST /v1/hooks/:source  source connector webhooks, signature checked (D27)
