@@ -1,5 +1,6 @@
 import { allows, granted, policy, type Policy } from "@fluxwren/consent";
 import { deriveEventId, uuidv7 } from "@fluxwren/ids";
+import { watchCmp } from "./cmp.js";
 
 export const VERSION = "0.0.0";
 
@@ -268,7 +269,13 @@ export function createClient(opts: ClientOptions) {
 
   // The page's consent answer. The collector applies GPC, sets the cookies and returns the
   // id to use (D5). Unreachable, the page uses its own reading and stays ephemeral.
+  let last = "";
   function decide(purposes: string[], signals: Props = {}): Promise<void> {
+    if ((navigator as { globalPrivacyControl?: boolean }).globalPrivacyControl === true) signals = { ...signals, gpc: true };
+    // A CMP may report the same state twice (an event and a first read).
+    const key = JSON.stringify([purposes, signals]);
+    if (key === last) return deciding;
+    last = key;
     deciding = deciding.then(async () => {
       answering = true;
       await sending;
@@ -293,6 +300,7 @@ export function createClient(opts: ClientOptions) {
     return deciding;
   }
   if (rules.adapter.adapter === "none") void decide(rules.adapter.granted);
+  else if (rules.adapter.adapter !== "api") watchCmp(rules, (purposes, signals) => void decide(purposes, signals));
 
   // Each call returns the event id, to pass to a backend as x-fw-event-id (D8).
   return {
