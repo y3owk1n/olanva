@@ -2,15 +2,20 @@ import type { z } from "zod";
 
 // The source connector contract (D27), the mirror of a destination module.
 
-// A webhook request as the vendor sent it. body is the raw text, which signatures cover.
-export type Hook = { header(name: string): string | undefined; body: string };
+// A webhook request as the vendor sent it. raw is the bytes signatures cover, body their text.
+export type Hook = { header(name: string): string | undefined; raw: Buffer; body: string };
 
 // An event a connector makes. dedupKey gives its id, so a vendor's retry or a second read of the
-// same change is the same event (D8). A CRM's own ids go in context.externalIds (D13).
+// same change is the same event (D8). A key is the source's own unless shared says the site's own
+// event uses it too (an order id, B181), when the two are one event. A CRM's own ids go in
+// context.externalIds (D13). consent: purposes a record field grants or denies, with when that
+// field changed (B59, D31).
 export type SourceEvent = {
   type: "track" | "identify";
   event?: string;
   dedupKey: string;
+  shared?: boolean;
+  consent?: { purpose: string; granted: boolean; at: string }[];
   timestamp?: string;
   userId?: string;
   traits?: Record<string, unknown>;
@@ -19,7 +24,8 @@ export type SourceEvent = {
 };
 
 // ignored: a signed record this connector does not read (a topic not mapped), answered 2xx.
-// rejected: a record it should read but cannot, counted with its reason (B189).
+// rejected: a record it should read but cannot, counted with its reason (B189). A reason is fixed
+// text, never data from the record, since reasons are counted by their text.
 export type Mapped = { events: SourceEvent[] } | { ignored: string } | { rejected: string };
 
 export type SourceModule<S = Record<string, unknown>> = {

@@ -31,6 +31,20 @@ export const eventSchema = z
     path: ["userId"],
   });
 
+// A source connector's event (D27). A CRM record has no user or anonymous id of the site's, so an
+// email, a phone or a typed external id (context.externalIds) stands in for them.
+const traitsOf = (e: { context?: Record<string, unknown> | undefined; traits?: Record<string, unknown> | undefined }) => ({ ...(e.context?.["traits"] as object), ...e.traits }) as Record<string, unknown>;
+export const connectorEventSchema = z
+  .discriminatedUnion("type", [track, identify])
+  .refine(
+    (e) => {
+      const t = traitsOf(e);
+      const ext = e.context?.["externalIds"];
+      return e.anonymousId !== undefined || e.userId !== undefined || typeof t["email"] === "string" || typeof t["phone"] === "string" || (Array.isArray(ext) && ext.length > 0);
+    },
+    { message: "an id, an email, a phone or an external id is required" },
+  );
+
 export type Event = z.infer<typeof eventSchema>;
 export type EventType = Event["type"];
 

@@ -10,12 +10,16 @@ const settings = z.object({
   encoding: z.enum(["hex", "base64"]).default("hex"),
   event: z.string().trim().min(1).max(200),
   id: z.string().trim().min(1).max(200),
+  // The id is also the one the site's own event uses as its dedupKey, so they are one event.
+  shared: z.boolean().default(false),
   timestamp: z.string().max(200).optional(),
   email: z.string().max(200).optional(),
   phone: z.string().max(200).optional(),
   userId: z.string().max(200).optional(),
-  // The object whose fields become properties. The whole body when absent.
+  // The object whose fields become properties. None when absent, since a body may hold personal data.
   properties: z.string().max(200).optional(),
+  // Purposes a field of the body grants (true) or denies (false), dated by the event (B59).
+  consent: z.record(z.string(), z.string().max(200)).default({}),
 });
 
 export const signedWebhook = defineSource({
@@ -31,7 +35,8 @@ export const signedWebhook = defineSource({
     const sent = h.header(s.header);
     if (!sent) return "unsigned";
     if (!sent.startsWith(s.prefix)) return "bad signature";
-    return same(sent.slice(s.prefix.length), hmac(secret, h.body, s.encoding)) ? undefined : "bad signature";
+    const given = sent.slice(s.prefix.length);
+    return same(s.encoding === "hex" ? given.toLowerCase() : given, hmac(secret, h.raw, s.encoding)) ? undefined : "bad signature";
   },
   hook(h, s) {
     let body: unknown;
@@ -41,19 +46,26 @@ export const signedWebhook = defineSource({
       return { rejected: "body is not JSON" };
     }
     const id = at(body, s.id);
-    if (typeof id !== "string" && typeof id !== "number") return { rejected: `no id at ${s.id}` };
+    if (typeof id !== "string" && typeof id !== "number") return { rejected: "no id at the id path" };
     const text = (path?: string) => {
       const v = path ? at(body, path) : undefined;
       return typeof v === "string" && v ? v : undefined;
     };
-    const props = s.properties ? at(body, s.properties) : body;
+    const props = s.properties ? at(body, s.properties) : {};
     const time = text(s.timestamp);
+    const when = time && !Number.isNaN(Date.parse(time)) ? new Date(time).toISOString() : undefined;
+    const consent = Object.entries(s.consent).flatMap(([purpose, path]) => {
+      const v = at(body, path);
+      return typeof v === "boolean" ? [{ purpose, granted: v, at: when ?? "" }] : [];
+    });
     const [email, phone, userId] = [text(s.email), text(s.phone), text(s.userId)];
     const event: SourceEvent = {
       type: "track",
       event: s.event,
       dedupKey: String(id),
-      ...(time && !Number.isNaN(Date.parse(time)) && { timestamp: new Date(time).toISOString() }),
+      shared: s.shared,
+      ...(when && { timestamp: when }),
+      ...(consent.length && { consent }),
       ...(userId && { userId }),
       properties: props && typeof props === "object" && !Array.isArray(props) ? (props as Record<string, unknown>) : {},
       ...((email || phone) && { context: { traits: { ...(email && { email }), ...(phone && { phone }) } } }),
