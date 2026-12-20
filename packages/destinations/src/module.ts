@@ -69,6 +69,16 @@ export type DestinationModule<S = Record<string, unknown>> = {
   browser?: true;
   // The hosts the browser part loads from or sends to, by CSP directive, for the CSP report (B133).
   csp?(settings: S): Partial<Record<CspDirective, readonly string[]>>;
+  // An app that is also a source, such as a CRM (B187). Its events never go back to the account they
+  // came from, and a write that changes none of the record's values is skipped.
+  app?: {
+    // The account the credentials reach, as the source names the account an event came from.
+    account(settings: S, ctx: SendContext): Promise<string>;
+    // The record a payload writes and the values it sets.
+    write(payload: unknown): { key: string; values: Record<string, unknown> };
+    // The payload setting only these values.
+    only(payload: unknown, values: Record<string, unknown>): unknown;
+  };
   server?: {
     batchSize: number;
     // One result per payload, in order.
