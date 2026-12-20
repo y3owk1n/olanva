@@ -12,6 +12,7 @@
     "@fluxwren/db": "workspace:*",
     "@fluxwren/ids": "workspace:*",
     "@fluxwren/ingest": "workspace:*",
+    "@fluxwren/server": "workspace:*",
     "@fluxwren/spec": "workspace:*",
     "@fluxwren/testkit": "workspace:*",
     "@fluxwren/worker": "workspace:*",

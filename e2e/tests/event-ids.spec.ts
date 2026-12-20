@@ -1,4 +1,7 @@
 import { expect, test } from "@playwright/test";
+import { eq } from "drizzle-orm";
+import { asSystem, ingestQueue } from "@fluxwren/db";
+import { createFluxwren } from "@fluxwren/server";
 import { deriveEventId } from "@fluxwren/ids";
 import { seedSource } from "@fluxwren/testkit";
 import { snippet } from "../fixtures/snippet.js";
@@ -32,3 +35,26 @@ test("B143 the same dedupKey in two workspaces gives two ids", async ({ page }) 
   expect(a).toBe(deriveEventId(site.workspaceId, "Order Completed", "ord-1"));
   expect(b).toBe(deriveEventId(other.workspaceId, "Order Completed", "ord-1"));
 });
+
+test("B22 the browser and server SDKs give the same id for the same event and dedupKey", async ({ page }) => {
+  const backend = await seedSource(site.t.db, "server", [], site.workspaceId);
+  site.files.set("/checkout", { type: "text/html", body: `<!doctype html>${snippet(site.writeKey)}` });
+  await page.goto(`${site.origin}/checkout`);
+  await page.waitForFunction(() => !Array.isArray((window as unknown as { fluxwren: unknown }).fluxwren));
+  const fromBrowser = await page.evaluate(() =>
+    (window as unknown as { fluxwren: { track: (...a: unknown[]) => string } }).fluxwren.track("Order Completed", { total: 10 }, { dedupKey: "ord-42" }),
+  );
+
+  const fw = createFluxwren({ endpoint: `${site.origin}/_e`, writeKey: backend.writeKey, secret: backend.secret, workspaceId: site.workspaceId });
+  const fromServer = fw.track("Order Completed", { total: 10 }, { userId: "u1", dedupKey: "ord-42" });
+  await fw.flush();
+
+  expect(fromServer).toBe(fromBrowser);
+  await expect
+    .poll(async () => {
+      const rows = await asSystem(site.t.db, (tx) => tx.select().from(ingestQueue).where(eq(ingestQueue.eventId, fromBrowser)));
+      return rows.map((r) => r.sourceId).sort();
+    }, { timeout: 10_000 })
+    .toEqual([site.sourceId, backend.sourceId].sort());
+});
+

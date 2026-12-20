@@ -271,6 +271,9 @@ importers:
       '@fluxwren/ingest':
         specifier: workspace:*
         version: link:../apps/ingest
+      '@fluxwren/server':
+        specifier: workspace:*
+        version: link:../packages/server
       '@fluxwren/spec':
         specifier: workspace:*
         version: link:../packages/spec
