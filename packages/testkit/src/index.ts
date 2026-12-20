@@ -77,7 +77,7 @@ export async function seedConfig(db: Db, workspaceId: string, version: number, b
   );
 }
 
-export type VendorRequest = { headers: Record<string, string | string[] | undefined>; body: any };
+export type VendorRequest = { path: string; headers: Record<string, string | string[] | undefined>; raw: string; body: any };
 export type FakeVendor = {
   url: string;
   requests: VendorRequest[];
@@ -101,7 +101,7 @@ export async function fakeVendor(): Promise<FakeVendor> {
     let raw = "";
     req.on("data", (c: Buffer) => (raw += c.toString()));
     req.on("end", () => {
-      requests.push({ headers: req.headers, body: raw ? JSON.parse(raw) : undefined });
+      requests.push({ path: req.url ?? "/", headers: req.headers, raw, body: raw ? JSON.parse(raw) : undefined });
       const a = answers.shift() ?? { status: 200, body: { ok: true } };
       res.writeHead(a.status, { "content-type": "application/json", ...cors, ...a.headers });
       res.end(JSON.stringify(a.body ?? {}));
@@ -113,5 +113,15 @@ export async function fakeVendor(): Promise<FakeVendor> {
     requests,
     respond: (...a) => (answers = a),
     close: () => new Promise((r) => server.close(() => r())),
+  };
+}
+
+// A fetch that sends requests for public vendor addresses to the fake vendor, keeping path and
+// query, so a module with a fixed vendor address can be tested. Local addresses go as they are.
+export function via(vendor: FakeVendor): typeof fetch {
+  const origin = new URL(vendor.url).origin;
+  return (input, init) => {
+    const u = new URL(input instanceof Request ? input.url : String(input));
+    return fetch(u.hostname === "127.0.0.1" || u.hostname === "localhost" ? u : `${origin}${u.pathname}${u.search}`, init);
   };
 }
