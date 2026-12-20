@@ -1,4 +1,4 @@
-import { bigserial, index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { bigserial, index, jsonb, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 // Every table carries workspace_id from the start (D22).
 
@@ -46,4 +46,16 @@ export const rawOutbox = pgTable(
     line: jsonb().notNull(),
   },
   (t) => [index().on(t.receivedAt)],
+);
+
+// Event ids seen per source in the last 24 hours (B7). The worker prunes older rows.
+export const ingestDedup = pgTable(
+  "ingest_dedup",
+  {
+    workspaceId: uuid().notNull().references(() => workspaces.id),
+    sourceId: uuid().notNull().references(() => sources.id),
+    eventId: text().notNull(),
+    receivedAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.sourceId, t.eventId] }), index().on(t.receivedAt)],
 );

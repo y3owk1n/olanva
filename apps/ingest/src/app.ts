@@ -1,9 +1,9 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { auth as basicAuth } from "hono/utils/basic-auth";
-import { ingestQueue, rawOutbox, sources, type Db } from "@fluxwren/db";
+import { ingestDedup, ingestQueue, rawOutbox, sources, type Db } from "@fluxwren/db";
 import { batchSchema, eventSchema, newEventId, toRawLogLine, type Event } from "@fluxwren/spec";
 
 // Segment's limits: 500 KB a batch, 32 KB an event.
@@ -52,13 +52,30 @@ export function createIngest(db: Db): Hono {
 
     const receivedAt = new Date();
     const rcv = receivedAt.toISOString();
-    const rows = events.map((e) => {
+    // Repeats inside one batch count once.
+    const byId = new Map<string, Event & { messageId: string }>();
+    for (const e of events) {
       const event = { ...e, messageId: e.messageId ?? newEventId() };
-      return { event, line: toRawLogLine(event, source.workspaceId, source.id, rcv) };
-    });
+      if (!byId.has(event.messageId)) byId.set(event.messageId, event);
+    }
 
     // One transaction, so 200 means every event is queued and bound for the raw log (B1, B4).
     await db.transaction(async (tx) => {
+      // An id seen from this source in the last 24 hours is accepted and dropped (B7).
+      const fresh = await tx
+        .insert(ingestDedup)
+        .values([...byId.keys()].map((eventId) => ({ workspaceId: source.workspaceId, sourceId: source.id, eventId, receivedAt })))
+        .onConflictDoUpdate({
+          target: [ingestDedup.sourceId, ingestDedup.eventId],
+          set: { receivedAt },
+          setWhere: sql`${ingestDedup.receivedAt} < now() - interval '24 hours'`,
+        })
+        .returning({ eventId: ingestDedup.eventId });
+      if (fresh.length === 0) return;
+      const rows = fresh.map(({ eventId }) => {
+        const event = byId.get(eventId)!;
+        return { event, line: toRawLogLine(event, source.workspaceId, source.id, rcv) };
+      });
       await tx.insert(ingestQueue).values(
         rows.map(({ event }) => ({
           workspaceId: source.workspaceId,
