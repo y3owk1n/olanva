@@ -30,6 +30,8 @@ export const googleAds = defineDestination<GoogleAdsSettings>({
   name: "google-ads",
   title: "Google Ads",
   category: "ads",
+  // Every mapped event is a conversion. The purchase is the standard one unless renamed.
+  purchase: { event: "Order Completed", names: {} },
   settings,
   secrets: ["serviceAccountKey"],
   defaultPath: "server",

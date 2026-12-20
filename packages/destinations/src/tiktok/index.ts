@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { defineDestination, retryAfter, type Issue, type Result } from "../module.js";
-import { mapTikTok, type TikTokEvent, type TikTokSettings } from "./map.js";
+import { mapTikTok, TIKTOK_EVENTS, type TikTokEvent, type TikTokSettings } from "./map.js";
 
 const TRACK = "https://business-api.tiktok.com/open_api/v1.3/event/track/";
 // Rate limited, system error, system error, maintenance.
@@ -16,6 +16,7 @@ export const tiktok = defineDestination<TikTokSettings>({
   name: "tiktok",
   title: "TikTok",
   category: "ads",
+  purchase: { event: "Purchase", names: TIKTOK_EVENTS },
   settings,
   secrets: ["accessToken"],
   defaultPath: "server",

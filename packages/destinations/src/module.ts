@@ -60,6 +60,9 @@ export type DestinationModule<S = Record<string, unknown>> = {
   errors?: readonly KnownError[];
   // What a server `sent` means for this vendor, for health (B129). Defaults to "sent".
   sentLabel?: string;
+  // The vendor's purchase event, and the vendor names it gives standard events, so the console
+  // can warn when a codeless rule reports revenue to it (B166).
+  purchase?: { event: string; names: Readonly<Record<string, string>> };
   // Has a prebuilt browser part, dist/browser/<name>.iife.js (D16).
   browser?: true;
   // The hosts the browser part loads from or sends to, by CSP directive, for the CSP report (B133).

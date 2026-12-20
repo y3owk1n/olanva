@@ -1,6 +1,6 @@
 import { prepare, type DestinationModule, type Prepared, type RoutedEvent } from "@fluxwren/destinations";
 import { applyFields, sendable } from "./overrides.js";
-import type { DestinationConfig, EventRule } from "./schema.js";
+import type { Config, DestinationConfig, EventRule } from "./schema.js";
 
 type Body = Record<string, unknown>;
 
@@ -13,6 +13,17 @@ export function eventKey(body: Body): string {
 // A destination with no events map takes every event on its default path.
 export function ruleFor(d: DestinationConfig, key: string): EventRule | undefined {
   return d.events ? (d.events[key] ?? d.events["*"]) : {};
+}
+
+// B166: the ad destinations that get this event as their purchase.
+export function purchasesFor(config: Config, catalogue: Record<string, DestinationModule<any>>, event: string): string[] {
+  return Object.entries(config.destinations)
+    .filter(([, d]) => {
+      const p = catalogue[d.module]?.purchase;
+      const rule = ruleFor(d, event);
+      return d.enabled && p && catalogue[d.module]!.category === "ads" && rule && (rule.as ?? p.names[event] ?? event) === p.event;
+    })
+    .map(([name]) => name);
 }
 
 // `as` renames a track event for this destination, on both paths.

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { defineDestination, retryAfter, type Issue, type KnownError, type Result } from "../module.js";
-import { mapMeta, type MetaEvent, type MetaSettings } from "./map.js";
+import { mapMeta, META_EVENTS, type MetaEvent, type MetaSettings } from "./map.js";
 
 const GRAPH = "https://graph.facebook.com/v27.0";
 // Graph error codes Meta calls temporary or throttling (graph-api/guides/error-handling).
@@ -21,6 +21,7 @@ export const meta = defineDestination<MetaSettings>({
   name: "meta",
   title: "Meta",
   category: "ads",
+  purchase: { event: "Purchase", names: META_EVENTS },
   settings,
   secrets: ["accessToken"],
   defaultPath: "server",
