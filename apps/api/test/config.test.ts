@@ -147,6 +147,22 @@ test("B153 rollback needs no approval and is audited with who and why", async ()
   expect(stale.status).toBe(409);
 });
 
+test("B153 a rollback to a version whose connection was deleted is refused, naming it", async () => {
+  const { path, users } = await h.workspace({ mia: { role: "marketer" } });
+  await users.mia!.put(`${path}/connections/hook-1`, { module: "webhook", secrets: { authorization: "Bearer one" } });
+  await users.mia!.put(`${path}/draft`, { config: hookConfig(undefined, { connection: "hook-1" }) });
+  await users.mia!.post(`${path}/publish`);
+  await users.mia!.put(`${path}/connections/hook-2`, { module: "webhook", secrets: { authorization: "Bearer two" } });
+  await users.mia!.put(`${path}/draft`, { config: hookConfig(undefined, { connection: "hook-2" }) });
+  await users.mia!.post(`${path}/publish`);
+  expect((await users.mia!.del(`${path}/connections/hook-1`)).status).toBe(204);
+
+  const r = await users.mia!.post(`${path}/rollback`, { version: 1, reason: "back to one" });
+  expect(r.status).toBe(409);
+  expect(r.body.error.message).toContain("no connection named hook-1");
+  expect((await users.mia!.get(`${path}/versions`)).body.versions).toHaveLength(2);
+});
+
 test("B154 with protected approvals only ad destinations, conversion events and consent wait", async () => {
   const { path, users } = await h.workspace({ mia: { role: "marketer" } });
   await users.owner!.put(`${path}/settings`, { approvals: "protected" });

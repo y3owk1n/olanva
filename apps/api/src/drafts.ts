@@ -196,6 +196,9 @@ export async function rollback(deps: ApiDeps, tx: Tx, ws: string, actor: Actor, 
   const pub = await published(tx, ws);
   const target = req.version >= 1 && req.version < pub.version ? await versionConfig(tx, ws, req.version) : undefined;
   if (!target) throw new ApiError(400, `version ${req.version} is not an earlier published version`);
+  // Its connections must still exist (D32).
+  const missing = (await check(deps, tx, ws, target)).filter((i) => i.path.endsWith(".connection"));
+  if (missing.length) throw new ApiError(409, `version ${req.version} cannot come back: ${missing.map((i) => i.message).join(", ")}`, missing);
   const now = deps.now();
   const version = pub.version + 1;
   const changes = diff(pub.config, target);
