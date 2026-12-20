@@ -130,6 +130,6 @@ export type AlertRule = {
 };
 export type Alert = { id: number; ruleId: string; openedAt: string; closedAt: string | null; value: number; message: string };
 export type Replay = { id: number; requestedBy: string; destinations: string[]; mode: "dead" | "range"; status: string; report: Record<string, unknown> | null; createdAt: string; finishedAt: string | null };
-export type Source = { id: string; name: string; type: "browser" | "server"; writeKey: string; origins: string[]; auth: "secret" | "writeKey" };
+export type Source = { id: string; name: string; type: "browser" | "server"; writeKey: string; origins: string[]; auth: "secret" | "writeKey"; country: string | null };
 export type MemberRow = { userId: string; email: string; name: string; role: Role; approver: boolean };
 export type ApiKey = { id: string; name: string; last4: string; createdAt: string; lastUsedAt: string | null };

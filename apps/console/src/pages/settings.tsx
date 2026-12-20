@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { PageHeader } from "@/app/shell";
 import { call, get, type ApiKey, type MemberRow, type Role, type Source, type Workspace } from "@/lib/api";
 import { ago } from "@/lib/format";
+import { SavedInput } from "@/lib/saved-input";
 import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
 import { Field } from "./health";
 
@@ -264,6 +265,19 @@ function Sources() {
   const [type, setType] = useState<Source["type"]>("browser");
   const [made, setMade] = useState<{ name: string; writeKey: string; secret?: string }>();
 
+  // B45: phone numbers with no country code are read as this country.
+  async function country(s: Source, text: string) {
+    const c = text.trim().toUpperCase();
+    if (c === (s.country ?? "")) return;
+    try {
+      await call("PATCH", `${path}/sources/${s.id}`, { country: c || null });
+      toast.success(c ? `${s.name} reads phone numbers as ${c}` : `${s.name} reads only international phone numbers`);
+    } catch (err) {
+      showError(err);
+    }
+    await qc.invalidateQueries({ queryKey: ["sources", path] });
+  }
+
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
@@ -342,6 +356,18 @@ function Sources() {
             <span className="font-medium">{s.name}</span>
             <span className="text-sm text-muted-foreground">{s.type === "browser" ? s.origins.join(", ") : s.auth === "secret" ? "Server, with a secret" : "Server, write key only"}</span>
             <span className="ml-auto font-mono text-[13px] text-muted-foreground">{s.writeKey}</span>
+            <label className="flex basis-full items-center gap-3 text-sm text-muted-foreground">
+              Phone numbers without a country code are from
+              <SavedInput
+                saved={s.country ?? ""}
+                onSave={(t) => country(s, t)}
+                disabled={!can(ws, "manage")}
+                maxLength={2}
+                placeholder="US"
+                aria-label={`Phone country for ${s.name}`}
+                className="h-8 w-16 uppercase"
+              />
+            </label>
           </li>
         ))}
       </ul>
