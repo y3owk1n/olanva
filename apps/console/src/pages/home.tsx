@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { PageHeader } from "@/app/shell";
 import { call, get, type Checklist, type ChecklistItem, type Health } from "@/lib/api";
 import { ago, count, when } from "@/lib/format";
-import { can, showError, useWorkspace } from "@/lib/workspace";
+import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
 
 const PLATFORMS = { auto: "Detect from the site", nextjs: "Next.js", vercel: "Vercel", netlify: "Netlify", cloudflare: "Cloudflare", nginx: "nginx", caddy: "Caddy" };
 
@@ -18,6 +18,7 @@ export function Home() {
   const { ws, path } = useWorkspace();
   const list = useQuery({ queryKey: ["checklist", path], queryFn: () => get<Checklist>(`${path}/checklist`), refetchInterval: 15_000 });
   const c = list.data;
+  if (list.error) return <Failed error={list.error} retry={() => list.refetch()} />;
   if (!c) return null;
 
   // B174: once complete the checklist leaves the home screen. What stops being true comes back as a warning.

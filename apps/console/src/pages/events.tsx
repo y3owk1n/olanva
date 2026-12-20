@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { Link, useParams, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -7,7 +7,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { PageHeader } from "@/app/shell";
 import { ApiFailure, get, type Delivery, type EventDetail, type EventRow, type Source } from "@/lib/api";
 import { ago, when } from "@/lib/format";
-import { useWorkspace } from "@/lib/workspace";
+import { Failed, useWorkspace } from "@/lib/workspace";
 
 type Tailed = { src: string; rcv: string; id: string; type: string; event?: string; anonymousId?: string; userId?: string };
 
@@ -15,7 +15,6 @@ const label = (e: { type: string; name?: string | null; event?: string }) => (e.
 
 export function Events() {
   const { path } = useWorkspace();
-  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const filter = Object.fromEntries(params);
   const recent = useQuery({ queryKey: ["events", path, filter], queryFn: () => get<{ events: EventRow[] }>(`${path}/events?${params}`), refetchInterval: 10_000 });
@@ -25,10 +24,7 @@ export function Events() {
   function search(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const q = String(new FormData(e.currentTarget).get("q") ?? "").trim();
-    if (!q) return setParams({});
-    // An event id goes straight to the event. Anything else is a person or an event name.
-    if (/^[0-9a-f-]{36}$/i.test(q)) return navigate(q);
-    setParams(q.includes(" ") || /^[A-Z]/.test(q) ? { name: q } : { id: q });
+    setParams(q ? { q } : {});
   }
 
   const rows = recent.data?.events ?? [];
@@ -36,15 +32,17 @@ export function Events() {
     <>
       <PageHeader title="Events" lede="What your site and servers sent, and where each event went." />
       <form onSubmit={search} className="mb-8 flex max-w-2xl gap-2" role="search">
-        <Input name="q" defaultValue={filter["name"] ?? filter["id"] ?? ""} placeholder="Event id, user id, visitor id or event name" aria-label="Search events" />
+        <Input name="q" defaultValue={filter["q"] ?? ""} placeholder="Event id, order id, user id, visitor id or event name" aria-label="Search events" />
         <Button type="submit" variant="outline">
           Search
         </Button>
       </form>
       <LiveTail names={names} />
-      <h2 className="mt-12 mb-3 text-xl font-semibold">{filter["name"] || filter["id"] ? "Matching events" : "Recent events"}</h2>
-      {rows.length === 0 ? (
-        <p className="text-muted-foreground">No routed events match. Events appear a second or two after they arrive.</p>
+      <h2 className="mt-12 mb-3 text-xl font-semibold">{filter["q"] ? `Events matching ${filter["q"]}` : "Recent events"}</h2>
+      {recent.error ? (
+        <Failed error={recent.error} retry={() => recent.refetch()} />
+      ) : rows.length === 0 ? (
+        <p className="text-muted-foreground">{filter["q"] ? "No routed event matches. Events appear a second or two after they arrive." : "No events yet. They appear here a second or two after your site or server sends them."}</p>
       ) : (
         <Table>
           <TableHeader>
@@ -127,7 +125,6 @@ function LiveTail({ names }: { names: Map<string, string> }) {
 }
 
 const STATUS_TONE: Record<string, string> = { sent: "text-flow", fired: "text-flow", dead: "text-fault", failed: "text-fault", retrying: "text-caution", pending: "text-caution", unconfirmed: "text-caution" };
-const SHOWN: Record<string, string> = { fired: "tag fired" };
 
 // B34: each copy received, and each destination's status, payload and vendor answer.
 export function EventView() {
@@ -144,6 +141,7 @@ export function EventView() {
         </Link>
       </>
     );
+  if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
   const e = q.data;
   if (!e) return null;
   const first = e.copies[0]!.body;
@@ -183,7 +181,7 @@ function DeliveryRow({ d }: { d: Delivery }) {
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 px-4 py-3">
         <span className="font-medium">{d.destination}</span>
         <span className="text-sm text-muted-foreground">{d.path}</span>
-        <span className={`font-medium ${STATUS_TONE[d.status] ?? ""}`}>{SHOWN[d.status] ?? d.status}</span>
+        <span className={`font-medium ${STATUS_TONE[d.status] ?? ""}`}>{d.label}</span>
         {d.skipReason && <span className="text-sm text-muted-foreground">because {d.skipReason}</span>}
         {d.fallback && <span className="text-sm text-muted-foreground">sent on the server because the browser copy did not arrive</span>}
         <span className="ml-auto text-sm text-muted-foreground">

@@ -169,11 +169,12 @@ function Alerts() {
 }
 
 function AlertForm() {
-  const { path } = useWorkspace();
+  const { path, me } = useWorkspace();
   const qc = useQueryClient();
   const draft = useDraft();
   const [kind, setKind] = useState<"dead" | "volume">("dead");
-  const [direction, setDirection] = useState<"above" | "below">("above");
+  // A volume rule is usually about a drop.
+  const [direction, setDirection] = useState<"above" | "below">("below");
   const [open, setOpen] = useState(false);
   const destinations = Object.keys(draft.data?.config.destinations ?? {});
   const [destination, setDestination] = useState<string>("");
@@ -263,7 +264,11 @@ function AlertForm() {
             <Field label="Threshold" name="threshold" type="number" min={0} required defaultValue="1" />
             <Field label="Within" name="window" required defaultValue="1h" hint="Such as 15m, 1h or 1d" />
           </div>
-          <Field label="Email to" name="emails" placeholder="you@shop.example, team@shop.example" />
+          {me.mail ? (
+            <Field label="Email to" name="emails" placeholder="you@shop.example, team@shop.example" />
+          ) : (
+            <Field label="Email to" name="emails" disabled hint="Email is off on this server. An admin turns it on by setting FW_SMTP_URL and FW_MAIL_FROM. Slack still works." />
+          )}
           <Field label="Slack webhook URL" name="slack" type="url" placeholder="https://hooks.slack.com/services/…" hint="Stored sealed. Only its last four characters are shown again." />
           <DialogFooter>
             <Button type="submit">Add alert rule</Button>
