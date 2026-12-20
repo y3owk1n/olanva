@@ -57,7 +57,9 @@ export async function startConsole() {
     const fromWeb = (batch: unknown[]) => ingest.request("/v1/batch", { method: "POST", headers: { origin: siteOrigin, "sec-fetch-site": "same-origin" }, body: JSON.stringify({ writeKey: web.writeKey, batch }) });
     const fromServer = (batch: unknown[]) =>
       ingest.request("/v1/batch", { method: "POST", headers: { authorization: `Basic ${btoa(`${api.writeKey}:${api.secret}`)}` }, body: JSON.stringify({ batch }) });
-    return { web, api, fromWeb, fromServer };
+    // The browser SDK as the source's pages load it, with the published consent in it.
+    const sdk = async () => (await ingest.request(`/v1/sdk.js?k=${web.writeKey}`)).text();
+    return { web, api, fromWeb, fromServer, sdk };
   }
 
   // One pass of the worker: route what is queued, then deliver what is due.

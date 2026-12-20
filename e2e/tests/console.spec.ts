@@ -281,3 +281,52 @@ test("B174 once complete, the checklist leaves home and an item that stops being
     app.advance(-2 * 3_600_000);
   }
 });
+
+test("B205 in the console a marketer maps the consent banner to purposes, and a destination gets only what its purposes allow", async ({ page }) => {
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("Consent shop", [[mia, "owner"]]);
+  const s = await app.sources(ws);
+  await signIn(page, mia);
+  await page.goto(`${app.url}/w/${ws}/consent`);
+
+  await page.getByLabel("New purpose").fill("support_chat");
+  await page.getByRole("button", { name: "Add purpose" }).click();
+  await expect(page.getByRole("button", { name: "Remove support_chat" })).toBeVisible();
+  await page.getByRole("button", { name: "Remove personalization" }).click();
+  await expect(page.getByRole("button", { name: "Remove personalization" })).toHaveCount(0);
+  // The visitor id still needs analytics.
+  await page.getByRole("button", { name: "Remove analytics" }).click();
+  await expect(page.getByText("analytics is still needed by the visitor id")).toBeVisible();
+
+  await page.getByLabel("Where the answer comes from").click();
+  await page.getByRole("option", { name: "OneTrust" }).click();
+  await expect(page.getByLabel("analytics", { exact: true })).toHaveValue("C0002");
+  await page.getByLabel("analytics", { exact: true }).fill("C0002, C0005");
+  await page.getByLabel("analytics", { exact: true }).blur();
+  await page.getByRole("checkbox", { name: "GPC withdraws support_chat" }).click();
+
+  await addWebhook(page, ws, "stats", vendor.url);
+  await page.getByRole("checkbox", { name: "Needs analytics" }).click();
+  await expect(page.getByRole("checkbox", { name: "Needs analytics" })).toBeChecked();
+  await publish(page);
+
+  // The config the collector writes into the SDK, a JSON string literal.
+  const literal = (await s.sdk()).match(/"\{\\"workspaceId(?:[^"\\]|\\.)*"/)![0];
+  expect(JSON.parse(JSON.parse(literal)).consent).toEqual({
+    purposes: ["analytics", "marketing", "support_chat"],
+    adapter: { adapter: "onetrust", map: { analytics: ["C0002", "C0005"], marketing: ["C0004"] } },
+    gpc: { deny: ["marketing", "support_chat"] },
+    identity: { purpose: "analytics", clickIds: { purpose: "marketing" } },
+  });
+
+  const before = vendor.requests.length;
+  const id = () => crypto.randomUUID();
+  const granted = id();
+  await s.fromWeb([
+    { type: "track", event: "Signed Up", messageId: id(), anonymousId: "a1", context: { consent: { purposes: ["necessary"], signals: { cmp: "onetrust" } } } },
+    { type: "track", event: "Signed Up", messageId: granted, anonymousId: "a1", context: { consent: { purposes: ["necessary", "analytics"], signals: { cmp: "onetrust" } } } },
+  ]);
+  await app.work();
+  const sent = vendor.requests.slice(before).flatMap((r) => (r.body as { batch: { messageId: string }[] }).batch.map((e) => e.messageId));
+  expect(sent).toEqual([granted]);
+});
