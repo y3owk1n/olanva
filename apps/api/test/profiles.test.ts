@@ -238,6 +238,15 @@ test("B57 B58 an event with no browser consent goes by the profile's latest expl
   const after = await s.by("email", "dan@shop.example");
   expect(after.id).toBe(before.id);
   expect(after.consent.marketing).toMatchObject({ granted: false });
+
+  // A withdrawal through the CRM outlasts the banner replaying the visitor's older grant.
+  const eve = await s.visitor(["analytics", "marketing"]);
+  await eve.send({ type: "identify", userId: "eve" });
+  clock = new Date(clock.getTime() + 60_000);
+  await s.fromApi({ type: "identify", userId: "eve", context: { consent: { purposes: ["analytics"], signals: { answered: true } } } });
+  clock = new Date(clock.getTime() + 60_000);
+  await eve.send({ type: "page" });
+  expect((await s.by("user_id", "eve")).consent.marketing).toMatchObject({ granted: false, source: "api" });
 });
 
 test("a page-scoped id or a visitor who denied the identity purpose makes no profile, but a denial still reaches a known one", async () => {
@@ -273,6 +282,12 @@ test("daily rollups count each profile's events and sum their value, and add up 
   await s.fromWeb({ type: "track", event: "Order Completed", messageId: order, anonymousId: "r1", properties: { value: 20 } });
   await s.fromApi({ type: "track", event: "Order Completed", messageId: order, userId: "ru", properties: { value: 20 } });
   expect(await rollup(p.id)).toEqual([{ event: "Order Completed", count: 4, value_sum: 49.5 }]);
+
+  // The browser copy links nothing (identity denied), so the server copy is the one counted.
+  const denied = crypto.randomUUID();
+  await s.fromWeb({ type: "track", event: "Order Completed", messageId: denied, anonymousId: "r1", properties: { value: 5 }, context: { consent: { purposes: ["marketing"], signals: {} } } });
+  await s.fromApi({ type: "track", event: "Order Completed", messageId: denied, userId: "ru", properties: { value: 5 } });
+  expect(await rollup(p.id)).toEqual([{ event: "Order Completed", count: 5, value_sum: 54.5 }]);
 });
 
 test("two routers working at once on events that share identifiers end with one profile and nothing parked", async () => {

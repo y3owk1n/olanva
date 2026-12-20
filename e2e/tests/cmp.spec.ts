@@ -94,7 +94,7 @@ for (const [name, c] of Object.entries(CMPS)) {
       return (await asSystem(site.t.db, (tx) => tx.select().from(events))).find((r) => r.eventId === id);
     };
     await expect.poll(row, { timeout: 10_000 }).toBeTruthy();
-    expect(((await row())!.body as { context: { consent: unknown } }).context.consent).toEqual({ purposes: ["necessary", "analytics"], signals: c.signals });
+    expect(((await row())!.body as { context: { consent: unknown } }).context.consent).toEqual({ purposes: ["necessary", "analytics"], signals: c.signals, at: expect.any(String) });
   });
 }
 
