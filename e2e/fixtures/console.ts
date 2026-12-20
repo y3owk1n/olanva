@@ -54,7 +54,7 @@ export async function startConsole() {
   async function sources(workspaceId: string, siteOrigin = "https://shop.example") {
     const web = await seedSource(t.db, "browser", [siteOrigin], workspaceId, "web");
     const api = await seedSource(t.db, "server", [], workspaceId, "api");
-    const fromWeb = (batch: unknown[]) => ingest.request("/v1/batch", { method: "POST", headers: { origin: siteOrigin }, body: JSON.stringify({ writeKey: web.writeKey, batch }) });
+    const fromWeb = (batch: unknown[]) => ingest.request("/v1/batch", { method: "POST", headers: { origin: siteOrigin, "sec-fetch-site": "same-origin" }, body: JSON.stringify({ writeKey: web.writeKey, batch }) });
     const fromServer = (batch: unknown[]) =>
       ingest.request("/v1/batch", { method: "POST", headers: { authorization: `Basic ${btoa(`${api.writeKey}:${api.secret}`)}` }, body: JSON.stringify({ batch }) });
     return { web, api, fromWeb, fromServer };

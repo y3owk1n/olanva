@@ -52,7 +52,7 @@ test("B173 fluxwren doctor checks the checklist and exits non-zero naming each f
   const ingest = createIngest(t.db);
   await ingest.request("/v1/batch", {
     method: "POST",
-    headers: { origin: "https://shop.example" },
+    headers: { origin: "https://shop.example", "sec-fetch-site": "same-origin" },
     body: JSON.stringify({ writeKey: web.writeKey, batch: [{ type: "page", messageId: "p1", anonymousId: "a1" }, { type: "track", event: "Order Completed", messageId: "o1", anonymousId: "a1" }] }),
   });
   await ingest.request("/v1/batch", {

@@ -19,7 +19,8 @@ type Item = {
   missing: string;
   stale: string;
   // When the item was last true, or null.
-  evidence: (tx: Tx, ws: string, conversion: string) => Promise<Date | null>;
+  // since bounds the lookback (7 days before now).
+  evidence: (tx: Tx, ws: string, conversion: string, since: Date, now: Date) => Promise<Date | null>;
   // How recent the evidence must be to count as still true.
   freshMs: number;
 };
@@ -37,11 +38,12 @@ const ITEMS: Item[] = [
     id: "page",
     half: "engineer",
     title: "Page events arrive through the site's own path",
-    missing: "No page event from the site yet. Add the tag and the proxy for your platform to every page.",
+    missing: "No page event through the site's own /_e/ path yet. Add the tag to every page and forward /_e/ to the collector with the recipe for your platform.",
     stale: "No page events in the last hour.",
     freshMs: HOUR,
-    evidence: (tx, ws) =>
-      latest(tx, sql`select max(e.received_at) as at from events e join sources s on s.id = e.source_id where e.workspace_id = ${ws} and e.received_at > now() - interval '7 days' and s.type = 'browser' and e.type = 'page'`),
+    // Only through the site's own /_e/ path, which the browser reports as same-origin.
+    evidence: (tx, ws, _, since) =>
+      latest(tx, sql`select max(e.received_at) as at from events e join sources s on s.id = e.source_id where e.workspace_id = ${ws} and e.received_at > ${since} and s.type = 'browser' and e.type = 'page' and e.own_origin`),
   },
   {
     id: "server",
@@ -50,10 +52,10 @@ const ITEMS: Item[] = [
     missing: "No server event with the visitor's IP and user agent yet. Build server events with fluxwren.fromRequest(request).",
     stale: "No server events with request context in the last hour.",
     freshMs: HOUR,
-    evidence: (tx, ws) =>
+    evidence: (tx, ws, _, since) =>
       latest(
         tx,
-        sql`select max(e.received_at) as at from events e join sources s on s.id = e.source_id where e.workspace_id = ${ws} and e.received_at > now() - interval '7 days' and s.type = 'server' and e.body->'context'->>'ip' is not null and e.body->'context'->>'userAgent' is not null`,
+        sql`select max(e.received_at) as at from events e join sources s on s.id = e.source_id where e.workspace_id = ${ws} and e.received_at > ${since} and s.type = 'server' and e.body->'context'->>'ip' is not null and e.body->'context'->>'userAgent' is not null`,
       ),
   },
   {
@@ -63,10 +65,10 @@ const ITEMS: Item[] = [
     missing: "No conversion seen from both the browser and the server with the same event id. Pass the same dedupKey, such as the order id, on both sides.",
     stale: "No matched conversion pair in the last day.",
     freshMs: 24 * HOUR,
-    evidence: (tx, ws, conversion) =>
+    evidence: (tx, ws, conversion, since) =>
       latest(
         tx,
-        sql`select max(at) as at from (select max(e.received_at) as at from events e join sources s on s.id = e.source_id where e.workspace_id = ${ws} and e.received_at > now() - interval '7 days' and e.name = ${conversion} group by e.event_id having count(distinct s.type) = 2) p`,
+        sql`select max(at) as at from (select max(e.received_at) as at from events e join sources s on s.id = e.source_id where e.workspace_id = ${ws} and e.received_at > ${since} and e.name = ${conversion} group by e.event_id having count(distinct s.type) = 2) p`,
       ),
   },
   {
@@ -76,9 +78,9 @@ const ITEMS: Item[] = [
     missing: "No destination is published yet. Add one under Destinations and publish.",
     stale: "The published config has no enabled destination.",
     freshMs: Number.POSITIVE_INFINITY,
-    evidence: async (tx, ws) => {
+    evidence: async (tx, ws, _, __, now) => {
       const { config } = await published(tx, ws);
-      return Object.values(config.destinations).some((d) => d.enabled) ? new Date() : null;
+      return Object.values(config.destinations).some((d) => d.enabled) ? now : null;
     },
   },
 ];
@@ -89,7 +91,7 @@ export async function evaluate(tx: Tx, ws: string, now: Date) {
   const saved = new Map((await tx.select().from(checklist).where(eq(checklist.workspaceId, ws))).map((r) => [r.item, r]));
   const items = [];
   for (const item of ITEMS) {
-    const seen = await item.evidence(tx, ws, conversion);
+    const seen = await item.evidence(tx, ws, conversion, new Date(now.getTime() - 7 * 24 * HOUR), now);
     const prev = saved.get(item.id);
     const satisfiedAt = prev?.satisfiedAt ?? (seen ? now : null);
     const lastSeenAt = seen ?? prev?.lastSeenAt ?? null;

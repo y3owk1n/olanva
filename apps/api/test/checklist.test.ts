@@ -21,8 +21,9 @@ async function shop() {
   const web = await seedSource(h.t.db, "browser", ["https://shop.example"], w.ws, "web");
   const api = await seedSource(h.t.db, "server", [], w.ws, "api");
   const ingest = createIngest(h.t.db);
-  const fromWeb = (batch: unknown[]) =>
-    ingest.request("/v1/batch", { method: "POST", headers: { origin: "https://shop.example" }, body: JSON.stringify({ writeKey: web.writeKey, batch }) });
+  // Through the site's own /_e/ path, as the browser reports it.
+  const fromWeb = (batch: unknown[], site = "same-origin") =>
+    ingest.request("/v1/batch", { method: "POST", headers: { origin: "https://shop.example", "sec-fetch-site": site }, body: JSON.stringify({ writeKey: web.writeKey, batch }) });
   const fromApi = (batch: unknown[]) =>
     ingest.request("/v1/batch", { method: "POST", headers: { authorization: `Basic ${btoa(`${api.writeKey}:${api.secret}`)}` }, body: JSON.stringify({ batch }) });
   // The worker routes queued events into the events table the checklist reads.
@@ -41,6 +42,9 @@ test("B170 checklist items tick themselves from traffic and publishing", async (
   expect(l.complete).toBe(false);
   expect(l.items.map((i: any) => [i.id, i.done])).toEqual([["page", false], ["server", false], ["pair", false], ["published", false]]);
 
+  // A page posting straight to the collector, not through its own origin, does not count.
+  await s.fromWeb([{ type: "page", messageId: "p0", anonymousId: "a1" }], "cross-site");
+  expect((await s.list()).items.find((i: any) => i.id === "page").done).toBe(false);
   await s.fromWeb([{ type: "page", messageId: "p1", anonymousId: "a1" }]);
   // A server event without request context does not count.
   await s.fromApi([{ type: "track", event: "Signed Up", messageId: "s0", userId: "u1" }]);
