@@ -258,9 +258,15 @@ importers:
       '@fluxwren/browser':
         specifier: workspace:*
         version: link:../../packages/browser
+      '@fluxwren/config':
+        specifier: workspace:*
+        version: link:../../packages/config
       '@fluxwren/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@fluxwren/destinations':
+        specifier: workspace:*
+        version: link:../../packages/destinations
       '@fluxwren/spec':
         specifier: workspace:*
         version: link:../../packages/spec
@@ -273,6 +279,9 @@ importers:
       hono:
         specifier: 5.0.3
         version: 5.0.3
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
     devDependencies:
       '@fluxwren/testkit':
         specifier: workspace:*
@@ -329,6 +338,9 @@ importers:
       '@fluxwren/db':
         specifier: workspace:*
         version: link:../packages/db
+      '@fluxwren/destinations':
+        specifier: workspace:*
+        version: link:../packages/destinations
       '@fluxwren/ids':
         specifier: workspace:*
         version: link:../packages/ids
