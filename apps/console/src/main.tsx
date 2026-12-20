@@ -17,6 +17,7 @@ import { CodelessPage } from "@/pages/codeless";
 import { HealthPage } from "@/pages/health";
 import { History } from "@/pages/history";
 import { Settings } from "@/pages/settings";
+import { SourcePage } from "@/pages/source";
 import "./index.css";
 
 const queries = new QueryClient({
@@ -46,6 +47,7 @@ const router = createBrowserRouter([
       { path: "health", element: <HealthPage /> },
       { path: "history", element: <History /> },
       { path: "settings", element: <Settings /> },
+      { path: "sources/:id", element: <SourcePage /> },
     ],
   },
 ]);

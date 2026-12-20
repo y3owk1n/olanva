@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -13,6 +14,7 @@ import { ago } from "@/lib/format";
 import { SavedInput } from "@/lib/saved-input";
 import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
 import { Field } from "./health";
+import { ConnectApp } from "./source";
 
 const ROLES: Record<Role, string> = { owner: "Owner: everything, including people and sources", marketer: "Marketer: edits and publishes", privacy: "Privacy: reads, and erases people", viewer: "Viewer: reads only" };
 
@@ -298,9 +300,11 @@ function Sources() {
     <Section
       id="sources"
       title="Sources"
-      lede="Where events come from. A browser source is a site, a server source is your backend."
+      lede="Where events come from. A browser source is a site, a server source is your backend, a connected app sends its own records."
       action={
         can(ws, "manage") && (
+          <div className="flex gap-2">
+          <ConnectApp />
           <Dialog
             open={open}
             onOpenChange={(o) => {
@@ -346,6 +350,7 @@ function Sources() {
               )}
             </DialogContent>
           </Dialog>
+          </div>
         )
       }
     >
@@ -354,8 +359,16 @@ function Sources() {
         {(q.data ?? []).map((s) => (
           <li key={s.id} className="flex flex-wrap items-baseline gap-x-6 gap-y-1 py-3">
             <span className="font-medium">{s.name}</span>
-            <span className="text-sm text-muted-foreground">{s.type === "browser" ? s.origins.join(", ") : s.auth === "secret" ? "Server, with a secret" : "Server, write key only"}</span>
-            <span className="ml-auto font-mono text-[13px] text-muted-foreground">{s.writeKey}</span>
+            {s.type === "connector" ? (
+              <Link to={`../sources/${s.id}`} relative="path" className="text-sm underline">
+                Connected app: address, health and settings
+              </Link>
+            ) : (
+              <>
+                <span className="text-sm text-muted-foreground">{s.type === "browser" ? s.origins.join(", ") : s.auth === "secret" ? "Server, with a secret" : "Server, write key only"}</span>
+                <span className="ml-auto font-mono text-[13px] text-muted-foreground">{s.writeKey}</span>
+              </>
+            )}
             <label className="flex basis-full items-center gap-3 text-sm text-muted-foreground">
               Phone numbers without a country code are from
               <SavedInput

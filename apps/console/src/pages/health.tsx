@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageHeader } from "@/app/shell";
-import { call, get, type Alert, type AlertRule, type Health, type MatchShares, type PathCounts, type Traffic } from "@/lib/api";
+import { call, get, type Alert, type AlertRule, type Health, type MatchShares, type PathCounts, type Source, type Traffic } from "@/lib/api";
 import { DayCounts } from "@/lib/day-counts";
 import { ago, count, plural } from "@/lib/format";
 import { can, Failed, showError, useDraft, useWorkspace } from "@/lib/workspace";
@@ -204,7 +204,7 @@ function Alerts() {
               <div>
                 <p className="font-medium">{r.name}</p>
                 <p className="text-sm text-muted-foreground">
-                  {r.kind === "dead" ? `Dead deliveries to ${r.destination}` : `${r.event} events`} {r.direction} {count(r.threshold)} in {r.window}. Tells {[...r.emails, ...(r.slackHint ? [`Slack (…${r.slackHint})`] : [])].join(", ") || "no one yet"}
+                  {r.kind === "silence" ? `Nothing from ${r.source} in ${r.window}` : `${r.kind === "dead" ? `Dead deliveries to ${r.destination}` : `${r.event} events`} ${r.direction} ${count(r.threshold)} in ${r.window}`}. Tells {[...r.emails, ...(r.slackHint ? [`Slack (…${r.slackHint})`] : [])].join(", ") || "no one yet"}
                 </p>
               </div>
               {can(ws, "edit") && (
@@ -224,7 +224,9 @@ function AlertForm() {
   const { path, me } = useWorkspace();
   const qc = useQueryClient();
   const draft = useDraft();
-  const [kind, setKind] = useState<"dead" | "volume">("dead");
+  const [kind, setKind] = useState<"dead" | "volume" | "silence">("dead");
+  const sources = useQuery({ queryKey: ["sources", path], queryFn: () => get<{ sources: Source[] }>(`${path}/sources`).then((r) => r.sources) });
+  const [source, setSource] = useState<string>("");
   // A volume rule is usually about a drop.
   const [direction, setDirection] = useState<"above" | "below">("below");
   const [open, setOpen] = useState(false);
@@ -239,10 +241,9 @@ function AlertForm() {
       await call("POST", `${path}/alert-rules`, {
         name: text("name"),
         kind,
-        ...(kind === "dead" ? { destination } : { event: text("event") }),
+        ...(kind === "dead" ? { destination } : kind === "silence" ? { source } : { event: text("event") }),
         window: text("window"),
-        threshold: Number(text("threshold")),
-        direction: kind === "dead" ? "above" : direction,
+        ...(kind !== "silence" && { threshold: Number(text("threshold")), direction: kind === "dead" ? "above" : direction }),
         emails: text("emails").split(/[\s,]+/).filter(Boolean),
         ...(text("slack") ? { slackWebhook: text("slack") } : {}),
       });
@@ -276,10 +277,27 @@ function AlertForm() {
               <SelectContent>
                 <SelectItem value="dead">Dead deliveries to a destination</SelectItem>
                 <SelectItem value="volume">How many times an event arrives</SelectItem>
+                <SelectItem value="silence">A source going quiet</SelectItem>
               </SelectContent>
             </Select>
           </div>
-          {kind === "dead" ? (
+          {kind === "silence" ? (
+            <div className="grid gap-2">
+              <Label>Source</Label>
+              <Select value={source} onValueChange={setSource}>
+                <SelectTrigger aria-label="Source">
+                  <SelectValue placeholder="Choose a source" />
+                </SelectTrigger>
+                <SelectContent>
+                  {(sources.data ?? []).map((s) => (
+                    <SelectItem key={s.id} value={s.name}>
+                      {s.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          ) : kind === "dead" ? (
             <div className="grid gap-2">
               <Label>Destination</Label>
               <Select value={destination} onValueChange={setDestination}>
@@ -312,10 +330,14 @@ function AlertForm() {
               </div>
             </>
           )}
-          <div className="grid grid-cols-2 gap-4">
-            <Field label="Threshold" name="threshold" type="number" min={0} required defaultValue="1" />
-            <Field label="Within" name="window" required defaultValue="1h" hint="Such as 15m, 1h or 1d" />
-          </div>
+          {kind === "silence" ? (
+            <Field label="Nothing arrives for" name="window" required defaultValue="24h" hint="Such as 6h or 2d" />
+          ) : (
+            <div className="grid grid-cols-2 gap-4">
+              <Field label="Threshold" name="threshold" type="number" min={0} required defaultValue="1" />
+              <Field label="Within" name="window" required defaultValue="1h" hint="Such as 15m, 1h or 1d" />
+            </div>
+          )}
           {me.mail ? (
             <Field label="Email to" name="emails" placeholder="you@shop.example, team@shop.example" />
           ) : (

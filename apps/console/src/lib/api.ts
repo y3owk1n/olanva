@@ -108,6 +108,7 @@ export type JsonSchema = {
   description?: string;
   default?: unknown;
   format?: string;
+  enum?: unknown[];
   properties?: Record<string, JsonSchema>;
   required?: string[];
 };
@@ -169,8 +170,9 @@ export type AuditEntry = { id: number; actor: string; at: string; action: string
 export type AlertRule = {
   id: string;
   name: string;
-  kind: "dead" | "volume";
+  kind: "dead" | "volume" | "silence";
   destination: string | null;
+  source: string | null;
   event: string | null;
   window: string;
   threshold: number;
@@ -181,6 +183,28 @@ export type AlertRule = {
 };
 export type Alert = { id: number; ruleId: string; openedAt: string; closedAt: string | null; value: number; message: string };
 export type Replay = { id: number; requestedBy: string; destinations: string[]; mode: "dead" | "range"; status: string; report: Record<string, unknown> | null; createdAt: string; finishedAt: string | null };
-export type Source = { id: string; name: string; type: "browser" | "server"; writeKey: string; origins: string[]; auth: "secret" | "writeKey"; country: string | null };
+export type Source = {
+  id: string;
+  name: string;
+  type: "browser" | "server" | "connector";
+  writeKey: string;
+  origins: string[];
+  auth: "secret" | "writeKey";
+  country: string | null;
+  // A connected app (D27).
+  module: string | null;
+  connection: string | null;
+  settings: Record<string, unknown>;
+};
+// A source connector in the catalogue, its settings as JSON Schema.
+export type Connector = { name: string; title: string; kind: "webhook"; secrets: string[]; guide: string[]; settings: JsonSchema };
+// B189
+export type SourceHealth = {
+  lastOkAt: string | null;
+  lastError: { message: string; at: string } | null;
+  hookUrl?: string;
+  days: { day: string; received: number; rejected: number }[];
+  rejections: { reason: string; count: number; lastSeenAt: string; sample: string | null }[];
+};
 export type MemberRow = { userId: string; email: string; name: string; role: Role; approver: boolean };
 export type ApiKey = { id: string; name: string; last4: string; createdAt: string; lastUsedAt: string | null };
