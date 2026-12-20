@@ -2,7 +2,7 @@ import { and, desc, eq, gte, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { connections, sourceDays, sourceRejections, sources, sourceState, type Tx } from "@fluxwren/db";
-import type { SourceModule } from "@fluxwren/sources";
+import { connectors, type SourceModule } from "@fluxwren/sources";
 import { ApiError, need, type ApiDeps, type Env } from "./context.js";
 
 // A connector's settings, with the first problem in words.
@@ -41,7 +41,7 @@ export function sourceRoutes(deps: ApiDeps) {
       return {
         lastOkAt: state?.lastOkAt ?? null,
         lastError: state?.lastError ? { message: state.lastError, at: state.lastErrorAt } : null,
-        ...(s.module && deps.collectorUrl && { hookUrl: `${deps.collectorUrl}/v1/hooks/${s.id}` }),
+        ...(connectors[s.module ?? ""]?.kind === "webhook" && deps.collectorUrl && { hookUrl: `${deps.collectorUrl}/v1/hooks/${s.id}` }),
         days,
         rejections,
       };

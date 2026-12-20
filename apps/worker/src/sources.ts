@@ -63,7 +63,8 @@ async function run(deps: PullDeps, source: Source, module: Pull, cursor: unknown
         await count(tx, source, now, page.events.length + page.rejected.length, rejected);
       });
     }
-    await asSystem(deps.db, (tx) => tx.update(sourceState).set({ runningUntil: null }).where(state));
+    // A run that read nothing new is still a good one: the app answered.
+    await asSystem(deps.db, (tx) => tx.update(sourceState).set({ runningUntil: null, lastOkAt: now, lastError: null, lastErrorAt: null }).where(state));
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     await asSystem(deps.db, (tx) => tx.update(sourceState).set({ runningUntil: null, lastError: message.slice(0, 1000), lastErrorAt: now }).where(state));
