@@ -261,8 +261,10 @@ flow_runs(id, flow_id, profile_id, step, next_at, status)
 sends(flow_run_id, step, profile_id, channel, provider_id, status)    # ledger, unique per run and step
 plugins(package, version, enabled_browser, hosts, purposes)           # D30
 alerts(id, destination, rule, raised_at, cleared_at)
-ingest_queue(id, event_id, source_id, received_at, body, locked_until)
-deliveries(event_id, destination, path, status, attempts, next_at, last_error, skip_reason)   # one row per path
+ingest_queue(id, event_id, source_id, received_at, body, locked_until)    # until the router takes it
+events(id, event_id, source_id, received_at, type, name, anonymous_id, user_id, config_version, body)   # routed events
+deliveries(event_id, destination, path, status, attempts, next_at, last_error, skip_reason,
+           payload, response, config_version)   # one row per event id, destination and path (B27)
 profiles(id, created_at, merged_into)
 identifiers(type, value, profile_id, first_seen, last_seen)
 identity_links(a_type, a_value, b_type, b_value, event_id, refused_reason)
@@ -318,6 +320,11 @@ deploy/compose.yaml   postgres, rustfs, setup, ingest, api, worker
 The image's entrypoint takes a role: `setup` (migrate the database, create
 the bucket, then exit), `ingest`, `api`, `worker`, or `cli <args>`. Upgrades
 run `setup` before the new roles start.
+
+`events` and `deliveries` (with the payload sent and the vendor's response,
+B34) are kept for `FW_EVENT_RETENTION_DAYS`, 30 by default. The raw log is
+the long term record. Both index `anonymous_id` and `user_id` so erasure
+(step 9) can find a person's rows.
 
 Every table above carries `workspace_id` and has a row-level security
 policy (D22). Ingest, api and worker scale horizontally. Workers coordinate
