@@ -327,6 +327,7 @@ export function DestinationView() {
             </dl>
           </section>
           <Purposes d={d} edit={edit} update={update} />
+          {edit && <VendorTest name={name} module={module} />}
         </aside>
       </div>
     </>
@@ -479,6 +480,81 @@ function Purposes({ d, edit, update }: { d: Destination; edit: boolean; update: 
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+type TestResult = { ok: boolean; results: { from: string; eventId: string; payload: unknown; ok: boolean; response?: unknown; error?: { message: string } }[]; skipped: { from: string; reason: string }[] };
+
+// B127: recent or chosen events through the vendor's test facility, as the draft has them.
+function VendorTest({ name, module }: { name: string; module: Module }) {
+  const { path } = useWorkspace();
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<TestResult>();
+  if (!module.testMode)
+    return (
+      <section>
+        <h2 className="mb-2 font-semibold">Test</h2>
+        <p className="text-sm text-muted-foreground">{module.title} has no test facility, so test is not available. Watch its deliveries on Health instead.</p>
+      </section>
+    );
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const ids = String(f.get("eventIds") ?? "").split(/[\s,]+/).filter(Boolean);
+    const code = String(f.get("code") ?? "").trim();
+    setBusy(true);
+    try {
+      const r = await call<TestResult>("POST", `${path}/destinations/${name}/test`, { ...(ids.length && { eventIds: ids }), ...(code && { code }) });
+      setResult(r);
+      if (r.ok) toast.success(`${module.title} took the test events`);
+      else toast.error(`${module.title} refused a test event`);
+      await qc.invalidateQueries({ queryKey: ["checklist", path] });
+    } catch (err) {
+      showError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section>
+      <h2 className="mb-1 font-semibold">Test</h2>
+      <p className="mb-3 text-sm text-muted-foreground">Sends events as the draft maps them, under new event ids, to {module.title}&apos;s test facility.</p>
+      <form onSubmit={submit} className="grid gap-3">
+        {module.testMode === "test_event_code" && (
+          <div className="grid gap-1.5">
+            <Label htmlFor="test-code">Test code</Label>
+            <Input id="test-code" name="code" required placeholder="TEST12345" />
+            <p className="text-xs text-muted-foreground">From the Test events screen in {module.title}.</p>
+          </div>
+        )}
+        <div className="grid gap-1.5">
+          <Label htmlFor="test-events">Event ids</Label>
+          <Input id="test-events" name="eventIds" placeholder="The five most recent" />
+        </div>
+        <Button type="submit" variant="outline" disabled={busy}>
+          Send test
+        </Button>
+      </form>
+      {result && (
+        <ul aria-label="Test results" className="mt-4 grid gap-3 text-sm">
+          {result.results.map((r) => (
+            <li key={r.eventId}>
+              <p className="font-medium">{r.ok ? `Taken, from event ${r.from}` : `Refused, from event ${r.from}: ${r.error?.message}`}</p>
+              <details>
+                <summary className="cursor-pointer text-muted-foreground">What was sent and the answer</summary>
+                <pre className="mt-1 overflow-x-auto rounded bg-muted p-2 text-xs">{JSON.stringify({ sent: r.payload, answer: r.ok ? r.response : r.error }, null, 2)}</pre>
+              </details>
+            </li>
+          ))}
+          {result.skipped.map((s) => (
+            <li key={s.from} className="text-muted-foreground">
+              Not sent, event {s.from}: {s.reason}
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }
