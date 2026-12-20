@@ -81,7 +81,9 @@ async function replay(f: ReplayFlags, print: (human: string, data: object) => vo
     force: f.force ?? false,
   });
   process.stderr.write(`replay ${r.id} queued, waiting for the worker\n`);
+  const giveUp = Date.now() + 10 * 60_000;
   for (;;) {
+    if (Date.now() > giveUp) fail(`replay ${r.id} is still waiting after 10 minutes. Is the worker running? Check it with: docker compose logs worker`);
     const { replay: now } = await call("GET", `${ws}/replays/${r.id}`);
     if (now.status === "failed") fail(`replay ${r.id} failed: ${now.report?.error ?? "unknown error"}`);
     if (now.status === "done") {
