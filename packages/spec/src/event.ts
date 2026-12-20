@@ -47,3 +47,18 @@ export type Batch = z.infer<typeof batchSchema>;
 
 // Segment's single-event paths (B2).
 export const pathTypes = { t: "track", i: "identify", p: "page", s: "screen", g: "group", a: "alias" } as const;
+
+// What `fluxwren tail` sees of each accepted event (B12). Small enough for a
+// Postgres NOTIFY payload, and free of traits and properties.
+export type TailSummary = {
+  ws: string;
+  src: string;
+  rcv: string;
+  id: string;
+  type: EventType;
+  event?: string;
+  anonymousId?: string;
+  userId?: string;
+};
+
+export const TAIL_CHANNEL = "fw_tail";

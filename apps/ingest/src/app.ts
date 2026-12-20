@@ -4,7 +4,7 @@ import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { auth as basicAuth } from "hono/utils/basic-auth";
 import { ingestDedup, ingestQueue, rawOutbox, sources, type Db } from "@fluxwren/db";
-import { batchSchema, eventSchema, newEventId, pathTypes, toRawLogLine, type Event } from "@fluxwren/spec";
+import { batchSchema, eventSchema, newEventId, pathTypes, TAIL_CHANNEL, toRawLogLine, type Event, type TailSummary } from "@fluxwren/spec";
 
 // Segment's limits: 500 KB a batch, 32 KB an event.
 const MAX_BATCH_BYTES = 500 * 1024;
@@ -83,6 +83,15 @@ async function accept(db: Db, c: Context, writeKey: unknown, raws: unknown[]): P
     await tx.insert(rawOutbox).values(
       rows.map(({ line }) => ({ workspaceId: source.workspaceId, sourceId: source.id, receivedAt, line })),
     );
+    // Sent on commit, for `fluxwren tail` (B12).
+    const summaries = rows.map(({ event }): string => {
+      const s: TailSummary = { ws: source.workspaceId, src: source.id, rcv, id: event.messageId, type: event.type };
+      if (event.type === "track") s.event = event.event;
+      if (event.anonymousId !== undefined) s.anonymousId = event.anonymousId;
+      if (event.userId !== undefined) s.userId = event.userId;
+      return JSON.stringify(s);
+    });
+    await tx.execute(sql`select pg_notify(${TAIL_CHANNEL}, s) from unnest(${sql.param(summaries)}::text[]) as s`);
   });
   return c.json({ ok: true });
 }
