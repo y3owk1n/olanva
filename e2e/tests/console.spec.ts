@@ -270,6 +270,12 @@ test("B174 once complete, the checklist leaves home and an item that stops being
     v.cookie,
   );
   await s.fromServer([{ type: "track", event: "Order Completed", messageId: id, userId: "u-1", context: { ip: "203.0.113.9", userAgent: "UA" } }]);
+  // The consent answer counts once a consent banner is chosen.
+  await page.goto(`${app.url}/w/${ws}/consent`);
+  const chosen = page.waitForResponse((r) => r.url().endsWith("/draft") && r.request().method() === "PUT");
+  await page.getByLabel("Where the answer comes from").click();
+  await page.getByRole("option", { name: "Our own banner" }).click();
+  await chosen;
   await addWebhook(page, ws, "hook", vendor.url);
   await publish(page);
   await app.work();

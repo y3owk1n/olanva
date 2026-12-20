@@ -65,7 +65,7 @@ test("B170 checklist items tick themselves from traffic and publishing", async (
   const ctx = { ip: "203.0.113.9", userAgent: "Mozilla/5.0" };
   await s.fromWeb([{ type: "track", event: "Order Completed", messageId: "order-1", anonymousId: "a1" }]);
   await s.fromApi([{ type: "track", event: "Order Completed", messageId: "order-1", userId: "u1", context: ctx }]);
-  await s.users.mia!.put(`${s.path}/draft`, { config: hookConfig() });
+  await s.users.mia!.put(`${s.path}/draft`, { config: { ...hookConfig(), consent: { adapter: { adapter: "api" } } } });
   await s.users.mia!.post(`${s.path}/publish`);
   l = await s.list();
   expect(l.items.every((i: any) => i.done && i.ok)).toBe(true);
@@ -79,7 +79,7 @@ test("B174 once complete, an item that stops being true is a warning and the che
   const context = { consent: { purposes: ["analytics"], signals: { cmp: "onetrust" } } };
   await s.fromWeb([{ type: "page", messageId: "p1", anonymousId: id, context }, { type: "track", event: "Order Completed", messageId: "o1", anonymousId: id, context }], "same-origin", cookie);
   await s.fromApi([{ type: "track", event: "Order Completed", messageId: "o1", userId: "u1", context: { ip: "203.0.113.9", userAgent: "UA" } }]);
-  await s.users.mia!.put(`${s.path}/draft`, { config: hookConfig() });
+  await s.users.mia!.put(`${s.path}/draft`, { config: { ...hookConfig(), consent: { adapter: { adapter: "api" } } } });
   await s.users.mia!.post(`${s.path}/publish`);
   expect((await s.list()).complete).toBe(true);
 

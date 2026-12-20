@@ -63,8 +63,11 @@ const ITEMS: Item[] = [
     missing: "No consent answer has arrived from a page yet. Pick your consent banner on the Consent page, or have your own banner call fluxwren.consent().",
     stale: "No browser events with a consent answer in the last day.",
     freshMs: 24 * HOUR,
-    evidence: (tx, ws, _, since) =>
-      latest(tx, sql`select max(e.received_at) as at from events e join sources s on s.id = e.source_id where e.workspace_id = ${ws} and e.received_at > ${since} and s.type = 'browser' and e.body->'context'->'consent'->'signals'->>'cmp' is not null`),
+    // Only once a consent item is published: before that the page grants nothing on its own.
+    evidence: async (tx, ws, _, since) => {
+      if (!(await published(tx, ws)).config.consent) return null;
+      return latest(tx, sql`select max(e.received_at) as at from events e join sources s on s.id = e.source_id where e.workspace_id = ${ws} and e.received_at > ${since} and s.type = 'browser' and e.body->'context'->'consent'->'signals'->>'cmp' is not null`);
+    },
   },
   {
     id: "server",
