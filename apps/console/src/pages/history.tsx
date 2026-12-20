@@ -9,7 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { PageHeader } from "@/app/shell";
 import { call, get, type AuditEntry, type Replay, type Version } from "@/lib/api";
 import { ago, itemLabel, when } from "@/lib/format";
-import { can, showError, useWorkspace } from "@/lib/workspace";
+import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
 
 export function History() {
   return (
@@ -38,7 +38,9 @@ export function History() {
 function Versions() {
   const { path, ws } = useWorkspace();
   const q = useQuery({ queryKey: ["versions", path], queryFn: () => get<{ versions: Version[] }>(`${path}/versions`).then((r) => r.versions) });
-  const versions = q.data ?? [];
+  if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
+  if (!q.data) return null;
+  const versions = q.data;
   if (versions.length === 0) return <p className="text-muted-foreground">Nothing published yet. The first publish creates version 1.</p>;
   const live = versions[0]!.version;
   return (
@@ -111,6 +113,7 @@ function Rollback({ version }: { version: number }) {
 function Audit() {
   const { path } = useWorkspace();
   const q = useQuery({ queryKey: ["audit", path], queryFn: () => get<{ entries: AuditEntry[] }>(`${path}/audit`).then((r) => r.entries) });
+  if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
   return (
     <Table>
       <TableHeader>
@@ -142,7 +145,9 @@ const REPORT: Record<string, string> = { resent: "resent", alreadySent: "already
 function Replays() {
   const { path } = useWorkspace();
   const q = useQuery({ queryKey: ["replays", path], queryFn: () => get<{ replays: Replay[] }>(`${path}/replays`).then((r) => r.replays), refetchInterval: 5_000 });
-  const rows = q.data ?? [];
+  if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
+  if (!q.data) return null;
+  const rows = q.data;
   if (rows.length === 0) return <p className="text-muted-foreground">No replays yet. Replay dead deliveries from Health, or a time range with fluxwren replay.</p>;
   return (
     <ul className="divide-y border-y">

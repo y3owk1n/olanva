@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { PageHeader } from "@/app/shell";
 import { call, get, type ApiKey, type MemberRow, type Role, type Source, type Workspace } from "@/lib/api";
 import { ago } from "@/lib/format";
-import { can, showError, useWorkspace } from "@/lib/workspace";
+import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
 import { Field } from "./health";
 
 const ROLES: Record<Role, string> = { owner: "Owner: everything, including people and sources", marketer: "Marketer: edits and publishes", privacy: "Privacy: reads, and erases people", viewer: "Viewer: reads only" };
@@ -120,6 +120,7 @@ function Members() {
 
   return (
     <Section id="people" title="People" action={owner && <AddMember save={save} />}>
+      {q.error && <Failed error={q.error} retry={() => q.refetch()} />}
       <ul className="divide-y border-y">
         {(q.data ?? []).map((m) => (
           <li key={m.userId} className="flex flex-wrap items-center gap-x-6 gap-y-2 py-3">
@@ -332,6 +333,7 @@ function Sources() {
         )
       }
     >
+      {q.error && <Failed error={q.error} retry={() => q.refetch()} />}
       <ul className="divide-y border-y">
         {(q.data ?? []).map((s) => (
           <li key={s.id} className="flex flex-wrap items-baseline gap-x-6 gap-y-1 py-3">
@@ -382,6 +384,7 @@ function Keys() {
           Create key
         </Button>
       </form>
+      {q.error && <Failed error={q.error} retry={() => q.refetch()} />}
       <ul className="divide-y border-y">
         {(q.data ?? []).map((k) => (
           <li key={k.id} className="flex flex-wrap items-baseline gap-x-6 gap-y-1 py-3">

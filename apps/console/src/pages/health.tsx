@@ -10,7 +10,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageHeader } from "@/app/shell";
 import { call, get, type Alert, type AlertRule, type Health, type PathCounts } from "@/lib/api";
 import { ago, count, plural } from "@/lib/format";
-import { can, showError, useDraft, useWorkspace } from "@/lib/workspace";
+import { can, Failed, showError, useDraft, useWorkspace } from "@/lib/workspace";
 
 // Labels come from the API as they are (B129). Only their colour is decided here.
 function tone(status: string): string {
@@ -37,7 +37,8 @@ export function HealthPage() {
           </TabsList>
         </Tabs>
       </PageHeader>
-      {rows.length === 0 && <p className="text-muted-foreground">Nothing routed in this window yet. Destinations show here once events reach them.</p>}
+      {h.error && <Failed error={h.error} retry={() => h.refetch()} />}
+      {h.data && rows.length === 0 && <p className="text-muted-foreground">Nothing routed in this window yet. Destinations show here once events reach them.</p>}
       <div className="grid gap-10">
         {rows.map(([name, d]) => (
           <section key={name} id={name} aria-labelledby={`h-${name}`} className="scroll-mt-8">
@@ -143,7 +144,9 @@ function Alerts() {
           ))}
         </ul>
       )}
-      {rules.length === 0 ? (
+      {q.error ? (
+        <Failed error={q.error} retry={() => q.refetch()} />
+      ) : !q.data ? null : rules.length === 0 ? (
         <p className="text-muted-foreground">No alert rules. Add one to hear about dead deliveries or a drop in an event's volume.</p>
       ) : (
         <ul className="divide-y border-y">
