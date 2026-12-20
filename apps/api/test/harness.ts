@@ -16,12 +16,12 @@ export type Client = {
   del: (path: string) => Promise<{ status: number; body: any; text: string }>;
 };
 
-export async function harness(now: () => Date = () => new Date()) {
+export async function harness(now: () => Date = () => new Date(), vendorFetch?: typeof fetch) {
   const t: TestDatabase = await freshDatabase();
   const auth = createAuth({ pool: t.db.$client, secret: randomBytes(32).toString("hex"), baseURL: ORIGIN });
   const secretKey = randomBytes(32);
   const tail = new Tail(t.db);
-  const app = createApi({ db: t.db, auth, catalogue, secretKey, publicUrl: ORIGIN, now, tail });
+  const app = createApi({ db: t.db, auth, catalogue, secretKey, publicUrl: ORIGIN, now, tail, ...(vendorFetch && { fetch: vendorFetch }) });
 
   const call = (headers: Record<string, string>) => async (method: string, path: string, body?: unknown) => {
     const res = await app.request(path, {

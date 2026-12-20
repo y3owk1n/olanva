@@ -56,7 +56,7 @@ export async function vendorTest(deps: ApiDeps, tx: Tx, ws: string, actor: Actor
   const results = await module.server.send(
     sends.map((s) => s.payload),
     parsed.data,
-    { fetch, now: deps.now, signal: AbortSignal.timeout(30_000), test: req.code ? { code: req.code } : {} },
+    { fetch: deps.fetch ?? fetch, now: deps.now, signal: AbortSignal.timeout(30_000), test: req.code ? { code: req.code } : {} },
   );
   const out = sends.map((s, i) => {
     const r = results[i] ?? { ok: false as const, retryable: false, error: { message: "no answer" } };

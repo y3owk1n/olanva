@@ -1,0 +1,65 @@
+import { afterAll, beforeAll, expect, test } from "vitest";
+import { catalogue } from "@fluxwren/destinations";
+import { createIngest } from "@fluxwren/ingest";
+import { fakeVendor, seedSource, via, type FakeVendor } from "@fluxwren/testkit";
+import { routeBatch, VersionCache } from "@fluxwren/worker";
+import { harness } from "./harness.js";
+
+let h: Awaited<ReturnType<typeof harness>>;
+let vendor: FakeVendor;
+beforeAll(async () => {
+  vendor = await fakeVendor();
+  h = await harness(undefined, via(vendor));
+});
+afterAll(async () => {
+  await vendor.close();
+  await h.close();
+});
+
+const meta = { module: "meta", settings: { pixelId: "1234567890" }, connection: "meta-main" };
+
+async function shop() {
+  const { ws, path, users } = await h.workspace({ mia: { role: "marketer" } });
+  const mia = users.mia!;
+  await mia.put(`${path}/connections/meta-main`, { module: "meta", secrets: { accessToken: "EAAB".padEnd(30, "x") } });
+  const web = await seedSource(h.t.db, "browser", ["https://shop.example"], ws, "web");
+  await createIngest(h.t.db).request("/v1/batch", {
+    method: "POST",
+    headers: { origin: "https://shop.example", "user-agent": "Mozilla/5.0" },
+    body: JSON.stringify({
+      writeKey: web.writeKey,
+      batch: [{ type: "track", event: "Lead Created", messageId: "real-1", anonymousId: "a1", properties: { url: "https://shop.example/form" } }],
+    }),
+  });
+  const versions = new VersionCache(h.t.db);
+  await versions.refresh();
+  await routeBatch({ db: h.t.db, versions, catalogue, now: () => new Date() });
+  return { path, mia };
+}
+
+test("B127 test sends chosen events with the vendor's test code and shows its answer, and B137 under new event ids", async () => {
+  const { path, mia } = await shop();
+  await mia.put(`${path}/draft`, { config: { v: 1, destinations: { meta } } });
+
+  const missing = await mia.post(`${path}/destinations/meta/test`, { eventIds: ["real-1"] });
+  expect(missing.status).toBe(400);
+  expect(missing.body.error.message).toContain("test code");
+
+  vendor.respond({ status: 200, body: { events_received: 1, fbtrace_id: "Abc" } });
+  const r = await mia.post(`${path}/destinations/meta/test`, { eventIds: ["real-1"], code: "TEST123" });
+  expect(r.status).toBe(200);
+  expect(r.body).toMatchObject({ ok: true, results: [{ from: "real-1", ok: true, response: { events_received: 1 } }] });
+  const sent = vendor.requests.at(-1)!.body;
+  expect(sent.test_event_code).toBe("TEST123");
+  expect(sent.data[0]).toMatchObject({ event_name: "Lead" });
+  expect(sent.data[0].event_id).not.toBe("real-1");
+  expect(sent.data[0].event_id).toBe(r.body.results[0].eventId);
+});
+
+test("B127 a destination with no test facility shows that test is not available", async () => {
+  const { path, mia } = await shop();
+  await mia.put(`${path}/draft`, { config: { v: 1, destinations: { ph: { module: "posthog", settings: { apiKey: "phc_test" } } } } });
+  const r = await mia.post(`${path}/destinations/ph/test`, {});
+  expect(r.status).toBe(400);
+  expect(r.body.error.message).toBe("PostHog has no test facility, so test is not available");
+});
