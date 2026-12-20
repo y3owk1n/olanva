@@ -1,0 +1,121 @@
+// The admin API, same origin. Sessions ride on the cookie Better Auth sets.
+
+export type Issue = { path: string; message: string };
+
+export class ApiFailure extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+    readonly issues: Issue[] = [],
+  ) {
+    super(message);
+  }
+}
+
+export async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const res = await fetch(path.startsWith("/api/") ? path : `/api/v1${path}`, {
+    method,
+    credentials: "same-origin",
+    headers: body === undefined ? {} : { "content-type": "application/json" },
+    body: body === undefined ? null : JSON.stringify(body),
+  });
+  if (res.status === 204) return undefined as T;
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiFailure(res.status, data?.error?.message ?? data?.message ?? `the server answered ${res.status}`, data?.error?.issues ?? []);
+  return data as T;
+}
+
+export const get = <T>(path: string) => call<T>("GET", path);
+
+export type Role = "owner" | "marketer" | "privacy" | "viewer";
+export type Workspace = { id: string; name: string; kind: "shop" | "leads"; approvals: "off" | "all" | "protected"; role: Role; approver: boolean };
+export type Me = { email: string; instanceAdmin: boolean };
+
+export type Path = "server" | "browser" | "both";
+export type Rule = { path?: Path; as?: string };
+export type Destination = {
+  module: string;
+  connection?: string;
+  settings: Record<string, unknown>;
+  purposes: string[];
+  enabled: boolean;
+  events?: Record<string, Rule>;
+};
+export type Config = { v: 1; plan: Record<string, unknown>; destinations: Record<string, Destination>; consent?: unknown; identity?: unknown };
+
+export type Change = { item: string; change: "added" | "changed" | "removed"; hash: string; protected: boolean; editedBy: string[]; approvedBy: string[] };
+export type Draft = {
+  revision: number;
+  baseVersion: number;
+  published: number;
+  rebaseNeeded: boolean;
+  approvals: Workspace["approvals"];
+  config: Config;
+  changes: Change[];
+};
+
+export type JsonSchema = {
+  type?: string;
+  title?: string;
+  description?: string;
+  default?: unknown;
+  format?: string;
+  properties?: Record<string, JsonSchema>;
+  required?: string[];
+};
+export type Module = {
+  name: string;
+  title: string;
+  category: "ads" | "analytics" | "messaging" | "other";
+  defaultPath: Path;
+  browser: boolean;
+  secrets: string[];
+  sentLabel: string | null;
+  settings: JsonSchema;
+};
+export type Connection = { name: string; module: string; hints: Record<string, string>; updatedBy: string; updatedAt: string };
+
+export type ChecklistItem = { id: string; half: "engineer" | "marketer"; title: string; done: boolean; ok: boolean; lastSeenAt: string | null; missing?: string; warning?: string };
+export type Checklist = { conversion: string; complete: boolean; items: ChecklistItem[] };
+
+export type EventRow = { eventId: string; source: string; receivedAt: string; type: string; name: string | null; anonymousId: string | null; userId: string | null };
+export type Delivery = {
+  destination: string;
+  path: "server" | "browser";
+  status: string;
+  skipReason: string | null;
+  attempts: number;
+  nextAt: string | null;
+  fallback: boolean;
+  configVersion: number;
+  payload: unknown;
+  response: unknown;
+  error: { message?: string; field?: string; fix?: string } | null;
+  updatedAt: string;
+};
+export type EventDetail = { eventId: string; copies: { source: string; receivedAt: string; configVersion: number; body: Record<string, unknown> }[]; deliveries: Delivery[] };
+
+export type PathCounts = { total: number; statuses: Record<string, number>; skipped: Record<string, number> };
+export type Health = { at: string; windows: Record<"24h" | "7d", Record<string, { title: string; paths: Record<string, PathCounts> }>> };
+
+export type Version = { version: number; kind: string; author: string; publishedAt: string; changes: { item: string; change: string }[]; note: string | null };
+export type AuditEntry = { id: number; actor: string; at: string; action: string; target: string | null; detail: unknown };
+
+export type AlertRule = {
+  id: string;
+  name: string;
+  kind: "dead" | "volume";
+  destination: string | null;
+  event: string | null;
+  window: string;
+  threshold: number;
+  direction: "above" | "below";
+  emails: string[];
+  slackHint: string | null;
+  enabled: boolean;
+};
+export type Alert = { id: number; ruleId: string; openedAt: string; closedAt: string | null; value: number; message: string };
+export type Replay = { id: number; requestedBy: string; destinations: string[]; mode: "dead" | "range"; status: string; report: Record<string, unknown> | null; createdAt: string; finishedAt: string | null };
+export type Source = { id: string; name: string; type: "browser" | "server"; writeKey: string; origins: string[]; auth: "secret" | "writeKey" };
+export type MemberRow = { userId: string; email: string; name: string; role: Role; approver: boolean };
+export type ApiKey = { id: string; name: string; last4: string; createdAt: string; lastUsedAt: string | null };

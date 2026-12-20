@@ -1,0 +1,56 @@
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createBrowserRouter, RouterProvider } from "react-router";
+import { Toaster } from "@/components/ui/sonner";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { ApiFailure } from "@/lib/api";
+import { Shell } from "@/app/shell";
+import { SignIn } from "@/pages/sign-in";
+import { Workspaces } from "@/pages/workspaces";
+import { Home } from "@/pages/home";
+import { Events, EventView } from "@/pages/events";
+import { Destinations, DestinationView } from "@/pages/destinations";
+import { HealthPage } from "@/pages/health";
+import { History } from "@/pages/history";
+import { Settings } from "@/pages/settings";
+import "./index.css";
+
+const queries = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 5_000,
+      retry: (n, err) => !(err instanceof ApiFailure && err.status < 500) && n < 2,
+    },
+  },
+});
+
+const router = createBrowserRouter([
+  { path: "/sign-in", element: <SignIn /> },
+  { path: "/", element: <Workspaces /> },
+  {
+    path: "/w/:ws",
+    element: <Shell />,
+    children: [
+      { index: true, element: <Home /> },
+      { path: "events", element: <Events /> },
+      { path: "events/:eventId", element: <EventView /> },
+      { path: "destinations", element: <Destinations /> },
+      { path: "destinations/:name", element: <DestinationView /> },
+      { path: "health", element: <HealthPage /> },
+      { path: "history", element: <History /> },
+      { path: "settings", element: <Settings /> },
+    ],
+  },
+]);
+
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <QueryClientProvider client={queries}>
+      <TooltipProvider>
+        <RouterProvider router={router} />
+        <Toaster position="top-right" />
+      </TooltipProvider>
+    </QueryClientProvider>
+  </StrictMode>,
+);

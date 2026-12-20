@@ -47,7 +47,6 @@ packages/server/        server SDK, request context bridge   @fluxwren/server
 packages/destinations/  one folder per destination module    @fluxwren/destination-<name>
 packages/sources/       one folder per source connector      @fluxwren/source-<name>
 packages/channels/      email, SMS, WhatsApp channel modules @fluxwren/channel-<name>
-packages/ui/            shadcn/ui components for the console
 packages/config/        defineConfig, config schema, build   @fluxwren/config
 packages/cli/           fluxwren init | workspace | source | pull | push | types | tail | replay | erase | export | doctor
 apps/ingest/            Hono: collector, receipts, source webhooks
