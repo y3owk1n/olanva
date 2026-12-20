@@ -66,6 +66,14 @@ The collector sets two cookies on the site's origin, both `HttpOnly`,
 The SDK learns the values from the collector's responses, not from
 `document.cookie`. The server SDK reads both cookies from the request.
 
+The collector mints the id in `fw_id` when identity is first granted. It is
+never the page-scoped id that events used before, so events sent while
+denied cannot be joined to it. Events tracked before the CMP answers wait in
+page memory, not `localStorage`, since writing them to the device first
+would be storage the visitor has not agreed to. The page sends every answer
+on its own request (`/v1/consent`), so a withdrawal reaches `fw_consent`,
+and so `fromRequest`, even when no event follows.
+
 Why: Safari deletes script-written storage after 7 days without interaction
 and caps it at 24 hours after link decoration. Server-set cookies on the real
 origin are not script-writeable storage. A persistent id is itself storage
@@ -145,6 +153,12 @@ event carries the purposes granted when it was collected, and the router
 checks them per destination. Why: a CMP's categories differ by vendor and by
 law, so the mapping must be data the user owns. Carrying consent on the event
 makes server events as gated as browser ones and gives an audit trail.
+
+The page sends every event to the collector with the answer attached, and
+the router decides per destination. The page decides alike only for the
+browser parts it runs. Events from a denying visitor carry an ephemeral id
+and no cookie. Why: the page knows only its browser destinations, and the
+raw log, the setup checklist and replay need every event with its consent.
 
 ## D12. Personal fields in the raw log are encrypted per identifier
 

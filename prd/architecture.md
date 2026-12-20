@@ -76,13 +76,14 @@ POST /v1/{t,i,p,s,g,a}  one event, Segment path aliases
 POST /v1/receipts       browser part outcomes: { eventId, destination, outcome, error? }[]
 POST /v1/hooks/:source  source connector webhooks, signature checked (D27)
 GET  /v1/sdk.js         browser bundle for this source
-GET  /v1/settings       per source runtime settings (consent map, browser destinations)
+POST /v1/consent        the page's consent answer. Sets fw_consent, and fw_id once identity is granted (D5)
 ```
 
 Extensions under `context`:
 
 ```
-context.consent   { purposes: string[], signals: { tcf?, gpp?, gcm?, gpc?, cmp? } }
+context.consent   { purposes: string[], signals: { tcf?, gpp?, gcm?, gpc?, cmp? }, pending?: true }
+context.ephemeral true when anonymousId is page scoped, before or without the identity purpose (B5)
 context.session   { id, startedAt }
 context.clickIds  { gclid?, gbraid?, wbraid?, fbclid?, ttclid?, msclkid?, li_fat_id? }
 context.cookies   { _fbp?, _fbc?, _ttp?, _ga?, "_ga_<id>"?, _gcl_aw? }
@@ -98,14 +99,16 @@ and are bound to the origins the config allows.
 - Loaded from the own-origin path as one bundle the collector assembles on publish (D16).
 - Holds a queue in memory and in `localStorage`. Flushes on 10 events, 2
   seconds, or `pagehide` (via `sendBeacon` or `fetch` with `keepalive`).
-- Reads the anonymous id and session from `/v1/settings` on first load. The
-  collector sets and refreshes `fw_id` and `fw_consent` (D5).
+- Sends the CMP's answer to `/v1/consent` as soon as it arrives on each
+  page, and again on every change. The response sets `fw_consent`, sets or
+  refreshes `fw_id` once identity is granted, and returns the anonymous id
+  and session the page then uses (D5).
 - Sends click ids from the landing URL to the collector, which keeps them in
   `fw_id`. Reads `gclid` and a fallback param the user configures, since
   Safari strips the first.
-- Waits for consent. Events before consent resolves stay in the queue and
-  leave once a decision arrives, with the decision attached. Events that the
-  decision denies for every destination are dropped on the page.
+- Waits for consent. Events before the answer wait in page memory and leave
+  once it arrives, with the answer attached. They all reach the collector,
+  and the router gates them per destination (D11).
 - Runs the browser part of each destination the event's path includes, with
   the same `map` output and event id.
 
@@ -183,8 +186,27 @@ becomes `{ "adapter": "tcf", "map": {...} }`, `metaCapi({...})` becomes
   "plan":         { "<event>": { "routeFrom"?: "<source name>", "wait"?: "10m", "onViolation"?: "flag" | "block", "properties"?: <JSON Schema> } },
   "destinations": { "<key>": { "module": "webhook", "connection"?: "<name>", "settings": {...}, "purposes": [...], "enabled": true,
                                "events"?: { "<event>" | "*": { "path"?: "server" | "browser" | "both", "as"?: "...", "fields"?: [...] } } } },
-  "consent":      {...}, "identity": {...} }
+  "consent":      { "purposes": [...], "adapter": <adapter>, "gpc": { "deny": [...] } },
+  "identity":     { "purpose": "analytics", "clickIds": { "purpose": "marketing", "param"?: "<fallback gclid param>" } } }
 ```
+
+`necessary` is always granted and never listed. A destination may declare
+only purposes in `consent.purposes`. With no `consent` item the purposes are
+`analytics`, `marketing` and `personalization`, none granted, and GPC denies
+`marketing`. An adapter maps what the CMP reports to purposes:
+
+```
+{ "adapter": "tcf",       "map": { "<purpose>": [<TCF purpose ids>] } }        all listed ids consented
+{ "adapter": "gpp",       "map": { "<purpose>": [<TCF purpose ids>] }, "optOut": [...] }
+{ "adapter": "gcm",       "map": { "<purpose>": ["analytics_storage", ...] } }   all listed signals granted
+{ "adapter": "onetrust",  "map": { "<purpose>": ["C0002", ...] } }              all listed groups active
+{ "adapter": "cookiebot", "map": { "<purpose>": ["statistics", ...] } }         all listed categories given
+{ "adapter": "api" }                       the site calls fluxwren.consent([...purposes])
+{ "adapter": "none", "granted": [...] }    no banner, these purposes always granted
+```
+
+GPP uses its EU TCF section through `map`. A US section's opt-out of sale,
+sharing or targeted advertising denies the purposes in `optOut`.
 
 A destination with no `events` gets every event on its module's default
 path. An item is one entry under `plan`, `destinations`, `consent` or

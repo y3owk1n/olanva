@@ -23,8 +23,11 @@ payload a destination module produces. The tag is the build order step in
   with a 400 day max age. Every later response refreshes its expiry. Before
   that purpose is granted, or after it is denied, no `fw_id` is set and
   events carry a page-scoped anonymous id marked `ephemeral`.
-- B13 [4] A response to a batch that changes consent sets `fw_consent` with
-  the granted purposes, the time and the config version.
+- B13 [4] A response to a consent answer that changes consent sets
+  `fw_consent` with the granted purposes, the time and the config version.
+  The page sends each answer on its own, so a withdrawal reaches the cookie
+  even when no event follows. Responses that set or carry identity are
+  `private, no-store`.
 - B6 [4] A second event more than 30 minutes after the last one from the same
   anonymous id gets a new session id. Within 30 minutes it keeps the old one.
 - B7 [1] An event with the same event id and source as one accepted in the
@@ -63,8 +66,8 @@ payload a destination module produces. The tag is the build order step in
 - B23 [2] A server event with an `x-fw-event-id` header passed through
   `fromRequest` and no `dedupKey` uses that id.
 - B24 [4] A server event with no request and no explicit consent is routed
-  under its profile's consent (B57), or under `necessary` only when the
-  profile has none.
+  under `necessary` only. From step 7 it uses its profile's consent
+  instead (B58).
 - B25 [2] A server source request without a valid secret returns 401.
 - B26 [2] The server SDK runs unchanged in Node, Bun, Deno and Cloudflare
   Workers.
@@ -149,7 +152,7 @@ payload a destination module produces. The tag is the build order step in
   removed from its consent state.
 - B55 [4] A withdrawal of a purpose applies to every event collected after
   it, on both paths, and to no event before it.
-- B56 [4] Destinations that accept consent fields (Google consent mode
+- B56 [5] Destinations that accept consent fields (Google consent mode
   parameters, Meta and TikTok data processing options) receive the event's
   consent in that form.
 
