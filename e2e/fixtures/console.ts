@@ -43,9 +43,9 @@ export async function startConsole() {
     return { id: r.user.id, email, password };
   }
 
-  async function workspace(name: string, people: [{ id: string }, Role, boolean?][]) {
+  async function workspace(name: string, people: [{ id: string }, Role, boolean?][], opts: { approvals?: "off" | "all" | "protected" } = {}) {
     return asSystem(t.db, async (tx) => {
-      const [w] = await tx.insert(workspaces).values({ name }).returning();
+      const [w] = await tx.insert(workspaces).values({ name, ...opts }).returning();
       for (const [u, role, approver] of people) await tx.insert(members).values({ workspaceId: w!.id, userId: u.id, role, approver: approver ?? false });
       return w!.id;
     });

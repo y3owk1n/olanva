@@ -21,20 +21,22 @@ async function signIn(page: Page, u: { email: string; password: string }) {
   await page.waitForURL((url) => url.pathname !== "/sign-in");
 }
 
-async function addWebhook(page: Page, ws: string, name: string, url: string, secret?: string) {
+async function addWebhook(page: Page, ws: string, name: string, url: string, secrets: { signing?: string; authorization?: string } = {}) {
   await page.goto(`${app.url}/w/${ws}/destinations`);
   await page.getByRole("button", { name: "Add destination" }).click();
   await page.getByRole("button", { name: /^Webhook/ }).click();
   await page.getByLabel("Name").fill(name);
   await page.getByLabel("URL").fill(url);
-  if (secret) await page.getByLabel(/Signing secret/).fill(secret);
+  if (secrets.signing) await page.getByLabel(/Signing secret/).fill(secrets.signing);
+  if (secrets.authorization) await page.getByLabel(/^Authorization/).fill(secrets.authorization);
   await page.getByRole("button", { name: "Add to draft" }).click();
   await page.waitForURL(new RegExp(`/destinations/${name}$`));
 }
 
+// Done when the draft bar is gone, since a toast from an earlier publish may still show.
 async function publish(page: Page) {
   await page.getByRole("button", { name: /^Publish/ }).click();
-  await expect(page.getByText(/^Published version \d+$/)).toBeVisible();
+  await expect(page.getByRole("region", { name: "Unpublished changes" })).toHaveCount(0);
 }
 
 test("B142 the console shows only the workspaces the user belongs to, with their role in each", async ({ page }) => {
@@ -55,20 +57,75 @@ test("B142 the console shows only the workspaces the user belongs to, with their
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
 });
 
-test("B124 a saved vendor secret shows only that it is set and its last four characters", async ({ page }) => {
+test("B124 a saved vendor secret shows only that it is set and its last four characters, and reaches the vendor", async ({ page }) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("Secrets shop", [[mia, "owner"]]);
-  const secret = "whsec_0123456789abcdefWXYZ";
+  const s = await app.sources(ws);
+  const token = "Bearer tok_0123456789abcdefWXYZ";
   const answers: string[] = [];
   page.on("response", async (r) => r.url().includes("/api/") && answers.push(await r.text().catch(() => "")));
 
   await signIn(page, mia);
-  await addWebhook(page, ws, "signed", vendor.url, secret);
+  await addWebhook(page, ws, "signed", vendor.url, { authorization: token });
   await expect(page.getByText(/Set, ends in WXYZ/)).toBeVisible();
   await page.reload();
   await expect(page.getByText(/Set, ends in WXYZ/)).toBeVisible();
-  expect(await page.content()).not.toContain(secret);
-  expect(answers.join("\n")).not.toContain(secret);
+  await publish(page);
+
+  await s.fromServer([{ type: "track", event: "Signed Up", messageId: crypto.randomUUID(), userId: "u-1" }]);
+  await app.work();
+  expect(vendor.requests.at(-1)!.headers["authorization"]).toBe(token);
+  expect(await page.content()).not.toContain(token);
+  expect(answers.join("\n")).not.toContain(token);
+});
+
+test("B122 a new secret for a published destination waits in the draft until it is published", async ({ page }) => {
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("Rotate shop", [[mia, "owner"]]);
+  const s = await app.sources(ws);
+  await signIn(page, mia);
+  await addWebhook(page, ws, "crm", vendor.url, { authorization: "Bearer old-token-AAAA" });
+  await publish(page);
+
+  await page.getByRole("button", { name: "Edit" }).click();
+  await page.getByLabel(/^Authorization/).fill("Bearer new-token-BBBB");
+  await page.getByRole("button", { name: "Save to draft" }).click();
+  await page.getByRole("button", { name: "Review changes" }).click();
+  await expect(page.getByText(/^connection$/)).toBeVisible();
+
+  const send = async () => {
+    await s.fromServer([{ type: "track", event: "Signed Up", messageId: crypto.randomUUID(), userId: "u-1" }]);
+    await app.work();
+    return vendor.requests.at(-1)!.headers["authorization"];
+  };
+  expect(await send()).toBe("Bearer old-token-AAAA");
+  await publish(page);
+  expect(await send()).toBe("Bearer new-token-BBBB");
+});
+
+test("B150 in the console an approver other than the author reviews each changed field and approves", async ({ browser }) => {
+  const mia = await app.user("Mia");
+  const ana = await app.user("Ana");
+  const ws = await app.workspace("Approval shop", [[mia, "owner", true], [ana, "marketer", true]], { approvals: "all" });
+
+  const author = await browser.newPage();
+  await signIn(author, ana);
+  await addWebhook(author, ws, "hook", vendor.url);
+  await expect(author.getByText(/1 change waiting for approval/)).toBeVisible();
+  await expect(author.getByRole("button", { name: /^Approve/ })).toHaveCount(0);
+  await expect(author.getByRole("button", { name: /^Publish/ })).toBeDisabled();
+
+  const approver = await browser.newPage();
+  await signIn(approver, mia);
+  await approver.goto(`${app.url}/w/${ws}`);
+  await approver.getByRole("button", { name: "Review changes" }).click();
+  await expect(approver.getByText("settings.url")).toBeVisible();
+  await expect(approver.getByText(JSON.stringify(vendor.url))).toBeVisible();
+  await approver.getByRole("button", { name: "Approve 1 change" }).click();
+  await expect(approver.getByText(/Approved by/)).toBeVisible();
+
+  await author.reload();
+  await publish(author);
 });
 
 test("B34 the console shows, for one event, each copy and each destination's status, payload and answer", async ({ page }) => {
