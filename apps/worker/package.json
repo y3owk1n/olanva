@@ -21,7 +21,8 @@
     "@fluxwren/db": "workspace:*",
     "@fluxwren/destinations": "workspace:*",
     "@fluxwren/spec": "workspace:*",
-    "drizzle-orm": "0.45.4"
+    "drizzle-orm": "0.45.4",
+    "nodemailer": "10.6.8"
   },
   "devDependencies": {
     "@fluxwren/ingest": "workspace:*",

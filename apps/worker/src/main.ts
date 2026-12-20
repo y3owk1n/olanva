@@ -1,7 +1,8 @@
 import { hostname } from "node:os";
 import { connect } from "@fluxwren/db";
 import { catalogue } from "@fluxwren/destinations";
-import { env, s3FromEnv, secretKeyFromEnv } from "./env.js";
+import { checkAlerts } from "./alerts.js";
+import { env, mailerFromEnv, s3FromEnv, secretKeyFromEnv } from "./env.js";
 import { every } from "./loop.js";
 import { pruneEvents, pruneIngestDedup } from "./maintenance.js";
 import { startRawLogWriter } from "./rawlog.js";
@@ -17,6 +18,7 @@ const db = connect(env("DATABASE_URL"));
 const versions = new VersionCache(db);
 await versions.refresh();
 const deps = { db, versions, catalogue, now: systemClock, secretKey: key };
+const mail = mailerFromEnv();
 
 const s3 = s3FromEnv();
 const bucket = env("S3_BUCKET");
@@ -27,6 +29,7 @@ const loops = [
   every("routing", 500, () => routeBatch(deps)),
   every("delivery", 1000, () => deliverDue(deps)),
   every("replay", 2000, () => runReplay({ ...deps, s3, bucket })),
+  every("alerts", 60_000, () => checkAlerts({ db, now: systemClock, secretKey: key, ...(mail ? { mail } : {}) })),
   every("dedup prune", 3_600_000, async () => void (await pruneIngestDedup(db))),
   every("event prune", 3_600_000, () => pruneEvents(db, retentionDays)),
 ];

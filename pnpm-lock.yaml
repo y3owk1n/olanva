@@ -304,6 +304,9 @@ importers:
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@cloudflare/workers-types@5.20261216.1)(@types/pg@8.23.1)(kysely@0.29.10)(pg@8.23.1)
+      nodemailer:
+        specifier: 10.6.8
+        version: 10.6.8
     devDependencies:
       '@fluxwren/ingest':
         specifier: workspace:*
@@ -2185,6 +2188,10 @@ packages:
       encoding:
         optional: true
 
+  nodemailer@10.6.8:
+    resolution: {integrity: sha512-Z4WeCSM29G73P3h4ootS2M78AmFIqj5Th4mPT4oiJCZQr+UARQjS41qrqVGvdnt6roD341TXliqT0tuqD1Gg1A==}
+    engines: {node: '>=20.0.0'}
+
   obj-case@0.2.1:
     resolution: {integrity: sha512-PquYBBTy+Y6Ob/O2574XHhDtHJlV1cJHMCgW+rDRc9J5hhmRelJB3k5dTK/3cVmFVtzvAKuENeuLpoyTzMzkOg==}
 
@@ -3749,6 +3756,8 @@ snapshots:
   node-fetch@2.7.0:
     dependencies:
       whatwg-url: 5.0.0
+
+  nodemailer@10.6.8: {}
 
   obj-case@0.2.1: {}
 

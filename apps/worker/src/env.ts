@@ -1,5 +1,7 @@
 import { S3Client } from "@aws-sdk/client-s3";
+import { createTransport } from "nodemailer";
 import { secretKey } from "@fluxwren/config";
+import type { Mailer } from "./alerts.js";
 
 export function env(name: string): string {
   const v = process.env[name];
@@ -16,6 +18,21 @@ export function s3FromEnv(): S3Client {
     ...(process.env["S3_ENDPOINT"] ? { endpoint: process.env["S3_ENDPOINT"], forcePathStyle: true } : {}),
     region: process.env["S3_REGION"] ?? "us-east-1",
   });
+}
+
+// Alerts by email when FW_SMTP_URL is set.
+export function mailerFromEnv(): Mailer | undefined {
+  const url = process.env["FW_SMTP_URL"];
+  if (!url) return undefined;
+  const from = process.env["FW_MAIL_FROM"];
+  if (!from) {
+    process.stderr.write("FW_SMTP_URL is set but FW_MAIL_FROM is not\n");
+    process.exit(1);
+  }
+  const transport = createTransport(url);
+  return async (to, subject, text) => {
+    await transport.sendMail({ from, to, subject, text });
+  };
 }
 
 export function secretKeyFromEnv(): Buffer {
