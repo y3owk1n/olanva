@@ -346,3 +346,30 @@ test("B205 in the console a marketer maps the consent banner to purposes, and a 
   const sent = vendor.requests.slice(before).flatMap((r) => (r.body as { batch: { messageId: string }[] }).batch.map((e) => e.messageId));
   expect(sent).toEqual([granted]);
 });
+
+test("B136 publishing a draft whose preview has issues asks first and shows their count, and B126 shows both payloads", async ({ page }) => {
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("Preview shop", [[mia, "owner"]]);
+  const s = await app.sources(ws);
+  await signIn(page, mia);
+  const api = (method: string, path: string, data?: unknown) => page.request.fetch(`${app.url}/api/v1/w/${ws}${path}`, { method, data: data ?? {}, headers: { origin: app.url } });
+  const draft = async (config: unknown) => api("PUT", "/draft", { config, revision: (await (await api("GET", "/draft")).json()).revision });
+  const ph = { module: "posthog", settings: { host: new URL(vendor.url).origin, apiKey: "phc_test" } };
+  await draft({ v: 1, destinations: { ph } });
+  await api("POST", "/publish");
+  // PostHog takes ids of up to 200 bytes. This one is 300.
+  await s.fromWeb([{ type: "track", event: "Order Completed", messageId: crypto.randomUUID(), userId: "é".repeat(150) }]);
+  await app.work();
+  await draft({ v: 1, destinations: { ph: { ...ph, events: { "Order Completed": { as: "purchase" } } } } });
+
+  await page.goto(`${app.url}/w/${ws}`);
+  const bar = page.getByRole("region", { name: "Unpublished changes" });
+  await bar.getByRole("button", { name: "Review changes" }).click();
+  await bar.getByText("1 issue").click();
+  await expect(bar.getByLabel("Published payload for Order Completed")).toContainText('"event": "Order Completed"');
+  await expect(bar.getByLabel("Draft payload for Order Completed")).toContainText('"event": "purchase"');
+  await bar.getByRole("button", { name: /^Publish/ }).click();
+  await expect(bar.getByText("1 payload in the preview would fail the vendor's checks and not be sent. Publish anyway?")).toBeVisible();
+  await bar.getByRole("button", { name: "Publish with 1 issue" }).click();
+  await expect(page.getByRole("region", { name: "Unpublished changes" })).toHaveCount(0);
+});
