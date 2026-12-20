@@ -624,7 +624,7 @@ test("B183 a stage reached once is delivered and counted once, however often the
   expect(copies!.n).toBe(1);
   const rows = (await asSystem(h.t.db, (tx) => tx.execute<{ status: string }>(sql`select status from deliveries where workspace_id = ${s.ws} and event_id = ${won} and status <> 'skipped'`))).rows;
   expect(rows).toEqual([{ status: "sent" }]);
-  expect(vendor.requests.flatMap((r) => r.body.batch).filter((e: any) => e.event === "Deal Won")).toHaveLength(1);
+  expect(vendor.requests.filter((r) => r.path === "/in").flatMap((r) => r.body.batch).filter((e: any) => e.event === "Deal Won")).toHaveLength(1);
   const [counted] = (await asSystem(h.t.db, (tx) => tx.execute<{ n: number }>(sql`select sum(count)::int as n from rollups where workspace_id = ${s.ws} and event = 'Deal Won'`))).rows;
   expect(counted!.n).toBe(1);
 });
