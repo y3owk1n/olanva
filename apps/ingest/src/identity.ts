@@ -39,10 +39,17 @@ export function withClicks(id: FwId, clicks: Record<string, string>, allowed: bo
   return Object.keys(c).length ? { ...id, c } : id;
 }
 
-export function clicksOf(id: FwId, now: number): ClickIds | undefined {
-  const out: ClickIds = {};
-  for (const [k, v] of Object.entries(id.c ?? {})) if (v && now - v.t <= CLICK_TTL) out[k as keyof ClickIds] = v.v;
-  return Object.keys(out).length ? out : undefined;
+// The live click ids and when each was first seen (B10, B47).
+export function clicksOf(id: FwId, now: number): { clickIds: ClickIds; clickSeen: Record<string, number> } | undefined {
+  const clickIds: ClickIds = {};
+  const clickSeen: Record<string, number> = {};
+  for (const [k, v] of Object.entries(id.c ?? {})) {
+    if (v && now - v.t <= CLICK_TTL) {
+      clickIds[k as keyof ClickIds] = v.v;
+      clickSeen[k] = v.t;
+    }
+  }
+  return Object.keys(clickIds).length ? { clickIds, clickSeen } : undefined;
 }
 
 export const idCookie = (id: FwId) => cookie("fw_id", encodeFwId(id));

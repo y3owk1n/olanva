@@ -5,7 +5,7 @@ import { desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { browserPlan, configSchema, consentPolicy, EMPTY_CONFIG } from "@fluxwren/config";
 import { granted } from "@fluxwren/consent";
-import { encodeFwConsent } from "@fluxwren/cookies";
+import { clientIp, encodeFwConsent, parseCookies, vendorCookies, type IpOptions } from "@fluxwren/cookies";
 import { uuidv7 } from "@fluxwren/ids";
 import { catalogue } from "@fluxwren/destinations";
 import { Hono, type Context } from "hono";
@@ -15,8 +15,18 @@ import { asSystem, configVersions, inWorkspace, ingestDedup, ingestQueue, rawOut
 import { batchSchema, eventSchema, newEventId, pathTypes, TAIL_CHANNEL, toRawLogLine, type Event, type TailSummary } from "@fluxwren/spec";
 import { clicksOf, cookie, idCookie, readCookies, sessionOf, touch, withClicks } from "./identity.js";
 
-export type IngestOptions = { now?: () => Date };
-type Deps = { db: Db; now: () => Date };
+// ip: which proxies' X-Forwarded-For to believe (FW_TRUSTED_PROXIES).
+export type IngestOptions = { now?: () => Date; ip?: IpOptions };
+type Deps = { db: Db; now: () => Date; ip: IpOptions };
+
+// The site's own proxy and private networks, unless FW_TRUSTED_PROXIES says otherwise.
+export const PRIVATE_RANGES = ["127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "::1/128", "fc00::/7"];
+
+// The TCP peer under @hono/node-server. Absent in app.request tests.
+const peerOf = (c: Context): string | undefined => {
+  const env = c.env as { incoming?: { socket?: { remoteAddress?: string } }; server?: { incoming?: { socket?: { remoteAddress?: string } } } } | undefined;
+  return (env?.server ?? env)?.incoming?.socket?.remoteAddress;
+};
 
 // Segment's limits: 500 KB a batch, 32 KB an event.
 const MAX_BATCH_BYTES = 500 * 1024;
@@ -62,15 +72,21 @@ async function fromBrowser(deps: Deps, c: Context, source: Source, events: (Even
   const { id, consent } = readCookies(c.req.header("cookie"));
   const now = deps.now().getTime();
   const seen = id && consent?.p.includes(policy.identity.purpose) ? touch(id, now) : undefined;
-  const clickIds = seen && consent!.p.includes(policy.identity.clickIds.purpose) ? clicksOf(seen, now) : undefined;
+  const clicks = seen && consent!.p.includes(policy.identity.clickIds.purpose) ? clicksOf(seen, now) : undefined;
+  // The request's context, as fromRequest takes it for a backend (B20).
+  const ip = clientIp((n) => c.req.header(n), peerOf(c), deps.ip);
+  const userAgent = c.req.header("user-agent");
+  const cookies = vendorCookies(parseCookies(c.req.header("cookie")));
+  const request = { ...(ip && { ip }), ...(userAgent && { userAgent }), ...(Object.keys(cookies).length && { cookies }) };
   // Events are otherwise kept as sent (B2).
   for (const e of events) {
+    if (Object.keys(request).length) e.context = { ...request, ...(e.context as object) };
     const ctx = e.context as Record<string, any> | undefined;
     if (Array.isArray(ctx?.["consent"]?.purposes)) {
       const c = ctx!["consent"];
       ctx!["consent"] = { ...c, purposes: granted(policy, c.purposes, gpc), ...(gpc && { signals: { ...c.signals, gpc: true } }) };
     }
-    if (seen && e.anonymousId === seen.a && !ctx?.["ephemeral"]) e.context = { ...ctx, session: sessionOf(seen), ...(clickIds && { clickIds }) };
+    if (seen && e.anonymousId === seen.a && !ctx?.["ephemeral"]) e.context = { ...ctx, session: sessionOf(seen), ...clicks };
     // From the SDK (it always sends consent), an id the browser did not send back as fw_id was
     // never kept (cookies blocked, or a proxy that drops them). It is the page's own and not a
     // visitor (B5, B134). Other clients keep their own ids.
@@ -185,7 +201,7 @@ const consentSchema = z.object({
 });
 
 export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
-  const deps: Deps = { db, now: opts.now ?? (() => new Date()) };
+  const deps: Deps = { db, now: opts.now ?? (() => new Date()), ip: opts.ip ?? { trusted: PRIVATE_RANGES } };
   const app = new Hono();
 
   app.get("/v1/sdk.js", async (c) => {
