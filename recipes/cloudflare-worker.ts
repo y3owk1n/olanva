@@ -4,6 +4,7 @@ export default {
     const url = new URL(req.url);
     const target = new URL(url.pathname.replace(/^\/_e/, "") + url.search, env.COLLECTOR_URL);
     const headers = new Headers(req.headers);
+    headers.delete("host");
     headers.set("x-forwarded-for", req.headers.get("cf-connecting-ip") ?? "");
     headers.set("x-forwarded-host", url.host);
     headers.set("x-forwarded-proto", url.protocol.slice(0, -1));
