@@ -3,23 +3,25 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
-import { browserPlan, check, pageRules, configSchema, consentPolicy, EMPTY_CONFIG, type Config, type Verdict } from "@fluxwren/config";
+import { browserPlan, check, decryptSecrets, pageRules, configSchema, consentPolicy, EMPTY_CONFIG, type Config, type Verdict } from "@fluxwren/config";
 import { granted, type Policy } from "@fluxwren/consent";
 import { clientIp, encodeFwConsent, parseCookies, vendorCookies, type IpOptions } from "@fluxwren/cookies";
-import { uuidv7 } from "@fluxwren/ids";
+import { deriveEventId, uuidv7 } from "@fluxwren/ids";
+import { connectors } from "@fluxwren/sources";
 import { catalogue } from "@fluxwren/destinations";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { auth as basicAuth } from "hono/utils/basic-auth";
-import { asSystem, CAN, configVersions, cspReports, drafts, hashSecret, inWorkspace, ingestDedup, ingestQueue, members, rawOutbox, receipts, sources, taggerSessions, violations, type Db, type Tx } from "@fluxwren/db";
+import { asSystem, CAN, configVersions, connections, cspReports, sourceDays, sourceRejections, sourceState, drafts, hashSecret, inWorkspace, ingestDedup, ingestQueue, members, rawOutbox, receipts, sources, taggerSessions, violations, type Db, type Tx } from "@fluxwren/db";
 import { batchSchema, eventSchema, newEventId, pathTypes, TAIL_CHANNEL, toRawLogLine, type Event, type TailSummary } from "@fluxwren/spec";
 import { clicksOf, cookie, idCookie, readCookies, sessionOf, touch, withClicks } from "./identity.js";
 
 // ip: which proxies' X-Forwarded-For to believe (FW_TRUSTED_PROXIES).
-export type IngestOptions = { now?: () => Date; ip?: IpOptions };
+// secretKey: FW_SECRET_KEY, to read a connector's signing secret (D19).
+export type IngestOptions = { now?: () => Date; ip?: IpOptions; secretKey?: Buffer };
 type Published = { config: Config; version: number; policy: Policy };
 // configs: the published config per workspace, parsed once a version so plan schemas compile once (D15).
-type Deps = { db: Db; now: () => Date; ip: IpOptions; configs: Map<string, Published> };
+type Deps = { db: Db; now: () => Date; ip: IpOptions; configs: Map<string, Published>; secretKey?: Buffer };
 
 // The site's own proxy and private networks, unless FW_TRUSTED_PROXIES says otherwise.
 export const PRIVATE_RANGES = ["127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "::1/128", "fc00::/7"];
@@ -46,7 +48,8 @@ async function authenticate(db: Db, req: Request, bodyWriteKey: unknown): Promis
   if (!writeKey) return undefined;
   // The write key is what tells us the workspace, so this lookup spans them.
   const [source] = await asSystem(db, (tx) => tx.select().from(sources).where(eq(sources.writeKey, writeKey)));
-  if (!source) return undefined;
+  // A connector's events come only through its own route, never by write key (D27).
+  if (!source || source.type === "connector") return undefined;
   if (source.type === "server" && source.auth === "secret") {
     if (!source.secretHash || !creds?.password) return undefined;
     if (!timingSafeEqual(sha256(creds.password), Buffer.from(source.secretHash, "hex"))) return undefined;
@@ -131,7 +134,14 @@ async function accept(deps: Deps, c: Context, writeKey: unknown, raws: unknown[]
     if (!parsed.success) return c.json({ error: "invalid event", index, issues: parsed.error.issues }, 400);
     events.push(parsed.data);
   }
+  await enqueue(deps, c, source, events);
+  return c.json({ ok: true });
+}
 
+// Queues events from a source: dedup, the plan's verdict, the raw log and the tail (B1, B4, B7).
+// Connector events come here already mapped (D27).
+async function enqueue(deps: Deps, c: Context, source: Source, events: Event[]): Promise<void> {
+  const db = deps.db;
   const receivedAt = deps.now();
   const rcv = receivedAt.toISOString();
   // Repeats inside one batch count once.
@@ -189,7 +199,6 @@ async function accept(deps: Deps, c: Context, writeKey: unknown, raws: unknown[]
     });
     await tx.execute(sql`select pg_notify(${TAIL_CHANNEL}, s) from unnest(${sql.param(summaries)}::text[]) as s`);
   });
-  return c.json({ ok: true });
 }
 
 // B63: violations counted per event, rule and day. The sample is the raw log's event, personal fields lifted out.
@@ -252,7 +261,7 @@ const consentSchema = z.object({
 });
 
 export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
-  const deps: Deps = { db, now: opts.now ?? (() => new Date()), ip: opts.ip ?? { trusted: PRIVATE_RANGES }, configs: new Map() };
+  const deps: Deps = { db, now: opts.now ?? (() => new Date()), ip: opts.ip ?? { trusted: PRIVATE_RANGES }, configs: new Map(), ...(opts.secretKey && { secretKey: opts.secretKey }) };
   const app = new Hono();
 
   app.get("/v1/sdk.js", async (c) => {
@@ -283,6 +292,40 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
   app.post("/v1/*", async (c, next) => {
     await next();
     c.header("cache-control", "private, no-store");
+  });
+
+  // A connector's webhook (D27). Only a request the vendor signed gets in (B180). Each request is
+  // counted received or rejected, with the reason, for the source's health (B189).
+  app.post("/v1/hooks/:source", bodyLimit({ maxSize: 1024 * 1024, onError: (c) => c.json({ error: "body too large" }, 413) }), async (c) => {
+    const id = c.req.param("source");
+    const [source] = z.uuid().safeParse(id).success ? await asSystem(db, (tx) => tx.select().from(sources).where(eq(sources.id, id))) : [];
+    const module = source?.type === "connector" ? connectors[source.module ?? ""] : undefined;
+    if (!source || module?.kind !== "webhook") return c.json({ error: "no such webhook" }, 404);
+    const now = deps.now();
+    const body = await c.req.text();
+    const tally = (rejected?: string) => inWorkspace(db, source.workspaceId, (tx) => tallySource(tx, source, now, rejected, body));
+    const [conn] = deps.secretKey && source.connection ? await inWorkspace(db, source.workspaceId, (tx) => tx.select().from(connections).where(and(eq(connections.workspaceId, source.workspaceId), eq(connections.name, source.connection!), isNull(connections.deletedAt)))) : [];
+    const hook = { header: (n: string) => c.req.header(n), body };
+    const settings = module.settings.parse(source.settings);
+    const refused = module.verify(hook, settings, conn ? decryptSecrets(deps.secretKey!, conn.secrets) : {}, now);
+    if (refused) {
+      await tally(refused);
+      return c.json({ error: refused }, 401);
+    }
+    const mapped = module.hook(hook, settings);
+    if ("rejected" in mapped) {
+      // Signed, so the vendor sending it again would not help.
+      await tally(mapped.rejected);
+      return c.json({ ok: false, rejected: mapped.rejected });
+    }
+    if ("ignored" in mapped) {
+      await tally();
+      return c.json({ ok: true, ignored: mapped.ignored });
+    }
+    const ws = source.workspaceId;
+    await enqueue(deps, c, source, mapped.events.map(({ dedupKey, ...e }) => ({ ...e, messageId: deriveEventId(ws, e.event ?? e.type, dedupKey) }) as Event));
+    await tally();
+    return c.json({ ok: true });
   });
 
   // The page's consent answer (D5). Sets fw_consent on a change (B13), and fw_id while
@@ -424,4 +467,27 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
   }
 
   return app;
+}
+
+// B189: one webhook request counted for the day, and why it was rejected when it was.
+async function tallySource(tx: Tx, source: Source, at: Date, rejected: string | undefined, sample: string) {
+  const day = at.toISOString().slice(0, 10);
+  const ws = source.workspaceId;
+  await tx
+    .insert(sourceDays)
+    .values({ workspaceId: ws, sourceId: source.id, day, received: 1, rejected: rejected ? 1 : 0 })
+    .onConflictDoUpdate({ target: [sourceDays.sourceId, sourceDays.day], set: { received: sql`${sourceDays.received} + 1`, rejected: sql`${sourceDays.rejected} + excluded.rejected` } });
+  if (rejected) {
+    // A request that failed its signature may come from anyone, so none of it is kept.
+    const kept = rejected === "unsigned" || rejected === "bad signature" ? null : sample.slice(0, 2000);
+    await tx
+      .insert(sourceRejections)
+      .values({ workspaceId: ws, sourceId: source.id, reason: rejected, count: 1, lastSeenAt: at, sample: kept })
+      .onConflictDoUpdate({ target: [sourceRejections.sourceId, sourceRejections.reason], set: { count: sql`${sourceRejections.count} + 1`, lastSeenAt: at, sample: kept } });
+  } else {
+    await tx
+      .insert(sourceState)
+      .values({ sourceId: source.id, workspaceId: ws, lastOkAt: at })
+      .onConflictDoUpdate({ target: sourceState.sourceId, set: { lastOkAt: at } });
+  }
 }

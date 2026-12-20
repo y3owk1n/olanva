@@ -1,4 +1,5 @@
 import { serve } from "@hono/node-server";
+import { secretKey } from "@fluxwren/config";
 import { connect } from "@fluxwren/db";
 import { createIngest, PRIVATE_RANGES } from "./app.js";
 
@@ -10,6 +11,8 @@ if (!url) {
 const port = Number(process.env["PORT"] ?? 8080);
 const proxies = process.env["FW_TRUSTED_PROXIES"]?.trim();
 const trusted = !proxies ? PRIVATE_RANGES : proxies === "all" ? "all" : proxies.split(",").map((s) => s.trim()).filter(Boolean);
-serve({ fetch: createIngest(connect(url), { ip: { trusted } }).fetch, port }, (info) => {
+// Reads connector signing secrets (D19). Without it, connector webhooks are refused.
+const key = process.env["FW_SECRET_KEY"] ? secretKey(process.env["FW_SECRET_KEY"]) : undefined;
+serve({ fetch: createIngest(connect(url), { ip: { trusted }, ...(key && { secretKey: key }) }).fetch, port }, (info) => {
   process.stdout.write(`ingest listening on ${info.port}\n`);
 });
