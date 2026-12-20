@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { catalogue } from "@fluxwren/destinations";
-import { asSystem, deliveries } from "@fluxwren/db";
+import { asSystem, cspReports, deliveries } from "@fluxwren/db";
 import { fakeVendor, seedConfig, via, type FakeVendor } from "@fluxwren/testkit";
 import { applyReceipts, deliverDue, routeBatch, VersionCache } from "@fluxwren/worker";
 import { snippet } from "../fixtures/snippet.js";
@@ -92,4 +92,18 @@ test("B40 a both-path event goes through the pixel and the Conversions API under
   const sent = vendor.requests.map((r) => r.body.data[0]);
   expect(sent).toContainEqual(expect.objectContaining({ event_name: "Purchase", event_id: id }));
   expect(sent).toContainEqual(expect.objectContaining({ event: "Purchase", event_id: id }));
+});
+
+test("B133 a host a part needs that the site's CSP blocks is reported, named with the directive to add it to", async ({ page }) => {
+  site.files.set("/strict", {
+    type: "text/html",
+    body: `<!doctype html><title>Strict</title>${snippet(site.writeKey)}`,
+    headers: { "content-security-policy": "script-src 'self' 'unsafe-inline'" },
+  });
+  await page.goto(`${site.origin}/strict`);
+  await loaded(page);
+  await page.evaluate(() => (window as unknown as { fluxwren: { track: (e: string, p: object) => string } }).fluxwren.track("Order Completed", { order_id: "o-2", revenue: 1, currency: "USD" }));
+  const reports = () => asSystem(site.t.db, (tx) => tx.select({ destination: cspReports.destination, host: cspReports.host, directive: cspReports.directive }).from(cspReports).where(eq(cspReports.workspaceId, site.workspaceId)));
+  await expect.poll(reports, { timeout: 10_000 }).toContainEqual({ destination: "meta", host: "connect.facebook.net", directive: "script-src" });
+  expect(await reports()).toContainEqual({ destination: "ga4", host: "www.googletagmanager.com", directive: "script-src" });
 });

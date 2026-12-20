@@ -15,7 +15,7 @@ export type Site = {
   sourceId: string;
   t: TestDatabase;
   // Pages and scripts served on the same origin as the collector (/_e/, D4).
-  files: Map<string, { type: string; body: string }>;
+  files: Map<string, { type: string; body: string; headers?: Record<string, string> }>;
   // The site's own backend: POST handlers by path, which get the browser's cookies.
   backend: Map<string, (req: Request) => Promise<Response>>;
   rawLog: () => Promise<Record<string, unknown>[]>;
@@ -27,14 +27,14 @@ export async function startSite(opts: { now?: () => Date } = {}): Promise<Site> 
   const t = await freshDatabase();
   const s3 = testS3();
   const bucket = await freshBucket(s3);
-  const files = new Map<string, { type: string; body: string }>();
+  const files = new Map<string, { type: string; body: string; headers?: Record<string, string> }>();
   const backend = new Map<string, (req: Request) => Promise<Response>>();
   const app = new Hono();
   app.route("/_e", createIngest(t.db, opts.now ? { now: opts.now } : {}));
   app.post("*", (c) => backend.get(c.req.path)?.(c.req.raw) ?? c.notFound());
   app.get("*", (c) => {
     const f = files.get(c.req.path);
-    return f ? c.body(f.body, 200, { "content-type": f.type }) : c.notFound();
+    return f ? c.body(f.body, 200, { "content-type": f.type, ...f.headers }) : c.notFound();
   });
   const server = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1" });
   await new Promise((r) => server.once("listening", r));
