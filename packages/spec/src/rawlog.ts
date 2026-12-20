@@ -67,3 +67,19 @@ export function toRawLogLine(
       : { type: "user_id", value: event.userId! };
   return { v: 1, ws, src, rcv, id: event.messageId, anchor, pii: { enc: "none", data }, event: copy };
 }
+
+// The event as received. Needs pii readable, so only for enc "none" until step 9.
+export function fromRawLogLine(line: RawLogLine): Record<string, unknown> {
+  if (line.pii.enc !== "none") throw new Error(`raw log line ${line.id} is encrypted (${line.pii.enc})`);
+  const event = structuredClone(line.event);
+  for (const [path, value] of Object.entries(line.pii.data)) {
+    const keys = path.split(".");
+    let cur = event;
+    for (const k of keys.slice(0, -1)) {
+      if (typeof cur[k] !== "object" || cur[k] === null) cur[k] = {};
+      cur = cur[k] as Record<string, unknown>;
+    }
+    cur[keys.at(-1)!] = value;
+  }
+  return event;
+}
