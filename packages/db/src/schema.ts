@@ -318,6 +318,21 @@ export const alerts = pgTable(
 );
 
 // What a browser part reported, waiting to be matched to its delivery (B30).
+// B133: a host a destination's browser part uses that a site's CSP blocked, once per
+// destination, host and directive.
+export const cspReports = pgTable(
+  "csp_reports",
+  {
+    workspaceId: uuid().notNull().references(() => workspaces.id),
+    destination: text().notNull(),
+    host: text().notNull(),
+    directive: text().notNull(),
+    count: integer().notNull().default(1),
+    lastSeenAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.destination, t.host, t.directive] })],
+);
+
 export const receipts = pgTable(
   "receipts",
   {

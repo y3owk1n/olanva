@@ -11,7 +11,7 @@ import { catalogue } from "@fluxwren/destinations";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { auth as basicAuth } from "hono/utils/basic-auth";
-import { asSystem, configVersions, inWorkspace, ingestDedup, ingestQueue, rawOutbox, receipts, sources, type Db } from "@fluxwren/db";
+import { asSystem, configVersions, cspReports, inWorkspace, ingestDedup, ingestQueue, rawOutbox, receipts, sources, type Db } from "@fluxwren/db";
 import { batchSchema, eventSchema, newEventId, pathTypes, TAIL_CHANNEL, toRawLogLine, type Event, type TailSummary } from "@fluxwren/spec";
 import { clicksOf, cookie, idCookie, readCookies, sessionOf, touch, withClicks } from "./identity.js";
 
@@ -190,6 +190,8 @@ const receiptsSchema = z.object({
   receipts: z
     .array(z.object({ eventId: z.string().min(1).max(200), destination: z.string().min(1).max(63), outcome: z.enum(["fired", "failed"]), error: z.string().max(500).optional() }))
     .max(500),
+  // B133: hosts a destination's part uses that the site's CSP blocked.
+  csp: z.array(z.object({ destination: z.string().min(1).max(63), host: z.string().min(1).max(253), directive: z.string().min(1).max(40) })).max(50).optional(),
 });
 
 const consentSchema = z.object({
@@ -265,6 +267,15 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
       const now = deps.now();
       await inWorkspace(db, source.workspaceId, (tx) =>
         tx.insert(receipts).values(parsed.data.receipts.map((r) => ({ workspaceId: source.workspaceId, eventId: r.eventId, destination: r.destination, outcome: r.outcome, error: r.error ?? null, receivedAt: now }))),
+      );
+    }
+    for (const r of parsed.data.csp ?? []) {
+      const now = deps.now();
+      await inWorkspace(db, source.workspaceId, (tx) =>
+        tx
+          .insert(cspReports)
+          .values({ workspaceId: source.workspaceId, ...r, lastSeenAt: now })
+          .onConflictDoUpdate({ target: [cspReports.workspaceId, cspReports.destination, cspReports.host, cspReports.directive], set: { count: sql`${cspReports.count} + 1`, lastSeenAt: now } }),
       );
     }
     return c.json({ ok: true });
