@@ -22,7 +22,7 @@ export type DeliverDeps = {
   random?: () => number;
 };
 
-type Due = typeof deliveries.$inferSelect & { body: unknown; receivedAt: Date; country: string | null };
+type Due = typeof deliveries.$inferSelect & { body: unknown; receivedAt: Date; country: string | null; profileId: string | null };
 
 // Sends due server deliveries, a batch per destination (B30 to B35).
 export async function deliverDue(deps: DeliverDeps, limit = 1000): Promise<number> {
@@ -31,20 +31,20 @@ export async function deliverDue(deps: DeliverDeps, limit = 1000): Promise<numbe
     // A destination paused by Retry-After waits (B33).
     const blocked = sql`not exists (select 1 from ${destinationState} s where s.workspace_id = ${deliveries.workspaceId} and s.destination = ${deliveries.destination} and s.blocked_until > ${now})`;
     const due = (await tx
-      .select({ d: deliveries, body: events.body, receivedAt: events.receivedAt, country: sources.country })
+      .select({ d: deliveries, body: events.body, receivedAt: events.receivedAt, country: sources.country, profileId: events.profileId })
       .from(deliveries)
       .innerJoin(events, eq(events.id, deliveries.eventRow))
       .innerJoin(sources, eq(sources.id, events.sourceId))
       .where(and(inArray(deliveries.status, ["pending", "retrying"]), eq(deliveries.path, "server"), lte(deliveries.nextAt, now), blocked))
       .orderBy(asc(deliveries.nextAt), asc(deliveries.id))
       .limit(limit)
-      .for("update", { of: deliveries, skipLocked: true })) as { d: typeof deliveries.$inferSelect; body: unknown; receivedAt: Date; country: string | null }[];
+      .for("update", { of: deliveries, skipLocked: true })) as { d: typeof deliveries.$inferSelect; body: unknown; receivedAt: Date; country: string | null; profileId: string | null }[];
     if (due.length === 0) return 0;
 
     const groups = new Map<string, Due[]>();
-    for (const { d, body, receivedAt, country } of due) {
+    for (const { d, body, receivedAt, country, profileId } of due) {
       const k = `${d.workspaceId}\u0000${d.destination}\u0000${d.configVersion}`;
-      groups.set(k, [...(groups.get(k) ?? []), { ...d, body, receivedAt, country }]);
+      groups.set(k, [...(groups.get(k) ?? []), { ...d, body, receivedAt, country, profileId }]);
     }
     const paused = new Set<string>();
     for (const group of groups.values()) {
@@ -85,7 +85,10 @@ async function deliverGroup(deps: DeliverDeps, tx: Tx, group: Due[], now: Date):
   const ready: { d: Due; payload: unknown }[] = [];
   for (const d of group) {
     // receivedAt as Segment names it, for vendors that need a time when the event has none.
-    const body = d.body as RoutedEvent;
+    // A connector's event may name the person only by email or a CRM id. Vendors that key on an
+    // id get the profile's, the same one for every event of that person (D27).
+    const sent = d.body as RoutedEvent;
+    const body = sent["userId"] || sent["anonymousId"] || !d.profileId ? sent : { ...sent, anonymousId: d.profileId };
     if (now.getTime() - d.receivedAt.getTime() > module.maxEventAgeMs) {
       await finish(tx, d, now, { status: "dead", lastError: { message: `older than ${module.title} accepts` } });
       continue;

@@ -180,7 +180,8 @@ async function merge(c: Ctx, x: string, y: string): Promise<string> {
   // One hop from any absorbed id to the survivor.
   await tx.update(profiles).set({ mergedInto: kept }).where(and(eq(profiles.workspaceId, ws), or(eq(profiles.id, gone), eq(profiles.mergedInto, gone))));
 
-  // Keyed so destinations can tell profiles apart: the survivor's user id, else one of its anonymous ids.
+  // Keyed so destinations can tell profiles apart: the survivor's user id, else one of its anonymous
+  // ids, else the profile id as delivery uses for a person known only by email or CRM id.
   const ids = await tx.select().from(identifiers).where(and(eq(identifiers.workspaceId, ws), eq(identifiers.profileId, kept), inArray(identifiers.type, ["user_id", "anonymous_id"])));
   const userId = ids.find((i) => i.type === "user_id")?.value;
   const anonymousId = ids.find((i) => i.type === "anonymous_id")?.value;
@@ -197,6 +198,7 @@ async function merge(c: Ctx, x: string, y: string): Promise<string> {
       timestamp: c.at.toISOString(),
       ...(userId && { userId }),
       ...(anonymousId && { anonymousId }),
+      ...(!userId && !anonymousId && { anonymousId: kept }),
       properties: { profileId: kept, mergedProfileId: gone },
       context: { library: { name: "fluxwren" } },
     },
@@ -239,11 +241,21 @@ export async function profileStep(tx: Tx, ws: string, config: Config | undefined
   // The time of the choice when known, never later than the event.
   const given = Date.parse(body["context"]?.["consent"]?.["at"]);
   const when = Number.isFinite(given) && given < at.getTime() ? new Date(given) : at;
-  for (const [p, granted] of choices(body, config?.consent?.purposes ?? DEFAULT_PURPOSES)) {
-    await tx.execute(sql`insert into profile_consent (workspace_id, profile_id, purpose, granted, source, at)
-      values (${ws}, ${profile}, ${p}, ${granted}, ${source.type === "browser" ? "browser" : "api"}, ${when})
+  const all = config?.consent?.purposes ?? DEFAULT_PURPOSES;
+  const record = (p: string, granted: boolean, by: string, t: Date) =>
+    tx.execute(sql`insert into profile_consent (workspace_id, profile_id, purpose, granted, source, at)
+      values (${ws}, ${profile}, ${p}, ${granted}, ${by}, ${t})
       on conflict (workspace_id, profile_id, purpose) do update set granted = excluded.granted, source = excluded.source, at = excluded.at
       where excluded.at >= profile_consent.at`);
+  for (const [p, granted] of choices(body, all)) await record(p, granted, source.type === "browser" ? "browser" : "api", when);
+  // B59: a connector's record field grants or denies only its own purpose, under the source's
+  // name, as of when the field changed (never later than the event arrived).
+  const changes = source.type === "connector" ? body["context"]?.["sourceConsent"] : undefined;
+  if (Array.isArray(changes)) {
+    for (const x of changes) {
+      const t = Date.parse(x?.at);
+      if (all.includes(x?.purpose) && typeof x.granted === "boolean" && Number.isFinite(t)) await record(x.purpose, x.granted, source.name, new Date(Math.min(t, receivedAt.getTime())));
+    }
   }
   if (!linking) return profile;
 

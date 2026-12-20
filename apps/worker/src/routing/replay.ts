@@ -116,7 +116,8 @@ async function range(deps: ReplayDeps, job: Job): Promise<Report> {
           continue;
         }
         // B58: as the router does, an event no browser collected goes by its profile's choices.
-        const purposes = noBrowserConsent(body) ? await profilePurposes(tx, job.workspaceId, await profileOf(tx, job.workspaceId, v!.config, body, undefined)) : (body["context"].consent.purposes as string[]);
+        const profile = await profileOf(tx, job.workspaceId, v!.config, body, undefined);
+        const purposes = noBrowserConsent(body) ? await profilePurposes(tx, job.workspaceId, profile) : (body["context"].consent.purposes as string[]);
         const granted = new Set(["necessary", ...purposes]);
         for (const [dest, t] of targets) {
           // Only events the destination's rules send on the server path (B36).
@@ -142,7 +143,7 @@ async function range(deps: ReplayDeps, job: Job): Promise<Report> {
           if (active) {
             await reset(tx, active.id);
           } else {
-            const eventRow = await ensureEvent(tx, line, rcv, body, v!.version);
+            const eventRow = await ensureEvent(tx, line, rcv, body, v!.version, profile);
             await tx.insert(deliveries).values({ workspaceId: job.workspaceId, eventRow, eventId: line.id, destination: dest, path: "server", status: "pending", nextAt: now, configVersion: v!.version, createdAt: now, updatedAt: now });
           }
           report.resent++;
@@ -154,7 +155,7 @@ async function range(deps: ReplayDeps, job: Job): Promise<Report> {
 }
 
 // The event row, recreated from the raw log when it has aged out of Postgres.
-async function ensureEvent(tx: Tx, line: RawLogLine, rcv: Date, body: Record<string, any>, version: number): Promise<number> {
+async function ensureEvent(tx: Tx, line: RawLogLine, rcv: Date, body: Record<string, any>, version: number, profile: string | null): Promise<number> {
   const [made] = await tx
     .insert(events)
     .values({
@@ -168,6 +169,7 @@ async function ensureEvent(tx: Tx, line: RawLogLine, rcv: Date, body: Record<str
       userId: body["userId"] ?? null,
       configVersion: version,
       body,
+      profileId: profile,
     })
     .onConflictDoNothing()
     .returning({ id: events.id });
