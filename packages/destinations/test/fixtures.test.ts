@@ -1,14 +1,16 @@
 import { expect, test } from "vitest";
-import { catalogue, fixtures, type RoutedEvent } from "../src/index.js";
+import { catalogue, fixtures, prepare, type RoutedEvent } from "../src/index.js";
 
-test("B39 every module's map returns the payload its fixtures expect", () => {
+// Through the platform step, so expected payloads show fields as the vendor gets them (D14).
+test("B39 every module's map returns the payload its fixtures expect", async () => {
   for (const [name, module] of Object.entries(catalogue)) {
     const cases = fixtures[name] ?? [];
     expect(cases.length, `${name} has fixtures`).toBeGreaterThan(0);
     for (const f of cases) {
       const settings = module.settings.parse(f.settings);
-      expect(module.map(f.event as RoutedEvent, settings), `${name}: ${f.name}`).toEqual(f.expected);
-      if (f.expected !== null) expect(module.validate(f.expected), `${name}: ${f.name} validates`).toEqual([]);
+      const p = await prepare(module, f.event as RoutedEvent, settings, f.country ? { country: f.country } : {});
+      if (f.expected === null) expect(p, `${name}: ${f.name}`).toHaveProperty("skip");
+      else expect(p, `${name}: ${f.name}`).toEqual({ payload: f.expected, issues: [] });
     }
   }
 });

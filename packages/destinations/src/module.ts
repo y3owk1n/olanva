@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import type { Hashed } from "./pii.js";
 
 // The destination module contract (D6, prd/architecture.md, Destination module).
 
@@ -21,7 +22,8 @@ export type Result =
   | { ok: true; response?: unknown }
   | { ok: false; retryable: boolean; retryAfter?: Date; error: SendError };
 
-export type SendContext = { fetch: typeof fetch; now: () => Date; signal?: AbortSignal };
+// test: a test send through the vendor's test facility (B127), with the code the vendor gave.
+export type SendContext = { fetch: typeof fetch; now: () => Date; signal?: AbortSignal; test?: { code?: string } };
 
 // A known vendor error, matched on its message, with the fix in plain words (B132).
 export type KnownError = { match: RegExp; field?: string; fix: string };
@@ -35,8 +37,16 @@ export type DestinationModule<S = Record<string, unknown>> = {
   // Setting keys that hold credentials. Stored encrypted, never returned (B124).
   secrets: readonly string[];
   defaultPath: Path;
-  // Pure. Null means the event has nothing to send to this vendor.
+  // What a new destination of this kind needs by default (ads need marketing).
+  purposes?: readonly string[];
+  // False skips the event with reason `filter`, as GA4 does without its cookies (B43).
+  filter?(event: RoutedEvent, settings: S): boolean;
+  // Pure and synchronous, shared by both paths. Null means nothing to send. Never hashes.
   map(event: RoutedEvent, settings: S): unknown;
+  // Payload paths the platform normalises and hashes after map (D14, B46).
+  hashed?: readonly Hashed[];
+  // How the vendor takes test events (B127). Absent means test is not available.
+  testMode?: "test_event_code" | "validation_endpoint" | "validate_only";
   validate(payload: unknown): Issue[];
   // Oldest event the vendor accepts, in milliseconds (B36).
   maxEventAgeMs: number;

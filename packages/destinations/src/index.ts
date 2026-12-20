@@ -4,6 +4,8 @@ import { fixtures as posthogFixtures, posthog } from "./posthog/index.js";
 import { fixtures as webhookFixtures, webhook } from "./webhook/index.js";
 
 export * from "./module.js";
+export * from "./pii.js";
+export { prepare, type Prepared } from "./prepare.js";
 export type { BrowserPart } from "./browser-part.js";
 
 // Every module a config can name, by its module name.
@@ -14,7 +16,8 @@ export const catalogue: Record<string, DestinationModule<any>> = {
 };
 
 // Input events and the exact payloads expected, per module (B39).
-export const fixtures: Record<string, { name: string; settings: unknown; event: Record<string, unknown>; expected: unknown }[]> = {
+export type Fixture = { name: string; settings: unknown; event: Record<string, unknown>; expected: unknown; country?: string };
+export const fixtures: Record<string, Fixture[]> = {
   webhook: webhookFixtures,
   posthog: posthogFixtures,
   mixpanel: mixpanelFixtures,
