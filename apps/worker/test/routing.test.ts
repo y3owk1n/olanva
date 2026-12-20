@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, generateKeyPairSync, randomBytes, verify } from "node:crypto";
 import { and, asc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { catalogue } from "@fluxwren/destinations";
@@ -256,4 +256,31 @@ test("B45 a phone with no country of its own is read in the source's default cou
   await s.deliver();
   const sha = (v: string) => createHash("sha256").update(v).digest("hex");
   expect(s.vendor.requests[0]!.body.data[0].user_data).toMatchObject({ ph: sha("447700900123"), em: sha("bo@shop.example") });
+});
+
+test("B44 Google Ads gets the click ids the event has and hashed user data, signed in with the service account key", async () => {
+  const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const key = JSON.stringify({ client_email: "fw@p.iam.gserviceaccount.com", private_key: privateKey.export({ type: "pkcs8", format: "pem" }) });
+  const ads = { module: "google-ads", settings: { conversionId: "AW-123456789", conversionLabel: "AbC-dEf", customerId: "123-456-7890", conversionActionId: "987654321", serviceAccountKey: key }, purposes: ["necessary"] };
+  const s = await setup(() => ({ v: 1, destinations: { ads } }));
+  s.vendor.respond({ status: 200, body: { access_token: "tok-1", expires_in: 3600 } }, { status: 200, body: { requestId: "r1" } });
+  await s.api([track("Order Completed", "b44", { traits: { email: "Ann@Shop.Example" }, properties: { order_id: "o-44", revenue: 5, currency: "USD" }, context: { clickIds: { gbraid: "GB1", fbclid: "x" } } })]);
+  await s.route();
+  await s.deliver();
+  const [token, ingest] = s.vendor.requests;
+  expect(token!.path).toBe("/token");
+  const assertion = new URLSearchParams(token!.raw).get("assertion")!;
+  const [head, claims, sig] = assertion.split(".");
+  expect(verify("RSA-SHA256", Buffer.from(`${head}.${claims}`), publicKey, Buffer.from(sig!, "base64url"))).toBe(true);
+  expect(JSON.parse(Buffer.from(claims!, "base64url").toString())).toMatchObject({ iss: "fw@p.iam.gserviceaccount.com", scope: "https://www.googleapis.com/auth/datamanager" });
+  expect(ingest!.path).toBe("/v1/events:ingest");
+  expect(ingest!.headers["authorization"]).toBe("Bearer tok-1");
+  expect(ingest!.body).toMatchObject({
+    destinations: [{ operatingAccount: { accountType: "GOOGLE_ADS", accountId: "1234567890" }, productDestinationId: "987654321" }],
+    encoding: "HEX",
+    events: [{ transactionId: "o-44", adIdentifiers: { gbraid: "GB1" }, userData: { userIdentifiers: [{ emailAddress: createHash("sha256").update("ann@shop.example").digest("hex") }] } }],
+  });
+  expect(ingest!.body.validateOnly).toBeUndefined();
+  expect(ingest!.raw).not.toContain("fbclid");
+  expect((await s.deliveries())[0]).toMatchObject({ status: "sent" });
 });
