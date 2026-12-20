@@ -1,14 +1,18 @@
 #!/usr/bin/env node
+import { randomBytes } from "node:crypto";
 import { parseArgs } from "node:util";
-import { asSystem, connect, hashSecret, inWorkspace, newSecret, newWriteKey, sources, workspaces } from "@fluxwren/db";
+import { sql } from "drizzle-orm";
+import { createAuth } from "@fluxwren/auth";
+import { asSystem, connect, hashSecret, inWorkspace, members, newSecret, newWriteKey, sources, workspaces } from "@fluxwren/db";
 import { TAIL_CHANNEL, type TailSummary } from "@fluxwren/spec";
 
 const USAGE = `usage:
-  fluxwren workspace create <name> [--json]
+  fluxwren admin create --email <email> [--name <name>] [--json]
+  fluxwren workspace create <name> [--owner <email>] [--json]
   fluxwren source create --workspace <id> --name <name> --type browser|server [--origin <url>]... [--auth writeKey] [--json]
   fluxwren tail [--workspace <id>] [--source <id>] [--event <name>] [--id <anonymous or user id>] [--json]
 
-Until the admin API exists the CLI talks to Postgres through DATABASE_URL.`;
+These are operator commands. They talk to Postgres through DATABASE_URL.`;
 
 function fail(message: string): never {
   process.stderr.write(`${message}\n`);
@@ -50,6 +54,8 @@ async function main(argv: string[]): Promise<void> {
       event: { type: "string" },
       id: { type: "string" },
       name: { type: "string" },
+      email: { type: "string" },
+      owner: { type: "string" },
       type: { type: "string" },
       origin: { type: "string", multiple: true },
       auth: { type: "string" },
@@ -63,10 +69,35 @@ async function main(argv: string[]): Promise<void> {
     process.stdout.write(values.json ? `${JSON.stringify(data)}\n` : `${human}\n`);
 
   try {
-    if (noun === "workspace" && verb === "create") {
+    if (noun === "admin" && verb === "create") {
+      // The first instance admin comes from the server, so nobody can claim a new console from the web.
+      const email = values.email ?? fail("--email is required");
+      const auth = createAuth({
+        pool: db.$client,
+        secret: process.env["FW_AUTH_SECRET"] ?? fail("FW_AUTH_SECRET is not set"),
+        baseURL: process.env["FW_PUBLIC_URL"] ?? "http://localhost",
+      });
+      const existing = await db.$client.query<{ id: string }>(`update auth."user" set role = 'admin' where lower(email) = lower($1) returning id`, [email]);
+      if (existing.rows[0]) {
+        print(`${email} already exists and is now an instance admin`, { id: existing.rows[0].id, email });
+      } else {
+        const password = randomBytes(18).toString("base64url");
+        const { user } = await auth.api.createUser({ body: { email, password, name: values.name ?? email.split("@")[0]!, role: "admin" } });
+        print(`instance admin ${email}\npassword        ${password}  (shown once, change it after signing in)`, { id: user.id, email, password });
+      }
+    } else if (noun === "workspace" && verb === "create") {
       const name = arg ?? fail(USAGE);
-      const [ws] = await asSystem(db, (tx) => tx.insert(workspaces).values({ name }).returning());
-      print(`workspace ${ws!.id}  ${ws!.name}`, { id: ws!.id, name: ws!.name });
+      const owner = values.owner;
+      const ws = await asSystem(db, async (tx) => {
+        const [w] = await tx.insert(workspaces).values({ name }).returning();
+        if (owner) {
+          const u = await tx.execute<{ id: string }>(sql`select id from auth."user" where lower(email) = lower(${owner})`);
+          if (!u.rows[0]) fail(`no user with the email ${owner}. Create one with: fluxwren admin create --email ${owner}`);
+          await tx.insert(members).values({ workspaceId: w!.id, userId: u.rows[0].id, role: "owner" });
+        }
+        return w!;
+      });
+      print(`workspace ${ws.id}  ${ws.name}`, { id: ws.id, name: ws.name });
     } else if (noun === "source" && verb === "create") {
       const workspaceId = values.workspace ?? fail("--workspace is required");
       const name = values.name ?? fail("--name is required");
