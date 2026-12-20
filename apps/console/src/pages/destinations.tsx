@@ -172,6 +172,7 @@ function DestinationForm({ module, name, current, onDone }: { module: Module; na
       toast.success(name ? "Saved to the draft. Nothing changes until it is published" : `${module.title} added to the draft. Publish to start sending`);
       onDone();
       if (!name) navigate(key);
+      if (module.checks && Object.keys(secrets).length) await checkConnection(path, key);
     } catch {
       // useDraft has already said why.
     } finally {
@@ -184,6 +185,15 @@ function DestinationForm({ module, name, current, onDone }: { module: Module; na
       <DialogHeader>
         <DialogTitle>{name ? `${module.title} settings` : `Add ${module.title}`}</DialogTitle>
       </DialogHeader>
+      {module.guide.length > 0 && (
+        <section aria-label={`Where to find ${module.title}'s settings`} className="rounded-md bg-muted px-4 py-3 text-sm">
+          <ol className="grid list-decimal gap-1.5 pl-5">
+            {module.guide.map((step) => (
+              <li key={step}>{step}</li>
+            ))}
+          </ol>
+        </section>
+      )}
       {!name && (
         <div className="grid gap-2">
           <Label htmlFor="d-name">Name</Label>
@@ -233,8 +243,20 @@ function DestinationForm({ module, name, current, onDone }: { module: Module; na
   );
 }
 
+// The credentials checked against the vendor, without sending an event (D19).
+async function checkConnection(path: string, name: string) {
+  try {
+    const r = await call<{ ok: boolean | null; message: string }>("POST", `${path}/destinations/${name}/check`);
+    if (r.ok) toast.success(r.message);
+    else if (r.ok === false) toast.error(r.message, { duration: 15_000 });
+    else toast(r.message);
+  } catch (err) {
+    showError(err);
+  }
+}
+
 export function DestinationView() {
-  const { ws } = useWorkspace();
+  const { ws, path } = useWorkspace();
   const { name = "" } = useParams();
   const navigate = useNavigate();
   const draft = useDraft();
@@ -295,8 +317,13 @@ export function DestinationView() {
             <Switch id="enabled" checked={d.enabled} disabled={!edit} onCheckedChange={(on) => update((x) => void (x.enabled = on))} />
           </div>
           <section>
-            <div className="mb-2 flex items-baseline justify-between">
-              <h2 className="font-semibold">Settings</h2>
+            <div className="mb-2 flex items-baseline justify-between gap-3">
+              <h2 className="mr-auto font-semibold">Settings</h2>
+              {edit && module.checks && (
+                <Button variant="link" className="h-auto p-0" onClick={() => checkConnection(path, name)}>
+                  Check connection
+                </Button>
+              )}
               {edit && (
                 <Dialog open={editing} onOpenChange={setEditing}>
                   <DialogTrigger asChild>
