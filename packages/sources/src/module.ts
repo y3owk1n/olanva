@@ -34,7 +34,8 @@ export type SourceEvent = {
 export type Mapped = { events: SourceEvent[] } | { ignored: string } | { rejected: string };
 
 // One page of a pull: its events, what could not be read, and the cursor to resume after it.
-export type Page = { events: SourceEvent[]; rejected: { reason: string; sample: string }[]; cursor: unknown };
+// account: the app account read, so its events never go back to it (B187).
+export type Page = { events: SourceEvent[]; rejected: { reason: string; sample: string }[]; cursor: unknown; account?: string };
 
 // start: when the source was connected. A first pull reads only what changed since then.
 export type PullInput<S> = { cursor: unknown; start: Date; settings: S; secrets: Record<string, string>; now: Date; fetch: typeof fetch };

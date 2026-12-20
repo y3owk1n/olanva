@@ -144,13 +144,18 @@ export const hubspot = defineSource({
     const token = secrets["accessToken"];
     if (!token) throw new Error("no HubSpot access token saved");
     const ctx = { fetch, token };
+    const res = await fetch(`${API}/account-info/v3/details`, { headers: { authorization: `Bearer ${token}` } });
+    const details = (await res.json().catch(() => ({}))) as { portalId?: number };
+    if (res.status === 401) throw new Error("HubSpot refused the access token. Check the private app's token and its CRM read scopes");
+    if (!res.ok || details.portalId === undefined) throw new Error(`HubSpot answered ${res.status} for its account details`);
+    const account = String(details.portalId);
     const at: Cursor = { ...(cursor as Cursor | null) };
     const begin = start.getTime();
     if (s.contacts) {
       const props = ["email", "phone", "firstname", "lastname", "company", "lifecyclestage", "createdate", "lastmodifieddate", ...Object.keys(s.lifecycle).map(entered), ...Object.values(s.consent), ...(s.visitorProperty ? [s.visitorProperty] : []), ...(s.leadIdProperty ? [s.leadIdProperty] : [])];
       for await (const { rows, newest } of changed(ctx, "contacts", "lastmodifieddate", [...new Set(props)], at.contacts ?? begin)) {
         at.contacts = Math.max(at.contacts ?? begin, newest - MARGIN);
-        yield { events: rows.flatMap((r) => contactEvents(r, s, begin)), rejected: [], cursor: { ...at } };
+        yield { events: rows.flatMap((r) => contactEvents(r, s, begin)), rejected: [], cursor: { ...at }, account };
       }
     }
     if (s.deals) {
@@ -171,7 +176,7 @@ export const hubspot = defineSource({
           if (made.length && !contactOf.has(r.id)) rejected.push({ reason: "a deal with no contact", sample: JSON.stringify({ id: r.id }) });
           else events.push(...made);
         }
-        yield { events, rejected, cursor: { ...at } };
+        yield { events, rejected, cursor: { ...at }, account };
       }
     }
   },
