@@ -8,7 +8,7 @@ import { createAuth } from "@fluxwren/auth";
 import { apiKeys, asSystem, hashSecret, members, newApiKey } from "@fluxwren/db";
 import { catalogue } from "@fluxwren/destinations";
 import { createIngest } from "@fluxwren/ingest";
-import { fakeVendor, freshDatabase, seedSource, via, type TestDatabase } from "@fluxwren/testkit";
+import { freshDatabase, seedSource, type TestDatabase } from "@fluxwren/testkit";
 import { routeBatch, VersionCache } from "@fluxwren/worker";
 
 const bin = fileURLToPath(new URL("../dist/main.js", import.meta.url));
@@ -29,8 +29,7 @@ function doctor(env: Record<string, string>) {
 test("B173 fluxwren doctor checks the checklist and exits non-zero naming each failing item", async () => {
   const auth = createAuth({ pool: t.db.$client, secret: "s".repeat(32), baseURL: "http://console.test" });
   const tail = new Tail(t.db);
-  const vendor = await fakeVendor();
-  const app = createApi({ db: t.db, auth, catalogue, secretKey: Buffer.alloc(32), publicUrl: "http://console.test", now: () => new Date(), tail, fetch: via(vendor) });
+  const app = createApi({ db: t.db, auth, catalogue, secretKey: Buffer.alloc(32), publicUrl: "http://console.test", now: () => new Date(), tail });
   const server = serve({ fetch: app.fetch, port: 0 });
   await new Promise((r) => server.once("listening", r));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -47,7 +46,7 @@ test("B173 fluxwren doctor checks the checklist and exits non-zero naming each f
 
   const first = await doctor(env);
   expect(first.code).toBe(1);
-  expect(first.stderr).toContain("failing: page, identity, consent, server, standard, pair, tested, published");
+  expect(first.stderr).toContain("failing: page, identity, consent, server, standard, pair, published");
   expect(first.stdout).toContain("FAIL  Page events arrive through the site's own path");
 
   const ingest = createIngest(t.db);
@@ -68,24 +67,19 @@ test("B173 fluxwren doctor checks the checklist and exits non-zero naming each f
   await ingest.request("/v1/batch", {
     method: "POST",
     headers: { authorization: `Basic ${btoa(`${api.writeKey}:${api.secret}`)}` },
-    body: JSON.stringify({ batch: [{ type: "track", event: "Order Completed", messageId: "o1", userId: "u1", properties: { revenue: 5, currency: "USD" }, context: { ip: "203.0.113.9", userAgent: "UA" } }] }),
+    body: JSON.stringify({ batch: [{ type: "track", event: "Order Completed", messageId: "o1", userId: "u1", context: { ip: "203.0.113.9", userAgent: "UA" } }] }),
   });
   const call = (method: string, path: string, body?: unknown) =>
     fetch(`${base}/api/v1/w/${web.workspaceId}${path}`, { method, headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify(body ?? {}) });
-  await call("PUT", "/connections/meta-main", { module: "meta", secrets: { accessToken: "EAAB".padEnd(30, "x") } });
-  const meta = { module: "meta", settings: { pixelId: "1234567890" }, connection: "meta-main" };
-  await call("PUT", "/draft", { revision: 0, config: { v: 1, consent: { adapter: { adapter: "api" } }, destinations: { hook: { module: "webhook", settings: { url: "https://h.example/in" } }, meta } } });
+  await call("PUT", "/draft", { revision: 0, config: { v: 1, consent: { adapter: { adapter: "api" } }, destinations: { hook: { module: "webhook", settings: { url: "https://h.example/in" } } } } });
+  await call("POST", "/publish");
   const versions = new VersionCache(t.db);
   await versions.refresh();
   await routeBatch({ db: t.db, versions, catalogue, now: () => new Date() });
-  // A test send Meta takes.
-  expect((await (await call("POST", "/destinations/meta/test", { code: "TEST1" })).json()).ok).toBe(true);
-  await call("POST", "/publish");
 
   const second = await doctor(env);
   expect(second.code).toBe(0);
   expect(second.stdout).not.toContain("FAIL");
   server.close();
-  await vendor.close();
   await tail.close();
 });

@@ -377,7 +377,9 @@ payload a destination module produces. The tag is the build order step in
   conversion (`Order Completed` for shops, `Lead Created` for lead sites)
   [3], an `identify` that links a web visitor to an email [7], and a
   destination tested [5] and published [3]. Items arrive with the step in
-  brackets.
+  brackets. The tested item is listed once the draft or published config has
+  a destination whose vendor takes test sends (B127), so a workspace with
+  none can still complete.
 - B171 [3] An unticked item names what is missing and, for engineer items,
   offers a share link to an install page with the workspace's keys and the
   snippet for the detected platform filled in.

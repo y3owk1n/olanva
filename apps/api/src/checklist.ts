@@ -2,7 +2,8 @@ import { randomBytes } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
-import { asSystem, checklist, hashSecret, installLinks, sources, workspaces, type Tx } from "@fluxwren/db";
+import { configSchema } from "@fluxwren/config";
+import { asSystem, checklist, drafts, hashSecret, installLinks, sources, workspaces, type Tx } from "@fluxwren/db";
 import { detectPlatform, PLATFORMS, recipe, snippet, type Platform } from "@fluxwren/recipes";
 import { STANDARD_EVENTS } from "@fluxwren/spec";
 import { audit } from "./audit.js";
@@ -24,6 +25,8 @@ type Item = {
   evidence: (tx: Tx, ws: string, conversion: string, since: Date, now: Date) => Promise<Date | null>;
   // How recent the evidence must be to count as still true.
   freshMs: number;
+  // Listed only when this holds, or once ticked.
+  applies?: (tx: Tx, ws: string, catalogue: ApiDeps["catalogue"]) => Promise<boolean>;
 };
 
 const latest = async (tx: Tx, q: ReturnType<typeof sql>): Promise<Date | null> => {
@@ -113,6 +116,7 @@ const ITEMS: Item[] = [
     missing: "No destination has taken a test event yet. Open a destination and send a test, which shows the vendor's answer before anything goes live.",
     stale: "",
     freshMs: Number.POSITIVE_INFINITY,
+    applies: testable,
     // A test send the vendor took, from the audit log.
     evidence: (tx, ws, _, since) =>
       latest(tx, sql`select max(at) as at from audit_log where workspace_id = ${ws} and at > ${since} and action = 'destination.test' and (detail->>'ok')::boolean`),
@@ -131,12 +135,20 @@ const ITEMS: Item[] = [
   },
 ];
 
-export async function evaluate(tx: Tx, ws: string, now: Date) {
+// A destination in the draft or the published config whose vendor takes test sends.
+async function testable(tx: Tx, ws: string, catalogue: ApiDeps["catalogue"]): Promise<boolean> {
+  const [d] = await tx.select({ body: drafts.body }).from(drafts).where(eq(drafts.workspaceId, ws));
+  const configs = [(await published(tx, ws)).config, ...(d ? [configSchema.parse(d.body)] : [])];
+  return configs.some((c) => Object.values(c.destinations).some((x) => catalogue[x.module]?.testMode !== undefined));
+}
+
+export async function evaluate(tx: Tx, ws: string, now: Date, catalogue: ApiDeps["catalogue"]) {
   const [w] = await tx.select({ kind: workspaces.kind }).from(workspaces).where(eq(workspaces.id, ws));
   const conversion = w?.kind === "leads" ? "Lead Created" : "Order Completed";
   const saved = new Map((await tx.select().from(checklist).where(eq(checklist.workspaceId, ws))).map((r) => [r.item, r]));
   const items = [];
   for (const item of ITEMS) {
+    if (item.applies && !saved.get(item.id)?.satisfiedAt && !(await item.applies(tx, ws, catalogue))) continue;
     const seen = await item.evidence(tx, ws, conversion, new Date(now.getTime() - 7 * 24 * HOUR), now);
     const prev = saved.get(item.id);
     const satisfiedAt = prev?.satisfiedAt ?? (seen ? now : null);
@@ -177,7 +189,7 @@ async function detect(origin: string | undefined): Promise<Platform | undefined>
 export function checklistRoutes(deps: ApiDeps) {
   const w = new Hono<Env>();
 
-  w.get("/checklist", async (c) => c.json(await c.get("ws")((tx) => evaluate(tx, c.get("member").workspaceId, deps.now()))));
+  w.get("/checklist", async (c) => c.json(await c.get("ws")((tx) => evaluate(tx, c.get("member").workspaceId, deps.now(), deps.catalogue))));
 
   // B171: a link for the engineer, with the platform detected from the site when not given.
   w.post("/install-links", async (c) => {
@@ -208,7 +220,7 @@ export function installPage(deps: ApiDeps) {
       if (!link) return undefined;
       const [ws] = await tx.select({ name: workspaces.name }).from(workspaces).where(eq(workspaces.id, link.workspaceId));
       const srcs = await tx.select({ name: sources.name, type: sources.type, writeKey: sources.writeKey, origins: sources.origins, auth: sources.auth }).from(sources).where(eq(sources.workspaceId, link.workspaceId));
-      const list = await evaluate(tx, link.workspaceId, now);
+      const list = await evaluate(tx, link.workspaceId, now, deps.catalogue);
       return { link, name: ws!.name, srcs, list };
     });
     const page = (status: 200 | 404 | 410, title: string, html: string) =>

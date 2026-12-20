@@ -45,24 +45,14 @@ async function shop() {
     await routeBatch({ db: h.t.db, versions, catalogue, now: () => new Date() });
     return (await w.users.mia!.get(`${w.path}/checklist`)).body;
   };
-  // A test send through Meta that Meta takes.
-  const tested = async () => {
-    await w.users.mia!.put(`${w.path}/connections/meta-main`, { module: "meta", secrets: { accessToken: "EAAB".padEnd(30, "x") } });
-    await w.users.mia!.put(`${w.path}/draft`, { config: config({ module: "meta", settings: { pixelId: "1234567890" }, connection: "meta-main", purposes: ["necessary"] }) });
-    vendor.respond({ status: 200, body: { events_received: 1 } });
-    await fromApi([{ type: "track", event: "Lead Created", messageId: `t-${Math.random()}`, userId: "u9", context: { ip: "203.0.113.9" } }]);
-    await list();
-    const r = await w.users.mia!.post(`${w.path}/destinations/meta/test`, { code: "TEST1" });
-    expect(r.body.ok).toBe(true);
-  };
-  return { ...w, web, api, fromWeb, fromApi, answer, list, tested };
+  return { ...w, web, api, fromWeb, fromApi, answer, list };
 }
 
 test("B170 checklist items tick themselves from traffic and publishing", async () => {
   const s = await shop();
   let l = await s.list();
   expect(l.complete).toBe(false);
-  expect(l.items.map((i: any) => [i.id, i.done])).toEqual([["page", false], ["identity", false], ["consent", false], ["server", false], ["standard", false], ["pair", false], ["tested", false], ["published", false]]);
+  expect(l.items.map((i: any) => [i.id, i.done])).toEqual([["page", false], ["identity", false], ["consent", false], ["server", false], ["standard", false], ["pair", false], ["published", false]]);
 
   // A page posting straight to the collector, not through its own origin, does not count.
   await s.fromWeb([{ type: "page", messageId: "p0", anonymousId: "a1" }], "cross-site");
@@ -71,7 +61,7 @@ test("B170 checklist items tick themselves from traffic and publishing", async (
   // A server event without request context does not count. A name of its own is not standard.
   await s.fromApi([{ type: "track", event: "signup", messageId: "s0", userId: "u1" }]);
   l = await s.list();
-  expect(l.items.map((i: any) => [i.id, i.done])).toEqual([["page", true], ["identity", false], ["consent", false], ["server", false], ["standard", false], ["pair", false], ["tested", false], ["published", false]]);
+  expect(l.items.map((i: any) => [i.id, i.done])).toEqual([["page", true], ["identity", false], ["consent", false], ["server", false], ["standard", false], ["pair", false], ["published", false]]);
 
   // A consent answer from the banner, then an event under the id it set.
   const { cookie, id } = await s.answer(["analytics"]);
@@ -83,13 +73,17 @@ test("B170 checklist items tick themselves from traffic and publishing", async (
   await s.fromApi([{ type: "track", event: "Order Completed", messageId: "order-1", userId: "u1", context: ctx }]);
   l = await s.list();
   expect(l.items.find((i: any) => i.id === "standard").done).toBe(true);
-  // A test the vendor refuses does not count.
-  vendor.respond({ status: 400, body: { error: { message: "bad", code: 100 } } });
+  // Meta in the draft lists the tested item. A test Meta refuses does not tick it, one it takes does.
   await s.users.mia!.put(`${s.path}/connections/meta-main`, { module: "meta", secrets: { accessToken: "EAAB".padEnd(30, "x") } });
   await s.users.mia!.put(`${s.path}/draft`, { config: config({ module: "meta", settings: { pixelId: "1234567890" }, connection: "meta-main", purposes: ["necessary"] }) });
-  await s.users.mia!.post(`${s.path}/destinations/meta/test`, { code: "TEST1" });
-  expect((await s.list()).items.find((i: any) => i.id === "tested").done).toBe(false);
-  await s.tested();
+  const tested = async () => (await s.list()).items.find((i: any) => i.id === "tested").done;
+  expect(await tested()).toBe(false);
+  const send = async () => (await s.users.mia!.post(`${s.path}/destinations/meta/test`, { code: "TEST1" })).body.ok;
+  vendor.respond({ status: 400, body: { error: { message: "bad", code: 100 } } });
+  expect(await send()).toBe(false);
+  expect(await tested()).toBe(false);
+  vendor.respond({ status: 200, body: { events_received: 1 } });
+  expect(await send()).toBe(true);
   await s.users.mia!.post(`${s.path}/publish`);
   l = await s.list();
   expect(l.items.every((i: any) => i.done && i.ok)).toBe(true);
@@ -103,8 +97,10 @@ test("B174 once complete, an item that stops being true is a warning and the che
   const context = { consent: { purposes: ["analytics"], signals: { cmp: "onetrust" } } };
   await s.fromWeb([{ type: "page", messageId: "p1", anonymousId: id, context }, { type: "track", event: "Order Completed", messageId: "o1", anonymousId: id, context }], "same-origin", cookie);
   await s.fromApi([{ type: "track", event: "Order Completed", messageId: "o1", userId: "u1", context: { ip: "203.0.113.9", userAgent: "UA" } }]);
-  await s.tested();
+  // A webhook takes no test send, so setup completes without one.
+  await s.users.mia!.put(`${s.path}/draft`, { config: { ...hookConfig(), consent: { adapter: { adapter: "api" } } } });
   await s.users.mia!.post(`${s.path}/publish`);
+  expect((await s.list()).items.map((i: any) => i.id)).not.toContain("tested");
   expect((await s.list()).complete).toBe(true);
 
   clock = new Date(Date.now() + 2 * 3_600_000);
