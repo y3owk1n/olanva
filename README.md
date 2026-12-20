@@ -9,11 +9,13 @@ Status: early development. The spec is in `prd/`, starting with
 
 ## Development
 
-The toolchain (Node and pnpm) is pinned in `oku.toml`.
+The toolchain (Node and pnpm) is pinned in `oku.toml`. Tests need the
+Postgres and RustFS services from `compose.yaml`.
 
 ```
 oku sync
 oku allow
+docker compose up -d --wait
 pnpm install
 pnpm test
 ```
