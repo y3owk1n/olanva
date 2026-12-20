@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { and, asc, eq, gt, inArray, isNull, lte, sql } from "drizzle-orm";
 import { decryptSecrets, payloadFor } from "@fluxwren/config";
-import type { DestinationModule, Result, RoutedEvent, SendContext } from "@fluxwren/destinations";
+import { maxAge, type DestinationModule, type Result, type RoutedEvent, type SendContext } from "@fluxwren/destinations";
 import { asSystem, connections, deliveries, destinationState, destinationValues, events, sources, type Db, type Tx } from "@fluxwren/db";
 import type { Clock } from "./clock.js";
 import { eventTime, fromProfile } from "./enrich.js";
@@ -110,7 +110,7 @@ async function deliverGroup(deps: DeliverDeps, tx: Tx, group: Due[], now: Date):
     }
     // By when it happened, as vendors refuse what happened too long ago whenever it arrived.
     // Meta refuses the whole request for one such event (B186).
-    if (now.getTime() - Math.min(d.receivedAt.getTime(), eventTime(sent, d.receivedAt).getTime()) > module.maxEventAgeMs) {
+    if (now.getTime() - Math.min(d.receivedAt.getTime(), eventTime(sent, d.receivedAt).getTime()) > maxAge(module, sent)) {
       await finish(tx, d, now, { status: "dead", lastError: { message: `happened longer ago than ${module.title} accepts` } });
       continue;
     }

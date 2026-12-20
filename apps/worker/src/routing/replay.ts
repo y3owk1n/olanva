@@ -2,7 +2,7 @@ import { gunzipSync } from "node:zlib";
 import { GetObjectCommand, ListObjectsV2Command, type S3Client } from "@aws-sdk/client-s3";
 import { and, asc, eq, gte, inArray, lt, ne } from "drizzle-orm";
 import { check, eventKey, ruleFor, type DestinationConfig } from "@fluxwren/config";
-import type { DestinationModule } from "@fluxwren/destinations";
+import { maxAge, type DestinationModule } from "@fluxwren/destinations";
 import { asSystem, deliveries, events, inWorkspace, replays, type Db, type Tx } from "@fluxwren/db";
 import { fromRawLogLine, type RawLogLine } from "@fluxwren/spec";
 import type { Clock } from "./clock.js";
@@ -57,7 +57,7 @@ function context(deps: ReplayDeps, job: Job) {
   // By when it happened, as delivery judges it.
   const tooOld = (receivedAt: Date, body: unknown, module: DestinationModule<any>, eventId: string) => {
     const at = Math.min(receivedAt.getTime(), eventTime(body as Record<string, unknown>, receivedAt).getTime());
-    if (now.getTime() - at <= module.maxEventAgeMs) return false;
+    if (now.getTime() - at <= maxAge(module, body as Record<string, unknown>)) return false;
     report.tooOld.count++;
     if (report.tooOld.eventIds.length < 20) report.tooOld.eventIds.push(eventId);
     return true;

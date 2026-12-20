@@ -30,9 +30,9 @@ export const tiktok = defineDestination<TikTokSettings>({
     { path: "user.phone", kind: "phone" },
     { path: "user.external_id", kind: "id" },
   ],
-  // A CRM's event borrows the person's email, phone, TikTok lead id and a click inside 28 days,
-  // TikTok's longest click window for offline events.
-  match: { clickIds: ["ttclid"], cookies: ["_ttp"], profile: { clickWindowMs: 28 * 86_400_000, ids: ["email", "phone", "tiktok_lead_id"] } },
+  // A CRM's event borrows the person's email, phone, TikTok lead id and a click from the 90 days
+  // before it, the window TikTok matches CRM events in.
+  match: { clickIds: ["ttclid"], cookies: ["_ttp"], profile: { clickWindowMs: 90 * 86_400_000, ids: ["email", "phone", "tiktok_lead_id"] } },
   testMode: "test_event_code",
   guide: [
     "In TikTok Events Manager, open Web events and pick your pixel. The pixel code is under its name.",
@@ -49,6 +49,8 @@ export const tiktok = defineDestination<TikTokSettings>({
   },
   // TikTok states no age limit for web events (28 days for offline ones). Kept to 7 days until verified.
   maxEventAgeMs: 7 * 86_400_000,
+  // CRM events older than 90 days are not matched (prd/research.md).
+  crmMaxEventAgeMs: 90 * 86_400_000,
   sentLabel: "received by TikTok",
   errors: [
     { match: /access[ _-]?token/i, field: "accessToken", fix: "Generate a new access token in TikTok Events Manager, under the pixel's Settings tab." },

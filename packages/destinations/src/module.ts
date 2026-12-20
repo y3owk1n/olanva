@@ -59,6 +59,8 @@ export type DestinationModule<S = Record<string, unknown>> = {
   validate(payload: unknown): Issue[];
   // Oldest event the vendor accepts, in milliseconds (B36).
   maxEventAgeMs: number;
+  // Where a CRM's events have a limit of their own (B211).
+  crmMaxEventAgeMs?: number;
   errors?: readonly KnownError[];
   // What a server `sent` means for this vendor, for health (B129). Defaults to "sent".
   sentLabel?: string;
@@ -134,4 +136,10 @@ export function parseDuration(s: string): number {
   const m = /^(\d+)(s|m|h|d)$/.exec(s);
   if (!m) throw new Error(`bad duration ${s}`);
   return Number(m[1]) * { s: 1e3, m: 6e4, h: 3.6e6, d: 8.64e7 }[m[2] as "s" | "m" | "h" | "d"];
+}
+
+// The oldest an event may be for a module, a CRM's own limit where it has one.
+export function maxAge(module: Pick<DestinationModule<any>, "maxEventAgeMs" | "crmMaxEventAgeMs">, body: Record<string, unknown>): number {
+  const crm = (body["context"] as { connector?: { crm?: boolean } } | undefined)?.connector?.crm;
+  return crm && module.crmMaxEventAgeMs !== undefined ? module.crmMaxEventAgeMs : module.maxEventAgeMs;
 }
