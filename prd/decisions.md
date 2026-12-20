@@ -524,7 +524,8 @@ for approval when the destination is protected (B154), and takes effect on
 publish (B122). An approval covers the connection's name, and a name always
 means the same secrets, so an approval cannot be outlived by a secret
 change (B151). A connection the published config or the draft uses cannot
-be deleted. Rollback uses the old connection while it exists, and is refused
-with the connection named when it was deleted. Why: the runner reads secrets
+be deleted, and a deleted connection keeps its name, without its secrets, so
+the name never means other secrets. Rollback uses the old connection while
+it exists, and is refused with the connection named when it was deleted. Why: the runner reads secrets
 at send time, so changing one in place would change what live traffic sends
 with no publish, no approval and no version to roll back to.

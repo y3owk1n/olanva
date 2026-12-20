@@ -156,6 +156,9 @@ test("B153 a rollback to a version whose connection was deleted is refused, nami
   await users.mia!.put(`${path}/draft`, { config: hookConfig(undefined, { connection: "hook-2" }) });
   await users.mia!.post(`${path}/publish`);
   expect((await users.mia!.del(`${path}/connections/hook-1`)).status).toBe(204);
+  // The name stays taken, so it can never come back with other secrets.
+  expect((await users.mia!.put(`${path}/connections/hook-1`, { module: "webhook", secrets: { authorization: "Bearer other" } })).status).toBe(409);
+  expect((await users.mia!.get(`${path}/connections`)).body.connections.map((c: { name: string }) => c.name)).toEqual(["hook-2"]);
 
   const r = await users.mia!.post(`${path}/rollback`, { version: 1, reason: "back to one" });
   expect(r.status).toBe(409);

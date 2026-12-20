@@ -187,6 +187,8 @@ export const connections = pgTable(
     hints: jsonb().notNull(),
     updatedBy: text().notNull(),
     updatedAt: timestamp({ withTimezone: true }).notNull(),
+    // A deleted connection keeps its row, without secrets, so its name is never reused (D32).
+    deletedAt: timestamp({ withTimezone: true }),
   },
   (t) => [primaryKey({ columns: [t.workspaceId, t.name] })],
 );

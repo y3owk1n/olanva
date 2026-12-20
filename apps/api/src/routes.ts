@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { decryptSecrets, encryptSecrets, hint } from "@fluxwren/config";
@@ -180,7 +180,7 @@ export function routes(deps: ApiDeps) {
       tx
         .select({ name: connections.name, module: connections.module, hints: connections.hints, updatedBy: connections.updatedBy, updatedAt: connections.updatedAt })
         .from(connections)
-        .where(eq(connections.workspaceId, c.get("member").workspaceId))
+        .where(and(eq(connections.workspaceId, c.get("member").workspaceId), isNull(connections.deletedAt)))
         .orderBy(asc(connections.name)),
     );
     return c.json({ connections: rows });
@@ -196,11 +196,12 @@ export function routes(deps: ApiDeps) {
     for (const k of Object.keys(b.secrets)) if (!module.secrets.includes(k)) throw new ApiError(400, `${module.title} has no secret named ${k}`);
     const now = deps.now();
     const hints = await c.get("ws")(async (tx) => {
-      const [taken] = await tx.select({ name: connections.name }).from(connections).where(and(eq(connections.workspaceId, m.workspaceId), eq(connections.name, name)));
+      const [taken] = await tx.select({ deletedAt: connections.deletedAt }).from(connections).where(and(eq(connections.workspaceId, m.workspaceId), eq(connections.name, name)));
+      if (taken?.deletedAt) throw new ApiError(409, `a connection named ${name} was deleted, and a name is never used twice. Pick a new name`);
       if (taken) throw new ApiError(409, `a connection named ${name} exists, and a saved connection never changes. Save the new secret under a new name and point the draft at it`);
       let secrets = b.secrets;
       if (b.copyFrom) {
-        const [from] = await tx.select().from(connections).where(and(eq(connections.workspaceId, m.workspaceId), eq(connections.name, b.copyFrom)));
+        const [from] = await tx.select().from(connections).where(and(eq(connections.workspaceId, m.workspaceId), eq(connections.name, b.copyFrom), isNull(connections.deletedAt)));
         if (!from || from.module !== b.module) throw new ApiError(400, `no ${module.title} connection named ${b.copyFrom}`);
         secrets = { ...decryptSecrets(deps.secretKey, from.secrets), ...b.secrets };
       }
@@ -221,7 +222,10 @@ export function routes(deps: ApiDeps) {
       const draft = await draftView(deps, tx, m.workspaceId);
       const user = [...Object.entries(config.destinations), ...Object.entries(draft.config.destinations)].find(([, d]) => d.connection === c.req.param("name"));
       if (user) throw new ApiError(409, `the destination ${user[0]} uses ${c.req.param("name")}`);
-      await tx.delete(connections).where(and(eq(connections.workspaceId, m.workspaceId), eq(connections.name, c.req.param("name"))));
+      await tx
+        .update(connections)
+        .set({ secrets: encryptSecrets(deps.secretKey, {}), hints: {}, deletedAt: deps.now() })
+        .where(and(eq(connections.workspaceId, m.workspaceId), eq(connections.name, c.req.param("name")), isNull(connections.deletedAt)));
       await audit(tx, m.workspaceId, c.get("actor"), deps.now(), "connection.remove", c.req.param("name"));
     });
     return c.body(null, 204);

@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { applyItems, configSchema, credentialIssues, diff, EMPTY_CONFIG, isProtected, itemHash, items, validateConfig, type Config, type ConfigIssue } from "@fluxwren/config";
 import { approvals, configVersions, connections, drafts, sources, workspaces, type Tx } from "@fluxwren/db";
@@ -39,7 +39,7 @@ export async function draftView(deps: ApiDeps, tx: Tx, ws: string) {
   const named = [...bi.values(), ...di.values()].map((v) => (v as { connection?: string } | undefined)?.connection).filter((x): x is string => !!x);
   const hints = new Map(
     named.length
-      ? (await tx.select({ name: connections.name, hints: connections.hints }).from(connections).where(and(eq(connections.workspaceId, ws), inArray(connections.name, named)))).map((r) => [r.name, r.hints as Record<string, string>])
+      ? (await tx.select({ name: connections.name, hints: connections.hints }).from(connections).where(and(eq(connections.workspaceId, ws), inArray(connections.name, named), isNull(connections.deletedAt)))).map((r) => [r.name, r.hints as Record<string, string>])
       : [],
   );
   const shown = (v: unknown) => {
@@ -182,7 +182,7 @@ async function check(deps: ApiDeps, tx: Tx, ws: string, config: Config): Promise
   const res = validateConfig(config, { catalogue: deps.catalogue, sourceNames: names });
   const out = res.ok ? [] : [...res.issues];
   const wanted = Object.values(config.destinations).map((d) => d.connection).filter((x): x is string => !!x);
-  const conns = wanted.length ? await tx.select().from(connections).where(and(eq(connections.workspaceId, ws), inArray(connections.name, wanted))) : [];
+  const conns = wanted.length ? await tx.select().from(connections).where(and(eq(connections.workspaceId, ws), inArray(connections.name, wanted), isNull(connections.deletedAt))) : [];
   for (const [key, d] of Object.entries(config.destinations)) {
     const module = deps.catalogue[d.module];
     if (!module) continue;

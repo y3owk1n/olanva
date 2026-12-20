@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray, lte, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, lte, sql } from "drizzle-orm";
 import { decryptSecrets, eventKey, renamed, ruleFor } from "@fluxwren/config";
 import type { DestinationModule, Result, RoutedEvent } from "@fluxwren/destinations";
 import { asSystem, connections, deliveries, destinationState, events, type Db, type Tx } from "@fluxwren/db";
@@ -70,7 +70,7 @@ async function deliverGroup(deps: DeliverDeps, tx: Tx, group: Due[], now: Date):
   try {
     let secrets: Record<string, string> = {};
     if (dest.connection) {
-      const [conn] = await tx.select().from(connections).where(and(eq(connections.workspaceId, first.workspaceId), eq(connections.name, dest.connection)));
+      const [conn] = await tx.select().from(connections).where(and(eq(connections.workspaceId, first.workspaceId), eq(connections.name, dest.connection), isNull(connections.deletedAt)));
       if (!conn) throw new Error(`connection ${dest.connection} is missing`);
       secrets = decryptSecrets(deps.secretKey, conn.secrets);
     }
