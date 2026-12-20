@@ -10,12 +10,17 @@ export type Hook = { header(name: string): string | undefined; raw: Buffer; body
 // event uses it too (an order id, B181), when the two are one event. A CRM's own ids go in
 // context.externalIds (D13). consent: purposes a record field grants or denies, with when that
 // field changed (B59, D31).
+// A pull connector names the record an event came from (record), so its consent fields count only
+// when they change. since: the time to give a field seen for the first time, the earliest it
+// can have changed (the record's creation), so an old opt-in never outdates a newer choice.
 export type SourceEvent = {
   type: "track" | "identify";
   event?: string;
   dedupKey: string;
   shared?: boolean;
-  consent?: { purpose: string; granted: boolean; at: string }[];
+  record?: string;
+  anonymousId?: string;
+  consent?: { purpose: string; granted: boolean; at: string; since?: string }[];
   timestamp?: string;
   userId?: string;
   traits?: Record<string, unknown>;
@@ -28,20 +33,38 @@ export type SourceEvent = {
 // text, never data from the record, since reasons are counted by their text.
 export type Mapped = { events: SourceEvent[] } | { ignored: string } | { rejected: string };
 
-export type SourceModule<S = Record<string, unknown>> = {
+// One page of a pull: its events, what could not be read, and the cursor to resume after it.
+export type Page = { events: SourceEvent[]; rejected: { reason: string; sample: string }[]; cursor: unknown };
+
+// start: when the source was connected. A first pull reads only what changed since then.
+export type PullInput<S> = { cursor: unknown; start: Date; settings: S; secrets: Record<string, string>; now: Date; fetch: typeof fetch };
+
+type Common<S> = {
   name: string;
   title: string;
-  kind: "webhook";
   settings: z.ZodType<S>;
   // Setting keys that hold credentials, kept in a connection (D19, D32).
   secrets: readonly string[];
   // Where in the vendor's own screens each setting comes from.
   guide?: readonly string[];
-  // Undefined when the request is the vendor's, else why not (B180).
-  verify(hook: Hook, settings: S, secrets: Record<string, string>, now: Date): string | undefined;
-  // Pure: the events one webhook request becomes.
-  hook(hook: Hook, settings: S): Mapped;
 };
+
+export type SourceModule<S = Record<string, unknown>> = Common<S> &
+  (
+    | {
+        kind: "webhook";
+        // Undefined when the request is the vendor's, else why not (B180).
+        verify(hook: Hook, settings: S, secrets: Record<string, string>, now: Date): string | undefined;
+        // Pure: the events one webhook request becomes.
+        hook(hook: Hook, settings: S): Mapped;
+      }
+    | {
+        kind: "pull";
+        // Pages of what changed since the cursor, oldest first. Each page is kept with its cursor,
+        // so a restart resumes after the last page kept (B183).
+        pull(input: PullInput<S>): AsyncGenerator<Page>;
+      }
+  );
 
 export function defineSource<S>(m: SourceModule<S>): SourceModule<S> {
   return m;
