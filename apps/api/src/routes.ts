@@ -16,6 +16,8 @@ import { alertRoutes } from "./alerts.js";
 import { profileRoutes } from "./profiles.js";
 import { taggerRoutes } from "./tagger.js";
 import { checklistRoutes } from "./checklist.js";
+import { connectionFor, parseSettings, sourceRoutes } from "./sources.js";
+import { connectors } from "@fluxwren/sources";
 
 
 const COUNTRY = z.string().regex(/^[A-Za-z]{2}$/, "a two letter country code, such as US or GB").transform((c) => c.toUpperCase());
@@ -211,9 +213,12 @@ export function routes(deps: ApiDeps) {
     const name = c.req.param("name");
     if (!/^[a-z][a-z0-9_-]{0,62}$/.test(name)) throw new ApiError(400, "a connection name is lowercase letters, digits, - and _");
     const b = await body(c.req.raw, z.object({ module: z.string(), secrets: z.record(z.string(), z.string().min(1)), copyFrom: z.string().optional() }));
-    const module = deps.catalogue[b.module];
+    // A vendor that is both a destination and a source (a CRM) has one connection for both.
+    const [dest, src] = [deps.catalogue[b.module], connectors[b.module]];
+    const module = dest ?? src;
     if (!module) throw new ApiError(400, `no module named ${b.module}`);
-    for (const k of Object.keys(b.secrets)) if (!module.secrets.includes(k)) throw new ApiError(400, `${module.title} has no secret named ${k}`);
+    const allowed = [...(dest?.secrets ?? []), ...(src?.secrets ?? [])];
+    for (const k of Object.keys(b.secrets)) if (!allowed.includes(k)) throw new ApiError(400, `${module.title} has no secret named ${k}`);
     const now = deps.now();
     const hints = await c.get("ws")(async (tx) => {
       const [taken] = await tx.select({ deletedAt: connections.deletedAt }).from(connections).where(and(eq(connections.workspaceId, m.workspaceId), eq(connections.name, name)));
@@ -242,6 +247,8 @@ export function routes(deps: ApiDeps) {
       const draft = await draftView(deps, tx, m.workspaceId);
       const user = [...Object.entries(config.destinations), ...Object.entries(draft.config.destinations)].find(([, d]) => d.connection === c.req.param("name"));
       if (user) throw new ApiError(409, `the destination ${user[0]} uses ${c.req.param("name")}`);
+      const [source] = await tx.select({ name: sources.name }).from(sources).where(and(eq(sources.workspaceId, m.workspaceId), eq(sources.connection, c.req.param("name"))));
+      if (source) throw new ApiError(409, `the source ${source.name} uses ${c.req.param("name")}`);
       await tx
         .update(connections)
         .set({ secrets: encryptSecrets(deps.secretKey, {}), hints: {}, deletedAt: deps.now() })
@@ -254,7 +261,7 @@ export function routes(deps: ApiDeps) {
   w.get("/sources", async (c) => {
     const rows = await c.get("ws")((tx) =>
       tx
-        .select({ id: sources.id, name: sources.name, type: sources.type, writeKey: sources.writeKey, origins: sources.origins, auth: sources.auth, country: sources.country })
+        .select({ id: sources.id, name: sources.name, type: sources.type, writeKey: sources.writeKey, origins: sources.origins, auth: sources.auth, country: sources.country, module: sources.module, connection: sources.connection, settings: sources.settings })
         .from(sources)
         .where(eq(sources.workspaceId, c.get("member").workspaceId))
         .orderBy(asc(sources.name)),
@@ -268,19 +275,36 @@ export function routes(deps: ApiDeps) {
       c.req.raw,
       z.object({
         name: z.string().trim().min(1).max(100),
-        type: z.enum(["browser", "server"]),
+        type: z.enum(["browser", "server", "connector"]),
         origins: z.array(z.url()).default([]),
         auth: z.enum(["secret", "writeKey"]).default("secret"),
         country: COUNTRY.optional(),
+        // A connector (D27): its module, the connection with its secrets, and its settings.
+        module: z.string().optional(),
+        connection: z.string().optional(),
+        settings: z.record(z.string(), z.unknown()).default({}),
       }),
     );
     if (b.type === "browser" && b.origins.length === 0) throw new ApiError(400, "a browser source needs the origins of its sites");
+    const connector = b.type === "connector" ? connectors[b.module ?? ""] : undefined;
+    if (b.type === "connector" && !connector) throw new ApiError(400, `no source connector named ${b.module}`);
+    const settings = connector ? parseSettings(connector, b.settings) : {};
     const writeKey = newWriteKey();
     const secret = b.type === "server" && b.auth === "secret" ? newSecret() : undefined;
     const [s] = await c.get("ws")(async (tx) => {
       const r = await tx
         .insert(sources)
-        .values({ workspaceId: m.workspaceId, name: b.name, type: b.type, writeKey, origins: b.origins.map((o) => new URL(o).origin), auth: b.auth, country: b.country ?? null, secretHash: secret ? hashSecret(secret) : null })
+        .values({
+          workspaceId: m.workspaceId,
+          name: b.name,
+          type: b.type,
+          writeKey,
+          origins: b.origins.map((o) => new URL(o).origin),
+          auth: b.auth,
+          country: b.country ?? null,
+          secretHash: secret ? hashSecret(secret) : null,
+          ...(connector && { module: connector.name, connection: await connectionFor(tx, m.workspaceId, connector, b.connection), settings }),
+        })
         .returning({ id: sources.id });
       await audit(tx, m.workspaceId, c.get("actor"), deps.now(), "source.create", b.name, { type: b.type });
       return r;
@@ -288,19 +312,33 @@ export function routes(deps: ApiDeps) {
     return c.json({ source: { id: s!.id, name: b.name, type: b.type, writeKey, ...(secret ? { secret } : {}) } }, 201);
   });
 
-  // B45: the country phone numbers from this source are read in when an event names none.
+  // B45: the country phone numbers from this source are read in when an event names none. A
+  // connector's connection and settings change here too, at once (B123).
   w.patch("/sources/:id", async (c) => {
     const m = c.get("member");
     need(m, "manage");
-    const b = await body(c.req.raw, z.object({ country: COUNTRY.nullable() }));
+    const b = await body(
+      c.req.raw,
+      z.object({ country: COUNTRY.nullable().optional(), connection: z.string().optional(), settings: z.record(z.string(), z.unknown()).optional() }),
+    );
     if (!z.uuid().safeParse(c.req.param("id")).success) throw new ApiError(404, "no such source");
     const [s] = await c.get("ws")(async (tx) => {
-      const r = await tx.update(sources).set({ country: b.country }).where(and(eq(sources.workspaceId, m.workspaceId), eq(sources.id, c.req.param("id")))).returning({ name: sources.name });
-      if (r[0]) await audit(tx, m.workspaceId, c.get("actor"), deps.now(), "source.update", r[0].name, b);
+      const [cur] = await tx.select().from(sources).where(and(eq(sources.workspaceId, m.workspaceId), eq(sources.id, c.req.param("id"))));
+      if (!cur) return [];
+      const connector = connectors[cur.module ?? ""];
+      if (!connector && (b.connection !== undefined || b.settings !== undefined)) throw new ApiError(400, "only a connector source has a connection or settings");
+      const set = {
+        ...(b.country !== undefined && { country: b.country }),
+        ...(connector && b.connection !== undefined && { connection: await connectionFor(tx, m.workspaceId, connector, b.connection) }),
+        ...(connector && b.settings !== undefined && { settings: parseSettings(connector, b.settings) }),
+      };
+      if (Object.keys(set).length === 0) return [cur];
+      const r = await tx.update(sources).set(set).where(eq(sources.id, cur.id)).returning();
+      await audit(tx, m.workspaceId, c.get("actor"), deps.now(), "source.update", cur.name, b);
       return r;
     });
     if (!s) throw new ApiError(404, "no such source");
-    return c.json({ country: b.country });
+    return c.json({ country: s.country, connection: s.connection, settings: s.settings });
   });
 
   // An API key acts as its user, with their role in this workspace.
@@ -340,6 +378,7 @@ export function routes(deps: ApiDeps) {
   w.route("/", checklistRoutes(deps));
   w.route("/", taggerRoutes(deps));
   w.route("/", profileRoutes(deps));
+  w.route("/", sourceRoutes(deps));
   api.route("/w/:ws", w);
   return api;
 }

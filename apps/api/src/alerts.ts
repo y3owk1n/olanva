@@ -10,20 +10,22 @@ import { ApiError, need, type ApiDeps, type Env } from "./context.js";
 const rule = z
   .object({
     name: z.string().trim().min(1).max(100),
-    kind: z.enum(["dead", "volume"]),
+    // silence: nothing has come from a source for the window (B189).
+    kind: z.enum(["dead", "volume", "silence"]),
     destination: z.string().optional(),
+    source: z.string().optional(),
     event: z.string().optional(),
     window: z.string().regex(/^\d+(m|h|d)$/, "a window such as 15m, 1h or 1d"),
-    threshold: z.number().int().min(0),
+    threshold: z.number().int().min(0).default(1),
     direction: z.enum(["above", "below"]).default("above"),
     emails: z.array(z.email()).default([]),
     // Write only. Leave out to keep the saved one, null to remove it.
     slackWebhook: z.url().startsWith("https://").nullable().optional(),
     enabled: z.boolean().default(true),
   })
-  .refine((r) => (r.kind === "dead" ? !!r.destination : !!r.event), { message: "a dead rule names a destination, a volume rule an event" });
+  .refine((r) => (r.kind === "dead" ? !!r.destination : r.kind === "silence" ? !!r.source : !!r.event), { message: "a dead rule names a destination, a volume rule an event, a silence rule a source" });
 
-const shown = { id: alertRules.id, name: alertRules.name, kind: alertRules.kind, destination: alertRules.destination, event: alertRules.event, window: alertRules.window, threshold: alertRules.threshold, direction: alertRules.direction, emails: alertRules.emails, slackHint: alertRules.slackHint, enabled: alertRules.enabled };
+const shown = { id: alertRules.id, name: alertRules.name, kind: alertRules.kind, destination: alertRules.destination, source: alertRules.source, event: alertRules.event, window: alertRules.window, threshold: alertRules.threshold, direction: alertRules.direction, emails: alertRules.emails, slackHint: alertRules.slackHint, enabled: alertRules.enabled };
 
 // B131
 export function alertRoutes(deps: ApiDeps) {
@@ -45,7 +47,7 @@ export function alertRoutes(deps: ApiDeps) {
     need(m, "edit");
     const { slackWebhook, ...b } = await body(c.req.raw, rule);
     const slack = slackWebhook === undefined ? {} : slackWebhook === null ? { slack: null, slackHint: null } : { slack: encryptSecrets(deps.secretKey, { url: slackWebhook }), slackHint: hint(slackWebhook) };
-    const values = { ...b, destination: b.destination ?? null, event: b.event ?? null, ...slack };
+    const values = { ...b, destination: b.destination ?? null, source: b.source ?? null, event: b.event ?? null, ...slack };
     const [saved] = await c.get("ws")(async (tx) => {
       const r = id
         ? await tx.update(alertRules).set(values).where(and(eq(alertRules.workspaceId, m.workspaceId), eq(alertRules.id, id))).returning(shown)

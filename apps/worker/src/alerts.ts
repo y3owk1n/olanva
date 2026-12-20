@@ -1,7 +1,7 @@
 import { and, eq, gte, isNull, sql } from "drizzle-orm";
 import { decryptSecrets } from "@fluxwren/config";
 import { parseDuration } from "@fluxwren/destinations";
-import { alertRules, alerts, asSystem, deliveries, events, type Db } from "@fluxwren/db";
+import { alertRules, alerts, asSystem, deliveries, events, sources, sourceState, type Db } from "@fluxwren/db";
 
 export type Mailer = (to: string[], subject: string, text: string) => Promise<void>;
 
@@ -14,6 +14,14 @@ export async function checkAlerts(deps: AlertDeps): Promise<void> {
   for (const rule of rules) {
     const since = new Date(now.getTime() - parseDuration(rule.window));
     const value = await asSystem(deps.db, async (tx) => {
+      // A silence rule's value is 1 while its source has worked within the window, else 0.
+      if (rule.kind === "silence") {
+        const [s] = await tx.select({ id: sources.id }).from(sources).where(and(eq(sources.workspaceId, rule.workspaceId), eq(sources.name, rule.source ?? "")));
+        if (!s) return 1;
+        const [ok] = await tx.select({ at: sourceState.lastOkAt }).from(sourceState).where(and(eq(sourceState.sourceId, s.id), gte(sourceState.lastOkAt, since)));
+        const [ev] = ok ? [ok] : await tx.select({ at: events.receivedAt }).from(events).where(and(eq(events.workspaceId, rule.workspaceId), eq(events.sourceId, s.id), gte(events.receivedAt, since))).limit(1);
+        return ev ? 1 : 0;
+      }
       const [r] =
         rule.kind === "dead"
           ? await tx
@@ -26,13 +34,14 @@ export async function checkAlerts(deps: AlertDeps): Promise<void> {
               .where(and(eq(events.workspaceId, rule.workspaceId), eq(events.name, rule.event ?? ""), gte(events.receivedAt, since)));
       return r?.n ?? 0;
     });
-    const crossed = rule.direction === "above" ? value > rule.threshold : value < rule.threshold;
+    const crossed = rule.kind === "silence" ? value === 0 : rule.direction === "above" ? value > rule.threshold : value < rule.threshold;
     const [open] = await asSystem(deps.db, (tx) => tx.select().from(alerts).where(and(eq(alerts.ruleId, rule.id), isNull(alerts.closedAt))));
     if (!crossed && open) {
       await asSystem(deps.db, (tx) => tx.update(alerts).set({ closedAt: now }).where(eq(alerts.id, open.id)));
     } else if (crossed && !open) {
       const what = rule.kind === "dead" ? `${value} dead deliveries to ${rule.destination}` : `${value} ${rule.event} events`;
-      const message = `${rule.name}: ${what} in the last ${rule.window}, ${rule.direction} the threshold of ${rule.threshold}`;
+      const message =
+        rule.kind === "silence" ? `${rule.name}: nothing has come from ${rule.source} in the last ${rule.window}` : `${rule.name}: ${what} in the last ${rule.window}, ${rule.direction} the threshold of ${rule.threshold}`;
       const [a] = await asSystem(deps.db, (tx) =>
         tx.insert(alerts).values({ workspaceId: rule.workspaceId, ruleId: rule.id, openedAt: now, value, message }).onConflictDoNothing().returning(),
       );
