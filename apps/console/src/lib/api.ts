@@ -55,7 +55,16 @@ export type Destination = {
   enabled: boolean;
   events?: Record<string, Rule>;
 };
-export type Config = { v: 1; plan: Record<string, unknown>; destinations: Record<string, Destination>; consent?: unknown; identity?: unknown };
+// A property schema as the plan editor reads it. Other JSON Schema keywords are kept as they are.
+export type PropertySchema = { type?: string | string[]; [k: string]: unknown };
+export type PlanEntry = {
+  onViolation?: "flag" | "block";
+  properties?: { type: "object"; properties?: Record<string, PropertySchema>; required?: string[]; [k: string]: unknown };
+  unplanned?: "allow" | "flag" | "block";
+  [k: string]: unknown;
+};
+export type ViolationRule = { event: string; rule: string; action: "flag" | "block"; message: string; sample: unknown; lastSeenAt: string; total: number; days: { day: string; count: number }[] };
+export type Config = { v: 1; plan: Record<string, PlanEntry>; destinations: Record<string, Destination>; consent?: unknown; identity?: unknown };
 
 export type Change = {
   item: string;

@@ -10,6 +10,7 @@ const NAV = [
   { to: "", label: "Home", end: true },
   { to: "events", label: "Events" },
   { to: "destinations", label: "Destinations" },
+  { to: "plan", label: "Tracking plan" },
   { to: "consent", label: "Consent" },
   { to: "health", label: "Health" },
   { to: "history", label: "History" },

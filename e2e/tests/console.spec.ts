@@ -429,3 +429,37 @@ test("connecting Meta shows where each setting comes from and checks the token a
   await page.getByRole("button", { name: "Check connection" }).click();
   await expect(page.getByText(/Session has expired.*Generate a new access token/)).toBeVisible();
 });
+
+test("B63 the tracking plan page plans an event, and lists what broke it by rule with a sample and a count per day", async ({ page }) => {
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("Plan shop", [[mia, "owner"]]);
+  const s = await app.sources(ws);
+  await signIn(page, mia);
+  await page.goto(`${app.url}/w/${ws}/plan`);
+  await page.getByLabel("Event name").fill("Order Completed");
+  await page.getByRole("button", { name: "Plan event" }).click();
+  const order = page.getByRole("article", { name: "Order Completed" });
+  await order.getByLabel("Property", { exact: true }).fill("revenue");
+  await order.getByLabel("Type", { exact: true }).click();
+  await page.getByRole("option", { name: "Number", exact: true }).click();
+  await order.getByRole("button", { name: "Add property" }).click();
+  await expect(order.getByRole("table", { name: "Order Completed properties" })).toContainText("revenue");
+  await order.getByLabel("When a Order Completed event breaks this plan").click();
+  await page.getByRole("option", { name: /^Hold it back/ }).click();
+  await publish(page);
+
+  const ids = [crypto.randomUUID(), crypto.randomUUID()];
+  await s.fromServer([
+    { type: "track", event: "Order Completed", messageId: ids[0], userId: "u-1", properties: { revenue: "ten" } },
+    { type: "track", event: "Order Completed", messageId: ids[1], userId: "u-1", properties: {} },
+  ]);
+  await page.reload();
+  const list = page.getByRole("list", { name: "Violations" });
+  const item = list.getByRole("listitem").filter({ hasText: "properties.revenue" });
+  await expect(item).toContainText("Order Completed: properties.revenue: Invalid input: expected number");
+  await expect(item).toContainText("Held back");
+  await expect(item).toContainText("2 in 7 days");
+  await expect(item.getByRole("list", { name: "Per day" }).getByRole("listitem").last()).toContainText("2");
+  await item.getByText("Latest event").click();
+  await expect(item.locator("pre")).toContainText(ids[1]!);
+});
