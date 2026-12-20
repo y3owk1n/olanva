@@ -318,10 +318,10 @@ test("B184 a CRM record becomes an identify with its email, phone and CRM id, an
   const hs = fakeHubspot();
   const t0 = clock.getTime();
   const at = (minutes: number) => new Date(t0 + minutes * 60_000).toISOString();
-  hs.contacts.push({ id: "101", properties: { email: "Fay@Shop.example", phone: "+1 415 555 0101", firstname: "Fay", createdate: at(-900), lastmodifieddate: at(2), hs_lifecyclestage_marketingqualifiedlead_date: at(2) } });
+  hs.contacts.push({ id: "101", properties: { email: "Fay@Shop.example", phone: "+1 415 555 0101", firstname: "Fay", createdate: at(-900), lastmodifieddate: at(2), hs_v2_date_entered_marketingqualifiedlead: at(2) } });
   // A lead qualified long ago, changed today for another reason, fires nothing.
-  hs.contacts.push({ id: "102", properties: { email: "gus@shop.example", createdate: at(-900), lastmodifieddate: at(2), hs_lifecyclestage_marketingqualifiedlead_date: at(-800) } });
-  hs.deals.push({ id: "9001", properties: { amount: "1200.50", deal_currency_code: "EUR", pipeline: "default", dealstage: "closedwon", hs_lastmodifieddate: at(3), hs_date_entered_closedwon: at(3) } });
+  hs.contacts.push({ id: "102", properties: { email: "gus@shop.example", createdate: at(-900), lastmodifieddate: at(2), hs_v2_date_entered_marketingqualifiedlead: at(-800) } });
+  hs.deals.push({ id: "9001", properties: { amount: "1200.50", deal_currency_code: "EUR", pipeline: "default", dealstage: "closedwon", hs_lastmodifieddate: at(3), hs_v2_date_entered_closedwon: at(3) } });
   hs.links.set("9001", "101");
   clock = new Date(clock.getTime() + 4 * 60_000);
   await pullSources({ db: h.t.db, now: () => clock, secretKey: h.secretKey, fetch: hs.fetch });
@@ -424,7 +424,7 @@ test("B185 a CRM conversion to Google Ads carries the click id the person was la
   s.hs.contacts.push({ id: "401", properties: { email: "fay@shop.example", createdate: daysAgo(100).toISOString(), lastmodifieddate: daysAgo(10).toISOString() } });
   s.hs.contacts.push({ id: "402", properties: { email: "gus@shop.example", createdate: daysAgo(100).toISOString(), lastmodifieddate: daysAgo(10).toISOString() } });
   for (const [deal, contact] of [["9401", "401"], ["9402", "402"]] as const) {
-    s.hs.deals.push({ id: deal, properties: { amount: "500", deal_currency_code: "USD", hs_lastmodifieddate: daysAgo(10).toISOString(), hs_date_entered_closedwon: daysAgo(10).toISOString() } });
+    s.hs.deals.push({ id: deal, properties: { amount: "500", deal_currency_code: "USD", hs_lastmodifieddate: daysAgo(10).toISOString(), hs_v2_date_entered_closedwon: daysAgo(10).toISOString() } });
     s.hs.links.set(deal, contact);
   }
   vendor.requests.length = 0;
@@ -444,7 +444,7 @@ test("B186 a CRM conversion to Meta is system generated with the lead id, and on
   const s = await crmShop({ name: "meta", module: "meta", settings: { pixelId: "1234567890" }, secrets: { accessToken: "EAAB".padEnd(30, "x") } }, { leadIdProperty: "meta_lead" });
   s.hs.contacts.push({ id: "501", properties: { email: "liv@shop.example", meta_lead: "1234567890123456789", createdate: daysAgo(30).toISOString(), lastmodifieddate: daysAgo(20).toISOString() } });
   for (const [deal, at] of [["9501", 2], ["9502", 9]] as const) {
-    s.hs.deals.push({ id: deal, properties: { amount: "80", deal_currency_code: "EUR", hs_lastmodifieddate: daysAgo(at).toISOString(), hs_date_entered_closedwon: daysAgo(at).toISOString() } });
+    s.hs.deals.push({ id: deal, properties: { amount: "80", deal_currency_code: "EUR", hs_lastmodifieddate: daysAgo(at).toISOString(), hs_v2_date_entered_closedwon: daysAgo(at).toISOString() } });
     s.hs.links.set(deal, "501");
   }
   vendor.requests.length = 0;

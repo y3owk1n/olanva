@@ -18,7 +18,7 @@ const settings = z.object({
     .default({ marketingqualifiedlead: "Lead Qualified", salesqualifiedlead: "Lead Qualified" })
     .meta({ title: "Lifecycle stage events", description: "One per line, stage: event, such as marketingqualifiedlead: Lead Qualified" }),
   dealStages: z
-    .record(z.string().regex(/^[a-z0-9_]+$/), z.string().min(1).max(200))
+    .record(z.string().regex(/^[a-z0-9_-]+$/), z.string().min(1).max(200))
     .default({ closedwon: "Deal Won" })
     .meta({ title: "Deal stage events", description: "One per line, stage id: event, such as closedwon: Deal Won" }),
   consent: z
@@ -47,6 +47,9 @@ const time = (v: unknown): number | undefined => {
   return Number.isFinite(n) ? n : undefined;
 };
 const iso = (ms: number) => new Date(ms).toISOString();
+// When a record entered a stage. HubSpot's v2 stage properties replaced hs_date_entered_* and
+// hs_lifecyclestage_*_date in November 2024. A hyphen in a stage id becomes an underscore.
+const entered = (stage: string) => `hs_v2_date_entered_${stage.replace(/-/g, "_")}`;
 
 async function call(ctx: { fetch: typeof fetch; token: string }, path: string, body: unknown): Promise<any> {
   const res = await ctx.fetch(`${API}${path}`, { method: "POST", headers: { authorization: `Bearer ${ctx.token}`, "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -104,7 +107,7 @@ function contactEvents(row: Row, s: Settings, start: number): SourceEvent[] {
   ];
   // A stage counts when entered after the source was connected, so a first pull fires nothing old.
   for (const [stage, event] of Object.entries(s.lifecycle)) {
-    const at = time(p[`hs_lifecyclestage_${stage}_date`]);
+    const at = time(p[entered(stage)]);
     if (at !== undefined && at >= start) out.push({ type: "track", event, dedupKey: `${record}:${stage}`, timestamp: iso(at), properties: { stage }, context });
   }
   return out;
@@ -114,7 +117,7 @@ function dealEvents(row: Row, s: Settings, start: number, contact: string | unde
   const p = row.properties;
   const out: SourceEvent[] = [];
   for (const [stage, event] of Object.entries(s.dealStages)) {
-    const at = time(p[`hs_date_entered_${stage}`]);
+    const at = time(p[entered(stage)]);
     if (at === undefined || at < start) continue;
     const value = Number(p["amount"]);
     out.push({
@@ -144,14 +147,14 @@ export const hubspot = defineSource({
     const at: Cursor = { ...(cursor as Cursor | null) };
     const begin = start.getTime();
     if (s.contacts) {
-      const props = ["email", "phone", "firstname", "lastname", "company", "lifecyclestage", "createdate", "lastmodifieddate", ...Object.keys(s.lifecycle).map((x) => `hs_lifecyclestage_${x}_date`), ...Object.values(s.consent), ...(s.visitorProperty ? [s.visitorProperty] : []), ...(s.leadIdProperty ? [s.leadIdProperty] : [])];
+      const props = ["email", "phone", "firstname", "lastname", "company", "lifecyclestage", "createdate", "lastmodifieddate", ...Object.keys(s.lifecycle).map(entered), ...Object.values(s.consent), ...(s.visitorProperty ? [s.visitorProperty] : []), ...(s.leadIdProperty ? [s.leadIdProperty] : [])];
       for await (const { rows, newest } of changed(ctx, "contacts", "lastmodifieddate", [...new Set(props)], at.contacts ?? begin)) {
         at.contacts = Math.max(at.contacts ?? begin, newest - MARGIN);
         yield { events: rows.flatMap((r) => contactEvents(r, s, begin)), rejected: [], cursor: { ...at } };
       }
     }
     if (s.deals) {
-      const props = ["amount", "deal_currency_code", "pipeline", "dealstage", "hs_lastmodifieddate", ...Object.keys(s.dealStages).map((x) => `hs_date_entered_${x}`)];
+      const props = ["amount", "deal_currency_code", "pipeline", "dealstage", "hs_lastmodifieddate", ...Object.keys(s.dealStages).map(entered)];
       for await (const { rows, newest } of changed(ctx, "deals", "hs_lastmodifieddate", props, at.deals ?? begin)) {
         // Each deal's first contact, the person a deal's events belong to.
         const linked = await call(ctx, "/crm/v4/associations/deals/contacts/batch/read", { inputs: rows.map((r) => ({ id: r.id })) });
