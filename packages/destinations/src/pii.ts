@@ -1,7 +1,17 @@
 // Normalising personal fields before hashing (D14, B45). Pure and dependency free, so browser
 // parts share it. Phone numbers need country metadata, so the caller passes its own E.164 reader.
 
-export type HashKind = "email" | "phone" | "phone_digits" | "name" | "city" | "state" | "zip" | "country" | "id";
+// email_google drops the dots of a Gmail address (GA4 and the Google tag). email_google_dm also
+// drops its +tag (Data Manager).
+export type HashKind = "email" | "email_google" | "email_google_dm" | "phone" | "phone_digits" | "name" | "city" | "state" | "zip" | "country" | "id";
+
+const GMAIL = /^(.+)@(gmail\.com|googlemail\.com)$/;
+function gmail(email: string, tag: boolean): string {
+  const m = GMAIL.exec(email);
+  if (!m) return email;
+  const local = (tag ? m[1]!.split("+")[0]! : m[1]!).replace(/\./g, "");
+  return `${local}@${m[2]}`;
+}
 export type Hashed = { path: string; kind: HashKind };
 export type E164 = (value: string, country: string | undefined) => string | undefined;
 
@@ -13,7 +23,12 @@ export function normalise(kind: HashKind, value: string, country: string | undef
   if (!v) return undefined;
   switch (kind) {
     case "email":
-      return v.includes("@") ? v.toLowerCase() : undefined;
+    case "email_google":
+    case "email_google_dm": {
+      const e = v.toLowerCase().replace(/\s/g, "");
+      if (!e.includes("@")) return undefined;
+      return kind === "email" ? e : gmail(e, kind === "email_google_dm");
+    }
     case "phone":
       return e164(v, country);
     case "phone_digits":
