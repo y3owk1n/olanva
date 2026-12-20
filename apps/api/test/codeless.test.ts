@@ -1,11 +1,14 @@
 import { afterAll, beforeAll, expect, test } from "vitest";
+import { catalogue } from "@fluxwren/destinations";
 import { createIngest } from "@fluxwren/ingest";
 import { seedSource } from "@fluxwren/testkit";
+import { routeBatch, VersionCache } from "@fluxwren/worker";
 import { harness } from "./harness.js";
 
 let h: Awaited<ReturnType<typeof harness>>;
+let clock = new Date();
 beforeAll(async () => {
-  h = await harness();
+  h = await harness(() => clock);
 });
 afterAll(async () => {
   await h.close();
@@ -55,4 +58,40 @@ test("a rule aimed at a form field or reading a value attribute is refused when 
   const r = await users.mia!.post(`${path}/publish`);
   expect(r.status).toBe(422);
   expect(r.body.error.issues.map((i: any) => i.path)).toContain("rules.r.event");
+});
+
+test("B164 health shows each rule's fires per day, and calls a rule silent once it fired each of 7 days and then none in a day", async () => {
+  const { ws, path, users } = await h.workspace({ mia: { role: "marketer" } });
+  const api = await seedSource(h.t.db, "server", [], ws, "api");
+  const off = { ...viewed, enabled: false };
+  await users.mia!.put(`${path}/draft`, { config: { v: 1, plan, rules: { viewed, lead, off } } });
+  expect((await users.mia!.post(`${path}/publish`)).status).toBe(200);
+  const day = 86_400_000;
+  const noon = Math.floor(Date.now() / day) * day + day / 2;
+  const versions = new VersionCache(h.t.db);
+  // Events as the page sends them, the rule's id in context, n of each on the day this many days ago.
+  const fire = async (ago: number, counts: Record<string, number>) => {
+    clock = new Date(noon - ago * day);
+    const batch = Object.entries(counts).flatMap(([rule, n]) =>
+      Array.from({ length: n }, () => ({ type: "track", event: rule === "lead" ? "Lead Created" : "Product Viewed", messageId: crypto.randomUUID(), anonymousId: "a1", context: { rule } })),
+    );
+    await createIngest(h.t.db, { now: () => clock }).request("/v1/batch", { method: "POST", headers: { authorization: `Basic ${btoa(`${api.writeKey}:${api.secret}`)}` }, body: JSON.stringify({ batch }) });
+    await versions.refresh();
+    await routeBatch({ db: h.t.db, versions, catalogue, now: () => clock });
+  };
+  try {
+    for (let ago = 8; ago >= 2; ago--) await fire(ago, { viewed: 1, lead: 2, off: 1 });
+    await fire(1, { lead: 3 });
+    await fire(0, { viewed: 4 });
+    const { rules } = (await users.mia!.get(`${path}/health`)).body;
+    const by = Object.fromEntries(rules.map((r: any) => [r.id, r]));
+    expect(by.viewed.days.map((d: any) => d.count)).toEqual([1, 1, 1, 1, 1, 1, 1, 0, 4]);
+    expect(by.viewed.silent).toBe(true);
+    expect(by.lead.days.map((d: any) => d.count)).toEqual([2, 2, 2, 2, 2, 2, 2, 3, 0]);
+    expect(by.lead.silent).toBe(false);
+    expect(by.off.silent).toBe(false);
+    expect(by.viewed.days[8].day).toBe(new Date(noon).toISOString().slice(0, 10));
+  } finally {
+    clock = new Date();
+  }
 });
