@@ -353,11 +353,13 @@ payload a destination module produces. The tag is the build order step in
 
 - B170 [3] A new workspace shows a setup checklist whose items tick
   themselves from observed traffic: a page event through the own-origin
-  path, `fw_id` set after consent, a consent signal read, a server event
-  carrying request context, a standard event seen, a browser and server pair
-  with one event id for the workspace's main conversion (`Order Completed`
-  for shops, `Lead Created` for lead sites), an `identify` that links a web
-  visitor to an email, and a destination tested and published.
+  path [3], `fw_id` set after consent [4], a consent signal read [4], a
+  server event carrying request context [3], a standard event seen [5], a
+  browser and server pair with one event id for the workspace's main
+  conversion (`Order Completed` for shops, `Lead Created` for lead sites)
+  [3], an `identify` that links a web visitor to an email [7], and a
+  destination tested [5] and published [3]. Items arrive with the step in
+  brackets.
 - B171 [3] An unticked item names what is missing and, for engineer items,
   offers a share link to an install page with the workspace's keys and the
   snippet for the detected platform filled in.
