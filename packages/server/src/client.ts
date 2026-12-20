@@ -162,16 +162,21 @@ export function createFluxwren(opts: FluxwrenOptions) {
     if (ip) context["ip"] = ip;
     if (ua) context["userAgent"] = ua;
 
-    // Without the identity cookie, events from this request share one id.
-    const anonymousId = fwId?.a ?? uuidv7();
+    // The identity cookie's id. Without it, an event with no id of its own gets one shared
+    // by this request's events and marked ephemeral, as the browser does (B5).
+    const ephemeralId = fwId ? undefined : uuidv7();
+    const anonymousId = fwId?.a ?? ephemeralId!;
     const headerId = get("x-fw-event-id");
     let pageEventId = headerId && UUID.test(headerId) ? headerId.toLowerCase() : undefined;
-    const withRequest = (o: EventOptions): EventOptions => ({
-      anonymousId,
-      ...o,
-      context: { ...context, ...o.context },
-      ...(o.consent ? {} : fwConsent ? { consent: { purposes: fwConsent.p } } : {}),
-    });
+    const withRequest = (o: EventOptions): EventOptions => {
+      const bare = !fwId && o.userId === undefined && o.anonymousId === undefined;
+      return {
+        ...(fwId || bare ? { anonymousId } : {}),
+        ...o,
+        context: { ...context, ...(bare ? { ephemeral: true } : {}), ...o.context },
+        ...(o.consent ? {} : fwConsent ? { consent: { purposes: fwConsent.p } } : {}),
+      };
+    };
 
     return {
       anonymousId,
