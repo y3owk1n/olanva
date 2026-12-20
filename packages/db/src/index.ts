@@ -6,6 +6,7 @@ import pg from "pg";
 import * as schema from "./schema.js";
 
 export * from "./keys.js";
+export * from "./privacy.js";
 export * from "./schema.js";
 export { schema };
 
