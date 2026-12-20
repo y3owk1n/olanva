@@ -70,6 +70,7 @@ async function routeOne(deps: RouterDeps, tx: Tx, row: Row, source: { name: stri
       userId: body["userId"] ?? null,
       ownOrigin: row.ownOrigin,
       orderId: orderId(body),
+      ephemeral: body["context"]?.ephemeral === true,
       configVersion: v?.version ?? null,
       body,
     })

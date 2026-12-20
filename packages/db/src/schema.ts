@@ -112,6 +112,8 @@ export const events = pgTable(
     anonymousId: text(),
     userId: text(),
     ownOrigin: boolean(),
+    // A page-scoped id, before or without the identity purpose (B5, B134).
+    ephemeral: boolean().notNull().default(false),
     // properties.order_id, a column so search can use an index under row-level security.
     orderId: text(),
     configVersion: integer(),

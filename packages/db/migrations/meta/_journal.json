@@ -127,6 +127,13 @@
       "when": 1797791437998,
       "tag": "0017_events_order_id_column",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797792751816,
+      "tag": "0018_events_ephemeral",
+      "breakpoints": true
     }
   ]
 }
