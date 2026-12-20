@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { configSchema, decryptSecrets, payloadFor } from "@fluxwren/config";
-import { connections, drafts, events, type Tx } from "@fluxwren/db";
+import { connections, drafts, events, sources, type Tx } from "@fluxwren/db";
 import { uuidv7 } from "@fluxwren/ids";
 import { audit } from "./audit.js";
 import { ApiError, type Actor, type ApiDeps } from "./context.js";
@@ -35,9 +35,10 @@ export async function vendorTest(deps: ApiDeps, tx: Tx, ws: string, actor: Actor
   const parsed = module.settings.safeParse({ ...dest.settings, ...secrets });
   if (!parsed.success) throw new ApiError(400, `${name} settings are incomplete`, parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })));
 
+  const recent = tx.select({ eventId: events.eventId, body: events.body, country: sources.country }).from(events).innerJoin(sources, eq(sources.id, events.sourceId));
   const rows = req.eventIds?.length
-    ? await tx.select().from(events).where(and(eq(events.workspaceId, ws), inArray(events.eventId, req.eventIds)))
-    : await tx.select().from(events).where(eq(events.workspaceId, ws)).orderBy(desc(events.receivedAt)).limit(200);
+    ? await recent.where(and(eq(events.workspaceId, ws), inArray(events.eventId, req.eventIds)))
+    : await recent.where(eq(events.workspaceId, ws)).orderBy(desc(events.receivedAt)).limit(200);
   const now = deps.now();
   const sends: { from: string; eventId: string; payload: unknown }[] = [];
   const skipped: { from: string; reason: string }[] = [];
@@ -45,7 +46,7 @@ export async function vendorTest(deps: ApiDeps, tx: Tx, ws: string, actor: Actor
     if (sends.length >= (req.eventIds?.length ? 20 : 5)) break;
     const eventId = uuidv7();
     const body = { ...(e.body as Record<string, unknown>), messageId: eventId };
-    const p = await payloadFor(module, dest, body as never, parsed.data, now);
+    const p = await payloadFor(module, dest, body as never, parsed.data, { receivedAt: now, country: e.country });
     if ("skip" in p) skipped.push({ from: e.eventId, reason: p.skip });
     else if (p.issues.length) skipped.push({ from: e.eventId, reason: p.issues.map((i) => `${i.field}: ${i.message}`).join("; ") });
     else sends.push({ from: e.eventId, eventId, payload: p.payload });

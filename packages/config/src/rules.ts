@@ -21,7 +21,14 @@ export function renamed<T extends Body>(body: T, rule: { as?: string | undefined
 
 // What a destination gets for a stored event: renamed by its rule, then the module's prepare
 // step (D14). The worker, preview (B126) and test sends (B127) all use it.
-export function payloadFor(module: DestinationModule<any>, d: DestinationConfig, body: RoutedEvent, settings: unknown, receivedAt?: Date): Promise<Prepared> {
-  const event = renamed({ ...body, ...(receivedAt ? { receivedAt: receivedAt.toISOString() } : {}) }, ruleFor(d, eventKey(body)));
-  return prepare(module, event, settings);
+// country: the event's source default (B45).
+export function payloadFor(
+  module: DestinationModule<any>,
+  d: DestinationConfig,
+  body: RoutedEvent,
+  settings: unknown,
+  at: { receivedAt?: Date; country?: string | null } = {},
+): Promise<Prepared> {
+  const event = renamed({ ...body, ...(at.receivedAt ? { receivedAt: at.receivedAt.toISOString() } : {}) }, ruleFor(d, eventKey(body)));
+  return prepare(module, event, settings, at.country ? { country: at.country } : {});
 }

@@ -1,7 +1,7 @@
-import { and, desc, eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { configSchema, diff, eventKey, payloadFor, ruleFor, type Config, type DestinationConfig } from "@fluxwren/config";
 import type { DestinationModule, Prepared } from "@fluxwren/destinations";
-import { drafts, events, type Tx } from "@fluxwren/db";
+import { drafts, events, sources, type Tx } from "@fluxwren/db";
 import type { ApiDeps } from "./context.js";
 import { published } from "./drafts.js";
 
@@ -17,12 +17,12 @@ function settingsOf(module: DestinationModule<any>, d: DestinationConfig): unkno
 
 type Side = { skip: string } | { payload: unknown; issues: { field: string; message: string }[] } | null;
 
-async function side(deps: ApiDeps, d: DestinationConfig | undefined, body: Record<string, unknown>, receivedAt: Date): Promise<Side> {
+async function side(deps: ApiDeps, d: DestinationConfig | undefined, body: Record<string, unknown>, at: { receivedAt: Date; country: string | null }): Promise<Side> {
   if (!d || !d.enabled || !ruleFor(d, eventKey(body))) return null;
   const module = deps.catalogue[d.module];
   const settings = module ? settingsOf(module, d) : undefined;
   if (!module || settings === undefined) return { skip: "settings are incomplete" };
-  return (await payloadFor(module, d, body as never, settings, receivedAt)) as Prepared;
+  return (await payloadFor(module, d, body as never, settings, at)) as Prepared;
 }
 
 // B126: for each destination the draft changes, what its last matching events would send under
@@ -33,7 +33,13 @@ export async function preview(deps: ApiDeps, tx: Tx, ws: string) {
   const draft: Config = row ? configSchema.parse(row.body) : pub.config;
   const names = [...new Set(diff(pub.config, draft).map((c) => c.item).filter((i) => i.startsWith("destinations.")).map((i) => i.slice("destinations.".length)))];
   const recent = names.length
-    ? await tx.select({ eventId: events.eventId, body: events.body, receivedAt: events.receivedAt }).from(events).where(and(eq(events.workspaceId, ws))).orderBy(desc(events.receivedAt)).limit(SCANNED)
+    ? await tx
+        .select({ eventId: events.eventId, body: events.body, receivedAt: events.receivedAt, country: sources.country })
+        .from(events)
+        .innerJoin(sources, eq(sources.id, events.sourceId))
+        .where(eq(events.workspaceId, ws))
+        .orderBy(desc(events.receivedAt))
+        .limit(SCANNED)
     : [];
   const out = [];
   for (const name of names) {
@@ -44,7 +50,7 @@ export async function preview(deps: ApiDeps, tx: Tx, ws: string) {
     for (const e of recent) {
       if (shown.length >= SHOWN) break;
       const body = e.body as Record<string, unknown>;
-      const [p, d] = [await side(deps, before, body, e.receivedAt), await side(deps, after, body, e.receivedAt)];
+      const [p, d] = [await side(deps, before, body, e), await side(deps, after, body, e)];
       if (!p && !d) continue;
       if (d && "issues" in d) issues += d.issues.length;
       shown.push({ eventId: e.eventId, event: eventKey(body), receivedAt: e.receivedAt, published: p, draft: d });

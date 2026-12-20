@@ -1,7 +1,7 @@
 import { and, asc, eq, gt, inArray, isNull, lte, sql } from "drizzle-orm";
 import { decryptSecrets, payloadFor } from "@fluxwren/config";
 import type { DestinationModule, Result, RoutedEvent } from "@fluxwren/destinations";
-import { asSystem, connections, deliveries, destinationState, events, type Db, type Tx } from "@fluxwren/db";
+import { asSystem, connections, deliveries, destinationState, events, sources, type Db, type Tx } from "@fluxwren/db";
 import type { Clock } from "./clock.js";
 import type { VersionCache } from "./versions.js";
 
@@ -22,7 +22,7 @@ export type DeliverDeps = {
   random?: () => number;
 };
 
-type Due = typeof deliveries.$inferSelect & { body: unknown; receivedAt: Date };
+type Due = typeof deliveries.$inferSelect & { body: unknown; receivedAt: Date; country: string | null };
 
 // Sends due server deliveries, a batch per destination (B30 to B35).
 export async function deliverDue(deps: DeliverDeps, limit = 1000): Promise<number> {
@@ -31,19 +31,20 @@ export async function deliverDue(deps: DeliverDeps, limit = 1000): Promise<numbe
     // A destination paused by Retry-After waits (B33).
     const blocked = sql`not exists (select 1 from ${destinationState} s where s.workspace_id = ${deliveries.workspaceId} and s.destination = ${deliveries.destination} and s.blocked_until > ${now})`;
     const due = (await tx
-      .select({ d: deliveries, body: events.body, receivedAt: events.receivedAt })
+      .select({ d: deliveries, body: events.body, receivedAt: events.receivedAt, country: sources.country })
       .from(deliveries)
       .innerJoin(events, eq(events.id, deliveries.eventRow))
+      .innerJoin(sources, eq(sources.id, events.sourceId))
       .where(and(inArray(deliveries.status, ["pending", "retrying"]), eq(deliveries.path, "server"), lte(deliveries.nextAt, now), blocked))
       .orderBy(asc(deliveries.nextAt), asc(deliveries.id))
       .limit(limit)
-      .for("update", { of: deliveries, skipLocked: true })) as { d: typeof deliveries.$inferSelect; body: unknown; receivedAt: Date }[];
+      .for("update", { of: deliveries, skipLocked: true })) as { d: typeof deliveries.$inferSelect; body: unknown; receivedAt: Date; country: string | null }[];
     if (due.length === 0) return 0;
 
     const groups = new Map<string, Due[]>();
-    for (const { d, body, receivedAt } of due) {
+    for (const { d, body, receivedAt, country } of due) {
       const k = `${d.workspaceId}\u0000${d.destination}\u0000${d.configVersion}`;
-      groups.set(k, [...(groups.get(k) ?? []), { ...d, body, receivedAt }]);
+      groups.set(k, [...(groups.get(k) ?? []), { ...d, body, receivedAt, country }]);
     }
     const paused = new Set<string>();
     for (const group of groups.values()) {
@@ -89,7 +90,7 @@ async function deliverGroup(deps: DeliverDeps, tx: Tx, group: Due[], now: Date):
       await finish(tx, d, now, { status: "dead", lastError: { message: `older than ${module.title} accepts` } });
       continue;
     }
-    const p = await payloadFor(module, dest, body, settings, d.receivedAt);
+    const p = await payloadFor(module, dest, body, settings, d);
     if ("skip" in p) {
       await finish(tx, d, now, { status: "skipped", skipReason: p.skip });
       continue;

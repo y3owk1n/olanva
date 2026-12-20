@@ -26,6 +26,8 @@ export const sources = pgTable("sources", {
   // "writeKey" lets Segment's server libraries in without a secret (D3).
   auth: text({ enum: ["secret", "writeKey"] }).notNull().default("secret"),
   origins: text().array().notNull().default([]),
+  // ISO 3166 alpha-2, for phone numbers an event gives no country for (B45).
+  country: text(),
   createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
 
