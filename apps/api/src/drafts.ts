@@ -34,12 +34,15 @@ export async function draftView(deps: ApiDeps, tx: Tx, ws: string) {
   const base = (await versionConfig(tx, ws, d.baseVersion)) ?? pub.config;
   const di = items(config);
   const rows = await tx.select().from(approvals).where(eq(approvals.workspaceId, ws));
+  const bi = items(base);
   const changes = diff(base, config).map((c) => {
     const hash = itemHash(c.item, di.get(c.item));
     const editors = d.authors[c.item] ?? [];
     return {
       ...c,
       hash,
+      before: bi.get(c.item) ?? null,
+      after: di.get(c.item) ?? null,
       editors,
       protected: isProtected(c.item, [pub.config, config], deps.catalogue),
       approvedBy: rows.filter((a) => a.items[c.item] === hash && !editors.includes(a.approver)).map((a) => a.approver),

@@ -87,6 +87,8 @@ test("B150 with approvals on, publish waits for an approver other than the autho
 
   expect((await users.mia!.post(`${path}/publish`)).status).toBe(403);
   const draft = (await users.mia!.get(`${path}/draft`)).body;
+  // The approver sees what the change does.
+  expect(draft.changes[0]).toMatchObject({ before: null, after: { module: "webhook", settings: { url: expect.any(String) } } });
   const items = Object.fromEntries(draft.changes.map((c: any) => [c.item, c.hash]));
   expect((await users.mia!.post(`${path}/approvals`, { items })).status).toBe(403);
   expect((await users.ana!.post(`${path}/approvals`, { items })).status).toBe(200);
