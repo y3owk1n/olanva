@@ -65,6 +65,16 @@ test("B30 each event gets one delivery per destination and path, and a skip name
   expect(s.vendor.requests).toHaveLength(1);
 });
 
+test("B24 a server event with no request and no consent is routed under necessary only", async () => {
+  const s = await setup((url) => ({ v: 1, destinations: { hook: hook(url), stats: hook(url, { purposes: ["analytics"] }) } }));
+  await s.api([{ type: "track", event: "Order Paid", messageId: "b24", userId: "u1" }]);
+  await s.route();
+  expect((await s.deliveries()).map((d) => [d.destination, d.status, d.skipReason]).sort()).toEqual([
+    ["hook", "pending", null],
+    ["stats", "skipped", "consent not granted for analytics"],
+  ]);
+});
+
 test("B31 a retryable failure retries with growing gaps for 24 hours, then is dead", async () => {
   const s = await setup((url) => ({ v: 1, destinations: { hook: hook(url) } }));
   s.vendor.respond(...Array.from({ length: 200 }, () => ({ status: 503 })));
