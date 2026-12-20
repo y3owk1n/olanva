@@ -1,0 +1,1 @@
+CREATE INDEX "events_workspace_id_name_index" ON "events" USING btree ("workspace_id","name");

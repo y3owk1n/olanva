@@ -120,6 +120,7 @@ export const events = pgTable(
     index().on(t.workspaceId, t.eventId),
     index().on(t.workspaceId, t.anonymousId),
     index().on(t.workspaceId, t.userId),
+    index().on(t.workspaceId, t.name),
     index().on(t.workspaceId, t.receivedAt),
     // Search by order id (prd/architecture.md, Console).
     index("events_order_id").on(t.workspaceId, sql`(${t.body}->'properties'->>'order_id')`),

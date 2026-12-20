@@ -106,6 +106,13 @@
       "when": 1797789000445,
       "tag": "0014_own_origin",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1797790920504,
+      "tag": "0015_events_name",
+      "breakpoints": true
     }
   ]
 }
