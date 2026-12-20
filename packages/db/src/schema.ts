@@ -19,7 +19,7 @@ export const sources = pgTable("sources", {
   id: uuid().primaryKey().defaultRandom(),
   workspaceId: uuid().notNull().references(() => workspaces.id),
   name: text().notNull(),
-  type: text({ enum: ["browser", "server"] }).notNull(),
+  type: text({ enum: ["browser", "server", "connector"] }).notNull(),
   writeKey: text().notNull().unique(),
   // sha256 of the server secret, never the secret itself (B14).
   secretHash: text(),
@@ -28,8 +28,49 @@ export const sources = pgTable("sources", {
   origins: text().array().notNull().default([]),
   // ISO 3166 alpha-2, for phone numbers an event gives no country for (B45).
   country: text(),
+  // A connector source (D27): its catalogue module, the connection holding its secrets, its settings.
+  module: text(),
+  connection: text(),
+  settings: jsonb().notNull().default({}),
   createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
+
+// A connector's last good run or webhook, its cursor, and its last error (B183, B189).
+export const sourceState = pgTable("source_state", {
+  sourceId: uuid().primaryKey().references(() => sources.id, { onDelete: "cascade" }),
+  workspaceId: uuid().notNull().references(() => workspaces.id),
+  cursor: jsonb(),
+  lastOkAt: timestamp({ withTimezone: true }),
+  lastError: text(),
+  lastErrorAt: timestamp({ withTimezone: true }),
+});
+
+// Records a connector received and rejected, per day (B189).
+export const sourceDays = pgTable(
+  "source_days",
+  {
+    workspaceId: uuid().notNull().references(() => workspaces.id),
+    sourceId: uuid().notNull().references(() => sources.id, { onDelete: "cascade" }),
+    day: date({ mode: "string" }).notNull(),
+    received: integer().notNull().default(0),
+    rejected: integer().notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.sourceId, t.day] })],
+);
+
+// Why records were rejected, with the latest example (B180, B189).
+export const sourceRejections = pgTable(
+  "source_rejections",
+  {
+    workspaceId: uuid().notNull().references(() => workspaces.id),
+    sourceId: uuid().notNull().references(() => sources.id, { onDelete: "cascade" }),
+    reason: text().notNull(),
+    count: integer().notNull(),
+    lastSeenAt: timestamp({ withTimezone: true }).notNull(),
+    sample: text(),
+  },
+  (t) => [primaryKey({ columns: [t.sourceId, t.reason] })],
+);
 
 export const ingestQueue = pgTable(
   "ingest_queue",
@@ -298,8 +339,10 @@ export const alertRules = pgTable(
     id: uuid().primaryKey().defaultRandom(),
     workspaceId: uuid().notNull().references(() => workspaces.id),
     name: text().notNull(),
-    kind: text({ enum: ["dead", "volume"] }).notNull(),
+    kind: text({ enum: ["dead", "volume", "silence"] }).notNull(),
     destination: text(),
+    // A silence rule's source, by name (B189).
+    source: text(),
     event: text(),
     window: text().notNull(),
     threshold: integer().notNull(),

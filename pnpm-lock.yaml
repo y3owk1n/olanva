@@ -221,6 +221,9 @@ importers:
       '@fluxwren/recipes':
         specifier: workspace:*
         version: link:../../packages/recipes
+      '@fluxwren/sources':
+        specifier: workspace:*
+        version: link:../../packages/sources
       '@fluxwren/spec':
         specifier: workspace:*
         version: link:../../packages/spec
@@ -348,6 +351,9 @@ importers:
       '@fluxwren/ids':
         specifier: workspace:*
         version: link:../../packages/ids
+      '@fluxwren/sources':
+        specifier: workspace:*
+        version: link:../../packages/sources
       '@fluxwren/spec':
         specifier: workspace:*
         version: link:../../packages/spec
@@ -659,6 +665,16 @@ importers:
       vitest:
         specifier: 5.1.2
         version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16))
+
+  packages/sources:
+    dependencies:
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
 
   packages/spec:
     dependencies:

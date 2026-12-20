@@ -23,6 +23,7 @@
     "@fluxwren/destinations": "workspace:*",
     "@fluxwren/ids": "workspace:*",
     "@fluxwren/recipes": "workspace:*",
+    "@fluxwren/sources": "workspace:*",
     "@fluxwren/spec": "workspace:*",
     "@hono/node-server": "2.1.13",
     "better-auth": "1.7.31",
