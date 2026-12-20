@@ -1,0 +1,85 @@
+import { afterAll, beforeAll, expect, test } from "vitest";
+import { catalogue } from "@fluxwren/destinations";
+import { createIngest } from "@fluxwren/ingest";
+import { fakeVendor, seedSource, type FakeVendor } from "@fluxwren/testkit";
+import { deliverDue, routeBatch, VersionCache } from "@fluxwren/worker";
+import { harness } from "./harness.js";
+
+let h: Awaited<ReturnType<typeof harness>>;
+let good: FakeVendor;
+let missing: FakeVendor;
+let s: Awaited<ReturnType<typeof setup>>;
+
+async function setup() {
+  const { ws, path, users } = await h.workspace({ mia: { role: "marketer" }, vic: { role: "viewer" } });
+  const web = await seedSource(h.t.db, "browser", ["https://shop.example"], ws, "web");
+  await users.mia!.put(`${path}/draft`, {
+    config: {
+      v: 1,
+      destinations: {
+        good: { module: "webhook", settings: { url: good.url } },
+        missing: { module: "webhook", settings: { url: missing.url } },
+        ads: { module: "webhook", settings: { url: good.url }, purposes: ["marketing"] },
+      },
+    },
+  });
+  expect((await users.mia!.post(`${path}/publish`)).status).toBe(200);
+  const versions = new VersionCache(h.t.db);
+  await versions.refresh();
+  const deps = { db: h.t.db, versions, catalogue, now: () => new Date(), secretKey: h.secretKey };
+  const ingest = createIngest(h.t.db);
+  await ingest.request("/v1/batch", {
+    method: "POST",
+    headers: { origin: "https://shop.example" },
+    body: JSON.stringify({
+      writeKey: web.writeKey,
+      batch: [
+        { type: "track", event: "Order Completed", messageId: "o1", anonymousId: "a1", properties: { total: 42 } },
+        { type: "page", messageId: "p1", anonymousId: "a1" },
+        { type: "page", messageId: "p2", anonymousId: "a2", context: { consent: { purposes: ["marketing"] } } },
+      ],
+    }),
+  });
+  await routeBatch(deps);
+  await deliverDue(deps);
+  return { path, users };
+}
+
+beforeAll(async () => {
+  h = await harness();
+  good = await fakeVendor();
+  missing = await fakeVendor();
+  missing.respond(...Array.from({ length: 10 }, () => ({ status: 404 })));
+  good.respond({ status: 200, body: { received: 1 } });
+  s = await setup();
+});
+afterAll(async () => {
+  await good.close();
+  await missing.close();
+  await h.t.drop();
+});
+
+test("B34 one event shows each destination's status, the payload sent and the vendor's answer", async () => {
+  const r = await s.users.vic!.get(`${s.path}/events/o1`);
+  expect(r.status).toBe(200);
+  expect(r.body.copies.map((c: any) => [c.source, c.configVersion])).toEqual([["web", 1]]);
+  const by = Object.fromEntries(r.body.deliveries.map((d: any) => [d.destination, d]));
+  expect(by.good).toMatchObject({ status: "sent", payload: { event: "Order Completed", properties: { total: 42 } }, response: { status: 200, body: { received: 1 } } });
+  expect(by.missing.status).toBe("dead");
+  expect(by.ads).toMatchObject({ status: "skipped", skipReason: "consent not granted for marketing" });
+});
+
+test("B132 a vendor error shows the vendor's message, the field it names and the module's fix", async () => {
+  const r = await s.users.vic!.get(`${s.path}/events/o1`);
+  const d = r.body.deliveries.find((x: any) => x.destination === "missing");
+  expect(d.error).toMatchObject({ message: "HTTP 404", status: 404, field: "url", fix: expect.stringMatching(/Check the destination's url/) });
+});
+
+test("B129 health counts deliveries per destination and path, with skips in plain words, adding up to events routed", async () => {
+  const r = await s.users.vic!.get(`${s.path}/health`);
+  const day = r.body.windows["24h"];
+  expect(day.good.paths.server).toEqual({ total: 3, statuses: { sent: 3 }, skipped: {} });
+  expect(day.missing.paths.server.statuses).toEqual({ dead: 3 });
+  expect(day.ads.paths.server).toEqual({ total: 3, statuses: { skipped: 2, sent: 1 }, skipped: { "consent not granted for marketing": 2 } });
+  expect(r.body.windows["7d"].good.paths.server.total).toBe(3);
+});

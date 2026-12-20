@@ -8,6 +8,7 @@ import { workspace } from "./actor.js";
 import { audit } from "./audit.js";
 import { ApiError, need, type ApiDeps, type Env } from "./context.js";
 import { approve, draftView, publish, putDraft, rebase, rollback } from "./drafts.js";
+import { observe } from "./observe.js";
 
 async function body<S extends z.ZodType>(req: Request, schema: S): Promise<z.infer<S>> {
   let raw: unknown;
@@ -265,6 +266,7 @@ export function routes(deps: ApiDeps) {
     return c.json({ entries: rows });
   });
 
+  w.route("/", observe(deps));
   api.route("/w/:ws", w);
   return api;
 }
