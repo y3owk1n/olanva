@@ -305,7 +305,11 @@ test("B183 a HubSpot pull fetches only what changed since its cursor, and a rest
   expect(after.length).toBe(150);
   expect(after.every((r) => r.n === 1)).toBe(true);
   // Received counts records read: the six inside the margin were read twice.
-  expect((await s.mia.get(`${s.path}/sources/${s.id}/health`)).body).toMatchObject({ lastError: null, days: [{ received: 156, rejected: 0 }] });
+  const health = (await s.mia.get(`${s.path}/sources/${s.id}/health`)).body;
+  expect(health.lastError).toBeNull();
+  // Summed, as the clock may cross midnight.
+  expect(health.days.reduce((n: number, d: any) => n + d.received, 0)).toBe(156);
+  expect(health.days.every((d: any) => d.rejected === 0)).toBe(true);
 
   // Nothing new: the overlap is read again, as the same events. Then one contact changes.
   clock = new Date(clock.getTime() + 6 * 60_000);
