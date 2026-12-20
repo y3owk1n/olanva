@@ -19,7 +19,11 @@ export type ClientOptions = {
 };
 
 // As @fluxwren/config's browserPlan gives it.
-export type BrowserDestination = { name: string; module: string; settings: unknown; purposes: string[]; all: boolean; events: Record<string, { as?: string }> };
+export type BrowserDestination = { name: string; module: string; settings: unknown; purposes: string[]; all: boolean; events: Record<string, { as?: string }>; hosts?: string[] };
+type CspReport = { destination: string; host: string; directive: string };
+
+// A declared host matches itself, and *.x matches any subdomain of x.
+const hostMatches = (declared: string, host: string) => (declared.startsWith("*.") ? host.endsWith(declared.slice(1)) : declared === host);
 // As @fluxwren/destinations' BrowserPart defines it.
 type Part = { load?(settings: unknown): void | Promise<void>; consent?(allowed: boolean, settings: unknown): void; send(event: Props, settings: unknown): Promise<void> };
 type Receipt = { eventId: string; destination: string; outcome: "fired" | "failed"; error?: string };
@@ -78,6 +82,8 @@ export function createClient(opts: ClientOptions) {
   const consentUrl = `${opts.endpoint.replace(/\/$/, "")}/v1/consent`;
   const rules = opts.consent ?? policy();
   const receipts: Receipt[] = [];
+  const csp: CspReport[] = [];
+  const cspSeen = new Set<string>();
   let receiptTimer: ReturnType<typeof setTimeout> | undefined;
   const store = storage();
   const key = KEY_PREFIX + uuidv7();
@@ -173,8 +179,8 @@ export function createClient(opts: ClientOptions) {
   const sendReceipts = (useBeacon: boolean) => {
     clearTimeout(receiptTimer);
     receiptTimer = undefined;
-    if (receipts.length === 0) return;
-    const body = JSON.stringify({ writeKey: opts.writeKey, receipts: receipts.splice(0, 500) });
+    if (receipts.length === 0 && csp.length === 0) return;
+    const body = JSON.stringify({ writeKey: opts.writeKey, receipts: receipts.splice(0, 500), ...(csp.length && { csp: csp.splice(0, 50) }) });
     if (useBeacon && typeof navigator.sendBeacon === "function") navigator.sendBeacon(receiptUrl, new Blob([body], { type: "text/plain" }));
     else void fetch(receiptUrl, { method: "POST", headers: { "content-type": "text/plain" }, body, keepalive: true }).catch(() => undefined);
     if (receipts.length) sendReceipts(useBeacon);
@@ -183,6 +189,27 @@ export function createClient(opts: ClientOptions) {
     receipts.push(r);
     receiptTimer ??= setTimeout(() => sendReceipts(false), 1000);
   };
+
+  // B133: the site's Content Security Policy blocked a host a destination's part uses.
+  if (typeof document !== "undefined") {
+    document.addEventListener("securitypolicyviolation", (e) => {
+      let host: string;
+      try {
+        host = new URL(e.blockedURI).host;
+      } catch {
+        return;
+      }
+      // script-src-elem and the like are reported as their base directive, the one a site sets.
+      const directive = (e.effectiveDirective || e.violatedDirective).split(" ")[0]!.replace(/-(elem|attr)$/, "");
+      for (const d of opts.destinations ?? []) {
+        const k = `${d.name} ${host} ${directive}`;
+        if (cspSeen.has(k) || !d.hosts?.some((h) => hostMatches(h, host))) continue;
+        cspSeen.add(k);
+        csp.push({ destination: d.name, host, directive });
+        receiptTimer ??= setTimeout(() => sendReceipts(false), 1000);
+      }
+    });
+  }
 
   // Each destination that runs on the page gets the event once it leaves, when the
   // event's consent has all its purposes, as the router decides for the server path (B51).
