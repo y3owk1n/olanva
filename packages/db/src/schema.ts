@@ -242,6 +242,19 @@ export const destinationState = pgTable(
   (t) => [primaryKey({ columns: [t.workspaceId, t.destination] })],
 );
 
+// What Fluxwren last wrote to an app's record, so a write that changes nothing is skipped (B187).
+export const destinationValues = pgTable(
+  "destination_values",
+  {
+    workspaceId: uuid().notNull().references(() => workspaces.id),
+    destination: text().notNull(),
+    key: text().notNull(),
+    values: jsonb().notNull(),
+    updatedAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.destination, t.key] })],
+);
+
 // Vendor credentials, encrypted with FW_SECRET_KEY, never returned (B124).
 export const connections = pgTable(
   "connections",
