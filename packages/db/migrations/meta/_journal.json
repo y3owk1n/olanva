@@ -148,6 +148,13 @@
       "when": 1797797313878,
       "tag": "0020_csp_reports",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797799121627,
+      "tag": "0021_violations",
+      "breakpoints": true
     }
   ]
 }

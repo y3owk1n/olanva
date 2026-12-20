@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { bigint, bigserial, boolean, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { bigint, bigserial, boolean, date, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 // Every table carries workspace_id from the start (D22).
 
@@ -331,6 +331,24 @@ export const cspReports = pgTable(
     lastSeenAt: timestamp({ withTimezone: true }).notNull(),
   },
   (t) => [primaryKey({ columns: [t.workspaceId, t.destination, t.host, t.directive] })],
+);
+
+// B63: tracking plan violations, counted per event, rule and day, with the latest payload.
+export const violations = pgTable(
+  "violations",
+  {
+    workspaceId: uuid().notNull().references(() => workspaces.id),
+    event: text().notNull(),
+    rule: text().notNull(),
+    day: date({ mode: "string" }).notNull(),
+    action: text({ enum: ["flag", "block"] }).notNull(),
+    message: text().notNull(),
+    count: integer().notNull().default(1),
+    // The latest breaking event, personal fields left out.
+    sample: jsonb().notNull(),
+    lastSeenAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.event, t.rule, t.day] })],
 );
 
 export const receipts = pgTable(
