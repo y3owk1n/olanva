@@ -20,6 +20,7 @@ export function itemLabel(item: string): string {
   const [section, ...rest] = item.split(".");
   const name = rest.join(".");
   if (section === "destinations") return `Destination ${name}`;
-  if (section === "plan") return `Event ${name}`;
+  if (section === "plan") return name === "*" ? "Events not in the plan" : `Event ${name}`;
+  if (section === "rules") return `Codeless rule ${name}`;
   return section === "consent" ? "Consent map" : "Identity rules";
 }

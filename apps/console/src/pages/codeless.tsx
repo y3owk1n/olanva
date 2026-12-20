@@ -171,6 +171,7 @@ function NewRule({ planned, taken, add }: { planned: string[]; taken: string[]; 
   const [op, setOp] = useState<keyof typeof PATH_OPS>("prefix");
   const [value, setValue] = useState("");
   const [identify, setIdentify] = useState("");
+  const [kind, setKind] = useState<"email" | "phone">("email");
   const [properties, setProperties] = useState<Record<string, Extractor>>({});
   const [problem, setProblem] = useState("");
 
@@ -178,7 +179,7 @@ function NewRule({ planned, taken, add }: { planned: string[]; taken: string[]; 
     if (on === "page") return value.trim() ? { on, url: { path: { op, value: value.trim() } } } : "Give the path to match, such as /products/.";
     if (on === "dataLayer") return value.trim() ? { on, event: value.trim() } : "Give the dataLayer event name, such as purchase.";
     if (!selector.trim()) return "Give a CSS selector, such as .add-to-cart.";
-    if (on === "submit" && identify.trim()) return { on, selector: selector.trim(), identify: { field: identify.trim(), kind: /phone|tel/i.test(identify) ? "phone" : "email" } };
+    if (on === "submit" && identify.trim()) return { on, selector: selector.trim(), identify: { field: identify.trim(), kind } };
     return { on, selector: selector.trim() } as Trigger;
   }
 
@@ -270,7 +271,18 @@ function NewRule({ planned, taken, add }: { planned: string[]; taken: string[]; 
       {on === "submit" && (
         <div className="grid gap-2">
           <Label htmlFor="rule-identify">Email or phone field to link the visitor (optional)</Label>
-          <Input id="rule-identify" value={identify} onChange={(e) => setIdentify(e.target.value)} placeholder="email" className="font-mono" />
+          <div className="flex gap-2">
+            <Input id="rule-identify" value={identify} onChange={(e) => setIdentify(e.target.value)} placeholder="email" className="font-mono" />
+            <Select value={kind} onValueChange={(v) => setKind(v as typeof kind)}>
+              <SelectTrigger aria-label="The field holds" className="w-40">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="email">An email</SelectItem>
+                <SelectItem value="phone">A phone number</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
           <p className="text-sm text-muted-foreground">The field's name. Read only when the form is sent, and only when the visitor allows the visitor id. No other field is ever read.</p>
         </div>
       )}

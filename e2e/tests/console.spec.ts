@@ -476,7 +476,12 @@ test("B166 a codeless rule for an event an ad platform takes as a purchase warns
   const ws = await app.workspace("Codeless shop", [[mia, "owner"]]);
   await signIn(page, mia);
   await page.goto(`${app.url}/w/${ws}/codeless`);
-  expect(await putDraft(page, ws, { v: 1, plan: { "Order Completed": {}, "Product Viewed": {} }, destinations: { meta: { module: "meta", settings: { pixelId: "1234567890" } } } })).toBe(200);
+  // TikTok gets only Checkout Done, and takes it as its purchase only because the destination renames it.
+  const destinations = {
+    meta: { module: "meta", settings: { pixelId: "1234567890" } },
+    tiktok: { module: "tiktok", settings: { pixelCode: "C1234567890ABCDEFGHI" }, events: { "Checkout Done": { as: "Purchase" } } },
+  };
+  expect(await putDraft(page, ws, { v: 1, plan: { "Order Completed": {}, "Product Viewed": {}, "Checkout Done": {} }, destinations })).toBe(200);
   await page.reload();
 
   const form = page.getByRole("form", { name: "New rule" });
@@ -496,6 +501,7 @@ test("B166 a codeless rule for an event an ad platform takes as a purchase warns
   await form.getByLabel("Parameter").fill("order_id");
   await form.getByRole("button", { name: "Add property" }).click();
   await addRule("thanks", "Order Completed", "/thank-you");
+  await addRule("done", "Checkout Done", "/done");
 
   const rules = page.getByRole("list", { name: "Rules" });
   const thanks = rules.getByRole("listitem").filter({ hasText: "thanks" });
@@ -504,4 +510,12 @@ test("B166 a codeless rule for an event an ad platform takes as a purchase warns
   await expect(thanks.getByRole("alert")).toContainText("Meta takes Order Completed as a purchase");
   await expect(thanks.getByRole("alert")).toContainText("Send Order Completed from your server instead.");
   await expect(rules.getByRole("listitem").filter({ hasText: "product" }).getByRole("alert")).toHaveCount(0);
+  await expect(rules.getByRole("listitem").filter({ hasText: "done" }).getByRole("alert")).toContainText("TikTok takes Checkout Done as a purchase");
+
+  // The draft bar says it too, where the change is published.
+  const bar = page.getByRole("region", { name: "Unpublished changes" });
+  await bar.getByRole("button", { name: /review/i }).first().click();
+  const before = bar.getByRole("list", { name: "Before you publish" });
+  await expect(before).toContainText("Codeless rule thanks. Meta takes Order Completed as a purchase");
+  await expect(before).toContainText("Codeless rule done. TikTok takes Checkout Done as a purchase");
 });

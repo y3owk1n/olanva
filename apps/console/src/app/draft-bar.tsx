@@ -144,6 +144,15 @@ export function DraftBar() {
               </li>
             ))}
           </ul>
+          {d.warnings.length > 0 && (
+            <ul aria-label="Before you publish" className="mt-6 grid gap-2">
+              {d.warnings.map((w) => (
+                <li key={w.item} className="text-sm">
+                  <span className="font-medium">{itemLabel(w.item)}.</span> {w.message}
+                </li>
+              ))}
+            </ul>
+          )}
           {preview.data && preview.data.destinations.length > 0 && <PreviewList p={preview.data} />}
           <Input
             value={note}
