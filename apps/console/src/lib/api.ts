@@ -80,6 +80,9 @@ export type Module = {
   browser: boolean;
   secrets: string[];
   sentLabel: string | null;
+  // What a new destination of this kind needs, such as marketing for ads.
+  purposes: string[];
+  testMode: "test_event_code" | "validation_endpoint" | "validate_only" | null;
   settings: JsonSchema;
 };
 export type Connection = { name: string; module: string; hints: Record<string, string>; updatedBy: string; updatedAt: string };

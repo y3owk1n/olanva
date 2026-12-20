@@ -162,7 +162,7 @@ function DestinationForm({ module, name, current, onDone }: { module: Module; na
     try {
       await draft.save.mutateAsync((c) => {
         c.destinations[key] = {
-          ...(current ?? { purposes: [], enabled: true }),
+          ...(current ?? { purposes: [...module.purposes], enabled: true }),
           module: module.name,
           settings,
           ...(connection ? { connection } : {}),

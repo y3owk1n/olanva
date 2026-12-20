@@ -33,6 +33,8 @@ export function routes(deps: ApiDeps) {
         browser: m.browser === true,
         secrets: m.secrets,
         sentLabel: m.sentLabel ?? null,
+        purposes: m.purposes ?? [],
+        testMode: m.testMode ?? null,
         settings: z.toJSONSchema(m.settings, { io: "input", unrepresentable: "any" }),
       })),
     }),
