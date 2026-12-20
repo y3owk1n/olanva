@@ -15,7 +15,8 @@
   },
   "dependencies": {
     "@fluxwren/destinations": "workspace:*",
-    "zod": "4.6.7"
+    "zod": "4.6.7",
+    "@fluxwren/consent": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "26.6.12"

@@ -327,12 +327,21 @@ importers:
       '@fluxwren/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@fluxwren/consent':
+        specifier: workspace:*
+        version: link:../../packages/consent
+      '@fluxwren/cookies':
+        specifier: workspace:*
+        version: link:../../packages/cookies
       '@fluxwren/db':
         specifier: workspace:*
         version: link:../../packages/db
       '@fluxwren/destinations':
         specifier: workspace:*
         version: link:../../packages/destinations
+      '@fluxwren/ids':
+        specifier: workspace:*
+        version: link:../../packages/ids
       '@fluxwren/spec':
         specifier: workspace:*
         version: link:../../packages/spec
@@ -483,6 +492,9 @@ importers:
 
   packages/browser:
     devDependencies:
+      '@fluxwren/consent':
+        specifier: workspace:*
+        version: link:../consent
       '@fluxwren/ids':
         specifier: workspace:*
         version: link:../ids
@@ -532,6 +544,9 @@ importers:
 
   packages/config:
     dependencies:
+      '@fluxwren/consent':
+        specifier: workspace:*
+        version: link:../consent
       '@fluxwren/destinations':
         specifier: workspace:*
         version: link:../destinations
@@ -542,6 +557,8 @@ importers:
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
+
+  packages/consent: {}
 
   packages/cookies: {}
 

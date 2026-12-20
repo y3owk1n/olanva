@@ -69,7 +69,7 @@ export function applyItems(published: Config, draft: Config, chosen: readonly st
       else target[key] = structuredClone(value);
     } else if (section === "consent" || section === "identity") {
       if (value === undefined) delete next[section];
-      else next[section] = structuredClone(value) as Record<string, unknown>;
+      else (next as Record<string, unknown>)[section] = structuredClone(value);
     } else throw new Error(`unknown config item ${item}`);
   }
   return next;

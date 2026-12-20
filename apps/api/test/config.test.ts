@@ -78,6 +78,12 @@ test("B38 a draft that fails validation is refused with the fields named, and th
   const bad = await mia.put(`${path}/draft`, { config: { v: 1, destinations: { hook: { module: "webhook", setings: {} } } } });
   expect(bad.status).toBe(422);
   expect(bad.body.error.issues[0].path).toBe("destinations.hook");
+
+  // A destination may need only purposes the workspace lists.
+  await mia.put(`${path}/draft`, { config: hookConfig(undefined, { purposes: ["advertising"] }) });
+  const unlisted = await mia.post(`${path}/publish`);
+  expect(unlisted.status).toBe(422);
+  expect(unlisted.body.error.issues).toEqual([{ path: "destinations.hook.purposes", message: expect.stringContaining("advertising") }]);
 });
 
 test("B150 with approvals on, publish waits for an approver other than the author", async () => {

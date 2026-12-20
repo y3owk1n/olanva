@@ -1,6 +1,29 @@
 import { z } from "zod";
 import type { DestinationModule } from "@fluxwren/destinations";
+import { policy, type Policy } from "@fluxwren/consent";
 import { configSchema, type Config } from "./schema.js";
+
+// The published consent and identity items, defaults filled in.
+export const consentPolicy = (c: Config): Policy => policy(c.consent, c.identity);
+
+// Every purpose the config names must be one it declares (or necessary).
+function purposeIssues(config: Config): ConfigIssue[] {
+  const p = consentPolicy(config);
+  const known = new Set(["necessary", ...p.purposes]);
+  const named: [string, string[]][] = [
+    ["consent.gpc.deny", p.gpc.deny],
+    ["identity.purpose", [p.identity.purpose]],
+    ["identity.clickIds.purpose", [p.identity.clickIds.purpose]],
+  ];
+  const a = p.adapter;
+  if ("map" in a) named.push(["consent.adapter.map", Object.keys(a.map)]);
+  if (a.adapter === "gpp") named.push(["consent.adapter.optOut", a.optOut]);
+  if (a.adapter === "none") named.push(["consent.adapter.granted", a.granted]);
+  for (const [key, d] of Object.entries(config.destinations)) named.push([`destinations.${key}.purposes`, d.purposes]);
+  return named.flatMap(([path, list]) =>
+    list.filter((x) => !known.has(x)).map((x) => ({ path, message: `${x} is not a purpose this workspace lists. Add it under consent purposes first` })),
+  );
+}
 
 export type ConfigIssue = { path: string; message: string };
 
@@ -61,5 +84,6 @@ export function validateConfig(
       issues.push({ path: `plan.${event}.routeFrom`, message: `no source named ${p.routeFrom}` });
     }
   }
+  issues.push(...purposeIssues(config));
   return issues.length ? { ok: false, issues } : { ok: true, config };
 }
