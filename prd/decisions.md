@@ -197,6 +197,12 @@ click ids, IP and user agent pass unhashed where the vendor asks for that.
 Why: each vendor's rules differ slightly and teams get them wrong. Raw
 personal data then never leaves the deployment for an ad platform.
 
+Until profiles arrive (step 7), the email and phone for matching come from
+the event itself: `traits` on an identify, `context.traits`, then
+`properties`. The browser SDK does not keep traits between pages. Backends
+usually know the customer at a conversion, so server events carry them.
+Ephemeral anonymous ids are never sent as a vendor's external id.
+
 ## D15. Tracking plan validation happens at the collector
 
 The collector validates each event and attaches the verdict. An event that

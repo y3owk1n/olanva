@@ -86,7 +86,18 @@ context.consent   { purposes: string[], signals: { tcf?, gpp?, gcm?, gpc?, cmp? 
 context.ephemeral true when anonymousId is page scoped, before or without the identity purpose (B5)
 context.session   { id, startedAt }
 context.clickIds  { gclid?, gbraid?, wbraid?, fbclid?, ttclid?, msclkid?, li_fat_id? }
+context.clickSeen { <click id>: <ms when first seen> }, for Meta's fbc (B47)
 context.cookies   { _fbp?, _fbc?, _ttp?, _ga?, "_ga_<id>"?, _gcl_aw? }
+context.ip, context.userAgent
+```
+
+The collector fills `ip`, `userAgent`, `cookies`, `clickIds` and
+`clickSeen` on browser events from the request, as `fromRequest` does for a
+backend (B20). The IP comes from `X-Forwarded-For` past the hops
+`FW_TRUSTED_PROXIES` names, since the collector always sits behind the
+site's own path (D4).
+
+```
 ```
 
 Server sources authenticate with the write key and a secret in a basic auth
@@ -250,11 +261,23 @@ export default defineDestination({
   validate(payload) -> Issue[],                               // required fields, types, formats
   maxEventAge: "7d",                                          // oldest event the vendor accepts
   testMode?: { kind: "test_event_code" | "validation_endpoint" | "validate_only" },
-  server: { batchSize: 1000, send(batch, settings) -> Result[], retryable(err) -> boolean,
+  hashed: [{ path: "user_data.em", kind: "email" }, ...],      // normalised and hashed by the platform (D14)
+  filter?(event, settings) -> boolean,                          // false skips with reason `filter`
+  purposes: ["marketing"],                                      // what a new destination needs by default
+  server: { batchSize: 1000, send(batch, settings, { test? }) -> Result[],
             erase?(identifiers, settings) },
-  browser?: { load(settings), send(payload, settings) },
+  browser?: { load(settings), consent(allowed, settings), send(payload, settings) },
 });
 ```
+
+`map` is pure and synchronous, so both paths share it. It never hashes. The
+platform runs map, then normalises and hashes the `hashed` paths, then
+`validate`, in the worker, in preview and in test sends alike. A browser
+part hashes the same paths with Web Crypto before the pixel sees them, so a
+hashed field is hashed on both paths (B46). `load` runs once, when the first
+event the destination may have arrives (B51). `consent` runs on every
+answer for a loaded part, so a pixel's own automatic events stop on a
+withdrawal (B55).
 
 Each module ships fixtures: input events and the exact vendor payload
 expected. The module test suite runs `map` against them. Nothing calls the
@@ -370,6 +393,8 @@ FW_PUBLIC_URL             where the console is reached, for links in emails and 
 FW_COLLECTOR_URL          optional. The collector's address, filled into the install page's recipes
 FW_SMTP_URL, FW_MAIL_FROM optional. Alerts and invites by email. Without them the console says email is off
 FW_EVENT_RETENTION_DAYS   default 30
+FW_TRUSTED_PROXIES        proxies whose X-Forwarded-For the collector believes: CIDRs, comma separated, or "all"
+                          behind a platform proxy (Vercel, Netlify). Default: loopback and private ranges
 ```
 
 Losing `FW_SECRET_KEY` makes saved vendor credentials unreadable. They must
