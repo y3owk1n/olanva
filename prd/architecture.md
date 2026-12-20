@@ -173,6 +173,30 @@ export default defineConfig({
 });
 ```
 
+Stored form: `config_versions.body` is canonical JSON (keys sorted, no
+functions), the same document `fluxwren pull` prints as JSON. Helpers in the
+TS file compile to it: `z.object(...)` becomes JSON Schema, `tcf({...})`
+becomes `{ "adapter": "tcf", "map": {...} }`, `metaCapi({...})` becomes
+`{ "module": "meta", ... }`.
+
+```
+{ "v": 1,
+  "plan":         { "<event>": { "routeFrom"?: "<source name>", "wait"?: "10m", "onViolation"?: "flag" | "block", "properties"?: <JSON Schema> } },
+  "destinations": { "<key>": { "module": "webhook", "connection"?: "<name>", "settings": {...}, "purposes": [...], "enabled": true,
+                               "events"?: { "<event>" | "*": { "path"?: "server" | "browser" | "both", "as"?: "...", "fields"?: [...] } } } },
+  "consent":      {...}, "identity": {...} }
+```
+
+A destination with no `events` gets every event on its module's default
+path. An item is one entry under `plan`, `destinations`, `consent` or
+`identity`. Approval hashes (D23) and partial publish (B152) work on items:
+the hash is SHA-256 of the item's canonical JSON with its key.
+
+Sources are not versioned. Their keys, secrets, auth mode and origins live
+in the `sources` table and change at once, by an owner (B123). Config refers
+to a source by name (`routeFrom`). `fluxwren pull` lists sources for
+reference and `fluxwren push` ignores them.
+
 On publish the collector stores the version, assembles each browser
 source's bundle from catalogue modules (D16) and serves it at `/v1/sdk.js`.
 Collectors and workers poll for the published version every 10 seconds. Each
