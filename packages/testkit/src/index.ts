@@ -1,7 +1,9 @@
 import { createHash, randomBytes } from "node:crypto";
 import { CreateBucketCommand, S3Client } from "@aws-sdk/client-s3";
 import pg from "pg";
-import { asSystem, connect, migrate, sources, workspaces, type Db } from "@fluxwren/db";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { asSystem, configVersions, connect, inWorkspace, migrate, sources, workspaces, type Db } from "@fluxwren/db";
 
 // Tests run against the compose services (compose.yaml).
 export const ADMIN_URL = process.env["TEST_DATABASE_URL"] ?? "postgres://fluxwren:fluxwren@localhost:5433/fluxwren";
@@ -40,13 +42,13 @@ export async function freshDatabase(): Promise<TestDatabase> {
 }
 
 // A source in a new workspace, or in workspaceId when given.
-export async function seedSource(db: Db, type: "browser" | "server" = "browser", origins: string[] = [], workspaceId?: string) {
+export async function seedSource(db: Db, type: "browser" | "server" = "browser", origins: string[] = [], workspaceId?: string, name = "test") {
   const writeKey = `wk_${randomBytes(9).toString("hex")}`;
   const secret = type === "server" ? `sk_${randomBytes(16).toString("hex")}` : undefined;
   const secretHash = secret === undefined ? null : createHash("sha256").update(secret).digest("hex");
   const { ws, src } = await asSystem(db, async (tx) => {
     const [ws] = workspaceId ? [{ id: workspaceId }] : await tx.insert(workspaces).values({ name: "test" }).returning();
-    const [src] = await tx.insert(sources).values({ workspaceId: ws!.id, name: "test", type, writeKey, secretHash, origins }).returning();
+    const [src] = await tx.insert(sources).values({ workspaceId: ws!.id, name, type, writeKey, secretHash, origins }).returning();
     return { ws, src };
   });
   return { workspaceId: ws!.id, sourceId: src!.id, writeKey, secret: secret ?? "" };
@@ -66,4 +68,43 @@ export async function freshBucket(s3: S3Client): Promise<string> {
   const bucket = `t-${randomBytes(6).toString("hex")}`;
   await s3.send(new CreateBucketCommand({ Bucket: bucket }));
   return bucket;
+}
+
+// A published config version, as publish would store it.
+export async function seedConfig(db: Db, workspaceId: string, version: number, body: unknown, publishedAt: Date) {
+  await inWorkspace(db, workspaceId, (tx) =>
+    tx.insert(configVersions).values({ workspaceId, version, body, kind: "publish", author: "test", publishedAt, changes: [] }),
+  );
+}
+
+export type VendorRequest = { headers: Record<string, string | string[] | undefined>; body: any };
+export type FakeVendor = {
+  url: string;
+  requests: VendorRequest[];
+  // Answer the next requests with these, then 200.
+  respond: (...answers: { status: number; headers?: Record<string, string>; body?: unknown }[]) => void;
+  close: () => Promise<void>;
+};
+
+// A real local HTTP server standing in for a vendor.
+export async function fakeVendor(): Promise<FakeVendor> {
+  const requests: VendorRequest[] = [];
+  let answers: { status: number; headers?: Record<string, string>; body?: unknown }[] = [];
+  const server = createServer((req, res) => {
+    let raw = "";
+    req.on("data", (c: Buffer) => (raw += c.toString()));
+    req.on("end", () => {
+      requests.push({ headers: req.headers, body: raw ? JSON.parse(raw) : undefined });
+      const a = answers.shift() ?? { status: 200, body: { ok: true } };
+      res.writeHead(a.status, { "content-type": "application/json", ...a.headers });
+      res.end(JSON.stringify(a.body ?? {}));
+    });
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  return {
+    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/hook`,
+    requests,
+    respond: (...a) => (answers = a),
+    close: () => new Promise((r) => server.close(() => r())),
+  };
 }
