@@ -1,0 +1,90 @@
+import { randomBytes } from "node:crypto";
+import { createServer, type AddressInfo } from "node:net";
+import { fileURLToPath } from "node:url";
+import { serve } from "@hono/node-server";
+import { createApi, Tail } from "@fluxwren/api";
+import { createAuth } from "@fluxwren/auth";
+import { asSystem, members, workspaces, type Role } from "@fluxwren/db";
+import { catalogue } from "@fluxwren/destinations";
+import { createIngest } from "@fluxwren/ingest";
+import { freshDatabase, seedSource } from "@fluxwren/testkit";
+import { deliverDue, routeBatch, VersionCache } from "@fluxwren/worker";
+
+const consoleDir = fileURLToPath(new URL("../../apps/console/dist", import.meta.url));
+
+async function freePort(): Promise<number> {
+  const s = createServer();
+  await new Promise<void>((r) => s.listen(0, "127.0.0.1", r));
+  const port = (s.address() as AddressInfo).port;
+  await new Promise((r) => s.close(r));
+  return port;
+}
+
+// The api serving the built console on one origin, as in production, with an in-process collector and worker.
+export async function startConsole() {
+  const port = await freePort();
+  const url = `http://127.0.0.1:${port}`;
+  const t = await freshDatabase();
+  const auth = createAuth({ pool: t.db.$client, secret: randomBytes(32).toString("hex"), baseURL: url });
+  const secretKey = randomBytes(32);
+  const tail = new Tail(t.db);
+  // The api's clock, moved forward by advance() to see what time does.
+  let offset = 0;
+  const now = () => new Date(Date.now() + offset);
+  const app = createApi({ db: t.db, auth, catalogue, secretKey, publicUrl: url, now, tail, consoleDir });
+  const server = serve({ fetch: app.fetch, port, hostname: "127.0.0.1" });
+  await new Promise((r) => server.once("listening", r));
+  const ingest = createIngest(t.db);
+
+  async function user(name: string, opts: { admin?: boolean } = {}) {
+    const email = `${name}-${randomBytes(3).toString("hex")}@shop.example`;
+    const password = randomBytes(12).toString("hex");
+    const r = await auth.api.createUser({ body: { email, password, name, role: opts.admin ? "admin" : "user" } });
+    return { id: r.user.id, email, password };
+  }
+
+  async function workspace(name: string, people: [{ id: string }, Role, boolean?][]) {
+    return asSystem(t.db, async (tx) => {
+      const [w] = await tx.insert(workspaces).values({ name }).returning();
+      for (const [u, role, approver] of people) await tx.insert(members).values({ workspaceId: w!.id, userId: u.id, role, approver: approver ?? false });
+      return w!.id;
+    });
+  }
+
+  async function sources(workspaceId: string, siteOrigin = "https://shop.example") {
+    const web = await seedSource(t.db, "browser", [siteOrigin], workspaceId, "web");
+    const api = await seedSource(t.db, "server", [], workspaceId, "api");
+    const fromWeb = (batch: unknown[]) => ingest.request("/v1/batch", { method: "POST", headers: { origin: siteOrigin }, body: JSON.stringify({ writeKey: web.writeKey, batch }) });
+    const fromServer = (batch: unknown[]) =>
+      ingest.request("/v1/batch", { method: "POST", headers: { authorization: `Basic ${btoa(`${api.writeKey}:${api.secret}`)}` }, body: JSON.stringify({ batch }) });
+    return { web, api, fromWeb, fromServer };
+  }
+
+  // One pass of the worker: route what is queued, then deliver what is due.
+  async function work() {
+    const versions = new VersionCache(t.db);
+    await versions.refresh();
+    await routeBatch({ db: t.db, versions, catalogue, now: () => new Date() });
+    await deliverDue({ db: t.db, versions, catalogue, now: () => new Date(), secretKey });
+  }
+
+  return {
+    url,
+    t,
+    user,
+    workspace,
+    sources,
+    work,
+    advance: (ms: number) => void (offset += ms),
+    close: async () => {
+      // Pages still polling would otherwise reach a dropped database.
+      const http = server as import("node:http").Server;
+      http.closeAllConnections();
+      await new Promise((r) => http.close(r));
+      await tail.close();
+      await t.drop();
+    },
+  };
+}
+
+export type ConsoleApp = Awaited<ReturnType<typeof startConsole>>;
