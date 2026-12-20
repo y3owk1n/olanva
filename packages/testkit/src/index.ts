@@ -101,7 +101,13 @@ export async function fakeVendor(): Promise<FakeVendor> {
     let raw = "";
     req.on("data", (c: Buffer) => (raw += c.toString()));
     req.on("end", () => {
-      requests.push({ path: req.url ?? "/", headers: req.headers, raw, body: raw ? JSON.parse(raw) : undefined });
+      let body: unknown;
+      try {
+        body = raw ? JSON.parse(raw) : undefined;
+      } catch {
+        // a form or text body, kept in raw
+      }
+      requests.push({ path: req.url ?? "/", headers: req.headers, raw, body });
       const a = answers.shift() ?? { status: 200, body: { ok: true } };
       res.writeHead(a.status, { "content-type": "application/json", ...cors, ...a.headers });
       res.end(JSON.stringify(a.body ?? {}));
