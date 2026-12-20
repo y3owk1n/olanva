@@ -2,7 +2,8 @@ import { createHmac } from "node:crypto";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { catalogue } from "@fluxwren/destinations";
 import { createIngest } from "@fluxwren/ingest";
-import { fakeVendor, type FakeVendor } from "@fluxwren/testkit";
+import { deriveEventId } from "@fluxwren/ids";
+import { fakeVendor, seedSource, type FakeVendor } from "@fluxwren/testkit";
 import { checkAlerts, deliverDue, routeBatch, VersionCache } from "@fluxwren/worker";
 import { harness } from "./harness.js";
 
@@ -141,4 +142,81 @@ test("B59 a webhook field grants or denies its purpose on the profile, under the
   p = (await s.mia.get(`${s.path}/profiles?email=eli@shop.example`)).body.profile;
   expect(p.consent.marketing).toMatchObject({ granted: false, at: at(5) });
   expect(Object.keys(p.consent)).toEqual(["marketing"]);
+});
+
+// A connected app of any kind: its source and a way to call its webhook address.
+async function app(module: string, secrets: Record<string, string>, settings: object = {}) {
+  const w = await h.workspace({ mia: { role: "owner" } });
+  const mia = w.users.mia!;
+  expect((await mia.put(`${w.path}/connections/${module}`, { module, secrets })).status).toBe(200);
+  const made = await mia.post(`${w.path}/sources`, { name: module, type: "connector", module, connection: module, settings });
+  expect(made.status).toBe(201);
+  const ingest = createIngest(h.t.db, { now: () => clock, secretKey: h.secretKey });
+  const send = (body: string, headers: Record<string, string>) => ingest.request(`/v1/hooks/${made.body.source.id}`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body });
+  const events = async (name: string) => (await mia.get(`${w.path}/events?name=${encodeURIComponent(name)}`)).body.events as any[];
+  const body = async (eventId: string) => (await mia.get(`${w.path}/events/${eventId}`)).body;
+  return { ...w, mia, send, events, body };
+}
+
+test("B181 a Shopify orders/create webhook becomes one Order Completed with the order id as its dedupKey, one event with the storefront's own", async () => {
+  const s = await app("shopify", { webhookSecret: "shpss_key" });
+  const hook = { module: "webhook", settings: { url: vendor.url } };
+  expect((await s.mia.put(`${s.path}/draft`, { config: { v: 1, destinations: { hook } } })).status).toBe(200);
+  expect((await s.mia.post(`${s.path}/publish`)).status).toBe(200);
+  // As Shopify sends it: ids past 2^53 as JSON numbers, money as decimal text.
+  const order = `{"id":820982911946154508,"admin_graphql_api_id":"gid://shopify/Order/820982911946154508","email":"jon@example.com","created_at":"2026-12-20T10:00:00-05:00","currency":"USD","total_price":"404.95","phone":null,"customer":{"id":115310627314723954,"email":"jon@example.com","phone":null},"line_items":[{"id":866550311766439020,"product_id":632910392,"variant_id":null,"sku":"SKU2006-001","title":"IPod Nano","quantity":1,"price":"199.00"}]}`;
+  const sign = (b: string, key = "shpss_key") => createHmac("sha256", key).update(b).digest("base64");
+  expect((await s.send(order, { "x-shopify-topic": "orders/create", "x-shopify-hmac-sha256": sign(order, "other") })).status).toBe(401);
+  expect((await s.send(order, { "x-shopify-topic": "orders/create", "x-shopify-hmac-sha256": sign(order) })).status).toBe(200);
+  // A topic nobody mapped is answered, so Shopify does not retry it.
+  await expect((await s.send(order, { "x-shopify-topic": "orders/cancelled", "x-shopify-hmac-sha256": sign(order) })).json()).resolves.toMatchObject({ ignored: expect.any(String) });
+  // The storefront's server sends the same order with the order id as its dedupKey (B22).
+  const web = await seedSource(h.t.db, "server", [], s.ws, "store");
+  const ingest = createIngest(h.t.db, { now: () => clock });
+  const storefront = { type: "track", event: "Order Completed", userId: "u-jon", messageId: deriveEventId(s.ws, "Order Completed", "820982911946154508"), properties: { order_id: "820982911946154508", total: 404.95 } };
+  expect((await ingest.request("/v1/batch", { method: "POST", headers: { authorization: `Basic ${btoa(`${web.writeKey}:${web.secret}`)}` }, body: JSON.stringify({ batch: [storefront] }) })).status).toBe(200);
+  await route();
+
+  const listed = await s.events("Order Completed");
+  expect(new Set(listed.map((e) => e.eventId))).toEqual(new Set([storefront.messageId]));
+  const detail = await s.body(storefront.messageId);
+  expect(detail.deliveries.filter((d: any) => d.destination === "hook" && d.status !== "skipped")).toHaveLength(1);
+  const fromShopify = detail.copies.find((c: any) => c.body.context?.externalIds);
+  expect(fromShopify.body).toMatchObject({
+    timestamp: "2026-12-20T15:00:00.000Z",
+    properties: { order_id: "820982911946154508", total: 404.95, currency: "USD", products: [{ product_id: "632910392", sku: "SKU2006-001", quantity: 1, price: 199 }] },
+    context: { traits: { email: "jon@example.com" }, externalIds: [{ type: "shopify_customer_id", id: "115310627314723954" }] },
+  });
+  expect((await s.mia.get(`${s.path}/profiles?shopify_customer_id=115310627314723954`)).body.profile.identifiers.map((i: any) => i.type).sort()).toEqual(["email", "shopify_customer_id"]);
+});
+
+test("B182 a Stripe invoice.paid or checkout.session.completed becomes the mapped event in the currency's own units, with the Stripe customer as an identifier", async () => {
+  const s = await app("stripe", { signingSecret: "whsec_test" });
+  const now = () => Math.floor(clock.getTime() / 1000);
+  const signed = (event: object, t = now()) => {
+    const b = JSON.stringify(event);
+    return s.send(b, { "stripe-signature": `t=${t},v1=${"0".repeat(64)},v1=${createHmac("sha256", "whsec_test").update(`${t}.${b}`).digest("hex")}` });
+  };
+  const evt = (type: string, object: object) => ({ id: `evt_${type}`, type, created: now(), data: { object } });
+
+  // A one-time payment with an invoice, and that invoice's own invoice.paid: one order.
+  const session = { id: "cs_1", object: "checkout.session", mode: "payment", payment_status: "paid", invoice: "in_1", amount_total: 129900, currency: "usd", customer: "cus_1", customer_details: { email: "kim@shop.example", phone: null } };
+  expect((await signed(evt("checkout.session.completed", session))).status).toBe(200);
+  expect((await signed(evt("invoice.paid", { id: "in_1", amount_paid: 129900, currency: "usd", customer: "cus_1", customer_email: "kim@shop.example" }))).status).toBe(200);
+  // A subscription's checkout is left to its invoice.paid, which counts in yen as yen.
+  const sub = await signed(evt("checkout.session.completed", { ...session, id: "cs_2", mode: "subscription", invoice: "in_2" }));
+  expect(await sub.json()).toMatchObject({ ignored: expect.any(String) });
+  expect((await signed(evt("invoice.paid", { id: "in_2", amount_paid: 5000, currency: "jpy", customer: "cus_1" }))).status).toBe(200);
+  // A signature from more than five minutes ago is refused.
+  expect((await signed(evt("invoice.paid", { id: "in_3", amount_paid: 1, currency: "usd" }), now() - 600)).status).toBe(401);
+  await route();
+
+  const orders = await s.events("Order Completed");
+  const totals = await Promise.all(orders.map(async (e) => (await s.body(e.eventId)).copies[0].body.properties));
+  expect(totals.sort((a, b) => a.order_id.localeCompare(b.order_id))).toEqual([
+    { order_id: "in_1", total: 1299, currency: "USD" },
+    { order_id: "in_2", total: 5000, currency: "JPY" },
+  ]);
+  const p = (await s.mia.get(`${s.path}/profiles?stripe_customer_id=cus_1`)).body.profile;
+  expect(p.identifiers.map((i: any) => i.type).sort()).toEqual(["email", "stripe_customer_id"]);
 });
