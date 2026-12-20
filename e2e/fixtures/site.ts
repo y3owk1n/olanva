@@ -16,6 +16,8 @@ export type Site = {
   t: TestDatabase;
   // Pages and scripts served on the same origin as the collector (/_e/, D4).
   files: Map<string, { type: string; body: string }>;
+  // The site's own backend: POST handlers by path, which get the browser's cookies.
+  backend: Map<string, (req: Request) => Promise<Response>>;
   rawLog: () => Promise<Record<string, unknown>[]>;
   close: () => Promise<void>;
 };
@@ -25,8 +27,10 @@ export async function startSite(): Promise<Site> {
   const s3 = testS3();
   const bucket = await freshBucket(s3);
   const files = new Map<string, { type: string; body: string }>();
+  const backend = new Map<string, (req: Request) => Promise<Response>>();
   const app = new Hono();
   app.route("/_e", createIngest(t.db));
+  app.post("*", (c) => backend.get(c.req.path)?.(c.req.raw) ?? c.notFound());
   app.get("*", (c) => {
     const f = files.get(c.req.path);
     return f ? c.body(f.body, 200, { "content-type": f.type }) : c.notFound();
@@ -43,6 +47,7 @@ export async function startSite(): Promise<Site> {
     sourceId,
     t,
     files,
+    backend,
     rawLog: async () => {
       await flushRawLog({ db: t.db, s3, bucket, instance: "e2e" });
       const list = await s3.send(new ListObjectsV2Command({ Bucket: bucket }));
