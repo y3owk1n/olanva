@@ -37,7 +37,7 @@ const latest = async (tx: Tx, q: ReturnType<typeof sql>): Promise<Date | null> =
   return at ? new Date(at) : null;
 };
 
-// The items steps 3 to 5 can tick (B170). Later steps add theirs. Evidence looks back
+// The items steps 3 to 7 can tick (B170). Later steps add theirs. Evidence looks back
 // 7 days. An item ticked earlier keeps its tick and its last seen time.
 const ITEMS: Item[] = [
   {
@@ -86,6 +86,23 @@ const ITEMS: Item[] = [
       latest(
         tx,
         sql`select max(e.received_at) as at from events e join sources s on s.id = e.source_id where e.workspace_id = ${ws} and e.received_at > ${since} and s.type = 'server' and e.body->'context'->>'ip' is not null and e.body->'context'->>'userAgent' is not null`,
+      ),
+  },
+  {
+    id: "linked",
+    half: "engineer",
+    title: "An identify links a web visitor to an email",
+    missing: "No identify has linked a site visitor to an email yet. Call fluxwren.identify with the email when a visitor signs up or sends a form, or name the email field in a codeless form rule.",
+    stale: "No identify linked a visitor to an email in the last week.",
+    freshMs: 7 * 24 * HOUR,
+    // The identify's profile, or the one it later merged into, has both.
+    evidence: (tx, ws, _, since) =>
+      latest(
+        tx,
+        sql`select max(e.received_at) as at from events e join profiles p on p.workspace_id = e.workspace_id and p.id = e.profile_id
+            where e.workspace_id = ${ws} and e.received_at > ${since} and e.type = 'identify'
+            and exists (select 1 from identifiers i where i.workspace_id = ${ws} and i.profile_id = coalesce(p.merged_into, p.id) and i.type = 'anonymous_id')
+            and exists (select 1 from identifiers i where i.workspace_id = ${ws} and i.profile_id = coalesce(p.merged_into, p.id) and i.type = 'email')`,
       ),
   },
   {
