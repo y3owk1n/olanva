@@ -615,7 +615,7 @@ test("B189 a CRM read on a schedule shows its last good read and why the last on
   await page.reload();
   await expect(page.getByRole("alert")).toContainText("HubSpot refused the access token");
 
-  await app.pull(async () => new Response(JSON.stringify({ results: [] }), { status: 200 }));
+  await app.pull(async (input) => new Response(JSON.stringify(String(input).includes("/account-info/") ? { portalId: 111 } : { results: [] }), { status: 200 }));
   await page.reload();
   await expect(page.getByText(/^Last good read/)).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
