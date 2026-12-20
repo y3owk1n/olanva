@@ -282,7 +282,7 @@ export function DestinationView() {
 
       <div className="grid gap-12 lg:grid-cols-[1fr_20rem]">
         <div className="grid content-start gap-12">
-          <Rules key={draft.data.revision} d={d} module={module} edit={edit} update={update} />
+          <Rules d={d} module={module} edit={edit} update={update} />
         </div>
         <aside className="grid content-start gap-8">
           <div className="flex items-center justify-between gap-4">
@@ -323,7 +323,7 @@ export function DestinationView() {
               ))}
             </dl>
           </section>
-          <Purposes key={draft.data.revision} d={d} edit={edit} update={update} />
+          <Purposes d={d} edit={edit} update={update} />
         </aside>
       </div>
     </>
@@ -383,6 +383,8 @@ function Rules({ d, module, edit, update }: { d: Destination; module: Module; ed
               </TableCell>
               <TableCell>
                 <Input
+                  // Keyed on the saved value, so a discard or another person's save shows here.
+                  key={r.as ?? ""}
                   defaultValue={r.as ?? ""}
                   placeholder={k}
                   disabled={!edit}
@@ -458,6 +460,7 @@ function Purposes({ d, edit, update }: { d: Destination; edit: boolean; update: 
       <h2 className="mb-1 font-semibold">Consent purposes</h2>
       <p className="mb-2 text-sm text-muted-foreground">The visitor must grant all of these before events go here. Empty means only necessary.</p>
       <Input
+        key={d.purposes.join()}
         defaultValue={d.purposes.join(", ")}
         disabled={!edit}
         placeholder="analytics, advertising"

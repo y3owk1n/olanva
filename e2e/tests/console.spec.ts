@@ -103,6 +103,50 @@ test("B122 a new secret for a published destination waits in the draft until it 
   expect(await send()).toBe("Bearer new-token-BBBB");
 });
 
+test("B203 in the console an event rule renames an event, and an event not listed is not sent", async ({ page }) => {
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("Rules shop", [[mia, "owner"]]);
+  const s = await app.sources(ws);
+  await signIn(page, mia);
+  await addWebhook(page, ws, "orders", vendor.url);
+
+  await page.getByLabel("Event to add").fill("Order Completed");
+  await page.getByLabel("Event to add").press("Enter");
+  // Typing on while the rename saves keeps both. The save is held until the typing is done.
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  await page.route("**/draft", async (route) => {
+    if (route.request().method() === "PUT") await held;
+    await route.continue();
+  });
+  await page.getByLabel("Name Order Completed arrives as").fill("purchase");
+  await page.getByLabel("Event to add").pressSequentially("Signed Up");
+  const saved = page.waitForResponse((r) => r.url().endsWith("/draft") && r.request().method() === "PUT");
+  release();
+  await saved;
+  // Two frames, so React has rendered the saved draft.
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  await expect(page.getByLabel("Name Order Completed arrives as")).toHaveValue("purchase");
+  await expect(page.getByLabel("Event to add")).toBeFocused();
+  await expect(page.getByLabel("Event to add")).toHaveValue("Signed Up");
+  await page.getByLabel("Event to add").press("Enter");
+  await expect(page.getByLabel("Name Signed Up arrives as")).toBeVisible();
+  await expect(page.getByLabel("Name Order Completed arrives as")).toHaveValue("purchase");
+  await page.getByLabel("Every other event").click();
+  await page.getByRole("option", { name: "Not sent" }).click();
+  await publish(page);
+
+  const before = vendor.requests.length;
+  const id = () => crypto.randomUUID();
+  await s.fromServer([
+    { type: "track", event: "Order Completed", messageId: id(), userId: "u-1" },
+    { type: "track", event: "Product Viewed", messageId: id(), userId: "u-1" },
+  ]);
+  await app.work();
+  const sent = vendor.requests.slice(before).flatMap((r) => (r.body as { batch: { event?: string }[] }).batch.map((e) => e.event));
+  expect(sent).toEqual(["purchase"]);
+});
+
 test("B150 in the console an approver other than the author reviews each changed field and approves", async ({ browser }) => {
   const mia = await app.user("Mia");
   const ana = await app.user("Ana");
