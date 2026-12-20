@@ -508,7 +508,10 @@ async function tallySource(tx: Tx, source: Source, at: Date, rejected: string | 
 function connectorEvent(source: Source, { dedupKey, shared, consent, record: _, ...e }: SourceEvent, now: Date): Event | undefined {
   const key = shared ? dedupKey : `${source.id}:${dedupKey}`;
   const changes = consent?.map(({ since: _s, ...x }) => ({ ...x, at: x.at || e.timestamp || now.toISOString() }));
-  const event = { ...e, messageId: deriveEventId(source.workspaceId, e.event ?? e.type, key), ...(changes?.length && { context: { ...e.context, sourceConsent: changes } }) };
+  // The app it came from, so ads see a CRM's events as the CRM's own (B186).
+  const module = connectors[source.module ?? ""];
+  const app = { name: source.module, title: module?.title, ...(module?.crm && { crm: true }) };
+  const event = { ...e, messageId: deriveEventId(source.workspaceId, e.event ?? e.type, key), context: { ...e.context, app, ...(changes?.length && { sourceConsent: changes }) } };
   const parsed = connectorEventSchema.safeParse(event);
   return parsed.success && Buffer.byteLength(JSON.stringify(event)) <= MAX_EVENT_BYTES ? (parsed.data as Event) : undefined;
 }
