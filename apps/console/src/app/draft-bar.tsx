@@ -8,6 +8,34 @@ import { call, type Change, type Draft } from "@/lib/api";
 import { itemLabel, plural } from "@/lib/format";
 import { can, showError, useDraft, useWorkspace } from "@/lib/workspace";
 
+// Every leaf of a config item, by its dotted path.
+function leaves(v: unknown, at = "", out = new Map<string, string>()): Map<string, string> {
+  if (v && typeof v === "object" && !Array.isArray(v) && Object.keys(v).length) for (const [k, x] of Object.entries(v)) leaves(x, at ? `${at}.${k}` : k, out);
+  else if (at) out.set(at, JSON.stringify(v));
+  return out;
+}
+
+// What an approver reviews: each field the change touches, as published and as drafted.
+function Fields({ c }: { c: Change }) {
+  const was = leaves(c.before);
+  const now = leaves(c.after);
+  const paths = [...new Set([...was.keys(), ...now.keys()])].sort().filter((p) => was.get(p) !== now.get(p));
+  if (paths.length === 0) return null;
+  return (
+    <dl className="mt-1.5 grid gap-1 font-mono text-xs">
+      {paths.map((p) => (
+        <div key={p} className="flex flex-wrap gap-x-3">
+          <dt className="opacity-75">{p}</dt>
+          <dd className="flex flex-wrap gap-x-3">
+            {was.has(p) && <del className="opacity-70">{was.get(p)}</del>}
+            {now.has(p) ? <ins className="font-semibold no-underline">{now.get(p)}</ins> : <span className="opacity-70">removed</span>}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 const needsApproval = (d: Draft, c: Change) => d.approvals === "all" || (d.approvals === "protected" && c.protected);
 
 // Always visible while the shared draft has changes (prd/architecture.md, Console).
@@ -101,6 +129,9 @@ export function DraftBar() {
                     {needsApproval(d, c) && (c.approvedBy.length ? `. Approved by ${c.approvedBy.join(", ")}` : ". Waiting for approval")}
                   </span>
                 </label>
+                <div className="basis-full pl-7">
+                  <Fields c={c} />
+                </div>
               </li>
             ))}
           </ul>
