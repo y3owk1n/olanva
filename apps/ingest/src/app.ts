@@ -3,21 +3,23 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
-import { browserPlan, configSchema, consentPolicy, EMPTY_CONFIG } from "@fluxwren/config";
-import { granted } from "@fluxwren/consent";
+import { browserPlan, check, configSchema, consentPolicy, EMPTY_CONFIG, type Config, type Verdict } from "@fluxwren/config";
+import { granted, type Policy } from "@fluxwren/consent";
 import { clientIp, encodeFwConsent, parseCookies, vendorCookies, type IpOptions } from "@fluxwren/cookies";
 import { uuidv7 } from "@fluxwren/ids";
 import { catalogue } from "@fluxwren/destinations";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { auth as basicAuth } from "hono/utils/basic-auth";
-import { asSystem, configVersions, cspReports, inWorkspace, ingestDedup, ingestQueue, rawOutbox, receipts, sources, type Db } from "@fluxwren/db";
+import { asSystem, configVersions, cspReports, inWorkspace, ingestDedup, ingestQueue, rawOutbox, receipts, sources, violations, type Db, type Tx } from "@fluxwren/db";
 import { batchSchema, eventSchema, newEventId, pathTypes, TAIL_CHANNEL, toRawLogLine, type Event, type TailSummary } from "@fluxwren/spec";
 import { clicksOf, cookie, idCookie, readCookies, sessionOf, touch, withClicks } from "./identity.js";
 
 // ip: which proxies' X-Forwarded-For to believe (FW_TRUSTED_PROXIES).
 export type IngestOptions = { now?: () => Date; ip?: IpOptions };
-type Deps = { db: Db; now: () => Date; ip: IpOptions };
+type Published = { config: Config; version: number; policy: Policy };
+// configs: the published config per workspace, parsed once a version so plan schemas compile once (D15).
+type Deps = { db: Db; now: () => Date; ip: IpOptions; configs: Map<string, Published> };
 
 // The site's own proxy and private networks, unless FW_TRUSTED_PROXIES says otherwise.
 export const PRIVATE_RANGES = ["127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "::1/128", "fc00::/7"];
@@ -53,12 +55,19 @@ async function authenticate(db: Db, req: Request, bodyWriteKey: unknown): Promis
 }
 
 // The workspace's published config, or the empty one before the first publish.
-async function published(db: Db, workspaceId: string) {
-  const [v] = await inWorkspace(db, workspaceId, (tx) =>
-    tx.select({ version: configVersions.version, body: configVersions.body }).from(configVersions).where(eq(configVersions.workspaceId, workspaceId)).orderBy(desc(configVersions.version)).limit(1),
-  );
-  const config = v ? configSchema.parse(v.body) : EMPTY_CONFIG;
-  return { config, version: v?.version ?? 0, policy: consentPolicy(config) };
+async function published(deps: Deps, workspaceId: string): Promise<Published> {
+  return inWorkspace(deps.db, workspaceId, async (tx) => {
+    const where = eq(configVersions.workspaceId, workspaceId);
+    const [v] = await tx.select({ version: configVersions.version }).from(configVersions).where(where).orderBy(desc(configVersions.version)).limit(1);
+    const version = v?.version ?? 0;
+    const hit = deps.configs.get(workspaceId);
+    if (hit?.version === version) return hit;
+    const [row] = version ? await tx.select({ body: configVersions.body }).from(configVersions).where(sql`${where} and ${configVersions.version} = ${version}`) : [];
+    const config = row ? configSchema.parse(row.body) : EMPTY_CONFIG;
+    const out = { config, version, policy: consentPolicy(config) };
+    deps.configs.set(workspaceId, out);
+    return out;
+  });
 }
 
 const gpcOn = (c: Context) => c.req.header("sec-gpc") === "1";
@@ -67,7 +76,7 @@ const gpcOn = (c: Context) => c.req.header("sec-gpc") === "1";
 // of the identity cookie on the events that carry its id (B6, B10). The response refreshes
 // the cookie (B5).
 async function fromBrowser(deps: Deps, c: Context, source: Source, events: (Event & { messageId: string })[]) {
-  const { policy } = await published(deps.db, source.workspaceId);
+  const { policy } = await published(deps, source.workspaceId);
   const gpc = gpcOn(c);
   const { id, consent } = readCookies(c.req.header("cookie"));
   const now = deps.now().getTime();
@@ -121,6 +130,9 @@ async function accept(deps: Deps, c: Context, writeKey: unknown, raws: unknown[]
     if (!byId.has(event.messageId)) byId.set(event.messageId, event);
   }
   if (source.type === "browser") await fromBrowser(deps, c, source, [...byId.values()]);
+  // The plan's verdict on each event (D15). A violation never fails the request.
+  const { config } = await published(deps, source.workspaceId);
+  const verdicts = new Map<string, Verdict>([...byId.values()].map((e) => [e.messageId, check(config.plan, e)]));
 
   // One transaction, so 200 means every event is queued and bound for the raw log (B1, B4).
   await inWorkspace(db, source.workspaceId, async (tx) => {
@@ -140,8 +152,10 @@ async function accept(deps: Deps, c: Context, writeKey: unknown, raws: unknown[]
     const rows = [...byId.values()]
       .filter((event) => isFresh.has(event.messageId))
       .map((event) => ({ event, line: toRawLogLine(event, source.workspaceId, source.id, rcv) }));
-    await tx.insert(ingestQueue).values(
-      rows.map(({ event }) => ({
+    // A blocked event goes to the raw log only, so the router never sees it (B60).
+    const routed = rows.filter(({ event }) => verdicts.get(event.messageId)!.action !== "block");
+    if (routed.length) await tx.insert(ingestQueue).values(
+      routed.map(({ event }) => ({
         workspaceId: source.workspaceId,
         sourceId: source.id,
         eventId: event.messageId,
@@ -153,6 +167,7 @@ async function accept(deps: Deps, c: Context, writeKey: unknown, raws: unknown[]
     await tx.insert(rawOutbox).values(
       rows.map(({ line }) => ({ workspaceId: source.workspaceId, sourceId: source.id, receivedAt, line })),
     );
+    await record(tx, source.workspaceId, rcv, receivedAt, rows.map(({ event, line }) => ({ event: event.type === "track" ? event.event : "", sample: line.event, verdict: verdicts.get(event.messageId)! })));
     // Sent on commit, for `fluxwren tail` (B12).
     const summaries = rows.map(({ event }): string => {
       const s: TailSummary = { ws: source.workspaceId, src: source.id, rcv, id: event.messageId, type: event.type };
@@ -164,6 +179,28 @@ async function accept(deps: Deps, c: Context, writeKey: unknown, raws: unknown[]
     await tx.execute(sql`select pg_notify(${TAIL_CHANNEL}, s) from unnest(${sql.param(summaries)}::text[]) as s`);
   });
   return c.json({ ok: true });
+}
+
+// B63: violations counted per event, rule and day. The sample is the raw log's event, personal fields lifted out.
+async function record(tx: Tx, workspaceId: string, rcv: string, at: Date, checked: { event: string; sample: unknown; verdict: Verdict }[]) {
+  const day = rcv.slice(0, 10);
+  const rows = new Map<string, typeof violations.$inferInsert>();
+  for (const { event, sample, verdict } of checked) {
+    if (verdict.action === "pass") continue;
+    for (const v of verdict.violations) {
+      const key = `${event}\n${v.rule}`;
+      const prev = rows.get(key);
+      rows.set(key, { workspaceId, event, rule: v.rule, day, action: verdict.action, message: v.message, count: (prev?.count ?? 0) + 1, sample, lastSeenAt: at });
+    }
+  }
+  if (rows.size === 0) return;
+  await tx
+    .insert(violations)
+    .values([...rows.values()])
+    .onConflictDoUpdate({
+      target: [violations.workspaceId, violations.event, violations.rule, violations.day],
+      set: { count: sql`${violations.count} + excluded.count`, action: sql`excluded.action`, message: sql`excluded.message`, sample: sql`excluded.sample`, lastSeenAt: sql`excluded.last_seen_at` },
+    });
 }
 
 // Bodies come as JSON whatever the content type (analytics.js sends text/plain).
@@ -203,7 +240,7 @@ const consentSchema = z.object({
 });
 
 export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
-  const deps: Deps = { db, now: opts.now ?? (() => new Date()), ip: opts.ip ?? { trusted: PRIVATE_RANGES } };
+  const deps: Deps = { db, now: opts.now ?? (() => new Date()), ip: opts.ip ?? { trusted: PRIVATE_RANGES }, configs: new Map() };
   const app = new Hono();
 
   app.get("/v1/sdk.js", async (c) => {
@@ -212,7 +249,7 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
     const type = { "content-type": "text/javascript; charset=utf-8" };
     if (!source) return c.body(`/* fluxwren: unknown write key ${JSON.stringify(key)} */\n`, 404, type);
     // The parts this source's published destinations run on the page, then the core (B11, B120).
-    const { config: published_, policy } = await published(db, source.workspaceId);
+    const { config: published_, policy } = await published(deps, source.workspaceId);
     const destinations = source.type === "browser" ? browserPlan(published_, catalogue) : [];
     const parts = [...new Set(destinations.map((d) => d.module))].map(part);
     const config = JSON.stringify(JSON.stringify({ workspaceId: source.workspaceId, destinations, consent: policy }));
@@ -240,7 +277,7 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
     const source = await authenticate(db, c.req.raw, parsed.data.writeKey);
     if (!source || source.type !== "browser") return c.json({ error: "unknown write key" }, 401);
     if (!source.origins.includes(c.req.header("origin") ?? "")) return c.json({ error: "origin not allowed for this source" }, 403);
-    const { policy, version } = await published(db, source.workspaceId);
+    const { policy, version } = await published(deps, source.workspaceId);
     const now = deps.now().getTime();
     const purposes = granted(policy, parsed.data.purposes, gpcOn(c));
     const { id, consent } = readCookies(c.req.header("cookie"));
