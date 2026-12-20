@@ -1,6 +1,6 @@
 import { desc, eq } from "drizzle-orm";
-import { configSchema, diff, eventKey, payloadFor, ruleFor, type Config, type DestinationConfig } from "@fluxwren/config";
-import type { DestinationModule, Prepared } from "@fluxwren/destinations";
+import { configSchema, diff, eventKey, payloadFor, publicSettings, ruleFor, type Config, type DestinationConfig } from "@fluxwren/config";
+import type { Prepared } from "@fluxwren/destinations";
 import { drafts, events, sources, type Tx } from "@fluxwren/db";
 import type { ApiDeps } from "./context.js";
 import { published } from "./drafts.js";
@@ -9,18 +9,14 @@ const SHOWN = 100;
 // The recent events searched for matches, newest first.
 const SCANNED = 2000;
 
-// Settings as the module parses them. Secrets are placeholders, since map never reads them.
-function settingsOf(module: DestinationModule<any>, d: DestinationConfig): unknown {
-  const r = module.settings.safeParse({ ...d.settings, ...Object.fromEntries(module.secrets.map((k) => [k, "preview"])) });
-  return r.success ? r.data : undefined;
-}
 
 type Side = { skip: string } | { payload: unknown; issues: { field: string; message: string }[] } | null;
 
 async function side(deps: ApiDeps, d: DestinationConfig | undefined, body: Record<string, unknown>, at: { receivedAt: Date; country: string | null }): Promise<Side> {
   if (!d || !d.enabled || !ruleFor(d, eventKey(body))) return null;
   const module = deps.catalogue[d.module];
-  const settings = module ? settingsOf(module, d) : undefined;
+  const parsed = module ? publicSettings(module, d.settings) : undefined;
+  const settings = parsed?.success ? parsed.data : undefined;
   if (!module || settings === undefined) return { skip: "settings are incomplete" };
   return (await payloadFor(module, d, body as never, settings, at)) as Prepared;
 }

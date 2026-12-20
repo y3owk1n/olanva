@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type { DestinationModule } from "@fluxwren/destinations";
 import type { Config } from "./schema.js";
 
@@ -22,10 +23,20 @@ export function browserPlan(config: Config, catalogue: Record<string, Destinatio
     for (const [key, rule] of Object.entries(d.events ?? {})) if (onPage(rule.path)) events[key] = rule.as ? { as: rule.as } : {};
     const all = !d.events && onPage(undefined);
     if (!all && Object.keys(events).length === 0) continue;
-    const settings = module.settings.safeParse(d.settings);
+    const settings = publicSettings(module, d.settings);
     // Publish checks settings (B38), so a failure here is an older version. Leave it off the page.
     if (!settings.success) continue;
     out.push({ name, module: d.module, settings: settings.data, purposes: d.purposes, all, events });
   }
   return out;
+}
+
+// A destination's settings checked without its secrets, which never go on a page or into a
+// preview. map never reads a secret, so these are enough to map with.
+export function publicSettings(module: DestinationModule<any>, settings: Record<string, unknown>) {
+  const rest = Object.fromEntries(Object.entries(settings).filter(([k]) => !module.secrets.includes(k)));
+  const schema = module.settings;
+  if (!(schema instanceof z.ZodObject)) return schema.safeParse(rest);
+  const shape = Object.fromEntries(Object.entries(schema.shape).filter(([k]) => !module.secrets.includes(k)));
+  return z.object(shape).safeParse(rest);
 }
