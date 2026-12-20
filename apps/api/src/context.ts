@@ -14,6 +14,8 @@ export type ApiDeps = {
   collectorUrl?: string;
   now: () => Date;
   tail: Tail;
+  // Whether alert email can be sent (FW_SMTP_URL is set).
+  mail?: boolean;
   // The console's built files. Served with index.html for every path the API does not own.
   consoleDir?: string;
 };

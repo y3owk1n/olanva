@@ -19,7 +19,7 @@ export function routes(deps: ApiDeps) {
 
   api.get("/me", (c) => {
     const a = c.get("actor");
-    return c.json({ email: a.email, instanceAdmin: a.instanceAdmin });
+    return c.json({ email: a.email, instanceAdmin: a.instanceAdmin, mail: deps.mail ?? false });
   });
 
   // What the console offers under Add destination, with each module's settings as JSON Schema.
