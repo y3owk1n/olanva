@@ -101,6 +101,12 @@ test("B174 once complete, an item that stops being true is a warning and the che
   await s.users.mia!.put(`${s.path}/draft`, { config: { ...hookConfig(), consent: { adapter: { adapter: "api" } } } });
   await s.users.mia!.post(`${s.path}/publish`);
   expect((await s.list()).items.map((i: any) => i.id)).not.toContain("tested");
+  // Meta added after setup completed lists the tested item as a warning, and setup stays complete.
+  await s.users.mia!.put(`${s.path}/connections/meta-main`, { module: "meta", secrets: { accessToken: "EAAB".padEnd(30, "x") } });
+  await s.users.mia!.put(`${s.path}/draft`, { config: config({ module: "meta", settings: { pixelId: "1234567890" }, connection: "meta-main" }) });
+  const later = await s.list();
+  expect(later.complete).toBe(true);
+  expect(later.items.find((i: any) => i.id === "tested")).toMatchObject({ done: false, ok: false, warning: expect.stringContaining("No destination has taken a test event") });
   expect((await s.list()).complete).toBe(true);
 
   clock = new Date(Date.now() + 2 * 3_600_000);

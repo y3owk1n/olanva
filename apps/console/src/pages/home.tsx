@@ -35,7 +35,7 @@ export function Home() {
                 <div>
                   <p className="font-medium">{i.warning}</p>
                   <p className="text-sm text-muted-foreground">
-                    {i.title}. Last seen {ago(i.lastSeenAt)}.
+                    {i.title}.{i.lastSeenAt && ` Last seen ${ago(i.lastSeenAt)}.`}
                   </p>
                 </div>
               </li>

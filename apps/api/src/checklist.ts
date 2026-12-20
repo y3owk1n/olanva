@@ -13,6 +13,8 @@ import { published } from "./drafts.js";
 
 const HOUR = 3_600_000;
 const LINK_DAYS = 7;
+// The checklist row that marks setup complete.
+const COMPLETE = "complete";
 
 type Item = {
   id: string;
@@ -146,6 +148,8 @@ export async function evaluate(tx: Tx, ws: string, now: Date, catalogue: ApiDeps
   const [w] = await tx.select({ kind: workspaces.kind }).from(workspaces).where(eq(workspaces.id, ws));
   const conversion = w?.kind === "leads" ? "Lead Created" : "Order Completed";
   const saved = new Map((await tx.select().from(checklist).where(eq(checklist.workspaceId, ws))).map((r) => [r.item, r]));
+  // B174: once complete, it stays complete. An item listed later is a warning.
+  const wasComplete = saved.get(COMPLETE)?.satisfiedAt != null;
   const items = [];
   for (const item of ITEMS) {
     if (item.applies && !saved.get(item.id)?.satisfiedAt && !(await item.applies(tx, ws, catalogue))) continue;
@@ -169,9 +173,12 @@ export async function evaluate(tx: Tx, ws: string, now: Date, catalogue: ApiDeps
       // B171: what is missing. B174: what stopped being true.
       ...(done ? {} : { missing: item.missing }),
       ...(done && !ok ? { warning: item.stale } : {}),
+      ...(!done && wasComplete ? { warning: item.missing } : {}),
     });
   }
-  return { conversion, complete: items.every((i) => i.done), items };
+  const complete = wasComplete || items.every((i) => i.done);
+  if (complete && !wasComplete) await tx.insert(checklist).values({ workspaceId: ws, item: COMPLETE, satisfiedAt: now, lastSeenAt: now }).onConflictDoNothing();
+  return { conversion, complete, items };
 }
 
 const escape = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
