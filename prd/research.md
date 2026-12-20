@@ -239,6 +239,42 @@ and need checking. No built-in way to force 2FA enrolment.
 - **GPC** (Global Privacy Control) is a legally recognised opt-out signal in
   several US states.
 
+## CMP APIs as the SDK reads them
+
+From each spec or vendor's developer docs, checked 2026-12-21. The browser
+SDK's readers follow these, and the e2e stubs replay these payloads. None has
+run against a real CMP yet.
+
+- **TCF** `__tcfapi('addEventListener', 2, cb(tcData, success))`, called at
+  once and on every change. An answer is `eventStatus` `tcloaded` or
+  `useractioncomplete`, not `cmpuishown`. `purpose.consents` is keyed by
+  purpose id, a missing key is no consent. With `gdprApplies: false` there is
+  no purpose data. TCF 2.3 added disclosed vendors and left this API alone.
+- **GPP** `__gpp('addEventListener', cb(event, success))`. Use
+  `event.pingData` once `signalStatus` is `ready`. `applicableSections` `[-1]`
+  means none applies, `[0]` not yet known. The spec gives each
+  `parsedSections` value as an array of segments and IAB's library as one
+  object, so the SDK merges either. US sections use `SaleOptOut`,
+  `SharingOptOut`, `TargetedAdvertisingOptOut` (usnat v2 and the states) or
+  `MspaOptOut` (usnat v3, Nov 2026), 1 meaning opted out. The EU section is
+  `PurposeConsent` in the spec, `PurposeConsents` (`boolean[24]`) in the
+  library.
+- **Google consent mode** has no documented page reader. `gtag` pushes its
+  `arguments` to `dataLayer`, so the SDK scans for
+  `['consent', 'default' | 'update', {...}]`. Google counts an unset signal as
+  granted.
+- **OneTrust** `OnetrustActiveGroups` is `,C0001,C0002,` and the window event
+  `OneTrustGroupsUpdated` fires on load and on change with the ids in
+  `detail`. C0002 performance, C0003 functional, C0004 targeting are defaults
+  a tenant can rename.
+- **Cookiebot** `Cookiebot.consent.{preferences, statistics, marketing}` and
+  the window events `CookiebotOnConsentReady`, `CookiebotOnAccept`,
+  `CookiebotOnDecline`. Taken from Cybot's GitHub doc and the shipped
+  `uc.js`, since the developer page refused automated fetches. Unverified.
+- **GPC** is `Sec-GPC: 1` exactly, never `0`, and
+  `navigator.globalPrivacyControl`. Off by default in Chrome and Safari, on
+  in Firefox private windows.
+
 ## Identity resolution
 
 - Segment Unify's rules (snippet): a priority order of identifier types, a
