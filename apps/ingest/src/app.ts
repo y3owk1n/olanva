@@ -85,6 +85,7 @@ async function accept(db: Db, c: Context, writeKey: unknown, raws: unknown[]): P
         eventId: event.messageId,
         receivedAt,
         body: event,
+        ownOrigin: source.type === "browser" ? c.req.header("sec-fetch-site") === "same-origin" : null,
       })),
     );
     await tx.insert(rawOutbox).values(

@@ -62,6 +62,7 @@ async function routeOne(deps: RouterDeps, tx: Tx, row: Row, source: { name: stri
       name: body["type"] === "track" ? String(body["event"]) : null,
       anonymousId: body["anonymousId"] ?? null,
       userId: body["userId"] ?? null,
+      ownOrigin: row.ownOrigin,
       configVersion: v?.version ?? null,
       body,
     })

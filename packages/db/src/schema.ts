@@ -38,6 +38,8 @@ export const ingestQueue = pgTable(
     eventId: text().notNull(),
     receivedAt: timestamp({ withTimezone: true }).notNull(),
     body: jsonb().notNull(),
+    // For a browser source, whether the page posted to its own origin (Sec-Fetch-Site: same-origin), as the proxy recipes do.
+    ownOrigin: boolean(),
     lockedUntil: timestamp({ withTimezone: true }),
   },
   (t) => [index().on(t.workspaceId, t.receivedAt)],
@@ -109,6 +111,7 @@ export const events = pgTable(
     name: text(),
     anonymousId: text(),
     userId: text(),
+    ownOrigin: boolean(),
     configVersion: integer(),
     body: jsonb().notNull(),
   },
@@ -118,6 +121,8 @@ export const events = pgTable(
     index().on(t.workspaceId, t.anonymousId),
     index().on(t.workspaceId, t.userId),
     index().on(t.workspaceId, t.receivedAt),
+    // Search by order id (prd/architecture.md, Console).
+    index("events_order_id").on(t.workspaceId, sql`(${t.body}->'properties'->>'order_id')`),
   ],
 );
 
