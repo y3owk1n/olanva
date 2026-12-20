@@ -1,10 +1,10 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { auth as basicAuth } from "hono/utils/basic-auth";
 import { ingestDedup, ingestQueue, rawOutbox, sources, type Db } from "@fluxwren/db";
-import { batchSchema, eventSchema, newEventId, toRawLogLine, type Event } from "@fluxwren/spec";
+import { batchSchema, eventSchema, newEventId, pathTypes, toRawLogLine, type Event } from "@fluxwren/spec";
 
 // Segment's limits: 500 KB a batch, 32 KB an event.
 const MAX_BATCH_BYTES = 500 * 1024;
@@ -29,72 +29,92 @@ async function authenticate(db: Db, req: Request, bodyWriteKey: unknown): Promis
   return source;
 }
 
+async function accept(db: Db, c: Context, writeKey: unknown, raws: unknown[]): Promise<Response> {
+  const source = await authenticate(db, c.req.raw, writeKey);
+  if (!source) return c.json({ error: "unknown write key or bad secret" }, 401);
+  // Browser sources take events only from their own sites (B3).
+  if (source.type === "browser" && !source.origins.includes(c.req.header("origin") ?? "")) {
+    return c.json({ error: "origin not allowed for this source" }, 403);
+  }
+
+  const events: Event[] = [];
+  for (const [index, raw] of raws.entries()) {
+    if (Buffer.byteLength(JSON.stringify(raw)) > MAX_EVENT_BYTES) return c.json({ error: "event too large", index }, 400);
+    const parsed = eventSchema.safeParse(raw);
+    if (!parsed.success) return c.json({ error: "invalid event", index, issues: parsed.error.issues }, 400);
+    events.push(parsed.data);
+  }
+
+  const receivedAt = new Date();
+  const rcv = receivedAt.toISOString();
+  // Repeats inside one batch count once.
+  const byId = new Map<string, Event & { messageId: string }>();
+  for (const e of events) {
+    const event = { ...e, messageId: e.messageId ?? newEventId() };
+    if (!byId.has(event.messageId)) byId.set(event.messageId, event);
+  }
+
+  // One transaction, so 200 means every event is queued and bound for the raw log (B1, B4).
+  await db.transaction(async (tx) => {
+    // An id seen from this source in the last 24 hours is accepted and dropped (B7).
+    const fresh = await tx
+      .insert(ingestDedup)
+      .values([...byId.keys()].map((eventId) => ({ workspaceId: source.workspaceId, sourceId: source.id, eventId, receivedAt })))
+      .onConflictDoUpdate({
+        target: [ingestDedup.sourceId, ingestDedup.eventId],
+        set: { receivedAt },
+        setWhere: sql`${ingestDedup.receivedAt} < now() - interval '24 hours'`,
+      })
+      .returning({ eventId: ingestDedup.eventId });
+    if (fresh.length === 0) return;
+    const rows = fresh.map(({ eventId }) => {
+      const event = byId.get(eventId)!;
+      return { event, line: toRawLogLine(event, source.workspaceId, source.id, rcv) };
+    });
+    await tx.insert(ingestQueue).values(
+      rows.map(({ event }) => ({
+        workspaceId: source.workspaceId,
+        sourceId: source.id,
+        eventId: event.messageId,
+        receivedAt,
+        body: event,
+      })),
+    );
+    await tx.insert(rawOutbox).values(
+      rows.map(({ line }) => ({ workspaceId: source.workspaceId, sourceId: source.id, receivedAt, line })),
+    );
+  });
+  return c.json({ ok: true });
+}
+
+// Bodies come as JSON whatever the content type (analytics.js sends text/plain).
+async function readJson(c: Context): Promise<unknown> {
+  return c.req.json().catch(() => undefined);
+}
+
 export function createIngest(db: Db): Hono {
   const app = new Hono();
 
   app.use("/v1/*", bodyLimit({ maxSize: MAX_BATCH_BYTES, onError: (c) => c.json({ error: "batch too large" }, 413) }));
 
-  app.post("/v1/batch", async (c) => {
-    const body: unknown = await c.req.json().catch(() => undefined);
-    const batch = batchSchema.safeParse(body);
-    if (!batch.success) return c.json({ error: "invalid batch", issues: batch.error.issues }, 400);
-
-    const source = await authenticate(db, c.req.raw, batch.data.writeKey);
-    if (!source) return c.json({ error: "unknown write key or bad secret" }, 401);
-    // Browser sources take events only from their own sites (B3).
-    if (source.type === "browser" && !source.origins.includes(c.req.header("origin") ?? "")) {
-      return c.json({ error: "origin not allowed for this source" }, 403);
-    }
-
-    const events: Event[] = [];
-    for (const [index, raw] of batch.data.batch.entries()) {
-      if (Buffer.byteLength(JSON.stringify(raw)) > MAX_EVENT_BYTES) return c.json({ error: "event too large", index }, 400);
-      const parsed = eventSchema.safeParse(raw);
-      if (!parsed.success) return c.json({ error: "invalid event", index, issues: parsed.error.issues }, 400);
-      events.push(parsed.data);
-    }
-
-    const receivedAt = new Date();
-    const rcv = receivedAt.toISOString();
-    // Repeats inside one batch count once.
-    const byId = new Map<string, Event & { messageId: string }>();
-    for (const e of events) {
-      const event = { ...e, messageId: e.messageId ?? newEventId() };
-      if (!byId.has(event.messageId)) byId.set(event.messageId, event);
-    }
-
-    // One transaction, so 200 means every event is queued and bound for the raw log (B1, B4).
-    await db.transaction(async (tx) => {
-      // An id seen from this source in the last 24 hours is accepted and dropped (B7).
-      const fresh = await tx
-        .insert(ingestDedup)
-        .values([...byId.keys()].map((eventId) => ({ workspaceId: source.workspaceId, sourceId: source.id, eventId, receivedAt })))
-        .onConflictDoUpdate({
-          target: [ingestDedup.sourceId, ingestDedup.eventId],
-          set: { receivedAt },
-          setWhere: sql`${ingestDedup.receivedAt} < now() - interval '24 hours'`,
-        })
-        .returning({ eventId: ingestDedup.eventId });
-      if (fresh.length === 0) return;
-      const rows = fresh.map(({ eventId }) => {
-        const event = byId.get(eventId)!;
-        return { event, line: toRawLogLine(event, source.workspaceId, source.id, rcv) };
-      });
-      await tx.insert(ingestQueue).values(
-        rows.map(({ event }) => ({
-          workspaceId: source.workspaceId,
-          sourceId: source.id,
-          eventId: event.messageId,
-          receivedAt,
-          body: event,
-        })),
-      );
-      await tx.insert(rawOutbox).values(
-        rows.map(({ line }) => ({ workspaceId: source.workspaceId, sourceId: source.id, receivedAt, line })),
-      );
+  // /v1/b is the path analytics.js uses for batches.
+  for (const path of ["/v1/batch", "/v1/b"]) {
+    app.post(path, async (c) => {
+      const batch = batchSchema.safeParse(await readJson(c));
+      if (!batch.success) return c.json({ error: "invalid batch", issues: batch.error.issues }, 400);
+      return accept(db, c, batch.data.writeKey, batch.data.batch);
     });
-    return c.json({ ok: true });
-  });
+  }
+
+  // Segment's single event paths (B2).
+  for (const [letter, type] of Object.entries(pathTypes)) {
+    app.post(`/v1/${letter}`, async (c) => {
+      const body = await readJson(c);
+      if (typeof body !== "object" || body === null || Array.isArray(body)) return c.json({ error: "invalid event", index: 0 }, 400);
+      const event = { type, ...body } as Record<string, unknown>;
+      return accept(db, c, event["writeKey"], [event]);
+    });
+  }
 
   return app;
 }
