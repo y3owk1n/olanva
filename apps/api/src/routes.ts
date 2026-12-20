@@ -17,6 +17,7 @@ import { profileRoutes } from "./profiles.js";
 import { taggerRoutes } from "./tagger.js";
 import { checklistRoutes } from "./checklist.js";
 import { importRoutes } from "./imports.js";
+import { privacyRoutes } from "./privacy.js";
 import { connectionFor, parseSettings, sourceRoutes } from "./sources.js";
 import { connectors } from "@fluxwren/sources";
 
@@ -388,6 +389,7 @@ export function routes(deps: ApiDeps) {
   w.route("/", profileRoutes(deps));
   w.route("/", sourceRoutes(deps));
   w.route("/", importRoutes(deps));
+  w.route("/", privacyRoutes(deps));
   api.route("/w/:ws", w);
   return api;
 }
