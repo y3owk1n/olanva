@@ -1,11 +1,11 @@
-import { createHmac } from "node:crypto";
+import { createHash, createHmac, generateKeyPairSync } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { asSystem } from "@fluxwren/db";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { catalogue } from "@fluxwren/destinations";
 import { createIngest } from "@fluxwren/ingest";
 import { deriveEventId } from "@fluxwren/ids";
-import { fakeVendor, seedSource, type FakeVendor } from "@fluxwren/testkit";
+import { fakeVendor, seedSource, via, type FakeVendor } from "@fluxwren/testkit";
 import { checkAlerts, deliverDue, pullSources, routeBatch, VersionCache } from "@fluxwren/worker";
 import { harness } from "./harness.js";
 
@@ -22,10 +22,10 @@ afterAll(async () => {
 });
 
 // Routes until the queue is empty, then sends what is due.
-async function route() {
+async function route(fetch?: typeof globalThis.fetch) {
   const versions = new VersionCache(h.t.db);
   await versions.refresh();
-  const deps = { db: h.t.db, versions, catalogue, now: () => clock, secretKey: h.secretKey };
+  const deps = { db: h.t.db, versions, catalogue, now: () => clock, secretKey: h.secretKey, ...(fetch && { fetch }) };
   while ((await routeBatch(deps)) > 0);
   while ((await deliverDue(deps)) > 0);
 }
@@ -386,4 +386,82 @@ test("B202 a CRM record carrying the visitor id from a form's hidden field links
   expect(kit.identifiers.map((i: any) => i.type).sort()).toEqual(["anonymous_id", "email", "hubspot_id"]);
   const [row] = (await asSystem(h.t.db, (tx) => tx.execute<{ profile_id: string }>(sql`select profile_id from events where event_id = ${"m-pricing"}`))).rows;
   expect(row!.profile_id).toBe(kit.id);
+});
+
+// A shop whose CRM has been connected for a year, its site's server sending what visitors did.
+async function crmShop(destination: { name: string; module: string; settings: object; secrets: object }, settings: object = {}) {
+  clock = new Date();
+  const s = await hubspotSource(settings);
+  await asSystem(h.t.db, (tx) => tx.execute(sql`update sources set created_at = created_at - interval '365 days' where id = ${s.id}`));
+  expect((await s.mia.put(`${s.path}/connections/${destination.name}`, { module: destination.module, secrets: destination.secrets })).status).toBe(200);
+  await s.mia.put(`${s.path}/draft`, { config: { v: 1, destinations: { [destination.name]: { module: destination.module, settings: destination.settings, connection: destination.name, purposes: ["necessary"] } } } });
+  expect((await s.mia.post(`${s.path}/publish`)).status).toBe(200);
+  const site = await seedSource(h.t.db, "server", [], s.ws, "site");
+  const ingest = createIngest(h.t.db, { now: () => clock });
+  const visited = (batch: object[]) => ingest.request("/v1/batch", { method: "POST", headers: { authorization: `Basic ${btoa(`${site.writeKey}:${site.secret}`)}` }, body: JSON.stringify({ batch }) });
+  const hs = fakeHubspot();
+  const vendorFetch = via(vendor);
+  const fetch: typeof globalThis.fetch = (input, init) => (String(input).startsWith("https://api.hubapi.com") ? hs.fetch(input, init) : vendorFetch(input, init));
+  const pull = async () => {
+    await pullSources({ db: h.t.db, now: () => clock, secretKey: h.secretKey, fetch });
+    await route(fetch);
+  };
+  return { ...s, hs, visited, pull };
+}
+const daysAgo = (n: number) => new Date(clock.getTime() - n * 86_400_000);
+const sha = (v: string) => createHash("sha256").update(v).digest("hex");
+
+test("B185 a CRM conversion to Google Ads carries the click id the person was last seen with inside the click window before it, else their hashed email", async () => {
+  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const key = JSON.stringify({ client_email: "fw@p.iam.gserviceaccount.com", private_key: privateKey.export({ type: "pkcs8", format: "pem" }) });
+  const s = await crmShop({ name: "ads", module: "google-ads", settings: { conversionId: "AW-123456789", conversionLabel: "AbC-dEf", customerId: "123-456-7890", conversionActionId: "987654321" }, secrets: { serviceAccountKey: key } });
+  // Fay clicked 95 days ago and won 10 days ago, inside 90 days of her click. Gus clicked after his.
+  const click = (who: string, gclid: string, at: Date) => ({ type: "identify", messageId: `id-${who}`, anonymousId: `anon-${who}`, timestamp: at.toISOString(), traits: { email: `${who}@shop.example` }, context: { clickIds: { gclid }, clickSeen: { gclid: at.getTime() } } });
+  clock = new Date();
+  const now = clock;
+  expect((await s.visited([click("fay", "G-FAY", daysAgo(95)), click("gus", "G-GUS", daysAgo(5))])).status).toBe(200);
+  await route();
+  s.hs.contacts.push({ id: "401", properties: { email: "fay@shop.example", createdate: daysAgo(100).toISOString(), lastmodifieddate: daysAgo(10).toISOString() } });
+  s.hs.contacts.push({ id: "402", properties: { email: "gus@shop.example", createdate: daysAgo(100).toISOString(), lastmodifieddate: daysAgo(10).toISOString() } });
+  for (const [deal, contact] of [["9401", "401"], ["9402", "402"]] as const) {
+    s.hs.deals.push({ id: deal, properties: { amount: "500", deal_currency_code: "USD", hs_lastmodifieddate: daysAgo(10).toISOString(), hs_date_entered_closedwon: daysAgo(10).toISOString() } });
+    s.hs.links.set(deal, contact);
+  }
+  vendor.requests.length = 0;
+  vendor.respond({ status: 200, body: { access_token: "tok-1", expires_in: 3600 } }, { status: 200, body: { requestId: "r1" } });
+  clock = now;
+  await s.pull();
+
+  const ingest = vendor.requests.find((r) => r.path === "/v1/events:ingest")!;
+  const sent = Object.fromEntries(ingest.body.events.map((e: any) => [e.transactionId, e]));
+  expect(sent["9401"]).toMatchObject({ adIdentifiers: { gclid: "G-FAY" }, userData: { userIdentifiers: [{ emailAddress: sha("fay@shop.example") }] } });
+  expect(sent["9402"].adIdentifiers).toBeUndefined();
+  expect(sent["9402"].userData).toEqual({ userIdentifiers: [{ emailAddress: sha("gus@shop.example") }] });
+  expect(ingest.raw).not.toContain("G-GUS");
+});
+
+test("B186 a CRM conversion to Meta is system generated with the lead id, and one that happened beyond Meta's 7 days is reported, not sent", async () => {
+  const s = await crmShop({ name: "meta", module: "meta", settings: { pixelId: "1234567890" }, secrets: { accessToken: "EAAB".padEnd(30, "x") } }, { leadIdProperty: "meta_lead" });
+  s.hs.contacts.push({ id: "501", properties: { email: "liv@shop.example", meta_lead: "1234567890123456789", createdate: daysAgo(30).toISOString(), lastmodifieddate: daysAgo(20).toISOString() } });
+  for (const [deal, at] of [["9501", 2], ["9502", 9]] as const) {
+    s.hs.deals.push({ id: deal, properties: { amount: "80", deal_currency_code: "EUR", hs_lastmodifieddate: daysAgo(at).toISOString(), hs_date_entered_closedwon: daysAgo(at).toISOString() } });
+    s.hs.links.set(deal, "501");
+  }
+  vendor.requests.length = 0;
+  vendor.respond({ status: 200, body: { events_received: 1 } });
+  await s.pull();
+
+  expect(vendor.requests).toHaveLength(1);
+  const [sent] = vendor.requests[0]!.body.data;
+  expect(sent).toMatchObject({
+    event_name: "Deal Won",
+    action_source: "system_generated",
+    event_time: Math.floor(daysAgo(2).getTime() / 1000),
+    user_data: { em: sha("liv@shop.example") },
+    custom_data: { event_source: "crm", lead_event_source: "HubSpot", value: 80, currency: "EUR" },
+  });
+  // Sent as a number, every digit kept.
+  expect(vendor.requests[0]!.raw).toContain('"lead_id":1234567890123456789');
+  const old = await asSystem(h.t.db, (tx) => tx.execute<{ status: string; last_error: { message: string } }>(sql`select d.status, d.last_error from deliveries d join events e on e.id = d.event_row where d.workspace_id = ${s.ws} and e.body->'properties'->>'deal_id' = '9502'`));
+  expect(old.rows).toEqual([{ status: "dead", last_error: { message: "happened longer ago than Meta accepts" } }]);
 });
