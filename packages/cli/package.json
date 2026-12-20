@@ -1,0 +1,23 @@
+{
+  "name": "@fluxwren/cli",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "fluxwren": "./dist/main.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@fluxwren/db": "workspace:*",
+    "drizzle-orm": "0.45.4"
+  },
+  "devDependencies": {
+    "@fluxwren/testkit": "workspace:*",
+    "@types/node": "26.6.12",
+    "vitest": "5.1.2"
+  }
+}
