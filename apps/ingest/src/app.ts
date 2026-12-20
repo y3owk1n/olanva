@@ -3,13 +3,20 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
-import { browserPlan, configSchema } from "@fluxwren/config";
+import { browserPlan, configSchema, consentPolicy, EMPTY_CONFIG } from "@fluxwren/config";
+import { granted } from "@fluxwren/consent";
+import { encodeFwConsent } from "@fluxwren/cookies";
+import { uuidv7 } from "@fluxwren/ids";
 import { catalogue } from "@fluxwren/destinations";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { auth as basicAuth } from "hono/utils/basic-auth";
 import { asSystem, configVersions, inWorkspace, ingestDedup, ingestQueue, rawOutbox, receipts, sources, type Db } from "@fluxwren/db";
 import { batchSchema, eventSchema, newEventId, pathTypes, TAIL_CHANNEL, toRawLogLine, type Event, type TailSummary } from "@fluxwren/spec";
+import { cookie, idCookie, readCookies, sessionOf, touch } from "./identity.js";
+
+export type IngestOptions = { now?: () => Date };
+type Deps = { db: Db; now: () => Date };
 
 // Segment's limits: 500 KB a batch, 32 KB an event.
 const MAX_BATCH_BYTES = 500 * 1024;
@@ -35,7 +42,35 @@ async function authenticate(db: Db, req: Request, bodyWriteKey: unknown): Promis
   return source;
 }
 
-async function accept(db: Db, c: Context, writeKey: unknown, raws: unknown[]): Promise<Response> {
+// The workspace's published config, or the empty one before the first publish.
+async function published(db: Db, workspaceId: string) {
+  const [v] = await inWorkspace(db, workspaceId, (tx) =>
+    tx.select({ version: configVersions.version, body: configVersions.body }).from(configVersions).where(eq(configVersions.workspaceId, workspaceId)).orderBy(desc(configVersions.version)).limit(1),
+  );
+  const config = v ? configSchema.parse(v.body) : EMPTY_CONFIG;
+  return { config, version: v?.version ?? 0, policy: consentPolicy(config) };
+}
+
+const gpcOn = (c: Context) => c.req.header("sec-gpc") === "1";
+
+// A browser batch: GPC applied to each event's consent (B54), and the session of the
+// identity cookie on the events that carry its id (B6). The response refreshes the cookie (B5).
+async function fromBrowser(deps: Deps, c: Context, source: Source, events: (Event & { messageId: string })[]) {
+  const { policy } = await published(deps.db, source.workspaceId);
+  const gpc = gpcOn(c);
+  const { id, consent } = readCookies(c.req.header("cookie"));
+  const seen = id && consent?.p.includes(policy.identity.purpose) ? touch(id, deps.now().getTime()) : undefined;
+  // Events are otherwise kept as sent (B2).
+  for (const e of events) {
+    const ctx = e.context as Record<string, any> | undefined;
+    if (Array.isArray(ctx?.["consent"]?.purposes)) ctx!["consent"] = { ...ctx!["consent"], purposes: granted(policy, ctx!["consent"].purposes, gpc) };
+    if (seen && e.anonymousId === seen.a && !ctx?.["ephemeral"]) e.context = { ...ctx, session: sessionOf(seen) };
+  }
+  if (seen) c.header("set-cookie", idCookie(seen), { append: true });
+}
+
+async function accept(deps: Deps, c: Context, writeKey: unknown, raws: unknown[]): Promise<Response> {
+  const db = deps.db;
   const source = await authenticate(db, c.req.raw, writeKey);
   if (!source) return c.json({ error: "unknown write key or bad secret" }, 401);
   // Browser sources take events only from their own sites (B3).
@@ -51,7 +86,7 @@ async function accept(db: Db, c: Context, writeKey: unknown, raws: unknown[]): P
     events.push(parsed.data);
   }
 
-  const receivedAt = new Date();
+  const receivedAt = deps.now();
   const rcv = receivedAt.toISOString();
   // Repeats inside one batch count once.
   const byId = new Map<string, Event & { messageId: string }>();
@@ -59,6 +94,7 @@ async function accept(db: Db, c: Context, writeKey: unknown, raws: unknown[]): P
     const event = { ...e, messageId: e.messageId ?? newEventId() };
     if (!byId.has(event.messageId)) byId.set(event.messageId, event);
   }
+  if (source.type === "browser") await fromBrowser(deps, c, source, [...byId.values()]);
 
   // One transaction, so 200 means every event is queued and bound for the raw log (B1, B4).
   await inWorkspace(db, source.workspaceId, async (tx) => {
@@ -130,7 +166,14 @@ const receiptsSchema = z.object({
     .max(500),
 });
 
-export function createIngest(db: Db): Hono {
+const consentSchema = z.object({
+  writeKey: z.string(),
+  purposes: z.array(z.string().max(40)).max(50),
+  signals: z.record(z.string(), z.unknown()).optional(),
+});
+
+export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
+  const deps: Deps = { db, now: opts.now ?? (() => new Date()) };
   const app = new Hono();
 
   app.get("/v1/sdk.js", async (c) => {
@@ -139,12 +182,10 @@ export function createIngest(db: Db): Hono {
     const type = { "content-type": "text/javascript; charset=utf-8" };
     if (!source) return c.body(`/* fluxwren: unknown write key ${JSON.stringify(key)} */\n`, 404, type);
     // The parts this source's published destinations run on the page, then the core (B11, B120).
-    const [v] = await inWorkspace(db, source.workspaceId, (tx) =>
-      tx.select({ body: configVersions.body }).from(configVersions).where(eq(configVersions.workspaceId, source.workspaceId)).orderBy(desc(configVersions.version)).limit(1),
-    );
-    const destinations = v && source.type === "browser" ? browserPlan(configSchema.parse(v.body), catalogue) : [];
+    const { config: published_, policy } = await published(db, source.workspaceId);
+    const destinations = source.type === "browser" ? browserPlan(published_, catalogue) : [];
     const parts = [...new Set(destinations.map((d) => d.module))].map(part);
-    const config = JSON.stringify(JSON.stringify({ workspaceId: source.workspaceId, destinations }));
+    const config = JSON.stringify(JSON.stringify({ workspaceId: source.workspaceId, destinations, consent: policy }));
     const body = [...parts, sdk.replace(/(["'`])%%FW_CONFIG%%\1/, () => config)].join("\n");
     // Short enough that a publish reaches pages within B120's 60 seconds.
     const etag = `"${createHash("sha256").update(body).digest("base64url").slice(0, 22)}"`;
@@ -155,9 +196,33 @@ export function createIngest(db: Db): Hono {
 
   app.use("/v1/*", bodyLimit({ maxSize: MAX_BATCH_BYTES, onError: (c) => c.json({ error: "batch too large" }, 413) }));
   // Proxies in front (Vercel caches by cache-control) must not cache event posts.
+  // Responses may set or carry identity, so nothing may keep them (B13).
   app.post("/v1/*", async (c, next) => {
     await next();
-    c.header("cache-control", "no-store");
+    c.header("cache-control", "private, no-store");
+  });
+
+  // The page's consent answer (D5). Sets fw_consent on a change (B13), and fw_id while
+  // identity is granted (B5), which it clears on a denial.
+  app.post("/v1/consent", async (c) => {
+    const parsed = consentSchema.safeParse(await readJson(c));
+    if (!parsed.success) return c.json({ error: "invalid consent", issues: parsed.error.issues }, 400);
+    const source = await authenticate(db, c.req.raw, parsed.data.writeKey);
+    if (!source || source.type !== "browser") return c.json({ error: "unknown write key" }, 401);
+    if (!source.origins.includes(c.req.header("origin") ?? "")) return c.json({ error: "origin not allowed for this source" }, 403);
+    const { policy, version } = await published(db, source.workspaceId);
+    const now = deps.now().getTime();
+    const purposes = granted(policy, parsed.data.purposes, gpcOn(c));
+    const { id, consent } = readCookies(c.req.header("cookie"));
+    if (consent?.p.join() !== purposes.join()) c.header("set-cookie", cookie("fw_consent", encodeFwConsent({ p: purposes, t: now, cv: String(version) })), { append: true });
+    if (!purposes.includes(policy.identity.purpose)) {
+      if (id) c.header("set-cookie", cookie("fw_id", "", 0), { append: true });
+      return c.json({ purposes, anonymousId: null, session: null });
+    }
+    // Minted here, never the page's ephemeral id (D5).
+    const seen = touch(id ?? { a: uuidv7() }, now);
+    c.header("set-cookie", idCookie(seen), { append: true });
+    return c.json({ purposes, anonymousId: seen.a, session: sessionOf(seen) ?? null });
   });
 
   // What browser parts did on the page (B30). The worker matches them to deliveries.
@@ -168,7 +233,7 @@ export function createIngest(db: Db): Hono {
     if (!source || source.type !== "browser") return c.json({ error: "unknown write key" }, 401);
     if (!source.origins.includes(c.req.header("origin") ?? "")) return c.json({ error: "origin not allowed for this source" }, 403);
     if (parsed.data.receipts.length) {
-      const now = new Date();
+      const now = deps.now();
       await inWorkspace(db, source.workspaceId, (tx) =>
         tx.insert(receipts).values(parsed.data.receipts.map((r) => ({ workspaceId: source.workspaceId, eventId: r.eventId, destination: r.destination, outcome: r.outcome, error: r.error ?? null, receivedAt: now }))),
       );
@@ -181,7 +246,7 @@ export function createIngest(db: Db): Hono {
     app.post(path, async (c) => {
       const batch = batchSchema.safeParse(await readJson(c));
       if (!batch.success) return c.json({ error: "invalid batch", issues: batch.error.issues }, 400);
-      return accept(db, c, batch.data.writeKey, batch.data.batch);
+      return accept(deps, c, batch.data.writeKey, batch.data.batch);
     });
   }
 
@@ -191,7 +256,7 @@ export function createIngest(db: Db): Hono {
       const body = await readJson(c);
       if (typeof body !== "object" || body === null || Array.isArray(body)) return c.json({ error: "invalid event", index: 0 }, 400);
       const event = { type, ...body } as Record<string, unknown>;
-      return accept(db, c, event["writeKey"], [event]);
+      return accept(deps, c, event["writeKey"], [event]);
     });
   }
 

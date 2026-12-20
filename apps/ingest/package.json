@@ -18,8 +18,11 @@
   "dependencies": {
     "@fluxwren/browser": "workspace:*",
     "@fluxwren/config": "workspace:*",
+    "@fluxwren/consent": "workspace:*",
+    "@fluxwren/cookies": "workspace:*",
     "@fluxwren/db": "workspace:*",
     "@fluxwren/destinations": "workspace:*",
+    "@fluxwren/ids": "workspace:*",
     "@fluxwren/spec": "workspace:*",
     "@hono/node-server": "2.1.13",
     "drizzle-orm": "0.45.4",
