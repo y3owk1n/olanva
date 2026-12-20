@@ -7,7 +7,10 @@ const settings = z.object({
   headers: z
     .record(z.string(), z.string())
     .default({})
-    .refine((h) => !Object.keys(h).some((k) => k.toLowerCase() === "authorization"), "An Authorization header is a credential. Put it under Authorization, where it is kept secret")
+    .refine((h) => !Object.keys(h).some((k) => k.toLowerCase() === "authorization"), {
+      error: "An Authorization header is a credential. Put it under Authorization, where it is kept secret",
+      params: { credential: true },
+    })
     .meta({ title: "Headers", description: "Sent with every request. Anyone who can read the config sees these, so put credentials under Authorization." }),
   // A credential, so it lives in the connection, not the config (B124).
   authorization: z.string().min(1).optional().meta({ title: "Authorization", description: "Optional. Sent as the Authorization header, such as Bearer and a token." }),

@@ -1,6 +1,6 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
-import { applyItems, configSchema, diff, EMPTY_CONFIG, isProtected, itemHash, items, validateConfig, type Config, type ConfigIssue } from "@fluxwren/config";
+import { applyItems, configSchema, credentialIssues, diff, EMPTY_CONFIG, isProtected, itemHash, items, validateConfig, type Config, type ConfigIssue } from "@fluxwren/config";
 import { approvals, configVersions, connections, drafts, sources, workspaces, type Tx } from "@fluxwren/db";
 import { audit } from "./audit.js";
 import { ApiError, type Actor, type ApiDeps } from "./context.js";
@@ -77,11 +77,8 @@ export async function putDraft(deps: ApiDeps, tx: Tx, ws: string, actor: Actor, 
   const parsed = configSchema.safeParse(body);
   if (!parsed.success) throw new ApiError(422, "the draft does not match the config schema", issues(parsed.error));
   const next = parsed.data;
-  for (const [key, d] of Object.entries(next.destinations)) {
-    for (const s of deps.catalogue[d.module]?.secrets ?? []) {
-      if (s in d.settings) throw new ApiError(422, "a secret belongs in a connection", [{ path: `destinations.${key}.settings.${s}`, message: "save it as a connection instead" }]);
-    }
-  }
+  const leaked = credentialIssues(next, deps.catalogue);
+  if (leaked.length) throw new ApiError(422, "a credential belongs in a connection", leaked);
   const now = deps.now();
   const [w] = await tx.select().from(workspaces).where(eq(workspaces.id, ws)).for("update");
   // A save from a stale copy would undo someone else's change.
