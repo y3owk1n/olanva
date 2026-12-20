@@ -8,6 +8,8 @@ export const workspaces = pgTable("workspaces", {
   name: text().notNull(),
   // D23: off, every draft, or drafts touching protected items.
   approvals: text({ enum: ["off", "all", "protected"] }).notNull().default("off"),
+  // Decides the main conversion the checklist looks for (B170).
+  kind: text({ enum: ["shop", "leads"] }).notNull().default("shop"),
   createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -312,4 +314,31 @@ export const receipts = pgTable(
     receivedAt: timestamp({ withTimezone: true }).notNull(),
   },
   (t) => [index().on(t.workspaceId, t.eventId)],
+);
+
+// D26: when each item first ticked and when it was last seen true.
+export const checklist = pgTable(
+  "checklist",
+  {
+    workspaceId: uuid().notNull().references(() => workspaces.id),
+    item: text().notNull(),
+    satisfiedAt: timestamp({ withTimezone: true }),
+    lastSeenAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.item] })],
+);
+
+// B172: a link to the install page, usable without an account for 7 days.
+export const installLinks = pgTable(
+  "install_links",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    workspaceId: uuid().notNull().references(() => workspaces.id),
+    hash: text().notNull(),
+    platform: text(),
+    createdBy: text().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull(),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (t) => [uniqueIndex().on(t.hash)],
 );
