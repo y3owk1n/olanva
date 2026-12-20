@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageHeader } from "@/app/shell";
-import { call, get, type Alert, type AlertRule, type Health, type PathCounts, type Traffic } from "@/lib/api";
+import { call, get, type Alert, type AlertRule, type Health, type MatchShares, type PathCounts, type Traffic } from "@/lib/api";
 import { ago, count, plural } from "@/lib/format";
 import { can, Failed, showError, useDraft, useWorkspace } from "@/lib/workspace";
 
@@ -53,6 +53,7 @@ export function HealthPage() {
               {Object.entries(d.paths).map(([p, counts]) => (
                 <PathBar key={p} path={p} counts={counts} />
               ))}
+              {h.data?.match[name] && <Match name={name} m={h.data.match[name]} />}
             </div>
           </section>
         ))}
@@ -299,6 +300,39 @@ export function Field({ label, name, hint, ...input }: { label: string; name: st
       <Label htmlFor={`f-${name}`}>{label}</Label>
       <Input id={`f-${name}`} name={name} {...input} />
       {hint && <p className="text-sm text-muted-foreground">{hint}</p>}
+    </div>
+  );
+}
+
+const pct = (x: number) => `${Math.round(x * 100)}%`;
+
+// B130: how well an ad destination's conversions can be matched to the ad click.
+function Match({ name, m }: { name: string; m: { week: MatchShares; before: MatchShares; warnings: string[] } }) {
+  if (m.week.conversions === 0) return <p className="text-sm text-muted-foreground">No conversions delivered in the last 7 days, so match signals have nothing to show.</p>;
+  const rows: [string, keyof MatchShares][] = [
+    ["Click id", "clickId"],
+    ["Email", "email"],
+    ["Vendor cookie", "cookie"],
+  ];
+  return (
+    <div aria-label={`Match signals for ${name}`}>
+      <p className="mb-1 text-sm font-medium">Match signals on {plural(m.week.conversions, "conversion", "conversions")} in the last 7 days</p>
+      <dl className="flex flex-wrap gap-x-8 gap-y-1 text-sm">
+        {rows.map(([label, k]) => (
+          <div key={k} className="flex gap-2">
+            <dt className="text-muted-foreground">{label}</dt>
+            <dd className="tabular-nums">
+              {pct(m.week[k])}
+              {m.before.conversions > 0 && <span className="text-muted-foreground"> (was {pct(m.before[k])})</span>}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {m.warnings.map((w) => (
+        <p key={w} role="alert" className="mt-2 text-sm font-medium text-destructive">
+          {w}
+        </p>
+      ))}
     </div>
   );
 }

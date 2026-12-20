@@ -110,7 +110,13 @@ export type EventDetail = { eventId: string; copies: { source: string; receivedA
 
 export type PathCounts = { total: number; statuses: Record<string, number>; skipped: Record<string, number> };
 export type Traffic = { events: number; beforeConsent: number; visitors: number };
-export type Health = { at: string; windows: Record<"24h" | "7d", Record<string, { title: string; paths: Record<string, PathCounts> }>>; traffic: Record<"24h" | "7d", Traffic> };
+export type MatchShares = { conversions: number; clickId: number; email: number; cookie: number };
+export type Health = {
+  at: string;
+  windows: Record<"24h" | "7d", Record<string, { title: string; paths: Record<string, PathCounts> }>>;
+  traffic: Record<"24h" | "7d", Traffic>;
+  match: Record<string, { week: MatchShares; before: MatchShares; warnings: string[] }>;
+};
 
 export type Version = { version: number; kind: string; author: string; publishedAt: string; changes: { item: string; change: string }[]; note: string | null };
 export type AuditEntry = { id: number; actor: string; at: string; action: string; target: string | null; detail: unknown };
