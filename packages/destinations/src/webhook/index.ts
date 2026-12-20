@@ -3,10 +3,10 @@ import { z } from "zod";
 import { defineDestination, resultFromResponse, type Result } from "../module.js";
 
 const settings = z.object({
-  url: z.url(),
-  headers: z.record(z.string(), z.string()).default({}),
+  url: z.url().meta({ title: "URL", description: "Where to POST each batch of events." }),
+  headers: z.record(z.string(), z.string()).default({}).meta({ title: "Headers", description: "Sent with every request, such as an Authorization header." }),
   // Signs each request body with HMAC-SHA256 when set.
-  signingSecret: z.string().min(16).optional(),
+  signingSecret: z.string().min(16).optional().meta({ title: "Signing secret", description: "Optional. Signs each body with HMAC-SHA256 in the X-Fluxwren-Signature header." }),
 });
 
 // Posts events as they are, a batch per request: { "batch": [event, ...] }.

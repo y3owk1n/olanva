@@ -6,10 +6,10 @@ const bytes = (s: string) => new TextEncoder().encode(s).length;
 
 const settings: z.ZodType<PostHogSettings> = z.object({
   // https://eu.i.posthog.com for EU Cloud, or your own host.
-  host: z.url().default("https://us.i.posthog.com"),
+  host: z.url().default("https://us.i.posthog.com").meta({ title: "Host", description: "https://eu.i.posthog.com for EU Cloud, or your own PostHog address." }),
   // The project API key (phc_...). PostHog treats it as public, so it is a setting, not a secret.
-  apiKey: z.string().min(1),
-  groupType: z.string().min(1).max(400).default("company"),
+  apiKey: z.string().min(1).meta({ title: "Project API key", description: "Starts with phc_. In PostHog under Project settings." }),
+  groupType: z.string().min(1).max(400).default("company").meta({ title: "Group type", description: "The PostHog group type that group calls set." }),
 });
 
 // Not verified against a live PostHog project. Built from the capture docs read 2026-12-21.

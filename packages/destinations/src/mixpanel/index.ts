@@ -4,11 +4,11 @@ import { mapMixpanel, type MixpanelEvent, type MixpanelPayload, type MixpanelPro
 
 const settings: z.ZodType<MixpanelSettings> = z.object({
   // https://api-eu.mixpanel.com or https://api-in.mixpanel.com for EU or India projects.
-  host: z.url().default("https://api.mixpanel.com"),
+  host: z.url().default("https://api.mixpanel.com").meta({ title: "Host", description: "https://api-eu.mixpanel.com or https://api-in.mixpanel.com for EU or India projects." }),
   // The project token. Mixpanel sends it from browsers, so it is a setting, not a secret.
-  token: z.string().min(1),
+  token: z.string().min(1).meta({ title: "Project token", description: "In Mixpanel under Project settings." }),
   // Mixpanel's docs name no page view event. This is the name its JS library uses, not verified.
-  pageEventName: z.string().min(1).default("$mp_web_page_view"),
+  pageEventName: z.string().min(1).default("$mp_web_page_view").meta({ title: "Page view event", description: "The event name page views arrive as." }),
 });
 
 const isProfile = (p: MixpanelPayload): p is MixpanelProfile => "$engage" in p;
