@@ -25,7 +25,7 @@ async function shop() {
   const web = await seedSource(h.t.db, "browser", ["https://shop.example"], ws, "web");
   await createIngest(h.t.db).request("/v1/batch", {
     method: "POST",
-    headers: { origin: "https://shop.example", "user-agent": "Mozilla/5.0" },
+    headers: { origin: "https://shop.example", "user-agent": "Mozilla/5.0", cookie: "_ga=GA1.1.111.222" },
     body: JSON.stringify({
       writeKey: web.writeKey,
       batch: [{ type: "track", event: "Lead Created", messageId: "real-1", anonymousId: "a1", properties: { url: "https://shop.example/form" } }],
@@ -62,4 +62,15 @@ test("B127 a destination with no test facility shows that test is not available"
   const r = await mia.post(`${path}/destinations/ph/test`, {});
   expect(r.status).toBe(400);
   expect(r.body.error.message).toBe("PostHog has no test facility, so test is not available");
+});
+
+test("B127 GA4 tests through its validation endpoint and shows what it would refuse", async () => {
+  const { path, mia } = await shop();
+  await mia.put(`${path}/connections/ga-main`, { module: "ga4", secrets: { apiSecret: "secret-123456" } });
+  await mia.put(`${path}/draft`, { config: { v: 1, destinations: { ga: { module: "ga4", settings: { measurementId: "G-ABC123" }, connection: "ga-main", events: { "*": { path: "server" } } } } } });
+  vendor.respond({ status: 200, body: { validationMessages: [{ fieldPath: "events", description: "Event at index: [0] has invalid name.", validationCode: "NAME_INVALID" }] } });
+  const r = await mia.post(`${path}/destinations/ga/test`, { eventIds: ["real-1"] });
+  expect(vendor.requests.at(-1)!.path).toBe("/debug/mp/collect?measurement_id=G-ABC123&api_secret=secret-123456");
+  expect(vendor.requests.at(-1)!.body).toMatchObject({ client_id: "GA1.1.111.222", events: [{ name: "generate_lead" }] });
+  expect(r.body).toMatchObject({ ok: false, results: [{ ok: false, error: { message: "Event at index: [0] has invalid name.", field: "events" } }] });
 });

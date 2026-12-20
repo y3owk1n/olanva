@@ -23,7 +23,8 @@ test.beforeAll(async () => {
   vendor = await fakeVendor();
   const meta = { module: "meta", settings: { pixelId: "1234567890", accessToken: token }, purposes: ["necessary"], events: { "Order Completed": { path: "both" } } };
   const tiktok = { module: "tiktok", settings: { pixelCode: "C9ABCDEF1234567890", accessToken: token }, purposes: ["necessary"], events: { "Order Completed": { path: "both" } } };
-  await seedConfig(site.t.db, site.workspaceId, 1, { v: 1, destinations: { meta, tiktok } }, new Date(Date.now() - 1000));
+  const ga4 = { module: "ga4", settings: { measurementId: "G-ABC123", apiSecret: "secret-123456" }, purposes: ["necessary"], events: { "Order Completed": {} } };
+  await seedConfig(site.t.db, site.workspaceId, 1, { v: 1, destinations: { meta, tiktok, ga4 } }, new Date(Date.now() - 1000));
   site.files.set("/", { type: "text/html", body: `<!doctype html><title>Shop</title>${snippet(site.writeKey)}` });
 });
 test.afterAll(async () => {
@@ -37,6 +38,7 @@ test("B40 a both-path event goes through the pixel and the Conversions API under
   await page.route("https://connect.facebook.net/**", (r) => r.fulfill({ contentType: "application/javascript", body: FBEVENTS }));
   // TikTok's script, stood in for by nothing: calls stay in the pixel's queue, where the test reads them.
   await page.route("https://analytics.tiktok.com/**", (r) => r.fulfill({ contentType: "application/javascript", body: "" }));
+  await page.route("https://www.googletagmanager.com/**", (r) => r.fulfill({ contentType: "application/javascript", body: "" }));
   const served: Promise<string>[] = [];
   page.on("response", (r) => void served.push(r.text().catch(() => "")));
   await page.goto(site.origin);
@@ -49,6 +51,11 @@ test("B40 a both-path event goes through the pixel and the Conversions API under
   expect(await calls()).toContainEqual(["set", "autoConfig", false, "1234567890"]);
   const tt = () => page.evaluate(() => (window as unknown as { ttq: { _i: Record<string, unknown[]> } }).ttq._i["C9ABCDEF1234567890"]!.slice());
   await expect.poll(tt).toContainEqual(["track", "Purchase", { value: 30, currency: "USD", order_id: "o-1" }, { event_id: id }]);
+  // GA4 is on the page only, by default, in a data layer of its own.
+  const gtag = () => page.evaluate(() => ((window as unknown as { fwDataLayer?: IArguments[] }).fwDataLayer ?? []).map((a) => Array.from(a)));
+  await expect.poll(gtag).toContainEqual(["event", "purchase", { currency: "USD", value: 30, transaction_id: "o-1", send_to: "G-ABC123" }]);
+  expect(await gtag()).toContainEqual(["config", "G-ABC123", { send_page_view: false }]);
+  expect(await page.evaluate(() => (window as unknown as { dataLayer?: unknown[] }).dataLayer?.length ?? 0)).toBe(0);
   const bodies = await Promise.all(served);
   expect(bodies.some((b) => b.includes("1234567890"))).toBe(true);
   expect(bodies.some((b) => b.includes(token))).toBe(false);
@@ -66,7 +73,7 @@ test("B40 a both-path event goes through the pixel and the Conversions API under
   // An answer both take as success (TikTok needs code 0, Meta any 2xx).
   const ok = { status: 200, body: { code: 0, message: "OK", events_received: 1 } };
   vendor.respond(ok, ok);
-  await expect.poll(statuses, { timeout: 15_000 }).toEqual({ "meta browser": "fired", "meta server": "sent", "tiktok browser": "fired", "tiktok server": "sent" });
+  await expect.poll(statuses, { timeout: 15_000 }).toEqual({ "meta browser": "fired", "meta server": "sent", "tiktok browser": "fired", "tiktok server": "sent", "ga4 browser": "fired" });
   const sent = vendor.requests.map((r) => r.body.data[0]);
   expect(sent).toContainEqual(expect.objectContaining({ event_name: "Purchase", event_id: id }));
   expect(sent).toContainEqual(expect.objectContaining({ event: "Purchase", event_id: id }));
