@@ -96,7 +96,7 @@ async function deliverGroup(deps: DeliverDeps, tx: Tx, group: Due[], now: Date):
     }
     // B135: a payload that fails the module's validate is never sent.
     if (p.issues.length) {
-      await finish(tx, d, now, { status: "dead", payload: p.payload, lastError: { message: "payload failed validation", issues: p.issues } });
+      await finish(tx, d, now, { status: "dead", payload: p.payload, lastError: { message: p.issues.map((i) => `${i.field}: ${i.message}`).join("; "), field: p.issues[0]!.field, issues: p.issues } });
       continue;
     }
     ready.push({ d, payload: p.payload });
