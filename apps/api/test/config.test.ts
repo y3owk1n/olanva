@@ -86,6 +86,36 @@ test("B38 a draft that fails validation is refused with the fields named, and th
   expect(unlisted.body.error.issues).toEqual([{ path: "destinations.hook.purposes", message: expect.stringContaining("advertising") }]);
 });
 
+test("B138 a mapping override takes only D21's fields, sources, transforms and conditions, and anything else is refused with the field named", async () => {
+  const { path, users } = await h.workspace({ mia: { role: "marketer" } });
+  const mia = users.mia!;
+  const withRule = (rule: unknown) => hookConfig(undefined, { events: { "Order Completed": rule } });
+  const ok = await mia.put(`${path}/draft`, {
+    config: withRule({
+      as: "purchase",
+      when: { path: "properties.total", op: "exists" },
+      fields: [
+        { to: "value", from: "properties.total_cents", transforms: [{ op: "divide", by: 100 }, { op: "round", digits: 2 }] },
+        { to: "items", from: "properties.products", transforms: [{ op: "pick", field: "sku" }, { op: "join", separator: "|" }], when: { path: "properties.currency", op: "in", values: ["USD", "EUR"] } },
+        { to: "source", value: "web" },
+      ],
+    }),
+  });
+  expect(ok.status).toBe(200);
+
+  const refused = async (rule: unknown) => {
+    const r = await mia.put(`${path}/draft`, { config: withRule(rule) });
+    expect(r.status).toBe(422);
+    return r.body.error.issues.map((i: any) => i.path);
+  };
+  const at = "destinations.hook.events.Order Completed";
+  expect(await refused({ fields: [{ to: "value", from: "properties.total", transforms: [{ op: "eval", code: "x" }] }] })).toContain(`${at}.fields.0.transforms.0.op`);
+  expect(await refused({ fields: [{ to: "value", from: "window.secret" }] })).toContain(`${at}.fields.0.from`);
+  expect(await refused({ fields: [{ to: "value", from: "properties.total", value: 1 }] })).toContain(`${at}.fields.0.from`);
+  expect(await refused({ when: { path: "properties.total", op: "matches", value: ".*" } })).toContain(`${at}.when.op`);
+  expect(await refused({ fields: [{ to: "value", value: 1, script: "x" }] })).toContain(`${at}.fields.0`);
+});
+
 test("B150 with approvals on, publish waits for an approver other than the author", async () => {
   const { path, users } = await h.workspace({ mia: { role: "marketer", approver: true }, ana: { role: "marketer", approver: true } });
   await users.owner!.put(`${path}/settings`, { approvals: "all" });

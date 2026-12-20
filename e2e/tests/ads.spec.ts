@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
-import { eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { catalogue } from "@fluxwren/destinations";
 import { asSystem, cspReports, deliveries } from "@fluxwren/db";
 import { fakeVendor, seedConfig, via, type FakeVendor } from "@fluxwren/testkit";
@@ -30,7 +30,9 @@ test.beforeAll(async () => {
     purposes: ["necessary"],
     events: { "Order Completed": { path: "browser" } },
   };
-  await seedConfig(site.t.db, site.workspaceId, 1, { v: 1, destinations: { meta, tiktok, ga4, ads } }, new Date(Date.now() - 1000));
+  // Sign ups go to a second pixel, only for the pro plan.
+  const pro = { module: "meta", settings: { pixelId: "9999999999" }, purposes: ["necessary"], events: { "Signed Up": { path: "browser", when: { path: "properties.plan", op: "equals", value: "pro" } } } };
+  await seedConfig(site.t.db, site.workspaceId, 1, { v: 1, destinations: { meta, tiktok, ga4, ads, pro } }, new Date(Date.now() - 1000));
   site.files.set("/", { type: "text/html", body: `<!doctype html><title>Shop</title>${snippet(site.writeKey)}` });
 });
 test.afterAll(async () => {
@@ -106,4 +108,26 @@ test("B133 a host a part needs that the site's CSP blocks is reported, named wit
   const reports = () => asSystem(site.t.db, (tx) => tx.select({ destination: cspReports.destination, host: cspReports.host, directive: cspReports.directive }).from(cspReports).where(eq(cspReports.workspaceId, site.workspaceId)));
   await expect.poll(reports, { timeout: 10_000 }).toContainEqual({ destination: "meta", host: "connect.facebook.net", directive: "script-src" });
   expect(await reports()).toContainEqual({ destination: "ga4", host: "www.googletagmanager.com", directive: "script-src" });
+});
+
+test("B138 an override's condition holds on the page too: a tag fires only for events that meet it", async ({ page }) => {
+  await page.route("https://connect.facebook.net/**", (r) => r.fulfill({ contentType: "application/javascript", body: FBEVENTS }));
+  await page.goto(site.origin);
+  await loaded(page);
+  const [free, paid] = await page.evaluate(() => {
+    const fw = (window as unknown as { fluxwren: { track: (e: string, p: object) => string } }).fluxwren;
+    return [fw.track("Signed Up", { plan: "free" }), fw.track("Signed Up", { plan: "pro" })];
+  });
+  const calls = () => page.evaluate(() => ((window as unknown as { __fbq?: unknown[][] }).__fbq ?? []).filter((c) => String(c[0]).startsWith("track") && c[1] === "9999999999"));
+  await expect.poll(calls, { timeout: 10_000 }).toEqual([["trackSingle", "9999999999", "CompleteRegistration", {}, { eventID: paid }]]);
+
+  const versions = new VersionCache(site.t.db);
+  await versions.refresh();
+  const statuses = async () => {
+    await routeBatch({ db: site.t.db, versions, catalogue, now: () => new Date() });
+    await applyReceipts(site.t.db, new Date());
+    const rows = await asSystem(site.t.db, (tx) => tx.select().from(deliveries).where(and(eq(deliveries.destination, "pro"), inArray(deliveries.eventId, [free, paid]))));
+    return Object.fromEntries(rows.map((r) => [r.eventId === free ? "free" : "paid", r.skipReason ?? r.status]));
+  };
+  await expect.poll(statuses, { timeout: 15_000 }).toEqual({ free: "condition", paid: "fired" });
 });

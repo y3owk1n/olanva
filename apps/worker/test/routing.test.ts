@@ -284,3 +284,24 @@ test("B44 Google Ads gets the click ids the event has and hashed user data, sign
   expect(ingest!.raw).not.toContain("fbclid");
   expect((await s.deliveries())[0]).toMatchObject({ status: "sent" });
 });
+
+test("B138 an override's field rules set vendor fields before hashing, and its condition skips the rest", async () => {
+  const fields = [
+    { to: "custom_data.value", from: "properties.total_cents", transforms: [{ op: "divide", by: 100 }] },
+    { to: "custom_data.currency", value: "EUR" },
+    { to: "user_data.em", from: "properties.contact" },
+  ];
+  const s = await setup(() => ({ v: 1, destinations: { meta: { ...meta, events: { "Order Completed": { when: { path: "properties.test", op: "missing" }, fields } } } } }));
+  await s.api([
+    track("Order Completed", "d21-a", { properties: { total_cents: 1999, contact: "Bo@Shop.Example" }, context: { ip: "203.0.113.9" } }),
+    track("Order Completed", "d21-b", { properties: { total_cents: 5, test: true }, context: { ip: "203.0.113.9" } }),
+  ]);
+  await s.route();
+  await s.deliver();
+  expect(s.vendor.requests).toHaveLength(1);
+  const [sent] = s.vendor.requests[0]!.body.data;
+  expect(sent.custom_data).toMatchObject({ value: 19.99, currency: "EUR" });
+  expect(sent.user_data.em).toBe(createHash("sha256").update("bo@shop.example").digest("hex"));
+  const rows = await s.deliveries();
+  expect(rows.find((d) => d.eventId === "d21-b")).toMatchObject({ status: "skipped", skipReason: "condition" });
+});
