@@ -21,7 +21,7 @@ test("B4 accepted events reach the raw log under their source and receive hour",
   const { workspaceId, sourceId, writeKey } = await seedSource(t.db);
   const sent = [
     { type: "identify", userId: "u1", messageId: "m1", traits: { email: "a@example.com", plan: "pro" } },
-    { type: "track", event: "Order Completed", anonymousId: "a1", messageId: "m2", properties: { total: 10 } },
+    { type: "track", event: "Order Completed", anonymousId: "a1", messageId: "m2", properties: { total: 10 }, channel: "web", _metadata: { bundled: [] } },
   ];
   const before = new Date().toISOString();
   const res = await createIngest(t.db).request("/v1/batch", {
@@ -53,4 +53,5 @@ test("B4 accepted events reach the raw log under their source and receive hour",
   expect(identify!.pii).toEqual({ enc: "none", data: { "traits.email": "a@example.com" } });
   expect(identify!.event).toEqual({ type: "identify", userId: "u1", messageId: "m1", traits: { plan: "pro" } });
   expect(identify!.anchor).toEqual({ type: "user_id", value: "u1" });
+  expect(lines[1]!.event).toEqual(sent[1]);
 });

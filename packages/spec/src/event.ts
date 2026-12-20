@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 // Wire format: Segment's six calls with their common fields (D3).
+// Loose, so fields we do not list (originalTimestamp, _metadata) reach the raw log as received.
 const json = z.record(z.string(), z.unknown());
 
 const common = {
@@ -13,12 +14,12 @@ const common = {
   integrations: json.optional(),
 };
 
-const track = z.object({ ...common, type: z.literal("track"), event: z.string().min(1).max(200), properties: json.optional() });
-const identify = z.object({ ...common, type: z.literal("identify"), traits: json.optional() });
-const page = z.object({ ...common, type: z.literal("page"), name: z.string().max(200).optional(), properties: json.optional() });
-const screen = z.object({ ...common, type: z.literal("screen"), name: z.string().max(200).optional(), properties: json.optional() });
-const group = z.object({ ...common, type: z.literal("group"), groupId: z.string().min(1).max(200), traits: json.optional() });
-const alias = z.object({ ...common, type: z.literal("alias"), previousId: z.string().min(1).max(200) });
+const track = z.looseObject({ ...common, type: z.literal("track"), event: z.string().min(1).max(200), properties: json.optional() });
+const identify = z.looseObject({ ...common, type: z.literal("identify"), traits: json.optional() });
+const page = z.looseObject({ ...common, type: z.literal("page"), name: z.string().max(200).optional(), properties: json.optional() });
+const screen = z.looseObject({ ...common, type: z.literal("screen"), name: z.string().max(200).optional(), properties: json.optional() });
+const group = z.looseObject({ ...common, type: z.literal("group"), groupId: z.string().min(1).max(200), traits: json.optional() });
+const alias = z.looseObject({ ...common, type: z.literal("alias"), previousId: z.string().min(1).max(200) });
 
 export const eventSchema = z
   .discriminatedUnion("type", [track, identify, page, screen, group, alias])
