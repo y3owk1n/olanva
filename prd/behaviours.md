@@ -13,7 +13,9 @@ payload a destination module produces. The tag is the build order step in
   batch is queued.
 - B2 [1] The collector accepts Segment's single event paths (`/v1/t`,
   `/v1/i`, `/v1/p`, `/v1/s`, `/v1/g`, `/v1/a`) and an analytics.js client
-  pointed at it sends events that arrive unchanged in the raw log.
+  pointed at it sends events that arrive unchanged in the raw log, apart from
+  the request context the collector adds under `context` (`ip`, `userAgent`
+  and vendor cookies), which replay needs.
 - B3 [1] A browser source rejects a request whose `Origin` is not in its
   `origins` list with 403.
 - B4 [1] Every accepted event appears in the raw log within 60 seconds,

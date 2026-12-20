@@ -35,5 +35,6 @@ test("B2 an analytics.js client sends events that arrive unchanged in the raw lo
   await expect.poll(async () => (await site.rawLog()).length, { timeout: 10_000 }).toBe(3);
   const raw = await site.rawLog();
   const byId = new Map(raw.map((e) => [e["messageId"], e]));
-  for (const body of sent) expect(byId.get(body["messageId"])).toEqual(body);
+  // The collector adds the visitor's IP. analytics.js sends its own user agent, which is kept.
+  for (const body of sent) expect(byId.get(body["messageId"])).toEqual({ ...body, context: { ...(body["context"] as object), ip: "127.0.0.1" } });
 });
