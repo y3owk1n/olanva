@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
-import { browserPlan, check, decryptSecrets, pageRules, configSchema, consentPolicy, EMPTY_CONFIG, type Config, type Verdict } from "@fluxwren/config";
+import { browserPlan, check, decryptSecrets, identifiersOf, identityRules, pageRules, personalPaths, configSchema, consentPolicy, EMPTY_CONFIG, type Config, type Verdict } from "@fluxwren/config";
 import { granted, type Policy } from "@fluxwren/consent";
 import { clientIp, encodeFwConsent, parseCookies, vendorCookies, type IpOptions } from "@fluxwren/cookies";
 import { deriveEventId, uuidv7 } from "@fluxwren/ids";
@@ -12,8 +12,8 @@ import { catalogue } from "@fluxwren/destinations";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { auth as basicAuth } from "hono/utils/basic-auth";
-import { asSystem, CAN, configVersions, connections, cspReports, sourceDays, sourceRejections, sourceState, drafts, hashSecret, inWorkspace, ingestDedup, ingestQueue, members, rawOutbox, receipts, sources, taggerSessions, violations, type Db, type Tx } from "@fluxwren/db";
-import { batchSchema, connectorEventSchema, eventSchema, newEventId, pathTypes, TAIL_CHANNEL, toRawLogLine, type Event, type TailSummary } from "@fluxwren/spec";
+import { anchorKeys, asSystem, CAN, configVersions, idHash, seal, suppressed, connections, cspReports, sourceDays, sourceRejections, sourceState, drafts, hashSecret, inWorkspace, ingestDedup, ingestQueue, members, rawOutbox, receipts, sources, taggerSessions, violations, type Db, type Tx } from "@fluxwren/db";
+import { batchSchema, connectorEventSchema, eventSchema, lineAad, newEventId, pathTypes, TAIL_CHANNEL, toRawLogLine, type Event, type TailSummary } from "@fluxwren/spec";
 import { clicksOf, cookie, idCookie, readCookies, sessionOf, touch, withClicks } from "./identity.js";
 
 // ip: which proxies' X-Forwarded-For to believe (FW_TRUSTED_PROXIES).
@@ -160,10 +160,29 @@ async function enqueue(deps: Deps, c: Context | undefined, source: Source, event
   // The plan's verdict on each event (D15). A violation never fails the request.
   const { config } = await published(deps, source.workspaceId);
   const verdicts = new Map<string, Verdict>([...byId.values()].map((e) => [e.messageId, check(config.plan, e)]));
+  // Each event's identifiers, hashed, for suppression (B91) and its raw log key (D12).
+  const rules = identityRules(config);
+  const hashes = new Map(
+    [...byId.values()].map((e) => {
+      const ids = identifiersOf(e, rules, source.country ?? undefined);
+      // The anonymous id, else the strongest identifier, else the event alone.
+      const a = ids.find((i) => i.type === "anonymous_id") ?? ids[0] ?? (e.anonymousId ? { type: "anonymous_id", value: e.anonymousId } : { type: "event", value: e.messageId });
+      return [e.messageId, { all: ids.map((i) => idHash(i.type, i.value)), anchor: { type: a.type, value: idHash(a.type, a.value) } }];
+    }),
+  );
 
   // One transaction, so 200 means every event is queued and bound for the raw log (B1, B4).
   await inWorkspace(db, source.workspaceId, async (tx) => {
     await also?.(tx);
+    // An erased person's events go nowhere, counted (B91).
+    const erased = await suppressed(tx, source.workspaceId, [...hashes.values()].flatMap((h) => h.all));
+    let dropped = 0;
+    for (const [id, h] of hashes) {
+      if (!h.all.some((x) => erased.has(x))) continue;
+      byId.delete(id);
+      dropped++;
+    }
+    if (dropped) await countSuppressed(tx, source, rcv.slice(0, 10), dropped);
     if (byId.size === 0) return;
     // An id seen from this source in the last 24 hours is accepted and dropped (B7).
     const fresh = await tx
@@ -178,9 +197,15 @@ async function enqueue(deps: Deps, c: Context | undefined, source: Source, event
     if (fresh.length === 0) return;
     // Queue in the order the events came, which RETURNING does not promise (B9).
     const isFresh = new Set(fresh.map((r) => r.eventId));
-    const rows = [...byId.values()]
-      .filter((event) => isFresh.has(event.messageId))
-      .map((event) => ({ event, line: toRawLogLine(event, source.workspaceId, source.id, rcv) }));
+    const kept = [...byId.values()].filter((event) => isFresh.has(event.messageId));
+    // Personal fields sealed with the anchor's key, so erasure can shred them (D12, B93).
+    const keys = await anchorKeys(tx, source.workspaceId, kept.map((e) => hashes.get(e.messageId)!.anchor.value));
+    const rows = kept.map((event) => {
+      const anchor = hashes.get(event.messageId)!.anchor;
+      const line = toRawLogLine(event, source.workspaceId, source.id, rcv, anchor, personalPaths(config.plan, event));
+      if (line.pii.enc === "none" && Object.keys(line.pii.data).length) line.pii = seal(line.pii.data, keys.get(anchor.value)!, lineAad(line));
+      return { event, line };
+    });
     // A blocked event goes to the raw log only, so the router never sees it (B60).
     const routed = rows.filter(({ event }) => verdicts.get(event.messageId)!.action !== "block");
     if (routed.length) await tx.insert(ingestQueue).values(
@@ -207,6 +232,13 @@ async function enqueue(deps: Deps, c: Context | undefined, source: Source, event
     });
     await tx.execute(sql`select pg_notify(${TAIL_CHANNEL}, s) from unnest(${sql.param(summaries)}::text[]) as s`);
   });
+}
+
+async function countSuppressed(tx: Tx, source: Source, day: string, n: number) {
+  await tx
+    .insert(sourceDays)
+    .values({ workspaceId: source.workspaceId, sourceId: source.id, day, suppressed: n })
+    .onConflictDoUpdate({ target: [sourceDays.sourceId, sourceDays.day], set: { suppressed: sql`${sourceDays.suppressed} + excluded.suppressed` } });
 }
 
 // B63: violations counted per event, rule and day. The sample is the raw log's event, personal fields lifted out.

@@ -1,7 +1,7 @@
 import { and, asc, eq, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
-import { eventKey, renamed, ruleFor, sendable } from "@fluxwren/config";
+import { EMPTY_CONFIG, eventKey, identifiersOf, identityRules, renamed, ruleFor, sendable } from "@fluxwren/config";
 import { parseDuration, type DestinationModule } from "@fluxwren/destinations";
-import { asSystem, deliveries, events, ingestQueue, sources, type Tx } from "@fluxwren/db";
+import { asSystem, deliveries, events, idHash, ingestQueue, sourceDays, sources, suppressed, type Tx } from "@fluxwren/db";
 import type { Clock } from "./clock.js";
 import { noBrowserConsent, profilePurposes, profileStep, system } from "./profile.js";
 import type { VersionCache } from "./versions.js";
@@ -61,6 +61,15 @@ export async function routeBatch(deps: RouterDeps, limit = 500): Promise<number>
 async function routeOne(deps: RouterDeps, tx: Tx, row: Row, source: { id: string; name: string; type: string; country: string | null }, now: Date): Promise<void> {
   const body = row.body as Body;
   const v = deps.versions.at(row.workspaceId, row.receivedAt);
+  // Queued before its person was erased: dropped and counted, as the collector does (B91).
+  const ids = identifiersOf(body, identityRules(v?.config ?? EMPTY_CONFIG), source.country ?? undefined).map((i) => idHash(i.type, i.value));
+  if ((await suppressed(tx, row.workspaceId, ids)).size) {
+    await tx
+      .insert(sourceDays)
+      .values({ workspaceId: row.workspaceId, sourceId: row.sourceId, day: now.toISOString().slice(0, 10), suppressed: 1 })
+      .onConflictDoUpdate({ target: [sourceDays.sourceId, sourceDays.day], set: { suppressed: sql`${sourceDays.suppressed} + 1` } });
+    return;
+  }
   const [ev] = await tx
     .insert(events)
     .values({

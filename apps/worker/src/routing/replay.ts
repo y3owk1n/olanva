@@ -1,10 +1,11 @@
 import { gunzipSync } from "node:zlib";
 import { GetObjectCommand, ListObjectsV2Command, type S3Client } from "@aws-sdk/client-s3";
 import { and, asc, eq, gte, inArray, lt, ne } from "drizzle-orm";
-import { check, eventKey, ruleFor, type DestinationConfig } from "@fluxwren/config";
+import { check, eventKey, identifiersOf, identityRules, ruleFor, type DestinationConfig } from "@fluxwren/config";
 import { maxAge, type DestinationModule } from "@fluxwren/destinations";
-import { asSystem, deliveries, events, inWorkspace, replays, type Db, type Tx } from "@fluxwren/db";
-import { fromRawLogLine, type RawLogLine } from "@fluxwren/spec";
+import { asSystem, deliveries, events, idHash, inWorkspace, replays, suppressed, type Db, type Tx } from "@fluxwren/db";
+import type { RawLogLine } from "@fluxwren/spec";
+import { openLines } from "../rawlog.js";
 import type { Clock } from "./clock.js";
 import { noBrowserConsent, profileOf, profilePurposes } from "./profile.js";
 import type { VersionCache } from "./versions.js";
@@ -20,7 +21,7 @@ export type ReplayDeps = {
 };
 
 type Job = typeof replays.$inferSelect;
-type Report = { resent: number; alreadySent: number; noConsent: number; notRouted: number; blocked: number; tooOld: { count: number; eventIds: string[] }; notConfigured: string[] };
+type Report = { resent: number; alreadySent: number; noConsent: number; notRouted: number; blocked: number; erased: number; tooOld: { count: number; eventIds: string[] }; notConfigured: string[] };
 
 // Runs the oldest queued replay (B36). Returns how many it ran.
 export async function runReplay(deps: ReplayDeps): Promise<number> {
@@ -45,7 +46,7 @@ export async function runReplay(deps: ReplayDeps): Promise<number> {
 
 function context(deps: ReplayDeps, job: Job) {
   const v = deps.versions.latest(job.workspaceId);
-  const report: Report = { resent: 0, alreadySent: 0, noConsent: 0, notRouted: 0, blocked: 0, tooOld: { count: 0, eventIds: [] }, notConfigured: [] };
+  const report: Report = { resent: 0, alreadySent: 0, noConsent: 0, notRouted: 0, blocked: 0, erased: 0, tooOld: { count: 0, eventIds: [] }, notConfigured: [] };
   const targets = new Map<string, { module: DestinationModule<any>; purposes: string[]; config: DestinationConfig }>();
   for (const name of job.destinations) {
     const d = v?.config.destinations[name];
@@ -109,10 +110,19 @@ async function range(deps: ReplayDeps, job: Job): Promise<Report> {
     const text = gunzipSync(Buffer.from(await obj.Body!.transformToByteArray())).toString("utf8");
     const lines = text.split("\n").filter(Boolean).map((l) => JSON.parse(l) as RawLogLine);
     await inWorkspace(deps.db, job.workspaceId, async (tx) => {
-      for (const line of lines) {
+      const inRange = lines.filter((line) => line.ws === job.workspaceId && new Date(line.rcv) >= from && new Date(line.rcv) < to);
+      const opened = await openLines(tx, job.workspaceId, inRange);
+      const rules = identityRules(v!.config);
+      const ids = new Map(opened.map((o) => [o.line.id, identifiersOf(o.event, rules, undefined).map((i) => idHash(i.type, i.value))]));
+      const gone = await suppressed(tx, job.workspaceId, [...ids.values()].flat());
+      for (const { line, event, erased } of opened) {
+        // An erased person's event is never sent again, sealed or not (B91, B93).
+        if (erased || ids.get(line.id)!.some((h) => gone.has(h))) {
+          report.erased++;
+          continue;
+        }
         const rcv = new Date(line.rcv);
-        if (line.ws !== job.workspaceId || rcv < from || rcv >= to) continue;
-        const body = { ...fromRawLogLine(line), messageId: line.id } as Record<string, any>;
+        const body = { ...event, messageId: line.id } as Record<string, any>;
         // An event the current plan blocks stays unrouted. One it now passes is routed (B60).
         if (check(v!.config.plan, body as { type: string }).action === "block") {
           report.blocked++;

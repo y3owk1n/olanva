@@ -1,7 +1,8 @@
 import { gzipSync } from "node:zlib";
 import { PutObjectCommand, type S3Client } from "@aws-sdk/client-s3";
 import { inArray } from "drizzle-orm";
-import { asSystem, rawOutbox, type Db } from "@fluxwren/db";
+import { asSystem, keysById, rawOutbox, unseal, type Db, type Tx } from "@fluxwren/db";
+import { fromRawLogLine, lineAad, type RawLogLine } from "@fluxwren/spec";
 
 const BATCH = 5000;
 
@@ -68,4 +69,15 @@ export function startRawLogWriter(opts: RawLogWriterOptions): { stop: () => Prom
       await running;
     },
   };
+}
+
+// Lines back as events (B93). A line whose key erasure deleted comes back without its personal
+// fields, marked erased.
+export async function openLines(tx: Tx, workspaceId: string, lines: RawLogLine[]): Promise<{ line: RawLogLine; event: Record<string, unknown>; erased: boolean }[]> {
+  const keys = await keysById(tx, workspaceId, lines.flatMap((l) => (l.pii.enc === "aes-256-gcm" ? [l.pii.kid] : [])));
+  return lines.map((line) => {
+    if (line.pii.enc === "none") return { line, event: fromRawLogLine(line), erased: false };
+    const key = keys.get(line.pii.kid);
+    return { line, event: fromRawLogLine(line, key && unseal(line.pii, key, lineAad(line))), erased: !key };
+  });
 }

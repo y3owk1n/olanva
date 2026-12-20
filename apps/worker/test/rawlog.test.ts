@@ -4,7 +4,8 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { createIngest } from "@fluxwren/ingest";
 import type { RawLogLine } from "@fluxwren/spec";
 import { freshBucket, freshDatabase, seedSource, testS3, type TestDatabase } from "@fluxwren/testkit";
-import { startRawLogWriter } from "../src/rawlog.js";
+import { asSystem, idHash } from "@fluxwren/db";
+import { openLines, startRawLogWriter } from "../src/rawlog.js";
 
 const s3 = testS3();
 let t: TestDatabase;
@@ -49,9 +50,14 @@ test("B4 accepted events reach the raw log under their source and receive hour",
   const lines = text.trim().split("\n").map((l) => JSON.parse(l) as RawLogLine);
   expect(lines.map((l) => l.id)).toEqual(["m1", "m2"]);
 
+  // Personal fields are kept sealed with the user id's key, and nothing names the person (D12).
   const [identify] = lines;
-  expect(identify!.pii).toEqual({ enc: "none", data: { "traits.email": "a@example.com" } });
-  expect(identify!.event).toEqual({ type: "identify", userId: "u1", messageId: "m1", traits: { plan: "pro" } });
-  expect(identify!.anchor).toEqual({ type: "user_id", value: "u1" });
+  expect(identify!.pii).toMatchObject({ enc: "aes-256-gcm" });
+  expect(text).not.toContain("a@example.com");
+  expect(text).not.toContain('"u1"');
+  expect(identify!.event).toEqual({ type: "identify", messageId: "m1", traits: { plan: "pro" } });
+  expect(identify!.anchor).toEqual({ type: "user_id", value: idHash("user_id", "u1") });
   expect(lines[1]!.event).toEqual(sent[1]);
+  const opened = await asSystem(t.db, (tx) => openLines(tx, workspaceId, lines));
+  expect(opened.map((o) => o.event)).toEqual(sent);
 });
