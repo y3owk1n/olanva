@@ -82,6 +82,16 @@ export function createClient(opts: ClientOptions) {
   const key = KEY_PREFIX + uuidv7();
   // Page scoped, and marked so, until the collector returns the identity cookie's id (B5).
   const pageId = uuidv7();
+  // Click ids on the landing URL, sent with each consent answer (B10). The configured
+  // param stands in for gclid, which Safari strips.
+  const clickIds: Record<string, string> = {};
+  const query = new URLSearchParams(location.search);
+  for (const k of ["gclid", "gbraid", "wbraid", "fbclid", "ttclid", "msclkid", "li_fat_id"]) {
+    const v = query.get(k);
+    if (v) clickIds[k] = v;
+  }
+  const fallback = rules.identity.clickIds.param && query.get(rules.identity.clickIds.param);
+  if (fallback && !clickIds["gclid"]) clickIds["gclid"] = fallback;
   let who = { anonymousId: pageId, ephemeral: true };
   // The collector's reply to the page's consent answer. Until then events wait in memory only (D5).
   let answer: { purposes: string[]; signals: Props } | undefined;
@@ -284,7 +294,7 @@ export function createClient(opts: ClientOptions) {
         anonymousId: null,
       };
       try {
-        const res = await fetch(consentUrl, { method: "POST", headers: { "content-type": "text/plain" }, body: JSON.stringify({ writeKey: opts.writeKey, purposes, signals }) });
+        const res = await fetch(consentUrl, { method: "POST", headers: { "content-type": "text/plain" }, body: JSON.stringify({ writeKey: opts.writeKey, purposes, signals, clickIds }) });
         if (res.ok) reply = (await res.json()) as typeof reply;
       } catch {
         // offline, the page's own reading stands
