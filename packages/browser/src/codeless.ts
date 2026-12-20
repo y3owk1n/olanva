@@ -206,31 +206,37 @@ export function startCodeless(rules: CodelessRule[], emit: Emit): void {
 
   const pages = of("page");
   if (pages.length) {
+    // A page is its address without the fragment, so jumping to an anchor is not a new page.
+    const page = (href: string) => href.split("#")[0]!;
     let last = "";
     let pending: (() => void) | undefined;
     // Matched on the URL as it changes, read once that page has settled, or as the visitor
     // leaves it, while it still shows.
     const visit = () => {
-      const href = location.href.split("#")[0]!;
+      const href = page(location.href);
       if (href === last) return;
       last = href;
       const matched = pages.filter((r) => urlMatches(r.trigger.url));
       pending = matched.length ? settled(() => matched.forEach((r) => fire(r, {}))) : undefined;
     };
     visit();
-    // Single page apps move with pushState, replaceState and the back button.
+    // Single page apps move with pushState, replaceState and the back button. A call that keeps
+    // the address (routers make them on start) leaves the pending read waiting.
     for (const m of ["pushState", "replaceState"] as const) {
       const original = history[m];
       history[m] = function (this: History, ...args: Parameters<History["pushState"]>) {
-        pending?.();
+        const to = args[2] == null ? last : page(new URL(String(args[2]), location.href).href);
+        if (to !== last) pending?.();
         original.apply(this, args);
         visit();
       };
     }
     addEventListener("popstate", () => {
-      pending?.();
+      if (page(location.href) !== last) pending?.();
       visit();
     });
+    // Leaving before the page settles still counts the view. Capture runs ahead of the client's flush.
+    addEventListener("pagehide", () => pending?.(), { capture: true });
   }
 
   const clicks = of("click");
