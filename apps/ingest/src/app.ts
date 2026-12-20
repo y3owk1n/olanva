@@ -71,6 +71,10 @@ async function fromBrowser(deps: Deps, c: Context, source: Source, events: (Even
       ctx!["consent"] = { ...c, purposes: granted(policy, c.purposes, gpc), ...(gpc && { signals: { ...c.signals, gpc: true } }) };
     }
     if (seen && e.anonymousId === seen.a && !ctx?.["ephemeral"]) e.context = { ...ctx, session: sessionOf(seen), ...(clickIds && { clickIds }) };
+    // From the SDK (it always sends consent), an id the browser did not send back as fw_id was
+    // never kept (cookies blocked, or a proxy that drops them). It is the page's own and not a
+    // visitor (B5, B134). Other clients keep their own ids.
+    else if (ctx?.["consent"] && e.anonymousId && !ctx["ephemeral"]) e.context = { ...ctx, ephemeral: true };
   }
   if (seen) c.header("set-cookie", idCookie(seen), { append: true });
 }

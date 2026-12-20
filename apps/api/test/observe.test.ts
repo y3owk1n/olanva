@@ -110,6 +110,24 @@ test("B134 health counts events with a page's own id apart, as before consent, a
   expect(r.body.traffic["24h"]).toEqual({ events: 5, beforeConsent: 2, visitors: 2 });
 });
 
+test("B134 an id from a consent answer that the browser never sent back as fw_id is not a visitor", async () => {
+  const { ws, path, users } = await h.workspace({ mia: { role: "marketer" } });
+  const web = await seedSource(h.t.db, "browser", ["https://shop.example"], ws, "web");
+  const ingest = createIngest(h.t.db);
+  const headers = { origin: "https://shop.example" };
+  // Cookies blocked: each page answers with no fw_id, and gets a new id.
+  for (let i = 0; i < 3; i++) {
+    const r = await ingest.request("/v1/consent", { method: "POST", headers, body: JSON.stringify({ writeKey: web.writeKey, purposes: ["analytics"], signals: { cmp: "api" } }) });
+    const { anonymousId } = (await r.json()) as { anonymousId: string };
+    const context = { consent: { purposes: ["necessary", "analytics"], signals: { cmp: "api" } } };
+    await ingest.request("/v1/batch", { method: "POST", headers, body: JSON.stringify({ writeKey: web.writeKey, batch: [{ type: "page", messageId: `nk${i}`, anonymousId, context }] }) });
+  }
+  const versions = new VersionCache(h.t.db);
+  await versions.refresh();
+  await routeBatch({ db: h.t.db, versions, catalogue, now: () => new Date() });
+  expect((await users.mia!.get(`${path}/health`)).body.traffic["24h"]).toEqual({ events: 3, beforeConsent: 3, visitors: 0 });
+});
+
 test("B129 health counts deliveries per destination and path, with skips in plain words, adding up to events routed", async () => {
   const r = await s.users.vic!.get(`${s.path}/health`);
   const day = r.body.windows["24h"];
