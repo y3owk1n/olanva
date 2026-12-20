@@ -230,6 +230,9 @@ function fakeHubspot() {
   const deals: Row[] = [];
   const links = new Map<string, string>();
   const fails = new Set<number>();
+  // Contacts written through the upsert endpoint, by the portal the token reaches.
+  const upserts: { portal: number; inputs: any[] }[] = [];
+  const portals: Record<string, number> = { "Bearer pat-1": 111, "Bearer pat-2": 222 };
   // The time each search started from.
   const starts: number[] = [];
   let calls = 0;
@@ -237,8 +240,14 @@ function fakeHubspot() {
   const fetch: typeof globalThis.fetch = async (input, init) => {
     const url = new URL(String(input));
     const body = JSON.parse(String(init?.body ?? "{}"));
-    if (url.origin !== "https://api.hubapi.com" || (init?.headers as Record<string, string>)["authorization"] !== "Bearer pat-1") return json({ message: "no" }, 401);
+    const portal = portals[(init?.headers as Record<string, string>)["authorization"] ?? ""];
+    if (url.origin !== "https://api.hubapi.com" || !portal) return json({ message: "no" }, 401);
     if (fails.has(++calls)) return json({ message: "try again" }, 500);
+    if (url.pathname === "/account-info/v3/details") return json({ portalId: portal });
+    if (url.pathname === "/crm/v3/objects/contacts/batch/upsert") {
+      upserts.push({ portal, inputs: body.inputs });
+      return json({ status: "COMPLETE", results: [] });
+    }
     const search = url.pathname.match(/^\/crm\/v3\/objects\/(contacts|deals)\/search$/);
     if (search) {
       const f = body.filterGroups[0].filters[0];
@@ -253,7 +262,7 @@ function fakeHubspot() {
     }
     return json({ message: "not found" }, 404);
   };
-  return { contacts, deals, links, fails, starts, fetch, calls: () => calls };
+  return { contacts, deals, links, fails, starts, upserts, fetch, calls: () => calls };
 }
 
 async function hubspotSource(settings: object = {}) {
@@ -279,7 +288,7 @@ test("B183 a HubSpot pull fetches only what changed since its cursor, and a rest
   const pull = () => pullSources({ db: h.t.db, now: () => clock, secretKey: h.secretKey, fetch: hs.fetch });
 
   // The second page fails: the first is kept with its cursor, and the error shows.
-  hs.fails.add(2);
+  hs.fails.add(3);
   clock = new Date(clock.getTime() + 3 * 60_000);
   await pull();
   expect((await s.ids()).length).toBe(100);
@@ -406,7 +415,7 @@ async function crmShop(destination: { name: string; module: string; settings: ob
     await pullSources({ db: h.t.db, now: () => clock, secretKey: h.secretKey, fetch });
     await route(fetch);
   };
-  return { ...s, hs, visited, pull };
+  return { ...s, hs, visited, pull, fetch };
 }
 const daysAgo = (n: number) => new Date(clock.getTime() - n * 86_400_000);
 const sha = (v: string) => createHash("sha256").update(v).digest("hex");
@@ -464,4 +473,37 @@ test("B186 a CRM conversion to Meta is system generated with the lead id, and on
   expect(vendor.requests[0]!.raw).toContain('"lead_id":1234567890123456789');
   const old = await asSystem(h.t.db, (tx) => tx.execute<{ status: string; last_error: { message: string } }>(sql`select d.status, d.last_error from deliveries d join events e on e.id = d.event_row where d.workspace_id = ${s.ws} and e.body->'properties'->>'deal_id' = '9502'`));
   expect(old.rows).toEqual([{ status: "dead", last_error: { message: "happened longer ago than Meta accepts" } }]);
+});
+
+test("B187 a contact read from a HubSpot account is never written back to it, and a write that changes nothing is skipped as unchanged", async () => {
+  const s = await crmShop({ name: "crm", module: "hubspot", settings: { properties: { firstName: "firstname", plan: "plan_name" } }, secrets: { accessToken: "pat-1" } });
+  s.hs.contacts.push({ id: "601", properties: { email: "max@shop.example", firstname: "Max", createdate: daysAgo(3).toISOString(), lastmodifieddate: daysAgo(1).toISOString() } });
+  await s.pull();
+  expect(s.hs.upserts).toEqual([]);
+  const status = async () =>
+    (await asSystem(h.t.db, (tx) => tx.execute<{ event_id: string; status: string; skip_reason: string | null }>(sql`select event_id, status, skip_reason from deliveries where workspace_id = ${s.ws} and destination = 'crm' order by id`))).rows;
+  expect((await status()).map((r) => [r.status, r.skip_reason])).toEqual([["skipped", "own account"]]);
+
+  // The site names a plan: written once, then not again until it changes, and then only what changed.
+  const plan = (id: string, value: string) => ({ type: "identify", messageId: id, userId: "u-max", traits: { email: "max@shop.example", firstName: "Max", plan: value } });
+  for (const [id, value] of [["p1", "gold"], ["p2", "gold"], ["p3", "platinum"]] as const) {
+    expect((await s.visited([plan(id, value)])).status).toBe(200);
+    await route(s.fetch);
+  }
+  expect(s.hs.upserts.map((u) => [u.portal, u.inputs])).toEqual([
+    [111, [{ idProperty: "email", id: "max@shop.example", properties: { firstname: "Max", plan_name: "gold", email: "max@shop.example" } }]],
+    [111, [{ idProperty: "email", id: "max@shop.example", properties: { plan_name: "platinum", email: "max@shop.example" } }]],
+  ]);
+  expect((await status()).slice(1).map((r) => [r.event_id, r.status, r.skip_reason])).toEqual([
+    ["p1", "sent", null],
+    ["p2", "skipped", "unchanged"],
+    ["p3", "sent", null],
+  ]);
+});
+
+test("B187 a contact read from one HubSpot account is written to another", async () => {
+  const s = await crmShop({ name: "crm", module: "hubspot", settings: {}, secrets: { accessToken: "pat-2" } });
+  s.hs.contacts.push({ id: "701", properties: { email: "noa@shop.example", firstname: "Noa", createdate: daysAgo(3).toISOString(), lastmodifieddate: daysAgo(1).toISOString() } });
+  await s.pull();
+  expect(s.hs.upserts).toEqual([{ portal: 222, inputs: [{ idProperty: "email", id: "noa@shop.example", properties: { firstname: "Noa", email: "noa@shop.example" } }] }]);
 });
