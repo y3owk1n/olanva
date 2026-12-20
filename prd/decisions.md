@@ -201,6 +201,12 @@ published bundle needs, and the SDK reports CSP violations so the console can
 say which host the site still blocks (B133). Why: everything that runs on the
 page is a reviewed module, and the CSP stays short and known.
 
+Assembly needs no bundler at runtime. Each module's browser part is built
+with the package into one script that registers itself with the SDK
+(`fluxwren.__register(name, part)`). The collector serves the SDK core, then
+the prebuilt parts the source's published destinations use, then the
+source's settings, as one response cached by content hash.
+
 ## D17. The platform builds only the vendor ids a vendor documents
 
 The Meta module builds `fbc` as `fb.1.<first seen ms>.<fbclid>` from a
