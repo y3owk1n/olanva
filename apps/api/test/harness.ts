@@ -12,6 +12,7 @@ export type Client = {
   get: (path: string) => Promise<{ status: number; body: any; text: string }>;
   post: (path: string, body?: unknown) => Promise<{ status: number; body: any; text: string }>;
   put: (path: string, body?: unknown) => Promise<{ status: number; body: any; text: string }>;
+  patch: (path: string, body?: unknown) => Promise<{ status: number; body: any; text: string }>;
   del: (path: string) => Promise<{ status: number; body: any; text: string }>;
 };
 
@@ -44,7 +45,7 @@ export async function harness(now: () => Date = () => new Date()) {
       if (p.endsWith("/draft") && b && typeof b === "object" && !("revision" in b)) b = { ...b, revision: (await c("GET", p)).body?.revision };
       return c("PUT", p, b ?? {});
     };
-    return { email, headers, get: (p) => c("GET", p), post: (p, b) => c("POST", p, b ?? {}), put, del: (p) => c("DELETE", p) };
+    return { email, headers, get: (p) => c("GET", p), post: (p, b) => c("POST", p, b ?? {}), put, patch: (p, b) => c("PATCH", p, b ?? {}), del: (p) => c("DELETE", p) };
   };
 
   // A user created server-side, as `fluxwren admin create` does, then signed in over HTTP.

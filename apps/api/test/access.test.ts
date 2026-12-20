@@ -29,6 +29,19 @@ test("B123 the API enforces roles, not just the console", async () => {
   expect((await users.owner!.post(`${path}/sources`, source)).status).toBe(201);
 });
 
+test("B45 a manager sets a source's phone country, and a value that is not a country code is refused", async () => {
+  const { path, users } = await h.workspace({ mia: { role: "marketer" } });
+  const made = await users.owner!.post(`${path}/sources`, { name: "api", type: "server", country: "us" });
+  expect((await users.owner!.get(`${path}/sources`)).body.sources[0]).toMatchObject({ name: "api", country: "US" });
+  const id = made.body.source.id;
+  expect((await users.mia!.patch(`${path}/sources/${id}`, { country: "GB" })).status).toBe(403);
+  const bad = await users.owner!.patch(`${path}/sources/${id}`, { country: "Britain" });
+  expect(bad.status).toBe(400);
+  expect(JSON.stringify(bad.body)).toContain("country");
+  expect((await users.owner!.patch(`${path}/sources/${id}`, { country: null })).status).toBe(200);
+  expect((await users.owner!.get(`${path}/sources`)).body.sources[0].country).toBeNull();
+});
+
 test("B124 a saved vendor secret is never returned, only its last four characters", async () => {
   const { path, users } = await h.workspace({ mia: { role: "marketer" } });
   const secret = "whsec_0123456789abcdefXYZW";

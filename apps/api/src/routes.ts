@@ -16,6 +16,8 @@ import { alertRoutes } from "./alerts.js";
 import { checklistRoutes } from "./checklist.js";
 
 
+const COUNTRY = z.string().regex(/^[A-Za-z]{2}$/, "a two letter country code, such as US or GB").transform((c) => c.toUpperCase());
+
 export function routes(deps: ApiDeps) {
   const api = new Hono<Env>();
 
@@ -244,7 +246,7 @@ export function routes(deps: ApiDeps) {
   w.get("/sources", async (c) => {
     const rows = await c.get("ws")((tx) =>
       tx
-        .select({ id: sources.id, name: sources.name, type: sources.type, writeKey: sources.writeKey, origins: sources.origins, auth: sources.auth })
+        .select({ id: sources.id, name: sources.name, type: sources.type, writeKey: sources.writeKey, origins: sources.origins, auth: sources.auth, country: sources.country })
         .from(sources)
         .where(eq(sources.workspaceId, c.get("member").workspaceId))
         .orderBy(asc(sources.name)),
@@ -261,6 +263,7 @@ export function routes(deps: ApiDeps) {
         type: z.enum(["browser", "server"]),
         origins: z.array(z.url()).default([]),
         auth: z.enum(["secret", "writeKey"]).default("secret"),
+        country: COUNTRY.optional(),
       }),
     );
     if (b.type === "browser" && b.origins.length === 0) throw new ApiError(400, "a browser source needs the origins of its sites");
@@ -269,12 +272,27 @@ export function routes(deps: ApiDeps) {
     const [s] = await c.get("ws")(async (tx) => {
       const r = await tx
         .insert(sources)
-        .values({ workspaceId: m.workspaceId, name: b.name, type: b.type, writeKey, origins: b.origins.map((o) => new URL(o).origin), auth: b.auth, secretHash: secret ? hashSecret(secret) : null })
+        .values({ workspaceId: m.workspaceId, name: b.name, type: b.type, writeKey, origins: b.origins.map((o) => new URL(o).origin), auth: b.auth, country: b.country ?? null, secretHash: secret ? hashSecret(secret) : null })
         .returning({ id: sources.id });
       await audit(tx, m.workspaceId, c.get("actor"), deps.now(), "source.create", b.name, { type: b.type });
       return r;
     });
     return c.json({ source: { id: s!.id, name: b.name, type: b.type, writeKey, ...(secret ? { secret } : {}) } }, 201);
+  });
+
+  // B45: the country phone numbers from this source are read in when an event names none.
+  w.patch("/sources/:id", async (c) => {
+    const m = c.get("member");
+    need(m, "manage");
+    const b = await body(c.req.raw, z.object({ country: COUNTRY.nullable() }));
+    if (!z.uuid().safeParse(c.req.param("id")).success) throw new ApiError(404, "no such source");
+    const [s] = await c.get("ws")(async (tx) => {
+      const r = await tx.update(sources).set({ country: b.country }).where(and(eq(sources.workspaceId, m.workspaceId), eq(sources.id, c.req.param("id")))).returning({ name: sources.name });
+      if (r[0]) await audit(tx, m.workspaceId, c.get("actor"), deps.now(), "source.update", r[0].name, b);
+      return r;
+    });
+    if (!s) throw new ApiError(404, "no such source");
+    return c.json({ country: b.country });
   });
 
   // An API key acts as its user, with their role in this workspace.
