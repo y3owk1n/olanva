@@ -64,6 +64,9 @@ test("B122 a new secret for a published destination waits in the draft like any 
   await users.mia!.put(`${path}/draft`, { config: hookConfig(undefined, { connection: "hook-2" }) });
   const draft = (await users.mia!.get(`${path}/draft`)).body;
   expect(draft.changes).toMatchObject([{ item: "destinations.hook", change: "changed", before: { connection: "hook" }, after: { connection: "hook-2" } }]);
+  // Even unpublished, a saved connection never changes, so an approval of hook-2 means these secrets.
+  expect((await users.mia!.put(`${path}/connections/hook-2`, { module: "webhook", secrets: { authorization: "Bearer other" } })).status).toBe(409);
+  expect((await users.mia!.del(`${path}/connections/hook-2`)).status).toBe(409);
 });
 
 test("B125 every edit, publish and rollback is in the audit log with actor and time", async () => {

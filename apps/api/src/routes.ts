@@ -173,8 +173,8 @@ export function routes(deps: ApiDeps) {
   });
 
   // B124: secrets go in, only their last four characters come out.
-  // A connection the published config uses is sealed (D32). A new secret goes in a new
-  // connection that the draft points at, so it is published, and approved, like any change.
+  // Connections are write-once (D32). A new secret goes in a new connection that the
+  // draft points at, so it is approved and published like any other change.
   w.get("/connections", async (c) => {
     const rows = await c.get("ws")((tx) =>
       tx
@@ -196,9 +196,8 @@ export function routes(deps: ApiDeps) {
     for (const k of Object.keys(b.secrets)) if (!module.secrets.includes(k)) throw new ApiError(400, `${module.title} has no secret named ${k}`);
     const now = deps.now();
     const hints = await c.get("ws")(async (tx) => {
-      const { config } = await published(tx, m.workspaceId);
-      const user = Object.entries(config.destinations).find(([, d]) => d.connection === name);
-      if (user) throw new ApiError(409, `the published destination ${user[0]} uses ${name}. Save the new secret as a new connection and point the draft at it`);
+      const [taken] = await tx.select({ name: connections.name }).from(connections).where(and(eq(connections.workspaceId, m.workspaceId), eq(connections.name, name)));
+      if (taken) throw new ApiError(409, `a connection named ${name} exists, and a saved connection never changes. Save the new secret under a new name and point the draft at it`);
       let secrets = b.secrets;
       if (b.copyFrom) {
         const [from] = await tx.select().from(connections).where(and(eq(connections.workspaceId, m.workspaceId), eq(connections.name, b.copyFrom)));
@@ -207,10 +206,7 @@ export function routes(deps: ApiDeps) {
       }
       const hints = Object.fromEntries(Object.entries(secrets).map(([k, v]) => [k, hint(v)]));
       const values = { module: b.module, secrets: encryptSecrets(deps.secretKey, secrets), hints, updatedBy: c.get("actor").email, updatedAt: now };
-      await tx
-        .insert(connections)
-        .values({ workspaceId: m.workspaceId, name, ...values })
-        .onConflictDoUpdate({ target: [connections.workspaceId, connections.name], set: values });
+      await tx.insert(connections).values({ workspaceId: m.workspaceId, name, ...values });
       await audit(tx, m.workspaceId, c.get("actor"), now, "connection.set", name, { module: b.module, keys: Object.keys(b.secrets), ...(b.copyFrom ? { copyFrom: b.copyFrom } : {}) });
       return hints;
     });
@@ -220,9 +216,11 @@ export function routes(deps: ApiDeps) {
     const m = c.get("member");
     need(m, "edit");
     await c.get("ws")(async (tx) => {
+      // In use now or about to be. An older version that needs it can no longer be rolled back to.
       const { config } = await published(tx, m.workspaceId);
-      const user = Object.entries(config.destinations).find(([, d]) => d.connection === c.req.param("name"));
-      if (user) throw new ApiError(409, `the published destination ${user[0]} uses ${c.req.param("name")}`);
+      const draft = await draftView(deps, tx, m.workspaceId);
+      const user = [...Object.entries(config.destinations), ...Object.entries(draft.config.destinations)].find(([, d]) => d.connection === c.req.param("name"));
+      if (user) throw new ApiError(409, `the destination ${user[0]} uses ${c.req.param("name")}`);
       await tx.delete(connections).where(and(eq(connections.workspaceId, m.workspaceId), eq(connections.name, c.req.param("name"))));
       await audit(tx, m.workspaceId, c.get("actor"), deps.now(), "connection.remove", c.req.param("name"));
     });
