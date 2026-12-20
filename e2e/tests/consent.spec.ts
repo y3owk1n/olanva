@@ -13,14 +13,17 @@ let site: Site;
 let hook: FakeVendor;
 let ph: FakeVendor;
 let server: ReturnType<typeof createFluxwren>;
+// The collector's clock, moved forward by tests.
+let skew = 0;
 
 test.beforeAll(async () => {
-  site = await startSite();
+  site = await startSite({ now: () => new Date(Date.now() + skew) });
   hook = await fakeVendor();
   ph = await fakeVendor();
   const config = {
     v: 1,
     consent: { purposes: ["analytics", "marketing"], adapter: { adapter: "api" } },
+    identity: { purpose: "analytics", clickIds: { purpose: "marketing", param: "gc" } },
     destinations: {
       hook: { module: "webhook", settings: { url: hook.url }, purposes: ["analytics"] },
       ph: { module: "posthog", settings: { host: new URL(ph.url).origin, apiKey: "phc_e2e" }, purposes: ["analytics"], events: { "Order Completed": { path: "browser" } } },
@@ -36,6 +39,9 @@ test.beforeAll(async () => {
     return new Response("ok");
   });
   for (const path of ["/", "/next"]) site.files.set(path, { type: "text/html", body: `<!doctype html><title>Shop</title>${snippet(site.writeKey)}` });
+});
+test.afterEach(() => {
+  skew = 0;
 });
 test.afterAll(async () => {
   await hook.close();
@@ -175,4 +181,63 @@ test.describe("with GPC", () => {
     await expect.poll(async () => (await stored([id])).length, { timeout: 10_000 }).toBe(1);
     expect((((await stored([id]))[0]!.body as { context: { consent: { purposes: string[] } } }).context.consent.purposes)).toEqual(["necessary", "analytics"]);
   });
+});
+
+// Tracks and waits until the collector has it, so a clock move comes after.
+const sent = async (page: Page, e = "Signed Up") => {
+  const id = await fw(page).track(e);
+  await expect.poll(async () => (await stored([id])).length, { timeout: 10_000 }).toBe(1);
+  return id;
+};
+const ctxOf = async (id: string) => ((await stored([id]))[0]!.body as { context: { session?: { id: string }; clickIds?: Record<string, string> } }).context;
+
+test("B6 an event more than 30 minutes after the last gets a new session, and within 30 minutes keeps it", async ({ page }) => {
+  await open(page, "/");
+  await fw(page).consent(["analytics"]);
+  const first = await sent(page);
+  skew = 29 * 60_000;
+  const near = await sent(page);
+  skew = 29 * 60_000 + 31 * 60_000;
+  const far = await sent(page);
+  const [a, b, c] = [await ctxOf(first), await ctxOf(near), await ctxOf(far)];
+  expect(a.session?.id).toBeTruthy();
+  expect(b.session?.id).toBe(a.session?.id);
+  expect(c.session?.id).toBeTruthy();
+  expect(c.session?.id).not.toBe(a.session?.id);
+});
+
+test("B10 landing click ids reach every later event for 90 days when granted on the landing page", async ({ page }) => {
+  await open(page, "/?gclid=G1&fbclid=F1");
+  await fw(page).consent(["analytics", "marketing"]);
+  const landing = await sent(page);
+  await open(page, "/next");
+  await fw(page).consent(["analytics", "marketing"]);
+  const later = await sent(page);
+  await page.evaluate(() => fetch("/api/order", { method: "POST" }));
+  skew = 91 * 864e5;
+  const expired = await sent(page);
+  expect((await ctxOf(landing)).clickIds).toEqual({ gclid: "G1", fbclid: "F1" });
+  expect((await ctxOf(later)).clickIds).toEqual({ gclid: "G1", fbclid: "F1" });
+  expect((await ctxOf(expired)).clickIds).toBeUndefined();
+  // The backend's event carries them too.
+  const rows = await asSystem(site.t.db, (tx) => tx.select().from(events).where(eq(events.name, "Order Paid")));
+  const order = rows.sort((a, b) => a.id - b.id).at(-1)!;
+  expect((order.body as { context: { clickIds?: unknown } }).context.clickIds).toEqual({ gclid: "G1", fbclid: "F1" });
+});
+
+test("B10 the configured param stands in for gclid, and click ids granted only on a later page are gone", async ({ page }) => {
+  await open(page, "/?gc=S1");
+  await fw(page).consent(["analytics", "marketing"]);
+  const fallback = await fw(page).track("Signed Up");
+  await expect.poll(async () => (await stored([fallback])).length, { timeout: 10_000 }).toBe(1);
+  expect((await ctxOf(fallback)).clickIds).toEqual({ gclid: "S1" });
+
+  await page.context().clearCookies();
+  await open(page, "/?gclid=G2");
+  await fw(page).consent(["analytics"]);
+  await open(page, "/next");
+  await fw(page).consent(["analytics", "marketing"]);
+  const later = await fw(page).track("Signed Up");
+  await expect.poll(async () => (await stored([later])).length, { timeout: 10_000 }).toBe(1);
+  expect((await ctxOf(later)).clickIds).toBeUndefined();
 });

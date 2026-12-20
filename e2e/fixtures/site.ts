@@ -22,14 +22,15 @@ export type Site = {
   close: () => Promise<void>;
 };
 
-export async function startSite(): Promise<Site> {
+// now: the collector's clock, for tests that move time.
+export async function startSite(opts: { now?: () => Date } = {}): Promise<Site> {
   const t = await freshDatabase();
   const s3 = testS3();
   const bucket = await freshBucket(s3);
   const files = new Map<string, { type: string; body: string }>();
   const backend = new Map<string, (req: Request) => Promise<Response>>();
   const app = new Hono();
-  app.route("/_e", createIngest(t.db));
+  app.route("/_e", createIngest(t.db, opts.now ? { now: opts.now } : {}));
   app.post("*", (c) => backend.get(c.req.path)?.(c.req.raw) ?? c.notFound());
   app.get("*", (c) => {
     const f = files.get(c.req.path);
