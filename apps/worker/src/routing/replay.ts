@@ -1,7 +1,7 @@
 import { gunzipSync } from "node:zlib";
 import { GetObjectCommand, ListObjectsV2Command, type S3Client } from "@aws-sdk/client-s3";
 import { and, asc, eq, gte, inArray, lt, ne } from "drizzle-orm";
-import { eventKey, ruleFor, type DestinationConfig } from "@fluxwren/config";
+import { check, eventKey, ruleFor, type DestinationConfig } from "@fluxwren/config";
 import type { DestinationModule } from "@fluxwren/destinations";
 import { asSystem, deliveries, events, inWorkspace, replays, type Db, type Tx } from "@fluxwren/db";
 import { fromRawLogLine, type RawLogLine } from "@fluxwren/spec";
@@ -18,7 +18,7 @@ export type ReplayDeps = {
 };
 
 type Job = typeof replays.$inferSelect;
-type Report = { resent: number; alreadySent: number; noConsent: number; notRouted: number; tooOld: { count: number; eventIds: string[] }; notConfigured: string[] };
+type Report = { resent: number; alreadySent: number; noConsent: number; notRouted: number; blocked: number; tooOld: { count: number; eventIds: string[] }; notConfigured: string[] };
 
 // Runs the oldest queued replay (B36). Returns how many it ran.
 export async function runReplay(deps: ReplayDeps): Promise<number> {
@@ -43,7 +43,7 @@ export async function runReplay(deps: ReplayDeps): Promise<number> {
 
 function context(deps: ReplayDeps, job: Job) {
   const v = deps.versions.latest(job.workspaceId);
-  const report: Report = { resent: 0, alreadySent: 0, noConsent: 0, notRouted: 0, tooOld: { count: 0, eventIds: [] }, notConfigured: [] };
+  const report: Report = { resent: 0, alreadySent: 0, noConsent: 0, notRouted: 0, blocked: 0, tooOld: { count: 0, eventIds: [] }, notConfigured: [] };
   const targets = new Map<string, { module: DestinationModule<any>; purposes: string[]; config: DestinationConfig }>();
   for (const name of job.destinations) {
     const d = v?.config.destinations[name];
@@ -109,6 +109,11 @@ async function range(deps: ReplayDeps, job: Job): Promise<Report> {
         const rcv = new Date(line.rcv);
         if (line.ws !== job.workspaceId || rcv < from || rcv >= to) continue;
         const body = { ...fromRawLogLine(line), messageId: line.id } as Record<string, any>;
+        // An event the current plan blocks stays unrouted. One it now passes is routed (B60).
+        if (check(v!.config.plan, body as { type: string }).action === "block") {
+          report.blocked++;
+          continue;
+        }
         const granted = new Set(["necessary", ...((body["context"]?.consent?.purposes as string[] | undefined) ?? [])]);
         for (const [dest, t] of targets) {
           // Only events the destination's rules send on the server path (B36).
