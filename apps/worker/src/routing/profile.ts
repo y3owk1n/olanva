@@ -1,6 +1,5 @@
 import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
-import { identityRules, type Config, type IdentityRules } from "@fluxwren/config";
-import { e164, eventCountry, normalise } from "@fluxwren/destinations";
+import { ID_TYPE as TYPE, identifiersOf, identityRules, type Config, type Id, type IdentityRules } from "@fluxwren/config";
 import { events, identifiers, ingestQueue, profileClickIds, profileConsent, profiles, refusedLinks, rollups, traits, type Tx } from "@fluxwren/db";
 import { commerce, deriveEventId } from "@fluxwren/spec";
 
@@ -8,10 +7,8 @@ import { commerce, deriveEventId } from "@fluxwren/spec";
 // profile under D13's rules, then keep what the profile learns from it.
 
 type Body = Record<string, any>;
-export type Id = { type: string; value: string };
 type Source = { id: string; name: string; type: string; country: string | null };
 
-const TYPE = /^[a-z][a-z0-9_]{0,39}$/;
 const DEFAULT_PURPOSES = ["analytics", "marketing", "personalization"];
 
 // When the event happened: its own timestamp, never later than it arrived, so a wrong browser
@@ -19,33 +16,6 @@ const DEFAULT_PURPOSES = ["analytics", "marketing", "personalization"];
 export function eventTime(body: Body, receivedAt: Date): Date {
   const t = Date.parse(String(body["timestamp"] ?? ""));
   return Number.isFinite(t) && t < receivedAt.getTime() ? new Date(t) : receivedAt;
-}
-
-const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : typeof v === "number" ? String(v) : undefined);
-
-// The identifiers an event carries, normalised, highest priority first. Never a page-scoped id
-// (B5), never a blocked value (B73). Traits only, never properties: an email in a property may be
-// someone else's.
-export function identifiersOf(body: Body, rules: IdentityRules, country: string | undefined): Id[] {
-  const ctx = body["context"] ?? {};
-  const traitOf = (k: string) => str(body["type"] === "identify" ? body["traits"]?.[k] : undefined) ?? str(ctx["traits"]?.[k]);
-  const out: Id[] = [];
-  const add = (type: string, raw: string | undefined) => {
-    if (!raw) return;
-    const value = type === "email" ? normalise("email", raw, undefined, e164) : type === "phone" ? normalise("phone", raw, eventCountry(body) ?? country, e164) : raw.slice(0, 320);
-    if (!value || rules.blocked(value) || rules.blocked(raw)) return;
-    if (!out.some((i) => i.type === type && i.value === value)) out.push({ type, value });
-  };
-  if (ctx["ephemeral"] !== true) add("anonymous_id", str(body["anonymousId"]));
-  add("user_id", str(body["userId"]));
-  add("email", traitOf("email"));
-  add("phone", traitOf("phone"));
-  // A CRM's own ids, Segment's shape.
-  for (const x of Array.isArray(ctx["externalIds"]) ? (ctx["externalIds"] as Body[]).slice(0, 10) : []) {
-    const type = str(x?.["type"])?.toLowerCase();
-    if (type && TYPE.test(type) && type !== "anonymous_id") add(type, str(x["id"]));
-  }
-  return out.sort((a, b) => rules.rank(a.type) - rules.rank(b.type));
 }
 
 // An event the platform made, such as Profile Merged. Not something the person did.

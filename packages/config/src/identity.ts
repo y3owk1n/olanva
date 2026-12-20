@@ -1,3 +1,4 @@
+import { e164, eventCountry, normalise } from "@fluxwren/destinations";
 import type { Config } from "./schema.js";
 
 // D13 defaults. A CRM's own id type (hubspot_id) is one per person, like a user id.
@@ -32,4 +33,42 @@ export function identityRules(config: Config): IdentityRules {
       return i === -1 ? (list?.length ?? 0) : i;
     },
   };
+}
+
+export type Id = { type: string; value: string };
+// A CRM's own id type, such as hubspot_id.
+export const ID_TYPE = /^[a-z][a-z0-9_]{0,39}$/;
+
+type Body = Record<string, any>;
+const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : typeof v === "number" ? String(v) : undefined);
+
+// An identifier as the graph keeps it: email and phone as D14 hashes them, others as given.
+// The graph, suppression and erasure share it, so a person found once is found everywhere.
+export function normaliseId(type: string, raw: string, country: string | undefined): string | undefined {
+  return type === "email" ? normalise("email", raw, undefined, e164) : type === "phone" ? normalise("phone", raw, country, e164) : raw.slice(0, 320);
+}
+
+// The identifiers an event carries, normalised, highest priority first. Never a page-scoped id
+// (B5), never a blocked value (B73). Traits only, never properties: an email in a property may be
+// someone else's.
+export function identifiersOf(body: Body, rules: IdentityRules, country: string | undefined): Id[] {
+  const ctx = body["context"] ?? {};
+  const traitOf = (k: string) => str(body["type"] === "identify" ? body["traits"]?.[k] : undefined) ?? str(ctx["traits"]?.[k]);
+  const out: Id[] = [];
+  const add = (type: string, raw: string | undefined) => {
+    if (!raw) return;
+    const value = normaliseId(type, raw, eventCountry(body) ?? country);
+    if (!value || rules.blocked(value) || rules.blocked(raw)) return;
+    if (!out.some((i) => i.type === type && i.value === value)) out.push({ type, value });
+  };
+  if (ctx["ephemeral"] !== true) add("anonymous_id", str(body["anonymousId"]));
+  add("user_id", str(body["userId"]));
+  add("email", traitOf("email"));
+  add("phone", traitOf("phone"));
+  // A CRM's own ids, Segment's shape.
+  for (const x of Array.isArray(ctx["externalIds"]) ? (ctx["externalIds"] as Body[]).slice(0, 10) : []) {
+    const type = str(x?.["type"])?.toLowerCase();
+    if (type && ID_TYPE.test(type) && type !== "anonymous_id") add(type, str(x["id"]));
+  }
+  return out.sort((a, b) => rules.rank(a.type) - rules.rank(b.type));
 }
