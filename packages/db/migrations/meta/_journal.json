@@ -71,6 +71,13 @@
       "when": 1797786526258,
       "tag": "0009_replays",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797786735885,
+      "tag": "0010_alerts",
+      "breakpoints": true
     }
   ]
 }

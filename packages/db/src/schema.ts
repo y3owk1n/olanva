@@ -260,3 +260,41 @@ export const replays = pgTable(
   },
   (t) => [index().on(t.workspaceId, t.createdAt), index("replays_queued").on(t.id).where(sql`${t.status} = 'queued'`)],
 );
+
+// B131: a threshold on a destination's dead deliveries or an event's volume.
+export const alertRules = pgTable(
+  "alert_rules",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    workspaceId: uuid().notNull().references(() => workspaces.id),
+    name: text().notNull(),
+    kind: text({ enum: ["dead", "volume"] }).notNull(),
+    destination: text(),
+    event: text(),
+    window: text().notNull(),
+    threshold: integer().notNull(),
+    direction: text({ enum: ["above", "below"] }).notNull(),
+    emails: text().array().notNull().default(sql`'{}'::text[]`),
+    // A Slack incoming webhook URL is a credential, so it is sealed like one (B124).
+    slack: text(),
+    slackHint: text(),
+    enabled: boolean().notNull().default(true),
+    createdAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (t) => [index().on(t.workspaceId)],
+);
+
+export const alerts = pgTable(
+  "alerts",
+  {
+    id: bigserial({ mode: "number" }).primaryKey(),
+    workspaceId: uuid().notNull().references(() => workspaces.id),
+    ruleId: uuid().notNull().references(() => alertRules.id, { onDelete: "cascade" }),
+    openedAt: timestamp({ withTimezone: true }).notNull(),
+    closedAt: timestamp({ withTimezone: true }),
+    value: integer().notNull(),
+    message: text().notNull(),
+    notified: jsonb(),
+  },
+  (t) => [index().on(t.workspaceId, t.openedAt), uniqueIndex("alerts_one_open").on(t.ruleId).where(sql`${t.closedAt} is null`)],
+);
