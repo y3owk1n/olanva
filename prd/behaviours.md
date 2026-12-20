@@ -25,7 +25,7 @@ payload a destination module produces. The tag is the build order step in
   events carry a page-scoped anonymous id marked `ephemeral`.
 - B13 [4] A response to a batch that changes consent sets `fw_consent` with
   the granted purposes, the time and the config version.
-- B6 [1] A second event more than 30 minutes after the last one from the same
+- B6 [4] A second event more than 30 minutes after the last one from the same
   anonymous id gets a new session id. Within 30 minutes it keeps the old one.
 - B7 [1] An event with the same event id and source as one accepted in the
   last 24 hours is accepted and not queued again.
