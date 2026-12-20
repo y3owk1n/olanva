@@ -30,10 +30,16 @@ Replace `https://collector.internal` in each recipe with your collector's URL.
 | --- | --- | --- |
 | nginx | `nginx.conf` | run against the collector, Origin kept |
 | Caddy | `Caddyfile` | run against the collector, Origin kept |
-| Next.js | `next.config.ts` | run with `next dev` 16.5, Origin kept |
+| Next.js | `next.config.ts` | run with `next dev` 16.5, Origin kept, see the IP note |
 | Vercel (any framework) | `vercel.json` | syntax per Vercel docs, not run |
 | Netlify | `_redirects` | syntax per Netlify docs, not run |
 | Cloudflare Workers | `cloudflare-worker.ts` | per Workers docs, not run |
+
+Next.js passes on the `X-Forwarded-For` it receives and adds no address of
+its own (16.5 source). Behind a load balancer, Vercel or another host that
+sets the header, the visitor IP arrives. A Next.js server that faces the
+internet directly sends its own address as every visitor's, so put nginx or
+Caddy in front and proxy `/_e/` there with their recipe.
 
 Vercel sends `x-forwarded-for` and `x-forwarded-host` itself and caches
 external rewrites by the upstream `cache-control`, which the collector sets to
