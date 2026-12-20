@@ -32,6 +32,7 @@ const settings = z.object({
     .optional()
     .meta({ title: "Visitor id form field", description: "The hidden input's name in your forms, when it differs from the field's API name. In Web-to-Lead it is the field's id, such as 00N5e00000AbCdE" }),
   leadIdField: z.string().regex(FIELD).optional().meta({ title: "Meta lead id field", description: "The lead and contact field holding the Lead Ads lead id" }),
+  tiktokLeadIdField: z.string().regex(FIELD).optional().meta({ title: "TikTok lead id field", description: "The lead and contact field holding the TikTok lead id" }),
 });
 type Settings = z.infer<typeof settings>;
 type Cursor = { Lead?: number; Contact?: number; Opportunity?: number };
@@ -81,6 +82,8 @@ function person(row: Row, kind: "lead" | "contact", s: Settings): SourceEvent {
   const ids = [{ type: kind === "lead" ? "salesforce_lead_id" : "salesforce_id", id: row.Id }, ...(text(row["ConvertedContactId"]) ? [{ type: "salesforce_id", id: row["ConvertedContactId"] as string }] : [])];
   const lead = s.leadIdField ? text(row[s.leadIdField]) : undefined;
   if (lead && /^\d+$/.test(lead)) ids.push({ type: "meta_lead_id", id: lead });
+  const tiktok = s.tiktokLeadIdField ? text(row[s.tiktokLeadIdField]) : undefined;
+  if (tiktok && /^\d+$/.test(tiktok)) ids.push({ type: "tiktok_lead_id", id: tiktok });
   const visitor = s.visitorField ? text(row[s.visitorField]) : undefined;
   const consent = Object.entries(s.consent).flatMap(([purpose, field]) =>
     typeof row[field] === "boolean" ? [{ purpose, granted: row[field] as boolean, at: iso(modified), ...(created !== undefined && { since: iso(created) }) }] : [],
@@ -114,7 +117,7 @@ export const salesforce = defineSource({
     const api: Api = { fetch, base: text(token.instance_url) ?? `https://${s.domain}`, token: token.access_token };
     const at: Cursor = { ...(cursor as Cursor | null) };
     const begin = start.getTime();
-    const extra = [...Object.values(s.consent), ...(s.visitorField ? [s.visitorField] : []), ...(s.leadIdField ? [s.leadIdField] : [])];
+    const extra = [...Object.values(s.consent), ...(s.visitorField ? [s.visitorField] : []), ...(s.leadIdField ? [s.leadIdField] : []), ...(s.tiktokLeadIdField ? [s.tiktokLeadIdField] : [])];
     const read = async function* (object: keyof Cursor, fields: string[], map: (rows: Row[]) => Pick<Page, "events" | "rejected">) {
       for await (const { rows, newest } of changed(api, object, [...new Set(["Id", "SystemModstamp", "CreatedDate", ...fields])], at[object] ?? begin)) {
         at[object] = Math.max(at[object] ?? begin, newest - MARGIN);

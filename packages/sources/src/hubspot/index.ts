@@ -30,6 +30,11 @@ const settings = z.object({
     .regex(/^[a-z0-9_]+$/)
     .optional()
     .meta({ title: "Meta lead id property", description: "The contact property holding the Lead Ads lead id, for leads that came from Meta" }),
+  tiktokLeadIdProperty: z
+    .string()
+    .regex(/^[a-z0-9_]+$/)
+    .optional()
+    .meta({ title: "TikTok lead id property", description: "The contact property holding the TikTok lead id, for leads that came from TikTok" }),
   visitorProperty: z
     .string()
     .regex(/^[a-z0-9_]+$/)
@@ -101,7 +106,10 @@ function contactEvents(row: Row, s: Settings, start: number): SourceEvent[] {
     return v === "true" || v === "false" ? [{ purpose, granted: v === "true", at: iso(modified), ...(created !== undefined && { since: iso(created) }) }] : [];
   });
   const lead = s.leadIdProperty ? text(p[s.leadIdProperty]) : undefined;
-  const context = { externalIds: [{ type: "hubspot_id", id: row.id }, ...(lead && /^\d+$/.test(lead) ? [{ type: "meta_lead_id", id: lead }] : [])] };
+  const tiktok = s.tiktokLeadIdProperty ? text(p[s.tiktokLeadIdProperty]) : undefined;
+  const context = {
+    externalIds: [{ type: "hubspot_id", id: row.id }, ...(lead && /^\d+$/.test(lead) ? [{ type: "meta_lead_id", id: lead }] : []), ...(tiktok && /^\d+$/.test(tiktok) ? [{ type: "tiktok_lead_id", id: tiktok }] : [])],
+  };
   const out: SourceEvent[] = [
     { type: "identify", dedupKey: `${record}:${modified}`, record, timestamp: iso(modified), ...(visitor && { anonymousId: visitor }), traits, context, ...(consent.length && { consent }) } as SourceEvent,
   ];
@@ -152,7 +160,7 @@ export const hubspot = defineSource({
     const at: Cursor = { ...(cursor as Cursor | null) };
     const begin = start.getTime();
     if (s.contacts) {
-      const props = ["email", "phone", "firstname", "lastname", "company", "lifecyclestage", "createdate", "lastmodifieddate", ...Object.keys(s.lifecycle).map(entered), ...Object.values(s.consent), ...(s.visitorProperty ? [s.visitorProperty] : []), ...(s.leadIdProperty ? [s.leadIdProperty] : [])];
+      const props = ["email", "phone", "firstname", "lastname", "company", "lifecyclestage", "createdate", "lastmodifieddate", ...Object.keys(s.lifecycle).map(entered), ...Object.values(s.consent), ...(s.visitorProperty ? [s.visitorProperty] : []), ...(s.leadIdProperty ? [s.leadIdProperty] : []), ...(s.tiktokLeadIdProperty ? [s.tiktokLeadIdProperty] : [])];
       for await (const { rows, newest } of changed(ctx, "contacts", "lastmodifieddate", [...new Set(props)], at.contacts ?? begin)) {
         at.contacts = Math.max(at.contacts ?? begin, newest - MARGIN);
         yield { events: rows.flatMap((r) => contactEvents(r, s, begin)), rejected: [], cursor: { ...at }, account };
