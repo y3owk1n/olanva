@@ -103,7 +103,7 @@ async function deliverGroup(deps: DeliverDeps, tx: Tx, group: Due[], now: Date):
     // id get the profile's, the same one for every event of that person (D27).
     const sent = await fromProfile(tx, module, { ...d, body: d.body as RoutedEvent });
     const body = sent["userId"] || sent["anonymousId"] || !d.profileId ? sent : { ...sent, anonymousId: d.profileId };
-    const from = (sent["context"] as { app?: { name?: string; account?: string } } | undefined)?.app;
+    const from = (sent["context"] as { connector?: { name?: string; account?: string } } | undefined)?.connector;
     if (module.app && from?.name === module.name && from.account === account) {
       await finish(tx, d, now, { status: "skipped", skipReason: "own account" });
       continue;

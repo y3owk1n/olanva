@@ -15,7 +15,7 @@ export function eventTime(body: Record<string, unknown>, receivedAt: Date): Date
 export async function fromProfile(tx: Tx, module: DestinationModule<any>, e: { workspaceId: string; profileId: string | null; body: RoutedEvent; receivedAt: Date }): Promise<RoutedEvent> {
   const want = module.match?.profile;
   const ctx = (e.body["context"] ?? {}) as Record<string, any>;
-  if (!want || !ctx["app"] || !e.profileId) return e.body;
+  if (!want || !ctx["connector"] || !e.profileId) return e.body;
   const [p] = await tx.select({ id: profiles.id, mergedInto: profiles.mergedInto }).from(profiles).where(and(eq(profiles.workspaceId, e.workspaceId), eq(profiles.id, e.profileId)));
   if (!p) return e.body;
   const profileId = p.mergedInto ?? p.id;

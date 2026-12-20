@@ -149,6 +149,11 @@ async function enqueue(deps: Deps, c: Context | undefined, source: Source, event
   const byId = new Map<string, Event & { messageId: string }>();
   for (const e of events) {
     const event = { ...e, messageId: e.messageId ?? newEventId() };
+    // Only the collector says an event came from a connected app (B186, B187).
+    if (source.type !== "connector" && event.context && "connector" in event.context) {
+      const { connector: _, ...context } = event.context;
+      event.context = context;
+    }
     if (!byId.has(event.messageId)) byId.set(event.messageId, event);
   }
   if (source.type === "browser" && c) await fromBrowser(deps, c, source, [...byId.values()]);
@@ -508,10 +513,11 @@ async function tallySource(tx: Tx, source: Source, at: Date, rejected: string | 
 function connectorEvent(source: Source, { dedupKey, shared, consent, record: _, ...e }: SourceEvent, now: Date, account?: string): Event | undefined {
   const key = shared ? dedupKey : `${source.id}:${dedupKey}`;
   const changes = consent?.map(({ since: _s, ...x }) => ({ ...x, at: x.at || e.timestamp || now.toISOString() }));
-  // The app it came from, so ads see a CRM's events as the CRM's own (B186).
+  // The app it came from, so ads see a CRM's events as the CRM's own (B186). Not Segment's
+  // context.app, which any SDK may send.
   const module = connectors[source.module ?? ""];
-  const app = { name: source.module, title: module?.title, ...(module?.crm && { crm: true }), ...(account && { account }) };
-  const event = { ...e, messageId: deriveEventId(source.workspaceId, e.event ?? e.type, key), context: { ...e.context, app, ...(changes?.length && { sourceConsent: changes }) } };
+  const connector = { name: source.module, title: module?.title, ...(module?.crm && { crm: true }), ...(account && { account }) };
+  const event = { ...e, messageId: deriveEventId(source.workspaceId, e.event ?? e.type, key), context: { ...e.context, connector, ...(changes?.length && { sourceConsent: changes }) } };
   const parsed = connectorEventSchema.safeParse(event);
   return parsed.success && Buffer.byteLength(JSON.stringify(event)) <= MAX_EVENT_BYTES ? (parsed.data as Event) : undefined;
 }

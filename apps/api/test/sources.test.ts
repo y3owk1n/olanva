@@ -571,9 +571,20 @@ test("B184 Salesforce leads and contacts become identifies with their ids, and a
   const won = await named("Deal Won");
   expect(won).toHaveLength(1);
   const body = (await mia.get(`${w.path}/events/${won[0].eventId}`)).body.copies[0].body;
-  expect(body).toMatchObject({ timestamp: new Date(t0 + 30 * 60_000).toISOString(), properties: { deal_id: "0061", value: 2500, currency: "USD" }, context: { app: { name: "salesforce", crm: true, account: "00Dacme" } } });
+  expect(body).toMatchObject({ timestamp: new Date(t0 + 30 * 60_000).toISOString(), properties: { deal_id: "0061", value: 2500, currency: "USD" }, context: { connector: { name: "salesforce", crm: true, account: "00Dacme" } } });
   const health = (await mia.get(`${w.path}/sources/${made.body.source.id}/health`)).body;
   expect(health).toMatchObject({ lastError: null, rejections: [{ reason: "an opportunity with no primary contact" }] });
   // The retry asked only for opportunities from the kept batch's newest change, less five minutes.
   expect(sf.starts.filter((s) => s.startsWith("Opportunity"))[1]).toBe(`Opportunity ${new Date(t0 + 31 * 60_000 - 5 * 60_000).toISOString().replace(/\.\d{3}Z$/, "Z")}`);
+});
+
+test("B186 and B187 an event from a site cannot claim to come from a connected app", async () => {
+  const s = await crmShop({ name: "crm", module: "hubspot", settings: {}, secrets: { accessToken: "pat-1" } });
+  // Segment's own context.app, and the collector's key, both sent by a site.
+  const claim = { app: { name: "hubspot", version: "1.0" }, connector: { name: "hubspot", title: "HubSpot", crm: true, account: "111" } };
+  expect((await s.visited([{ type: "identify", messageId: "forged", userId: "u-zed", traits: { email: "zed@shop.example", firstName: "Zed" }, context: claim }])).status).toBe(200);
+  await route(s.fetch);
+  const [stored] = (await asSystem(h.t.db, (tx) => tx.execute<{ context: any }>(sql`select body->'context' as context from events where event_id = 'forged'`))).rows;
+  expect(stored!.context).toEqual({ app: { name: "hubspot", version: "1.0" } });
+  expect(s.hs.upserts).toEqual([{ portal: 111, inputs: [{ idProperty: "email", id: "zed@shop.example", properties: { firstname: "Zed", email: "zed@shop.example" } }] }]);
 });

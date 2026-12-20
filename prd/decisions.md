@@ -475,8 +475,10 @@ CRM conversion weeks later can carry it (B185). At delivery, an event from a
 connected app borrows from its profile what the ad module asks for: the
 click id last seen inside the vendor's click window before the event
 happened, and the email, phone or lead id it lacks. Preview shows the same.
-Each connector event carries its app (`context.app`: name, title, whether
-it is a CRM, and for a pull the account read). A destination that is also
+Each connector event carries its app (`context.connector`: name, title,
+whether it is a CRM, and for a pull the account read). The collector strips
+that key from every other source's events, so a site cannot claim to be a
+CRM. It is not Segment's `context.app`, which any SDK may send. A destination that is also
 an app reads the account its own credentials reach (HubSpot's portal id)
 and skips an event from that same account with reason `own account`, so two
 HubSpot portals can still feed each other. A write to an app's record sends

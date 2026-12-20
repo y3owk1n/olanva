@@ -71,7 +71,7 @@ export function mapMeta(e: RoutedEvent, _s: MetaSettings): MetaEvent | null {
   if (fbc) user_data["fbc"] = fbc;
   // B186: a CRM's own event, with the Lead Ads lead id when the record has one. The id is digits
   // kept as text here, as it can be longer than a number holds, and sent as a number.
-  const app = ctx["app"] as { title?: string; crm?: boolean } | undefined;
+  const app = ctx["connector"] as { title?: string; crm?: boolean } | undefined;
   const crm = app?.crm === true;
   const lead = (ctx["externalIds"] as { type: string; id: string }[] | undefined)?.find((x) => x.type === "meta_lead_id")?.id;
   if (crm && lead && /^\d{1,20}$/.test(lead)) user_data["lead_id"] = lead;
