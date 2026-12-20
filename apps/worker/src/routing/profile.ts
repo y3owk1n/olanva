@@ -49,13 +49,12 @@ export function identifiersOf(body: Body, rules: IdentityRules, country: string 
 }
 
 // An event the platform made, such as Profile Merged. Not something the person did.
-const system = (body: Body) => body["context"]?.["library"]?.["name"] === "fluxwren";
+export const system = (body: Body) => body["context"]?.["library"]?.["name"] === "fluxwren";
 
-// D31: a choice the visitor or the caller made, not a default. A CMP answered (other than the
-// "none" adapter's defaults), or a server or API caller says so.
+// D31: a choice the person made, not a default. The SDK's CMP adapters mark an answer, and a
+// server or API caller says so.
 export function explicitChoice(body: Body): boolean {
-  const s = body["context"]?.["consent"]?.["signals"];
-  return Array.isArray(body["context"]?.["consent"]?.["purposes"]) && ((typeof s?.cmp === "string" && s.cmp !== "none") || s?.explicit === true);
+  return Array.isArray(body["context"]?.["consent"]?.["purposes"]) && body["context"]["consent"]["signals"]?.["answered"] === true;
 }
 
 // B58: an event no browser collected carries no consent of its own.
@@ -216,16 +215,18 @@ async function keepTrait(c: Ctx, profile: string, name: string, value: unknown, 
 }
 
 // Router step 3 and 4 for one event: its profile, then what the profile learns from it.
-export async function profileStep(tx: Tx, ws: string, config: Config | undefined, body: Body, source: Source, eventId: string, receivedAt: Date): Promise<string | null> {
+// firstCopy: the first copy of this event id in the workspace, the only one a rollup counts.
+export async function profileStep(tx: Tx, ws: string, config: Config | undefined, body: Body, source: Source, eventId: string, receivedAt: Date, firstCopy: boolean): Promise<string | null> {
   const rules = identityRules(config ?? ({} as Config));
   const at = eventTime(body, receivedAt);
   const c: Ctx = { tx, ws, rules, at, eventId, source, receivedAt };
   const ids = identifiersOf(body, rules, source.country ?? undefined);
-  // Without the identity purpose, or from a page-scoped id, nothing links. A choice still reaches
-  // a profile the event's other identifiers already have (D31).
+  // Without the identity purpose nothing links, and a consent record only finds its profile. A
+  // choice still reaches a profile the event's identifiers already have (D31). A page-scoped id
+  // is never an identifier, but the event's user id or email still links.
   const purpose = config?.identity?.purpose ?? "analytics";
   const purposes = body["context"]?.["consent"]?.["purposes"];
-  const linking = body["context"]?.["ephemeral"] !== true && (!Array.isArray(purposes) || purposes.includes(purpose));
+  const linking = body["type"] !== "consent" && (!Array.isArray(purposes) || purposes.includes(purpose));
   const profile = await resolve(c, ids, !linking);
   if (!profile) return null;
 
@@ -263,7 +264,7 @@ export async function profileStep(tx: Tx, ws: string, config: Config | undefined
   }
 
   // D25: the daily rollup, by the event's own day.
-  if (body["type"] === "track" && typeof body["event"] === "string" && !system(body)) {
+  if (body["type"] === "track" && typeof body["event"] === "string" && !system(body) && firstCopy) {
     const value = commerce(body["properties"] ?? {}).value ?? 0;
     await tx.execute(sql`insert into rollups (workspace_id, profile_id, event, day, dims, count, value_sum)
       values (${ws}, ${profile}, ${body["event"]}, ${at.toISOString().slice(0, 10)}, '', 1, ${value})
@@ -276,11 +277,16 @@ export async function profileStep(tx: Tx, ws: string, config: Config | undefined
 export async function profileOf(tx: Tx, ws: string, config: Config, body: Body, country: string | undefined): Promise<string | null> {
   const ids = identifiersOf(body, identityRules(config), country);
   if (ids.length === 0) return null;
-  const [row] = await tx
-    .select({ profileId: identifiers.profileId, type: identifiers.type })
+  const rows = await tx
+    .select()
     .from(identifiers)
     .where(and(eq(identifiers.workspaceId, ws), or(...ids.map((i) => and(eq(identifiers.type, i.type), eq(identifiers.value, i.value))))));
-  return row?.profileId ?? null;
+  // The highest priority identifier known, as the router resolves it.
+  for (const i of ids) {
+    const r = rows.find((x) => x.type === i.type && x.value === i.value);
+    if (r) return r.profileId;
+  }
+  return null;
 }
 
 // D31: the purposes a profile's latest choices grant. None recorded means necessary only.

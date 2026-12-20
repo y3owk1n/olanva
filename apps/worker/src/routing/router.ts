@@ -3,7 +3,7 @@ import { eventKey, renamed, ruleFor, sendable } from "@fluxwren/config";
 import { parseDuration, type DestinationModule } from "@fluxwren/destinations";
 import { asSystem, deliveries, events, ingestQueue, sources, type Tx } from "@fluxwren/db";
 import type { Clock } from "./clock.js";
-import { noBrowserConsent, profilePurposes, profileStep } from "./profile.js";
+import { noBrowserConsent, profilePurposes, profileStep, system } from "./profile.js";
 import type { VersionCache } from "./versions.js";
 
 type Body = Record<string, any>;
@@ -82,9 +82,12 @@ async function routeOne(deps: RouterDeps, tx: Tx, row: Row, source: { id: string
     .returning({ id: events.id });
   // A repeat of an event id changes nothing, profiles included.
   if (!ev) return;
-  const profile = await profileStep(tx, row.workspaceId, v?.config, body, source, row.eventId, row.receivedAt);
+  // A pair's other copy (browser and server, D8) is the same event to the profile.
+  const [other] = await tx.select({ id: events.id }).from(events).where(and(eq(events.workspaceId, row.workspaceId), eq(events.eventId, row.eventId), ne(events.id, ev.id))).limit(1);
+  const profile = await profileStep(tx, row.workspaceId, v?.config, body, source, row.eventId, row.receivedAt, !other);
   if (profile) await tx.update(events).set({ profileId: profile }).where(eq(events.id, ev.id));
-  if (!v) return;
+  // A consent record only updates the profile.
+  if (!v || body["type"] === "consent") return;
 
   const key = eventKey(body);
   const plan = v.config.plan[key];
@@ -96,7 +99,8 @@ async function routeOne(deps: RouterDeps, tx: Tx, row: Row, source: { id: string
     if (!d.enabled) continue;
     const module = deps.catalogue[d.module];
     if (!module) continue;
-    const rule = ruleFor(d, key);
+    // An event the platform made goes only where the destination names it (B77).
+    const rule = system(body) ? d.events?.[key] : ruleFor(d, key);
     if (!rule) continue; // not routed to this destination
     const path = rule.path ?? module.defaultPath;
     for (const p of path === "both" ? (["server", "browser"] as const) : [path]) {
