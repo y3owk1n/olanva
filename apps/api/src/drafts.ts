@@ -1,6 +1,6 @@
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
-import { applyItems, configSchema, credentialIssues, diff, EMPTY_CONFIG, isProtected, itemHash, items, validateConfig, type Config, type ConfigIssue } from "@fluxwren/config";
+import { applyItems, configSchema, credentialIssues, diff, EMPTY_CONFIG, isProtected, itemHash, items, purchasesFor, validateConfig, type Config, type ConfigIssue } from "@fluxwren/config";
 import { approvals, configVersions, connections, drafts, sources, workspaces, type Tx } from "@fluxwren/db";
 import { audit } from "./audit.js";
 import { ApiError, type Actor, type ApiDeps } from "./context.js";
@@ -29,7 +29,7 @@ export async function draftView(deps: ApiDeps, tx: Tx, ws: string) {
   const pub = await published(tx, ws);
   const [d] = await tx.select().from(drafts).where(eq(drafts.workspaceId, ws));
   const [w] = await tx.select({ approvals: workspaces.approvals, draftRevision: workspaces.draftRevision }).from(workspaces).where(eq(workspaces.id, ws));
-  if (!d) return { revision: w!.draftRevision, baseVersion: pub.version, published: pub.version, rebaseNeeded: false, approvals: w!.approvals, config: pub.config, changes: [] };
+  if (!d) return { revision: w!.draftRevision, baseVersion: pub.version, published: pub.version, rebaseNeeded: false, approvals: w!.approvals, config: pub.config, changes: [], warnings: warnings(deps, pub.config) };
   const config = configSchema.parse(d.body);
   const base = (await versionConfig(tx, ws, d.baseVersion)) ?? pub.config;
   const di = items(config);
@@ -70,7 +70,23 @@ export async function draftView(deps: ApiDeps, tx: Tx, ws: string) {
     approvals: w!.approvals,
     config,
     changes: changes.map(({ editors, ...c }) => ({ ...c, editedBy: editors.map((e) => who.get(e) ?? e), approvedBy: c.approvedBy.map((a) => who.get(a) ?? a) })),
+    warnings: warnings(deps, config),
   };
+}
+
+// B166: a codeless rule whose event an ad platform takes as a purchase reports revenue the browser saw.
+function warnings(deps: ApiDeps, config: Config): { item: string; message: string }[] {
+  return Object.entries(config.rules).flatMap(([id, r]) => {
+    const to = purchasesFor(config, deps.catalogue, r.event);
+    if (!r.enabled || to.length === 0) return [];
+    const names = to.map((n) => deps.catalogue[config.destinations[n]!.module]?.title ?? n);
+    return [
+      {
+        item: `rules.${id}`,
+        message: `${names.join(" and ")} ${to.length > 1 ? "take" : "takes"} ${r.event} as a purchase. Revenue seen in the browser can be wrong. Ad blockers drop it, a reloaded thank-you page counts it twice, and the page can show a different total from the order. Send ${r.event} from your server instead.`,
+      },
+    ];
+  });
 }
 
 export async function putDraft(deps: ApiDeps, tx: Tx, ws: string, actor: Actor, body: unknown, revision: number) {
