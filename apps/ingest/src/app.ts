@@ -7,13 +7,13 @@ import { browserPlan, check, decryptSecrets, pageRules, configSchema, consentPol
 import { granted, type Policy } from "@fluxwren/consent";
 import { clientIp, encodeFwConsent, parseCookies, vendorCookies, type IpOptions } from "@fluxwren/cookies";
 import { deriveEventId, uuidv7 } from "@fluxwren/ids";
-import { connectors } from "@fluxwren/sources";
+import { connectors, type SourceEvent } from "@fluxwren/sources";
 import { catalogue } from "@fluxwren/destinations";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { auth as basicAuth } from "hono/utils/basic-auth";
 import { asSystem, CAN, configVersions, connections, cspReports, sourceDays, sourceRejections, sourceState, drafts, hashSecret, inWorkspace, ingestDedup, ingestQueue, members, rawOutbox, receipts, sources, taggerSessions, violations, type Db, type Tx } from "@fluxwren/db";
-import { batchSchema, eventSchema, newEventId, pathTypes, TAIL_CHANNEL, toRawLogLine, type Event, type TailSummary } from "@fluxwren/spec";
+import { batchSchema, connectorEventSchema, eventSchema, newEventId, pathTypes, TAIL_CHANNEL, toRawLogLine, type Event, type TailSummary } from "@fluxwren/spec";
 import { clicksOf, cookie, idCookie, readCookies, sessionOf, touch, withClicks } from "./identity.js";
 
 // ip: which proxies' X-Forwarded-For to believe (FW_TRUSTED_PROXIES).
@@ -302,10 +302,12 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
     const module = source?.type === "connector" ? connectors[source.module ?? ""] : undefined;
     if (!source || module?.kind !== "webhook") return c.json({ error: "no such webhook" }, 404);
     const now = deps.now();
-    const body = await c.req.text();
+    // Signatures cover the bytes as sent, so they are read before any decoding.
+    const raw = Buffer.from(await c.req.arrayBuffer());
+    const body = raw.toString("utf8");
     const tally = (rejected?: string) => inWorkspace(db, source.workspaceId, (tx) => tallySource(tx, source, now, rejected, body));
     const [conn] = deps.secretKey && source.connection ? await inWorkspace(db, source.workspaceId, (tx) => tx.select().from(connections).where(and(eq(connections.workspaceId, source.workspaceId), eq(connections.name, source.connection!), isNull(connections.deletedAt)))) : [];
-    const hook = { header: (n: string) => c.req.header(n), body };
+    const hook = { header: (n: string) => c.req.header(n), raw, body };
     const settings = module.settings.parse(source.settings);
     const refused = module.verify(hook, settings, conn ? decryptSecrets(deps.secretKey!, conn.secrets) : {}, now);
     if (refused) {
@@ -322,8 +324,12 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
       await tally();
       return c.json({ ok: true, ignored: mapped.ignored });
     }
-    const ws = source.workspaceId;
-    await enqueue(deps, c, source, mapped.events.map(({ dedupKey, ...e }) => ({ ...e, messageId: deriveEventId(ws, e.event ?? e.type, dedupKey) }) as Event));
+    const events = mapped.events.map((e) => connectorEvent(source, e, now));
+    if (events.some((e) => !e)) {
+      await tally("the connector made an event that is not valid");
+      return c.json({ ok: false, rejected: "the connector made an event that is not valid" });
+    }
+    await enqueue(deps, c, source, events as Event[]);
     await tally();
     return c.json({ ok: true });
   });
@@ -490,4 +496,15 @@ async function tallySource(tx: Tx, source: Source, at: Date, rejected: string | 
       .values({ sourceId: source.id, workspaceId: ws, lastOkAt: at })
       .onConflictDoUpdate({ target: sourceState.sourceId, set: { lastOkAt: at } });
   }
+}
+
+// A connector's event on the wire. A key the site's own event also uses (shared) gives the same
+// id as that event (B22). Otherwise the key is the source's own, so two sources never collide.
+// Consent a record field gives rides as context.sourceConsent, dated when the field changed (B59).
+function connectorEvent(source: Source, { dedupKey, shared, consent, ...e }: SourceEvent, now: Date): Event | undefined {
+  const key = shared ? dedupKey : `${source.id}:${dedupKey}`;
+  const changes = consent?.map((x) => ({ ...x, at: x.at || e.timestamp || now.toISOString() }));
+  const event = { ...e, messageId: deriveEventId(source.workspaceId, e.event ?? e.type, key), ...(changes?.length && { context: { ...e.context, sourceConsent: changes } }) };
+  const parsed = connectorEventSchema.safeParse(event);
+  return parsed.success && Buffer.byteLength(JSON.stringify(event)) <= MAX_EVENT_BYTES ? (parsed.data as Event) : undefined;
 }
