@@ -36,13 +36,19 @@ const CMPS = {
     stub: `window.dataLayer = window.dataLayer || [];
       function gtag() { dataLayer.push(arguments); }
       gtag("consent", "default", { analytics_storage: "denied", ad_storage: "denied", wait_for_update: 500 });
+      // For California only, so it grants nothing here.
+      gtag("consent", "default", { ad_storage: "granted", region: ["US-CA"] });
       setTimeout(function () { gtag("consent", "update", { analytics_storage: "granted" }); }, 300);`,
     signals: { cmp: "gcm", gcm: { analytics_storage: "granted", ad_storage: "denied" } },
   },
   onetrust: {
     adapter: { adapter: "onetrust", map: { analytics: ["C0002"], marketing: ["C0004"] } },
-    stub: `window.OnetrustActiveGroups = ",C0001,";
+    stub: `var closed = false;
+      window.OneTrust = { IsAlertBoxClosed: function () { return closed; } };
+      window.OnetrustActiveGroups = ",C0001,";
+      dispatchEvent(new CustomEvent("OneTrustGroupsUpdated", { detail: ["C0001"] }));
       setTimeout(function () {
+        closed = true;
         window.OnetrustActiveGroups = ",C0001,C0002,";
         dispatchEvent(new CustomEvent("OneTrustGroupsUpdated", { detail: ["C0001", "C0002"] }));
       }, 300);`,
@@ -65,6 +71,7 @@ test.beforeAll(async () => {
     const site = await startSite();
     await seedConfig(site.t.db, site.workspaceId, 1, { v: 1, consent: { purposes: ["analytics", "marketing"], adapter: c.adapter } }, new Date(Date.now() - 1000));
     site.files.set("/", { type: "text/html", body: `<!doctype html><title>Shop</title><script>${c.stub}</script>${snippet(site.writeKey)}` });
+    site.files.set("/next", site.files.get("/")!);
     sites.set(name, site);
   }
 });
@@ -88,5 +95,26 @@ for (const [name, c] of Object.entries(CMPS)) {
     };
     await expect.poll(row, { timeout: 10_000 }).toBeTruthy();
     expect(((await row())!.body as { context: { consent: unknown } }).context.consent).toEqual({ purposes: ["necessary", "analytics"], signals: c.signals });
+  });
+}
+
+// Each page answers again: a returning visitor keeps the id the first grant set, and no
+// answer on the way (a consent mode default, say) withdraws it.
+for (const name of Object.keys(CMPS)) {
+  test(`B5 under ${name} a returning visitor keeps the same id on the next page`, async ({ page }) => {
+    const site = sites.get(name)!;
+    const ids: (string | null)[] = [];
+    page.on("response", async (r) => {
+      if (r.url().endsWith("/v1/consent")) ids.push(((await r.json()) as { anonymousId: string | null }).anonymousId);
+    });
+    for (const path of ["/", "/next"]) {
+      const granted = page.waitForResponse((r) => r.url().endsWith("/v1/consent") && JSON.parse(r.request().postData() ?? "{}").purposes?.includes("analytics"));
+      await page.goto(`${site.origin}${path}`);
+      await granted;
+    }
+    await page.waitForTimeout(800);
+    const first = ids.find(Boolean);
+    expect(first).toBeTruthy();
+    expect(ids.slice(ids.indexOf(first!))).toEqual(ids.slice(ids.indexOf(first!)).map(() => first));
   });
 }
