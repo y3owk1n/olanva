@@ -281,6 +281,9 @@ reference and `fluxwren push` ignores them.
 
 On publish the collector stores the version, assembles each browser
 source's bundle from catalogue modules (D16) and serves it at `/v1/sdk.js`.
+The bundle also names the hidden form fields the workspace's CRM sources
+read the visitor's id from (B202). The SDK fills them on focus and submit,
+only with the identity purpose granted and only with a lasting id.
 Collectors and workers poll for the published version every 10 seconds. Each
 event records the config version it was routed under.
 
