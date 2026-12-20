@@ -30,7 +30,8 @@ const latest = async (tx: Tx, q: ReturnType<typeof sql>): Promise<Date | null> =
   return at ? new Date(at) : null;
 };
 
-// The items step 3 can tick (B170). Later steps add theirs.
+// The items step 3 can tick (B170). Later steps add theirs. Evidence looks back
+// 7 days. An item ticked earlier keeps its tick and its last seen time.
 const ITEMS: Item[] = [
   {
     id: "page",
@@ -40,7 +41,7 @@ const ITEMS: Item[] = [
     stale: "No page events in the last hour.",
     freshMs: HOUR,
     evidence: (tx, ws) =>
-      latest(tx, sql`select max(e.received_at) as at from events e join sources s on s.id = e.source_id where e.workspace_id = ${ws} and s.type = 'browser' and e.type = 'page'`),
+      latest(tx, sql`select max(e.received_at) as at from events e join sources s on s.id = e.source_id where e.workspace_id = ${ws} and e.received_at > now() - interval '7 days' and s.type = 'browser' and e.type = 'page'`),
   },
   {
     id: "server",
@@ -52,7 +53,7 @@ const ITEMS: Item[] = [
     evidence: (tx, ws) =>
       latest(
         tx,
-        sql`select max(e.received_at) as at from events e join sources s on s.id = e.source_id where e.workspace_id = ${ws} and s.type = 'server' and e.body->'context'->>'ip' is not null and e.body->'context'->>'userAgent' is not null`,
+        sql`select max(e.received_at) as at from events e join sources s on s.id = e.source_id where e.workspace_id = ${ws} and e.received_at > now() - interval '7 days' and s.type = 'server' and e.body->'context'->>'ip' is not null and e.body->'context'->>'userAgent' is not null`,
       ),
   },
   {
@@ -65,7 +66,7 @@ const ITEMS: Item[] = [
     evidence: (tx, ws, conversion) =>
       latest(
         tx,
-        sql`select max(at) as at from (select max(e.received_at) as at from events e join sources s on s.id = e.source_id where e.workspace_id = ${ws} and e.name = ${conversion} group by e.event_id having count(distinct s.type) = 2) p`,
+        sql`select max(at) as at from (select max(e.received_at) as at from events e join sources s on s.id = e.source_id where e.workspace_id = ${ws} and e.received_at > now() - interval '7 days' and e.name = ${conversion} group by e.event_id having count(distinct s.type) = 2) p`,
       ),
   },
   {
