@@ -1,3 +1,3 @@
-// This tab's tagger session (B163, B167): the link's token until it is swapped, then the secret.
+// This tab's tagger session (B163, B167): the secret the console link's token was swapped for.
 export const TAGGER_KEY = "fw_tagger";
-export type Stored = { token: string } | { secret: string; exp: string };
+export type Stored = { secret: string; exp: string };

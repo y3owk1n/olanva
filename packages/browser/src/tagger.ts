@@ -27,25 +27,21 @@ function end(): void {
   }
 }
 
-async function call<T>(path: string, secret?: string, body: object = {}): Promise<T> {
+async function call<T>(path: string, secret: string): Promise<T> {
   const r = await fetch(`${endpoint}/v1/tagger/${path}`, {
     method: "POST",
     credentials: "omit",
-    headers: { "content-type": "application/json", ...(secret && { authorization: `Bearer ${secret}` }) },
-    body: JSON.stringify(body),
+    headers: { "content-type": "application/json", authorization: `Bearer ${secret}` },
+    body: "{}",
   });
   const json = (await r.json().catch(() => ({}))) as { error?: string };
   if (!r.ok) throw new Error(json.error ?? `The collector answered ${r.status}.`);
   return json as T;
 }
 
+// sdk.js swapped the link's token for this session before loading this script.
 async function connect(): Promise<Session> {
-  let s = stored();
-  if (s && "token" in s) {
-    const r = await call<{ secret: string; expiresAt: string }>("session", undefined, { token: s.token });
-    s = { secret: r.secret, exp: r.expiresAt };
-    sessionStorage.setItem(TAGGER_KEY, JSON.stringify(s));
-  }
+  const s = stored();
   if (!s) throw new Error("This tab has no tagger session. Open it again from Fluxwren.");
   return call<Session>("rules", s.secret);
 }
