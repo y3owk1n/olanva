@@ -1,6 +1,6 @@
 import { and, asc, eq, gt, inArray, isNull, lte, sql } from "drizzle-orm";
 import { decryptSecrets, eventKey, renamed, ruleFor } from "@fluxwren/config";
-import type { DestinationModule, Result, RoutedEvent } from "@fluxwren/destinations";
+import { prepare, type DestinationModule, type Result, type RoutedEvent } from "@fluxwren/destinations";
 import { asSystem, connections, deliveries, destinationState, events, type Db, type Tx } from "@fluxwren/db";
 import type { Clock } from "./clock.js";
 import type { VersionCache } from "./versions.js";
@@ -90,26 +90,33 @@ async function deliverGroup(deps: DeliverDeps, tx: Tx, group: Due[], now: Date):
       await finish(tx, d, now, { status: "dead", lastError: { message: `older than ${module.title} accepts` } });
       continue;
     }
-    const payload = module.map(event, settings);
-    if (payload === null || payload === undefined) {
-      await finish(tx, d, now, { status: "skipped", skipReason: "nothing to send for this event" });
+    const p = await prepare(module, event, settings);
+    if ("skip" in p) {
+      await finish(tx, d, now, { status: "skipped", skipReason: p.skip });
       continue;
     }
-    const issues = module.validate(payload);
-    if (issues.length) {
-      await finish(tx, d, now, { status: "dead", payload, lastError: { message: "payload failed validation", issues } });
+    // B135: a payload that fails the module's validate is never sent.
+    if (p.issues.length) {
+      await finish(tx, d, now, { status: "dead", payload: p.payload, lastError: { message: "payload failed validation", issues: p.issues } });
       continue;
     }
-    ready.push({ d, payload });
+    ready.push({ d, payload: p.payload });
   }
 
   for (let i = 0; i < ready.length; i += module.server.batchSize) {
     const chunk = ready.slice(i, i + module.server.batchSize);
-    let results: Result[];
-    try {
-      results = await module.server.send(chunk.map((c) => c.payload), settings, { fetch: deps.fetch ?? fetch, now: deps.now, signal: AbortSignal.timeout(SEND_TIMEOUT_MS) });
-    } catch (err) {
-      results = chunk.map(() => ({ ok: false, retryable: true, error: { message: String(err instanceof Error ? err.message : err) } }));
+    const send = async (payloads: unknown[]): Promise<Result[]> => {
+      try {
+        return await module.server!.send(payloads, settings, { fetch: deps.fetch ?? fetch, now: deps.now, signal: AbortSignal.timeout(SEND_TIMEOUT_MS) });
+      } catch (err) {
+        return payloads.map(() => ({ ok: false, retryable: true, error: { message: String(err instanceof Error ? err.message : err) } }));
+      }
+    };
+    let results = await send(chunk.map((c) => c.payload));
+    // Some vendors refuse a whole request for one bad event. Then each goes alone, so only it fails.
+    if (chunk.length > 1 && results.every((r) => !r.ok && !r.retryable)) {
+      results = [];
+      for (const c of chunk) results.push(...(await send([c.payload])));
     }
     let paused = false;
     for (const [j, { d, payload }] of chunk.entries()) {
