@@ -507,3 +507,73 @@ test("B187 a contact read from one HubSpot account is written to another", async
   await s.pull();
   expect(s.hs.upserts).toEqual([{ portal: 222, inputs: [{ idProperty: "email", id: "noa@shop.example", properties: { firstname: "Noa", email: "noa@shop.example" } }] }]);
 });
+
+// Salesforce at its HTTP boundary: a token for client credentials, and SOQL read for its object and
+// time filter, two records a batch.
+function fakeSalesforce() {
+  const objects: Record<string, Record<string, any>[]> = { Lead: [], Contact: [], Opportunity: [] };
+  const starts: string[] = [];
+  const fails = new Set<number>();
+  let queries = 0;
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  const pages = new Map<string, { records: any[]; next?: string }>();
+  const fetch: typeof globalThis.fetch = async (input, init) => {
+    const url = new URL(String(input));
+    if (url.pathname === "/services/oauth2/token") {
+      const ok = (init?.headers as Record<string, string>)["authorization"] === `Basic ${btoa("ck-1:cs-1")}` && String(init?.body) === "grant_type=client_credentials";
+      return ok ? json({ access_token: "sf-tok", instance_url: "https://acme.my.salesforce.com", id: "https://login.salesforce.com/id/00Dacme/005mia" }) : json({ error: "invalid_client", error_description: "invalid client credentials" }, 400);
+    }
+    if ((init?.headers as Record<string, string>)["authorization"] !== "Bearer sf-tok") return json([{ message: "Session expired", errorCode: "INVALID_SESSION_ID" }], 401);
+    if (fails.has(++queries)) return json([{ message: "try again" }], 503);
+    const more = url.pathname.match(/\/query\/(.+)$/);
+    const page = more ? pages.get(more[1]!) : undefined;
+    if (page) return json({ done: !page.next, records: page.records, ...(page.next && { nextRecordsUrl: `/services/data/v62.0/query/${page.next}` }) });
+    const soql = url.searchParams.get("q") ?? "";
+    const [, object, since] = soql.match(/FROM (\w+) WHERE SystemModstamp >= (\S+) ORDER BY/)!;
+    starts.push(`${object} ${since}`);
+    const rows = objects[object!]!.filter((r) => Date.parse(r["SystemModstamp"].replace(/\+0000$/, "Z")) >= Date.parse(since!)).sort((a, b) => a["SystemModstamp"].localeCompare(b["SystemModstamp"]));
+    const batches = Array.from({ length: Math.ceil(rows.length / 2) }, (_, i) => rows.slice(i * 2, i * 2 + 2));
+    batches.forEach((records, i) => i > 0 && pages.set(`${object}-${queries}-${i}`, { records, ...(batches[i + 1] && { next: `${object}-${queries}-${i + 1}` }) }));
+    return json({ done: batches.length < 2, records: batches[0] ?? [], ...(batches[1] && { nextRecordsUrl: `/services/data/v62.0/query/${object}-${queries}-1` }) });
+  };
+  return { objects, starts, fails, fetch };
+}
+
+test("B184 Salesforce leads and contacts become identifies with their ids, and an opportunity stage reached after connecting becomes the mapped event on its primary contact", async () => {
+  clock = new Date();
+  const w = await h.workspace({ mia: { role: "owner" } });
+  const mia = w.users.mia!;
+  expect((await mia.put(`${w.path}/connections/sf`, { module: "salesforce", secrets: { clientId: "ck-1", clientSecret: "cs-1" } })).status).toBe(200);
+  const made = await mia.post(`${w.path}/sources`, { name: "sf", type: "connector", module: "salesforce", connection: "sf", settings: { domain: "acme.my.salesforce.com", currency: "USD" } });
+  expect(made.status).toBe(201);
+  const sf = fakeSalesforce();
+  const t0 = clock.getTime();
+  const at = (minutes: number) => new Date(t0 + minutes * 60_000).toISOString().replace("Z", "+0000");
+  sf.objects["Lead"]!.push({ Id: "00Q1", Email: "Ola@Shop.example", Phone: "+1 415 555 0199", FirstName: "Ola", Status: "Qualified", IsConverted: true, ConvertedDate: new Date(t0).toISOString().slice(0, 10), ConvertedContactId: "0031", CreatedDate: at(-900), SystemModstamp: at(20) });
+  sf.objects["Contact"]!.push({ Id: "0031", Email: "ola@shop.example", CreatedDate: at(20), SystemModstamp: at(20) });
+  sf.objects["Opportunity"]!.push(
+    { Id: "0061", StageName: "Closed Won", Amount: 2500, LastStageChangeDate: at(30), OpportunityContactRoles: { records: [{ ContactId: "0031" }] }, CreatedDate: at(-60), SystemModstamp: at(30) },
+    { Id: "0062", StageName: "Closed Won", Amount: 10, LastStageChangeDate: at(31), OpportunityContactRoles: null, CreatedDate: at(-60), SystemModstamp: at(31) },
+    { Id: "0063", StageName: "Closed Won", Amount: 99, LastStageChangeDate: at(-500), OpportunityContactRoles: { records: [{ ContactId: "0031" }] }, CreatedDate: at(-600), SystemModstamp: at(40) },
+  );
+  // The second opportunity batch fails, so the first is kept and the read resumes after it.
+  sf.fails.add(4);
+  clock = new Date(t0 + 4 * 60_000);
+  await pullSources({ db: h.t.db, now: () => clock, secretKey: h.secretKey, fetch: sf.fetch });
+  clock = new Date(t0 + 10 * 60_000);
+  await pullSources({ db: h.t.db, now: () => clock, secretKey: h.secretKey, fetch: sf.fetch });
+  await route();
+
+  const ola = (await mia.get(`${w.path}/profiles?salesforce_id=0031`)).body.profile;
+  expect(ola.identifiers.map((i: any) => `${i.type}:${i.value}`).sort()).toEqual(["email:ola@shop.example", "phone:+14155550199", "salesforce_id:0031", "salesforce_lead_id:00Q1"]);
+  const named = async (name: string) => (await mia.get(`${w.path}/events?name=${encodeURIComponent(name)}`)).body.events as any[];
+  expect(await named("Lead Converted")).toHaveLength(1);
+  const won = await named("Deal Won");
+  expect(won).toHaveLength(1);
+  const body = (await mia.get(`${w.path}/events/${won[0].eventId}`)).body.copies[0].body;
+  expect(body).toMatchObject({ timestamp: new Date(t0 + 30 * 60_000).toISOString(), properties: { deal_id: "0061", value: 2500, currency: "USD" }, context: { app: { name: "salesforce", crm: true, account: "00Dacme" } } });
+  const health = (await mia.get(`${w.path}/sources/${made.body.source.id}/health`)).body;
+  expect(health).toMatchObject({ lastError: null, rejections: [{ reason: "an opportunity with no primary contact" }] });
+  // The retry asked only for opportunities from the kept batch's newest change, less five minutes.
+  expect(sf.starts.filter((s) => s.startsWith("Opportunity"))[1]).toBe(`Opportunity ${new Date(t0 + 31 * 60_000 - 5 * 60_000).toISOString().replace(/\.\d{3}Z$/, "Z")}`);
+});
