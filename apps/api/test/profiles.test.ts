@@ -36,8 +36,8 @@ async function shop(config?: object) {
     expect((await w.users.mia!.post(`${w.path}/publish`)).status).toBe(200);
   }
   const ingest = createIngest(h.t.db, { now: () => clock });
-  const post = async (cookie: string, batch: object[]) => {
-    const r = await ingest.request("/v1/batch", { method: "POST", headers: { origin: "https://shop.example", cookie }, body: JSON.stringify({ writeKey: web.writeKey, batch: batch.map((e) => ({ messageId: crypto.randomUUID(), ...e })) }) });
+  const post = async (cookie: string, batch: object[], headers: Record<string, string> = {}) => {
+    const r = await ingest.request("/v1/batch", { method: "POST", headers: { origin: "https://shop.example", cookie, ...headers }, body: JSON.stringify({ writeKey: web.writeKey, batch: batch.map((e) => ({ messageId: crypto.randomUUID(), ...e })) }) });
     expect(r.status).toBe(200);
     await route();
   };
@@ -52,6 +52,8 @@ async function shop(config?: object) {
     return {
       anonymousId,
       send: (...batch: object[]) => post(cookie, batch.map((e) => ({ anonymousId, context, ...e }))),
+      // From a browser sending Sec-GPC: 1.
+      gpc: (...batch: object[]) => post(cookie, batch.map((e) => ({ anonymousId, context, ...e })), { "sec-gpc": "1" }),
       // The banner answered again, with no event after it.
       answer: async (next: string[]) => {
         const a = await ingest.request("/v1/consent", { method: "POST", headers: { origin: "https://shop.example", cookie }, body: JSON.stringify({ writeKey: web.writeKey, purposes: next, signals }) });
@@ -205,7 +207,7 @@ test("B141 profiles never merge or read across workspaces", async () => {
   expect((await a.users.mia!.get(`${b.path}/profiles/${pb.id}`)).status).toBe(404);
 });
 
-test("B57 B58 an event with no browser consent goes by the profile's latest explicit choice, necessary only without one", async () => {
+test("B57 B58 B209 an event with no browser consent goes by the profile's latest explicit choice, necessary only without one", async () => {
   const s = await shop({ destinations: { ads: { module: "webhook", settings: { url: "https://hooks.example/in" }, purposes: ["marketing"] } } });
   const ads = async (userId: string) => {
     const id = crypto.randomUUID();
@@ -247,9 +249,24 @@ test("B57 B58 an event with no browser consent goes by the profile's latest expl
   clock = new Date(clock.getTime() + 60_000);
   await eve.send({ type: "page" });
   expect((await s.by("user_id", "eve")).consent.marketing).toMatchObject({ granted: false, source: "api" });
+
+  // An opt-out alone (GPP's US opt-out, GPC under defaults) denies what it names, and leaves the rest.
+  const grant = { consent: { purposes: ["analytics", "marketing", "personalization"], signals: { answered: true } } };
+  for (const [userId, optOut] of [
+    ["gia", (v: Awaited<ReturnType<typeof s.visitor>>) => v.send({ type: "identify", userId: "gia", context: { consent: { purposes: ["analytics"], signals: { cmp: "gpp", answered: false, optedOut: ["marketing"] } } } })],
+    ["gil", (v: Awaited<ReturnType<typeof s.visitor>>) => v.gpc({ type: "identify", userId: "gil", context: { consent: { purposes: ["analytics", "marketing", "personalization"], signals: { cmp: "none" } } } })],
+  ] as const) {
+    await s.fromApi({ type: "identify", userId, context: grant });
+    expect(await ads(userId)).not.toMatch(/^skipped/);
+    clock = new Date(clock.getTime() + 60_000);
+    await optOut(await s.visitor(["analytics"]));
+    expect(await ads(userId)).toMatch(/^skipped: /);
+    const { consent } = await s.by("user_id", userId);
+    expect([consent.marketing.granted, consent.personalization.granted]).toEqual([false, true]);
+  }
 });
 
-test("a page-scoped id or a visitor who denied the identity purpose makes no profile, but a denial still reaches a known one", async () => {
+test("B206 a page-scoped id or a visitor who denied the identity purpose makes no profile, but a denial still reaches a known one", async () => {
   const s = await shop();
   const count = async () => (await asSystem(h.t.db, (tx) => tx.execute<{ n: number }>(sql`select count(*)::int as n from profiles where workspace_id = ${s.ws}`))).rows[0]!.n;
   await s.fromWeb({ type: "page", anonymousId: "e1", context: { ephemeral: true, ...granted() } });
@@ -267,7 +284,7 @@ test("a page-scoped id or a visitor who denied the identity purpose makes no pro
   expect(p.consent.analytics).toMatchObject({ granted: false });
 });
 
-test("daily rollups count each profile's events and sum their value, and add up on a merge", async () => {
+test("B207 daily rollups count each profile's events and sum their value, and add up on a merge", async () => {
   const s = await shop();
   const rollup = async (profile: string) =>
     (await asSystem(h.t.db, (tx) => tx.execute<{ event: string; count: number; value_sum: number }>(sql`select event, count, value_sum from rollups where workspace_id = ${s.ws} and profile_id = ${profile} order by event`))).rows;
@@ -290,7 +307,7 @@ test("daily rollups count each profile's events and sum their value, and add up 
   expect(await rollup(p.id)).toEqual([{ event: "Order Completed", count: 5, value_sum: 54.5 }]);
 });
 
-test("two routers working at once on events that share identifiers end with one profile and nothing parked", async () => {
+test("B208 two routers working at once on events that share identifiers end with one profile and nothing parked", async () => {
   const s = await shop();
   const ingest = createIngest(h.t.db, { now: () => clock });
   // Every event shares the email, and half also carry the user id, in either order of first sight.
