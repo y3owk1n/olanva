@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { call, type Change, type Draft } from "@/lib/api";
+import { call, get, type Change, type Draft } from "@/lib/api";
 import { itemLabel, plural } from "@/lib/format";
 import { can, showError, useDraft, useWorkspace } from "@/lib/workspace";
 
@@ -47,13 +47,19 @@ export function DraftBar() {
   const [left, setLeft] = useState<Set<string>>(new Set());
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const d = draft.data;
+  const touchesDestinations = !!d?.changes.some((c) => c.item.startsWith("destinations."));
+  const preview = useQuery({ queryKey: ["preview", path, d?.revision], queryFn: () => get<Preview>(`${path}/preview`), enabled: touchesDestinations });
   if (!d || d.changes.length === 0) return null;
 
-  const chosen = d.changes.filter((c) => !left.has(c.item));
-  const waiting = chosen.filter((c) => needsApproval(d, c) && c.approvedBy.length === 0);
+  const chosen = (x: typeof d) => x.changes.filter((c) => !left.has(c.item));
+  const picked = chosen(d);
+  // B136: payloads the draft would send that fail the vendor's checks.
+  const issues = (preview.data?.destinations ?? []).filter((p) => picked.some((c) => c.item === `destinations.${p.name}`)).reduce((n, p) => n + p.issues, 0);
+  const waiting = picked.filter((c) => needsApproval(d, c) && c.approvedBy.length === 0);
   const mayApprove = ws.approver && can(ws, "edit");
-  const toApprove = chosen.filter((c) => needsApproval(d, c) && !c.editedBy.includes(me.email) && !c.approvedBy.includes(me.email));
+  const toApprove = picked.filter((c) => needsApproval(d, c) && !c.editedBy.includes(me.email) && !c.approvedBy.includes(me.email));
 
   async function run<T>(fn: () => Promise<T>, done: (r: T) => void) {
     setBusy(true);
@@ -67,9 +73,11 @@ export function DraftBar() {
     }
   }
 
-  const publish = () =>
-    run(
-      () => call<{ version: number }>("POST", `${path}/publish`, { items: chosen.map((c) => c.item), ...(note.trim() ? { note: note.trim() } : {}) }),
+  const publish = () => {
+    if (issues > 0 && !confirming) return setConfirming(true);
+    setConfirming(false);
+    return run(
+      () => call<{ version: number }>("POST", `${path}/publish`, { items: picked.map((c) => c.item), ...(note.trim() ? { note: note.trim() } : {}) }),
       (r) => {
         toast.success(`Published version ${r.version}`);
         setOpen(false);
@@ -79,6 +87,7 @@ export function DraftBar() {
         qc.invalidateQueries({ queryKey: ["checklist", path] });
       },
     );
+  };
   const approve = () =>
     run(
       () => call("POST", `${path}/approvals`, { items: Object.fromEntries(toApprove.map((c) => [c.item, c.hash])) }),
@@ -135,6 +144,7 @@ export function DraftBar() {
               </li>
             ))}
           </ul>
+          {preview.data && preview.data.destinations.length > 0 && <PreviewList p={preview.data} />}
           <Input
             value={note}
             onChange={(e) => setNote(e.target.value)}
@@ -149,7 +159,13 @@ export function DraftBar() {
         <p className="mr-auto">
           <span className="font-semibold">{plural(d.changes.length, "unpublished change")}</span>
           <span className="opacity-80">
-            {d.rebaseNeeded ? ". Needs a rebase" : waiting.length ? `. ${plural(waiting.length, "change")} waiting for approval` : ". Nothing goes live until you publish"}
+            {confirming
+              ? `. ${plural(issues, "payload")} in the preview would fail the vendor's checks and not be sent. Publish anyway?`
+              : d.rebaseNeeded
+                ? ". Needs a rebase"
+                : waiting.length
+                  ? `. ${plural(waiting.length, "change")} waiting for approval`
+                  : ". Nothing goes live until you publish"}
           </span>
         </p>
         <Button variant="ghost" className="text-draft-foreground hover:bg-white/10 hover:text-draft-foreground" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
@@ -161,11 +177,53 @@ export function DraftBar() {
           </Button>
         )}
         {can(ws, "edit") && (
-          <Button className="bg-draft-foreground text-draft hover:bg-draft-foreground/90" disabled={busy || chosen.length === 0 || d.rebaseNeeded || waiting.length > 0} onClick={publish}>
-            {chosen.length === d.changes.length ? "Publish" : `Publish ${chosen.length} of ${d.changes.length}`}
+          <Button className="bg-draft-foreground text-draft hover:bg-draft-foreground/90" disabled={busy || picked.length === 0 || d.rebaseNeeded || waiting.length > 0} onClick={publish}>
+            {confirming ? `Publish with ${plural(issues, "issue")}` : picked.length === d.changes.length ? "Publish" : `Publish ${picked.length} of ${d.changes.length}`}
           </Button>
         )}
       </div>
+    </section>
+  );
+}
+
+type Side = { skip: string } | { payload: unknown; issues: { field: string; message: string }[] } | null;
+type Preview = { destinations: { name: string; module: string; issues: number; events: { eventId: string; event: string; published: Side; draft: Side }[] }[] };
+
+const shown = (s: Side) => (s === null ? "Not sent" : "skip" in s ? `Skipped: ${s.skip}` : JSON.stringify(s.payload, null, 2));
+
+// B126: what each changed destination would get for its recent events, before and after.
+function PreviewList({ p }: { p: Preview }) {
+  return (
+    <section aria-label="Preview" className="mt-6 grid gap-4">
+      <h3 className="font-semibold">Preview against recent events. Nothing is sent</h3>
+      {p.destinations.map((d) => (
+        <details key={d.name} className="rounded-md bg-white/10 px-4 py-3">
+          <summary className="cursor-pointer">
+            <span className="font-medium">{d.name}</span> <span className="opacity-80">{plural(d.events.length, "recent event")}</span>
+            {d.issues > 0 && <span className="ml-2 font-medium">{plural(d.issues, "issue")}</span>}
+          </summary>
+          <ul className="mt-3 grid gap-4">
+            {d.events.slice(0, 5).map((e) => (
+              <li key={e.eventId}>
+                <p className="mb-1 text-sm opacity-80">{e.event}</p>
+                {e.draft && "issues" in e.draft && e.draft.issues.length > 0 && (
+                  <ul className="mb-1 text-sm font-medium">
+                    {e.draft.issues.map((i) => (
+                      <li key={i.field}>
+                        {i.field}: {i.message}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <div className="grid gap-2 md:grid-cols-2">
+                  <pre className="overflow-x-auto rounded bg-black/20 p-2 text-xs" aria-label={`Published payload for ${e.event}`}>{shown(e.published)}</pre>
+                  <pre className="overflow-x-auto rounded bg-black/20 p-2 text-xs" aria-label={`Draft payload for ${e.event}`}>{shown(e.draft)}</pre>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </details>
+      ))}
     </section>
   );
 }
