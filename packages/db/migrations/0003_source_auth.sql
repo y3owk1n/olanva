@@ -1,0 +1,1 @@
+ALTER TABLE "sources" ADD COLUMN "auth" text DEFAULT 'secret' NOT NULL;

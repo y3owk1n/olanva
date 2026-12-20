@@ -6,7 +6,7 @@ import { hashSecret, newSecret, newWriteKey } from "./keys.js";
 
 const USAGE = `usage:
   fluxwren workspace create <name> [--json]
-  fluxwren source create --workspace <id> --name <name> --type browser|server [--origin <url>]... [--json]
+  fluxwren source create --workspace <id> --name <name> --type browser|server [--origin <url>]... [--auth writeKey] [--json]
   fluxwren tail [--workspace <id>] [--source <id>] [--event <name>] [--id <anonymous or user id>] [--json]
 
 Until the admin API exists the CLI talks to Postgres through DATABASE_URL.`;
@@ -53,6 +53,7 @@ async function main(argv: string[]): Promise<void> {
       name: { type: "string" },
       type: { type: "string" },
       origin: { type: "string", multiple: true },
+      auth: { type: "string" },
       json: { type: "boolean", default: false },
     },
   });
@@ -80,8 +81,12 @@ async function main(argv: string[]): Promise<void> {
         }
       });
       if (type === "browser" && origins.length === 0) fail("a browser source needs at least one --origin, such as https://shop.example");
+      const auth = values.auth ?? "secret";
+      if (auth !== "secret" && auth !== "writeKey") fail("--auth must be secret or writeKey");
+      if (auth === "writeKey" && type !== "server") fail("--auth writeKey is for server sources");
+      if (auth === "writeKey") process.stderr.write("warning: this source accepts events with the write key alone, keep it on a private network\n");
       const writeKey = newWriteKey();
-      const secret = type === "server" ? newSecret() : undefined;
+      const secret = type === "server" && auth === "secret" ? newSecret() : undefined;
       const [src] = await inWorkspace(db, workspaceId, (tx) =>
         tx
         .insert(sources)
@@ -92,6 +97,7 @@ async function main(argv: string[]): Promise<void> {
           writeKey,
           secretHash: secret === undefined ? null : hashSecret(secret),
           origins,
+          auth,
         })
         .returning(),
       );

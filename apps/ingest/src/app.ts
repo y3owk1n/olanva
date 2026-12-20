@@ -25,7 +25,7 @@ async function authenticate(db: Db, req: Request, bodyWriteKey: unknown): Promis
   // The write key is what tells us the workspace, so this lookup spans them.
   const [source] = await asSystem(db, (tx) => tx.select().from(sources).where(eq(sources.writeKey, writeKey)));
   if (!source) return undefined;
-  if (source.type === "server") {
+  if (source.type === "server" && source.auth === "secret") {
     if (!source.secretHash || !creds?.password) return undefined;
     if (!timingSafeEqual(sha256(creds.password), Buffer.from(source.secretHash, "hex"))) return undefined;
   }

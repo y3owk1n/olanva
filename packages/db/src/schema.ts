@@ -16,6 +16,8 @@ export const sources = pgTable("sources", {
   writeKey: text().notNull().unique(),
   // sha256 of the server secret, never the secret itself (B14).
   secretHash: text(),
+  // "writeKey" lets Segment's server libraries in without a secret (D3).
+  auth: text({ enum: ["secret", "writeKey"] }).notNull().default("secret"),
   origins: text().array().notNull().default([]),
   createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
