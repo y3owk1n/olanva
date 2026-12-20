@@ -1,0 +1,23 @@
+# Fluxwren
+
+An open source, self-hosted customer data platform built for marketers.
+Collect an event once, on your own domain, and deliver it to every tool that
+needs it, from the browser, the server, or both, with consent attached.
+
+Status: early development. The spec is in `prd/`, starting with
+`prd/product.md`.
+
+## Development
+
+The toolchain (Node and pnpm) is pinned in `oku.toml`.
+
+```
+oku sync
+oku allow
+pnpm install
+pnpm test
+```
+
+## Licence
+
+Apache-2.0. See `LICENSE`.
