@@ -1,4 +1,5 @@
 import { and, asc, eq, gt, inArray, isNull, lte, sql } from "drizzle-orm";
+import { eventTime, fromProfile } from "./enrich.js";
 import { decryptSecrets, payloadFor } from "@fluxwren/config";
 import type { DestinationModule, Result, RoutedEvent } from "@fluxwren/destinations";
 import { asSystem, connections, deliveries, destinationState, events, sources, type Db, type Tx } from "@fluxwren/db";
@@ -87,10 +88,12 @@ async function deliverGroup(deps: DeliverDeps, tx: Tx, group: Due[], now: Date):
     // receivedAt as Segment names it, for vendors that need a time when the event has none.
     // A connector's event may name the person only by email or a CRM id. Vendors that key on an
     // id get the profile's, the same one for every event of that person (D27).
-    const sent = d.body as RoutedEvent;
+    const sent = await fromProfile(tx, module, { ...d, body: d.body as RoutedEvent });
     const body = sent["userId"] || sent["anonymousId"] || !d.profileId ? sent : { ...sent, anonymousId: d.profileId };
-    if (now.getTime() - d.receivedAt.getTime() > module.maxEventAgeMs) {
-      await finish(tx, d, now, { status: "dead", lastError: { message: `older than ${module.title} accepts` } });
+    // By when it happened, as vendors refuse what happened too long ago whenever it arrived.
+    // Meta refuses the whole request for one such event (B186).
+    if (now.getTime() - Math.min(d.receivedAt.getTime(), eventTime(sent, d.receivedAt).getTime()) > module.maxEventAgeMs) {
+      await finish(tx, d, now, { status: "dead", lastError: { message: `happened longer ago than ${module.title} accepts` } });
       continue;
     }
     const p = await payloadFor(module, dest, body, settings, d);

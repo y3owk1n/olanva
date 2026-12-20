@@ -1,4 +1,5 @@
 import { gunzipSync } from "node:zlib";
+import { eventTime } from "./enrich.js";
 import { GetObjectCommand, ListObjectsV2Command, type S3Client } from "@aws-sdk/client-s3";
 import { and, asc, eq, gte, inArray, lt, ne } from "drizzle-orm";
 import { check, eventKey, ruleFor, type DestinationConfig } from "@fluxwren/config";
@@ -53,8 +54,10 @@ function context(deps: ReplayDeps, job: Job) {
     else targets.set(name, { module, purposes: d.purposes, config: d });
   }
   const now = deps.now();
-  const tooOld = (receivedAt: Date, module: DestinationModule<any>, eventId: string) => {
-    if (now.getTime() - receivedAt.getTime() <= module.maxEventAgeMs) return false;
+  // By when it happened, as delivery judges it.
+  const tooOld = (receivedAt: Date, body: unknown, module: DestinationModule<any>, eventId: string) => {
+    const at = Math.min(receivedAt.getTime(), eventTime(body as Record<string, unknown>, receivedAt).getTime());
+    if (now.getTime() - at <= module.maxEventAgeMs) return false;
     report.tooOld.count++;
     if (report.tooOld.eventIds.length < 20) report.tooOld.eventIds.push(eventId);
     return true;
@@ -70,7 +73,7 @@ async function dead(deps: ReplayDeps, job: Job): Promise<Report> {
   if (targets.size === 0) return report;
   await inWorkspace(deps.db, job.workspaceId, async (tx) => {
     const rows = await tx
-      .select({ id: deliveries.id, eventId: deliveries.eventId, destination: deliveries.destination, receivedAt: events.receivedAt })
+      .select({ id: deliveries.id, eventId: deliveries.eventId, destination: deliveries.destination, receivedAt: events.receivedAt, body: events.body })
       .from(deliveries)
       .innerJoin(events, eq(events.id, deliveries.eventRow))
       .where(
@@ -85,7 +88,7 @@ async function dead(deps: ReplayDeps, job: Job): Promise<Report> {
       )
       .for("update", { of: deliveries });
     for (const r of rows) {
-      if (tooOld(r.receivedAt, targets.get(r.destination)!.module, r.eventId)) continue;
+      if (tooOld(r.receivedAt, r.body, targets.get(r.destination)!.module, r.eventId)) continue;
       await reset(tx, r.id);
       report.resent++;
     }
@@ -139,7 +142,7 @@ async function range(deps: ReplayDeps, job: Job): Promise<Report> {
             report.alreadySent++;
             continue;
           }
-          if (tooOld(rcv, t.module, line.id)) continue;
+          if (tooOld(rcv, body, t.module, line.id)) continue;
           if (active) {
             await reset(tx, active.id);
           } else {
