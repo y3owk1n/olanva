@@ -157,11 +157,17 @@ response, not from script (D4).
 - **HubSpot pulls** (primary, read 2026-12-21): `POST /crm/v3/objects/{contacts|deals}/search`
   works until September 2027 (dated path `/crm/objects/2026-09/...`). At most
   200 a page, 10,000 a query, 5 requests a second. Times come back as ISO UTC
-  strings, filters take epoch milliseconds. Stage dates are
-  `hs_v2_date_entered_{stage}` for deal stages and lifecycle stages alike, a
-  hyphen in the stage id becoming an underscore. The legacy
-  `hs_date_entered_*` and `hs_lifecyclestage_*_date` stopped being returned
-  on 2024-11-20. Stage properties need a Professional or Enterprise plan.
+  strings, filters take epoch milliseconds. Deal stage dates are
+  `hs_v2_date_entered_{stage}`, a hyphen in the stage id becoming an
+  underscore. The legacy `hs_date_entered_*` and `hs_lifecyclestage_*_date`
+  stopped being returned on 2024-11-20.
+  Unconfirmed, check against a live portal:
+  - the same `hs_v2_date_entered_{stage}` for contact lifecycle stages
+    (from a community reply, not HubSpot staff).
+  - `GET /account-info/v3/details` with a private app token. Its spec lists
+    only OAuth. Every HubSpot pull and write calls it first, for the portal id.
+  - stage properties needing a Professional or Enterprise plan (knowledge
+    base wording). Without them a stage fires nothing, and says nothing.
 - **Salesforce** (primary, REST guide v68.0): SOQL at
   `/services/data/vXX.X/query?q=`, up to 2,000 a batch, `done` and
   `nextRecordsUrl` to page. `SystemModstamp` is indexed and catches changes by
@@ -175,6 +181,11 @@ response, not from script (D4).
   id, custom events only, a `lead` object with TikTok's `lead_id` and
   `lead_event_source` (the CRM's name). CRM events older than 90 days are not
   matched. Offline event sets take 28 days.
+- **Shopify webhook secret** (unconfirmed): an app's webhooks are signed
+  with the app's client secret. Webhooks made in the store admin are signed
+  with a secret shown in Settings, Notifications, Webhooks ("signed with an
+  ID unique to your store"). The connector takes whichever the merchant
+  pastes.
 - **Not yet read**: Klaviyo, Customer.io, Braze,
   Mailchimp, Brevo and Dittofeed APIs, TikTok's audience API, WhatsApp opt-in
   policy, and Better Auth custom role definitions. Check each before its
