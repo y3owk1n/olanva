@@ -13,7 +13,7 @@ import { bodyLimit } from "hono/body-limit";
 import { auth as basicAuth } from "hono/utils/basic-auth";
 import { asSystem, configVersions, inWorkspace, ingestDedup, ingestQueue, rawOutbox, receipts, sources, type Db } from "@fluxwren/db";
 import { batchSchema, eventSchema, newEventId, pathTypes, TAIL_CHANNEL, toRawLogLine, type Event, type TailSummary } from "@fluxwren/spec";
-import { cookie, idCookie, readCookies, sessionOf, touch } from "./identity.js";
+import { clicksOf, cookie, idCookie, readCookies, sessionOf, touch, withClicks } from "./identity.js";
 
 export type IngestOptions = { now?: () => Date };
 type Deps = { db: Db; now: () => Date };
@@ -53,18 +53,21 @@ async function published(db: Db, workspaceId: string) {
 
 const gpcOn = (c: Context) => c.req.header("sec-gpc") === "1";
 
-// A browser batch: GPC applied to each event's consent (B54), and the session of the
-// identity cookie on the events that carry its id (B6). The response refreshes the cookie (B5).
+// A browser batch: GPC applied to each event's consent (B54), and the session and click ids
+// of the identity cookie on the events that carry its id (B6, B10). The response refreshes
+// the cookie (B5).
 async function fromBrowser(deps: Deps, c: Context, source: Source, events: (Event & { messageId: string })[]) {
   const { policy } = await published(deps.db, source.workspaceId);
   const gpc = gpcOn(c);
   const { id, consent } = readCookies(c.req.header("cookie"));
-  const seen = id && consent?.p.includes(policy.identity.purpose) ? touch(id, deps.now().getTime()) : undefined;
+  const now = deps.now().getTime();
+  const seen = id && consent?.p.includes(policy.identity.purpose) ? touch(id, now) : undefined;
+  const clickIds = seen && consent!.p.includes(policy.identity.clickIds.purpose) ? clicksOf(seen, now) : undefined;
   // Events are otherwise kept as sent (B2).
   for (const e of events) {
     const ctx = e.context as Record<string, any> | undefined;
     if (Array.isArray(ctx?.["consent"]?.purposes)) ctx!["consent"] = { ...ctx!["consent"], purposes: granted(policy, ctx!["consent"].purposes, gpc) };
-    if (seen && e.anonymousId === seen.a && !ctx?.["ephemeral"]) e.context = { ...ctx, session: sessionOf(seen) };
+    if (seen && e.anonymousId === seen.a && !ctx?.["ephemeral"]) e.context = { ...ctx, session: sessionOf(seen), ...(clickIds && { clickIds }) };
   }
   if (seen) c.header("set-cookie", idCookie(seen), { append: true });
 }
@@ -170,6 +173,8 @@ const consentSchema = z.object({
   writeKey: z.string(),
   purposes: z.array(z.string().max(40)).max(50),
   signals: z.record(z.string(), z.unknown()).optional(),
+  // The landing URL's click ids (B10).
+  clickIds: z.record(z.string(), z.string().max(500)).optional(),
 });
 
 export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
@@ -220,7 +225,8 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
       return c.json({ purposes, anonymousId: null, session: null });
     }
     // Minted here, never the page's ephemeral id (D5).
-    const seen = touch(id ?? { a: uuidv7() }, now);
+    const clicks = purposes.includes(policy.identity.clickIds.purpose);
+    const seen = withClicks(touch(id ?? { a: uuidv7() }, now), parsed.data.clickIds ?? {}, clicks, now);
     c.header("set-cookie", idCookie(seen), { append: true });
     return c.json({ purposes, anonymousId: seen.a, session: sessionOf(seen) ?? null });
   });

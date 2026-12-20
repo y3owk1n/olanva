@@ -1,4 +1,4 @@
-import { decodeFwConsent, decodeFwId, encodeFwId, parseCookies, type FwId } from "@fluxwren/cookies";
+import { decodeFwConsent, decodeFwId, encodeFwId, parseCookies, type ClickIds, type FwId } from "@fluxwren/cookies";
 import { uuidv7 } from "@fluxwren/ids";
 
 // 400 days is Chrome's ceiling (D5).
@@ -18,6 +18,27 @@ export function readCookies(header: string | undefined) {
 export function touch(id: FwId, now: number): FwId {
   const s = id.s && now - id.s.at <= SESSION_GAP ? { ...id.s, at: now } : { id: uuidv7(), st: now, at: now };
   return { ...id, s };
+}
+
+// B10: a landing page's click ids last 90 days.
+const CLICK_TTL = 90 * 24 * 60 * 60 * 1000;
+export const CLICK_PARAMS = ["gclid", "gbraid", "wbraid", "fbclid", "ttclid", "msclkid", "li_fat_id"] as const;
+
+// The id with the landing page's click ids added (granted) or all of them dropped (not).
+export function withClicks(id: FwId, clicks: Record<string, string>, allowed: boolean, now: number): FwId {
+  if (!allowed) {
+    const { c: _, ...rest } = id;
+    return rest;
+  }
+  const c = { ...id.c };
+  for (const k of CLICK_PARAMS) if (clicks[k]) c[k] = { v: clicks[k]!.slice(0, 500), t: now };
+  return Object.keys(c).length ? { ...id, c } : id;
+}
+
+export function clicksOf(id: FwId, now: number): ClickIds | undefined {
+  const out: ClickIds = {};
+  for (const [k, v] of Object.entries(id.c ?? {})) if (v && now - v.t <= CLICK_TTL) out[k as keyof ClickIds] = v.v;
+  return Object.keys(out).length ? out : undefined;
 }
 
 export const idCookie = (id: FwId) => cookie("fw_id", encodeFwId(id));

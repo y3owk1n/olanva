@@ -152,7 +152,8 @@ export function createFluxwren(opts: FluxwrenOptions) {
     const vendor: Props = {};
     for (const [k, v] of Object.entries(cookies)) if (VENDOR_COOKIES.includes(k) || k.startsWith("_ga_")) vendor[k] = v;
     const clickIds: Props = {};
-    for (const [k, v] of Object.entries(fwId?.c ?? {})) if (v) clickIds[k] = v.v;
+    // B10: 90 days from the landing page.
+    for (const [k, v] of Object.entries(fwId?.c ?? {})) if (v && Date.now() - v.t <= 90 * 864e5) clickIds[k] = v.v;
 
     const context: Props = {};
     if (fwId?.s) context["session"] = { id: fwId.s.id, startedAt: new Date(fwId.s.st).toISOString() };
