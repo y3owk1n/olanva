@@ -160,6 +160,13 @@ browser parts it runs. Events from a denying visitor carry an ephemeral id
 and no cookie. Why: the page knows only its browser destinations, and the
 raw log, the setup checklist and replay need every event with its consent.
 
+The CMP's own signals (the TC string, the GPP string, consent mode state)
+ride on browser events only. `fw_consent` keeps the purposes and nothing
+else, so server events built with `fromRequest` carry purposes and GPC.
+Server modules that need a vendor consent field derive it from purposes
+(B56). Why: a TC or GPP string can run to kilobytes, and a cookie sent on
+every request to the site is the wrong place for it.
+
 ## D12. Personal fields in the raw log are encrypted per identifier
 
 The collector writes the raw log before any profile exists, so it keys on

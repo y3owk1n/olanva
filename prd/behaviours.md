@@ -152,6 +152,10 @@ payload a destination module produces. The tag is the build order step in
   removed from its consent state.
 - B55 [4] A withdrawal of a purpose applies to every event collected after
   it, on both paths, and to no event before it.
+- B204 [4] A browser event's consent signals (the TC string, the GPP string,
+  consent mode state, GPC and the CMP read) reach destinations unchanged
+  under `context.consent.signals`. A server event built with `fromRequest`
+  carries the purposes from `fw_consent` and the GPC signal only (D11).
 - B56 [5] Destinations that accept consent fields (Google consent mode
   parameters, Meta and TikTok data processing options) receive the event's
   consent in that form.
