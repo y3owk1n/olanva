@@ -6,3 +6,4 @@ export { applyReceipts } from "./routing/receipts.js";
 export { runReplay, type ReplayDeps } from "./routing/replay.js";
 export { eventKey, routeBatch, type RouterDeps } from "./routing/router.js";
 export { VersionCache } from "./routing/versions.js";
+export { pullSources, type PullDeps } from "./sources.js";

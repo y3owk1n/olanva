@@ -5,6 +5,7 @@ import { checkAlerts } from "./alerts.js";
 import { env, mailerFromEnv, s3FromEnv, secretKeyFromEnv } from "./env.js";
 import { every } from "./loop.js";
 import { pruneEvents, pruneIngestDedup, pruneRollups } from "./maintenance.js";
+import { pullSources } from "./sources.js";
 import { startRawLogWriter } from "./rawlog.js";
 import { systemClock } from "./routing/clock.js";
 import { deliverDue } from "./routing/deliver.js";
@@ -36,6 +37,7 @@ const loops = [
   every("dedup prune", 3_600_000, async () => void (await pruneIngestDedup(db))),
   every("event prune", 3_600_000, () => pruneEvents(db, retentionDays)),
   every("rollup prune", 3_600_000, () => pruneRollups(db, rollupDays)),
+  every("source pulls", 60_000, async () => void (await pullSources({ db, now: systemClock, secretKey: key }))),
 ];
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {

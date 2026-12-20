@@ -20,6 +20,8 @@
     "@fluxwren/config": "workspace:*",
     "@fluxwren/db": "workspace:*",
     "@fluxwren/destinations": "workspace:*",
+    "@fluxwren/ingest": "workspace:*",
+    "@fluxwren/sources": "workspace:*",
     "@fluxwren/spec": "workspace:*",
     "drizzle-orm": "0.45.4",
     "nodemailer": "10.6.8"

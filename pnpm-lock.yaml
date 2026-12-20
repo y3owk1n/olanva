@@ -394,6 +394,12 @@ importers:
       '@fluxwren/destinations':
         specifier: workspace:*
         version: link:../../packages/destinations
+      '@fluxwren/ingest':
+        specifier: workspace:*
+        version: link:../ingest
+      '@fluxwren/sources':
+        specifier: workspace:*
+        version: link:../../packages/sources
       '@fluxwren/spec':
         specifier: workspace:*
         version: link:../../packages/spec
@@ -404,9 +410,6 @@ importers:
         specifier: 10.6.8
         version: 10.6.8
     devDependencies:
-      '@fluxwren/ingest':
-        specifier: workspace:*
-        version: link:../ingest
       '@fluxwren/testkit':
         specifier: workspace:*
         version: link:../../packages/testkit

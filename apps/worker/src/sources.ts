@@ -1,0 +1,107 @@
+import { and, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { decryptSecrets } from "@fluxwren/config";
+import { asSystem, connections, sourceDays, sourceRecords, sourceRejections, sources, sourceState, type Db, type Tx } from "@fluxwren/db";
+import { connectorQueue } from "@fluxwren/ingest";
+import { connectors, type SourceEvent, type SourceModule } from "@fluxwren/sources";
+
+export type PullDeps = { db: Db; now: () => Date; secretKey: Buffer; fetch?: typeof fetch };
+
+// Each pull source runs at most this often, and one worker at a time holds it for at most LEASE.
+const EVERY = 5 * 60_000;
+const LEASE = 15 * 60_000;
+
+type Source = typeof sources.$inferSelect;
+type Pull = Extract<SourceModule<any>, { kind: "pull" }>;
+
+// D27: pulls what changed in each pull source since its cursor. Returns how many sources ran.
+export async function pullSources(deps: PullDeps): Promise<number> {
+  const now = deps.now();
+  const all = await asSystem(deps.db, (tx) => tx.select().from(sources).where(eq(sources.type, "connector")));
+  let ran = 0;
+  for (const source of all) {
+    const module = connectors[source.module ?? ""];
+    if (module?.kind !== "pull") continue;
+    const [claimed] = await asSystem(deps.db, async (tx) => {
+      await tx.insert(sourceState).values({ sourceId: source.id, workspaceId: source.workspaceId }).onConflictDoNothing();
+      return tx
+        .update(sourceState)
+        .set({ lastRunAt: now, runningUntil: new Date(now.getTime() + LEASE) })
+        .where(
+          and(
+            eq(sourceState.sourceId, source.id),
+            or(isNull(sourceState.runningUntil), lt(sourceState.runningUntil, now)),
+            or(isNull(sourceState.lastRunAt), lt(sourceState.lastRunAt, new Date(now.getTime() - EVERY))),
+          ),
+        )
+        .returning();
+    });
+    if (!claimed) continue;
+    ran++;
+    await run(deps, source, module, claimed.cursor);
+  }
+  return ran;
+}
+
+async function run(deps: PullDeps, source: Source, module: Pull, cursor: unknown): Promise<void> {
+  const now = deps.now();
+  const state = eq(sourceState.sourceId, source.id);
+  try {
+    const [conn] = source.connection
+      ? await asSystem(deps.db, (tx) => tx.select().from(connections).where(and(eq(connections.workspaceId, source.workspaceId), eq(connections.name, source.connection!), isNull(connections.deletedAt))))
+      : [];
+    if (!conn) throw new Error(`the connection ${source.connection ?? ""} is gone. Connect the app again`);
+    const queue = connectorQueue(deps.db, { now: deps.now });
+    const pages = module.pull({ cursor, start: source.createdAt, settings: module.settings.parse(source.settings), secrets: decryptSecrets(deps.secretKey, conn.secrets), now, fetch: deps.fetch ?? fetch });
+    for await (const page of pages) {
+      const { events, seen } = await changedConsent(deps.db, source, page.events);
+      await queue(source, events, async (tx, invalid) => {
+        await tx.update(sourceState).set({ cursor: page.cursor as object, lastOkAt: now, lastError: null, lastErrorAt: null }).where(state);
+        for (const [record, consent] of seen) {
+          await tx.insert(sourceRecords).values({ workspaceId: source.workspaceId, sourceId: source.id, record, consent }).onConflictDoUpdate({ target: [sourceRecords.sourceId, sourceRecords.record], set: { consent } });
+        }
+        const rejected = [...page.rejected, ...Array.from({ length: invalid }, () => ({ reason: "the connector made an event that is not valid", sample: "" }))];
+        await count(tx, source, now, page.events.length + page.rejected.length, rejected);
+      });
+    }
+    await asSystem(deps.db, (tx) => tx.update(sourceState).set({ runningUntil: null }).where(state));
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    await asSystem(deps.db, (tx) => tx.update(sourceState).set({ runningUntil: null, lastError: message.slice(0, 1000), lastErrorAt: now }).where(state));
+  }
+}
+
+// B59, D31: a record's consent field counts only when it changes. Seen for the first time, it is
+// dated at the earliest it can have changed, so it never outdates a newer choice made elsewhere.
+async function changedConsent(db: Db, source: Source, events: SourceEvent[]) {
+  const records = [...new Set(events.filter((e) => e.record && e.consent?.length).map((e) => e.record!))];
+  const seen = new Map<string, Record<string, boolean>>();
+  if (records.length) {
+    const rows = await asSystem(db, (tx) => tx.select().from(sourceRecords).where(and(eq(sourceRecords.sourceId, source.id), inArray(sourceRecords.record, records))));
+    for (const r of rows) seen.set(r.record, r.consent as Record<string, boolean>);
+  }
+  const out = events.map((e) => {
+    if (!e.record || !e.consent?.length) return e;
+    const prev = seen.get(e.record) ?? {};
+    const consent = e.consent.filter((x) => prev[x.purpose] !== x.granted).map((x) => ({ ...x, at: x.purpose in prev ? x.at : (x.since ?? x.at) }));
+    seen.set(e.record, { ...prev, ...Object.fromEntries(e.consent.map((x) => [x.purpose, x.granted])) });
+    const { consent: _, ...rest } = e;
+    return consent.length ? { ...rest, consent } : rest;
+  });
+  return { events: out, seen };
+}
+
+// B189, as the collector counts a webhook.
+async function count(tx: Tx, source: Source, at: Date, received: number, rejected: { reason: string; sample: string }[]) {
+  if (received === 0 && rejected.length === 0) return;
+  const day = at.toISOString().slice(0, 10);
+  await tx
+    .insert(sourceDays)
+    .values({ workspaceId: source.workspaceId, sourceId: source.id, day, received, rejected: rejected.length })
+    .onConflictDoUpdate({ target: [sourceDays.sourceId, sourceDays.day], set: { received: sql`${sourceDays.received} + excluded.received`, rejected: sql`${sourceDays.rejected} + excluded.rejected` } });
+  for (const r of rejected) {
+    await tx
+      .insert(sourceRejections)
+      .values({ workspaceId: source.workspaceId, sourceId: source.id, reason: r.reason, count: 1, lastSeenAt: at, sample: r.sample.slice(0, 2000) || null })
+      .onConflictDoUpdate({ target: [sourceRejections.sourceId, sourceRejections.reason], set: { count: sql`${sourceRejections.count} + 1`, lastSeenAt: at, sample: sql`excluded.sample` } });
+  }
+}
