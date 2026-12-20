@@ -119,6 +119,12 @@ const planEntry = z.strictObject({
   properties: jsonSchema.refine((s) => s.type === "object", "an object schema, with type object").optional(),
   // Only on the "*" entry: what happens to a track event the plan does not name (B61).
   unplanned: z.enum(["allow", "flag", "block"]).optional(),
+  // Fields kept encrypted in the raw log, beyond email, phone, name, address and IP (B93). On
+  // "*" they count for every event, which is where identify traits go.
+  personal: z
+    .array(z.string().regex(/^(properties|traits|context\.traits)\.[A-Za-z0-9_$-]{1,100}$/, "a path under properties, traits or context.traits, such as properties.shipping_address"))
+    .max(100)
+    .optional(),
 });
 
 const purpose = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/, "lowercase letters, digits and _");

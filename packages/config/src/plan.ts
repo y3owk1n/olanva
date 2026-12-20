@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DEFAULT_PII_PATHS } from "@fluxwren/spec";
 import type { Config, PlanEntry } from "./schema.js";
 
 // One broken rule. rule is stable across events (array indexes folded), so violations count by it (B63).
@@ -47,4 +48,10 @@ export function schemaIssue(schema: unknown): string | undefined {
   } catch (err) {
     return err instanceof Error ? err.message : String(err);
   }
+}
+
+// The raw log paths kept encrypted for an event: the defaults and what the plan marks (B93).
+export function personalPaths(plan: Config["plan"], e: { type: string; event?: string | undefined }): string[] {
+  const named = e.type === "track" && e.event ? (plan[e.event]?.personal ?? []) : [];
+  return [...new Set([...DEFAULT_PII_PATHS, ...(plan["*"]?.personal ?? []), ...named])];
 }

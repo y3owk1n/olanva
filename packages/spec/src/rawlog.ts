@@ -1,7 +1,9 @@
 // Raw log line envelope, fixed from step 1 (prd/architecture.md, Raw log).
 
-// Personal fields lifted out of the event until the tracking plan marks its own (step 6).
+// Personal fields always lifted out of the event. The tracking plan marks more (B93).
 export const DEFAULT_PII_PATHS = [
+  "userId",
+  "context.externalIds",
   "traits.email",
   "traits.phone",
   "traits.name",
@@ -17,7 +19,9 @@ export const DEFAULT_PII_PATHS = [
   "context.ip",
 ] as const;
 
-export type Anchor = { type: "anonymous_id" | "user_id"; value: string };
+// The identifier whose key encrypts the line (D12). From step 9 value is its hash, never the
+// identifier itself, and type is any identifier type.
+export type Anchor = { type: string; value: string };
 
 export type Pii =
   | { enc: "none"; data: Record<string, unknown> }
@@ -48,11 +52,13 @@ function take(obj: Record<string, unknown>, path: string): { found: boolean; val
   return { found: true, value };
 }
 
+// The line with its personal fields in the clear. The collector seals them before it is kept.
 export function toRawLogLine(
-  event: Record<string, unknown> & { messageId: string; anonymousId?: string | undefined; userId?: string | undefined },
+  event: Record<string, unknown> & { messageId: string },
   ws: string,
   src: string,
   rcv: string,
+  anchor: Anchor,
   piiPaths: readonly string[] = DEFAULT_PII_PATHS,
 ): RawLogLine {
   const copy = structuredClone(event);
@@ -61,18 +67,17 @@ export function toRawLogLine(
     const { found, value } = take(copy, p);
     if (found) data[p] = value;
   }
-  const anchor: Anchor =
-    event.anonymousId !== undefined
-      ? { type: "anonymous_id", value: event.anonymousId }
-      : { type: "user_id", value: event.userId! };
   return { v: 1, ws, src, rcv, id: event.messageId, anchor, pii: { enc: "none", data }, event: copy };
 }
 
-// The event as received. Needs pii readable, so only for enc "none" until step 9.
-export function fromRawLogLine(line: RawLogLine): Record<string, unknown> {
-  if (line.pii.enc !== "none") throw new Error(`raw log line ${line.id} is encrypted (${line.pii.enc})`);
+// The aad a line's sealed fields are bound to.
+export const lineAad = (line: Pick<RawLogLine, "ws" | "id">) => `${line.ws}\n${line.id}`;
+
+// The event as received, given its personal fields: the line's own when not sealed, else what
+// unsealing gave. Without them the paths are left out (B93).
+export function fromRawLogLine(line: RawLogLine, data?: Record<string, unknown>): Record<string, unknown> {
   const event = structuredClone(line.event);
-  for (const [path, value] of Object.entries(line.pii.data)) {
+  for (const [path, value] of Object.entries(line.pii.enc === "none" ? line.pii.data : (data ?? {}))) {
     const keys = path.split(".");
     let cur = event;
     for (const k of keys.slice(0, -1)) {

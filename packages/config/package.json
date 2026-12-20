@@ -14,9 +14,10 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@fluxwren/consent": "workspace:*",
     "@fluxwren/destinations": "workspace:*",
-    "zod": "4.6.7",
-    "@fluxwren/consent": "workspace:*"
+    "@fluxwren/spec": "workspace:*",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "26.6.12"
