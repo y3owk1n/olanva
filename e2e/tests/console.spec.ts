@@ -519,3 +519,35 @@ test("B166 a codeless rule for an event an ad platform takes as a purchase warns
   await expect(before).toContainText("Codeless rule thanks. Meta takes Order Completed as a purchase");
   await expect(before).toContainText("Codeless rule done. TikTok takes Checkout Done as a purchase");
 });
+
+test("B167 test on URL opens the site in a new tab with a one-time link, and a rule from the tagger joins the draft only when added", async ({ page }) => {
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("Tagged shop", [[mia, "marketer"]]);
+  await app.sources(ws, "https://shop.example");
+  await signIn(page, mia);
+  await page.goto(`${app.url}/w/${ws}/codeless`);
+  expect(await putDraft(page, ws, { v: 1, plan: { "Lead Created": {} } })).toBe(200);
+  await page.reload();
+  await page.context().route("https://shop.example/**", (r) => r.fulfill({ contentType: "text/html", body: "<!doctype html><title>Shop</title>" }));
+
+  const site = page.getByRole("region", { name: "On your site" });
+  await site.getByLabel("Page on your site").fill("https://shop.example/p/mug");
+  const popup = page.waitForEvent("popup");
+  await site.getByRole("button", { name: "Test on URL" }).click();
+  const tab = await popup;
+  await expect.poll(() => tab.url()).toMatch(/^https:\/\/shop\.example\/p\/mug#fw-tagger=[\w-]{20,}$/);
+  await tab.close();
+
+  // What the tagger hands over: the rule only, in the fragment.
+  const rule = { event: "Lead Created", trigger: { on: "submit", selector: "#lead" }, properties: { price: { from: "text", selector: "span.price", number: true } }, enabled: true };
+  const hash = Buffer.from(JSON.stringify({ id: "lead-form", rule })).toString("base64url");
+  await page.goto(`${app.url}/w/${ws}/codeless#rule=${hash}`);
+  const handed = page.getByRole("region", { name: "From the tagger" });
+  await expect(handed).toContainText("Sends Lead Created. When a visitor sends the form #lead.");
+  await expect(handed).toContainText("price from the text of span.price, as a number");
+  expect(new URL(page.url()).hash).toBe("");
+  await expect(page.getByRole("list", { name: "Rules" })).toHaveCount(0);
+  await handed.getByRole("button", { name: "Add to draft" }).click();
+  await expect(page.getByRole("list", { name: "Rules" }).getByRole("listitem").filter({ hasText: "lead-form" })).toContainText("When a visitor sends the form #lead.");
+  await expect(handed).toHaveCount(0);
+});

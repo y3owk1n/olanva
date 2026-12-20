@@ -1,4 +1,7 @@
+import { randomBytes } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
+import { sql } from "drizzle-orm";
+import { asSystem, drafts, hashSecret, members, taggerSessions } from "@fluxwren/db";
 import { seedConfig } from "@fluxwren/testkit";
 import { snippet } from "../fixtures/snippet.js";
 import { startSite, type Site } from "../fixtures/site.js";
@@ -195,4 +198,163 @@ test("B165 a dataLayer push whose event matches a rule emits the mapped event, f
     { revenue: 42, currency: "USD" },
     { revenue: 7, currency: "USD" },
   ]);
+});
+
+// A tagger link as the console makes it (the route is tested in the api), for a marketer of the site's workspace.
+async function taggerLink(mode: "test" | "tag", path: string, draft: object, expiresIn = 10 * 60_000) {
+  const token = randomBytes(24).toString("base64url");
+  await asSystem(site.t.db, async (tx) => {
+    await tx.execute(sql`insert into auth."user" (id, name, email, "emailVerified") values ('mia', 'Mia', 'mia@shop.example', true) on conflict do nothing`);
+    await tx.insert(members).values({ workspaceId: site.workspaceId, userId: "mia", role: "marketer" }).onConflictDoNothing();
+    await tx
+      .insert(drafts)
+      .values({ workspaceId: site.workspaceId, baseVersion: version, body: { v: 1, ...draft }, updatedBy: "mia", updatedAt: new Date() })
+      .onConflictDoUpdate({ target: drafts.workspaceId, set: { body: { v: 1, ...draft } } });
+    await tx.insert(taggerSessions).values({
+      workspaceId: site.workspaceId,
+      userId: "mia",
+      sourceId: site.sourceId,
+      origin: site.origin,
+      mode,
+      tokenHash: hashSecret(token),
+      consoleUrl: `${site.origin}/console`,
+      createdAt: new Date(),
+      expiresAt: new Date(Date.now() + expiresIn),
+    });
+  });
+  return `${site.origin}${path}#fw-tagger=${token}`;
+}
+// Calls that send something: events, consent, receipts.
+const sending = (page: Page) => {
+  const sent: string[] = [];
+  page.on("request", (r) => {
+    if (/\/_e\/v1\/(batch|b|t|i|p|consent|receipts)$/.test(new URL(r.url()).pathname)) sent.push(r.url());
+  });
+  return sent;
+};
+
+const shopPage = `<h1 class="product-name">Blue Mug</h1><span class="price">$12.50</span>
+<button class="add" data-sku="MUG-1">Add to cart</button><div id="mount"></div>
+<script>fluxwren.push(["track", "Site Own Event"]);</script>`;
+
+test("B163 test on URL shows which draft rules match which elements and what they would send, and sends nothing", async ({ page }) => {
+  await publish({ ...granted, rules: { live: { event: "Product Added", trigger: { on: "click", selector: ".add" } } } });
+  page_("/tagger-shop", shopPage);
+  const url = await taggerLink("test", "/tagger-shop", {
+    ...granted,
+    plan: { "Product Added": {}, "Product Viewed": {}, "Reviews Seen": {}, "Order Completed": {} },
+    rules: {
+      added: { event: "Product Added", trigger: { on: "click", selector: ".add" }, properties: { sku: { from: "attribute", name: "data-sku" } }, enabled: true },
+      viewed: { event: "Product Viewed", trigger: { on: "page", url: { path: { op: "equals", value: "/tagger-shop" } } }, properties: { name: { from: "text", selector: "h1" } }, enabled: true },
+      reviews: { event: "Reviews Seen", trigger: { on: "visible", selector: "#reviews" }, properties: {}, enabled: true },
+      bought: { event: "Order Completed", trigger: { on: "dataLayer", event: "purchase" }, properties: {}, enabled: true },
+    },
+  });
+  const sent = sending(page);
+  await page.goto(url);
+  // The token leaves the address bar at once.
+  await expect.poll(() => page.url()).toBe(`${site.origin}/tagger-shop`);
+  const panel = page.getByRole("region", { name: "Fluxwren test on URL" });
+  const rule = (id: string) => panel.getByRole("list", { name: "Rules" }).getByRole("listitem").filter({ hasText: `${id} sends` });
+  await expect(rule("added")).toContainText("Matches 1 element");
+  await expect(rule("viewed")).toContainText("Matches this page");
+  await expect(rule("reviews")).toContainText("No element on this page matches");
+  await expect(rule("bought")).toContainText("Waits for the dataLayer event purchase");
+  // Elements the page adds later are matched too.
+  await page.evaluate(() => (document.getElementById("mount")!.innerHTML = '<section id="reviews">Reviews</section>'));
+  await expect(rule("reviews")).toContainText("Matches 1 element");
+
+  const would = panel.getByRole("list", { name: "Would send" });
+  await expect(would).toContainText("Product Viewed from viewed");
+  await expect(would).toContainText('name "Blue Mug"');
+  await page.locator(".add").click();
+  await expect(would).toContainText("Product Added from added");
+  await expect(would).toContainText('sku "MUG-1"');
+
+  // Still a dry run after a reload, from this tab's session.
+  await page.reload();
+  await expect(rule("added")).toContainText("Matches 1 element");
+  await page.locator(".add").click();
+  await page.waitForTimeout(500);
+  expect(sent).toEqual([]);
+
+  // Closed, the site's script runs as it does for visitors, published rules included.
+  await panel.getByRole("button", { name: "Close" }).click();
+  await page.waitForFunction(() => !Array.isArray((window as unknown as { fluxwren: unknown }).fluxwren));
+  await expect(page.getByRole("region", { name: "Fluxwren test on URL" })).toHaveCount(0);
+  await page.locator(".add").click();
+  await expect.poll(() => sent.some((u) => u.endsWith("/v1/batch")), { timeout: 10_000 }).toBe(true);
+});
+
+test("B167 an expired tagger link opens nothing and the page runs as usual", async ({ page }) => {
+  await publish(granted);
+  page_("/tagger-late", shopPage);
+  const url = await taggerLink("tag", "/tagger-late", { ...granted, plan: { "Product Added": {} } }, -1000);
+  const sent = sending(page);
+  await page.goto(url);
+  await expect(page.getByRole("alert")).toContainText("This tagger link has expired or was already used");
+  await page.reload();
+  await page.waitForFunction(() => !Array.isArray((window as unknown as { fluxwren: unknown }).fluxwren));
+  await expect.poll(() => sent.length, { timeout: 10_000 }).toBeGreaterThan(0);
+});
+
+test("B167 the tagger picks elements on a strict CSP page, refuses form fields, warns on generated names, and hands only the rule to the console", async ({ page }) => {
+  await publish(granted);
+  site.files.set("/tagger-strict", {
+    type: "text/html",
+    headers: { "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self'" },
+    body: `<!doctype html><title>Shop</title><script src="/_e/v1/sdk.js?k=${encodeURIComponent(site.writeKey)}"></script>
+<main><h1 class="product-name">Blue Mug</h1><span class="price">$12.50</span>
+<button class="css-1x2y3z" data-track="add">Add to cart</button><button class="Button_root__3xYz1">Wishlist</button>
+<a href="/elsewhere" class="go">Leave</a>
+<form id="lead"><input name="email" type="email"><button>Join</button></form></main>`,
+  });
+  site.files.set(`/console/w/${site.workspaceId}/codeless`, { type: "text/html", body: "<!doctype html><title>Console</title>" });
+  const url = await taggerLink("tag", "/tagger-strict", { ...granted, plan: { "Product Added": {}, "Lead Created": {} } });
+  const csp: string[] = [];
+  page.on("console", (m) => /Content.Security.Policy|CSP/i.test(m.text()) && csp.push(m.text()));
+  const sent = sending(page);
+  await page.goto(url);
+  const panel = page.getByRole("region", { name: "Fluxwren tag an element" });
+  const pick = async (target: string) => {
+    await panel.getByRole("button", { name: /Pick an element|Pick again/ }).click();
+    await page.locator(target).click();
+  };
+  // Picking a link does not follow it.
+  await pick("a.go");
+  await expect(page).toHaveURL(`${site.origin}/tagger-strict`);
+  await pick("button[data-track=add]");
+  await expect(panel.getByLabel("Element")).toHaveValue('button[data-track="add"]');
+  await expect(panel.getByText("Matches 1 element on this page.")).toBeVisible();
+  await expect(panel.getByText(/may change when the site is rebuilt/)).toHaveCount(0);
+
+  await pick("button.Button_root__3xYz1");
+  await expect(panel.getByLabel("Element")).toHaveValue("button.Button_root__3xYz1");
+  await expect(panel.getByText(/may change when the site is rebuilt/)).toBeVisible();
+
+  // A field picks its form, and what was typed stays on the page.
+  await page.locator("[name=email]").fill("typed-secret@shop.example");
+  await pick("[name=email]");
+  await expect(panel.getByLabel("Element")).toHaveValue("#lead");
+  await expect(panel.getByLabel("When")).toHaveValue("submit");
+  await panel.getByRole("button", { name: "Add a property" }).click();
+  await page.locator(".price").click();
+  await expect(panel.getByRole("list", { name: "Properties" })).toContainText("price from the text of span.price");
+  await panel.getByLabel("Sends").selectOption("Lead Created");
+  await panel.getByLabel("Rule name").fill("lead-form");
+
+  const popup = page.waitForEvent("popup");
+  await panel.getByRole("button", { name: "Finish in Fluxwren" }).click();
+  const tab = await popup;
+  await tab.waitForLoadState();
+  const handed = new URL(tab.url());
+  expect(handed.origin + handed.pathname).toBe(`${site.origin}/console/w/${site.workspaceId}/codeless`);
+  const rule = JSON.parse(Buffer.from(handed.hash.replace("#rule=", ""), "base64url").toString());
+  expect(rule).toEqual({
+    id: "lead-form",
+    rule: { event: "Lead Created", trigger: { on: "submit", selector: "#lead" }, properties: { price: { from: "text", selector: "span.price", number: true } }, enabled: true },
+  });
+  expect(tab.url()).not.toContain("typed-secret");
+  expect(sent).toEqual([]);
+  expect(csp).toEqual([]);
 });
