@@ -1,5 +1,5 @@
 import { lt, sql } from "drizzle-orm";
-import { asSystem, ingestDedup, type Db } from "@fluxwren/db";
+import { asSystem, events, ingestDedup, type Db } from "@fluxwren/db";
 
 // Dedup only covers 24 hours (B7), so older ids can go.
 export async function pruneIngestDedup(db: Db): Promise<number> {
@@ -10,4 +10,10 @@ export async function pruneIngestDedup(db: Db): Promise<number> {
       .returning({ id: ingestDedup.eventId }),
   );
   return gone.length;
+}
+
+// Routed events and their deliveries older than the retention window (FW_EVENT_RETENTION_DAYS).
+export async function pruneEvents(db: Db, days: number, now = new Date()): Promise<void> {
+  const before = new Date(now.getTime() - days * 86_400_000);
+  await asSystem(db, (tx) => tx.delete(events).where(lt(events.receivedAt, before)));
 }

@@ -1,19 +1,33 @@
 import { hostname } from "node:os";
 import { connect } from "@fluxwren/db";
-import { env, s3FromEnv } from "./env.js";
-import { pruneIngestDedup } from "./maintenance.js";
+import { catalogue } from "@fluxwren/destinations";
+import { env, s3FromEnv, secretKeyFromEnv } from "./env.js";
+import { every } from "./loop.js";
+import { pruneEvents, pruneIngestDedup } from "./maintenance.js";
 import { startRawLogWriter } from "./rawlog.js";
+import { systemClock } from "./routing/clock.js";
+import { deliverDue } from "./routing/deliver.js";
+import { routeBatch } from "./routing/router.js";
+import { VersionCache } from "./routing/versions.js";
 
+const key = secretKeyFromEnv();
+const retentionDays = Number(process.env["FW_EVENT_RETENTION_DAYS"] ?? 30);
 const db = connect(env("DATABASE_URL"));
-const writer = startRawLogWriter({ db, s3: s3FromEnv(), bucket: env("S3_BUCKET"), instance: hostname() });
-const prune = setInterval(() => {
-  pruneIngestDedup(db).catch((err: unknown) => process.stderr.write(`dedup prune failed: ${String(err)}\n`));
-}, 60 * 60 * 1000);
+const versions = new VersionCache(db);
+await versions.refresh();
+const deps = { db, versions, catalogue, now: systemClock, secretKey: key };
+
+const loops = [
+  startRawLogWriter({ db, s3: s3FromEnv(), bucket: env("S3_BUCKET"), instance: hostname() }),
+  // A publish routes within 10 seconds (B37 allows 60).
+  every("config refresh", 10_000, () => versions.refresh()),
+  every("routing", 500, () => routeBatch(deps)),
+  every("delivery", 1000, () => deliverDue(deps)),
+  every("dedup prune", 3_600_000, async () => void (await pruneIngestDedup(db))),
+  every("event prune", 3_600_000, () => pruneEvents(db, retentionDays)),
+];
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
-  process.once(signal, () => {
-    clearInterval(prune);
-    void writer.stop().then(() => process.exit(0));
-  });
+  process.once(signal, () => void Promise.all(loops.map((l) => l.stop())).then(() => process.exit(0)));
 }
 process.stdout.write("worker started\n");

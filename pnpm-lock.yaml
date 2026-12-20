@@ -240,6 +240,9 @@ importers:
       '@fluxwren/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@fluxwren/destinations':
+        specifier: workspace:*
+        version: link:../../packages/destinations
       '@fluxwren/spec':
         specifier: workspace:*
         version: link:../../packages/spec
@@ -247,9 +250,6 @@ importers:
         specifier: 0.45.4
         version: 0.45.4(@cloudflare/workers-types@5.20261216.1)(@types/pg@8.23.1)(pg@8.23.1)
     devDependencies:
-      '@fluxwren/destinations':
-        specifier: workspace:*
-        version: link:../../packages/destinations
       '@fluxwren/ingest':
         specifier: workspace:*
         version: link:../ingest
