@@ -1,12 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
-import { fakeVendor, type FakeVendor } from "@fluxwren/testkit";
+import { fakeVendor, via, type FakeVendor } from "@fluxwren/testkit";
 import { startConsole, type ConsoleApp } from "../fixtures/console.js";
 
 let app: ConsoleApp;
 let vendor: FakeVendor;
 test.beforeAll(async () => {
-  app = await startConsole();
   vendor = await fakeVendor();
+  app = await startConsole(via(vendor));
 });
 test.afterAll(async () => {
   await vendor.close();
@@ -409,4 +409,23 @@ test("B138 in the console an override sets a field from the event with a transfo
   await dialog.getByRole("button", { name: "Save to draft" }).click();
   expect((await refused).status()).toBe(422);
   await expect(page.getByText(/fields\.0\.from/)).toBeVisible();
+});
+
+test("connecting Meta shows where each setting comes from and checks the token against Meta", async ({ page }) => {
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("Meta shop", [[mia, "owner"]]);
+  await signIn(page, mia);
+  await page.goto(`${app.url}/w/${ws}/destinations`);
+  await page.getByRole("button", { name: "Add destination" }).click();
+  await page.getByRole("button", { name: /^Meta/ }).click();
+  await expect(page.getByRole("region", { name: "Where to find Meta's settings" })).toContainText("Generate access token");
+  await page.getByLabel("Pixel id").fill("1234567890");
+  await page.getByLabel("Access token").fill("EAAB".padEnd(30, "q"));
+  vendor.respond({ status: 200, body: { id: "1234567890", name: "Shop pixel" } });
+  await page.getByRole("button", { name: "Add to draft" }).click();
+  await expect(page.getByText("Connected to the dataset Shop pixel")).toBeVisible();
+
+  vendor.respond({ status: 400, body: { error: { message: "Error validating access token: Session has expired", code: 190 } } });
+  await page.getByRole("button", { name: "Check connection" }).click();
+  await expect(page.getByText(/Session has expired.*Generate a new access token/)).toBeVisible();
 });

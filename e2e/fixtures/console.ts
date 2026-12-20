@@ -21,7 +21,8 @@ async function freePort(): Promise<number> {
 }
 
 // The api serving the built console on one origin, as in production, with an in-process collector and worker.
-export async function startConsole() {
+// vendorFetch: how the api and worker reach vendors, so a test can stand one in.
+export async function startConsole(vendorFetch?: typeof fetch) {
   const port = await freePort();
   const url = `http://127.0.0.1:${port}`;
   const t = await freshDatabase();
@@ -31,7 +32,7 @@ export async function startConsole() {
   // The api's clock, moved forward by advance() to see what time does.
   let offset = 0;
   const now = () => new Date(Date.now() + offset);
-  const app = createApi({ db: t.db, auth, catalogue, secretKey, publicUrl: url, now, tail, consoleDir });
+  const app = createApi({ db: t.db, auth, catalogue, secretKey, publicUrl: url, now, tail, consoleDir, ...(vendorFetch && { fetch: vendorFetch }) });
   const server = serve({ fetch: app.fetch, port, hostname: "127.0.0.1" });
   await new Promise((r) => server.once("listening", r));
   const ingest = createIngest(t.db);
@@ -74,7 +75,7 @@ export async function startConsole() {
     const versions = new VersionCache(t.db);
     await versions.refresh();
     await routeBatch({ db: t.db, versions, catalogue, now: () => new Date() });
-    await deliverDue({ db: t.db, versions, catalogue, now: () => new Date(), secretKey });
+    await deliverDue({ db: t.db, versions, catalogue, now: () => new Date(), secretKey, ...(vendorFetch && { fetch: vendorFetch }) });
   }
 
   return {
