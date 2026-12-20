@@ -83,7 +83,8 @@ async function deliverGroup(deps: DeliverDeps, tx: Tx, group: Due[], now: Date):
 
   const ready: { d: Due; payload: unknown }[] = [];
   for (const d of group) {
-    const event = d.body as RoutedEvent;
+    // receivedAt as Segment names it, for vendors that need a time when the event has none.
+    const event = { ...(d.body as RoutedEvent), receivedAt: d.receivedAt.toISOString() };
     if (now.getTime() - d.receivedAt.getTime() > module.maxEventAgeMs) {
       await finish(tx, d, now, { status: "dead", lastError: { message: `older than ${module.title} accepts` } });
       continue;
