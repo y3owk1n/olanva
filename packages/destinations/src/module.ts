@@ -45,6 +45,8 @@ export type DestinationModule<S = Record<string, unknown>> = {
   map(event: RoutedEvent, settings: S): unknown;
   // Payload paths the platform normalises and hashes after map (D14, B46).
   hashed?: readonly Hashed[];
+  // The click ids and vendor cookies that help this vendor match a conversion (B130).
+  match?: { clickIds: readonly string[]; cookies: readonly string[] };
   // How the vendor takes test events (B127). Absent means test is not available.
   testMode?: "test_event_code" | "validation_endpoint" | "validate_only";
   validate(payload: unknown): Issue[];

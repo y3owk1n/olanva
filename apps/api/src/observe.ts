@@ -2,7 +2,8 @@ import { and, asc, desc, eq, gte, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
-import { deliveries, events, replays, sources } from "@fluxwren/db";
+import { deliveries, events, replays, sources, workspaces, type Tx } from "@fluxwren/db";
+import type { Config } from "@fluxwren/config";
 import type { DestinationModule } from "@fluxwren/destinations";
 import { audit } from "./audit.js";
 import { published } from "./drafts.js";
@@ -140,7 +141,8 @@ export function observe(deps: ApiDeps) {
       );
       traffic[label] = t;
     }
-    return c.json({ at: now, windows: out, traffic });
+    const match = await c.get("ws")((tx) => matchCoverage(deps, tx, ws, config, now));
+    return c.json({ at: now, windows: out, traffic, match });
   });
 
   // The live event tail, as `fluxwren tail` shows it (B12), for this workspace only.
@@ -211,4 +213,46 @@ export function observe(deps: ApiDeps) {
   });
 
   return w;
+}
+
+const WEEK = 7 * 86_400_000;
+type Shares = { conversions: number; clickId: number; email: number; cookie: number };
+
+// B130: of each ad destination's delivered conversions in the last 7 days, the share that
+// carried a click id, an email and the vendor's cookie, with a warning for each share that
+// fell by half against the 7 days before.
+async function matchCoverage(deps: ApiDeps, tx: Tx, ws: string, config: Config, now: Date) {
+  const [w] = await tx.select({ kind: workspaces.kind }).from(workspaces).where(eq(workspaces.id, ws));
+  const conversions = [...new Set([w?.kind === "leads" ? "Lead Created" : "Order Completed", ...Object.entries(config.plan).filter(([, p]) => p.conversion).map(([k]) => k)])];
+  const out: Record<string, { week: Shares; before: Shares; warnings: string[] }> = {};
+  for (const [name, d] of Object.entries(config.destinations)) {
+    const module = deps.catalogue[d.module];
+    if (module?.category !== "ads") continue;
+    const clickIds = module.match?.clickIds ?? [];
+    const cookies = module.match?.cookies ?? [];
+    const has = (path: string, keys: readonly string[]) => (keys.length ? sql`(${sql.join(keys.map((k) => sql`e.body->'context'->${path} ? ${k}`), sql` or `)})` : sql`false`);
+    const email = sql`coalesce(e.body->'traits'->>'email', e.body->'context'->'traits'->>'email', e.body->'properties'->>'email') is not null`;
+    const shares = async (from: Date, to: Date): Promise<Shares> => {
+      const r = await tx.execute<{ n: number; click: number; mail: number; cookie: number }>(sql`
+        select count(*)::int as n,
+          (count(*) filter (where ${has("clickIds", clickIds)}))::int as click,
+          (count(*) filter (where ${email}))::int as mail,
+          (count(*) filter (where ${has("cookies", cookies)}))::int as cookie
+        from deliveries dl join events e on e.id = dl.event_row
+        where dl.workspace_id = ${ws} and dl.destination = ${name} and dl.status in ('sent', 'fired')
+          and dl.created_at >= ${from} and dl.created_at < ${to}
+          and e.name in ${sql`(${sql.join(conversions.map((c) => sql`${c}`), sql`, `)})`}`);
+      const x = r.rows[0]!;
+      const share = (k: number) => (x.n ? k / x.n : 0);
+      return { conversions: x.n, clickId: share(x.click), email: share(x.mail), cookie: share(x.cookie) };
+    };
+    const week = await shares(new Date(now.getTime() - WEEK), now);
+    const before = await shares(new Date(now.getTime() - 2 * WEEK), new Date(now.getTime() - WEEK));
+    const words = { clickId: "carrying a click id", email: "carrying an email", cookie: "carrying the vendor cookie" } as const;
+    const warnings = (Object.keys(words) as (keyof typeof words)[])
+      .filter((k) => before.conversions > 0 && week.conversions > 0 && before[k] > 0 && week[k] <= before[k] / 2)
+      .map((k) => `Conversions ${words[k]} fell from ${Math.round(before[k] * 100)}% to ${Math.round(week[k] * 100)}% against the week before.`);
+    out[name] = { week, before, warnings };
+  }
+  return out;
 }
