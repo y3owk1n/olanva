@@ -210,6 +210,7 @@ async function readJson(c: Context): Promise<unknown> {
 
 // The SDK core. The script reads its write key and path from its own src (B8).
 const sdk = readFileSync(fileURLToPath(import.meta.resolve("@fluxwren/browser/sdk.js")), "utf8");
+const tagger = readFileSync(fileURLToPath(import.meta.resolve("@fluxwren/browser/tagger.js")), "utf8");
 
 // Prebuilt browser parts by module name, read once (D16).
 const partCache = new Map<string, string>();
@@ -261,6 +262,9 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
     if (c.req.header("if-none-match") === etag) return c.body(null, 304, headers);
     return c.body(body, 200, headers);
   });
+
+  // B163, B167: loaded by sdk.js in place of the client while a tab holds a tagger session.
+  app.get("/v1/tagger.js", (c) => c.body(tagger, 200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=300" }));
 
   app.use("/v1/*", bodyLimit({ maxSize: MAX_BATCH_BYTES, onError: (c) => c.json({ error: "batch too large" }, 413) }));
   // Proxies in front (Vercel caches by cache-control) must not cache event posts.
