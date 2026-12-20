@@ -70,10 +70,11 @@ async function accept(db: Db, c: Context, writeKey: unknown, raws: unknown[]): P
       })
       .returning({ eventId: ingestDedup.eventId });
     if (fresh.length === 0) return;
-    const rows = fresh.map(({ eventId }) => {
-      const event = byId.get(eventId)!;
-      return { event, line: toRawLogLine(event, source.workspaceId, source.id, rcv) };
-    });
+    // Queue in the order the events came, which RETURNING does not promise (B9).
+    const isFresh = new Set(fresh.map((r) => r.eventId));
+    const rows = [...byId.values()]
+      .filter((event) => isFresh.has(event.messageId))
+      .map((event) => ({ event, line: toRawLogLine(event, source.workspaceId, source.id, rcv) }));
     await tx.insert(ingestQueue).values(
       rows.map(({ event }) => ({
         workspaceId: source.workspaceId,
