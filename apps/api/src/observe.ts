@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
@@ -32,6 +32,8 @@ export function observe(deps: ApiDeps) {
             q["anonymousId"] ? eq(events.anonymousId, q["anonymousId"]) : undefined,
             q["userId"] ? eq(events.userId, q["userId"]) : undefined,
             q["name"] ? eq(events.name, q["name"]) : undefined,
+            // A person, by visitor id or user id.
+            q["id"] ? or(eq(events.anonymousId, q["id"]), eq(events.userId, q["id"])) : undefined,
           ),
         )
         .orderBy(desc(events.id))
@@ -63,7 +65,7 @@ export function observe(deps: ApiDeps) {
         destination: d.destination,
         path: d.path,
         status: d.status,
-        skipReason: d.skipReason,
+        skipReason: d.skipReason ? (SKIP_WORDS[d.skipReason] ?? d.skipReason) : null,
         attempts: d.attempts,
         nextAt: d.nextAt,
         fallback: d.fallback,

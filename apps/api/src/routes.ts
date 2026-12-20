@@ -17,12 +17,33 @@ import { checklistRoutes } from "./checklist.js";
 export function routes(deps: ApiDeps) {
   const api = new Hono<Env>();
 
+  api.get("/me", (c) => {
+    const a = c.get("actor");
+    return c.json({ email: a.email, instanceAdmin: a.instanceAdmin });
+  });
+
+  // What the console offers under Add destination, with each module's settings as JSON Schema.
+  api.get("/catalogue", (c) =>
+    c.json({
+      modules: Object.values(deps.catalogue).map((m) => ({
+        name: m.name,
+        title: m.title,
+        category: m.category,
+        defaultPath: m.defaultPath,
+        browser: m.browser === true,
+        secrets: m.secrets,
+        sentLabel: m.sentLabel ?? null,
+        settings: z.toJSONSchema(m.settings, { io: "input", unrepresentable: "any" }),
+      })),
+    }),
+  );
+
   // B142: only the workspaces the user belongs to.
   api.get("/workspaces", async (c) => {
     const a = c.get("actor");
     const rows = await asSystem(deps.db, (tx) =>
       tx
-        .select({ id: workspaces.id, name: workspaces.name, role: members.role, approver: members.approver })
+        .select({ id: workspaces.id, name: workspaces.name, kind: workspaces.kind, approvals: workspaces.approvals, role: members.role, approver: members.approver })
         .from(members)
         .innerJoin(workspaces, eq(workspaces.id, members.workspaceId))
         .where(eq(members.userId, a.userId))
