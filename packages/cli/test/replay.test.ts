@@ -39,7 +39,7 @@ test("B36 fluxwren replay resends dead deliveries through the admin API and prin
   });
   const call = (method: string, path: string, body?: unknown) =>
     fetch(`${base}/api/v1/w/${web.workspaceId}${path}`, { method, headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify(body ?? {}) });
-  await call("PUT", "/draft", { config: { v: 1, destinations: { hook: { module: "webhook", settings: { url: vendor.url } } } } });
+  await call("PUT", "/draft", { revision: 0, config: { v: 1, destinations: { hook: { module: "webhook", settings: { url: vendor.url } } } } });
   expect((await call("POST", "/publish")).status).toBe(200);
 
   const versions = new VersionCache(t.db);

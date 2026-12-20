@@ -62,7 +62,7 @@ test("B173 fluxwren doctor checks the checklist and exits non-zero naming each f
   });
   const call = (method: string, path: string, body?: unknown) =>
     fetch(`${base}/api/v1/w/${web.workspaceId}${path}`, { method, headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify(body ?? {}) });
-  await call("PUT", "/draft", { config: { v: 1, destinations: { hook: { module: "webhook", settings: { url: "https://h.example/in" } } } } });
+  await call("PUT", "/draft", { revision: 0, config: { v: 1, destinations: { hook: { module: "webhook", settings: { url: "https://h.example/in" } } } } });
   await call("POST", "/publish");
   const versions = new VersionCache(t.db);
   await versions.refresh();

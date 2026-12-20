@@ -39,7 +39,12 @@ export async function harness(now: () => Date = () => new Date()) {
   };
   const client = (email: string, headers: Record<string, string>): Client => {
     const c = call(headers);
-    return { email, headers, get: (p) => c("GET", p), post: (p, b) => c("POST", p, b ?? {}), put: (p, b) => c("PUT", p, b ?? {}), del: (p) => c("DELETE", p) };
+    // A draft save without a revision uses the current one, as a client that just loaded it would.
+    const put = async (p: string, b?: unknown) => {
+      if (p.endsWith("/draft") && b && typeof b === "object" && !("revision" in b)) b = { ...b, revision: (await c("GET", p)).body?.revision };
+      return c("PUT", p, b ?? {});
+    };
+    return { email, headers, get: (p) => c("GET", p), post: (p, b) => c("POST", p, b ?? {}), put, del: (p) => c("DELETE", p) };
   };
 
   // A user created server-side, as `fluxwren admin create` does, then signed in over HTTP.

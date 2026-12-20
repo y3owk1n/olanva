@@ -28,35 +28,36 @@ async function emails(tx: Tx, ids: string[]): Promise<Map<string, string>> {
 export async function draftView(deps: ApiDeps, tx: Tx, ws: string) {
   const pub = await published(tx, ws);
   const [d] = await tx.select().from(drafts).where(eq(drafts.workspaceId, ws));
-  const [w] = await tx.select({ approvals: workspaces.approvals }).from(workspaces).where(eq(workspaces.id, ws));
-  if (!d) return { baseVersion: pub.version, published: pub.version, rebaseNeeded: false, approvals: w!.approvals, config: pub.config, changes: [] };
+  const [w] = await tx.select({ approvals: workspaces.approvals, draftRevision: workspaces.draftRevision }).from(workspaces).where(eq(workspaces.id, ws));
+  if (!d) return { revision: w!.draftRevision, baseVersion: pub.version, published: pub.version, rebaseNeeded: false, approvals: w!.approvals, config: pub.config, changes: [] };
   const config = configSchema.parse(d.body);
   const base = (await versionConfig(tx, ws, d.baseVersion)) ?? pub.config;
   const di = items(config);
   const rows = await tx.select().from(approvals).where(eq(approvals.workspaceId, ws));
   const changes = diff(base, config).map((c) => {
     const hash = itemHash(c.item, di.get(c.item));
-    const author = d.authors[c.item];
+    const editors = d.authors[c.item] ?? [];
     return {
       ...c,
       hash,
-      author,
+      editors,
       protected: isProtected(c.item, [pub.config, config], deps.catalogue),
-      approvedBy: rows.filter((a) => a.items[c.item] === hash && a.approver !== author).map((a) => a.approver),
+      approvedBy: rows.filter((a) => a.items[c.item] === hash && !editors.includes(a.approver)).map((a) => a.approver),
     };
   });
-  const who = await emails(tx, [...new Set(changes.flatMap((c) => [c.author, ...c.approvedBy].filter((x): x is string => !!x)))]);
+  const who = await emails(tx, [...new Set(changes.flatMap((c) => [...c.editors, ...c.approvedBy]))]);
   return {
+    revision: w!.draftRevision,
     baseVersion: d.baseVersion,
     published: pub.version,
     rebaseNeeded: d.baseVersion !== pub.version,
     approvals: w!.approvals,
     config,
-    changes: changes.map((c) => ({ ...c, author: c.author ? (who.get(c.author) ?? c.author) : null, approvedBy: c.approvedBy.map((a) => who.get(a) ?? a) })),
+    changes: changes.map(({ editors, ...c }) => ({ ...c, editedBy: editors.map((e) => who.get(e) ?? e), approvedBy: c.approvedBy.map((a) => who.get(a) ?? a) })),
   };
 }
 
-export async function putDraft(deps: ApiDeps, tx: Tx, ws: string, actor: Actor, body: unknown) {
+export async function putDraft(deps: ApiDeps, tx: Tx, ws: string, actor: Actor, body: unknown, revision: number) {
   const parsed = configSchema.safeParse(body);
   if (!parsed.success) throw new ApiError(422, "the draft does not match the config schema", issues(parsed.error));
   const next = parsed.data;
@@ -66,14 +67,21 @@ export async function putDraft(deps: ApiDeps, tx: Tx, ws: string, actor: Actor, 
     }
   }
   const now = deps.now();
-  await tx.select().from(workspaces).where(eq(workspaces.id, ws)).for("update");
+  const [w] = await tx.select().from(workspaces).where(eq(workspaces.id, ws)).for("update");
+  // A save from a stale copy would undo someone else's change.
+  if (w!.draftRevision !== revision) throw new ApiError(409, "someone changed the draft since you loaded it. Reload it and make your change again");
   const pub = await published(tx, ws);
   const [d] = await tx.select().from(drafts).where(eq(drafts.workspaceId, ws));
   const prev = d ? configSchema.parse(d.body) : pub.config;
   const base = d ? ((await versionConfig(tx, ws, d.baseVersion)) ?? pub.config) : pub.config;
   const edited = diff(prev, next).map((c) => c.item);
   const pending = new Set(diff(base, next).map((c) => c.item));
-  const authors = Object.fromEntries(Object.entries({ ...(d?.authors ?? {}), ...Object.fromEntries(edited.map((i) => [i, actor.userId])) }).filter(([i]) => pending.has(i)));
+  const authors: Record<string, string[]> = {};
+  for (const i of pending) {
+    const had = d?.authors[i] ?? [];
+    authors[i] = edited.includes(i) && !had.includes(actor.userId) ? [...had, actor.userId] : had;
+  }
+  if (edited.length) await bump(tx, ws);
   if (pending.size === 0) {
     await tx.delete(drafts).where(eq(drafts.workspaceId, ws));
   } else if (d) {
@@ -93,7 +101,7 @@ export async function approve(deps: ApiDeps, tx: Tx, ws: string, actor: Actor, s
   for (const [item, hash] of Object.entries(seen)) {
     const c = byItem.get(item);
     if (!c || c.hash !== hash) throw new ApiError(409, `${item} changed since you looked at it. Review it again`);
-    if (d?.authors[item] === actor.userId) throw new ApiError(403, `you made the change to ${item}, so someone else must approve it`);
+    if (d?.authors[item]?.includes(actor.userId)) throw new ApiError(403, `you changed ${item}, so someone else must approve it`);
   }
   if (Object.keys(seen).length === 0) throw new ApiError(400, "name the items you approve");
   const now = deps.now();
@@ -127,7 +135,7 @@ export async function publish(deps: ApiDeps, tx: Tx, ws: string, actor: Actor, r
     const rows = await tx.select().from(approvals).where(eq(approvals.workspaceId, ws));
     const missing = need.filter((i) => {
       const hash = itemHash(i, di.get(i));
-      return !rows.some((a) => a.items[i] === hash && a.approver !== d.authors[i]);
+      return !rows.some((a) => a.items[i] === hash && !(d.authors[i] ?? []).includes(a.approver));
     });
     if (missing.length) throw new ApiError(403, `waiting for approval of ${missing.join(", ")}`, missing.map((path) => ({ path, message: "needs approval" })));
   }
@@ -141,6 +149,7 @@ export async function publish(deps: ApiDeps, tx: Tx, ws: string, actor: Actor, r
   if (rest.length === 0) await tx.delete(drafts).where(eq(drafts.workspaceId, ws));
   else await tx.update(drafts).set({ baseVersion: version, authors: Object.fromEntries(Object.entries(d.authors).filter(([i]) => rest.includes(i))) }).where(eq(drafts.workspaceId, ws));
   await spendApprovals(tx, ws, chosen);
+  await bump(tx, ws);
   await audit(tx, ws, actor, now, "publish", `version ${version}`, { items: chosen, note: req.note });
   return { version, changes };
 }
@@ -209,9 +218,14 @@ export async function rebase(deps: ApiDeps, tx: Tx, ws: string, actor: Actor) {
       .update(drafts)
       .set({ baseVersion: pub.version, body: next, authors: Object.fromEntries(Object.entries(d.authors).filter(([i]) => pending.includes(i))), updatedBy: actor.userId, updatedAt: deps.now() })
       .where(eq(drafts.workspaceId, ws));
+  await bump(tx, ws);
   return { conflicts: mine.filter((i) => theirs.has(i)), draft: await draftView(deps, tx, ws) };
 }
 
 function issues(e: z.ZodError): ConfigIssue[] {
   return e.issues.map((i) => ({ path: i.path.join("."), message: i.message }));
+}
+
+async function bump(tx: Tx, ws: string) {
+  await tx.update(workspaces).set({ draftRevision: sql`${workspaces.draftRevision} + 1` }).where(eq(workspaces.id, ws));
 }

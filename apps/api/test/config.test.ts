@@ -152,3 +152,23 @@ test("B154 with protected approvals only ad destinations, conversion events and 
   expect(r.body.error.issues.map((i: any) => i.path)).toEqual(["plan.Order Completed"]);
   expect((await users.mia!.post(`${path}/publish`, { items: ["plan.Product Viewed", "destinations.hook"] })).status).toBe(200);
 });
+
+test("B152 a save from a stale copy of the shared draft is refused, so no change is lost", async () => {
+  const { path, users } = await h.workspace({ mia: { role: "marketer" }, ana: { role: "marketer" } });
+  const seen = (await users.mia!.get(`${path}/draft`)).body.revision;
+  expect((await users.ana!.put(`${path}/draft`, { config: hookConfig(), revision: seen })).status).toBe(200);
+  const stale = await users.mia!.put(`${path}/draft`, { config: { v: 1, plan: { "Lead Created": {} } }, revision: seen });
+  expect(stale.status).toBe(409);
+  expect((await users.mia!.get(`${path}/draft`)).body.changes.map((c: any) => c.item)).toEqual(["destinations.hook"]);
+});
+
+test("B150 an approver who changed an item cannot approve it, even after someone else edits it", async () => {
+  const { path, users } = await h.workspace({ mia: { role: "marketer" }, ana: { role: "marketer", approver: true } });
+  await users.owner!.put(`${path}/settings`, { approvals: "all" });
+  await users.ana!.put(`${path}/draft`, { config: hookConfig() });
+  await users.mia!.put(`${path}/draft`, { config: hookConfig("https://hooks.example/mia") });
+  const draft = (await users.ana!.get(`${path}/draft`)).body;
+  expect(draft.changes[0].editedBy).toEqual([users.ana!.email, users.mia!.email]);
+  const items = Object.fromEntries(draft.changes.map((c: any) => [c.item, c.hash]));
+  expect((await users.ana!.post(`${path}/approvals`, { items })).status).toBe(403);
+});

@@ -10,6 +10,8 @@ export const workspaces = pgTable("workspaces", {
   approvals: text({ enum: ["off", "all", "protected"] }).notNull().default("off"),
   // Decides the main conversion the checklist looks for (B170).
   kind: text({ enum: ["shop", "leads"] }).notNull().default("shop"),
+  // Bumped by every change to the draft. A save must name the one it started from.
+  draftRevision: integer().notNull().default(0),
   createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -72,8 +74,8 @@ export const drafts = pgTable("drafts", {
   workspaceId: uuid().primaryKey().references(() => workspaces.id),
   baseVersion: integer().notNull(),
   body: jsonb().notNull(),
-  // Who last changed each item, so nobody approves their own change (D23).
-  authors: jsonb().$type<Record<string, string>>().notNull().default({}),
+  // Everyone who changed each item since the base version, so nobody approves their own change (D23).
+  authors: jsonb().$type<Record<string, string[]>>().notNull().default({}),
   updatedBy: text().notNull(),
   updatedAt: timestamp({ withTimezone: true }).notNull(),
 });

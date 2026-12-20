@@ -59,8 +59,8 @@ export function routes(deps: ApiDeps) {
   w.get("/draft", async (c) => c.json(await c.get("ws")((tx) => draftView(deps, tx, c.get("member").workspaceId))));
   w.put("/draft", async (c) => {
     need(c.get("member"), "edit");
-    const { config } = await body(c.req.raw, z.object({ config: z.unknown() }));
-    return c.json(await c.get("ws")((tx) => putDraft(deps, tx, c.get("member").workspaceId, c.get("actor"), config)));
+    const { config, revision } = await body(c.req.raw, z.object({ config: z.unknown(), revision: z.number().int() }));
+    return c.json(await c.get("ws")((tx) => putDraft(deps, tx, c.get("member").workspaceId, c.get("actor"), config, revision)));
   });
   w.post("/draft/rebase", async (c) => {
     need(c.get("member"), "edit");
