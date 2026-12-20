@@ -33,3 +33,37 @@ export type RawLogLine = {
   pii: Pii;
   event: Record<string, unknown>;
 };
+
+function take(obj: Record<string, unknown>, path: string): { found: boolean; value: unknown } {
+  const keys = path.split(".");
+  let cur: unknown = obj;
+  for (const k of keys.slice(0, -1)) {
+    if (typeof cur !== "object" || cur === null) return { found: false, value: undefined };
+    cur = (cur as Record<string, unknown>)[k];
+  }
+  const last = keys.at(-1)!;
+  if (typeof cur !== "object" || cur === null || !(last in cur)) return { found: false, value: undefined };
+  const value = (cur as Record<string, unknown>)[last];
+  delete (cur as Record<string, unknown>)[last];
+  return { found: true, value };
+}
+
+export function toRawLogLine(
+  event: Record<string, unknown> & { messageId: string; anonymousId?: string | undefined; userId?: string | undefined },
+  ws: string,
+  src: string,
+  rcv: string,
+  piiPaths: readonly string[] = DEFAULT_PII_PATHS,
+): RawLogLine {
+  const copy = structuredClone(event);
+  const data: Record<string, unknown> = {};
+  for (const p of piiPaths) {
+    const { found, value } = take(copy, p);
+    if (found) data[p] = value;
+  }
+  const anchor: Anchor =
+    event.anonymousId !== undefined
+      ? { type: "anonymous_id", value: event.anonymousId }
+      : { type: "user_id", value: event.userId! };
+  return { v: 1, ws, src, rcv, id: event.messageId, anchor, pii: { enc: "none", data }, event: copy };
+}
