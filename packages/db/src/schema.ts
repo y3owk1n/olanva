@@ -40,10 +40,25 @@ export const sourceState = pgTable("source_state", {
   sourceId: uuid().primaryKey().references(() => sources.id, { onDelete: "cascade" }),
   workspaceId: uuid().notNull().references(() => workspaces.id),
   cursor: jsonb(),
+  // A pull's last start, and the lease one worker holds while it runs.
+  lastRunAt: timestamp({ withTimezone: true }),
+  runningUntil: timestamp({ withTimezone: true }),
   lastOkAt: timestamp({ withTimezone: true }),
   lastError: text(),
   lastErrorAt: timestamp({ withTimezone: true }),
 });
+
+// What a pull last saw of a record's consent fields, so only a change counts (B59, D31).
+export const sourceRecords = pgTable(
+  "source_records",
+  {
+    workspaceId: uuid().notNull().references(() => workspaces.id),
+    sourceId: uuid().notNull().references(() => sources.id, { onDelete: "cascade" }),
+    record: text().notNull(),
+    consent: jsonb().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.sourceId, t.record] })],
+);
 
 // Records a connector received and rejected, per day (B189).
 export const sourceDays = pgTable(
