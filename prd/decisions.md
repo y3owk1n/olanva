@@ -450,7 +450,12 @@ the collector's own path (dedup, plan check, raw log). Three kinds:
   reads only what changed since the source was connected, and a stage
   counts only when entered after that, so connecting fires nothing old.
   A deal's events belong to its first contact. A deal with no contact is
-  rejected and listed.
+  rejected and listed. Salesforce reads leads, contacts and opportunities
+  by `SystemModstamp` with client credentials, the org id as the account.
+  A lead's id is typed `salesforce_lead_id` and a contact's `salesforce_id`,
+  as a CRM id type is one per person, and a converted lead names its
+  contact so the two join. An opportunity's stage event is dated by
+  `LastStageChangeDate` and belongs to its primary contact.
 - **File**: CSV upload with column mapping, preview and validation. A row's
   id column is its dedupKey, else a hash of the row, so the same file
   imported twice in a day makes no repeats. Numbers in property columns
