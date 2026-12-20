@@ -138,9 +138,13 @@ test("B153 rollback needs no approval and is audited with who and why", async ()
   await users.mia!.post(`${path}/publish`);
   await users.owner!.put(`${path}/settings`, { approvals: "all" });
 
+  const before = (await users.ana!.get(`${path}/draft`)).body;
   expect((await users.mia!.post(`${path}/rollback`, { version: 1, reason: "orders doubled" })).status).toBe(200);
   const [entry] = (await users.mia!.get(`${path}/audit`)).body.entries;
   expect(entry).toMatchObject({ action: "rollback", actor: users.mia!.email, detail: { to: 1, reason: "orders doubled" } });
+  // A save from a copy loaded before the rollback would silently undo it.
+  const stale = await users.ana!.put(`${path}/draft`, { config: { ...before.config, plan: { "Lead Created": {} } }, revision: before.revision });
+  expect(stale.status).toBe(409);
 });
 
 test("B154 with protected approvals only ad destinations, conversion events and consent wait", async () => {

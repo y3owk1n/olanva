@@ -38,11 +38,12 @@ export async function draftView(deps: ApiDeps, tx: Tx, ws: string) {
   const changes = diff(base, config).map((c) => {
     const hash = itemHash(c.item, di.get(c.item));
     const editors = d.authors[c.item] ?? [];
+    // What the approver reviews (D23): the item as published and as it would be.
     return {
       ...c,
-      hash,
       before: bi.get(c.item) ?? null,
       after: di.get(c.item) ?? null,
+      hash,
       editors,
       protected: isProtected(c.item, [pub.config, config], deps.catalogue),
       approvedBy: rows.filter((a) => a.items[c.item] === hash && !editors.includes(a.approver)).map((a) => a.approver),
@@ -200,6 +201,8 @@ export async function rollback(deps: ApiDeps, tx: Tx, ws: string, actor: Actor, 
   const changes = diff(pub.config, target);
   await tx.insert(configVersions).values({ workspaceId: ws, version, body: target, kind: "rollback", author: actor.email, publishedAt: now, changes, note: req.reason });
   await audit(tx, ws, actor, now, "rollback", `version ${version}`, { to: req.version, reason: req.reason });
+  // A client holding the config from before would otherwise save over the rollback.
+  await bump(tx, ws);
   return { version, changes };
 }
 
