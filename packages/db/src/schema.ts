@@ -121,6 +121,8 @@ export const events = pgTable(
     configVersion: integer(),
     // The profile the event resolved to when routed (D13). A merge leaves it on the absorbed id.
     profileId: uuid(),
+    // D25: this copy is the one of its event id a rollup counted (B176 pairs send two).
+    counted: boolean().notNull().default(false),
     body: jsonb().notNull(),
   },
   (t) => [

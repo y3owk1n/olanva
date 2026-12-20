@@ -1,0 +1,1 @@
+ALTER TABLE "events" ADD COLUMN "counted" boolean DEFAULT false NOT NULL;
