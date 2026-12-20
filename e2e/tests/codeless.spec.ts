@@ -26,7 +26,7 @@ function watch(page: Page) {
     if (!r.url().includes("/_e/v1/")) return;
     const raw = r.postData() ?? "";
     bodies.push(raw);
-    if (r.url().endsWith("/v1/batch")) events.push(...(JSON.parse(raw).batch as unknown[]));
+    if (r.url().endsWith("/v1/batch") && raw) events.push(...(JSON.parse(raw).batch as unknown[]));
   });
   const byRule = (rule: string) => events.filter((e) => e.context?.rule === rule);
   return { bodies, events, byRule };
@@ -83,13 +83,15 @@ test("B160 a page rule reads the page once it has loaded: with the tag in the he
   // Loaded without async in the head, so it runs before the body is parsed.
   site.files.set("/head", {
     type: "text/html",
-    body: `<!doctype html><head><title>Shop</title><script src="/_e/v1/sdk.js?k=${encodeURIComponent(site.writeKey)}"></script></head><body><h1>Head Mug</h1></body>`,
+    // A router's start-up call that keeps the address, before the body is parsed.
+    body: `<!doctype html><head><title>Shop</title><script src="/_e/v1/sdk.js?k=${encodeURIComponent(site.writeKey)}"></script><script src="/router.js"></script></head><body><h1>Head Mug</h1></body>`,
   });
-  // A single page app: the next route's heading renders a moment after the URL changes.
+  site.files.set("/router.js", { type: "text/javascript", body: "history.replaceState({}, '', location.href);" });
+  // A single page app: the next route's heading renders a moment after the URL changes, with a same-address call between.
   page_(
     "/spa/1",
     `<h1>First Mug</h1><button id="next">Next</button>
-<script>document.getElementById("next").onclick = () => { history.pushState({}, "", "/spa/2"); setTimeout(() => { document.querySelector("h1").textContent = "Second Mug"; }, 60); };</script>`,
+<script>document.getElementById("next").onclick = () => { history.pushState({}, "", "/spa/2"); history.replaceState({ ready: false }, "", "/spa/2"); setTimeout(() => { document.querySelector("h1").textContent = "Second Mug"; }, 60); };</script>`,
   );
   const w = watch(page);
   await page.goto(`${site.origin}/head`);
@@ -104,6 +106,20 @@ test("B160 a page rule reads the page once it has loaded: with the tag in the he
     { name: "First Mug", path: "/spa/1" },
     { name: "Second Mug", path: "/spa/2" },
   ]);
+});
+
+test("B160 a page rule still counts the view when the visitor leaves a page that never settles", async ({ page }) => {
+  await publish({ ...granted, rules: { busy: { event: "Product Viewed", trigger: { on: "page", url: { path: { op: "equals", value: "/busy" } } }, properties: { name: { from: "text", selector: "h1" } } } } });
+  page_("/busy", `<h1>Busy Mug</h1><p id="tick"></p><script>setInterval(() => { document.getElementById("tick").textContent = String(Date.now()); }, 50);</script>`);
+  page_("/after", "<h1>After</h1>");
+  await page.goto(`${site.origin}/busy`);
+  await page.waitForFunction(() => !Array.isArray((window as unknown as { fluxwren: unknown }).fluxwren));
+  await page.waitForTimeout(300);
+  await page.goto(`${site.origin}/after`);
+  // What the collector kept: a beacon on leaving, or the stored queue on the next page, deduplicated.
+  const stored = () => asSystem(site.t.db, (tx) => tx.execute<{ body: any }>(sql`select body from ingest_queue where body->'context'->>'rule' = 'busy'`)).then((r) => r.rows.map((x) => x.body));
+  await expect.poll(async () => (await stored()).length, { timeout: 10_000 }).toBe(1);
+  expect((await stored())[0].properties).toEqual({ name: "Busy Mug" });
 });
 
 test("B161 a rule never reads what a visitor types or chooses, and its one identify field is read only on submit with the identity purpose granted", async ({ page, browser }) => {
@@ -122,6 +138,7 @@ test("B161 a rule never reads what a visitor types or chooses, and its one ident
     // An identify field on a card number: too many digits for a phone, or marked as a card field.
     pay: { event: "Lead Created", trigger: { on: "submit", selector: "#pay", identify: { field: "card", kind: "phone" } } },
     paynow: { event: "Lead Created", trigger: { on: "submit", selector: "#paynow", identify: { field: "cc", kind: "phone" } } },
+    amex: { event: "Lead Created", trigger: { on: "submit", selector: "#amex", identify: { field: "num", kind: "phone" } } },
   };
   page_(
     "/lead",
@@ -134,6 +151,7 @@ test("B161 a rule never reads what a visitor types or chooses, and its one ident
 <button>Send</button></form>
 <form id="pay" onsubmit="return false"><input name="card" type="text"><button>Pay</button></form>
 <form id="paynow" onsubmit="return false"><input name="cc" type="tel" autocomplete="cc-number"><button>Pay now</button></form>
+<form id="amex" onsubmit="return false"><input name="num" type="tel"><button>Pay by Amex</button></form>
 <script>document.querySelector("[name=code]").addEventListener("input", (e) => e.target.setAttribute("value", e.target.value));</script>`,
   );
   const fill = async (page: Page) => {
@@ -158,9 +176,12 @@ test("B161 a rule never reads what a visitor types or chooses, and its one ident
   await page.getByRole("button", { name: "Pay", exact: true }).click();
   await page.locator("[name=cc]").fill("4242 4242 42");
   await page.getByRole("button", { name: "Pay now" }).click();
-  await expect.poll(() => w.byRule("pay").length + w.byRule("paynow").length, { timeout: 10_000 }).toBe(2);
+  // A 15-digit card number fits a phone's length but passes the card check digit.
+  await page.locator("[name=num]").fill("3782 822463 10005");
+  await page.getByRole("button", { name: "Pay by Amex" }).click();
+  await expect.poll(() => w.byRule("pay").length + w.byRule("paynow").length + w.byRule("amex").length, { timeout: 10_000 }).toBe(3);
   expect(w.events.filter((e) => e.type === "identify")).toHaveLength(1);
-  for (const typed of ["typed-card", "typed-note", "plan gold", "typed-code", "4242"]) expect(w.bodies.join("\n")).not.toContain(typed);
+  for (const typed of ["typed-card", "typed-note", "plan gold", "typed-code", "4242", "3782"]) expect(w.bodies.join("\n")).not.toContain(typed);
 
   // Without the identity purpose the field is never read. A new visitor, so no cookie carries the old answer.
   await publish({ consent: { purposes: ["analytics"], adapter: { adapter: "none", granted: [] } }, rules });
@@ -234,8 +255,9 @@ const sending = (page: Page) => {
 };
 
 const shopPage = `<h1 class="product-name">Blue Mug</h1><span class="price">$12.50</span>
-<button class="add" data-sku="MUG-1">Add to cart</button><div id="mount"></div>
-<script>fluxwren.push(["track", "Site Own Event"]);</script>`;
+<button class="add" data-sku="MUG-1">Add to cart</button><div id="mount"></div>`;
+// The site's own call, on the snippet's stub or the client.
+const siteTracks = (page: Page) => page.evaluate(() => (window as unknown as { fluxwren: { track(e: string): void } }).fluxwren.track("Site Own Event"));
 
 test("B163 test on URL shows which draft rules match which elements and what they would send, and sends nothing", async ({ page }) => {
   await publish({ ...granted, rules: { live: { event: "Product Added", trigger: { on: "click", selector: ".add" } } } });
@@ -275,7 +297,8 @@ test("B163 test on URL shows which draft rules match which elements and what the
   await page.reload();
   await expect(rule("added")).toContainText("Matches 1 element");
   await page.locator(".add").click();
-  await page.waitForTimeout(500);
+  await siteTracks(page);
+  await page.waitForTimeout(2500);
   expect(sent).toEqual([]);
 
   // Closed, the site's script runs as it does for visitors, published rules included.
@@ -286,16 +309,19 @@ test("B163 test on URL shows which draft rules match which elements and what the
   await expect.poll(() => sent.some((u) => u.endsWith("/v1/batch")), { timeout: 10_000 }).toBe(true);
 });
 
-test("B167 an expired tagger link opens nothing and the page runs as usual", async ({ page }) => {
+test("B167 an expired or made-up tagger link opens nothing, and the visit is tracked as usual", async ({ page }) => {
   await publish(granted);
   page_("/tagger-late", shopPage);
-  const url = await taggerLink("tag", "/tagger-late", { ...granted, plan: { "Product Added": {} } }, -1000);
-  const sent = sending(page);
-  await page.goto(url);
-  await expect(page.getByRole("alert")).toContainText("This tagger link has expired or was already used");
-  await page.reload();
-  await page.waitForFunction(() => !Array.isArray((window as unknown as { fluxwren: unknown }).fluxwren));
-  await expect.poll(() => sent.length, { timeout: 10_000 }).toBeGreaterThan(0);
+  const expired = await taggerLink("tag", "/tagger-late", { ...granted, plan: { "Product Added": {} } }, -1000);
+  for (const url of [expired, `${site.origin}/tagger-late#fw-tagger=made-up-by-anyone`]) {
+    await page.goto("about:blank");
+    const sent = sending(page);
+    await page.goto(url);
+    await siteTracks(page);
+    await expect.poll(() => sent.some((u) => u.endsWith("/v1/batch")), { timeout: 10_000 }).toBe(true);
+    await expect(page.locator("fluxwren-tagger")).toHaveCount(0);
+    expect(page.url()).toBe(`${site.origin}/tagger-late`);
+  }
 });
 
 test("B167 the tagger picks elements on a strict CSP page, refuses form fields, warns on generated names, and hands only the rule to the console", async ({ page }) => {
