@@ -514,3 +514,15 @@ and a CSV import must say where its consent comes from. Why: without this, a
 CRM deal or a webhook could never reach an ad platform (B50), or would reach
 one with no consent at all. Messaging subscriptions (D29) are a separate
 record because channel opt-in is a different legal basis.
+
+## D32. A published connection is sealed
+
+A connection that the published config uses cannot be overwritten or
+deleted. A new secret goes in a new connection, which can copy the old one's
+other secrets (`copyFrom`), and the draft points the destination at it. The
+swap then shows in the draft's diff, waits for approval when the destination
+is protected (B154), and takes effect on publish (B122). Rollback brings the
+old connection back with the old config. Why: the runner reads secrets at
+send time, so overwriting in place would change what live traffic sends with
+no publish, no approval and no version to roll back to. Unused connections
+stay until someone deletes them.

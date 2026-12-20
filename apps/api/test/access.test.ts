@@ -48,6 +48,24 @@ test("B124 a saved vendor secret is never returned, only its last four character
   }
 });
 
+test("B122 a new secret for a published destination waits in the draft like any other change", async () => {
+  const { path, users } = await h.workspace({ mia: { role: "marketer" } });
+  await users.mia!.put(`${path}/connections/hook`, { module: "webhook", secrets: { signingSecret: "whsec_first_0123456789", authorization: "Bearer old-token" } });
+  await users.mia!.put(`${path}/draft`, { config: hookConfig(undefined, { connection: "hook" }) });
+  await users.mia!.post(`${path}/publish`);
+
+  // Overwriting the connection would change what the published config sends, with no publish.
+  const over = await users.mia!.put(`${path}/connections/hook`, { module: "webhook", secrets: { authorization: "Bearer new-token" } });
+  expect(over.status).toBe(409);
+  expect((await users.mia!.del(`${path}/connections/hook`)).status).toBe(409);
+
+  const copy = await users.mia!.put(`${path}/connections/hook-2`, { module: "webhook", secrets: { authorization: "Bearer new-token" }, copyFrom: "hook" });
+  expect(copy.body.hints).toEqual({ signingSecret: "6789", authorization: "oken" });
+  await users.mia!.put(`${path}/draft`, { config: hookConfig(undefined, { connection: "hook-2" }) });
+  const draft = (await users.mia!.get(`${path}/draft`)).body;
+  expect(draft.changes).toMatchObject([{ item: "destinations.hook", change: "changed", before: { connection: "hook" }, after: { connection: "hook-2" } }]);
+});
+
 test("B125 every edit, publish and rollback is in the audit log with actor and time", async () => {
   const { path, users } = await h.workspace({ mia: { role: "marketer" } });
   await users.mia!.put(`${path}/draft`, { config: hookConfig() });

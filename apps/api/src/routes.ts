@@ -2,13 +2,13 @@ import { randomBytes } from "node:crypto";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
-import { encryptSecrets, hint } from "@fluxwren/config";
+import { decryptSecrets, encryptSecrets, hint } from "@fluxwren/config";
 import { apiKeys, asSystem, auditLog, configVersions, connections, hashSecret, members, newApiKey, newSecret, newWriteKey, ROLES, sources, workspaces, type Tx } from "@fluxwren/db";
 import { workspace } from "./actor.js";
 import { audit } from "./audit.js";
 import { ApiError, need, type ApiDeps, type Env } from "./context.js";
 import { body } from "./body.js";
-import { approve, draftView, publish, putDraft, rebase, rollback } from "./drafts.js";
+import { approve, draftView, publish, published, putDraft, rebase, rollback } from "./drafts.js";
 import { observe } from "./observe.js";
 import { alertRoutes } from "./alerts.js";
 import { checklistRoutes } from "./checklist.js";
@@ -173,6 +173,8 @@ export function routes(deps: ApiDeps) {
   });
 
   // B124: secrets go in, only their last four characters come out.
+  // A connection the published config uses is sealed (D32). A new secret goes in a new
+  // connection that the draft points at, so it is published, and approved, like any change.
   w.get("/connections", async (c) => {
     const rows = await c.get("ws")((tx) =>
       tx
@@ -188,19 +190,29 @@ export function routes(deps: ApiDeps) {
     need(m, "edit");
     const name = c.req.param("name");
     if (!/^[a-z][a-z0-9_-]{0,62}$/.test(name)) throw new ApiError(400, "a connection name is lowercase letters, digits, - and _");
-    const b = await body(c.req.raw, z.object({ module: z.string(), secrets: z.record(z.string(), z.string().min(1)) }));
+    const b = await body(c.req.raw, z.object({ module: z.string(), secrets: z.record(z.string(), z.string().min(1)), copyFrom: z.string().optional() }));
     const module = deps.catalogue[b.module];
     if (!module) throw new ApiError(400, `no module named ${b.module}`);
     for (const k of Object.keys(b.secrets)) if (!module.secrets.includes(k)) throw new ApiError(400, `${module.title} has no secret named ${k}`);
-    const hints = Object.fromEntries(Object.entries(b.secrets).map(([k, v]) => [k, hint(v)]));
     const now = deps.now();
-    await c.get("ws")(async (tx) => {
-      const values = { module: b.module, secrets: encryptSecrets(deps.secretKey, b.secrets), hints, updatedBy: c.get("actor").email, updatedAt: now };
+    const hints = await c.get("ws")(async (tx) => {
+      const { config } = await published(tx, m.workspaceId);
+      const user = Object.entries(config.destinations).find(([, d]) => d.connection === name);
+      if (user) throw new ApiError(409, `the published destination ${user[0]} uses ${name}. Save the new secret as a new connection and point the draft at it`);
+      let secrets = b.secrets;
+      if (b.copyFrom) {
+        const [from] = await tx.select().from(connections).where(and(eq(connections.workspaceId, m.workspaceId), eq(connections.name, b.copyFrom)));
+        if (!from || from.module !== b.module) throw new ApiError(400, `no ${module.title} connection named ${b.copyFrom}`);
+        secrets = { ...decryptSecrets(deps.secretKey, from.secrets), ...b.secrets };
+      }
+      const hints = Object.fromEntries(Object.entries(secrets).map(([k, v]) => [k, hint(v)]));
+      const values = { module: b.module, secrets: encryptSecrets(deps.secretKey, secrets), hints, updatedBy: c.get("actor").email, updatedAt: now };
       await tx
         .insert(connections)
         .values({ workspaceId: m.workspaceId, name, ...values })
         .onConflictDoUpdate({ target: [connections.workspaceId, connections.name], set: values });
-      await audit(tx, m.workspaceId, c.get("actor"), now, "connection.set", name, { module: b.module, keys: Object.keys(b.secrets) });
+      await audit(tx, m.workspaceId, c.get("actor"), now, "connection.set", name, { module: b.module, keys: Object.keys(b.secrets), ...(b.copyFrom ? { copyFrom: b.copyFrom } : {}) });
+      return hints;
     });
     return c.json({ name, module: b.module, hints });
   });
@@ -208,6 +220,9 @@ export function routes(deps: ApiDeps) {
     const m = c.get("member");
     need(m, "edit");
     await c.get("ws")(async (tx) => {
+      const { config } = await published(tx, m.workspaceId);
+      const user = Object.entries(config.destinations).find(([, d]) => d.connection === c.req.param("name"));
+      if (user) throw new ApiError(409, `the published destination ${user[0]} uses ${c.req.param("name")}`);
       await tx.delete(connections).where(and(eq(connections.workspaceId, m.workspaceId), eq(connections.name, c.req.param("name"))));
       await audit(tx, m.workspaceId, c.get("actor"), deps.now(), "connection.remove", c.req.param("name"));
     });
