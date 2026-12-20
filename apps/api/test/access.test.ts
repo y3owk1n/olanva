@@ -39,6 +39,11 @@ test("B124 a saved vendor secret is never returned, only its last four character
   // A secret pasted into settings is refused, so it cannot come back through the draft.
   const pasted = await users.mia!.put(`${path}/draft`, { config: { v: 1, destinations: { hook: { module: "webhook", settings: { url: "https://h.example", signingSecret: secret } } } } });
   expect(pasted.status).toBe(422);
+  // So is a credential in Headers, which every role can read.
+  await users.mia!.put(`${path}/draft`, { config: { v: 1, destinations: { hook: { module: "webhook", connection: "hook", settings: { url: "https://h.example", headers: { AUTHORIZATION: "Bearer tok_123" } } } } } });
+  const refused = await users.mia!.post(`${path}/publish`);
+  expect(refused.status).toBe(422);
+  expect(refused.body.error.issues.map((i: { path: string }) => i.path)).toEqual(["destinations.hook.settings.headers"]);
 
   for (const p of ["/connections", "/draft", "/versions", "/versions/1", "/audit"]) {
     const r = await users.mia!.get(`${path}${p}`);

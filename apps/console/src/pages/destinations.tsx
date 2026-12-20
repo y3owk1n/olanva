@@ -203,7 +203,7 @@ function DestinationForm({ module, name, current, onDone }: { module: Module; na
                 name={k}
                 rows={3}
                 className="font-mono text-xs"
-                placeholder="Authorization: Bearer …"
+                placeholder="X-Source: fluxwren"
                 defaultValue={value ? Object.entries(value as Record<string, string>).map(([h, v]) => `${h}: ${v}`).join("\n") : ""}
               />
             ) : (
