@@ -92,8 +92,12 @@ async function fromBrowser(deps: Deps, c: Context, source: Source, events: (Even
     if (Object.keys(request).length) e.context = { ...request, ...(e.context as object) };
     const ctx = e.context as Record<string, any> | undefined;
     if (Array.isArray(ctx?.["consent"]?.purposes)) {
-      const c = ctx!["consent"];
-      ctx!["consent"] = { ...c, purposes: granted(policy, c.purposes, gpc), ...(gpc && { signals: { ...c.signals, gpc: true } }) };
+      const { at: _, ...c } = ctx!["consent"];
+      const purposes = granted(policy, c.purposes, gpc);
+      // When the visitor gave this answer, from fw_consent, so a CMP replaying a stored answer on
+      // a later page does not outdate a newer choice made elsewhere (D31).
+      const at = consent && consent.p.join() === purposes.join() ? new Date(consent.t).toISOString() : undefined;
+      ctx!["consent"] = { ...c, purposes, ...(gpc && { signals: { ...c.signals, gpc: true } }), ...(at && { at }) };
     }
     if (seen && e.anonymousId === seen.a && !ctx?.["ephemeral"]) e.context = { ...ctx, session: sessionOf(seen), ...clicks };
     // From the SDK (it always sends consent), an id the browser did not send back as fw_id was
