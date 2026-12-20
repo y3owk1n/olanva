@@ -62,7 +62,7 @@ payload a destination module produces. The tag is the build order step in
   `dedupKey`, produce the same event id.
 - B23 [2] A server event with an `x-fw-event-id` header passed through
   `fromRequest` and no `dedupKey` uses that id.
-- B24 [2] A server event with no request and no explicit consent is routed
+- B24 [4] A server event with no request and no explicit consent is routed
   under its profile's consent (B57), or under `necessary` only when the
   profile has none.
 - B25 [2] A server source request without a valid secret returns 401.

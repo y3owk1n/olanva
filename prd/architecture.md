@@ -113,11 +113,21 @@ and are bound to the origins the config allows.
 ## Server SDK
 
 ```ts
-import { fluxwren } from "@fluxwren/server";
+import { createFluxwren } from "@fluxwren/server";
 
+const fluxwren = createFluxwren({
+  endpoint: "https://collector.internal", writeKey, secret, workspaceId,
+  ip: { header: "x-forwarded-for", trusted: ["10.0.0.0/8"] },  // or trusted: "all" behind a platform proxy
+});
 const ctx = fluxwren.fromRequest(req);  // anonymous id, session, consent, click ids, vendor cookies, ip, ua
 await ctx.track("Order Completed", { orderId, revenue }, { dedupKey: orderId });  // same id as the browser's (D8)
+await fluxwren.flush();  // before a serverless handler returns
 ```
+
+`fromRequest` takes a Fetch `Request` or a Node `IncomingMessage`. The client
+IP comes from the configured header only when the peer is trusted, walking
+`X-Forwarded-For` from the right past trusted hops (B21). A Fetch `Request`
+has no peer address, so pass `{ remoteAddress }` or use `trusted: "all"`.
 
 - `fromRequest` reads `fw_id`, `fw_consent` and the vendor cookies from
   the request, and the client IP from a trusted proxy header list.
@@ -125,6 +135,18 @@ await ctx.track("Order Completed", { orderId, revenue }, { dedupKey: orderId });
   explicit consent state, or the router treats them as `necessary` only.
 - Batches and retries like the browser SDK. Works in Node, Bun, Deno and edge
   runtimes through `fetch`.
+
+## Cookies
+
+Set by the collector from step 4 (D5), read by the server SDK from step 2.
+Both are `1.` then base64url of JSON, so a later version can change the
+shape. They hold identifiers and choices, not credentials, so they are not
+signed.
+
+```
+fw_id       { a: anonymousId, s: { id, st: startedAtMs, at: lastSeenMs }, c: { gclid: { v, t: capturedAtMs }, ... } }
+fw_consent  { p: [granted purposes], t: decidedAtMs, cv: configVersion }
+```
 
 ## Config
 
