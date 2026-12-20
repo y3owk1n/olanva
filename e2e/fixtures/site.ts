@@ -11,6 +11,7 @@ import { flushRawLog } from "@fluxwren/worker";
 export type Site = {
   origin: string;
   writeKey: string;
+  workspaceId: string;
   t: TestDatabase;
   // Pages and scripts served on the same origin as the collector (/_e/, D4).
   files: Map<string, { type: string; body: string }>;
@@ -32,11 +33,12 @@ export async function startSite(): Promise<Site> {
   const server = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1" });
   await new Promise((r) => server.once("listening", r));
   const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const { writeKey } = await seedSource(t.db, "browser", [origin]);
+  const { writeKey, workspaceId } = await seedSource(t.db, "browser", [origin]);
 
   return {
     origin,
     writeKey,
+    workspaceId,
     t,
     files,
     rawLog: async () => {
