@@ -28,7 +28,8 @@ export type Emit = {
 type Ctx = { el?: Element };
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const PHONE = /^\+?[\d\s().-]{6,24}$/;
+// E.164 allows 15 digits at most, so a card number never passes.
+const phone = (v: string) => /^\+?[\d\s().-]+$/.test(v) && /^\d{6,15}$/.test(v.replace(/\D/g, ""));
 
 // A form field, or anything inside an editable region: what a visitor types or chooses.
 const typed = (el: Element) => el.matches("input, textarea, select, option") || (el as HTMLElement).isContentEditable === true;
@@ -80,6 +81,38 @@ function urlMatches(u: UrlMatch | undefined): boolean {
     }
   }
   return true;
+}
+
+// Runs fn once the page has its content: parsed, then no DOM change for 150ms (2s at most), so
+// after a route change the new page is the one read. The returned function runs it at once if
+// it has not run, for when the visitor moves on first.
+function settled(fn: () => void): () => void {
+  let done = false;
+  let stop = () => {};
+  const finish = () => {
+    if (done) return;
+    done = true;
+    stop();
+    fn();
+  };
+  const run = () => {
+    if (done) return;
+    let quiet = setTimeout(finish, 150);
+    const cap = setTimeout(finish, 2000);
+    const mo = new MutationObserver(() => {
+      clearTimeout(quiet);
+      quiet = setTimeout(finish, 150);
+    });
+    mo.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+    stop = () => {
+      mo.disconnect();
+      clearTimeout(quiet);
+      clearTimeout(cap);
+    };
+  };
+  if (document.readyState === "loading") addEventListener("DOMContentLoaded", run, { once: true });
+  else run();
+  return finish;
 }
 
 const toNumber = (s: string) => {
@@ -161,19 +194,30 @@ export function startCodeless(rules: CodelessRule[], emit: Emit): void {
   const pages = of("page");
   if (pages.length) {
     let last = "";
+    let pending: (() => void) | undefined;
+    // Matched on the URL as it changes, read once that page has settled, or as the visitor
+    // leaves it, while it still shows.
     const visit = () => {
-      if (location.href === last) return;
-      last = location.href;
-      for (const r of pages) if (urlMatches(r.trigger.url)) fire(r, {});
+      const href = location.href.split("#")[0]!;
+      if (href === last) return;
+      last = href;
+      const matched = pages.filter((r) => urlMatches(r.trigger.url));
+      pending = matched.length ? settled(() => matched.forEach((r) => fire(r, {}))) : undefined;
     };
     visit();
-    // Single page apps move with pushState and the back button.
-    const pushState = history.pushState;
-    history.pushState = function (this: History, ...args: Parameters<History["pushState"]>) {
-      pushState.apply(this, args);
+    // Single page apps move with pushState, replaceState and the back button.
+    for (const m of ["pushState", "replaceState"] as const) {
+      const original = history[m];
+      history[m] = function (this: History, ...args: Parameters<History["pushState"]>) {
+        pending?.();
+        original.apply(this, args);
+        visit();
+      };
+    }
+    addEventListener("popstate", () => {
+      pending?.();
       visit();
-    };
-    addEventListener("popstate", visit);
+    });
   }
 
   const clicks = of("click");
@@ -201,8 +245,11 @@ export function startCodeless(rules: CodelessRule[], emit: Emit): void {
           const id = r.trigger.identify;
           if (id && emit.identityGranted()) {
             const field = (form as HTMLFormElement).elements?.namedItem(id.field);
-            const value = field instanceof HTMLInputElement && ["email", "tel", "text"].includes(field.type) ? field.value.trim() : "";
-            if ((id.kind === "email" ? EMAIL : PHONE).test(value)) emit.identify({ [id.kind]: value });
+            // Never a card field, whatever the rule says. The attribute, as browsers blank the property on some types.
+            const card = (field as Element | null)?.getAttribute?.("autocomplete")?.toLowerCase().split(/\s+/).some((t) => t.startsWith("cc-"));
+            const ok = field instanceof HTMLInputElement && ["email", "tel", "text"].includes(field.type) && !card;
+            const value = ok ? field.value.trim() : "";
+            if (id.kind === "email" ? EMAIL.test(value) : phone(value)) emit.identify({ [id.kind]: value });
           }
           fire(r, { el: form });
         }

@@ -68,6 +68,41 @@ test("B160 rules on a URL, a click, a form submit and an element coming into vie
   expect(w.byRule("elsewhere")).toEqual([]);
 });
 
+test("B160 a page rule reads the page once it has loaded: with the tag in the head, and after a route change", async ({ page }) => {
+  const name = { from: "text", selector: "h1" };
+  await publish({
+    ...granted,
+    rules: {
+      head: { event: "Product Viewed", trigger: { on: "page", url: { path: { op: "equals", value: "/head" } } }, properties: { name } },
+      spa: { event: "Product Viewed", trigger: { on: "page", url: { path: { op: "prefix", value: "/spa/" } } }, properties: { name, path: { from: "url", part: "path" } } },
+    },
+  });
+  // Loaded without async in the head, so it runs before the body is parsed.
+  site.files.set("/head", {
+    type: "text/html",
+    body: `<!doctype html><head><title>Shop</title><script src="/_e/v1/sdk.js?k=${encodeURIComponent(site.writeKey)}"></script></head><body><h1>Head Mug</h1></body>`,
+  });
+  // A single page app: the next route's heading renders a moment after the URL changes.
+  page_(
+    "/spa/1",
+    `<h1>First Mug</h1><button id="next">Next</button>
+<script>document.getElementById("next").onclick = () => { history.pushState({}, "", "/spa/2"); setTimeout(() => { document.querySelector("h1").textContent = "Second Mug"; }, 60); };</script>`,
+  );
+  const w = watch(page);
+  await page.goto(`${site.origin}/head`);
+  await expect.poll(() => w.byRule("head").length, { timeout: 10_000 }).toBe(1);
+  expect(w.byRule("head")[0].properties).toEqual({ name: "Head Mug" });
+
+  await page.goto(`${site.origin}/spa/1`);
+  await page.waitForFunction(() => !Array.isArray((window as unknown as { fluxwren: unknown }).fluxwren));
+  await page.locator("#next").click();
+  await expect.poll(() => w.byRule("spa").length, { timeout: 10_000 }).toBe(2);
+  expect(w.byRule("spa").map((e) => e.properties)).toEqual([
+    { name: "First Mug", path: "/spa/1" },
+    { name: "Second Mug", path: "/spa/2" },
+  ]);
+});
+
 test("B161 a rule never reads what a visitor types or chooses, and its one identify field is read only on submit with the identity purpose granted", async ({ page, browser }) => {
   // Selectors that land on form fields without naming them, which only the SDK can catch.
   const rules = {
@@ -81,6 +116,9 @@ test("B161 a rule never reads what a visitor types or chooses, and its one ident
         card: { from: "text", selector: "#card" },
       },
     },
+    // An identify field on a card number: too many digits for a phone, or marked as a card field.
+    pay: { event: "Lead Created", trigger: { on: "submit", selector: "#pay", identify: { field: "card", kind: "phone" } } },
+    paynow: { event: "Lead Created", trigger: { on: "submit", selector: "#paynow", identify: { field: "cc", kind: "phone" } } },
   };
   page_(
     "/lead",
@@ -91,6 +129,8 @@ test("B161 a rule never reads what a visitor types or chooses, and its one ident
 <select name="plan"><option>plan basic</option><option>plan gold</option></select>
 <input name="code" data-x="1" value="">
 <button>Send</button></form>
+<form id="pay" onsubmit="return false"><input name="card" type="text"><button>Pay</button></form>
+<form id="paynow" onsubmit="return false"><input name="cc" type="tel" autocomplete="cc-number"><button>Pay now</button></form>
 <script>document.querySelector("[name=code]").addEventListener("input", (e) => e.target.setAttribute("value", e.target.value));</script>`,
   );
   const fill = async (page: Page) => {
@@ -111,7 +151,13 @@ test("B161 a rule never reads what a visitor types or chooses, and its one ident
   await expect.poll(() => w.byRule("lead").length, { timeout: 10_000 }).toBe(1);
   expect(w.byRule("lead")[0].properties).toEqual({ form: "Email Send" });
   expect(w.events.filter((e) => e.type === "identify")).toEqual([expect.objectContaining({ traits: { email: "ann@shop.example" } })]);
-  for (const typed of ["typed-card", "typed-note", "plan gold", "typed-code"]) expect(w.bodies.join("\n")).not.toContain(typed);
+  await page.locator("[name=card]").fill("4242 4242 4242 4242");
+  await page.getByRole("button", { name: "Pay", exact: true }).click();
+  await page.locator("[name=cc]").fill("4242 4242 42");
+  await page.getByRole("button", { name: "Pay now" }).click();
+  await expect.poll(() => w.byRule("pay").length + w.byRule("paynow").length, { timeout: 10_000 }).toBe(2);
+  expect(w.events.filter((e) => e.type === "identify")).toHaveLength(1);
+  for (const typed of ["typed-card", "typed-note", "plan gold", "typed-code", "4242"]) expect(w.bodies.join("\n")).not.toContain(typed);
 
   // Without the identity purpose the field is never read. A new visitor, so no cookie carries the old answer.
   await publish({ consent: { purposes: ["analytics"], adapter: { adapter: "none", granted: [] } }, rules });
