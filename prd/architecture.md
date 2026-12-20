@@ -476,7 +476,8 @@ and `tail` stay operator commands over `DATABASE_URL`.
 ```
 DATABASE_URL              Postgres, as a user that can create tables and roles (setup)
 S3_ENDPOINT, S3_BUCKET, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY
-FW_SECRET_KEY             32 random bytes, base64. Encrypts vendor credentials (D19). setup, api and worker refuse to start without it
+FW_SECRET_KEY             32 random bytes, base64. Encrypts vendor credentials (D19). setup, api and worker refuse to start without it.
+                          ingest reads connector signing secrets with it, and refuses connector webhooks without it
 FW_AUTH_SECRET            signs console sessions
 FW_PUBLIC_URL             where the console is reached, for links in emails and install pages
 FW_COLLECTOR_URL          optional. The collector's address, filled into the install page's recipes

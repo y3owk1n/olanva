@@ -432,6 +432,9 @@ payload a destination module produces. The tag is the build order step in
 - B189 [8] Each source shows its last successful run or webhook, records
   received, records rejected with reasons, and alerts after a configured
   silence.
+- B210 [8] Two connector sources sending the same record id make two events.
+  An event that names the person only by email, phone or a CRM id reaches a
+  vendor that keys on an id with the profile id.
 
 ## Activation
 
