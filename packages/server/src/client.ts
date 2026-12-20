@@ -30,6 +30,18 @@ export type EventOptions = Who & {
   context?: Props;
 };
 
+declare global {
+  // The tracking plan's events, filled in by the file `fluxwren types` writes (B62). Empty, any event goes.
+  interface FluxwrenTrackingPlan {}
+}
+type Plan = FluxwrenTrackingPlan;
+// track's arguments: once the plan is typed, a planned name and its properties.
+export type TrackArgs<O> = keyof Plan extends never
+  ? [event: string, properties?: Props, opts?: O]
+  : { [E in keyof Plan]: {} extends Plan[E] ? [event: E, properties?: Plan[E], opts?: O] : [event: E, properties: Plan[E], opts?: O] }[keyof Plan];
+// The same, with the options a call outside a request must carry.
+export type TrackWithArgs<O> = keyof Plan extends never ? [event: string, properties: Props, o: O] : { [E in keyof Plan]: [event: E, properties: Plan[E], o: O] }[keyof Plan];
+
 type Out = Props & { messageId: string; type: string };
 
 // A Fetch Request or a Node IncomingMessage.
@@ -187,7 +199,7 @@ export function createFluxwren(opts: FluxwrenOptions) {
       anonymousId,
       context,
       // The first track without a dedupKey reuses the page's x-fw-event-id (B23).
-      track: (event: string, properties: Props = {}, o: EventOptions = {}) => {
+      track: (...[event, properties = {}, o = {}]: TrackArgs<EventOptions>) => {
         const id = o.dedupKey === undefined ? pageEventId : undefined;
         if (id) pageEventId = undefined;
         return enqueue("track", { event, properties }, withRequest(o), event, id);
@@ -201,7 +213,7 @@ export function createFluxwren(opts: FluxwrenOptions) {
 
   return {
     fromRequest,
-    track: (event: string, properties: Props, o: EventOptions) => enqueue("track", { event, properties }, o, event),
+    track: (...[event, properties, o]: TrackWithArgs<EventOptions>) => enqueue("track", { event, properties }, o, event),
     identify: (traits: Props, o: EventOptions) => enqueue("identify", { traits }, o),
     page: (name: string | undefined, properties: Props, o: EventOptions) =>
       enqueue("page", { ...(name === undefined ? {} : { name }), properties }, o),

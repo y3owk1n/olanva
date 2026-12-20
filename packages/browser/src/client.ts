@@ -43,6 +43,16 @@ function parts(): Record<string, Part> {
 
 type Props = Record<string, unknown>;
 export type TrackOptions = { dedupKey?: string };
+declare global {
+  // The tracking plan's events, filled in by the file `fluxwren types` writes (B62). Empty, any event goes.
+  interface FluxwrenTrackingPlan {}
+}
+type Plan = FluxwrenTrackingPlan;
+// track's arguments: once the plan is typed, a planned name and its properties.
+export type TrackArgs<O> = keyof Plan extends never
+  ? [event: string, properties?: Props, opts?: O]
+  : { [E in keyof Plan]: {} extends Plan[E] ? [event: E, properties?: Plan[E], opts?: O] : [event: E, properties: Plan[E], opts?: O] }[keyof Plan];
+
 type Queued = Props & { messageId: string; timestamp: string; beaconAt?: number };
 
 const KEY_PREFIX = "fw_q:";
@@ -370,7 +380,7 @@ export function createClient(opts: ClientOptions) {
   // Each call returns the event id, to pass to a backend as x-fw-event-id (D8).
   return {
     // Pass the same dedupKey (an order id, say) on the server to share the id (D8).
-    track: (event: string, properties: Props = {}, opts?: TrackOptions) =>
+    track: (...[event, properties = {}, opts]: TrackArgs<TrackOptions>) =>
       enqueue({ type: "track", event, properties }, undefined, eventId(event, opts)),
     page: (name?: string, properties: Props = {}) =>
       enqueue({ type: "page", ...(name === undefined ? {} : { name }), properties: { ...context().page, ...properties } }),
