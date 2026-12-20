@@ -61,7 +61,7 @@ async function run(deps: PullDeps, source: Source, module: Pull, cursor: unknown
         }
         const rejected = [...page.rejected, ...Array.from({ length: invalid }, () => ({ reason: "the connector made an event that is not valid", sample: "" }))];
         await count(tx, source, now, page.events.length + page.rejected.length, rejected);
-      });
+      }, page.account);
     }
     // A run that read nothing new is still a good one: the app answered.
     await asSystem(deps.db, (tx) => tx.update(sourceState).set({ runningUntil: null, lastOkAt: now, lastError: null, lastErrorAt: null }).where(state));

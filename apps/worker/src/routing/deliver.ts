@@ -1,9 +1,10 @@
+import { createHash } from "node:crypto";
 import { and, asc, eq, gt, inArray, isNull, lte, sql } from "drizzle-orm";
-import { eventTime, fromProfile } from "./enrich.js";
 import { decryptSecrets, payloadFor } from "@fluxwren/config";
-import type { DestinationModule, Result, RoutedEvent } from "@fluxwren/destinations";
-import { asSystem, connections, deliveries, destinationState, events, sources, type Db, type Tx } from "@fluxwren/db";
+import type { DestinationModule, Result, RoutedEvent, SendContext } from "@fluxwren/destinations";
+import { asSystem, connections, deliveries, destinationState, destinationValues, events, sources, type Db, type Tx } from "@fluxwren/db";
 import type { Clock } from "./clock.js";
+import { eventTime, fromProfile } from "./enrich.js";
 import type { VersionCache } from "./versions.js";
 
 const RETRY_FOR_MS = 24 * 3_600_000;
@@ -83,13 +84,30 @@ async function deliverGroup(deps: DeliverDeps, tx: Tx, group: Due[], now: Date):
     return false;
   }
 
-  const ready: { d: Due; payload: unknown }[] = [];
+  // B187: an app that is also a source. Its account, and what this run has written to each record.
+  let account: string | undefined;
+  if (module.app) {
+    try {
+      account = await appAccount(module, settings, { fetch: deps.fetch ?? fetch, now: deps.now, signal: AbortSignal.timeout(SEND_TIMEOUT_MS) });
+    } catch (err) {
+      for (const d of group) await retryOrDie(deps, tx, d, now, { ok: false, retryable: true, error: { message: String(err instanceof Error ? err.message : err) } });
+      return false;
+    }
+  }
+  const written = new Map<string, Record<string, unknown>>();
+
+  const ready: { d: Due; payload: unknown; write?: { key: string; values: Record<string, unknown> } }[] = [];
   for (const d of group) {
     // receivedAt as Segment names it, for vendors that need a time when the event has none.
     // A connector's event may name the person only by email or a CRM id. Vendors that key on an
     // id get the profile's, the same one for every event of that person (D27).
     const sent = await fromProfile(tx, module, { ...d, body: d.body as RoutedEvent });
     const body = sent["userId"] || sent["anonymousId"] || !d.profileId ? sent : { ...sent, anonymousId: d.profileId };
+    const from = (sent["context"] as { app?: { name?: string; account?: string } } | undefined)?.app;
+    if (module.app && from?.name === module.name && from.account === account) {
+      await finish(tx, d, now, { status: "skipped", skipReason: "own account" });
+      continue;
+    }
     // By when it happened, as vendors refuse what happened too long ago whenever it arrived.
     // Meta refuses the whole request for one such event (B186).
     if (now.getTime() - Math.min(d.receivedAt.getTime(), eventTime(sent, d.receivedAt).getTime()) > module.maxEventAgeMs) {
@@ -104,6 +122,18 @@ async function deliverGroup(deps: DeliverDeps, tx: Tx, group: Due[], now: Date):
     // B135: a payload that fails the module's validate is never sent.
     if (p.issues.length) {
       await finish(tx, d, now, { status: "dead", payload: p.payload, lastError: { message: p.issues.map((i) => `${i.field}: ${i.message}`).join("; "), field: p.issues[0]!.field, issues: p.issues } });
+      continue;
+    }
+    if (module.app) {
+      const w = module.app.write(p.payload);
+      const before = written.get(w.key) ?? (await lastWritten(tx, d, w.key));
+      const changed = Object.fromEntries(Object.entries(w.values).filter(([k, v]) => !before || JSON.stringify(before[k]) !== JSON.stringify(v)));
+      if (before && Object.keys(changed).length === 0) {
+        await finish(tx, d, now, { status: "skipped", skipReason: "unchanged" });
+        continue;
+      }
+      written.set(w.key, { ...before, ...changed });
+      ready.push({ d, payload: module.app.only(p.payload, changed), write: { key: w.key, values: changed } });
       continue;
     }
     ready.push({ d, payload: p.payload });
@@ -125,7 +155,7 @@ async function deliverGroup(deps: DeliverDeps, tx: Tx, group: Due[], now: Date):
       for (const c of chunk) results.push(...(await send([c.payload])));
     }
     let paused = false;
-    for (const [j, { d, payload }] of chunk.entries()) {
+    for (const [j, { d, payload, write }] of chunk.entries()) {
       const r = results[j] ?? { ok: false, retryable: true, error: { message: "module returned no result" } };
       if (!r.ok && r.retryAfter) {
         r.retryAfter = new Date(Math.min(r.retryAfter.getTime(), now.getTime() + MAX_PAUSE_MS));
@@ -134,6 +164,7 @@ async function deliverGroup(deps: DeliverDeps, tx: Tx, group: Due[], now: Date):
       const known = !r.ok ? module.errors?.find((e) => e.match.test(r.error.message)) : undefined;
       if (r.ok) {
         await finish(tx, d, now, { status: "sent", payload, response: r.response ?? null, attempts: d.attempts + 1 });
+        if (write) await remember(tx, d, write, now);
       } else {
         const error = { ...r.error, ...(known ? { field: r.error.field ?? known.field, fix: known.fix } : {}) };
         if (r.retryAfter) await pause(tx, d, r.retryAfter);
@@ -184,4 +215,28 @@ async function finish(tx: Tx, d: Due, now: Date, set: Partial<typeof deliveries.
       ...set,
     })
     .where(eq(deliveries.id, d.id));
+}
+
+// The account an app destination's credentials reach, kept an hour per set of credentials.
+const accounts = new Map<string, { value: string; at: number }>();
+async function appAccount(module: DestinationModule<any>, settings: unknown, ctx: SendContext): Promise<string> {
+  const k = createHash("sha256").update(`${module.name}\u0000${JSON.stringify(settings)}`).digest("hex");
+  const hit = accounts.get(k);
+  if (hit && ctx.now().getTime() - hit.at < 3_600_000) return hit.value;
+  const value = await module.app!.account(settings, ctx);
+  accounts.set(k, { value, at: ctx.now().getTime() });
+  return value;
+}
+
+// What was last written to an app's record, or undefined when nothing was.
+async function lastWritten(tx: Tx, d: Due, key: string): Promise<Record<string, unknown> | undefined> {
+  const [row] = await tx.select({ values: destinationValues.values }).from(destinationValues).where(and(eq(destinationValues.workspaceId, d.workspaceId), eq(destinationValues.destination, d.destination), eq(destinationValues.key, key)));
+  return row?.values as Record<string, unknown> | undefined;
+}
+
+async function remember(tx: Tx, d: Due, write: { key: string; values: Record<string, unknown> }, now: Date) {
+  await tx
+    .insert(destinationValues)
+    .values({ workspaceId: d.workspaceId, destination: d.destination, key: write.key, values: write.values, updatedAt: now })
+    .onConflictDoUpdate({ target: [destinationValues.workspaceId, destinationValues.destination, destinationValues.key], set: { values: sql`${destinationValues.values} || excluded.values`, updatedAt: now } });
 }

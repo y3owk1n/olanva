@@ -1,5 +1,4 @@
 import { gunzipSync } from "node:zlib";
-import { eventTime } from "./enrich.js";
 import { GetObjectCommand, ListObjectsV2Command, type S3Client } from "@aws-sdk/client-s3";
 import { and, asc, eq, gte, inArray, lt, ne } from "drizzle-orm";
 import { check, eventKey, ruleFor, type DestinationConfig } from "@fluxwren/config";
@@ -9,6 +8,7 @@ import { fromRawLogLine, type RawLogLine } from "@fluxwren/spec";
 import type { Clock } from "./clock.js";
 import { noBrowserConsent, profileOf, profilePurposes } from "./profile.js";
 import type { VersionCache } from "./versions.js";
+import { eventTime } from "./enrich.js";
 
 export type ReplayDeps = {
   db: Db;
