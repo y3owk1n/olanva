@@ -281,6 +281,78 @@ run against a real CMP yet.
   nothing. Off by default in Chrome and Safari, on
   in Firefox private windows.
 
+## Ad vendor APIs, read 2026-12-21 (primary)
+
+What the step 5 modules rely on. Meta pages were read through a summariser and
+checked against Meta's Node SDK (facebook-nodejs-business-sdk 27.0.1).
+
+**Meta Conversions API.** `POST graph.facebook.com/v27.0/{pixel}/events?access_token=`
+with `{data, test_event_code?}`. Per event: `event_name`, `event_time` (seconds),
+`event_id`, `action_source`, `event_source_url`, `user_data`, `custom_data`. Website
+events need `event_source_url` and `user_data.client_user_agent`. Hash `em ph fn ln ge
+db ct st zp country external_id` (SHA-256 hex). Never hash `client_ip_address`,
+`client_user_agent`, `fbc`, `fbp`. Phone is digits with the country code and no plus.
+`fbc` is `fb.1.{creation ms}.{fbclid}`. Purchase needs `value` and `currency`. At most
+1,000 events a request. An event older than 7 days fails the whole request. Errors are
+Graph errors (`error.code`). Codes 1, 2, 4, 17, 341 and 368 are temporary. Dedup with
+the pixel is `event_id` equal to the pixel's `eventID` and the same name, for 48 hours.
+
+**Meta pixel.** Loads `connect.facebook.net/en_US/fbevents.js`. `fbq('init', id, user)`
+then calls. PageView is only sent by an explicit `fbq('track','PageView')`.
+`fbq('track', name, data, {eventID})` and `fbq('trackCustom', ...)` for other names.
+`fbq('set','autoConfig',false,id)` before init stops its automatic events.
+`fbq('consent','revoke'|'grant')` pauses and resumes sending. The pixel hashes the
+advanced matching values in `init` itself.
+
+**TikTok Events API 2.0.** `POST business-api.tiktok.com/open_api/v1.3/event/track/`,
+header `Access-Token`. Body `{event_source:"web", event_source_id: pixel code, data,
+test_event_code?}`. Per event `event`, `event_time` (seconds), `event_id`,
+`user{email, phone, external_id (SHA-256), ttclid, ttp, ip, user_agent}`, `page{url,
+referrer}`, `properties{value, currency, content_type, contents[{content_id, price,
+quantity, content_name}], order_id}`. Phone is E.164 with the plus before hashing. A
+reply is `{code, message}` and any code other than 0 is a failure, even on HTTP 200.
+40100 and 50000+ and 60001 are temporary. At most 1,000 events a request. Standard web
+events: AddPaymentInfo, AddToCart, AddToWishlist, CompleteRegistration, Contact,
+InitiateCheckout, Lead, Purchase, Search, StartTrial, Subscribe, ViewContent.
+
+**TikTok pixel.** Loads `analytics.tiktok.com/i18n/pixel/events.js`. `ttq.load(id)`,
+`ttq.page()`, `ttq.track(name, props, {event_id})`, `ttq.identify({email,
+phone_number, external_id})` (raw or SHA-256). `ttq.holdConsent()` before load queues
+events until `grantConsent()`. `revokeConsent()` drops them.
+
+**GA4 Measurement Protocol.** `POST google-analytics.com/mp/collect?measurement_id=&
+api_secret=` with `{client_id, user_id?, timestamp_micros, consent{ad_user_data,
+ad_personalization}, events[{name, params}]}`. Since 2026-02-17 the whole `_ga`
+cookie value is a valid `client_id`. It always answers 204, so a bad payload is silent.
+`/debug/mp/collect` returns `validationMessages`. 25 events a request, names up to 40
+characters, timestamps up to 72 hours back. Do not invent a `session_id`.
+
+**gtag.** Loads `googletagmanager.com/gtag/js?id=&l=` (`l` names the data layer).
+`gtag('config', id, {send_page_view:false})` stops the automatic page view.
+`gtag('event', name, params)`. `gtag('consent', 'default'|'update', {...})`.
+Google Ads: `gtag('event','conversion',{send_to:'AW-ID/LABEL', value, currency,
+transaction_id})`, with `gtag('set','user_data',{sha256_email_address,
+sha256_phone_number})` for enhanced conversions (phone E.164 with plus).
+
+**Google Data Manager API.** `POST datamanager.googleapis.com/v1/events:ingest`, OAuth
+scope `.../auth/datamanager`. Body `{destinations[{operatingAccount{accountType:
+"GOOGLE_ADS", accountId}, loginAccount, productDestinationId: conversion action id}],
+events[{eventTimestamp, transactionId, conversionValue, currency, eventSource:"WEB",
+adIdentifiers{gclid, gbraid, wbraid}, userData{userIdentifiers[{emailAddress} |
+{phoneNumber}]}}], consent{adUserData, adPersonalization}, encoding:"HEX",
+validateOnly?}`. Paired with the tag, `transactionId` is required and dedups. One bad
+event fails the whole request (fast fail) and the error's field path names its index.
+UNAVAILABLE, INTERNAL, DEADLINE_EXCEEDED, ABORTED and RESOURCE_EXHAUSTED retry.
+2,000 events a request.
+
+**Normalising differs by vendor.** Meta phones have no plus, everyone else's do. Google
+also strips dots from gmail addresses (Data Manager also strips a `+tag`).
+
+**CSP hosts.** Meta: `connect.facebook.net` (script), `www.facebook.com` (img).
+TikTok: `analytics.tiktok.com` (script, img, connect). Google: `www.googletagmanager.com`
+(script), `*.google-analytics.com` and `*.g.doubleclick.net` (img, connect), and for Ads
+`www.googleadservices.com` and `googleads.g.doubleclick.net`.
+
 ## Identity resolution
 
 - Segment Unify's rules (snippet): a priority order of identifier types, a
