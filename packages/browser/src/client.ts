@@ -10,7 +10,18 @@ export type ClientOptions = {
   endpoint: string;
   flushAt?: number;
   flushInterval?: number;
+  // Destinations whose browser parts run on this page, from the collector (D16).
+  destinations?: BrowserDestination[];
 };
+
+// As @fluxwren/config's browserPlan gives it.
+export type BrowserDestination = { name: string; module: string; settings: unknown; purposes: string[]; all: boolean; events: Record<string, { as?: string }> };
+type Part = { send(event: Props, settings: unknown): Promise<void> };
+type Receipt = { eventId: string; destination: string; outcome: "fired" | "failed"; error?: string };
+
+function parts(): Record<string, Part> {
+  return (globalThis as { __fw_parts?: Record<string, Part> }).__fw_parts ?? {};
+}
 
 type Props = Record<string, unknown>;
 export type TrackOptions = { dedupKey?: string };
@@ -58,6 +69,9 @@ export function createClient(opts: ClientOptions) {
   const flushAt = opts.flushAt ?? 10;
   const interval = opts.flushInterval ?? 2000;
   const url = `${opts.endpoint.replace(/\/$/, "")}/v1/batch`;
+  const receiptUrl = `${opts.endpoint.replace(/\/$/, "")}/v1/receipts`;
+  const receipts: Receipt[] = [];
+  let receiptTimer: ReturnType<typeof setTimeout> | undefined;
   const store = storage();
   const key = KEY_PREFIX + uuidv7();
   // Page scoped until the identity cookie arrives (step 4).
@@ -125,8 +139,42 @@ export function createClient(opts: ClientOptions) {
     if (queue.length) void flush();
   }
 
+  // Receipts tell the console a browser part fired or failed (B30). Best effort.
+  const sendReceipts = (useBeacon: boolean) => {
+    clearTimeout(receiptTimer);
+    receiptTimer = undefined;
+    if (receipts.length === 0) return;
+    const body = JSON.stringify({ writeKey: opts.writeKey, receipts: receipts.splice(0, 500) });
+    if (useBeacon && typeof navigator.sendBeacon === "function") navigator.sendBeacon(receiptUrl, new Blob([body], { type: "text/plain" }));
+    else void fetch(receiptUrl, { method: "POST", headers: { "content-type": "text/plain" }, body, keepalive: true }).catch(() => undefined);
+    if (receipts.length) sendReceipts(useBeacon);
+  };
+  const receipt = (r: Receipt) => {
+    receipts.push(r);
+    receiptTimer ??= setTimeout(() => sendReceipts(false), 1000);
+  };
+
+  // Each destination that runs on the page gets the event as it is queued.
+  // Purposes other than necessary wait for consent, which arrives in step 4 (the router skips them too).
+  const runParts = (event: Queued) => {
+    const key = String(event["type"] === "track" ? event["event"] : event["type"]);
+    for (const d of opts.destinations ?? []) {
+      const rule = d.events[key] ?? d.events["*"] ?? (d.all ? {} : undefined);
+      if (!rule || d.purposes.some((p) => p !== "necessary")) continue;
+      const part = parts()[d.module];
+      const copy = rule.as ? { ...event, event: rule.as } : { ...event };
+      Promise.resolve()
+        .then(() => (part ? part.send(copy, d.settings) : Promise.reject(new Error(`no browser part for ${d.module}`))))
+        .then(
+          () => receipt({ eventId: event.messageId, destination: d.name, outcome: "fired" }),
+          (err: unknown) => receipt({ eventId: event.messageId, destination: d.name, outcome: "failed", error: String(err instanceof Error ? err.message : err).slice(0, 500) }),
+        );
+    }
+  };
+
   // Events still queued when the page goes away leave by beacon (B9).
   const beacon = () => {
+    sendReceipts(true);
     if (queue.length === 0 || typeof navigator.sendBeacon !== "function") return;
     const now = Date.now();
     let rest = queue;
@@ -177,6 +225,7 @@ export function createClient(opts: ClientOptions) {
     };
     queue.push(event);
     save();
+    runParts(event);
     if (queue.length >= flushAt) void flush();
     else schedule(interval);
     return event.messageId;
