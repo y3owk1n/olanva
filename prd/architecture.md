@@ -265,8 +265,12 @@ them, attached the plan verdict and written the raw log.
 ## Deployment
 
 ```
-compose.yaml   postgres, rustfs, ingest, api, worker
+deploy/compose.yaml   postgres, rustfs, setup, ingest, api, worker
 ```
+
+The image's entrypoint takes a role: `setup` (migrate the database, create
+the bucket, then exit), `ingest`, `api`, `worker`, or `cli <args>`. Upgrades
+run `setup` before the new roles start.
 
 Every table above carries `workspace_id` and has a row-level security
 policy (D22). Ingest, api and worker scale horizontally. Workers coordinate

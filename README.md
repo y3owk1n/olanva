@@ -7,6 +7,19 @@ needs it, from the browser, the server, or both, with consent attached.
 Status: early development. The spec is in `prd/`, starting with
 `prd/product.md`.
 
+## Self-hosting
+
+```
+cd deploy
+cp .env.example .env   # set every value
+docker compose up -d
+docker compose run --rm setup cli workspace create "My shop"
+docker compose run --rm setup cli source create --workspace <id> --name web --type browser --origin https://shop.example
+```
+
+Then forward `/_e/` on your site to the collector with a recipe from
+`recipes/`, and paste the tag from `recipes/README.md`.
+
 ## Development
 
 The toolchain (Node and pnpm) is pinned in `oku.toml`. Tests need the
