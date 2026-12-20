@@ -6,6 +6,8 @@ import { bigint, bigserial, boolean, index, integer, jsonb, pgTable, primaryKey,
 export const workspaces = pgTable("workspaces", {
   id: uuid().primaryKey().defaultRandom(),
   name: text().notNull(),
+  // D23: off, every draft, or drafts touching protected items.
+  approvals: text({ enum: ["off", "all", "protected"] }).notNull().default("off"),
   createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -68,6 +70,8 @@ export const drafts = pgTable("drafts", {
   workspaceId: uuid().primaryKey().references(() => workspaces.id),
   baseVersion: integer().notNull(),
   body: jsonb().notNull(),
+  // Who last changed each item, so nobody approves their own change (D23).
+  authors: jsonb().$type<Record<string, string>>().notNull().default({}),
   updatedBy: text().notNull(),
   updatedAt: timestamp({ withTimezone: true }).notNull(),
 });
@@ -175,4 +179,63 @@ export const connections = pgTable(
     updatedAt: timestamp({ withTimezone: true }).notNull(),
   },
   (t) => [primaryKey({ columns: [t.workspaceId, t.name] })],
+);
+
+export const ROLES = ["owner", "marketer", "privacy", "viewer"] as const;
+export type Role = (typeof ROLES)[number];
+
+// A user's role in one workspace (D19). user_id is Better Auth's auth.user id.
+export const members = pgTable(
+  "members",
+  {
+    workspaceId: uuid().notNull().references(() => workspaces.id),
+    userId: text().notNull(),
+    role: text({ enum: ROLES }).notNull(),
+    approver: boolean().notNull().default(false),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.userId] }), index().on(t.userId)],
+);
+
+// Acts as its user in one workspace, with that member's role.
+export const apiKeys = pgTable(
+  "api_keys",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    workspaceId: uuid().notNull().references(() => workspaces.id),
+    userId: text().notNull(),
+    name: text().notNull(),
+    hash: text().notNull(),
+    last4: text().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull(),
+    lastUsedAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [uniqueIndex().on(t.hash), index().on(t.workspaceId)],
+);
+
+// The item hashes an approver saw (D23).
+export const approvals = pgTable(
+  "approvals",
+  {
+    id: bigserial({ mode: "number" }).primaryKey(),
+    workspaceId: uuid().notNull().references(() => workspaces.id),
+    approver: text().notNull(),
+    items: jsonb().$type<Record<string, string>>().notNull(),
+    at: timestamp({ withTimezone: true }).notNull(),
+  },
+  (t) => [index().on(t.workspaceId)],
+);
+
+export const auditLog = pgTable(
+  "audit_log",
+  {
+    id: bigserial({ mode: "number" }).primaryKey(),
+    workspaceId: uuid().notNull().references(() => workspaces.id),
+    actor: text().notNull(),
+    action: text().notNull(),
+    target: text(),
+    at: timestamp({ withTimezone: true }).notNull(),
+    detail: jsonb(),
+  },
+  (t) => [index().on(t.workspaceId, t.at)],
 );

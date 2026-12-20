@@ -242,14 +242,15 @@ vendor in tests.
 ## Postgres tables
 
 ```
-config_versions(id, status, author, created_at, published_at, body)   # status draft | published
+drafts(workspace_id, base_version, body, authors)                     # one per workspace, authors per item
+config_versions(workspace_id, version, body, kind, author, published_at, changes)
 auth.*                                                                 # Better Auth: user, session, account, verification
 members(workspace_id, user_id, role, approver)                         # D19, role per workspace
 api_keys(id, workspace_id, user_id, name, hash, last4, created_at, last_used_at)   # acts as its user
-connections(destination, kind, secret_encrypted, expires_at)            # OAuth tokens or keys
-audit_log(id, actor, action, target, at, detail)
-workspaces(id, name, approvals_mode)
-approvals(draft_id, draft_hash, approver, at)                          # D23
+connections(workspace_id, name, module, secrets, hints)                # sealed with FW_SECRET_KEY
+audit_log(id, workspace_id, actor, action, target, at, detail)
+workspaces(id, name, approvals)                                        # off | all | protected
+approvals(id, workspace_id, approver, items, at)                       # D23, item hashes seen
 source_cursors(source_id, cursor, last_run_at, last_error)            # D27
 profile_click_ids(profile_id, type, value, captured_at)               # D27, latest per type
 rollups(profile_id, event_name, day, dims, count, value_sum)          # D25
