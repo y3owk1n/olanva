@@ -261,7 +261,14 @@ test("B174 once complete, the checklist leaves home and an item that stops being
   await expect(page.getByRole("heading", { name: "Set up tracking" })).toBeVisible();
 
   const id = crypto.randomUUID();
-  await s.fromWeb([{ type: "page", messageId: crypto.randomUUID(), anonymousId: "a-1" }, { type: "track", event: "Order Completed", messageId: id, anonymousId: "a-1" }]);
+  const v = await s.consent(["analytics"]);
+  await s.fromWeb(
+    [
+      { type: "page", messageId: crypto.randomUUID(), anonymousId: v.anonymousId, context: v.context },
+      { type: "track", event: "Order Completed", messageId: id, anonymousId: v.anonymousId, context: v.context },
+    ],
+    v.cookie,
+  );
   await s.fromServer([{ type: "track", event: "Order Completed", messageId: id, userId: "u-1", context: { ip: "203.0.113.9", userAgent: "UA" } }]);
   await addWebhook(page, ws, "hook", vendor.url);
   await publish(page);

@@ -54,12 +54,19 @@ export async function startConsole() {
   async function sources(workspaceId: string, siteOrigin = "https://shop.example") {
     const web = await seedSource(t.db, "browser", [siteOrigin], workspaceId, "web");
     const api = await seedSource(t.db, "server", [], workspaceId, "api");
-    const fromWeb = (batch: unknown[]) => ingest.request("/v1/batch", { method: "POST", headers: { origin: siteOrigin, "sec-fetch-site": "same-origin" }, body: JSON.stringify({ writeKey: web.writeKey, batch }) });
+    const fromWeb = (batch: unknown[], cookie = "") =>
+      ingest.request("/v1/batch", { method: "POST", headers: { origin: siteOrigin, "sec-fetch-site": "same-origin", cookie }, body: JSON.stringify({ writeKey: web.writeKey, batch }) });
+    // A consent banner's answer: the cookies it set and the visitor id to track with.
+    const consent = async (purposes: string[]) => {
+      const r = await ingest.request("/v1/consent", { method: "POST", headers: { origin: siteOrigin }, body: JSON.stringify({ writeKey: web.writeKey, purposes, signals: { cmp: "api" } }) });
+      const cookie = r.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+      return { cookie, anonymousId: ((await r.json()) as { anonymousId: string }).anonymousId, context: { consent: { purposes: ["necessary", ...purposes], signals: { cmp: "api" } } } };
+    };
     const fromServer = (batch: unknown[]) =>
       ingest.request("/v1/batch", { method: "POST", headers: { authorization: `Basic ${btoa(`${api.writeKey}:${api.secret}`)}` }, body: JSON.stringify({ batch }) });
     // The browser SDK as the source's pages load it, with the published consent in it.
     const sdk = async () => (await ingest.request(`/v1/sdk.js?k=${web.writeKey}`)).text();
-    return { web, api, fromWeb, fromServer, sdk };
+    return { web, api, fromWeb, fromServer, consent, sdk };
   }
 
   // One pass of the worker: route what is queued, then deliver what is due.
