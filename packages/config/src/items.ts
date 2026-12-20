@@ -19,6 +19,7 @@ export function items(c: Config): Map<string, unknown> {
   const out = new Map<string, unknown>();
   for (const [k, v] of Object.entries(c.plan)) out.set(`plan.${k}`, v);
   for (const [k, v] of Object.entries(c.destinations)) out.set(`destinations.${k}`, v);
+  for (const [k, v] of Object.entries(c.rules)) out.set(`rules.${k}`, v);
   if (c.consent !== undefined) out.set("consent", c.consent);
   if (c.identity !== undefined) out.set("identity", c.identity);
   return out;
@@ -38,7 +39,10 @@ export function isProtected(item: string, configs: Config[], catalogue: Record<s
   return configs.some((c) =>
     section === "destinations"
       ? catalogue[c.destinations[key]?.module ?? ""]?.category === "ads"
-      : section === "plan" && c.plan[key]?.conversion === true,
+      : section === "plan"
+        ? c.plan[key]?.conversion === true
+        : // A rule that emits a conversion event is as protected as the event (D23).
+          section === "rules" && c.plan[c.rules[key]?.event ?? ""]?.conversion === true,
   );
 }
 
@@ -64,7 +68,7 @@ export function applyItems(published: Config, draft: Config, chosen: readonly st
     const value = d.get(item);
     const [section, ...rest] = item.split(".");
     const key = rest.join(".");
-    if (section === "plan" || section === "destinations") {
+    if (section === "plan" || section === "destinations" || section === "rules") {
       const target = next[section] as Record<string, unknown>;
       if (value === undefined) delete target[key];
       else target[key] = structuredClone(value);

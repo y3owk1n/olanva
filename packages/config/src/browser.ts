@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { DestinationModule } from "@fluxwren/destinations";
-import type { Condition, Config } from "./schema.js";
+import type { CodelessRule, Condition, Config } from "./schema.js";
 
 // What a browser source's SDK needs to run destination parts on the page (D16).
 // `all` sends every event, else `events` names them, "*" matching the rest.
@@ -42,4 +42,11 @@ export function publicSettings(module: DestinationModule<any>, settings: Record<
   if (!(schema instanceof z.ZodObject)) return schema.safeParse(rest);
   const shape = Object.fromEntries(Object.entries(schema.shape).filter(([k]) => !module.secrets.includes(k)));
   return z.object(shape).safeParse(rest);
+}
+
+// The published codeless rules a page runs (D24). Draft rules never reach a page (B162).
+export function pageRules(config: Config): (CodelessRule & { id: string })[] {
+  return Object.entries(config.rules)
+    .filter(([, r]) => r.enabled)
+    .map(([id, r]) => ({ id, ...r }));
 }

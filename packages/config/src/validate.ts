@@ -87,6 +87,10 @@ export function validateConfig(
       issues.push({ path: `plan.${event}.routeFrom`, message: `no source named ${p.routeFrom}` });
     }
   }
+  // A codeless rule emits a planned event, so the plan checks it like any other (D24).
+  for (const [id, r] of Object.entries(config.rules)) {
+    if (!config.plan[r.event]) issues.push({ path: `rules.${id}.event`, message: `${r.event} is not in the tracking plan. Plan it first` });
+  }
   issues.push(...purposeIssues(config));
   return issues.length ? { ok: false, issues } : { ok: true, config };
 }

@@ -146,6 +146,70 @@ const identity = z.strictObject({
   clickIds: z.strictObject({ purpose: purpose.default("marketing"), param: z.string().regex(/^[A-Za-z0-9_.-]{1,40}$/).optional() }).default({ purpose: "marketing" }),
 });
 
+// Codeless events (D24): a trigger on the page emits a planned event, with properties read by
+// extractors. Never what a visitor types (B161), so no selector aims at a form field and no
+// extractor reads a value attribute. The SDK checks the element it lands on as well.
+const FIELD = /(^|[\s>+~,(])(input|textarea|select|option)(?![\w-])/i;
+const selector = z
+  .string()
+  .min(1)
+  .max(500)
+  .refine((s) => !FIELD.test(s), "a selector for an input, textarea or select would read what visitors type");
+const regex = z
+  .string()
+  .min(1)
+  .max(500)
+  .refine((s) => {
+    try {
+      new RegExp(s);
+      return true;
+    } catch {
+      return false;
+    }
+  }, "not a valid regular expression");
+const urlMatch = z
+  .strictObject({
+    path: z.strictObject({ op: z.enum(["equals", "prefix", "contains"]), value: z.string().min(1).max(500) }).optional(),
+    query: z.strictObject({ param: z.string().min(1).max(100), value: z.string().max(500).optional() }).optional(),
+    regex: regex.optional(),
+  })
+  .refine((u) => u.path || u.query || u.regex, "a path, a query parameter or a pattern to match");
+const extractor = z.discriminatedUnion("from", [
+  z.strictObject({ from: z.literal("url"), part: z.enum(["href", "path", "host", "hash"]) }),
+  z.strictObject({ from: z.literal("query"), param: z.string().min(1).max(100) }),
+  z.strictObject({ from: z.literal("text"), selector: selector.optional(), number: z.boolean().optional() }),
+  z.strictObject({
+    from: z.literal("attribute"),
+    name: z
+      .string()
+      .regex(/^[a-zA-Z_:][\w:.-]{0,99}$/, "an attribute name")
+      .refine((n) => n.toLowerCase() !== "value", "the value attribute can hold what a visitor typed"),
+    selector: selector.optional(),
+    number: z.boolean().optional(),
+  }),
+  z.strictObject({ from: z.literal("dataLayer"), key: z.string().regex(/^[\w$-]{1,100}(\.[\w$-]{1,100}){0,6}$/, "a dataLayer key, such as ecommerce.value") }),
+  z.strictObject({ from: z.literal("constant"), value: scalar }),
+]);
+const trigger = z.discriminatedUnion("on", [
+  z.strictObject({ on: z.literal("page"), url: urlMatch }),
+  z.strictObject({ on: z.literal("click"), selector, url: urlMatch.optional() }),
+  z.strictObject({
+    on: z.literal("submit"),
+    selector,
+    url: urlMatch.optional(),
+    // The one form field a rule may read, on submit, as an identify (B161).
+    identify: z.strictObject({ field: z.string().regex(/^[\w\-[\].]{1,100}$/, "the field's name attribute"), kind: z.enum(["email", "phone"]) }).optional(),
+  }),
+  z.strictObject({ on: z.literal("visible"), selector, url: urlMatch.optional() }),
+  z.strictObject({ on: z.literal("dataLayer"), event: z.string().min(1).max(200) }),
+]);
+const codelessRule = z.strictObject({
+  event: z.string().min(1).max(200),
+  trigger,
+  properties: z.record(z.string().regex(/^[\w$-]{1,100}$/, "letters, digits, _, $ and -"), extractor).default({}),
+  enabled: z.boolean().default(true),
+});
+
 export const configSchema = z.strictObject({
   v: z.literal(1),
   plan: z
@@ -160,10 +224,13 @@ export const configSchema = z.strictObject({
   destinations: z.record(z.string().regex(/^[a-z][a-z0-9_-]{0,62}$/, "lowercase letters, digits, - and _"), destination).default({}),
   consent: consent.optional(),
   identity: identity.optional(),
+  rules: z.record(z.string().regex(/^[a-z][a-z0-9_-]{0,62}$/, "lowercase letters, digits, - and _"), codelessRule).default({}),
 });
 
 export type Config = z.infer<typeof configSchema>;
 export type DestinationConfig = Config["destinations"][string];
 export type PlanEntry = Config["plan"][string];
 
-export const EMPTY_CONFIG: Config = { v: 1, plan: {}, destinations: {} };
+export type CodelessRule = Config["rules"][string];
+
+export const EMPTY_CONFIG: Config = { v: 1, plan: {}, destinations: {}, rules: {} };
