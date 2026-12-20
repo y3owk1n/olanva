@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -335,6 +335,27 @@ const shown = (v: unknown) => (v === undefined ? "not set" : typeof v === "objec
 
 const PATHS: Record<Path, string> = { server: "From the server", browser: "From the browser", both: "Both, sent once" };
 
+// Saves on blur. Shows the saved value, unless someone is typing in it.
+function SavedInput({ saved, onSave, ...props }: { saved: string; onSave: (text: string) => void } & Omit<ComponentProps<typeof Input>, "value" | "onChange" | "onFocus" | "onBlur">) {
+  const [text, setText] = useState(saved);
+  const typing = useRef(false);
+  useEffect(() => {
+    if (!typing.current) setText(saved);
+  }, [saved]);
+  return (
+    <Input
+      {...props}
+      value={text}
+      onChange={(e) => setText(e.target.value)}
+      onFocus={() => (typing.current = true)}
+      onBlur={() => {
+        typing.current = false;
+        onSave(text);
+      }}
+    />
+  );
+}
+
 function Rules({ d, module, edit, update }: { d: Destination; module: Module; edit: boolean; update: (fn: (x: Destination) => void) => void }) {
   const [event, setEvent] = useState("");
   const rules = Object.entries(d.events ?? {}).filter(([k]) => k !== "*");
@@ -382,16 +403,14 @@ function Rules({ d, module, edit, update }: { d: Destination; module: Module; ed
                 </Select>
               </TableCell>
               <TableCell>
-                <Input
-                  // Keyed on the saved value, so a discard or another person's save shows here.
-                  key={r.as ?? ""}
-                  defaultValue={r.as ?? ""}
+                <SavedInput
+                  saved={r.as ?? ""}
                   placeholder={k}
                   disabled={!edit}
                   aria-label={`Name ${k} arrives as`}
                   className="h-8 font-mono text-[13px]"
-                  onBlur={(e) => {
-                    const as = e.target.value.trim();
+                  onSave={(text) => {
+                    const as = text.trim();
                     if (as === (r.as ?? "")) return;
                     const { as: _old, ...rest } = r;
                     set(k, as ? { ...rest, as } : rest);
@@ -459,14 +478,13 @@ function Purposes({ d, edit, update }: { d: Destination; edit: boolean; update: 
     <section>
       <h2 className="mb-1 font-semibold">Consent purposes</h2>
       <p className="mb-2 text-sm text-muted-foreground">The visitor must grant all of these before events go here. Empty means only necessary.</p>
-      <Input
-        key={d.purposes.join()}
-        defaultValue={d.purposes.join(", ")}
+      <SavedInput
+        saved={d.purposes.join(", ")}
         disabled={!edit}
         placeholder="analytics, advertising"
         aria-label="Consent purposes"
-        onBlur={(e) => {
-          const next = e.target.value.split(",").map((p) => p.trim()).filter(Boolean);
+        onSave={(text) => {
+          const next = text.split(",").map((p) => p.trim()).filter(Boolean);
           if (next.join() !== d.purposes.join()) update((x) => void (x.purposes = next));
         }}
       />
