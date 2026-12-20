@@ -1,7 +1,7 @@
 import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
 import { identityRules, type Config, type IdentityRules } from "@fluxwren/config";
 import { e164, eventCountry, normalise } from "@fluxwren/destinations";
-import { identifiers, ingestQueue, profileClickIds, profileConsent, profiles, refusedLinks, rollups, traits, type Tx } from "@fluxwren/db";
+import { events, identifiers, ingestQueue, profileClickIds, profileConsent, profiles, refusedLinks, rollups, traits, type Tx } from "@fluxwren/db";
 import { commerce, deriveEventId } from "@fluxwren/spec";
 
 // Router steps 3 and 4 (prd/architecture.md, Router order): resolve an event's identifiers to a
@@ -215,8 +215,9 @@ async function keepTrait(c: Ctx, profile: string, name: string, value: unknown, 
 }
 
 // Router step 3 and 4 for one event: its profile, then what the profile learns from it.
-// firstCopy: the first copy of this event id in the workspace, the only one a rollup counts.
-export async function profileStep(tx: Tx, ws: string, config: Config | undefined, body: Body, source: Source, eventId: string, receivedAt: Date, firstCopy: boolean): Promise<string | null> {
+// copy: this event's row. A rollup counts one copy of an event id, so a browser and server
+// pair (D8) is one order whichever copy links first.
+export async function profileStep(tx: Tx, ws: string, config: Config | undefined, body: Body, source: Source, eventId: string, receivedAt: Date, copy: number): Promise<string | null> {
   const rules = identityRules(config ?? ({} as Config));
   const at = eventTime(body, receivedAt);
   const c: Ctx = { tx, ws, rules, at, eventId, source, receivedAt };
@@ -232,9 +233,12 @@ export async function profileStep(tx: Tx, ws: string, config: Config | undefined
 
   if (explicitChoice(body)) {
     const granted = new Set<string>(purposes);
+    // The time of the choice when known, never later than the event.
+    const given = Date.parse(body["context"]["consent"]["at"]);
+    const when = Number.isFinite(given) && given < at.getTime() ? new Date(given) : at;
     for (const p of config?.consent?.purposes ?? DEFAULT_PURPOSES) {
       await tx.execute(sql`insert into profile_consent (workspace_id, profile_id, purpose, granted, source, at)
-        values (${ws}, ${profile}, ${p}, ${granted.has(p)}, ${source.type === "browser" ? "browser" : "api"}, ${at})
+        values (${ws}, ${profile}, ${p}, ${granted.has(p)}, ${source.type === "browser" ? "browser" : "api"}, ${when})
         on conflict (workspace_id, profile_id, purpose) do update set granted = excluded.granted, source = excluded.source, at = excluded.at
         where excluded.at >= profile_consent.at`);
     }
@@ -264,7 +268,10 @@ export async function profileStep(tx: Tx, ws: string, config: Config | undefined
   }
 
   // D25: the daily rollup, by the event's own day.
-  if (body["type"] === "track" && typeof body["event"] === "string" && !system(body) && firstCopy) {
+  const [counted] =
+    body["type"] === "track" ? await tx.select({ id: events.id }).from(events).where(and(eq(events.workspaceId, ws), eq(events.eventId, eventId), eq(events.counted, true))).limit(1) : [];
+  if (body["type"] === "track" && typeof body["event"] === "string" && !system(body) && !counted) {
+    await tx.update(events).set({ counted: true }).where(eq(events.id, copy));
     const value = commerce(body["properties"] ?? {}).value ?? 0;
     await tx.execute(sql`insert into rollups (workspace_id, profile_id, event, day, dims, count, value_sum)
       values (${ws}, ${profile}, ${body["event"]}, ${at.toISOString().slice(0, 10)}, '', 1, ${value})
