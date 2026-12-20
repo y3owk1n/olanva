@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
-import { CreateBucketCommand, S3Client } from "@aws-sdk/client-s3";
+import { gunzipSync } from "node:zlib";
+import { CreateBucketCommand, GetObjectCommand, ListObjectsV2Command, S3Client } from "@aws-sdk/client-s3";
 import pg from "pg";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -68,6 +69,17 @@ export async function freshBucket(s3: S3Client): Promise<string> {
   const bucket = `t-${randomBytes(6).toString("hex")}`;
   await s3.send(new CreateBucketCommand({ Bucket: bucket }));
   return bucket;
+}
+
+// Every object in a bucket under a prefix, with its gzipped ndjson lines parsed.
+export async function bucketLines<T = unknown>(s3: S3Client, bucket: string, prefix = ""): Promise<{ key: string; lines: T[] }[]> {
+  const keys = ((await s3.send(new ListObjectsV2Command({ Bucket: bucket, Prefix: prefix }))).Contents ?? []).map((o) => o.Key!);
+  const out: { key: string; lines: T[] }[] = [];
+  for (const key of keys) {
+    const text = gunzipSync(await (await s3.send(new GetObjectCommand({ Bucket: bucket, Key: key }))).Body!.transformToByteArray()).toString();
+    out.push({ key, lines: text.trim().split("\n").filter(Boolean).map((l) => JSON.parse(l) as T) });
+  }
+  return out;
 }
 
 // A published config version, as publish would store it.
