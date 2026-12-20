@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { sql } from "drizzle-orm";
-import { asSystem, drafts, hashSecret, members, taggerSessions } from "@fluxwren/db";
+import { asSystem, drafts, hashSecret, members, sources, taggerSessions } from "@fluxwren/db";
 import { seedConfig } from "@fluxwren/testkit";
 import { snippet } from "../fixtures/snippet.js";
 import { startSite, type Site } from "../fixtures/site.js";
@@ -383,4 +383,40 @@ test("B167 the tagger picks elements on a strict CSP page, refuses form fields, 
   expect(tab.url()).not.toContain("typed-secret");
   expect(sent).toEqual([]);
   expect(csp).toEqual([]);
+});
+
+test("B202 a form's hidden field named in a CRM source's settings carries the visitor's id on submit, only with the identity purpose granted", async ({ browser }) => {
+  await asSystem(site.t.db, (tx) =>
+    tx.insert(sources).values({ workspaceId: site.workspaceId, name: "crm", type: "connector", module: "hubspot", connection: "hubspot", settings: { visitorProperty: "fw_visitor" }, writeKey: `wk_${randomBytes(9).toString("hex")}`, origins: [] }),
+  );
+  const sent: string[] = [];
+  site.backend.set("/contact", async (req) => {
+    sent.push(await req.text());
+    return new Response("thanks");
+  });
+  page_(
+    "/contact",
+    `<form method="post" action="/contact"><input type="hidden" name="fw_visitor"><input type="text" name="fw_visitor" value="typed"><label>Email <input name="email"></label><button>Send</button></form>`,
+  );
+  const submit = async (purposes: string[]) => {
+    await publish({ consent: { purposes: ["analytics", "ads"], adapter: { adapter: "none", granted: purposes } }, identity: { purpose: "ads", clickIds: { purpose: "ads" } } });
+    const ctx = await browser.newContext();
+    const page = await ctx.newPage();
+    const w = watch(page);
+    await page.goto(`${site.origin}/contact`);
+    await page.evaluate(() => (window as any).fluxwren.track("Contact Viewed"));
+    await expect.poll(() => w.events.length, { timeout: 10_000 }).toBeGreaterThan(0);
+    await page.getByLabel("Email").fill("ann@shop.example");
+    await page.getByRole("button", { name: "Send" }).click();
+    await page.waitForURL(`${site.origin}/contact`);
+    await expect.poll(() => sent.length).toBe(1);
+    const form = new URLSearchParams(sent.pop());
+    await ctx.close();
+    return { form, anonymousId: w.events[0].anonymousId as string };
+  };
+
+  const granted = await submit(["analytics", "ads"]);
+  expect(granted.form.getAll("fw_visitor")).toEqual([granted.anonymousId, "typed"]);
+  const refused = await submit(["analytics"]);
+  expect(refused.form.getAll("fw_visitor")).toEqual(["", "typed"]);
 });

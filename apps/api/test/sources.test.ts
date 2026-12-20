@@ -363,3 +363,27 @@ test("B59 a CRM consent property counts when it changes, and one seen for the fi
   await pull(21);
   expect(await ivy()).toMatchObject({ granted: false, at: at(10) });
 });
+
+test("B202 a CRM record carrying the visitor id from a form's hidden field links to that visitor's web profile", async () => {
+  clock = new Date();
+  const s = await hubspotSource({ deals: false, visitorProperty: "fw_visitor" });
+  const hs = fakeHubspot();
+  const t0 = clock.getTime();
+  const at = (minutes: number) => new Date(t0 + minutes * 60_000).toISOString();
+  // The visitor browsed first, known only by the id the form carried.
+  const web = await seedSource(h.t.db, "server", [], s.ws, "site");
+  const ingest = createIngest(h.t.db, { now: () => clock });
+  const viewed = { type: "track", event: "Pricing Viewed", anonymousId: "anon-7", messageId: "m-pricing", timestamp: at(0) };
+  expect((await ingest.request("/v1/batch", { method: "POST", headers: { authorization: `Basic ${btoa(`${web.writeKey}:${web.secret}`)}` }, body: JSON.stringify({ batch: [viewed] }) })).status).toBe(200);
+  await route();
+
+  hs.contacts.push({ id: "301", properties: { email: "kit@shop.example", createdate: at(1), lastmodifieddate: at(1), fw_visitor: "anon-7" } });
+  clock = new Date(t0 + 3 * 60_000);
+  await pullSources({ db: h.t.db, now: () => clock, secretKey: h.secretKey, fetch: hs.fetch });
+  await route();
+
+  const kit = (await s.mia.get(`${s.path}/profiles?email=kit@shop.example`)).body.profile;
+  expect(kit.identifiers.map((i: any) => i.type).sort()).toEqual(["anonymous_id", "email", "hubspot_id"]);
+  const [row] = (await asSystem(h.t.db, (tx) => tx.execute<{ profile_id: string }>(sql`select profile_id from events where event_id = ${"m-pricing"}`))).rows;
+  expect(row!.profile_id).toBe(kit.id);
+});
