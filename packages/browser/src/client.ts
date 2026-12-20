@@ -19,7 +19,16 @@ export type ClientOptions = {
 };
 
 // As @fluxwren/config's browserPlan gives it.
-export type BrowserDestination = { name: string; module: string; settings: unknown; purposes: string[]; all: boolean; events: Record<string, { as?: string }>; hosts?: string[] };
+// when: a mapping override's condition (D21), as @fluxwren/config checks it on the server.
+type Condition = { path: string; op: "equals" | "in" | "exists" | "missing"; value?: unknown; values?: unknown[] };
+export type BrowserDestination = { name: string; module: string; settings: unknown; purposes: string[]; all: boolean; events: Record<string, { as?: string; when?: Condition }>; hosts?: string[] };
+
+function holds(c: Condition, event: Props): boolean {
+  let v: unknown = event;
+  for (const k of c.path.split(".")) v = v !== null && typeof v === "object" ? (v as Props)[k] : undefined;
+  const missing = v === undefined || v === null || v === "";
+  return c.op === "equals" ? v === c.value : c.op === "in" ? (c.values ?? []).includes(v) : c.op === "exists" ? !missing : missing;
+}
 type CspReport = { destination: string; host: string; directive: string };
 
 // A declared host matches itself, and *.x matches any subdomain of x.
@@ -231,6 +240,7 @@ export function createClient(opts: ClientOptions) {
       const rule = d.events[key] ?? d.events["*"] ?? (d.all ? {} : undefined);
       if (!rule || !allows(purposes, d.purposes)) continue;
       const copy = rule.as && event["type"] === "track" ? { ...event, event: rule.as } : { ...event };
+      if (rule.when && !holds(rule.when, copy)) continue;
       ready(d)
         .then(() => parts()[d.module]!.send(copy, d.settings))
         .then(

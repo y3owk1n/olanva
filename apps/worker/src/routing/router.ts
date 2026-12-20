@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray, isNull, lt, ne, or } from "drizzle-orm";
-import { eventKey, ruleFor } from "@fluxwren/config";
+import { eventKey, renamed, ruleFor, sendable } from "@fluxwren/config";
 import { parseDuration, type DestinationModule } from "@fluxwren/destinations";
 import { asSystem, deliveries, events, ingestQueue, sources, type Tx } from "@fluxwren/db";
 import type { Clock } from "./clock.js";
@@ -108,6 +108,11 @@ async function routeOne(deps: RouterDeps, tx: Tx, row: Row, source: { name: stri
       }
       if (p === "browser" && source.type !== "browser") {
         await insertSkip(tx, base, "no browser for a server event");
+        continue;
+      }
+      // The page checks the same condition, so a browser copy that fails it never fires (D21).
+      if (p === "browser" && !sendable(rule, renamed(body, rule))) {
+        await insertSkip(tx, base, "condition");
         continue;
       }
       if (p === "browser") {

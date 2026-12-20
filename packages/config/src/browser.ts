@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { DestinationModule } from "@fluxwren/destinations";
-import type { Config } from "./schema.js";
+import type { Condition, Config } from "./schema.js";
 
 // What a browser source's SDK needs to run destination parts on the page (D16).
 // `all` sends every event, else `events` names them, "*" matching the rest.
@@ -10,7 +10,7 @@ export type BrowserDestination = {
   settings: unknown;
   purposes: string[];
   all: boolean;
-  events: Record<string, { as?: string }>;
+  events: Record<string, { as?: string; when?: Condition }>;
   // Hosts the part uses, so the SDK can report a CSP violation on them (B133).
   hosts: string[];
 };
@@ -21,8 +21,8 @@ export function browserPlan(config: Config, catalogue: Record<string, Destinatio
     const module = catalogue[d.module];
     if (!d.enabled || !module?.browser) continue;
     const onPage = (path: string | undefined) => (path ?? module.defaultPath) !== "server";
-    const events: Record<string, { as?: string }> = {};
-    for (const [key, rule] of Object.entries(d.events ?? {})) if (onPage(rule.path)) events[key] = rule.as ? { as: rule.as } : {};
+    const events: BrowserDestination["events"] = {};
+    for (const [key, rule] of Object.entries(d.events ?? {})) if (onPage(rule.path)) events[key] = { ...(rule.as && { as: rule.as }), ...(rule.when && { when: rule.when }) };
     const all = !d.events && onPage(undefined);
     if (!all && Object.keys(events).length === 0) continue;
     const settings = publicSettings(module, d.settings);
