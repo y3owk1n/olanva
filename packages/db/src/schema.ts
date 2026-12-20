@@ -1,4 +1,5 @@
-import { bigserial, index, jsonb, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { bigint, bigserial, boolean, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 // Every table carries workspace_id from the start (D22).
 
@@ -60,4 +61,118 @@ export const ingestDedup = pgTable(
     receivedAt: timestamp({ withTimezone: true }).notNull(),
   },
   (t) => [primaryKey({ columns: [t.sourceId, t.eventId] }), index().on(t.receivedAt)],
+);
+
+// The one shared draft per workspace (B152, D23).
+export const drafts = pgTable("drafts", {
+  workspaceId: uuid().primaryKey().references(() => workspaces.id),
+  baseVersion: integer().notNull(),
+  body: jsonb().notNull(),
+  updatedBy: text().notNull(),
+  updatedAt: timestamp({ withTimezone: true }).notNull(),
+});
+
+// Published versions, numbered per workspace from 1 (B121).
+export const configVersions = pgTable(
+  "config_versions",
+  {
+    workspaceId: uuid().notNull().references(() => workspaces.id),
+    version: integer().notNull(),
+    body: jsonb().notNull(),
+    kind: text({ enum: ["publish", "rollback"] }).notNull(),
+    author: text().notNull(),
+    publishedAt: timestamp({ withTimezone: true }).notNull(),
+    changes: jsonb().notNull(),
+    note: text(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.version] })],
+);
+
+// Events as routed, kept for FW_EVENT_RETENTION_DAYS (B34, B37).
+export const events = pgTable(
+  "events",
+  {
+    id: bigserial({ mode: "number" }).primaryKey(),
+    workspaceId: uuid().notNull().references(() => workspaces.id),
+    sourceId: uuid().notNull().references(() => sources.id),
+    eventId: text().notNull(),
+    receivedAt: timestamp({ withTimezone: true }).notNull(),
+    type: text().notNull(),
+    name: text(),
+    anonymousId: text(),
+    userId: text(),
+    configVersion: integer(),
+    body: jsonb().notNull(),
+  },
+  (t) => [
+    uniqueIndex().on(t.workspaceId, t.sourceId, t.eventId),
+    index().on(t.workspaceId, t.eventId),
+    index().on(t.workspaceId, t.anonymousId),
+    index().on(t.workspaceId, t.userId),
+    index().on(t.workspaceId, t.receivedAt),
+  ],
+);
+
+export const DELIVERY_STATUSES = ["pending", "sent", "retrying", "dead", "skipped", "fired", "failed", "unconfirmed"] as const;
+export type DeliveryStatus = (typeof DELIVERY_STATUSES)[number];
+
+// One row per event copy, destination and path. Only one non-skipped row per
+// event id, destination and path, so each destination gets one delivery (B27, B30).
+export const deliveries = pgTable(
+  "deliveries",
+  {
+    id: bigserial({ mode: "number" }).primaryKey(),
+    workspaceId: uuid().notNull().references(() => workspaces.id),
+    eventRow: bigint({ mode: "number" }).notNull().references(() => events.id, { onDelete: "cascade" }),
+    eventId: text().notNull(),
+    destination: text().notNull(),
+    path: text({ enum: ["server", "browser"] }).notNull(),
+    status: text({ enum: DELIVERY_STATUSES }).notNull(),
+    skipReason: text(),
+    attempts: integer().notNull().default(0),
+    nextAt: timestamp({ withTimezone: true }),
+    firstAttemptAt: timestamp({ withTimezone: true }),
+    // Waiting for this source's copy of the event (routeFrom, B27).
+    waitingFor: text(),
+    fallback: boolean().notNull().default(false),
+    payload: jsonb(),
+    response: jsonb(),
+    lastError: jsonb(),
+    configVersion: integer().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull(),
+    updatedAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (t) => [
+    uniqueIndex("deliveries_one_active").on(t.workspaceId, t.eventId, t.destination, t.path).where(sql`${t.status} <> 'skipped'`),
+    index("deliveries_due").on(t.nextAt).where(sql`${t.status} in ('pending', 'retrying') and ${t.path} = 'server'`),
+    index().on(t.workspaceId, t.destination, t.createdAt),
+    index().on(t.eventRow),
+  ],
+);
+
+// A destination paused by a vendor's Retry-After (B33).
+export const destinationState = pgTable(
+  "destination_state",
+  {
+    workspaceId: uuid().notNull().references(() => workspaces.id),
+    destination: text().notNull(),
+    blockedUntil: timestamp({ withTimezone: true }),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.destination] })],
+);
+
+// Vendor credentials, encrypted with FW_SECRET_KEY, never returned (B124).
+export const connections = pgTable(
+  "connections",
+  {
+    workspaceId: uuid().notNull().references(() => workspaces.id),
+    name: text().notNull(),
+    module: text().notNull(),
+    secrets: text().notNull(),
+    // Last four characters of each secret, the only part ever shown.
+    hints: jsonb().notNull(),
+    updatedBy: text().notNull(),
+    updatedAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.name] })],
 );
