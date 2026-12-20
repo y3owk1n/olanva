@@ -11,6 +11,7 @@ const NAV = [
   { to: "events", label: "Events" },
   { to: "destinations", label: "Destinations" },
   { to: "plan", label: "Tracking plan" },
+  { to: "codeless", label: "Codeless events" },
   { to: "consent", label: "Consent" },
   { to: "health", label: "Health" },
   { to: "history", label: "History" },

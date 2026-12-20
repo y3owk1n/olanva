@@ -463,3 +463,45 @@ test("B63 the tracking plan page plans an event, and lists what broke it by rule
   await item.getByText("Latest event").click();
   await expect(item.locator("pre")).toContainText(ids[1]!);
 });
+
+// The draft as an engineer's script would set it, through the signed-in console's session.
+const putDraft = (page: Page, ws: string, config: object) =>
+  page.evaluate(async ([ws, config]) => {
+    const { revision } = await (await fetch(`/api/v1/w/${ws}/draft`)).json();
+    return (await fetch(`/api/v1/w/${ws}/draft`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ config, revision }) })).status;
+  }, [ws, config] as const);
+
+test("B166 a codeless rule for an event an ad platform takes as a purchase warns that browser revenue can be wrong and points to the server", async ({ page }) => {
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("Codeless shop", [[mia, "owner"]]);
+  await signIn(page, mia);
+  await page.goto(`${app.url}/w/${ws}/codeless`);
+  expect(await putDraft(page, ws, { v: 1, plan: { "Order Completed": {}, "Product Viewed": {} }, destinations: { meta: { module: "meta", settings: { pixelId: "1234567890" } } } })).toBe(200);
+  await page.reload();
+
+  const form = page.getByRole("form", { name: "New rule" });
+  const addRule = async (name: string, event: string, path: string) => {
+    await form.getByLabel("Rule name").fill(name);
+    await form.getByLabel("Sends").click();
+    await page.getByRole("option", { name: event }).click();
+    await form.getByLabel("When").click();
+    await page.getByRole("option", { name: "A page is viewed" }).click();
+    await form.getByLabel("Path to match").fill(path);
+    await form.getByRole("button", { name: "Add rule" }).click();
+  };
+  await addRule("product", "Product Viewed", "/p/");
+  await form.getByLabel("Property name").fill("order");
+  await form.getByLabel("Read from").click();
+  await page.getByRole("option", { name: "A link parameter" }).click();
+  await form.getByLabel("Parameter").fill("order_id");
+  await form.getByRole("button", { name: "Add property" }).click();
+  await addRule("thanks", "Order Completed", "/thank-you");
+
+  const rules = page.getByRole("list", { name: "Rules" });
+  const thanks = rules.getByRole("listitem").filter({ hasText: "thanks" });
+  await expect(thanks).toContainText("When a visitor views pages whose path starts with /thank-you.");
+  await expect(thanks).toContainText("order from the link parameter order_id");
+  await expect(thanks.getByRole("alert")).toContainText("Meta takes Order Completed as a purchase");
+  await expect(thanks.getByRole("alert")).toContainText("Send Order Completed from your server instead.");
+  await expect(rules.getByRole("listitem").filter({ hasText: "product" }).getByRole("alert")).toHaveCount(0);
+});

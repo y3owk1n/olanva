@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageHeader } from "@/app/shell";
 import { call, get, type Alert, type AlertRule, type Health, type MatchShares, type PathCounts, type Traffic } from "@/lib/api";
+import { DayCounts } from "@/lib/day-counts";
 import { ago, count, plural } from "@/lib/format";
 import { can, Failed, showError, useDraft, useWorkspace } from "@/lib/workspace";
 
@@ -65,8 +66,37 @@ export function HealthPage() {
           </section>
         ))}
       </div>
+      {h.data && h.data.rules.length > 0 && <RuleFires rules={h.data.rules} />}
       <Alerts />
     </>
+  );
+}
+
+// B164: each published codeless rule's fires per day, and a warning when a steady rule went quiet.
+function RuleFires({ rules }: { rules: Health["rules"] }) {
+  return (
+    <section aria-labelledby="h-rules" className="mt-12">
+      <h2 id="h-rules" className="text-xl font-semibold">
+        Codeless events
+      </h2>
+      <p className="mt-1 max-w-2xl text-muted-foreground">How often each published rule fired, by day. A rule stops firing when the page it reads changes.</p>
+      <ul className="mt-5 grid max-w-4xl gap-6" aria-label="Codeless rules">
+        {rules.map((r) => (
+          <li key={r.id}>
+            <p className="font-medium">
+              {r.event} <span className="font-mono text-sm font-normal text-muted-foreground">{r.id}</span>
+              {!r.enabled && <span className="ml-2 text-sm font-normal text-muted-foreground">Turned off</span>}
+            </p>
+            {r.silent && (
+              <p role="alert" className="mt-1 text-sm font-medium text-destructive">
+                {r.id} fired every day for a week and not once yesterday. The page it reads may have changed. Test it on the live site from Codeless events.
+              </p>
+            )}
+            <DayCounts days={r.days} label={`${r.id} per day`} />
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

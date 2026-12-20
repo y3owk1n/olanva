@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PageHeader } from "@/app/shell";
 import { get, type PlanEntry, type PropertySchema, type ViolationRule } from "@/lib/api";
+import { DayCounts } from "@/lib/day-counts";
 import { ago } from "@/lib/format";
 import { can, Failed, useDraft, useWorkspace } from "@/lib/workspace";
 import { Section } from "./settings";
@@ -287,20 +288,9 @@ function Violations() {
   );
 }
 
-const dayFmt = new Intl.DateTimeFormat("en", { month: "short", day: "numeric", timeZone: "UTC" });
-
 function PerDay({ since, days }: { since: string; days: { day: string; count: number }[] }) {
   const counts = new Map(days.map((d) => [d.day, d.count]));
   const start = new Date(`${since}T00:00:00Z`).getTime();
   const week = Array.from({ length: 7 }, (_, i) => new Date(start + i * 86_400_000).toISOString().slice(0, 10));
-  return (
-    <ol aria-label="Per day" className="mt-3 flex flex-wrap gap-1.5">
-      {week.map((d) => (
-        <li key={d} className="min-w-16 rounded-sm bg-secondary px-2 py-1 text-center text-xs tabular-nums">
-          <span className="block text-muted-foreground">{dayFmt.format(new Date(`${d}T00:00:00Z`))}</span>
-          {counts.get(d) ?? 0}
-        </li>
-      ))}
-    </ol>
-  );
+  return <DayCounts days={week.map((day) => ({ day, count: counts.get(day) ?? 0 }))} />;
 }

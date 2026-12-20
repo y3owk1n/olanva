@@ -64,7 +64,21 @@ export type PlanEntry = {
   [k: string]: unknown;
 };
 export type ViolationRule = { event: string; rule: string; action: "flag" | "block"; message: string; sample: unknown; lastSeenAt: string; total: number; days: { day: string; count: number }[] };
-export type Config = { v: 1; plan: Record<string, PlanEntry>; destinations: Record<string, Destination>; consent?: unknown; identity?: unknown };
+export type UrlMatch = { path?: { op: "equals" | "prefix" | "contains"; value: string }; query?: { param: string; value?: string }; regex?: string };
+export type Extractor =
+  | { from: "url"; part: "href" | "path" | "host" | "hash" }
+  | { from: "query"; param: string }
+  | { from: "text"; selector?: string; number?: boolean }
+  | { from: "attribute"; name: string; selector?: string; number?: boolean }
+  | { from: "dataLayer"; key: string }
+  | { from: "constant"; value: string | number | boolean };
+export type Trigger =
+  | { on: "page"; url: UrlMatch }
+  | { on: "click" | "visible"; selector: string; url?: UrlMatch }
+  | { on: "submit"; selector: string; url?: UrlMatch; identify?: { field: string; kind: "email" | "phone" } }
+  | { on: "dataLayer"; event: string };
+export type CodelessRule = { event: string; trigger: Trigger; properties: Record<string, Extractor>; enabled: boolean };
+export type Config = { v: 1; plan: Record<string, PlanEntry>; destinations: Record<string, Destination>; consent?: unknown; identity?: unknown; rules: Record<string, CodelessRule> };
 
 export type Change = {
   item: string;
@@ -84,6 +98,8 @@ export type Draft = {
   approvals: Workspace["approvals"];
   config: Config;
   changes: Change[];
+  // Things to know before publishing, such as a codeless rule reporting revenue (B166).
+  warnings: { item: string; message: string }[];
 };
 
 export type JsonSchema = {
@@ -144,6 +160,7 @@ export type Health = {
   traffic: Record<"24h" | "7d", Traffic>;
   match: Record<string, { week: MatchShares; before: MatchShares; warnings: string[] }>;
   csp: { destination: string; host: string; directive: string; count: number; lastSeenAt: string }[];
+  rules: { id: string; event: string; enabled: boolean; days: { day: string; count: number }[]; silent: boolean }[];
 };
 
 export type Version = { version: number; kind: string; author: string; publishedAt: string; changes: { item: string; change: string }[]; note: string | null };

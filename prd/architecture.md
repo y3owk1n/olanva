@@ -89,6 +89,7 @@ context.clickIds  { gclid?, gbraid?, wbraid?, fbclid?, ttclid?, msclkid?, li_fat
 context.clickSeen { <click id>: <ms when first seen> }, for Meta's fbc (B47)
 context.cookies   { _fbp?, _fbc?, _ttp?, _ga?, "_ga_<id>"?, _gcl_aw? }
 context.ip, context.userAgent
+context.rule      the codeless rule that emitted the event (B164)
 ```
 
 The collector fills `ip`, `userAgent`, `cookies`, `clickIds` and
@@ -199,8 +200,30 @@ becomes `{ "adapter": "tcf", "map": {...} }`, `metaCapi({...})` becomes
   "destinations": { "<key>": { "module": "webhook", "connection"?: "<name>", "settings": {...}, "purposes": [...], "enabled": true,
                                "events"?: { "<event>" | "*": { "path"?: "server" | "browser" | "both", "as"?: "...", "fields"?: [...] } } } },
   "consent":      { "purposes": [...], "adapter": <adapter>, "gpc": { "deny": [...] } },
-  "identity":     { "purpose": "analytics", "clickIds": { "purpose": "marketing", "param"?: "<fallback gclid param>" } } }
+  "identity":     { "purpose": "analytics", "clickIds": { "purpose": "marketing", "param"?: "<fallback gclid param>" } },
+  "rules":        { "<rule id>": { "event": "<planned event>", "enabled": true, "trigger": <trigger>, "properties": { "<name>": <extractor> } } } }
 ```
+
+A codeless rule (D24) has one trigger and any number of extractors:
+
+```
+{ "on": "page", "url": <url match> }
+{ "on": "click" | "visible", "selector": "<css>", "url"?: <url match> }
+{ "on": "submit", "selector": "<css>", "url"?: <url match>, "identify"?: { "field": "<field name>", "kind": "email" | "phone" } }
+{ "on": "dataLayer", "event": "<dataLayer event name>" }
+<url match>: { "path"?: { "op": "equals" | "prefix" | "contains", "value": "/p/" }, "query"?: { "param": "...", "value"?: "..." }, "regex"?: "..." }
+
+{ "from": "url", "part": "href" | "path" | "host" | "hash" }   { "from": "query", "param": "utm_campaign" }
+{ "from": "text", "selector"?: "<css>", "number"?: true }      { "from": "attribute", "name": "data-sku", "selector"?: "<css>", "number"?: true }
+{ "from": "dataLayer", "key": "ecommerce.value" }              { "from": "constant", "value": "footer" }
+```
+
+An extractor with no `selector` reads the element the trigger saw. No selector
+may name an input, textarea, select or option, and no extractor reads the
+`value` attribute. The SDK also skips any extractor that lands on a form
+field, and reads text without form fields or editable regions (B161). The
+event carries `context.rule`, the rule's id, so health counts its fires
+(B164). The rule's event must be in the plan, checked on publish.
 
 A plan schema is an object schema using only `type`, `properties`,
 `required`, `additionalProperties`, `items`, `enum`, `const`, `anyOf`,
