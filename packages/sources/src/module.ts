@@ -53,3 +53,10 @@ export function at(value: unknown, path: string): unknown {
   for (const k of path.split(".")) v = v !== null && typeof v === "object" ? (v as Record<string, unknown>)[k] : undefined;
   return v;
 }
+
+// JSON with integers too long for a number (Shopify's ids pass 2^53) read as text.
+export function lossless(text: string): unknown {
+  return JSON.parse(text.replace(/([:,[]\s*)(-?\d{16,})(?=\s*[,}\]])/g, '$1"$2"'));
+}
+
+export const text = (v: unknown): string | undefined => (typeof v === "string" && v !== "" ? v : typeof v === "number" ? String(v) : undefined);
