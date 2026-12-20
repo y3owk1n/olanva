@@ -1,8 +1,8 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { and, asc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { catalogue } from "@fluxwren/destinations";
-import { asSystem, deliveries, events } from "@fluxwren/db";
+import { asSystem, deliveries, events, sources } from "@fluxwren/db";
 import { createIngest } from "@fluxwren/ingest";
 import { fakeVendor, freshDatabase, seedConfig, seedSource, via, type FakeVendor, type TestDatabase } from "@fluxwren/testkit";
 import { applyReceipts, deliverDue, routeBatch, VersionCache } from "../src/index.js";
@@ -36,6 +36,7 @@ async function setup(config: (url: string) => unknown, extra: { version: number;
   const deps = { db: t.db, versions, catalogue, now: clock, secretKey: randomBytes(32), random: () => 1, fetch: via(vendor) };
   return {
     ws: web.workspaceId,
+    apiSource: api.sourceId,
     vendor,
     web: (batch: unknown[]) =>
       ingest.request("/v1/batch", { method: "POST", headers: { origin: "https://shop.example" }, body: JSON.stringify({ writeKey: web.writeKey, batch }) }),
@@ -245,4 +246,14 @@ test("B135 a payload that fails the module's validate is not sent and goes to de
   await s.deliver();
   expect(s.vendor.requests).toHaveLength(0);
   expect((await s.deliveries())[0]).toMatchObject({ status: "dead", lastError: { field: "custom_data.value", message: expect.stringContaining("a purchase needs a value and a currency") } });
+});
+
+test("B45 a phone with no country of its own is read in the source's default country before hashing", async () => {
+  const s = await setup(() => ({ v: 1, destinations: { meta } }));
+  await asSystem(t.db, (tx) => tx.update(sources).set({ country: "GB" }).where(eq(sources.id, s.apiSource)));
+  await s.api([track("Signed Up", "b45", { traits: { phone: "07700 900123", email: " Bo@Shop.Example " }, context: { ip: "203.0.113.9" } })]);
+  await s.route();
+  await s.deliver();
+  const sha = (v: string) => createHash("sha256").update(v).digest("hex");
+  expect(s.vendor.requests[0]!.body.data[0].user_data).toMatchObject({ ph: sha("447700900123"), em: sha("bo@shop.example") });
 });
