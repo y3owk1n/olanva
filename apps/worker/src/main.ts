@@ -8,6 +8,7 @@ import { pruneEvents, pruneIngestDedup } from "./maintenance.js";
 import { startRawLogWriter } from "./rawlog.js";
 import { systemClock } from "./routing/clock.js";
 import { deliverDue } from "./routing/deliver.js";
+import { applyReceipts } from "./routing/receipts.js";
 import { runReplay } from "./routing/replay.js";
 import { routeBatch } from "./routing/router.js";
 import { VersionCache } from "./routing/versions.js";
@@ -28,6 +29,7 @@ const loops = [
   every("config refresh", 10_000, () => versions.refresh()),
   every("routing", 500, () => routeBatch(deps)),
   every("delivery", 1000, () => deliverDue(deps)),
+  every("receipts", 5000, async () => void (await applyReceipts(db, systemClock()))),
   every("replay", 2000, () => runReplay({ ...deps, s3, bucket })),
   every("alerts", 60_000, () => checkAlerts({ db, now: systemClock, secretKey: key, ...(mail ? { mail } : {}) })),
   every("dedup prune", 3_600_000, async () => void (await pruneIngestDedup(db))),

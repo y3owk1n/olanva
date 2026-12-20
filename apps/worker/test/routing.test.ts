@@ -5,7 +5,7 @@ import { catalogue } from "@fluxwren/destinations";
 import { asSystem, deliveries, events } from "@fluxwren/db";
 import { createIngest } from "@fluxwren/ingest";
 import { fakeVendor, freshDatabase, seedConfig, seedSource, type FakeVendor, type TestDatabase } from "@fluxwren/testkit";
-import { deliverDue, routeBatch, VersionCache } from "../src/index.js";
+import { applyReceipts, deliverDue, routeBatch, VersionCache } from "../src/index.js";
 
 let t: TestDatabase;
 let now = new Date();
@@ -172,4 +172,14 @@ test("B27 with routeFrom the server copy is used, the browser copy is a duplicat
     ["b27-c", "sent", null, false],
     ["b27-c", "skipped", "duplicate", false],
   ]);
+});
+
+test("B30 a browser delivery with no receipt within 24 hours is unconfirmed", async () => {
+  const s = await setup(() => ({ v: 1, destinations: { ph: { module: "posthog", settings: { apiKey: "phc_x" }, events: { "Order Completed": { path: "browser" } } } } }));
+  await s.web([track("Order Completed", "b30-browser")]);
+  await s.route();
+  await applyReceipts(t.db, now);
+  expect((await s.deliveries()).map((d) => [d.path, d.status])).toEqual([["browser", "pending"]]);
+  await applyReceipts(t.db, new Date(now.getTime() + 25 * 3_600_000));
+  expect((await s.deliveries()).map((d) => [d.path, d.status])).toEqual([["browser", "unconfirmed"]]);
 });
