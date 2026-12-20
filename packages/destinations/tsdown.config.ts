@@ -11,5 +11,7 @@ export default defineConfig(
     platform: "browser" as const,
     minify: true,
     clean: false,
+    // Shared workspace code goes into each part, since the page has nothing else to import from.
+    deps: { alwaysBundle: [/^@fluxwren\//] },
   })),
 );

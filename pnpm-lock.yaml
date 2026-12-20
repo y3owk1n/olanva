@@ -593,6 +593,9 @@ importers:
       '@fluxwren/ids':
         specifier: workspace:*
         version: link:../ids
+      '@fluxwren/spec':
+        specifier: workspace:*
+        version: link:../spec
       libphonenumber-js:
         specifier: 1.13.19
         version: 1.13.19

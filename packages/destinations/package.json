@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@fluxwren/ids": "workspace:*",
+    "@fluxwren/spec": "workspace:*",
     "libphonenumber-js": "1.13.19",
     "zod": "4.6.7"
   },
