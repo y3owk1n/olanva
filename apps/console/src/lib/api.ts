@@ -106,7 +106,8 @@ export type Delivery = {
 export type EventDetail = { eventId: string; copies: { source: string; receivedAt: string; configVersion: number; body: Record<string, unknown> }[]; deliveries: Delivery[] };
 
 export type PathCounts = { total: number; statuses: Record<string, number>; skipped: Record<string, number> };
-export type Health = { at: string; windows: Record<"24h" | "7d", Record<string, { title: string; paths: Record<string, PathCounts> }>> };
+export type Traffic = { events: number; beforeConsent: number; visitors: number };
+export type Health = { at: string; windows: Record<"24h" | "7d", Record<string, { title: string; paths: Record<string, PathCounts> }>>; traffic: Record<"24h" | "7d", Traffic> };
 
 export type Version = { version: number; kind: string; author: string; publishedAt: string; changes: { item: string; change: string }[]; note: string | null };
 export type AuditEntry = { id: number; actor: string; at: string; action: string; target: string | null; detail: unknown };

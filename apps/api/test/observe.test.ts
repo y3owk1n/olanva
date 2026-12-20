@@ -85,6 +85,31 @@ test("B132 a vendor error shows the vendor's message, the field it names and the
   expect(d.error).toMatchObject({ message: "HTTP 404", status: 404, field: "url", fix: expect.stringMatching(/Check the destination's url/) });
 });
 
+test("B134 health counts events with a page's own id apart, as before consent, and not as visitors", async () => {
+  const { ws, path, users } = await h.workspace({ mia: { role: "marketer" } });
+  const web = await seedSource(h.t.db, "browser", ["https://shop.example"], ws, "web");
+  const ephemeral = { ephemeral: true };
+  await createIngest(h.t.db).request("/v1/batch", {
+    method: "POST",
+    headers: { origin: "https://shop.example" },
+    body: JSON.stringify({
+      writeKey: web.writeKey,
+      batch: [
+        { type: "page", messageId: "t1", anonymousId: "a1" },
+        { type: "page", messageId: "t2", anonymousId: "a1" },
+        { type: "page", messageId: "t3", anonymousId: "a2" },
+        { type: "page", messageId: "t4", anonymousId: "page-1", context: ephemeral },
+        { type: "page", messageId: "t5", anonymousId: "page-2", context: ephemeral },
+      ],
+    }),
+  });
+  const versions = new VersionCache(h.t.db);
+  await versions.refresh();
+  await routeBatch({ db: h.t.db, versions, catalogue, now: () => new Date() });
+  const r = await users.mia!.get(`${path}/health`);
+  expect(r.body.traffic["24h"]).toEqual({ events: 5, beforeConsent: 2, visitors: 2 });
+});
+
 test("B129 health counts deliveries per destination and path, with skips in plain words, adding up to events routed", async () => {
   const r = await s.users.vic!.get(`${s.path}/health`);
   const day = r.body.windows["24h"];

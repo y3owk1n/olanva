@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageHeader } from "@/app/shell";
-import { call, get, type Alert, type AlertRule, type Health, type PathCounts } from "@/lib/api";
+import { call, get, type Alert, type AlertRule, type Health, type PathCounts, type Traffic } from "@/lib/api";
 import { ago, count, plural } from "@/lib/format";
 import { can, Failed, showError, useDraft, useWorkspace } from "@/lib/workspace";
 
@@ -38,6 +38,7 @@ export function HealthPage() {
         </Tabs>
       </PageHeader>
       {h.error && <Failed error={h.error} retry={() => h.refetch()} />}
+      {h.data && <TrafficLine t={h.data.traffic[win]} />}
       {h.data && rows.length === 0 && <p className="text-muted-foreground">Nothing routed in this window yet. Destinations show here once events reach them.</p>}
       <div className="grid gap-10">
         {rows.map(([name, d]) => (
@@ -58,6 +59,16 @@ export function HealthPage() {
       </div>
       <Alerts />
     </>
+  );
+}
+
+// B134: events from before consent carry the page's own id, so they are not visitors.
+function TrafficLine({ t }: { t: Traffic }) {
+  if (t.events === 0) return null;
+  return (
+    <p className="mb-8 text-sm">
+      <span className="font-medium tabular-nums">{plural(t.events, "event", "events")}</span> collected, {count(t.beforeConsent)} of them before consent. {plural(t.visitors, "visitor", "visitors")}, counted only once they consent.
+    </p>
   );
 }
 

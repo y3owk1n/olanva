@@ -124,7 +124,22 @@ export function observe(deps: ApiDeps) {
       }
       out[label] = byDest;
     }
-    return c.json({ at: now, windows: out });
+    // B134: events with a page's own id, as before consent, apart from the rest and not counted as visitors.
+    const traffic: Record<string, unknown> = {};
+    for (const [label, ms] of Object.entries(windows)) {
+      const [t] = await c.get("ws")((tx) =>
+        tx
+          .select({
+            events: sql<number>`count(*)::int`,
+            beforeConsent: sql<number>`(count(*) filter (where ${events.ephemeral}))::int`,
+            visitors: sql<number>`(count(distinct ${events.anonymousId}) filter (where not ${events.ephemeral}))::int`,
+          })
+          .from(events)
+          .where(and(eq(events.workspaceId, ws), gte(events.receivedAt, new Date(now.getTime() - ms)))),
+      );
+      traffic[label] = t;
+    }
+    return c.json({ at: now, windows: out, traffic });
   });
 
   // The live event tail, as `fluxwren tail` shows it (B12), for this workspace only.
