@@ -262,17 +262,23 @@ run against a real CMP yet.
 - **Google consent mode** has no documented page reader. `gtag` pushes its
   `arguments` to `dataLayer`, so the SDK scans for
   `['consent', 'default' | 'update', {...}]`. Google counts an unset signal as
-  granted.
+  granted, the SDK does not. A `default` is the site's assumption, so the SDK
+  waits `wait_for_update` (at least 500 ms) for an update before using it,
+  and takes only denials from a `default` with a `region`.
 - **OneTrust** `OnetrustActiveGroups` is `,C0001,C0002,` and the window event
   `OneTrustGroupsUpdated` fires on load and on change with the ids in
   `detail`. C0002 performance, C0003 functional, C0004 targeting are defaults
-  a tenant can rename.
+  a tenant can rename. The event fires before the banner is answered too, so
+  the SDK counts the groups as an answer only once `IsAlertBoxClosed()` is
+  true or they hold more than C0001. Unverified against a live tenant.
 - **Cookiebot** `Cookiebot.consent.{preferences, statistics, marketing}` and
   the window events `CookiebotOnConsentReady`, `CookiebotOnAccept`,
   `CookiebotOnDecline`. Taken from Cybot's GitHub doc and the shipped
   `uc.js`, since the developer page refused automated fetches. Unverified.
 - **GPC** is `Sec-GPC: 1` exactly, never `0`, and
-  `navigator.globalPrivacyControl`. Off by default in Chrome and Safari, on
+  `navigator.globalPrivacyControl`.
+- GPP sections the SDK does not read (Canada, the deprecated uspv1) grant
+  nothing. Off by default in Chrome and Safari, on
   in Firefox private windows.
 
 ## Identity resolution
