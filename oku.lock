@@ -3,6 +3,64 @@
 include = []
 
 [[package]]
+name = 'bun'
+ref = 'github:oven-sh/bun'
+commit = 'bf1961009cf0044c2ddaa485fd3fc911d8d720bf'
+manifest_sha256 = '5bc594a70ba53773ce97ec4eea5e4959ea55696109c49691d816d5fa87cd3e9a'
+version = '1.5.0'
+tag = 'bun-v1.5.0'
+inferred = true
+manifest = "[package]\nname = \"bun\"\nhomepage = \"https://github.com/oven-sh/bun\"\n\n[version]\nfrom = \"github-releases\"\nrepo = \"oven-sh/bun\"\nstrip_prefix = \"bun-v\"\n\n[[artifact]]\nmatch = { os = \"linux\", arch = \"amd64\", libc = \"glibc\" }\nurl = \"https://github.com/oven-sh/bun/releases/download/{{tag}}/bun-linux-x64.zip\"\nsha256_url = \"https://github.com/oven-sh/bun/releases/download/{{tag}}/SHASUMS256.txt\"\nstrip = 1\nbin = [\"bun\"]\n\n[[artifact]]\nmatch = { os = \"linux\", arch = \"amd64\" }\nurl = \"https://github.com/oven-sh/bun/releases/download/{{tag}}/bun-linux-x64-musl.zip\"\nsha256_url = \"https://github.com/oven-sh/bun/releases/download/{{tag}}/SHASUMS256.txt\"\nstrip = 1\nbin = [\"bun\"]\n\n[[artifact]]\nmatch = { os = \"darwin\", arch = \"amd64\" }\nurl = \"https://github.com/oven-sh/bun/releases/download/{{tag}}/bun-darwin-x64.zip\"\nsha256_url = \"https://github.com/oven-sh/bun/releases/download/{{tag}}/SHASUMS256.txt\"\nstrip = 1\nbin = [\"bun\"]\n\n[[artifact]]\nmatch = { os = \"windows\", arch = \"amd64\" }\nurl = \"https://github.com/oven-sh/bun/releases/download/{{tag}}/bun-windows-x64.zip\"\nsha256_url = \"https://github.com/oven-sh/bun/releases/download/{{tag}}/SHASUMS256.txt\"\nstrip = 1\nbin = [\"bun.exe\"]\n\n[[artifact]]\nmatch = { os = \"linux\", arch = \"arm64\", libc = \"glibc\" }\nurl = \"https://github.com/oven-sh/bun/releases/download/{{tag}}/bun-linux-aarch64.zip\"\nsha256_url = \"https://github.com/oven-sh/bun/releases/download/{{tag}}/SHASUMS256.txt\"\nstrip = 1\nbin = [\"bun\"]\n\n[[artifact]]\nmatch = { os = \"linux\", arch = \"arm64\" }\nurl = \"https://github.com/oven-sh/bun/releases/download/{{tag}}/bun-linux-aarch64-musl.zip\"\nsha256_url = \"https://github.com/oven-sh/bun/releases/download/{{tag}}/SHASUMS256.txt\"\nstrip = 1\nbin = [\"bun\"]\n\n[[artifact]]\nmatch = { os = \"darwin\", arch = \"arm64\" }\nurl = \"https://github.com/oven-sh/bun/releases/download/{{tag}}/bun-darwin-aarch64.zip\"\nsha256_url = \"https://github.com/oven-sh/bun/releases/download/{{tag}}/SHASUMS256.txt\"\nstrip = 1\nbin = [\"bun\"]\n\n[[artifact]]\nmatch = { os = \"windows\", arch = \"arm64\" }\nurl = \"https://github.com/oven-sh/bun/releases/download/{{tag}}/bun-windows-aarch64.zip\"\nsha256_url = \"https://github.com/oven-sh/bun/releases/download/{{tag}}/SHASUMS256.txt\"\nstrip = 1\nbin = [\"bun.exe\"]\n"
+
+[package.platform]
+[package.platform.darwin-arm64]
+strategy = 'artifact'
+url = 'https://github.com/oven-sh/bun/releases/download/bun-v1.5.0/bun-darwin-aarch64.zip'
+sha256 = 'f194c2c97c18cf3b1e55b5be86bcc6f31d8fb614e196da266986df44027e6e67'
+verified = 'checksum-file'
+
+[package.platform.linux-amd64-glibc]
+strategy = 'artifact'
+url = 'https://github.com/oven-sh/bun/releases/download/bun-v1.5.0/bun-linux-x64.zip'
+sha256 = 'a88270d43012c3dd0bf41f1977af753851c383b179c889ae1dba822c43533b8e'
+verified = 'checksum-file'
+
+[package.platform.linux-arm64-glibc]
+strategy = 'artifact'
+url = 'https://github.com/oven-sh/bun/releases/download/bun-v1.5.0/bun-linux-aarch64.zip'
+sha256 = '24f0230bcb70747cf48920197a22ba4e057d67636381a3a764b6a77f7062f159'
+verified = 'checksum-file'
+
+[[package]]
+name = 'deno'
+ref = 'github:denoland/deno'
+commit = 'e619bfc68843e4f0b4333622a979e2e9d47ae4b8'
+manifest_sha256 = 'f935af7080cb54b44df0c0ebfb0b550789a9e21942dd281e9767579fc8cea0f1'
+version = '2.9.9'
+tag = 'v2.9.9'
+inferred = true
+manifest = "[package]\nname = \"deno\"\nhomepage = \"https://github.com/denoland/deno\"\n\n[version]\nfrom = \"github-releases\"\nrepo = \"denoland/deno\"\nstrip_prefix = \"v\"\n\n[[artifact]]\nmatch = { os = \"linux\", arch = \"amd64\", libc = \"glibc\" }\nurl = \"https://github.com/denoland/deno/releases/download/{{tag}}/deno-x86_64-unknown-linux-gnu.zip\"\nsha256_url = \"https://github.com/denoland/deno/releases/download/{{tag}}/deno-x86_64-unknown-linux-gnu.zip.sha256sum\"\nbin = [\"deno\"]\n\n[[artifact]]\nmatch = { os = \"darwin\", arch = \"amd64\" }\nurl = \"https://github.com/denoland/deno/releases/download/{{tag}}/deno-x86_64-apple-darwin.zip\"\nsha256_url = \"https://github.com/denoland/deno/releases/download/{{tag}}/deno-x86_64-apple-darwin.zip.sha256sum\"\nbin = [\"deno\"]\n\n[[artifact]]\nmatch = { os = \"windows\", arch = \"amd64\" }\nurl = \"https://github.com/denoland/deno/releases/download/{{tag}}/deno-x86_64-pc-windows-msvc.zip\"\nsha256_url = \"https://github.com/denoland/deno/releases/download/{{tag}}/deno-x86_64-pc-windows-msvc.zip.sha256sum\"\nbin = [\"deno.exe\"]\n\n[[artifact]]\nmatch = { os = \"linux\", arch = \"arm64\", libc = \"glibc\" }\nurl = \"https://github.com/denoland/deno/releases/download/{{tag}}/deno-aarch64-unknown-linux-gnu.zip\"\nsha256_url = \"https://github.com/denoland/deno/releases/download/{{tag}}/deno-aarch64-unknown-linux-gnu.zip.sha256sum\"\nbin = [\"deno\"]\n\n[[artifact]]\nmatch = { os = \"darwin\", arch = \"arm64\" }\nurl = \"https://github.com/denoland/deno/releases/download/{{tag}}/deno-aarch64-apple-darwin.zip\"\nsha256_url = \"https://github.com/denoland/deno/releases/download/{{tag}}/deno-aarch64-apple-darwin.zip.sha256sum\"\nbin = [\"deno\"]\n\n[[artifact]]\nmatch = { os = \"windows\", arch = \"arm64\" }\nurl = \"https://github.com/denoland/deno/releases/download/{{tag}}/deno-aarch64-pc-windows-msvc.zip\"\nsha256_url = \"https://github.com/denoland/deno/releases/download/{{tag}}/deno-aarch64-pc-windows-msvc.zip.sha256sum\"\nbin = [\"deno.exe\"]\n"
+
+[package.platform]
+[package.platform.darwin-arm64]
+strategy = 'artifact'
+url = 'https://github.com/denoland/deno/releases/download/v2.9.9/deno-aarch64-apple-darwin.zip'
+sha256 = '09a92f9c78ae8f6215631156dd5585f038aa81f9e20d185d6f8a7dcfe925e17f'
+verified = 'checksum-file'
+
+[package.platform.linux-amd64-glibc]
+strategy = 'artifact'
+url = 'https://github.com/denoland/deno/releases/download/v2.9.9/deno-x86_64-unknown-linux-gnu.zip'
+sha256 = '96d071a7efe3104f3aab665ea4cfd7be8268a9b0e1ecdb4648b0108da91dd909'
+verified = 'checksum-file'
+
+[package.platform.linux-arm64-glibc]
+strategy = 'artifact'
+url = 'https://github.com/denoland/deno/releases/download/v2.9.9/deno-aarch64-unknown-linux-gnu.zip'
+sha256 = '038787cef2029b4c8260abfea17bbfd7b7af2d62e023d4d629d0006848c36df1'
+verified = 'checksum-file'
+
+[[package]]
 name = 'node'
 ref = './.oku/node.toml'
 manifest_sha256 = 'a3ab4c1a426f5a9fe9297f5bcb69670c0016c0f8f4e55fcec8640bc1387b9b50'

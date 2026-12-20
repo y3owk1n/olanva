@@ -7,3 +7,5 @@ node = { ref = "./.oku/node.toml", version = "26" }
 [packages]
 node = { ref = "./.oku/node.toml", version = "26" }
 pnpm = { ref = "npm:pnpm", version = "12.30.1" }
+bun = { ref = "github:oven-sh/bun", version = "1.5.0" }
+deno = { ref = "github:denoland/deno", version = "2.9.9" }
