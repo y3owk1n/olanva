@@ -204,7 +204,7 @@ event records the config version it was routed under.
 
 ## Console
 
-A server-rendered app over the admin API. Every screen is backed by an admin
+A Vite single page app (D28) served by `api`, over the admin API. Every screen is backed by an admin
 API route, and roles are checked there (D19).
 
 - **Destinations**: catalogue, connect (OAuth or token), standard event
@@ -310,6 +310,21 @@ them, attached the plan verdict and written the raw log.
 5. Fan out: for each destination, check purposes against the event's consent,
    the event filter, the delivery path and the `routeFrom` rule (B27), then
    create a delivery or a skip.
+
+## Environment
+
+```
+DATABASE_URL              Postgres, as a user that can create tables and roles (setup)
+S3_ENDPOINT, S3_BUCKET, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY
+FW_SECRET_KEY             32 random bytes, base64. Encrypts vendor credentials (D19). setup, api and worker refuse to start without it
+FW_AUTH_SECRET            signs console sessions
+FW_PUBLIC_URL             where the console is reached, for links in emails and install pages
+FW_SMTP_URL, FW_MAIL_FROM optional. Alerts and invites by email. Without them the console says email is off
+FW_EVENT_RETENTION_DAYS   default 30
+```
+
+Losing `FW_SECRET_KEY` makes saved vendor credentials unreadable. They must
+then be pasted again. Nothing else depends on it.
 
 ## Deployment
 
