@@ -451,7 +451,11 @@ the collector's own path (dedup, plan check, raw log). Three kinds:
   counts only when entered after that, so connecting fires nothing old.
   A deal's events belong to its first contact. A deal with no contact is
   rejected and listed.
-- **File**: CSV upload with column mapping, preview and validation.
+- **File**: CSV upload with column mapping, preview and validation. A row's
+  id column is its dedupKey, else a hash of the row, so the same file
+  imported twice in a day makes no repeats. Numbers in property columns
+  become numbers unless they start with a zero. At most 100,000 rows a
+  file.
 
 CRM records become `identify` calls with email, phone and a typed CRM id
 (`hubspot_id`, `salesforce_id`), and configured stage changes become events.
@@ -599,7 +603,11 @@ purpose only, under the source's name, dated when the field changed, and
 only from a connector source (`context.sourceConsent`). A pulled record's
 field counts only when its value changes, and one seen for the first time
 is dated at the record's creation, the earliest it can have changed, so an
-old CRM opt-in never outdates a newer choice. An opt-out alone (`Sec-GPC`, a GPP US opt-out) is a choice
+old CRM opt-in never outdates a newer choice. A CSV import names a consent
+column or declares a basis (contract, legitimate interest, consent given
+elsewhere) for the purposes it covers. Its choices are dated by a consent
+date column, else not at all, so they fill a profile only where nothing
+newer is known. An opt-out alone (`Sec-GPC`, a GPP US opt-out) is a choice
 too, carried as `signals.optedOut`. It records only those purposes as
 denied, since the rest of the state is a default. "No browser context" means
 the event carries no consent of its own. Events with no browser context

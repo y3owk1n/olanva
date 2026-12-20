@@ -306,7 +306,14 @@ API route, and roles are checked there (D19).
 - **Sources** (under Settings): sites, servers and connected apps. A
   connected app's page shows its webhook address, last good webhook, what
   it received and turned away per day with reasons, and its settings (B189).
-  `GET /api/v1/source-catalogue` lists the connectors.
+  A CRM read on a schedule shows its last good read and why the last one
+  failed. `GET /api/v1/source-catalogue` lists the connectors.
+- **Import** (under Settings): a CSV file, each column mapped to an id,
+  an identifier, a trait, a property, the time, the event name or a
+  consent purpose. `POST /w/:ws/imports/preview` maps the first 100 rows
+  with their issues and the plan's verdicts. `POST /w/:ws/imports` with
+  `confirmed: true` queues every row as the collector would, into a file
+  source (module `csv`), and records the import (B188).
 
 ## Destination module
 
@@ -356,6 +363,7 @@ workspaces(id, name, approvals)                                        # off | a
 approvals(id, workspace_id, approver, items, at)                       # D23, item hashes seen
 sources.module, .connection, .settings                                # a connector source (D27)
 source_state(source_id, cursor, last_run_at, running_until, last_ok_at, last_error, last_error_at)   # D27, B183, B189. running_until is a pull's lease
+imports(id, workspace_id, source_id, actor, file, spec, rows, imported, skipped)   # B188, B59, with the consent the file declared
 destination_values(workspace_id, destination, key, values)          # B187, what was last written to an app's record
 source_records(source_id, record, consent)                            # B59, a pulled record's last consent fields, so only a change counts
 source_days(source_id, day, received, rejected)                       # B189
