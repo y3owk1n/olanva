@@ -243,7 +243,9 @@ vendor in tests.
 
 ```
 config_versions(id, status, author, created_at, published_at, body)   # status draft | published
-users(id, email, role, oidc_subject)
+auth.*                                                                 # Better Auth: user, session, account, verification
+members(workspace_id, user_id, role, approver)                         # D19, role per workspace
+api_keys(id, workspace_id, user_id, name, hash, last4, created_at, last_used_at)   # acts as its user
 connections(destination, kind, secret_encrypted, expires_at)            # OAuth tokens or keys
 audit_log(id, actor, action, target, at, detail)
 workspaces(id, name, approvals_mode)
@@ -310,6 +312,28 @@ them, attached the plan verdict and written the raw log.
 5. Fan out: for each destination, check purposes against the event's consent,
    the event filter, the delivery path and the `routeFrom` rule (B27), then
    create a delivery or a skip.
+
+## Accounts
+
+Better Auth signs users in (email and password, OIDC later) and marks
+instance admins through its admin plugin. Its tables live in the `auth`
+schema, created by `setup`. Workspace roles are Fluxwren's own `members`
+table, with `approver` as a flag beside the role (D19): Better Auth's
+organization roles do not combine, so "marketer and approver" could not pass
+one check. Workspace ids stay UUIDs for D8.
+
+The first instance admin comes from the CLI on the server, so a stranger who
+finds a new console first cannot claim it:
+
+```
+docker compose run --rm setup cli admin create --email me@shop.example
+```
+
+It prints a one-time password. From then on the console adds users. API keys
+are made in the console by any member, carry that member's role, and are what
+`fluxwren pull`, `push`, `replay` and `doctor` use against the admin API
+(`FLUXWREN_API_URL`, `FLUXWREN_API_KEY`). `workspace create`, `source create`
+and `tail` stay operator commands over `DATABASE_URL`.
 
 ## Environment
 

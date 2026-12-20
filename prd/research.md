@@ -180,6 +180,19 @@ response, not from script (D4).
   without code, and Heap defines them retroactively over autocaptured
   history (snippet, vendor comparisons).
 
+## Better Auth 1.7.31 and pg-boss 12.43.0, read from installed source 2026-12-21 (primary)
+
+- Organization roles are a comma separated string. A permission check passes
+  only if one role alone covers it, so roles do not combine.
+- Ids are random strings unless `advanced.database.generateId: "uuid"`.
+- `emailAndPassword.disableSignUp` also blocks server-side `signUpEmail`. The
+  admin plugin's `createUser` works server-side with no session.
+- `getMigrations` (from `better-auth/db/migration`) needs the Kysely path,
+  for example a pg `Pool`, and uses its `search_path`.
+- API keys are the `@better-auth/api-key` package, user or organization scoped.
+- pg-boss has `migrate: false`, exports its construction SQL, and creates
+  tables at runtime only for partitioned queues and queue stats.
+
 ## Local object storage
 
 MinIO's GitHub repo is archived and its Docker Hub image is gone (checked
