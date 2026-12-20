@@ -103,6 +103,8 @@ payload a destination module produces. The tag is the build order step in
   failing fields named, and the published version stays in place.
 - B39 [3] A destination module's `map` returns the payload its fixtures
   expect for every fixture event.
+- B203 [3] An event rule's `as` renames a track event for that destination
+  only, on the server and the browser path alike.
 
 ## Dual path delivery
 
