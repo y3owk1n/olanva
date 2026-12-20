@@ -1,1 +1,1 @@
-export { createIngest } from "./app.js";
+export { connectorQueue, createIngest } from "./app.js";

@@ -139,8 +139,9 @@ async function accept(deps: Deps, c: Context, writeKey: unknown, raws: unknown[]
 }
 
 // Queues events from a source: dedup, the plan's verdict, the raw log and the tail (B1, B4, B7).
-// Connector events come here already mapped (D27).
-async function enqueue(deps: Deps, c: Context, source: Source, events: Event[]): Promise<void> {
+// Connector events come here already mapped (D27). also: more work in the same transaction, as a
+// pull's cursor, kept only if the events are (B183).
+async function enqueue(deps: Deps, c: Context | undefined, source: Source, events: Event[], also?: (tx: Tx) => Promise<void>): Promise<void> {
   const db = deps.db;
   const receivedAt = deps.now();
   const rcv = receivedAt.toISOString();
@@ -150,13 +151,15 @@ async function enqueue(deps: Deps, c: Context, source: Source, events: Event[]):
     const event = { ...e, messageId: e.messageId ?? newEventId() };
     if (!byId.has(event.messageId)) byId.set(event.messageId, event);
   }
-  if (source.type === "browser") await fromBrowser(deps, c, source, [...byId.values()]);
+  if (source.type === "browser" && c) await fromBrowser(deps, c, source, [...byId.values()]);
   // The plan's verdict on each event (D15). A violation never fails the request.
   const { config } = await published(deps, source.workspaceId);
   const verdicts = new Map<string, Verdict>([...byId.values()].map((e) => [e.messageId, check(config.plan, e)]));
 
   // One transaction, so 200 means every event is queued and bound for the raw log (B1, B4).
   await inWorkspace(db, source.workspaceId, async (tx) => {
+    await also?.(tx);
+    if (byId.size === 0) return;
     // An id seen from this source in the last 24 hours is accepted and dropped (B7).
     const fresh = await tx
       .insert(ingestDedup)
@@ -182,7 +185,7 @@ async function enqueue(deps: Deps, c: Context, source: Source, events: Event[]):
         eventId: event.messageId,
         receivedAt,
         body: event,
-        ownOrigin: source.type === "browser" ? c.req.header("sec-fetch-site") === "same-origin" : null,
+        ownOrigin: source.type === "browser" ? c?.req.header("sec-fetch-site") === "same-origin" : null,
       })),
     );
     await tx.insert(rawOutbox).values(
@@ -501,10 +504,22 @@ async function tallySource(tx: Tx, source: Source, at: Date, rejected: string | 
 // A connector's event on the wire. A key the site's own event also uses (shared) gives the same
 // id as that event (B22). Otherwise the key is the source's own, so two sources never collide.
 // Consent a record field gives rides as context.sourceConsent, dated when the field changed (B59).
-function connectorEvent(source: Source, { dedupKey, shared, consent, ...e }: SourceEvent, now: Date): Event | undefined {
+function connectorEvent(source: Source, { dedupKey, shared, consent, record: _, ...e }: SourceEvent, now: Date): Event | undefined {
   const key = shared ? dedupKey : `${source.id}:${dedupKey}`;
-  const changes = consent?.map((x) => ({ ...x, at: x.at || e.timestamp || now.toISOString() }));
+  const changes = consent?.map(({ since: _s, ...x }) => ({ ...x, at: x.at || e.timestamp || now.toISOString() }));
   const event = { ...e, messageId: deriveEventId(source.workspaceId, e.event ?? e.type, key), ...(changes?.length && { context: { ...e.context, sourceConsent: changes } }) };
   const parsed = connectorEventSchema.safeParse(event);
   return parsed.success && Buffer.byteLength(JSON.stringify(event)) <= MAX_EVENT_BYTES ? (parsed.data as Event) : undefined;
+}
+
+// For the worker's pull runner (D27): a pulled page's events queued as the collector queues any,
+// with the page's own bookkeeping (cursor, counts) in the same transaction.
+export function connectorQueue(db: Db, opts: { now?: () => Date } = {}) {
+  const deps: Deps = { db, now: opts.now ?? (() => new Date()), ip: { trusted: PRIVATE_RANGES }, configs: new Map() };
+  // invalid: how many events the connector made that are not valid ones.
+  return (source: Source, events: SourceEvent[], also: (tx: Tx, invalid: number) => Promise<void>): Promise<void> => {
+    const made = events.map((e) => connectorEvent(source, e, deps.now()));
+    const valid = made.filter((e): e is Event => e !== undefined);
+    return enqueue(deps, undefined, source, valid, (tx) => also(tx, made.length - valid.length));
+  };
 }
