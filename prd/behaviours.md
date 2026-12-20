@@ -101,7 +101,9 @@ payload a destination module produces. The tag is the build order step in
 - B36 [3] Replay, from the console or `fluxwren replay`, resends dead deliveries,
   or raw log events for a time range, to the named destinations with their
   original event ids. It skips deliveries already `sent` unless forced, and
-  reports, without sending, events older than the module's `maxEventAge`.
+  reports, without sending, events that happened longer ago than the
+  module's `maxEventAge`, by the event's own time or its arrival, whichever
+  is earlier.
 - B37 [3] A published config routes every event received from 60 seconds
   after publish. Each event records the config version it was routed under.
 - B38 [3] Publishing a draft that fails the config schema is refused with the

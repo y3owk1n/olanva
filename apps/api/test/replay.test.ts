@@ -66,7 +66,7 @@ test("B36 replay resends dead deliveries or raw log events with their ids, skips
   expect(forced.report).toMatchObject({ resent: 2, alreadySent: 0 });
   expect(sentIds()).toEqual(["e1", "e2", "e1", "e2", "e1", "e2", "e1", "e2"]);
 
-  now = new Date(Date.now() + 31 * 86_400_000);
+  now = new Date(Date.now() + 6 * 365 * 86_400_000);
   const old = await run({ destinations: ["hook"], mode: "range", from, to, force: true });
   expect(old.report).toMatchObject({ resent: 0, tooOld: { count: 2, eventIds: ["e1", "e2"] } });
   expect(sentIds()).toHaveLength(8);

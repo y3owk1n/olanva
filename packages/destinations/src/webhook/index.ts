@@ -28,7 +28,8 @@ export const webhook = defineDestination<z.infer<typeof settings>>({
   defaultPath: "server",
   map: (event) => event,
   validate: () => [],
-  maxEventAgeMs: 30 * 86_400_000,
+  // A receiver of our own has no limit. Five years, so an imported history still goes (B188).
+  maxEventAgeMs: 5 * 365 * 86_400_000,
   errors: [
     { match: /^HTTP 40[13]$/, field: "authorization", fix: "The receiving server refused the request. Check the destination's Authorization." },
     { match: /^HTTP 404$/, field: "url", fix: "Nothing answers at this URL. Check the destination's url." },
