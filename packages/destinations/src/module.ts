@@ -43,6 +43,8 @@ export type DestinationModule<S = Record<string, unknown>> = {
   errors?: readonly KnownError[];
   // What a server `sent` means for this vendor, for health (B129). Defaults to "sent".
   sentLabel?: string;
+  // Has a prebuilt browser part, dist/browser/<name>.iife.js (D16).
+  browser?: true;
   server?: {
     batchSize: number;
     // One result per payload, in order.

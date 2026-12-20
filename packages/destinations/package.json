@@ -7,18 +7,21 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
-    }
+    },
+    "./browser/*": "./dist/browser/*"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsdown && tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
   },
   "dependencies": {
+    "@fluxwren/ids": "workspace:*",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "26.6.12",
+    "tsdown": "0.23.11",
     "vitest": "5.1.2"
   }
 }

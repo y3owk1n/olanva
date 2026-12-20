@@ -476,6 +476,9 @@ importers:
 
   packages/destinations:
     dependencies:
+      '@fluxwren/ids':
+        specifier: workspace:*
+        version: link:../ids
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -483,6 +486,9 @@ importers:
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
+      tsdown:
+        specifier: 0.23.11
+        version: 0.23.11(tsx@4.23.16)(typescript@7.1.2)
       vitest:
         specifier: 5.1.2
         version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(tsx@4.23.16))

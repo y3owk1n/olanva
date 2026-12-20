@@ -1,0 +1,15 @@
+import { defineConfig } from "tsdown";
+
+// Each module's browser part as one script the collector serves before the SDK core (D16).
+const parts = ["posthog", "mixpanel"];
+
+export default defineConfig(
+  parts.map((name) => ({
+    entry: { [name]: `src/${name}/part.ts` },
+    outDir: "dist/browser",
+    format: "iife" as const,
+    platform: "browser" as const,
+    minify: true,
+    clean: false,
+  })),
+);

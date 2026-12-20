@@ -1,0 +1,82 @@
+import { z } from "zod";
+import { defineDestination, resultFromResponse, type Issue, type Result } from "../module.js";
+import { mapPostHog, type PostHogEvent, type PostHogSettings } from "./map.js";
+
+const bytes = (s: string) => new TextEncoder().encode(s).length;
+
+const settings: z.ZodType<PostHogSettings> = z.object({
+  // https://eu.i.posthog.com for EU Cloud, or your own host.
+  host: z.url().default("https://us.i.posthog.com"),
+  // The project API key (phc_...). PostHog treats it as public, so it is a setting, not a secret.
+  apiKey: z.string().min(1),
+  groupType: z.string().min(1).max(400).default("company"),
+});
+
+// Not verified against a live PostHog project. Built from the capture docs read 2026-12-21.
+export const posthog = defineDestination<PostHogSettings>({
+  name: "posthog",
+  title: "PostHog",
+  category: "analytics",
+  settings,
+  secrets: [],
+  defaultPath: "server",
+  map: mapPostHog,
+  validate(payload) {
+    const p = payload as PostHogEvent;
+    const issues: Issue[] = [];
+    if (!p.event || bytes(p.event) > 200) issues.push({ field: "event", message: "an event name of 1 to 200 bytes" });
+    if (!p.distinct_id || bytes(p.distinct_id) > 200) issues.push({ field: "distinct_id", message: "a distinct id of 1 to 200 bytes" });
+    return issues;
+  },
+  // PostHog states no limit on event age. This is the window we keep for replay.
+  maxEventAgeMs: 365 * 86_400_000,
+  sentLabel: "accepted by PostHog",
+  errors: [{ match: /api[ _]?key|token/i, field: "apiKey", fix: "Check the project API key, which starts with phc_, under Project settings in PostHog." }],
+  browser: true,
+  server: {
+    // The batch body must stay under 20 MB.
+    batchSize: 500,
+    async send(payloads, s, ctx) {
+      let result: Result;
+      try {
+        const res = await ctx.fetch(`${s.host.replace(/\/$/, "")}/batch/`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ api_key: s.apiKey, batch: payloads }),
+          ...(ctx.signal ? { signal: ctx.signal } : {}),
+        });
+        result = await resultFromResponse(res, ctx.now);
+      } catch (err) {
+        result = { ok: false, retryable: true, error: { message: `could not reach PostHog: ${String(err)}` } };
+      }
+      return payloads.map(() => result);
+    },
+  },
+});
+
+export const fixtures = [
+  {
+    name: "a track event keeps its id, time and properties",
+    settings: { apiKey: "phc_test" },
+    event: { type: "track", event: "Order Completed", messageId: "0192f0c4-7d3e-7b1a-9c2d-3e4f5a6b7c8d", anonymousId: "a1", userId: "u1", timestamp: "2026-12-01T10:00:00.000Z", properties: { total: 42 }, context: { ip: "203.0.113.9" } },
+    expected: { event: "Order Completed", distinct_id: "u1", uuid: "0192f0c4-7d3e-7b1a-9c2d-3e4f5a6b7c8d", timestamp: "2026-12-01T10:00:00.000Z", properties: { $lib: "fluxwren", $ip: "203.0.113.9", total: 42 } },
+  },
+  {
+    name: "a page is a $pageview with the page url",
+    settings: { apiKey: "phc_test" },
+    event: { type: "page", messageId: "m-2", anonymousId: "a1", receivedAt: "2026-12-01T10:00:01.000Z", properties: { url: "https://shop.example/p/1", path: "/p/1", title: "Shoe" } },
+    expected: { event: "$pageview", distinct_id: "a1", timestamp: "2026-12-01T10:00:01.000Z", properties: { $lib: "fluxwren", url: "https://shop.example/p/1", path: "/p/1", title: "Shoe", $current_url: "https://shop.example/p/1", $pathname: "/p/1", $referrer: undefined, $title: "Shoe" } },
+  },
+  {
+    name: "identify sets person properties and links the visitor",
+    settings: { apiKey: "phc_test" },
+    event: { type: "identify", messageId: "m-3", anonymousId: "a1", userId: "u1", traits: { email: "ann@shop.example" } },
+    expected: { event: "$identify", distinct_id: "u1", properties: { $lib: "fluxwren", $set: { email: "ann@shop.example" }, $anon_distinct_id: "a1" } },
+  },
+  {
+    name: "group identifies the group with the configured type",
+    settings: { apiKey: "phc_test", groupType: "account" },
+    event: { type: "group", messageId: "m-4", userId: "u1", groupId: "acme", traits: { plan: "pro" } },
+    expected: { event: "$groupidentify", distinct_id: "u1", properties: { $lib: "fluxwren", $group_type: "account", $group_key: "acme", $group_set: { plan: "pro" } } },
+  },
+];
