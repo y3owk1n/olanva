@@ -41,6 +41,8 @@ export type DestinationModule<S = Record<string, unknown>> = {
   // Oldest event the vendor accepts, in milliseconds (B36).
   maxEventAgeMs: number;
   errors?: readonly KnownError[];
+  // What a server `sent` means for this vendor, for health (B129). Defaults to "sent".
+  sentLabel?: string;
   server?: {
     batchSize: number;
     // One result per payload, in order.

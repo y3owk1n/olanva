@@ -20,6 +20,11 @@ export const webhook = defineDestination<z.infer<typeof settings>>({
   map: (event) => event,
   validate: () => [],
   maxEventAgeMs: 30 * 86_400_000,
+  errors: [
+    { match: /^HTTP 40[13]$/, field: "headers", fix: "The receiving server refused the request. Check the auth header in the destination's headers." },
+    { match: /^HTTP 404$/, field: "url", fix: "Nothing answers at this URL. Check the destination's url." },
+    { match: /^could not reach /, field: "url", fix: "The host did not answer. Check the url and that the server is up." },
+  ],
   server: {
     batchSize: 100,
     async send(payloads, s, ctx) {
