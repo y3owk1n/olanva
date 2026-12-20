@@ -15,7 +15,7 @@ payload a destination module produces. The tag is the build order step in
   `/v1/i`, `/v1/p`, `/v1/s`, `/v1/g`, `/v1/a`) and an analytics.js client
   pointed at it sends events that arrive unchanged in the raw log, apart from
   the request context the collector adds under `context` (`ip`, `userAgent`
-  and vendor cookies), which replay needs.
+  and vendor cookies), which replay needs (D33).
 - B3 [1] A browser source rejects a request whose `Origin` is not in its
   `origins` list with 403.
 - B4 [1] Every accepted event appears in the raw log within 60 seconds,

@@ -564,3 +564,13 @@ the name never means other secrets. Rollback uses the old connection while
 it exists, and is refused with the connection named when it was deleted. Why: the runner reads secrets
 at send time, so changing one in place would change what live traffic sends
 with no publish, no approval and no version to roll back to.
+
+## D33. The raw log keeps the request context the collector adds
+
+The collector writes browser events to the raw log after it fills
+`context.ip`, `context.userAgent` and the vendor cookies from the request
+(B20), so B2's "unchanged" means unchanged apart from those fields. Why:
+replay resends from the raw log (B36), and an ad destination resent without
+the visitor's IP and cookies matches fewer people than the first send did.
+The client's own fields are never rewritten. A user agent the client sent is
+kept.

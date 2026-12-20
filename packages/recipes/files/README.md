@@ -12,6 +12,7 @@ Every recipe must:
   the page posted to its own origin, B170). Browsers send it only to https
   sites and localhost, so a plain http site never ticks that item
 - pass the client IP in `X-Forwarded-For` and your host in `X-Forwarded-Host`
+  (Next.js cannot add the IP itself, see below)
 - pass `Set-Cookie` back unchanged (the identity cookie, step 4)
 - not cache `/_e/v1/*` POST responses
 
