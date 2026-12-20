@@ -1,0 +1,4 @@
+import { register } from "../browser-part.js";
+import { part } from "./browser.js";
+
+register("meta", part);
