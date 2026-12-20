@@ -1,3 +1,6 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { serveStatic } from "@hono/node-server/serve-static";
 import { isAPIError } from "better-auth/api";
 import { Hono } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
@@ -19,5 +22,15 @@ export function createApi(deps: ApiDeps) {
   app.route("/", installPage(deps));
   app.use("/api/v1/*", actor(deps));
   app.route("/api/v1", routes(deps));
+  if (deps.consoleDir) {
+    const dir = deps.consoleDir;
+    app.use("/assets/*", serveStatic({ root: dir, onFound: (_, c) => c.header("cache-control", "public, max-age=31536000, immutable") }));
+    // The console routes in the browser, so any other page gets its shell.
+    app.get("*", async (c) => {
+      if (c.req.path.startsWith("/api/")) return c.json({ error: { message: "no such route" } }, 404);
+      c.header("cache-control", "no-cache");
+      return c.html(await readFile(join(dir, "index.html"), "utf8"));
+    });
+  }
   return app;
 }

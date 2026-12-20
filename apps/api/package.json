@@ -18,6 +18,7 @@
   "dependencies": {
     "@fluxwren/auth": "workspace:*",
     "@fluxwren/config": "workspace:*",
+    "@fluxwren/console": "workspace:*",
     "@fluxwren/db": "workspace:*",
     "@fluxwren/destinations": "workspace:*",
     "@fluxwren/recipes": "workspace:*",

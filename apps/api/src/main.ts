@@ -1,3 +1,5 @@
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import { serve } from "@hono/node-server";
 import { createAuth } from "@fluxwren/auth";
 import { secretKey } from "@fluxwren/config";
@@ -26,6 +28,7 @@ const db = connect(env("DATABASE_URL"));
 const publicUrl = env("FW_PUBLIC_URL");
 const auth = createAuth({ pool: db.$client, secret: env("FW_AUTH_SECRET"), baseURL: publicUrl });
 const collectorUrl = process.env["FW_COLLECTOR_URL"];
-const app = createApi({ db, auth, catalogue, secretKey: key, publicUrl, now: () => new Date(), tail: new Tail(db), ...(collectorUrl ? { collectorUrl } : {}) });
+const consoleDir = join(dirname(createRequire(import.meta.url).resolve("@fluxwren/console/package.json")), "dist");
+const app = createApi({ db, auth, catalogue, secretKey: key, publicUrl, now: () => new Date(), tail: new Tail(db), consoleDir, ...(collectorUrl ? { collectorUrl } : {}) });
 const port = Number(process.env["PORT"] ?? 8080);
 serve({ fetch: app.fetch, port }, (info) => process.stdout.write(`api listening on ${info.port}\n`));
