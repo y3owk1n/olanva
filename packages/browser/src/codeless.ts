@@ -28,8 +28,21 @@ export type Emit = {
 type Ctx = { el?: Element };
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-// E.164 allows 15 digits at most, so a card number never passes.
-const phone = (v: string) => /^\+?[\d\s().-]+$/.test(v) && /^\d{6,15}$/.test(v.replace(/\D/g, ""));
+// E.164 allows 15 digits at most, so a 16-digit card never passes. Shorter cards (Amex is 15)
+// pass the Luhn check, which a phone number does only by chance, so 13 to 15 digits that pass it are refused.
+function luhn(digits: string): boolean {
+  let sum = 0;
+  for (let i = 0; i < digits.length; i++) {
+    let d = Number(digits[digits.length - 1 - i]);
+    if (i % 2 === 1) d = d * 2 > 9 ? d * 2 - 9 : d * 2;
+    sum += d;
+  }
+  return sum % 10 === 0;
+}
+const phone = (v: string) => {
+  const digits = v.replace(/\D/g, "");
+  return /^\+?[\d\s().-]+$/.test(v) && /^\d{6,15}$/.test(digits) && !(digits.length >= 13 && luhn(digits));
+};
 
 // A form field, or anything inside an editable region: what a visitor types or chooses.
 export const typed = (el: Element) => el.matches("input, textarea, select, option") || (el as HTMLElement).isContentEditable === true;
