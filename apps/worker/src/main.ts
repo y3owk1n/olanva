@@ -7,6 +7,7 @@ import { pruneEvents, pruneIngestDedup } from "./maintenance.js";
 import { startRawLogWriter } from "./rawlog.js";
 import { systemClock } from "./routing/clock.js";
 import { deliverDue } from "./routing/deliver.js";
+import { runReplay } from "./routing/replay.js";
 import { routeBatch } from "./routing/router.js";
 import { VersionCache } from "./routing/versions.js";
 
@@ -17,12 +18,15 @@ const versions = new VersionCache(db);
 await versions.refresh();
 const deps = { db, versions, catalogue, now: systemClock, secretKey: key };
 
+const s3 = s3FromEnv();
+const bucket = env("S3_BUCKET");
 const loops = [
-  startRawLogWriter({ db, s3: s3FromEnv(), bucket: env("S3_BUCKET"), instance: hostname() }),
+  startRawLogWriter({ db, s3, bucket, instance: hostname() }),
   // A publish routes within 10 seconds (B37 allows 60).
   every("config refresh", 10_000, () => versions.refresh()),
   every("routing", 500, () => routeBatch(deps)),
   every("delivery", 1000, () => deliverDue(deps)),
+  every("replay", 2000, () => runReplay({ ...deps, s3, bucket })),
   every("dedup prune", 3_600_000, async () => void (await pruneIngestDedup(db))),
   every("event prune", 3_600_000, () => pruneEvents(db, retentionDays)),
 ];
