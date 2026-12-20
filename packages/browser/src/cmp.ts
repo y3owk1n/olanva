@@ -98,9 +98,10 @@ export function watchCmp(p: Policy, report: Report) {
       return;
     }
     case "cookiebot": {
+      // Before a response the consent is Cookiebot's default, not the visitor's answer.
       const read = () => {
         const c = w["Cookiebot"]?.consent;
-        if (c) send({ adapter: "cookiebot", consent: { preferences: !!c.preferences, statistics: !!c.statistics, marketing: !!c.marketing } });
+        if (c && w["Cookiebot"].hasResponse) send({ adapter: "cookiebot", consent: { preferences: !!c.preferences, statistics: !!c.statistics, marketing: !!c.marketing } });
       };
       for (const name of ["CookiebotOnConsentReady", "CookiebotOnAccept", "CookiebotOnDecline"]) addEventListener(name, read);
       if (w["Cookiebot"]?.hasResponse) read();

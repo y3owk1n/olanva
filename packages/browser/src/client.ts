@@ -135,8 +135,9 @@ export function createClient(opts: ClientOptions) {
     return out;
   };
 
-  async function flush(): Promise<void> {
-    if (inflight || answering || queue.length === 0) return;
+  // force: sends while an answer waits, for the events tracked before it. Says whether a batch went.
+  async function flush(force = false): Promise<boolean> {
+    if (inflight || (answering && !force) || queue.length === 0) return false;
     inflight = true;
     const batch = nextBatch(queue);
     let drop: Queued[] = [];
@@ -157,13 +158,14 @@ export function createClient(opts: ClientOptions) {
     if (drop.length === 0) {
       backoff = Math.min(Math.max(1000, backoff * 2), 60_000);
       schedule(backoff);
-      return;
+      return false;
     }
     backoff = 0;
     const gone = new Set(drop.map((e) => e.messageId));
     queue = queue.filter((e) => !gone.has(e.messageId));
     save();
-    if (queue.length) void flush();
+    if (queue.length && !force) void flush();
+    return true;
   }
 
   // Receipts tell the console a browser part fired or failed (B30). Best effort.
@@ -289,6 +291,8 @@ export function createClient(opts: ClientOptions) {
     deciding = deciding.then(async () => {
       answering = true;
       await sending;
+      // Events tracked before this answer leave first, under the cookie they were tracked with (B55).
+      while (await flush(true));
       let reply: { purposes: string[]; anonymousId: string | null } = {
         purposes: granted(rules, purposes, (navigator as { globalPrivacyControl?: boolean }).globalPrivacyControl === true),
         anonymousId: null,
@@ -309,7 +313,8 @@ export function createClient(opts: ClientOptions) {
     });
     return deciding;
   }
-  if (rules.adapter.adapter === "none") void decide(rules.adapter.granted);
+  // With no banner the page's own grant is the answer, and says so for the checklist (B170).
+  if (rules.adapter.adapter === "none") void decide(rules.adapter.granted, { cmp: "none" });
   else if (rules.adapter.adapter !== "api") watchCmp(rules, (purposes, signals) => void decide(purposes, signals));
 
   // Each call returns the event id, to pass to a backend as x-fw-event-id (D8).
