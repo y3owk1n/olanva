@@ -117,7 +117,12 @@ export function createIngest(db: Db): Hono {
     const type = { "content-type": "text/javascript; charset=utf-8" };
     if (!source) return c.body(`/* fluxwren: unknown write key ${JSON.stringify(key)} */\n`, 404, type);
     const config = JSON.stringify(JSON.stringify({ workspaceId: source.workspaceId }));
-    return c.body(sdk.replace(/(["'`])%%FW_CONFIG%%\1/, config), 200, { ...type, "cache-control": "public, max-age=300" });
+    const body = sdk.replace(/(["'`])%%FW_CONFIG%%\1/, config);
+    // Short enough that a publish reaches pages within B120's 60 seconds.
+    const etag = `"${createHash("sha256").update(body).digest("base64url").slice(0, 22)}"`;
+    const headers = { ...type, "cache-control": "public, max-age=30", etag };
+    if (c.req.header("if-none-match") === etag) return c.body(null, 304, headers);
+    return c.body(body, 200, headers);
   });
 
   app.use("/v1/*", bodyLimit({ maxSize: MAX_BATCH_BYTES, onError: (c) => c.json({ error: "batch too large" }, 413) }));
