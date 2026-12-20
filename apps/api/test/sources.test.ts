@@ -653,3 +653,39 @@ test("B189 a CRM read on a schedule alerts when its reads fail for the window, n
   }
   expect(await messages()).toEqual(["CRM quiet: crm has not been read in the last 1h"]);
 });
+
+test("B211 a CRM conversion to TikTok goes as a custom CRM event with the lead id, apart from web events", async () => {
+  const s = await crmShop(
+    { name: "tt", module: "tiktok", settings: { pixelCode: "C9ABCDEF1234567890", crmEventSetId: "CRM7654321" }, secrets: { accessToken: "tt".padEnd(30, "x") } },
+    { tiktokLeadIdProperty: "tiktok_lead" },
+  );
+  s.hs.contacts.push({ id: "901", properties: { email: "rae@shop.example", tiktok_lead: "7312345678901234567", createdate: daysAgo(4).toISOString(), lastmodifieddate: daysAgo(2).toISOString() } });
+  s.hs.deals.push({ id: "9901", properties: { amount: "75", deal_currency_code: "USD", hs_lastmodifieddate: daysAgo(1).toISOString(), hs_v2_date_entered_closedwon: daysAgo(1).toISOString() } });
+  s.hs.links.set("9901", "901");
+  // The site's own purchase, routed in the same pass.
+  expect((await s.visited([{ type: "track", event: "Order Completed", messageId: "web-1", userId: "u-rae", properties: { order_id: "w1", revenue: 20, currency: "USD" }, context: { page: { url: "https://shop.example/thanks" }, ip: "203.0.113.9" } }])).status).toBe(200);
+  vendor.requests.length = 0;
+  vendor.respond({ status: 200, body: { code: 0, message: "OK" } }, { status: 200, body: { code: 0, message: "OK" } });
+  await s.pull();
+
+  const sent = vendor.requests.filter((r) => r.path.endsWith("/event/track/"));
+  const bySource = Object.fromEntries(sent.map((r) => [r.body.event_source, r.body]));
+  expect(Object.keys(bySource).sort()).toEqual(["crm", "web"]);
+  expect(bySource["web"]).toMatchObject({ event_source_id: "C9ABCDEF1234567890", data: [{ event: "Purchase" }] });
+  expect(bySource["crm"].event_source_id).toBe("CRM7654321");
+  expect(bySource["crm"].data).toEqual([
+    expect.objectContaining({ event: "Deal Won", lead: { lead_id: "7312345678901234567", lead_event_source: "HubSpot" }, user: expect.objectContaining({ email: sha("rae@shop.example") }) }),
+  ]);
+});
+
+test("B211 a CRM conversion to TikTok with no CRM event set id is skipped", async () => {
+  const s = await crmShop({ name: "tt", module: "tiktok", settings: { pixelCode: "C9ABCDEF1234567890" }, secrets: { accessToken: "tt".padEnd(30, "x") } });
+  s.hs.contacts.push({ id: "902", properties: { email: "sol@shop.example", createdate: daysAgo(4).toISOString(), lastmodifieddate: daysAgo(2).toISOString() } });
+  s.hs.deals.push({ id: "9902", properties: { hs_lastmodifieddate: daysAgo(1).toISOString(), hs_v2_date_entered_closedwon: daysAgo(1).toISOString() } });
+  s.hs.links.set("9902", "902");
+  vendor.requests.length = 0;
+  await s.pull();
+  expect(vendor.requests.filter((r) => r.path.endsWith("/event/track/"))).toEqual([]);
+  const rows = (await asSystem(h.t.db, (tx) => tx.execute<{ status: string; skip_reason: string }>(sql`select d.status, d.skip_reason from deliveries d join events e on e.id = d.event_row where d.workspace_id = ${s.ws} and e.name = 'Deal Won'`))).rows;
+  expect(rows).toEqual([{ status: "skipped", skip_reason: "filter" }]);
+});

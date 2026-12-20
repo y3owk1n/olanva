@@ -425,6 +425,10 @@ payload a destination module produces. The tag is the build order step in
 - B186 [8] A CRM conversion sent to Meta has `action_source`
   `system_generated` and the Meta lead id when the record has one, and its
   `event_time` within the vendor's limit. Older ones are reported, not sent.
+- B211 [8] A CRM conversion sent to TikTok goes as a custom event in its own
+  request, with `event_source` `crm`, the CRM event set id, the TikTok lead
+  id when the record has one and the CRM's name. Without a CRM event set id
+  it is skipped, not sent as a web event.
 - B187 [8] An event that came from a connected app is never delivered back
   to the same app account, and a trait write that would not change the
   destination's value is skipped with reason `unchanged`.
