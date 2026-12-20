@@ -39,12 +39,13 @@ export async function freshDatabase(): Promise<TestDatabase> {
   };
 }
 
-export async function seedSource(db: Db, type: "browser" | "server" = "browser", origins: string[] = []) {
+// A source in a new workspace, or in workspaceId when given.
+export async function seedSource(db: Db, type: "browser" | "server" = "browser", origins: string[] = [], workspaceId?: string) {
   const writeKey = `wk_${randomBytes(9).toString("hex")}`;
   const secret = type === "server" ? `sk_${randomBytes(16).toString("hex")}` : undefined;
   const secretHash = secret === undefined ? null : createHash("sha256").update(secret).digest("hex");
   const { ws, src } = await asSystem(db, async (tx) => {
-    const [ws] = await tx.insert(workspaces).values({ name: "test" }).returning();
+    const [ws] = workspaceId ? [{ id: workspaceId }] : await tx.insert(workspaces).values({ name: "test" }).returning();
     const [src] = await tx.insert(sources).values({ workspaceId: ws!.id, name: "test", type, writeKey, secretHash, origins }).returning();
     return { ws, src };
   });
