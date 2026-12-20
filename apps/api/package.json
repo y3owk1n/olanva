@@ -21,6 +21,7 @@
     "@fluxwren/console": "workspace:*",
     "@fluxwren/db": "workspace:*",
     "@fluxwren/destinations": "workspace:*",
+    "@fluxwren/ids": "workspace:*",
     "@fluxwren/recipes": "workspace:*",
     "@fluxwren/spec": "workspace:*",
     "@hono/node-server": "2.1.13",

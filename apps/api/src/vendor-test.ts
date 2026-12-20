@@ -1,0 +1,67 @@
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { z } from "zod";
+import { configSchema, decryptSecrets, payloadFor } from "@fluxwren/config";
+import { connections, drafts, events, type Tx } from "@fluxwren/db";
+import { uuidv7 } from "@fluxwren/ids";
+import { audit } from "./audit.js";
+import { ApiError, type Actor, type ApiDeps } from "./context.js";
+import { published } from "./drafts.js";
+
+export const testSchema = z.object({
+  // Events to send again. Without them, the five most recent the destination takes.
+  eventIds: z.array(z.string().min(1).max(100)).max(20).optional(),
+  // The code from the vendor's test events screen, for Meta and TikTok.
+  code: z.string().trim().min(1).max(100).optional(),
+});
+
+// B127: chosen events through the destination's vendor test facility, as the draft has it.
+// B137: each under a new event id, so no test takes a real event's dedup slot.
+export async function vendorTest(deps: ApiDeps, tx: Tx, ws: string, actor: Actor, name: string, req: z.infer<typeof testSchema>) {
+  const [row] = await tx.select().from(drafts).where(eq(drafts.workspaceId, ws));
+  const config = row ? configSchema.parse(row.body) : (await published(tx, ws)).config;
+  const dest = config.destinations[name];
+  if (!dest) throw new ApiError(404, `no destination ${name}`);
+  const module = deps.catalogue[dest.module];
+  if (!module?.server) throw new ApiError(400, `no destination module ${dest.module}`);
+  if (!module.testMode) throw new ApiError(400, `${module.title} has no test facility, so test is not available`);
+  if (module.testMode === "test_event_code" && !req.code) throw new ApiError(400, `copy the test code from ${module.title}'s test events screen`, [{ path: "code", message: "required" }]);
+
+  let secrets: Record<string, string> = {};
+  if (dest.connection) {
+    const [conn] = await tx.select().from(connections).where(and(eq(connections.workspaceId, ws), eq(connections.name, dest.connection), isNull(connections.deletedAt)));
+    if (!conn) throw new ApiError(400, `connection ${dest.connection} is missing`);
+    secrets = decryptSecrets(deps.secretKey, conn.secrets);
+  }
+  const parsed = module.settings.safeParse({ ...dest.settings, ...secrets });
+  if (!parsed.success) throw new ApiError(400, `${name} settings are incomplete`, parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })));
+
+  const rows = req.eventIds?.length
+    ? await tx.select().from(events).where(and(eq(events.workspaceId, ws), inArray(events.eventId, req.eventIds)))
+    : await tx.select().from(events).where(eq(events.workspaceId, ws)).orderBy(desc(events.receivedAt)).limit(200);
+  const now = deps.now();
+  const sends: { from: string; eventId: string; payload: unknown }[] = [];
+  const skipped: { from: string; reason: string }[] = [];
+  for (const e of rows) {
+    if (sends.length >= (req.eventIds?.length ? 20 : 5)) break;
+    const eventId = uuidv7();
+    const body = { ...(e.body as Record<string, unknown>), messageId: eventId };
+    const p = await payloadFor(module, dest, body as never, parsed.data, now);
+    if ("skip" in p) skipped.push({ from: e.eventId, reason: p.skip });
+    else if (p.issues.length) skipped.push({ from: e.eventId, reason: p.issues.map((i) => `${i.field}: ${i.message}`).join("; ") });
+    else sends.push({ from: e.eventId, eventId, payload: p.payload });
+  }
+  if (sends.length === 0) throw new ApiError(400, "no event to test with. Send one through a source first", skipped.map((s) => ({ path: s.from, message: s.reason })));
+
+  const results = await module.server.send(
+    sends.map((s) => s.payload),
+    parsed.data,
+    { fetch, now: deps.now, signal: AbortSignal.timeout(30_000), test: req.code ? { code: req.code } : {} },
+  );
+  const out = sends.map((s, i) => {
+    const r = results[i] ?? { ok: false as const, retryable: false, error: { message: "no answer" } };
+    return { from: s.from, eventId: s.eventId, payload: s.payload, ok: r.ok, ...(r.ok ? { response: r.response ?? null } : { error: r.error }) };
+  });
+  const ok = out.every((r) => r.ok);
+  await audit(tx, ws, actor, now, "destination.test", name, { ok, events: out.length });
+  return { ok, results: out, skipped };
+}

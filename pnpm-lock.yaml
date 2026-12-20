@@ -215,6 +215,9 @@ importers:
       '@fluxwren/destinations':
         specifier: workspace:*
         version: link:../../packages/destinations
+      '@fluxwren/ids':
+        specifier: workspace:*
+        version: link:../../packages/ids
       '@fluxwren/recipes':
         specifier: workspace:*
         version: link:../../packages/recipes
