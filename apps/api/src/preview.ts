@@ -1,0 +1,55 @@
+import { and, desc, eq } from "drizzle-orm";
+import { configSchema, diff, eventKey, payloadFor, ruleFor, type Config, type DestinationConfig } from "@fluxwren/config";
+import type { DestinationModule, Prepared } from "@fluxwren/destinations";
+import { drafts, events, type Tx } from "@fluxwren/db";
+import type { ApiDeps } from "./context.js";
+import { published } from "./drafts.js";
+
+const SHOWN = 100;
+// The recent events searched for matches, newest first.
+const SCANNED = 2000;
+
+// Settings as the module parses them. Secrets are placeholders, since map never reads them.
+function settingsOf(module: DestinationModule<any>, d: DestinationConfig): unknown {
+  const r = module.settings.safeParse({ ...d.settings, ...Object.fromEntries(module.secrets.map((k) => [k, "preview"])) });
+  return r.success ? r.data : undefined;
+}
+
+type Side = { skip: string } | { payload: unknown; issues: { field: string; message: string }[] } | null;
+
+async function side(deps: ApiDeps, d: DestinationConfig | undefined, body: Record<string, unknown>, receivedAt: Date): Promise<Side> {
+  if (!d || !d.enabled || !ruleFor(d, eventKey(body))) return null;
+  const module = deps.catalogue[d.module];
+  const settings = module ? settingsOf(module, d) : undefined;
+  if (!module || settings === undefined) return { skip: "settings are incomplete" };
+  return (await payloadFor(module, d, body as never, settings, receivedAt)) as Prepared;
+}
+
+// B126: for each destination the draft changes, what its last matching events would send under
+// the published config and under the draft. B136: with validate's issues. Nothing is sent.
+export async function preview(deps: ApiDeps, tx: Tx, ws: string) {
+  const pub = await published(tx, ws);
+  const [row] = await tx.select().from(drafts).where(eq(drafts.workspaceId, ws));
+  const draft: Config = row ? configSchema.parse(row.body) : pub.config;
+  const names = [...new Set(diff(pub.config, draft).map((c) => c.item).filter((i) => i.startsWith("destinations.")).map((i) => i.slice("destinations.".length)))];
+  const recent = names.length
+    ? await tx.select({ eventId: events.eventId, body: events.body, receivedAt: events.receivedAt }).from(events).where(and(eq(events.workspaceId, ws))).orderBy(desc(events.receivedAt)).limit(SCANNED)
+    : [];
+  const out = [];
+  for (const name of names) {
+    const before = pub.config.destinations[name];
+    const after = draft.destinations[name];
+    const shown = [];
+    let issues = 0;
+    for (const e of recent) {
+      if (shown.length >= SHOWN) break;
+      const body = e.body as Record<string, unknown>;
+      const [p, d] = [await side(deps, before, body, e.receivedAt), await side(deps, after, body, e.receivedAt)];
+      if (!p && !d) continue;
+      if (d && "issues" in d) issues += d.issues.length;
+      shown.push({ eventId: e.eventId, event: eventKey(body), receivedAt: e.receivedAt, published: p, draft: d });
+    }
+    out.push({ name, module: (after ?? before)!.module, issues, events: shown });
+  }
+  return { destinations: out };
+}

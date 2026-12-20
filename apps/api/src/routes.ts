@@ -10,6 +10,7 @@ import { ApiError, need, type ApiDeps, type Env } from "./context.js";
 import { body } from "./body.js";
 import { approve, draftView, publish, published, putDraft, rebase, rollback } from "./drafts.js";
 import { observe } from "./observe.js";
+import { preview } from "./preview.js";
 import { alertRoutes } from "./alerts.js";
 import { checklistRoutes } from "./checklist.js";
 
@@ -80,6 +81,7 @@ export function routes(deps: ApiDeps) {
   w.use("*", workspace(deps));
 
   w.get("/draft", async (c) => c.json(await c.get("ws")((tx) => draftView(deps, tx, c.get("member").workspaceId))));
+  w.get("/preview", async (c) => c.json(await c.get("ws")((tx) => preview(deps, tx, c.get("member").workspaceId))));
   w.put("/draft", async (c) => {
     need(c.get("member"), "edit");
     const { config, revision } = await body(c.req.raw, z.object({ config: z.unknown(), revision: z.number().int() }));

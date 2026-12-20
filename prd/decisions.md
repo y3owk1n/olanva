@@ -280,7 +280,8 @@ identity, permissions and history itself.
 
 ## D20. Preview, then vendor test, then publish
 
-Preview runs the draft's `map` over the last 100 matching raw log events and
+Preview runs the draft's `map` over the last 100 matching events in the
+events table (kept 30 days, so the console needs no raw log access) and
 shows, per changed destination, the payload under the published config and
 under the draft, side by side. Nothing is sent. D6's pure `map` makes this
 cheap. Test sends chosen events through the vendor's own test facility:
