@@ -431,7 +431,13 @@ stamp), so a retry or a second read is the same event. Its events go through
 the collector's own path (dedup, plan check, raw log). Three kinds:
 
 - **Webhook**: the vendor calls `/v1/hooks/<source id>`. Shopify, Stripe,
-  Typeform, generic signed webhooks.
+  Typeform, generic signed webhooks. Shopify's order id (the number, as
+  text) is a shared key, so the storefront sends the same number as its
+  `dedupKey`. Stripe's one-time checkouts become events keyed by their
+  invoice when they have one, and a subscription's payments, its first
+  included, come only as `invoice.paid`, so no payment counts twice.
+  Amounts are read in the currency's own units (zero and three decimal
+  currencies included).
 - **Pull**: a scheduled job fetches records changed since the stored cursor.
   HubSpot and Salesforce. Webhooks or Salesforce change events can be added
   later as a speed-up, but pull is the self-hosted default because HubSpot
