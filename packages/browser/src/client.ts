@@ -1,9 +1,11 @@
-import { uuidv7 } from "./uuid.js";
+import { deriveEventId, uuidv7 } from "@fluxwren/ids";
 
 export const VERSION = "0.0.0";
 
 export type ClientOptions = {
   writeKey: string;
+  // Needed only to derive event ids from a dedupKey (D8).
+  workspaceId?: string;
   // The own-origin path the site forwards to the collector, such as "/_e" (D4).
   endpoint: string;
   flushAt?: number;
@@ -11,6 +13,7 @@ export type ClientOptions = {
 };
 
 type Props = Record<string, unknown>;
+export type TrackOptions = { dedupKey?: string };
 type Queued = Props & { messageId: string; timestamp: string; beaconAt?: number };
 
 const KEY_PREFIX = "fw_q:";
@@ -48,6 +51,7 @@ function adopt(store: Storage | undefined): Queued[] {
 }
 
 export function createClient(opts: ClientOptions) {
+  const opts_ = opts;
   const flushAt = opts.flushAt ?? 10;
   const interval = opts.flushInterval ?? 2000;
   const url = `${opts.endpoint.replace(/\/$/, "")}/v1/batch`;
@@ -134,10 +138,16 @@ export function createClient(opts: ClientOptions) {
     locale: navigator.language,
   });
 
-  function enqueue(fields: Props, timestamp = new Date().toISOString()): string {
+  function eventId(name: string, opts?: TrackOptions): string {
+    if (opts?.dedupKey === undefined) return uuidv7();
+    if (!opts_.workspaceId) throw new Error("fluxwren: a dedupKey needs the workspaceId option");
+    return deriveEventId(opts_.workspaceId, name, opts.dedupKey);
+  }
+
+  function enqueue(fields: Props, timestamp = new Date().toISOString(), messageId = uuidv7()): string {
     const event: Queued = {
       ...fields,
-      messageId: uuidv7(),
+      messageId,
       anonymousId,
       ...(userId === undefined ? {} : { userId }),
       timestamp,
@@ -152,7 +162,9 @@ export function createClient(opts: ClientOptions) {
 
   // Each call returns the event id, to pass to a backend as x-fw-event-id (D8).
   return {
-    track: (event: string, properties: Props = {}) => enqueue({ type: "track", event, properties }),
+    // Pass the same dedupKey (an order id, say) on the server to share the id (D8).
+    track: (event: string, properties: Props = {}, opts?: TrackOptions) =>
+      enqueue({ type: "track", event, properties }, undefined, eventId(event, opts)),
     page: (name?: string, properties: Props = {}) =>
       enqueue({ type: "page", ...(name === undefined ? {} : { name }), properties: { ...context().page, ...properties } }),
     identify: (id?: string, traits: Props = {}) => {
@@ -176,7 +188,7 @@ export function createClient(opts: ClientOptions) {
         group: (a) => ({ type: "group", groupId: a[0], traits: a[1] ?? {} }),
       };
       const f = fields[method];
-      if (f) enqueue(f(args), timestamp);
+      if (f) enqueue(f(args), timestamp, method === "track" ? eventId(String(args[0]), args[2] as TrackOptions | undefined) : uuidv7());
     },
   };
 }

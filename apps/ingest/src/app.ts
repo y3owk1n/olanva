@@ -111,9 +111,14 @@ const sdk = readFileSync(fileURLToPath(import.meta.resolve("@fluxwren/browser/sd
 export function createIngest(db: Db): Hono {
   const app = new Hono();
 
-  app.get("/v1/sdk.js", (c) =>
-    c.body(sdk, 200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=300" }),
-  );
+  app.get("/v1/sdk.js", async (c) => {
+    const key = c.req.query("k") ?? "";
+    const [source] = await asSystem(db, (tx) => tx.select().from(sources).where(eq(sources.writeKey, key)));
+    const type = { "content-type": "text/javascript; charset=utf-8" };
+    if (!source) return c.body(`/* fluxwren: unknown write key ${JSON.stringify(key)} */\n`, 404, type);
+    const config = JSON.stringify(JSON.stringify({ workspaceId: source.workspaceId }));
+    return c.body(sdk.replace(/(["'`])%%FW_CONFIG%%\1/, config), 200, { ...type, "cache-control": "public, max-age=300" });
+  });
 
   app.use("/v1/*", bodyLimit({ maxSize: MAX_BATCH_BYTES, onError: (c) => c.json({ error: "batch too large" }, 413) }));
 
