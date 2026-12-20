@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 import { parseArgs } from "node:util";
-import { asSystem, connect, inWorkspace, sources, workspaces } from "@fluxwren/db";
+import { asSystem, connect, hashSecret, inWorkspace, newSecret, newWriteKey, sources, workspaces } from "@fluxwren/db";
 import { TAIL_CHANNEL, type TailSummary } from "@fluxwren/spec";
-import { hashSecret, newSecret, newWriteKey } from "./keys.js";
 
 const USAGE = `usage:
   fluxwren workspace create <name> [--json]
