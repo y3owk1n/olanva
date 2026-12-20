@@ -42,6 +42,14 @@ async function main(argv: string[]): Promise<void> {
       const name = values.name ?? fail("--name is required");
       const type = values.type;
       if (type !== "browser" && type !== "server") fail("--type must be browser or server");
+      const origins = (values.origin ?? []).map((o) => {
+        try {
+          return new URL(o).origin;
+        } catch {
+          return fail(`--origin ${o} is not a URL`);
+        }
+      });
+      if (type === "browser" && origins.length === 0) fail("a browser source needs at least one --origin, such as https://shop.example");
       const writeKey = newWriteKey();
       const secret = type === "server" ? newSecret() : undefined;
       const [src] = await db
@@ -52,7 +60,7 @@ async function main(argv: string[]): Promise<void> {
           type,
           writeKey,
           secretHash: secret === undefined ? null : hashSecret(secret),
-          origins: values.origin ?? [],
+          origins,
         })
         .returning();
       const lines = [`source     ${src!.id}  ${name} (${type})`, `write key  ${writeKey}`];

@@ -41,6 +41,10 @@ export function createIngest(db: Db): Hono {
 
     const source = await authenticate(db, c.req.raw, batch.data.writeKey);
     if (!source) return c.json({ error: "unknown write key or bad secret" }, 401);
+    // Browser sources take events only from their own sites (B3).
+    if (source.type === "browser" && !source.origins.includes(c.req.header("origin") ?? "")) {
+      return c.json({ error: "origin not allowed for this source" }, 403);
+    }
 
     const events: Event[] = [];
     for (const [index, raw] of batch.data.batch.entries()) {

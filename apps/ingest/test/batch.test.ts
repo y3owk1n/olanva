@@ -15,13 +15,13 @@ afterAll(async () => {
 function post(app: ReturnType<typeof createIngest>, body: unknown) {
   return app.request("/v1/batch", {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", origin: "https://shop.example" },
     body: JSON.stringify(body),
   });
 }
 
 test("B1 a valid batch is queued before 200, a batch with an invalid event is rejected whole", async () => {
-  const { writeKey } = await seedSource(t.db);
+  const { writeKey } = await seedSource(t.db, "browser", ["https://shop.example"]);
   const app = createIngest(t.db);
 
   const ok = await post(app, {

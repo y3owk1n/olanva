@@ -27,7 +27,7 @@ test("B14 workspace and source create print ids, keys and a one-time secret stor
   const ws = await cli("workspace", "create", "Shop");
   expect(ws["id"]).toMatch(/^[0-9a-f-]{36}$/);
 
-  const browser = await cli("source", "create", "--workspace", ws["id"]!, "--name", "web", "--type", "browser");
+  const browser = await cli("source", "create", "--workspace", ws["id"]!, "--name", "web", "--type", "browser", "--origin", "https://shop.example");
   expect(browser["writeKey"]).toMatch(/^wk_/);
   expect(browser["secret"]).toBeUndefined();
 

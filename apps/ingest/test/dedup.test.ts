@@ -13,12 +13,12 @@ afterAll(async () => {
 });
 
 test("B7 an event id already accepted from the source is accepted and not queued again", async () => {
-  const { writeKey } = await seedSource(t.db);
+  const { writeKey } = await seedSource(t.db, "browser", ["https://shop.example"]);
   const app = createIngest(t.db);
   const send = (batch: unknown[]) =>
     app.request("/v1/batch", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", origin: "https://shop.example" },
       body: JSON.stringify({ writeKey, batch }),
     });
   const event = { type: "track", event: "Order Completed", anonymousId: "a1", messageId: "m1" };

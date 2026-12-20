@@ -18,7 +18,7 @@ afterAll(async () => {
 
 test("B4 accepted events reach the raw log under their source and receive hour", async () => {
   const bucket = await freshBucket(s3);
-  const { workspaceId, sourceId, writeKey } = await seedSource(t.db);
+  const { workspaceId, sourceId, writeKey } = await seedSource(t.db, "browser", ["https://shop.example"]);
   const sent = [
     { type: "identify", userId: "u1", messageId: "m1", traits: { email: "a@example.com", plan: "pro" } },
     { type: "track", event: "Order Completed", anonymousId: "a1", messageId: "m2", properties: { total: 10 }, channel: "web", _metadata: { bundled: [] } },
@@ -26,7 +26,7 @@ test("B4 accepted events reach the raw log under their source and receive hour",
   const before = new Date().toISOString();
   const res = await createIngest(t.db).request("/v1/batch", {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", origin: "https://shop.example" },
     body: JSON.stringify({ writeKey, batch: sent }),
   });
   expect(res.status).toBe(200);
