@@ -13,6 +13,7 @@ import { observe } from "./observe.js";
 import { preview } from "./preview.js";
 import { testSchema, vendorCheck, vendorTest } from "./vendor-test.js";
 import { alertRoutes } from "./alerts.js";
+import { taggerRoutes } from "./tagger.js";
 import { checklistRoutes } from "./checklist.js";
 
 
@@ -336,6 +337,7 @@ export function routes(deps: ApiDeps) {
   w.route("/", observe(deps));
   w.route("/", alertRoutes(deps));
   w.route("/", checklistRoutes(deps));
+  w.route("/", taggerRoutes(deps));
   api.route("/w/:ws", w);
   return api;
 }
