@@ -302,8 +302,16 @@ function Sources() {
       title="Sources"
       lede="Where events come from. A browser source is a site, a server source is your backend, a connected app sends its own records."
       action={
-        can(ws, "manage") && (
-          <div className="flex gap-2">
+        <div className="flex gap-2">
+          {can(ws, "edit") && (
+            <Button variant="outline" asChild>
+              <Link to="../import" relative="path">
+                Import a file
+              </Link>
+            </Button>
+          )}
+          {can(ws, "manage") && (
+          <>
           <ConnectApp />
           <Dialog
             open={open}
@@ -350,8 +358,9 @@ function Sources() {
               )}
             </DialogContent>
           </Dialog>
-          </div>
-        )
+          </>
+          )}
+        </div>
       }
     >
       {q.error && <Failed error={q.error} retry={() => q.refetch()} />}

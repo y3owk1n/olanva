@@ -17,6 +17,7 @@ import { CodelessPage } from "@/pages/codeless";
 import { HealthPage } from "@/pages/health";
 import { History } from "@/pages/history";
 import { Settings } from "@/pages/settings";
+import { ImportPage } from "@/pages/import";
 import { SourcePage } from "@/pages/source";
 import "./index.css";
 
@@ -48,6 +49,7 @@ const router = createBrowserRouter([
       { path: "history", element: <History /> },
       { path: "settings", element: <Settings /> },
       { path: "sources/:id", element: <SourcePage /> },
+      { path: "import", element: <ImportPage /> },
     ],
   },
 ]);
