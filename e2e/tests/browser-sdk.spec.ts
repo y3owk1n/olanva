@@ -52,3 +52,13 @@ test("B9 offline events are sent in order with their times, and events tracked b
   await page.goto(`${site.origin}/next`);
   await expect.poll(async () => (await queued([last])).length, { timeout: 10_000 }).toBe(1);
 });
+
+test("B15 one invalid event is dropped and the rest of the queue is sent", async ({ page }) => {
+  await page.goto(site.origin);
+  await loaded(page);
+  const ids = await page.evaluate(() => {
+    const f = (window as unknown as { fluxwren: { track: Call; flush: () => Promise<void> } }).fluxwren;
+    return [f.track("B15 Before"), f.track(""), f.track("B15 After")];
+  });
+  await expect.poll(async () => (await queued(ids)).map((r) => r.eventId), { timeout: 10_000 }).toEqual([ids[0], ids[2]]);
+});
