@@ -558,7 +558,9 @@ only for an answer the visitor gave (a TCF string, a Consent Mode update, a
 closed OneTrust banner, a Cookiebot response, the site's own banner through
 `fluxwren.consent`), never for a default. A server or API caller sets it to
 say the choice is the person's. It records the purposes it denies as well
-as those it grants. "No browser context" means
+as those it grants, at the time the choice was made: for a browser event
+the collector sets `consent.at` from `fw_consent`, so a CMP replaying a
+stored answer on a later page never outdates a newer choice made elsewhere. "No browser context" means
 the event carries no consent of its own. Events with no browser context
 (sources, CSV rows, server events without a request, audience syncs and
 flows) use the profile's consent at routing time. A profile with no record

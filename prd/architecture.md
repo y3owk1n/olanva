@@ -427,8 +427,9 @@ click ids (the latest) and rollups (summed), points every absorbed id
 straight at the survivor, and queues a `Profile Merged` track event
 (`properties.profileId`, `properties.mergedProfileId`) under the survivor's
 user id or an anonymous id. It goes only to destinations whose `events`
-name it, and never to the raw log. A rollup counts an event id once, so a
-browser and server pair (D8) is one order.
+name it, and never to the raw log. A rollup counts an event id once
+(`events.counted` marks the copy it counted), so a browser and server pair
+(D8) is one order whichever copy links.
 
 When a known visitor's banner answer changes, `/v1/consent` queues a
 `consent` record for their old anonymous id before a denial clears
