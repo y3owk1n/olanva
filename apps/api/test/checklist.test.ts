@@ -98,6 +98,7 @@ test("B171 an unticked item names what is missing, and the install link fills in
 
 test("B172 the install page works without an account, shows no secrets, and expires after 7 days", async () => {
   const s = await shop();
+  const keyOnly = await s.users.owner!.post(`${s.path}/sources`, { name: "internal", type: "server", auth: "writeKey" });
   const { body } = await s.users.mia!.post(`${s.path}/install-links`, { platform: "nginx" });
   const path = new URL(body.url).pathname;
 
@@ -108,6 +109,7 @@ test("B172 the install page works without an account, shows no secrets, and expi
   expect(html).toContain(s.api.writeKey);
   expect(html).toContain("/_e/v1/sdk.js?k=");
   expect(html).not.toContain(s.api.secret!);
+  expect(html).not.toContain(keyOnly.body.source.writeKey);
   expect(html).not.toMatch(/sk_[A-Za-z0-9]/);
 
   clock = new Date(Date.now() + 7 * 86_400_000 + 60_000);

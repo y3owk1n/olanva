@@ -158,7 +158,7 @@ export function installPage(deps: ApiDeps) {
       const [link] = await tx.select().from(installLinks).where(eq(installLinks.hash, hashSecret(c.req.param("token"))));
       if (!link) return undefined;
       const [ws] = await tx.select({ name: workspaces.name }).from(workspaces).where(eq(workspaces.id, link.workspaceId));
-      const srcs = await tx.select({ name: sources.name, type: sources.type, writeKey: sources.writeKey, origins: sources.origins }).from(sources).where(eq(sources.workspaceId, link.workspaceId));
+      const srcs = await tx.select({ name: sources.name, type: sources.type, writeKey: sources.writeKey, origins: sources.origins, auth: sources.auth }).from(sources).where(eq(sources.workspaceId, link.workspaceId));
       const list = await evaluate(tx, link.workspaceId, now);
       return { link, name: ws!.name, srcs, list };
     });
@@ -172,7 +172,9 @@ export function installPage(deps: ApiDeps) {
     if (found.link.expiresAt.getTime() < now.getTime()) return page(410, "Link expired", "<h1>This link has expired</h1><p>Install links last 7 days. Ask for a new one in Fluxwren.</p>");
     const platform = found.link.platform as Platform | null;
     const browser = found.srcs.filter((s) => s.type === "browser");
-    const server = found.srcs.filter((s) => s.type === "server");
+    // A server source that takes the write key alone has no secret, so its key is one and stays off the page.
+    const server = found.srcs.filter((s) => s.type === "server" && s.auth === "secret");
+    const keyOnly = found.srcs.filter((s) => s.type === "server" && s.auth === "writeKey");
     const recipeHtml = (p: Platform) => `<h3>${escape(PLATFORMS[p].title)}: <code>${escape(PLATFORMS[p].file)}</code></h3><pre>${escape(recipe(p, deps.collectorUrl))}</pre>`;
     const html = [
       `<h1>Install Fluxwren on ${escape(found.name)}</h1>`,
@@ -196,6 +198,7 @@ export function installPage(deps: ApiDeps) {
             )
             .join("")}`
         : "",
+      ...keyOnly.map((s) => `<p>${escape(s.name)} takes events with its write key alone, so the key is not shown here. Ask your Fluxwren admin for it.</p>`),
     ].join("\n");
     return page(200, `Install Fluxwren on ${found.name}`, html);
   });
