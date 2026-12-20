@@ -190,14 +190,14 @@ payload a destination module produces. The tag is the build order step in
   its limit is refused and recorded, and the event resolves to the profile of
   its highest priority identifier.
 - B73 [7] An identifier value on the blocklist never links anything.
-- B74 [7] A merge keeps the older profile id. `GET /v1/profiles/<old id>` of
-  the absorbed profile returns the surviving profile.
+- B74 [7] A merge keeps the older profile id. `GET /api/v1/w/<ws>/profiles/<old id>`
+  of the absorbed profile returns the surviving profile.
 - B75 [7] A trait set later by event timestamp wins, unless the trait has a
   source priority in config.
-- B76 [7] `GET /v1/profiles?email=...` (or any identifier type) returns the
+- B76 [7] `GET /api/v1/w/<ws>/profiles?email=...` (or any identifier type) returns the
   profile, its identifiers and its traits. The endpoint needs an admin key.
 - B77 [7] A merge emits a `Profile Merged` event that destinations can
-  subscribe to.
+  subscribe to. It reaches only destinations whose events name it.
 
 ## Privacy operations
 

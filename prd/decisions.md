@@ -552,10 +552,13 @@ plugins in instead.
 Consent lives on the event (D11) and, from step 7, also on the profile: the
 latest explicit choice per purpose with its time and source. The most recent
 explicit choice from any source wins, so a withdrawal on one device or in
-the CRM applies everywhere from then on. A choice is explicit when a CMP
-answered (`signals.cmp` other than the `none` adapter's defaults) or a
-server or API caller says so (`signals.explicit: true`), and it records the
-purposes it denies as well as those it grants. "No browser context" means
+the CRM applies everywhere from then on. A choice is explicit when the
+event's consent has `signals.answered: true`. The SDK's CMP adapters set it
+only for an answer the visitor gave (a TCF string, a Consent Mode update, a
+closed OneTrust banner, a Cookiebot response, the site's own banner through
+`fluxwren.consent`), never for a default. A server or API caller sets it to
+say the choice is the person's. It records the purposes it denies as well
+as those it grants. "No browser context" means
 the event carries no consent of its own. Events with no browser context
 (sources, CSV rows, server events without a request, audience syncs and
 flows) use the profile's consent at routing time. A profile with no record

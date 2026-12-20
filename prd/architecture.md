@@ -426,8 +426,14 @@ the profile created first, moves identifiers, traits (by B75), consent and
 click ids (the latest) and rollups (summed), points every absorbed id
 straight at the survivor, and queues a `Profile Merged` track event
 (`properties.profileId`, `properties.mergedProfileId`) under the survivor's
-user id or an anonymous id. It goes to destinations like any event and
-never to the raw log.
+user id or an anonymous id. It goes only to destinations whose `events`
+name it, and never to the raw log. A rollup counts an event id once, so a
+browser and server pair (D8) is one order.
+
+When a known visitor's banner answer changes, `/v1/consent` queues a
+`consent` record for their old anonymous id before a denial clears
+`fw_id`. The router applies it to the profile the id already has and sends
+it nowhere (D31).
 
 Admin API: `GET /api/v1/w/:ws/profiles?<type>=<value>` and
 `/profiles/:id` (an absorbed id answers with the survivor) return the
