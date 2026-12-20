@@ -8,7 +8,7 @@ const w = window as unknown as { fluxwren?: Stub | ReturnType<typeof createClien
 const script = document.currentScript as HTMLScriptElement | null;
 // The collector puts the source's settings here when it serves the script.
 const injected = "%%FW_CONFIG%%";
-const config = (/^%%/.test(injected) ? {} : JSON.parse(injected)) as Pick<ClientOptions, "workspaceId" | "destinations" | "consent" | "rules">;
+const config = (/^%%/.test(injected) ? {} : JSON.parse(injected)) as Pick<ClientOptions, "workspaceId" | "destinations" | "consent" | "rules" | "formFields">;
 
 // B163, B167: this tab's tagger session, if it holds one that has not expired.
 function session(): boolean {

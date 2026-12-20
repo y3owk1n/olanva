@@ -2,6 +2,7 @@ import { allows, granted, policy, type Policy } from "@fluxwren/consent";
 import { deriveEventId, uuidv7 } from "@fluxwren/ids";
 import { watchCmp } from "./cmp.js";
 import { startCodeless, type CodelessRule } from "./codeless.js";
+import { fillVisitorFields } from "./visitor-field.js";
 
 export const VERSION = "0.0.0";
 
@@ -19,6 +20,8 @@ export type ClientOptions = {
   consent?: Policy;
   // The published codeless rules (D24).
   rules?: CodelessRule[];
+  // Hidden form fields to fill with the visitor's id (B202).
+  formFields?: string[];
 };
 
 // As @fluxwren/config's browserPlan gives it.
@@ -386,6 +389,7 @@ export function createClient(opts: ClientOptions) {
     identify: (traits) => void enqueue({ type: "identify", traits }),
     identityGranted: () => answer?.purposes.includes(rules.identity.purpose) ?? false,
   });
+  fillVisitorFields(opts.formFields ?? [], () => (!who.ephemeral && answer?.purposes.includes(rules.identity.purpose) ? who.anonymousId : undefined));
 
   // Each call returns the event id, to pass to a backend as x-fw-event-id (D8).
   return {
