@@ -1,0 +1,50 @@
+import { expect, test, type Page } from "@playwright/test";
+import { and, eq } from "drizzle-orm";
+import { catalogue } from "@fluxwren/destinations";
+import { asSystem, deliveries } from "@fluxwren/db";
+import { fakeVendor, seedConfig, type FakeVendor } from "@fluxwren/testkit";
+import { applyReceipts, routeBatch, VersionCache } from "@fluxwren/worker";
+import { snippet } from "../fixtures/snippet.js";
+import { startSite, type Site } from "../fixtures/site.js";
+
+let site: Site;
+let up: FakeVendor;
+let down: FakeVendor;
+
+test.beforeAll(async () => {
+  site = await startSite();
+  up = await fakeVendor();
+  down = await fakeVendor();
+  down.respond(...Array.from({ length: 20 }, () => ({ status: 500 })));
+  const host = (v: FakeVendor) => new URL(v.url).origin;
+  const ph = (v: FakeVendor) => ({ module: "posthog", settings: { host: host(v), apiKey: "phc_e2e" }, events: { "Order Completed": { path: "browser" } } });
+  await seedConfig(site.t.db, site.workspaceId, 1, { v: 1, destinations: { ph: ph(up), down: ph(down) } }, new Date(Date.now() - 1000));
+  site.files.set("/", { type: "text/html", body: `<!doctype html><title>Shop</title>${snippet(site.writeKey)}` });
+});
+test.afterAll(async () => {
+  await up.close();
+  await down.close();
+  await site.close();
+});
+
+const loaded = (page: Page) => page.waitForFunction(() => !Array.isArray((window as unknown as { fluxwren: unknown }).fluxwren));
+
+test("B30 a browser part runs on the page and its receipt marks the browser delivery fired or failed", async ({ page }) => {
+  await page.goto(site.origin);
+  await loaded(page);
+  const id = await page.evaluate(() => (window as unknown as { fluxwren: { track: (e: string, p: object) => string } }).fluxwren.track("Order Completed", { total: 42 }));
+
+  await expect.poll(() => up.requests.length, { timeout: 10_000 }).toBe(1);
+  expect(up.requests[0]!.body).toMatchObject({ api_key: "phc_e2e", event: "Order Completed", uuid: id, properties: { total: 42 } });
+
+  const versions = new VersionCache(site.t.db);
+  await versions.refresh();
+  const deps = { db: site.t.db, versions, catalogue, now: () => new Date() };
+  const statuses = async () => {
+    await routeBatch(deps);
+    await applyReceipts(site.t.db, new Date());
+    const rows = await asSystem(site.t.db, (tx) => tx.select().from(deliveries).where(and(eq(deliveries.eventId, id), eq(deliveries.path, "browser"))));
+    return Object.fromEntries(rows.map((r) => [r.destination, r.status]));
+  };
+  await expect.poll(statuses, { timeout: 15_000 }).toEqual({ ph: "fired", down: "failed" });
+});

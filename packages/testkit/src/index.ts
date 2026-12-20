@@ -90,13 +90,20 @@ export type FakeVendor = {
 export async function fakeVendor(): Promise<FakeVendor> {
   const requests: VendorRequest[] = [];
   let answers: { status: number; headers?: Record<string, string>; body?: unknown }[] = [];
+  // Answers CORS like a vendor's public endpoint, so browser parts can reach it.
+  const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "content-type", "access-control-allow-methods": "POST" };
   const server = createServer((req, res) => {
+    if (req.method === "OPTIONS") {
+      res.writeHead(204, cors);
+      res.end();
+      return;
+    }
     let raw = "";
     req.on("data", (c: Buffer) => (raw += c.toString()));
     req.on("end", () => {
       requests.push({ headers: req.headers, body: raw ? JSON.parse(raw) : undefined });
       const a = answers.shift() ?? { status: 200, body: { ok: true } };
-      res.writeHead(a.status, { "content-type": "application/json", ...a.headers });
+      res.writeHead(a.status, { "content-type": "application/json", ...cors, ...a.headers });
       res.end(JSON.stringify(a.body ?? {}));
     });
   });
