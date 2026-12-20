@@ -558,7 +558,11 @@ importers:
         specifier: 26.6.12
         version: 26.6.12
 
-  packages/consent: {}
+  packages/consent:
+    devDependencies:
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16))
 
   packages/cookies: {}
 

@@ -36,3 +36,55 @@ export function granted(p: Policy, purposes: readonly string[], gpc: boolean): s
 // A destination or browser part may have the event only with all its purposes (B50, B51).
 export const allows = (purposes: readonly string[], needs: readonly string[]): boolean =>
   needs.every((x) => x === "necessary" || purposes.includes(x));
+
+// What a CMP reports, read from its own API (prd/research.md, Consent and law).
+export type CmpState =
+  | { adapter: "tcf"; gdprApplies?: boolean | undefined; consents: Record<string, boolean> }
+  | { adapter: "gpp"; applicable: number[]; sections: Record<string, unknown> }
+  | { adapter: "gcm"; state: Record<string, string> }
+  | { adapter: "onetrust"; groups: string[] }
+  | { adapter: "cookiebot"; consent: Record<string, boolean> };
+
+const every = <T>(map: Record<string, T[]>, purposes: string[], has: (x: T) => boolean) => purposes.filter((p) => (map[p]?.length ? map[p]!.every(has) : false));
+
+// One section's fields, whether the CMP gives an array of segments (the GPP spec) or one object (IAB's library).
+const fields = (v: unknown): Record<string, unknown> => (Array.isArray(v) ? Object.assign({}, ...v) : ((v as Record<string, unknown>) ?? {}));
+
+// TCF purpose bits as GPP gives them: booleans or 0 and 1, purpose 1 first.
+const bit = (v: unknown, id: number) => (Array.isArray(v) ? v[id - 1] === true || v[id - 1] === 1 : false);
+
+const US_OPT_OUTS = ["SaleOptOut", "SharingOptOut", "TargetedAdvertisingOptOut", "MspaOptOut"];
+
+// The purposes a CMP's state grants under the workspace's adapter map (B53).
+export function fromCmp(p: Policy, s: CmpState): string[] {
+  const a = p.adapter;
+  if (a.adapter !== s.adapter) return [];
+  switch (s.adapter) {
+    case "tcf":
+      // Outside the GDPR the CMP gives no purpose data, and nothing is withheld.
+      if (s.gdprApplies === false) return p.purposes;
+      return every((a as { map: Record<string, number[]> }).map, p.purposes, (id) => s.consents[String(id)] === true);
+    case "gpp": {
+      const { map, optOut } = a as { map: Record<string, number[]>; optOut: string[] };
+      // [-1]: no section applies.
+      if (s.applicable.includes(-1) || s.applicable.length === 0) return p.purposes;
+      let out = p.purposes;
+      if (s.applicable.includes(2)) {
+        const eu = fields(s.sections["tcfeuv2"]);
+        const consents = eu["PurposeConsents"] ?? eu["PurposeConsent"];
+        out = every(map, out, (id) => bit(consents, id));
+      }
+      // A US section: an opt-out of sale, sharing or targeted advertising (1 means opted out).
+      const us = Object.entries(s.sections).filter(([k]) => k.startsWith("us")).map(([, v]) => fields(v));
+      if (us.some((f) => US_OPT_OUTS.some((k) => f[k] === 1))) out = out.filter((x) => !optOut.includes(x));
+      return out;
+    }
+    case "gcm":
+      // Google counts a signal that was never set as granted.
+      return every((a as { map: Record<string, string[]> }).map, p.purposes, (sig) => s.state[sig] !== "denied");
+    case "onetrust":
+      return every((a as { map: Record<string, string[]> }).map, p.purposes, (g) => s.groups.includes(g));
+    case "cookiebot":
+      return every((a as { map: Record<string, string[]> }).map, p.purposes, (c) => s.consent[c] === true);
+  }
+}
