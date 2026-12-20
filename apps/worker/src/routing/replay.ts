@@ -6,6 +6,7 @@ import type { DestinationModule } from "@fluxwren/destinations";
 import { asSystem, deliveries, events, inWorkspace, replays, type Db, type Tx } from "@fluxwren/db";
 import { fromRawLogLine, type RawLogLine } from "@fluxwren/spec";
 import type { Clock } from "./clock.js";
+import { noBrowserConsent, profileOf, profilePurposes } from "./profile.js";
 import type { VersionCache } from "./versions.js";
 
 export type ReplayDeps = {
@@ -114,7 +115,9 @@ async function range(deps: ReplayDeps, job: Job): Promise<Report> {
           report.blocked++;
           continue;
         }
-        const granted = new Set(["necessary", ...((body["context"]?.consent?.purposes as string[] | undefined) ?? [])]);
+        // B58: as the router does, an event no browser collected goes by its profile's choices.
+        const purposes = noBrowserConsent(body) ? await profilePurposes(tx, job.workspaceId, await profileOf(tx, job.workspaceId, v!.config, body, undefined)) : (body["context"].consent.purposes as string[]);
+        const granted = new Set(["necessary", ...purposes]);
         for (const [dest, t] of targets) {
           // Only events the destination's rules send on the server path (B36).
           const rule = ruleFor(t.config, eventKey(body));

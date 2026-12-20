@@ -1,8 +1,9 @@
-import { and, asc, eq, inArray, isNull, lt, ne, or } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { eventKey, renamed, ruleFor, sendable } from "@fluxwren/config";
 import { parseDuration, type DestinationModule } from "@fluxwren/destinations";
 import { asSystem, deliveries, events, ingestQueue, sources, type Tx } from "@fluxwren/db";
 import type { Clock } from "./clock.js";
+import { noBrowserConsent, profilePurposes, profileStep } from "./profile.js";
 import type { VersionCache } from "./versions.js";
 
 type Body = Record<string, any>;
@@ -38,7 +39,10 @@ export async function routeBatch(deps: RouterDeps, limit = 500): Promise<number>
       .limit(limit)
       .for("update", { skipLocked: true });
     if (rows.length === 0) return 0;
-    const srcRows = await tx.select({ id: sources.id, name: sources.name, type: sources.type }).from(sources).where(inArray(sources.id, [...new Set(rows.map((r) => r.sourceId))]));
+    // One router at a time per workspace, taken in order, so two batches whose events share
+    // identifiers wait for each other instead of deadlocking on them.
+    for (const ws of [...new Set(rows.map((r) => r.workspaceId))].sort()) await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`route:${ws}`}, 0))`);
+    const srcRows = await tx.select({ id: sources.id, name: sources.name, type: sources.type, country: sources.country }).from(sources).where(inArray(sources.id, [...new Set(rows.map((r) => r.sourceId))]));
     const src = new Map(srcRows.map((s) => [s.id, s]));
     for (const row of rows) {
       try {
@@ -54,7 +58,7 @@ export async function routeBatch(deps: RouterDeps, limit = 500): Promise<number>
   });
 }
 
-async function routeOne(deps: RouterDeps, tx: Tx, row: Row, source: { name: string; type: string }, now: Date): Promise<void> {
+async function routeOne(deps: RouterDeps, tx: Tx, row: Row, source: { id: string; name: string; type: string; country: string | null }, now: Date): Promise<void> {
   const body = row.body as Body;
   const v = deps.versions.at(row.workspaceId, row.receivedAt);
   const [ev] = await tx
@@ -76,11 +80,17 @@ async function routeOne(deps: RouterDeps, tx: Tx, row: Row, source: { name: stri
     })
     .onConflictDoNothing()
     .returning({ id: events.id });
-  if (!ev || !v) return;
+  // A repeat of an event id changes nothing, profiles included.
+  if (!ev) return;
+  const profile = await profileStep(tx, row.workspaceId, v?.config, body, source, row.eventId, row.receivedAt);
+  if (profile) await tx.update(events).set({ profileId: profile }).where(eq(events.id, ev.id));
+  if (!v) return;
 
   const key = eventKey(body);
   const plan = v.config.plan[key];
-  const granted = new Set<string>(["necessary", ...((body["context"]?.consent?.purposes as string[] | undefined) ?? [])]);
+  // B58: an event no browser collected goes by its profile's choices.
+  const purposes = noBrowserConsent(body) ? await profilePurposes(tx, row.workspaceId, profile) : (body["context"].consent.purposes as string[]);
+  const granted = new Set<string>(["necessary", ...purposes]);
 
   for (const [dest, d] of Object.entries(v.config.destinations)) {
     if (!d.enabled) continue;

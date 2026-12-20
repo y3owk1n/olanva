@@ -1,0 +1,291 @@
+import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
+import { identityRules, type Config, type IdentityRules } from "@fluxwren/config";
+import { e164, eventCountry, normalise } from "@fluxwren/destinations";
+import { identifiers, ingestQueue, profileClickIds, profileConsent, profiles, refusedLinks, rollups, traits, type Tx } from "@fluxwren/db";
+import { commerce, deriveEventId } from "@fluxwren/spec";
+
+// Router steps 3 and 4 (prd/architecture.md, Router order): resolve an event's identifiers to a
+// profile under D13's rules, then keep what the profile learns from it.
+
+type Body = Record<string, any>;
+export type Id = { type: string; value: string };
+type Source = { id: string; name: string; type: string; country: string | null };
+
+const TYPE = /^[a-z][a-z0-9_]{0,39}$/;
+const DEFAULT_PURPOSES = ["analytics", "marketing", "personalization"];
+
+// When the event happened: its own timestamp, never later than it arrived, so a wrong browser
+// clock cannot pin a trait or a choice into the future.
+export function eventTime(body: Body, receivedAt: Date): Date {
+  const t = Date.parse(String(body["timestamp"] ?? ""));
+  return Number.isFinite(t) && t < receivedAt.getTime() ? new Date(t) : receivedAt;
+}
+
+const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : typeof v === "number" ? String(v) : undefined);
+
+// The identifiers an event carries, normalised, highest priority first. Never a page-scoped id
+// (B5), never a blocked value (B73). Traits only, never properties: an email in a property may be
+// someone else's.
+export function identifiersOf(body: Body, rules: IdentityRules, country: string | undefined): Id[] {
+  const ctx = body["context"] ?? {};
+  const traitOf = (k: string) => str(body["type"] === "identify" ? body["traits"]?.[k] : undefined) ?? str(ctx["traits"]?.[k]);
+  const out: Id[] = [];
+  const add = (type: string, raw: string | undefined) => {
+    if (!raw) return;
+    const value = type === "email" ? normalise("email", raw, undefined, e164) : type === "phone" ? normalise("phone", raw, eventCountry(body) ?? country, e164) : raw.slice(0, 320);
+    if (!value || rules.blocked(value) || rules.blocked(raw)) return;
+    if (!out.some((i) => i.type === type && i.value === value)) out.push({ type, value });
+  };
+  if (ctx["ephemeral"] !== true) add("anonymous_id", str(body["anonymousId"]));
+  add("user_id", str(body["userId"]));
+  add("email", traitOf("email"));
+  add("phone", traitOf("phone"));
+  // A CRM's own ids, Segment's shape.
+  for (const x of Array.isArray(ctx["externalIds"]) ? (ctx["externalIds"] as Body[]).slice(0, 10) : []) {
+    const type = str(x?.["type"])?.toLowerCase();
+    if (type && TYPE.test(type) && type !== "anonymous_id") add(type, str(x["id"]));
+  }
+  return out.sort((a, b) => rules.rank(a.type) - rules.rank(b.type));
+}
+
+// An event the platform made, such as Profile Merged. Not something the person did.
+const system = (body: Body) => body["context"]?.["library"]?.["name"] === "fluxwren";
+
+// D31: a choice the visitor or the caller made, not a default. A CMP answered (other than the
+// "none" adapter's defaults), or a server or API caller says so.
+export function explicitChoice(body: Body): boolean {
+  const s = body["context"]?.["consent"]?.["signals"];
+  return Array.isArray(body["context"]?.["consent"]?.["purposes"]) && ((typeof s?.cmp === "string" && s.cmp !== "none") || s?.explicit === true);
+}
+
+// B58: an event no browser collected carries no consent of its own.
+export const noBrowserConsent = (body: Body) => !Array.isArray(body["context"]?.["consent"]?.["purposes"]);
+
+type Ctx = { tx: Tx; ws: string; rules: IdentityRules; at: Date; eventId: string; source: Source; receivedAt: Date };
+
+// Resolves the event's identifiers to the profile of its highest priority identifier, linking
+// and merging where the limits allow (D13). lookup: find a profile without linking anything.
+export async function resolve(c: Ctx, ids: Id[], lookup: boolean): Promise<string | null> {
+  if (ids.length === 0) return null;
+  const { tx, ws } = c;
+  const key = (i: Id) => `${i.type}\n${i.value}`;
+  const rows = await tx
+    .select()
+    .from(identifiers)
+    .where(and(eq(identifiers.workspaceId, ws), or(...ids.map((i) => and(eq(identifiers.type, i.type), eq(identifiers.value, i.value))))))
+    .for("update");
+  const owner = new Map(rows.map((r) => [key(r), r.profileId]));
+  if (lookup) return ids.map((i) => owner.get(key(i))).find(Boolean) ?? null;
+
+  // The profile the event joins: that of its highest priority identifier already known.
+  const via = ids.find((i) => owner.has(key(i)));
+  let target = via ? owner.get(key(via))! : await create(c, ids[0]!);
+  if (!via) owner.set(key(ids[0]!), target);
+  const counts = (p: string) => countsOf(tx, ws, p);
+
+  for (const id of ids) {
+    const has = owner.get(key(id));
+    if (has === target) continue;
+    if (!has) {
+      const n = (await counts(target)).get(id.type) ?? 0;
+      if (n < c.rules.limit(id.type)) {
+        await tx.insert(identifiers).values({ workspaceId: ws, type: id.type, value: id.value, profileId: target, firstSeen: c.at, lastSeen: c.at });
+        owner.set(key(id), target);
+        continue;
+      }
+      await refuse(c, via ?? ids[0]!, id, `a profile keeps at most ${c.rules.limit(id.type)} ${id.type}`);
+      // The event still resolves by its highest priority identifier, so that one gets a profile of its own.
+      if (id === ids[0]) owner.set(key(id), await create(c, id));
+      continue;
+    }
+    // Two profiles: one, if together they keep within every limit.
+    const [a, b] = [await counts(target), await counts(has)];
+    const over = [...new Set([...a.keys(), ...b.keys()])].find((t) => (a.get(t) ?? 0) + (b.get(t) ?? 0) > c.rules.limit(t));
+    if (over) {
+      await refuse(c, via ?? ids[0]!, id, `the two profiles together would have more than ${c.rules.limit(over)} ${over}`);
+      continue;
+    }
+    const kept = await merge(c, target, has);
+    for (const [k, p] of owner) if (p === target || p === has) owner.set(k, kept);
+    target = kept;
+  }
+  await tx
+    .update(identifiers)
+    .set({ lastSeen: sql`greatest(${identifiers.lastSeen}, ${c.at})` })
+    .where(and(eq(identifiers.workspaceId, ws), or(...ids.filter((i) => owner.has(key(i))).map((i) => and(eq(identifiers.type, i.type), eq(identifiers.value, i.value))))));
+  return owner.get(key(ids[0]!)) ?? null;
+}
+
+async function create(c: Ctx, id: Id): Promise<string> {
+  const [p] = await c.tx.insert(profiles).values({ workspaceId: c.ws, createdAt: c.receivedAt }).returning({ id: profiles.id });
+  await c.tx.insert(identifiers).values({ workspaceId: c.ws, type: id.type, value: id.value, profileId: p!.id, firstSeen: c.at, lastSeen: c.at });
+  return p!.id;
+}
+
+async function countsOf(tx: Tx, ws: string, profile: string): Promise<Map<string, number>> {
+  const rows = await tx
+    .select({ type: identifiers.type, n: sql<number>`count(*)::int` })
+    .from(identifiers)
+    .where(and(eq(identifiers.workspaceId, ws), eq(identifiers.profileId, profile)))
+    .groupBy(identifiers.type);
+  return new Map(rows.map((r) => [r.type, r.n]));
+}
+
+// B72: recorded once per pair, whichever side the event met first, counted each time it comes back.
+async function refuse(c: Ctx, x: Id, y: Id, reason: string): Promise<void> {
+  const [a, b] = `${x.type}\n${x.value}` < `${y.type}\n${y.value}` ? [x, y] : [y, x];
+  await c.tx
+    .insert(refusedLinks)
+    .values({ workspaceId: c.ws, aType: a.type, aValue: a.value, bType: b.type, bValue: b.value, reason, firstEventId: c.eventId, lastSeenAt: c.receivedAt })
+    .onConflictDoUpdate({
+      target: [refusedLinks.workspaceId, refusedLinks.aType, refusedLinks.aValue, refusedLinks.bType, refusedLinks.bValue],
+      set: { count: sql`${refusedLinks.count} + 1`, reason, lastSeenAt: c.receivedAt },
+    });
+}
+
+// The older profile absorbs the newer (B74): identifiers, traits by B75, the latest consent
+// choice and click id of each kind, and summed rollups. Then Profile Merged goes out (B77).
+async function merge(c: Ctx, x: string, y: string): Promise<string> {
+  const { tx, ws } = c;
+  const both = await tx.select().from(profiles).where(and(eq(profiles.workspaceId, ws), inArray(profiles.id, [x, y]))).orderBy(asc(profiles.seq));
+  const [kept, gone] = [both[0]!.id, both[1]!.id];
+  const of = <T extends { workspaceId: unknown; profileId: unknown }>(t: T) => and(eq(t.workspaceId as never, ws), eq(t.profileId as never, gone));
+
+  await tx.update(identifiers).set({ profileId: kept }).where(of(identifiers));
+
+  for (const t of await tx.select().from(traits).where(of(traits))) await keepTrait(c, kept, t.name, t.value, t.source, t.at);
+  await tx.delete(traits).where(of(traits));
+
+  await tx.execute(sql`insert into profile_consent (workspace_id, profile_id, purpose, granted, source, at)
+    select workspace_id, ${kept}, purpose, granted, source, at from profile_consent where workspace_id = ${ws} and profile_id = ${gone}
+    on conflict (workspace_id, profile_id, purpose) do update set granted = excluded.granted, source = excluded.source, at = excluded.at
+    where excluded.at > profile_consent.at`);
+  await tx.delete(profileConsent).where(of(profileConsent));
+
+  await tx.execute(sql`insert into profile_click_ids (workspace_id, profile_id, type, value, captured_at)
+    select workspace_id, ${kept}, type, value, captured_at from profile_click_ids where workspace_id = ${ws} and profile_id = ${gone}
+    on conflict (workspace_id, profile_id, type) do update set value = excluded.value, captured_at = excluded.captured_at
+    where excluded.captured_at > profile_click_ids.captured_at`);
+  await tx.delete(profileClickIds).where(of(profileClickIds));
+
+  await tx.execute(sql`insert into rollups (workspace_id, profile_id, event, day, dims, count, value_sum)
+    select workspace_id, ${kept}, event, day, dims, count, value_sum from rollups where workspace_id = ${ws} and profile_id = ${gone}
+    on conflict (workspace_id, profile_id, event, day, dims) do update set count = rollups.count + excluded.count, value_sum = rollups.value_sum + excluded.value_sum`);
+  await tx.delete(rollups).where(of(rollups));
+
+  // One hop from any absorbed id to the survivor.
+  await tx.update(profiles).set({ mergedInto: kept }).where(and(eq(profiles.workspaceId, ws), or(eq(profiles.id, gone), eq(profiles.mergedInto, gone))));
+
+  // Keyed so destinations can tell profiles apart: the survivor's user id, else one of its anonymous ids.
+  const ids = await tx.select().from(identifiers).where(and(eq(identifiers.workspaceId, ws), eq(identifiers.profileId, kept), inArray(identifiers.type, ["user_id", "anonymous_id"])));
+  const userId = ids.find((i) => i.type === "user_id")?.value;
+  const anonymousId = ids.find((i) => i.type === "anonymous_id")?.value;
+  const eventId = deriveEventId(ws, "Profile Merged", gone);
+  await tx.insert(ingestQueue).values({
+    workspaceId: ws,
+    sourceId: c.source.id,
+    eventId,
+    receivedAt: c.receivedAt,
+    body: {
+      type: "track",
+      event: "Profile Merged",
+      messageId: eventId,
+      timestamp: c.at.toISOString(),
+      ...(userId && { userId }),
+      ...(anonymousId && { anonymousId }),
+      properties: { profileId: kept, mergedProfileId: gone },
+      context: { library: { name: "fluxwren" } },
+    },
+    ownOrigin: null,
+  });
+  return kept;
+}
+
+// B75: a source higher in the trait's priority wins, else the later value.
+async function keepTrait(c: Ctx, profile: string, name: string, value: unknown, source: string, at: Date): Promise<void> {
+  const { tx, ws, rules } = c;
+  const [cur] = await tx.select().from(traits).where(and(eq(traits.workspaceId, ws), eq(traits.profileId, profile), eq(traits.name, name))).for("update");
+  if (cur) {
+    const [mine, theirs] = [rules.standing(name, source), rules.standing(name, cur.source)];
+    if (mine > theirs || (mine === theirs && at < cur.at)) return;
+  }
+  await tx
+    .insert(traits)
+    .values({ workspaceId: ws, profileId: profile, name, value: value as object, source, at })
+    .onConflictDoUpdate({ target: [traits.workspaceId, traits.profileId, traits.name], set: { value: value as object, source, at } });
+}
+
+// Router step 3 and 4 for one event: its profile, then what the profile learns from it.
+export async function profileStep(tx: Tx, ws: string, config: Config | undefined, body: Body, source: Source, eventId: string, receivedAt: Date): Promise<string | null> {
+  const rules = identityRules(config ?? ({} as Config));
+  const at = eventTime(body, receivedAt);
+  const c: Ctx = { tx, ws, rules, at, eventId, source, receivedAt };
+  const ids = identifiersOf(body, rules, source.country ?? undefined);
+  // Without the identity purpose, or from a page-scoped id, nothing links. A choice still reaches
+  // a profile the event's other identifiers already have (D31).
+  const purpose = config?.identity?.purpose ?? "analytics";
+  const purposes = body["context"]?.["consent"]?.["purposes"];
+  const linking = body["context"]?.["ephemeral"] !== true && (!Array.isArray(purposes) || purposes.includes(purpose));
+  const profile = await resolve(c, ids, !linking);
+  if (!profile) return null;
+
+  if (explicitChoice(body)) {
+    const granted = new Set<string>(purposes);
+    for (const p of config?.consent?.purposes ?? DEFAULT_PURPOSES) {
+      await tx.execute(sql`insert into profile_consent (workspace_id, profile_id, purpose, granted, source, at)
+        values (${ws}, ${profile}, ${p}, ${granted.has(p)}, ${source.type === "browser" ? "browser" : "api"}, ${at})
+        on conflict (workspace_id, profile_id, purpose) do update set granted = excluded.granted, source = excluded.source, at = excluded.at
+        where excluded.at >= profile_consent.at`);
+    }
+  }
+  if (!linking) return profile;
+
+  // Traits from identify, and a group's as group.<name>.
+  const t = body["traits"];
+  if (t && typeof t === "object" && (body["type"] === "identify" || body["type"] === "group")) {
+    const prefix = body["type"] === "group" ? "group." : "";
+    if (prefix) await keepTrait(c, profile, "group.id", String(body["groupId"]), source.name, at);
+    for (const [k, v] of Object.entries(t as Body).slice(0, 200)) if (v !== undefined && v !== null) await keepTrait(c, profile, `${prefix}${k}`.slice(0, 100), v, source.name, at);
+  }
+
+  // D27: the latest click id of each kind, with when it was captured.
+  const clicks = body["context"]?.["clickIds"];
+  const seen = body["context"]?.["clickSeen"] ?? {};
+  if (clicks && typeof clicks === "object") {
+    for (const [type, value] of Object.entries(clicks as Body)) {
+      if (typeof value !== "string" || !TYPE.test(type)) continue;
+      const captured = Number.isFinite(seen[type]) && seen[type] <= receivedAt.getTime() ? new Date(seen[type]) : at;
+      await tx.execute(sql`insert into profile_click_ids (workspace_id, profile_id, type, value, captured_at)
+        values (${ws}, ${profile}, ${type}, ${value.slice(0, 500)}, ${captured})
+        on conflict (workspace_id, profile_id, type) do update set value = excluded.value, captured_at = excluded.captured_at
+        where excluded.captured_at >= profile_click_ids.captured_at`);
+    }
+  }
+
+  // D25: the daily rollup, by the event's own day.
+  if (body["type"] === "track" && typeof body["event"] === "string" && !system(body)) {
+    const value = commerce(body["properties"] ?? {}).value ?? 0;
+    await tx.execute(sql`insert into rollups (workspace_id, profile_id, event, day, dims, count, value_sum)
+      values (${ws}, ${profile}, ${body["event"]}, ${at.toISOString().slice(0, 10)}, '', 1, ${value})
+      on conflict (workspace_id, profile_id, event, day, dims) do update set count = rollups.count + 1, value_sum = rollups.value_sum + excluded.value_sum`);
+  }
+  return profile;
+}
+
+// The profile an event's identifiers have now, without linking anything.
+export async function profileOf(tx: Tx, ws: string, config: Config, body: Body, country: string | undefined): Promise<string | null> {
+  const ids = identifiersOf(body, identityRules(config), country);
+  if (ids.length === 0) return null;
+  const [row] = await tx
+    .select({ profileId: identifiers.profileId, type: identifiers.type })
+    .from(identifiers)
+    .where(and(eq(identifiers.workspaceId, ws), or(...ids.map((i) => and(eq(identifiers.type, i.type), eq(identifiers.value, i.value))))));
+  return row?.profileId ?? null;
+}
+
+// D31: the purposes a profile's latest choices grant. None recorded means necessary only.
+export async function profilePurposes(tx: Tx, ws: string, profile: string | null): Promise<string[]> {
+  if (!profile) return [];
+  const rows = await tx.select({ purpose: profileConsent.purpose }).from(profileConsent).where(and(eq(profileConsent.workspaceId, ws), eq(profileConsent.profileId, profile), eq(profileConsent.granted, true)));
+  return rows.map((r) => r.purpose);
+}
