@@ -1,5 +1,5 @@
 import type { Auth } from "@fluxwren/auth";
-import type { Db, Role, Tx } from "@fluxwren/db";
+import { CAN, type Db, type Role, type Tx } from "@fluxwren/db";
 import type { DestinationModule } from "@fluxwren/destinations";
 import type { Tail } from "./tail.js";
 
@@ -52,13 +52,6 @@ export class ApiError extends Error {
 }
 
 // What each role may do (D19, B123).
-const CAN = {
-  read: ["owner", "marketer", "privacy", "viewer"],
-  edit: ["owner", "marketer"],
-  manage: ["owner"],
-  erase: ["owner", "privacy"],
-} as const satisfies Record<string, readonly Role[]>;
-
 export function need(m: Member, action: keyof typeof CAN): void {
   if (!(CAN[action] as readonly Role[]).includes(m.role)) {
     throw new ApiError(403, `a ${m.role} cannot ${action} in this workspace`);

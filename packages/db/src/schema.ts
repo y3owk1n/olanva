@@ -201,6 +201,13 @@ export const connections = pgTable(
 
 export const ROLES = ["owner", "marketer", "privacy", "viewer"] as const;
 export type Role = (typeof ROLES)[number];
+// What each role may do. The api and the collector (B167) both check it.
+export const CAN = {
+  read: ["owner", "marketer", "privacy", "viewer"],
+  edit: ["owner", "marketer"],
+  manage: ["owner"],
+  erase: ["owner", "privacy"],
+} as const satisfies Record<string, readonly Role[]>;
 
 // A user's role in one workspace (D19). user_id is Better Auth's auth.user id.
 export const members = pgTable(
@@ -390,4 +397,25 @@ export const installLinks = pgTable(
     expiresAt: timestamp({ withTimezone: true }).notNull(),
   },
   (t) => [uniqueIndex().on(t.hash)],
+);
+
+// B163, B167: a link that opens test on URL or the tagger on the live site, once, for 10 minutes.
+// The link's token is swapped for a session secret on first use. Both are stored hashed.
+export const taggerSessions = pgTable(
+  "tagger_sessions",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    workspaceId: uuid().notNull().references(() => workspaces.id),
+    userId: text().notNull(),
+    sourceId: uuid().notNull().references(() => sources.id),
+    origin: text().notNull(),
+    mode: text({ enum: ["test", "tag"] }).notNull(),
+    tokenHash: text().notNull(),
+    secretHash: text(),
+    // Where the tagger hands a picked rule back to, signed in.
+    consoleUrl: text().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull(),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (t) => [uniqueIndex().on(t.tokenHash), uniqueIndex().on(t.secretHash)],
 );
