@@ -209,7 +209,9 @@ becomes `{ "adapter": "tcf", "map": {...} }`, `metaCapi({...})` becomes
   "destinations": { "<key>": { "module": "webhook", "connection"?: "<name>", "settings": {...}, "purposes": [...], "enabled": true,
                                "events"?: { "<event>" | "*": { "path"?: "server" | "browser" | "both", "as"?: "...", "fields"?: [...] } } } },
   "consent":      { "purposes": [...], "adapter": <adapter>, "gpc": { "deny": [...] } },
-  "identity":     { "purpose": "analytics", "clickIds": { "purpose": "marketing", "param"?: "<fallback gclid param>" } },
+  "identity":     { "purpose": "analytics", "clickIds": { "purpose": "marketing", "param"?: "<fallback gclid param>" },
+                    "limits": { "email": 5 }, "priority": ["user_id", "email"], "blocklist": ["shared@shop.example"],
+                    "traits": { "<trait>": ["<source name, first wins>"] } },
   "rules":        { "<rule id>": { "event": "<planned event>", "enabled": true, "trigger": <trigger>, "properties": { "<name>": <extractor> } } } }
 ```
 
@@ -343,7 +345,7 @@ workspaces(id, name, approvals)                                        # off | a
 approvals(id, workspace_id, approver, items, at)                       # D23, item hashes seen
 source_cursors(source_id, cursor, last_run_at, last_error)            # D27
 profile_click_ids(profile_id, type, value, captured_at)               # D27, latest per type
-rollups(profile_id, event_name, day, dims, count, value_sum)          # D25
+rollups(profile_id, event, day, dims, count, value_sum)               # D25, track events
 audiences(id, status, rule, last_evaluated_at)
 audience_members(audience_id, profile_id, joined_at, left_at)
 audience_syncs(audience_id, destination, last_sync_at, vendor_status)
@@ -358,10 +360,11 @@ ingest_queue(id, event_id, source_id, received_at, body, locked_until)    # unti
 events(id, event_id, source_id, received_at, type, name, anonymous_id, user_id, config_version, body)   # routed events
 deliveries(event_id, destination, path, status, attempts, next_at, last_error, skip_reason,
            payload, response, config_version)   # one row per event id, destination and path (B27)
-profiles(id, created_at, merged_into)
+profiles(id, created_at, seq, merged_into)          # seq orders "older" within a batch
 identifiers(type, value, profile_id, first_seen, last_seen)
-identity_links(a_type, a_value, b_type, b_value, event_id, refused_reason)
-traits(profile_id, name, value, source, updated_at)
+refused_links(a_type, a_value, b_type, b_value, reason, first_event_id, count, last_seen_at)   # B72, once per pair
+traits(profile_id, name, value, source, at)
+profile_consent(profile_id, purpose, granted, source, at)   # D31
 identifier_keys(type, value, key)        # D12, deleted on erasure
 suppressions(type, value, created_at, reason)
 violations(event, rule, day, action, message, count, sample, last_seen_at)   # B63, per day
@@ -401,11 +404,35 @@ them, attached the plan verdict and written the raw log.
 1. Plan: the collector never queues an event the plan blocks (D15), so the
    router never sees one. Range replay checks the current plan again (B60).
 2. Suppression: drop events whose resolved profile is suppressed.
-3. Identity: resolve identifiers to a profile, apply merge rules (D13).
-4. Profile: write traits from `identify` and `group`.
-5. Fan out: for each destination, check purposes against the event's consent,
-   the event filter, the delivery path and the `routeFrom` rule (B27), then
-   create a delivery or a skip.
+3. Identity: resolve identifiers to a profile, apply merge rules (D13). The
+   identifiers are the anonymous id (never a page-scoped one), the user id,
+   `traits.email` and `traits.phone` (or `context.traits`), normalised as
+   D14 hashes them, and `context.externalIds` for a CRM's own types.
+   Properties never link. An event without the identity purpose, or with a
+   page-scoped id, links nothing: it only finds a profile its other
+   identifiers already have, to record a consent choice.
+4. Profile: write traits from `identify` (and `group` as `group.<name>`),
+   the explicit consent choice (D31), the latest click id of each kind, and
+   the event's daily rollup (D25). Times are the event's own, never later
+   than it arrived. A repeated event id does nothing.
+5. Fan out: for each destination, check purposes against the event's consent
+   (the profile's, for an event no browser collected, B58), the event
+   filter, the delivery path and the `routeFrom` rule (B27), then create a
+   delivery or a skip.
+
+One router at a time works on a workspace (a transaction advisory lock), so
+two batches whose events share identifiers never deadlock. A merge keeps
+the profile created first, moves identifiers, traits (by B75), consent and
+click ids (the latest) and rollups (summed), points every absorbed id
+straight at the survivor, and queues a `Profile Merged` track event
+(`properties.profileId`, `properties.mergedProfileId`) under the survivor's
+user id or an anonymous id. It goes to destinations like any event and
+never to the raw log.
+
+Admin API: `GET /api/v1/w/:ws/profiles?<type>=<value>` and
+`/profiles/:id` (an absorbed id answers with the survivor) return the
+identifiers, traits with source and time, consent, click ids and the links
+refused for its identifiers (B72, B74, B76).
 
 ## Accounts
 

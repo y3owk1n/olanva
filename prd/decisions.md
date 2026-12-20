@@ -184,9 +184,13 @@ Identifiers are typed (`anonymous_id`, `user_id`, `email`, `phone`, plus
 custom types). An event that carries two identifiers links them. Profiles are
 connected components of that graph, bounded by rules: a priority order, a
 maximum count per type per profile (`user_id` 1, `email` 5,
-`anonymous_id` 100 by default) and a blocklist. A link that would break a rule
-is recorded and refused, and the event resolves to the profile of its highest
-priority identifier. Why: overmerging is the failure CDPs fear most and the
+`anonymous_id` 100 by default, `phone` 5, a CRM's own type 1) and a
+blocklist, which always holds the placeholders forms send (`null`,
+`undefined`, `unknown`, `test@example.com` and the like). A merge counts the
+identifiers of both profiles together. A link that would break a rule is
+recorded once per pair and refused, and the event resolves to the profile of
+its highest priority identifier, which gets a profile of its own if the
+link was refused. Why: overmerging is the failure CDPs fear most and the
 hardest to undo. Refusing and recording keeps it visible.
 
 ## D14. Hashing is done by the platform, per vendor rules
@@ -548,7 +552,11 @@ plugins in instead.
 Consent lives on the event (D11) and, from step 7, also on the profile: the
 latest explicit choice per purpose with its time and source. The most recent
 explicit choice from any source wins, so a withdrawal on one device or in
-the CRM applies everywhere from then on. Events with no browser context
+the CRM applies everywhere from then on. A choice is explicit when a CMP
+answered (`signals.cmp` other than the `none` adapter's defaults) or a
+server or API caller says so (`signals.explicit: true`), and it records the
+purposes it denies as well as those it grants. "No browser context" means
+the event carries no consent of its own. Events with no browser context
 (sources, CSV rows, server events without a request, audience syncs and
 flows) use the profile's consent at routing time. A profile with no record
 gets `necessary` only. Source connectors can map a CRM field to a purpose,
