@@ -4,7 +4,7 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { catalogue } from "@fluxwren/destinations";
 import { asSystem, deliveries, events } from "@fluxwren/db";
 import { createIngest } from "@fluxwren/ingest";
-import { fakeVendor, freshDatabase, seedConfig, seedSource, type FakeVendor, type TestDatabase } from "@fluxwren/testkit";
+import { fakeVendor, freshDatabase, seedConfig, seedSource, via, type FakeVendor, type TestDatabase } from "@fluxwren/testkit";
 import { applyReceipts, deliverDue, routeBatch, VersionCache } from "../src/index.js";
 
 let t: TestDatabase;
@@ -33,7 +33,7 @@ async function setup(config: (url: string) => unknown, extra: { version: number;
   const versions = new VersionCache(t.db);
   await versions.refresh();
   const ingest = createIngest(t.db);
-  const deps = { db: t.db, versions, catalogue, now: clock, secretKey: randomBytes(32), random: () => 1 };
+  const deps = { db: t.db, versions, catalogue, now: clock, secretKey: randomBytes(32), random: () => 1, fetch: via(vendor) };
   return {
     ws: web.workspaceId,
     vendor,
@@ -211,4 +211,38 @@ test("B203 an event rule's as renames a track event for that destination on the 
   await s.route();
   await s.deliver();
   expect(s.vendor.requests.map((r) => r.body.batch[0].event)).toEqual(["purchase"]);
+});
+
+const meta = { module: "meta", settings: { pixelId: "1234567890", accessToken: "EAAB".padEnd(30, "x") }, purposes: ["necessary"] };
+
+test("B41 and B46 Meta gets the event id and visitor context as they are, and email and phone only hashed", async () => {
+  const s = await setup(() => ({ v: 1, destinations: { meta } }));
+  await s.api([
+    track("Order Completed", "b41", {
+      userId: "u1",
+      properties: { revenue: 10, currency: "USD" },
+      traits: { email: "Ann@Shop.Example", phone: "+1 415 555 0123" },
+      context: { ip: "203.0.113.9", userAgent: "Mozilla/5.0", page: { url: "https://shop.example/thanks" } },
+    }),
+  ]);
+  await s.route();
+  await s.deliver();
+  const [r] = s.vendor.requests;
+  expect(r!.path).toBe(`/v27.0/1234567890/events?access_token=${meta.settings.accessToken}`);
+  expect(r!.body.data[0]).toMatchObject({
+    event_name: "Purchase",
+    event_id: "b41",
+    user_data: { client_ip_address: "203.0.113.9", client_user_agent: "Mozilla/5.0", em: expect.stringMatching(/^[0-9a-f]{64}$/), ph: expect.stringMatching(/^[0-9a-f]{64}$/) },
+  });
+  expect(r!.raw).not.toMatch(/ann@shop|Ann@Shop|415/i);
+  expect((await s.deliveries())[0]).toMatchObject({ status: "sent" });
+});
+
+test("B135 a payload that fails the module's validate is not sent and goes to dead with the field named", async () => {
+  const s = await setup(() => ({ v: 1, destinations: { meta } }));
+  await s.api([track("Order Completed", "b135", { properties: { revenue: 10 }, context: { ip: "203.0.113.9" } })]);
+  await s.route();
+  await s.deliver();
+  expect(s.vendor.requests).toHaveLength(0);
+  expect((await s.deliveries())[0]).toMatchObject({ status: "dead", lastError: { field: "custom_data.value", message: expect.stringContaining("a purchase needs a value and a currency") } });
 });
