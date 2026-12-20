@@ -316,7 +316,8 @@ Each step ends with its behaviours passing.
    profile, daily rollups.
 8. Sources: generic webhook, Shopify, Stripe, HubSpot and Salesforce (in and
    out), CSV import. Offline conversions to Meta, Google Ads and TikTok.
-9. Privacy operations: erasure, access export, retention, per identifier keys.
+9. Privacy operations: erasure, access export, retention, per identifier keys,
+   personal fields marked in the tracking plan.
 10. Warehouse destinations: BigQuery, Snowflake, ClickHouse, Postgres.
 11. Audiences: builder, rollup-based rules, sync to Meta, Google and TikTok.
     Traits read from the warehouse.

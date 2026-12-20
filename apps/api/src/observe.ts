@@ -2,7 +2,7 @@ import { and, asc, desc, eq, gte, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
-import { cspReports, deliveries, events, replays, sources, workspaces, type Tx } from "@fluxwren/db";
+import { cspReports, deliveries, events, replays, sources, violations, workspaces, type Tx } from "@fluxwren/db";
 import type { Config } from "@fluxwren/config";
 import type { DestinationModule } from "@fluxwren/destinations";
 import { audit } from "./audit.js";
@@ -155,6 +155,24 @@ export function observe(deps: ApiDeps) {
   });
 
   // The live event tail, as `fluxwren tail` shows it (B12), for this workspace only.
+  // B63: plan violations by rule over the last 7 days, a count per day and the latest payload.
+  w.get("/violations", async (c) => {
+    const since = new Date(deps.now().getTime() - WEEK + 86_400_000).toISOString().slice(0, 10);
+    const rows = await c.get("ws")((tx) =>
+      tx.select().from(violations).where(and(eq(violations.workspaceId, c.get("member").workspaceId), gte(violations.day, since))).orderBy(asc(violations.event), asc(violations.rule), asc(violations.day)),
+    );
+    const rules = new Map<string, { event: string; rule: string; action: string; message: string; sample: unknown; lastSeenAt: Date; total: number; days: { day: string; count: number }[] }>();
+    for (const r of rows) {
+      const key = `${r.event}\n${r.rule}`;
+      const g = rules.get(key) ?? { event: r.event, rule: r.rule, action: r.action, message: r.message, sample: r.sample, lastSeenAt: r.lastSeenAt, total: 0, days: [] };
+      if (r.lastSeenAt >= g.lastSeenAt) Object.assign(g, { action: r.action, message: r.message, sample: r.sample, lastSeenAt: r.lastSeenAt });
+      g.total += r.count;
+      g.days.push({ day: r.day, count: r.count });
+      rules.set(key, g);
+    }
+    return c.json({ since, rules: [...rules.values()].sort((a, b) => b.total - a.total) });
+  });
+
   w.get("/tail", (c) => {
     const ws = c.get("member").workspaceId;
     const f = c.req.query();

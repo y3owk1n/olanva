@@ -194,12 +194,20 @@ becomes `{ "adapter": "tcf", "map": {...} }`, `metaCapi({...})` becomes
 
 ```
 { "v": 1,
-  "plan":         { "<event>": { "routeFrom"?: "<source name>", "wait"?: "10m", "onViolation"?: "flag" | "block", "properties"?: <JSON Schema> } },
+  "plan":         { "<event>": { "routeFrom"?: "<source name>", "wait"?: "10m", "onViolation"?: "flag" | "block", "properties"?: <JSON Schema> },
+                    "*": { "unplanned": "allow" | "flag" | "block" } },
   "destinations": { "<key>": { "module": "webhook", "connection"?: "<name>", "settings": {...}, "purposes": [...], "enabled": true,
                                "events"?: { "<event>" | "*": { "path"?: "server" | "browser" | "both", "as"?: "...", "fields"?: [...] } } } },
   "consent":      { "purposes": [...], "adapter": <adapter>, "gpc": { "deny": [...] } },
   "identity":     { "purpose": "analytics", "clickIds": { "purpose": "marketing", "param"?: "<fallback gclid param>" } } }
 ```
+
+A plan schema is an object schema using only `type`, `properties`,
+`required`, `additionalProperties`, `items`, `enum`, `const`, `anyOf`,
+`format` (email, uri, date-time, date, uuid), the numeric and length bounds,
+`title`, `description` and `$schema`. No `$ref`, and no `pattern`, since a
+regex would run in the collector. A draft with anything else is refused.
+`unplanned` applies to `track` names only (B61) and defaults to `allow`.
 
 `necessary` is always granted and never listed. A destination may declare
 only purposes in `consent.purposes`. With no `consent` item the purposes are
@@ -336,7 +344,8 @@ envelope fixed from step 1 so step 9 changes values, not the format:
 ```
 
 Personal fields are lifted out of `event` into `pii.data` by path. Until the
-tracking plan (step 6) marks fields, the paths are a fixed default list:
+privacy operations (step 9) let the plan mark fields, the paths are a fixed
+default list:
 `traits.email`, `traits.phone`, `traits.name`, `traits.firstName`,
 `traits.lastName`, `traits.address`, the same under `context.traits`, and
 `context.ip`. From step 9 `pii` becomes
@@ -350,7 +359,8 @@ cannot. Blocked events are kept too. Retention defaults to 90 days.
 The collector has already dropped events with a suppressed identifier on
 them, attached the plan verdict and written the raw log.
 
-1. Plan: skip events the collector marked blocked (D15).
+1. Plan: the collector never queues an event the plan blocks (D15), so the
+   router never sees one. Range replay checks the current plan again (B60).
 2. Suppression: drop events whose resolved profile is suppressed.
 3. Identity: resolve identifiers to a profile, apply merge rules (D13).
 4. Profile: write traits from `identify` and `group`.
