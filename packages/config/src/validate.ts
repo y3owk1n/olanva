@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { DestinationModule } from "@fluxwren/destinations";
 import { policy, type Policy } from "@fluxwren/consent";
+import { schemaIssue } from "./plan.js";
 import { configSchema, type Config } from "./schema.js";
 
 // The published consent and identity items, defaults filled in.
@@ -80,6 +81,8 @@ export function validateConfig(
     }
   }
   for (const [event, p] of Object.entries(config.plan)) {
+    const bad = p.properties && schemaIssue(p.properties);
+    if (bad) issues.push({ path: `plan.${event}.properties`, message: bad });
     if (p.routeFrom && !ctx.sourceNames.includes(p.routeFrom)) {
       issues.push({ path: `plan.${event}.routeFrom`, message: `no source named ${p.routeFrom}` });
     }

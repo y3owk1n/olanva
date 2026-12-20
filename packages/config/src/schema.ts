@@ -61,13 +61,64 @@ const destination = z.strictObject({
   events: z.record(z.string().min(1), eventRule).optional(),
 });
 
+// The JSON Schema keywords a plan accepts. No $ref, and no pattern, since a
+// marketer's regex would run in the collector.
+const JSON_TYPES = ["string", "number", "integer", "boolean", "object", "array", "null"] as const;
+export type JsonSchema = {
+  $schema?: string | undefined;
+  title?: string | undefined;
+  description?: string | undefined;
+  type?: (typeof JSON_TYPES)[number] | (typeof JSON_TYPES)[number][] | undefined;
+  properties?: Record<string, JsonSchema> | undefined;
+  required?: string[] | undefined;
+  additionalProperties?: boolean | undefined;
+  items?: JsonSchema | undefined;
+  enum?: (string | number | boolean | null)[] | undefined;
+  const?: string | number | boolean | null | undefined;
+  anyOf?: JsonSchema[] | undefined;
+  format?: "email" | "uri" | "date-time" | "date" | "uuid" | undefined;
+  minimum?: number | undefined;
+  maximum?: number | undefined;
+  minLength?: number | undefined;
+  maxLength?: number | undefined;
+  minItems?: number | undefined;
+  maxItems?: number | undefined;
+};
+const primitive = z.union([z.string().max(500), z.number(), z.boolean(), z.null()]);
+const count = z.number().int().min(0);
+export const jsonSchema: z.ZodType<JsonSchema> = z.lazy(() =>
+  z.strictObject({
+    $schema: z.string().optional(),
+    title: z.string().max(200).optional(),
+    description: z.string().max(2000).optional(),
+    type: z.union([z.enum(JSON_TYPES), z.array(z.enum(JSON_TYPES)).min(1)]).optional(),
+    properties: z.record(z.string().min(1).max(100), jsonSchema).optional(),
+    required: z.array(z.string()).optional(),
+    additionalProperties: z.boolean().optional(),
+    items: jsonSchema.optional(),
+    enum: z.array(primitive).min(1).max(500).optional(),
+    const: primitive.optional(),
+    anyOf: z.array(jsonSchema).min(1).max(20).optional(),
+    format: z.enum(["email", "uri", "date-time", "date", "uuid"]).optional(),
+    minimum: z.number().optional(),
+    maximum: z.number().optional(),
+    minLength: count.optional(),
+    maxLength: count.optional(),
+    minItems: count.optional(),
+    maxItems: count.optional(),
+  }),
+);
+
 const planEntry = z.strictObject({
   // A conversion event is a protected item under approvals (D23).
   conversion: z.boolean().optional(),
   routeFrom: z.string().min(1).optional(),
   wait: duration.optional(),
   onViolation: z.enum(["flag", "block"]).optional(),
-  properties: z.record(z.string(), z.unknown()).optional(),
+  // The event's properties, as a JSON Schema object.
+  properties: jsonSchema.refine((s) => s.type === "object", "an object schema, with type object").optional(),
+  // Only on the "*" entry: what happens to a track event the plan does not name (B61).
+  unplanned: z.enum(["allow", "flag", "block"]).optional(),
 });
 
 const purpose = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/, "lowercase letters, digits and _");
@@ -97,7 +148,15 @@ const identity = z.strictObject({
 
 export const configSchema = z.strictObject({
   v: z.literal(1),
-  plan: z.record(z.string().min(1), planEntry).default({}),
+  plan: z
+    .record(z.string().min(1), planEntry)
+    .default({})
+    .superRefine((plan, ctx) => {
+      for (const [key, e] of Object.entries(plan)) {
+        if (key === "*" && Object.keys(e).some((k) => k !== "unplanned")) ctx.addIssue({ code: "custom", path: [key], message: "the * entry takes only unplanned" });
+        if (key !== "*" && e.unplanned !== undefined) ctx.addIssue({ code: "custom", path: [key, "unplanned"], message: "unplanned belongs on the * entry" });
+      }
+    }),
   destinations: z.record(z.string().regex(/^[a-z][a-z0-9_-]{0,62}$/, "lowercase letters, digits, - and _"), destination).default({}),
   consent: consent.optional(),
   identity: identity.optional(),
