@@ -344,6 +344,7 @@ S3_ENDPOINT, S3_BUCKET, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY
 FW_SECRET_KEY             32 random bytes, base64. Encrypts vendor credentials (D19). setup, api and worker refuse to start without it
 FW_AUTH_SECRET            signs console sessions
 FW_PUBLIC_URL             where the console is reached, for links in emails and install pages
+FW_COLLECTOR_URL          optional. The collector's address, filled into the install page's recipes
 FW_SMTP_URL, FW_MAIL_FROM optional. Alerts and invites by email. Without them the console says email is off
 FW_EVENT_RETENTION_DAYS   default 30
 ```
