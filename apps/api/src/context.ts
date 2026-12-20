@@ -1,6 +1,7 @@
 import type { Auth } from "@fluxwren/auth";
 import type { Db, Role, Tx } from "@fluxwren/db";
 import type { DestinationModule } from "@fluxwren/destinations";
+import type { Tail } from "./tail.js";
 
 export type ApiDeps = {
   db: Db;
@@ -10,6 +11,7 @@ export type ApiDeps = {
   // FW_PUBLIC_URL, the console's origin.
   publicUrl: string;
   now: () => Date;
+  tail: Tail;
 };
 
 export type Actor = {

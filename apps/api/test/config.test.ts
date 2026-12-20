@@ -12,7 +12,7 @@ beforeAll(async () => {
   h = await harness();
 });
 afterAll(async () => {
-  await h.t.drop();
+  await h.close();
 });
 
 test("B122 a draft changes no routing until it is published, and B37 the event records its version", async () => {

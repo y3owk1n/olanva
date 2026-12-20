@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import type { AddressInfo } from "node:net";
 import { serve } from "@hono/node-server";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { createApi } from "@fluxwren/api";
+import { createApi, Tail } from "@fluxwren/api";
 import { createAuth } from "@fluxwren/auth";
 import { apiKeys, asSystem, hashSecret, members, newApiKey } from "@fluxwren/db";
 import { catalogue } from "@fluxwren/destinations";
@@ -25,7 +25,7 @@ afterAll(async () => {
 
 test("B36 fluxwren replay resends dead deliveries through the admin API and prints the report", async () => {
   const auth = createAuth({ pool: t.db.$client, secret: "s".repeat(32), baseURL: "http://console.test" });
-  const app = createApi({ db: t.db, auth, catalogue, secretKey: Buffer.alloc(32), publicUrl: "http://console.test", now: () => new Date() });
+  const app = createApi({ db: t.db, auth, catalogue, secretKey: Buffer.alloc(32), publicUrl: "http://console.test", now: () => new Date(), tail: new Tail(t.db) });
   const server = serve({ fetch: app.fetch, port: 0 });
   await new Promise((r) => server.once("listening", r));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;

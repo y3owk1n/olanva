@@ -6,7 +6,7 @@ beforeAll(async () => {
   h = await harness();
 });
 afterAll(async () => {
-  await h.t.drop();
+  await h.close();
 });
 
 test("B123 the API enforces roles, not just the console", async () => {

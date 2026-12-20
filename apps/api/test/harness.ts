@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { createAuth } from "@fluxwren/auth";
 import { catalogue } from "@fluxwren/destinations";
 import { freshDatabase, type TestDatabase } from "@fluxwren/testkit";
-import { createApi } from "../src/index.js";
+import { createApi, Tail } from "../src/index.js";
 
 export const ORIGIN = "http://console.test";
 
@@ -19,7 +19,8 @@ export async function harness(now: () => Date = () => new Date()) {
   const t: TestDatabase = await freshDatabase();
   const auth = createAuth({ pool: t.db.$client, secret: randomBytes(32).toString("hex"), baseURL: ORIGIN });
   const secretKey = randomBytes(32);
-  const app = createApi({ db: t.db, auth, catalogue, secretKey, publicUrl: ORIGIN, now });
+  const tail = new Tail(t.db);
+  const app = createApi({ db: t.db, auth, catalogue, secretKey, publicUrl: ORIGIN, now, tail });
 
   const call = (headers: Record<string, string>) => async (method: string, path: string, body?: unknown) => {
     const res = await app.request(path, {
@@ -71,7 +72,11 @@ export async function harness(now: () => Date = () => new Date()) {
     return { ws, path: `/api/v1/w/${ws}`, users: out };
   }
 
-  return { t, app, auth, secretKey, user, workspace, client };
+  const close = async () => {
+    await tail.close();
+    await t.drop();
+  };
+  return { t, app, auth, secretKey, user, workspace, client, tail, close };
 }
 
 export const hookConfig = (url = "https://hooks.example/in", extra: Record<string, unknown> = {}) => ({

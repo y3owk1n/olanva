@@ -56,7 +56,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await good.close();
   await missing.close();
-  await h.t.drop();
+  await h.close();
 });
 
 test("B34 one event shows each destination's status, the payload sent and the vendor's answer", async () => {

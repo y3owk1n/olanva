@@ -13,7 +13,7 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   await vendor.close();
-  await h.t.drop();
+  await h.close();
 });
 
 test("B36 replay resends dead deliveries or raw log events with their ids, skips sent unless forced, and reports too old", async () => {

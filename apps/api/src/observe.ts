@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, gte, sql } from "drizzle-orm";
 import { Hono } from "hono";
+import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import { deliveries, events, replays, sources } from "@fluxwren/db";
 import { audit } from "./audit.js";
@@ -107,6 +108,34 @@ export function observe(deps: ApiDeps) {
       out[label] = byDest;
     }
     return c.json({ at: now, windows: out });
+  });
+
+  // The live event tail, as `fluxwren tail` shows it (B12), for this workspace only.
+  w.get("/tail", (c) => {
+    const ws = c.get("member").workspaceId;
+    const f = c.req.query();
+    return streamSSE(c, async (stream) => {
+      const queue: string[] = [];
+      let wake: (() => void) | undefined;
+      const stop = await deps.tail.subscribe(ws, (e) => {
+        if (f["source"] && e.src !== f["source"]) return;
+        if (f["event"] && e.event !== f["event"]) return;
+        if (f["id"] && e.anonymousId !== f["id"] && e.userId !== f["id"]) return;
+        queue.push(JSON.stringify(e));
+        wake?.();
+      });
+      stream.onAbort(stop);
+      await stream.writeSSE({ event: "ready", data: "{}" });
+      while (!stream.aborted) {
+        while (queue.length) await stream.writeSSE({ event: "event", data: queue.shift()! });
+        await new Promise<void>((r) => {
+          wake = r;
+          setTimeout(r, 15_000);
+        });
+        if (!queue.length) await stream.writeSSE({ event: "ping", data: "{}" });
+      }
+      stop();
+    });
   });
 
   // B36: queued here, run by the worker, which reads the raw log.

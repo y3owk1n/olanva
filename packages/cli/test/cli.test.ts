@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { createApi } from "@fluxwren/api";
+import { createApi, Tail } from "@fluxwren/api";
 import { createAuth } from "@fluxwren/auth";
 import { asSystem, sources } from "@fluxwren/db";
 import { catalogue } from "@fluxwren/destinations";
@@ -49,7 +49,7 @@ test("admin create makes an instance admin who signs in and owns a workspace mad
   const workspaceId = (JSON.parse(ws) as Record<string, string>)["id"]!;
 
   const auth = createAuth({ pool: t.db.$client, secret: env.FW_AUTH_SECRET, baseURL: env.FW_PUBLIC_URL });
-  const app = createApi({ db: t.db, auth, catalogue, secretKey: Buffer.alloc(32), publicUrl: env.FW_PUBLIC_URL, now: () => new Date() });
+  const app = createApi({ db: t.db, auth, catalogue, secretKey: Buffer.alloc(32), publicUrl: env.FW_PUBLIC_URL, now: () => new Date(), tail: new Tail(t.db) });
   const signIn = await app.request("/api/auth/sign-in/email", {
     method: "POST",
     headers: { origin: env.FW_PUBLIC_URL, "content-type": "application/json" },
