@@ -265,6 +265,7 @@ test("B174 once complete, the checklist leaves home and an item that stops being
   await s.fromWeb(
     [
       { type: "page", messageId: crypto.randomUUID(), anonymousId: v.anonymousId, context: v.context },
+      { type: "identify", messageId: crypto.randomUUID(), anonymousId: v.anonymousId, traits: { email: "ann@shop.example" }, context: v.context },
       { type: "track", event: "Order Completed", messageId: id, anonymousId: v.anonymousId, context: v.context },
     ],
     v.cookie,

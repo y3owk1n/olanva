@@ -1,0 +1,262 @@
+import { afterAll, beforeAll, expect, test } from "vitest";
+import { sql } from "drizzle-orm";
+import { catalogue } from "@fluxwren/destinations";
+import { asSystem } from "@fluxwren/db";
+import { createIngest } from "@fluxwren/ingest";
+import { seedSource } from "@fluxwren/testkit";
+import { routeBatch, VersionCache } from "@fluxwren/worker";
+import { harness } from "./harness.js";
+
+let h: Awaited<ReturnType<typeof harness>>;
+let clock = new Date();
+beforeAll(async () => {
+  h = await harness(() => clock);
+});
+afterAll(async () => {
+  await h.close();
+});
+
+const routerDeps = async () => {
+  const versions = new VersionCache(h.t.db);
+  await versions.refresh();
+  return { db: h.t.db, versions, catalogue, now: () => clock };
+};
+// Routes until the queue is empty, merge events included.
+async function route() {
+  const deps = await routerDeps();
+  while ((await routeBatch(deps)) > 0);
+}
+
+async function shop(config?: object) {
+  const w = await h.workspace({ mia: { role: "marketer" } });
+  const web = await seedSource(h.t.db, "browser", ["https://shop.example"], w.ws, "web");
+  const api = await seedSource(h.t.db, "server", [], w.ws, "api");
+  if (config) {
+    expect((await w.users.mia!.put(`${w.path}/draft`, { config: { v: 1, ...config } })).status).toBe(200);
+    expect((await w.users.mia!.post(`${w.path}/publish`)).status).toBe(200);
+  }
+  const ingest = createIngest(h.t.db, { now: () => clock });
+  const post = async (cookie: string, batch: object[]) => {
+    const r = await ingest.request("/v1/batch", { method: "POST", headers: { origin: "https://shop.example", cookie }, body: JSON.stringify({ writeKey: web.writeKey, batch: batch.map((e) => ({ messageId: crypto.randomUUID(), ...e })) }) });
+    expect(r.status).toBe(200);
+    await route();
+  };
+  const fromWeb = (...batch: object[]) => post("", batch);
+  // A visitor whose banner answered: the id the collector kept for them, and their events.
+  const visitor = async (purposes: string[], clickIds?: Record<string, string>) => {
+    const r = await ingest.request("/v1/consent", { method: "POST", headers: { origin: "https://shop.example" }, body: JSON.stringify({ writeKey: web.writeKey, purposes, signals: { cmp: "onetrust" }, ...(clickIds && { clickIds }) }) });
+    const cookie = r.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+    const anonymousId = ((await r.json()) as { anonymousId: string }).anonymousId;
+    const context = { consent: { purposes, signals: { cmp: "onetrust" } } };
+    return { anonymousId, send: (...batch: object[]) => post(cookie, batch.map((e) => ({ anonymousId, context, ...e }))) };
+  };
+  const fromApi = async (...batch: object[]) => {
+    const r = await ingest.request("/v1/batch", {
+      method: "POST",
+      headers: { authorization: `Basic ${btoa(`${api.writeKey}:${api.secret}`)}` },
+      body: JSON.stringify({ batch: batch.map((e) => ({ messageId: crypto.randomUUID(), ...e })) }),
+    });
+    expect(r.status).toBe(200);
+    await route();
+  };
+  const by = async (type: string, value: string) => {
+    const r = await w.users.mia!.get(`${w.path}/profiles?${type}=${encodeURIComponent(value)}`);
+    return r.status === 200 ? r.body.profile : null;
+  };
+  const ids = (p: any) => p.identifiers.map((i: any) => `${i.type}:${i.value}`);
+  return { ...w, web, api, fromWeb, fromApi, visitor, by, ids };
+}
+
+const granted = (...purposes: string[]) => ({ consent: { purposes, signals: { cmp: "onetrust" } } });
+
+test("B70 B71 events sharing an identifier resolve to one profile, and identify joins earlier anonymous events to the user", async () => {
+  const s = await shop();
+  await s.fromWeb({ type: "page", anonymousId: "a1" });
+  const before = await s.by("anonymous_id", "a1");
+  await s.fromWeb({ type: "identify", anonymousId: "a1", userId: "u1", traits: { email: "Ann@Shop.Example " } });
+  await s.fromWeb({ type: "identify", anonymousId: "a2", traits: { email: "ann@shop.example" } });
+  const p = await s.by("user_id", "u1");
+  expect(p.id).toBe(before.id);
+  expect(s.ids(p)).toEqual(["anonymous_id:a1", "anonymous_id:a2", "email:ann@shop.example", "user_id:u1"]);
+  expect((await s.by("anonymous_id", "a2")).id).toBe(p.id);
+  expect((await s.by("email", "ANN@shop.example")).id).toBe(p.id);
+});
+
+test("B74 B77 a merge keeps the older profile, answers for the absorbed id, and sends Profile Merged", async () => {
+  const s = await shop();
+  await s.fromWeb({ type: "page", anonymousId: "a0" });
+  await s.fromWeb({ type: "page", anonymousId: "a3" });
+  await s.fromApi({ type: "identify", userId: "u9", traits: { email: "bo@shop.example" } });
+  const [older, newer] = [await s.by("anonymous_id", "a3"), await s.by("user_id", "u9")];
+  expect(older.id).not.toBe(newer.id);
+
+  await s.fromWeb({ type: "identify", anonymousId: "a3", traits: { email: "bo@shop.example" } });
+  const merged = await s.by("email", "bo@shop.example");
+  expect(merged.id).toBe(older.id);
+  expect(s.ids(merged)).toEqual(["anonymous_id:a3", "email:bo@shop.example", "user_id:u9"]);
+  const absorbed = await s.users.mia!.get(`${s.path}/profiles/${newer.id}`);
+  expect(absorbed.body.profile.id).toBe(older.id);
+
+  const sent = (await s.users.mia!.get(`${s.path}/events?name=${encodeURIComponent("Profile Merged")}`)).body.events;
+  expect(sent).toHaveLength(1);
+  expect((await s.users.mia!.get(`${s.path}/events/${sent[0].eventId}`)).body.copies[0].body).toMatchObject({ type: "track", event: "Profile Merged", userId: "u9", properties: { profileId: older.id, mergedProfileId: newer.id } });
+
+  // When the survivor merges into an older profile, every absorbed id is one hop from it.
+  const oldest = await s.by("anonymous_id", "a0");
+  await s.fromWeb({ type: "identify", anonymousId: "a0", traits: { email: "bo@shop.example" } });
+  expect((await s.by("email", "bo@shop.example")).id).toBe(oldest.id);
+  for (const id of [older.id, newer.id]) expect((await s.users.mia!.get(`${s.path}/profiles/${id}`)).body.profile.id).toBe(oldest.id);
+  const hops = await asSystem(h.t.db, (tx) => tx.execute<{ merged_into: string }>(sql`select merged_into from profiles where id in (${older.id}, ${newer.id})`));
+  expect(hops.rows.map((r) => r.merged_into)).toEqual([oldest.id, oldest.id]);
+});
+
+test("B72 a link past a type's limit is refused and recorded, and the event resolves by its highest priority identifier", async () => {
+  const s = await shop({ identity: { limits: { email: 2 } } });
+  // A shared device: one browser, two people.
+  await s.fromWeb({ type: "identify", anonymousId: "d1", userId: "u1" });
+  await s.fromWeb({ type: "identify", anonymousId: "d1", userId: "u2" });
+  await s.fromWeb({ type: "identify", anonymousId: "d1", userId: "u2" });
+  const [u1, u2] = [await s.by("user_id", "u1"), await s.by("user_id", "u2")];
+  expect(u1.id).not.toBe(u2.id);
+  expect(s.ids(u1)).toEqual(["anonymous_id:d1", "user_id:u1"]);
+  expect(s.ids(u2)).toEqual(["user_id:u2"]);
+  expect(u2.refused).toEqual([{ type: "anonymous_id", value: "d1", reason: expect.stringContaining("1 user_id"), count: 2, lastSeenAt: expect.any(String) }]);
+
+  await s.fromWeb({ type: "identify", anonymousId: "d2", traits: { email: "one@shop.example" } });
+  await s.fromWeb({ type: "identify", anonymousId: "d2", traits: { email: "two@shop.example" } });
+  await s.fromWeb({ type: "identify", anonymousId: "d2", traits: { email: "three@shop.example" } });
+  expect(s.ids(await s.by("anonymous_id", "d2"))).toEqual(["anonymous_id:d2", "email:one@shop.example", "email:two@shop.example"]);
+  // The email ranks above the anonymous id, so that event resolved to a profile of its own.
+  const three = await s.by("email", "three@shop.example");
+  expect(s.ids(three)).toEqual(["email:three@shop.example"]);
+  expect(three.refused.map((r: any) => r.reason)).toEqual(["a profile keeps at most 2 email"]);
+});
+
+test("B73 a blocked identifier never links anything, and its event still routes", async () => {
+  const s = await shop({ identity: { blocklist: ["shared@shop.example"] } });
+  await s.fromWeb({ type: "identify", anonymousId: "b1", traits: { email: "shared@shop.example" } }, { type: "identify", anonymousId: "b2", traits: { email: "SHARED@shop.example" } });
+  await s.fromWeb({ type: "identify", anonymousId: "b3", userId: "null", traits: { email: "test@example.com" } }, { type: "identify", anonymousId: "b4", userId: "null", traits: { email: "test@example.com" } });
+  for (const [type, value] of [["email", "shared@shop.example"], ["email", "test@example.com"], ["user_id", "null"]]) expect(await s.by(type!, value!)).toBeNull();
+  const profiles = await Promise.all(["b1", "b2", "b3", "b4"].map((a) => s.by("anonymous_id", a)));
+  expect(new Set(profiles.map((p) => p.id)).size).toBe(4);
+  expect((await s.users.mia!.get(`${s.path}/events?anonymousId=b1`)).body.events).toHaveLength(1);
+});
+
+test("B75 a trait set later by the event's time wins, unless a source ranks higher for it, and a clock in the future pins nothing", async () => {
+  const s = await shop({ identity: { traits: { tier: ["api"] } } });
+  const at = (minutes: number) => new Date(clock.getTime() + minutes * 60_000).toISOString();
+  // Arrives first, happened later.
+  await s.fromWeb({ type: "identify", anonymousId: "t1", timestamp: at(-1), traits: { plan: "gold" } });
+  await s.fromWeb({ type: "identify", anonymousId: "t1", timestamp: at(-5), traits: { plan: "silver" } });
+  // The api source ranks first for tier, whatever the time.
+  await s.fromWeb({ type: "identify", anonymousId: "t1", userId: "tu", timestamp: at(-4), traits: {} });
+  await s.fromApi({ type: "identify", userId: "tu", timestamp: at(-3), traits: { tier: "vip" } });
+  await s.fromWeb({ type: "identify", anonymousId: "t1", timestamp: at(-2), traits: { tier: "basic" } });
+  // A browser clock a year ahead counts as the time it arrived.
+  await s.fromWeb({ type: "identify", anonymousId: "t1", timestamp: new Date(clock.getTime() + 365 * 86_400_000).toISOString(), traits: { color: "red" } });
+  clock = new Date(clock.getTime() + 60_000);
+  await s.fromWeb({ type: "identify", anonymousId: "t1", traits: { color: "blue" } });
+  clock = new Date();
+
+  const p = await s.by("anonymous_id", "t1");
+  expect(Object.fromEntries(Object.entries(p.traits).map(([k, v]: [string, any]) => [k, [v.value, v.source]]))).toEqual({ plan: ["gold", "web"], tier: ["vip", "api"], color: ["blue", "web"] });
+});
+
+test("B76 a profile by any identifier, with its identifiers, traits, consent and click ids, needs an admin key", async () => {
+  const s = await shop();
+  // The landing page's gclid, kept by the collector with the visitor's consent (B10).
+  const v = await s.visitor(["analytics", "marketing"], { gclid: "G-1" });
+  await s.fromWeb({ type: "page", anonymousId: "other" });
+  await v.send({ type: "identify", traits: { email: "cy@shop.example", phone: "+1 (415) 555-0123", name: "Cy" } });
+  const p = await s.by("phone", "+14155550123");
+  expect(s.ids(p)).toEqual([`anonymous_id:${v.anonymousId}`, "email:cy@shop.example", "phone:+14155550123"]);
+  expect(p.traits.name).toMatchObject({ value: "Cy", source: "web" });
+  expect(p.consent).toMatchObject({ analytics: { granted: true, source: "browser" }, marketing: { granted: true }, personalization: { granted: false } });
+  expect(p.clickIds.gclid).toEqual({ value: "G-1", capturedAt: expect.any(String) });
+
+  const key = (await s.users.mia!.post(`${s.path}/keys`, { name: "crm sync" })).body.key;
+  const withKey = await h.app.request(`${s.path}/profiles?email=cy@shop.example`, { headers: { authorization: `Bearer ${key}` } });
+  expect(((await withKey.json()) as any).profile.id).toBe(p.id);
+  expect((await h.app.request(`${s.path}/profiles?email=cy@shop.example`)).status).toBe(401);
+  expect((await h.app.request(`${s.path}/profiles?email=cy@shop.example`, { headers: { authorization: `Bearer ${s.web.writeKey}` } })).status).toBe(401);
+  expect((await s.users.mia!.get(`${s.path}/profiles?email=nobody@shop.example`)).status).toBe(404);
+});
+
+test("B141 profiles never merge or read across workspaces", async () => {
+  const [a, b] = [await shop(), await shop()];
+  await a.fromApi({ type: "identify", userId: "same", traits: { email: "dee@shop.example" } });
+  await b.fromApi({ type: "identify", userId: "same", traits: { email: "dee@shop.example" } });
+  const [pa, pb] = [await a.by("email", "dee@shop.example"), await b.by("email", "dee@shop.example")];
+  expect(pa.id).not.toBe(pb.id);
+  expect((await b.users.mia!.get(`${b.path}/profiles/${pa.id}`)).status).toBe(404);
+  expect((await a.users.mia!.get(`${b.path}/profiles/${pb.id}`)).status).toBe(404);
+});
+
+test("B57 B58 an event with no browser consent goes by the profile's latest explicit choice, necessary only without one", async () => {
+  const s = await shop({ destinations: { ads: { module: "webhook", settings: { url: "https://hooks.example/in" }, purposes: ["marketing"] } } });
+  const ads = async (userId: string) => {
+    const id = crypto.randomUUID();
+    await s.fromApi({ type: "track", event: "Deal Won", messageId: id, userId });
+    const d = (await s.users.mia!.get(`${s.path}/events/${id}`)).body.deliveries[0];
+    return d.status === "skipped" ? `skipped: ${d.skipReason}` : d.status;
+  };
+  // No choice on record.
+  expect(await ads("nobody")).toMatch(/^skipped: /);
+
+  const phone = await s.visitor(["analytics", "marketing"]);
+  await phone.send({ type: "identify", userId: "cu" });
+  expect(await ads("cu")).toBe("pending");
+  // A default from the none adapter is not a choice. A later denial on another device is.
+  await phone.send({ type: "page", context: { consent: { purposes: ["analytics"], signals: { cmp: "none" } } } });
+  expect(await ads("cu")).toBe("pending");
+  const laptop = await s.visitor(["analytics"]);
+  await laptop.send({ type: "identify", userId: "cu" });
+  expect(await ads("cu")).toMatch(/^skipped: /);
+  expect((await s.by("user_id", "cu")).consent.marketing).toMatchObject({ granted: false, source: "browser" });
+});
+
+test("a page-scoped id or a visitor who denied the identity purpose makes no profile, but a denial still reaches a known one", async () => {
+  const s = await shop();
+  const count = async () => (await asSystem(h.t.db, (tx) => tx.execute<{ n: number }>(sql`select count(*)::int as n from profiles where workspace_id = ${s.ws}`))).rows[0]!.n;
+  await s.fromWeb({ type: "page", anonymousId: "e1", context: { ephemeral: true, ...granted() } });
+  await s.fromWeb({ type: "identify", anonymousId: "e2", traits: { email: "eve@shop.example" }, context: granted("marketing") });
+  // Identity granted, but the id never came back as the fw_id cookie: the page's own (B5).
+  await s.fromWeb({ type: "page", anonymousId: "e4", context: granted("analytics", "marketing") });
+  expect(await count()).toBe(0);
+
+  await s.fromApi({ type: "identify", userId: "ku", traits: { email: "kay@shop.example" } });
+  await s.fromWeb({ type: "identify", anonymousId: "e3", userId: "ku", traits: { plan: "pro" }, context: { consent: { purposes: ["marketing"], signals: { cmp: "onetrust" } } } });
+  expect(await count()).toBe(1);
+  const p = await s.by("user_id", "ku");
+  expect(s.ids(p)).toEqual(["email:kay@shop.example", "user_id:ku"]);
+  expect(p.traits.plan).toBeUndefined();
+  expect(p.consent.analytics).toMatchObject({ granted: false });
+});
+
+test("daily rollups count each profile's events and sum their value, and add up on a merge", async () => {
+  const s = await shop();
+  const rollup = async (profile: string) =>
+    (await asSystem(h.t.db, (tx) => tx.execute<{ event: string; count: number; value_sum: number }>(sql`select event, count, value_sum from rollups where workspace_id = ${s.ws} and profile_id = ${profile} order by event`))).rows;
+  await s.fromWeb({ type: "track", event: "Order Completed", anonymousId: "r1", properties: { revenue: 10 } }, { type: "track", event: "Order Completed", anonymousId: "r1", properties: { value: 15.5 } });
+  await s.fromApi({ type: "track", event: "Order Completed", userId: "ru", properties: { total: 4 } });
+  await s.fromWeb({ type: "identify", anonymousId: "r1", userId: "ru" });
+  const p = await s.by("user_id", "ru");
+  expect(await rollup(p.id)).toEqual([{ event: "Order Completed", count: 3, value_sum: 29.5 }]);
+});
+
+test("two routers working at once on events that share identifiers end with one profile and nothing parked", async () => {
+  const s = await shop();
+  const ingest = createIngest(h.t.db, { now: () => clock });
+  // Every event shares the email, and half also carry the user id, in either order of first sight.
+  const batch = Array.from({ length: 40 }, (_, i) => ({ type: "identify", messageId: crypto.randomUUID(), anonymousId: `x${i % 4}`, traits: { email: "xu@shop.example" }, ...(i % 2 && { userId: "xu" }) }));
+  await ingest.request("/v1/batch", { method: "POST", headers: { origin: "https://shop.example" }, body: JSON.stringify({ writeKey: s.web.writeKey, batch }) });
+  const deps = await routerDeps();
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    while ((await routeBatch(deps, 3)) > 0);
+  }));
+  await route();
+  const left = await asSystem(h.t.db, (tx) => tx.execute<{ n: number }>(sql`select count(*)::int as n from ingest_queue where workspace_id = ${s.ws}`));
+  expect(left.rows[0]!.n).toBe(0);
+  const p = await s.by("user_id", "xu");
+  expect(s.ids(p)).toEqual(["anonymous_id:x0", "anonymous_id:x1", "anonymous_id:x2", "anonymous_id:x3", "email:xu@shop.example", "user_id:xu"]);
+});

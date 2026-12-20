@@ -46,7 +46,7 @@ test("B173 fluxwren doctor checks the checklist and exits non-zero naming each f
 
   const first = await doctor(env);
   expect(first.code).toBe(1);
-  expect(first.stderr).toContain("failing: page, identity, consent, server, standard, pair, published");
+  expect(first.stderr).toContain("failing: page, identity, consent, server, linked, standard, pair, published");
   expect(first.stdout).toContain("FAIL  Page events arrive through the site's own path");
 
   const ingest = createIngest(t.db);
@@ -62,7 +62,7 @@ test("B173 fluxwren doctor checks the checklist and exits non-zero naming each f
   await ingest.request("/v1/batch", {
     method: "POST",
     headers: { origin: "https://shop.example", "sec-fetch-site": "same-origin", cookie },
-    body: JSON.stringify({ writeKey: web.writeKey, batch: [{ type: "page", messageId: "p1", anonymousId, context }, { type: "track", event: "Order Completed", messageId: "o1", anonymousId, context }] }),
+    body: JSON.stringify({ writeKey: web.writeKey, batch: [{ type: "page", messageId: "p1", anonymousId, context }, { type: "identify", messageId: "i1", anonymousId, traits: { email: "ann@shop.example" }, context }, { type: "track", event: "Order Completed", messageId: "o1", anonymousId, context }] }),
   });
   await ingest.request("/v1/batch", {
     method: "POST",

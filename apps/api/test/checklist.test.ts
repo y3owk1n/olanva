@@ -52,7 +52,7 @@ test("B170 checklist items tick themselves from traffic and publishing", async (
   const s = await shop();
   let l = await s.list();
   expect(l.complete).toBe(false);
-  expect(l.items.map((i: any) => [i.id, i.done])).toEqual([["page", false], ["identity", false], ["consent", false], ["server", false], ["standard", false], ["pair", false], ["published", false]]);
+  expect(l.items.map((i: any) => [i.id, i.done])).toEqual([["page", false], ["identity", false], ["consent", false], ["server", false], ["linked", false], ["standard", false], ["pair", false], ["published", false]]);
 
   // A page posting straight to the collector, not through its own origin, does not count.
   await s.fromWeb([{ type: "page", messageId: "p0", anonymousId: "a1" }], "cross-site");
@@ -61,12 +61,14 @@ test("B170 checklist items tick themselves from traffic and publishing", async (
   // A server event without request context does not count. A name of its own is not standard.
   await s.fromApi([{ type: "track", event: "signup", messageId: "s0", userId: "u1" }]);
   l = await s.list();
-  expect(l.items.map((i: any) => [i.id, i.done])).toEqual([["page", true], ["identity", false], ["consent", false], ["server", false], ["standard", false], ["pair", false], ["published", false]]);
+  expect(l.items.map((i: any) => [i.id, i.done])).toEqual([["page", true], ["identity", false], ["consent", false], ["server", false], ["linked", false], ["standard", false], ["pair", false], ["published", false]]);
 
   // A consent answer from the banner, then an event under the id it set.
   const { cookie, id } = await s.answer(["analytics"]);
   const consent = { purposes: ["analytics"], signals: { cmp: "onetrust" } };
   await s.fromWeb([{ type: "page", messageId: "p2", anonymousId: id, context: { consent } }], "same-origin", cookie);
+  // An identify from the page with an email links the visitor.
+  await s.fromWeb([{ type: "identify", messageId: "i1", anonymousId: id, traits: { email: "Ann@Shop.example" }, context: { consent } }], "same-origin", cookie);
 
   const ctx = { ip: "203.0.113.9", userAgent: "Mozilla/5.0" };
   await s.fromWeb([{ type: "track", event: "Order Completed", messageId: "order-1", anonymousId: "a1" }]);
@@ -95,7 +97,15 @@ test("B174 once complete, an item that stops being true is a warning and the che
   const s = await shop();
   const { cookie, id } = await s.answer(["analytics"]);
   const context = { consent: { purposes: ["analytics"], signals: { cmp: "onetrust" } } };
-  await s.fromWeb([{ type: "page", messageId: "p1", anonymousId: id, context }, { type: "track", event: "Order Completed", messageId: "o1", anonymousId: id, context }], "same-origin", cookie);
+  await s.fromWeb(
+    [
+      { type: "page", messageId: "p1", anonymousId: id, context },
+      { type: "identify", messageId: "i1", anonymousId: id, traits: { email: "ann@shop.example" }, context },
+      { type: "track", event: "Order Completed", messageId: "o1", anonymousId: id, context },
+    ],
+    "same-origin",
+    cookie,
+  );
   await s.fromApi([{ type: "track", event: "Order Completed", messageId: "o1", userId: "u1", context: { ip: "203.0.113.9", userAgent: "UA" } }]);
   // A webhook takes no test send, so setup completes without one.
   await s.users.mia!.put(`${s.path}/draft`, { config: { ...hookConfig(), consent: { adapter: { adapter: "api" } } } });
