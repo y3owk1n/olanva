@@ -4,6 +4,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { asSystem, checklist, hashSecret, installLinks, sources, workspaces, type Tx } from "@fluxwren/db";
 import { detectPlatform, PLATFORMS, recipe, snippet, type Platform } from "@fluxwren/recipes";
+import { STANDARD_EVENTS } from "@fluxwren/spec";
 import { audit } from "./audit.js";
 import { body } from "./body.js";
 import { need, type ApiDeps, type Env } from "./context.js";
@@ -31,7 +32,7 @@ const latest = async (tx: Tx, q: ReturnType<typeof sql>): Promise<Date | null> =
   return at ? new Date(at) : null;
 };
 
-// The items steps 3 and 4 can tick (B170). Later steps add theirs. Evidence looks back
+// The items steps 3 to 5 can tick (B170). Later steps add theirs. Evidence looks back
 // 7 days. An item ticked earlier keeps its tick and its last seen time.
 const ITEMS: Item[] = [
   {
@@ -83,6 +84,16 @@ const ITEMS: Item[] = [
       ),
   },
   {
+    id: "standard",
+    half: "engineer",
+    title: "The site sends standard events",
+    missing: "No event with a standard name yet. Name events as the standard vocabulary does, such as Order Completed, Product Added or Lead Created, so ad destinations map them to their own events without overrides.",
+    stale: "No standard event in the last day.",
+    freshMs: 24 * HOUR,
+    evidence: (tx, ws, _, since) =>
+      latest(tx, sql`select max(received_at) as at from events where workspace_id = ${ws} and received_at > ${since} and name in ${sql`(${sql.join(STANDARD_EVENTS.map((n) => sql`${n}`), sql`, `)})`}`),
+  },
+  {
     id: "pair",
     half: "engineer",
     title: "Browser and server send the main conversion with one event id",
@@ -94,6 +105,17 @@ const ITEMS: Item[] = [
         tx,
         sql`select max(at) as at from (select max(e.received_at) as at from events e join sources s on s.id = e.source_id where e.workspace_id = ${ws} and e.received_at > ${since} and e.name = ${conversion} group by e.event_id having count(distinct s.type) = 2) p`,
       ),
+  },
+  {
+    id: "tested",
+    half: "marketer",
+    title: "A destination took a test event",
+    missing: "No destination has taken a test event yet. Open a destination and send a test, which shows the vendor's answer before anything goes live.",
+    stale: "",
+    freshMs: Number.POSITIVE_INFINITY,
+    // A test send the vendor took, from the audit log.
+    evidence: (tx, ws, _, since) =>
+      latest(tx, sql`select max(at) as at from audit_log where workspace_id = ${ws} and at > ${since} and action = 'destination.test' and (detail->>'ok')::boolean`),
   },
   {
     id: "published",
