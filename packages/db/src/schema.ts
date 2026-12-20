@@ -298,3 +298,18 @@ export const alerts = pgTable(
   },
   (t) => [index().on(t.workspaceId, t.openedAt), uniqueIndex("alerts_one_open").on(t.ruleId).where(sql`${t.closedAt} is null`)],
 );
+
+// What a browser part reported, waiting to be matched to its delivery (B30).
+export const receipts = pgTable(
+  "receipts",
+  {
+    id: bigserial({ mode: "number" }).primaryKey(),
+    workspaceId: uuid().notNull().references(() => workspaces.id),
+    eventId: text().notNull(),
+    destination: text().notNull(),
+    outcome: text({ enum: ["fired", "failed"] }).notNull(),
+    error: text(),
+    receivedAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (t) => [index().on(t.workspaceId, t.eventId)],
+);

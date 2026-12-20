@@ -78,6 +78,13 @@
       "when": 1797786735885,
       "tag": "0010_alerts",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797787125327,
+      "tag": "0011_receipts",
+      "breakpoints": true
     }
   ]
 }
