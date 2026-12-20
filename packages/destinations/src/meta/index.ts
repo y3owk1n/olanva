@@ -1,10 +1,15 @@
 import { z } from "zod";
-import { defineDestination, retryAfter, type Issue, type Result } from "../module.js";
+import { defineDestination, retryAfter, type Issue, type KnownError, type Result } from "../module.js";
 import { mapMeta, type MetaEvent, type MetaSettings } from "./map.js";
 
 const GRAPH = "https://graph.facebook.com/v27.0";
 // Graph error codes Meta calls temporary or throttling (graph-api/guides/error-handling).
 const TEMPORARY = new Set([1, 2, 4, 17, 341, 368]);
+
+const ERRORS: KnownError[] = [
+  { match: /access token|OAuthException|session has expired/i, field: "accessToken", fix: "Generate a new access token in Events Manager, under the dataset's Settings tab, and paste it into the connection." },
+  { match: /does not exist|unsupported (post|get) request|object with ID/i, field: "pixelId", fix: "Check the pixel id in Events Manager under Data sources." },
+];
 
 const settings: z.ZodType<MetaSettings> = z.object({
   pixelId: z.string().regex(/^\d{5,20}$/, "the dataset or pixel id, digits only").meta({ title: "Pixel id", description: "In Events Manager under Data sources. Digits only." }),
@@ -30,6 +35,23 @@ export const meta = defineDestination<MetaSettings>({
   ],
   match: { clickIds: ["fbclid"], cookies: ["_fbp", "_fbc"] },
   testMode: "test_event_code",
+  guide: [
+    "In Meta Events Manager, open Data sources and pick the dataset (pixel) your site uses. Its id is under the name.",
+    "Open its Settings tab. Under Conversions API, choose Generate access token, and copy it.",
+    "Paste both here. The token is saved encrypted and never shown again.",
+  ],
+  // Reads the dataset with the token. Not verified against a live dataset.
+  async check(s, ctx) {
+    try {
+      const res = await ctx.fetch(`${GRAPH}/${s.pixelId}?fields=id,name&access_token=${encodeURIComponent(s.accessToken)}`, ctx.signal ? { signal: ctx.signal } : {});
+      const r = await graphResult(res, ctx.now());
+      if (r.ok) return { ok: true, message: `Connected to the dataset ${(r.response as { name?: string })?.name ?? s.pixelId}` };
+      const known = ERRORS.find((e) => e.match.test(r.error.message));
+      return { ok: false, message: known ? `${r.error.message}. ${known.fix}` : r.error.message, ...(known?.field && { field: known.field }) };
+    } catch (err) {
+      return { ok: false, message: `could not reach Meta: ${String(err)}` };
+    }
+  },
   validate(payload) {
     const p = payload as MetaEvent;
     const issues: Issue[] = [];
@@ -44,10 +66,7 @@ export const meta = defineDestination<MetaSettings>({
   // An event older than 7 days fails the whole request.
   maxEventAgeMs: 7 * 86_400_000,
   sentLabel: "received by Meta",
-  errors: [
-    { match: /access token|OAuthException|session has expired/i, field: "accessToken", fix: "Generate a new access token in Events Manager, under the dataset's Settings tab, and paste it into the connection." },
-    { match: /does not exist|unsupported post request|object with ID/i, field: "pixelId", fix: "Check the pixel id in Events Manager under Data sources." },
-  ],
+  errors: ERRORS,
   browser: true,
   csp: () => ({ "script-src": ["connect.facebook.net"], "img-src": ["www.facebook.com"], "connect-src": ["www.facebook.com"] }),
   server: {

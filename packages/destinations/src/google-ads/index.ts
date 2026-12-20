@@ -42,6 +42,21 @@ export const googleAds = defineDestination<GoogleAdsSettings>({
   ],
   match: { clickIds: ["gclid", "gbraid", "wbraid"], cookies: ["_gcl_aw"] },
   testMode: "validate_only",
+  guide: [
+    "In Google Ads, open Goals, then Conversions, and pick the action. Under Tag setup, send_to reads AW-<conversion id>/<label>.",
+    "The action's address in your browser shows ctId=<conversion action id>. Your account id is top right, as 123-456-7890.",
+    "Whoever installed Fluxwren makes a Google Cloud service account with the Data Manager API turned on, and downloads a JSON key for it.",
+    "Add the service account's email as a user of the Google Ads account, then paste the whole JSON key here.",
+  ],
+  // Signs in with the key. Access to the account itself shows on the first test send.
+  async check(s, ctx) {
+    try {
+      await accessToken(s.serviceAccountKey, SCOPE, ctx.fetch, ctx.now());
+      return { ok: true, message: `Signed in as ${parseKey(s.serviceAccountKey)!.client_email}. Send a test to check its access to the Google Ads account.` };
+    } catch (err) {
+      return { ok: false, message: err instanceof Error ? err.message : String(err), field: "serviceAccountKey" };
+    }
+  },
   validate(payload) {
     const p = payload as DmEvent;
     const issues: Issue[] = [];

@@ -28,6 +28,11 @@ export const ga4 = defineDestination<Ga4Settings>({
     { path: "user_data.sha256_phone_number", kind: "phone" },
   ],
   testMode: "validation_endpoint",
+  guide: [
+    "In Google Analytics, open Admin, then Data streams, and pick your web stream. Copy the measurement id, which starts with G-.",
+    "In the same stream, open Measurement Protocol API secrets, choose Create, and copy the secret.",
+    "GA4 runs on the page by default and needs no secret there. The secret is only for events sent from the server.",
+  ],
   validate(payload) {
     const p = payload as Ga4Request;
     const e = p.events[0];

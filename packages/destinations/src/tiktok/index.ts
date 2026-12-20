@@ -28,6 +28,11 @@ export const tiktok = defineDestination<TikTokSettings>({
   ],
   match: { clickIds: ["ttclid"], cookies: ["_ttp"] },
   testMode: "test_event_code",
+  guide: [
+    "In TikTok Events Manager, open Web events and pick your pixel. The pixel code is under its name.",
+    "Open its Settings tab and choose Generate access token under Events API. Copy it.",
+    "Paste both here. TikTok has no way to check a token without an event, so send a test with a test code from its Test events tab.",
+  ],
   validate(payload) {
     const p = payload as TikTokEvent;
     const issues: Issue[] = [];

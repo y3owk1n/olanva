@@ -48,6 +48,10 @@ export type DestinationModule<S = Record<string, unknown>> = {
   hashed?: readonly Hashed[];
   // The click ids and vendor cookies that help this vendor match a conversion (B130).
   match?: { clickIds: readonly string[]; cookies: readonly string[] };
+  // Where in the vendor's own screens each setting comes from, shown when connecting (D19).
+  guide?: readonly string[];
+  // Checks the credentials against the vendor without sending an event.
+  check?(settings: S, ctx: SendContext): Promise<{ ok: boolean; message: string; field?: string }>;
   // How the vendor takes test events (B127). Absent means test is not available.
   testMode?: "test_event_code" | "validation_endpoint" | "validate_only";
   validate(payload: unknown): Issue[];
