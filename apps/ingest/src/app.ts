@@ -277,7 +277,8 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
     const destinations = source.type === "browser" ? browserPlan(published_, catalogue) : [];
     const parts = [...new Set(destinations.map((d) => d.module))].map(part);
     const rules = source.type === "browser" ? pageRules(published_) : [];
-    const config = JSON.stringify(JSON.stringify({ workspaceId: source.workspaceId, destinations, consent: policy, rules }));
+    const formFields = source.type === "browser" ? await visitorFields(db, source.workspaceId) : [];
+    const config = JSON.stringify(JSON.stringify({ workspaceId: source.workspaceId, destinations, consent: policy, rules, formFields }));
     const body = [...parts, sdk.replace(/(["'`])%%FW_CONFIG%%\1/, () => config)].join("\n");
     // Short enough that a publish reaches pages within B120's 60 seconds.
     const etag = `"${createHash("sha256").update(body).digest("base64url").slice(0, 22)}"`;
@@ -522,4 +523,10 @@ export function connectorQueue(db: Db, opts: { now?: () => Date } = {}) {
     const valid = made.filter((e): e is Event => e !== undefined);
     return enqueue(deps, undefined, source, valid, (tx) => also(tx, made.length - valid.length));
   };
+}
+
+// B202: the hidden form fields the workspace's CRM sources read the visitor's id from.
+async function visitorFields(db: Db, workspaceId: string): Promise<string[]> {
+  const rows = await inWorkspace(db, workspaceId, (tx) => tx.select({ settings: sources.settings }).from(sources).where(and(eq(sources.workspaceId, workspaceId), eq(sources.type, "connector"))));
+  return [...new Set(rows.map((r) => (r.settings as { visitorProperty?: unknown } | null)?.visitorProperty).filter((v): v is string => typeof v === "string" && v !== ""))];
 }
