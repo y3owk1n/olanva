@@ -96,7 +96,7 @@ export function ConnectApp() {
   const connectors = useConnectors();
   const [open, setOpen] = useState(false);
   const [chosen, setChosen] = useState<string>();
-  const module = connectors.data?.find((c) => c.name === chosen) ?? (connectors.data?.length === 1 ? connectors.data[0] : undefined);
+  const module = connectors.data?.find((c) => c.name === chosen) ?? connectors.data?.[0];
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -195,7 +195,7 @@ export function SourcePage() {
   const h = health.data;
   return (
     <div className="grid gap-10">
-      <PageHeader title={source.name} {...(module && { lede: `${module.title}, sending to its own address` })} />
+      <PageHeader title={source.name} {...(module && { lede: module.kind === "pull" ? `${module.title}, read every five minutes` : `${module.title}, sending to its own address` })} />
       <p>
         <Link to="../settings#sources" relative="path" className="text-sm underline">
           All sources
@@ -204,6 +204,19 @@ export function SourcePage() {
       {health.error && <Failed error={health.error} retry={() => health.refetch()} />}
       {h && (
         <>
+          {module?.kind === "pull" ? (
+            <section aria-labelledby="pull" className="grid gap-2">
+              <h2 id="pull" className="text-xl font-semibold">
+                Reading from {module.title}
+              </h2>
+              <p>{h.lastOkAt ? `Last good read ${ago(h.lastOkAt)}.` : "Not read yet. The first read starts within five minutes and takes only what changed since you connected."}</p>
+              {h.lastError && (
+                <p role="alert" className="max-w-2xl text-destructive">
+                  The last read failed {ago(h.lastError.at)}: {h.lastError.message}. The next read continues from where the last good one stopped.
+                </p>
+              )}
+            </section>
+          ) : (
           <section aria-labelledby="hook" className="grid gap-2">
             <h2 id="hook" className="text-xl font-semibold">
               Webhook address
@@ -217,11 +230,13 @@ export function SourcePage() {
             )}
             <p className="text-muted-foreground">Paste it into the app's webhook settings, with the same signing secret.</p>
           </section>
+          )}
           <section aria-labelledby="received" className="grid gap-2">
             <h2 id="received" className="text-xl font-semibold">
               What arrived
             </h2>
-            <p>{h.lastOkAt ? `Last good webhook ${ago(h.lastOkAt)}.` : "Nothing has arrived yet."}</p>
+            {module?.kind !== "pull" && <p>{h.lastOkAt ? `Last good webhook ${ago(h.lastOkAt)}.` : "Nothing has arrived yet."}</p>}
+            {module?.kind === "pull" && h.days.length === 0 && <p>Nothing has changed in {module.title} since you connected.</p>}
             {h.days.length > 0 && (
               <>
                 <DayCounts label="Received per day" days={h.days.map((d) => ({ day: d.day, count: d.received }))} />

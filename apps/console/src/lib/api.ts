@@ -197,7 +197,7 @@ export type Source = {
   settings: Record<string, unknown>;
 };
 // A source connector in the catalogue, its settings as JSON Schema.
-export type Connector = { name: string; title: string; kind: "webhook"; secrets: string[]; guide: string[]; settings: JsonSchema };
+export type Connector = { name: string; title: string; kind: "webhook" | "pull"; secrets: string[]; guide: string[]; settings: JsonSchema };
 // B189
 export type SourceHealth = {
   lastOkAt: string | null;
