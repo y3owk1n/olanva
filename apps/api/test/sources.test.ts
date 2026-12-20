@@ -603,3 +603,28 @@ test("B202 the browser bundle names each CRM's hidden visitor field, by its form
   const config = JSON.parse(JSON.parse(sdk.match(/"(\{\\"workspaceId.*?\})"/)![0]));
   expect(config.formFields.sort()).toEqual(["00N5e00000AbCdE", "fw_visitor"]);
 });
+
+test("B183 a stage reached once is delivered and counted once, however often the record changes after", async () => {
+  const s = await crmShop({ name: "hook", module: "webhook", settings: { url: `${vendor.url}/in` }, secrets: { authorization: "Bearer hook" } });
+  s.hs.contacts.push({ id: "801", properties: { email: "pia@shop.example", createdate: daysAgo(5).toISOString(), lastmodifieddate: daysAgo(1).toISOString() } });
+  s.hs.deals.push({ id: "9801", properties: { amount: "300", deal_currency_code: "USD", hs_lastmodifieddate: daysAgo(1).toISOString(), hs_v2_date_entered_closedwon: daysAgo(1).toISOString() } });
+  s.hs.links.set("9801", "801");
+  vendor.requests.length = 0;
+  await s.pull();
+  // Changed again two days later, after the collector has forgotten the ids it saw (B7).
+  clock = new Date(clock.getTime() + 48 * 3_600_000);
+  await asSystem(h.t.db, (tx) => tx.execute(sql`delete from ingest_dedup where source_id = ${s.id}`));
+  s.hs.deals[0]!.properties = { ...s.hs.deals[0]!.properties, amount: "320", hs_lastmodifieddate: daysAgo(0).toISOString() };
+  await s.pull();
+
+  const won = deriveEventId(s.ws, "Deal Won", `${s.id}:deal:9801:closedwon`);
+  // The second read came in, and is the same event from the same source, so it is kept once.
+  expect((await s.mia.get(`${s.path}/sources/${s.id}/health`)).body.days.map((d: any) => d.received)).toEqual([2, 2]);
+  const [copies] = (await asSystem(h.t.db, (tx) => tx.execute<{ n: number }>(sql`select count(*)::int as n from events where workspace_id = ${s.ws} and event_id = ${won}`))).rows;
+  expect(copies!.n).toBe(1);
+  const rows = (await asSystem(h.t.db, (tx) => tx.execute<{ status: string }>(sql`select status from deliveries where workspace_id = ${s.ws} and event_id = ${won} and status <> 'skipped'`))).rows;
+  expect(rows).toEqual([{ status: "sent" }]);
+  expect(vendor.requests.flatMap((r) => r.body.batch).filter((e: any) => e.event === "Deal Won")).toHaveLength(1);
+  const [counted] = (await asSystem(h.t.db, (tx) => tx.execute<{ n: number }>(sql`select sum(count)::int as n from rollups where workspace_id = ${s.ws} and event = 'Deal Won'`))).rows;
+  expect(counted!.n).toBe(1);
+});
