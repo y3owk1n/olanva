@@ -9,6 +9,7 @@ const TEMPORARY = new Set([40100, 50000, 50002, 60001]);
 const settings: z.ZodType<TikTokSettings> = z.object({
   pixelCode: z.string().regex(/^[A-Z0-9]{10,40}$/, "the pixel code, capital letters and digits").meta({ title: "Pixel code", description: "In TikTok Events Manager under Web events. Capital letters and digits." }),
   accessToken: z.string().min(20).meta({ title: "Access token", description: "In TikTok Events Manager, the pixel's Settings tab: Generate access token." }),
+  crmEventSetId: z.string().regex(/^[A-Za-z0-9_-]{4,40}$/).optional().meta({ title: "CRM event set id", description: "Optional. In TikTok Events Manager under CRM events, for leads and deals from a connected CRM (B211)." }),
 });
 
 // Not verified against a live TikTok pixel. Built from the docs read 2026-12-21 (prd/research.md).
@@ -21,13 +22,17 @@ export const tiktok = defineDestination<TikTokSettings>({
   secrets: ["accessToken"],
   defaultPath: "server",
   purposes: ["marketing"],
+  // A CRM's event needs the CRM event set to go to (B211).
+  filter: (e, s) => !(e["context"] as { connector?: { crm?: boolean } } | undefined)?.connector?.crm || !!s.crmEventSetId,
   map: mapTikTok,
   hashed: [
     { path: "user.email", kind: "email" },
     { path: "user.phone", kind: "phone" },
     { path: "user.external_id", kind: "id" },
   ],
-  match: { clickIds: ["ttclid"], cookies: ["_ttp"] },
+  // A CRM's event borrows the person's email, phone, TikTok lead id and a click inside 28 days,
+  // TikTok's longest click window for offline events.
+  match: { clickIds: ["ttclid"], cookies: ["_ttp"], profile: { clickWindowMs: 28 * 86_400_000, ids: ["email", "phone", "tiktok_lead_id"] } },
   testMode: "test_event_code",
   guide: [
     "In TikTok Events Manager, open Web events and pick your pixel. The pixel code is under its name.",
@@ -38,7 +43,7 @@ export const tiktok = defineDestination<TikTokSettings>({
     const p = payload as TikTokEvent;
     const issues: Issue[] = [];
     if (!p.event || p.event.length > 100) issues.push({ field: "event", message: "an event name of 1 to 100 characters" });
-    if (!p.page?.url) issues.push({ field: "page.url", message: "a web event needs the page address" });
+    if (!p.lead && !p.page?.url) issues.push({ field: "page.url", message: "a web event needs the page address" });
     if (p.event === "Purchase" && (p.properties?.["value"] === undefined || !p.properties?.["currency"])) issues.push({ field: "properties.value", message: "a purchase needs a value and a currency" });
     return issues;
   },
@@ -57,20 +62,26 @@ export const tiktok = defineDestination<TikTokSettings>({
   server: {
     // TikTok takes up to 1,000 a request and recommends under 100.
     batchSize: 100,
+    // One request per event source: web events under the pixel, a CRM's under its event set.
     async send(payloads, s, ctx) {
-      let result: Result;
-      try {
-        const res = await ctx.fetch(TRACK, {
-          method: "POST",
-          headers: { "content-type": "application/json", "access-token": s.accessToken },
-          body: JSON.stringify({ event_source: "web", event_source_id: s.pixelCode, data: payloads, ...(ctx.test?.code && { test_event_code: ctx.test.code }) }),
-          ...(ctx.signal ? { signal: ctx.signal } : {}),
-        });
-        result = await tiktokResult(res, ctx.now());
-      } catch (err) {
-        result = { ok: false, retryable: true, error: { message: `could not reach TikTok: ${String(err)}` } };
-      }
-      return payloads.map(() => result);
+      const crm = (payloads as TikTokEvent[]).map((p) => p.lead !== undefined);
+      const post = async (source: "web" | "crm", data: unknown[]): Promise<Result> => {
+        try {
+          const res = await ctx.fetch(TRACK, {
+            method: "POST",
+            headers: { "content-type": "application/json", "access-token": s.accessToken },
+            body: JSON.stringify({ event_source: source, event_source_id: source === "crm" ? s.crmEventSetId : s.pixelCode, data, ...(ctx.test?.code && { test_event_code: ctx.test.code }) }),
+            ...(ctx.signal ? { signal: ctx.signal } : {}),
+          });
+          return await tiktokResult(res, ctx.now());
+        } catch (err) {
+          return { ok: false, retryable: true, error: { message: `could not reach TikTok: ${String(err)}` } };
+        }
+      };
+      const web = payloads.filter((_, i) => !crm[i]);
+      const leads = payloads.filter((_, i) => crm[i]);
+      const [w, c] = [web.length ? await post("web", web) : undefined, leads.length ? await post("crm", leads) : undefined];
+      return crm.map((isCrm) => (isCrm ? c! : w!));
     },
   },
 });

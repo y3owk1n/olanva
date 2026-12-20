@@ -2,7 +2,7 @@ import { commerce, contact } from "@fluxwren/spec/standard";
 import type { RoutedEvent } from "../module.js";
 
 // Field names from TikTok's Events API 2.0 reference (prd/research.md, read 2026-12-21).
-export type TikTokSettings = { pixelCode: string; accessToken: string };
+export type TikTokSettings = { pixelCode: string; accessToken: string; crmEventSetId?: string | undefined };
 
 export type TikTokEvent = {
   event: string;
@@ -12,6 +12,8 @@ export type TikTokEvent = {
   page?: { url: string; referrer?: string };
   properties?: Record<string, unknown>;
   limited_data_use?: boolean;
+  // A CRM's event (B211), sent apart from web events under the CRM event set.
+  lead?: { lead_id?: string; lead_event_source: string };
 };
 
 // The standard vocabulary as TikTok's standard web events (B128). Other names go as they are.
@@ -71,6 +73,19 @@ export function mapTikTok(e: RoutedEvent, _s: TikTokSettings): TikTokEvent | nul
     ...(ctx["userAgent"] && { user_agent: ctx["userAgent"] }),
   };
   const properties = tiktokProperties(props);
+  // B211: a CRM's event is a custom event, never a standard one, with the TikTok lead id it has.
+  const app = ctx["connector"] as { title?: string; crm?: boolean } | undefined;
+  if (app?.crm) {
+    const lead = (ctx["externalIds"] as { type: string; id: string }[] | undefined)?.find((x) => x.type === "tiktok_lead_id")?.id;
+    return {
+      event: String(e.event),
+      event_time: Math.floor((Number.isNaN(at) ? Date.now() : at) / 1000),
+      event_id: e.messageId,
+      user,
+      ...(Object.keys(properties).length && { properties }),
+      lead: { ...(lead && { lead_id: lead }), lead_event_source: app.title ?? "CRM" },
+    };
+  }
   return {
     event: TIKTOK_EVENTS[String(e.event)] ?? String(e.event),
     event_time: Math.floor((Number.isNaN(at) ? Date.now() : at) / 1000),
