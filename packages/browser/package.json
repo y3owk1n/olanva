@@ -8,7 +8,8 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
-    "./sdk.js": "./dist/sdk.iife.js"
+    "./sdk.js": "./dist/sdk.iife.js",
+    "./tagger.js": "./dist/tagger.iife.js"
   },
   "scripts": {
     "build": "tsdown",

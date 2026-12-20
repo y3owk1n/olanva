@@ -32,10 +32,10 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const phone = (v: string) => /^\+?[\d\s().-]+$/.test(v) && /^\d{6,15}$/.test(v.replace(/\D/g, ""));
 
 // A form field, or anything inside an editable region: what a visitor types or chooses.
-const typed = (el: Element) => el.matches("input, textarea, select, option") || (el as HTMLElement).isContentEditable === true;
+export const typed = (el: Element) => el.matches("input, textarea, select, option") || (el as HTMLElement).isContentEditable === true;
 
 // An element's text without form fields, editable regions or scripts.
-function text(el: Element): string {
+export function text(el: Element): string {
   let out = "";
   const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
   for (let n = walk.nextNode(); n; n = walk.nextNode()) {
@@ -81,6 +81,19 @@ function urlMatches(u: UrlMatch | undefined): boolean {
     }
   }
   return true;
+}
+
+// B163: where a rule stands on this page, without waiting for its trigger. Test on URL
+// highlights the elements. Same matchers as the rules themselves.
+export function targets(r: CodelessRule): Element[] | "page" | "dataLayer" | "elsewhere" {
+  if (r.trigger.on === "dataLayer") return "dataLayer";
+  if (!urlMatches(r.trigger.url)) return "elsewhere";
+  if (r.trigger.on === "page") return "page";
+  try {
+    return [...document.querySelectorAll(r.trigger.selector)].filter((el) => !typed(el));
+  } catch {
+    return [];
+  }
 }
 
 // Runs fn once the page has its content: parsed, then no DOM change for 150ms (2s at most), so
