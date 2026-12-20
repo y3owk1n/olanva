@@ -66,7 +66,10 @@ async function fromBrowser(deps: Deps, c: Context, source: Source, events: (Even
   // Events are otherwise kept as sent (B2).
   for (const e of events) {
     const ctx = e.context as Record<string, any> | undefined;
-    if (Array.isArray(ctx?.["consent"]?.purposes)) ctx!["consent"] = { ...ctx!["consent"], purposes: granted(policy, ctx!["consent"].purposes, gpc) };
+    if (Array.isArray(ctx?.["consent"]?.purposes)) {
+      const c = ctx!["consent"];
+      ctx!["consent"] = { ...c, purposes: granted(policy, c.purposes, gpc), ...(gpc && { signals: { ...c.signals, gpc: true } }) };
+    }
     if (seen && e.anonymousId === seen.a && !ctx?.["ephemeral"]) e.context = { ...ctx, session: sessionOf(seen), ...(clickIds && { clickIds }) };
   }
   if (seen) c.header("set-cookie", idCookie(seen), { append: true });

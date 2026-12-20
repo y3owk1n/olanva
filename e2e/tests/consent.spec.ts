@@ -179,7 +179,7 @@ test.describe("with GPC", () => {
     const id = await fw(page).track("Signed Up");
     expect(decoded((await cookies(context))["fw_consent"]!.value).p).toEqual(["necessary", "analytics"]);
     await expect.poll(async () => (await stored([id])).length, { timeout: 10_000 }).toBe(1);
-    expect((((await stored([id]))[0]!.body as { context: { consent: { purposes: string[] } } }).context.consent.purposes)).toEqual(["necessary", "analytics"]);
+    expect(((await stored([id]))[0]!.body as { context: { consent: unknown } }).context.consent).toEqual({ purposes: ["necessary", "analytics"], signals: { cmp: "api", gpc: true } });
   });
 });
 

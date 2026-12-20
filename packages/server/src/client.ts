@@ -157,7 +157,8 @@ export function createFluxwren(opts: FluxwrenOptions) {
 
     const context: Props = {};
     if (fwId?.s) context["session"] = { id: fwId.s.id, startedAt: new Date(fwId.s.st).toISOString() };
-    if (fwConsent) context["consent"] = { purposes: fwConsent.p, signals: {} };
+    // The cookie's purposes already have GPC applied. The signal goes on for vendors that take it.
+    if (fwConsent) context["consent"] = { purposes: fwConsent.p, signals: get("sec-gpc") === "1" ? { gpc: true } : {} };
     if (Object.keys(clickIds).length) context["clickIds"] = clickIds;
     if (Object.keys(vendor).length) context["cookies"] = vendor;
     if (ip) context["ip"] = ip;
