@@ -1,0 +1,46 @@
+import { createHmac } from "node:crypto";
+import { z } from "zod";
+import { defineDestination, resultFromResponse, type Result } from "../module.js";
+
+const settings = z.object({
+  url: z.url(),
+  headers: z.record(z.string(), z.string()).default({}),
+  // Signs each request body with HMAC-SHA256 when set.
+  signingSecret: z.string().min(16).optional(),
+});
+
+// Posts events as they are, a batch per request: { "batch": [event, ...] }.
+export const webhook = defineDestination<z.infer<typeof settings>>({
+  name: "webhook",
+  title: "Webhook",
+  settings,
+  secrets: ["signingSecret"],
+  defaultPath: "server",
+  map: (event) => event,
+  validate: () => [],
+  maxEventAgeMs: 30 * 86_400_000,
+  server: {
+    batchSize: 100,
+    async send(payloads, s, ctx) {
+      const body = JSON.stringify({ batch: payloads });
+      const headers: Record<string, string> = { ...s.headers, "content-type": "application/json" };
+      if (s.signingSecret) headers["x-fluxwren-signature"] = `sha256=${createHmac("sha256", s.signingSecret).update(body).digest("hex")}`;
+      let result: Result;
+      try {
+        result = await resultFromResponse(await ctx.fetch(s.url, { method: "POST", headers, body, ...(ctx.signal ? { signal: ctx.signal } : {}) }));
+      } catch (err) {
+        result = { ok: false, retryable: true, error: { message: `could not reach ${new URL(s.url).host}: ${String(err)}` } };
+      }
+      return payloads.map(() => result);
+    },
+  },
+});
+
+export const fixtures = [
+  {
+    name: "a track event goes out unchanged",
+    settings: { url: "https://hooks.example/fw", headers: {} },
+    event: { type: "track", event: "Order Completed", messageId: "m1", anonymousId: "a1", properties: { total: 10 } },
+    expected: { type: "track", event: "Order Completed", messageId: "m1", anonymousId: "a1", properties: { total: 10 } },
+  },
+];

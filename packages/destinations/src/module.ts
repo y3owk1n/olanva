@@ -1,0 +1,97 @@
+import type { z } from "zod";
+
+// The destination module contract (D6, prd/architecture.md, Destination module).
+
+export type Path = "server" | "browser";
+
+// An event as the router hands it to a module: the wire format plus its id.
+export type RoutedEvent = Record<string, unknown> & { messageId: string; type: string; event?: string };
+
+export type Issue = { field: string; message: string };
+
+export type SendError = {
+  message: string;
+  // The vendor field the error names, when it names one (B132).
+  field?: string;
+  status?: number;
+  body?: unknown;
+};
+
+export type Result =
+  | { ok: true; response?: unknown }
+  | { ok: false; retryable: boolean; retryAfter?: Date; error: SendError };
+
+export type SendContext = { fetch: typeof fetch; signal?: AbortSignal };
+
+// A known vendor error, matched on its message, with the fix in plain words (B132).
+export type KnownError = { match: RegExp; field?: string; fix: string };
+
+export type DestinationModule<S = Record<string, unknown>> = {
+  name: string;
+  title: string;
+  settings: z.ZodType<S>;
+  // Setting keys that hold credentials. Stored encrypted, never returned (B124).
+  secrets: readonly string[];
+  defaultPath: Path;
+  // Pure. Null means the event has nothing to send to this vendor.
+  map(event: RoutedEvent, settings: S): unknown;
+  validate(payload: unknown): Issue[];
+  // Oldest event the vendor accepts, in milliseconds (B36).
+  maxEventAgeMs: number;
+  errors?: readonly KnownError[];
+  server?: {
+    batchSize: number;
+    // One result per payload, in order.
+    send(payloads: unknown[], settings: S, ctx: SendContext): Promise<Result[]>;
+  };
+};
+
+export function defineDestination<S>(m: DestinationModule<S>): DestinationModule<S> {
+  return m;
+}
+
+// The standard reading of an HTTP answer for a whole batch (B31, B32, B33).
+export async function resultFromResponse(res: Response, now: () => Date = () => new Date()): Promise<Result> {
+  const text = await res.text();
+  let body: unknown = text;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    // not JSON, keep the text
+  }
+  if (res.ok) return { ok: true, response: { status: res.status, body } };
+  const retryable = res.status >= 500 || res.status === 408 || res.status === 429;
+  const after = res.status === 429 ? retryAfter(res.headers.get("retry-after"), now()) : undefined;
+  return {
+    ok: false,
+    retryable,
+    ...(after ? { retryAfter: after } : {}),
+    error: { message: vendorMessage(body) ?? `HTTP ${res.status}`, status: res.status, body },
+  };
+}
+
+// Seconds or an HTTP date.
+export function retryAfter(header: string | null, now: Date): Date | undefined {
+  if (!header) return undefined;
+  if (/^\d+$/.test(header.trim())) return new Date(now.getTime() + Number(header.trim()) * 1000);
+  const at = Date.parse(header);
+  return Number.isNaN(at) ? undefined : new Date(at);
+}
+
+function vendorMessage(body: unknown): string | undefined {
+  if (typeof body === "string") return body.slice(0, 500) || undefined;
+  if (typeof body !== "object" || body === null) return undefined;
+  const b = body as Record<string, unknown>;
+  const e = b["error"];
+  if (typeof e === "string") return e;
+  if (typeof e === "object" && e !== null && typeof (e as Record<string, unknown>)["message"] === "string") {
+    return (e as Record<string, string>)["message"];
+  }
+  return typeof b["message"] === "string" ? (b["message"] as string) : undefined;
+}
+
+export function parseDuration(s: string): number {
+  const m = /^(\d+)(s|m|h|d)$/.exec(s);
+  if (!m) throw new Error(`bad duration ${s}`);
+  return Number(m[1]) * { s: 1e3, m: 6e4, h: 3.6e6, d: 8.64e7 }[m[2] as "s" | "m" | "h" | "d"];
+}
