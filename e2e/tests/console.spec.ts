@@ -105,6 +105,28 @@ test("B122 a new secret for a published destination waits in the draft until it 
   expect(await send()).toBe("Bearer new-token-BBBB");
 });
 
+test("B124 a secret changed before the first publish, or given again after removing the destination, is the one the vendor gets", async ({ page }) => {
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("Unpublished secret shop", [[mia, "owner"]]);
+  const s = await app.sources(ws);
+  await signIn(page, mia);
+  await addWebhook(page, ws, "crm", vendor.url, { authorization: "Bearer first-AAAA" });
+  await page.getByRole("button", { name: "Edit" }).click();
+  await page.getByLabel(/^Authorization/).fill("Bearer second-BBBB");
+  await page.getByRole("button", { name: "Save to draft" }).click();
+  await expect(page.getByText(/Set, ends in BBBB/)).toBeVisible();
+
+  page.once("dialog", (d) => void d.accept());
+  await page.getByRole("button", { name: "Remove" }).first().click();
+  await expect(page.getByRole("region", { name: "Unpublished changes" })).toHaveCount(0);
+  await addWebhook(page, ws, "crm", vendor.url, { authorization: "Bearer third-CCCC" });
+  await publish(page);
+
+  await s.fromServer([{ type: "track", event: "Signed Up", messageId: crypto.randomUUID(), userId: "u-1" }]);
+  await app.work();
+  expect(vendor.requests.at(-1)!.headers["authorization"]).toBe("Bearer third-CCCC");
+});
+
 test("B203 in the console an event rule renames an event, and an event not listed is not sent", async ({ page }) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("Rules shop", [[mia, "owner"]]);
