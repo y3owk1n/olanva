@@ -261,7 +261,7 @@ them, attached the plan verdict and written the raw log.
 ## Deployment
 
 ```
-compose.yaml   postgres, minio, ingest, api, worker
+compose.yaml   postgres, rustfs, ingest, api, worker
 ```
 
 Every table above carries `workspace_id` and has a row-level security

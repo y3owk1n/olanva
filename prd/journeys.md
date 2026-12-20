@@ -63,7 +63,7 @@ the case preview and `validate` exist to prevent (D20, D21).
 ## Engineer: one-time install
 
 1. `docker compose up` from the repo's `compose.yaml` starts Postgres,
-   MinIO, the collector, the worker and the console.
+   RustFS for object storage, the collector, the worker and the console.
 2. `fluxwren init` creates the first admin and two sources, `web` and `api`, and
    prints their write keys.
 3. They add the Next.js recipe, a rewrite from `/_e/:path*` to the

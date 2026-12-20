@@ -180,6 +180,12 @@ response, not from script (D4).
   without code, and Heap defines them retroactively over autocaptured
   history (snippet, vendor comparisons).
 
+## Local object storage
+
+MinIO's GitHub repo is archived and its Docker Hub image is gone (checked
+2026-12-21). RustFS is S3-compatible, Apache-2.0 and actively released, so
+the compose file uses it. Any S3-compatible store works in production.
+
 ## Stack, checked 2026-12-20 on the npm registry
 
 next 16.5.3, react 19.3.1, vite 8.4.4, @tanstack/react-router 1.171.0,
