@@ -113,12 +113,14 @@ async function routeOne(deps: RouterDeps, tx: Tx, row: Row, source: { name: stri
 }
 
 // B27: with routeFrom, wait for that source's copy, else the first copy wins.
-async function routeServer(tx: Tx, base: NewDelivery, sourceName: string, plan: { routeFrom?: string | undefined; wait?: string | undefined } | undefined, now: Date) {
+async function routeServer(tx: Tx, base: NewDelivery, sourceName: string, plan: { routeFrom?: string | undefined; wait?: string | undefined } | undefined, now: Date, retried = false): Promise<void> {
   const routeFrom = plan?.routeFrom;
+  // Locked, so a runner mid-send finishes before the takeover rule reads the status.
   const [active] = await tx
     .select()
     .from(deliveries)
-    .where(and(eq(deliveries.workspaceId, base.workspaceId), eq(deliveries.eventId, base.eventId), eq(deliveries.destination, base.destination), eq(deliveries.path, "server"), ne(deliveries.status, "skipped")));
+    .where(and(eq(deliveries.workspaceId, base.workspaceId), eq(deliveries.eventId, base.eventId), eq(deliveries.destination, base.destination), eq(deliveries.path, "server"), ne(deliveries.status, "skipped")))
+    .for("update");
 
   if (!active) {
     const wait = routeFrom && routeFrom !== sourceName;
@@ -127,7 +129,11 @@ async function routeServer(tx: Tx, base: NewDelivery, sourceName: string, plan: 
       nextAt: wait ? new Date(now.getTime() + parseDuration(plan?.wait ?? DEFAULT_WAIT)) : now,
       waitingFor: wait ? routeFrom : null,
     });
-    if (!ok) await insertSkip(tx, base, "duplicate");
+    // Another router inserted the other copy first: apply the rule to it.
+    if (!ok) {
+      if (retried) await insertSkip(tx, base, "duplicate");
+      else await routeServer(tx, base, sourceName, plan, now, true);
+    }
     return;
   }
   // The copy we were waiting for arrived before the wait ran out: it takes over.
