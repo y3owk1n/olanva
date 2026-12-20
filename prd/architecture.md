@@ -300,6 +300,10 @@ API route, and roles are checked there (D19).
 - **Consent**: CMP adapter, purpose map, which destinations each purpose
   unlocks.
 - **History**: versions, diffs, rollback, audit log.
+- **Sources** (under Settings): sites, servers and connected apps. A
+  connected app's page shows its webhook address, last good webhook, what
+  it received and turned away per day with reasons, and its settings (B189).
+  `GET /api/v1/source-catalogue` lists the connectors.
 
 ## Destination module
 
