@@ -31,6 +31,7 @@ oku allow
 docker compose up -d --wait
 pnpm install
 pnpm --filter @fluxwren/e2e exec playwright install chromium firefox webkit
+# Bun and Deno for the server SDK runtime test come from oku.toml.
 pnpm test
 ```
 
