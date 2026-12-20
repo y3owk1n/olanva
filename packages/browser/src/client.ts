@@ -1,6 +1,7 @@
 import { allows, granted, policy, type Policy } from "@fluxwren/consent";
 import { deriveEventId, uuidv7 } from "@fluxwren/ids";
 import { watchCmp } from "./cmp.js";
+import { startCodeless, type CodelessRule } from "./codeless.js";
 
 export const VERSION = "0.0.0";
 
@@ -16,6 +17,8 @@ export type ClientOptions = {
   destinations?: BrowserDestination[];
   // The published consent and identity items (D5, D11).
   consent?: Policy;
+  // The published codeless rules (D24).
+  rules?: CodelessRule[];
 };
 
 // As @fluxwren/config's browserPlan gives it.
@@ -330,7 +333,7 @@ export function createClient(opts: ClientOptions) {
   }
 
   function enqueue(fields: Props, timestamp = new Date().toISOString(), messageId = uuidv7()): string {
-    const event: Queued = { ...fields, messageId, ...(userId === undefined ? {} : { userId }), timestamp, context: context() };
+    const event: Queued = { ...fields, messageId, ...(userId === undefined ? {} : { userId }), timestamp, context: { ...context(), ...(fields["context"] as Props | undefined) } };
     // An event tracked while an answer is on its way leaves under that answer.
     if (answer && !answering) release(event);
     else held.push(event);
@@ -376,6 +379,13 @@ export function createClient(opts: ClientOptions) {
   // With no banner the page's own grant is the answer, and says so for the checklist (B170).
   if (rules.adapter.adapter === "none") void decide(rules.adapter.granted, { cmp: "none" });
   else if (rules.adapter.adapter !== "api") watchCmp(rules, (purposes, signals) => void decide(purposes, signals));
+
+  startCodeless(opts.rules ?? [], {
+    // The rule id lets health count how often each rule fires (B164).
+    track: (rule, event, properties) => void enqueue({ type: "track", event, properties, context: { rule } }),
+    identify: (traits) => void enqueue({ type: "identify", traits }),
+    identityGranted: () => answer?.purposes.includes(rules.identity.purpose) ?? false,
+  });
 
   // Each call returns the event id, to pass to a backend as x-fw-event-id (D8).
   return {

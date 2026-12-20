@@ -7,7 +7,7 @@ const w = window as unknown as { fluxwren?: Stub | ReturnType<typeof createClien
 const script = document.currentScript as HTMLScriptElement | null;
 // The collector puts the source's settings here when it serves the script.
 const injected = "%%FW_CONFIG%%";
-const config = (/^%%/.test(injected) ? {} : JSON.parse(injected)) as Pick<ClientOptions, "workspaceId" | "destinations" | "consent">;
+const config = (/^%%/.test(injected) ? {} : JSON.parse(injected)) as Pick<ClientOptions, "workspaceId" | "destinations" | "consent" | "rules">;
 
 if (script && !(w.fluxwren && !Array.isArray(w.fluxwren))) {
   const src = new URL(script.src);
