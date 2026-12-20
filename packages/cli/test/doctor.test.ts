@@ -46,14 +46,23 @@ test("B173 fluxwren doctor checks the checklist and exits non-zero naming each f
 
   const first = await doctor(env);
   expect(first.code).toBe(1);
-  expect(first.stderr).toContain("failing: page, server, pair, published");
+  expect(first.stderr).toContain("failing: page, identity, consent, server, pair, published");
   expect(first.stdout).toContain("FAIL  Page events arrive through the site's own path");
 
   const ingest = createIngest(t.db);
+  // A consent banner's answer, then the page's events under the id it set.
+  const answer = await ingest.request("/v1/consent", {
+    method: "POST",
+    headers: { origin: "https://shop.example" },
+    body: JSON.stringify({ writeKey: web.writeKey, purposes: ["analytics"], signals: { cmp: "api" } }),
+  });
+  const cookie = answer.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+  const { anonymousId } = (await answer.json()) as { anonymousId: string };
+  const context = { consent: { purposes: ["analytics"], signals: { cmp: "api" } } };
   await ingest.request("/v1/batch", {
     method: "POST",
-    headers: { origin: "https://shop.example", "sec-fetch-site": "same-origin" },
-    body: JSON.stringify({ writeKey: web.writeKey, batch: [{ type: "page", messageId: "p1", anonymousId: "a1" }, { type: "track", event: "Order Completed", messageId: "o1", anonymousId: "a1" }] }),
+    headers: { origin: "https://shop.example", "sec-fetch-site": "same-origin", cookie },
+    body: JSON.stringify({ writeKey: web.writeKey, batch: [{ type: "page", messageId: "p1", anonymousId, context }, { type: "track", event: "Order Completed", messageId: "o1", anonymousId, context }] }),
   });
   await ingest.request("/v1/batch", {
     method: "POST",
