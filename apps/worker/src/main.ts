@@ -5,6 +5,7 @@ import { checkAlerts } from "./alerts.js";
 import { env, mailerFromEnv, s3FromEnv, secretKeyFromEnv } from "./env.js";
 import { every } from "./loop.js";
 import { pruneEvents, pruneIngestDedup, pruneRollups } from "./maintenance.js";
+import { pollErasures, runPrivacy } from "./privacy.js";
 import { pullSources } from "./sources.js";
 import { startRawLogWriter } from "./rawlog.js";
 import { systemClock } from "./routing/clock.js";
@@ -33,6 +34,8 @@ const loops = [
   every("delivery", 1000, () => deliverDue(deps)),
   every("receipts", 5000, async () => void (await applyReceipts(db, systemClock()))),
   every("replay", 2000, () => runReplay({ ...deps, s3, bucket })),
+  every("privacy requests", 2000, () => runPrivacy({ ...deps, s3, bucket })),
+  every("erasure status", 3_600_000, () => pollErasures(deps)),
   every("alerts", 60_000, () => checkAlerts({ db, now: systemClock, secretKey: key, ...(mail ? { mail } : {}) })),
   every("dedup prune", 3_600_000, async () => void (await pruneIngestDedup(db))),
   every("event prune", 3_600_000, () => pruneEvents(db, retentionDays)),

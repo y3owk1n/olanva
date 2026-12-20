@@ -8,3 +8,5 @@ export { eventKey, routeBatch, type RouterDeps } from "./routing/router.js";
 export { VersionCache } from "./routing/versions.js";
 export { pullSources, type PullDeps } from "./sources.js";
 export { eventTime, fromProfile } from "./routing/enrich.js";
+export { pollErasures, runPrivacy, type PrivacyDeps } from "./privacy.js";
+export { openLines } from "./rawlog.js";
