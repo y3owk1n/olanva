@@ -423,7 +423,12 @@ meet.
 
 A source connector is a catalogue module, the mirror of a destination
 module: `verify` (webhook signature), `pull(cursor)` (incremental fetch),
-and a pure `map(record) -> Event[]` with fixtures. Three kinds:
+and a pure `map(record) -> Event[]` with fixtures. Its secrets live in a
+connection (D32). A vendor that is both a source and a destination (a CRM)
+uses one connection for both. A connector event's id comes from a key the
+vendor gives (an order id, a delivery id, a record id with its change
+stamp), so a retry or a second read is the same event. Its events go through
+the collector's own path (dedup, plan check, raw log). Three kinds:
 
 - **Webhook**: the vendor calls `/v1/hooks/<source id>`. Shopify, Stripe,
   Typeform, generic signed webhooks.

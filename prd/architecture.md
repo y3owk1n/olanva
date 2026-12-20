@@ -45,7 +45,7 @@ packages/testkit/       test helpers: a migrated database and a bucket per test 
 packages/browser/       browser SDK                          @fluxwren/browser
 packages/server/        server SDK, request context bridge   @fluxwren/server
 packages/destinations/  one folder per destination module    @fluxwren/destination-<name>
-packages/sources/       one folder per source connector      @fluxwren/source-<name>
+packages/sources/       one folder per source connector      @fluxwren/sources
 packages/channels/      email, SMS, WhatsApp channel modules @fluxwren/channel-<name>
 packages/config/        defineConfig, config schema, build   @fluxwren/config
 packages/cli/           fluxwren init | workspace | source | pull | push | types | tail | replay | erase | export | doctor
@@ -74,7 +74,9 @@ POST /v1/batch          { batch: Event[], sentAt, writeKey }
 POST /v1/b               same as /v1/batch, the path analytics.js batches to
 POST /v1/{t,i,p,s,g,a}  one event, Segment path aliases
 POST /v1/receipts       browser part outcomes: { eventId, destination, outcome, error? }[]
-POST /v1/hooks/:source  source connector webhooks, signature checked (D27)
+POST /v1/hooks/:source  source connector webhooks, signature checked over the raw body (D27).
+                        401 unsigned or badly signed, 200 for a signed request it ignores or
+                        cannot read (counted as rejected, B189)
 GET  /v1/sdk.js         browser bundle for this source
 POST /v1/consent        the page's consent answer. Sets fw_consent, and fw_id once identity is granted (D5)
 POST /v1/tagger/session { token } from a console link, swapped once for a session secret (B167)
@@ -343,7 +345,11 @@ connections(workspace_id, name, module, secrets, hints)                # sealed 
 audit_log(id, workspace_id, actor, action, target, at, detail)
 workspaces(id, name, approvals)                                        # off | all | protected
 approvals(id, workspace_id, approver, items, at)                       # D23, item hashes seen
-source_cursors(source_id, cursor, last_run_at, last_error)            # D27
+sources.module, .connection, .settings                                # a connector source (D27)
+source_state(source_id, cursor, last_ok_at, last_error, last_error_at)   # D27, B183, B189
+source_days(source_id, day, received, rejected)                       # B189
+source_rejections(source_id, reason, count, last_seen_at, sample)     # B180, B189. No sample of an unsigned request
+alert_rules.kind silence, .source                                     # B189, nothing from the source for the window
 profile_click_ids(profile_id, type, value, captured_at)               # D27, latest per type
 rollups(profile_id, event, day, dims, count, value_sum)               # D25, track events
 audiences(id, status, rule, last_evaluated_at)
