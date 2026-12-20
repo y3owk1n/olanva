@@ -25,6 +25,11 @@ const settings = z.object({
     .record(z.string(), z.string().regex(/^[a-z0-9_]+$/))
     .default({})
     .meta({ title: "Consent properties", description: "One per line, purpose: a contact property holding true or false, such as marketing: ads_opt_in" }),
+  leadIdProperty: z
+    .string()
+    .regex(/^[a-z0-9_]+$/)
+    .optional()
+    .meta({ title: "Meta lead id property", description: "The contact property holding the Lead Ads lead id, for leads that came from Meta" }),
   visitorProperty: z
     .string()
     .regex(/^[a-z0-9_]+$/)
@@ -92,7 +97,8 @@ function contactEvents(row: Row, s: Settings, start: number): SourceEvent[] {
     const v = text(p[prop])?.toLowerCase();
     return v === "true" || v === "false" ? [{ purpose, granted: v === "true", at: iso(modified), ...(created !== undefined && { since: iso(created) }) }] : [];
   });
-  const context = { externalIds: [{ type: "hubspot_id", id: row.id }] };
+  const lead = s.leadIdProperty ? text(p[s.leadIdProperty]) : undefined;
+  const context = { externalIds: [{ type: "hubspot_id", id: row.id }, ...(lead && /^\d+$/.test(lead) ? [{ type: "meta_lead_id", id: lead }] : [])] };
   const out: SourceEvent[] = [
     { type: "identify", dedupKey: `${record}:${modified}`, record, timestamp: iso(modified), ...(visitor && { anonymousId: visitor }), traits, context, ...(consent.length && { consent }) } as SourceEvent,
   ];
@@ -127,6 +133,7 @@ export const hubspot = defineSource({
   name: "hubspot",
   title: "HubSpot",
   kind: "pull",
+  crm: true,
   settings,
   secrets: ["accessToken"],
   guide: ["In HubSpot, Settings, Integrations, Private apps, create an app with the scopes crm.objects.contacts.read and crm.objects.deals.read", "Copy its access token"],
@@ -137,7 +144,7 @@ export const hubspot = defineSource({
     const at: Cursor = { ...(cursor as Cursor | null) };
     const begin = start.getTime();
     if (s.contacts) {
-      const props = ["email", "phone", "firstname", "lastname", "company", "lifecyclestage", "createdate", "lastmodifieddate", ...Object.keys(s.lifecycle).map((x) => `hs_lifecyclestage_${x}_date`), ...Object.values(s.consent), ...(s.visitorProperty ? [s.visitorProperty] : [])];
+      const props = ["email", "phone", "firstname", "lastname", "company", "lifecyclestage", "createdate", "lastmodifieddate", ...Object.keys(s.lifecycle).map((x) => `hs_lifecyclestage_${x}_date`), ...Object.values(s.consent), ...(s.visitorProperty ? [s.visitorProperty] : []), ...(s.leadIdProperty ? [s.leadIdProperty] : [])];
       for await (const { rows, newest } of changed(ctx, "contacts", "lastmodifieddate", [...new Set(props)], at.contacts ?? begin)) {
         at.contacts = Math.max(at.contacts ?? begin, newest - MARGIN);
         yield { events: rows.flatMap((r) => contactEvents(r, s, begin)), rejected: [], cursor: { ...at } };

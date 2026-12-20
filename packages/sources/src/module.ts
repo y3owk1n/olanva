@@ -47,6 +47,8 @@ type Common<S> = {
   secrets: readonly string[];
   // Where in the vendor's own screens each setting comes from.
   guide?: readonly string[];
+  // A CRM's records: its events go to ads as the CRM's own (B186).
+  crm?: true;
 };
 
 export type SourceModule<S = Record<string, unknown>> = Common<S> &
