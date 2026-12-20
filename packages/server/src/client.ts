@@ -1,0 +1,204 @@
+import { decodeFwConsent, decodeFwId, parseCookies } from "@fluxwren/cookies";
+import { deriveEventId, uuidv7 } from "@fluxwren/ids";
+import { clientIp, type IpOptions } from "./ip.js";
+
+export const VERSION = "0.0.0";
+
+export type FluxwrenOptions = {
+  // The collector's base URL.
+  endpoint: string;
+  writeKey: string;
+  // Omit only for a source set to auth "writeKey" (D3).
+  secret?: string;
+  // Needed only to derive event ids from a dedupKey (D8).
+  workspaceId?: string;
+  ip?: IpOptions;
+  flushAt?: number;
+  flushInterval?: number;
+  maxRetries?: number;
+  onError?: (err: Error, events: unknown[]) => void;
+};
+
+type Props = Record<string, unknown>;
+type Who = { userId?: string; anonymousId?: string };
+export type EventOptions = Who & {
+  dedupKey?: string;
+  timestamp?: Date | string;
+  // Purposes granted for this event. Without them the router uses the
+  // profile's consent, or necessary only (D31).
+  consent?: { purposes: string[] };
+  context?: Props;
+};
+
+type Out = Props & { messageId: string; type: string };
+
+// A Fetch Request or a Node IncomingMessage.
+export type AnyRequest =
+  | { headers: { get(name: string): string | null } }
+  | { headers: Record<string, string | string[] | undefined>; socket?: { remoteAddress?: string } };
+
+const VENDOR_COOKIES = ["_fbp", "_fbc", "_ttp", "_ga", "_gcl_aw"];
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function headerGetter(req: AnyRequest): (name: string) => string | undefined {
+  const h = req.headers;
+  if (typeof (h as { get?: unknown }).get === "function") {
+    return (name) => (h as { get(n: string): string | null }).get(name) ?? undefined;
+  }
+  return (name) => {
+    const v = (h as Record<string, string | string[] | undefined>)[name.toLowerCase()];
+    return Array.isArray(v) ? v.join(", ") : v;
+  };
+}
+
+export function createFluxwren(opts: FluxwrenOptions) {
+  const flushAt = opts.flushAt ?? 20;
+  const interval = opts.flushInterval ?? 1000;
+  const maxRetries = opts.maxRetries ?? 5;
+  const url = `${opts.endpoint.replace(/\/$/, "")}/v1/batch`;
+  const auth = `Basic ${btoa(`${opts.writeKey}:${opts.secret ?? ""}`)}`;
+  let queue: Out[] = [];
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let running: Promise<void> | undefined;
+
+  const fail = (message: string, events: unknown[]) => {
+    const err = new Error(`fluxwren: ${message}`);
+    if (opts.onError) opts.onError(err, events);
+    else console.error(err.message, `(${events.length} events dropped)`);
+  };
+
+  async function send(batch: Out[]): Promise<void> {
+    for (let attempt = 0; ; attempt++) {
+      let res: Response | undefined;
+      try {
+        res = await fetch(url, {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: auth },
+          body: JSON.stringify({ batch, sentAt: new Date().toISOString() }),
+        });
+      } catch {
+        // network error, retried
+      }
+      if (res?.ok) return;
+      if (res?.status === 400) {
+        // Drop the one bad event and send the rest.
+        const err = (await res.json().catch(() => ({}))) as { index?: unknown; error?: string };
+        const i = typeof err.index === "number" ? err.index : -1;
+        if (i < 0 || !batch[i]) return fail(`batch rejected: ${err.error ?? "400"}`, batch);
+        fail(`event rejected: ${err.error ?? "invalid"}`, [batch[i]]);
+        batch = batch.filter((_, j) => j !== i);
+        if (batch.length === 0) return;
+        attempt--;
+        continue;
+      }
+      const retryable = !res || res.status >= 500 || res.status === 408 || res.status === 429;
+      if (!retryable) return fail(`collector answered ${res!.status}`, batch);
+      if (attempt >= maxRetries) return fail(`gave up after ${attempt + 1} attempts`, batch);
+      await new Promise((r) => setTimeout(r, Math.min(200 * 2 ** attempt, 10_000)));
+    }
+  }
+
+  // Sends everything queued so far. Await it before a serverless handler returns.
+  function flush(): Promise<void> {
+    clearTimeout(timer);
+    timer = undefined;
+    const prev = running ?? Promise.resolve();
+    const next = prev.then(async () => {
+      while (queue.length) await send(queue.splice(0, 100));
+    });
+    running = next.finally(() => {
+      if (running === next) running = undefined;
+    });
+    return running;
+  }
+
+  function enqueue(type: string, fields: Props, o: EventOptions, eventName?: string, fallbackId?: string): string {
+    if (o.userId === undefined && o.anonymousId === undefined) throw new Error("fluxwren: an event needs a userId or anonymousId");
+    let messageId: string;
+    if (o.dedupKey !== undefined) {
+      if (!opts.workspaceId) throw new Error("fluxwren: a dedupKey needs the workspaceId option");
+      messageId = deriveEventId(opts.workspaceId, eventName ?? type, o.dedupKey);
+    } else messageId = fallbackId ?? uuidv7();
+    const ts = o.timestamp === undefined ? new Date() : new Date(o.timestamp);
+    const context: Props = { ...o.context, library: { name: "@fluxwren/server", version: VERSION } };
+    if (o.consent) context["consent"] = { purposes: o.consent.purposes, signals: {} };
+    queue.push({
+      type,
+      ...fields,
+      messageId,
+      ...(o.userId === undefined ? {} : { userId: o.userId }),
+      ...(o.anonymousId === undefined ? {} : { anonymousId: o.anonymousId }),
+      timestamp: ts.toISOString(),
+      context,
+    });
+    if (queue.length >= flushAt) void flush();
+    else if (timer === undefined) {
+      timer = setTimeout(() => void flush(), interval);
+      (timer as { unref?: () => void }).unref?.();
+    }
+    return messageId;
+  }
+
+  // The browser's identity, consent and cookies, read from a request (B20).
+  function fromRequest(req: AnyRequest, ro: { remoteAddress?: string } = {}) {
+    const get = headerGetter(req);
+    const cookies = parseCookies(get("cookie"));
+    const fwId = decodeFwId(cookies["fw_id"]);
+    const fwConsent = decodeFwConsent(cookies["fw_consent"]);
+    const peer = ro.remoteAddress ?? (req as { socket?: { remoteAddress?: string } }).socket?.remoteAddress;
+    const ip = clientIp(get, peer, opts.ip);
+    const ua = get("user-agent");
+
+    const vendor: Props = {};
+    for (const [k, v] of Object.entries(cookies)) if (VENDOR_COOKIES.includes(k) || k.startsWith("_ga_")) vendor[k] = v;
+    const clickIds: Props = {};
+    for (const [k, v] of Object.entries(fwId?.c ?? {})) if (v) clickIds[k] = v.v;
+
+    const context: Props = {};
+    if (fwId?.s) context["session"] = { id: fwId.s.id, startedAt: new Date(fwId.s.st).toISOString() };
+    if (fwConsent) context["consent"] = { purposes: fwConsent.p, signals: {} };
+    if (Object.keys(clickIds).length) context["clickIds"] = clickIds;
+    if (Object.keys(vendor).length) context["cookies"] = vendor;
+    if (ip) context["ip"] = ip;
+    if (ua) context["userAgent"] = ua;
+
+    // Without the identity cookie, events from this request share one id.
+    const anonymousId = fwId?.a ?? uuidv7();
+    const headerId = get("x-fw-event-id");
+    let pageEventId = headerId && UUID.test(headerId) ? headerId.toLowerCase() : undefined;
+    const withRequest = (o: EventOptions): EventOptions => ({
+      anonymousId,
+      ...o,
+      context: { ...context, ...o.context },
+      ...(o.consent ? {} : fwConsent ? { consent: { purposes: fwConsent.p } } : {}),
+    });
+
+    return {
+      anonymousId,
+      context,
+      // The first track without a dedupKey reuses the page's x-fw-event-id (B23).
+      track: (event: string, properties: Props = {}, o: EventOptions = {}) => {
+        const id = o.dedupKey === undefined ? pageEventId : undefined;
+        if (id) pageEventId = undefined;
+        return enqueue("track", { event, properties }, withRequest(o), event, id);
+      },
+      identify: (userId: string, traits: Props = {}, o: EventOptions = {}) =>
+        enqueue("identify", { traits }, withRequest({ ...o, userId })),
+      page: (name?: string, properties: Props = {}, o: EventOptions = {}) =>
+        enqueue("page", { ...(name === undefined ? {} : { name }), properties }, withRequest(o)),
+    };
+  }
+
+  return {
+    fromRequest,
+    track: (event: string, properties: Props, o: EventOptions) => enqueue("track", { event, properties }, o, event),
+    identify: (traits: Props, o: EventOptions) => enqueue("identify", { traits }, o),
+    page: (name: string | undefined, properties: Props, o: EventOptions) =>
+      enqueue("page", { ...(name === undefined ? {} : { name }), properties }, o),
+    group: (groupId: string, traits: Props, o: EventOptions) => enqueue("group", { groupId, traits }, o),
+    alias: (previousId: string, o: EventOptions & { userId: string }) => enqueue("alias", { previousId }, o),
+    flush,
+  };
+}
+
+export type Fluxwren = ReturnType<typeof createFluxwren>;

@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { CreateBucketCommand, S3Client } from "@aws-sdk/client-s3";
 import pg from "pg";
 import { asSystem, connect, migrate, sources, workspaces, type Db } from "@fluxwren/db";
@@ -41,12 +41,14 @@ export async function freshDatabase(): Promise<TestDatabase> {
 
 export async function seedSource(db: Db, type: "browser" | "server" = "browser", origins: string[] = []) {
   const writeKey = `wk_${randomBytes(9).toString("hex")}`;
+  const secret = type === "server" ? `sk_${randomBytes(16).toString("hex")}` : undefined;
+  const secretHash = secret === undefined ? null : createHash("sha256").update(secret).digest("hex");
   const { ws, src } = await asSystem(db, async (tx) => {
     const [ws] = await tx.insert(workspaces).values({ name: "test" }).returning();
-    const [src] = await tx.insert(sources).values({ workspaceId: ws!.id, name: "test", type, writeKey, origins }).returning();
+    const [src] = await tx.insert(sources).values({ workspaceId: ws!.id, name: "test", type, writeKey, secretHash, origins }).returning();
     return { ws, src };
   });
-  return { workspaceId: ws!.id, sourceId: src!.id, writeKey };
+  return { workspaceId: ws!.id, sourceId: src!.id, writeKey, secret: secret ?? "" };
 }
 
 export function testS3(): S3Client {

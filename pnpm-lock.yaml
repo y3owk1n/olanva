@@ -336,6 +336,8 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(tsx@4.23.16))
 
+  packages/cookies: {}
+
   packages/db:
     dependencies:
       drizzle-orm:
@@ -356,6 +358,39 @@ importers:
         version: 0.31.11
 
   packages/ids: {}
+
+  packages/server:
+    devDependencies:
+      '@fluxwren/cookies':
+        specifier: workspace:*
+        version: link:../cookies
+      '@fluxwren/db':
+        specifier: workspace:*
+        version: link:../db
+      '@fluxwren/ids':
+        specifier: workspace:*
+        version: link:../ids
+      '@fluxwren/ingest':
+        specifier: workspace:*
+        version: link:../../apps/ingest
+      '@fluxwren/testkit':
+        specifier: workspace:*
+        version: link:../testkit
+      '@hono/node-server':
+        specifier: 2.1.13
+        version: 2.1.13(hono@5.0.3)
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@types/pg@8.23.1)(pg@8.23.1)
+      tsdown:
+        specifier: 0.23.11
+        version: 0.23.11(tsx@4.23.16)(typescript@7.1.2)
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(tsx@4.23.16))
 
   packages/spec:
     dependencies:
