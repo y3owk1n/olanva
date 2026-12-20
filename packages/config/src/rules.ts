@@ -1,3 +1,4 @@
+import { prepare, type DestinationModule, type Prepared, type RoutedEvent } from "@fluxwren/destinations";
 import type { DestinationConfig } from "./schema.js";
 
 type Body = Record<string, unknown>;
@@ -16,4 +17,11 @@ export function ruleFor(d: DestinationConfig, key: string): { path?: "server" | 
 // `as` renames a track event for this destination, on both paths.
 export function renamed<T extends Body>(body: T, rule: { as?: string | undefined } | undefined): T {
   return rule?.as && body["type"] === "track" ? { ...body, event: rule.as } : body;
+}
+
+// What a destination gets for a stored event: renamed by its rule, then the module's prepare
+// step (D14). The worker, preview (B126) and test sends (B127) all use it.
+export function payloadFor(module: DestinationModule<any>, d: DestinationConfig, body: RoutedEvent, settings: unknown, receivedAt?: Date): Promise<Prepared> {
+  const event = renamed({ ...body, ...(receivedAt ? { receivedAt: receivedAt.toISOString() } : {}) }, ruleFor(d, eventKey(body)));
+  return prepare(module, event, settings);
 }

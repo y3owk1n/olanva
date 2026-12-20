@@ -1,6 +1,6 @@
 import { and, asc, eq, gt, inArray, isNull, lte, sql } from "drizzle-orm";
-import { decryptSecrets, eventKey, renamed, ruleFor } from "@fluxwren/config";
-import { prepare, type DestinationModule, type Result, type RoutedEvent } from "@fluxwren/destinations";
+import { decryptSecrets, payloadFor } from "@fluxwren/config";
+import type { DestinationModule, Result, RoutedEvent } from "@fluxwren/destinations";
 import { asSystem, connections, deliveries, destinationState, events, type Db, type Tx } from "@fluxwren/db";
 import type { Clock } from "./clock.js";
 import type { VersionCache } from "./versions.js";
@@ -85,12 +85,11 @@ async function deliverGroup(deps: DeliverDeps, tx: Tx, group: Due[], now: Date):
   for (const d of group) {
     // receivedAt as Segment names it, for vendors that need a time when the event has none.
     const body = d.body as RoutedEvent;
-    const event = renamed({ ...body, receivedAt: d.receivedAt.toISOString() }, ruleFor(dest, eventKey(body)));
     if (now.getTime() - d.receivedAt.getTime() > module.maxEventAgeMs) {
       await finish(tx, d, now, { status: "dead", lastError: { message: `older than ${module.title} accepts` } });
       continue;
     }
-    const p = await prepare(module, event, settings);
+    const p = await payloadFor(module, dest, body, settings, d.receivedAt);
     if ("skip" in p) {
       await finish(tx, d, now, { status: "skipped", skipReason: p.skip });
       continue;
