@@ -74,3 +74,16 @@ test("B127 GA4 tests through its validation endpoint and shows what it would ref
   expect(vendor.requests.at(-1)!.body).toMatchObject({ client_id: "GA1.1.111.222", events: [{ name: "generate_lead" }] });
   expect(r.body).toMatchObject({ ok: false, results: [{ ok: false, error: { message: "Event at index: [0] has invalid name.", field: "events" } }] });
 });
+
+test("checking a connection reads the vendor with it, and a refused token names the field and the fix", async () => {
+  const { path, mia } = await shop();
+  await mia.put(`${path}/draft`, { config: { v: 1, destinations: { meta } } });
+  vendor.respond({ status: 200, body: { id: "1234567890", name: "Shop pixel" } });
+  const ok = await mia.post(`${path}/destinations/meta/check`);
+  expect(ok.body).toEqual({ ok: true, message: "Connected to the dataset Shop pixel" });
+  expect(vendor.requests.at(-1)!.path).toBe(`/v27.0/1234567890?fields=id,name&access_token=${"EAAB".padEnd(30, "x")}`);
+
+  vendor.respond({ status: 400, body: { error: { message: "Error validating access token: Session has expired", type: "OAuthException", code: 190 } } });
+  const bad = await mia.post(`${path}/destinations/meta/check`);
+  expect(bad.body).toMatchObject({ ok: false, field: "accessToken", message: expect.stringContaining("Generate a new access token") });
+});

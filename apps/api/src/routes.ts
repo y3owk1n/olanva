@@ -11,7 +11,7 @@ import { body } from "./body.js";
 import { approve, draftView, publish, published, putDraft, rebase, rollback } from "./drafts.js";
 import { observe } from "./observe.js";
 import { preview } from "./preview.js";
-import { testSchema, vendorTest } from "./vendor-test.js";
+import { testSchema, vendorCheck, vendorTest } from "./vendor-test.js";
 import { alertRoutes } from "./alerts.js";
 import { checklistRoutes } from "./checklist.js";
 
@@ -39,6 +39,8 @@ export function routes(deps: ApiDeps) {
         sentLabel: m.sentLabel ?? null,
         purposes: m.purposes ?? [],
         testMode: m.testMode ?? null,
+        guide: m.guide ?? [],
+        checks: m.check !== undefined,
         settings: z.toJSONSchema(m.settings, { io: "input", unrepresentable: "any" }),
       })),
     }),
@@ -85,6 +87,10 @@ export function routes(deps: ApiDeps) {
 
   w.get("/draft", async (c) => c.json(await c.get("ws")((tx) => draftView(deps, tx, c.get("member").workspaceId))));
   w.get("/preview", async (c) => c.json(await c.get("ws")((tx) => preview(deps, tx, c.get("member").workspaceId))));
+  w.post("/destinations/:name/check", async (c) => {
+    need(c.get("member"), "edit");
+    return c.json(await c.get("ws")((tx) => vendorCheck(deps, tx, c.get("member").workspaceId, c.req.param("name"))));
+  });
   w.post("/destinations/:name/test", async (c) => {
     need(c.get("member"), "edit");
     const b = await body(c.req.raw, testSchema);
