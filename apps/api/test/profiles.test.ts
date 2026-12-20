@@ -44,11 +44,21 @@ async function shop(config?: object) {
   const fromWeb = (...batch: object[]) => post("", batch);
   // A visitor whose banner answered: the id the collector kept for them, and their events.
   const visitor = async (purposes: string[], clickIds?: Record<string, string>) => {
-    const r = await ingest.request("/v1/consent", { method: "POST", headers: { origin: "https://shop.example" }, body: JSON.stringify({ writeKey: web.writeKey, purposes, signals: { cmp: "onetrust" }, ...(clickIds && { clickIds }) }) });
+    const signals = { cmp: "onetrust", answered: true };
+    const r = await ingest.request("/v1/consent", { method: "POST", headers: { origin: "https://shop.example" }, body: JSON.stringify({ writeKey: web.writeKey, purposes, signals, ...(clickIds && { clickIds }) }) });
     const cookie = r.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
     const anonymousId = ((await r.json()) as { anonymousId: string }).anonymousId;
-    const context = { consent: { purposes, signals: { cmp: "onetrust" } } };
-    return { anonymousId, send: (...batch: object[]) => post(cookie, batch.map((e) => ({ anonymousId, context, ...e }))) };
+    const context = { consent: { purposes, signals } };
+    return {
+      anonymousId,
+      send: (...batch: object[]) => post(cookie, batch.map((e) => ({ anonymousId, context, ...e }))),
+      // The banner answered again, with no event after it.
+      answer: async (next: string[]) => {
+        const a = await ingest.request("/v1/consent", { method: "POST", headers: { origin: "https://shop.example", cookie }, body: JSON.stringify({ writeKey: web.writeKey, purposes: next, signals }) });
+        expect(a.status).toBe(200);
+        await route();
+      },
+    };
   };
   const fromApi = async (...batch: object[]) => {
     const r = await ingest.request("/v1/batch", {
@@ -67,7 +77,7 @@ async function shop(config?: object) {
   return { ...w, web, api, fromWeb, fromApi, visitor, by, ids };
 }
 
-const granted = (...purposes: string[]) => ({ consent: { purposes, signals: { cmp: "onetrust" } } });
+const granted = (...purposes: string[]) => ({ consent: { purposes, signals: { cmp: "onetrust", answered: true } } });
 
 test("B70 B71 events sharing an identifier resolve to one profile, and identify joins earlier anonymous events to the user", async () => {
   const s = await shop();
@@ -82,8 +92,9 @@ test("B70 B71 events sharing an identifier resolve to one profile, and identify 
   expect((await s.by("email", "ANN@shop.example")).id).toBe(p.id);
 });
 
-test("B74 B77 a merge keeps the older profile, answers for the absorbed id, and sends Profile Merged", async () => {
-  const s = await shop();
+test("B74 B77 a merge keeps the older profile, answers for the absorbed id, and sends Profile Merged to destinations that subscribe", async () => {
+  const hook = (events?: object) => ({ module: "webhook", settings: { url: "https://hooks.example/in" }, ...(events && { events }) });
+  const s = await shop({ destinations: { crm: hook({ "Profile Merged": {} }), ads: hook() } });
   await s.fromWeb({ type: "page", anonymousId: "a0" });
   await s.fromWeb({ type: "page", anonymousId: "a3" });
   await s.fromApi({ type: "identify", userId: "u9", traits: { email: "bo@shop.example" } });
@@ -99,7 +110,9 @@ test("B74 B77 a merge keeps the older profile, answers for the absorbed id, and 
 
   const sent = (await s.users.mia!.get(`${s.path}/events?name=${encodeURIComponent("Profile Merged")}`)).body.events;
   expect(sent).toHaveLength(1);
-  expect((await s.users.mia!.get(`${s.path}/events/${sent[0].eventId}`)).body.copies[0].body).toMatchObject({ type: "track", event: "Profile Merged", userId: "u9", properties: { profileId: older.id, mergedProfileId: newer.id } });
+  const merge = (await s.users.mia!.get(`${s.path}/events/${sent[0].eventId}`)).body;
+  expect(merge.deliveries.map((d: any) => d.destination)).toEqual(["crm"]);
+  expect(merge.copies[0].body).toMatchObject({ type: "track", event: "Profile Merged", userId: "u9", properties: { profileId: older.id, mergedProfileId: newer.id } });
 
   // When the survivor merges into an older profile, every absorbed id is one hop from it.
   const oldest = await s.by("anonymous_id", "a0");
@@ -213,6 +226,18 @@ test("B57 B58 an event with no browser consent goes by the profile's latest expl
   await laptop.send({ type: "identify", userId: "cu" });
   expect(await ads("cu")).toMatch(/^skipped: /);
   expect((await s.by("user_id", "cu")).consent.marketing).toMatchObject({ granted: false, source: "browser" });
+
+  // Reject all on the banner clears the visitor id, and still reaches the person's profile.
+  const dan = await s.visitor(["analytics", "marketing"]);
+  await dan.send({ type: "identify", traits: { email: "dan@shop.example" } });
+  const before = await s.by("email", "dan@shop.example");
+  await dan.answer([]);
+  const id = crypto.randomUUID();
+  await s.fromApi({ type: "track", event: "Deal Won", messageId: id, userId: "crm-dan", context: { traits: { email: "dan@shop.example" } } });
+  expect((await s.users.mia!.get(`${s.path}/events/${id}`)).body.deliveries[0].status).toBe("skipped");
+  const after = await s.by("email", "dan@shop.example");
+  expect(after.id).toBe(before.id);
+  expect(after.consent.marketing).toMatchObject({ granted: false });
 });
 
 test("a page-scoped id or a visitor who denied the identity purpose makes no profile, but a denial still reaches a known one", async () => {
@@ -225,7 +250,7 @@ test("a page-scoped id or a visitor who denied the identity purpose makes no pro
   expect(await count()).toBe(0);
 
   await s.fromApi({ type: "identify", userId: "ku", traits: { email: "kay@shop.example" } });
-  await s.fromWeb({ type: "identify", anonymousId: "e3", userId: "ku", traits: { plan: "pro" }, context: { consent: { purposes: ["marketing"], signals: { cmp: "onetrust" } } } });
+  await s.fromWeb({ type: "identify", anonymousId: "e3", userId: "ku", traits: { plan: "pro" }, context: granted("marketing") });
   expect(await count()).toBe(1);
   const p = await s.by("user_id", "ku");
   expect(s.ids(p)).toEqual(["email:kay@shop.example", "user_id:ku"]);
@@ -242,6 +267,12 @@ test("daily rollups count each profile's events and sum their value, and add up 
   await s.fromWeb({ type: "identify", anonymousId: "r1", userId: "ru" });
   const p = await s.by("user_id", "ru");
   expect(await rollup(p.id)).toEqual([{ event: "Order Completed", count: 3, value_sum: 29.5 }]);
+
+  // One order sent from the browser and the server with one event id counts once (D8).
+  const order = crypto.randomUUID();
+  await s.fromWeb({ type: "track", event: "Order Completed", messageId: order, anonymousId: "r1", properties: { value: 20 } });
+  await s.fromApi({ type: "track", event: "Order Completed", messageId: order, userId: "ru", properties: { value: 20 } });
+  expect(await rollup(p.id)).toEqual([{ event: "Order Completed", count: 4, value_sum: 49.5 }]);
 });
 
 test("two routers working at once on events that share identifiers end with one profile and nothing parked", async () => {
