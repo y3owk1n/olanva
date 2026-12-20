@@ -3,18 +3,24 @@ import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { createIngest } from "@fluxwren/ingest";
 import { catalogue } from "@fluxwren/destinations";
-import { seedSource } from "@fluxwren/testkit";
+import { fakeVendor, seedSource, via, type FakeVendor } from "@fluxwren/testkit";
 import { routeBatch, VersionCache } from "@fluxwren/worker";
 import { harness, hookConfig } from "./harness.js";
 
 let h: Awaited<ReturnType<typeof harness>>;
+let vendor: FakeVendor;
 let clock = new Date();
 beforeAll(async () => {
-  h = await harness(() => clock);
+  vendor = await fakeVendor();
+  h = await harness(() => clock, via(vendor));
 });
 afterAll(async () => {
+  await vendor.close();
   await h.close();
 });
+
+// The draft with a webhook, a Meta destination and a consent item.
+const config = (meta: unknown) => ({ ...hookConfig(), consent: { adapter: { adapter: "api" } }, destinations: { ...hookConfig().destinations, meta } });
 
 async function shop() {
   const w = await h.workspace({ mia: { role: "marketer" } });
@@ -39,23 +45,33 @@ async function shop() {
     await routeBatch({ db: h.t.db, versions, catalogue, now: () => new Date() });
     return (await w.users.mia!.get(`${w.path}/checklist`)).body;
   };
-  return { ...w, web, api, fromWeb, fromApi, answer, list };
+  // A test send through Meta that Meta takes.
+  const tested = async () => {
+    await w.users.mia!.put(`${w.path}/connections/meta-main`, { module: "meta", secrets: { accessToken: "EAAB".padEnd(30, "x") } });
+    await w.users.mia!.put(`${w.path}/draft`, { config: config({ module: "meta", settings: { pixelId: "1234567890" }, connection: "meta-main", purposes: ["necessary"] }) });
+    vendor.respond({ status: 200, body: { events_received: 1 } });
+    await fromApi([{ type: "track", event: "Lead Created", messageId: `t-${Math.random()}`, userId: "u9", context: { ip: "203.0.113.9" } }]);
+    await list();
+    const r = await w.users.mia!.post(`${w.path}/destinations/meta/test`, { code: "TEST1" });
+    expect(r.body.ok).toBe(true);
+  };
+  return { ...w, web, api, fromWeb, fromApi, answer, list, tested };
 }
 
 test("B170 checklist items tick themselves from traffic and publishing", async () => {
   const s = await shop();
   let l = await s.list();
   expect(l.complete).toBe(false);
-  expect(l.items.map((i: any) => [i.id, i.done])).toEqual([["page", false], ["identity", false], ["consent", false], ["server", false], ["pair", false], ["published", false]]);
+  expect(l.items.map((i: any) => [i.id, i.done])).toEqual([["page", false], ["identity", false], ["consent", false], ["server", false], ["standard", false], ["pair", false], ["tested", false], ["published", false]]);
 
   // A page posting straight to the collector, not through its own origin, does not count.
   await s.fromWeb([{ type: "page", messageId: "p0", anonymousId: "a1" }], "cross-site");
   expect((await s.list()).items.find((i: any) => i.id === "page").done).toBe(false);
   await s.fromWeb([{ type: "page", messageId: "p1", anonymousId: "a1" }]);
-  // A server event without request context does not count.
-  await s.fromApi([{ type: "track", event: "Signed Up", messageId: "s0", userId: "u1" }]);
+  // A server event without request context does not count. A name of its own is not standard.
+  await s.fromApi([{ type: "track", event: "signup", messageId: "s0", userId: "u1" }]);
   l = await s.list();
-  expect(l.items.map((i: any) => [i.id, i.done])).toEqual([["page", true], ["identity", false], ["consent", false], ["server", false], ["pair", false], ["published", false]]);
+  expect(l.items.map((i: any) => [i.id, i.done])).toEqual([["page", true], ["identity", false], ["consent", false], ["server", false], ["standard", false], ["pair", false], ["tested", false], ["published", false]]);
 
   // A consent answer from the banner, then an event under the id it set.
   const { cookie, id } = await s.answer(["analytics"]);
@@ -65,7 +81,15 @@ test("B170 checklist items tick themselves from traffic and publishing", async (
   const ctx = { ip: "203.0.113.9", userAgent: "Mozilla/5.0" };
   await s.fromWeb([{ type: "track", event: "Order Completed", messageId: "order-1", anonymousId: "a1" }]);
   await s.fromApi([{ type: "track", event: "Order Completed", messageId: "order-1", userId: "u1", context: ctx }]);
-  await s.users.mia!.put(`${s.path}/draft`, { config: { ...hookConfig(), consent: { adapter: { adapter: "api" } } } });
+  l = await s.list();
+  expect(l.items.find((i: any) => i.id === "standard").done).toBe(true);
+  // A test the vendor refuses does not count.
+  vendor.respond({ status: 400, body: { error: { message: "bad", code: 100 } } });
+  await s.users.mia!.put(`${s.path}/connections/meta-main`, { module: "meta", secrets: { accessToken: "EAAB".padEnd(30, "x") } });
+  await s.users.mia!.put(`${s.path}/draft`, { config: config({ module: "meta", settings: { pixelId: "1234567890" }, connection: "meta-main", purposes: ["necessary"] }) });
+  await s.users.mia!.post(`${s.path}/destinations/meta/test`, { code: "TEST1" });
+  expect((await s.list()).items.find((i: any) => i.id === "tested").done).toBe(false);
+  await s.tested();
   await s.users.mia!.post(`${s.path}/publish`);
   l = await s.list();
   expect(l.items.every((i: any) => i.done && i.ok)).toBe(true);
@@ -79,7 +103,7 @@ test("B174 once complete, an item that stops being true is a warning and the che
   const context = { consent: { purposes: ["analytics"], signals: { cmp: "onetrust" } } };
   await s.fromWeb([{ type: "page", messageId: "p1", anonymousId: id, context }, { type: "track", event: "Order Completed", messageId: "o1", anonymousId: id, context }], "same-origin", cookie);
   await s.fromApi([{ type: "track", event: "Order Completed", messageId: "o1", userId: "u1", context: { ip: "203.0.113.9", userAgent: "UA" } }]);
-  await s.users.mia!.put(`${s.path}/draft`, { config: { ...hookConfig(), consent: { adapter: { adapter: "api" } } } });
+  await s.tested();
   await s.users.mia!.post(`${s.path}/publish`);
   expect((await s.list()).complete).toBe(true);
 

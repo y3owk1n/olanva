@@ -34,9 +34,15 @@ async function addWebhook(page: Page, ws: string, name: string, url: string, sec
 }
 
 // Done when the draft bar is gone, since a toast from an earlier publish may still show.
+// A draft whose preview has issues asks first (B136), and is published anyway.
 async function publish(page: Page) {
+  const bar = page.getByRole("region", { name: "Unpublished changes" });
+  const confirm = bar.getByRole("button", { name: /^Publish with/ });
   await page.getByRole("button", { name: /^Publish/ }).click();
-  await expect(page.getByRole("region", { name: "Unpublished changes" })).toHaveCount(0);
+  await expect(async () => {
+    if (await confirm.isEnabled({ timeout: 100 }).catch(() => false)) await confirm.click();
+    expect(await bar.count()).toBe(0);
+  }).toPass({ timeout: 10_000 });
 }
 
 test("B142 the console shows only the workspaces the user belongs to, with their role in each", async ({ page }) => {
@@ -269,7 +275,8 @@ test("B174 once complete, the checklist leaves home and an item that stops being
     ],
     v.cookie,
   );
-  await s.fromServer([{ type: "track", event: "Order Completed", messageId: id, userId: "u-1", context: { ip: "203.0.113.9", userAgent: "UA" } }]);
+  await s.fromServer([{ type: "track", event: "Order Completed", messageId: id, userId: "u-1", properties: { revenue: 5, currency: "USD" }, context: { ip: "203.0.113.9", userAgent: "UA" } }]);
+  await app.work();
   // The consent answer counts once a consent banner is chosen.
   await page.goto(`${app.url}/w/${ws}/consent`);
   const chosen = page.waitForResponse((r) => r.url().endsWith("/draft") && r.request().method() === "PUT");
@@ -277,6 +284,18 @@ test("B174 once complete, the checklist leaves home and an item that stops being
   await page.getByRole("option", { name: "Our own banner" }).click();
   await chosen;
   await addWebhook(page, ws, "hook", vendor.url);
+  // A destination that took a test event.
+  await page.goto(`${app.url}/w/${ws}/destinations`);
+  await page.getByRole("button", { name: "Add destination" }).click();
+  await page.getByRole("button", { name: /^Meta/ }).click();
+  await page.getByLabel("Pixel id").fill("1234567890");
+  await page.getByLabel("Access token").fill("EAAB".padEnd(30, "q"));
+  vendor.respond({ status: 200, body: { id: "1234567890", name: "Shop pixel" } }, { status: 200, body: { events_received: 1 } });
+  await page.getByRole("button", { name: "Add to draft" }).click();
+  await expect(page.getByText("Connected to the dataset Shop pixel")).toBeVisible();
+  await page.getByLabel("Test code").fill("TEST123");
+  await page.getByRole("button", { name: "Send test" }).click();
+  await expect(page.getByRole("list", { name: "Test results" })).toContainText(`Taken, from event ${id}`);
   await publish(page);
   await app.work();
 
