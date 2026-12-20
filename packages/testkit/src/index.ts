@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import pg from "pg";
-import { connect, migrate, type Db } from "@fluxwren/db";
+import { connect, migrate, sources, workspaces, type Db } from "@fluxwren/db";
 
 // Tests run against the compose services (compose.yaml).
 export const ADMIN_URL = process.env["TEST_DATABASE_URL"] ?? "postgres://fluxwren:fluxwren@localhost:5433/fluxwren";
@@ -36,4 +36,14 @@ export async function freshDatabase(): Promise<TestDatabase> {
       await c.end();
     },
   };
+}
+
+export async function seedSource(db: Db, type: "browser" | "server" = "browser", origins: string[] = []) {
+  const [ws] = await db.insert(workspaces).values({ name: "test" }).returning();
+  const writeKey = `wk_${randomBytes(9).toString("hex")}`;
+  const [src] = await db
+    .insert(sources)
+    .values({ workspaceId: ws!.id, name: "test", type, writeKey, origins })
+    .returning();
+  return { workspaceId: ws!.id, sourceId: src!.id, writeKey };
 }
