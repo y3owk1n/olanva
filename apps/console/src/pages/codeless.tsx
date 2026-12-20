@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { Trash2, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -8,8 +9,8 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { PageHeader } from "@/app/shell";
-import type { CodelessRule, Extractor, Trigger } from "@/lib/api";
-import { can, Failed, useDraft, useWorkspace } from "@/lib/workspace";
+import { call, get, type CodelessRule, type Extractor, type Source, type Trigger } from "@/lib/api";
+import { can, Failed, showError, useDraft, useWorkspace } from "@/lib/workspace";
 import { Section } from "./settings";
 
 const TRIGGERS: Record<Trigger["on"], string> = {
@@ -54,6 +55,7 @@ export function CodelessPage() {
         lede="Events your site sends without new code: what to watch for on the page, and what to read from it. Rules never read what visitors type. They reach your site when the draft is published."
       />
       <div className="grid gap-14">
+        {edit && <FromTagger taken={ids} add={(id, rule) => change((rules) => void (rules[id] = rule))} />}
         <Section id="rules" title="Rules">
           {ids.length === 0 ? (
             <p className="text-muted-foreground">No rules yet.</p>
@@ -102,6 +104,7 @@ export function CodelessPage() {
             </ul>
           )}
         </Section>
+        {edit && <OnYourSite />}
         {edit && (
           <Section id="new-rule" title="New rule" lede="A rule sends one of your planned events, so the tracking plan checks it like any other.">
             {planned.length === 0 ? (
@@ -387,5 +390,127 @@ function Properties({ properties, set }: { properties: Record<string, Extractor>
         {problem}
       </p>
     </fieldset>
+  );
+}
+
+// B163, B167: test on URL and the tagger open the site in a new tab with a link that works once,
+// for 10 minutes. The tab is opened at the click, so browsers allow it, and pointed at the link once made.
+function OnYourSite() {
+  const { path } = useWorkspace();
+  const sources = useQuery({ queryKey: ["sources", path], queryFn: () => get<{ sources: Source[] }>(`${path}/sources`).then((r) => r.sources) });
+  const origins = (sources.data ?? []).filter((s) => s.type === "browser").flatMap((s) => s.origins);
+  const [url, setUrl] = useState("");
+  const page = url || (origins[0] ? `${origins[0]}/` : "");
+
+  async function open(mode: "test" | "tag") {
+    const tab = window.open("about:blank", "_blank");
+    if (tab) tab.opener = null;
+    try {
+      const r = await call<{ url: string }>("POST", `${path}/tagger`, { mode, url: page });
+      if (tab) tab.location.href = r.url;
+      else window.location.assign(r.url);
+    } catch (e) {
+      tab?.close();
+      showError(e);
+    }
+  }
+
+  return (
+    <Section id="on-your-site" title="On your site" lede="Test on URL shows which rules in the draft match on a page, and what they would send. The tagger lets you pick an element and makes the rule. Both open your site in a new tab and send nothing from it.">
+      {origins.length === 0 ? (
+        <p className="text-muted-foreground">Add your site's address to the browser source first, in Settings.</p>
+      ) : (
+        <div className="grid max-w-2xl gap-3">
+          <div className="grid gap-2">
+            <Label htmlFor="site-page">Page on your site</Label>
+            <Input id="site-page" value={page} onChange={(e) => setUrl(e.target.value)} className="font-mono" />
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" onClick={() => void open("test")}>
+              Test on URL
+            </Button>
+            <Button type="button" variant="outline" onClick={() => void open("tag")}>
+              Open the tagger
+            </Button>
+          </div>
+          <p className="text-sm text-muted-foreground">The link works once, for 10 minutes, and only for someone who can edit this workspace.</p>
+        </div>
+      )}
+    </Section>
+  );
+}
+
+type Handed = { id: string; rule: CodelessRule };
+
+function decode(hash: string): Handed | null {
+  const m = /^#rule=([\w-]+)$/.exec(hash);
+  if (!m) return null;
+  try {
+    const bin = atob(m[1]!.replace(/-/g, "+").replace(/_/g, "/"));
+    const x = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)))) as Handed;
+    return typeof x.id === "string" && typeof x.rule?.event === "string" && typeof x.rule.trigger?.on === "string" ? { id: x.id, rule: { ...x.rule, properties: x.rule.properties ?? {}, enabled: true } } : null;
+  } catch {
+    return null;
+  }
+}
+
+// B167: a rule the tagger made, handed over in this page's fragment. It joins the draft only when
+// the signed-in editor adds it here.
+function FromTagger({ taken, add }: { taken: string[]; add: (id: string, rule: CodelessRule) => void }) {
+  const [handed, setHanded] = useState<Handed | null>(null);
+  const [id, setId] = useState("");
+  // Read once, then taken out of the address.
+  useEffect(() => {
+    const take = () => {
+      const h = decode(window.location.hash);
+      if (!h) return;
+      setHanded(h);
+      setId(h.id);
+      history.replaceState(history.state, "", window.location.pathname + window.location.search);
+    };
+    take();
+    addEventListener("hashchange", take);
+    return () => removeEventListener("hashchange", take);
+  }, []);
+  if (!handed) return null;
+  const problem = !ID.test(id) ? "Name the rule with lowercase letters, digits, - and _." : taken.includes(id) ? `${id} is already a rule. Give this one another name.` : "";
+  return (
+    <section aria-label="From the tagger" className="max-w-3xl rounded-md border-2 border-draft/50 px-5 py-4">
+      <h2 className="text-lg font-semibold">From the tagger</h2>
+      <p className="mt-1">
+        Sends <strong>{handed.rule.event}</strong>. {describe(handed.rule.trigger)}
+      </p>
+      {Object.keys(handed.rule.properties).length > 0 && (
+        <ul className="mt-2 grid gap-1 text-sm text-muted-foreground">
+          {Object.entries(handed.rule.properties).map(([k, x]) => (
+            <li key={k}>
+              <span className="font-mono text-foreground">{k}</span> from {source(x)}
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="mt-4 grid max-w-sm gap-2">
+        <Label htmlFor="handed-id">Rule name</Label>
+        <Input id="handed-id" value={id} onChange={(e) => setId(e.target.value)} />
+        <p className="text-sm text-fault" role={problem ? "alert" : undefined}>
+          {problem}
+        </p>
+      </div>
+      <div className="mt-2 flex gap-2">
+        <Button
+          type="button"
+          disabled={!!problem}
+          onClick={() => {
+            add(id, handed.rule);
+            setHanded(null);
+          }}
+        >
+          Add to draft
+        </Button>
+        <Button type="button" variant="ghost" onClick={() => setHanded(null)}>
+          Discard
+        </Button>
+      </div>
+    </section>
   );
 }
