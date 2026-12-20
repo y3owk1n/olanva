@@ -234,6 +234,12 @@ field, and reads text without form fields or editable regions (B161). The
 event carries `context.rule`, the rule's id, so health counts its fires
 (B164). The rule's event must be in the plan, checked on publish.
 
+A page rule reads the page once it settles (parsed, then quiet for 150ms,
+2 seconds at most), or when the visitor leaves first. A page is its address
+without the fragment: jumping to an anchor is not a new page, and neither
+is a history call that keeps the address. A site that routes by fragment
+needs a click or dataLayer rule.
+
 A plan schema is an object schema using only `type`, `properties`,
 `required`, `additionalProperties`, `items`, `enum`, `const`, `anyOf`,
 `format` (email, uri, date-time, date, uuid), the numeric and length bounds,
