@@ -11,8 +11,10 @@ const USAGE = `usage:
   fluxwren workspace create <name> [--owner <email>] [--json]
   fluxwren source create --workspace <id> --name <name> --type browser|server [--origin <url>]... [--auth writeKey] [--json]
   fluxwren tail [--workspace <id>] [--source <id>] [--event <name>] [--id <anonymous or user id>] [--json]
+  fluxwren replay --destination <name>... (--dead | --from <time> --to <time>) [--force] [--json]
 
-These are operator commands. They talk to Postgres through DATABASE_URL.`;
+admin, workspace, source and tail are operator commands over DATABASE_URL.
+replay uses the admin API: FLUXWREN_API_URL and FLUXWREN_API_KEY (made in the console).`;
 
 function fail(message: string): never {
   process.stderr.write(`${message}\n`);
@@ -44,6 +46,55 @@ async function tail(db: ReturnType<typeof connect>, f: TailFilter): Promise<void
   client.release();
 }
 
+// A client for the admin API, as the key's user in the key's workspace.
+async function api() {
+  const base = (process.env["FLUXWREN_API_URL"] ?? fail("FLUXWREN_API_URL is not set")).replace(/\/$/, "");
+  const key = process.env["FLUXWREN_API_KEY"] ?? fail("FLUXWREN_API_KEY is not set. Make one in the console under API keys");
+  const call = async (method: string, path: string, body?: unknown) => {
+    const res = await fetch(`${base}/api/v1${path}`, {
+      method,
+      headers: { authorization: `Bearer ${key}`, ...(body === undefined ? {} : { "content-type": "application/json" }) },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    const json = (await res.json().catch(() => ({}))) as any;
+    if (!res.ok) fail(`${method} ${path}: ${res.status} ${json?.error?.message ?? ""}${json?.error?.issues ? `\n${JSON.stringify(json.error.issues, null, 2)}` : ""}`);
+    return json;
+  };
+  const { workspaces } = await call("GET", "/workspaces");
+  const ws = workspaces[0]?.id ?? fail("this API key has no workspace");
+  return { call, ws: `/w/${ws}` };
+}
+
+type ReplayFlags = { destination?: string[] | undefined; dead?: boolean | undefined; from?: string | undefined; to?: string | undefined; force?: boolean | undefined };
+
+// B36: asks for a replay and waits for the worker's report.
+async function replay(f: ReplayFlags, print: (human: string, data: object) => void): Promise<void> {
+  if (!f.destination?.length) fail("--destination is required");
+  if (!f.dead && !(f.from && f.to)) fail("give --dead, or --from and --to");
+  const iso = (s: string) => (Number.isNaN(Date.parse(s)) ? fail(`${s} is not a time, use ISO 8601 such as 2026-12-01T00:00:00Z`) : new Date(s).toISOString());
+  const { call, ws } = await api();
+  const { replay: r } = await call("POST", `${ws}/replays`, {
+    destinations: f.destination,
+    mode: f.dead ? "dead" : "range",
+    ...(f.dead ? {} : { from: iso(f.from!), to: iso(f.to!) }),
+    force: f.force ?? false,
+  });
+  process.stderr.write(`replay ${r.id} queued, waiting for the worker\n`);
+  for (;;) {
+    const { replay: now } = await call("GET", `${ws}/replays/${r.id}`);
+    if (now.status === "failed") fail(`replay ${r.id} failed: ${now.report?.error ?? "unknown error"}`);
+    if (now.status === "done") {
+      const p = now.report;
+      const lines = [`resent        ${p.resent}`, `already sent  ${p.alreadySent}  (use --force to send again)`, `too old       ${p.tooOld.count}  (not sent, past the vendor's limit)`];
+      if (p.noConsent) lines.push(`no consent    ${p.noConsent}`);
+      if (p.notConfigured.length) lines.push(`not replayable: ${p.notConfigured.join(", ")}`);
+      print(lines.join("\n"), p);
+      return;
+    }
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+}
+
 async function main(argv: string[]): Promise<void> {
   const { values, positionals } = parseArgs({
     args: argv,
@@ -59,14 +110,20 @@ async function main(argv: string[]): Promise<void> {
       type: { type: "string" },
       origin: { type: "string", multiple: true },
       auth: { type: "string" },
+      destination: { type: "string", multiple: true },
+      dead: { type: "boolean", default: false },
+      from: { type: "string" },
+      to: { type: "string" },
+      force: { type: "boolean", default: false },
       json: { type: "boolean", default: false },
     },
   });
   const [noun, verb, arg] = positionals;
-  const url = process.env["DATABASE_URL"] ?? fail("DATABASE_URL is not set");
-  const db = connect(url);
   const print = (human: string, data: object) =>
     process.stdout.write(values.json ? `${JSON.stringify(data)}\n` : `${human}\n`);
+  if (noun === "replay") return replay(values, print);
+  const url = process.env["DATABASE_URL"] ?? fail("DATABASE_URL is not set");
+  const db = connect(url);
 
   try {
     if (noun === "admin" && verb === "create") {

@@ -418,6 +418,12 @@ importers:
       '@fluxwren/testkit':
         specifier: workspace:*
         version: link:../testkit
+      '@fluxwren/worker':
+        specifier: workspace:*
+        version: link:../../apps/worker
+      '@hono/node-server':
+        specifier: 2.1.13
+        version: 2.1.13(hono@5.0.3)
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12

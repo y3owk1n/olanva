@@ -22,6 +22,8 @@
     "@fluxwren/destinations": "workspace:*",
     "@fluxwren/ingest": "workspace:*",
     "@fluxwren/testkit": "workspace:*",
+    "@fluxwren/worker": "workspace:*",
+    "@hono/node-server": "2.1.13",
     "@types/node": "26.6.12",
     "vitest": "5.1.2"
   }
