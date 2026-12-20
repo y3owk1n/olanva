@@ -239,3 +239,24 @@ export const auditLog = pgTable(
   },
   (t) => [index().on(t.workspaceId, t.at)],
 );
+
+// A replay asked for in the console or by `fluxwren replay`, run by the worker (B36).
+export const replays = pgTable(
+  "replays",
+  {
+    id: bigserial({ mode: "number" }).primaryKey(),
+    workspaceId: uuid().notNull().references(() => workspaces.id),
+    requestedBy: text().notNull(),
+    destinations: jsonb().$type<string[]>().notNull(),
+    // dead: dead deliveries. range: raw log events received in [from, to).
+    mode: text({ enum: ["dead", "range"] }).notNull(),
+    from: timestamp({ withTimezone: true }),
+    to: timestamp({ withTimezone: true }),
+    force: boolean().notNull().default(false),
+    status: text({ enum: ["queued", "running", "done", "failed"] }).notNull().default("queued"),
+    report: jsonb(),
+    createdAt: timestamp({ withTimezone: true }).notNull(),
+    finishedAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [index().on(t.workspaceId, t.createdAt), index("replays_queued").on(t.id).where(sql`${t.status} = 'queued'`)],
+);
