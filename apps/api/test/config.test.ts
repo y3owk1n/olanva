@@ -176,11 +176,17 @@ test("B154 with protected approvals only ad destinations, conversion events and 
   const { path, users } = await h.workspace({ mia: { role: "marketer" } });
   await users.owner!.put(`${path}/settings`, { approvals: "protected" });
   await users.mia!.put(`${path}/draft`, {
-    config: { v: 1, plan: { "Order Completed": { conversion: true }, "Product Viewed": {} }, destinations: hookConfig().destinations },
+    config: {
+      v: 1,
+      plan: { "Order Completed": { conversion: true }, "Product Viewed": {} },
+      destinations: hookConfig().destinations,
+      consent: { adapter: { adapter: "api" } },
+      identity: { purpose: "analytics" },
+    },
   });
   const r = await users.mia!.post(`${path}/publish`);
   expect(r.status).toBe(403);
-  expect(r.body.error.issues.map((i: any) => i.path)).toEqual(["plan.Order Completed"]);
+  expect(r.body.error.issues.map((i: any) => i.path).sort()).toEqual(["consent", "identity", "plan.Order Completed"]);
   expect((await users.mia!.post(`${path}/publish`, { items: ["plan.Product Viewed", "destinations.hook"] })).status).toBe(200);
 });
 

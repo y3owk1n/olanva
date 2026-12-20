@@ -31,7 +31,8 @@ export function itemHash(key: string, value: unknown): string {
 
 // D23: ad destinations, conversion events and the consent map, in either config.
 export function isProtected(item: string, configs: Config[], catalogue: Record<string, DestinationModule<any>>): boolean {
-  if (item === "consent") return true;
+  // Identity says which purpose sets fw_id, so it is consent too.
+  if (item === "consent" || item === "identity") return true;
   const [section, ...rest] = item.split(".");
   const key = rest.join(".");
   return configs.some((c) =>

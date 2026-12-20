@@ -330,7 +330,8 @@ payload a destination module produces. The tag is the build order step in
 - B153 [3] Rollback to an earlier published version needs no approval and is
   recorded in the audit log with who did it and why.
 - B154 [3] Approvals can be required for every draft, or only for drafts that
-  touch protected items (ad destinations, conversion events, consent map).
+  touch protected items (ad destinations, conversion events, the consent and
+  identity items).
 
 ## Codeless events
 
