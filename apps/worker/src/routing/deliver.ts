@@ -8,6 +8,9 @@ import type { VersionCache } from "./versions.js";
 const RETRY_FOR_MS = 24 * 3_600_000;
 const BACKOFF_BASE_MS = 30_000;
 const BACKOFF_MAX_MS = 3_600_000;
+const SEND_TIMEOUT_MS = 30_000;
+// A Retry-After beyond this is treated as this.
+const MAX_PAUSE_MS = 3_600_000;
 
 export type DeliverDeps = {
   db: Db;
@@ -42,18 +45,26 @@ export async function deliverDue(deps: DeliverDeps, limit = 1000): Promise<numbe
       const k = `${d.workspaceId}\u0000${d.destination}\u0000${d.configVersion}`;
       groups.set(k, [...(groups.get(k) ?? []), { ...d, body, receivedAt }]);
     }
-    for (const group of groups.values()) await deliverGroup(deps, tx, group, now);
+    const paused = new Set<string>();
+    for (const group of groups.values()) {
+      const dest = `${group[0]!.workspaceId}\u0000${group[0]!.destination}`;
+      if (paused.has(dest)) continue;
+      if (await deliverGroup(deps, tx, group, now)) paused.add(dest);
+    }
     return due.length;
   });
 }
 
-async function deliverGroup(deps: DeliverDeps, tx: Tx, group: Due[], now: Date): Promise<void> {
+// Returns true when the vendor paused the destination (B33).
+async function deliverGroup(deps: DeliverDeps, tx: Tx, group: Due[], now: Date): Promise<boolean> {
   const first = group[0]!;
+  // Another worker may have routed under a version this one has not loaded yet.
+  if (!deps.versions.get(first.workspaceId, first.configVersion)) await deps.versions.refresh();
   const dest = deps.versions.get(first.workspaceId, first.configVersion)?.config.destinations[first.destination];
   const module = dest ? deps.catalogue[dest.module] : undefined;
   if (!dest || !module?.server) {
     for (const d of group) await finish(tx, d, now, { status: "dead", lastError: { message: "destination or its config version is gone" } });
-    return;
+    return false;
   }
   let settings: unknown;
   try {
@@ -67,7 +78,7 @@ async function deliverGroup(deps: DeliverDeps, tx: Tx, group: Due[], now: Date):
   } catch (err) {
     // Fixable by the marketer, so retry rather than lose the events.
     for (const d of group) await retryOrDie(deps, tx, d, now, { ok: false, retryable: true, error: { message: `settings: ${String(err instanceof Error ? err.message : err)}` } });
-    return;
+    return false;
   }
 
   const ready: { d: Due; payload: unknown }[] = [];
@@ -94,12 +105,17 @@ async function deliverGroup(deps: DeliverDeps, tx: Tx, group: Due[], now: Date):
     const chunk = ready.slice(i, i + module.server.batchSize);
     let results: Result[];
     try {
-      results = await module.server.send(chunk.map((c) => c.payload), settings, { fetch: deps.fetch ?? fetch, now: deps.now });
+      results = await module.server.send(chunk.map((c) => c.payload), settings, { fetch: deps.fetch ?? fetch, now: deps.now, signal: AbortSignal.timeout(SEND_TIMEOUT_MS) });
     } catch (err) {
       results = chunk.map(() => ({ ok: false, retryable: true, error: { message: String(err instanceof Error ? err.message : err) } }));
     }
+    let paused = false;
     for (const [j, { d, payload }] of chunk.entries()) {
       const r = results[j] ?? { ok: false, retryable: true, error: { message: "module returned no result" } };
+      if (!r.ok && r.retryAfter) {
+        r.retryAfter = new Date(Math.min(r.retryAfter.getTime(), now.getTime() + MAX_PAUSE_MS));
+        paused = true;
+      }
       const known = !r.ok ? module.errors?.find((e) => e.match.test(r.error.message)) : undefined;
       if (r.ok) {
         await finish(tx, d, now, { status: "sent", payload, response: r.response ?? null, attempts: d.attempts + 1 });
@@ -110,7 +126,10 @@ async function deliverGroup(deps: DeliverDeps, tx: Tx, group: Due[], now: Date):
         else await finish(tx, d, now, { status: "dead", payload, lastError: error, attempts: d.attempts + 1 });
       }
     }
+    // The rest stay due and go once the pause ends.
+    if (paused) return true;
   }
+  return false;
 }
 
 // Exponential backoff with jitter for 24 hours, then dead (B31). Retry-After sets the time (B33).
@@ -143,7 +162,7 @@ async function finish(tx: Tx, d: Due, now: Date, set: Partial<typeof deliveries.
     .set({
       firstAttemptAt: d.firstAttemptAt ?? now,
       // A send that waited for a routeFrom copy that never came (B27).
-      fallback: d.waitingFor !== null,
+      fallback: d.fallback || d.waitingFor !== null,
       waitingFor: null,
       updatedAt: now,
       ...(set.status === "sent" || set.status === "dead" || set.status === "skipped" ? { nextAt: null } : {}),

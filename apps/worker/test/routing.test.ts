@@ -103,18 +103,19 @@ test("B32 a permanent vendor error goes to dead without a retry", async () => {
 test("B33 a 429 with Retry-After holds the destination's deliveries until then", async () => {
   const s = await setup((url) => ({ v: 1, destinations: { hook: hook(url) } }));
   s.vendor.respond({ status: 429, headers: { "retry-after": "120" } });
-  await s.web([track("Order Completed", "b33-1")]);
+  await s.web(Array.from({ length: 150 }, (_, i) => track("Order Completed", `b33-${i}`)));
   await s.route();
   await s.deliver();
-  await s.web([track("Order Completed", "b33-2")]);
+  expect(s.vendor.requests).toHaveLength(1);
+  await s.web([track("Order Completed", "b33-late")]);
   await s.route();
   advance(60_000);
   await s.deliver();
   expect(s.vendor.requests).toHaveLength(1);
   advance(61_000);
   await s.deliver();
-  expect(s.vendor.requests).toHaveLength(2);
-  expect((await s.deliveries()).map((d) => d.status)).toEqual(["sent", "sent"]);
+  expect(s.vendor.requests.map((r) => r.body.batch.length)).toEqual([100, 100, 51]);
+  expect(new Set((await s.deliveries()).map((d) => d.status))).toEqual(new Set(["sent"]));
 });
 
 test("B35 a destination gets batches no larger than its module's batchSize", async () => {
