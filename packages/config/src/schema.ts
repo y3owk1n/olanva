@@ -141,9 +141,19 @@ const consent = z.strictObject({
   gpc: z.strictObject({ deny: z.array(purpose) }).default({ deny: ["marketing"] }),
 });
 
+// D13: identifier types. The four built in, plus a CRM's own (context.externalIds), such as hubspot_id.
+const idType = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/, "lowercase letters, digits and _");
 const identity = z.strictObject({
   purpose: purpose.default("analytics"),
   clickIds: z.strictObject({ purpose: purpose.default("marketing"), param: z.string().regex(/^[A-Za-z0-9_.-]{1,40}$/).optional() }).default({ purpose: "marketing" }),
+  // The most identifiers of a type one profile may have. Unlisted types take ID_LIMITS.
+  limits: z.record(idType, z.int().min(1).max(10_000)).default({}),
+  // Which identifier an event resolves by when links are refused. Unlisted types follow, in DEFAULT_PRIORITY order.
+  priority: z.array(idType).max(20).default([]),
+  // Values that never link anything, of any type (B73), besides JUNK_IDS.
+  blocklist: z.array(z.string().min(1).max(320)).max(1000).default([]),
+  // B75: sources whose value of a trait wins over later values from others, first first.
+  traits: z.record(z.string().min(1).max(100), z.array(z.string().min(1).max(100)).min(1).max(20)).default({}),
 });
 
 // Codeless events (D24): a trigger on the page emits a planned event, with properties read by
