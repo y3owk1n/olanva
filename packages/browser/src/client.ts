@@ -1,3 +1,4 @@
+import { allows, granted, policy, type Policy } from "@fluxwren/consent";
 import { deriveEventId, uuidv7 } from "@fluxwren/ids";
 
 export const VERSION = "0.0.0";
@@ -12,6 +13,8 @@ export type ClientOptions = {
   flushInterval?: number;
   // Destinations whose browser parts run on this page, from the collector (D16).
   destinations?: BrowserDestination[];
+  // The published consent and identity items (D5, D11).
+  consent?: Policy;
 };
 
 // As @fluxwren/config's browserPlan gives it.
@@ -70,15 +73,26 @@ export function createClient(opts: ClientOptions) {
   const interval = opts.flushInterval ?? 2000;
   const url = `${opts.endpoint.replace(/\/$/, "")}/v1/batch`;
   const receiptUrl = `${opts.endpoint.replace(/\/$/, "")}/v1/receipts`;
+  const consentUrl = `${opts.endpoint.replace(/\/$/, "")}/v1/consent`;
+  const rules = opts.consent ?? policy();
   const receipts: Receipt[] = [];
   let receiptTimer: ReturnType<typeof setTimeout> | undefined;
   const store = storage();
   const key = KEY_PREFIX + uuidv7();
-  // Page scoped until the identity cookie arrives (step 4).
-  const anonymousId = uuidv7();
+  // Page scoped, and marked so, until the collector returns the identity cookie's id (B5).
+  const pageId = uuidv7();
+  let who = { anonymousId: pageId, ephemeral: true };
+  // The collector's reply to the page's consent answer. Until then events wait in memory only (D5).
+  let answer: { purposes: string[]; signals: Props } | undefined;
+  let held: Queued[] = [];
+  let deciding: Promise<void> = Promise.resolve();
   let userId: string | undefined;
   let queue = adopt(store);
   let inflight = false;
+  // A batch and a consent answer are never in flight together, so a batch response
+  // carrying the older cookie cannot land after the answer and undo it (D5).
+  let answering = false;
+  let sending: Promise<unknown> = Promise.resolve();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let backoff = 0;
 
@@ -111,12 +125,14 @@ export function createClient(opts: ClientOptions) {
   };
 
   async function flush(): Promise<void> {
-    if (inflight || queue.length === 0) return;
+    if (inflight || answering || queue.length === 0) return;
     inflight = true;
     const batch = nextBatch(queue);
     let drop: Queued[] = [];
     try {
-      const res = await fetch(url, { method: "POST", headers: { "content-type": "text/plain" }, body: body(batch) });
+      const req = fetch(url, { method: "POST", headers: { "content-type": "text/plain" }, body: body(batch) });
+      sending = req.catch(() => undefined);
+      const res = await req;
       if (res.ok) drop = batch;
       else if (res.status === 400) {
         // One bad event rejects the batch. Drop it alone and send the rest (B15).
@@ -154,13 +170,14 @@ export function createClient(opts: ClientOptions) {
     receiptTimer ??= setTimeout(() => sendReceipts(false), 1000);
   };
 
-  // Each destination that runs on the page gets the event as it is queued.
-  // Purposes other than necessary wait for consent, which arrives in step 4 (the router skips them too).
+  // Each destination that runs on the page gets the event once it leaves, when the
+  // event's consent has all its purposes, as the router decides for the server path (B51).
   const runParts = (event: Queued) => {
     const key = String(event["type"] === "track" ? event["event"] : event["type"]);
+    const purposes = ((event["context"] as Props | undefined)?.["consent"] as { purposes?: string[] } | undefined)?.purposes ?? ["necessary"];
     for (const d of opts.destinations ?? []) {
       const rule = d.events[key] ?? d.events["*"] ?? (d.all ? {} : undefined);
-      if (!rule || d.purposes.some((p) => p !== "necessary")) continue;
+      if (!rule || !allows(purposes, d.purposes)) continue;
       const part = parts()[d.module];
       const copy = rule.as && event["type"] === "track" ? { ...event, event: rule.as } : { ...event };
       Promise.resolve()
@@ -172,18 +189,29 @@ export function createClient(opts: ClientOptions) {
     }
   };
 
-  // Events still queued when the page goes away leave by beacon (B9).
+  // Sends what fits by beacon. Returns how many events went.
+  const beaconAll = (list: Queued[]) => {
+    let sent = 0;
+    while (sent < list.length) {
+      const chunk = nextBatch(list.slice(sent), MAX_BEACON_BYTES);
+      if (!navigator.sendBeacon(url, new Blob([body(chunk)], { type: "text/plain" }))) break;
+      sent += chunk.length;
+    }
+    return sent;
+  };
+
+  // Events still queued when the page goes away leave by beacon (B9). Those still waiting
+  // for the CMP go as pending, which the router treats as necessary only (B52).
   const beacon = () => {
     sendReceipts(true);
-    if (queue.length === 0 || typeof navigator.sendBeacon !== "function") return;
-    const now = Date.now();
-    let rest = queue;
-    while (rest.length) {
-      const chunk = nextBatch(rest, MAX_BEACON_BYTES);
-      if (!navigator.sendBeacon(url, new Blob([body(chunk)], { type: "text/plain" }))) break;
-      for (const e of chunk) e.beaconAt = now;
-      rest = rest.slice(chunk.length);
+    if (typeof navigator.sendBeacon !== "function") return;
+    if (held.length) {
+      const pending = held.map((e) => stamp(e, { purposes: ["necessary"], signals: {}, pending: true }, { anonymousId: pageId, ephemeral: true }));
+      held = held.slice(beaconAll(pending));
     }
+    if (queue.length === 0) return;
+    const now = Date.now();
+    for (const e of queue.slice(0, beaconAll(queue))) e.beaconAt = now;
     save();
   };
   addEventListener("pagehide", beacon);
@@ -214,22 +242,57 @@ export function createClient(opts: ClientOptions) {
     return deriveEventId(opts_.workspaceId, name, opts.dedupKey);
   }
 
-  function enqueue(fields: Props, timestamp = new Date().toISOString(), messageId = uuidv7()): string {
-    const event: Queued = {
-      ...fields,
-      messageId,
-      anonymousId,
-      ...(userId === undefined ? {} : { userId }),
-      timestamp,
-      context: context(),
-    };
+  // The id and consent an event leaves with.
+  function stamp(e: Queued, consent: Props, id: { anonymousId: string; ephemeral: boolean }): Queued {
+    const ctx: Props = { ...(e["context"] as Props), consent };
+    if (id.ephemeral) ctx["ephemeral"] = true;
+    return { ...e, anonymousId: id.anonymousId, context: ctx };
+  }
+
+  function release(e: Queued) {
+    const event = stamp(e, answer!, who);
     queue.push(event);
     save();
     runParts(event);
     if (queue.length >= flushAt) void flush();
     else schedule(interval);
+  }
+
+  function enqueue(fields: Props, timestamp = new Date().toISOString(), messageId = uuidv7()): string {
+    const event: Queued = { ...fields, messageId, ...(userId === undefined ? {} : { userId }), timestamp, context: context() };
+    // An event tracked while an answer is on its way leaves under that answer.
+    if (answer && !answering) release(event);
+    else held.push(event);
     return event.messageId;
   }
+
+  // The page's consent answer. The collector applies GPC, sets the cookies and returns the
+  // id to use (D5). Unreachable, the page uses its own reading and stays ephemeral.
+  function decide(purposes: string[], signals: Props = {}): Promise<void> {
+    deciding = deciding.then(async () => {
+      answering = true;
+      await sending;
+      let reply: { purposes: string[]; anonymousId: string | null } = {
+        purposes: granted(rules, purposes, (navigator as { globalPrivacyControl?: boolean }).globalPrivacyControl === true),
+        anonymousId: null,
+      };
+      try {
+        const res = await fetch(consentUrl, { method: "POST", headers: { "content-type": "text/plain" }, body: JSON.stringify({ writeKey: opts.writeKey, purposes, signals }) });
+        if (res.ok) reply = (await res.json()) as typeof reply;
+      } catch {
+        // offline, the page's own reading stands
+      }
+      answering = false;
+      answer = { purposes: reply.purposes, signals };
+      who = reply.anonymousId ? { anonymousId: reply.anonymousId, ephemeral: false } : { anonymousId: pageId, ephemeral: true };
+      const waiting = held;
+      held = [];
+      for (const e of waiting) release(e);
+      if (queue.length) schedule(0);
+    });
+    return deciding;
+  }
+  if (rules.adapter.adapter === "none") void decide(rules.adapter.granted);
 
   // Each call returns the event id, to pass to a backend as x-fw-event-id (D8).
   return {
@@ -243,14 +306,20 @@ export function createClient(opts: ClientOptions) {
       return enqueue({ type: "identify", traits });
     },
     group: (groupId: string, traits: Props = {}) => enqueue({ type: "group", groupId, traits }),
+    // For the api adapter: the site's own banner gives the purposes granted.
+    consent: (purposes: string[]) => (rules.adapter.adapter === "api" ? decide(purposes, { cmp: "api" }) : Promise.resolve()),
     alias: (to: string, previousId?: string) => {
-      const from = previousId ?? userId ?? anonymousId;
+      const from = previousId ?? userId ?? who.anonymousId;
       userId = to;
       return enqueue({ type: "alias", previousId: from });
     },
     flush,
     // For calls a page made before the script loaded, with their own time.
     replay: (timestamp: string, method: string, args: unknown[]) => {
+      if (method === "consent" && Array.isArray(args[0])) {
+        if (rules.adapter.adapter === "api") void decide(args[0] as string[], { cmp: "api" });
+        return;
+      }
       if (method === "identify" && typeof args[0] === "string") userId = args[0];
       const fields: Record<string, (a: unknown[]) => Props> = {
         track: (a) => ({ type: "track", event: a[0], properties: a[1] ?? {} }),

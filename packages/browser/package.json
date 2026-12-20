@@ -15,6 +15,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {
+    "@fluxwren/consent": "workspace:*",
     "@fluxwren/ids": "workspace:*",
     "tsdown": "0.23.11"
   }

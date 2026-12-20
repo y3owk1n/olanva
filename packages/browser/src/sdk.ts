@@ -1,4 +1,4 @@
-import { createClient, type BrowserDestination } from "./client.js";
+import { createClient, type ClientOptions } from "./client.js";
 
 // Script tag entry, loaded as <path>/v1/sdk.js?k=<write key> (B8). Calls the
 // page made before load wait in window.fluxwren as [time, method, ...args].
@@ -7,7 +7,7 @@ const w = window as unknown as { fluxwren?: Stub | ReturnType<typeof createClien
 const script = document.currentScript as HTMLScriptElement | null;
 // The collector puts the source's settings here when it serves the script.
 const injected = "%%FW_CONFIG%%";
-const config = (/^%%/.test(injected) ? {} : JSON.parse(injected)) as { workspaceId?: string; destinations?: BrowserDestination[] };
+const config = (/^%%/.test(injected) ? {} : JSON.parse(injected)) as Pick<ClientOptions, "workspaceId" | "destinations" | "consent">;
 
 if (script && !(w.fluxwren && !Array.isArray(w.fluxwren))) {
   const src = new URL(script.src);

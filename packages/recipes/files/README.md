@@ -19,7 +19,7 @@ Then add the tag to every page, with your source's write key:
 
 ```html
 <script>
-window.fluxwren=window.fluxwren||[];["track","page","identify","group"].forEach(function(m){fluxwren[m]=fluxwren[m]||function(){fluxwren.push([new Date().toISOString(),m].concat([].slice.call(arguments)))}});
+window.fluxwren=window.fluxwren||[];["track","page","identify","group","consent"].forEach(function(m){fluxwren[m]=fluxwren[m]||function(){fluxwren.push([new Date().toISOString(),m].concat([].slice.call(arguments)))}});
 </script>
 <script async src="/_e/v1/sdk.js?k=YOUR_WRITE_KEY"></script>
 ```
