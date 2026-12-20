@@ -18,7 +18,7 @@ docker compose run --rm setup cli source create --workspace <id> --name web --ty
 ```
 
 Then forward `/_e/` on your site to the collector with a recipe from
-`recipes/`, and paste the tag from `recipes/README.md`.
+`packages/recipes/files/`, and paste the tag from its `README.md`.
 
 ## Development
 

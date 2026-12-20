@@ -55,7 +55,7 @@ apps/api/               Hono: admin API, Better Auth, serves the console build
 apps/worker/            router, delivery workers, pg-boss jobs (pulls, audiences, syncs, alerts)
 apps/console/           Vite SPA: editor, drafts, approvals, preview, test, health, setup checklist
 e2e/                    Playwright (Chromium, Firefox, WebKit) against a page and collector on one origin
-recipes/                own-origin proxy snippets per platform
+packages/recipes/       own-origin proxy snippets per platform, and the tag
 deploy/                 compose.yaml, one-click host templates
 ```
 

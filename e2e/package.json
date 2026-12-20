@@ -13,6 +13,7 @@
     "@fluxwren/destinations": "workspace:*",
     "@fluxwren/ids": "workspace:*",
     "@fluxwren/ingest": "workspace:*",
+    "@fluxwren/recipes": "workspace:*",
     "@fluxwren/server": "workspace:*",
     "@fluxwren/spec": "workspace:*",
     "@fluxwren/testkit": "workspace:*",

@@ -347,6 +347,9 @@ importers:
       '@fluxwren/ingest':
         specifier: workspace:*
         version: link:../apps/ingest
+      '@fluxwren/recipes':
+        specifier: workspace:*
+        version: link:../packages/recipes
       '@fluxwren/server':
         specifier: workspace:*
         version: link:../packages/server
@@ -506,6 +509,12 @@ importers:
         version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(tsx@4.23.16))
 
   packages/ids: {}
+
+  packages/recipes:
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
 
   packages/server:
     devDependencies:
