@@ -15,6 +15,7 @@ const SKIP_WORDS: Record<string, string> = {
   "no browser for a server event": "sent from a server, so there was no page to run the tag on",
   "nothing to send for this event": "the destination has nothing to send for this event",
   filter: "the event lacks what the destination needs, such as its vendor cookies",
+  condition: "the event did not meet the destination's condition for it",
 };
 
 // B129: the words a status is shown in, such as "accepted by PostHog" or "tag fired".

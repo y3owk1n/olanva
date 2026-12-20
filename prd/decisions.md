@@ -303,7 +303,14 @@ destination.
 - Transforms, from a fixed list: `lowercase`, `uppercase`, `trim`,
   `multiply`, `divide`, `round`, `toNumber`, `toString`, `default` (when
   missing), `join`, `pick` (an item field from `products[]`).
-- Conditions, `when`: a property `equals`, `in`, `exists` or `missing`.
+- Conditions, `when`: a property `equals`, `in`, `exists` or `missing`. On an
+  event rule it decides whether the event is sent (skip reason `condition`).
+  On a field rule it decides whether that field is set.
+
+`as` and an event rule's `when` hold on both paths, the page checking the same
+condition. Field rules set server payload fields, after the module's `map` and
+before hashing, so a field they fill is hashed like any other. A page tag takes
+vendor calls rather than a payload, so field rules do not reach it.
 
 No code. Every destination module also exports `validate(payload)`, which
 checks the vendor's required fields, types and formats (ISO 4217 currency,

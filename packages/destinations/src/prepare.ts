@@ -15,10 +15,17 @@ const sha256 = (v: string) => createHash("sha256").update(v).digest("hex");
 // What the platform sends for an event: the module's filter and map, then personal fields
 // normalised and hashed (D14), then validate. The worker, preview and test sends all use it.
 // country: the source's default, for phone numbers the event gives no country for (B45).
-export async function prepare(module: DestinationModule<any>, event: RoutedEvent, settings: unknown, opts: { country?: string | undefined } = {}): Promise<Prepared> {
+// override: the destination's mapping overrides (D21), before hashing so their fields are hashed too.
+export async function prepare(
+  module: DestinationModule<any>,
+  event: RoutedEvent,
+  settings: unknown,
+  opts: { country?: string | undefined; override?: (payload: unknown) => void } = {},
+): Promise<Prepared> {
   if (module.filter && !module.filter(event, settings)) return { skip: "filter" };
   const payload = module.map(event, settings);
   if (payload === null || payload === undefined) return { skip: "nothing to send for this event" };
+  opts.override?.(payload);
   const country = eventCountry(event) ?? opts.country;
   await rewrite(payload, module.hashed ?? [], (v, kind) => {
     const n = normalise(kind, v, country, e164);

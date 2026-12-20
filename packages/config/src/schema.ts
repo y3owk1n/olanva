@@ -4,10 +4,53 @@ import { z } from "zod";
 
 const duration = z.string().regex(/^\d+(s|m|h|d)$/, "a duration such as 30s, 10m, 2h or 7d");
 
+// Mapping overrides (D21): a closed shape, so it can be checked, diffed and previewed (B138).
+const scalar = z.union([z.string().max(500), z.number(), z.boolean()]);
+// An event path: a field of the event, such as properties.total or context.page.url.
+const eventPath = z.string().regex(/^(properties|traits|context|userId|anonymousId|event|name|timestamp|messageId)(\.[\w$-]{1,100}){0,6}$/, "an event field, such as properties.total or traits.email");
+// A vendor payload field, such as custom_data.value. Digits index a list.
+const vendorPath = z.string().regex(/^[\w$-]{1,100}(\.[\w$-]{1,100}){0,6}$/, "a vendor field, such as custom_data.value");
+
+const condition = z.discriminatedUnion("op", [
+  z.strictObject({ path: eventPath, op: z.literal("equals"), value: scalar }),
+  z.strictObject({ path: eventPath, op: z.literal("in"), values: z.array(scalar).min(1).max(100) }),
+  z.strictObject({ path: eventPath, op: z.literal("exists") }),
+  z.strictObject({ path: eventPath, op: z.literal("missing") }),
+]);
+
+const transform = z.discriminatedUnion("op", [
+  z.strictObject({ op: z.enum(["lowercase", "uppercase", "trim", "toNumber", "toString"]) }),
+  z.strictObject({ op: z.literal("multiply"), by: z.number().finite() }),
+  z.strictObject({ op: z.literal("divide"), by: z.number().finite().refine((n) => n !== 0, "not zero") }),
+  z.strictObject({ op: z.literal("round"), digits: z.int().min(0).max(6).default(0) }),
+  z.strictObject({ op: z.literal("default"), value: scalar }),
+  z.strictObject({ op: z.literal("join"), separator: z.string().max(10).default(",") }),
+  // An item field of products[], as a list.
+  z.strictObject({ op: z.literal("pick"), field: z.string().regex(/^[\w$-]{1,100}$/) }),
+]);
+
+const fieldRule = z
+  .strictObject({
+    to: vendorPath,
+    from: eventPath.optional(),
+    value: scalar.optional(),
+    transforms: z.array(transform).max(10).optional(),
+    when: condition.optional(),
+  })
+  .refine((r) => (r.from === undefined) !== (r.value === undefined), { message: "either from or value", path: ["from"] });
+
 const eventRule = z.strictObject({
   path: z.enum(["server", "browser", "both"]).optional(),
   as: z.string().min(1).max(200).optional(),
+  // Sent only when this holds. Otherwise skipped with reason condition.
+  when: condition.optional(),
+  // Server payload fields set after the module's map and before hashing (D21).
+  fields: z.array(fieldRule).max(50).optional(),
 });
+
+export type Condition = z.infer<typeof condition>;
+export type FieldRule = z.infer<typeof fieldRule>;
+export type EventRule = z.infer<typeof eventRule>;
 
 const destination = z.strictObject({
   module: z.string().min(1),

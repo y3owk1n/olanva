@@ -1,5 +1,6 @@
 import { prepare, type DestinationModule, type Prepared, type RoutedEvent } from "@fluxwren/destinations";
-import type { DestinationConfig } from "./schema.js";
+import { applyFields, sendable } from "./overrides.js";
+import type { DestinationConfig, EventRule } from "./schema.js";
 
 type Body = Record<string, unknown>;
 
@@ -10,7 +11,7 @@ export function eventKey(body: Body): string {
 
 // The rule routing an event to a destination, or undefined when it is not routed.
 // A destination with no events map takes every event on its default path.
-export function ruleFor(d: DestinationConfig, key: string): { path?: "server" | "browser" | "both" | undefined; as?: string | undefined } | undefined {
+export function ruleFor(d: DestinationConfig, key: string): EventRule | undefined {
   return d.events ? (d.events[key] ?? d.events["*"]) : {};
 }
 
@@ -29,6 +30,11 @@ export function payloadFor(
   settings: unknown,
   at: { receivedAt?: Date; country?: string | null } = {},
 ): Promise<Prepared> {
-  const event = renamed({ ...body, ...(at.receivedAt ? { receivedAt: at.receivedAt.toISOString() } : {}) }, ruleFor(d, eventKey(body)));
-  return prepare(module, event, settings, at.country ? { country: at.country } : {});
+  const rule = ruleFor(d, eventKey(body));
+  const event = renamed({ ...body, ...(at.receivedAt ? { receivedAt: at.receivedAt.toISOString() } : {}) }, rule);
+  if (!sendable(rule, event)) return Promise.resolve({ skip: "condition" });
+  return prepare(module, event, settings, {
+    ...(at.country && { country: at.country }),
+    ...(rule?.fields?.length && { override: (payload: unknown) => applyFields(payload, rule.fields!, event) }),
+  });
 }
