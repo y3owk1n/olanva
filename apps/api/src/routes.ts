@@ -16,6 +16,7 @@ import { alertRoutes } from "./alerts.js";
 import { profileRoutes } from "./profiles.js";
 import { taggerRoutes } from "./tagger.js";
 import { checklistRoutes } from "./checklist.js";
+import { importRoutes } from "./imports.js";
 import { connectionFor, parseSettings, sourceRoutes } from "./sources.js";
 import { connectors } from "@fluxwren/sources";
 
@@ -386,6 +387,7 @@ export function routes(deps: ApiDeps) {
   w.route("/", taggerRoutes(deps));
   w.route("/", profileRoutes(deps));
   w.route("/", sourceRoutes(deps));
+  w.route("/", importRoutes(deps));
   api.route("/w/:ws", w);
   return api;
 }
