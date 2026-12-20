@@ -75,6 +75,17 @@ test("B24 a server event with no request and no consent is routed under necessar
   ]);
 });
 
+test("B204 a browser event's consent signals reach the destination unchanged", async () => {
+  const s = await setup((url) => ({ v: 1, destinations: { hook: hook(url, { purposes: ["analytics"] }) } }));
+  const consent = { purposes: ["necessary", "analytics"], signals: { cmp: "tcf", tcf: "CQ-abc", gpp: "DBABLA~BVQqAAAAAgA.QA", gcm: { analytics_storage: "granted" }, gpc: true } };
+  await s.web([track("Signed Up", "b204", { context: { consent } })]);
+  await s.route();
+  await s.deliver();
+  expect(s.vendor.requests).toHaveLength(1);
+  const sent = s.vendor.requests[0]!.body as { batch: { context: { consent: unknown } }[] };
+  expect(sent.batch[0]!.context.consent).toEqual(consent);
+});
+
 test("B31 a retryable failure retries with growing gaps for 24 hours, then is dead", async () => {
   const s = await setup((url) => ({ v: 1, destinations: { hook: hook(url) } }));
   s.vendor.respond(...Array.from({ length: 200 }, () => ({ status: 503 })));
