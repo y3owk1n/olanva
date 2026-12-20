@@ -10,6 +10,7 @@ import { ApiError, need, type ApiDeps, type Env } from "./context.js";
 import { body } from "./body.js";
 import { approve, draftView, publish, putDraft, rebase, rollback } from "./drafts.js";
 import { observe } from "./observe.js";
+import { alertRoutes } from "./alerts.js";
 
 
 export function routes(deps: ApiDeps) {
@@ -257,6 +258,7 @@ export function routes(deps: ApiDeps) {
   });
 
   w.route("/", observe(deps));
+  w.route("/", alertRoutes(deps));
   api.route("/w/:ws", w);
   return api;
 }
