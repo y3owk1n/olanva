@@ -2,7 +2,7 @@ import { and, asc, desc, eq, gte, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
-import { deliveries, events, replays, sources, workspaces, type Tx } from "@fluxwren/db";
+import { cspReports, deliveries, events, replays, sources, workspaces, type Tx } from "@fluxwren/db";
 import type { Config } from "@fluxwren/config";
 import type { DestinationModule } from "@fluxwren/destinations";
 import { audit } from "./audit.js";
@@ -142,7 +142,15 @@ export function observe(deps: ApiDeps) {
       traffic[label] = t;
     }
     const match = await c.get("ws")((tx) => matchCoverage(deps, tx, ws, config, now));
-    return c.json({ at: now, windows: out, traffic, match });
+    // B133: hosts the site's CSP blocked in the last 7 days, to add to that directive.
+    const csp = await c.get("ws")((tx) =>
+      tx
+        .select({ destination: cspReports.destination, host: cspReports.host, directive: cspReports.directive, count: cspReports.count, lastSeenAt: cspReports.lastSeenAt })
+        .from(cspReports)
+        .where(and(eq(cspReports.workspaceId, ws), gte(cspReports.lastSeenAt, new Date(now.getTime() - WEEK))))
+        .orderBy(asc(cspReports.destination), asc(cspReports.host)),
+    );
+    return c.json({ at: now, windows: out, traffic, match, csp });
   });
 
   // The live event tail, as `fluxwren tail` shows it (B12), for this workspace only.

@@ -54,6 +54,13 @@ export function HealthPage() {
                 <PathBar key={p} path={p} counts={counts} />
               ))}
               {h.data?.match[name] && <Match name={name} m={h.data.match[name]} />}
+              {h.data?.csp
+                .filter((r) => r.destination === name)
+                .map((r) => (
+                  <p key={`${r.host} ${r.directive}`} role="alert" className="text-sm font-medium text-destructive">
+                    Your site&apos;s Content Security Policy blocks {r.host}. Add it to {r.directive} on your site, or {d.title} cannot run on the page. Last seen {ago(r.lastSeenAt)}.
+                  </p>
+                ))}
             </div>
           </section>
         ))}

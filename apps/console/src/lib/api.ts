@@ -116,6 +116,7 @@ export type Health = {
   windows: Record<"24h" | "7d", Record<string, { title: string; paths: Record<string, PathCounts> }>>;
   traffic: Record<"24h" | "7d", Traffic>;
   match: Record<string, { week: MatchShares; before: MatchShares; warnings: string[] }>;
+  csp: { destination: string; host: string; directive: string; count: number; lastSeenAt: string }[];
 };
 
 export type Version = { version: number; kind: string; author: string; publishedAt: string; changes: { item: string; change: string }[]; note: string | null };
