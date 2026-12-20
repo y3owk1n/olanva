@@ -7,20 +7,10 @@ import { apiKeys, asSystem, auditLog, configVersions, connections, hashSecret, m
 import { workspace } from "./actor.js";
 import { audit } from "./audit.js";
 import { ApiError, need, type ApiDeps, type Env } from "./context.js";
+import { body } from "./body.js";
 import { approve, draftView, publish, putDraft, rebase, rollback } from "./drafts.js";
 import { observe } from "./observe.js";
 
-async function body<S extends z.ZodType>(req: Request, schema: S): Promise<z.infer<S>> {
-  let raw: unknown;
-  try {
-    raw = await req.json();
-  } catch {
-    throw new ApiError(400, "the body must be JSON");
-  }
-  const r = schema.safeParse(raw);
-  if (!r.success) throw new ApiError(400, "the request is not valid", r.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })));
-  return r.data;
-}
 
 export function routes(deps: ApiDeps) {
   const api = new Hono<Env>();
