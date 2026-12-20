@@ -9,7 +9,8 @@ Every recipe must:
 
 - keep the `Origin` header (a browser source checks it, B3)
 - keep the `Sec-Fetch-Site` header (the setup checklist reads it to see that
-  the page posted to its own origin, B170)
+  the page posted to its own origin, B170). Browsers send it only to https
+  sites and localhost, so a plain http site never ticks that item
 - pass the client IP in `X-Forwarded-For` and your host in `X-Forwarded-Host`
 - pass `Set-Cookie` back unchanged (the identity cookie, step 4)
 - not cache `/_e/v1/*` POST responses

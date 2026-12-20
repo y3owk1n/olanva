@@ -38,7 +38,7 @@ const ITEMS: Item[] = [
     id: "page",
     half: "engineer",
     title: "Page events arrive through the site's own path",
-    missing: "No page event through the site's own /_e/ path yet. Add the tag to every page and forward /_e/ to the collector with the recipe for your platform.",
+    missing: "No page event through the site's own /_e/ path yet. Add the tag to every page and forward /_e/ to the collector with the recipe for your platform. A site on plain http never ticks this, because browsers only report the origin over https.",
     stale: "No page events in the last hour.",
     freshMs: HOUR,
     // Only through the site's own /_e/ path, which the browser reports as same-origin.
