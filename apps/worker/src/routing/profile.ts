@@ -51,10 +51,15 @@ export function identifiersOf(body: Body, rules: IdentityRules, country: string 
 // An event the platform made, such as Profile Merged. Not something the person did.
 export const system = (body: Body) => body["context"]?.["library"]?.["name"] === "fluxwren";
 
-// D31: a choice the person made, not a default. The SDK's CMP adapters mark an answer, and a
-// server or API caller says so.
-export function explicitChoice(body: Body): boolean {
-  return Array.isArray(body["context"]?.["consent"]?.["purposes"]) && body["context"]["consent"]["signals"]?.["answered"] === true;
+// D31: what the person chose, as purpose and granted. An answer (the SDK's CMP adapters mark
+// one, and a server or API caller says so) covers every purpose. An opt-out alone (GPC, a GPP
+// US opt-out) denies only what it names, since the rest is a default.
+function choices(body: Body, all: readonly string[]): [string, boolean][] {
+  const consent = body["context"]?.["consent"];
+  if (!Array.isArray(consent?.["purposes"])) return [];
+  if (consent["signals"]?.["answered"] === true) return all.map((p) => [p, consent["purposes"].includes(p)]);
+  const out = consent["signals"]?.["optedOut"];
+  return Array.isArray(out) ? all.filter((p) => out.includes(p)).map((p) => [p, false]) : [];
 }
 
 // B58: an event no browser collected carries no consent of its own.
@@ -231,17 +236,14 @@ export async function profileStep(tx: Tx, ws: string, config: Config | undefined
   const profile = await resolve(c, ids, !linking);
   if (!profile) return null;
 
-  if (explicitChoice(body)) {
-    const granted = new Set<string>(purposes);
-    // The time of the choice when known, never later than the event.
-    const given = Date.parse(body["context"]["consent"]["at"]);
-    const when = Number.isFinite(given) && given < at.getTime() ? new Date(given) : at;
-    for (const p of config?.consent?.purposes ?? DEFAULT_PURPOSES) {
-      await tx.execute(sql`insert into profile_consent (workspace_id, profile_id, purpose, granted, source, at)
-        values (${ws}, ${profile}, ${p}, ${granted.has(p)}, ${source.type === "browser" ? "browser" : "api"}, ${when})
-        on conflict (workspace_id, profile_id, purpose) do update set granted = excluded.granted, source = excluded.source, at = excluded.at
-        where excluded.at >= profile_consent.at`);
-    }
+  // The time of the choice when known, never later than the event.
+  const given = Date.parse(body["context"]?.["consent"]?.["at"]);
+  const when = Number.isFinite(given) && given < at.getTime() ? new Date(given) : at;
+  for (const [p, granted] of choices(body, config?.consent?.purposes ?? DEFAULT_PURPOSES)) {
+    await tx.execute(sql`insert into profile_consent (workspace_id, profile_id, purpose, granted, source, at)
+      values (${ws}, ${profile}, ${p}, ${granted}, ${source.type === "browser" ? "browser" : "api"}, ${when})
+      on conflict (workspace_id, profile_id, purpose) do update set granted = excluded.granted, source = excluded.source, at = excluded.at
+      where excluded.at >= profile_consent.at`);
   }
   if (!linking) return profile;
 
