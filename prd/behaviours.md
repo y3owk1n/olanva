@@ -45,6 +45,9 @@ payload a destination module produces. The tag is the build order step in
   `server` path contains no destination browser code.
 - B12 [1] `fluxwren tail` prints events as the collector accepts them, filtered by
   source, event name or identifier.
+- B14 [1] `fluxwren workspace create <name>` prints the new workspace id, and
+  `fluxwren source create` prints the source's write key, plus a secret for
+  a server source. The secret is shown once and stored only as a hash.
 
 ## Browser and server as one stream
 

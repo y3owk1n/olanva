@@ -292,13 +292,14 @@ Everything below is in scope. The order is dependency order, not priority.
 Each step ends with its behaviours passing.
 
 1. Event spec, collector, browser SDK core, own-origin proxy recipes, raw log,
-   live event tail in the console. Workspace ids in every table from the
-   start.
+   `fluxwren tail`. Workspace ids in every table from the start, and
+   workspaces and sources created from the CLI.
 2. Server SDK and the request context bridge. One event id across browser and
    server.
 3. Router, delivery queue, destination module contract, retries, dead letter
    queue, replay. Console as the editor: accounts, workspaces, roles, drafts,
-   approvals, publish, rollback, audit log, destination health, alerts,
+   approvals, publish, rollback, audit log, live event tail, destination
+   health, alerts,
    setup checklist and `fluxwren doctor`. Destinations: webhook, PostHog,
    Mixpanel.
 4. Consent: purposes, CMP adapters (TCF v2.3, GPP, Google consent mode,

@@ -46,7 +46,7 @@ packages/sources/       one folder per source connector      @fluxwren/source-<n
 packages/channels/      email, SMS, WhatsApp channel modules @fluxwren/channel-<name>
 packages/ui/            shadcn/ui components for the console
 packages/config/        defineConfig, config schema, build   @fluxwren/config
-packages/cli/           fluxwren init | pull | push | types | tail | replay | erase | export | doctor
+packages/cli/           fluxwren init | workspace | source | pull | push | types | tail | replay | erase | export | doctor
 apps/ingest/            Hono: collector, receipts, source webhooks
 apps/api/               Hono: admin API, Better Auth, serves the console build
 apps/worker/            router, delivery workers, pg-boss jobs (pulls, audiences, syncs, alerts)
@@ -57,6 +57,10 @@ deploy/                 compose.yaml, one-click host templates
 
 `ingest`, `api` and `worker` build into one image with a role flag. The
 stack is D28.
+
+Until the admin API exists (step 3), the CLI is an operator tool that talks
+to Postgres through `DATABASE_URL`. From step 3 it talks to the admin API
+with an API key, and the commands keep their names and output.
 
 ## Wire format
 
