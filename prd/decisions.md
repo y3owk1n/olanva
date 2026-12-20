@@ -442,6 +442,15 @@ the collector's own path (dedup, plan check, raw log). Three kinds:
   HubSpot and Salesforce. Webhooks or Salesforce change events can be added
   later as a speed-up, but pull is the self-hosted default because HubSpot
   registers webhooks per app and Salesforce streams over gRPC.
+  The worker pulls each source every five minutes, one worker at a time
+  (a lease). Each page is kept with its cursor in one transaction, so a
+  failure resumes after the last page kept. The cursor is the newest change
+  read, less five minutes, because search lags writes. Records read again
+  give the same event ids, which the collector drops (B7). A first pull
+  reads only what changed since the source was connected, and a stage
+  counts only when entered after that, so connecting fires nothing old.
+  A deal's events belong to its first contact. A deal with no contact is
+  rejected and listed.
 - **File**: CSV upload with column mapping, preview and validation.
 
 CRM records become `identify` calls with email, phone and a typed CRM id
@@ -577,7 +586,10 @@ elsewhere stands until the visitor changes their answer. A server or API
 caller may send `consent.at` itself, which a CRM source uses for the time an
 opt-in changed. A connector field mapped to a purpose (B59) records that
 purpose only, under the source's name, dated when the field changed, and
-only from a connector source (`context.sourceConsent`). An opt-out alone (`Sec-GPC`, a GPP US opt-out) is a choice
+only from a connector source (`context.sourceConsent`). A pulled record's
+field counts only when its value changes, and one seen for the first time
+is dated at the record's creation, the earliest it can have changed, so an
+old CRM opt-in never outdates a newer choice. An opt-out alone (`Sec-GPC`, a GPP US opt-out) is a choice
 too, carried as `signals.optedOut`. It records only those purposes as
 denied, since the rest of the state is a default. "No browser context" means
 the event carries no consent of its own. Events with no browser context

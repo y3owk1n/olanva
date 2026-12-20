@@ -350,7 +350,8 @@ audit_log(id, workspace_id, actor, action, target, at, detail)
 workspaces(id, name, approvals)                                        # off | all | protected
 approvals(id, workspace_id, approver, items, at)                       # D23, item hashes seen
 sources.module, .connection, .settings                                # a connector source (D27)
-source_state(source_id, cursor, last_ok_at, last_error, last_error_at)   # D27, B183, B189
+source_state(source_id, cursor, last_run_at, running_until, last_ok_at, last_error, last_error_at)   # D27, B183, B189. running_until is a pull's lease
+source_records(source_id, record, consent)                            # B59, a pulled record's last consent fields, so only a change counts
 source_days(source_id, day, received, rejected)                       # B189
 source_rejections(source_id, reason, count, last_seen_at, sample)     # B180, B189. No sample of an unsigned request
 alert_rules.kind silence, .source                                     # B189, nothing from the source for the window
