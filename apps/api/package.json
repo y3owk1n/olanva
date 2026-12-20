@@ -22,9 +22,11 @@
     "@fluxwren/db": "workspace:*",
     "@fluxwren/destinations": "workspace:*",
     "@fluxwren/ids": "workspace:*",
+    "@fluxwren/ingest": "workspace:*",
     "@fluxwren/recipes": "workspace:*",
     "@fluxwren/sources": "workspace:*",
     "@fluxwren/spec": "workspace:*",
+    "@fluxwren/worker": "workspace:*",
     "@hono/node-server": "2.1.13",
     "better-auth": "1.7.31",
     "drizzle-orm": "0.45.4",
@@ -33,9 +35,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@fluxwren/ingest": "workspace:*",
     "@fluxwren/testkit": "workspace:*",
-    "@fluxwren/worker": "workspace:*",
     "@types/node": "26.6.12",
     "@types/pg": "8.23.1",
     "vitest": "5.1.2"

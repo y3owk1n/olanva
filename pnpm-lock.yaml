@@ -218,6 +218,9 @@ importers:
       '@fluxwren/ids':
         specifier: workspace:*
         version: link:../../packages/ids
+      '@fluxwren/ingest':
+        specifier: workspace:*
+        version: link:../ingest
       '@fluxwren/recipes':
         specifier: workspace:*
         version: link:../../packages/recipes
@@ -227,6 +230,9 @@ importers:
       '@fluxwren/spec':
         specifier: workspace:*
         version: link:../../packages/spec
+      '@fluxwren/worker':
+        specifier: workspace:*
+        version: link:../worker
       '@hono/node-server':
         specifier: 2.1.13
         version: 2.1.13(hono@5.0.3)
@@ -246,15 +252,9 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
     devDependencies:
-      '@fluxwren/ingest':
-        specifier: workspace:*
-        version: link:../ingest
       '@fluxwren/testkit':
         specifier: workspace:*
         version: link:../../packages/testkit
-      '@fluxwren/worker':
-        specifier: workspace:*
-        version: link:../worker
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
