@@ -67,7 +67,9 @@ export function fromCmp(p: Policy, s: CmpState): string[] {
     case "gpp": {
       const { map, optOut } = a as { map: Record<string, number[]>; optOut: string[] };
       // [-1]: no section applies.
-      if (s.applicable.includes(-1) || s.applicable.length === 0) return p.purposes;
+      if (s.applicable.includes(-1)) return p.purposes;
+      // A section this does not read grants nothing, and so does no section at all.
+      if (s.applicable.length === 0 || s.applicable.some((id) => id !== 2 && (id < 7 || id > 27))) return [];
       let out = p.purposes;
       if (s.applicable.includes(2)) {
         const eu = fields(s.sections["tcfeuv2"]);
@@ -80,8 +82,8 @@ export function fromCmp(p: Policy, s: CmpState): string[] {
       return out;
     }
     case "gcm":
-      // Google counts a signal that was never set as granted.
-      return every((a as { map: Record<string, string[]> }).map, p.purposes, (sig) => s.state[sig] !== "denied");
+      // Google counts a signal never set as granted. Here every listed signal must be granted.
+      return every((a as { map: Record<string, string[]> }).map, p.purposes, (sig) => s.state[sig] === "granted");
     case "onetrust":
       return every((a as { map: Record<string, string[]> }).map, p.purposes, (g) => s.groups.includes(g));
     case "cookiebot":

@@ -23,11 +23,16 @@ test("B53 a GPP state maps its EU section through the TCF map and its US section
   expect(fromCmp(p, { adapter: "gpp", applicable: [7], sections: { usnat: { SaleOptOut: 2, TargetedAdvertisingOptOut: 1 } } })).toEqual(["analytics"]);
   expect(fromCmp(p, { adapter: "gpp", applicable: [7], sections: { usnat: [{ Version: 3, MspaOptOut: 1 }] } })).toEqual(["analytics"]);
   expect(fromCmp(p, { adapter: "gpp", applicable: [-1], sections: {} })).toEqual(purposes);
+  // A section it does not read (Canada here) or none at all grants nothing.
+  expect(fromCmp(p, { adapter: "gpp", applicable: [5], sections: { tcfcav1: {} } })).toEqual([]);
+  expect(fromCmp(p, { adapter: "gpp", applicable: [], sections: {} })).toEqual([]);
 });
 
 test("B53 Google consent mode, OneTrust and Cookiebot states map to purposes through the configured adapter", () => {
   const gcm = under({ adapter: "gcm", map: { analytics: ["analytics_storage"], marketing: ["ad_storage", "ad_user_data"] } });
   expect(fromCmp(gcm, { adapter: "gcm", state: { analytics_storage: "granted", ad_storage: "granted", ad_user_data: "denied" } })).toEqual(["analytics"]);
+  // A signal never set is not granted.
+  expect(fromCmp(gcm, { adapter: "gcm", state: { analytics_storage: "granted", ad_storage: "granted" } })).toEqual(["analytics"]);
 
   const ot = under({ adapter: "onetrust", map: { analytics: ["C0002"], marketing: ["C0004"] } });
   expect(fromCmp(ot, { adapter: "onetrust", groups: ["C0001", "C0002"] })).toEqual(["analytics"]);
