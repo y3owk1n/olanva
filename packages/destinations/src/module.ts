@@ -21,7 +21,7 @@ export type Result =
   | { ok: true; response?: unknown }
   | { ok: false; retryable: boolean; retryAfter?: Date; error: SendError };
 
-export type SendContext = { fetch: typeof fetch; signal?: AbortSignal };
+export type SendContext = { fetch: typeof fetch; now: () => Date; signal?: AbortSignal };
 
 // A known vendor error, matched on its message, with the fix in plain words (B132).
 export type KnownError = { match: RegExp; field?: string; fix: string };

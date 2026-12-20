@@ -27,7 +27,7 @@ export const webhook = defineDestination<z.infer<typeof settings>>({
       if (s.signingSecret) headers["x-fluxwren-signature"] = `sha256=${createHmac("sha256", s.signingSecret).update(body).digest("hex")}`;
       let result: Result;
       try {
-        result = await resultFromResponse(await ctx.fetch(s.url, { method: "POST", headers, body, ...(ctx.signal ? { signal: ctx.signal } : {}) }));
+        result = await resultFromResponse(await ctx.fetch(s.url, { method: "POST", headers, body, ...(ctx.signal ? { signal: ctx.signal } : {}) }), ctx.now);
       } catch (err) {
         result = { ok: false, retryable: true, error: { message: `could not reach ${new URL(s.url).host}: ${String(err)}` } };
       }
