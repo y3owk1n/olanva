@@ -72,6 +72,13 @@ async function published(deps: Deps, workspaceId: string): Promise<Published> {
 
 const gpcOn = (c: Context) => c.req.header("sec-gpc") === "1";
 
+// GPC is the visitor opting out of what gpc.deny names (B54, D31).
+const withGpc = (policy: Policy, signals: Record<string, any> = {}) => ({
+  ...signals,
+  gpc: true,
+  optedOut: [...new Set([...(Array.isArray(signals["optedOut"]) ? signals["optedOut"] : []), ...policy.gpc.deny])],
+});
+
 // A browser batch: GPC applied to each event's consent (B54), and the session and click ids
 // of the identity cookie on the events that carry its id (B6, B10). The response refreshes
 // the cookie (B5).
@@ -97,7 +104,7 @@ async function fromBrowser(deps: Deps, c: Context, source: Source, events: (Even
       // When the visitor gave this answer, from fw_consent, so a CMP replaying a stored answer on
       // a later page does not outdate a newer choice made elsewhere (D31).
       const at = consent && consent.p.join() === purposes.join() ? new Date(consent.t).toISOString() : undefined;
-      ctx!["consent"] = { ...c, purposes, ...(gpc && { signals: { ...c.signals, gpc: true } }), ...(at && { at }) };
+      ctx!["consent"] = { ...c, purposes, ...(gpc && { signals: withGpc(policy, c.signals) }), ...(at && { at }) };
     }
     if (seen && e.anonymousId === seen.a && !ctx?.["ephemeral"]) e.context = { ...ctx, session: sessionOf(seen), ...clicks };
     // From the SDK (it always sends consent), an id the browser did not send back as fw_id was
@@ -294,7 +301,8 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
       c.header("set-cookie", cookie("fw_consent", encodeFwConsent({ p: purposes, t: now, cv: String(version) })), { append: true });
       // D31: a known visitor's changed answer reaches their profile even if no event follows,
       // as when a denial clears fw_id. The router applies it and sends it nowhere.
-      if (id && parsed.data.signals?.["answered"] === true) {
+      const signals: Record<string, any> = gpcOn(c) ? withGpc(policy, parsed.data.signals) : (parsed.data.signals ?? {});
+      if (id && (signals["answered"] === true || signals["optedOut"]?.length > 0)) {
         const eventId = uuidv7();
         await asSystem(db, (tx) =>
           tx.insert(ingestQueue).values({
@@ -302,7 +310,7 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
             sourceId: source.id,
             eventId,
             receivedAt: deps.now(),
-            body: { type: "consent", messageId: eventId, anonymousId: id.a, timestamp: deps.now().toISOString(), context: { consent: { purposes, signals: parsed.data.signals } } },
+            body: { type: "consent", messageId: eventId, anonymousId: id.a, timestamp: deps.now().toISOString(), context: { consent: { purposes, signals } } },
             ownOrigin: null,
           }),
         );
