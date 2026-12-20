@@ -47,7 +47,9 @@ export type DestinationModule<S = Record<string, unknown>> = {
   // Payload paths the platform normalises and hashes after map (D14, B46).
   hashed?: readonly Hashed[];
   // The click ids and vendor cookies that help this vendor match a conversion (B130).
-  match?: { clickIds: readonly string[]; cookies: readonly string[] };
+  // profile: what an event from a connected app borrows from its profile (B185, B186). The click id
+  // last seen inside clickWindowMs before the event, and identifiers of these types it lacks.
+  match?: { clickIds: readonly string[]; cookies: readonly string[]; profile?: { clickWindowMs?: number; ids: readonly string[] } };
   // Where in the vendor's own screens each setting comes from, shown when connecting (D19).
   guide?: readonly string[];
   // Checks the credentials against the vendor without sending an event.

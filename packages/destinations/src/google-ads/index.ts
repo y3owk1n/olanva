@@ -42,7 +42,9 @@ export const googleAds = defineDestination<GoogleAdsSettings>({
     { path: "userData.userIdentifiers.0.phoneNumber", kind: "phone" },
     { path: "userData.userIdentifiers.1.phoneNumber", kind: "phone" },
   ],
-  match: { clickIds: ["gclid", "gbraid", "wbraid"], cookies: ["_gcl_aw"] },
+  // A CRM's conversion borrows the person's last click inside Google's 90 day window, and their
+  // email and phone for enhanced conversions (B185).
+  match: { clickIds: ["gclid", "gbraid", "wbraid"], cookies: ["_gcl_aw"], profile: { clickWindowMs: 90 * 86_400_000, ids: ["email", "phone"] } },
   testMode: "validate_only",
   guide: [
     "In Google Ads, open Goals, then Conversions, and pick the action. Under Tag setup, send_to reads AW-<conversion id>/<label>.",
