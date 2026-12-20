@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { bigint, bigserial, boolean, date, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { bigint, bigserial, boolean, date, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 // Every table carries workspace_id from the start (D22).
 
@@ -119,10 +119,13 @@ export const events = pgTable(
     // properties.order_id, a column so search can use an index under row-level security.
     orderId: text(),
     configVersion: integer(),
+    // The profile the event resolved to when routed (D13). A merge leaves it on the absorbed id.
+    profileId: uuid(),
     body: jsonb().notNull(),
   },
   (t) => [
     uniqueIndex().on(t.workspaceId, t.sourceId, t.eventId),
+    index().on(t.workspaceId, t.profileId),
     index().on(t.workspaceId, t.eventId),
     index().on(t.workspaceId, t.anonymousId),
     index().on(t.workspaceId, t.userId),
@@ -418,4 +421,106 @@ export const taggerSessions = pgTable(
     expiresAt: timestamp({ withTimezone: true }).notNull(),
   },
   (t) => [uniqueIndex().on(t.tokenHash), uniqueIndex().on(t.secretHash)],
+);
+
+// D13: profiles are the connected parts of the identifier graph. An absorbed profile points at
+// the one it merged into, always directly (B74).
+export const profiles = pgTable(
+  "profiles",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    workspaceId: uuid().notNull().references(() => workspaces.id),
+    createdAt: timestamp({ withTimezone: true }).notNull(),
+    // Creation order, which decides the older profile even within one batch.
+    seq: bigserial({ mode: "number" }).notNull(),
+    mergedInto: uuid(),
+  },
+  (t) => [index().on(t.workspaceId, t.mergedInto)],
+);
+
+// Each identifier belongs to one live profile. Values are normalised (email lowercased, phone E.164).
+export const identifiers = pgTable(
+  "identifiers",
+  {
+    workspaceId: uuid().notNull().references(() => workspaces.id),
+    type: text().notNull(),
+    value: text().notNull(),
+    profileId: uuid().notNull(),
+    firstSeen: timestamp({ withTimezone: true }).notNull(),
+    lastSeen: timestamp({ withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.type, t.value] }), index().on(t.workspaceId, t.profileId)],
+);
+
+// B72: links refused by a limit, once per pair, with how often they came back.
+export const refusedLinks = pgTable(
+  "refused_links",
+  {
+    workspaceId: uuid().notNull().references(() => workspaces.id),
+    aType: text().notNull(),
+    aValue: text().notNull(),
+    bType: text().notNull(),
+    bValue: text().notNull(),
+    reason: text().notNull(),
+    firstEventId: text().notNull(),
+    count: integer().notNull().default(1),
+    lastSeenAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.aType, t.aValue, t.bType, t.bValue] })],
+);
+
+// B75: one value per trait, with the source and event time that set it.
+export const traits = pgTable(
+  "traits",
+  {
+    workspaceId: uuid().notNull().references(() => workspaces.id),
+    profileId: uuid().notNull(),
+    name: text().notNull(),
+    value: jsonb().notNull(),
+    source: text().notNull(),
+    at: timestamp({ withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.profileId, t.name] })],
+);
+
+// B57, D31: the latest explicit choice per purpose, granted or denied.
+export const profileConsent = pgTable(
+  "profile_consent",
+  {
+    workspaceId: uuid().notNull().references(() => workspaces.id),
+    profileId: uuid().notNull(),
+    purpose: text().notNull(),
+    granted: boolean().notNull(),
+    source: text().notNull(),
+    at: timestamp({ withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.profileId, t.purpose] })],
+);
+
+// D27: the last click id of each type, for conversions that come later (B185).
+export const profileClickIds = pgTable(
+  "profile_click_ids",
+  {
+    workspaceId: uuid().notNull().references(() => workspaces.id),
+    profileId: uuid().notNull(),
+    type: text().notNull(),
+    value: text().notNull(),
+    capturedAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.profileId, t.type] })],
+);
+
+// D25: per profile, event and UTC day, a count and a value sum. dims holds promoted properties (step 10).
+export const rollups = pgTable(
+  "rollups",
+  {
+    workspaceId: uuid().notNull().references(() => workspaces.id),
+    profileId: uuid().notNull(),
+    event: text().notNull(),
+    day: date().notNull(),
+    dims: text().notNull().default(""),
+    count: integer().notNull(),
+    valueSum: doublePrecision().notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.profileId, t.event, t.day, t.dims] }), index().on(t.workspaceId, t.event, t.day)],
 );
