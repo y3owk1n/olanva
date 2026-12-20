@@ -121,6 +121,11 @@ export function createIngest(db: Db): Hono {
   });
 
   app.use("/v1/*", bodyLimit({ maxSize: MAX_BATCH_BYTES, onError: (c) => c.json({ error: "batch too large" }, 413) }));
+  // Proxies in front (Vercel caches by cache-control) must not cache event posts.
+  app.post("/v1/*", async (c, next) => {
+    await next();
+    c.header("cache-control", "no-store");
+  });
 
   // /v1/b is the path analytics.js uses for batches.
   for (const path of ["/v1/batch", "/v1/b"]) {
