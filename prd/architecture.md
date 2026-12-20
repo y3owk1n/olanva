@@ -329,7 +329,9 @@ finds a new console first cannot claim it:
 docker compose run --rm setup cli admin create --email me@shop.example
 ```
 
-It prints a one-time password. From then on the console adds users. API keys
+It prints a one-time password, which its user replaces under Change
+password. From then on an instance admin adds users from Settings, People,
+each with a one-time password shown once. API keys
 are made in the console by any member, carry that member's role, and are what
 `fluxwren pull`, `push`, `replay` and `doctor` use against the admin API
 (`FLUXWREN_API_URL`, `FLUXWREN_API_KEY`). `workspace create`, `source create`

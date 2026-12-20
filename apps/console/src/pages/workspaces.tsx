@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Account } from "@/app/account";
 import { Wordmark } from "@/app/brand";
 import { ApiFailure, call, type Workspace } from "@/lib/api";
 import { showError, useMe, useWorkspaces } from "@/lib/workspace";
@@ -36,7 +37,10 @@ export function Workspaces() {
 
   return (
     <main className="mx-auto max-w-xl px-6 py-16">
-      <Wordmark className="text-2xl" />
+      <div className="flex items-start justify-between gap-6">
+        <Wordmark className="text-2xl" />
+        <Account email={me.data.email} />
+      </div>
       <h1 className="mt-12 text-3xl font-semibold tracking-tight">Workspaces</h1>
       {list.data.length === 0 ? (
         <p className="mt-3 text-muted-foreground">You are not in a workspace yet. {me.data.instanceAdmin ? "Create the first one below." : "Ask a workspace owner to add you."}</p>

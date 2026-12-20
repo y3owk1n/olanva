@@ -156,25 +156,58 @@ function Members() {
 }
 
 function AddMember({ save }: { save: (email: string, role: Role, approver: boolean) => Promise<boolean> }) {
+  const { me } = useWorkspace();
   const [open, setOpen] = useState(false);
   const [role, setRole] = useState<Role>("marketer");
+  const [made, setMade] = useState<{ email: string; password: string }>();
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    if (await save(String(f.get("email")), role, f.get("approver") === "on")) setOpen(false);
+    const email = String(f.get("email")).trim();
+    const name = String(f.get("name") ?? "").trim();
+    const create = me.instanceAdmin && name !== "";
+    // An instance admin makes the account first when there is none. Its password is shown once.
+    let password: string | undefined;
+    if (create) {
+      try {
+        password = (await call<{ password: string }>("POST", "/users", { email, name })).password;
+      } catch (err) {
+        return showError(err);
+      }
+    }
+    if (!(await save(email, role, f.get("approver") === "on"))) return;
+    if (password) setMade({ email, password });
+    else setOpen(false);
   }
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        setOpen(o);
+        if (!o) setMade(undefined);
+      }}
+    >
       <DialogTrigger asChild>
         <Button variant="outline">Add person</Button>
       </DialogTrigger>
       <DialogContent>
+        {made ? (
+          <div className="grid gap-4">
+            <DialogHeader>
+              <DialogTitle>{made.email} can sign in</DialogTitle>
+            </DialogHeader>
+            <Shown title="One-time password" value={made.password} note="Shown this once. Send it to them privately. They change it under Change password after signing in." />
+          </div>
+        ) : (
         <form onSubmit={submit} className="grid gap-4">
           <DialogHeader>
             <DialogTitle>Add a person</DialogTitle>
-            <DialogDescription>They need a Fluxwren account first. An instance admin makes accounts.</DialogDescription>
+            <DialogDescription>
+              {me.instanceAdmin ? "Give a name to make a new account. Leave it empty to add someone who already has one." : "They need a Fluxwren account first. An instance admin makes accounts."}
+            </DialogDescription>
           </DialogHeader>
           <Field label="Email" name="email" type="email" required />
+          {me.instanceAdmin && <Field label="Name for a new account" name="name" maxLength={100} />}
           <div className="grid gap-2">
             <Label>Role</Label>
             <Select value={role} onValueChange={(r) => setRole(r as Role)}>
@@ -199,6 +232,7 @@ function AddMember({ save }: { save: (email: string, role: Role, approver: boole
             <Button type="submit">Add person</Button>
           </DialogFooter>
         </form>
+        )}
       </DialogContent>
     </Dialog>
   );

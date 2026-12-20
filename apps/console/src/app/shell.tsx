@@ -1,8 +1,8 @@
 import { useNavigate, Navigate, NavLink, Outlet, useParams } from "react-router";
-import { useQueryClient } from "@tanstack/react-query";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ApiFailure, call } from "@/lib/api";
-import { useMe, useWorkspaces, WorkspaceProvider } from "@/lib/workspace";
+import { ApiFailure } from "@/lib/api";
+import { Failed, useMe, useWorkspaces, WorkspaceProvider } from "@/lib/workspace";
+import { Account } from "./account";
 import { Wordmark } from "./brand";
 import { DraftBar } from "./draft-bar";
 
@@ -20,19 +20,19 @@ export function Shell() {
   const me = useMe();
   const list = useWorkspaces();
   const navigate = useNavigate();
-  const qc = useQueryClient();
 
   if (me.error instanceof ApiFailure && me.error.status === 401) return <Navigate to="/sign-in" replace />;
+  const failed = me.error ?? list.error;
+  if (failed)
+    return (
+      <main className="p-10">
+        <Failed error={failed} retry={() => void Promise.all([me.refetch(), list.refetch()])} />
+      </main>
+    );
   if (!me.data || !list.data) return null;
   // B142: a workspace the user is not in is not shown, as if it did not exist.
   const ws = list.data.find((w) => w.id === id);
   if (!ws) return <Navigate to="/" replace />;
-
-  async function signOut() {
-    await call("POST", "/api/auth/sign-out", {});
-    qc.clear();
-    navigate("/sign-in");
-  }
 
   return (
     <WorkspaceProvider value={{ me: me.data, ws, path: `/w/${ws.id}` }}>
@@ -66,13 +66,8 @@ export function Shell() {
               </NavLink>
             ))}
           </nav>
-          <div className="mt-auto hidden px-2 text-sm md:block">
-            <p className="truncate text-muted-foreground" title={me.data.email}>
-              {me.data.email}
-            </p>
-            <button type="button" onClick={signOut} className="mt-1 underline-offset-4 hover:underline">
-              Sign out
-            </button>
+          <div className="px-2 md:mt-auto">
+            <Account email={me.data.email} />
           </div>
         </aside>
         <div className="flex min-w-0 flex-col">
