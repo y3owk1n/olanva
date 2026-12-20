@@ -1,0 +1,217 @@
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { z } from "zod";
+import { applyItems, configSchema, diff, EMPTY_CONFIG, isProtected, itemHash, items, validateConfig, type Config, type ConfigIssue } from "@fluxwren/config";
+import { approvals, configVersions, connections, drafts, sources, workspaces, type Tx } from "@fluxwren/db";
+import { audit } from "./audit.js";
+import { ApiError, type Actor, type ApiDeps } from "./context.js";
+
+type Published = { version: number; config: Config };
+
+export async function published(tx: Tx, ws: string): Promise<Published> {
+  const [v] = await tx.select().from(configVersions).where(eq(configVersions.workspaceId, ws)).orderBy(desc(configVersions.version)).limit(1);
+  return v ? { version: v.version, config: configSchema.parse(v.body) } : { version: 0, config: EMPTY_CONFIG };
+}
+
+async function versionConfig(tx: Tx, ws: string, version: number): Promise<Config | undefined> {
+  if (version === 0) return EMPTY_CONFIG;
+  const [v] = await tx.select().from(configVersions).where(and(eq(configVersions.workspaceId, ws), eq(configVersions.version, version)));
+  return v ? configSchema.parse(v.body) : undefined;
+}
+
+async function emails(tx: Tx, ids: string[]): Promise<Map<string, string>> {
+  if (ids.length === 0) return new Map();
+  const r = await tx.execute<{ id: string; email: string }>(sql`select id, email from auth."user" where id in ${sql`(${sql.join(ids.map((i) => sql`${i}`), sql`, `)})`}`);
+  return new Map(r.rows.map((u) => [u.id, u.email]));
+}
+
+// The draft as the console shows it: each changed item with its hash, author and approvals.
+export async function draftView(deps: ApiDeps, tx: Tx, ws: string) {
+  const pub = await published(tx, ws);
+  const [d] = await tx.select().from(drafts).where(eq(drafts.workspaceId, ws));
+  const [w] = await tx.select({ approvals: workspaces.approvals }).from(workspaces).where(eq(workspaces.id, ws));
+  if (!d) return { baseVersion: pub.version, published: pub.version, rebaseNeeded: false, approvals: w!.approvals, config: pub.config, changes: [] };
+  const config = configSchema.parse(d.body);
+  const base = (await versionConfig(tx, ws, d.baseVersion)) ?? pub.config;
+  const di = items(config);
+  const rows = await tx.select().from(approvals).where(eq(approvals.workspaceId, ws));
+  const changes = diff(base, config).map((c) => {
+    const hash = itemHash(c.item, di.get(c.item));
+    const author = d.authors[c.item];
+    return {
+      ...c,
+      hash,
+      author,
+      protected: isProtected(c.item, [pub.config, config], deps.catalogue),
+      approvedBy: rows.filter((a) => a.items[c.item] === hash && a.approver !== author).map((a) => a.approver),
+    };
+  });
+  const who = await emails(tx, [...new Set(changes.flatMap((c) => [c.author, ...c.approvedBy].filter((x): x is string => !!x)))]);
+  return {
+    baseVersion: d.baseVersion,
+    published: pub.version,
+    rebaseNeeded: d.baseVersion !== pub.version,
+    approvals: w!.approvals,
+    config,
+    changes: changes.map((c) => ({ ...c, author: c.author ? (who.get(c.author) ?? c.author) : null, approvedBy: c.approvedBy.map((a) => who.get(a) ?? a) })),
+  };
+}
+
+export async function putDraft(deps: ApiDeps, tx: Tx, ws: string, actor: Actor, body: unknown) {
+  const parsed = configSchema.safeParse(body);
+  if (!parsed.success) throw new ApiError(422, "the draft does not match the config schema", issues(parsed.error));
+  const next = parsed.data;
+  for (const [key, d] of Object.entries(next.destinations)) {
+    for (const s of deps.catalogue[d.module]?.secrets ?? []) {
+      if (s in d.settings) throw new ApiError(422, "a secret belongs in a connection", [{ path: `destinations.${key}.settings.${s}`, message: "save it as a connection instead" }]);
+    }
+  }
+  const now = deps.now();
+  await tx.select().from(workspaces).where(eq(workspaces.id, ws)).for("update");
+  const pub = await published(tx, ws);
+  const [d] = await tx.select().from(drafts).where(eq(drafts.workspaceId, ws));
+  const prev = d ? configSchema.parse(d.body) : pub.config;
+  const base = d ? ((await versionConfig(tx, ws, d.baseVersion)) ?? pub.config) : pub.config;
+  const edited = diff(prev, next).map((c) => c.item);
+  const pending = new Set(diff(base, next).map((c) => c.item));
+  const authors = Object.fromEntries(Object.entries({ ...(d?.authors ?? {}), ...Object.fromEntries(edited.map((i) => [i, actor.userId])) }).filter(([i]) => pending.has(i)));
+  if (pending.size === 0) {
+    await tx.delete(drafts).where(eq(drafts.workspaceId, ws));
+  } else if (d) {
+    await tx.update(drafts).set({ body: next, authors, updatedBy: actor.userId, updatedAt: now }).where(eq(drafts.workspaceId, ws));
+  } else {
+    await tx.insert(drafts).values({ workspaceId: ws, baseVersion: pub.version, body: next, authors, updatedBy: actor.userId, updatedAt: now });
+  }
+  if (edited.length) await audit(tx, ws, actor, now, "draft.edit", null, { items: edited });
+  return draftView(deps, tx, ws);
+}
+
+// D23: an approval records the hashes of the items it covers.
+export async function approve(deps: ApiDeps, tx: Tx, ws: string, actor: Actor, seen: Record<string, string>) {
+  const view = await draftView(deps, tx, ws);
+  const byItem = new Map(view.changes.map((c) => [c.item, c]));
+  const [d] = await tx.select({ authors: drafts.authors }).from(drafts).where(eq(drafts.workspaceId, ws));
+  for (const [item, hash] of Object.entries(seen)) {
+    const c = byItem.get(item);
+    if (!c || c.hash !== hash) throw new ApiError(409, `${item} changed since you looked at it. Review it again`);
+    if (d?.authors[item] === actor.userId) throw new ApiError(403, `you made the change to ${item}, so someone else must approve it`);
+  }
+  if (Object.keys(seen).length === 0) throw new ApiError(400, "name the items you approve");
+  const now = deps.now();
+  await tx.insert(approvals).values({ workspaceId: ws, approver: actor.userId, items: seen, at: now });
+  await audit(tx, ws, actor, now, "approve", null, { items: Object.keys(seen) });
+  return draftView(deps, tx, ws);
+}
+
+export async function publish(deps: ApiDeps, tx: Tx, ws: string, actor: Actor, req: { items?: string[] | undefined; note?: string | undefined }) {
+  const [w] = await tx.select().from(workspaces).where(eq(workspaces.id, ws)).for("update");
+  const [d] = await tx.select().from(drafts).where(eq(drafts.workspaceId, ws)).for("update");
+  if (!d) throw new ApiError(409, "the draft has no changes to publish");
+  const pub = await published(tx, ws);
+  if (d.baseVersion !== pub.version) {
+    throw new ApiError(409, `the draft is based on version ${d.baseVersion} but version ${pub.version} is published. Rebase the draft first`);
+  }
+  const draft = configSchema.parse(d.body);
+  const changed = diff(pub.config, draft).map((c) => c.item);
+  const chosen = req.items ?? changed;
+  for (const i of chosen) if (!changed.includes(i)) throw new ApiError(400, `${i} has no change to publish`);
+  if (chosen.length === 0) throw new ApiError(400, "choose at least one item");
+  const next = applyItems(pub.config, draft, chosen);
+
+  const problems = await check(deps, tx, ws, next);
+  if (problems.length) throw new ApiError(422, "the config has problems, so nothing was published", problems);
+
+  // B150, B154
+  const need = chosen.filter((i) => w!.approvals === "all" || (w!.approvals === "protected" && isProtected(i, [pub.config, draft], deps.catalogue)));
+  if (need.length) {
+    const di = items(draft);
+    const rows = await tx.select().from(approvals).where(eq(approvals.workspaceId, ws));
+    const missing = need.filter((i) => {
+      const hash = itemHash(i, di.get(i));
+      return !rows.some((a) => a.items[i] === hash && a.approver !== d.authors[i]);
+    });
+    if (missing.length) throw new ApiError(403, `waiting for approval of ${missing.join(", ")}`, missing.map((path) => ({ path, message: "needs approval" })));
+  }
+
+  const now = deps.now();
+  const version = pub.version + 1;
+  const changes = diff(pub.config, next);
+  await tx.insert(configVersions).values({ workspaceId: ws, version, body: next, kind: "publish", author: actor.email, publishedAt: now, changes, note: req.note ?? null });
+  // What was not chosen stays in the draft, now based on the new version.
+  const rest = diff(next, draft).map((c) => c.item);
+  if (rest.length === 0) await tx.delete(drafts).where(eq(drafts.workspaceId, ws));
+  else await tx.update(drafts).set({ baseVersion: version, authors: Object.fromEntries(Object.entries(d.authors).filter(([i]) => rest.includes(i))) }).where(eq(drafts.workspaceId, ws));
+  await spendApprovals(tx, ws, chosen);
+  await audit(tx, ws, actor, now, "publish", `version ${version}`, { items: chosen, note: req.note });
+  return { version, changes };
+}
+
+// A published item's approvals are used up.
+async function spendApprovals(tx: Tx, ws: string, published: string[]) {
+  for (const a of await tx.select().from(approvals).where(eq(approvals.workspaceId, ws))) {
+    const left = Object.fromEntries(Object.entries(a.items).filter(([i]) => !published.includes(i)));
+    if (Object.keys(left).length === 0) await tx.delete(approvals).where(eq(approvals.id, a.id));
+    else if (Object.keys(left).length !== Object.keys(a.items).length) await tx.update(approvals).set({ items: left }).where(eq(approvals.id, a.id));
+  }
+}
+
+// B38: the schema, module settings, names, and the connections each destination needs.
+async function check(deps: ApiDeps, tx: Tx, ws: string, config: Config): Promise<ConfigIssue[]> {
+  const names = (await tx.select({ name: sources.name }).from(sources).where(eq(sources.workspaceId, ws))).map((s) => s.name);
+  const res = validateConfig(config, { catalogue: deps.catalogue, sourceNames: names });
+  const out = res.ok ? [] : [...res.issues];
+  const wanted = Object.values(config.destinations).map((d) => d.connection).filter((x): x is string => !!x);
+  const conns = wanted.length ? await tx.select().from(connections).where(and(eq(connections.workspaceId, ws), inArray(connections.name, wanted))) : [];
+  for (const [key, d] of Object.entries(config.destinations)) {
+    const module = deps.catalogue[d.module];
+    if (!module) continue;
+    const required = module.secrets.filter((s) => module.settings instanceof z.ZodObject && !module.settings.shape[s].safeParse(undefined).success);
+    if (!d.connection) {
+      if (required.length) out.push({ path: `destinations.${key}.connection`, message: `${module.title} needs a connection with ${required.join(", ")}` });
+      continue;
+    }
+    const conn = conns.find((c) => c.name === d.connection);
+    if (!conn) out.push({ path: `destinations.${key}.connection`, message: `no connection named ${d.connection}` });
+    else if (conn.module !== d.module) out.push({ path: `destinations.${key}.connection`, message: `${d.connection} is a ${conn.module} connection` });
+    else for (const s of required) if (!(s in (conn.hints as Record<string, string>))) out.push({ path: `destinations.${key}.connection`, message: `${d.connection} has no ${s}` });
+  }
+  return out;
+}
+
+// B153: no approval, recorded with its reason.
+export async function rollback(deps: ApiDeps, tx: Tx, ws: string, actor: Actor, req: { version: number; reason: string }) {
+  await tx.select().from(workspaces).where(eq(workspaces.id, ws)).for("update");
+  const pub = await published(tx, ws);
+  const target = req.version >= 1 && req.version < pub.version ? await versionConfig(tx, ws, req.version) : undefined;
+  if (!target) throw new ApiError(400, `version ${req.version} is not an earlier published version`);
+  const now = deps.now();
+  const version = pub.version + 1;
+  const changes = diff(pub.config, target);
+  await tx.insert(configVersions).values({ workspaceId: ws, version, body: target, kind: "rollback", author: actor.email, publishedAt: now, changes, note: req.reason });
+  await audit(tx, ws, actor, now, "rollback", `version ${version}`, { to: req.version, reason: req.reason });
+  return { version, changes };
+}
+
+// Reapplies the draft's changes on the published version. Items also changed there are named.
+export async function rebase(deps: ApiDeps, tx: Tx, ws: string, actor: Actor) {
+  await tx.select().from(workspaces).where(eq(workspaces.id, ws)).for("update");
+  const [d] = await tx.select().from(drafts).where(eq(drafts.workspaceId, ws)).for("update");
+  const pub = await published(tx, ws);
+  if (!d || d.baseVersion === pub.version) return { conflicts: [], draft: await draftView(deps, tx, ws) };
+  const base = (await versionConfig(tx, ws, d.baseVersion)) ?? EMPTY_CONFIG;
+  const draft = configSchema.parse(d.body);
+  const mine = diff(base, draft).map((c) => c.item);
+  const theirs = new Set(diff(base, pub.config).map((c) => c.item));
+  const next = applyItems(pub.config, draft, mine);
+  const pending = diff(pub.config, next).map((c) => c.item);
+  if (pending.length === 0) await tx.delete(drafts).where(eq(drafts.workspaceId, ws));
+  else
+    await tx
+      .update(drafts)
+      .set({ baseVersion: pub.version, body: next, authors: Object.fromEntries(Object.entries(d.authors).filter(([i]) => pending.includes(i))), updatedBy: actor.userId, updatedAt: deps.now() })
+      .where(eq(drafts.workspaceId, ws));
+  return { conflicts: mine.filter((i) => theirs.has(i)), draft: await draftView(deps, tx, ws) };
+}
+
+function issues(e: z.ZodError): ConfigIssue[] {
+  return e.issues.map((i) => ({ path: i.path.join("."), message: i.message }));
+}

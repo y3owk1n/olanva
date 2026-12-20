@@ -1,0 +1,56 @@
+import type { Auth } from "@fluxwren/auth";
+import type { Db, Role, Tx } from "@fluxwren/db";
+import type { DestinationModule } from "@fluxwren/destinations";
+
+export type ApiDeps = {
+  db: Db;
+  auth: Auth;
+  catalogue: Record<string, DestinationModule<any>>;
+  secretKey: Buffer;
+  // FW_PUBLIC_URL, the console's origin.
+  publicUrl: string;
+  now: () => Date;
+};
+
+export type Actor = {
+  userId: string;
+  email: string;
+  instanceAdmin: boolean;
+  // Set when the request came with an API key, which is bound to one workspace.
+  keyWorkspace?: string;
+};
+
+export type Member = { workspaceId: string; role: Role; approver: boolean };
+
+export type Env = {
+  Variables: {
+    actor: Actor;
+    member: Member;
+    // Runs fn in the request's workspace (B140).
+    ws: <T>(fn: (tx: Tx) => Promise<T>) => Promise<T>;
+  };
+};
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: 400 | 401 | 403 | 404 | 409 | 422,
+    message: string,
+    readonly issues?: unknown,
+  ) {
+    super(message);
+  }
+}
+
+// What each role may do (D19, B123).
+const CAN = {
+  read: ["owner", "marketer", "privacy", "viewer"],
+  edit: ["owner", "marketer"],
+  manage: ["owner"],
+  erase: ["owner", "privacy"],
+} as const satisfies Record<string, readonly Role[]>;
+
+export function need(m: Member, action: keyof typeof CAN): void {
+  if (!(CAN[action] as readonly Role[]).includes(m.role)) {
+    throw new ApiError(403, `a ${m.role} cannot ${action} in this workspace`);
+  }
+}

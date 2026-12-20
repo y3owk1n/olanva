@@ -1,0 +1,80 @@
+import { randomBytes } from "node:crypto";
+import { createAuth } from "@fluxwren/auth";
+import { catalogue } from "@fluxwren/destinations";
+import { freshDatabase, type TestDatabase } from "@fluxwren/testkit";
+import { createApi } from "../src/index.js";
+
+export const ORIGIN = "http://console.test";
+
+export type Client = {
+  email: string;
+  headers: Record<string, string>;
+  get: (path: string) => Promise<{ status: number; body: any; text: string }>;
+  post: (path: string, body?: unknown) => Promise<{ status: number; body: any; text: string }>;
+  put: (path: string, body?: unknown) => Promise<{ status: number; body: any; text: string }>;
+  del: (path: string) => Promise<{ status: number; body: any; text: string }>;
+};
+
+export async function harness(now: () => Date = () => new Date()) {
+  const t: TestDatabase = await freshDatabase();
+  const auth = createAuth({ pool: t.db.$client, secret: randomBytes(32).toString("hex"), baseURL: ORIGIN });
+  const secretKey = randomBytes(32);
+  const app = createApi({ db: t.db, auth, catalogue, secretKey, publicUrl: ORIGIN, now });
+
+  const call = (headers: Record<string, string>) => async (method: string, path: string, body?: unknown) => {
+    const res = await app.request(path, {
+      method,
+      headers: { ...headers, ...(body === undefined ? {} : { "content-type": "application/json" }) },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    const text = await res.text();
+    let json: unknown;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      json = undefined;
+    }
+    return { status: res.status, body: json as any, text };
+  };
+  const client = (email: string, headers: Record<string, string>): Client => {
+    const c = call(headers);
+    return { email, headers, get: (p) => c("GET", p), post: (p, b) => c("POST", p, b ?? {}), put: (p, b) => c("PUT", p, b ?? {}), del: (p) => c("DELETE", p) };
+  };
+
+  // A user created server-side, as `fluxwren admin create` does, then signed in over HTTP.
+  async function user(name: string, opts: { admin?: boolean } = {}): Promise<Client> {
+    const email = `${name}-${randomBytes(3).toString("hex")}@shop.example`;
+    const password = randomBytes(16).toString("hex");
+    await auth.api.createUser({ body: { email, password, name, role: opts.admin ? "admin" : "user" } });
+    const res = await app.request("/api/auth/sign-in/email", {
+      method: "POST",
+      headers: { origin: ORIGIN, "content-type": "application/json" },
+      body: JSON.stringify({ email, password }),
+    });
+    if (res.status !== 200) throw new Error(`sign in failed: ${res.status} ${await res.text()}`);
+    const cookie = res.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+    return client(email, { cookie, origin: ORIGIN });
+  }
+
+  // A workspace whose owner is a fresh user, with the other members given.
+  async function workspace(roles: Record<string, { role: "owner" | "marketer" | "privacy" | "viewer"; approver?: boolean }> = {}) {
+    const admin = await user("admin", { admin: true });
+    const created = await admin.post("/api/v1/workspaces", { name: `Shop ${randomBytes(3).toString("hex")}` });
+    const ws = created.body.workspace.id as string;
+    const out: Record<string, Client> = { owner: admin };
+    for (const [name, r] of Object.entries(roles)) {
+      const u = await user(name);
+      const set = await admin.put(`/api/v1/w/${ws}/members`, { email: u.email, role: r.role, approver: r.approver ?? false });
+      if (set.status !== 200) throw new Error(`member ${name}: ${set.text}`);
+      out[name] = u;
+    }
+    return { ws, path: `/api/v1/w/${ws}`, users: out };
+  }
+
+  return { t, app, auth, secretKey, user, workspace, client };
+}
+
+export const hookConfig = (url = "https://hooks.example/in", extra: Record<string, unknown> = {}) => ({
+  v: 1,
+  destinations: { hook: { module: "webhook", settings: { url }, ...extra } },
+});

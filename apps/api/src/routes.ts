@@ -1,0 +1,275 @@
+import { randomBytes } from "node:crypto";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { Hono } from "hono";
+import { z } from "zod";
+import { encryptSecrets, hint } from "@fluxwren/config";
+import { apiKeys, asSystem, auditLog, configVersions, connections, hashSecret, members, newApiKey, newSecret, newWriteKey, ROLES, sources, workspaces, type Tx } from "@fluxwren/db";
+import { workspace } from "./actor.js";
+import { audit } from "./audit.js";
+import { ApiError, need, type ApiDeps, type Env } from "./context.js";
+import { approve, draftView, publish, putDraft, rebase, rollback } from "./drafts.js";
+
+async function body<S extends z.ZodType>(req: Request, schema: S): Promise<z.infer<S>> {
+  let raw: unknown;
+  try {
+    raw = await req.json();
+  } catch {
+    throw new ApiError(400, "the body must be JSON");
+  }
+  const r = schema.safeParse(raw);
+  if (!r.success) throw new ApiError(400, "the request is not valid", r.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })));
+  return r.data;
+}
+
+export function routes(deps: ApiDeps) {
+  const api = new Hono<Env>();
+
+  // B142: only the workspaces the user belongs to.
+  api.get("/workspaces", async (c) => {
+    const a = c.get("actor");
+    const rows = await asSystem(deps.db, (tx) =>
+      tx
+        .select({ id: workspaces.id, name: workspaces.name, role: members.role, approver: members.approver })
+        .from(members)
+        .innerJoin(workspaces, eq(workspaces.id, members.workspaceId))
+        .where(eq(members.userId, a.userId))
+        .orderBy(asc(workspaces.name)),
+    );
+    return c.json({ workspaces: rows.filter((w) => !a.keyWorkspace || w.id === a.keyWorkspace) });
+  });
+
+  api.post("/workspaces", async (c) => {
+    const a = c.get("actor");
+    if (!a.instanceAdmin) throw new ApiError(403, "only an instance admin creates workspaces");
+    const { name } = await body(c.req.raw, z.object({ name: z.string().trim().min(1).max(100) }));
+    const ws = await asSystem(deps.db, async (tx) => {
+      const [w] = await tx.insert(workspaces).values({ name }).returning();
+      await tx.insert(members).values({ workspaceId: w!.id, userId: a.userId, role: "owner" });
+      return w!;
+    });
+    return c.json({ workspace: ws }, 201);
+  });
+
+  // Instance admins add users. The password is shown once.
+  api.post("/users", async (c) => {
+    if (!c.get("actor").instanceAdmin) throw new ApiError(403, "only an instance admin adds users");
+    const b = await body(c.req.raw, z.object({ email: z.email(), name: z.string().trim().min(1).max(100) }));
+    const password = randomBytes(18).toString("base64url");
+    // Forward the headers so Better Auth checks the session itself.
+    const r = await deps.auth.api.createUser({ body: { ...b, password, role: "user" }, headers: c.req.raw.headers });
+    return c.json({ user: { id: r.user.id, email: r.user.email }, password }, 201);
+  });
+
+  const w = new Hono<Env>();
+  w.use("*", workspace(deps));
+
+  w.get("/draft", async (c) => c.json(await c.get("ws")((tx) => draftView(deps, tx, c.get("member").workspaceId))));
+  w.put("/draft", async (c) => {
+    need(c.get("member"), "edit");
+    const { config } = await body(c.req.raw, z.object({ config: z.unknown() }));
+    return c.json(await c.get("ws")((tx) => putDraft(deps, tx, c.get("member").workspaceId, c.get("actor"), config)));
+  });
+  w.post("/draft/rebase", async (c) => {
+    need(c.get("member"), "edit");
+    return c.json(await c.get("ws")((tx) => rebase(deps, tx, c.get("member").workspaceId, c.get("actor"))));
+  });
+  w.post("/approvals", async (c) => {
+    const m = c.get("member");
+    if (!m.approver || !["owner", "marketer"].includes(m.role)) throw new ApiError(403, "you do not have the approver permission");
+    const { items } = await body(c.req.raw, z.object({ items: z.record(z.string(), z.string()) }));
+    return c.json(await c.get("ws")((tx) => approve(deps, tx, m.workspaceId, c.get("actor"), items)));
+  });
+  w.post("/publish", async (c) => {
+    need(c.get("member"), "edit");
+    const b = await body(c.req.raw, z.object({ items: z.array(z.string()).optional(), note: z.string().max(500).optional() }));
+    return c.json(await c.get("ws")((tx) => publish(deps, tx, c.get("member").workspaceId, c.get("actor"), b)));
+  });
+  w.post("/rollback", async (c) => {
+    need(c.get("member"), "edit");
+    const b = await body(c.req.raw, z.object({ version: z.number().int(), reason: z.string().trim().min(1).max(500) }));
+    return c.json(await c.get("ws")((tx) => rollback(deps, tx, c.get("member").workspaceId, c.get("actor"), b)));
+  });
+  w.get("/versions", async (c) => {
+    const rows = await c.get("ws")((tx) =>
+      tx
+        .select({ version: configVersions.version, kind: configVersions.kind, author: configVersions.author, publishedAt: configVersions.publishedAt, changes: configVersions.changes, note: configVersions.note })
+        .from(configVersions)
+        .where(eq(configVersions.workspaceId, c.get("member").workspaceId))
+        .orderBy(desc(configVersions.version)),
+    );
+    return c.json({ versions: rows });
+  });
+  w.get("/versions/:n", async (c) => {
+    const [v] = await c.get("ws")((tx) =>
+      tx.select().from(configVersions).where(and(eq(configVersions.workspaceId, c.get("member").workspaceId), eq(configVersions.version, Number(c.req.param("n"))))),
+    );
+    if (!v) throw new ApiError(404, "no such version");
+    return c.json({ version: v });
+  });
+
+  w.put("/settings", async (c) => {
+    const m = c.get("member");
+    need(m, "manage");
+    const b = await body(c.req.raw, z.object({ approvals: z.enum(["off", "all", "protected"]) }));
+    await c.get("ws")(async (tx) => {
+      await tx.update(workspaces).set(b).where(eq(workspaces.id, m.workspaceId));
+      await audit(tx, m.workspaceId, c.get("actor"), deps.now(), "settings", null, b);
+    });
+    return c.json(b);
+  });
+
+  w.get("/members", async (c) => {
+    const rows = await c.get("ws")((tx) =>
+      tx.execute<{ user_id: string; email: string; name: string; role: string; approver: boolean }>(
+        sql`select m.user_id, u.email, u.name, m.role, m.approver from members m join auth."user" u on u.id = m.user_id where m.workspace_id = ${c.get("member").workspaceId} order by u.email`,
+      ),
+    );
+    return c.json({ members: rows.rows.map((r) => ({ userId: r.user_id, email: r.email, name: r.name, role: r.role, approver: r.approver })) });
+  });
+  w.put("/members", async (c) => {
+    const m = c.get("member");
+    need(m, "manage");
+    const b = await body(c.req.raw, z.object({ email: z.email(), role: z.enum(ROLES), approver: z.boolean().default(false) }));
+    const found = await c.get("ws")((tx) => tx.execute<{ id: string }>(sql`select id from auth."user" where lower(email) = lower(${b.email})`));
+    const userId = found.rows[0]?.id;
+    if (!userId) throw new ApiError(404, `no user with the email ${b.email}. An instance admin adds users first`);
+    const approver = b.approver && (b.role === "owner" || b.role === "marketer");
+    await c.get("ws")(async (tx) => {
+      await tx
+        .insert(members)
+        .values({ workspaceId: m.workspaceId, userId, role: b.role, approver })
+        .onConflictDoUpdate({ target: [members.workspaceId, members.userId], set: { role: b.role, approver } });
+      await lastOwnerGuard(tx, m.workspaceId);
+      await audit(tx, m.workspaceId, c.get("actor"), deps.now(), "member.set", b.email, { role: b.role, approver });
+    });
+    return c.json({ userId, role: b.role, approver });
+  });
+  w.delete("/members/:userId", async (c) => {
+    const m = c.get("member");
+    need(m, "manage");
+    await c.get("ws")(async (tx) => {
+      await tx.delete(members).where(and(eq(members.workspaceId, m.workspaceId), eq(members.userId, c.req.param("userId"))));
+      await lastOwnerGuard(tx, m.workspaceId);
+      await audit(tx, m.workspaceId, c.get("actor"), deps.now(), "member.remove", c.req.param("userId"));
+    });
+    return c.body(null, 204);
+  });
+
+  // B124: secrets go in, only their last four characters come out.
+  w.get("/connections", async (c) => {
+    const rows = await c.get("ws")((tx) =>
+      tx
+        .select({ name: connections.name, module: connections.module, hints: connections.hints, updatedBy: connections.updatedBy, updatedAt: connections.updatedAt })
+        .from(connections)
+        .where(eq(connections.workspaceId, c.get("member").workspaceId))
+        .orderBy(asc(connections.name)),
+    );
+    return c.json({ connections: rows });
+  });
+  w.put("/connections/:name", async (c) => {
+    const m = c.get("member");
+    need(m, "edit");
+    const name = c.req.param("name");
+    if (!/^[a-z][a-z0-9_-]{0,62}$/.test(name)) throw new ApiError(400, "a connection name is lowercase letters, digits, - and _");
+    const b = await body(c.req.raw, z.object({ module: z.string(), secrets: z.record(z.string(), z.string().min(1)) }));
+    const module = deps.catalogue[b.module];
+    if (!module) throw new ApiError(400, `no module named ${b.module}`);
+    for (const k of Object.keys(b.secrets)) if (!module.secrets.includes(k)) throw new ApiError(400, `${module.title} has no secret named ${k}`);
+    const hints = Object.fromEntries(Object.entries(b.secrets).map(([k, v]) => [k, hint(v)]));
+    const now = deps.now();
+    await c.get("ws")(async (tx) => {
+      const values = { module: b.module, secrets: encryptSecrets(deps.secretKey, b.secrets), hints, updatedBy: c.get("actor").email, updatedAt: now };
+      await tx
+        .insert(connections)
+        .values({ workspaceId: m.workspaceId, name, ...values })
+        .onConflictDoUpdate({ target: [connections.workspaceId, connections.name], set: values });
+      await audit(tx, m.workspaceId, c.get("actor"), now, "connection.set", name, { module: b.module, keys: Object.keys(b.secrets) });
+    });
+    return c.json({ name, module: b.module, hints });
+  });
+  w.delete("/connections/:name", async (c) => {
+    const m = c.get("member");
+    need(m, "edit");
+    await c.get("ws")(async (tx) => {
+      await tx.delete(connections).where(and(eq(connections.workspaceId, m.workspaceId), eq(connections.name, c.req.param("name"))));
+      await audit(tx, m.workspaceId, c.get("actor"), deps.now(), "connection.remove", c.req.param("name"));
+    });
+    return c.body(null, 204);
+  });
+
+  w.get("/sources", async (c) => {
+    const rows = await c.get("ws")((tx) =>
+      tx
+        .select({ id: sources.id, name: sources.name, type: sources.type, writeKey: sources.writeKey, origins: sources.origins, auth: sources.auth })
+        .from(sources)
+        .where(eq(sources.workspaceId, c.get("member").workspaceId))
+        .orderBy(asc(sources.name)),
+    );
+    return c.json({ sources: rows });
+  });
+  w.post("/sources", async (c) => {
+    const m = c.get("member");
+    need(m, "manage");
+    const b = await body(
+      c.req.raw,
+      z.object({
+        name: z.string().trim().min(1).max(100),
+        type: z.enum(["browser", "server"]),
+        origins: z.array(z.url()).default([]),
+        auth: z.enum(["secret", "writeKey"]).default("secret"),
+      }),
+    );
+    if (b.type === "browser" && b.origins.length === 0) throw new ApiError(400, "a browser source needs the origins of its sites");
+    const writeKey = newWriteKey();
+    const secret = b.type === "server" && b.auth === "secret" ? newSecret() : undefined;
+    const [s] = await c.get("ws")(async (tx) => {
+      const r = await tx
+        .insert(sources)
+        .values({ workspaceId: m.workspaceId, name: b.name, type: b.type, writeKey, origins: b.origins.map((o) => new URL(o).origin), auth: b.auth, secretHash: secret ? hashSecret(secret) : null })
+        .returning({ id: sources.id });
+      await audit(tx, m.workspaceId, c.get("actor"), deps.now(), "source.create", b.name, { type: b.type });
+      return r;
+    });
+    return c.json({ source: { id: s!.id, name: b.name, type: b.type, writeKey, ...(secret ? { secret } : {}) } }, 201);
+  });
+
+  // An API key acts as its user, with their role in this workspace.
+  w.get("/keys", async (c) => {
+    const rows = await c.get("ws")((tx) =>
+      tx
+        .select({ id: apiKeys.id, name: apiKeys.name, last4: apiKeys.last4, createdAt: apiKeys.createdAt, lastUsedAt: apiKeys.lastUsedAt })
+        .from(apiKeys)
+        .where(and(eq(apiKeys.workspaceId, c.get("member").workspaceId), eq(apiKeys.userId, c.get("actor").userId)))
+        .orderBy(desc(apiKeys.createdAt)),
+    );
+    return c.json({ keys: rows });
+  });
+  w.post("/keys", async (c) => {
+    const m = c.get("member");
+    const { name } = await body(c.req.raw, z.object({ name: z.string().trim().min(1).max(100) }));
+    const key = newApiKey();
+    const [k] = await c.get("ws")((tx) =>
+      tx.insert(apiKeys).values({ workspaceId: m.workspaceId, userId: c.get("actor").userId, name, hash: hashSecret(key), last4: hint(key), createdAt: deps.now() }).returning({ id: apiKeys.id }),
+    );
+    return c.json({ id: k!.id, name, key }, 201);
+  });
+  w.delete("/keys/:id", async (c) => {
+    await c.get("ws")((tx) => tx.delete(apiKeys).where(and(eq(apiKeys.id, c.req.param("id")), eq(apiKeys.userId, c.get("actor").userId))));
+    return c.body(null, 204);
+  });
+
+  w.get("/audit", async (c) => {
+    const rows = await c.get("ws")((tx) =>
+      tx.select().from(auditLog).where(eq(auditLog.workspaceId, c.get("member").workspaceId)).orderBy(desc(auditLog.id)).limit(200),
+    );
+    return c.json({ entries: rows });
+  });
+
+  api.route("/w/:ws", w);
+  return api;
+}
+
+async function lastOwnerGuard(tx: Tx, ws: string) {
+  const [r] = await tx.select({ n: sql<number>`count(*)::int` }).from(members).where(and(eq(members.workspaceId, ws), eq(members.role, "owner")));
+  if (!r || r.n === 0) throw new ApiError(409, "a workspace needs at least one owner");
+}
