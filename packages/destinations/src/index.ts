@@ -9,7 +9,7 @@ import { fixtures as webhookFixtures, webhook } from "./webhook/index.js";
 
 export * from "./module.js";
 export * from "./pii.js";
-export { prepare, type Prepared } from "./prepare.js";
+export { e164, prepare, type Prepared } from "./prepare.js";
 export type { BrowserPart } from "./browser-part.js";
 
 // Every module a config can name, by its module name.

@@ -5,7 +5,7 @@ import { eventCountry, normalise, rewrite, type E164 } from "./pii.js";
 
 export type Prepared = { skip: string } | { payload: unknown; issues: Issue[] };
 
-const e164: E164 = (v, country) => {
+export const e164: E164 = (v, country) => {
   const n = parsePhoneNumberFromString(v, country ? { defaultCountry: country as CountryCode } : undefined);
   return n?.isPossible() ? n.number : undefined;
 };
