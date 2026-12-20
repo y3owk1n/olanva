@@ -286,7 +286,24 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
     const now = deps.now().getTime();
     const purposes = granted(policy, parsed.data.purposes, gpcOn(c));
     const { id, consent } = readCookies(c.req.header("cookie"));
-    if (consent?.p.join() !== purposes.join()) c.header("set-cookie", cookie("fw_consent", encodeFwConsent({ p: purposes, t: now, cv: String(version) })), { append: true });
+    if (consent?.p.join() !== purposes.join()) {
+      c.header("set-cookie", cookie("fw_consent", encodeFwConsent({ p: purposes, t: now, cv: String(version) })), { append: true });
+      // D31: a known visitor's changed answer reaches their profile even if no event follows,
+      // as when a denial clears fw_id. The router applies it and sends it nowhere.
+      if (id && parsed.data.signals?.["answered"] === true) {
+        const eventId = uuidv7();
+        await asSystem(db, (tx) =>
+          tx.insert(ingestQueue).values({
+            workspaceId: source.workspaceId,
+            sourceId: source.id,
+            eventId,
+            receivedAt: deps.now(),
+            body: { type: "consent", messageId: eventId, anonymousId: id.a, timestamp: deps.now().toISOString(), context: { consent: { purposes, signals: parsed.data.signals } } },
+            ownOrigin: null,
+          }),
+        );
+      }
+    }
     if (!purposes.includes(policy.identity.purpose)) {
       if (id) c.header("set-cookie", cookie("fw_id", "", 0), { append: true });
       return c.json({ purposes, anonymousId: null, session: null });
