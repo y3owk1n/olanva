@@ -66,6 +66,9 @@ const stored = async (ids: string[]) => {
   return rows.filter((r) => ids.includes(r.eventId));
 };
 const cookies = async (context: BrowserContext) => Object.fromEntries((await context.cookies()).map((c) => [c.name, c]));
+const decoded = (value: string) => JSON.parse(Buffer.from(value.slice(2), "base64url").toString());
+const delivery = async (eventId: string, destination: string) =>
+  (await asSystem(site.t.db, (tx) => tx.select().from(deliveries).where(and(eq(deliveries.eventId, eventId), eq(deliveries.destination, destination)))))[0];
 
 test("B5 a granted identity purpose sets fw_id, the next page and the backend use its id, and the destinations that need it get the events", async ({ page, context }) => {
   const answers: string[] = [];
@@ -107,4 +110,69 @@ test("B5 a denial sets no fw_id, events carry an ephemeral id, and a destination
   await route();
   const [d] = await asSystem(site.t.db, (tx) => tx.select().from(deliveries).where(and(eq(deliveries.eventId, id), eq(deliveries.destination, "hook"))));
   expect(d).toMatchObject({ status: "skipped", skipReason: "consent not granted for analytics" });
+});
+
+test("B13 a consent answer that changes consent sets fw_consent, and a withdrawal reaches it with no event to send", async ({ page, context }) => {
+  await open(page, "/");
+  await fw(page).consent(["analytics"]);
+  const before = await cookies(context);
+  expect(decoded(before["fw_consent"]!.value)).toMatchObject({ p: ["necessary", "analytics"], cv: "1" });
+  await fw(page).consent([]);
+  const after = await cookies(context);
+  expect(decoded(after["fw_consent"]!.value).p).toEqual(["necessary"]);
+  expect(after["fw_id"]).toBeUndefined();
+});
+
+test("B55 a withdrawal applies to every event after it on both paths, and to none before it", async ({ page }) => {
+  await open(page, "/");
+  await fw(page).consent(["analytics"]);
+  const kept = await fw(page).track("Signed Up");
+  await fw(page).consent([]);
+  const after = await fw(page).track("Signed Up");
+  await page.evaluate(() => fetch("/api/order", { method: "POST" }));
+  await expect.poll(async () => (await stored([kept, after])).length, { timeout: 10_000 }).toBe(2);
+  expect(await delivery(kept, "hook")).toMatchObject({ status: "sent" });
+  expect(await delivery(after, "hook")).toMatchObject({ status: "skipped" });
+  // The backend's event, sent with the cookie the withdrawal left.
+  await route();
+  const rows = await asSystem(site.t.db, (tx) => tx.select().from(events).where(eq(events.name, "Order Paid")));
+  const last = rows.sort((a, b) => a.id - b.id).at(-1)!;
+  expect(await delivery(last.eventId, "hook")).toMatchObject({ status: "skipped" });
+});
+
+test("B51 a browser part does not run until its purposes are granted", async ({ page }) => {
+  const before = ph.requests.length;
+  await open(page, "/");
+  await fw(page).consent(["marketing"]);
+  await fw(page).track("Order Completed");
+  await page.waitForTimeout(1500);
+  expect(ph.requests.length).toBe(before);
+  await fw(page).consent(["analytics"]);
+  const id = await fw(page).track("Order Completed");
+  await expect.poll(() => ph.requests.length, { timeout: 10_000 }).toBe(before + 1);
+  expect((ph.requests.at(-1)!.body as { uuid: string }).uuid).toBe(id);
+});
+
+test("B52 events tracked before the CMP answers wait in page memory and leave as pending when the page closes", async ({ page }) => {
+  await open(page, "/");
+  const id = await fw(page).track("Product Viewed");
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("fw_q:")))).toEqual([]);
+  await page.goto(`${site.origin}/next`);
+  await expect.poll(async () => (await stored([id])).length, { timeout: 10_000 }).toBe(1);
+  const [row] = await stored([id]);
+  expect(row).toMatchObject({ ephemeral: true });
+  expect((row!.body as { context: { consent: unknown } }).context.consent).toEqual({ purposes: ["necessary"], signals: {}, pending: true });
+  expect(await delivery(id, "hook")).toMatchObject({ status: "skipped" });
+});
+
+test.describe("with GPC", () => {
+  test.use({ extraHTTPHeaders: { "sec-gpc": "1" } });
+  test("B54 a browser sending Sec-GPC: 1 has the purposes in gpc.deny removed from its consent", async ({ page, context }) => {
+    await open(page, "/");
+    await fw(page).consent(["analytics", "marketing"]);
+    const id = await fw(page).track("Signed Up");
+    expect(decoded((await cookies(context))["fw_consent"]!.value).p).toEqual(["necessary", "analytics"]);
+    await expect.poll(async () => (await stored([id])).length, { timeout: 10_000 }).toBe(1);
+    expect((((await stored([id]))[0]!.body as { context: { consent: { purposes: string[] } } }).context.consent.purposes)).toEqual(["necessary", "analytics"]);
+  });
 });
