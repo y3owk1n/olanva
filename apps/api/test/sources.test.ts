@@ -628,3 +628,28 @@ test("B183 a stage reached once is delivered and counted once, however often the
   const [counted] = (await asSystem(h.t.db, (tx) => tx.execute<{ n: number }>(sql`select sum(count)::int as n from rollups where workspace_id = ${s.ws} and event = 'Deal Won'`))).rows;
   expect(counted!.n).toBe(1);
 });
+
+test("B189 a CRM read on a schedule alerts when its reads fail for the window, not when nothing changed", async () => {
+  clock = new Date();
+  const s = await hubspotSource();
+  const hs = fakeHubspot();
+  const pull = () => pullSources({ db: h.t.db, now: () => clock, secretKey: h.secretKey, fetch: hs.fetch });
+  const alerting = { db: h.t.db, now: () => clock, secretKey: h.secretKey };
+  const messages = async () => (await s.mia.get(`${s.path}/alerts`)).body.alerts.map((a: any) => a.message);
+  expect((await s.mia.post(`${s.path}/alert-rules`, { name: "CRM quiet", kind: "silence", source: "crm", window: "1h" })).status).toBe(201);
+  // Nothing changed in HubSpot all afternoon, and every read worked.
+  for (let i = 0; i < 4; i++) {
+    clock = new Date(clock.getTime() + 30 * 60_000);
+    await pull();
+    await checkAlerts(alerting);
+  }
+  expect(await messages()).toEqual([]);
+  // Then the token stops working.
+  for (let n = 1; n < 100; n++) hs.fails.add(hs.calls() + n);
+  for (let i = 0; i < 3; i++) {
+    clock = new Date(clock.getTime() + 30 * 60_000);
+    await pull();
+    await checkAlerts(alerting);
+  }
+  expect(await messages()).toEqual(["CRM quiet: crm has not been read in the last 1h"]);
+});
