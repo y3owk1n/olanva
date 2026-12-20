@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 import { randomBytes } from "node:crypto";
+import { writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { sql } from "drizzle-orm";
 import { createAuth } from "@fluxwren/auth";
 import { asSystem, connect, hashSecret, inWorkspace, members, newSecret, newWriteKey, sources, workspaces } from "@fluxwren/db";
 import { TAIL_CHANNEL, type TailSummary } from "@fluxwren/spec";
+import { planTypes } from "./types.js";
 
 const USAGE = `usage:
   fluxwren admin create --email <email> [--name <name>] [--json]
@@ -13,9 +15,10 @@ const USAGE = `usage:
   fluxwren tail [--workspace <id>] [--source <id>] [--event <name>] [--id <anonymous or user id>] [--json]
   fluxwren replay --destination <name>... (--dead | --from <time> --to <time>) [--force] [--json]
   fluxwren doctor [--json]
+  fluxwren types [--out <file>]
 
 admin, workspace, source and tail are operator commands over DATABASE_URL.
-replay and doctor use the admin API: FLUXWREN_API_URL and FLUXWREN_API_KEY (made in the console).`;
+replay, doctor and types use the admin API: FLUXWREN_API_URL and FLUXWREN_API_KEY (made in the console).`;
 
 function fail(message: string): never {
   process.stderr.write(`${message}\n`);
@@ -112,6 +115,19 @@ async function doctor(json: boolean): Promise<void> {
   }
 }
 
+// B62: the published plan as types, to stdout or a file the site's tsconfig includes.
+async function types(out: string | undefined): Promise<void> {
+  const { call, ws } = await api();
+  const { versions } = (await call("GET", `${ws}/versions`)) as { versions: { version: number }[] };
+  const latest = versions[0] ?? fail("nothing is published yet, so there is no plan to type");
+  const { version } = (await call("GET", `${ws}/versions/${latest.version}`)) as { version: { body: { plan?: Record<string, object> } } };
+  const text = planTypes(version.body.plan ?? {}, latest.version);
+  if (out) {
+    writeFileSync(out, text);
+    process.stderr.write(`wrote ${out}\n`);
+  } else process.stdout.write(text);
+}
+
 async function main(argv: string[]): Promise<void> {
   const { values, positionals } = parseArgs({
     args: argv,
@@ -133,6 +149,7 @@ async function main(argv: string[]): Promise<void> {
       to: { type: "string" },
       force: { type: "boolean", default: false },
       json: { type: "boolean", default: false },
+      out: { type: "string" },
     },
   });
   const [noun, verb, arg] = positionals;
@@ -140,6 +157,7 @@ async function main(argv: string[]): Promise<void> {
     process.stdout.write(values.json ? `${JSON.stringify(data)}\n` : `${human}\n`);
   if (noun === "replay") return replay(values, print);
   if (noun === "doctor") return doctor(values.json ?? false);
+  if (noun === "types") return types(values.out);
   const url = process.env["DATABASE_URL"] ?? fail("DATABASE_URL is not set");
   const db = connect(url);
 
