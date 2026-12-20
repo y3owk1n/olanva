@@ -223,11 +223,27 @@ violations(event_id, rule, payload, created_at)
 
 ## Raw log
 
-`s3://<bucket>/raw/source=<id>/dt=<yyyy-mm-dd>/hr=<hh>/<collector>-<seq>.ndjson.gz`
+`s3://<bucket>/raw/ws=<workspace>/src=<source>/dt=<yyyy-mm-dd>/hr=<hh>/<collector>-<seq>.ndjson.gz`
 
-One line per accepted event, as received plus enrichment. Personal fields
-are encrypted with the anchor identifier's key (D12). Blocked events are
-kept too. Retention defaults to 90 days.
+One line per accepted event, as received plus enrichment, in a versioned
+envelope fixed from step 1 so step 9 changes values, not the format:
+
+```
+{ "v": 1, "ws": "<workspace>", "src": "<source>", "rcv": "<received at>", "id": "<event id>",
+  "anchor": { "type": "anonymous_id" | "user_id", "value": "..." },
+  "pii": { "enc": "none", "data": { "<path>": <value>, ... } },
+  "event": { ...the event with the pii paths removed } }
+```
+
+Personal fields are lifted out of `event` into `pii.data` by path. Until the
+tracking plan (step 6) marks fields, the paths are a fixed default list:
+`traits.email`, `traits.phone`, `traits.name`, `traits.firstName`,
+`traits.lastName`, `traits.address`, the same under `context.traits`, and
+`context.ip`. From step 9 `pii` becomes
+`{ "enc": "aes-256-gcm", "kid": "<anchor key id>", "iv": "...", "ct": "..." }`,
+encrypted with the anchor identifier's key (D12). A reader merges `pii.data`
+back into `event` when it can decrypt, and leaves the paths out when it
+cannot. Blocked events are kept too. Retention defaults to 90 days.
 
 ## Router order
 
