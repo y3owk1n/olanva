@@ -43,8 +43,8 @@ test("B36 replay resends dead deliveries or raw log events with their ids, skips
   await flushRawLog({ db: h.t.db, s3, bucket, instance: "test" });
   await routeBatch(deps);
 
-  // The vendor refuses, so both go dead.
-  vendor.respond({ status: 400, body: { error: "bad" } });
+  // The vendor refuses the batch and each event resent alone, so both go dead.
+  vendor.respond(...Array.from({ length: 3 }, () => ({ status: 400, body: { error: "bad" } })));
   await deliverDue(deps);
   const run = async (req: object) => {
     const r = await mia.post(`${path}/replays`, req);
@@ -56,26 +56,26 @@ test("B36 replay resends dead deliveries or raw log events with their ids, skips
 
   const deadRun = await run({ destinations: ["hook"], mode: "dead" });
   expect(deadRun).toMatchObject({ status: "done", report: { resent: 2, alreadySent: 0 } });
-  expect(sentIds()).toEqual(["e1", "e2", "e1", "e2"]);
+  expect(sentIds()).toEqual(["e1", "e2", "e1", "e2", "e1", "e2"]);
 
   const again = await run({ destinations: ["hook"], mode: "range", from, to });
   expect(again.report).toMatchObject({ resent: 0, alreadySent: 2 });
-  expect(sentIds()).toHaveLength(4);
+  expect(sentIds()).toHaveLength(6);
 
   const forced = await run({ destinations: ["hook"], mode: "range", from, to, force: true });
   expect(forced.report).toMatchObject({ resent: 2, alreadySent: 0 });
-  expect(sentIds()).toEqual(["e1", "e2", "e1", "e2", "e1", "e2"]);
+  expect(sentIds()).toEqual(["e1", "e2", "e1", "e2", "e1", "e2", "e1", "e2"]);
 
   now = new Date(Date.now() + 31 * 86_400_000);
   const old = await run({ destinations: ["hook"], mode: "range", from, to, force: true });
   expect(old.report).toMatchObject({ resent: 0, tooOld: { count: 2, eventIds: ["e1", "e2"] } });
-  expect(sentIds()).toHaveLength(6);
+  expect(sentIds()).toHaveLength(8);
 
   // A destination whose rules do not take these events gets none of them.
   now = new Date();
   const other = await run({ destinations: ["leads"], mode: "range", from, to, force: true });
   expect(other.report).toMatchObject({ resent: 0, notRouted: 2 });
-  expect(sentIds()).toHaveLength(6);
+  expect(sentIds()).toHaveLength(8);
 
   const entries = (await mia.get(`${path}/audit`)).body.entries.filter((e: any) => e.action === "replay");
   expect(entries).toHaveLength(5);
