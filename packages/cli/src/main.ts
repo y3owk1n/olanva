@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 import { parseArgs } from "node:util";
 import { connect, sources, workspaces } from "@fluxwren/db";
+import { TAIL_CHANNEL, type TailSummary } from "@fluxwren/spec";
 import { hashSecret, newSecret, newWriteKey } from "./keys.js";
 
 const USAGE = `usage:
   fluxwren workspace create <name> [--json]
   fluxwren source create --workspace <id> --name <name> --type browser|server [--origin <url>]... [--json]
+  fluxwren tail [--workspace <id>] [--source <id>] [--event <name>] [--id <anonymous or user id>] [--json]
 
 Until the admin API exists the CLI talks to Postgres through DATABASE_URL.`;
 
@@ -14,12 +16,40 @@ function fail(message: string): never {
   process.exit(1);
 }
 
+type TailFilter = { workspace?: string | undefined; source?: string | undefined; event?: string | undefined; id?: string | undefined; json?: boolean | undefined };
+
+// Prints accepted events until interrupted (B12).
+async function tail(db: ReturnType<typeof connect>, f: TailFilter): Promise<void> {
+  const client = await db.$client.connect();
+  const done = new Promise<void>((resolve) => {
+    process.once("SIGINT", resolve);
+    process.once("SIGTERM", resolve);
+  });
+  client.on("notification", (msg) => {
+    if (msg.channel !== TAIL_CHANNEL || !msg.payload) return;
+    const e = JSON.parse(msg.payload) as TailSummary;
+    if (f.workspace && e.ws !== f.workspace) return;
+    if (f.source && e.src !== f.source) return;
+    if (f.event && e.event !== f.event) return;
+    if (f.id && e.anonymousId !== f.id && e.userId !== f.id) return;
+    const who = e.userId ?? e.anonymousId ?? "";
+    process.stdout.write(f.json ? `${msg.payload}\n` : `${e.rcv}  ${e.type.padEnd(8)} ${(e.event ?? "").padEnd(24)} ${who}  ${e.id}\n`);
+  });
+  await client.query(`listen ${TAIL_CHANNEL}`);
+  process.stderr.write("tailing, ctrl-c to stop\n");
+  await done;
+  client.release();
+}
+
 async function main(argv: string[]): Promise<void> {
   const { values, positionals } = parseArgs({
     args: argv,
     allowPositionals: true,
     options: {
       workspace: { type: "string" },
+      source: { type: "string" },
+      event: { type: "string" },
+      id: { type: "string" },
       name: { type: "string" },
       type: { type: "string" },
       origin: { type: "string", multiple: true },
@@ -66,6 +96,8 @@ async function main(argv: string[]): Promise<void> {
       const lines = [`source     ${src!.id}  ${name} (${type})`, `write key  ${writeKey}`];
       if (secret !== undefined) lines.push(`secret     ${secret}  (shown once, store it now)`);
       print(lines.join("\n"), { id: src!.id, writeKey, ...(secret === undefined ? {} : { secret }) });
+    } else if (noun === "tail") {
+      await tail(db, values);
     } else {
       fail(USAGE);
     }

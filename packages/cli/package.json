@@ -13,9 +13,11 @@
   },
   "dependencies": {
     "@fluxwren/db": "workspace:*",
+    "@fluxwren/spec": "workspace:*",
     "drizzle-orm": "0.45.4"
   },
   "devDependencies": {
+    "@fluxwren/ingest": "workspace:*",
     "@fluxwren/testkit": "workspace:*",
     "@types/node": "26.6.12",
     "vitest": "5.1.2"
