@@ -88,6 +88,7 @@ async function replay(f: ReplayFlags, print: (human: string, data: object) => vo
       const p = now.report;
       const lines = [`resent        ${p.resent}`, `already sent  ${p.alreadySent}  (use --force to send again)`, `too old       ${p.tooOld.count}  (not sent, past the vendor's limit)`];
       if (p.noConsent) lines.push(`no consent    ${p.noConsent}`);
+      if (p.notRouted) lines.push(`not routed    ${p.notRouted}  (the destination's rules do not send these on the server)`);
       if (p.notConfigured.length) lines.push(`not replayable: ${p.notConfigured.join(", ")}`);
       print(lines.join("\n"), p);
       return;

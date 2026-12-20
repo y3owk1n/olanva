@@ -20,7 +20,9 @@ test("B36 replay resends dead deliveries or raw log events with their ids, skips
   const { ws, path, users } = await h.workspace({ mia: { role: "marketer" } });
   const mia = users.mia!;
   const web = await seedSource(h.t.db, "browser", ["https://shop.example"], ws, "web");
-  await mia.put(`${path}/draft`, { config: { v: 1, destinations: { hook: { module: "webhook", settings: { url: vendor.url } } } } });
+  await mia.put(`${path}/draft`, {
+    config: { v: 1, destinations: { hook: { module: "webhook", settings: { url: vendor.url } }, leads: { module: "webhook", settings: { url: vendor.url }, events: { "Lead Created": {} } } } },
+  });
   await mia.post(`${path}/publish`);
 
   const s3 = testS3();
@@ -69,6 +71,12 @@ test("B36 replay resends dead deliveries or raw log events with their ids, skips
   expect(old.report).toMatchObject({ resent: 0, tooOld: { count: 2, eventIds: ["e1", "e2"] } });
   expect(sentIds()).toHaveLength(6);
 
+  // A destination whose rules do not take these events gets none of them.
+  now = new Date();
+  const other = await run({ destinations: ["leads"], mode: "range", from, to, force: true });
+  expect(other.report).toMatchObject({ resent: 0, notRouted: 2 });
+  expect(sentIds()).toHaveLength(6);
+
   const entries = (await mia.get(`${path}/audit`)).body.entries.filter((e: any) => e.action === "replay");
-  expect(entries).toHaveLength(4);
+  expect(entries).toHaveLength(5);
 });

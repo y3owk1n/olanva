@@ -1,6 +1,7 @@
 import { gunzipSync } from "node:zlib";
 import { GetObjectCommand, ListObjectsV2Command, type S3Client } from "@aws-sdk/client-s3";
 import { and, asc, eq, gte, inArray, lt, ne } from "drizzle-orm";
+import { eventKey, ruleFor, type DestinationConfig } from "@fluxwren/config";
 import type { DestinationModule } from "@fluxwren/destinations";
 import { asSystem, deliveries, events, inWorkspace, replays, type Db, type Tx } from "@fluxwren/db";
 import { fromRawLogLine, type RawLogLine } from "@fluxwren/spec";
@@ -17,7 +18,7 @@ export type ReplayDeps = {
 };
 
 type Job = typeof replays.$inferSelect;
-type Report = { resent: number; alreadySent: number; noConsent: number; tooOld: { count: number; eventIds: string[] }; notConfigured: string[] };
+type Report = { resent: number; alreadySent: number; noConsent: number; notRouted: number; tooOld: { count: number; eventIds: string[] }; notConfigured: string[] };
 
 // Runs the oldest queued replay (B36). Returns how many it ran.
 export async function runReplay(deps: ReplayDeps): Promise<number> {
@@ -42,13 +43,13 @@ export async function runReplay(deps: ReplayDeps): Promise<number> {
 
 function context(deps: ReplayDeps, job: Job) {
   const v = deps.versions.latest(job.workspaceId);
-  const report: Report = { resent: 0, alreadySent: 0, noConsent: 0, tooOld: { count: 0, eventIds: [] }, notConfigured: [] };
-  const targets = new Map<string, { module: DestinationModule<any>; purposes: string[] }>();
+  const report: Report = { resent: 0, alreadySent: 0, noConsent: 0, notRouted: 0, tooOld: { count: 0, eventIds: [] }, notConfigured: [] };
+  const targets = new Map<string, { module: DestinationModule<any>; purposes: string[]; config: DestinationConfig }>();
   for (const name of job.destinations) {
     const d = v?.config.destinations[name];
     const module = d ? deps.catalogue[d.module] : undefined;
-    if (!d || !module?.server) report.notConfigured.push(name);
-    else targets.set(name, { module, purposes: d.purposes });
+    if (!d || !d.enabled || !module?.server) report.notConfigured.push(name);
+    else targets.set(name, { module, purposes: d.purposes, config: d });
   }
   const now = deps.now();
   const tooOld = (receivedAt: Date, module: DestinationModule<any>, eventId: string) => {
@@ -110,6 +111,12 @@ async function range(deps: ReplayDeps, job: Job): Promise<Report> {
         const body = { ...fromRawLogLine(line), messageId: line.id } as Record<string, any>;
         const granted = new Set(["necessary", ...((body["context"]?.consent?.purposes as string[] | undefined) ?? [])]);
         for (const [dest, t] of targets) {
+          // Only events the destination's rules send on the server path (B36).
+          const rule = ruleFor(t.config, eventKey(body));
+          if (!rule || (rule.path ?? t.module.defaultPath) === "browser") {
+            report.notRouted++;
+            continue;
+          }
           if (t.purposes.some((p) => !granted.has(p))) {
             report.noConsent++;
             continue;

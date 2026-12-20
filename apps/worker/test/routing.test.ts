@@ -183,3 +183,11 @@ test("B30 a browser delivery with no receipt within 24 hours is unconfirmed", as
   await applyReceipts(t.db, new Date(now.getTime() + 25 * 3_600_000));
   expect((await s.deliveries()).map((d) => [d.path, d.status])).toEqual([["browser", "unconfirmed"]]);
 });
+
+test("an event's as renames it for that destination on the server path", async () => {
+  const s = await setup((url) => ({ v: 1, destinations: { hook: hook(url, { events: { "Order Completed": { as: "purchase" } } }) } }));
+  await s.web([track("Order Completed", "as-1")]);
+  await s.route();
+  await s.deliver();
+  expect(s.vendor.requests.map((r) => r.body.batch[0].event)).toEqual(["purchase"]);
+});
