@@ -31,7 +31,11 @@ export function withClicks(id: FwId, clicks: Record<string, string>, allowed: bo
     return rest;
   }
   const c = { ...id.c };
-  for (const k of CLICK_PARAMS) if (clicks[k]) c[k] = { v: clicks[k]!.slice(0, 500), t: now };
+  // The time a value was first seen stays, since Meta's fbc needs it (B47).
+  for (const k of CLICK_PARAMS) {
+    const v = clicks[k]?.slice(0, 500);
+    if (v && c[k]?.v !== v) c[k] = { v, t: now };
+  }
   return Object.keys(c).length ? { ...id, c } : id;
 }
 
