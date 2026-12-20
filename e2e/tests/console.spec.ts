@@ -620,3 +620,35 @@ test("B189 a CRM read on a schedule shows its last good read and why the last on
   await expect(page.getByText(/^Last good read/)).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
+
+test("B188 a marketer maps a CSV file's columns, previews its rows with their issues and imports them on confirm", async ({ page }) => {
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("List shop", [[mia, "marketer"]]);
+  await signIn(page, mia);
+  await page.goto(`${app.url}/w/${ws}/settings`);
+  await page.getByRole("link", { name: "Import a file" }).click();
+  const csv = 'Email,Plan,"Signed up"\nann@shop.example,gold,2026-11-02\nnot-an-email,silver,2026-11-03\nbo@shop.example,bronze,2026-11-04\n';
+  await page.getByLabel("CSV file").setInputFiles({ name: "people.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+  await expect(page.getByLabel("What Email holds")).toHaveValue("email");
+  await expect(page.getByLabel("Name for Plan")).toHaveValue("Plan");
+  await page.getByLabel("Name for Plan").fill("plan");
+  await page.getByLabel("What Signed up holds").selectOption({ label: "Leave out" });
+
+  // With no consent column and no basis, the preview says what is missing.
+  await page.getByRole("button", { name: "Preview" }).click();
+  await expect(page.getByText("Name a consent column or declare the basis these people are contacted on")).toBeVisible();
+  await page.getByLabel("Where consent comes from").selectOption({ label: "Legitimate interest" });
+  await page.getByRole("checkbox", { name: "marketing" }).check();
+  await page.getByRole("button", { name: "Preview" }).click();
+
+  const table = page.getByRole("table", { name: "Preview" });
+  await expect(table.getByRole("row")).toHaveCount(4);
+  await expect(table.getByRole("row").nth(2)).toContainText('Email: "not-an-email" is not an email address');
+  await expect(page.getByRole("alert").filter({ hasText: "1 row can't be imported" })).toBeVisible();
+  await page.getByRole("button", { name: "Import 2 rows" }).click();
+  await expect(page.getByText("2 rows imported, 1 skipped.")).toBeVisible();
+
+  await app.work();
+  const profile = await page.request.get(`${app.url}/api/v1/w/${ws}/profiles?email=ann@shop.example`);
+  expect((await profile.json()).profile.traits.plan.value).toBe("gold");
+});
