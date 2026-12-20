@@ -17,7 +17,7 @@ const client = (ip?: Parameters<typeof createFluxwren>[0]["ip"]) =>
 
 test("B20 an event from fromRequest carries the browser's ids, session, consent, click ids and cookies", async () => {
   const fw = client();
-  const fwId = encodeFwId({ a: "anon-1", s: { id: "sess-1", st: Date.UTC(2026, 11, 20, 9), at: Date.UTC(2026, 11, 20, 9, 5) }, c: { gclid: { v: "Cj0K", t: 1 } } });
+  const fwId = encodeFwId({ a: "anon-1", s: { id: "sess-1", st: Date.UTC(2026, 11, 20, 9), at: Date.UTC(2026, 11, 20, 9, 5) }, c: { gclid: { v: "Cj0K", t: Date.now() } } });
   const fwConsent = encodeFwConsent({ p: ["analytics", "marketing"], t: 1, cv: "v3" });
   const req = new Request("https://shop.example/checkout", {
     headers: {
@@ -42,6 +42,19 @@ test("B20 an event from fromRequest carries the browser's ids, session, consent,
     },
   });
   expect(e!["context"]["cookies"]).not.toHaveProperty("theme");
+});
+
+test("B204 a fromRequest event carries the cookie's purposes and GPC, and B10 drops click ids older than 90 days", async () => {
+  const fw = client();
+  const old = Date.now() - 91 * 86_400_000;
+  const fwId = encodeFwId({ a: "anon-2", c: { gclid: { v: "old", t: old }, fbclid: { v: "new", t: Date.now() } } });
+  const fwConsent = encodeFwConsent({ p: ["necessary", "analytics"], t: 1, cv: "1" });
+  const req = new Request("https://shop.example/checkout", { headers: { cookie: `fw_id=${fwId}; fw_consent=${fwConsent}`, "sec-gpc": "1" } });
+  const id = fw.fromRequest(req).track("Order Paid");
+  await fw.flush();
+  const [e] = (await c.queued()).filter((q) => q["messageId"] === id);
+  expect(e!["context"]["consent"]).toEqual({ purposes: ["necessary", "analytics"], signals: { gpc: true } });
+  expect(e!["context"]["clickIds"]).toEqual({ fbclid: "new" });
 });
 
 test("B21 the client IP comes from trusted proxy headers only", async () => {

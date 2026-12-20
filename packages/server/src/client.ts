@@ -176,7 +176,6 @@ export function createFluxwren(opts: FluxwrenOptions) {
         ...(fwId || bare ? { anonymousId } : {}),
         ...o,
         context: { ...context, ...(bare ? { ephemeral: true } : {}), ...o.context },
-        ...(o.consent ? {} : fwConsent ? { consent: { purposes: fwConsent.p } } : {}),
       };
     };
 
