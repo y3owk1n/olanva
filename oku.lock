@@ -1,0 +1,105 @@
+# Written by oku. Commit this file, and change it with oku commands only.
+
+include = []
+
+[[package]]
+name = 'node'
+ref = './.oku/node.toml'
+manifest_sha256 = 'a3ab4c1a426f5a9fe9297f5bcb69670c0016c0f8f4e55fcec8640bc1387b9b50'
+version = '26.15.1'
+tag = 'v26.15.1'
+
+[package.platform]
+[package.platform.darwin-arm64]
+strategy = 'artifact'
+url = 'https://nodejs.org/dist/v26.15.1/node-v26.15.1-darwin-arm64.tar.gz'
+sha256 = '61736b6519adcc3142aba5a7cffe0763cd750f96b58a27ea4c95f109d9fe6515'
+verified = 'checksum-file'
+
+[package.platform.linux-amd64-glibc]
+strategy = 'artifact'
+url = 'https://nodejs.org/dist/v26.15.1/node-v26.15.1-linux-x64.tar.gz'
+sha256 = '1866b4e5a0116e006cdffd40c32980429760613406df18fa5e8900efd0a662cd'
+verified = 'checksum-file'
+
+[package.platform.linux-arm64-glibc]
+strategy = 'artifact'
+url = 'https://nodejs.org/dist/v26.15.1/node-v26.15.1-linux-arm64.tar.gz'
+sha256 = '445cbe20f8dd106dabd470c81bcb0f7758684dac81dc2b68dffcb8af6de927b5'
+verified = 'checksum-file'
+
+[[package]]
+name = 'pnpm'
+ref = 'npm:pnpm'
+manifest_sha256 = '2003a5ccb5d908b78d28d9f2bf0f633a6c553eb72be60de63fdda1fd824957ee'
+version = '12.30.1'
+inferred = true
+manifest = "[package]\nname = \"pnpm\"\nhomepage = \"https://www.npmjs.com/package/pnpm\"\n\n[version]\nfrom = \"npm\"\nrepo = \"pnpm\"\n\n[runtime]\ndeps = [{ ref = \"./.oku/node.toml\", version = \"26\" }]\n\n[build]\ndeps = [{ ref = \"./.oku/node.toml\", version = \"26\" }]\n\n[[build.step]]\nvendor = \"npm\"\npackage = \"pnpm\"\nscripts = [\"pnpm\"]\n\n[[build.step]]\ninstall = { bin = [\n  { name = \"pn\", run = \"{{dep.node.prefix}}/bin/node\", args = [\"{{prefix}}/lib/node_modules/pnpm/pn\"] },\n  { name = \"pnpm\", run = \"{{dep.node.prefix}}/bin/node\", args = [\"{{prefix}}/lib/node_modules/pnpm/pnpm\"] },\n  { name = \"pnpx\", run = \"{{dep.node.prefix}}/bin/node\", args = [\"{{prefix}}/lib/node_modules/pnpm/pnpx\"] },\n  { name = \"pnx\", run = \"{{dep.node.prefix}}/bin/node\", args = [\"{{prefix}}/lib/node_modules/pnpm/pnx\"] },\n] }\n"
+
+[package.platform]
+[package.platform.darwin-arm64]
+strategy = 'build'
+impure = true
+vendor_sha256 = '403892821e3d27ed912e5f1d3a86e9d9f38e8aa6885caf3663a297df0b490b77'
+
+[package.platform.linux-amd64-glibc]
+strategy = 'build'
+impure = true
+vendor_sha256 = 'cecfd2e158682624f55edb3d608217268ddd8ada1678ee0fccab526eec429a0f'
+
+[package.platform.linux-arm64-glibc]
+strategy = 'build'
+impure = true
+vendor_sha256 = 'b047c0a6d1d0e0f868d9ef250417392283199ef659edc2d0e1402899b339a7bc'
+
+[[package.dep]]
+name = 'node'
+ref = './.oku/node.toml'
+manifest_sha256 = 'a3ab4c1a426f5a9fe9297f5bcb69670c0016c0f8f4e55fcec8640bc1387b9b50'
+version = '26.15.1'
+tag = 'v26.15.1'
+
+[package.dep.platform]
+[package.dep.platform.darwin-arm64]
+strategy = 'artifact'
+url = 'https://nodejs.org/dist/v26.15.1/node-v26.15.1-darwin-arm64.tar.gz'
+sha256 = '61736b6519adcc3142aba5a7cffe0763cd750f96b58a27ea4c95f109d9fe6515'
+verified = 'checksum-file'
+
+[package.dep.platform.linux-amd64-glibc]
+strategy = 'artifact'
+url = 'https://nodejs.org/dist/v26.15.1/node-v26.15.1-linux-x64.tar.gz'
+sha256 = '1866b4e5a0116e006cdffd40c32980429760613406df18fa5e8900efd0a662cd'
+verified = 'checksum-file'
+
+[package.dep.platform.linux-arm64-glibc]
+strategy = 'artifact'
+url = 'https://nodejs.org/dist/v26.15.1/node-v26.15.1-linux-arm64.tar.gz'
+sha256 = '445cbe20f8dd106dabd470c81bcb0f7758684dac81dc2b68dffcb8af6de927b5'
+verified = 'checksum-file'
+
+[[package.dep]]
+name = 'node'
+ref = './.oku/node.toml'
+manifest_sha256 = 'a3ab4c1a426f5a9fe9297f5bcb69670c0016c0f8f4e55fcec8640bc1387b9b50'
+version = '26.15.1'
+tag = 'v26.15.1'
+
+[package.dep.platform]
+[package.dep.platform.darwin-arm64]
+strategy = 'artifact'
+url = 'https://nodejs.org/dist/v26.15.1/node-v26.15.1-darwin-arm64.tar.gz'
+sha256 = '61736b6519adcc3142aba5a7cffe0763cd750f96b58a27ea4c95f109d9fe6515'
+verified = 'checksum-file'
+
+[package.dep.platform.linux-amd64-glibc]
+strategy = 'artifact'
+url = 'https://nodejs.org/dist/v26.15.1/node-v26.15.1-linux-x64.tar.gz'
+sha256 = '1866b4e5a0116e006cdffd40c32980429760613406df18fa5e8900efd0a662cd'
+verified = 'checksum-file'
+
+[package.dep.platform.linux-arm64-glibc]
+strategy = 'artifact'
+url = 'https://nodejs.org/dist/v26.15.1/node-v26.15.1-linux-arm64.tar.gz'
+sha256 = '445cbe20f8dd106dabd470c81bcb0f7758684dac81dc2b68dffcb8af6de927b5'
+verified = 'checksum-file'

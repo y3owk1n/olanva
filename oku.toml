@@ -1,0 +1,9 @@
+[lock]
+platforms = ["darwin-arm64", "linux-amd64-glibc", "linux-arm64-glibc"]
+
+[runtimes]
+node = { ref = "./.oku/node.toml", version = "26" }
+
+[packages]
+node = { ref = "./.oku/node.toml", version = "26" }
+pnpm = { ref = "npm:pnpm", version = "12.30.1" }
