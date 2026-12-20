@@ -22,8 +22,14 @@ async function shop() {
   const api = await seedSource(h.t.db, "server", [], w.ws, "api");
   const ingest = createIngest(h.t.db);
   // Through the site's own /_e/ path, as the browser reports it.
-  const fromWeb = (batch: unknown[], site = "same-origin") =>
-    ingest.request("/v1/batch", { method: "POST", headers: { origin: "https://shop.example", "sec-fetch-site": site }, body: JSON.stringify({ writeKey: web.writeKey, batch }) });
+  const fromWeb = (batch: unknown[], site = "same-origin", cookie = "") =>
+    ingest.request("/v1/batch", { method: "POST", headers: { origin: "https://shop.example", "sec-fetch-site": site, cookie }, body: JSON.stringify({ writeKey: web.writeKey, batch }) });
+  // A consent answer, returning the cookies it set and the id to use.
+  const answer = async (purposes: string[]) => {
+    const r = await ingest.request("/v1/consent", { method: "POST", headers: { origin: "https://shop.example" }, body: JSON.stringify({ writeKey: web.writeKey, purposes, signals: { cmp: "onetrust" } }) });
+    const cookie = r.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+    return { cookie, id: ((await r.json()) as { anonymousId: string }).anonymousId };
+  };
   const fromApi = (batch: unknown[]) =>
     ingest.request("/v1/batch", { method: "POST", headers: { authorization: `Basic ${btoa(`${api.writeKey}:${api.secret}`)}` }, body: JSON.stringify({ batch }) });
   // The worker routes queued events into the events table the checklist reads.
@@ -33,14 +39,14 @@ async function shop() {
     await routeBatch({ db: h.t.db, versions, catalogue, now: () => new Date() });
     return (await w.users.mia!.get(`${w.path}/checklist`)).body;
   };
-  return { ...w, web, api, fromWeb, fromApi, list };
+  return { ...w, web, api, fromWeb, fromApi, answer, list };
 }
 
 test("B170 checklist items tick themselves from traffic and publishing", async () => {
   const s = await shop();
   let l = await s.list();
   expect(l.complete).toBe(false);
-  expect(l.items.map((i: any) => [i.id, i.done])).toEqual([["page", false], ["server", false], ["pair", false], ["published", false]]);
+  expect(l.items.map((i: any) => [i.id, i.done])).toEqual([["page", false], ["identity", false], ["consent", false], ["server", false], ["pair", false], ["published", false]]);
 
   // A page posting straight to the collector, not through its own origin, does not count.
   await s.fromWeb([{ type: "page", messageId: "p0", anonymousId: "a1" }], "cross-site");
@@ -49,7 +55,12 @@ test("B170 checklist items tick themselves from traffic and publishing", async (
   // A server event without request context does not count.
   await s.fromApi([{ type: "track", event: "Signed Up", messageId: "s0", userId: "u1" }]);
   l = await s.list();
-  expect(l.items.map((i: any) => [i.id, i.done])).toEqual([["page", true], ["server", false], ["pair", false], ["published", false]]);
+  expect(l.items.map((i: any) => [i.id, i.done])).toEqual([["page", true], ["identity", false], ["consent", false], ["server", false], ["pair", false], ["published", false]]);
+
+  // A consent answer from the banner, then an event under the id it set.
+  const { cookie, id } = await s.answer(["analytics"]);
+  const consent = { purposes: ["analytics"], signals: { cmp: "onetrust" } };
+  await s.fromWeb([{ type: "page", messageId: "p2", anonymousId: id, context: { consent } }], "same-origin", cookie);
 
   const ctx = { ip: "203.0.113.9", userAgent: "Mozilla/5.0" };
   await s.fromWeb([{ type: "track", event: "Order Completed", messageId: "order-1", anonymousId: "a1" }]);
@@ -64,7 +75,9 @@ test("B170 checklist items tick themselves from traffic and publishing", async (
 
 test("B174 once complete, an item that stops being true is a warning and the checklist stays complete", async () => {
   const s = await shop();
-  await s.fromWeb([{ type: "page", messageId: "p1", anonymousId: "a1" }, { type: "track", event: "Order Completed", messageId: "o1", anonymousId: "a1" }]);
+  const { cookie, id } = await s.answer(["analytics"]);
+  const context = { consent: { purposes: ["analytics"], signals: { cmp: "onetrust" } } };
+  await s.fromWeb([{ type: "page", messageId: "p1", anonymousId: id, context }, { type: "track", event: "Order Completed", messageId: "o1", anonymousId: id, context }], "same-origin", cookie);
   await s.fromApi([{ type: "track", event: "Order Completed", messageId: "o1", userId: "u1", context: { ip: "203.0.113.9", userAgent: "UA" } }]);
   await s.users.mia!.put(`${s.path}/draft`, { config: hookConfig() });
   await s.users.mia!.post(`${s.path}/publish`);

@@ -31,7 +31,7 @@ const latest = async (tx: Tx, q: ReturnType<typeof sql>): Promise<Date | null> =
   return at ? new Date(at) : null;
 };
 
-// The items step 3 can tick (B170). Later steps add theirs. Evidence looks back
+// The items steps 3 and 4 can tick (B170). Later steps add theirs. Evidence looks back
 // 7 days. An item ticked earlier keeps its tick and its last seen time.
 const ITEMS: Item[] = [
   {
@@ -44,6 +44,27 @@ const ITEMS: Item[] = [
     // Only through the site's own /_e/ path, which the browser reports as same-origin.
     evidence: (tx, ws, _, since) =>
       latest(tx, sql`select max(e.received_at) as at from events e join sources s on s.id = e.source_id where e.workspace_id = ${ws} and e.received_at > ${since} and s.type = 'browser' and e.type = 'page' and e.own_origin`),
+  },
+  {
+    id: "identity",
+    half: "engineer",
+    title: "Visitors keep their id once they consent",
+    missing: "No browser event carries the fw_id visitor id yet. It is set when a visitor grants the identity purpose, and needs the /_e/ path to pass cookies both ways.",
+    stale: "No browser events with a kept visitor id in the last day.",
+    freshMs: 24 * HOUR,
+    // The collector adds a session only from the fw_id cookie.
+    evidence: (tx, ws, _, since) =>
+      latest(tx, sql`select max(e.received_at) as at from events e join sources s on s.id = e.source_id where e.workspace_id = ${ws} and e.received_at > ${since} and s.type = 'browser' and not e.ephemeral and e.body->'context'->'session'->>'id' is not null`),
+  },
+  {
+    id: "consent",
+    half: "marketer",
+    title: "The consent banner's answers arrive",
+    missing: "No consent answer read from a consent banner yet. Pick your consent tool under Settings, Consent, or have your banner call fluxwren.consent().",
+    stale: "No browser events with a consent answer in the last day.",
+    freshMs: 24 * HOUR,
+    evidence: (tx, ws, _, since) =>
+      latest(tx, sql`select max(e.received_at) as at from events e join sources s on s.id = e.source_id where e.workspace_id = ${ws} and e.received_at > ${since} and s.type = 'browser' and e.body->'context'->'consent'->'signals'->>'cmp' is not null`),
   },
   {
     id: "server",
