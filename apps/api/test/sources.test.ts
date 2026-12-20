@@ -1,10 +1,12 @@
 import { createHmac } from "node:crypto";
+import { sql } from "drizzle-orm";
+import { asSystem } from "@fluxwren/db";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { catalogue } from "@fluxwren/destinations";
 import { createIngest } from "@fluxwren/ingest";
 import { deriveEventId } from "@fluxwren/ids";
 import { fakeVendor, seedSource, type FakeVendor } from "@fluxwren/testkit";
-import { checkAlerts, deliverDue, routeBatch, VersionCache } from "@fluxwren/worker";
+import { checkAlerts, deliverDue, pullSources, routeBatch, VersionCache } from "@fluxwren/worker";
 import { harness } from "./harness.js";
 
 let h: Awaited<ReturnType<typeof harness>>;
@@ -219,4 +221,145 @@ test("B182 a Stripe invoice.paid or checkout.session.completed becomes the mappe
   ]);
   const p = (await s.mia.get(`${s.path}/profiles?stripe_customer_id=cus_1`)).body.profile;
   expect(p.identifiers.map((i: any) => i.type).sort()).toEqual(["email", "stripe_customer_id"]);
+});
+
+// HubSpot at its HTTP boundary: search filtered, sorted and paged as the real one does it.
+type Row = { id: string; properties: Record<string, string> };
+function fakeHubspot() {
+  const contacts: Row[] = [];
+  const deals: Row[] = [];
+  const links = new Map<string, string>();
+  const fails = new Set<number>();
+  // The time each search started from.
+  const starts: number[] = [];
+  let calls = 0;
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  const fetch: typeof globalThis.fetch = async (input, init) => {
+    const url = new URL(String(input));
+    const body = JSON.parse(String(init?.body ?? "{}"));
+    if (url.origin !== "https://api.hubapi.com" || (init?.headers as Record<string, string>)["authorization"] !== "Bearer pat-1") return json({ message: "no" }, 401);
+    if (fails.has(++calls)) return json({ message: "try again" }, 500);
+    const search = url.pathname.match(/^\/crm\/v3\/objects\/(contacts|deals)\/search$/);
+    if (search) {
+      const f = body.filterGroups[0].filters[0];
+      if (!body.after) starts.push(Number(f.value));
+      const t = (r: Row) => Date.parse(r.properties[f.propertyName]!);
+      const sorted = (search[1] === "contacts" ? contacts : deals).filter((r) => t(r) >= Number(f.value)).sort((a, b) => t(a) - t(b));
+      const from = Number(body.after ?? 0);
+      return json({ results: sorted.slice(from, from + body.limit), ...(from + body.limit < sorted.length && { paging: { next: { after: String(from + body.limit) } } }) });
+    }
+    if (url.pathname === "/crm/v4/associations/deals/contacts/batch/read") {
+      return json({ results: body.inputs.filter((i: any) => links.has(i.id)).map((i: any) => ({ from: { id: i.id }, to: [{ toObjectId: Number(links.get(i.id)) }] })) });
+    }
+    return json({ message: "not found" }, 404);
+  };
+  return { contacts, deals, links, fails, starts, fetch, calls: () => calls };
+}
+
+async function hubspotSource(settings: object = {}) {
+  const w = await h.workspace({ mia: { role: "owner" } });
+  const mia = w.users.mia!;
+  expect((await mia.put(`${w.path}/connections/hubspot`, { module: "hubspot", secrets: { accessToken: "pat-1" } })).status).toBe(200);
+  const made = await mia.post(`${w.path}/sources`, { name: "crm", type: "connector", module: "hubspot", connection: "hubspot", settings });
+  expect(made.status).toBe(201);
+  const ids = async () =>
+    (await asSystem(h.t.db, (tx) => tx.execute<{ event_id: string; n: number }>(sql`select event_id, count(*)::int as n from ingest_queue where source_id = ${made.body.source.id} group by event_id`))).rows;
+  return { ...w, mia, id: made.body.source.id as string, ids };
+}
+
+test("B183 a HubSpot pull fetches only what changed since its cursor, and a restart resumes from it without gaps or repeats", async () => {
+  clock = new Date();
+  const s = await hubspotSource({ deals: false });
+  const hs = fakeHubspot();
+  const t0 = clock.getTime();
+  const at = (minutes: number) => new Date(t0 + minutes * 60_000).toISOString();
+  // 150 contacts, two pages. One changed before the source was connected.
+  hs.contacts.push({ id: "old", properties: { email: "old@shop.example", createdate: at(-600), lastmodifieddate: at(-60) } });
+  for (let i = 0; i < 150; i++) hs.contacts.push({ id: `c${i}`, properties: { email: `p${i}@shop.example`, createdate: at(1), lastmodifieddate: at(1 + i) } });
+  const pull = () => pullSources({ db: h.t.db, now: () => clock, secretKey: h.secretKey, fetch: hs.fetch });
+
+  // The second page fails: the first is kept with its cursor, and the error shows.
+  hs.fails.add(2);
+  clock = new Date(clock.getTime() + 3 * 60_000);
+  await pull();
+  expect((await s.ids()).length).toBe(100);
+  expect((await s.mia.get(`${s.path}/sources/${s.id}/health`)).body.lastError.message).toContain("HubSpot answered 500");
+
+  clock = new Date(clock.getTime() + 6 * 60_000);
+  await pull();
+  // First from when the source was connected, then from the first page's newest change less
+  // five minutes for the search's lag.
+  expect(hs.starts).toEqual([expect.any(Number), Date.parse(at(100)) - 5 * 60_000]);
+  expect(hs.starts[0]).toBeGreaterThanOrEqual(t0);
+  expect(hs.starts[0]).toBeLessThan(Date.parse(at(1)));
+  const after = await s.ids();
+  expect(after.length).toBe(150);
+  expect(after.every((r) => r.n === 1)).toBe(true);
+  // Received counts records read: the six inside the margin were read twice.
+  expect((await s.mia.get(`${s.path}/sources/${s.id}/health`)).body).toMatchObject({ lastError: null, days: [{ received: 156, rejected: 0 }] });
+
+  // Nothing new: the overlap is read again, as the same events. Then one contact changes.
+  clock = new Date(clock.getTime() + 6 * 60_000);
+  await pull();
+  expect((await s.ids()).length).toBe(150);
+  hs.contacts[5]!.properties = { ...hs.contacts[5]!.properties, phone: "+14155550100", lastmodifieddate: at(200) };
+  clock = new Date(clock.getTime() + 6 * 60_000);
+  await pull();
+  expect((await s.ids()).length).toBe(151);
+  // The search's own lag aside, nothing ever asked for what changed before the cursor.
+  await route();
+  expect((await s.mia.get(`${s.path}/profiles?hubspot_id=old`)).status).toBe(404);
+  expect((await s.mia.get(`${s.path}/profiles?email=p4@shop.example`)).body.profile.identifiers.map((i: any) => i.type).sort()).toEqual(["email", "hubspot_id", "phone"]);
+});
+
+test("B184 a CRM record becomes an identify with its email, phone and CRM id, and a stage reached after connecting becomes the mapped event", async () => {
+  clock = new Date();
+  const s = await hubspotSource();
+  const hs = fakeHubspot();
+  const t0 = clock.getTime();
+  const at = (minutes: number) => new Date(t0 + minutes * 60_000).toISOString();
+  hs.contacts.push({ id: "101", properties: { email: "Fay@Shop.example", phone: "+1 415 555 0101", firstname: "Fay", createdate: at(-900), lastmodifieddate: at(2), hs_lifecyclestage_marketingqualifiedlead_date: at(2) } });
+  // A lead qualified long ago, changed today for another reason, fires nothing.
+  hs.contacts.push({ id: "102", properties: { email: "gus@shop.example", createdate: at(-900), lastmodifieddate: at(2), hs_lifecyclestage_marketingqualifiedlead_date: at(-800) } });
+  hs.deals.push({ id: "9001", properties: { amount: "1200.50", deal_currency_code: "EUR", pipeline: "default", dealstage: "closedwon", hs_lastmodifieddate: at(3), hs_date_entered_closedwon: at(3) } });
+  hs.links.set("9001", "101");
+  clock = new Date(clock.getTime() + 4 * 60_000);
+  await pullSources({ db: h.t.db, now: () => clock, secretKey: h.secretKey, fetch: hs.fetch });
+  await route();
+
+  const fay = (await s.mia.get(`${s.path}/profiles?hubspot_id=101`)).body.profile;
+  expect(fay.identifiers.map((i: any) => `${i.type}:${i.value}`).sort()).toEqual(["email:fay@shop.example", "hubspot_id:101", "phone:+14155550101"]);
+  expect(fay.traits.firstName.value).toBe("Fay");
+  const named = async (name: string) => (await s.mia.get(`${s.path}/events?name=${encodeURIComponent(name)}`)).body.events as any[];
+  expect(await named("Lead Qualified")).toHaveLength(1);
+  const [won] = await named("Deal Won");
+  const deal = (await s.mia.get(`${s.path}/events/${won.eventId}`)).body.copies[0].body;
+  expect(deal).toMatchObject({ timestamp: at(3), properties: { deal_id: "9001", value: 1200.5, currency: "EUR" } });
+  const [row] = (await asSystem(h.t.db, (tx) => tx.execute<{ profile_id: string }>(sql`select profile_id from events where event_id = ${won.eventId}`))).rows;
+  expect(row!.profile_id).toBe(fay.id);
+});
+
+test("B59 a CRM consent property counts when it changes, and one seen for the first time is dated at the record's creation", async () => {
+  clock = new Date();
+  const s = await hubspotSource({ deals: false, consent: { marketing: "ads_opt_in" } });
+  const hs = fakeHubspot();
+  const t0 = clock.getTime();
+  const at = (minutes: number) => new Date(t0 + minutes * 60_000).toISOString();
+  const pull = async (minutes: number) => {
+    clock = new Date(t0 + minutes * 60_000);
+    await pullSources({ db: h.t.db, now: () => clock, secretKey: h.secretKey, fetch: hs.fetch });
+    await route();
+  };
+  const ivy = () => s.mia.get(`${s.path}/profiles?email=ivy@shop.example`).then((r) => r.body.profile.consent.marketing);
+  hs.contacts.push({ id: "201", properties: { email: "ivy@shop.example", createdate: at(-900), lastmodifieddate: at(1), ads_opt_in: "true" } });
+  await pull(2);
+  expect(await ivy()).toMatchObject({ granted: true, source: "crm", at: at(-900) });
+
+  // Changed in the CRM: dated when the record changed. A later edit of another field changes nothing.
+  hs.contacts[0]!.properties = { ...hs.contacts[0]!.properties, ads_opt_in: "false", lastmodifieddate: at(10) };
+  await pull(11);
+  expect(await ivy()).toMatchObject({ granted: false, at: at(10) });
+  hs.contacts[0]!.properties = { ...hs.contacts[0]!.properties, firstname: "Ivy", lastmodifieddate: at(20) };
+  await pull(21);
+  expect(await ivy()).toMatchObject({ granted: false, at: at(10) });
 });
