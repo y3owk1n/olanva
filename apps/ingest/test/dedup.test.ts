@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { ingestQueue } from "@fluxwren/db";
+import { asSystem, ingestQueue } from "@fluxwren/db";
 import { freshDatabase, seedSource, type TestDatabase } from "@fluxwren/testkit";
 import { createIngest } from "../src/app.js";
 
@@ -26,6 +26,6 @@ test("B7 an event id already accepted from the source is accepted and not queued
   expect((await send([event, event])).status).toBe(200);
   expect((await send([event, { ...event, messageId: "m2" }])).status).toBe(200);
 
-  const queued = await t.db.select().from(ingestQueue);
+  const queued = await asSystem(t.db, (tx) => tx.select().from(ingestQueue));
   expect(queued.map((r) => r.eventId).sort()).toEqual(["m1", "m2"]);
 });

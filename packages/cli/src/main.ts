@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { parseArgs } from "node:util";
-import { connect, sources, workspaces } from "@fluxwren/db";
+import { asSystem, connect, inWorkspace, sources, workspaces } from "@fluxwren/db";
 import { TAIL_CHANNEL, type TailSummary } from "@fluxwren/spec";
 import { hashSecret, newSecret, newWriteKey } from "./keys.js";
 
@@ -65,7 +65,7 @@ async function main(argv: string[]): Promise<void> {
   try {
     if (noun === "workspace" && verb === "create") {
       const name = arg ?? fail(USAGE);
-      const [ws] = await db.insert(workspaces).values({ name }).returning();
+      const [ws] = await asSystem(db, (tx) => tx.insert(workspaces).values({ name }).returning());
       print(`workspace ${ws!.id}  ${ws!.name}`, { id: ws!.id, name: ws!.name });
     } else if (noun === "source" && verb === "create") {
       const workspaceId = values.workspace ?? fail("--workspace is required");
@@ -82,7 +82,8 @@ async function main(argv: string[]): Promise<void> {
       if (type === "browser" && origins.length === 0) fail("a browser source needs at least one --origin, such as https://shop.example");
       const writeKey = newWriteKey();
       const secret = type === "server" ? newSecret() : undefined;
-      const [src] = await db
+      const [src] = await inWorkspace(db, workspaceId, (tx) =>
+        tx
         .insert(sources)
         .values({
           workspaceId,
@@ -92,7 +93,8 @@ async function main(argv: string[]): Promise<void> {
           secretHash: secret === undefined ? null : hashSecret(secret),
           origins,
         })
-        .returning();
+        .returning(),
+      );
       const lines = [`source     ${src!.id}  ${name} (${type})`, `write key  ${writeKey}`];
       if (secret !== undefined) lines.push(`secret     ${secret}  (shown once, store it now)`);
       print(lines.join("\n"), { id: src!.id, writeKey, ...(secret === undefined ? {} : { secret }) });

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { asc } from "drizzle-orm";
-import { ingestQueue } from "@fluxwren/db";
+import { asSystem, ingestQueue } from "@fluxwren/db";
 import { snippet } from "../fixtures/snippet.js";
 import { startSite, type Site } from "../fixtures/site.js";
 
@@ -21,7 +21,7 @@ const track = (page: Page, name: string) =>
   page.evaluate((n) => (window as unknown as { fluxwren: { track: Call } }).fluxwren.track(n), name);
 
 async function queued(ids: string[]) {
-  const rows = await site.t.db.select().from(ingestQueue).orderBy(asc(ingestQueue.id));
+  const rows = await asSystem(site.t.db, (tx) => tx.select().from(ingestQueue).orderBy(asc(ingestQueue.id)));
   return rows.filter((r) => ids.includes(r.eventId));
 }
 

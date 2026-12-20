@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { CreateBucketCommand, S3Client } from "@aws-sdk/client-s3";
 import pg from "pg";
-import { connect, migrate, sources, workspaces, type Db } from "@fluxwren/db";
+import { asSystem, connect, migrate, sources, workspaces, type Db } from "@fluxwren/db";
 
 // Tests run against the compose services (compose.yaml).
 export const ADMIN_URL = process.env["TEST_DATABASE_URL"] ?? "postgres://fluxwren:fluxwren@localhost:5433/fluxwren";
@@ -24,8 +24,8 @@ export async function freshDatabase(): Promise<TestDatabase> {
   await admin.end();
   const url = new URL(ADMIN_URL);
   url.pathname = `/${name}`;
+  await migrate(url.toString());
   const db = connect(url.toString());
-  await migrate(db);
   return {
     url: url.toString(),
     db,
@@ -40,12 +40,12 @@ export async function freshDatabase(): Promise<TestDatabase> {
 }
 
 export async function seedSource(db: Db, type: "browser" | "server" = "browser", origins: string[] = []) {
-  const [ws] = await db.insert(workspaces).values({ name: "test" }).returning();
   const writeKey = `wk_${randomBytes(9).toString("hex")}`;
-  const [src] = await db
-    .insert(sources)
-    .values({ workspaceId: ws!.id, name: "test", type, writeKey, origins })
-    .returning();
+  const { ws, src } = await asSystem(db, async (tx) => {
+    const [ws] = await tx.insert(workspaces).values({ name: "test" }).returning();
+    const [src] = await tx.insert(sources).values({ workspaceId: ws!.id, name: "test", type, writeKey, origins }).returning();
+    return { ws, src };
+  });
   return { workspaceId: ws!.id, sourceId: src!.id, writeKey };
 }
 

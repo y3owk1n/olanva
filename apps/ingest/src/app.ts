@@ -5,7 +5,7 @@ import { eq, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { auth as basicAuth } from "hono/utils/basic-auth";
-import { ingestDedup, ingestQueue, rawOutbox, sources, type Db } from "@fluxwren/db";
+import { asSystem, inWorkspace, ingestDedup, ingestQueue, rawOutbox, sources, type Db } from "@fluxwren/db";
 import { batchSchema, eventSchema, newEventId, pathTypes, TAIL_CHANNEL, toRawLogLine, type Event, type TailSummary } from "@fluxwren/spec";
 
 // Segment's limits: 500 KB a batch, 32 KB an event.
@@ -22,7 +22,8 @@ async function authenticate(db: Db, req: Request, bodyWriteKey: unknown): Promis
   const creds = basicAuth(req);
   const writeKey = creds?.username || (typeof bodyWriteKey === "string" ? bodyWriteKey : undefined);
   if (!writeKey) return undefined;
-  const [source] = await db.select().from(sources).where(eq(sources.writeKey, writeKey));
+  // The write key is what tells us the workspace, so this lookup spans them.
+  const [source] = await asSystem(db, (tx) => tx.select().from(sources).where(eq(sources.writeKey, writeKey)));
   if (!source) return undefined;
   if (source.type === "server") {
     if (!source.secretHash || !creds?.password) return undefined;
@@ -57,7 +58,7 @@ async function accept(db: Db, c: Context, writeKey: unknown, raws: unknown[]): P
   }
 
   // One transaction, so 200 means every event is queued and bound for the raw log (B1, B4).
-  await db.transaction(async (tx) => {
+  await inWorkspace(db, source.workspaceId, async (tx) => {
     // An id seen from this source in the last 24 hours is accepted and dropped (B7).
     const fresh = await tx
       .insert(ingestDedup)

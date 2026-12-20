@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { ingestQueue } from "@fluxwren/db";
+import { asSystem, ingestQueue } from "@fluxwren/db";
 import { freshDatabase, seedSource, type TestDatabase } from "@fluxwren/testkit";
 import { createIngest } from "../src/app.js";
 
@@ -32,7 +32,7 @@ test("B1 a valid batch is queued before 200, a batch with an invalid event is re
     ],
   });
   expect(ok.status).toBe(200);
-  const queued = await t.db.select().from(ingestQueue);
+  const queued = await asSystem(t.db, (tx) => tx.select().from(ingestQueue));
   expect(queued.map((r) => r.eventId).sort()).toEqual(["m1", "m2"]);
 
   const bad = await post(app, {
@@ -44,5 +44,5 @@ test("B1 a valid batch is queued before 200, a batch with an invalid event is re
   });
   expect(bad.status).toBe(400);
   expect(await bad.json()).toMatchObject({ index: 1 });
-  expect(await t.db.$count(ingestQueue)).toBe(2);
+  expect(await asSystem(t.db, (tx) => tx.$count(ingestQueue))).toBe(2);
 });

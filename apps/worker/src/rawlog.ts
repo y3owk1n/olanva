@@ -1,7 +1,7 @@
 import { gzipSync } from "node:zlib";
 import { PutObjectCommand, type S3Client } from "@aws-sdk/client-s3";
 import { inArray } from "drizzle-orm";
-import { rawOutbox, type Db } from "@fluxwren/db";
+import { asSystem, rawOutbox, type Db } from "@fluxwren/db";
 
 const BATCH = 5000;
 
@@ -23,7 +23,7 @@ function partition(ws: string, src: string, receivedAt: Date): string {
 // Moves one batch of outbox rows into the bucket. Rows are deleted only after
 // every object is written, so a crash leaves them for the next run.
 export async function flushRawLog({ db, s3, bucket, instance }: RawLogWriterOptions): Promise<number> {
-  return db.transaction(async (tx) => {
+  return asSystem(db, async (tx) => {
     const rows = await tx.select().from(rawOutbox).orderBy(rawOutbox.id).limit(BATCH).for("update", { skipLocked: true });
     if (rows.length === 0) return 0;
 

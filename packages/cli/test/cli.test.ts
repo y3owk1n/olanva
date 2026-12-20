@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { sources } from "@fluxwren/db";
+import { asSystem, sources } from "@fluxwren/db";
 import { freshDatabase, type TestDatabase } from "@fluxwren/testkit";
 
 const run = promisify(execFile);
@@ -33,7 +33,7 @@ test("B14 workspace and source create print ids, keys and a one-time secret stor
 
   const server = await cli("source", "create", "--workspace", ws["id"]!, "--name", "api", "--type", "server");
   expect(server["secret"]).toMatch(/^sk_/);
-  const [row] = await t.db.select().from(sources).where(eq(sources.id, server["id"]!));
+  const [row] = await asSystem(t.db, (tx) => tx.select().from(sources).where(eq(sources.id, server["id"]!)));
   expect(row!.secretHash).toBe(createHash("sha256").update(server["secret"]!).digest("hex"));
   expect(JSON.stringify(row)).not.toContain(server["secret"]!);
 });
