@@ -145,9 +145,9 @@ payload a destination module produces. The tag is the build order step in
 - B52 [4] Browser events tracked before the CMP answers are held on the page
   and sent with the answer attached. If the page closes first they are sent
   with `consent: pending` and routed under `necessary` only.
-- B53 [4] A TCF v2.3 string, a GPP string, Google consent mode state, and
-  OneTrust and Cookiebot state each map to purposes through the configured
-  adapter.
+- B53 [4] The consent state a TCF v2.3 or GPP banner reports through its
+  API, Google consent mode state, and OneTrust and Cookiebot state each map
+  to purposes through the configured adapter.
 - B54 [4] A browser sending `Sec-GPC: 1` gets the purposes in `gpc.deny`
   removed from its consent state.
 - B55 [4] A withdrawal of a purpose applies to every event collected after
@@ -368,7 +368,8 @@ payload a destination module produces. The tag is the build order step in
 
 - B170 [3] A new workspace shows a setup checklist whose items tick
   themselves from observed traffic: a page event through the own-origin
-  path, which needs https because browsers report the origin only there [3], `fw_id` set after consent [4], a consent signal read [4], a
+  path, which needs https because browsers report the origin only there [3], `fw_id` set after consent [4], a consent answer read (with no banner,
+  the page's own grant counts) [4], a
   server event carrying request context [3], a standard event seen [5], a
   browser and server pair with one event id for the workspace's main
   conversion (`Order Completed` for shops, `Lead Created` for lead sites)

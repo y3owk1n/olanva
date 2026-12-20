@@ -60,7 +60,7 @@ const ITEMS: Item[] = [
     id: "consent",
     half: "marketer",
     title: "The consent banner's answers arrive",
-    missing: "No consent answer read from a consent banner yet. Pick your consent tool under Settings, Consent, or have your banner call fluxwren.consent().",
+    missing: "No consent answer has arrived from a page yet. Pick your consent banner on the Consent page, or have your own banner call fluxwren.consent().",
     stale: "No browser events with a consent answer in the last day.",
     freshMs: 24 * HOUR,
     evidence: (tx, ws, _, since) =>
