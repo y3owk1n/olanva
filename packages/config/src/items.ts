@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { DestinationModule } from "@fluxwren/destinations";
 import type { Config } from "./schema.js";
 
 // Keys sorted at every level, so equal configs are equal strings (D23 hashes).
@@ -23,8 +24,21 @@ export function items(c: Config): Map<string, unknown> {
   return out;
 }
 
+// A removed item hashes as null.
 export function itemHash(key: string, value: unknown): string {
-  return createHash("sha256").update(`${key}\n${canonicalJson(value)}`).digest("hex");
+  return createHash("sha256").update(`${key}\n${canonicalJson(value ?? null)}`).digest("hex");
+}
+
+// D23: ad destinations, conversion events and the consent map, in either config.
+export function isProtected(item: string, configs: Config[], catalogue: Record<string, DestinationModule<any>>): boolean {
+  if (item === "consent") return true;
+  const [section, ...rest] = item.split(".");
+  const key = rest.join(".");
+  return configs.some((c) =>
+    section === "destinations"
+      ? catalogue[c.destinations[key]?.module ?? ""]?.category === "ads"
+      : section === "plan" && c.plan[key]?.conversion === true,
+  );
 }
 
 export type Change = { item: string; change: "added" | "removed" | "changed" };

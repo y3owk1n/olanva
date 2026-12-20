@@ -19,6 +19,8 @@ const destination = z.strictObject({
 });
 
 const planEntry = z.strictObject({
+  // A conversion event is a protected item under approvals (D23).
+  conversion: z.boolean().optional(),
   routeFrom: z.string().min(1).optional(),
   wait: duration.optional(),
   onViolation: z.enum(["flag", "block"]).optional(),

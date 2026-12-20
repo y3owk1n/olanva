@@ -13,6 +13,7 @@ const settings = z.object({
 export const webhook = defineDestination<z.infer<typeof settings>>({
   name: "webhook",
   title: "Webhook",
+  category: "other",
   settings,
   secrets: ["signingSecret"],
   defaultPath: "server",

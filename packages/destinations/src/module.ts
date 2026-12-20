@@ -29,6 +29,8 @@ export type KnownError = { match: RegExp; field?: string; fix: string };
 export type DestinationModule<S = Record<string, unknown>> = {
   name: string;
   title: string;
+  // Ad destinations are protected items under approvals (D23).
+  category: "ads" | "analytics" | "messaging" | "other";
   settings: z.ZodType<S>;
   // Setting keys that hold credentials. Stored encrypted, never returned (B124).
   secrets: readonly string[];
