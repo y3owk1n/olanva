@@ -154,8 +154,28 @@ response, not from script (D4).
 - **Shopify app proxy** (snippet): requests through `/apps/...` reach the
   app from the shop's domain, but Shopify removes `Cookie` from the request
   and `Set-Cookie` from the response.
-- **Not yet read**: Shopify and Stripe webhook topic names, the HubSpot and
-  Salesforce endpoints for incremental pulls, Klaviyo, Customer.io, Braze,
+- **HubSpot pulls** (primary, read 2026-12-21): `POST /crm/v3/objects/{contacts|deals}/search`
+  works until September 2027 (dated path `/crm/objects/2026-09/...`). At most
+  200 a page, 10,000 a query, 5 requests a second. Times come back as ISO UTC
+  strings, filters take epoch milliseconds. Stage dates are
+  `hs_v2_date_entered_{stage}` for deal stages and lifecycle stages alike, a
+  hyphen in the stage id becoming an underscore. The legacy
+  `hs_date_entered_*` and `hs_lifecyclestage_*_date` stopped being returned
+  on 2024-11-20. Stage properties need a Professional or Enterprise plan.
+- **Salesforce** (primary, REST guide v68.0): SOQL at
+  `/services/data/vXX.X/query?q=`, up to 2,000 a batch, `done` and
+  `nextRecordsUrl` to page. `SystemModstamp` is indexed and catches changes by
+  automation too, so it is the cursor. Datetime literals unquoted,
+  `2026-01-01T00:00:00Z`. Client credentials at
+  `https://<my domain>.my.salesforce.com/services/oauth2/token` give
+  `access_token`, `instance_url` and `id` (`.../id/<org>/<user>`). Refresh
+  tokens rotate. `Lead.ConvertedDate` and `Opportunity.CloseDate` are dates,
+  `Opportunity.LastStageChangeDate` a datetime (API 52.0+).
+- **TikTok CRM events** (primary): `event_source: "crm"` with a CRM event set
+  id, custom events only, a `lead` object with TikTok's `lead_id` and
+  `lead_event_source` (the CRM's name). CRM events older than 90 days are not
+  matched. Offline event sets take 28 days.
+- **Not yet read**: Klaviyo, Customer.io, Braze,
   Mailchimp, Brevo and Dittofeed APIs, TikTok's audience API, WhatsApp opt-in
   policy, and Better Auth custom role definitions. Check each before its
   module is built.
