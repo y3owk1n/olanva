@@ -77,6 +77,9 @@ POST /v1/receipts       browser part outcomes: { eventId, destination, outcome, 
 POST /v1/hooks/:source  source connector webhooks, signature checked (D27)
 GET  /v1/sdk.js         browser bundle for this source
 POST /v1/consent        the page's consent answer. Sets fw_consent, and fw_id once identity is granted (D5)
+POST /v1/tagger/session { token } from a console link, swapped once for a session secret (B167)
+POST /v1/tagger/rules   with the secret: the draft's rules and planned event names (B163)
+GET  /v1/tagger.js      test on URL and the tagger, loaded in place of the client during a session
 ```
 
 Extensions under `context`:
@@ -123,6 +126,12 @@ and are bound to the origins the config allows.
   and the router gates them per destination (D11).
 - Runs the browser part of each destination the event's path includes, with
   the same `map` output and event id.
+- Opened from a console link with `#fw-tagger=<token>`, it moves the token
+  to `sessionStorage`, strips the fragment, and loads `tagger.js` in place
+  of the client. Nothing is sent from that tab until the session ends.
+  Test on URL runs the draft's rules through the same engine with a
+  recorder. The tagger hands a picked rule to the console in the console
+  URL's fragment, where the signed-in editor adds it to the draft (D24).
 
 ## Server SDK
 
@@ -349,7 +358,8 @@ identity_links(a_type, a_value, b_type, b_value, event_id, refused_reason)
 traits(profile_id, name, value, source, updated_at)
 identifier_keys(type, value, key)        # D12, deleted on erasure
 suppressions(type, value, created_at, reason)
-violations(event_id, rule, payload, created_at)
+violations(event, rule, day, action, message, count, sample, last_seen_at)   # B63, per day
+tagger_sessions(user_id, source_id, origin, mode, token_hash, secret_hash, expires_at)   # B163, B167
 ```
 
 ## Raw log

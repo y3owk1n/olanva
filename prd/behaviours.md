@@ -352,9 +352,9 @@ payload a destination module produces. The tag is the build order step in
   read only URL parts, element text, attributes and dataLayer keys.
 - B162 [6] A codeless rule is part of the draft, previews and gets approved
   like any other change, and reaches the bundle only on publish.
-- B163 [6] Test on URL opens the page on the live site with the tagger's
-  signed token and shows which rules matched which elements, without sending
-  events.
+- B163 [6] Test on URL opens the page on the live site with a one-time
+  link from the console and shows which draft rules match which elements,
+  and what each would send, without sending events.
 - B164 [6] Health shows how often each codeless rule fired per day, and
   alerts when a rule that fired in each of the last 7 days fires zero times
   in a day.
@@ -362,9 +362,10 @@ payload a destination module produces. The tag is the build order step in
   the mapped event, so sites already on GTM work without new code.
 - B166 [6] Mapping a codeless event to an ad platform's purchase event warns
   that browser-observed revenue can be wrong and suggests the server event.
-- B167 [6] The visual tagger opens on the live site only with a signed token
-  from the console that expires within 10 minutes, and creates draft rules
-  only.
+- B167 [6] The visual tagger opens on the live site only with a one-time
+  link from the console that expires within 10 minutes, for an editor of
+  the workspace on one of its site's addresses. Its rules join the draft
+  only when the editor adds them in the console.
 
 ## First run
 

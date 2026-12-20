@@ -360,10 +360,17 @@ A marketer defines an event with a trigger and extractors.
 
 Rules ship in the bundle on publish (D16) and go through draft, preview,
 test on URL and approval. The visual tagger and test on URL both run on the
-live site, opened from the console with a signed token valid for 10 minutes,
-because a console frame cannot inspect another origin and many sites refuse
-framing. The tagger highlights elements, warns about unstable selectors
-(generated class names) and writes draft rules only. A form rule may name
+live site, because a console frame cannot inspect another origin and many
+sites refuse framing. The console opens them with a link that works once
+for 10 minutes. Its token is random and stored hashed, like install links,
+since the collector holds no signing key. It sits in the URL fragment,
+which reaches no server, and the page swaps it at once for a session secret
+kept in the tab. Each call checks the clock, the page's origin and that the
+user can still edit. The session only reads the draft's rules and planned
+event names. The tagger highlights elements, warns about unstable selectors
+(generated class names) and never writes: a picked rule opens the console,
+where the signed-in editor adds it to the draft. A token that can write
+would have needed a second draft writer outside the api. A form rule may name
 one email or phone field as its identify field (B161), the one input value a
 rule can read, so a lead form can link the visitor to the CRM record. Rules fire forward only. There is no autocapture to define events
 against history. Why: marketers need events without a ticket, but arbitrary
