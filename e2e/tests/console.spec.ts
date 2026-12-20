@@ -373,3 +373,40 @@ test("B136 publishing a draft whose preview has issues asks first and shows thei
   await bar.getByRole("button", { name: "Publish with 1 issue" }).click();
   await expect(page.getByRole("region", { name: "Unpublished changes" })).toHaveCount(0);
 });
+
+test("B138 in the console an override sets a field from the event with a transform, and a field D21 does not allow is refused by name", async ({ page }) => {
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("Override shop", [[mia, "owner"]]);
+  const s = await app.sources(ws);
+  await signIn(page, mia);
+  await addWebhook(page, ws, "orders", vendor.url);
+  await page.getByLabel("Event to add").fill("Order Completed");
+  await page.getByLabel("Event to add").press("Enter");
+
+  await page.getByRole("button", { name: "Overrides for Order Completed" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Add field rule" }).click();
+  await dialog.getByLabel("Rule 1: vendor field").fill("properties.total");
+  await dialog.getByLabel("Rule 1: event field").fill("properties.total_cents");
+  await dialog.getByLabel("Rule 1: transform", { exact: true }).click();
+  await page.getByRole("option", { name: "Divide by" }).click();
+  await dialog.getByLabel("Rule 1: transform value").fill("100");
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(dialog.getByText("Divide by 100")).toBeVisible();
+  const saved = page.waitForResponse((r) => r.url().endsWith("/draft") && r.request().method() === "PUT");
+  await dialog.getByRole("button", { name: "Save to draft" }).click();
+  expect((await saved).status()).toBe(200);
+  await expect(page.getByRole("button", { name: "Overrides for Order Completed" })).toHaveText("Overrides (1)");
+  await publish(page);
+
+  await s.fromServer([{ type: "track", event: "Order Completed", messageId: crypto.randomUUID(), userId: "u-1", properties: { total_cents: 1999 } }]);
+  await app.work();
+  expect(vendor.requests.at(-1)!.body.batch[0].properties).toMatchObject({ total: 19.99, total_cents: 1999 });
+
+  await page.getByRole("button", { name: "Overrides for Order Completed" }).click();
+  await dialog.getByLabel("Rule 1: event field").fill("window.secret");
+  const refused = page.waitForResponse((r) => r.url().endsWith("/draft") && r.request().method() === "PUT");
+  await dialog.getByRole("button", { name: "Save to draft" }).click();
+  expect((await refused).status()).toBe(422);
+  await expect(page.getByText(/fields\.0\.from/)).toBeVisible();
+});
