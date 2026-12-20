@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { CreateBucketCommand, S3Client } from "@aws-sdk/client-s3";
 import pg from "pg";
 import { connect, migrate, sources, workspaces, type Db } from "@fluxwren/db";
 
@@ -46,4 +47,20 @@ export async function seedSource(db: Db, type: "browser" | "server" = "browser",
     .values({ workspaceId: ws!.id, name: "test", type, writeKey, origins })
     .returning();
   return { workspaceId: ws!.id, sourceId: src!.id, writeKey };
+}
+
+export function testS3(): S3Client {
+  return new S3Client({
+    endpoint: S3_TEST.endpoint,
+    region: S3_TEST.region,
+    forcePathStyle: true,
+    credentials: { accessKeyId: S3_TEST.accessKeyId, secretAccessKey: S3_TEST.secretAccessKey },
+  });
+}
+
+// A new bucket per test file. Left behind on purpose (compose volume).
+export async function freshBucket(s3: S3Client): Promise<string> {
+  const bucket = `t-${randomBytes(6).toString("hex")}`;
+  await s3.send(new CreateBucketCommand({ Bucket: bucket }));
+  return bucket;
 }
