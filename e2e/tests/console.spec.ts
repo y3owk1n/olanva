@@ -596,3 +596,27 @@ test("B189 a connected app shows its webhook address, what arrived and what was 
   await page.getByRole("button", { name: "Add alert rule" }).last().click();
   await expect(page.getByText("Nothing from forms in 24h")).toBeVisible();
 });
+
+test("B189 a CRM read on a schedule shows its last good read and why the last one failed", async ({ page }) => {
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("CRM shop", [[mia, "owner"]]);
+  await signIn(page, mia);
+  await page.goto(`${app.url}/w/${ws}/settings`);
+  await page.getByRole("button", { name: "Connect an app" }).click();
+  await page.getByLabel("App", { exact: true }).selectOption({ label: "HubSpot" });
+  await page.getByLabel("Name", { exact: true }).fill("crm");
+  await page.getByLabel("Access token", { exact: true }).fill("pat-old");
+  await page.getByRole("button", { name: "Connect" }).click();
+  await page.waitForURL(/\/sources\/[0-9a-f-]+$/);
+  await expect(page.getByText(/^Not read yet/)).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Webhook address" })).toHaveCount(0);
+
+  await app.pull(async () => new Response(JSON.stringify({ message: "expired" }), { status: 401 }));
+  await page.reload();
+  await expect(page.getByRole("alert")).toContainText("HubSpot refused the access token");
+
+  await app.pull(async () => new Response(JSON.stringify({ results: [] }), { status: 200 }));
+  await page.reload();
+  await expect(page.getByText(/^Last good read/)).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});

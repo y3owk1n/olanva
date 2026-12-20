@@ -4,11 +4,11 @@ import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
 import { createApi, Tail } from "@fluxwren/api";
 import { createAuth } from "@fluxwren/auth";
-import { asSystem, members, workspaces, type Role } from "@fluxwren/db";
+import { asSystem, members, sourceState, workspaces, type Role } from "@fluxwren/db";
 import { catalogue } from "@fluxwren/destinations";
 import { createIngest } from "@fluxwren/ingest";
 import { freshDatabase, seedSource } from "@fluxwren/testkit";
-import { deliverDue, routeBatch, VersionCache } from "@fluxwren/worker";
+import { deliverDue, pullSources, routeBatch, VersionCache } from "@fluxwren/worker";
 
 const consoleDir = fileURLToPath(new URL("../../apps/console/dist", import.meta.url));
 
@@ -83,6 +83,13 @@ export async function startConsole(vendorFetch?: typeof fetch) {
     await deliverDue({ db: t.db, versions, catalogue, now: () => new Date(), secretKey, ...(vendorFetch && { fetch: vendorFetch }) });
   }
 
+  // One pass of the worker's pulls, against a stand-in for the app's API. The lease is cleared
+  // first, so each call runs every pull source.
+  async function pull(api: typeof fetch) {
+    await asSystem(t.db, (tx) => tx.update(sourceState).set({ lastRunAt: null }));
+    await pullSources({ db: t.db, now: () => new Date(), secretKey, fetch: api });
+  }
+
   return {
     url,
     t,
@@ -91,6 +98,7 @@ export async function startConsole(vendorFetch?: typeof fetch) {
     sources,
     hook,
     work,
+    pull,
     advance: (ms: number) => void (offset += ms),
     close: async () => {
       // Pages still polling would otherwise reach a dropped database.
