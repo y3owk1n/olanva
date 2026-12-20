@@ -39,6 +39,7 @@ A pnpm workspace.
 
 ```
 packages/spec/          wire format types, zod schemas, consent and identifier types
+packages/db/            Drizzle schema, migrations, connection   @fluxwren/db
 packages/browser/       browser SDK                          @fluxwren/browser
 packages/server/        server SDK, request context bridge   @fluxwren/server
 packages/destinations/  one folder per destination module    @fluxwren/destination-<name>

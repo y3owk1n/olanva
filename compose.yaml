@@ -1,0 +1,29 @@
+# Local services for development and tests.
+name: fluxwren
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: fluxwren
+      POSTGRES_PASSWORD: fluxwren
+      POSTGRES_DB: fluxwren
+    ports: ["5433:5432"]
+    volumes: [postgres:/var/lib/postgresql]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fluxwren"]
+      interval: 2s
+      retries: 30
+
+  rustfs:
+    image: rustfs/rustfs:1.1.0
+    environment:
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      RUSTFS_ACCESS_KEY: fluxwren
+      RUSTFS_SECRET_KEY: fluxwren-secret
+    ports: ["9010:9000"]
+    volumes: [rustfs:/data]
+
+volumes:
+  postgres:
+  rustfs:
