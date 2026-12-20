@@ -193,6 +193,19 @@ response, not from script (D4).
 - pg-boss has `migrate: false`, exports its construction SQL, and creates
   tables at runtime only for partitioned queues and queue stats.
 
+## PostHog and Mixpanel, from their docs, read 2026-12-21 (primary)
+
+Neither module is verified against a live project. Gaps the docs leave:
+
+- PostHog: CORS on `/i/v0/e/` (the browser part posts JSON, which needs a
+  preflight), `$anon_distinct_id` on `$identify`, dedup on `uuid` across
+  requests, a limit on event age.
+- Mixpanel: CORS on `/track` (the browser part posts a form, which needs no
+  preflight), whether `/import` applies Simplified ID Merge, the page view
+  event name (`$mp_web_page_view` is the JS library's), `Retry-After` on 429.
+- Mixpanel's own pages disagree on `/track`'s content type and on the
+  `failed_records` key (`$insert_id` in prose, `insert_id` in the schema).
+
 ## Local object storage
 
 MinIO's GitHub repo is archived and its Docker Hub image is gone (checked

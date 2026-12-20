@@ -202,10 +202,10 @@ say which host the site still blocks (B133). Why: everything that runs on the
 page is a reviewed module, and the CSP stays short and known.
 
 Assembly needs no bundler at runtime. Each module's browser part is built
-with the package into one script that registers itself with the SDK
-(`fluxwren.__register(name, part)`). The collector serves the SDK core, then
-the prebuilt parts the source's published destinations use, then the
-source's settings, as one response cached by content hash.
+with the package into one script that registers itself on a global
+(`__fw_parts[name]`). The collector serves the prebuilt parts the source's
+published destinations use, then the SDK core with the source's settings and
+browser destinations filled in, as one response with a content hash ETag.
 
 ## D17. The platform builds only the vendor ids a vendor documents
 
