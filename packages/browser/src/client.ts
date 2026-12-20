@@ -20,7 +20,8 @@ export type ClientOptions = {
 
 // As @fluxwren/config's browserPlan gives it.
 export type BrowserDestination = { name: string; module: string; settings: unknown; purposes: string[]; all: boolean; events: Record<string, { as?: string }> };
-type Part = { send(event: Props, settings: unknown): Promise<void> };
+// As @fluxwren/destinations' BrowserPart defines it.
+type Part = { load?(settings: unknown): void | Promise<void>; consent?(allowed: boolean, settings: unknown): void; send(event: Props, settings: unknown): Promise<void> };
 type Receipt = { eventId: string; destination: string; outcome: "fired" | "failed"; error?: string };
 
 function parts(): Record<string, Part> {
@@ -185,16 +186,26 @@ export function createClient(opts: ClientOptions) {
 
   // Each destination that runs on the page gets the event once it leaves, when the
   // event's consent has all its purposes, as the router decides for the server path (B51).
+  // A part loads once, before the first event its destination may have (B51).
+  const loaded = new Map<string, Promise<void>>();
+  const ready = (d: BrowserDestination): Promise<void> => {
+    let p = loaded.get(d.name);
+    if (!p) {
+      const part = parts()[d.module];
+      p = part ? Promise.resolve(part.load?.(d.settings)) : Promise.reject(new Error(`no browser part for ${d.module}`));
+      loaded.set(d.name, p);
+    }
+    return p;
+  };
   const runParts = (event: Queued) => {
     const key = String(event["type"] === "track" ? event["event"] : event["type"]);
     const purposes = ((event["context"] as Props | undefined)?.["consent"] as { purposes?: string[] } | undefined)?.purposes ?? ["necessary"];
     for (const d of opts.destinations ?? []) {
       const rule = d.events[key] ?? d.events["*"] ?? (d.all ? {} : undefined);
       if (!rule || !allows(purposes, d.purposes)) continue;
-      const part = parts()[d.module];
       const copy = rule.as && event["type"] === "track" ? { ...event, event: rule.as } : { ...event };
-      Promise.resolve()
-        .then(() => (part ? part.send(copy, d.settings) : Promise.reject(new Error(`no browser part for ${d.module}`))))
+      ready(d)
+        .then(() => parts()[d.module]!.send(copy, d.settings))
         .then(
           () => receipt({ eventId: event.messageId, destination: d.name, outcome: "fired" }),
           (err: unknown) => receipt({ eventId: event.messageId, destination: d.name, outcome: "failed", error: String(err instanceof Error ? err.message : err).slice(0, 500) }),
@@ -305,6 +316,8 @@ export function createClient(opts: ClientOptions) {
       }
       answering = false;
       answer = { purposes: reply.purposes, signals };
+      // Loaded vendor tags hear each answer, so their own automatic events stop on a withdrawal (B55).
+      for (const d of opts.destinations ?? []) if (loaded.has(d.name)) parts()[d.module]?.consent?.(allows(reply.purposes, d.purposes), d.settings);
       who = reply.anonymousId ? { anonymousId: reply.anonymousId, ephemeral: false } : { anonymousId: pageId, ephemeral: true };
       const waiting = held;
       held = [];
