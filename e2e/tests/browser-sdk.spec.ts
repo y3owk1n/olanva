@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { asc } from "drizzle-orm";
-import { asSystem, ingestQueue } from "@fluxwren/db";
+import { asc, eq } from "drizzle-orm";
+import { asSystem, ingestQueue, sources } from "@fluxwren/db";
 import { snippet } from "../fixtures/snippet.js";
 import { startSite, type Site } from "../fixtures/site.js";
 
@@ -61,4 +61,24 @@ test("B15 one invalid event is dropped and the rest of the queue is sent", async
     return [f.track("B15 Before"), f.track(""), f.track("B15 After")];
   });
   await expect.poll(async () => (await queued(ids)).map((r) => r.eventId), { timeout: 10_000 }).toEqual([ids[0], ids[2]]);
+});
+
+test("B170 an event is recorded as through the own-origin path only when the page posts to its own origin", async ({ page }) => {
+  // The same collector reached as another site, as a page posting straight to it would.
+  const other = site.origin.replace("127.0.0.1", "localhost");
+  await asSystem(site.t.db, (tx) => tx.update(sources).set({ origins: [site.origin, other] }).where(eq(sources.id, site.sourceId)));
+  await page.goto(site.origin);
+  await loaded(page);
+  const own = await track(page, "B170 Own");
+  await page.goto(`${other}/next`);
+  const direct = crypto.randomUUID();
+  await page.evaluate(
+    ([url, writeKey, id]) =>
+      fetch(url!, { method: "POST", headers: { "content-type": "text/plain" }, body: JSON.stringify({ writeKey, batch: [{ type: "track", event: "B170 Direct", messageId: id, anonymousId: "a" }] }) }).catch(() => undefined),
+    [`${site.origin}/_e/v1/batch`, site.writeKey, direct],
+  );
+  await expect.poll(async () => (await queued([own, direct])).length, { timeout: 10_000 }).toBe(2);
+  const rows = new Map((await queued([own, direct])).map((r) => [r.eventId, r.ownOrigin]));
+  expect(rows.get(own)).toBe(true);
+  expect(rows.get(direct)).toBe(false);
 });
