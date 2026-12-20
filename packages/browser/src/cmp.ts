@@ -41,41 +41,62 @@ export function watchCmp(p: Policy, report: Report) {
             const ping = e?.pingData;
             if (!ok || ping?.signalStatus !== "ready") return;
             const applicable: number[] = ping.applicableSections ?? [];
-            // [0] means not determined yet.
-            if (applicable.length === 1 && applicable[0] === 0) return;
+            // [0] means not determined yet, and none at all is no answer either.
+            if (applicable.length === 0 || (applicable.length === 1 && applicable[0] === 0)) return;
             send({ adapter: "gpp", applicable, sections: ping.parsedSections ?? {} }, ping.gppString ? { gpp: ping.gppString } : {});
           }),
       );
     case "gcm": {
       // gtag pushes its arguments to dataLayer: ["consent", "default" | "update", {...}].
-      // Polled, since Google's own scripts replace dataLayer.push.
+      // Polled, since Google's own scripts replace dataLayer.push. A default is the site's
+      // assumption, not the visitor's answer: it counts only once wait_for_update (or half a
+      // second) passes with no update, so a returning visitor's stored grant is not read as
+      // a withdrawal first. A default for some regions only may give denials, never grants.
       const state: Record<string, string> = {};
       let read = 0;
-      let seen = false;
-      const scan = () => {
+      let updated = false;
+      let wait: ReturnType<typeof setTimeout> | undefined;
+      const report = () => send({ adapter: "gcm", state: { ...state } }, { gcm: { ...state } });
+      const scan = (): void => {
         const dl = w["dataLayer"];
         if (!Array.isArray(dl)) return;
         let changed = false;
         for (; read < dl.length; read++) {
           const e = dl[read];
-          if (!e || e[0] !== "consent" || (e[1] !== "default" && e[1] !== "update") || typeof e[2] !== "object") continue;
-          for (const [k, v] of Object.entries(e[2] as object)) if (v === "granted" || v === "denied") state[k] = v;
-          seen = changed = true;
+          const args = e && typeof e === "object" ? (e as Record<number, unknown>) : undefined;
+          const values = args?.[2] as Record<string, unknown> | undefined;
+          if (!args || args[0] !== "consent" || (args[1] !== "default" && args[1] !== "update") || !values || typeof values !== "object") continue;
+          const regional = args[1] === "default" && Array.isArray(values["region"]);
+          for (const [k, v] of Object.entries(values)) if (v === "denied" || (v === "granted" && !regional)) state[k] = v;
+          if (args[1] === "update") updated = true;
+          else if (!updated && !wait)
+            wait = setTimeout(() => {
+              scan();
+              if (!updated) report();
+            }, Math.max(500, Number(values["wait_for_update"]) || 0));
+          changed = true;
         }
-        if (seen && changed) send({ adapter: "gcm", state: { ...state } }, { gcm: { ...state } });
+        if (changed && updated) report();
       };
       scan();
       setInterval(scan, 250);
       return;
     }
-    case "onetrust":
-      // Fired on load and on every change, with the active group ids.
+    case "onetrust": {
+      // Fired on load and on every change, with the active group ids. Before the banner is
+      // answered the groups are the defaults: an answer once the banner is closed, or when
+      // the defaults grant more than strictly necessary (no banner needed there).
+      const read = (ids: string[]) => {
+        const closed = typeof w["OneTrust"]?.IsAlertBoxClosed === "function" && w["OneTrust"].IsAlertBoxClosed() === true;
+        if (closed || ids.some((g) => g !== "C0001")) send({ adapter: "onetrust", groups: ids });
+      };
       addEventListener("OneTrustGroupsUpdated", (e) => {
         const d = (e as CustomEvent).detail;
-        send({ adapter: "onetrust", groups: Array.isArray(d) ? d : groups(w["OnetrustActiveGroups"]) });
+        read(Array.isArray(d) ? d : groups(w["OnetrustActiveGroups"]));
       });
-      if (groups(w["OnetrustActiveGroups"]).length) send({ adapter: "onetrust", groups: groups(w["OnetrustActiveGroups"]) });
+      if (groups(w["OnetrustActiveGroups"]).length) read(groups(w["OnetrustActiveGroups"]));
       return;
+    }
     case "cookiebot": {
       const read = () => {
         const c = w["Cookiebot"]?.consent;
