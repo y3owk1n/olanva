@@ -23,6 +23,10 @@ services:
       RUSTFS_SECRET_KEY: fluxwren-secret
     ports: ["9010:9000"]
     volumes: [rustfs:/data]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health"]
+      interval: 2s
+      retries: 30
 
 volumes:
   postgres:
