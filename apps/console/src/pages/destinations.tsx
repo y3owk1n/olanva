@@ -13,7 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { PageHeader } from "@/app/shell";
 import { call, get, type Connection, type Destination, type JsonSchema, type Module, type Path, type Rule } from "@/lib/api";
 import { ago, itemLabel } from "@/lib/format";
-import { can, showError, useDraft, useWorkspace } from "@/lib/workspace";
+import { can, Failed, showError, useDraft, useWorkspace } from "@/lib/workspace";
 
 const CATEGORY: Record<Module["category"], string> = { ads: "Ad platforms", analytics: "Analytics", messaging: "Messaging", other: "Other" };
 const NAME = /^[a-z][a-z0-9_-]{0,62}$/;
@@ -33,6 +33,7 @@ export function Destinations() {
   const modules = new Map((catalogue.data ?? []).map((m) => [m.name, m]));
   const pending = new Map((draft.data?.changes ?? []).map((c) => [c.item, c.change]));
   const entries = Object.entries(draft.data?.config.destinations ?? {}).sort(([a], [b]) => a.localeCompare(b));
+  if (draft.error) return <Failed error={draft.error} retry={() => draft.refetch()} />;
 
   return (
     <>
@@ -142,12 +143,20 @@ function DestinationForm({ module, name, current, onDone }: { module: Module; na
       else settings[k] = s.type === "number" || s.type === "integer" ? Number(raw) : raw;
     }
     setBusy(true);
-    try {
-      if (Object.keys(secrets).length) {
-        await call("PUT", `${path}/connections/${key}`, { module: module.name, secrets });
+    // New secrets go in a new connection, copied from the old one, so they reach the vendor only when the draft is published (D32).
+    let connection = current?.connection;
+    if (Object.keys(secrets).length) {
+      const fresh = `${key}-${Date.now().toString(36)}`;
+      try {
+        await call("PUT", `${path}/connections/${fresh}`, { module: module.name, secrets, ...(connection ? { copyFrom: connection } : {}) });
         await qc.invalidateQueries({ queryKey: ["connections", path] });
+        connection = fresh;
+      } catch (err) {
+        setBusy(false);
+        return showError(err);
       }
-      const connection = current?.connection ?? (Object.keys(secrets).length ? key : undefined);
+    }
+    try {
       await draft.save.mutateAsync((c) => {
         c.destinations[key] = {
           ...(current ?? { purposes: [], enabled: true }),
@@ -157,11 +166,11 @@ function DestinationForm({ module, name, current, onDone }: { module: Module; na
         } as Destination;
         return c;
       });
-      toast.success(name ? "Saved to the draft" : `${module.title} added to the draft. Publish to start sending`);
+      toast.success(name ? "Saved to the draft. Nothing changes until it is published" : `${module.title} added to the draft. Publish to start sending`);
       onDone();
       if (!name) navigate(key);
-    } catch (err) {
-      if (!draft.save.isError) showError(err);
+    } catch {
+      // useDraft has already said why.
     } finally {
       setBusy(false);
     }
@@ -231,6 +240,7 @@ export function DestinationView() {
   const [editing, setEditing] = useState(false);
   const d = draft.data?.config.destinations[name];
   const module = catalogue.data?.find((m) => m.name === d?.module);
+  if (draft.error) return <Failed error={draft.error} retry={() => draft.refetch()} />;
   if (!draft.data || !catalogue.data) return null;
   if (!d || !module)
     return (
@@ -272,7 +282,7 @@ export function DestinationView() {
 
       <div className="grid gap-12 lg:grid-cols-[1fr_20rem]">
         <div className="grid content-start gap-12">
-          <Rules d={d} module={module} edit={edit} update={update} />
+          <Rules key={draft.data.revision} d={d} module={module} edit={edit} update={update} />
         </div>
         <aside className="grid content-start gap-8">
           <div className="flex items-center justify-between gap-4">
@@ -313,7 +323,7 @@ export function DestinationView() {
               ))}
             </dl>
           </section>
-          <Purposes d={d} edit={edit} update={update} />
+          <Purposes key={draft.data.revision} d={d} edit={edit} update={update} />
         </aside>
       </div>
     </>

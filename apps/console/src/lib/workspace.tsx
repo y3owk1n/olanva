@@ -32,9 +32,11 @@ export function useDraft() {
   const qc = useQueryClient();
   const key = ["draft", path];
   const query = useQuery({ queryKey: key, queryFn: () => get<Draft>(`${path}/draft`) });
+  // Saves run one at a time, each from the draft the last one returned.
   const save = useMutation({
+    scope: { id: `draft:${path}` },
     mutationFn: async (edit: (c: Config) => Config) => {
-      const d: Draft = query.data ?? (await get<Draft>(`${path}/draft`));
+      const d = qc.getQueryData<Draft>(key) ?? (await get<Draft>(`${path}/draft`));
       return call<Draft>("PUT", `${path}/draft`, { config: edit(structuredClone(d.config)), revision: d.revision });
     },
     onSuccess: (d) => qc.setQueryData(key, d),
@@ -44,6 +46,18 @@ export function useDraft() {
     },
   });
   return { ...query, save };
+}
+
+// What a screen shows when its data could not be loaded.
+export function Failed({ error, retry }: { error: unknown; retry: () => void }) {
+  return (
+    <div role="alert" className="max-w-xl rounded-md border border-fault/40 bg-fault/5 px-4 py-3">
+      <p className="font-medium">This page could not load. {(error as Error).message}</p>
+      <button type="button" onClick={retry} className="mt-1 text-sm underline underline-offset-4">
+        Try again
+      </button>
+    </div>
+  );
 }
 
 export function showError(err: unknown) {

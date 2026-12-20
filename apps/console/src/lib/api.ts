@@ -29,7 +29,7 @@ export const get = <T>(path: string) => call<T>("GET", path);
 
 export type Role = "owner" | "marketer" | "privacy" | "viewer";
 export type Workspace = { id: string; name: string; kind: "shop" | "leads"; approvals: "off" | "all" | "protected"; role: Role; approver: boolean };
-export type Me = { email: string; instanceAdmin: boolean };
+export type Me = { email: string; instanceAdmin: boolean; mail: boolean };
 
 export type Path = "server" | "browser" | "both";
 export type Rule = { path?: Path; as?: string };
@@ -43,7 +43,16 @@ export type Destination = {
 };
 export type Config = { v: 1; plan: Record<string, unknown>; destinations: Record<string, Destination>; consent?: unknown; identity?: unknown };
 
-export type Change = { item: string; change: "added" | "changed" | "removed"; hash: string; protected: boolean; editedBy: string[]; approvedBy: string[] };
+export type Change = {
+  item: string;
+  change: "added" | "changed" | "removed";
+  before: unknown;
+  after: unknown;
+  hash: string;
+  protected: boolean;
+  editedBy: string[];
+  approvedBy: string[];
+};
 export type Draft = {
   revision: number;
   baseVersion: number;
@@ -83,6 +92,7 @@ export type Delivery = {
   destination: string;
   path: "server" | "browser";
   status: string;
+  label: string;
   skipReason: string | null;
   attempts: number;
   nextAt: string | null;
