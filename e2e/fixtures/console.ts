@@ -32,10 +32,15 @@ export async function startConsole(vendorFetch?: typeof fetch) {
   // The api's clock, moved forward by advance() to see what time does.
   let offset = 0;
   const now = () => new Date(Date.now() + offset);
-  const app = createApi({ db: t.db, auth, catalogue, secretKey, publicUrl: url, now, tail, consoleDir, ...(vendorFetch && { fetch: vendorFetch }) });
+  // The collector runs in process. Its public address is only shown, as webhook addresses (D27).
+  const collectorUrl = "https://collect.shop.example";
+  const app = createApi({ db: t.db, auth, catalogue, secretKey, publicUrl: url, now, tail, consoleDir, collectorUrl, ...(vendorFetch && { fetch: vendorFetch }) });
   const server = serve({ fetch: app.fetch, port, hostname: "127.0.0.1" });
   await new Promise((r) => server.once("listening", r));
-  const ingest = createIngest(t.db);
+  const ingest = createIngest(t.db, { secretKey });
+  // An app calling a webhook address the console showed.
+  const hook = (address: string, headers: Record<string, string>, body: string) =>
+    ingest.request(new URL(address).pathname, { method: "POST", headers: { "content-type": "application/json", ...headers }, body });
 
   async function user(name: string, opts: { admin?: boolean } = {}) {
     const email = `${name}-${randomBytes(3).toString("hex")}@shop.example`;
@@ -84,6 +89,7 @@ export async function startConsole(vendorFetch?: typeof fetch) {
     user,
     workspace,
     sources,
+    hook,
     work,
     advance: (ms: number) => void (offset += ms),
     close: async () => {

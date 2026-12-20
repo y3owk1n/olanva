@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { fakeVendor, via, type FakeVendor } from "@fluxwren/testkit";
 import { startConsole, type ConsoleApp } from "../fixtures/console.js";
@@ -551,4 +552,47 @@ test("B167 test on URL opens the site in a new tab with a one-time link, and a r
   await handed.getByRole("button", { name: "Add to draft" }).click();
   await expect(page.getByRole("list", { name: "Rules" }).getByRole("listitem").filter({ hasText: "lead-form" })).toContainText("When a visitor sends the form #lead.");
   await expect(handed).toHaveCount(0);
+});
+
+test("B189 a connected app shows its webhook address, what arrived and what was turned away, and can alert when it goes quiet", async ({ page }) => {
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("Forms shop", [[mia, "owner"]]);
+  await signIn(page, mia);
+  await page.goto(`${app.url}/w/${ws}/settings`);
+  await page.getByRole("button", { name: "Connect an app" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("forms");
+  await page.getByLabel("Signing secret", { exact: true }).fill("whsec-forms");
+  await page.getByLabel("Signature header", { exact: true }).fill("x-signature");
+  await page.getByLabel("Event name", { exact: true }).fill("Form Submitted");
+  await page.getByLabel("Id field", { exact: true }).fill("id");
+  await page.getByLabel("Email field", { exact: true }).fill("email");
+  await page.getByRole("button", { name: "Connect" }).click();
+  await page.waitForURL(/\/sources\/[0-9a-f-]+$/);
+
+  const address = await page.getByRole("textbox", { name: "Webhook address" }).inputValue();
+  expect(address).toMatch(/^https:\/\/collect\.shop\.example\/v1\/hooks\/[0-9a-f-]+$/);
+  await expect(page.getByText("Nothing has arrived yet.")).toBeVisible();
+  const body = JSON.stringify({ id: "r1", email: "ann@shop.example" });
+  expect((await app.hook(address, {}, body)).status).toBe(401);
+  expect((await app.hook(address, { "x-signature": createHmac("sha256", "whsec-forms").update(body).digest("hex") }, body)).status).toBe(200);
+
+  await page.reload();
+  await expect(page.getByText(/^Last good webhook/)).toBeVisible();
+  await expect(page.getByRole("list", { name: "Received per day" })).toContainText("2");
+  await expect(page.getByRole("list", { name: "Rejections" })).toContainText("unsigned");
+
+  await page.getByRole("button", { name: "Change settings" }).click();
+  await page.getByLabel("Event name", { exact: true }).fill("Lead Captured");
+  await page.getByRole("button", { name: "Save settings" }).click();
+  await expect(page.getByText('"Lead Captured"')).toBeVisible();
+
+  await page.goto(`${app.url}/w/${ws}/health`);
+  await page.getByRole("button", { name: "Add alert rule" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("Forms quiet");
+  await page.getByRole("combobox").first().click();
+  await page.getByRole("option", { name: "A source going quiet" }).click();
+  await page.getByLabel("Source").click();
+  await page.getByRole("option", { name: "forms" }).click();
+  await page.getByRole("button", { name: "Add alert rule" }).last().click();
+  await expect(page.getByText("Nothing from forms in 24h")).toBeVisible();
 });
