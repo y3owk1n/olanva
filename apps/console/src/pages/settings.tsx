@@ -29,7 +29,7 @@ export function Settings() {
   );
 }
 
-function Section({ id, title, lede, action, children }: { id: string; title: string; lede?: string | undefined; action?: React.ReactNode; children: React.ReactNode }) {
+export function Section({ id, title, lede, action, children }: { id: string; title: string; lede?: string | undefined; action?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section aria-labelledby={id}>
       <div className="mb-4 flex flex-wrap items-baseline justify-between gap-3">
