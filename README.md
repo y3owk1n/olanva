@@ -30,7 +30,7 @@ oku sync
 oku allow
 docker compose up -d --wait
 pnpm install
-pnpm --filter @fluxwren/e2e exec playwright install chromium webkit
+pnpm --filter @fluxwren/e2e exec playwright install chromium firefox webkit
 pnpm test
 ```
 
