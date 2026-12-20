@@ -1,4 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { eq, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -101,8 +103,15 @@ async function readJson(c: Context): Promise<unknown> {
   return c.req.json().catch(() => undefined);
 }
 
+// One static bundle. The script reads its write key and path from its own src (B8).
+const sdk = readFileSync(fileURLToPath(import.meta.resolve("@fluxwren/browser/sdk.js")), "utf8");
+
 export function createIngest(db: Db): Hono {
   const app = new Hono();
+
+  app.get("/v1/sdk.js", (c) =>
+    c.body(sdk, 200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=300" }),
+  );
 
   app.use("/v1/*", bodyLimit({ maxSize: MAX_BATCH_BYTES, onError: (c) => c.json({ error: "batch too large" }, 413) }));
 
