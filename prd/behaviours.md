@@ -139,7 +139,7 @@ payload a destination module produces. The tag is the build order step in
 
 - B50 [4] A destination receives an event only when every purpose it
   declares is in the event's consent state. Otherwise the delivery is
-  `skipped` with reason `consent`.
+  `skipped` with reason `consent not granted for` and the missing purposes.
 - B51 [4] The browser part of a destination never loads or runs until its
   purposes are granted.
 - B52 [4] Browser events tracked before the CMP answers are held on the page
