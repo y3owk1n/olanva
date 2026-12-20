@@ -34,7 +34,9 @@ export const meta = defineDestination<MetaSettings>({
     { path: "user_data.ln", kind: "name" },
     { path: "user_data.external_id", kind: "id" },
   ],
-  match: { clickIds: ["fbclid"], cookies: ["_fbp", "_fbc"] },
+  // A CRM's event borrows the person's email, phone, lead id and last click (B186). 90 days is
+  // the pixel's own _fbc cookie lifetime.
+  match: { clickIds: ["fbclid"], cookies: ["_fbp", "_fbc"], profile: { clickWindowMs: 90 * 86_400_000, ids: ["email", "phone", "meta_lead_id"] } },
   testMode: "test_event_code",
   guide: [
     "In Meta Events Manager, open Data sources and pick the dataset (pixel) your site uses. Its id is under the name.",
@@ -78,7 +80,7 @@ export const meta = defineDestination<MetaSettings>({
         const res = await ctx.fetch(`${GRAPH}/${s.pixelId}/events?access_token=${encodeURIComponent(s.accessToken)}`, {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ data: payloads, ...(ctx.test?.code && { test_event_code: ctx.test.code }) }),
+          body: JSON.stringify({ data: payloads, ...(ctx.test?.code && { test_event_code: ctx.test.code }) }).replace(/"lead_id":"(\d+)"/g, '"lead_id":$1'),
           ...(ctx.signal ? { signal: ctx.signal } : {}),
         });
         result = await graphResult(res, ctx.now());

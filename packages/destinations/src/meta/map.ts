@@ -8,7 +8,7 @@ export type MetaEvent = {
   event_name: string;
   event_time: number;
   event_id: string;
-  action_source: "website" | "other";
+  action_source: "website" | "system_generated" | "other";
   event_source_url?: string;
   user_data: Record<string, unknown>;
   custom_data?: Record<string, unknown>;
@@ -69,10 +69,17 @@ export function mapMeta(e: RoutedEvent, _s: MetaSettings): MetaEvent | null {
   };
   const fbc = fbcOf(ctx);
   if (fbc) user_data["fbc"] = fbc;
+  // B186: a CRM's own event, with the Lead Ads lead id when the record has one. The id is digits
+  // kept as text here, as it can be longer than a number holds, and sent as a number.
+  const app = ctx["app"] as { title?: string; crm?: boolean } | undefined;
+  const crm = app?.crm === true;
+  const lead = (ctx["externalIds"] as { type: string; id: string }[] | undefined)?.find((x) => x.type === "meta_lead_id")?.id;
+  if (crm && lead && /^\d{1,20}$/.test(lead)) user_data["lead_id"] = lead;
 
   const c = commerce(props);
   const products = c.products.filter((p) => p.id);
   const custom_data: Record<string, unknown> = {
+    ...(crm && { event_source: "crm", lead_event_source: app!.title ?? "CRM" }),
     ...(c.value !== undefined && { value: c.value }),
     ...(c.currency && { currency: c.currency }),
     ...(c.orderId && { order_id: c.orderId }),
@@ -90,8 +97,8 @@ export function mapMeta(e: RoutedEvent, _s: MetaSettings): MetaEvent | null {
     event_name: name,
     event_time: Math.floor((Number.isNaN(at) ? Date.now() : at) / 1000),
     event_id: e.messageId,
-    action_source: url ? "website" : "other",
-    ...(url && { event_source_url: url }),
+    action_source: crm ? "system_generated" : url ? "website" : "other",
+    ...(url && !crm && { event_source_url: url }),
     user_data,
     ...(Object.keys(custom_data).length && { custom_data }),
     ...(ldu && { data_processing_options: ["LDU"], data_processing_options_country: 0, data_processing_options_state: 0 }),
