@@ -50,6 +50,13 @@ export function routes(deps: ApiDeps) {
     }),
   );
 
+  // What the console offers under Connect an app (D27).
+  api.get("/source-catalogue", (c) =>
+    c.json({
+      connectors: Object.values(connectors).map((m) => ({ name: m.name, title: m.title, kind: m.kind, secrets: m.secrets, guide: m.guide ?? [], settings: z.toJSONSchema(m.settings, { io: "input", unrepresentable: "any" }) })),
+    }),
+  );
+
   // B142: only the workspaces the user belongs to.
   api.get("/workspaces", async (c) => {
     const a = c.get("actor");

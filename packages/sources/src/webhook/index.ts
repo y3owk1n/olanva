@@ -5,21 +5,21 @@ import { hmac, same } from "../sign.js";
 // Any vendor that signs its webhook body with HMAC-SHA256: the header, an optional prefix such as
 // "sha256=", and hex or base64. Fields are read by dotted path.
 const settings = z.object({
-  header: z.string().trim().min(1).max(100),
-  prefix: z.string().max(20).default(""),
-  encoding: z.enum(["hex", "base64"]).default("hex"),
-  event: z.string().trim().min(1).max(200),
-  id: z.string().trim().min(1).max(200),
+  header: z.string().trim().min(1).max(100).meta({ title: "Signature header", description: "The request header that carries the signature, such as typeform-signature" }),
+  prefix: z.string().max(20).default("").meta({ title: "Signature prefix", description: "Text before the signature, such as sha256=" }),
+  encoding: z.enum(["hex", "base64"]).default("hex").meta({ title: "Signature encoding" }),
+  event: z.string().trim().min(1).max(200).meta({ title: "Event name", description: "What each webhook becomes, such as Form Submitted" }),
+  id: z.string().trim().min(1).max(200).meta({ title: "Id field", description: "The field holding the record's id, such as event_id" }),
   // The id is also the one the site's own event uses as its dedupKey, so they are one event.
-  shared: z.boolean().default(false),
-  timestamp: z.string().max(200).optional(),
-  email: z.string().max(200).optional(),
-  phone: z.string().max(200).optional(),
-  userId: z.string().max(200).optional(),
+  shared: z.boolean().default(false).meta({ title: "The site's own event uses this id too" }),
+  timestamp: z.string().max(200).optional().meta({ title: "Time field" }),
+  email: z.string().max(200).optional().meta({ title: "Email field" }),
+  phone: z.string().max(200).optional().meta({ title: "Phone field" }),
+  userId: z.string().max(200).optional().meta({ title: "User id field" }),
   // The object whose fields become properties. None when absent, since a body may hold personal data.
-  properties: z.string().max(200).optional(),
+  properties: z.string().max(200).optional().meta({ title: "Properties from", description: "The object whose fields become the event's properties" }),
   // Purposes a field of the body grants (true) or denies (false), dated by the event (B59).
-  consent: z.record(z.string(), z.string().max(200)).default({}),
+  consent: z.record(z.string(), z.string().max(200)).default({}).meta({ title: "Consent fields", description: "One per line, purpose: field, such as marketing: answers.ads_ok" }),
 });
 
 export const signedWebhook = defineSource({
