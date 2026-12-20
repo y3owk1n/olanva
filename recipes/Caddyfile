@@ -1,0 +1,7 @@
+# Inside your site block. handle_path strips /_e.
+handle_path /_e/* {
+    reverse_proxy https://collector.internal {
+        header_up Host {upstream_hostport}
+        header_up X-Forwarded-Host {host}
+    }
+}

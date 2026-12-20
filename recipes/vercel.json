@@ -1,0 +1,3 @@
+{
+  "rewrites": [{ "source": "/_e/:path*", "destination": "https://collector.internal/:path*" }]
+}

@@ -1,0 +1,2 @@
+# Status 200 makes Netlify proxy instead of redirect.
+/_e/*  https://collector.internal/:splat  200
