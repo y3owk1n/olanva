@@ -2,6 +2,7 @@ import type { DestinationModule } from "./module.js";
 import { fixtures as metaFixtures, meta } from "./meta/index.js";
 import { fixtures as mixpanelFixtures, mixpanel } from "./mixpanel/index.js";
 import { fixtures as posthogFixtures, posthog } from "./posthog/index.js";
+import { fixtures as tiktokFixtures, tiktok } from "./tiktok/index.js";
 import { fixtures as webhookFixtures, webhook } from "./webhook/index.js";
 
 export * from "./module.js";
@@ -15,6 +16,7 @@ export const catalogue: Record<string, DestinationModule<any>> = {
   [posthog.name]: posthog,
   [mixpanel.name]: mixpanel,
   [meta.name]: meta,
+  [tiktok.name]: tiktok,
 };
 
 // Input events and the exact payloads expected, per module (B39).
@@ -24,4 +26,5 @@ export const fixtures: Record<string, Fixture[]> = {
   posthog: posthogFixtures,
   mixpanel: mixpanelFixtures,
   meta: metaFixtures,
+  tiktok: tiktokFixtures,
 };
