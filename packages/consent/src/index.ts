@@ -90,3 +90,20 @@ export function fromCmp(p: Policy, s: CmpState): string[] {
       return every((a as { map: Record<string, string[]> }).map, p.purposes, (c) => s.consent[c] === true);
   }
 }
+
+// A starting map for each consent tool, from the ids each one usually uses
+// (prd/research.md). The workspace edits it from there.
+const STARTS: Record<string, Record<string, (number | string)[]>> = {
+  tcf: { analytics: [1, 8], marketing: [1, 3, 4], personalization: [1, 5, 6] },
+  gcm: { analytics: ["analytics_storage"], marketing: ["ad_storage", "ad_user_data", "ad_personalization"], personalization: ["personalization_storage"] },
+  onetrust: { analytics: ["C0002"], marketing: ["C0004"], personalization: ["C0003"] },
+  cookiebot: { analytics: ["statistics"], marketing: ["marketing"], personalization: ["preferences"] },
+};
+
+export function startAdapter(kind: Adapter["adapter"], purposes: string[]): Adapter {
+  if (kind === "api") return { adapter: "api" };
+  if (kind === "none") return { adapter: "none", granted: [] };
+  const start = STARTS[kind === "gpp" ? "tcf" : kind]!;
+  const map = Object.fromEntries(purposes.filter((p) => start[p]).map((p) => [p, start[p]!]));
+  return kind === "gpp" ? { adapter: "gpp", map: map as Record<string, number[]>, optOut: purposes.filter((p) => p === "marketing") } : ({ adapter: kind, map } as Adapter);
+}
