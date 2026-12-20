@@ -265,6 +265,9 @@ importers:
       '@fluxwren/db':
         specifier: workspace:*
         version: link:../packages/db
+      '@fluxwren/ids':
+        specifier: workspace:*
+        version: link:../packages/ids
       '@fluxwren/ingest':
         specifier: workspace:*
         version: link:../apps/ingest
@@ -301,6 +304,9 @@ importers:
 
   packages/browser:
     devDependencies:
+      '@fluxwren/ids':
+        specifier: workspace:*
+        version: link:../ids
       tsdown:
         specifier: 0.23.11
         version: 0.23.11(tsx@4.23.16)(typescript@7.1.2)
@@ -349,11 +355,13 @@ importers:
         specifier: 0.31.11
         version: 0.31.11
 
+  packages/ids: {}
+
   packages/spec:
     dependencies:
-      uuid:
-        specifier: 14.0.3
-        version: 14.0.3
+      '@fluxwren/ids':
+        specifier: workspace:*
+        version: link:../ids
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -1813,10 +1821,6 @@ packages:
   unfetch@4.2.0:
     resolution: {integrity: sha512-F9p7yYCn6cIW9El1zi0HI6vqpeIvBsr3dSuRO6Xuppb1u5rXpCPmMvLSyECLhybr9isec8Ohl0hPekMVrEinDA==}
 
-  uuid@14.0.3:
-    resolution: {integrity: sha512-Sc5u1VVln93y1Xnz4R+CunOZc7R9LUcTmhj7Rc7Eg3HVcf7rVn2FOoa812fe0W8p3jD7xeoGSYbfqCGGH2B6xw==}
-    hasBin: true
-
   verkit@0.5.0:
     resolution: {integrity: sha512-u4J1hr6Y+C/hit34GwL3eIcUf3wngT8TlYUjK7tk0jxydKLAq3sYvifjdTDA6U3KCKRcQCQDGf/srjxfZF3l7g==}
     engines: {node: '>=18.12.0'}
@@ -3042,8 +3046,6 @@ snapshots:
   unfetch@3.1.2: {}
 
   unfetch@4.2.0: {}
-
-  uuid@14.0.3: {}
 
   verkit@0.5.0: {}
 

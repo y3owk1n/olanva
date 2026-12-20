@@ -101,7 +101,9 @@ destination gets that id as its dedup key (`event_id` for Meta and TikTok,
 When the browser and the backend both report the same business event, they
 agree on the id one of two ways. Either both pass a `dedupKey` (an order id,
 say) and each SDK derives the event id as a UUIDv5 of the workspace id,
-the event name and the key, with no coordination. Or the page passes its
+the event name and the key, with no coordination. The UUIDv5 name is the
+UTF-8 bytes of the event name, a NUL byte, then the key, so every SDK in
+every language derives the same id. Or the page passes its
 event id to the backend in the `x-fw-event-id` header and the backend
 reuses it.
 

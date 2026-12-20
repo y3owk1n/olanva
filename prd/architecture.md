@@ -40,6 +40,7 @@ A pnpm workspace.
 ```
 packages/spec/          wire format types, zod schemas, consent and identifier types
 packages/db/            Drizzle schema, migrations, connection   @fluxwren/db
+packages/ids/           UUIDv7 and the derived event id (D8), no dependencies, any runtime
 packages/testkit/       test helpers: a migrated database and a bucket per test file
 packages/browser/       browser SDK                          @fluxwren/browser
 packages/server/        server SDK, request context bridge   @fluxwren/server
