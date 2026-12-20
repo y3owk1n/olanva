@@ -10,6 +10,8 @@ export type ApiDeps = {
   secretKey: Buffer;
   // FW_PUBLIC_URL, the console's origin.
   publicUrl: string;
+  // FW_COLLECTOR_URL, for the install page's recipes. Optional.
+  collectorUrl?: string;
   now: () => Date;
   tail: Tail;
 };

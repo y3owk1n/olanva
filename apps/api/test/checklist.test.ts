@@ -1,0 +1,118 @@
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { afterAll, beforeAll, expect, test } from "vitest";
+import { createIngest } from "@fluxwren/ingest";
+import { catalogue } from "@fluxwren/destinations";
+import { seedSource } from "@fluxwren/testkit";
+import { routeBatch, VersionCache } from "@fluxwren/worker";
+import { harness, hookConfig } from "./harness.js";
+
+let h: Awaited<ReturnType<typeof harness>>;
+let clock = new Date();
+beforeAll(async () => {
+  h = await harness(() => clock);
+});
+afterAll(async () => {
+  await h.close();
+});
+
+async function shop() {
+  const w = await h.workspace({ mia: { role: "marketer" } });
+  const web = await seedSource(h.t.db, "browser", ["https://shop.example"], w.ws, "web");
+  const api = await seedSource(h.t.db, "server", [], w.ws, "api");
+  const ingest = createIngest(h.t.db);
+  const fromWeb = (batch: unknown[]) =>
+    ingest.request("/v1/batch", { method: "POST", headers: { origin: "https://shop.example" }, body: JSON.stringify({ writeKey: web.writeKey, batch }) });
+  const fromApi = (batch: unknown[]) =>
+    ingest.request("/v1/batch", { method: "POST", headers: { authorization: `Basic ${btoa(`${api.writeKey}:${api.secret}`)}` }, body: JSON.stringify({ batch }) });
+  // The worker routes queued events into the events table the checklist reads.
+  const list = async () => {
+    const versions = new VersionCache(h.t.db);
+    await versions.refresh();
+    await routeBatch({ db: h.t.db, versions, catalogue, now: () => new Date() });
+    return (await w.users.mia!.get(`${w.path}/checklist`)).body;
+  };
+  return { ...w, web, api, fromWeb, fromApi, list };
+}
+
+test("B170 checklist items tick themselves from traffic and publishing", async () => {
+  const s = await shop();
+  let l = await s.list();
+  expect(l.complete).toBe(false);
+  expect(l.items.map((i: any) => [i.id, i.done])).toEqual([["page", false], ["server", false], ["pair", false], ["published", false]]);
+
+  await s.fromWeb([{ type: "page", messageId: "p1", anonymousId: "a1" }]);
+  // A server event without request context does not count.
+  await s.fromApi([{ type: "track", event: "Signed Up", messageId: "s0", userId: "u1" }]);
+  l = await s.list();
+  expect(l.items.map((i: any) => [i.id, i.done])).toEqual([["page", true], ["server", false], ["pair", false], ["published", false]]);
+
+  const ctx = { ip: "203.0.113.9", userAgent: "Mozilla/5.0" };
+  await s.fromWeb([{ type: "track", event: "Order Completed", messageId: "order-1", anonymousId: "a1" }]);
+  await s.fromApi([{ type: "track", event: "Order Completed", messageId: "order-1", userId: "u1", context: ctx }]);
+  await s.users.mia!.put(`${s.path}/draft`, { config: hookConfig() });
+  await s.users.mia!.post(`${s.path}/publish`);
+  l = await s.list();
+  expect(l.items.every((i: any) => i.done && i.ok)).toBe(true);
+  expect(l.complete).toBe(true);
+  expect(l.items.find((i: any) => i.id === "pair").title).toBe("Browser and server send Order Completed with one event id");
+});
+
+test("B174 once complete, an item that stops being true is a warning and the checklist stays complete", async () => {
+  const s = await shop();
+  await s.fromWeb([{ type: "page", messageId: "p1", anonymousId: "a1" }, { type: "track", event: "Order Completed", messageId: "o1", anonymousId: "a1" }]);
+  await s.fromApi([{ type: "track", event: "Order Completed", messageId: "o1", userId: "u1", context: { ip: "203.0.113.9", userAgent: "UA" } }]);
+  await s.users.mia!.put(`${s.path}/draft`, { config: hookConfig() });
+  await s.users.mia!.post(`${s.path}/publish`);
+  expect((await s.list()).complete).toBe(true);
+
+  clock = new Date(Date.now() + 2 * 3_600_000);
+  const l = await s.list();
+  clock = new Date();
+  expect(l.complete).toBe(true);
+  const page = l.items.find((i: any) => i.id === "page");
+  expect(page).toMatchObject({ done: true, ok: false, warning: "No page events in the last hour." });
+  expect(l.items.find((i: any) => i.id === "published")).toMatchObject({ done: true, ok: true });
+});
+
+test("B171 an unticked item names what is missing, and the install link fills in the detected platform", async () => {
+  const site = createServer((_, res) => {
+    res.writeHead(200, { "x-powered-by": "Next.js" });
+    res.end();
+  });
+  await new Promise<void>((r) => site.listen(0, "127.0.0.1", r));
+  const origin = `http://127.0.0.1:${(site.address() as AddressInfo).port}`;
+  const w = await h.workspace({ mia: { role: "marketer" } });
+  await seedSource(h.t.db, "browser", [origin], w.ws, "web");
+
+  const l = (await w.users.mia!.get(`${w.path}/checklist`)).body;
+  expect(l.items.find((i: any) => i.id === "server").missing).toMatch(/fromRequest/);
+  const link = await w.users.mia!.post(`${w.path}/install-links`, {});
+  expect(link.status).toBe(201);
+  expect(link.body.platform).toBe("nextjs");
+  const page = await (await h.app.request(new URL(link.body.url).pathname)).text();
+  expect(page).toContain("next.config.ts");
+  expect(page).not.toContain("nginx.conf");
+  site.close();
+});
+
+test("B172 the install page works without an account, shows no secrets, and expires after 7 days", async () => {
+  const s = await shop();
+  const { body } = await s.users.mia!.post(`${s.path}/install-links`, { platform: "nginx" });
+  const path = new URL(body.url).pathname;
+
+  const res = await h.app.request(path);
+  expect(res.status).toBe(200);
+  const html = await res.text();
+  expect(html).toContain(s.web.writeKey);
+  expect(html).toContain(s.api.writeKey);
+  expect(html).toContain("/_e/v1/sdk.js?k=");
+  expect(html).not.toContain(s.api.secret!);
+  expect(html).not.toMatch(/sk_[A-Za-z0-9]/);
+
+  clock = new Date(Date.now() + 7 * 86_400_000 + 60_000);
+  const late = await h.app.request(path);
+  clock = new Date();
+  expect(late.status).toBe(410);
+  expect((await h.app.request("/install/not-a-real-token")).status).toBe(404);
+});

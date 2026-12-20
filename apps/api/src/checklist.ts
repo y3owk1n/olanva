@@ -1,0 +1,203 @@
+import { randomBytes } from "node:crypto";
+import { and, eq, sql } from "drizzle-orm";
+import { Hono } from "hono";
+import { z } from "zod";
+import { asSystem, checklist, hashSecret, installLinks, sources, workspaces, type Tx } from "@fluxwren/db";
+import { detectPlatform, PLATFORMS, recipe, snippet, type Platform } from "@fluxwren/recipes";
+import { audit } from "./audit.js";
+import { body } from "./body.js";
+import { need, type ApiDeps, type Env } from "./context.js";
+import { published } from "./drafts.js";
+
+const HOUR = 3_600_000;
+const LINK_DAYS = 7;
+
+type Item = {
+  id: string;
+  half: "engineer" | "marketer";
+  title: string;
+  missing: string;
+  stale: string;
+  // When the item was last true, or null.
+  evidence: (tx: Tx, ws: string, conversion: string) => Promise<Date | null>;
+  // How recent the evidence must be to count as still true.
+  freshMs: number;
+};
+
+const latest = async (tx: Tx, q: ReturnType<typeof sql>): Promise<Date | null> => {
+  const r = await tx.execute<{ at: Date | string | null }>(q);
+  const at = r.rows[0]?.at;
+  return at ? new Date(at) : null;
+};
+
+// The items step 3 can tick (B170). Later steps add theirs.
+const ITEMS: Item[] = [
+  {
+    id: "page",
+    half: "engineer",
+    title: "Page events arrive through the site's own path",
+    missing: "No page event from the site yet. Add the tag and the proxy for your platform to every page.",
+    stale: "No page events in the last hour.",
+    freshMs: HOUR,
+    evidence: (tx, ws) =>
+      latest(tx, sql`select max(e.received_at) as at from events e join sources s on s.id = e.source_id where e.workspace_id = ${ws} and s.type = 'browser' and e.type = 'page'`),
+  },
+  {
+    id: "server",
+    half: "engineer",
+    title: "Server events carry the visitor's request context",
+    missing: "No server event with the visitor's IP and user agent yet. Build server events with fluxwren.fromRequest(request).",
+    stale: "No server events with request context in the last hour.",
+    freshMs: HOUR,
+    evidence: (tx, ws) =>
+      latest(
+        tx,
+        sql`select max(e.received_at) as at from events e join sources s on s.id = e.source_id where e.workspace_id = ${ws} and s.type = 'server' and e.body->'context'->>'ip' is not null and e.body->'context'->>'userAgent' is not null`,
+      ),
+  },
+  {
+    id: "pair",
+    half: "engineer",
+    title: "Browser and server send the main conversion with one event id",
+    missing: "No conversion seen from both the browser and the server with the same event id. Pass the same dedupKey, such as the order id, on both sides.",
+    stale: "No matched conversion pair in the last day.",
+    freshMs: 24 * HOUR,
+    evidence: (tx, ws, conversion) =>
+      latest(
+        tx,
+        sql`select max(at) as at from (select max(e.received_at) as at from events e join sources s on s.id = e.source_id where e.workspace_id = ${ws} and e.name = ${conversion} group by e.event_id having count(distinct s.type) = 2) p`,
+      ),
+  },
+  {
+    id: "published",
+    half: "marketer",
+    title: "A destination is published",
+    missing: "No destination is published yet. Add one under Destinations and publish.",
+    stale: "The published config has no enabled destination.",
+    freshMs: Number.POSITIVE_INFINITY,
+    evidence: async (tx, ws) => {
+      const { config } = await published(tx, ws);
+      return Object.values(config.destinations).some((d) => d.enabled) ? new Date() : null;
+    },
+  },
+];
+
+export async function evaluate(tx: Tx, ws: string, now: Date) {
+  const [w] = await tx.select({ kind: workspaces.kind }).from(workspaces).where(eq(workspaces.id, ws));
+  const conversion = w?.kind === "leads" ? "Lead Created" : "Order Completed";
+  const saved = new Map((await tx.select().from(checklist).where(eq(checklist.workspaceId, ws))).map((r) => [r.item, r]));
+  const items = [];
+  for (const item of ITEMS) {
+    const seen = await item.evidence(tx, ws, conversion);
+    const prev = saved.get(item.id);
+    const satisfiedAt = prev?.satisfiedAt ?? (seen ? now : null);
+    const lastSeenAt = seen ?? prev?.lastSeenAt ?? null;
+    await tx
+      .insert(checklist)
+      .values({ workspaceId: ws, item: item.id, satisfiedAt, lastSeenAt })
+      .onConflictDoUpdate({ target: [checklist.workspaceId, checklist.item], set: { satisfiedAt, lastSeenAt } });
+    const done = satisfiedAt !== null;
+    const ok = lastSeenAt !== null && now.getTime() - lastSeenAt.getTime() <= item.freshMs && (item.id !== "published" || seen !== null);
+    items.push({
+      id: item.id,
+      half: item.half,
+      title: item.title.replace("the main conversion", conversion),
+      done,
+      ok,
+      lastSeenAt,
+      // B171: what is missing. B174: what stopped being true.
+      ...(done ? {} : { missing: item.missing }),
+      ...(done && !ok ? { warning: item.stale } : {}),
+    });
+  }
+  return { conversion, complete: items.every((i) => i.done), items };
+}
+
+const escape = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+async function detect(origin: string | undefined): Promise<Platform | undefined> {
+  if (!origin || !/^https?:\/\//.test(origin)) return undefined;
+  try {
+    const res = await fetch(origin, { method: "HEAD", redirect: "manual", signal: AbortSignal.timeout(3000) });
+    return detectPlatform(res.headers);
+  } catch {
+    return undefined;
+  }
+}
+
+export function checklistRoutes(deps: ApiDeps) {
+  const w = new Hono<Env>();
+
+  w.get("/checklist", async (c) => c.json(await c.get("ws")((tx) => evaluate(tx, c.get("member").workspaceId, deps.now()))));
+
+  // B171: a link for the engineer, with the platform detected from the site when not given.
+  w.post("/install-links", async (c) => {
+    const m = c.get("member");
+    need(m, "edit");
+    const b = await body(c.req.raw, z.object({ platform: z.enum(Object.keys(PLATFORMS) as [Platform, ...Platform[]]).optional() }));
+    const site = await c.get("ws")((tx) => tx.select({ origins: sources.origins }).from(sources).where(and(eq(sources.workspaceId, m.workspaceId), eq(sources.type, "browser"))));
+    const platform = b.platform ?? (await detect(site[0]?.origins[0]));
+    const token = randomBytes(24).toString("base64url");
+    const now = deps.now();
+    const expiresAt = new Date(now.getTime() + LINK_DAYS * 24 * HOUR);
+    await c.get("ws")(async (tx) => {
+      await tx.insert(installLinks).values({ workspaceId: m.workspaceId, hash: hashSecret(token), platform: platform ?? null, createdBy: c.get("actor").email, createdAt: now, expiresAt });
+      await audit(tx, m.workspaceId, c.get("actor"), now, "install-link.create", platform ?? null);
+    });
+    return c.json({ url: `${deps.publicUrl.replace(/\/$/, "")}/install/${token}`, platform: platform ?? null, expiresAt }, 201);
+  });
+  return w;
+}
+
+// B172: the install page, public, with write keys and never a secret.
+export function installPage(deps: ApiDeps) {
+  const app = new Hono();
+  app.get("/install/:token", async (c) => {
+    const now = deps.now();
+    const found = await asSystem(deps.db, async (tx) => {
+      const [link] = await tx.select().from(installLinks).where(eq(installLinks.hash, hashSecret(c.req.param("token"))));
+      if (!link) return undefined;
+      const [ws] = await tx.select({ name: workspaces.name }).from(workspaces).where(eq(workspaces.id, link.workspaceId));
+      const srcs = await tx.select({ name: sources.name, type: sources.type, writeKey: sources.writeKey, origins: sources.origins }).from(sources).where(eq(sources.workspaceId, link.workspaceId));
+      const list = await evaluate(tx, link.workspaceId, now);
+      return { link, name: ws!.name, srcs, list };
+    });
+    const page = (status: 200 | 404 | 410, title: string, html: string) =>
+      c.html(
+        `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${escape(title)}</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:46rem;margin:3rem auto;padding:0 1rem;color:#1c1917}pre{background:#f5f5f4;padding:1rem;overflow:auto;border-radius:6px;font-size:13px}h2{margin-top:2rem}li.done{color:#15803d}</style></head><body>${html}</body></html>`,
+        status,
+        { "cache-control": "no-store", "referrer-policy": "no-referrer" },
+      );
+    if (!found) return page(404, "Link not found", "<h1>This link does not exist</h1><p>Ask for a new install link in Fluxwren.</p>");
+    if (found.link.expiresAt.getTime() < now.getTime()) return page(410, "Link expired", "<h1>This link has expired</h1><p>Install links last 7 days. Ask for a new one in Fluxwren.</p>");
+    const platform = found.link.platform as Platform | null;
+    const browser = found.srcs.filter((s) => s.type === "browser");
+    const server = found.srcs.filter((s) => s.type === "server");
+    const recipeHtml = (p: Platform) => `<h3>${escape(PLATFORMS[p].title)}: <code>${escape(PLATFORMS[p].file)}</code></h3><pre>${escape(recipe(p, deps.collectorUrl))}</pre>`;
+    const html = [
+      `<h1>Install Fluxwren on ${escape(found.name)}</h1>`,
+      `<p>Your marketing team sent this page. It has everything needed to install tracking and holds no secrets. It works until ${found.link.expiresAt.toUTCString()}.</p>`,
+      `<h2>What is still missing</h2><ul>${found.list.items
+        .filter((i) => i.half === "engineer")
+        .map((i) => `<li class="${i.done ? "done" : ""}">${i.done ? "Done" : "To do"}: ${escape(i.title)}${i.missing ? `. ${escape(i.missing)}` : ""}</li>`)
+        .join("")}</ul>`,
+      `<h2>1. Forward /_e/ to the collector</h2>`,
+      deps.collectorUrl ? `<p>The collector is at <code>${escape(deps.collectorUrl)}</code>.</p>` : `<p>Replace <code>https://collector.internal</code> with your collector's address.</p>`,
+      platform ? recipeHtml(platform) : (Object.keys(PLATFORMS) as Platform[]).map(recipeHtml).join(""),
+      `<h2>2. Add the tag to every page</h2>`,
+      ...browser.map((s) => `<p>For ${escape(s.name)} (${s.origins.map(escape).join(", ")}):</p><pre>${escape(snippet(s.writeKey))}</pre>`),
+      server.length
+        ? `<h2>3. Send server events</h2>${server
+            .map(
+              (s) =>
+                `<p>For ${escape(s.name)}, with <code>@fluxwren/server</code>. The secret was shown once when the source was made. Keep it in your server's environment, never in a page.</p><pre>${escape(
+                  `import { createFluxwren } from "@fluxwren/server";\n\nexport const fluxwren = createFluxwren({\n  endpoint: "${deps.collectorUrl ?? "https://collector.internal"}",\n  writeKey: "${s.writeKey}",\n  secret: process.env.FLUXWREN_SECRET,\n  workspaceId: "${found.link.workspaceId}",\n});\n\n// In a request handler, so the event carries the visitor's context:\nawait fluxwren.fromRequest(request).track("${found.list.conversion}", { order_id }, { dedupKey: order_id });`,
+                )}</pre>`,
+            )
+            .join("")}`
+        : "",
+    ].join("\n");
+    return page(200, `Install Fluxwren on ${found.name}`, html);
+  });
+  return app;
+}

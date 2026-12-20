@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { actor } from "./actor.js";
 import { ApiError, type ApiDeps, type Env } from "./context.js";
+import { installPage } from "./checklist.js";
 import { routes } from "./routes.js";
 
 export function createApi(deps: ApiDeps) {
@@ -15,6 +16,7 @@ export function createApi(deps: ApiDeps) {
     return c.json({ error: { message: "something went wrong on the server" } }, 500);
   });
   app.on(["GET", "POST"], "/api/auth/*", (c) => deps.auth.handler(c.req.raw));
+  app.route("/", installPage(deps));
   app.use("/api/v1/*", actor(deps));
   app.route("/api/v1", routes(deps));
   return app;

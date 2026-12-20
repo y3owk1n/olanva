@@ -11,6 +11,7 @@ import { body } from "./body.js";
 import { approve, draftView, publish, putDraft, rebase, rollback } from "./drafts.js";
 import { observe } from "./observe.js";
 import { alertRoutes } from "./alerts.js";
+import { checklistRoutes } from "./checklist.js";
 
 
 export function routes(deps: ApiDeps) {
@@ -102,7 +103,10 @@ export function routes(deps: ApiDeps) {
   w.put("/settings", async (c) => {
     const m = c.get("member");
     need(m, "manage");
-    const b = await body(c.req.raw, z.object({ approvals: z.enum(["off", "all", "protected"]) }));
+    const b = await body(
+      c.req.raw,
+      z.object({ approvals: z.enum(["off", "all", "protected"]).optional(), kind: z.enum(["shop", "leads"]).optional() }).refine((s) => Object.keys(s).length > 0, { message: "nothing to change" }),
+    );
     await c.get("ws")(async (tx) => {
       await tx.update(workspaces).set(b).where(eq(workspaces.id, m.workspaceId));
       await audit(tx, m.workspaceId, c.get("actor"), deps.now(), "settings", null, b);
@@ -259,6 +263,7 @@ export function routes(deps: ApiDeps) {
 
   w.route("/", observe(deps));
   w.route("/", alertRoutes(deps));
+  w.route("/", checklistRoutes(deps));
   api.route("/w/:ws", w);
   return api;
 }
