@@ -29,7 +29,7 @@ const CMPS = {
           parsedSections: { usnat: [{ Version: 1, SaleOptOutNotice: 1, SaleOptOut: 2, SharingOptOut: 2, TargetedAdvertisingOptOut: 1 }, { SubsectionType: 1, Gpc: false }] } } }, true);
       }, 300);
     };`,
-    signals: { cmp: "gpp", answered: false, gpp: "DBABLA~BVQqAAAAAgA.QA" },
+    signals: { cmp: "gpp", answered: false, optedOut: ["marketing"], gpp: "DBABLA~BVQqAAAAAgA.QA" },
   },
   gcm: {
     adapter: { adapter: "gcm", map: { analytics: ["analytics_storage"], marketing: ["ad_storage"] } },

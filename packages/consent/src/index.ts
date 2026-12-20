@@ -56,6 +56,14 @@ const bit = (v: unknown, id: number) => (Array.isArray(v) ? v[id - 1] === true |
 const US_OPT_OUTS = ["SaleOptOut", "SharingOptOut", "TargetedAdvertisingOptOut", "MspaOptOut"];
 
 // The purposes a CMP's state grants under the workspace's adapter map (B53).
+// The purposes a visitor opted out of: under GPP, a US section's opt-out of sale, sharing or
+// targeted advertising (1 means opted out). A choice, though the rest of the state is a default.
+export function optedOut(p: Policy, s: CmpState): string[] {
+  if (s.adapter !== "gpp" || p.adapter.adapter !== "gpp") return [];
+  const us = Object.entries(s.sections).filter(([k]) => k.startsWith("us")).map(([, v]) => fields(v));
+  return us.some((f) => US_OPT_OUTS.some((k) => f[k] === 1)) ? p.adapter.optOut : [];
+}
+
 export function fromCmp(p: Policy, s: CmpState): string[] {
   const a = p.adapter;
   if (a.adapter !== s.adapter) return [];
@@ -76,10 +84,7 @@ export function fromCmp(p: Policy, s: CmpState): string[] {
         const consents = eu["PurposeConsents"] ?? eu["PurposeConsent"];
         out = every(map, out, (id) => bit(consents, id));
       }
-      // A US section: an opt-out of sale, sharing or targeted advertising (1 means opted out).
-      const us = Object.entries(s.sections).filter(([k]) => k.startsWith("us")).map(([, v]) => fields(v));
-      if (us.some((f) => US_OPT_OUTS.some((k) => f[k] === 1))) out = out.filter((x) => !optOut.includes(x));
-      return out;
+      return out.filter((x) => !optedOut(p, s).includes(x));
     }
     case "gcm":
       // Google counts a signal never set as granted. Here every listed signal must be granted.

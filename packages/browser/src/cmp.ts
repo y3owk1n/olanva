@@ -1,4 +1,4 @@
-import { fromCmp, type CmpState, type Policy } from "@fluxwren/consent";
+import { fromCmp, optedOut, type CmpState, type Policy } from "@fluxwren/consent";
 
 // Reads the site's CMP through its own API and reports each answer as purposes
 // (prd/research.md, Consent and law). Each CMP's state counts as its answer once it
@@ -46,8 +46,10 @@ export function watchCmp(p: Policy, report: Report) {
             const applicable: number[] = ping.applicableSections ?? [];
             // [0] means not determined yet, and none at all is no answer either.
             if (applicable.length === 0 || (applicable.length === 1 && applicable[0] === 0)) return;
-            // US sections carry opt-outs that hold by default, so GPP alone never shows an answer.
-            send({ adapter: "gpp", applicable, sections: ping.parsedSections ?? {} }, false, ping.gppString ? { gpp: ping.gppString } : {});
+            // GPP never shows an answer, only the opt-outs the visitor made.
+            const s: CmpState = { adapter: "gpp", applicable, sections: ping.parsedSections ?? {} };
+            const out = optedOut(p, s);
+            send(s, false, { ...(out.length ? { optedOut: out } : {}), ...(ping.gppString ? { gpp: ping.gppString } : {}) });
           }),
       );
     case "gcm": {
