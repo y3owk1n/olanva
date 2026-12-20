@@ -21,7 +21,9 @@ const settings = z.object({
     .record(z.string().min(1).max(100), z.string().min(1).max(200))
     .default({ "Closed Won": "Deal Won" })
     .meta({ title: "Opportunity stage events", description: "One per line, stage: event, such as Closed Won: Deal Won" }),
-  currency: z.string().regex(/^[A-Z]{3}$/).optional().meta({ title: "Currency", description: "The org's currency, such as USD. Leave empty in a multi-currency org, which names it per opportunity" }),
+  currency: z.string().regex(/^[A-Z]{3}$/).optional().meta({ title: "Currency", description: "The org's currency, such as USD" }),
+  // CurrencyIsoCode exists only in multi-currency orgs, and naming it elsewhere fails the query.
+  multiCurrency: z.boolean().default(false).meta({ title: "Multi-currency org", description: "Read each opportunity's own currency" }),
   consent: z.record(z.string(), z.string().regex(FIELD)).default({}).meta({ title: "Consent fields", description: "One per line, purpose: a checkbox field on leads and contacts, such as marketing: Marketing_Opt_In__c" }),
   visitorField: z.string().regex(FIELD).optional().meta({ title: "Visitor id field", description: "The lead and contact field holding the visitor's id, by its API name, such as Visitor_Id__c (B202)" }),
   formField: z
@@ -137,7 +139,7 @@ export const salesforce = defineSource({
     if (s.opportunities) {
       // An opportunity's events belong to its primary contact. A stage counts once, when entered
       // after the source was connected.
-      const fields = ["StageName", "Amount", "LastStageChangeDate", ...(s.currency ? [] : ["CurrencyIsoCode"]), "(SELECT ContactId FROM OpportunityContactRoles WHERE IsPrimary = true LIMIT 1)"];
+      const fields = ["StageName", "Amount", "LastStageChangeDate", ...(s.multiCurrency ? ["CurrencyIsoCode"] : []), "(SELECT ContactId FROM OpportunityContactRoles WHERE IsPrimary = true LIMIT 1)"];
       yield* read("Opportunity", fields, (rows) => {
         const events: SourceEvent[] = [];
         const rejected: Page["rejected"] = [];
@@ -151,7 +153,7 @@ export const salesforce = defineSource({
             continue;
           }
           const value = typeof r["Amount"] === "number" ? r["Amount"] : undefined;
-          const currency = s.currency ?? text(r["CurrencyIsoCode"]);
+          const currency = (s.multiCurrency && text(r["CurrencyIsoCode"])) || s.currency;
           events.push({
             type: "track",
             event,

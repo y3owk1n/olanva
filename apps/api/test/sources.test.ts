@@ -529,6 +529,8 @@ function fakeSalesforce() {
     const page = more ? pages.get(more[1]!) : undefined;
     if (page) return json({ done: !page.next, records: page.records, ...(page.next && { nextRecordsUrl: `/services/data/v62.0/query/${page.next}` }) });
     const soql = url.searchParams.get("q") ?? "";
+    // A single-currency org, as most are.
+    if (soql.includes("CurrencyIsoCode")) return json([{ message: "No such column 'CurrencyIsoCode' on entity 'Opportunity'", errorCode: "INVALID_FIELD" }], 400);
     const [, object, since] = soql.match(/FROM (\w+) WHERE SystemModstamp >= (\S+) ORDER BY/)!;
     starts.push(`${object} ${since}`);
     const rows = objects[object!]!.filter((r) => Date.parse(r["SystemModstamp"].replace(/\+0000$/, "Z")) >= Date.parse(since!)).sort((a, b) => a["SystemModstamp"].localeCompare(b["SystemModstamp"]));
