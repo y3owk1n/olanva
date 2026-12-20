@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import { deliveries, events, replays, sources } from "@fluxwren/db";
+import type { DestinationModule } from "@fluxwren/destinations";
 import { audit } from "./audit.js";
 import { published } from "./drafts.js";
 import { ApiError, need, type ApiDeps, type Env } from "./context.js";
@@ -14,10 +15,15 @@ const SKIP_WORDS: Record<string, string> = {
   "nothing to send for this event": "the destination has nothing to send for this event",
 };
 
+// B129: the words a status is shown in, such as "accepted by PostHog" or "tag fired".
+function statusLabel(module: DestinationModule<any> | undefined, status: string): string {
+  return status === "sent" ? (module?.sentLabel ?? "sent") : status === "fired" ? "tag fired" : status;
+}
+
 export function observe(deps: ApiDeps) {
   const w = new Hono<Env>();
 
-  // Recent events, by person or name.
+  // Recent events. q finds a person (visitor or user id), an event name, an event id, or an order id.
   w.get("/events", async (c) => {
     const ws = c.get("member").workspaceId;
     const q = c.req.query();
@@ -32,8 +38,15 @@ export function observe(deps: ApiDeps) {
             q["anonymousId"] ? eq(events.anonymousId, q["anonymousId"]) : undefined,
             q["userId"] ? eq(events.userId, q["userId"]) : undefined,
             q["name"] ? eq(events.name, q["name"]) : undefined,
-            // A person, by visitor id or user id.
-            q["id"] ? or(eq(events.anonymousId, q["id"]), eq(events.userId, q["id"])) : undefined,
+            q["q"]
+              ? or(
+                  eq(events.anonymousId, q["q"]),
+                  eq(events.userId, q["q"]),
+                  eq(events.name, q["q"]),
+                  eq(events.eventId, q["q"]),
+                  sql`(${events.body}->'properties'->>'order_id') = ${q["q"]}`,
+                )
+              : undefined,
           ),
         )
         .orderBy(desc(events.id))
@@ -58,6 +71,7 @@ export function observe(deps: ApiDeps) {
       ]),
     );
     if (copies.length === 0) throw new ApiError(404, "no event with that id in the last retention window");
+    const { config } = await c.get("ws")((tx) => published(tx, ws));
     return c.json({
       eventId: id,
       copies,
@@ -65,6 +79,7 @@ export function observe(deps: ApiDeps) {
         destination: d.destination,
         path: d.path,
         status: d.status,
+        label: statusLabel(deps.catalogue[config.destinations[d.destination]?.module ?? ""], d.status),
         skipReason: d.skipReason ? (SKIP_WORDS[d.skipReason] ?? d.skipReason) : null,
         attempts: d.attempts,
         nextAt: d.nextAt,
@@ -100,7 +115,7 @@ export function observe(deps: ApiDeps) {
         const d = (byDest[r.destination] ??= { title: module?.title ?? r.destination, paths: {} });
         const p = (d.paths[r.path] ??= { total: 0, statuses: {}, skipped: {} });
         p.total += r.n;
-        const shown = r.status === "sent" ? (module?.sentLabel ?? "sent") : r.status === "fired" ? "tag fired" : r.status;
+        const shown = statusLabel(module, r.status);
         p.statuses[shown] = (p.statuses[shown] ?? 0) + r.n;
         if (r.status === "skipped") {
           const why = SKIP_WORDS[r.skipReason ?? ""] ?? r.skipReason ?? "skipped";

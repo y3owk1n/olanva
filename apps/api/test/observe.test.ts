@@ -64,7 +64,7 @@ test("B34 one event shows each destination's status, the payload sent and the ve
   expect(r.status).toBe(200);
   expect(r.body.copies.map((c: any) => [c.source, c.configVersion])).toEqual([["web", 1]]);
   const by = Object.fromEntries(r.body.deliveries.map((d: any) => [d.destination, d]));
-  expect(by.good).toMatchObject({ status: "sent", payload: { event: "Order Completed", properties: { total: 42 } }, response: { status: 200, body: { received: 1 } } });
+  expect(by.good).toMatchObject({ status: "sent", label: "sent", payload: { event: "Order Completed", properties: { total: 42 } }, response: { status: 200, body: { received: 1 } } });
   expect(by.missing.status).toBe("dead");
   expect(by.ads).toMatchObject({ status: "skipped", skipReason: "consent not granted for marketing" });
 });
