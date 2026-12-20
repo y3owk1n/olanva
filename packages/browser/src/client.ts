@@ -21,6 +21,9 @@ const KEY_PREFIX = "fw_q:";
 // this may have landed and is not sent again.
 const BEACON_TRUST_MS = 23 * 60 * 60 * 1000;
 const MAX_PER_REQUEST = 100;
+const MAX_REQUEST_BYTES = 400 * 1024;
+// sendBeacon queues at most 64 KB at a time.
+const MAX_BEACON_BYTES = 60 * 1024;
 
 function storage(): Storage | undefined {
   try {
@@ -81,27 +84,43 @@ export function createClient(opts: ClientOptions) {
     if (timer === undefined) timer = setTimeout(() => ((timer = undefined), void flush()), delay);
   };
 
+  // Up to MAX_PER_REQUEST events and under maxBytes (the collector takes 500 KB).
+  const nextBatch = (from: Queued[], maxBytes = MAX_REQUEST_BYTES) => {
+    const out: Queued[] = [];
+    let bytes = 0;
+    for (const e of from.slice(0, MAX_PER_REQUEST)) {
+      bytes += JSON.stringify(e).length;
+      if (out.length > 0 && bytes > maxBytes) break;
+      out.push(e);
+    }
+    return out;
+  };
+
   async function flush(): Promise<void> {
     if (inflight || queue.length === 0) return;
     inflight = true;
-    const batch = queue.slice(0, MAX_PER_REQUEST);
-    let retry = false;
+    const batch = nextBatch(queue);
+    let drop: Queued[] = [];
     try {
       const res = await fetch(url, { method: "POST", headers: { "content-type": "text/plain" }, body: body(batch) });
-      // A 4xx other than 408 and 429 will not get better by retrying.
-      retry = res.status >= 500 || res.status === 408 || res.status === 429;
+      if (res.ok) drop = batch;
+      else if (res.status === 400) {
+        // One bad event rejects the batch. Drop it alone and send the rest (B15).
+        const err = (await res.json().catch(() => ({}))) as { index?: unknown };
+        drop = typeof err.index === "number" && batch[err.index] ? [batch[err.index]!] : batch;
+      } else if (res.status < 500 && res.status !== 408 && res.status !== 429) drop = batch;
     } catch {
-      retry = true;
+      // offline or unreachable, retried below
     }
     inflight = false;
-    if (retry) {
+    if (drop.length === 0) {
       backoff = Math.min(Math.max(1000, backoff * 2), 60_000);
       schedule(backoff);
       return;
     }
     backoff = 0;
-    const sent = new Set(batch.map((e) => e.messageId));
-    queue = queue.filter((e) => !sent.has(e.messageId));
+    const gone = new Set(drop.map((e) => e.messageId));
+    queue = queue.filter((e) => !gone.has(e.messageId));
     save();
     if (queue.length) void flush();
   }
@@ -110,9 +129,12 @@ export function createClient(opts: ClientOptions) {
   const beacon = () => {
     if (queue.length === 0 || typeof navigator.sendBeacon !== "function") return;
     const now = Date.now();
-    for (let i = 0; i < queue.length; i += MAX_PER_REQUEST) {
-      const chunk = queue.slice(i, i + MAX_PER_REQUEST);
-      if (navigator.sendBeacon(url, new Blob([body(chunk)], { type: "text/plain" }))) for (const e of chunk) e.beaconAt = now;
+    let rest = queue;
+    while (rest.length) {
+      const chunk = nextBatch(rest, MAX_BEACON_BYTES);
+      if (!navigator.sendBeacon(url, new Blob([body(chunk)], { type: "text/plain" }))) break;
+      for (const e of chunk) e.beaconAt = now;
+      rest = rest.slice(chunk.length);
     }
     save();
   };
