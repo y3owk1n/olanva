@@ -17,7 +17,7 @@ const settings = z.object({
   // Signs each request body with HMAC-SHA256 when set.
   signingSecret: z.string().min(16).optional().meta({ title: "Signing secret", description: "Optional. Signs each body with HMAC-SHA256 in the X-Fluxwren-Signature header." }),
   // B230: for receivers such as Zapier that take one event at a time.
-  each: z.boolean().default(false).meta({ title: "One event per request", description: "For tools like Zapier, Make or n8n that read one event at a time. Off sends up to 100 at once as { batch: [...] }." }),
+  each: z.boolean().default(false).meta({ title: "One event per request", description: "For tools like Zapier, Make or n8n that read one event at a time. Events can arrive out of order. Off sends up to 100 at once as { batch: [...] }." }),
 });
 
 // Posts events as they are, a batch per request as { "batch": [event, ...] }, or one per request.
