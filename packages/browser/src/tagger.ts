@@ -10,7 +10,8 @@ type Extractor = Rule["properties"][string];
 type Session = { mode: "test" | "tag"; expiresAt: string; rules: Rule[]; events: string[]; console: string };
 
 const script = document.currentScript as HTMLScriptElement | null;
-const endpoint = script ? new URL(script.src).pathname.replace(/\/v1\/tagger\.js$/, "") : "";
+const src = script ? new URL(script.src) : null;
+const endpoint = src ? (src.origin === location.origin ? "" : src.origin) + src.pathname.replace(/\/v1\/tagger\.js$/, "") : "";
 
 function stored(): Stored | null {
   try {

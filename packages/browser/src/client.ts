@@ -10,7 +10,7 @@ export type ClientOptions = {
   writeKey: string;
   // Needed only to derive event ids from a dedupKey (D8).
   workspaceId?: string;
-  // The own-origin path the site forwards to the collector, such as "/_e" (D4).
+  // The own-origin path the site forwards to the collector, such as "/_e", or a collect host (D4).
   endpoint: string;
   flushAt?: number;
   flushInterval?: number;
@@ -185,7 +185,8 @@ export function createClient(opts: ClientOptions) {
     const batch = nextBatch(queue);
     let drop: Queued[] = [];
     try {
-      const req = fetch(url, { method: "POST", headers: { "content-type": "text/plain" }, body: body(batch) });
+      // With cookies on a collect host too, so fw_id comes back (B229).
+      const req = fetch(url, { method: "POST", credentials: "include", headers: { "content-type": "text/plain" }, body: body(batch) });
       sending = req.catch(() => undefined);
       const res = await req;
       if (res.ok) drop = batch;
@@ -218,7 +219,7 @@ export function createClient(opts: ClientOptions) {
     if (receipts.length === 0 && csp.length === 0) return;
     const body = JSON.stringify({ writeKey: opts.writeKey, receipts: receipts.splice(0, 500), ...(csp.length && { csp: csp.splice(0, 50) }) });
     if (useBeacon && typeof navigator.sendBeacon === "function") navigator.sendBeacon(receiptUrl, new Blob([body], { type: "text/plain" }));
-    else void fetch(receiptUrl, { method: "POST", headers: { "content-type": "text/plain" }, body, keepalive: true }).catch(() => undefined);
+    else void fetch(receiptUrl, { method: "POST", credentials: "include", headers: { "content-type": "text/plain" }, body, keepalive: true }).catch(() => undefined);
     if (receipts.length) sendReceipts(useBeacon);
   };
   const receipt = (r: Receipt) => {
@@ -384,7 +385,7 @@ export function createClient(opts: ClientOptions) {
         anonymousId: null,
       };
       try {
-        const res = await fetch(consentUrl, { method: "POST", headers: { "content-type": "text/plain" }, body: JSON.stringify({ writeKey: opts.writeKey, purposes, signals, clickIds }) });
+        const res = await fetch(consentUrl, { method: "POST", credentials: "include", headers: { "content-type": "text/plain" }, body: JSON.stringify({ writeKey: opts.writeKey, purposes, signals, clickIds }) });
         if (res.ok) reply = (await res.json()) as typeof reply;
       } catch {
         // offline, the page's own reading stands

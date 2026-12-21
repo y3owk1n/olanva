@@ -38,7 +38,8 @@ async function swap(endpoint: string, token: string): Promise<boolean> {
 
 if (script && !(w.fluxwren && !Array.isArray(w.fluxwren))) {
   const src = new URL(script.src);
-  const endpoint = src.pathname.replace(/\/v1\/sdk\.js$/, "");
+  // The site's own path, or the source's collect host when the script came from there (D4, B229).
+  const endpoint = (src.origin === location.origin ? "" : src.origin) + src.pathname.replace(/\/v1\/sdk\.js$/, "");
   const start = () => {
     const writeKey = src.searchParams.get("k") ?? "";
     const client = createClient({ ...config, writeKey, endpoint });
