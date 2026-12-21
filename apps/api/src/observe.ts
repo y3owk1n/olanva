@@ -4,6 +4,7 @@ import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import { cspReports, deliveries, drafts, events, replays, sources, violations, workspaces, type Tx } from "@fluxwren/db";
 import { configSchema, type Config } from "@fluxwren/config";
+import { STANDARD_EVENTS } from "@fluxwren/spec";
 import type { DestinationModule } from "@fluxwren/destinations";
 import { audit } from "./audit.js";
 import { published } from "./drafts.js";
@@ -80,8 +81,9 @@ export function observe(deps: ApiDeps) {
       const planned = new Set(Object.keys(config.plan).filter((k) => k !== "*"));
       const codeless = new Set(Object.values(config.rules).map((r) => r.event));
       const names = new Map(seen.rows.map((r) => [r.name, { name: r.name, count: r.n, lastSeenAt: new Date(r.at).toISOString() }]));
-      for (const n of [...planned, ...codeless]) if (!names.has(n)) names.set(n, { name: n, count: 0, lastSeenAt: null as unknown as string });
-      return [...names.values()].map((e) => ({ ...e, planned: planned.has(e.name), codeless: codeless.has(e.name) }));
+      // The standard names come last, so a new workspace still has the common events to pick.
+      for (const n of [...planned, ...codeless, ...STANDARD_EVENTS]) if (!names.has(n)) names.set(n, { name: n, count: 0, lastSeenAt: null as unknown as string });
+      return [...names.values()].map((e) => ({ ...e, planned: planned.has(e.name), codeless: codeless.has(e.name), standard: (STANDARD_EVENTS as readonly string[]).includes(e.name) }));
     });
     return c.json({ events: out });
   });

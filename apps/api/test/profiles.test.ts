@@ -425,9 +425,14 @@ test("B226 the events to pick from are those that arrived, with how often, and t
   const s = await shop({ plan: { "Lead Created": {}, "Demo Booked": {} }, rules: { demo: { event: "Demo Booked", trigger: { on: "click", selector: "#demo" } } } });
   await s.fromApi({ type: "track", event: "Order Completed", userId: "u1" }, { type: "track", event: "Order Completed", userId: "u2" }, { type: "track", event: "Lead Created", userId: "u3" });
   const names = (await s.users.mia!.get(`${s.path}/event-names`)).body.events;
-  expect(names).toEqual([
-    { name: "Order Completed", count: 2, lastSeenAt: expect.any(String), planned: false, codeless: false },
-    { name: "Lead Created", count: 1, lastSeenAt: expect.any(String), planned: true, codeless: false },
-    { name: "Demo Booked", count: 0, lastSeenAt: null, planned: true, codeless: true },
+  expect(names.slice(0, 3)).toEqual([
+    { name: "Order Completed", count: 2, lastSeenAt: expect.any(String), planned: false, codeless: false, standard: true },
+    { name: "Lead Created", count: 1, lastSeenAt: expect.any(String), planned: true, codeless: false, standard: true },
+    { name: "Demo Booked", count: 0, lastSeenAt: null, planned: true, codeless: true, standard: false },
   ]);
+  // Then the standard events not seen yet, so a new workspace has something to pick.
+  expect(names.slice(3).map((e: any) => e.name)).toContain("Checkout Started");
+  expect(names.slice(3).every((e: any) => e.count === 0 && e.standard)).toBe(true);
+  const fresh = await shop();
+  expect((await fresh.users.mia!.get(`${fresh.path}/event-names`)).body.events.map((e: any) => e.name)).toContain("Order Completed");
 });
