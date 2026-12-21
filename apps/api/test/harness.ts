@@ -3,6 +3,7 @@ import { createAuth } from "@fluxwren/auth";
 import { catalogue } from "@fluxwren/destinations";
 import { freshDatabase, type TestDatabase } from "@fluxwren/testkit";
 import { createApi, Tail } from "../src/index.js";
+import type { ApiDeps } from "../src/context.js";
 
 export const ORIGIN = "http://console.test";
 
@@ -16,12 +17,12 @@ export type Client = {
   del: (path: string) => Promise<{ status: number; body: any; text: string }>;
 };
 
-export async function harness(now: () => Date = () => new Date(), vendorFetch?: typeof fetch) {
+export async function harness(now: () => Date = () => new Date(), vendorFetch?: typeof fetch, plugins?: (db: TestDatabase["db"]) => NonNullable<ApiDeps["plugins"]>) {
   const t: TestDatabase = await freshDatabase();
   const auth = createAuth({ pool: t.db.$client, secret: randomBytes(32).toString("hex"), baseURL: ORIGIN });
   const secretKey = randomBytes(32);
   const tail = new Tail(t.db);
-  const app = createApi({ db: t.db, auth, catalogue, secretKey, publicUrl: ORIGIN, now, tail, ...(vendorFetch && { fetch: vendorFetch }) });
+  const app = createApi({ db: t.db, auth, catalogue, secretKey, publicUrl: ORIGIN, now, tail, ...(vendorFetch && { fetch: vendorFetch }), ...(plugins && { plugins: plugins(t.db) }) });
 
   const call = (headers: Record<string, string>) => async (method: string, path: string, body?: unknown) => {
     const res = await app.request(path, {

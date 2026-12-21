@@ -6,7 +6,7 @@ import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { asSystem } from "@fluxwren/db";
 import { browserParts, catalogue } from "@fluxwren/destinations";
 import { createIngest } from "@fluxwren/ingest";
-import { loadPlugins } from "@fluxwren/plugins";
+import { Plugins } from "@fluxwren/plugins";
 import { seedSource } from "@fluxwren/testkit";
 import { deliverDue } from "@fluxwren/worker";
 import { harness } from "./harness.js";
@@ -17,9 +17,14 @@ vi.setConfig({ testTimeout: 30_000 });
 const INTEGRITY = "sha512-AcmeAcmeAcmeAcmeAcmeAcmeAcmeAcmeAcmeAcmeAcmeAcmeAcmeAcmeAcmeAcmeAcmeAcmeAcmeAcmeAcme==";
 const manifest = { modules: [{ kind: "destination", name: "acme", title: "Acme Analytics", hosts: ["api.acme.example", "cdn.acme.example"], purposes: ["analytics"], browser: "browser/acme.js" }] };
 
+const BOLT = { "1.0.0": "sha512-Bolt100Bolt100Bolt100Bolt100Bolt100Bolt100Bolt100Bolt100Bolt100Bolt100Bolt100Bolt100Bo==", "1.1.0": "sha512-Bolt110Bolt110Bolt110Bolt110Bolt110Bolt110Bolt110Bolt110Bolt110Bolt110Bolt110Bolt110Bo==" };
+const boltManifest = { modules: [{ kind: "destination", name: "bolt", title: "Bolt", hosts: ["api.bolt.example"], purposes: ["analytics"], browser: "part.js" }] };
+
 // npm's registry as it answers for one version of a package: its package.json and dist.
 const registry: typeof fetch = async (input) => {
   const url = String(input);
+  const bolt = url.match(/^https:\/\/registry\.npmjs\.org\/fluxwren-bolt\/(1\.[01]\.0)$/)?.[1] as keyof typeof BOLT | undefined;
+  if (bolt) return Response.json({ name: "fluxwren-bolt", version: bolt, dist: { integrity: BOLT[bolt] }, fluxwren: boltManifest });
   if (url === "https://registry.npmjs.org/fluxwren-acme/1.0.0" || url === "https://registry.npmjs.org/fluxwren-acme/latest") return Response.json({ name: "fluxwren-acme", version: "1.0.0", dist: { integrity: INTEGRITY }, fluxwren: manifest });
   if (url === "https://registry.npmjs.org/left-pad/1.3.0") return Response.json({ name: "left-pad", version: "1.3.0", dist: { integrity: "sha512-x" } });
   return Response.json({ error: "Not found" }, { status: 404 });
@@ -27,11 +32,13 @@ const registry: typeof fetch = async (input) => {
 
 let h: Awaited<ReturnType<typeof harness>>;
 let dir: string;
+// The api's own plugins, kept in step as a running process keeps them.
+let running: Plugins;
 beforeAll(async () => {
-  h = await harness(() => new Date(), registry);
   // Under node_modules, so the plugin's own import of zod resolves as it would in a real install.
   await mkdir("node_modules/.cache", { recursive: true });
   dir = await mkdtemp(join("node_modules/.cache", "plugins-"));
+  h = await harness(() => new Date(), registry, (db) => (running = new Plugins(db, { dir, install: npm, retryMs: 0 })));
 });
 afterAll(async () => {
   await h.close();
@@ -60,13 +67,17 @@ export const fluxwren = { destinations: [{
   await writeFile(join(root, "browser", "acme.js"), "/* the acme browser part */\n");
   await writeFile(join(dir, "node_modules", ".package-lock.json"), JSON.stringify({ packages: { "node_modules/fluxwren-acme": { version: "1.0.0", integrity } } }));
 }
+// npm here never installs. A test can hold it, to see what the page says meanwhile.
+let gate: Promise<void> = Promise.resolve();
 const npm = async () => {
+  await gate;
   throw new Error("npm install ran, but the pinned version was already there");
 };
-const reload = async () => {
+// A process starting afresh, with nothing loaded yet.
+const start = async () => {
   delete catalogue["acme"];
   browserParts.delete("acme");
-  return loadPlugins(h.t.db, { dir, install: npm });
+  return new Plugins(h.t.db, { dir, install: npm }).sync();
 };
 
 test("B201 installing a plugin shows the hosts it calls and the purposes it needs, and its browser part stays off the site until an admin enables it", async () => {
@@ -83,12 +94,17 @@ test("B201 installing a plugin shows the hosts it calls and the purposes it need
   expect((await admin.post("/api/v1/plugins/inspect", { package: "left-pad", version: "1.3.0" })).body.error.message).toMatch(/not a Fluxwren plugin/);
   // What is pinned is what the admin was shown.
   expect((await admin.post("/api/v1/plugins", { package: "fluxwren-acme", version: "1.0.0", integrity: "sha512-other" })).status).toBe(409);
+  let release = () => {};
+  gate = new Promise((r) => (release = r));
   expect((await admin.post("/api/v1/plugins", { package: "fluxwren-acme", version: "1.0.0", integrity: INTEGRITY })).status).toBe(201);
-  expect((await admin.get("/api/v1/plugins")).body.plugins).toEqual([expect.objectContaining({ package: "fluxwren-acme", version: "1.0.0", browser: false, status: "restart" })]);
+  // B235: loading while npm works, with no restart asked for.
+  expect((await admin.get("/api/v1/plugins")).body.plugins).toEqual([expect.objectContaining({ package: "fluxwren-acme", version: "1.0.0", browser: false, status: "loading" })]);
 
-  // At start the plugin loads, server only.
+  // The plugin loads, server only.
   await installed(INTEGRITY);
-  expect(await reload()).toEqual([{ package: "fluxwren-acme", version: "1.0.0", browser: false, status: "loaded" }]);
+  release();
+  await running.sync();
+  expect(await running.sync()).toEqual([{ package: "fluxwren-acme", version: "1.0.0", browser: false, status: "loaded" }]);
   expect(catalogue["acme"]).toMatchObject({ defaultPath: "server", purposes: ["analytics"] });
   expect(catalogue["acme"]).not.toHaveProperty("browser");
 
@@ -103,10 +119,10 @@ test("B201 installing a plugin shows the hosts it calls and the purposes it need
   const sdk = async () => (await createIngest(h.t.db).request(`/v1/sdk.js?k=${web.writeKey}`)).text();
   expect(await sdk()).not.toContain("the acme browser part");
 
-  // The admin enables the browser part, and the next start puts it on the site.
+  // The admin enables the browser part, and it reaches the site.
   expect((await mia.patch("/api/v1/plugins", { package: "fluxwren-acme", browser: true })).status).toBe(403);
   expect((await admin.patch("/api/v1/plugins", { package: "fluxwren-acme", browser: true })).status).toBe(200);
-  await reload();
+  await running.sync();
   expect(await sdk()).toContain("the acme browser part");
 
   // Removing it is refused while a workspace uses it.
@@ -127,17 +143,17 @@ test("B228 a plugin looked up by name alone shows its latest version, and that v
 
 test("B201 a plugin whose installed package differs from the pinned integrity is not loaded", async () => {
   await installed("sha512-tampered");
-  const [loaded] = await reload();
+  const [loaded] = await start();
   expect(loaded).toMatchObject({ package: "fluxwren-acme", status: "refused", reason: "its integrity hash differs from the one pinned at install" });
   expect(catalogue["acme"]).toBeUndefined();
   // Nor when npm cannot install it, and the process still starts.
   await rm(join(dir, "node_modules", ".package-lock.json"));
-  expect((await reload())[0]).toMatchObject({ status: "refused", reason: expect.stringMatching(/^could not install: /) });
+  expect((await start())[0]).toMatchObject({ status: "refused", reason: expect.stringMatching(/^could not install: /) });
 });
 
 test("B129 a plugin's events go with its own settings and secret, and wait with the reason while it is not loaded", async () => {
   await installed(INTEGRITY);
-  await reload();
+  await start();
   const s = await shop(h, { destinations: { acme: { module: "acme", connection: "acme", settings: { siteId: "s2" }, purposes: ["analytics"], events: { "Order Completed": { path: "server" } } } } }, { acme: { module: "acme", secrets: { apiKey: "k-456" } } });
   expect((await s.publish()).status).toBe(200);
   const deliver = async () => {
@@ -153,16 +169,83 @@ test("B129 a plugin's events go with its own settings and secret, and wait with 
 
   // The plugin fails to load: its event is routed and held, never lost.
   await installed("sha512-tampered");
-  await reload();
+  await start();
   await s.collect([order("o2")]);
   await deliver();
   expect(await status("o2")).toEqual([{ status: "retrying", last_error: { message: "module acme is not loaded, see Plugins" } }]);
 
-  // Loaded again at the next start, the held event goes.
+  // Loaded again, the held event goes.
   await installed(INTEGRITY);
-  await reload();
+  await start();
   s.clock.now += 86_400_000;
   await deliver();
   expect(await status("o2")).toEqual([expect.objectContaining({ status: "sent" })]);
   expect(sent).toContainEqual({ event: "o2", siteId: "s2", apiKey: "k-456" });
+});
+
+// A version of fluxwren-bolt as npm leaves it in its own directory. Each version marks what it sends.
+async function bolt(version: keyof typeof BOLT) {
+  const own = join(dir, "versions", `fluxwren-bolt@${version}`);
+  const root = join(own, "node_modules", "fluxwren-bolt");
+  await mkdir(root, { recursive: true });
+  await cp(dirname(fileURLToPath(import.meta.resolve("zod"))), join(own, "node_modules", "zod"), { recursive: true, dereference: true });
+  await writeFile(join(root, "package.json"), JSON.stringify({ name: "fluxwren-bolt", version, type: "module", exports: "./index.js", fluxwren: boltManifest }));
+  await writeFile(
+    join(root, "index.js"),
+    `import { z } from "zod";
+export const fluxwren = { destinations: [{
+  name: "bolt", title: "Bolt", category: "analytics", settings: z.object({}), secrets: [],
+  defaultPath: "server", browser: true, map: (e) => e, validate: () => [], maxEventAgeMs: 86400000,
+  server: { batchSize: 10, send: async (p) => p.map((e) => (globalThis.acmeSent.push({ event: e.messageId, bolt: "${version}" }), { ok: true })) },
+}] };`,
+  );
+  await writeFile(join(root, "part.js"), `/* bolt ${version} part */\n`);
+  await writeFile(join(own, "node_modules", ".package-lock.json"), JSON.stringify({ packages: { "node_modules/fluxwren-bolt": { version, integrity: BOLT[version] } } }));
+}
+
+test("B235 a plugin installs, upgrades, reaches the site and is removed while the process runs", async () => {
+  await bolt("1.0.0");
+  await bolt("1.1.0");
+  const s = await shop(h, { destinations: { bolt: { module: "bolt", settings: {}, purposes: ["analytics"], events: { "Order Completed": { path: "server" } } } } }, {});
+  const admin = s.users.owner!;
+  const install = async (version: string) => {
+    const seen = (await admin.post("/api/v1/plugins/inspect", { package: "fluxwren-bolt", version })).body.plugin;
+    expect((await admin.post("/api/v1/plugins", { package: "fluxwren-bolt", version, integrity: seen.integrity })).status).toBe(201);
+    await running.sync();
+  };
+  const listed = async () => (await admin.get("/api/v1/plugins")).body.plugins.find((p: { package: string }) => p.package === "fluxwren-bolt");
+  const deliver = async () => {
+    while ((await deliverDue(await s.deps())) > 0);
+  };
+  const order = (id: string) => ({ type: "track", event: "Order Completed", messageId: id, anonymousId: "a-1", context: consent("analytics") });
+
+  await install("1.0.0");
+  expect(await listed()).toMatchObject({ version: "1.0.0", status: "loaded" });
+  expect((await s.publish()).status).toBe(200);
+  await s.collect([order("b1")]);
+  await deliver();
+  expect(sent).toContainEqual({ event: "b1", bolt: "1.0.0" });
+
+  // The upgrade runs its own code, not the copy already imported.
+  await install("1.1.0");
+  expect(await listed()).toMatchObject({ version: "1.1.0", status: "loaded" });
+  await s.collect([order("b2")]);
+  await deliver();
+  expect(sent).toContainEqual({ event: "b2", bolt: "1.1.0" });
+
+  // Its browser part reaches the site, as the new version's.
+  const web = await seedSource(h.t.db, "browser", ["https://shop.example"], s.ws, "web2");
+  const sdk = async () => (await createIngest(h.t.db).request(`/v1/sdk.js?k=${web.writeKey}`)).text();
+  expect((await admin.patch("/api/v1/plugins", { package: "fluxwren-bolt", browser: true })).status).toBe(200);
+  await running.sync();
+  expect((await s.publish({ destinations: { bolt: { module: "bolt", settings: {}, purposes: ["analytics"], events: { "*": { path: "browser" } } } } })).status).toBe(200);
+  expect(await sdk()).toContain("bolt 1.1.0 part");
+
+  // Removed once no workspace uses it, and gone from the catalogue.
+  expect((await s.publish({ destinations: {} })).status).toBe(200);
+  expect((await admin.del("/api/v1/plugins?package=fluxwren-bolt")).status).toBe(200);
+  await running.sync();
+  expect(catalogue["bolt"]).toBeUndefined();
+  expect(browserParts.has("bolt")).toBe(false);
+  expect(await listed()).toBeUndefined();
 });
