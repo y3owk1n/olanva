@@ -65,8 +65,8 @@ export type Audience<S> = {
   keys: readonly { type: MemberKey; kind: HashKind }[];
   // An engagement tool: keys go as their normalised values, not hashed.
   plain?: true;
-  // Members carry the traits named in the destination's traits setting (B190).
-  traits?: true;
+  // The traits each member carries, as the destination's settings choose them (B190).
+  traits?(settings: S): string[];
   // delta: the vendor's id for a list of this name, found or made, then adds and removes.
   create?(name: string, settings: S, ctx: SendContext): Promise<string>;
   add?(list: string, members: Member[], settings: S, ctx: SendContext): Promise<AddResult>;

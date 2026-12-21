@@ -144,7 +144,7 @@ async function wanted(deps: SyncDeps, t: Target, settings: unknown): Promise<Map
       out.set(r.profile_id, keys);
     }
   }
-  const chosen = t.a.traits ? ((settings as { traits?: string[] }).traits ?? []) : [];
+  const chosen = t.a.traits?.(settings) ?? [];
   if (chosen.length && out.size) {
     const ids = [...out.keys()];
     for (const c of chunks(ids, 1000)) {

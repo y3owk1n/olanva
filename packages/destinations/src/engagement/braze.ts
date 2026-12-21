@@ -1,6 +1,5 @@
-import { createHash } from "node:crypto";
 import { z } from "zod";
-import { allowed, body, defineAudience, traitsSetting } from "../audiences/index.js";
+import { allowed, body, defineAudience, flag, traitsSetting } from "../audiences/index.js";
 
 // Braze has no list API a self-hosted tool may use, so each audience is a boolean custom
 // attribute, which a Braze segment filters on (D29). From Braze's docs, read 2026-12-21
@@ -44,12 +43,6 @@ async function call(path: string, json: unknown, s: Settings, fetcher: typeof fe
   return b;
 }
 
-// The attribute an audience sets: its name, readable in Braze's segment filter, and short.
-const attribute = (name: string) => {
-  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 40);
-  return `fw_${slug || createHash("sha256").update(name).digest("hex").slice(0, 12)}`;
-};
-
 export const braze = defineAudience<Settings>({
   name: "braze",
   title: "Braze",
@@ -71,9 +64,9 @@ export const braze = defineAudience<Settings>({
     batchSize: 75,
     keys: [{ type: "email", kind: "email" }],
     plain: true,
-    traits: true,
+    traits: (s) => s.traits,
     async create(name) {
-      return attribute(name);
+      return flag(name);
     },
     async add(list, members, s, ctx) {
       const attributes = members.flatMap((m) => (m.email ?? []).map((email) => ({ ...allowed(m.traits, RESERVED), email, [list]: true, _update_existing_only: true })));

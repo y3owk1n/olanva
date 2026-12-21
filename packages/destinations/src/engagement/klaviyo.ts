@@ -63,7 +63,7 @@ export const klaviyo = defineAudience<Settings>({
     batchSize: 1000,
     keys: [{ type: "email", kind: "email" }],
     plain: true,
-    traits: true,
+    traits: (s) => s.traits,
     async create(name, s, ctx) {
       const found = await call(`lists?filter=${encodeURIComponent(`equals(name,${quoted(name)})`)}`, {}, s, ctx.fetch);
       if (found?.data?.[0]?.id) return String(found.data[0].id);

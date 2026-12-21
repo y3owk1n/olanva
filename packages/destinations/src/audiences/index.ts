@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { defineDestination, type Audience, type DestinationModule, type ErasedId, type Erasure, type SendContext } from "../module.js";
 
@@ -46,6 +47,13 @@ export const traitsSetting = z
 // trait never subscribes anyone (D29).
 export function allowed(traits: Record<string, unknown> | undefined, reserved: readonly string[]): Record<string, unknown> {
   return Object.fromEntries(Object.entries(traits ?? {}).filter(([k]) => !reserved.includes(k.toLowerCase())));
+}
+
+// The true or false attribute an audience sets where a tool has no lists: its name, readable in
+// the tool's own segment filter, and short.
+export function flag(name: string): string {
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 40);
+  return `fw_${slug || createHash("sha256").update(name).digest("hex").slice(0, 12)}`;
 }
 
 // The vendor's error, read from an answer that is not ok.

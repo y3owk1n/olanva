@@ -51,7 +51,7 @@ export const customerio = defineAudience<Settings>({
     batchSize: 1000,
     keys: [{ type: "email", kind: "email" }],
     plain: true,
-    traits: true,
+    traits: (s) => s.traits,
     // The App API lists segments with no filter, so the name is matched here.
     async create(name, s, ctx) {
       const all = await call(`${hosts(s).app}/v1/segments`, {}, s, ctx.fetch);
