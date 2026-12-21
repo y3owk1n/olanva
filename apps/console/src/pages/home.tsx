@@ -115,7 +115,7 @@ type Next = { title: string; why: string; action?: string; to?: string };
 const ADD: Next = { title: "Add your first tool", why: "Pick where your events should go, such as Meta or Google Analytics.", action: "Add a destination", to: "destinations" };
 const NEXT: Record<string, Next> = {
   tested: { title: "Send a test", why: "Open your destination and send a test. You see the tool's answer before anything goes live.", action: "Open destinations", to: "destinations" },
-  published: { title: "Publish your destination", why: "It waits in your draft. Review it in the bar below, then publish to start sending." },
+  published: { title: "Turn a destination on", why: "Your destinations are off. Switch one on and publish to start sending.", action: "Open destinations", to: "destinations" },
   consent: { title: "Connect your consent banner", why: "Events reach a tool only for visitors who agreed to it.", action: "Set up consent", to: "consent" },
 };
 
@@ -125,7 +125,11 @@ function NextStep({ items }: { items: ChecklistItem[] }) {
   const done = items.filter((i) => i.done).length;
   const mine = ["tested", "published", "consent"].map((id) => items.find((i) => i.id === id)).find((i) => i && !i.done);
   const anyDestination = Object.keys(draft.data?.config.destinations ?? {}).length > 0;
-  const step = !anyDestination ? ADD : mine && NEXT[mine.id];
+  // A destination change waiting in the draft makes publishing the step, from the bar below.
+  const waiting = draft.data?.changes.some((c) => c.item.startsWith("destinations."));
+  const publish: Next = { title: "Publish your destination", why: "It waits in your draft. Review it in the bar below, then publish to start sending." };
+  if (!draft.data) return null;
+  const step = !anyDestination ? ADD : mine?.id === "published" && waiting ? publish : mine && NEXT[mine.id];
   return (
     <section aria-label="Next step" className="mb-6 flex flex-wrap items-center gap-x-6 gap-y-4 rounded-xl bg-primary px-5 py-5 text-primary-foreground md:px-6">
       <div className="min-w-0 flex-1 basis-72">
