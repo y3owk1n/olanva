@@ -16,7 +16,8 @@ const trusted = !proxies ? PRIVATE_RANGES : proxies === "all" ? "all" : proxies.
 const key = process.env["FW_SECRET_KEY"] ? secretKey(process.env["FW_SECRET_KEY"]) : undefined;
 const db = connect(url);
 // The admin's plugins, with their browser parts where enabled (D30), kept in step (B235).
-const plugins = new Plugins(db, { dir: process.env["FW_PLUGIN_DIR"] ?? "plugins" });
+const registry = process.env["FW_NPM_REGISTRY"];
+const plugins = new Plugins(db, { dir: process.env["FW_PLUGIN_DIR"] ?? "plugins", ...(registry && { registry }) });
 await plugins.sync();
 plugins.watch();
 serve({ fetch: createIngest(db, { ip: { trusted }, ...(key && { secretKey: key }) }).fetch, port }, (info) => {

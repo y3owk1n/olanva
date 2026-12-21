@@ -26,7 +26,8 @@ const rollupDays = Number(process.env["FW_ROLLUP_DAYS"] ?? 90);
 const rawDays = Number(process.env["FW_RAW_RETENTION_DAYS"] ?? 90);
 const db = connect(env("DATABASE_URL"));
 // The admin's plugins (D30), before anything routes or syncs, then kept in step (B235).
-const plugins = new Plugins(db, { dir: process.env["FW_PLUGIN_DIR"] ?? "plugins" });
+const registry = process.env["FW_NPM_REGISTRY"];
+const plugins = new Plugins(db, { dir: process.env["FW_PLUGIN_DIR"] ?? "plugins", ...(registry && { registry }) });
 await plugins.sync();
 plugins.watch();
 const versions = new VersionCache(db);

@@ -69,11 +69,15 @@ export async function inspect(pkg: string, version: string | undefined, fetcher:
 
 // Installs the packages named in dir/package.json, with their scripts off.
 export type Installer = (dir: string) => Promise<void>;
-// npm as shipped beside this node binary, so it runs without npm on PATH.
-const npmInstall: Installer = async (dir) => {
-  const cli = resolve(dirname(process.execPath), "../lib/node_modules/npm/bin/npm-cli.js");
-  await promisify(execFile)(process.execPath, [cli, "install", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund"], { cwd: dir, timeout: 300_000 });
-};
+// npm as shipped beside this node binary, so it runs without npm on PATH. A team's own registry
+// (FW_NPM_REGISTRY) serves its private plugins.
+export const npmInstall =
+  (registry?: string): Installer =>
+  async (dir) => {
+    const cli = resolve(dirname(process.execPath), "../lib/node_modules/npm/bin/npm-cli.js");
+    const args = [cli, "install", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund", ...(registry ? ["--registry", registry] : [])];
+    await promisify(execFile)(process.execPath, args, { cwd: dir, timeout: 300_000 });
+  };
 
 // What a process has loaded, by the version and browser switch it last saw.
 export type Loaded = { package: string; version: string; browser: boolean; status: "loaded" | "refused"; reason?: string };
@@ -106,7 +110,7 @@ export class Plugins {
 
   constructor(
     private db: Db,
-    private opts: { dir: string; install?: Installer; retryMs?: number; now?: () => number },
+    private opts: { dir: string; install?: Installer; registry?: string; retryMs?: number; now?: () => number },
   ) {}
 
   // One sync at a time. A caller during one gets its result.
@@ -171,7 +175,7 @@ export class Plugins {
 }
 
 // Where a pinned version is: baked into the shared directory of an image, or in its own.
-async function installed(r: Row, opts: { dir: string; install?: Installer }): Promise<{ root: string; lock: Lock }> {
+async function installed(r: Row, opts: { dir: string; install?: Installer; registry?: string }): Promise<{ root: string; lock: Lock }> {
   const shared = await readLock(opts.dir);
   if (shared[r.package]?.version === r.version) return { root: resolve(opts.dir, "node_modules", r.package), lock: shared };
   const own = join(opts.dir, "versions", `${r.package.replace("/", "+")}@${r.version}`);
@@ -180,7 +184,7 @@ async function installed(r: Row, opts: { dir: string; install?: Installer }): Pr
     try {
       await mkdir(own, { recursive: true });
       await writeFile(join(own, "package.json"), `${JSON.stringify({ private: true, dependencies: { [r.package]: r.version } }, null, 2)}\n`);
-      await (opts.install ?? npmInstall)(own);
+      await (opts.install ?? npmInstall(opts.registry))(own);
     } catch (err) {
       throw new Error(`could not install: ${err instanceof Error ? err.message : String(err)}`);
     }
@@ -189,7 +193,7 @@ async function installed(r: Row, opts: { dir: string; install?: Installer }): Pr
   return { root: resolve(own, "node_modules", r.package), lock };
 }
 
-async function prepare(r: Row, opts: { dir: string; install?: Installer }): Promise<Added> {
+async function prepare(r: Row, opts: { dir: string; install?: Installer; registry?: string }): Promise<Added> {
   const { root, lock } = await installed(r, opts);
   const l = lock[r.package];
   if (!l) throw new Error("npm did not install it");

@@ -27,13 +27,14 @@ try {
 }
 const db = connect(env("DATABASE_URL"));
 // The admin's plugins (D30), kept in step without a restart (B235), and whether each loaded.
-const plugins = new Plugins(db, { dir: process.env["FW_PLUGIN_DIR"] ?? "plugins" });
+const registry = process.env["FW_NPM_REGISTRY"];
+const plugins = new Plugins(db, { dir: process.env["FW_PLUGIN_DIR"] ?? "plugins", ...(registry && { registry }) });
 await plugins.sync();
 plugins.watch();
 const publicUrl = env("FW_PUBLIC_URL");
 const auth = createAuth({ pool: db.$client, secret: env("FW_AUTH_SECRET"), baseURL: publicUrl });
 const collectorUrl = process.env["FW_COLLECTOR_URL"];
 const consoleDir = join(dirname(createRequire(import.meta.url).resolve("@fluxwren/console/package.json")), "dist");
-const app = createApi({ db, auth, catalogue, plugins, secretKey: key, publicUrl, now: () => new Date(), tail: new Tail(db), consoleDir, mail: !!process.env["FW_SMTP_URL"], rollupDays: Number(process.env["FW_ROLLUP_DAYS"] ?? 90), ...(collectorUrl ? { collectorUrl } : {}) });
+const app = createApi({ db, auth, catalogue, plugins, ...(registry && { registry }), secretKey: key, publicUrl, now: () => new Date(), tail: new Tail(db), consoleDir, mail: !!process.env["FW_SMTP_URL"], rollupDays: Number(process.env["FW_ROLLUP_DAYS"] ?? 90), ...(collectorUrl ? { collectorUrl } : {}) });
 const port = Number(process.env["PORT"] ?? 8080);
 serve({ fetch: app.fetch, port }, (info) => process.stdout.write(`api listening on ${info.port}\n`));
