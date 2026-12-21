@@ -220,8 +220,10 @@ export type ProfileActivity = {
   id: string;
   counts: { event: string; count: number; value: number; lastDay: string }[];
   recent: { eventId: string; receivedAt: string; type: string; name: string | null; source: string }[];
-  audiences: { audience: string; joinedAt: string }[];
+  audiences: { audience: string; name: string; joinedAt: string }[];
 };
+
+export type AudienceMembers = { total: number; members: (Omit<RecentPerson, "lastSeenAt"> & { joinedAt: string })[] };
 
 export type PathCounts = { total: number; statuses: Record<string, number>; skipped: Record<string, number> };
 export type Traffic = { events: number; beforeConsent: number; visitors: number };

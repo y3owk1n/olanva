@@ -798,7 +798,7 @@ test("B106 an owner adds a warehouse, sees what it loaded, and loads the hours a
   }
 });
 
-test("B114 B118 a marketer builds an audience, counts it before saving, and it has members once published", async ({ page }) => {
+test("B114 B118 B222 a marketer builds an audience, counts it before saving, and sees who is in it once published", async ({ page }) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("Audience shop", [[mia, "owner"]]);
   const s = await app.sources(ws);
@@ -839,7 +839,13 @@ test("B114 B118 a marketer builds an audience, counts it before saving, and it h
   await publish(page);
   await app.audiences();
   await page.reload();
-  await expect(list).toContainText(/2 members, counted/);
+  // B222: the count opens who is in it, and each person opens their profile.
+  await page.getByRole("button", { name: /^See the 2 members of Repeat buyers, counted/ }).click();
+  const members = page.getByRole("list", { name: "Members of Repeat buyers" });
+  await expect(members.getByRole("link")).toHaveText([/u-max|jo@shop\.example/, /u-max|jo@shop\.example/]);
+  await members.getByRole("link", { name: /jo@shop\.example/ }).click();
+  await expect(page.getByRole("heading", { name: "jo@shop.example" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Repeat buyers" })).toBeVisible();
 });
 
 test("the sources list shows in Settings after the Events screen has loaded them", async ({ page }) => {

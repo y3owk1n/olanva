@@ -50,7 +50,7 @@ function typesFor(q: string): string[] {
 // A steady soft color per person, so a face is easy to spot again.
 const hue = (name: string) => [...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
 
-function Face({ name, className }: { name: string; className?: string }) {
+export function Face({ name, className }: { name: string; className?: string }) {
   const h = hue(name);
   return (
     <Avatar className={cn("size-10", className)}>
@@ -374,7 +374,7 @@ export function ProfileView() {
                 {a.data.audiences.map((m) => (
                   <Badge key={m.audience} variant="secondary" title={`Joined ${when(m.joinedAt)}`} asChild>
                     <Link to="../../audiences" relative="path">
-                      {m.audience}
+                      {m.name}
                     </Link>
                   </Badge>
                 ))}

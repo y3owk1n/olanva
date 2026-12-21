@@ -1,7 +1,8 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { Database, MoreHorizontal, Plus, Trash2, Users } from "lucide-react";
+import { Spinner } from "@/components/ui/spinner";
+import { ChevronRight, Database, MoreHorizontal, Plus, Trash2, Users } from "lucide-react";
 import { Confirm } from "@/components/confirm";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -9,7 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemSeparator, ItemTitle } from "@/components/ui/item";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -18,10 +19,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { PageHeader } from "@/app/shell";
 import { EventPicker } from "@/components/event-picker";
-import { call, get, type Audience, type AudienceRule, type AudienceStatus, type Config, type TraitOp, type TraitQueryRun } from "@/lib/api";
+import { call, get, type Audience, type AudienceMembers, type AudienceRule, type AudienceStatus, type Config, type TraitOp, type TraitQueryRun } from "@/lib/api";
 import { ago, count } from "@/lib/format";
 import { can, Failed, showError, useDraft, useWorkspace } from "@/lib/workspace";
 import { SyncLine, useCatalogue } from "./destinations";
+import { Face } from "./profiles";
 
 const KEY = /^[a-z][a-z0-9_-]{0,62}$/;
 const slug = (name: string) =>
@@ -204,13 +206,14 @@ export function AudiencesPage() {
                       <ItemActions className="items-start gap-4">
                         <div className="text-right">
                           {live && !live.lastError && live.size !== null ? (
-                            <>
-                              <p className="text-2xl leading-none font-semibold tabular-nums">{count(live.size)}</p>
-                              <p className="mt-1 text-xs text-muted-foreground">{live.size === 1 ? "member" : "members"}, {ago(live.evaluatedAt)}</p>
-                              <span className="sr-only">
-                                {count(live.size)} {live.size === 1 ? "member" : "members"}, counted {ago(live.evaluatedAt)}.
-                              </span>
-                            </>
+                            <Members audience={key} name={a.name}>
+                              <button type="button" className="group rounded-md px-1 text-right outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={`See the ${count(live.size)} ${live.size === 1 ? "member" : "members"} of ${a.name}, counted ${ago(live.evaluatedAt)}`}>
+                                <p className="text-2xl leading-none font-semibold tabular-nums underline-offset-4 group-hover:underline">{count(live.size)}</p>
+                                <p className="mt-1 text-xs text-muted-foreground">
+                                  {live.size === 1 ? "member" : "members"}, {ago(live.evaluatedAt)}
+                                </p>
+                              </button>
+                            </Members>
                           ) : (
                             <p className={`text-sm ${live?.lastError ? "text-fault" : "text-muted-foreground"}`}>{!live ? "Not published yet." : live.lastError ? live.lastError : "Counting its members."}</p>
                           )}
@@ -754,5 +757,53 @@ function TraitQueries({ config, edit, change, warehouses }: { config: Config; ed
         </ItemGroup>
       )}
     </>
+  );
+}
+
+// B222: who is in an audience now, newest joiners first, each opening their profile.
+function Members({ audience, name, children }: { audience: string; name: string; children: ReactNode }) {
+  const { path } = useWorkspace();
+  const [open, setOpen] = useState(false);
+  const q = useQuery({ queryKey: ["audience-members", path, audience], queryFn: () => get<AudienceMembers>(`${path}/audiences/${audience}/members`), enabled: open });
+  return (
+    <Sheet open={open} onOpenChange={setOpen}>
+      <SheetTrigger asChild>{children}</SheetTrigger>
+      <SheetContent className="w-full overflow-y-auto sm:max-w-md">
+        <SheetHeader>
+          <SheetTitle>{name}</SheetTitle>
+          <SheetDescription>{q.data ? (q.data.total > q.data.members.length ? `The newest ${q.data.members.length} of ${count(q.data.total)} people in it.` : `${count(q.data.total)} ${q.data.total === 1 ? "person" : "people"} in it now.`) : "Who is in it now."}</SheetDescription>
+        </SheetHeader>
+        {q.error ? (
+          <Failed error={q.error} retry={() => q.refetch()} />
+        ) : !q.data ? (
+          <div className="grid place-items-center py-10">
+            <Spinner />
+          </div>
+        ) : q.data.members.length === 0 ? (
+          <p className="px-4 text-sm text-muted-foreground">No one is in it right now.</p>
+        ) : (
+          <ItemGroup aria-label={`Members of ${name}`} className="mx-4 mb-4 rounded-xl border bg-card">
+            {q.data.members.map((m, i) => {
+              const who = m.name ?? m.email ?? m.phone ?? m.userId ?? "Anonymous visitor";
+              return (
+                <div role="listitem" key={m.id}>
+                  {i > 0 && <ItemSeparator />}
+                  <Item asChild size="sm" className="flex-nowrap rounded-none">
+                    <Link to={`../profiles/${m.id}`} relative="path">
+                      <Face name={who} className="size-8 text-xs" />
+                      <ItemContent className="min-w-0 gap-0">
+                        <ItemTitle className="block w-full truncate">{who}</ItemTitle>
+                        <ItemDescription className="truncate">{m.name && m.email ? m.email : `Joined ${ago(m.joinedAt)}`}</ItemDescription>
+                      </ItemContent>
+                      <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+                    </Link>
+                  </Item>
+                </div>
+              );
+            })}
+          </ItemGroup>
+        )}
+      </SheetContent>
+    </Sheet>
   );
 }
