@@ -227,10 +227,16 @@ test("B10 landing click ids reach every later event for 90 days when granted on 
   expect((order.body as { context: { clickIds?: unknown } }).context.clickIds).toEqual({ gclid: "G1", fbclid: "F1" });
 });
 
-test("B215 a page's utm_ parameters ride on its events as context.campaign, and a page without them sends none", async ({ page }) => {
+test("B215 a page's utm_ parameters ride on its events as context.campaign, later pages of a granted visit keep them, and a denial forgets them", async ({ page }) => {
   await open(page, "/?utm_source=facebook&utm_medium=paid&utm_campaign=spring&utm_id=7");
   await fw(page).consent(["analytics"]);
   expect(((await ctxOf(await sent(page))) as { campaign?: unknown }).campaign).toEqual({ source: "facebook", medium: "paid", name: "spring" });
+  // A later page of the visit carries the landing campaign.
+  await open(page, "/next");
+  await fw(page).consent(["analytics"]);
+  expect(((await ctxOf(await sent(page))) as { campaign?: unknown }).campaign).toEqual({ source: "facebook", medium: "paid", name: "spring" });
+  // A denial forgets it, and a visit that never granted carries none.
+  await fw(page).consent([]);
   await open(page, "/next");
   await fw(page).consent(["analytics"]);
   expect(((await ctxOf(await sent(page))) as { campaign?: unknown }).campaign).toBeUndefined();

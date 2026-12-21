@@ -70,6 +70,17 @@ const MAX_REQUEST_BYTES = 400 * 1024;
 // sendBeacon queues at most 64 KB at a time.
 const MAX_BEACON_BYTES = 60 * 1024;
 
+const CAMPAIGN_KEY = "fw_campaign";
+
+// This tab's visit, for the landing campaign (B215).
+function visit(): Storage | undefined {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return undefined;
+  }
+}
+
 function storage(): Storage | undefined {
   try {
     return window.localStorage;
@@ -300,12 +311,16 @@ export function createClient(opts: ClientOptions) {
   });
   if (queue.length) schedule(0);
 
-  // B215: the page's utm_ parameters, as analytics.js sends them.
+  // B215: the page's utm_ parameters, as analytics.js sends them. A page without them carries
+  // the visit's landing campaign, kept for the tab once the visitor's id is granted.
   const campaign = () => {
     const c: Record<string, string> = {};
     for (const [k, v] of new URLSearchParams(location.search)) if (v && /^utm_(campaign|source|medium|term|content)$/.test(k)) c[k === "utm_campaign" ? "name" : k.slice(4)] = v;
-    return Object.keys(c).length ? { campaign: c } : {};
+    if (Object.keys(c).length) return { campaign: c };
+    const kept = visit()?.getItem(CAMPAIGN_KEY);
+    return kept ? { campaign: JSON.parse(kept) as Record<string, string> } : {};
   };
+  const landing = campaign().campaign;
   const context = () => ({
     library: { name: "@fluxwren/browser", version: VERSION },
     ...campaign(),
@@ -379,6 +394,12 @@ export function createClient(opts: ClientOptions) {
       // Loaded vendor tags hear each answer, so their own automatic events stop on a withdrawal (B55).
       for (const d of opts.destinations ?? []) if (loaded.has(d.name)) parts()[d.module]?.consent?.(allows(reply.purposes, d.purposes), d.settings);
       who = reply.anonymousId ? { anonymousId: reply.anonymousId, ephemeral: false } : { anonymousId: pageId, ephemeral: true };
+      try {
+        if (who.ephemeral) visit()?.removeItem(CAMPAIGN_KEY);
+        else if (landing) visit()?.setItem(CAMPAIGN_KEY, JSON.stringify(landing));
+      } catch {
+        // storage full or blocked, later pages carry only their own campaign
+      }
       const waiting = held;
       held = [];
       for (const e of waiting) release(e);

@@ -58,6 +58,9 @@ payload a destination module produces. The tag is the build order step in
 - B215 [1] An event from a page whose address carries `utm_` parameters has
   `context.campaign`, with `name` from `utm_campaign` and `source`,
   `medium`, `term` and `content` from the rest, as analytics.js sends it.
+  Once the visitor's identity purpose is granted, later pages of the same
+  visit without `utm_` parameters carry the landing campaign. A denial
+  forgets it.
 
 ## Browser and server as one stream
 
