@@ -12,7 +12,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run",
+    "test": "pnpm run typecheck && vitest run",
     "start": "node dist/main.js",
     "watch": "tsc -p tsconfig.json --watch --preserveWatchOutput",
     "dev": "PORT=8082 node --watch dist/main.js"
