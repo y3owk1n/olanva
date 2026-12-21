@@ -238,6 +238,9 @@ payload a destination module produces. The tag is the build order step in
   activity is each event's count, value and last day from the daily counts,
   and their recent events across every profile merged into them. An event's
   page links to the profile it resolved to.
+- B222 [7] An audience in the console lists who is in it now, newest
+  joiners first, each by name or email and linking to their profile, and a
+  profile names each audience it is in as the marketer named it.
 - B216 [7] A profile keeps the campaign of the earliest event that carried
   one as `first_utm_source`, `first_utm_medium`, `first_utm_campaign`,
   `first_utm_term` and `first_utm_content` traits, and of the latest as the
