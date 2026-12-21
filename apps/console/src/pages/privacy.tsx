@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { ShowMore } from "@/components/show-more";
 import { toast } from "sonner";
 import { Download, Fingerprint, Trash2 } from "lucide-react";
 import { Confirm } from "@/components/confirm";
@@ -27,12 +28,15 @@ const TYPE = /^[a-z][a-z0-9_]{0,39}$/;
 export function PrivacyPage() {
   const { path } = useWorkspace();
   const qc = useQueryClient();
-  const list = useQuery({
+  const pages = useInfiniteQuery({
     queryKey: ["privacy", path],
-    queryFn: () => get<{ requests: PrivacyRequest[] }>(`${path}/privacy/requests`).then((r) => r.requests),
+    queryFn: ({ pageParam }) => get<{ requests: PrivacyRequest[]; next: string | null }>(`${path}/privacy/requests${pageParam ? `?before=${encodeURIComponent(pageParam)}` : ""}`),
+    initialPageParam: "",
+    getNextPageParam: (last) => last.next,
     // Quick while the worker has one in hand.
-    refetchInterval: (q) => (q.state.data?.some((r) => r.status === "queued" || r.status === "running") ? 2_000 : 60_000),
+    refetchInterval: (q) => (q.state.data?.pages.some((p) => p.requests.some((r) => r.status === "queued" || r.status === "running")) ? 2_000 : 60_000),
   });
+  const list = { data: pages.data?.pages.flatMap((p) => p.requests), error: pages.error, refetch: pages.refetch };
   const [type, setType] = useState("email");
   const [other, setOther] = useState("");
   const [value, setValue] = useState("");
@@ -144,6 +148,7 @@ export function PrivacyPage() {
             ))}
           </TableBody>
         </Table>
+        <ShowMore q={pages} what="requests" />
         </div>
       )}
     </>

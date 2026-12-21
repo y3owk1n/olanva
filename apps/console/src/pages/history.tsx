@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ShowMore } from "@/components/show-more";
 import { useSearchParams } from "react-router";
 import { History as HistoryIcon, RotateCcw, ScrollText } from "lucide-react";
 import { toast } from "sonner";
@@ -170,10 +171,16 @@ function Rollback({ version }: { version: number }) {
 
 function Audit() {
   const { path } = useWorkspace();
-  const q = useQuery({ queryKey: ["audit", path], queryFn: () => get<{ entries: AuditEntry[] }>(`${path}/audit`).then((r) => r.entries) });
+  const q = useInfiniteQuery({
+    queryKey: ["audit", path],
+    queryFn: ({ pageParam }) => get<{ entries: AuditEntry[]; next: string | null }>(`${path}/audit${pageParam ? `?before=${pageParam}` : ""}`),
+    initialPageParam: "",
+    getNextPageParam: (last) => last.next,
+  });
+  const entries = q.data?.pages.flatMap((p) => p.entries);
   if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
-  if (!q.data) return null;
-  if (q.data.length === 0) return <Nothing icon={<ScrollText />} title="Nothing logged yet" text="Edits, publishes and sign-ins show here." />;
+  if (!entries) return null;
+  if (entries.length === 0) return <Nothing icon={<ScrollText />} title="Nothing logged yet" text="Edits, publishes and sign-ins show here." />;
   return (
     <div className="rounded-xl border bg-card">
     <Table>
@@ -185,7 +192,7 @@ function Audit() {
         </TableRow>
       </TableHeader>
       <TableBody>
-        {(q.data ?? []).map((e) => (
+        {entries.map((e) => (
           <TableRow key={e.id}>
             <TableCell className="pl-4" title={when(e.at)}>
               <div className="whitespace-nowrap">{ago(e.at)}</div>
@@ -197,6 +204,7 @@ function Audit() {
         ))}
       </TableBody>
     </Table>
+    <ShowMore q={q} what="entries" />
     </div>
   );
 }
