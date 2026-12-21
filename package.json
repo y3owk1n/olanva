@@ -8,7 +8,8 @@
   "scripts": {
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
-    "test": "turbo run test"
+    "test": "turbo run test",
+    "dev": "sh scripts/dev.sh"
   },
   "devDependencies": {
     "@types/node": "26.6.12",

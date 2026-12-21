@@ -3,6 +3,8 @@
   "tasks": {
     "build": { "dependsOn": ["^build"], "outputs": ["dist/**"] },
     "typecheck": { "dependsOn": ["^build"] },
-    "test": { "dependsOn": ["build", "^build"], "cache": false }
+    "test": { "dependsOn": ["build", "^build"], "cache": false },
+    "watch": { "cache": false, "persistent": true },
+    "dev": { "cache": false, "persistent": true }
   }
 }

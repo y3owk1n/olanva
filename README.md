@@ -35,6 +35,19 @@ pnpm --filter @fluxwren/e2e exec playwright install chromium firefox webkit
 pnpm test
 ```
 
+To run it from source, with each change live:
+
+```
+pnpm dev
+```
+
+That starts Postgres and RustFS, makes a `fluxwren_dev` database, and on the
+first run prints an admin's password and makes a workspace. The console is at
+http://localhost:5173 and updates as you edit. The collector (port 8082), API
+(8081) and worker restart when their code changes. To open the console from
+another machine, start it with `FW_PUBLIC_URL=http://<that name>:5173 pnpm dev`.
+Settings are in `dev.env`.
+
 ## Licence
 
 Apache-2.0. See `LICENSE`.

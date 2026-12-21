@@ -12,7 +12,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "generate": "drizzle-kit generate"
+    "generate": "drizzle-kit generate",
+    "watch": "tsc -p tsconfig.json --watch --preserveWatchOutput"
   },
   "dependencies": {
     "drizzle-orm": "0.45.4",
