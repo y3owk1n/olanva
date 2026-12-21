@@ -136,6 +136,10 @@ test("B72 a link past a type's limit is refused and recorded, and the event reso
   expect(s.ids(u1)).toEqual(["anonymous_id:d1", "user_id:u1"]);
   expect(s.ids(u2)).toEqual(["user_id:u2"]);
   expect(u2.refused).toEqual([{ type: "anonymous_id", value: "d1", reason: expect.stringContaining("1 user_id"), count: 2, lastSeenAt: expect.any(String) }]);
+  // What the second person's event says of them stays theirs.
+  await s.fromWeb({ type: "identify", anonymousId: "d1", userId: "u3", traits: { email: "u3@shop.example" } });
+  expect(s.ids(await s.by("user_id", "u3"))).toEqual(["email:u3@shop.example", "user_id:u3"]);
+  expect(s.ids(await s.by("user_id", "u1"))).toEqual(["anonymous_id:d1", "user_id:u1"]);
 
   await s.fromWeb({ type: "identify", anonymousId: "d2", traits: { email: "one@shop.example" } });
   await s.fromWeb({ type: "identify", anonymousId: "d2", traits: { email: "two@shop.example" } });

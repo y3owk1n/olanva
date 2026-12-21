@@ -190,7 +190,8 @@ payload a destination module produces. The tag is the build order step in
   events from that anonymous id resolve to the user's profile.
 - B72 [7] A link that would give a profile more identifiers of one type than
   its limit is refused and recorded, and the event resolves to the profile of
-  its highest priority identifier.
+  its highest priority identifier. The event's other new identifiers join
+  that profile, not the one the link was refused from.
 - B73 [7] An identifier value on the blocklist never links anything.
 - B74 [7] A merge keeps the older profile id. `GET /api/v1/w/<ws>/profiles/<old id>`
   of the absorbed profile returns the surviving profile.

@@ -68,8 +68,13 @@ export async function resolve(c: Ctx, ids: Id[], lookup: boolean): Promise<strin
         continue;
       }
       await refuse(c, via ?? ids[0]!, id, `a profile keeps at most ${c.rules.limit(id.type)} ${id.type}`);
-      // The event still resolves by its highest priority identifier, so that one gets a profile of its own.
-      if (id === ids[0]) owner.set(key(id), await create(c, id));
+      // The event still resolves by its highest priority identifier, so that one gets a profile of
+      // its own, and the event's other new identifiers join it there, not the profile it was
+      // refused from: a second person's email never lands on the first's profile.
+      if (id === ids[0]) {
+        target = await create(c, id);
+        owner.set(key(id), target);
+      }
       continue;
     }
     // Two profiles: one, if together they keep within every limit.
