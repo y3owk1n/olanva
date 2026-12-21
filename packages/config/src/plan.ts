@@ -35,9 +35,33 @@ export function check(plan: Config["plan"], e: Checked): Verdict {
   for (const i of r.error.issues) {
     const path = ["properties", ...i.path.map((p) => (typeof p === "number" ? "[]" : String(p)))].join(".");
     const rule = `${path} ${i.code}`;
-    if (!seen.has(rule)) seen.set(rule, { rule, message: `${["properties", ...i.path].join(".")}: ${i.message}` });
+    if (!seen.has(rule)) seen.set(rule, { rule, message: plain(i) });
   }
   return { action: entry.onViolation ?? "flag", violations: [...seen.values()] };
+}
+
+const KIND: Record<string, string> = { number: "a number", int: "a whole number", string: "text", boolean: "true or false", object: "a group of fields", array: "a list", null: "empty" };
+
+// A broken rule in a marketer's words. One rule covers a wrong type and a missing value alike,
+// so the message reads right for both.
+function plain(i: z.core.$ZodIssue): string {
+  const name = i.path.map(String).join(".") || "The properties";
+  switch (i.code) {
+    case "invalid_type":
+      return `${name} should be ${KIND[i.expected] ?? i.expected}`;
+    case "invalid_value":
+      return `${name} should be one of ${i.values.map(String).join(", ")}`;
+    case "too_small":
+      return i.origin === "string" ? `${name} should be at least ${i.minimum} characters` : i.origin === "array" ? `${name} should have at least ${i.minimum} items` : `${name} should be at least ${i.minimum}`;
+    case "too_big":
+      return i.origin === "string" ? `${name} should be at most ${i.maximum} characters` : i.origin === "array" ? `${name} should have at most ${i.maximum} items` : `${name} should be at most ${i.maximum}`;
+    case "invalid_format":
+      return `${name} should be ${i.format === "email" ? "an email address" : `a valid ${i.format}`}`;
+    case "unrecognized_keys":
+      return `${i.keys.join(", ")} ${i.keys.length === 1 ? "is" : "are"} not planned for this event`;
+    default:
+      return `${name}: ${i.message}`;
+  }
 }
 
 // A schema the collector can run, or why not. Checked when a draft is saved.

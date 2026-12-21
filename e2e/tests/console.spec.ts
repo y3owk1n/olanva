@@ -460,8 +460,8 @@ test("B63 the tracking plan page plans an event, and lists what broke it by rule
   await page.reload();
   await page.getByRole("tab", { name: /^Violations/ }).click();
   const list = page.getByRole("list", { name: "Violations" });
-  const item = list.getByRole("listitem").filter({ hasText: "properties.revenue" });
-  await expect(item).toContainText("Order Completed: properties.revenue: Invalid input: expected number");
+  const item = list.getByRole("listitem").filter({ hasText: "revenue" });
+  await expect(item).toContainText("Order Completed: revenue should be a number");
   await expect(item).toContainText("Held back");
   await expect(item).toContainText("2 in 7 days");
   await expect(item.getByRole("list", { name: "Per day" }).getByRole("listitem").last()).toContainText("2");
