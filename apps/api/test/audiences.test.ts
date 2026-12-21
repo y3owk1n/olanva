@@ -5,7 +5,7 @@ import { asSystem } from "@fluxwren/db";
 import { catalogue } from "@fluxwren/destinations";
 import { createIngest } from "@fluxwren/ingest";
 import { freshWarehouseDatabase, seedSource } from "@fluxwren/testkit";
-import { evaluateAudiences, routeBatch, runPrivacy, runTraitQueries, syncAudiences, VersionCache } from "@fluxwren/worker";
+import { evaluateAudiences, pollErasures, routeBatch, runPrivacy, runTraitQueries, syncAudiences, VersionCache } from "@fluxwren/worker";
 import { harness } from "./harness.js";
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -146,11 +146,17 @@ test("B110 B111 B112 B114 B115 B116 B118 lapsed buyers sync to Meta as deltas, a
   // B110: three days on, with no new event, Lee's window has passed. B116: Jo is erased, and Sam
   // withdraws marketing.
   s.clock.now += 3 * DAY;
-  expect((await s.users.pia!.post(`${s.path}/privacy/requests`, { kind: "erase", type: "email", value: "jo@shop.example" })).status).toBe(202);
+  const asked = await s.users.pia!.post(`${s.path}/privacy/requests`, { kind: "erase", type: "email", value: "jo@shop.example" });
+  expect(asked.status).toBe(202);
   await runPrivacy({ ...(await s.deps()), now: () => new Date() });
+  const erasure = async () => (await s.users.pia!.get(`${s.path}/privacy/requests/${asked.body.request.id}`)).body.request.report.destinations;
+  // The erasure says Meta's list still holds Jo until the next sync, then that it does not.
+  expect(await erasure()).toEqual([{ destination: "ads", title: expect.any(String), status: "requested", message: expect.stringContaining("next sync") }]);
   await s.collect([{ type: "identify", messageId: "sam-no", userId: "u-sam", context: consent("analytics") }]);
   await s.run();
   expect(meta.held.size).toBe(0);
+  await pollErasures(await s.deps());
+  expect(await erasure()).toEqual([expect.objectContaining({ destination: "ads", status: "confirmed" })]);
   expect((await s.audiences())[0]).toMatchObject({ size: 3 });
   const removed = meta.calls.filter((c) => c.method === "DELETE").flatMap((c) => c.payload!.data.map(([e]) => e));
   expect(removed.sort()).toEqual(["jo@shop.example", "lee@shop.example", "sam@shop.example"].map(sha).sort());
