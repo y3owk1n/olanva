@@ -927,6 +927,7 @@ test("B224 B229 a marketer adds their website, gets the tag, and sees the first 
   await expect(page.getByText("CNAME", { exact: true })).toBeVisible();
   await expect(page.getByLabel("Tag", { exact: true })).toContainText("https://collect.shop.example/v1/sdk.js?k=wk_");
   await page.getByRole("button", { name: "Switch back to /_e/" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Switch back" }).click();
   await expect(page.getByLabel("Tag", { exact: true })).toContainText('src="/_e/v1/sdk.js?k=wk_');
 
   // A page view from the site ticks every step without a reload.

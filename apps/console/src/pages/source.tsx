@@ -5,6 +5,7 @@ import { ArrowLeft, Check, ChevronsUpDown, Circle, KeyRound, RefreshCw, Triangle
 import { toast } from "sonner";
 import { Reveal } from "@/components/reveal";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Confirm } from "@/components/confirm";
 import { CopyButton } from "@/components/copy-button";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -393,6 +394,14 @@ type SiteCheck = { origins: { origin: string; loads: boolean; tag: boolean; forw
 const hostOf = (o: string) => o.replace(/^https?:\/\//, "");
 
 // B224: the website's three steps, each ticking from what Fluxwren sees, and a check of the site on request.
+// Addresses a site builder owns, where no one else can add a subdomain.
+const BUILDERS = [
+  { suffix: "myshopify.com", name: "Shopify" },
+  { suffix: "webflow.io", name: "Webflow" },
+  { suffix: "wixsite.com", name: "Wix" },
+  { suffix: "squarespace.com", name: "Squarespace" },
+];
+
 // B229: a site on Shopify, Webflow, Wix or Squarespace can't pass a path on, so it collects
 // through a subdomain of its own instead.
 function CollectHost({ source }: { source: Source }) {
@@ -418,10 +427,14 @@ function CollectHost({ source }: { source: Source }) {
 
   if (source.collectHost)
     return (
-      <Button variant="link" size="sm" className="mt-1 h-auto px-0" disabled={busy} onClick={() => save(null)}>
-        Switch back to /_e/
-      </Button>
+      <Confirm title="Switch back to /_e/?" description="Put the new tag on your site first. Pages still carrying the subdomain tag stop sending once you switch." action="Switch back" onConfirm={() => void save(null)}>
+        <Button variant="link" size="sm" className="mt-1 h-auto px-0" disabled={busy}>
+          Switch back to /_e/
+        </Button>
+      </Confirm>
     );
+  const builder = BUILDERS.find((b) => base.endsWith(`.${b.suffix}`));
+  const others = [...new Set(source.origins.map((o) => new URL(o).hostname.replace(/^www\./, "")))].filter((h) => h !== base);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
@@ -441,17 +454,29 @@ function CollectHost({ source }: { source: Source }) {
             <DialogTitle>Use a subdomain instead</DialogTitle>
             <DialogDescription>For Shopify, Webflow, Wix, Squarespace and other sites that can&apos;t pass /_e/ on. Safari forgets returning visitors after 7 days this way.</DialogDescription>
           </DialogHeader>
-          <Field>
-            <FieldLabel htmlFor="collect-host">Subdomain</FieldLabel>
-            <Input id="collect-host" name="host" defaultValue={`collect.${base}`} required autoFocus />
-            <FieldDescription>Any unused name under {base}. You add one DNS record for it next.</FieldDescription>
-          </Field>
-          <DialogFooter>
-            <Button type="submit" disabled={busy}>
-              {busy && <Spinner />}
-              Use this subdomain
-            </Button>
-          </DialogFooter>
+          {builder ? (
+            <Alert>
+              <TriangleAlert />
+              <AlertDescription>{base} belongs to {builder.name}, so only they can add names under it. Connect your own domain to the site first, then come back.</AlertDescription>
+            </Alert>
+          ) : (
+            <>
+              <Field>
+                <FieldLabel htmlFor="collect-host">Subdomain</FieldLabel>
+                <Input id="collect-host" name="host" defaultValue={`collect.${base}`} required autoFocus />
+                <FieldDescription>
+                  Any unused name under {base}. You add one DNS record for it next.
+                  {others.length > 0 && ` Visitors on ${others.join(", ")} count as new on every page this way.`}
+                </FieldDescription>
+              </Field>
+              <DialogFooter>
+                <Button type="submit" disabled={busy}>
+                  {busy && <Spinner />}
+                  Use this subdomain
+                </Button>
+              </DialogFooter>
+            </>
+          )}
         </form>
       </DialogContent>
     </Dialog>
@@ -480,6 +505,7 @@ function WebsiteSetup({ source }: { source: Source }) {
   }
 
   const host = source.collectHost;
+  const record = source.collector && /^[\d.]+$/.test(source.collector) ? "A" : "CNAME";
   const steps: Step[] = [
     host
       ? {
@@ -488,16 +514,17 @@ function WebsiteSetup({ source }: { source: Source }) {
           title: `${host} points to Fluxwren`,
           body: (
             <>
-              <p>Add this record where your domain is managed. Whoever runs Fluxwren also needs a certificate for {host}.</p>
-              <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 rounded-lg bg-muted/60 px-3 py-2.5 text-xs">
+              <p>Add this record where your domain is managed. Whoever runs Fluxwren also adds a certificate for {host}.</p>
+              <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 rounded-lg bg-muted/60 px-3 py-2.5 text-xs">
                 <dt className="text-muted-foreground">Type</dt>
-                <dd className="font-mono">CNAME</dd>
+                <dd className="col-span-2 font-mono">{record}</dd>
                 <dt className="text-muted-foreground">Name</dt>
-                <dd className="font-mono">{host.split(".")[0]}</dd>
+                <dd className="col-span-2 font-mono">{host.split(".")[0]}</dd>
                 <dt className="text-muted-foreground">Points to</dt>
                 <dd className="font-mono break-all">{source.collector ?? "your Fluxwren collector's address"}</dd>
+                <dd>{source.collector && <CopyButton value={source.collector} label="Copy where it points" text="Copy" />}</dd>
               </dl>
-              <p className="mt-2 text-xs text-muted-foreground">Safari forgets returning visitors after 7 days this way. If your site can pass /_e/ on, switch back.</p>
+              <p className="mt-2 text-xs text-muted-foreground">Safari forgets returning visitors after 7 days this way. A site with a Content-Security-Policy also allows {host} in it.</p>
               {can(ws, "manage") && <CollectHost source={source} />}
             </>
           ),
