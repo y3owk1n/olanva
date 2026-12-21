@@ -7,8 +7,8 @@ import { createAuth } from "@fluxwren/auth";
 import { asSystem, members, sourceState, workspaces, type Role } from "@fluxwren/db";
 import { catalogue } from "@fluxwren/destinations";
 import { createIngest } from "@fluxwren/ingest";
-import { freshDatabase, seedSource } from "@fluxwren/testkit";
-import { deliverDue, pullSources, routeBatch, VersionCache } from "@fluxwren/worker";
+import { freshBucket, freshDatabase, seedSource, testS3 } from "@fluxwren/testkit";
+import { deliverDue, flushRawLog, pullSources, routeBatch, runPrivacy, VersionCache } from "@fluxwren/worker";
 
 const consoleDir = fileURLToPath(new URL("../../apps/console/dist", import.meta.url));
 
@@ -90,9 +90,21 @@ export async function startConsole(vendorFetch?: typeof fetch) {
     await pullSources({ db: t.db, now: () => new Date(), secretKey, fetch: api });
   }
 
+  // One pass of the worker's privacy requests, with the raw log written first.
+  const s3 = testS3();
+  let bucket: string | undefined;
+  async function privacy() {
+    bucket ??= await freshBucket(s3);
+    await flushRawLog({ db: t.db, s3, bucket, instance: "e2e" });
+    const versions = new VersionCache(t.db);
+    await versions.refresh();
+    while ((await runPrivacy({ db: t.db, versions, catalogue, now: () => new Date(), secretKey, s3, bucket, ...(vendorFetch && { fetch: vendorFetch }) })) > 0);
+  }
+
   return {
     url,
     t,
+    privacy,
     user,
     workspace,
     sources,

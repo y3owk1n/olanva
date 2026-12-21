@@ -652,3 +652,66 @@ test("B188 a marketer maps a CSV file's columns, previews its rows with their is
   const profile = await page.request.get(`${app.url}/api/v1/w/${ws}/profiles?email=ann@shop.example`);
   expect((await profile.json()).profile.traits.plan.value).toBe("gold");
 });
+
+test("B93 the tracking plan marks a property and a trait as personal, kept encrypted in the raw log", async ({ page }) => {
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("Personal shop", [[mia, "owner"]]);
+  await signIn(page, mia);
+  await page.goto(`${app.url}/w/${ws}/plan`);
+  await page.getByLabel("Event name").fill("Order Completed");
+  await page.getByRole("button", { name: "Plan event" }).click();
+  const order = page.getByRole("article", { name: "Order Completed" });
+  await order.getByLabel("Property", { exact: true }).fill("gift_note");
+  await order.getByRole("button", { name: "Add property" }).click();
+  await order.getByRole("checkbox", { name: "gift_note is personal" }).click();
+  await page.getByLabel("Trait", { exact: true }).fill("birthday");
+  await page.getByRole("button", { name: "Mark as personal" }).click();
+  await expect(page.getByRole("list", { name: "Personal traits" })).toContainText("birthday");
+  await publish(page);
+
+  await page.reload();
+  await expect(order.getByRole("checkbox", { name: "gift_note is personal" })).toBeChecked();
+  const plan = await page.evaluate(async (w) => (await (await fetch(`/api/v1/w/${w}/draft`)).json()).config.plan, ws);
+  expect(plan["Order Completed"].personal).toEqual(["properties.gift_note"]);
+  expect(plan["*"].personal).toEqual(["traits.birthday", "context.traits.birthday"]);
+});
+
+test("B90 B92 B94 a privacy user exports and erases a person from the console, and sees each destination's answer", async ({ page }) => {
+  const pia = await app.user("Pia");
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("Erase shop", [[pia, "privacy"], [mia, "marketer"]]);
+  const s = await app.sources(ws);
+  await s.fromServer([{ type: "identify", messageId: crypto.randomUUID(), userId: "u-jo", traits: { email: "jo@shop.example" } }]);
+  await app.work();
+
+  // Not a marketer's to do.
+  await signIn(page, mia);
+  await expect(page.getByRole("link", { name: "Privacy" })).toHaveCount(0);
+  await page.context().clearCookies();
+  await signIn(page, pia);
+  await page.goto(`${app.url}/w/${ws}/privacy`);
+  await expect(page.getByText("No requests yet.")).toBeVisible();
+
+  await page.getByLabel("Email").fill("jo@shop.example");
+  await page.getByRole("button", { name: "Export their data" }).click();
+  const rows = page.getByRole("table").getByRole("row");
+  await expect(rows.filter({ hasText: "Export by email" })).toContainText("Running");
+  await app.privacy();
+  await expect(rows.filter({ hasText: "Export by email" })).toContainText("1 event", { timeout: 10_000 });
+  const download = page.waitForEvent("download");
+  await rows.filter({ hasText: "Export by email" }).getByRole("button", { name: "Download, once" }).click();
+  const file = JSON.parse(await (await (await download).createReadStream()).toArray().then((b) => Buffer.concat(b).toString()));
+  expect(file.traits).toEqual([expect.objectContaining({ name: "email", value: "jo@shop.example" })]);
+  await expect(rows.filter({ hasText: "Export by email" })).toContainText("Downloaded. Ask again for a new copy.");
+
+  await page.getByLabel("Email").fill("jo@shop.example");
+  await page.getByRole("button", { name: "Erase this person" }).click();
+  await expect(page.getByRole("dialog")).toContainText("This cannot be undone.");
+  await page.getByRole("button", { name: "Erase", exact: true }).click();
+  const erased = rows.filter({ hasText: "Erase by email" });
+  await expect(erased).toContainText("Running");
+  await app.privacy();
+  await expect(erased).toContainText("Profile erased, 2 identifiers suppressed", { timeout: 10_000 });
+  // The table never shows who it was.
+  await expect(page.getByRole("table")).not.toContainText("jo@shop.example");
+});
