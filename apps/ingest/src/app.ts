@@ -165,8 +165,10 @@ async function enqueue(deps: Deps, c: Context | undefined, source: Source, event
   const hashes = new Map(
     [...byId.values()].map((e) => {
       const ids = identifiersOf(e, rules, source.country ?? undefined);
-      // The anonymous id, else the strongest identifier, else the event alone.
-      const a = ids.find((i) => i.type === "anonymous_id") ?? ids[0] ?? (e.anonymousId ? { type: "anonymous_id", value: e.anonymousId } : { type: "event", value: e.messageId });
+      // The identifier the router resolves the event by (D13), so a line belongs to the person
+      // its event does, even on a shared device. An event naming nobody (a page-scoped id only)
+      // shares the day's key, as no erasure can find it.
+      const a = ids[0] ?? { type: "day", value: rcv.slice(0, 10) };
       return [e.messageId, { all: ids.map((i) => idHash(i.type, i.value)), anchor: { type: a.type, value: idHash(a.type, a.value) } }];
     }),
   );

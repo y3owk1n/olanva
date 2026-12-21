@@ -2,8 +2,11 @@
 
 // Personal fields always lifted out of the event. The tracking plan marks more (B93).
 export const DEFAULT_PII_PATHS = [
+  "anonymousId",
   "userId",
   "context.externalIds",
+  "context.clickIds",
+  "context.cookies",
   "traits.email",
   "traits.phone",
   "traits.name",

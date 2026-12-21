@@ -57,7 +57,9 @@ test("B4 accepted events reach the raw log under their source and receive hour",
   expect(text).not.toContain('"u1"');
   expect(identify!.event).toEqual({ type: "identify", messageId: "m1", traits: { plan: "pro" } });
   expect(identify!.anchor).toEqual({ type: "user_id", value: idHash("user_id", "u1") });
-  expect(lines[1]!.event).toEqual(sent[1]);
+  // Its visitor id is sealed too, so nothing in the line follows the person.
+  expect(lines[1]!.event).toEqual({ type: "track", event: "Order Completed", messageId: "m2", properties: { total: 10 }, channel: "web", _metadata: { bundled: [] } });
+  expect(text).not.toContain('"a1"');
   const opened = await asSystem(t.db, (tx) => openLines(tx, workspaceId, lines));
   expect(opened.map((o) => o.event)).toEqual(sent);
 });
