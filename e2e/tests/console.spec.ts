@@ -37,7 +37,8 @@ async function addWebhook(page: Page, ws: string, name: string, url: string, sec
 // Done when the draft bar is gone, since a toast from an earlier publish may still show.
 async function publish(page: Page) {
   await page.getByRole("button", { name: /^Publish/ }).click();
-  await expect(page.getByRole("region", { name: "Unpublished changes" })).toHaveCount(0);
+  // By element, as an open bar hides its region from the accessibility tree.
+  await expect(page.locator('section[aria-label="Unpublished changes"]')).toHaveCount(0);
 }
 
 test("B142 the console shows only the workspaces the user belongs to, with their role in each", async ({ page }) => {
@@ -93,7 +94,7 @@ test("B122 a new secret for a published destination waits in the draft until it 
   await page.getByRole("button", { name: "Save to draft" }).click();
   await page.getByRole("button", { name: "Review changes" }).click();
   await expect(page.getByText("Saved credentials", { exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Unpublished changes" }).getByText("Authorization", { exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Unpublished changes" }).getByText("Authorization", { exact: true })).toBeVisible();
   await expect(page.getByText("ends in BBBB", { exact: true })).toBeVisible();
 
   const send = async () => {
@@ -222,7 +223,7 @@ test("B150 B227 in the console an approver other than the author reviews each ch
   await signIn(approver, mia);
   await approver.goto(`${app.url}/w/${ws}`);
   await approver.getByRole("button", { name: "Review changes" }).click();
-  await expect(approver.getByRole("region", { name: "Unpublished changes" }).getByText("URL", { exact: true })).toBeVisible();
+  await expect(approver.getByRole("dialog", { name: "Unpublished changes" }).getByText("URL", { exact: true })).toBeVisible();
   await expect(approver.getByText(vendor.url, { exact: true })).toBeVisible();
   await approver.getByRole("button", { name: "Approve 1 change" }).click();
   await expect(approver.getByText(/Approved by/)).toBeVisible();
@@ -316,16 +317,17 @@ test("B223 a marketer discards one unpublished change, then the rest, and the ba
   const bar = page.getByRole("region", { name: "Unpublished changes" });
   await expect(bar).toContainText("2 unpublished changes");
   await bar.getByRole("button", { name: "Review changes" }).click();
+  const open = page.getByRole("dialog", { name: "Unpublished changes" });
 
-  await bar.getByRole("button", { name: /^Discard .*two/ }).click();
+  await open.getByRole("button", { name: /^Discard .*two/ }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Discard" }).click();
   await expect(page.getByText(/^Discarded .*two/)).toBeVisible();
-  await expect(bar).toContainText("1 unpublished change");
+  await expect(open).toContainText("1 unpublished change");
 
   await page.goto(`${app.url}/w/${ws}/destinations`);
   await expect(page.getByRole("link", { name: /Webhook/ })).toHaveText([/one/, /three/]);
   await bar.getByRole("button", { name: "Review changes" }).click();
-  await bar.getByRole("button", { name: /^Discard .*three/ }).click();
+  await open.getByRole("button", { name: /^Discard .*three/ }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Discard" }).click();
   await expect(bar).toHaveCount(0);
   await expect(page.getByRole("link", { name: /Webhook/ })).toHaveText([/one/]);
@@ -448,13 +450,14 @@ test("B136 publishing a draft whose preview has issues asks first and shows thei
   await page.goto(`${app.url}/w/${ws}`);
   const bar = page.getByRole("region", { name: "Unpublished changes" });
   await bar.getByRole("button", { name: "Review changes" }).click();
-  await bar.getByText("1 issue").click();
-  await expect(bar.getByLabel("Published payload for Order Completed")).toContainText('"event": "Order Completed"');
-  await expect(bar.getByLabel("Draft payload for Order Completed")).toContainText('"event": "purchase"');
-  await bar.getByRole("button", { name: /^Publish/ }).click();
-  await expect(bar.getByText("1 event in the preview would be refused by the tool and not sent. Publish anyway?")).toBeVisible();
-  await bar.getByRole("button", { name: "Publish with 1 issue" }).click();
-  await expect(page.getByRole("region", { name: "Unpublished changes" })).toHaveCount(0);
+  const open = page.getByRole("dialog", { name: "Unpublished changes" });
+  await open.getByText("1 issue").click();
+  await expect(open.getByLabel("Published payload for Order Completed")).toContainText('"event": "Order Completed"');
+  await expect(open.getByLabel("Draft payload for Order Completed")).toContainText('"event": "purchase"');
+  await open.getByRole("button", { name: /^Publish/ }).click();
+  await expect(open.getByText("1 event in the preview would be refused by the tool and not sent. Publish anyway?")).toBeVisible();
+  await open.getByRole("button", { name: "Publish with 1 issue" }).click();
+  await expect(page.locator('section[aria-label="Unpublished changes"]')).toHaveCount(0);
 });
 
 test("B138 in the console an override sets a field from the event with a transform, and a field D21 does not allow is refused by name", async ({ page }) => {
@@ -604,7 +607,7 @@ test("B166 a codeless rule for an event an ad platform takes as a purchase warns
   // The draft bar says it too, where the change is published.
   const bar = page.getByRole("region", { name: "Unpublished changes" });
   await bar.getByRole("button", { name: /review/i }).first().click();
-  const before = bar.getByRole("list", { name: "Before you publish" });
+  const before = page.getByRole("dialog", { name: "Unpublished changes" }).getByRole("list", { name: "Before you publish" });
   await expect(before).toContainText("Codeless rule thanks. Meta takes Order Completed as a purchase");
   await expect(before).toContainText("Codeless rule done. TikTok takes Checkout Done as a purchase");
 });

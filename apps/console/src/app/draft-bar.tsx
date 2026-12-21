@@ -5,6 +5,7 @@ import { AlertTriangle, ChevronDown, ChevronUp, GitBranch, Undo2 } from "lucide-
 import { Confirm } from "@/components/confirm";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -148,20 +149,6 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
   }, [path, d]);
   const touchesDestinations = !!d?.changes.some((c) => c.item.startsWith("destinations."));
   const preview = useQuery({ queryKey: ["preview", path, d?.revision], queryFn: () => get<Preview>(`${path}/preview`), enabled: touchesDestinations });
-  const showing = open && !!d && d.changes.length > 0;
-  useEffect(() => {
-    if (!showing) return;
-    const root = document.documentElement;
-    const was = root.style.overflow;
-    root.style.overflow = "hidden";
-    // Escape closes the panel, unless a confirm on top of it takes the key.
-    const key = (e: KeyboardEvent) => e.key === "Escape" && !document.querySelector('[role="alertdialog"]') && setOpen(false);
-    addEventListener("keydown", key);
-    return () => {
-      root.style.overflow = was;
-      removeEventListener("keydown", key);
-    };
-  }, [showing]);
   if (!d || d.changes.length === 0) return null;
 
   const chosen = (x: typeof d) => x.changes.filter((c) => !left.has(c.item));
@@ -249,16 +236,8 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
           ? `Waiting for ${names.length > 2 ? `${names.slice(0, 2).join(", ")} or another approver` : names.join(" or ")} to approve`
           : "Nothing goes live until you publish";
 
-  return (
-    <>
-      {/* Open, the page behind dims and holds still. A click on it closes the panel. */}
-      {open && <div aria-hidden onClick={() => setOpen(false)} className="fixed inset-0 -z-10 animate-in bg-foreground/25 duration-300 fade-in motion-reduce:animate-none" />}
-    <section ref={bar} aria-label="Unpublished changes" className="animate-in fade-in slide-in-from-bottom-4 duration-300">
-      <div className="overflow-hidden rounded-xl bg-draft text-draft-foreground shadow-[0_12px_32px_-12px_rgb(24_35_58/0.45)]">
-        {/* Grows up out of the bar, and folds back into it. Height is the one property here with no transform equivalent. */}
-        <div inert={!open} className={cn("grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none", open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0")}>
-          <div className="min-h-0 overflow-hidden">
-          <div className="max-h-[min(60dvh,40rem)] overflow-y-auto overscroll-contain bg-card px-4 py-5 text-card-foreground md:px-6">
+  const panel = (
+          <div className="max-h-[min(70dvh,44rem)] overflow-y-auto overscroll-contain bg-card px-4 py-5 text-card-foreground md:px-6">
             {d.rebaseNeeded && (
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-caution/40 bg-caution/10 px-4 py-3 text-sm">
                 <p className="flex items-center gap-2">
@@ -332,8 +311,8 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
               )}
             </div>
           </div>
-          </div>
-        </div>
+  );
+  const strip = (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 md:px-5">
           <p className="min-w-0 flex-1 basis-56 text-sm">
             <span className="font-semibold">
@@ -345,7 +324,7 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
             <span className="opacity-80">. {status}</span>
           </p>
           <div className="ml-auto flex shrink-0 items-center gap-2">
-          <Button variant="ghost" size="sm" className="text-draft-foreground hover:bg-white/10 hover:text-draft-foreground" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+          <Button variant="ghost" size="sm" className="text-draft-foreground hover:bg-white/10 hover:text-draft-foreground" onClick={() => setOpen((o) => !o)}>
             {open ? <ChevronDown /> : <ChevronUp />}
             {open ? "Hide changes" : "Review changes"}
           </Button>
@@ -366,9 +345,130 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
           )}
           </div>
         </div>
-      </div>
+  );
+  // Open, the changes grow up out of the bar in a dialog laid over it, so the page behind dims and holds still.
+  const at = open ? bar.current?.getBoundingClientRect() : undefined;
+
+  return (
+    <section ref={bar} aria-label="Unpublished changes" className="animate-in fade-in slide-in-from-bottom-4 duration-300">
+      <div className="overflow-hidden rounded-xl bg-draft text-draft-foreground shadow-[0_12px_32px_-12px_rgb(24_35_58/0.45)]">{strip}</div>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent
+          showCloseButton={false}
+          aria-describedby={undefined}
+          style={at && { left: at.left, width: at.width, bottom: innerHeight - at.bottom }}
+          className="top-auto max-w-none origin-bottom translate-x-0 translate-y-0 gap-0 overflow-hidden rounded-xl border-0 bg-draft p-0 text-draft-foreground shadow-[0_12px_32px_-12px_rgb(24_35_58/0.45)] sm:max-w-none"
+        >
+          <DialogTitle className="sr-only">Unpublished changes</DialogTitle>
+          <div className="max-h-[min(70dvh,44rem)] overflow-y-auto overscroll-contain bg-card px-4 py-5 text-card-foreground md:px-6">
+            {d.rebaseNeeded && (
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-caution/40 bg-caution/10 px-4 py-3 text-sm">
+                <p className="flex items-center gap-2">
+                  <GitBranch className="size-4 text-caution" />
+                  Version {d.published} went live after this draft started. Bring it in before you publish.
+                </p>
+                <Button variant="outline" size="sm" disabled={busy || !can(ws, "edit")} onClick={rebase}>
+                  Bring in the live version
+                </Button>
+              </div>
+            )}
+            <ul className="grid grid-cols-[minmax(0,1fr)] gap-4">
+              {d.changes.map((c) => (
+                <li key={c.item} className="flex items-start gap-3">
+                  <Checkbox
+                    id={`pick-${c.item}`}
+                    checked={!left.has(c.item)}
+                    onCheckedChange={(on) =>
+                      setLeft((x) => {
+                        const n = new Set(x);
+                        if (on) n.delete(c.item);
+                        else n.add(c.item);
+                        return n;
+                      })
+                    }
+                    className="mt-0.5"
+                    aria-label={`Publish ${itemLabel(c.item)}`}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <label htmlFor={`pick-${c.item}`} className="flex flex-wrap items-center gap-2">
+                      <span className="font-medium">{title(c)}</span>
+                      <Badge variant={c.change === "removed" ? "destructive" : "secondary"}>{CHANGE[c.change]}</Badge>
+                    </label>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      By {c.editedBy.join(", ") || "someone"}
+                      {needsApproval(d, c) && (c.approvedBy.length ? `. Approved by ${c.approvedBy.join(", ")}` : others(c).length ? `. Waiting for ${others(c).join(" or ")}` : ". No one else can approve it")}
+                    </p>
+                    <Fields c={c} module={moduleOf(c)} />
+                  </div>
+                  {can(ws, "edit") && (
+                    <Confirm title={`Discard ${title(c)}?`} description={c.change === "added" ? "It was never live, so it goes away." : "It goes back to how it is live now."} action="Discard" onConfirm={() => discard([c])}>
+                      <Button variant="ghost" size="sm" disabled={busy} className="shrink-0 text-muted-foreground" aria-label={`Discard ${title(c)}`}>
+                        <Undo2 /> Discard
+                      </Button>
+                    </Confirm>
+                  )}
+                </li>
+              ))}
+            </ul>
+            {d.warnings.length > 0 && (
+              <ul aria-label="Before you publish" className="mt-5 grid gap-2">
+                {d.warnings.map((w) => (
+                  <li key={w.item} className="flex gap-2 rounded-md border border-caution/40 bg-caution/10 px-3 py-2 text-sm">
+                    <AlertTriangle className="mt-0.5 size-4 shrink-0 text-caution" />
+                    <span>
+                      <span className="font-medium">{itemLabel(w.item)}.</span> {w.message}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {preview.data && preview.data.destinations.length > 0 && <PreviewList p={preview.data} catalogue={catalogue.data ?? []} />}
+            <div className="mt-5 flex flex-wrap items-center gap-2">
+              <Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} placeholder="Note for the history (optional)" aria-label="Publish note" className="min-w-0 flex-1 basis-60" />
+              {can(ws, "edit") && d.changes.length > 1 && (
+                <Confirm title={`Discard all ${d.changes.length} changes?`} description="Everything goes back to how it is live now. This can't be undone." action="Discard all" onConfirm={() => discard()}>
+                  <Button variant="outline" disabled={busy} className="text-fault hover:text-fault">
+                    Discard all
+                  </Button>
+                </Confirm>
+              )}
+            </div>
+          </div>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 md:px-5">
+          <p className="min-w-0 flex-1 basis-56 text-sm">
+            <span className="font-semibold">
+              <span key={d.revision} className={cn("inline-block tabular-nums", bumped === d.revision && "animate-pop")}>
+                {d.changes.length}
+              </span>{" "}
+              {d.changes.length === 1 ? "unpublished change" : "unpublished changes"}
+            </span>
+            <span className="opacity-80">. {status}</span>
+          </p>
+          <div className="ml-auto flex shrink-0 items-center gap-2">
+          <Button variant="ghost" size="sm" className="text-draft-foreground hover:bg-white/10 hover:text-draft-foreground" onClick={() => setOpen((o) => !o)}>
+            {open ? <ChevronDown /> : <ChevronUp />}
+            {open ? "Hide changes" : "Review changes"}
+          </Button>
+          {stuck && ws.role === "owner" && (
+            <Button asChild variant="ghost" size="sm" className="text-draft-foreground hover:bg-white/10 hover:text-draft-foreground">
+              <Link to={`${path}/settings`}>Settings</Link>
+            </Button>
+          )}
+          {mayApprove && toApprove.length > 0 && (
+            <Button variant="secondary" size="sm" disabled={busy} onClick={approve}>
+              Approve {plural(toApprove.length, "change")}
+            </Button>
+          )}
+          {can(ws, "edit") && (
+            <Button size="sm" className="bg-draft-foreground text-draft hover:bg-draft-foreground/90" disabled={busy || picked.length === 0 || d.rebaseNeeded || waiting.length > 0} onClick={publish}>
+              {confirming ? `Publish with ${plural(issues, "issue")}` : picked.length === d.changes.length ? "Publish" : `Publish ${picked.length} of ${d.changes.length}`}
+            </Button>
+          )}
+          </div>
+        </div>
+        </DialogContent>
+      </Dialog>
     </section>
-    </>
   );
 }
 
