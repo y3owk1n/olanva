@@ -42,7 +42,9 @@ pnpm dev
 ```
 
 That starts Postgres and RustFS, makes a `fluxwren_dev` database, and on the
-first run prints an admin's password and makes a workspace. The console is at
+first run prints an admin's password and makes a workspace filled with two
+months of a small shop's traffic. To fill another workspace, stop `pnpm dev`
+and run `pnpm seed --workspace <id>`. The console is at
 http://localhost:5173 and updates as you edit. The collector (port 8082), API
 (8081) and worker restart when their code changes. To open the console from
 another machine, start it with `FW_PUBLIC_URL=http://<that name>:5173 pnpm dev`.

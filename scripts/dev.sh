@@ -14,10 +14,11 @@ psql() { docker compose exec -T postgres psql -U fluxwren -tAc "$1" "${2:-fluxwr
 pnpm exec turbo run build --filter "@fluxwren/ingest..." --filter "@fluxwren/api..." --filter "@fluxwren/worker..." --filter "@fluxwren/cli..." --output-logs=errors-only
 node apps/worker/dist/setup.js
 
-# The first run makes an instance admin and a workspace to sign in to.
+# The first run makes an instance admin, and a workspace with two months of a shop's traffic.
 if [ "$(psql 'select count(*) from auth."user"' fluxwren_dev)" = 0 ]; then
   node packages/cli/dist/main.js admin create --email dev@fluxwren.local --name Dev
-  node packages/cli/dist/main.js workspace create "Dev shop" --owner dev@fluxwren.local
+  ws=$(node packages/cli/dist/main.js workspace create "Dev shop" --owner dev@fluxwren.local --json | sed -n 's/.*"id":"\([^"]*\)".*/\1/p')
+  node apps/seed/src/seed.ts --workspace "$ws"
 fi
 echo "console: $FW_PUBLIC_URL  collector: $FW_COLLECTOR_URL"
 
