@@ -209,3 +209,32 @@ test("B91 an erased person's events are dropped from the browser, connectors and
   const dropped = await asSystem(h.t.db, (tx) => tx.execute<{ n: number }>(sql`select sum(suppressed)::int as n from source_days where workspace_id = ${s.ws}`));
   expect(dropped.rows[0]!.n).toBe(4);
 });
+
+test("B94 an export by any identifier holds the person's profile, consent, sends and every raw log event, handed over once", async () => {
+  const s = await shop();
+  // From the SDK with no fw_id cookie, so the anonymous id is the page's own and never links (B5).
+  const consent = { purposes: ["analytics", "marketing"], signals: { answered: true } };
+  const withConsent = (e: any) => ({ ...e, context: { ...e.context, consent } });
+  expect((await s.collect([...jo.map(withConsent), ...ann])).status).toBe(200);
+  await s.route();
+  await s.deliver();
+  await s.lines();
+
+  const r = await s.ask("export", "phone", "+44 20 7946 0000");
+  expect(r).toMatchObject({ kind: "export", status: "done", file: true, report: { events: 2 } });
+  const got = await s.users.pia!.get(`${s.path}/privacy/requests/${r.id}/file`);
+  expect(got.status).toBe(200);
+  const file = got.body;
+  expect(file.identifiers.map((i: any) => `${i.type}:${i.value}`).sort()).toEqual(["email:jo@shop.example", "phone:+442079460000", "user_id:u-jo"]);
+  expect(file.traits).toEqual(expect.arrayContaining([expect.objectContaining({ name: "firstName", value: "Jo" })]));
+  expect(file.clickIds).toEqual([expect.objectContaining({ type: "gclid", value: "G-JO" })]);
+  expect(file.consent.map((c: any) => [c.purpose, c.granted])).toEqual(expect.arrayContaining([["marketing", true]]));
+  expect(new Set(file.sends.map((x: any) => x.destination))).toEqual(new Set(["hook", "mp", "crm"]));
+  // The raw log's events, personal fields readable, and nobody else's.
+  expect(file.events.map((e: any) => e.messageId).sort()).toEqual(["jo-1", "jo-2"]);
+  expect(file.events.find((e: any) => e.messageId === "jo-1")).toMatchObject({ userId: "u-jo", traits: { email: "jo@shop.example" } });
+
+  // Handed over once.
+  expect((await s.users.pia!.get(`${s.path}/privacy/requests/${r.id}/file`)).status).toBe(409);
+  expect((await s.users.vic!.get(`${s.path}/privacy/requests/${r.id}`)).status).toBe(403);
+});

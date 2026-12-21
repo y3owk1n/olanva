@@ -231,7 +231,7 @@ async function exportPerson(deps: PrivacyDeps, job: Request) {
       profiles: who.profiles,
       identifiers: await tx.select({ type: identifiers.type, value: identifiers.value, firstSeen: identifiers.firstSeen, lastSeen: identifiers.lastSeen }).from(identifiers).where(and(eq(identifiers.workspaceId, ws), inArray(identifiers.profileId, p))),
       traits: await tx.select({ name: traits.name, value: traits.value, source: traits.source, at: traits.at }).from(traits).where(and(eq(traits.workspaceId, ws), inArray(traits.profileId, p))),
-      clickIds: await tx.select().from(profileClickIds).where(and(eq(profileClickIds.workspaceId, ws), inArray(profileClickIds.profileId, p))),
+      clickIds: await tx.select({ type: profileClickIds.type, value: profileClickIds.value, capturedAt: profileClickIds.capturedAt }).from(profileClickIds).where(and(eq(profileClickIds.workspaceId, ws), inArray(profileClickIds.profileId, p))),
       consent: await tx.select({ purpose: profileConsent.purpose, granted: profileConsent.granted, source: profileConsent.source, at: profileConsent.at }).from(profileConsent).where(and(eq(profileConsent.workspaceId, ws), inArray(profileConsent.profileId, p))),
       sends,
       events: raw,
