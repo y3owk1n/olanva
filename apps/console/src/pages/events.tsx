@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { Activity, ArrowLeft, Radio, Search } from "lucide-react";
+import { Activity, ArrowLeft, Radio, Search, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Json, Reveal } from "@/components/reveal";
 import { Button } from "@/components/ui/button";
@@ -87,6 +87,12 @@ export function Events() {
             <InputGroupInput name="q" defaultValue={filter["q"] ?? ""} placeholder="Find a person, order or event id" aria-label="Search events" />
           </InputGroup>
         </form>
+        {filter["profile"] && (
+          <Button variant="secondary" className="h-9" onClick={() => narrow("profile", undefined)} aria-label="Show everyone's events">
+            One person
+            <X />
+          </Button>
+        )}
         <Select
           value={event}
           onValueChange={(v) => {

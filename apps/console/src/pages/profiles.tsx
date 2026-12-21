@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Check, ChevronRight, Search, UserRound, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
@@ -338,6 +339,15 @@ export function ProfileView() {
                     ))}
                   </TableBody>
                 </Table>
+                {a.data.recent.length >= 25 && (
+                  <div className="flex justify-center border-t p-2">
+                    <Button asChild variant="ghost" size="sm">
+                      <Link to={`../../events?profile=${profileId}`} relative="path">
+                        See all their events
+                      </Link>
+                    </Button>
+                  </div>
+                )}
               </div>
             )}
           </section>
