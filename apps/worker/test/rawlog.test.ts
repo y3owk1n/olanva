@@ -1,11 +1,11 @@
 import { gunzipSync } from "node:zlib";
-import { GetObjectCommand, ListObjectsV2Command } from "@aws-sdk/client-s3";
+import { GetObjectCommand, ListObjectsV2Command, PutObjectCommand } from "@aws-sdk/client-s3";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { createIngest } from "@fluxwren/ingest";
 import type { RawLogLine } from "@fluxwren/spec";
 import { freshBucket, freshDatabase, seedSource, testS3, type TestDatabase } from "@fluxwren/testkit";
 import { asSystem, idHash } from "@fluxwren/db";
-import { openLines, startRawLogWriter } from "../src/rawlog.js";
+import { openLines, pruneRawLog, startRawLogWriter } from "../src/rawlog.js";
 
 const s3 = testS3();
 let t: TestDatabase;
@@ -60,4 +60,23 @@ test("B4 accepted events reach the raw log under their source and receive hour",
   expect(lines[1]!.event).toEqual(sent[1]);
   const opened = await asSystem(t.db, (tx) => openLines(tx, workspaceId, lines));
   expect(opened.map((o) => o.event)).toEqual(sent);
+});
+
+test("B95 raw log days older than the retention are deleted, judged by the day they were received", async () => {
+  const bucket = await freshBucket(s3);
+  const put = (key: string) => s3.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: "x" }));
+  const now = new Date("2026-12-21T03:00:00Z");
+  const keys = [
+    "raw/ws=w1/src=s1/dt=2026-09-21/hr=23/a-1.ndjson.gz",
+    "raw/ws=w1/src=s1/dt=2026-09-22/hr=00/a-2.ndjson.gz",
+    "raw/ws=w1/src=s1/dt=2026-09-22/hr=05/a-3.ndjson.gz",
+    "raw/ws=w2/src=s9/dt=2026-01-01/hr=00/a-4.ndjson.gz",
+    "raw/ws=w2/src=s9/dt=2026-12-21/hr=02/a-5.ndjson.gz",
+    "exports/not-raw.json",
+  ];
+  for (const k of keys) await put(k);
+  // Written today, so an object's modified time says nothing of its day.
+  expect(await pruneRawLog(s3, bucket, now, 90)).toBe(2);
+  const left = ((await s3.send(new ListObjectsV2Command({ Bucket: bucket }))).Contents ?? []).map((o) => o.Key).sort();
+  expect(left).toEqual([keys[5], keys[1], keys[2], keys[4]].sort());
 });

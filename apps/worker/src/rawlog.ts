@@ -1,5 +1,5 @@
 import { gzipSync } from "node:zlib";
-import { PutObjectCommand, type S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectsCommand, ListObjectsV2Command, PutObjectCommand, type S3Client } from "@aws-sdk/client-s3";
 import { inArray } from "drizzle-orm";
 import { asSystem, keysById, rawOutbox, unseal, type Db, type Tx } from "@fluxwren/db";
 import { fromRawLogLine, lineAad, type RawLogLine } from "@fluxwren/spec";
@@ -80,4 +80,38 @@ export async function openLines(tx: Tx, workspaceId: string, lines: RawLogLine[]
     const key = keys.get(line.pii.kid);
     return { line, event: fromRawLogLine(line, key && unseal(line.pii, key, lineAad(line))), erased: !key };
   });
+}
+
+// The prefixes one level under a prefix, such as each ws= under raw/.
+async function children(s3: S3Client, bucket: string, prefix: string): Promise<string[]> {
+  const out: string[] = [];
+  let token: string | undefined;
+  do {
+    const r = await s3.send(new ListObjectsV2Command({ Bucket: bucket, Prefix: prefix, Delimiter: "/", ...(token ? { ContinuationToken: token } : {}) }));
+    out.push(...(r.CommonPrefixes ?? []).map((p) => p.Prefix!));
+    token = r.IsTruncated ? r.NextContinuationToken : undefined;
+  } while (token);
+  return out;
+}
+
+// B95: day partitions older than the retention go, judged by their dt= (the day received),
+// never by when the object was written. Returns how many objects went.
+export async function pruneRawLog(s3: S3Client, bucket: string, now: Date, days: number): Promise<number> {
+  const cutoff = new Date(now.getTime() - days * 86_400_000).toISOString().slice(0, 10);
+  let gone = 0;
+  for (const ws of await children(s3, bucket, "raw/"))
+    for (const src of await children(s3, bucket, ws))
+      for (const dt of await children(s3, bucket, src)) {
+        const day = /dt=(\d{4}-\d{2}-\d{2})\/$/.exec(dt)?.[1];
+        if (!day || day >= cutoff) continue;
+        let token: string | undefined;
+        do {
+          const r = await s3.send(new ListObjectsV2Command({ Bucket: bucket, Prefix: dt, ...(token ? { ContinuationToken: token } : {}) }));
+          const keys = (r.Contents ?? []).map((o) => ({ Key: o.Key! }));
+          if (keys.length) await s3.send(new DeleteObjectsCommand({ Bucket: bucket, Delete: { Objects: keys, Quiet: true } }));
+          gone += keys.length;
+          token = r.IsTruncated ? r.NextContinuationToken : undefined;
+        } while (token);
+      }
+  return gone;
 }

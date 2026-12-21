@@ -7,7 +7,7 @@ import { every } from "./loop.js";
 import { pruneEvents, pruneIngestDedup, pruneRollups } from "./maintenance.js";
 import { pollErasures, runPrivacy } from "./privacy.js";
 import { pullSources } from "./sources.js";
-import { startRawLogWriter } from "./rawlog.js";
+import { pruneRawLog, startRawLogWriter } from "./rawlog.js";
 import { systemClock } from "./routing/clock.js";
 import { deliverDue } from "./routing/deliver.js";
 import { applyReceipts } from "./routing/receipts.js";
@@ -18,6 +18,7 @@ import { VersionCache } from "./routing/versions.js";
 const key = secretKeyFromEnv();
 const retentionDays = Number(process.env["FW_EVENT_RETENTION_DAYS"] ?? 30);
 const rollupDays = Number(process.env["FW_ROLLUP_DAYS"] ?? 90);
+const rawDays = Number(process.env["FW_RAW_RETENTION_DAYS"] ?? 90);
 const db = connect(env("DATABASE_URL"));
 const versions = new VersionCache(db);
 await versions.refresh();
@@ -40,6 +41,7 @@ const loops = [
   every("dedup prune", 3_600_000, async () => void (await pruneIngestDedup(db))),
   every("event prune", 3_600_000, () => pruneEvents(db, retentionDays)),
   every("rollup prune", 3_600_000, () => pruneRollups(db, rollupDays)),
+  every("raw log prune", 3_600_000, () => pruneRawLog(s3, bucket, systemClock(), rawDays)),
   every("source pulls", 60_000, async () => void (await pullSources({ db, now: systemClock, secretKey: key }))),
 ];
 

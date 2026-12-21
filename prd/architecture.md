@@ -502,6 +502,7 @@ FW_PUBLIC_URL             where the console is reached, for links in emails and 
 FW_COLLECTOR_URL          optional. The collector's address, filled into the install page's recipes
 FW_SMTP_URL, FW_MAIL_FROM optional. Alerts and invites by email. Without them the console says email is off
 FW_EVENT_RETENTION_DAYS   default 30
+FW_RAW_RETENTION_DAYS     default 90, the raw log's day partitions (B95)
 FW_ROLLUP_DAYS            default 90, the audience lookback (D25)
 FW_TRUSTED_PROXIES        proxies whose X-Forwarded-For the collector believes: CIDRs, comma separated, or "all"
                           behind a platform proxy (Vercel, Netlify). Default: loopback and private ranges
