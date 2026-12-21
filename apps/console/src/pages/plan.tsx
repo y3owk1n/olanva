@@ -1,19 +1,27 @@
 import { useState, type FormEvent } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { Trash2 } from "lucide-react";
+import { useQuery, type UseQueryResult } from "@tanstack/react-query";
+import { useSearchParams } from "react-router";
+import { ListChecks, Plus, Trash2 } from "lucide-react";
+import { Confirm } from "@/components/confirm";
 import { Json, Reveal } from "@/components/reveal";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Item, ItemContent, ItemDescription, ItemGroup, ItemSeparator, ItemTitle } from "@/components/ui/item";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageHeader } from "@/app/shell";
 import { get, type PlanEntry, type PropertySchema, type ViolationRule } from "@/lib/api";
 import { DayCounts } from "@/lib/day-counts";
-import { ago } from "@/lib/format";
+import { ago, plural } from "@/lib/format";
 import { can, Failed, useDraft, useWorkspace } from "@/lib/workspace";
-import { Section } from "./settings";
 
 type Plan = Record<string, PlanEntry>;
 
@@ -23,8 +31,11 @@ const UNPLANNED = { allow: "Send them on", flag: "Send them on and list them as 
 const NAME = /^\S(.{0,198}\S)?$/;
 
 export function PlanPage() {
-  const { ws } = useWorkspace();
+  const { ws, path } = useWorkspace();
   const draft = useDraft();
+  const [params, setParams] = useSearchParams();
+  const [open, setOpen] = useState<string[]>([]);
+  const violations = useQuery({ queryKey: ["violations", path], queryFn: () => get<{ since: string; rules: ViolationRule[] }>(`${path}/violations`), refetchInterval: 30_000 });
   const edit = can(ws, "edit");
   if (draft.error) return <Failed error={draft.error} retry={() => draft.refetch()} />;
   if (!draft.data) return null;
@@ -37,61 +48,99 @@ export function PlanPage() {
       fn(cfg.plan);
       return cfg;
     });
+  const broken = violations.data?.rules.length ?? 0;
 
   return (
     <>
-      <PageHeader title="Tracking plan" lede="The events your site and backend should send, and the properties each one carries. The collector checks every event against the published plan. Changes go to the draft." />
-      <div className="grid gap-14">
-        <Section id="events" title="Planned events" lede="An event with properties listed here must carry them with the right types. Properties not listed are allowed.">
-          <div className="grid max-w-3xl gap-8">
-            {names.length === 0 && <p className="text-muted-foreground">No events are planned yet, so every event is checked only by the rule for events not in the plan.</p>}
-            {names.map((n) => (
-              <PlannedEvent key={n} name={n} entry={plan[n]!} edit={edit} change={(fn) => change((p) => fn(p[n]!))} remove={() => change((p) => void delete p[n])} />
-            ))}
-            {edit && <AddEvent taken={names} add={(n) => change((p) => void (p[n] = {}))} />}
+      <PageHeader title="Tracking plan" lede="The events your site and servers should send. Every event is checked against the published plan.">
+        {edit && (
+          <AddEvent
+            taken={names}
+            add={(n) => {
+              change((p) => void (p[n] = {}));
+              setOpen((o) => [...o, n]);
+              setParams({});
+            }}
+          />
+        )}
+      </PageHeader>
+      <Tabs value={params.get("tab") ?? "events"} onValueChange={(t) => setParams(t === "events" ? {} : { tab: t })}>
+        <TabsList className="mb-4">
+          <TabsTrigger value="events">Events</TabsTrigger>
+          <TabsTrigger value="violations">
+            Violations
+            {broken > 0 && <Badge className="ml-1 h-5 min-w-5 rounded-full bg-caution/15 px-1.5 text-caution tabular-nums">{broken}</Badge>}
+          </TabsTrigger>
+          <TabsTrigger value="rules">Rules</TabsTrigger>
+        </TabsList>
+        <TabsContent value="events">
+          {names.length === 0 ? (
+            <Empty className="border">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <ListChecks />
+                </EmptyMedia>
+                <EmptyTitle>No events planned yet</EmptyTitle>
+                <EmptyDescription>Plan the events that matter, such as Order Completed, and the properties each must carry.</EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          ) : (
+            <Accordion type="multiple" value={open} onValueChange={setOpen} className="rounded-xl border bg-card">
+              {names.map((n) => (
+                <PlannedEvent key={n} name={n} entry={plan[n]!} edit={edit} change={(fn) => change((p) => fn(p[n]!))} remove={() => change((p) => void delete p[n])} />
+              ))}
+            </Accordion>
+          )}
+        </TabsContent>
+        <TabsContent value="violations">
+          <Violations v={violations} />
+        </TabsContent>
+        <TabsContent value="rules">
+          <div className="divide-y rounded-xl border bg-card">
+            <section aria-labelledby="unplanned" className="grid gap-3 p-5">
+              <div>
+                <h2 id="unplanned" className="font-semibold">
+                  Events not in the plan
+                </h2>
+                <p className="text-sm text-muted-foreground">Page views and identify calls are never held back.</p>
+              </div>
+              <Select
+                value={plan["*"]?.unplanned ?? "allow"}
+                disabled={!edit}
+                onValueChange={(v) =>
+                  change((p) => {
+                    const all = { ...p["*"] };
+                    if (v === "allow") delete all.unplanned;
+                    else all.unplanned = v as "flag" | "block";
+                    if (Object.keys(all).length) p["*"] = all;
+                    else delete p["*"];
+                  })
+                }
+              >
+                <SelectTrigger aria-label="Events not in the plan" className="w-full max-w-md">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {Object.entries(UNPLANNED).map(([k, label]) => (
+                    <SelectItem key={k} value={k}>
+                      {label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </section>
+            <section aria-labelledby="personal" className="grid gap-3 p-5">
+              <div>
+                <h2 id="personal" className="font-semibold">
+                  Personal traits
+                </h2>
+                <p className="max-w-[62ch] text-sm text-muted-foreground">Encrypted per person, so erasing someone makes them unreadable for good. Email, phone, name, address, IP and user ids always are. Mark event properties on each planned event.</p>
+              </div>
+              <PersonalTraits traits={(plan["*"]?.personal ?? []).filter((x) => x.startsWith("traits.")).map((x) => x.slice(7))} edit={edit} change={change} />
+            </section>
           </div>
-        </Section>
-
-        <Section id="unplanned" title="Events not in the plan" lede="What happens to a tracked event whose name is not planned. Page views and identify calls are never held back by this.">
-          <div className="grid max-w-md gap-2">
-            <Label htmlFor="unplanned-rule">Events not in the plan</Label>
-            <Select
-              value={plan["*"]?.unplanned ?? "allow"}
-              disabled={!edit}
-              onValueChange={(v) =>
-                change((p) => {
-                  const all = { ...p["*"] };
-                  if (v === "allow") delete all.unplanned;
-                  else all.unplanned = v as "flag" | "block";
-                  if (Object.keys(all).length) p["*"] = all;
-                  else delete p["*"];
-                })
-              }
-            >
-              <SelectTrigger id="unplanned-rule">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {Object.entries(UNPLANNED).map(([k, label]) => (
-                  <SelectItem key={k} value={k}>
-                    {label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        </Section>
-
-        <Section
-          id="personal"
-          title="Personal fields"
-          lede="Kept encrypted in the raw log with a key per person, so erasing someone makes them unreadable for good (D12). Email, phone, name, address, IP address, user id and ids from other tools always are. Mark event properties in each planned event above."
-        >
-          <PersonalTraits traits={(plan["*"]?.personal ?? []).filter((x) => x.startsWith("traits.")).map((x) => x.slice(7))} edit={edit} change={change} />
-        </Section>
-
-        <Violations />
-      </div>
+        </TabsContent>
+      </Tabs>
     </>
   );
 }
@@ -118,17 +167,16 @@ function PlannedEvent({ name, entry, edit, change, remove }: { name: string; ent
   const id = name.replace(/\W+/g, "-");
 
   return (
-    <article aria-labelledby={`plan-${id}`} className="rounded-md border px-5 py-4">
-      <div className="mb-4 flex items-baseline justify-between gap-3">
-        <h3 id={`plan-${id}`} className="text-lg font-semibold">
-          {name}
-        </h3>
-        {edit && (
-          <Button variant="ghost" size="sm" onClick={remove} aria-label={`Remove ${name} from the plan`}>
-            <Trash2 aria-hidden /> Remove
-          </Button>
-        )}
-      </div>
+    <AccordionItem value={name} className="px-5">
+      <AccordionTrigger className="items-center hover:no-underline">
+        <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-1">
+          <span className="text-base font-medium">{name}</span>
+          <span className="text-sm font-normal text-muted-foreground">{Object.keys(props).length === 0 ? "Any properties" : plural(Object.keys(props).length, "property", "properties")}</span>
+        </span>
+        {entry.onViolation === "block" && <Badge variant="secondary">Held back if broken</Badge>}
+      </AccordionTrigger>
+      <AccordionContent>
+      <article aria-label={name} className="grid gap-4">
       {Object.keys(props).length > 0 && (
         <Table aria-label={`${name} properties`}>
           <TableHeader>
@@ -187,7 +235,8 @@ function PlannedEvent({ name, entry, edit, change, remove }: { name: string; ent
               if (req) s.required = [...(s.required ?? []), p];
             })
           } />}
-      <div className="mt-4 grid max-w-md gap-2">
+      <div className="flex flex-wrap items-end justify-between gap-3 border-t pt-4">
+      <div className="grid w-full max-w-sm gap-2">
         <Label htmlFor={`violation-${id}`}>When a {name} event breaks this plan</Label>
         <Select value={entry.onViolation ?? "flag"} disabled={!edit} onValueChange={(v) => change((e) => void (e.onViolation = v as "flag" | "block"))}>
           <SelectTrigger id={`violation-${id}`}>
@@ -202,7 +251,17 @@ function PlannedEvent({ name, entry, edit, change, remove }: { name: string; ent
           </SelectContent>
         </Select>
       </div>
-    </article>
+      {edit && (
+        <Confirm title={`Remove ${name} from the plan?`} description="Its events are then treated as not in the plan." action="Remove" onConfirm={remove}>
+          <Button variant="ghost" className="text-muted-foreground hover:text-destructive" aria-label={`Remove ${name} from the plan`}>
+            <Trash2 /> Remove
+          </Button>
+        </Confirm>
+      )}
+      </div>
+      </article>
+      </AccordionContent>
+    </AccordionItem>
   );
 }
 
@@ -266,6 +325,7 @@ function typeLabel(s: PropertySchema): string {
 }
 
 function AddEvent({ taken, add }: { taken: string[]; add: (name: string) => void }) {
+  const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [problem, setProblem] = useState("");
   function submit(e: FormEvent) {
@@ -276,19 +336,32 @@ function AddEvent({ taken, add }: { taken: string[]; add: (name: string) => void
     add(n);
     setName("");
     setProblem("");
+    setOpen(false);
   }
   return (
-    <form onSubmit={submit} className="flex max-w-md flex-wrap items-start gap-2">
-      <div className="grid flex-1 gap-1">
-        <Input aria-label="Event name" placeholder="Order Completed" value={name} onChange={(e) => setName(e.target.value)} aria-invalid={problem ? true : undefined} aria-describedby="event-problem" />
-        <p id="event-problem" className="text-sm text-fault" role={problem ? "alert" : undefined}>
-          {problem}
-        </p>
-      </div>
-      <Button type="submit" variant="outline">
-        Plan event
-      </Button>
-    </form>
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button>
+          <Plus /> Plan an event
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <form onSubmit={submit} className="grid gap-6">
+          <DialogHeader>
+            <DialogTitle>Plan an event</DialogTitle>
+            <DialogDescription>Then list the properties it must carry.</DialogDescription>
+          </DialogHeader>
+          <Field data-invalid={problem ? true : undefined}>
+            <FieldLabel htmlFor="event-name">Event name</FieldLabel>
+            <Input id="event-name" autoFocus placeholder="Order Completed" value={name} onChange={(e) => setName(e.target.value)} aria-invalid={problem ? true : undefined} />
+            {problem ? <FieldError>{problem}</FieldError> : <FieldDescription>As your code sends it.</FieldDescription>}
+          </Field>
+          <DialogFooter>
+            <Button type="submit">Plan event</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -308,7 +381,7 @@ function AddProperty({ event, taken, add }: { event: string; taken: string[]; ad
     setProblem("");
   }
   return (
-    <form onSubmit={submit} aria-label={`Add a property to ${event}`} className="mt-3 flex flex-wrap items-start gap-2">
+    <form onSubmit={submit} aria-label={`Add a property to ${event}`} className="flex flex-wrap items-start gap-2">
       <div className="grid gap-1">
         <Input aria-label="Property" placeholder="revenue" value={name} onChange={(e) => setName(e.target.value)} className="w-44" aria-invalid={problem ? true : undefined} aria-describedby={`prop-problem-${id}`} />
         <p id={`prop-problem-${id}`} className="text-sm text-fault" role={problem ? "alert" : undefined}>
@@ -338,37 +411,40 @@ function AddProperty({ event, taken, add }: { event: string; taken: string[]; ad
 }
 
 // B63: what broke, by rule, over the last 7 days.
-function Violations() {
-  const { path } = useWorkspace();
-  const v = useQuery({ queryKey: ["violations", path], queryFn: () => get<{ since: string; rules: ViolationRule[] }>(`${path}/violations`), refetchInterval: 30_000 });
+function Violations({ v }: { v: UseQueryResult<{ since: string; rules: ViolationRule[] }> }) {
+  if (v.error) return <Failed error={v.error} retry={() => v.refetch()} />;
+  if (!v.data) return null;
+  if (v.data.rules.length === 0)
+    return (
+      <Empty className="border">
+        <EmptyHeader>
+          <EmptyTitle>No violations in 7 days</EmptyTitle>
+          <EmptyDescription>Every event matched the published plan.</EmptyDescription>
+        </EmptyHeader>
+      </Empty>
+    );
   return (
-    <Section id="violations" title="Violations" lede="Events that broke the published plan in the last 7 days, by what broke, with the latest one as it arrived. Personal fields are left out.">
-      {v.error ? (
-        <Failed error={v.error} retry={() => v.refetch()} />
-      ) : !v.data ? null : v.data.rules.length === 0 ? (
-        <p className="text-muted-foreground">No violations in the last 7 days.</p>
-      ) : (
-        <ul className="grid max-w-4xl gap-4" aria-label="Violations">
-          {v.data.rules.map((r) => (
-            <li key={`${r.event}\n${r.rule}`} className="rounded-md border px-5 py-4">
-              <div className="flex flex-wrap items-baseline justify-between gap-3">
-                <p className="font-medium">
-                  {r.event}: {r.rule === "unplanned" ? "not in the plan" : r.message}
-                </p>
-                <span className={r.action === "block" ? "text-fault" : "text-caution"}>{r.action === "block" ? "Held back" : "Sent on"}</span>
-              </div>
-              <p className="mt-1 text-sm text-muted-foreground">
-                {r.total} in 7 days, last {ago(r.lastSeenAt)}.
-              </p>
+    <ItemGroup aria-label="Violations" className="rounded-xl border bg-card">
+      {v.data.rules.map((r, i) => (
+        <div role="listitem" key={`${r.event}\n${r.rule}`}>
+          {i > 0 && <ItemSeparator />}
+          <Item className="flex-nowrap items-start rounded-none max-sm:flex-wrap">
+            <ItemContent className="min-w-0">
+              <ItemTitle className="text-base">
+                {r.event}: {r.rule === "unplanned" ? "not in the plan" : r.message}
+              </ItemTitle>
+              <ItemDescription>
+                {r.total} in 7 days, last {ago(r.lastSeenAt)}. <span className={r.action === "block" ? "text-fault" : "text-caution"}>{r.action === "block" ? "Held back" : "Sent on"}</span>
+              </ItemDescription>
               <PerDay since={v.data.since} days={r.days} />
-              <Reveal label="Latest event" className="mt-3">
+              <Reveal label="Latest event" className="mt-1">
                 <Json value={r.sample} />
               </Reveal>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Section>
+            </ItemContent>
+          </Item>
+        </div>
+      ))}
+    </ItemGroup>
   );
 }
 

@@ -439,8 +439,9 @@ test("B63 the tracking plan page plans an event, and lists what broke it by rule
   const s = await app.sources(ws);
   await signIn(page, mia);
   await page.goto(`${app.url}/w/${ws}/plan`);
+  await page.getByRole("button", { name: "Plan an event" }).click();
   await page.getByLabel("Event name").fill("Order Completed");
-  await page.getByRole("button", { name: "Plan event" }).click();
+  await page.getByRole("button", { name: "Plan event", exact: true }).click();
   const order = page.getByRole("article", { name: "Order Completed" });
   await order.getByLabel("Property", { exact: true }).fill("revenue");
   await order.getByLabel("Type", { exact: true }).click();
@@ -457,6 +458,7 @@ test("B63 the tracking plan page plans an event, and lists what broke it by rule
     { type: "track", event: "Order Completed", messageId: ids[1], userId: "u-1", properties: {} },
   ]);
   await page.reload();
+  await page.getByRole("tab", { name: /^Violations/ }).click();
   const list = page.getByRole("list", { name: "Violations" });
   const item = list.getByRole("listitem").filter({ hasText: "properties.revenue" });
   await expect(item).toContainText("Order Completed: properties.revenue: Invalid input: expected number");
@@ -659,18 +661,22 @@ test("B93 the tracking plan marks a property and a trait as personal, kept encry
   const ws = await app.workspace("Personal shop", [[mia, "owner"]]);
   await signIn(page, mia);
   await page.goto(`${app.url}/w/${ws}/plan`);
+  await page.getByRole("button", { name: "Plan an event" }).click();
   await page.getByLabel("Event name").fill("Order Completed");
-  await page.getByRole("button", { name: "Plan event" }).click();
+  await page.getByRole("button", { name: "Plan event", exact: true }).click();
   const order = page.getByRole("article", { name: "Order Completed" });
   await order.getByLabel("Property", { exact: true }).fill("gift_note");
   await order.getByRole("button", { name: "Add property" }).click();
   await order.getByRole("checkbox", { name: "gift_note is personal" }).click();
+  await page.getByRole("tab", { name: "Rules" }).click();
   await page.getByLabel("Trait", { exact: true }).fill("birthday");
   await page.getByRole("button", { name: "Mark as personal" }).click();
   await expect(page.getByRole("list", { name: "Personal traits" })).toContainText("birthday");
   await publish(page);
 
   await page.reload();
+  await page.getByRole("tab", { name: "Events" }).click();
+  await page.getByRole("button", { name: /^Order Completed/ }).click();
   await expect(order.getByRole("checkbox", { name: "gift_note is personal" })).toBeChecked();
   const plan = await page.evaluate(async (w) => (await (await fetch(`/api/v1/w/${w}/draft`)).json()).config.plan, ws);
   expect(plan["Order Completed"].personal).toEqual(["properties.gift_note"]);
