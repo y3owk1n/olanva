@@ -245,7 +245,8 @@ payload a destination module produces. The tag is the build order step in
 - B225 [3] Long lists come a page at a time, newest first, each page
   continuing exactly where the last ended, with none repeated or skipped
   when many rows share a time: events (filtered by name, type or source on
-  the server), an audience's members, the audit log and privacy requests.
+  the server, or to one person with everyone merged into them), an
+  audience's members, the audit log and privacy requests.
   Open alerts always show, however many closed ones came after.
 - B226 [3] A marketer picks an event from the events that arrived in the
   last 30 days, with how often, those the draft's tracking plan and
