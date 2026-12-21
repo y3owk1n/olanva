@@ -122,7 +122,7 @@ export const pipedrive = defineSource({
           if (e === "no person") rejected.push({ reason: "a won deal with no person", sample: JSON.stringify({ id: d["id"] }) });
           else if (e) events.push(e);
         }
-        const missing = [...new Set(events.map((e) => e.context!.externalIds![0]!.id))].filter((id) => !seen.has(id));
+        const missing = [...new Set(items.filter((d) => events.some((e) => e.dedupKey === `deal:${text(d["id"])}:won`)).map((d) => text(d["person_id"])!))].filter((id) => !seen.has(id));
         const people: SourceEvent[] = [];
         // The v2 list takes up to 100 ids at a time.
         for (let i = 0; i < missing.length; i += 100) {
