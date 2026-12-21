@@ -300,8 +300,15 @@ export function createClient(opts: ClientOptions) {
   });
   if (queue.length) schedule(0);
 
+  // B215: the page's utm_ parameters, as analytics.js sends them.
+  const campaign = () => {
+    const c: Record<string, string> = {};
+    for (const [k, v] of new URLSearchParams(location.search)) if (v && /^utm_(campaign|source|medium|term|content)$/.test(k)) c[k === "utm_campaign" ? "name" : k.slice(4)] = v;
+    return Object.keys(c).length ? { campaign: c } : {};
+  };
   const context = () => ({
     library: { name: "@fluxwren/browser", version: VERSION },
+    ...campaign(),
     page: {
       path: location.pathname,
       referrer: document.referrer,
