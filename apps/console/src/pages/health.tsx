@@ -18,7 +18,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageHeader } from "@/app/shell";
 import { call, get, type Alert as AlertRow, type AlertRule, type Health, type MatchShares, type PathCounts, type Source, type Traffic } from "@/lib/api";
 import { DayCounts } from "@/lib/day-counts";
-import { ago, count, plural, statusWord } from "@/lib/format";
+import { ago, count, plural, sentence, statusWord } from "@/lib/format";
 import { can, Failed, showError, useDraft, useWorkspace } from "@/lib/workspace";
 
 // Labels come from the API as they are (B129). Only their colour is decided here.
@@ -159,7 +159,7 @@ function PathBar({ path, counts }: { path: string; counts: PathCounts }) {
         {parts.map(([s, n]) => (
           <div key={s} className="flex items-center gap-1.5">
             <span aria-hidden className={`size-2.5 rounded-[2px] ${tone(s)}`} />
-            <dt>{statusWord(s)}</dt>
+            <dt>{sentence(statusWord(s))}</dt>
             <dd className="font-medium tabular-nums">{count(n)}</dd>
           </div>
         ))}

@@ -50,3 +50,5 @@ export function itemLabel(item: string): string {
 
 // The API's "dead" reads as "failed" to a marketer.
 export const statusWord = (label: string) => (label === "dead" ? "failed" : label);
+// A status as it heads a badge or a legend: Sent, Failed.
+export const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

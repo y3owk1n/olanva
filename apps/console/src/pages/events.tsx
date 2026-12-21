@@ -13,7 +13,7 @@ import { PageHeader } from "@/app/shell";
 import { cn } from "@/lib/utils";
 import { CopyButton } from "@/components/copy-button";
 import { ApiFailure, get, type Delivery, type EventDetail, type EventRow, type Module, type NotSent, type Source } from "@/lib/api";
-import { ago, eventLabel, statusWord, when } from "@/lib/format";
+import { ago, eventLabel, sentence, statusWord, when } from "@/lib/format";
 import { Failed, useDraft, useWorkspace } from "@/lib/workspace";
 import { useEventNames } from "@/components/event-picker";
 import { ShowMore } from "@/components/show-more";
@@ -341,8 +341,6 @@ export function EventView() {
     </>
   );
 }
-
-const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 // An amount in the event's currency, as a marketer reads it: value 70 with currency USD is $70.00.
 const AMOUNTS = new Set(["value", "revenue", "total", "subtotal", "price", "tax", "shipping", "discount"]);
