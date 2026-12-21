@@ -1,3 +1,4 @@
+import { createHash, createVerify, generateKeyPairSync } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { asSystem } from "@fluxwren/db";
@@ -21,7 +22,7 @@ const all = consent("analytics", "identity");
 const lead = { type: "object", properties: { email: { type: "string" } }, required: ["email"] };
 
 // A shop whose warehouse is `dw`, given as a destination with its connection's secrets.
-async function shop(dw: { module: string; settings: object; secrets: object }) {
+async function shop(dw: { module: string; settings: object; secrets: object }, vendorFetch?: typeof fetch) {
   const w = await h.workspace({ mia: { role: "owner" }, pia: { role: "privacy" } });
   const mia = w.users.mia!;
   expect((await mia.put(`${w.path}/connections/dw`, { module: dw.module, secrets: dw.secrets })).status).toBe(200);
@@ -35,7 +36,7 @@ async function shop(dw: { module: string; settings: object; secrets: object }) {
   const versions = new VersionCache(h.t.db);
   const deps = async () => {
     await versions.refresh();
-    return { db: h.t.db, versions, catalogue, now: () => new Date(), secretKey: h.secretKey, s3, bucket };
+    return { db: h.t.db, versions, catalogue, now: () => new Date(), secretKey: h.secretKey, s3, bucket, ...(vendorFetch && { fetch: vendorFetch }) };
   };
   const ingest = createIngest(h.t.db);
   const collect = async (batch: object[], cookie = "") => {
@@ -192,5 +193,91 @@ test("B100 B101 B102 B105 a ClickHouse warehouse gets each table, splits a chang
     expect(await ch.query("SELECT id FROM identifies")).toEqual([]);
   } finally {
     await ch.drop();
+  }
+});
+
+// BigQuery and Snowflake, answered here. Each keeps the tables its statements made, checks the
+// signed token, and records the statements.
+function cloudWarehouses() {
+  const keys = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const pem = keys.privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+  const verify = (jwt: string) => {
+    const [head, claims, sig] = jwt.split(".");
+    expect(createVerify("RSA-SHA256").update(`${head}.${claims}`).verify(keys.publicKey, Buffer.from(sig!, "base64url"))).toBe(true);
+    return JSON.parse(Buffer.from(claims!, "base64url").toString()) as Record<string, any>;
+  };
+  const statements: { vendor: string; sql: string; rows?: any[] }[] = [];
+  const tables: Record<string, Record<string, Record<string, string>>> = { bigquery: {}, snowflake: {} };
+  const schema = (vendor: string, sql: string) => {
+    const t = tables[vendor]!;
+    const m = /^(?:CREATE TABLE IF NOT EXISTS|ALTER TABLE) [`"](?:[\w-]+\.)*(\w+)[`"]/.exec(sql);
+    if (!m) return;
+    const name = m[1]!.toLowerCase();
+    t[name] ??= {};
+    for (const c of sql.matchAll(/[`"](\w+)[`"] (STRING|FLOAT64|BOOL|TIMESTAMP|VARCHAR|FLOAT|BOOLEAN|TIMESTAMP_TZ)\b/g)) t[name]![c[1]!.toLowerCase()] = c[2]!;
+  };
+  const columns = (vendor: string) => Object.entries(tables[vendor]!).flatMap(([t, cols]) => Object.entries(cols).map(([c, ty]) => (vendor === "snowflake" ? [t.toUpperCase(), c.toUpperCase(), ty === "VARCHAR" ? "TEXT" : ty] : [t, c, ty])));
+  let polls = 0;
+  const fetch: typeof globalThis.fetch = async (input, init) => {
+    const url = String(input);
+    const auth = new Headers(init?.headers).get("authorization") ?? "";
+    if (url === "https://oauth2.example/token") {
+      const form = new URLSearchParams(String(init!.body));
+      expect(form.get("grant_type")).toBe("urn:ietf:params:oauth:grant-type:jwt-bearer");
+      expect(verify(form.get("assertion")!)).toMatchObject({ iss: "loader@shop.iam.gserviceaccount.com", scope: "https://www.googleapis.com/auth/bigquery", aud: "https://oauth2.example/token" });
+      return Response.json({ access_token: "ya29.test", expires_in: 3600, token_type: "Bearer" });
+    }
+    if (url === "https://bigquery.googleapis.com/bigquery/v2/projects/shop-data/queries") {
+      expect(auth).toBe("Bearer ya29.test");
+      const b = JSON.parse(String(init!.body));
+      expect(b).toMatchObject({ useLegacySql: false, parameterMode: "NAMED", location: "EU" });
+      const rows = b.queryParameters.find((p: any) => p.name === "rows")?.parameterValue.value;
+      statements.push({ vendor: "bigquery", sql: b.query, ...(rows && { rows: JSON.parse(rows) }) });
+      schema("bigquery", b.query);
+      const data = b.query.includes("INFORMATION_SCHEMA") ? columns("bigquery") : [];
+      return Response.json({ jobComplete: true, jobReference: { jobId: "j1" }, rows: data.map((r) => ({ f: r.map((v) => ({ v })) })) });
+    }
+    if (url.startsWith("https://myorg-shop.snowflakecomputing.com/api/v2/statements")) {
+      const fp = `SHA256:${createHash("sha256").update(keys.publicKey.export({ type: "spki", format: "der" })).digest("base64")}`;
+      expect(verify(auth.slice(7))).toMatchObject({ iss: `MYORG-SHOP.LOADER.${fp}`, sub: "MYORG-SHOP.LOADER" });
+      expect(new Headers(init!.headers).get("x-snowflake-authorization-token-type")).toBe("KEYPAIR_JWT");
+      // The first statement is still running when first asked about (202).
+      if (url.endsWith("/statements/h1")) return Response.json({ resultSetMetaData: {}, data: [] });
+      const b = JSON.parse(String(init!.body));
+      expect(b).toMatchObject({ database: "SHOP", schema: "FLUXWREN", warehouse: "LOADING" });
+      const binding = b.bindings?.["1"]?.value;
+      statements.push({ vendor: "snowflake", sql: b.statement, ...(b.statement.startsWith("MERGE") && { rows: JSON.parse(binding) }) });
+      schema("snowflake", b.statement);
+      if (polls++ === 0) return Response.json({ code: "333334", statementHandle: "h1", statementStatusUrl: "/api/v2/statements/h1" }, { status: 202 });
+      return Response.json({ data: b.statement.includes("INFORMATION_SCHEMA") ? columns("snowflake") : [] });
+    }
+    throw new Error(`unexpected ${url}`);
+  };
+  const serviceAccount = JSON.stringify({ client_email: "loader@shop.iam.gserviceaccount.com", private_key: pem, token_uri: "https://oauth2.example/token" });
+  return { fetch, statements, tables, serviceAccount, pem };
+}
+
+test("B100 B101 B105 BigQuery and Snowflake get each table through their APIs, signed with the service account and the key pair", async () => {
+  const cloud = cloudWarehouses();
+  for (const [module, settings, secrets] of [
+    ["bigquery", { project: "shop-data", dataset: "analytics", location: "EU" }, { serviceAccount: cloud.serviceAccount }],
+    ["snowflake", { account: "myorg-shop", user: "loader", database: "SHOP", warehouse: "LOADING" }, { privateKey: cloud.pem }],
+  ] as const) {
+    const s = await shop({ module, settings, secrets }, cloud.fetch);
+    await s.collect(events);
+    await s.load();
+    expect(Object.keys(cloud.tables[module]!).sort()).toEqual(["identifies", "order_completed", "pages", "profiles", "tracks"]);
+    expect(cloud.tables[module]!["order_completed"]).toMatchObject(module === "bigquery" ? { total: "FLOAT64", total_text: "STRING" } : { total: "FLOAT", total_text: "VARCHAR" });
+    const merges = cloud.statements.filter((x) => x.vendor === module && /^MERGE/.test(x.sql));
+    const into = (t: string) => merges.find((m) => new RegExp(`^MERGE (INTO )?[\`"]([\\w-]+\\.)*${module === "bigquery" ? t : t.toUpperCase()}[\`"]`).test(m.sql))!;
+    // Events are kept once by id. Profiles are replaced.
+    expect(into("order_completed").sql).not.toMatch(/WHEN MATCHED/);
+    expect(into("order_completed").rows.map((r: any) => [r.id, r.total ?? r.total_text])).toEqual([["jo-2", 30], ["ann-1", "thirty"]]);
+    expect(into("profiles").sql).toMatch(/WHEN MATCHED THEN UPDATE/);
+
+    await s.erase("email", "jo@shop.example");
+    const deletes = cloud.statements.filter((x) => x.vendor === module && /^DELETE/.test(x.sql)).map((x) => x.sql);
+    expect(deletes.filter((d) => /person_key|PERSON_KEY/.test(d))).toHaveLength(4);
+    expect(deletes.filter((d) => /profiles|PROFILES/.test(d))).toHaveLength(1);
   }
 });
