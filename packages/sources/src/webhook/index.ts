@@ -28,7 +28,7 @@ export const signedWebhook = defineSource({
   kind: "webhook",
   settings,
   secrets: ["signingSecret"],
-  guide: ["signingSecret: the secret the vendor shows for the webhook, or the one you gave it", "header: the request header that carries the signature"],
+  guide: ["In the app's webhook settings, copy its signing secret, or set one", "Note the request header it puts the signature in"],
   verify(h, s, secrets) {
     const secret = secrets["signingSecret"];
     if (!secret) return "no signing secret saved";
