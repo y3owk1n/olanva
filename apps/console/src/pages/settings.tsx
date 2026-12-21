@@ -1,14 +1,20 @@
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
+import { Copy, Globe, KeyRound, Plug, Server } from "lucide-react";
 import { toast } from "sonner";
 import { Confirm } from "@/components/confirm";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { FieldDescription, FieldGroup, Field as UiField, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
+import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemSeparator, ItemTitle } from "@/components/ui/item";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageHeader } from "@/app/shell";
 import { call, get, type ApiKey, type MemberRow, type Role, type Source, type Workspace } from "@/lib/api";
 import { ago } from "@/lib/format";
@@ -20,15 +26,30 @@ import { ConnectApp } from "./source";
 const ROLES: Record<Role, string> = { owner: "Owner: everything, including people and sources", marketer: "Marketer: edits and publishes", privacy: "Privacy: reads, and erases people", viewer: "Viewer: reads only" };
 
 export function Settings() {
+  const [params, setParams] = useSearchParams();
   return (
     <>
       <PageHeader title="Settings" />
-      <div className="grid gap-14">
-        <WorkspaceSettings />
-        <Members />
-        <Sources />
-        <Keys />
-      </div>
+      <Tabs value={params.get("tab") ?? "general"} onValueChange={(t) => setParams(t === "general" ? {} : { tab: t })}>
+        <TabsList className="mb-6">
+          <TabsTrigger value="general">General</TabsTrigger>
+          <TabsTrigger value="people">People</TabsTrigger>
+          <TabsTrigger value="sources">Sources</TabsTrigger>
+          <TabsTrigger value="keys">API keys</TabsTrigger>
+        </TabsList>
+        <TabsContent value="general">
+          <WorkspaceSettings />
+        </TabsContent>
+        <TabsContent value="people">
+          <Members />
+        </TabsContent>
+        <TabsContent value="sources">
+          <Sources />
+        </TabsContent>
+        <TabsContent value="keys">
+          <Keys />
+        </TabsContent>
+      </Tabs>
     </>
   );
 }
@@ -36,12 +57,12 @@ export function Settings() {
 export function Section({ id, title, lede, action, children }: { id: string; title: string; lede?: string | undefined; action?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section aria-labelledby={id}>
-      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-3">
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 id={id} className="text-xl font-semibold">
+          <h2 id={id} className="text-lg font-semibold">
             {title}
           </h2>
-          {lede && <p className="mt-1 max-w-2xl text-muted-foreground">{lede}</p>}
+          {lede && <p className="mt-0.5 max-w-[62ch] text-sm text-muted-foreground">{lede}</p>}
         </div>
         {action}
       </div>
@@ -65,9 +86,9 @@ function WorkspaceSettings() {
   }
   return (
     <Section id="ws" title="Workspace" lede={owner ? undefined : "Only an owner changes these."}>
-      <div className="grid max-w-xl gap-6">
-        <div className="grid gap-2">
-          <Label htmlFor="kind">What the site does</Label>
+      <FieldGroup className="max-w-xl rounded-xl border bg-card p-5">
+        <UiField>
+          <FieldLabel htmlFor="kind">What the site does</FieldLabel>
           <Select value={ws.kind} disabled={!owner} onValueChange={(v) => set({ kind: v as Workspace["kind"] })}>
             <SelectTrigger id="kind">
               <SelectValue />
@@ -77,9 +98,9 @@ function WorkspaceSettings() {
               <SelectItem value="leads">Collects leads. The main conversion is Lead Created</SelectItem>
             </SelectContent>
           </Select>
-        </div>
-        <div className="grid gap-2">
-          <Label htmlFor="approvals">Approval before publishing</Label>
+        </UiField>
+        <UiField>
+          <FieldLabel htmlFor="approvals">Approval before publishing</FieldLabel>
           <Select value={ws.approvals} disabled={!owner} onValueChange={(v) => set({ approvals: v as Workspace["approvals"] })}>
             <SelectTrigger id="approvals">
               <SelectValue />
@@ -90,9 +111,9 @@ function WorkspaceSettings() {
               <SelectItem value="all">For every change</SelectItem>
             </SelectContent>
           </Select>
-          <p className="text-sm text-muted-foreground">An approver other than the person who made a change approves it.</p>
-        </div>
-      </div>
+          <FieldDescription>Someone other than the author approves.</FieldDescription>
+        </UiField>
+      </FieldGroup>
     </Section>
   );
 }
@@ -124,13 +145,21 @@ function Members() {
   return (
     <Section id="people" title="People" action={owner && <AddMember save={save} />}>
       {q.error && <Failed error={q.error} retry={() => q.refetch()} />}
-      <ul className="divide-y border-y">
-        {(q.data ?? []).map((m) => (
-          <li key={m.userId} className="flex flex-wrap items-center gap-x-6 gap-y-2 py-3">
-            <div className="min-w-0 flex-1">
-              <p className="font-medium">{m.name}</p>
-              <p className="truncate text-sm text-muted-foreground">{m.email}</p>
-            </div>
+      <ItemGroup aria-label="People" className="rounded-xl border bg-card">
+        {(q.data ?? []).map((m, i) => (
+          <div role="listitem" key={m.userId}>
+          {i > 0 && <ItemSeparator />}
+          <Item className="rounded-none">
+            <ItemMedia>
+              <Avatar className="size-9">
+                <AvatarFallback className="bg-secondary text-xs font-medium">{(m.name || m.email).slice(0, 2).toUpperCase()}</AvatarFallback>
+              </Avatar>
+            </ItemMedia>
+            <ItemContent className="min-w-0 basis-40">
+              <ItemTitle>{m.name}</ItemTitle>
+              <ItemDescription className="truncate">{m.email}</ItemDescription>
+            </ItemContent>
+            <ItemActions className="flex-wrap gap-3">
             <Select value={m.role} disabled={!owner} onValueChange={(r) => save(m.email, r as Role, m.approver)}>
               <SelectTrigger size="sm" className="w-36" aria-label={`Role of ${m.email}`}>
                 <SelectValue />
@@ -154,9 +183,11 @@ function Members() {
                 </Button>
               </Confirm>
             )}
-          </li>
+            </ItemActions>
+          </Item>
+          </div>
         ))}
-      </ul>
+      </ItemGroup>
     </Section>
   );
 }
@@ -302,7 +333,7 @@ function Sources() {
     <Section
       id="sources"
       title="Sources"
-      lede="Where events come from. A browser source is a site, a server source is your backend, a connected app sends its own records."
+      lede="Where events come from: your site, your servers, or a connected app."
       action={
         <div className="flex gap-2">
           {can(ws, "edit") && (
@@ -366,21 +397,40 @@ function Sources() {
       }
     >
       {q.error && <Failed error={q.error} retry={() => q.refetch()} />}
-      <ul className="divide-y border-y">
-        {(q.data ?? []).map((s) => (
-          <li key={s.id} className="flex flex-wrap items-baseline gap-x-6 gap-y-1 py-3">
-            <span className="font-medium">{s.name}</span>
-            {s.type === "connector" ? (
-              <Link to={`../sources/${s.id}`} relative="path" className="text-sm underline">
-                Connected app: address, health and settings
-              </Link>
-            ) : (
-              <>
-                <span className="text-sm text-muted-foreground">{s.type === "browser" ? s.origins.join(", ") : s.auth === "secret" ? "Server, with a secret" : "Server, write key only"}</span>
-                <span className="ml-auto font-mono text-[13px] text-muted-foreground">{s.writeKey}</span>
-              </>
+      <ItemGroup aria-label="Sources" className="rounded-xl border bg-card">
+        {(q.data ?? []).map((s, i) => {
+          const Icon = s.type === "browser" ? Globe : s.type === "server" ? Server : Plug;
+          return (
+          <div role="listitem" key={s.id}>
+          {i > 0 && <ItemSeparator />}
+          <Item className="items-start rounded-none">
+            <ItemMedia variant="icon" className="size-9 rounded-lg text-muted-foreground">
+              <Icon />
+            </ItemMedia>
+            <ItemContent className="min-w-0">
+            <ItemTitle className="text-base">
+              {s.type === "connector" ? (
+                <Link to={`../sources/${s.id}`} relative="path" className="underline-offset-4 hover:underline">
+                  {s.name}
+                </Link>
+              ) : (
+                s.name
+              )}
+            </ItemTitle>
+            <ItemDescription className="break-words">
+              {s.type === "connector" ? "Connected app. Open it for its address, health and settings." : s.type === "browser" ? s.origins.join(", ") : s.auth === "secret" ? "Server, with a secret" : "Server, write key only"}
+            </ItemDescription>
+            {s.type !== "connector" && (
+              <InputGroup className="mt-1 max-w-md">
+                <InputGroupInput readOnly value={s.writeKey} aria-label={`Write key for ${s.name}`} className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
+                <InputGroupAddon align="inline-end">
+                  <InputGroupButton size="icon-xs" aria-label={`Copy the write key for ${s.name}`} onClick={() => void navigator.clipboard.writeText(s.writeKey).then(() => toast.success("Copied"))}>
+                    <Copy />
+                  </InputGroupButton>
+                </InputGroupAddon>
+              </InputGroup>
             )}
-            <label className="flex basis-full items-center gap-3 text-sm text-muted-foreground">
+            <label className="mt-1 flex items-center gap-3 text-sm text-muted-foreground">
               Phone numbers without a country code are from
               <SavedInput
                 saved={s.country ?? ""}
@@ -392,9 +442,12 @@ function Sources() {
                 className="h-8 w-16 uppercase"
               />
             </label>
-          </li>
-        ))}
-      </ul>
+            </ItemContent>
+          </Item>
+          </div>
+          );
+        })}
+      </ItemGroup>
     </Section>
   );
 }
@@ -423,34 +476,46 @@ function Keys() {
   }
 
   return (
-    <Section id="keys" title="Your API keys" lede="For the fluxwren command line, such as fluxwren doctor and fluxwren replay. A key acts as you, with your role here.">
+    <Section id="keys" title="Your API keys" lede="For the fluxwren command line. A key acts as you, with your role here.">
       {made && (
         <div className="mb-6 max-w-xl">
           <Shown title="New key" value={made} note="Shown this once. Set it as FLUXWREN_API_KEY." />
         </div>
       )}
       <form onSubmit={submit} className="mb-4 flex max-w-xl gap-2">
-        <Input name="name" required maxLength={100} placeholder="Key name, such as laptop" aria-label="Key name" />
+        <Input name="name" required maxLength={100} placeholder="Key name, such as laptop" aria-label="Key name" className="bg-card" />
         <Button type="submit" variant="outline">
           Create key
         </Button>
       </form>
       {q.error && <Failed error={q.error} retry={() => q.refetch()} />}
-      <ul className="divide-y border-y">
-        {(q.data ?? []).map((k) => (
-          <li key={k.id} className="flex flex-wrap items-baseline gap-x-6 gap-y-1 py-3">
-            <span className="font-medium">{k.name}</span>
-            <span className="text-sm text-muted-foreground">
-              Ends in <span className="font-mono">{k.last4}</span>. Last used {ago(k.lastUsedAt)}
-            </span>
-            <Confirm title={`Revoke ${k.name}?`} description="Anything using it stops working." action="Revoke" onConfirm={() => void revoke(k)}>
-              <Button variant="ghost" size="sm" className="ml-auto">
-                Revoke
-              </Button>
-            </Confirm>
-          </li>
-        ))}
-      </ul>
+      {q.data && q.data.length > 0 && (
+        <ItemGroup aria-label="API keys" className="rounded-xl border bg-card">
+          {q.data.map((k, i) => (
+            <div role="listitem" key={k.id}>
+              {i > 0 && <ItemSeparator />}
+              <Item className="rounded-none">
+                <ItemMedia variant="icon" className="size-9 rounded-lg text-muted-foreground">
+                  <KeyRound />
+                </ItemMedia>
+                <ItemContent>
+                  <ItemTitle>{k.name}</ItemTitle>
+                  <ItemDescription>
+                    Ends in <span className="font-mono">{k.last4}</span>. Last used {ago(k.lastUsedAt)}
+                  </ItemDescription>
+                </ItemContent>
+                <ItemActions>
+                  <Confirm title={`Revoke ${k.name}?`} description="Anything using it stops working." action="Revoke" onConfirm={() => void revoke(k)}>
+                    <Button variant="ghost" size="sm">
+                      Revoke
+                    </Button>
+                  </Confirm>
+                </ItemActions>
+              </Item>
+            </div>
+          ))}
+        </ItemGroup>
+      )}
     </Section>
   );
 }

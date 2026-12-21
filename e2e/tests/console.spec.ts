@@ -561,7 +561,7 @@ test("B189 a connected app shows its webhook address, what arrived and what was 
   const mia = await app.user("Mia");
   const ws = await app.workspace("Forms shop", [[mia, "owner"]]);
   await signIn(page, mia);
-  await page.goto(`${app.url}/w/${ws}/settings`);
+  await page.goto(`${app.url}/w/${ws}/settings?tab=sources`);
   await page.getByRole("button", { name: "Connect an app" }).click();
   await page.getByLabel("Name", { exact: true }).fill("forms");
   await page.getByLabel("Signing secret", { exact: true }).fill("whsec-forms");
@@ -604,7 +604,7 @@ test("B189 a CRM read on a schedule shows its last good read and why the last on
   const mia = await app.user("Mia");
   const ws = await app.workspace("CRM shop", [[mia, "owner"]]);
   await signIn(page, mia);
-  await page.goto(`${app.url}/w/${ws}/settings`);
+  await page.goto(`${app.url}/w/${ws}/settings?tab=sources`);
   await page.getByRole("button", { name: "Connect an app" }).click();
   await page.getByLabel("App", { exact: true }).selectOption({ label: "HubSpot" });
   await page.getByLabel("Name", { exact: true }).fill("crm");
@@ -628,7 +628,7 @@ test("B188 a marketer maps a CSV file's columns, previews its rows with their is
   const mia = await app.user("Mia");
   const ws = await app.workspace("List shop", [[mia, "marketer"]]);
   await signIn(page, mia);
-  await page.goto(`${app.url}/w/${ws}/settings`);
+  await page.goto(`${app.url}/w/${ws}/settings?tab=sources`);
   await page.getByRole("link", { name: "Import a file" }).click();
   const csv = 'Email,Plan,"Signed up"\nann@shop.example,gold,2026-11-02\nnot-an-email,silver,2026-11-03\nbo@shop.example,bronze,2026-11-04\n';
   await page.getByLabel("CSV file").setInputFiles({ name: "people.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
@@ -810,5 +810,6 @@ test("the sources list shows in Settings after the Events screen has loaded them
   await page.goto(`${app.url}/w/${ws}/events`);
   await expect(page.getByRole("heading", { name: "Events", level: 1 })).toBeVisible();
   await page.getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("tab", { name: "Sources" }).click();
   await expect(page.getByRole("region", { name: "Sources" })).toContainText("web");
 });
