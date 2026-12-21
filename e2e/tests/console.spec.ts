@@ -172,6 +172,39 @@ test("B203 in the console an event rule renames an event, and an event not liste
   expect(sent).toEqual(["purchase"]);
 });
 
+test("B217 LinkedIn added in the console gets each event its rule names, with the email hashed", async ({ page }) => {
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("LinkedIn shop", [[mia, "owner"]]);
+  const s = await app.sources(ws);
+  await signIn(page, mia);
+  await page.goto(`${app.url}/w/${ws}/destinations`);
+  await page.getByRole("button", { name: "Add destination" }).click();
+  await page.getByRole("option", { name: /^LinkedIn/ }).click();
+  await page.getByLabel("Access token").fill("AQ".padEnd(40, "x"));
+  await page.getByLabel("Conversion rules").fill("Order Completed: 104012");
+  await page.getByRole("button", { name: "Add to draft" }).click();
+  await page.waitForURL(/\/destinations\/linkedin$/);
+  await publish(page);
+
+  const before = vendor.requests.length;
+  const { context } = await s.consent(["analytics", "marketing"]);
+  const id = () => crypto.randomUUID();
+  await s.fromServer([
+    { type: "track", event: "Order Completed", messageId: id(), userId: "u-1", traits: { email: "Ann@Shop.Example" }, properties: { revenue: 20, currency: "USD" }, context },
+    { type: "track", event: "Product Viewed", messageId: id(), userId: "u-1", traits: { email: "Ann@Shop.Example" }, context },
+  ]);
+  await app.work();
+  const got = vendor.requests.slice(before).filter((r) => r.path === "/rest/conversionEvents");
+  const elements = got.flatMap((r) => (r.body as { elements: { conversion: string; conversionValue: unknown; user: unknown }[] }).elements);
+  expect(elements).toEqual([
+    expect.objectContaining({
+      conversion: "urn:lla:llaPartnerConversion:104012",
+      conversionValue: { currencyCode: "USD", amount: "20" },
+      user: { userIds: [{ idType: "SHA256_EMAIL", idValue: "6a0bf011a1fc1e9a8add1728704b8ddb5d9d2701ae295a65452d9f1f1cf91be5" }] },
+    }),
+  ]);
+});
+
 test("B150 in the console an approver other than the author reviews each changed field and approves", async ({ browser }) => {
   const mia = await app.user("Mia");
   const ana = await app.user("Ana");
