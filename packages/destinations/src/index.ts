@@ -13,6 +13,7 @@ import { fixtures as googleAdsFixtures, googleAds } from "./google-ads/index.js"
 import { fixtures as hubspotFixtures, hubspot } from "./hubspot/index.js";
 import { fixtures as linkedinFixtures, linkedin } from "./linkedin/index.js";
 import { fixtures as metaFixtures, meta } from "./meta/index.js";
+import { fixtures as microsoftFixtures, microsoftAds } from "./microsoft-ads/index.js";
 import { fixtures as mixpanelFixtures, mixpanel } from "./mixpanel/index.js";
 import { fixtures as posthogFixtures, posthog } from "./posthog/index.js";
 import { fixtures as tiktokFixtures, tiktok } from "./tiktok/index.js";
@@ -39,6 +40,7 @@ export const catalogue: Record<string, DestinationModule<any>> = {
   [meta.name]: meta,
   [tiktok.name]: tiktok,
   [linkedin.name]: linkedin,
+  [microsoftAds.name]: microsoftAds,
   [ga4.name]: ga4,
   [googleAds.name]: googleAds,
   [hubspot.name]: hubspot,
@@ -66,6 +68,7 @@ export const fixtures: Record<string, Fixture[]> = {
   meta: metaFixtures,
   tiktok: tiktokFixtures,
   linkedin: linkedinFixtures,
+  "microsoft-ads": microsoftFixtures,
   ga4: ga4Fixtures,
   "google-ads": googleAdsFixtures,
   hubspot: hubspotFixtures,
