@@ -8,6 +8,7 @@ import {
   auditLog,
   deliveries,
   audienceMembers,
+  audienceSent,
   destinationValues,
   events,
   identifierKeys,
@@ -170,6 +171,11 @@ async function askDestinations(deps: PrivacyDeps, ws: string, who: { ids: Id[]; 
     const module = deps.catalogue[d.module];
     // A destination turned off may still hold what it was sent, so it is asked too.
     if (!module) continue;
+    // Its lists hold the person's hashes until the next sync removes them (B116).
+    if (module.audience) {
+      out.push({ destination: name, title: module.title, status: "requested", message: "removed from its audiences at the next sync, within 15 minutes" });
+      continue;
+    }
     if (!module.erase) {
       out.push({ destination: name, title: module.title, status: "not offered" });
       continue;
@@ -217,6 +223,17 @@ export async function pollErasures(deps: PrivacyDeps): Promise<number> {
         } catch (err) {
           destinations.push({ ...d, message: err instanceof Error ? err.message : String(err) });
         }
+        continue;
+      }
+      // Confirmed once no list of the destination holds the person's hashes.
+      if (d.status === "requested" && module?.audience && report.profiles?.length) {
+        const [held] = await asSystem(deps.db, (tx) =>
+          tx
+            .select({ n: sql<number>`count(*)::int` })
+            .from(audienceSent)
+            .where(and(eq(audienceSent.workspaceId, job.workspaceId), eq(audienceSent.destination, d.destination), inArray(audienceSent.profileId, report.profiles!))),
+        );
+        destinations.push(held!.n ? d : { destination: d.destination, title: d.title, status: "confirmed", message: "removed from its audiences" });
         continue;
       }
       if (d.status !== "requested" || !("ref" in d) || !d.ref || !module?.erasureStatus || !conf) {
