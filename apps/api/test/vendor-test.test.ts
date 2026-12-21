@@ -48,7 +48,7 @@ test("B127 test sends chosen events with the vendor's test code and shows its an
   vendor.respond({ status: 200, body: { events_received: 1, fbtrace_id: "Abc" } });
   const r = await mia.post(`${path}/destinations/meta/test`, { eventIds: ["real-1"], code: "TEST123" });
   expect(r.status).toBe(200);
-  expect(r.body).toMatchObject({ ok: true, results: [{ from: "real-1", ok: true, response: { events_received: 1 } }] });
+  expect(r.body).toMatchObject({ ok: true, results: [{ from: "real-1", event: "Lead Created", ok: true, response: { events_received: 1 } }] });
   const sent = vendor.requests.at(-1)!.body;
   expect(sent.test_event_code).toBe("TEST123");
   expect(sent.data[0]).toMatchObject({ event_name: "Lead" });

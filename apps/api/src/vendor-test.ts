@@ -54,16 +54,19 @@ export async function vendorTest(deps: ApiDeps, tx: Tx, ws: string, actor: Actor
     ? await recent.where(and(eq(events.workspaceId, ws), inArray(events.eventId, req.eventIds)))
     : await recent.where(eq(events.workspaceId, ws)).orderBy(desc(events.receivedAt)).limit(200);
   const now = deps.now();
-  const sends: { from: string; eventId: string; payload: unknown }[] = [];
-  const skipped: { from: string; reason: string }[] = [];
+  const sends: { from: string; event: string; eventId: string; payload: unknown }[] = [];
+  const skipped: { from: string; event: string; reason: string }[] = [];
   for (const e of rows) {
+    // What the marketer knows the event by: its name, or its type for page and identify.
+    const b = e.body as { event?: string; type?: string; name?: string };
+    const event = b.event ?? (b.type === "page" && b.name ? `Page ${b.name}` : (b.type ?? "event"));
     if (sends.length >= (req.eventIds?.length ? 20 : 5)) break;
     const eventId = uuidv7();
     const body = { ...(e.body as Record<string, unknown>), messageId: eventId };
     const p = await payloadFor(module, dest, body as never, settings, { receivedAt: now, country: e.country });
-    if ("skip" in p) skipped.push({ from: e.eventId, reason: p.skip });
-    else if (p.issues.length) skipped.push({ from: e.eventId, reason: p.issues.map((i) => `${i.field}: ${i.message}`).join("; ") });
-    else sends.push({ from: e.eventId, eventId, payload: p.payload });
+    if ("skip" in p) skipped.push({ from: e.eventId, event, reason: p.skip });
+    else if (p.issues.length) skipped.push({ from: e.eventId, event, reason: p.issues.map((i) => `${i.field}: ${i.message}`).join("; ") });
+    else sends.push({ from: e.eventId, event, eventId, payload: p.payload });
   }
   if (sends.length === 0) throw new ApiError(400, "no event to test with. Send one through a source first", skipped.map((s) => ({ path: s.from, message: s.reason })));
 
@@ -74,7 +77,7 @@ export async function vendorTest(deps: ApiDeps, tx: Tx, ws: string, actor: Actor
   );
   const out = sends.map((s, i) => {
     const r = results[i] ?? { ok: false as const, retryable: false, error: { message: "no answer" } };
-    return { from: s.from, eventId: s.eventId, payload: s.payload, ok: r.ok, ...(r.ok ? { response: r.response ?? null } : { error: r.error }) };
+    return { from: s.from, event: s.event, eventId: s.eventId, payload: s.payload, ok: r.ok, ...(r.ok ? { response: r.response ?? null } : { error: r.error }) };
   });
   const ok = out.every((r) => r.ok);
   await audit(tx, ws, actor, now, "destination.test", name, { ok, events: out.length });
