@@ -14,6 +14,7 @@ import { applyReceipts } from "./routing/receipts.js";
 import { runReplay } from "./routing/replay.js";
 import { routeBatch } from "./routing/router.js";
 import { VersionCache } from "./routing/versions.js";
+import { runWarehouses } from "./warehouse.js";
 
 const key = secretKeyFromEnv();
 const retentionDays = Number(process.env["FW_EVENT_RETENTION_DAYS"] ?? 30);
@@ -35,6 +36,8 @@ const loops = [
   every("delivery", 1000, () => deliverDue(deps)),
   every("receipts", 5000, async () => void (await applyReceipts(db, systemClock()))),
   every("replay", 2000, () => runReplay({ ...deps, s3, bucket })),
+  // Within B104's 15 minutes for a profile, sooner for events.
+  every("warehouse loads", 60_000, () => runWarehouses({ ...deps, s3, bucket })),
   every("privacy requests", 2000, () => runPrivacy({ ...deps, s3, bucket })),
   every("erasure status", 3_600_000, () => pollErasures(deps)),
   every("export expiry", 3_600_000, () => expireExports(db)),

@@ -30,6 +30,10 @@ export class VersionCache {
     return found;
   }
 
+  workspaces(): string[] {
+    return [...this.byWs.keys()];
+  }
+
   latest(workspaceId: string): Version | undefined {
     return (this.byWs.get(workspaceId) ?? []).at(-1);
   }

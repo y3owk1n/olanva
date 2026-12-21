@@ -83,7 +83,7 @@ export async function openLines(tx: Tx, workspaceId: string, lines: RawLogLine[]
 }
 
 // The prefixes one level under a prefix, such as each ws= under raw/.
-async function children(s3: S3Client, bucket: string, prefix: string): Promise<string[]> {
+export async function children(s3: S3Client, bucket: string, prefix: string): Promise<string[]> {
   const out: string[] = [];
   let token: string | undefined;
   do {

@@ -10,3 +10,4 @@ export { pullSources, type PullDeps } from "./sources.js";
 export { eventTime, fromProfile } from "./routing/enrich.js";
 export { expireExports, pollErasures, runPrivacy, type PrivacyDeps } from "./privacy.js";
 export { openLines } from "./rawlog.js";
+export { runWarehouses, type WarehouseDeps } from "./warehouse.js";
