@@ -10,6 +10,8 @@ FROM node:26.15.1-trixie-slim
 WORKDIR /app
 COPY --from=build /out /app
 COPY deploy/run.sh /app/run.sh
+# Where each process installs the pinned plugins at start (D30).
+RUN mkdir /app/plugins && chown node:node /app/plugins
 USER node
 EXPOSE 8080
 ENTRYPOINT ["/app/run.sh"]
