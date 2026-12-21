@@ -146,18 +146,20 @@ payload a destination module produces. The tag is the build order step in
   `eventId`, the time in milliseconds, the order value as a decimal string,
   `li_fat_id` when present, and SHA-256 hashed email, phone without its `+`,
   and first and last name. Any other event is skipped with the reason that no
-  rule is set for it. A batch LinkedIn refuses for one event's sake is sent
-  again without that event, which alone goes dead.
+  rule is set for it. A batch LinkedIn refuses for an event's sake is sent
+  again without each event it names, which alone go dead.
 - B218 [5] Microsoft Ads receives page views as `pageLoad` and other events as
   `custom`, with the event id as `eventId`, `msclkid` without hyphens, and
   SHA-256 hashed email (lowercased, without dots or a `+` tag before the `@`),
-  E.164 phone and user id. An event Microsoft names in its validation errors
-  goes dead alone and the others count as sent.
+  E.164 phone and user id. An event with no email, phone, user id or
+  `msclkid` is skipped with that reason. An event Microsoft names in its
+  validation errors goes dead alone and, when Microsoft took the request,
+  the others count as sent.
 - B219 [5] Amplitude receives each event with the event id as `insert_id`,
   the user id and anonymous id as `user_id` and `device_id`, time in
   milliseconds, and an identify as `$identify` setting the traits. An event
   Amplitude names as invalid goes dead alone and the rest of its batch is sent
-  again once.
+  again, until no event is named.
 
 ## Consent
 
