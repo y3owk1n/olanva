@@ -22,7 +22,7 @@ async function signIn(page: Page, u: { email: string; password: string }) {
   await page.waitForURL((url) => url.pathname !== "/sign-in");
 }
 
-async function addWebhook(page: Page, ws: string, name: string, url: string, secrets: { signing?: string; authorization?: string } = {}) {
+async function addWebhook(page: Page, ws: string, name: string, url: string, secrets: { signing?: string; authorization?: string; each?: boolean } = {}) {
   await page.goto(`${app.url}/w/${ws}/destinations`);
   await page.getByRole("button", { name: "Add destination" }).click();
   await page.getByRole("option", { name: /^Webhook/ }).click();
@@ -30,6 +30,7 @@ async function addWebhook(page: Page, ws: string, name: string, url: string, sec
   await page.getByLabel("URL").fill(url);
   if (secrets.signing) await page.getByLabel(/Signing secret/).fill(secrets.signing);
   if (secrets.authorization) await page.getByLabel(/^Authorization/).fill(secrets.authorization);
+  if (secrets.each) await page.getByRole("switch", { name: "One event per request" }).click();
   await page.getByRole("button", { name: "Add to draft" }).click();
   await page.waitForURL(new RegExp(`/destinations/${name}$`));
 }
@@ -79,6 +80,31 @@ test("B124 a saved vendor secret shows only that it is set and its last four cha
   expect(vendor.requests.at(-1)!.headers["authorization"]).toBe(token);
   expect(await page.content()).not.toContain(token);
   expect(answers.join("\n")).not.toContain(token);
+});
+
+test("B127 B230 a marketer sends a test to a webhook, then it posts one event per request", async ({ page }) => {
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("Zap shop", [[mia, "owner"]]);
+  const s = await app.sources(ws);
+  await s.fromServer([{ type: "track", event: "Lead Created", messageId: crypto.randomUUID(), userId: "u-1" }]);
+  await app.work();
+
+  await signIn(page, mia);
+  await addWebhook(page, ws, "zap", vendor.url, { each: true });
+  await expect(page.locator("dt", { hasText: "One event per request" }).locator("+ dd")).toHaveText("Yes");
+  await page.getByRole("button", { name: "Send test" }).click();
+  await expect(page.getByText("Your URL took the test event")).toBeVisible();
+  const test = vendor.requests.at(-1)!;
+  expect(test.headers["x-fluxwren-test"]).toBe("true");
+  expect(test.body).toMatchObject({ test: true, event: "Lead Created" });
+
+  await publish(page);
+  const ids = [crypto.randomUUID(), crypto.randomUUID()];
+  await s.fromServer(ids.map((messageId) => ({ type: "track", event: "Order Completed", messageId, userId: "u-1" })));
+  await app.work();
+  const live = vendor.requests.slice(-2).map((r) => r.body);
+  expect(live).toEqual(expect.arrayContaining([expect.objectContaining({ event: "Order Completed", userId: "u-1" }), expect.objectContaining({ event: "Order Completed", userId: "u-1" })]));
+  expect(live.every((b) => !("batch" in b) && !("test" in b))).toBe(true);
 });
 
 test("B122 a new secret for a published destination waits in the draft until it is published", async ({ page }) => {
