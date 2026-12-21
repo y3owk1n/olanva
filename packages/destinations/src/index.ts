@@ -2,6 +2,8 @@ import type { DestinationModule } from "./module.js";
 import { googleAudiences } from "./audiences/google.js";
 import { metaAudiences } from "./audiences/meta.js";
 import { tiktokAudiences } from "./audiences/tiktok.js";
+import { braze } from "./engagement/braze.js";
+import { customerio } from "./engagement/customerio.js";
 import { klaviyo } from "./engagement/klaviyo.js";
 import { fixtures as ga4Fixtures, ga4 } from "./ga4/index.js";
 import { fixtures as googleAdsFixtures, googleAds } from "./google-ads/index.js";
@@ -40,6 +42,8 @@ export const catalogue: Record<string, DestinationModule<any>> = {
   [googleAudiences.name]: googleAudiences,
   [tiktokAudiences.name]: tiktokAudiences,
   [klaviyo.name]: klaviyo,
+  [customerio.name]: customerio,
+  [braze.name]: braze,
 };
 
 // Input events and the exact payloads expected, per module (B39).

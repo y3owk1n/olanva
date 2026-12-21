@@ -42,6 +42,12 @@ export const traitsSetting = z
   .default([])
   .meta({ title: "Traits", description: "Traits to set on each person, such as first_name or plan. Comma separated." });
 
+// The traits a tool may take: none of the names it keeps for subscription or identity, so a
+// trait never subscribes anyone (D29).
+export function allowed(traits: Record<string, unknown> | undefined, reserved: readonly string[]): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(traits ?? {}).filter(([k]) => !reserved.includes(k.toLowerCase())));
+}
+
 // The vendor's error, read from an answer that is not ok.
 export async function body(res: Response): Promise<any> {
   const text = await res.text();
