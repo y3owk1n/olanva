@@ -17,6 +17,7 @@ import { fixtures as metaFixtures, meta } from "./meta/index.js";
 import { fixtures as microsoftFixtures, microsoftAds } from "./microsoft-ads/index.js";
 import { fixtures as mixpanelFixtures, mixpanel } from "./mixpanel/index.js";
 import { fixtures as posthogFixtures, posthog } from "./posthog/index.js";
+import { fixtures as snapchatFixtures, snapchat } from "./snapchat/index.js";
 import { fixtures as tiktokFixtures, tiktok } from "./tiktok/index.js";
 import { fixtures as webhookFixtures, webhook } from "./webhook/index.js";
 import { bigquery } from "./warehouse/bigquery/index.js";
@@ -42,6 +43,7 @@ export const catalogue: Record<string, DestinationModule<any>> = {
   [meta.name]: meta,
   [tiktok.name]: tiktok,
   [linkedin.name]: linkedin,
+  [snapchat.name]: snapchat,
   [microsoftAds.name]: microsoftAds,
   [ga4.name]: ga4,
   [googleAds.name]: googleAds,
@@ -70,6 +72,7 @@ export const fixtures: Record<string, Fixture[]> = {
   meta: metaFixtures,
   tiktok: tiktokFixtures,
   linkedin: linkedinFixtures,
+  snapchat: snapchatFixtures,
   "microsoft-ads": microsoftFixtures,
   amplitude: amplitudeFixtures,
   ga4: ga4Fixtures,

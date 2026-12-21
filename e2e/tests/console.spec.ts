@@ -331,8 +331,8 @@ test("B223 a marketer discards one unpublished change, then the rest, and the ba
   // A tool that isn't listed leads to the webhook, shaped in the field mapping.
   await page.goto(`${app.url}/w/${ws}/destinations`);
   await page.getByRole("button", { name: "Add destination" }).click();
-  await page.getByPlaceholder("Search tools").fill("Snapchat");
-  await expect(page.getByText("Snapchat isn't listed yet.")).toBeVisible();
+  await page.getByPlaceholder("Search tools").fill("Quora");
+  await expect(page.getByText("Quora isn't listed yet.")).toBeVisible();
   await page.getByRole("button", { name: "Send by webhook" }).click();
   await expect(page.getByLabel("URL")).toBeVisible();
   await page.keyboard.press("Escape");
