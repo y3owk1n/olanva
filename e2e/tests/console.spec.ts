@@ -419,7 +419,7 @@ test("connecting Meta shows where each setting comes from and checks the token a
   await signIn(page, mia);
   await page.goto(`${app.url}/w/${ws}/destinations`);
   await page.getByRole("button", { name: "Add destination" }).click();
-  await page.getByRole("button", { name: /^Meta/ }).click();
+  await page.getByRole("button", { name: /^Meta(?! custom)/ }).click();
   await expect(page.getByRole("region", { name: "Where to find Meta's settings" })).toContainText("Generate access token");
   await page.getByLabel("Pixel id").fill("1234567890");
   await page.getByLabel("Access token").fill("EAAB".padEnd(30, "q"));
