@@ -717,7 +717,7 @@ test("B90 B92 B94 a privacy user exports and erases a person from the console, a
 
   await page.getByLabel("Email").fill("jo@shop.example");
   await page.getByRole("button", { name: "Erase this person" }).click();
-  await expect(page.getByRole("dialog")).toContainText("This cannot be undone.");
+  await expect(page.getByRole("alertdialog")).toContainText("This cannot be undone.");
   await page.getByRole("button", { name: "Erase", exact: true }).click();
   const erased = rows.filter({ hasText: "Erase by email" });
   await expect(erased).toContainText("Running");

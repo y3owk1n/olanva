@@ -1,10 +1,12 @@
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { Download, Fingerprint, Trash2 } from "lucide-react";
+import { Confirm } from "@/components/confirm";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PageHeader } from "@/app/shell";
@@ -34,7 +36,6 @@ export function PrivacyPage() {
   const [type, setType] = useState("email");
   const [other, setOther] = useState("");
   const [value, setValue] = useState("");
-  const [confirm, setConfirm] = useState(false);
   const idType = type === "other" ? other.trim() : type;
   const ready = value.trim() !== "" && TYPE.test(idType);
 
@@ -43,7 +44,6 @@ export function PrivacyPage() {
       await call("POST", `${path}/privacy/requests`, { kind, type: idType, value: value.trim() });
       toast.success(kind === "erase" ? "Erasure started" : "Export started");
       setValue("");
-      setConfirm(false);
       await qc.invalidateQueries({ queryKey: ["privacy", path] });
     } catch (err) {
       showError(err);
@@ -52,18 +52,20 @@ export function PrivacyPage() {
 
   return (
     <>
-      <PageHeader title="Privacy" lede="Erase a person everywhere Fluxwren reaches, or export everything held on them. Find them by any one of their identifiers." />
+      <PageHeader title="Privacy" lede="Export or erase everything held on a person, found by any one of their identifiers." />
       <form
-        className="mb-10 grid max-w-3xl gap-4 sm:grid-cols-[14rem_1fr]"
+        aria-label="Find a person"
+        className="mb-10 grid max-w-3xl gap-4 rounded-xl border bg-card p-5"
         onSubmit={(e: FormEvent) => {
           e.preventDefault();
           if (ready) void ask("export");
         }}
       >
-        <div className="grid gap-2">
-          <Label htmlFor="id-type">Find them by</Label>
+        <div className="grid gap-4 sm:grid-cols-[11rem_minmax(0,1fr)]">
+        <Field>
+          <FieldLabel htmlFor="id-type">Find them by</FieldLabel>
           <Select value={type} onValueChange={setType}>
-            <SelectTrigger id="id-type">
+            <SelectTrigger id="id-type" className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -74,53 +76,53 @@ export function PrivacyPage() {
               ))}
             </SelectContent>
           </Select>
-        </div>
-        <div className="grid gap-2">
-          <Label htmlFor="id-value">{type === "other" ? "Id" : (TYPES.find(([t]) => t === type)?.[1] ?? "Value")}</Label>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="id-value">{type === "other" ? "Id" : (TYPES.find(([t]) => t === type)?.[1] ?? "Value")}</FieldLabel>
           <div className="flex gap-2">
-            {type === "other" && <Input aria-label="Id type" placeholder="hubspot_id" value={other} onChange={(e) => setOther(e.target.value)} className="w-40" />}
-            <Input id="id-value" value={value} onChange={(e) => setValue(e.target.value)} autoComplete="off" />
+            {type === "other" && <Input aria-label="Id type" placeholder="hubspot_id" value={other} onChange={(e) => setOther(e.target.value)} className="w-36 shrink-0" />}
+            <Input id="id-value" value={value} onChange={(e) => setValue(e.target.value)} autoComplete="off" className="min-w-0" />
           </div>
+        </Field>
         </div>
-        <div className="flex gap-2 sm:col-start-2">
+        <div className="flex flex-wrap justify-end gap-2">
           <Button type="submit" variant="outline" disabled={!ready}>
+            <Download aria-hidden />
             Export their data
           </Button>
-          <Button type="button" variant="destructive" disabled={!ready} onClick={() => setConfirm(true)}>
-            Erase this person
-          </Button>
+          <Confirm
+            title={`Erase ${value.trim()}?`}
+            description="Their profile, events and deliveries are deleted, and each destination that offers deletion is asked to delete them. Anything later carrying one of their identifiers is dropped. This cannot be undone."
+            action="Erase"
+            onConfirm={() => void ask("erase")}
+          >
+            <Button type="button" variant="destructive" disabled={!ready}>
+              <Trash2 aria-hidden />
+              Erase this person
+            </Button>
+          </Confirm>
         </div>
       </form>
 
-      <Dialog open={confirm} onOpenChange={setConfirm}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Erase {value.trim()}?</DialogTitle>
-            <DialogDescription>
-              Their profile, events and deliveries are deleted, their raw log lines become unreadable, and each destination that offers deletion is asked to delete them. Anything later that carries one of their identifiers is dropped. This cannot be undone.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setConfirm(false)}>
-              Keep them
-            </Button>
-            <Button variant="destructive" onClick={() => void ask("erase")}>
-              Erase
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <h2 className="mb-3 text-lg font-semibold">Requests</h2>
+      <h2 className="text-lg font-semibold">Requests</h2>
+      <p className="mt-0.5 mb-4 text-sm text-muted-foreground">Kept without the identifier they were made with.</p>
       {list.error ? (
         <Failed error={list.error} retry={() => void list.refetch()} />
       ) : list.data?.length === 0 ? (
-        <p className="text-muted-foreground">No requests yet. Requests stay listed here without the identifier they were made with.</p>
+        <Empty className="border">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <Fingerprint />
+            </EmptyMedia>
+            <EmptyTitle>No requests yet.</EmptyTitle>
+          </EmptyHeader>
+        </Empty>
       ) : (
+        <div className="rounded-xl border bg-card">
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Asked</TableHead>
+              <TableHead className="pl-4">Asked</TableHead>
               <TableHead>Request</TableHead>
               <TableHead>Outcome</TableHead>
             </TableRow>
@@ -128,7 +130,7 @@ export function PrivacyPage() {
           <TableBody>
             {list.data?.map((r) => (
               <TableRow key={r.id} className="align-top">
-                <TableCell className="whitespace-nowrap">
+                <TableCell className="whitespace-nowrap pl-4">
                   {when(r.createdAt)}
                   <div className="text-sm text-muted-foreground">{r.actor}</div>
                 </TableCell>
@@ -142,6 +144,7 @@ export function PrivacyPage() {
             ))}
           </TableBody>
         </Table>
+        </div>
       )}
     </>
   );
