@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { e164, normalise, type Audience, type DestinationModule, type Member, type SendContext } from "@fluxwren/destinations";
-import { audienceSent, audienceSyncs, inWorkspace, type Db } from "@fluxwren/db";
+import { e164, normalise, type Audience, type DestinationModule, type Member, type MemberKey, type SendContext } from "@fluxwren/destinations";
+import { audienceSent, audienceSyncs, inWorkspace, traits, type Db } from "@fluxwren/db";
 import type { Clock } from "../routing/clock.js";
 import type { VersionCache } from "../routing/versions.js";
 import { destinationSettings } from "../settings.js";
@@ -13,10 +13,18 @@ const RECONCILE_EVERY_MS = 24 * 3_600_000;
 const STATUS_EVERY_MS = 3_600_000;
 
 type Target = { ws: string; audience: string; name: string; destination: string; a: Audience<unknown>; purposes: string[] };
-type Keys = Member;
+// What the ledger keeps of a member: its keys, and a digest of the traits sent (B190).
+type Keys = Partial<Record<MemberKey, string[]>> & { t?: string };
+const TYPES: MemberKey[] = ["email", "phone", "user_id"];
 
 const sha256 = (v: string) => createHash("sha256").update(v).digest("hex");
 const same = (x: Keys, y: Keys) => JSON.stringify(x) === JSON.stringify(y);
+const sorted = (o: Record<string, unknown>) => JSON.stringify(Object.fromEntries(Object.entries(o).sort(([a], [b]) => a.localeCompare(b))));
+const ledger = (m: Member): Keys => {
+  const { traits: tr, ...keys } = m;
+  return { ...keys, ...(tr ? { t: sha256(sorted(tr)) } : {}) };
+};
+const member = ({ t: _t, ...keys }: Keys): Member => keys;
 
 // D25, B111, B112, B116: each audience at each of its destinations, every 15 minutes. What the
 // vendor holds is kept per member as hashes (audience_sent), so a delta never needs the person's
@@ -107,12 +115,13 @@ async function lease(deps: SyncDeps, t: Target): Promise<boolean> {
 }
 
 // The members a vendor may hold now: in the audience, with each of the destination's purposes
-// granted (B112), as their hashes (D14). A member with nothing to match by is left out.
-async function wanted(deps: SyncDeps, t: Target): Promise<Map<string, Keys>> {
+// granted (B112), as their hashes (D14) or an engagement tool's values, with the traits it chose.
+// A member with nothing to match by is left out.
+async function wanted(deps: SyncDeps, t: Target, settings: unknown): Promise<Map<string, Member>> {
   const types = [...new Set(t.a.keys.map((k) => k.type))];
   const rows = await inWorkspace(deps.db, t.ws, async (tx) =>
     (
-      await tx.execute<{ profile_id: string; type: "email" | "phone"; value: string }>(sql`
+      await tx.execute<{ profile_id: string; type: MemberKey; value: string }>(sql`
       select m.profile_id, i.type, i.value from audience_members m
       join identifiers i on i.workspace_id = m.workspace_id and i.profile_id = m.profile_id and i.type in (${sql.join(types.map((x) => sql`${x}`), sql`, `)})
       where m.workspace_id = ${t.ws} and m.audience = ${t.audience} and m.left_at is null
@@ -124,14 +133,25 @@ async function wanted(deps: SyncDeps, t: Target): Promise<Map<string, Keys>> {
       }`)
     ).rows,
   );
-  const out = new Map<string, Keys>();
+  const out = new Map<string, Member>();
   for (const r of rows) {
     for (const k of t.a.keys.filter((k) => k.type === r.type)) {
       const n = normalise(k.kind, r.value, undefined, e164);
       if (!n) continue;
       const keys = out.get(r.profile_id) ?? {};
-      keys[r.type] = [...new Set([...(keys[r.type] ?? []), sha256(n)])].sort();
+      keys[r.type] = [...new Set([...(keys[r.type] ?? []), t.a.plain ? n : sha256(n)])].sort();
       out.set(r.profile_id, keys);
+    }
+  }
+  const chosen = t.a.traits ? ((settings as { traits?: string[] }).traits ?? []) : [];
+  if (chosen.length && out.size) {
+    const ids = [...out.keys()];
+    for (const c of chunks(ids, 1000)) {
+      const rows = await inWorkspace(deps.db, t.ws, (tx) =>
+        tx.select({ profileId: traits.profileId, name: traits.name, value: traits.value }).from(traits).where(and(eq(traits.workspaceId, t.ws), inArray(traits.profileId, c), inArray(traits.name, chosen))),
+      );
+      for (const id of c) out.get(id)!.traits = {};
+      for (const r of rows) out.get(r.profileId)!.traits![r.name] = r.value;
     }
   }
   return out;
@@ -156,7 +176,7 @@ async function removeErased(deps: SyncDeps, t: Target, settings: unknown, ctx: S
       ),
   );
   for (const c of chunks(erased, t.a.batchSize)) {
-    await t.a.remove!(state.listId, c.map((r) => r.keys as Member), settings, ctx);
+    await t.a.remove!(state.listId, c.map((r) => member(r.keys as Keys)), settings, ctx);
     await inWorkspace(deps.db, t.ws, (tx) =>
       tx.delete(audienceSent).where(and(eq(audienceSent.workspaceId, t.ws), eq(audienceSent.audience, t.audience), eq(audienceSent.destination, t.destination), inArray(audienceSent.profileId, c.map((r) => r.profileId)))),
     );
@@ -167,7 +187,8 @@ const chunks = <T>(xs: T[], n: number) => Array.from({ length: Math.ceil(xs.leng
 
 async function syncOne(deps: SyncDeps, t: Target, settings: unknown, ctx: SendContext) {
   const [state] = await inWorkspace(deps.db, t.ws, (tx) => tx.select().from(audienceSyncs).where(where(t)));
-  const want = await wanted(deps, t);
+  const want = await wanted(deps, t, settings);
+  const keysOf = new Map([...want].map(([p, m]) => [p, ledger(m)]));
   const held = new Map(
     (await inWorkspace(deps.db, t.ws, (tx) => tx.select().from(audienceSent).where(and(eq(audienceSent.workspaceId, t.ws), eq(audienceSent.audience, t.audience), eq(audienceSent.destination, t.destination))))).map(
       (r) => [r.profileId, r.keys as Keys],
@@ -175,34 +196,35 @@ async function syncOne(deps: SyncDeps, t: Target, settings: unknown, ctx: SendCo
   );
   const now = deps.now();
   const reconcile = !state?.reconciledAt || state.reconciledAt.getTime() <= now.getTime() - RECONCILE_EVERY_MS;
-  const adds = [...want].filter(([p, k]) => reconcile || !held.has(p) || !same(held.get(p)!, k));
-  const gone = [...held.keys()].filter((p) => !want.has(p) || !same(held.get(p)!, want.get(p)!));
+  const adds = [...want].filter(([p]) => reconcile || !held.has(p) || !same(held.get(p)!, keysOf.get(p)!));
+  const gone = [...held.keys()].filter((p) => !want.has(p) || !same(held.get(p)!, keysOf.get(p)!));
   let list = state?.listId ?? null;
-  const ledger = (fn: Parameters<typeof inWorkspace>[2]) => inWorkspace(deps.db, t.ws, fn);
+  let skipped = 0;
+  const write = (fn: Parameters<typeof inWorkspace>[2]) => inWorkspace(deps.db, t.ws, fn);
   const pk = (p: string) => ({ workspaceId: t.ws, audience: t.audience, destination: t.destination, profileId: p });
 
   if (t.a.mode === "replace") {
     if (adds.length || gone.length) {
       list = await t.a.replace!(list, t.name, [...want.values()], settings, ctx);
-      await ledger(async (tx) => {
+      await write(async (tx) => {
         await tx.update(audienceSyncs).set({ listId: list }).where(where(t));
         await tx.delete(audienceSent).where(and(eq(audienceSent.workspaceId, t.ws), eq(audienceSent.audience, t.audience), eq(audienceSent.destination, t.destination)));
-        for (const c of chunks([...want], 1000)) await tx.insert(audienceSent).values(c.map(([p, keys]) => ({ ...pk(p), keys })));
+        for (const c of chunks([...keysOf], 1000)) await tx.insert(audienceSent).values(c.map(([p, keys]) => ({ ...pk(p), keys })));
       });
     }
   } else {
     if (!list) {
       list = await t.a.create!(t.name, settings, ctx);
-      await ledger((tx) => tx.update(audienceSyncs).set({ listId: list }).where(where(t)));
+      await write((tx) => tx.update(audienceSyncs).set({ listId: list }).where(where(t)));
     }
-    // Hashes the vendor holds that no member still has: a leaver's, or an email someone changed.
-    const kept = { email: new Set<string>(), phone: new Set<string>() };
-    for (const k of want.values()) for (const type of ["email", "phone"] as const) for (const h of k[type] ?? []) kept[type].add(h);
+    // Keys the vendor holds that no member still has: a leaver's, or an email someone changed.
+    const kept = Object.fromEntries(TYPES.map((type) => [type, new Set<string>()])) as Record<MemberKey, Set<string>>;
+    for (const k of want.values()) for (const type of TYPES) for (const h of k[type] ?? []) kept[type].add(h);
     const removals = gone
       .map((p): [string, Member] => {
         const old = held.get(p)!;
         const m: Member = {};
-        for (const type of ["email", "phone"] as const) {
+        for (const type of TYPES) {
           const left = (old[type] ?? []).filter((h) => !kept[type].has(h));
           if (left.length) m[type] = left;
         }
@@ -211,19 +233,26 @@ async function syncOne(deps: SyncDeps, t: Target, settings: unknown, ctx: SendCo
       .filter(([, m]) => Object.keys(m).length);
     for (const c of chunks(removals, t.a.batchSize)) await t.a.remove!(list, c.map(([, m]) => m), settings, ctx);
     const left = gone.filter((p) => !want.has(p));
-    for (const c of chunks(left, 1000)) await ledger((tx) => tx.delete(audienceSent).where(and(eq(audienceSent.workspaceId, t.ws), eq(audienceSent.audience, t.audience), eq(audienceSent.destination, t.destination), inArray(audienceSent.profileId, c))));
+    for (const c of chunks(left, 1000)) await write((tx) => tx.delete(audienceSent).where(and(eq(audienceSent.workspaceId, t.ws), eq(audienceSent.audience, t.audience), eq(audienceSent.destination, t.destination), inArray(audienceSent.profileId, c))));
     for (const c of chunks(adds, t.a.batchSize)) {
-      await t.a.add!(list, c.map(([, m]) => m), settings, ctx);
-      await ledger(async (tx) => {
-        for (const [p, keys] of c) await tx.insert(audienceSent).values({ ...pk(p), keys }).onConflictDoUpdate({ target: [audienceSent.workspaceId, audienceSent.audience, audienceSent.destination, audienceSent.profileId], set: { keys } });
+      skipped += (await t.a.add!(list, c.map(([, m]) => m), settings, ctx))?.skipped ?? 0;
+      await write(async (tx) => {
+        for (const [p] of c) {
+          const keys = keysOf.get(p)!;
+          await tx.insert(audienceSent).values({ ...pk(p), keys }).onConflictDoUpdate({ target: [audienceSent.workspaceId, audienceSent.audience, audienceSent.destination, audienceSent.profileId], set: { keys } });
+        }
       });
     }
   }
-  if (reconcile) await ledger((tx) => tx.update(audienceSyncs).set({ reconciledAt: now }).where(where(t)));
-  // B115: what the vendor reports, hourly or after a change.
+  if (reconcile) await write((tx) => tx.update(audienceSyncs).set({ reconciledAt: now }).where(where(t)));
+  // B115: what the vendor reports, hourly or after a change. A tool with no figures to report
+  // shows how many people it did not have (D29).
   const last = (state?.vendorStatus as { at?: string } | null)?.at;
-  if (list && (adds.length || gone.length || !last || Date.parse(last) <= now.getTime() - STATUS_EVERY_MS)) {
+  if (list && !t.a.status && (adds.length || !last)) {
+    await write((tx) => tx.update(audienceSyncs).set({ vendorStatus: { status: "synced", ...(skipped ? { detail: { skipped } } : {}), at: now.toISOString() } }).where(where(t)));
+  }
+  if (list && t.a.status && (adds.length || gone.length || !last || Date.parse(last) <= now.getTime() - STATUS_EVERY_MS)) {
     const status = await t.a.status(list, settings, ctx);
-    await ledger((tx) => tx.update(audienceSyncs).set({ vendorStatus: { ...status, at: now.toISOString() } }).where(where(t)));
+    await write((tx) => tx.update(audienceSyncs).set({ vendorStatus: { ...status, at: now.toISOString() } }).where(where(t)));
   }
 }
