@@ -48,24 +48,32 @@ export type Warehouse<S> = {
   query?(sql: string, limit: number, settings: S, ctx: SendContext): Promise<Record<string, unknown>[]>;
 };
 
-// One audience member as a vendor gets it: its hashes, by identifier type (D25).
-export type Member = Partial<Record<"email" | "phone", string[]>>;
+// One audience member as a vendor gets it: its hashes by identifier type, or for an engagement
+// tool its values, and the traits the destination chose (D25, D29).
+export type MemberKey = "email" | "phone" | "user_id";
+export type Member = Partial<Record<MemberKey, string[]>> & { traits?: Record<string, unknown> };
 export type AudienceStatus = { status: string; size?: string; matchRate?: string; detail?: unknown };
+// The people an add left out because the tool did not have them and a sync never makes anyone (D29).
+export type AddResult = { skipped?: number } | void;
 
-// An ad audience (D25). Each call throws on failure, with the vendor's own message.
+// An ad audience (D25), or an engagement tool's (D29). Each call throws on failure, with the vendor's own message.
 export type Audience<S> = {
   // delta: adds and removes. replace: the whole list each sync.
   mode: "delta" | "replace";
   batchSize: number;
   // The identifier types sent, each normalised and hashed as its kind (D14).
-  keys: readonly { type: "email" | "phone"; kind: HashKind }[];
+  keys: readonly { type: MemberKey; kind: HashKind }[];
+  // An engagement tool: keys go as their normalised values, not hashed.
+  plain?: true;
+  // Members carry the traits named in the destination's traits setting (B190).
+  traits?: true;
   // delta: the vendor's id for a list of this name, found or made, then adds and removes.
   create?(name: string, settings: S, ctx: SendContext): Promise<string>;
-  add?(list: string, members: Member[], settings: S, ctx: SendContext): Promise<void>;
+  add?(list: string, members: Member[], settings: S, ctx: SendContext): Promise<AddResult>;
   remove?(list: string, members: Member[], settings: S, ctx: SendContext): Promise<void>;
   // replace: the whole list, made with its first members where the vendor needs some. Returns its id.
   replace?(list: string | null, name: string, members: Member[], settings: S, ctx: SendContext): Promise<string>;
-  status(list: string, settings: S, ctx: SendContext): Promise<AudienceStatus>;
+  status?(list: string, settings: S, ctx: SendContext): Promise<AudienceStatus>;
 };
 
 // A known vendor error, matched on its message, with the fix in plain words (B132).
