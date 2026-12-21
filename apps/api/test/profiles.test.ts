@@ -343,7 +343,7 @@ test("B214 a profile's activity counts its events across a merge, lists recent e
   const a = (await s.users.mia!.get(`${s.path}/profiles/${p.id}/activity`)).body;
   expect(a.counts).toEqual([{ event: "Order Completed", count: 2, value: 50, lastDay: expect.any(String) }]);
   expect(a.recent.filter((e: any) => e.name === "Order Completed").map((e: any) => e.source).sort()).toEqual(["api", "web"]);
-  expect(a.audiences).toEqual([{ audience: "buyers", joinedAt: expect.any(String) }]);
+  expect(a.audiences).toEqual([{ audience: "buyers", name: "buyers", joinedAt: expect.any(String) }]);
   const people = (await s.users.mia!.get(`${s.path}/profiles/recent`)).body.people;
   expect(people).toEqual([{ id: p.id, lastSeenAt: expect.any(String), name: null, email: "cy@shop.example", phone: null, userId: "c9" }]);
   // An event's page names the profile it resolved to.
@@ -367,4 +367,25 @@ test("B216 a profile keeps its first and latest campaign, each set whole, and a 
   await page("m2", "2026-11-02T00:00:00Z", { campaign: { source: "partner", name: "fall" } });
   await s.fromWeb({ type: "identify", anonymousId: "m2", traits: { email: "mo@shop.example" } });
   expect(utm(await s.by("email", "mo@shop.example"))).toEqual({ first_utm_source: "partner", first_utm_campaign: "fall", last_utm_source: "newsletter" });
+});
+
+test("B222 an audience lists who is in it now, newest joiners first, and a profile names its audiences as the marketer did", async () => {
+  const s = await shop({ audiences: { buyers: { name: "Bought before", rule: { event: "Order Completed", days: 90 }, destinations: [] } } });
+  await s.fromApi({ type: "identify", userId: "d1", traits: { email: "dee@shop.example", first_name: "Dee", last_name: "Ko" } }, { type: "identify", userId: "d2", traits: { email: "eli@shop.example" } }, { type: "identify", userId: "d3", traits: { email: "fox@shop.example" } });
+  const [dee, eli, fox] = [await s.by("user_id", "d1"), await s.by("user_id", "d2"), await s.by("user_id", "d3")];
+  await asSystem(h.t.db, (tx) =>
+    tx.execute(sql`insert into audience_members (workspace_id, audience, profile_id, joined_at, left_at) values
+      (${s.ws}, 'buyers', ${dee.id}, now() - interval '2 days', null),
+      (${s.ws}, 'buyers', ${eli.id}, now() - interval '1 day', null),
+      (${s.ws}, 'buyers', ${fox.id}, now() - interval '3 days', now())`),
+  );
+  const list = (await s.users.mia!.get(`${s.path}/audiences/buyers/members`)).body;
+  expect(list).toEqual({
+    total: 2,
+    members: [
+      { id: eli.id, name: null, email: "eli@shop.example", phone: null, userId: "d2", joinedAt: expect.any(String) },
+      { id: dee.id, name: "Dee Ko", email: "dee@shop.example", phone: null, userId: "d1", joinedAt: expect.any(String) },
+    ],
+  });
+  expect((await s.users.mia!.get(`${s.path}/profiles/${dee.id}/activity`)).body.audiences).toEqual([{ audience: "buyers", name: "Bought before", joinedAt: expect.any(String) }]);
 });

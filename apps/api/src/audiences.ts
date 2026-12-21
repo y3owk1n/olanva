@@ -1,12 +1,13 @@
-import { eq } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { audienceRule, configSchema, type AudienceRule } from "@fluxwren/config";
-import { audienceState, audienceSyncs, drafts, traitQueryState } from "@fluxwren/db";
+import { audienceMembers, audienceState, audienceSyncs, drafts, traitQueryState } from "@fluxwren/db";
 import { audienceSize } from "@fluxwren/worker";
 import { body } from "./body.js";
 import { ApiError, type ApiDeps, type Env } from "./context.js";
 import { published } from "./drafts.js";
+import { labels } from "./profiles.js";
 
 // The longest window a rule names, anywhere in it.
 function longest(rule: AudienceRule): number {
@@ -59,6 +60,23 @@ export function audienceRoutes(deps: ApiDeps) {
             };
           }),
         };
+      }),
+    );
+  });
+
+  // B222: who is in an audience now, the newest joiners first, each with what to call them.
+  w.get("/audiences/:key/members", async (c) => {
+    const ws = c.get("member").workspaceId;
+    const key = c.req.param("key");
+    return c.json(
+      await c.get("ws")(async (tx) => {
+        const current = and(eq(audienceMembers.workspaceId, ws), eq(audienceMembers.audience, key), isNull(audienceMembers.leftAt));
+        const [rows, [total]] = await Promise.all([
+          tx.select({ id: audienceMembers.profileId, joinedAt: audienceMembers.joinedAt }).from(audienceMembers).where(current).orderBy(desc(audienceMembers.joinedAt)).limit(50),
+          tx.select({ n: sql<number>`count(*)::int` }).from(audienceMembers).where(current),
+        ]);
+        const named = await labels(tx, ws, rows.map((r) => r.id));
+        return { total: total?.n ?? 0, members: rows.map((r, i) => ({ ...named[i]!, joinedAt: r.joinedAt.toISOString() })) };
       }),
     );
   });

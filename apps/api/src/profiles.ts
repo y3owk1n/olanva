@@ -4,6 +4,23 @@ import { Hono } from "hono";
 import { e164, normalise } from "@fluxwren/destinations";
 import { audienceMembers, events, identifiers, profileClickIds, profileConsent, profiles, refusedLinks, rollups, sources, traits, type Tx } from "@fluxwren/db";
 import { ApiError, need, type ApiDeps, type Env } from "./context.js";
+import { published } from "./drafts.js";
+
+// What to call each profile: its name trait, email, phone and user id, in the order given.
+export async function labels(tx: Tx, ws: string, ids: string[]) {
+  if (ids.length === 0) return [];
+  const [known, named] = await Promise.all([
+    tx.select().from(identifiers).where(and(eq(identifiers.workspaceId, ws), inArray(identifiers.profileId, ids), inArray(identifiers.type, ["email", "phone", "user_id"]))),
+    tx.select().from(traits).where(and(eq(traits.workspaceId, ws), inArray(traits.profileId, ids), inArray(traits.name, ["name", "first_name", "last_name", "firstName", "lastName"]))),
+  ]);
+  const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
+  return ids.map((p) => {
+    const t = (n: string) => named.find((x) => x.profileId === p && x.name === n)?.value;
+    const full = str(t("name")) ?? ([str(t("first_name") ?? t("firstName")), str(t("last_name") ?? t("lastName"))].filter(Boolean).join(" ") || undefined);
+    const id = (type: string) => known.find((x) => x.profileId === p && x.type === type)?.value;
+    return { id: p, name: full ?? null, email: id("email") ?? null, phone: id("phone") ?? null, userId: id("user_id") ?? null };
+  });
+}
 
 const TYPE = /^[a-z][a-z0-9_]{0,39}$/;
 
@@ -42,19 +59,8 @@ export function profileRoutes(_deps: ApiDeps) {
         join profiles p on p.id = e.profile_id and p.workspace_id = ${ws}
         where exists (select 1 from identifiers i where i.workspace_id = ${ws} and i.profile_id = coalesce(p.merged_into, p.id) and i.type in ('email', 'phone', 'user_id'))
         group by 1 order by 2 desc limit 20`);
-      const ids = seen.rows.map((r) => r.id);
-      if (ids.length === 0) return [];
-      const [known, named] = await Promise.all([
-        tx.select().from(identifiers).where(and(eq(identifiers.workspaceId, ws), inArray(identifiers.profileId, ids), inArray(identifiers.type, ["email", "phone", "user_id"]))),
-        tx.select().from(traits).where(and(eq(traits.workspaceId, ws), inArray(traits.profileId, ids), inArray(traits.name, ["name", "first_name", "last_name", "firstName", "lastName"]))),
-      ]);
-      return seen.rows.map((r) => {
-        const t = (n: string) => named.find((x) => x.profileId === r.id && x.name === n)?.value;
-        const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
-        const full = str(t("name")) ?? ([str(t("first_name") ?? t("firstName")), str(t("last_name") ?? t("lastName"))].filter(Boolean).join(" ") || undefined);
-        const id = (type: string) => known.find((x) => x.profileId === r.id && x.type === type)?.value;
-        return { id: r.id, lastSeenAt: new Date(r.at).toISOString(), name: full ?? null, email: id("email") ?? null, phone: id("phone") ?? null, userId: id("user_id") ?? null };
-      });
+      const named = await labels(tx, ws, seen.rows.map((r) => r.id));
+      return seen.rows.map((r, i) => ({ ...named[i]!, lastSeenAt: new Date(r.at).toISOString() }));
     });
     return c.json({ people });
   });
@@ -86,6 +92,7 @@ export function profileRoutes(_deps: ApiDeps) {
       const root = p.mergedInto ?? p.id;
       const absorbed = await tx.select({ id: profiles.id }).from(profiles).where(and(eq(profiles.workspaceId, ws), eq(profiles.mergedInto, root)));
       const all = [root, ...absorbed.map((x) => x.id)];
+      const { config } = await published(tx, ws);
       const [counts, recent, member] = await Promise.all([
         tx
           .select({ event: rollups.event, count: sql<number>`sum(${rollups.count})::int`, value: sql<number>`sum(${rollups.valueSum})::float`, lastDay: sql<string>`max(${rollups.day})::text` })
@@ -106,7 +113,7 @@ export function profileRoutes(_deps: ApiDeps) {
           .where(and(eq(audienceMembers.workspaceId, ws), eq(audienceMembers.profileId, root), isNull(audienceMembers.leftAt)))
           .orderBy(audienceMembers.audience),
       ]);
-      return { id: root, counts, recent, audiences: member };
+      return { id: root, counts, recent, audiences: member.map((m) => ({ ...m, name: config.audiences[m.audience]?.name ?? m.audience })) };
     });
     if (!found) throw new ApiError(404, "no such profile");
     return c.json(found);
