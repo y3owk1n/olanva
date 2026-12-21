@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { DEFAULT_CONSENT } from "@fluxwren/consent";
-import { ArrowLeft, ChartLine, ChevronRight, Database, Mail, Megaphone, Plus, Send, Trash2, Webhook, type LucideIcon } from "lucide-react";
+import { ArrowLeft, ChartLine, Check, ChevronRight, Database, Mail, Megaphone, Minus, Plus, Send, Trash2, Webhook, X, type LucideIcon } from "lucide-react";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Badge } from "@/components/ui/badge";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
@@ -16,6 +16,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Spinner } from "@/components/ui/spinner";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -436,7 +437,7 @@ export function DestinationView() {
         )}
       </PageHeader>
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="grid min-w-0 content-start gap-6">
           {module.category === "warehouse" ? (
             <WarehouseLoads name={name} edit={edit} />
@@ -449,7 +450,7 @@ export function DestinationView() {
             <Rules d={d} module={module} edit={edit} update={update} />
           )}
         </div>
-        <aside className="self-start divide-y rounded-xl border bg-card">
+        <aside className="min-w-0 self-start divide-y rounded-xl border bg-card">
           <div className="flex items-center justify-between gap-4 px-5 py-4">
             <div>
               <Label htmlFor="enabled" className="text-base">
@@ -739,7 +740,7 @@ function Purposes({ d, edit, update }: { d: Destination; edit: boolean; update: 
   );
 }
 
-type TestResult = { ok: boolean; results: { from: string; eventId: string; payload: unknown; ok: boolean; response?: unknown; error?: { message: string } }[]; skipped: { from: string; reason: string }[] };
+type TestResult = { ok: boolean; results: { from: string; event: string; eventId: string; payload: unknown; ok: boolean; response?: unknown; error?: { message: string } }[]; skipped: { from: string; event: string; reason: string }[] };
 
 // B127: recent or chosen events through the vendor's test facility, as the draft has them.
 function VendorTest({ name, module }: { name: string; module: Module }) {
@@ -763,8 +764,6 @@ function VendorTest({ name, module }: { name: string; module: Module }) {
     try {
       const r = await call<TestResult>("POST", `${path}/destinations/${name}/test`, { ...(ids.length && { eventIds: ids }), ...(code && { code }) });
       setResult(r);
-      if (r.ok) toast.success(`${module.title} took the test events`);
-      else toast.error(`${module.title} refused a test event`);
       await qc.invalidateQueries({ queryKey: ["checklist", path] });
     } catch (err) {
       showError(err);
@@ -772,10 +771,14 @@ function VendorTest({ name, module }: { name: string; module: Module }) {
       setBusy(false);
     }
   }
+  const taken = result?.results.filter((r) => r.ok).length ?? 0;
+  // One reason for every refusal (often the credentials) reads once, at the top.
+  const reasons = new Set(result?.results.filter((r) => !r.ok).map((r) => r.error?.message));
+  const shared = !taken && reasons.size === 1 ? [...reasons][0] : undefined;
   return (
     <section className="px-5 py-4">
       <h2 className="font-semibold">Test</h2>
-      <p className="mt-0.5 mb-3 text-sm text-muted-foreground">Send recent events to {module.title}&apos;s test mode, as the draft maps them.</p>
+      <p className="mt-0.5 mb-3 text-sm text-muted-foreground">Send your latest events to {module.title}&apos;s test mode and see its answer. Nothing goes live.</p>
       <form onSubmit={submit} className="grid gap-3">
         {module.testMode === "test_event_code" && (
           <div className="grid gap-1.5">
@@ -784,30 +787,54 @@ function VendorTest({ name, module }: { name: string; module: Module }) {
             <p className="text-xs text-muted-foreground">From the Test events screen in {module.title}.</p>
           </div>
         )}
-        <div className="grid gap-1.5">
-          <Label htmlFor="test-events">Event ids</Label>
-          <Input id="test-events" name="eventIds" placeholder="The five most recent" />
-        </div>
+        <Reveal label="Choose which events">
+          <div className="mt-2 grid gap-1.5">
+            <Label htmlFor="test-events">Event ids</Label>
+            <Input id="test-events" name="eventIds" placeholder="The five most recent" />
+            <p className="text-xs text-muted-foreground">Copy them from an event on the Events page.</p>
+          </div>
+        </Reveal>
         <Button type="submit" variant="outline" disabled={busy}>
-          Send test
+          {busy ? <Spinner /> : <Send />}
+          {busy ? `Sending to ${module.title}` : "Send test"}
         </Button>
       </form>
-      {result && (
-        <ul aria-label="Test results" className="mt-4 grid gap-3 text-sm">
-          {result.results.map((r) => (
-            <li key={r.eventId}>
-              <p className="font-medium">{r.ok ? `Taken, from event ${r.from}` : `Refused, from event ${r.from}: ${r.error?.message}`}</p>
-              <Reveal label="What was sent and the answer">
-                <Json value={{ sent: r.payload, answer: r.ok ? r.response : r.error }} />
-              </Reveal>
-            </li>
-          ))}
-          {result.skipped.map((s) => (
-            <li key={s.from} className="text-muted-foreground">
-              Not sent, event {s.from}: {s.reason}
-            </li>
-          ))}
-        </ul>
+      {result && !busy && (
+        <div className="mt-4 animate-in fade-in slide-in-from-top-1 duration-200">
+          <p className={cn("text-sm font-medium", result.ok ? "text-flow" : "text-fault")}>
+            {result.ok ? `${module.title} took ${taken === 1 ? "the test event" : `all ${taken} test events`}` : `${module.title} refused ${result.results.length - taken} of ${result.results.length}`}
+            {shared && `: ${shared}`}
+          </p>
+          <ul aria-label="Test results" className="mt-2 grid grid-cols-[minmax(0,1fr)] gap-2.5 text-sm">
+            {result.results.map((r, i) => (
+              <li key={r.eventId} className="flex min-w-0 gap-2.5">
+                <span
+                  className={cn("mt-0.5 grid size-5 shrink-0 animate-pop place-items-center rounded-full text-white", r.ok ? "bg-flow" : "bg-fault")}
+                  style={{ animationDelay: `${i * 60}ms`, animationFillMode: "both" }}
+                >
+                  {r.ok ? <Check className="size-3" strokeWidth={3} /> : <X className="size-3" strokeWidth={3} />}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="font-medium">{r.event}</p>
+                  <p className="text-muted-foreground">{r.ok ? "Taken" : shared ? "Refused" : `Refused: ${r.error?.message}`}</p>
+                  <Reveal label="What was sent and the answer" className="mt-0.5">
+                    <Json value={{ sent: r.payload, answer: r.ok ? r.response : r.error }} />
+                  </Reveal>
+                </div>
+              </li>
+            ))}
+            {result.skipped.map((s) => (
+              <li key={s.from} className="flex gap-2.5 text-muted-foreground">
+                <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full border">
+                  <Minus className="size-3" />
+                </span>
+                <p className="min-w-0">
+                  <span className="font-medium text-foreground">{s.event}</span> not sent. {s.reason}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </section>
   );
