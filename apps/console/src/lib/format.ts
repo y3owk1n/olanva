@@ -13,6 +13,11 @@ export function ago(at: string | Date | null | undefined): string {
 
 export const when = (at: string | Date) => dtf.format(new Date(at));
 export const count = (n: number) => n.toLocaleString("en");
+// Delivered and failed across a destination's paths (statuses from DELIVERY_STATUSES).
+export function deliveries(paths: Record<string, { statuses: Record<string, number> }> = {}) {
+  const sum = (keys: string[]) => Object.values(paths).reduce((n, p) => n + keys.reduce((m, k) => m + (p.statuses[k] ?? 0), 0), 0);
+  return { sent: sum(["sent", "fired"]), failed: sum(["dead", "failed"]) };
+}
 export const plural = (n: number, one: string, many = `${one}s`) => `${count(n)} ${n === 1 ? one : many}`;
 
 // "destinations.meta" reads as "Destination meta".

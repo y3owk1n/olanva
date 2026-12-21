@@ -25,7 +25,7 @@ async function signIn(page: Page, u: { email: string; password: string }) {
 async function addWebhook(page: Page, ws: string, name: string, url: string, secrets: { signing?: string; authorization?: string } = {}) {
   await page.goto(`${app.url}/w/${ws}/destinations`);
   await page.getByRole("button", { name: "Add destination" }).click();
-  await page.getByRole("button", { name: /^Webhook/ }).click();
+  await page.getByRole("option", { name: /^Webhook/ }).click();
   await page.getByLabel("Name").fill(name);
   await page.getByLabel("URL").fill(url);
   if (secrets.signing) await page.getByLabel(/Signing secret/).fill(secrets.signing);
@@ -68,9 +68,9 @@ test("B124 a saved vendor secret shows only that it is set and its last four cha
 
   await signIn(page, mia);
   await addWebhook(page, ws, "signed", vendor.url, { authorization: token });
-  await expect(page.getByText(/Set, ends in WXYZ/)).toBeVisible();
+  await expect(page.getByText(/Ends in WXYZ/)).toBeVisible();
   await page.reload();
-  await expect(page.getByText(/Set, ends in WXYZ/)).toBeVisible();
+  await expect(page.getByText(/Ends in WXYZ/)).toBeVisible();
   await publish(page);
 
   await s.fromServer([{ type: "track", event: "Signed Up", messageId: crypto.randomUUID(), userId: "u-1" }]);
@@ -115,7 +115,7 @@ test("B124 a secret changed before the first publish, or given again after remov
   await page.getByRole("button", { name: "Edit" }).click();
   await page.getByLabel(/^Authorization/).fill("Bearer second-BBBB");
   await page.getByRole("button", { name: "Save to draft" }).click();
-  await expect(page.getByText(/Set, ends in BBBB/)).toBeVisible();
+  await expect(page.getByText(/Ends in BBBB/)).toBeVisible();
 
   page.once("dialog", (d) => void d.accept());
   await page.getByRole("button", { name: "Remove" }).first().click();
@@ -419,7 +419,7 @@ test("connecting Meta shows where each setting comes from and checks the token a
   await signIn(page, mia);
   await page.goto(`${app.url}/w/${ws}/destinations`);
   await page.getByRole("button", { name: "Add destination" }).click();
-  await page.getByRole("button", { name: /^Meta(?! custom)/ }).click();
+  await page.getByRole("option", { name: /^Meta(?! custom)/ }).click();
   await expect(page.getByRole("region", { name: "Where to find Meta's settings" })).toContainText("Generate access token");
   await page.getByLabel("Pixel id").fill("1234567890");
   await page.getByLabel("Access token").fill("EAAB".padEnd(30, "q"));
@@ -725,8 +725,8 @@ test("B106 an owner adds a warehouse, sees what it loaded, and loads the hours a
     await signIn(page, wes);
     await page.goto(`${app.url}/w/${ws}/destinations`);
     await page.getByRole("button", { name: "Add destination" }).click();
-    await expect(page.getByRole("heading", { name: "Warehouses" })).toBeVisible();
-    await page.getByRole("button", { name: /^Postgres/ }).click();
+    await expect(page.getByRole("group", { name: "Warehouses" })).toBeVisible();
+    await page.getByRole("option", { name: /^Postgres/ }).click();
     await page.getByLabel("Name").fill("dw");
     await page.getByLabel("Connection URL").fill(pg.url);
     await page.getByRole("button", { name: "Add to draft" }).click();

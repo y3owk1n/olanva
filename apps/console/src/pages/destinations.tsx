@@ -3,7 +3,8 @@ import { Link, useNavigate, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { DEFAULT_CONSENT } from "@fluxwren/consent";
-import { ArrowLeft, Plus, Search, Send, Trash2 } from "lucide-react";
+import { ArrowLeft, ChartLine, ChevronRight, Database, Mail, Megaphone, Plus, Send, Trash2, Webhook, type LucideIcon } from "lucide-react";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -16,7 +17,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { PageHeader } from "@/app/shell";
 import { call, get, type AudienceStatus, type Condition, type Connection, type Destination, type FieldRule, type Health, type JsonSchema, type Module, type Path, type Rule, type Scalar, type Transform } from "@/lib/api";
-import { ago, count } from "@/lib/format";
+import { ago, count, deliveries } from "@/lib/format";
 import { SavedInput } from "@/lib/saved-input";
 import { can, Failed, showError, useDraft, useWorkspace } from "@/lib/workspace";
 
@@ -31,10 +32,16 @@ function useConnections() {
   return useQuery({ queryKey: ["connections", path], queryFn: () => get<{ connections: Connection[] }>(`${path}/connections`).then((r) => r.connections) });
 }
 
-// A tool's two-letter tile, since vendor logos are not ours to ship.
-export function ToolTile({ title, className = "" }: { title: string; className?: string }) {
-  const letters = title.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
-  return <span aria-hidden className={`grid size-10 shrink-0 place-items-center rounded-lg border bg-background text-sm font-semibold tracking-tight ${className}`}>{letters}</span>;
+const KIND_ICON: Record<Module["category"], LucideIcon> = { ads: Megaphone, analytics: ChartLine, messaging: Mail, warehouse: Database, other: Webhook };
+
+// The kind of tool, as a glyph. Vendor logos are not ours to ship.
+export function KindIcon({ module, className = "" }: { module: Module | undefined; className?: string }) {
+  const Icon = KIND_ICON[module?.category ?? "other"];
+  return (
+    <span aria-hidden className={`grid size-9 shrink-0 place-items-center rounded-lg bg-secondary text-muted-foreground ${className}`}>
+      <Icon className="size-[18px]" />
+    </span>
+  );
 }
 
 // What a tool does with events, in a few words.
@@ -49,6 +56,9 @@ export function Destinations() {
   const modules = new Map((catalogue.data ?? []).map((m) => [m.name, m]));
   const pending = new Map((draft.data?.changes ?? []).map((c) => [c.item, c.change]));
   const entries = Object.entries(draft.data?.config.destinations ?? {}).sort(([a], [b]) => a.localeCompare(b));
+  const removed = [...pending].filter(([i, c]) => i.startsWith("destinations.") && c === "removed").map(([i]) => i.slice("destinations.".length));
+  // The key only helps when two destinations share a tool.
+  const shared = new Set(entries.map(([, d]) => d.module).filter((m, i, all) => all.indexOf(m) !== i));
   if (draft.error) return <Failed error={draft.error} retry={() => draft.refetch()} />;
 
   return (
@@ -56,9 +66,9 @@ export function Destinations() {
       <PageHeader title="Destinations" lede="The tools your events go to.">
         {can(ws, "edit") && entries.length > 0 && <AddDestination />}
       </PageHeader>
-      {draft.data && entries.length === 0 ? (
+      {draft.data && entries.length === 0 && removed.length === 0 ? (
         <div className="grid place-items-center rounded-xl border border-dashed px-6 py-16 text-center">
-          <Send className="size-8 text-muted-foreground" />
+          <Send className="size-7 text-muted-foreground" />
           <p className="mt-3 font-medium">No destinations yet</p>
           <p className="mt-1 text-sm text-muted-foreground">Add one, publish, and events start flowing. No site change needed.</p>
           {can(ws, "edit") && (
@@ -68,52 +78,49 @@ export function Destinations() {
           )}
         </div>
       ) : (
-        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <ul className="divide-y rounded-xl border bg-card">
           {entries.map(([name, d]) => {
             const m = modules.get(d.module);
             const change = pending.get(`destinations.${name}`);
-            const day = Object.values(health.data?.windows["24h"][name]?.paths ?? {});
-            const sent = day.reduce((n, c) => n + (c.statuses["sent"] ?? 0) + (c.statuses["fired"] ?? 0), 0);
-            const failed = day.reduce((n, c) => n + (c.statuses["dead"] ?? 0) + (c.statuses["failed"] ?? 0), 0);
+            const { sent, failed } = deliveries(health.data?.windows["24h"][name]?.paths);
+            const quiet = m?.category === "warehouse" || (m?.audience && !m.events);
             return (
               <li key={name}>
-                <Link to={name} className="flex h-full flex-col gap-4 rounded-xl border bg-card p-4 transition-colors hover:border-ring/50 focus-visible:outline-2">
-                  <div className="flex items-start gap-3">
-                    <ToolTile title={m?.title ?? d.module} />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-medium">{m?.title ?? d.module}</p>
-                      <p className="truncate font-mono text-xs text-muted-foreground">{name}</p>
-                    </div>
-                    {change ? (
-                      <Badge className="bg-draft/10 text-draft">{change === "added" ? "Unpublished addition" : "Unpublished change"}</Badge>
-                    ) : !d.enabled ? (
-                      <Badge variant="secondary">Off</Badge>
-                    ) : null}
-                  </div>
-                  <p className="mt-auto flex items-center gap-2 text-sm text-muted-foreground">
-                    {m?.category === "warehouse" || (m?.audience && !m.events) ? (
-                      does(m)
-                    ) : day.length === 0 ? (
-                      "Nothing sent in 24 hours"
+                <Link to={name} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5 first:rounded-t-xl last:rounded-b-xl hover:bg-accent/40 focus-visible:outline-2 sm:flex-nowrap">
+                  <KindIcon module={m} />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-2">
+                      <span className="truncate font-medium">{m?.title ?? d.module}</span>
+                      {shared.has(d.module) && <span className="font-mono text-xs text-muted-foreground">{name}</span>}
+                    </span>
+                    <span className="block truncate text-sm text-muted-foreground">{m ? does(m) : "Tool not installed"}</span>
+                  </span>
+                  <span className="flex items-center gap-3 pl-13 text-sm sm:pl-0">
+                    {change && <Badge className="bg-draft/10 text-draft">{change === "added" ? "Not published yet" : "Unpublished changes"}</Badge>}
+                    {!d.enabled ? (
+                      <span className="text-muted-foreground">Off</span>
+                    ) : change === "added" || quiet ? null : sent + failed === 0 ? (
+                      <span className="text-muted-foreground">None sent today</span>
                     ) : (
-                      <>
+                      <span className="flex items-center gap-1.5 tabular-nums">
                         <span className={`size-2 rounded-full ${failed ? "bg-fault" : "bg-flow"}`} />
-                        {count(sent)} sent{failed ? `, ${count(failed)} failed` : ""} in 24 hours
-                      </>
+                        {failed ? `${count(failed)} failed of ${count(sent + failed)}` : `${count(sent)} sent`}
+                        <span className="text-muted-foreground">24h</span>
+                      </span>
                     )}
-                  </p>
+                    <ChevronRight className="hidden size-4 text-muted-foreground sm:block" />
+                  </span>
                 </Link>
               </li>
             );
           })}
-          {[...pending]
-            .filter(([i, c]) => i.startsWith("destinations.") && c === "removed")
-            .map(([i]) => (
-              <li key={i} className="flex items-center gap-3 rounded-xl border border-dashed p-4 text-muted-foreground">
-                <span className="line-through">{i.slice("destinations.".length)}</span>
-                <Badge className="ml-auto bg-draft/10 text-draft">Removed in the draft</Badge>
-              </li>
-            ))}
+          {removed.map((name) => (
+            <li key={name} className="flex items-center gap-4 px-4 py-3.5 text-muted-foreground">
+              <span className="size-9" />
+              <span className="flex-1 line-through">{name}</span>
+              <Badge className="bg-draft/10 text-draft">Removed in the draft</Badge>
+            </li>
+          ))}
         </ul>
       )}
     </>
@@ -124,21 +131,13 @@ function AddDestination() {
   const catalogue = useCatalogue();
   const [module, setModule] = useState<Module>();
   const [open, setOpen] = useState(false);
-  const [q, setQ] = useState("");
-  const match = (m: Module) => !q.trim() || `${m.title} ${CATEGORY[m.category]}`.toLowerCase().includes(q.trim().toLowerCase());
-  const groups = Object.entries(CATEGORY)
-    .map(([k, title]) => ({ title, modules: (catalogue.data ?? []).filter((m) => m.category === k && match(m)) }))
-    .filter((g) => g.modules.length);
 
   return (
     <Dialog
       open={open}
       onOpenChange={(o) => {
         setOpen(o);
-        if (!o) {
-          setModule(undefined);
-          setQ("");
-        }
+        if (!o) setModule(undefined);
       }}
     >
       <DialogTrigger asChild>
@@ -146,38 +145,36 @@ function AddDestination() {
           <Plus /> Add destination
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent className={module ? "max-h-[90dvh] overflow-y-auto sm:max-w-xl" : "gap-0 overflow-hidden p-0 sm:max-w-lg"}>
         {module ? (
           <DestinationForm module={module} onDone={() => setOpen(false)} onBack={() => setModule(undefined)} />
         ) : (
           <>
-            <DialogHeader>
+            <DialogHeader className="px-5 pt-5 pb-3">
               <DialogTitle>Add destination</DialogTitle>
               <DialogDescription>Pick a tool to send events to.</DialogDescription>
             </DialogHeader>
-            <div className="relative">
-              <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search tools" aria-label="Search tools" className="pl-9" />
-            </div>
-            {groups.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">No tool matches "{q}".</p>}
-            {groups.map((g) => (
-              <section key={g.title}>
-                <h3 className="mb-2 text-sm font-medium text-muted-foreground">{g.title}</h3>
-                <ul className="grid gap-2 sm:grid-cols-2">
-                  {g.modules.map((m) => (
-                    <li key={m.name}>
-                      <button type="button" onClick={() => setModule(m)} className="flex w-full items-center gap-3 rounded-lg border bg-card px-3 py-2.5 text-left transition-colors hover:border-ring/50 hover:bg-accent/40 focus-visible:outline-2">
-                        <ToolTile title={m.title} className="size-9" />
-                        <span className="min-w-0">
-                          <span className="block truncate font-medium">{m.title}</span>
-                          <span className="block truncate text-xs text-muted-foreground">{does(m)}</span>
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ))}
+            <Command className="rounded-none border-t bg-card">
+              <CommandInput placeholder="Search tools" aria-label="Search tools" />
+              <CommandList className="max-h-[min(60dvh,28rem)]">
+                <CommandEmpty>No tool by that name.</CommandEmpty>
+                {Object.entries(CATEGORY).map(([k, title]) => {
+                  const ms = (catalogue.data ?? []).filter((m) => m.category === k);
+                  return ms.length === 0 ? null : (
+                    <CommandGroup key={k} heading={title}>
+                      {ms.map((m) => (
+                        <CommandItem key={m.name} value={`${m.title} ${title}`} onSelect={() => setModule(m)} className="py-2">
+                          <span className="min-w-0 px-1">
+                            <span className="block truncate font-medium">{m.title}</span>
+                            <span className="block truncate text-xs text-muted-foreground">{does(m)}</span>
+                          </span>
+                        </CommandItem>
+                      ))}
+                    </CommandGroup>
+                  );
+                })}
+              </CommandList>
+            </Command>
           </>
         )}
       </DialogContent>
@@ -250,17 +247,17 @@ function DestinationForm({ module, name, current, onDone, onBack }: { module: Mo
 
   return (
     <form onSubmit={submit} className="grid gap-5">
+      {onBack && (
+        <button type="button" onClick={onBack} className="-mb-2 inline-flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+          <ArrowLeft className="size-4" /> All tools
+        </button>
+      )}
       <DialogHeader className="flex-row items-center gap-3">
-        <ToolTile title={module.title} />
+        <KindIcon module={module} className="size-11" />
         <div className="grid gap-0.5 text-left">
           <DialogTitle>{name ? `${module.title} settings` : `Add ${module.title}`}</DialogTitle>
           <DialogDescription>{does(module)}</DialogDescription>
         </div>
-        {onBack && (
-          <Button type="button" variant="ghost" size="sm" className="mr-6 ml-auto" onClick={onBack}>
-            <ArrowLeft /> All tools
-          </Button>
-        )}
       </DialogHeader>
       {module.guide.length > 0 && (
         <section aria-label={`Where to find ${module.title}'s settings`} className="rounded-lg border bg-muted/50 px-4 py-3 text-sm">
@@ -321,7 +318,7 @@ function DestinationForm({ module, name, current, onDone, onBack }: { module: Mo
                 defaultValue={secret || value === undefined ? "" : Array.isArray(value) ? value.join(", ") : String(value)}
               />
             )}
-            {s.description && <p className="text-sm text-muted-foreground">{s.description}</p>}
+            {s.description && <p className="text-sm text-muted-foreground">{s.description.replace(/^Optional\.\s*/, "")}</p>}
           </div>
         );
       })}
@@ -374,6 +371,7 @@ export function DestinationView() {
       return c;
     });
   const conn = connections.data?.find((c) => c.name === d.connection);
+  const change = draft.data.changes.find((c) => c.item === `destinations.${name}`)?.change;
   const settingKeys = Object.keys(module.settings.properties ?? {}).filter((k) => !module.secrets.includes(k));
 
   return (
@@ -383,13 +381,20 @@ export function DestinationView() {
       </Link>
       <PageHeader
         title={module.title}
-        icon={<ToolTile title={module.title} className="size-12 text-base" />}
+        icon={<KindIcon module={module} className="size-12" />}
         meta={
           <>
             <span className="font-mono">{name}</span>
-            <Badge variant={d.enabled ? "secondary" : "outline"} className={d.enabled ? "bg-flow/10 text-flow" : ""}>
-              {d.enabled ? "Sending" : "Off"}
-            </Badge>
+            {change === "added" ? (
+              <Badge className="bg-draft/10 text-draft">Not published yet</Badge>
+            ) : (
+              <>
+                <Badge variant="secondary" className={d.enabled ? "bg-flow/10 text-flow" : ""}>
+                  {d.enabled ? "Sending" : "Off"}
+                </Badge>
+                {change && <Badge className="bg-draft/10 text-draft">Unpublished changes</Badge>}
+              </>
+            )}
           </>
         }
       >
@@ -430,7 +435,7 @@ export function DestinationView() {
               <Label htmlFor="enabled" className="text-base">
                 Sending
               </Label>
-              <p className="text-xs text-muted-foreground">{d.enabled ? "Events go out once published" : "Paused. Nothing is sent"}</p>
+              <p className="text-xs text-muted-foreground">Takes effect when published</p>
             </div>
             <Switch id="enabled" checked={d.enabled} disabled={!edit} onCheckedChange={(on) => update((x) => void (x.enabled = on))} />
           </div>
@@ -459,14 +464,14 @@ export function DestinationView() {
               {settingKeys.map((k) => (
                 <div key={k}>
                   <dt className="text-muted-foreground">{module.settings.properties?.[k]?.title ?? k}</dt>
-                  <dd className="font-mono text-[13px] break-all">{shown(d.settings[k] ?? module.settings.properties?.[k]?.default)}</dd>
+                  <dd className="break-all">{shown(d.settings[k] ?? module.settings.properties?.[k]?.default)}</dd>
                 </div>
               ))}
               {module.secrets.map((k) => (
                 <div key={k}>
                   <dt className="text-muted-foreground">{module.settings.properties?.[k]?.title ?? k}</dt>
                   {/* B124: only that it is set and its last four characters. */}
-                  <dd>{conn?.hints[k] ? <>Set, ends in <span className="font-mono">{conn.hints[k]}</span>. Changed by {conn.updatedBy} {ago(conn.updatedAt)}</> : "Not set"}</dd>
+                  <dd>{conn?.hints[k] ? <>Ends in <span className="font-mono">{conn.hints[k]}</span>, changed {ago(conn.updatedAt)}</> : "Not set"}</dd>
                 </div>
               ))}
             </dl>
@@ -481,7 +486,7 @@ export function DestinationView() {
 
 // A header map shows its names only, since values are often credentials.
 const shown = (v: unknown) =>
-  v === undefined ? "not set" : Array.isArray(v) ? v.join(", ") || "none" : typeof v === "object" && v ? Object.keys(v).join(", ") || "none" : String(v);
+  (Array.isArray(v) ? v.join(", ") : typeof v === "object" && v ? Object.keys(v).join(", ") : v === undefined ? "" : String(v)) || "Not set";
 
 const PATHS: Record<Path, string> = { server: "From the server", browser: "From the browser", both: "Both, sent once" };
 
@@ -503,7 +508,7 @@ function Rules({ d, module, edit, update }: { d: Destination; module: Module; ed
       <h2 id="rules" className="text-xl font-semibold">
         Events sent
       </h2>
-      <p className="mt-1 mb-4 text-muted-foreground">Which events go to {module.title}, the path each takes, and the name it arrives under.</p>
+      <p className="mt-1 mb-4 text-muted-foreground">Which events go to {module.title}, and as what.</p>
       <Table>
         <TableHeader>
           <TableRow>
