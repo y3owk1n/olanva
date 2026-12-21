@@ -316,7 +316,18 @@ export function routes(deps: ApiDeps) {
       tx.execute<{ id: string; sent: boolean }>(sql`select s.id, exists (select 1 from events e where e.workspace_id = s.workspace_id and e.source_id = s.id) as sent from sources s where s.workspace_id = ${c.get("member").workspaceId}`),
     );
     const sent = new Set(ever.rows.filter((r) => r.sent).map((r) => r.id));
-    return c.json({ sources: rows.map((s) => ({ ...s, lastEventAt: by.has(s.id) ? new Date(by.get(s.id)!.at).toISOString() : null, lastDay: by.get(s.id)?.day ?? 0, everSent: sent.has(s.id), tag: s.type === "browser" ? snippet(s.writeKey, s.collectHost ? `https://${s.collectHost}` : undefined) : null })), collector: deps.collectorUrl ? new URL(deps.collectorUrl).host : null });
+    // A website's collector address is what its collect host's DNS points at (B229).
+    const collector = deps.collectorUrl ? new URL(deps.collectorUrl).host : null;
+    return c.json({
+      sources: rows.map((s) => ({
+        ...s,
+        lastEventAt: by.has(s.id) ? new Date(by.get(s.id)!.at).toISOString() : null,
+        lastDay: by.get(s.id)?.day ?? 0,
+        everSent: sent.has(s.id),
+        tag: s.type === "browser" ? snippet(s.writeKey, s.collectHost ? `https://${s.collectHost}` : undefined) : null,
+        ...(s.type === "browser" && { collector }),
+      })),
+    });
   });
   w.post("/sources", async (c) => {
     const m = c.get("member");
