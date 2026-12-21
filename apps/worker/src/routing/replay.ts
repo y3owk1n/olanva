@@ -1,13 +1,12 @@
 import { gunzipSync } from "node:zlib";
 import { GetObjectCommand, ListObjectsV2Command, type S3Client } from "@aws-sdk/client-s3";
 import { and, asc, eq, gte, inArray, lt, ne } from "drizzle-orm";
-import { check, eventKey, identifiersOf, identityRules, ruleFor, type DestinationConfig } from "@fluxwren/config";
+import { eventKey, ruleFor, type DestinationConfig } from "@fluxwren/config";
 import { maxAge, type DestinationModule } from "@fluxwren/destinations";
-import { asSystem, deliveries, events, idHash, inWorkspace, replays, suppressed, type Db, type Tx } from "@fluxwren/db";
+import { asSystem, deliveries, events, inWorkspace, replays, type Db, type Tx } from "@fluxwren/db";
 import type { RawLogLine } from "@fluxwren/spec";
-import { openLines } from "../rawlog.js";
 import type { Clock } from "./clock.js";
-import { noBrowserConsent, profileOf, profilePurposes } from "./profile.js";
+import { gate } from "./gate.js";
 import type { VersionCache } from "./versions.js";
 import { eventTime } from "./enrich.js";
 
@@ -111,27 +110,15 @@ async function range(deps: ReplayDeps, job: Job): Promise<Report> {
     const lines = text.split("\n").filter(Boolean).map((l) => JSON.parse(l) as RawLogLine);
     await inWorkspace(deps.db, job.workspaceId, async (tx) => {
       const inRange = lines.filter((line) => line.ws === job.workspaceId && new Date(line.rcv) >= from && new Date(line.rcv) < to);
-      const opened = await openLines(tx, job.workspaceId, inRange);
-      const rules = identityRules(v!.config);
-      const ids = new Map(opened.map((o) => [o.line.id, identifiersOf(o.event, rules, undefined).map((i) => idHash(i.type, i.value))]));
-      const gone = await suppressed(tx, job.workspaceId, [...ids.values()].flat());
-      for (const { line, event, erased } of opened) {
-        // An erased person's event is never sent again, sealed or not (B91, B93).
-        if (erased || ids.get(line.id)!.some((h) => gone.has(h))) {
-          report.erased++;
+      for (const g of await gate(tx, job.workspaceId, v!.config, inRange)) {
+        // An erased person's event is never sent again, sealed or not (B91, B93). An event the
+        // current plan blocks stays unrouted. One it now passes is routed (B60).
+        if (g.verdict !== "pass") {
+          report[g.verdict]++;
           continue;
         }
+        const { line, body, profile, granted } = g;
         const rcv = new Date(line.rcv);
-        const body = { ...event, messageId: line.id } as Record<string, any>;
-        // An event the current plan blocks stays unrouted. One it now passes is routed (B60).
-        if (check(v!.config.plan, body as { type: string }).action === "block") {
-          report.blocked++;
-          continue;
-        }
-        // B58: as the router does, an event no browser collected goes by its profile's choices.
-        const profile = await profileOf(tx, job.workspaceId, v!.config, body, undefined);
-        const purposes = noBrowserConsent(body) ? await profilePurposes(tx, job.workspaceId, profile) : (body["context"].consent.purposes as string[]);
-        const granted = new Set(["necessary", ...purposes]);
         for (const [dest, t] of targets) {
           // Only events the destination's rules send on the server path (B36).
           const rule = ruleFor(t.config, eventKey(body));
