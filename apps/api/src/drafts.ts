@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { applyItems, configSchema, credentialIssues, diff, EMPTY_CONFIG, isProtected, itemHash, items, purchasesFor, validateConfig, type Config, type ConfigIssue } from "@fluxwren/config";
-import { approvals, configVersions, connections, drafts, sources, workspaces, type Tx } from "@fluxwren/db";
+import { approvals, configVersions, connections, drafts, members, sources, workspaces, type Tx } from "@fluxwren/db";
 import { audit } from "./audit.js";
 import { ApiError, type Actor, type ApiDeps } from "./context.js";
 
@@ -61,8 +61,11 @@ export async function draftView(deps: ApiDeps, tx: Tx, ws: string) {
       approvedBy: rows.filter((a) => a.items[c.item] === hash && !editors.includes(a.approver)).map((a) => a.approver),
     };
   });
-  const who = await emails(tx, [...new Set(changes.flatMap((c) => [...c.editors, ...c.approvedBy]))]);
+  // B227: who may approve, so an author waiting on no one is told.
+  const may = (await tx.select({ userId: members.userId }).from(members).where(and(eq(members.workspaceId, ws), eq(members.approver, true), inArray(members.role, ["owner", "marketer"])))).map((m) => m.userId);
+  const who = await emails(tx, [...new Set([...changes.flatMap((c) => [...c.editors, ...c.approvedBy]), ...may])]);
   return {
+    approvers: may.map((a) => who.get(a) ?? a),
     revision: w!.draftRevision,
     baseVersion: d.baseVersion,
     published: pub.version,
