@@ -366,7 +366,9 @@ payload a destination module produces. The tag is the build order step in
 - B127 [5] Test on a destination sends chosen events through its vendor test
   facility (`test_event_code` for Meta and TikTok, `/debug/mp/collect` for
   GA4, `validateOnly` for Google Data Manager) and shows the vendor's answer.
-  A destination with no test facility shows that test is not available.
+  A webhook destination posts them to its URL, marked as a test with
+  `"test": true` in the body and an `X-Fluxwren-Test` header. A destination
+  with no test facility shows that test is not available.
 - B128 [5] A standard event with no user mapping reaches each ad destination
   as that vendor's standard event, with value, currency and item ids mapped by
   the module's defaults.
@@ -556,6 +558,9 @@ payload a destination module produces. The tag is the build order step in
   source's sites, keeps one visitor across pages, and the site's own server
   still reads the visitor's cookies. A host outside the site's domain is
   refused.
+- B230 [5] A webhook destination set to one event per request posts each
+  event as the whole body, one request each, and each delivery succeeds or
+  fails on its own answer.
 
 ## Profile consent
 

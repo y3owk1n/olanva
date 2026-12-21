@@ -370,7 +370,7 @@ export default defineDestination({
   map(event, settings, overrides) -> VendorPayload | null,   // pure, shared by both parts
   validate(payload) -> Issue[],                               // required fields, types, formats
   maxEventAge: "7d",                                          // oldest event the vendor accepts
-  testMode?: { kind: "test_event_code" | "validation_endpoint" | "validate_only" },
+  testMode?: { kind: "test_event_code" | "validation_endpoint" | "validate_only" | "marked" },  // marked: the live endpoint, flagged as a test
   hashed: [{ path: "user_data.em", kind: "email" }, ...],      // normalised and hashed by the platform (D14)
   filter?(event, settings) -> boolean,                          // false skips with reason `filter`
   purposes: ["marketing"],                                      // what a new destination needs by default
