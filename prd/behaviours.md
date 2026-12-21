@@ -241,6 +241,11 @@ payload a destination module produces. The tag is the build order step in
   activity is each event's count, value and last day from the daily counts,
   and their recent events across every profile merged into them. An event's
   page links to the profile it resolved to.
+- B224 [3] The console lists each source with when it last sent an event
+  and how many in the last day. A website source's page checks each of its
+  saved addresses on request: whether the page loads, whether it carries
+  the tag with the source's write key, and whether `/_e/` reaches this
+  collector. Only those answers come back, never the page.
 - B222 [7] An audience in the console lists who is in it now, newest
   joiners first, each by name or email and linking to their profile, and a
   profile names each audience it is in as the marketer named it.
