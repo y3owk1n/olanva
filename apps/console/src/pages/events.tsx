@@ -18,8 +18,8 @@ export function Events() {
   const [params, setParams] = useSearchParams();
   const filter = Object.fromEntries(params);
   const recent = useQuery({ queryKey: ["events", path, filter], queryFn: () => get<{ events: EventRow[] }>(`${path}/events?${params}`), refetchInterval: 10_000 });
-  const sources = useQuery({ queryKey: ["sources", path], queryFn: () => get<{ sources: Source[] }>(`${path}/sources`) });
-  const names = new Map((sources.data?.sources ?? []).map((s) => [s.id, s.name]));
+  const sources = useQuery({ queryKey: ["sources", path], queryFn: () => get<{ sources: Source[] }>(`${path}/sources`).then((r) => r.sources) });
+  const names = new Map((sources.data ?? []).map((s) => [s.id, s.name]));
 
   function search(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
