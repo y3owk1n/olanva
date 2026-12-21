@@ -20,7 +20,7 @@ if [ "$(psql 'select count(*) from auth."user"' fluxwren_dev)" = 0 ]; then
   ws=$(node packages/cli/dist/main.js workspace create "Dev shop" --owner dev@fluxwren.local --json | sed -n 's/.*"id":"\([^"]*\)".*/\1/p')
   node apps/seed/src/seed.ts --workspace "$ws"
 fi
-echo "console: $FW_PUBLIC_URL  collector: $FW_COLLECTOR_URL"
+echo "console: $FW_PUBLIC_URL  demo shop: http://$(echo "$FW_PUBLIC_URL" | sed 's|.*://||; s|:.*||'):8070"
 
 exec pnpm exec turbo run watch dev --env-mode=loose --output-logs=new-only --concurrency=40 \
-  --filter "@fluxwren/ingest..." --filter "@fluxwren/api..." --filter "@fluxwren/worker..." --filter "@fluxwren/console"
+  --filter "@fluxwren/ingest..." --filter "@fluxwren/api..." --filter "@fluxwren/worker..." --filter "@fluxwren/console" --filter "@fluxwren/seed"
