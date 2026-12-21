@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { fakeVendor, freshWarehouseDatabase, via, type FakeVendor } from "@fluxwren/testkit";
 import { startConsole, type ConsoleApp } from "../fixtures/console.js";
 
@@ -40,6 +40,18 @@ async function publish(page: Page) {
   await page.getByRole("button", { name: /^Publish/ }).click();
   // By element, as an open bar hides its region from the accessibility tree.
   await expect(page.locator('section[aria-label="Unpublished changes"]')).toHaveCount(0);
+}
+
+// Picks from a select menu. Under load the menu can open before it hears the pointer and drop
+// the pick, and it hands focus back to its button as it closes. Both settle before going on.
+async function choose(page: Page, trigger: Locator, option: string) {
+  const menu = page.getByRole("listbox");
+  await expect(async () => {
+    if (!(await menu.count())) await trigger.click();
+    await menu.getByRole("option", { name: option, exact: true }).click({ timeout: 2000 });
+    await expect(menu).toHaveCount(0, { timeout: 1000 });
+  }).toPass();
+  await expect(trigger).toBeFocused();
 }
 
 // B226: events are picked, never typed.
@@ -479,8 +491,7 @@ test("B205 in the console a marketer maps the consent banner to purposes, and a 
   await page.getByRole("button", { name: "Remove analytics" }).click();
   await expect(page.getByText("analytics is still needed by the visitor id")).toBeVisible();
 
-  await page.getByLabel("Where the answer comes from").click();
-  await page.getByRole("option", { name: "OneTrust" }).click();
+  await choose(page, page.getByLabel("Where the answer comes from"), "OneTrust");
   await expect(page.getByLabel("analytics", { exact: true })).toHaveValue("C0002");
   // Each save lands before the next step, as leaving the page drops one in flight.
   const put = () => page.waitForResponse((r) => r.url().endsWith("/draft") && r.request().method() === "PUT");
