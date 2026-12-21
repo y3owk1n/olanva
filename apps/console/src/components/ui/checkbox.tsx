@@ -18,7 +18,8 @@ function Checkbox({
     >
       <CheckboxPrimitive.Indicator
         data-slot="checkbox-indicator"
-        className="grid animate-in place-content-center text-current transition-none duration-150 zoom-in-50"
+        forceMount
+        className="grid place-content-center text-current transition-[opacity,transform] duration-150 ease-out data-[state=unchecked]:scale-50 data-[state=unchecked]:opacity-0"
       >
         <CheckIcon className="size-3.5" />
       </CheckboxPrimitive.Indicator>
