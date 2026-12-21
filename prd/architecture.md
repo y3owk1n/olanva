@@ -350,6 +350,14 @@ API route, and roles are checked there (D19).
 - **Warehouse** destinations (D34) show their loading in place of rules:
   the newest hour loaded, files waiting or given up, events loaded and left
   out, the last error, and a form to load an hour range again (B106).
+- **Audiences** (D25): each audience in words, its members and when they
+  were counted, and per destination the vendor's own status and figures
+  and the last sync (B115). The builder takes all or any of conditions on
+  events, traits and other audiences, each of which may be negated, and
+  counts members and how many have an email or phone before saving
+  (B114). The same page lists the properties events are counted by and
+  the trait queries with their last run (B113). An audience destination
+  lists the audiences synced to it in place of rules.
 
 ## Destination module
 

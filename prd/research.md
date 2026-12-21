@@ -134,6 +134,35 @@ response, not from script (D4).
   needs at least 1,000 entries and accepts hashed or plain email, phone or
   mobile ad id. The Business API docs did not load, so API limits are
   unverified.
+- **Read again for step 11, 2026-12-21.**
+  - Meta (primary, Graph v27.0): `POST act_{id}/customaudiences` with
+    `subtype=CUSTOM` and `customer_file_source`. `/users` takes a form
+    `payload` of `schema` and `data` rows, and a `session` with
+    `session_id`, `batch_seq` and `last_batch_flag`. `DELETE /users` takes
+    the same payload. Email trimmed and lowercased, phone digits with the
+    country code. The audience reports `approximate_count_lower_bound`,
+    `_upper_bound` and `operation_status`. Terms not accepted is code 200,
+    subcode 1870090. `act_{id}?fields=tos_accepted` shows
+    `custom_audience_tos: 1` once accepted. Unconfirmed: the create
+    response's `id` (one page says it returns success and message), and
+    whether `session` is required on `/users`.
+  - Google Data Manager (primary): `POST
+    v1/accountTypes/GOOGLE_ADS/accounts/{id}/userLists` with
+    `displayName` and `ingestedUserListInfo` (`uploadKeyTypes:
+    ["CONTACT_ID"]`) returns the list with its `id`.
+    `audienceMembers:ingest` and `:remove` name the list as
+    `productDestinationId`, with `encoding: HEX`. Ingest carries
+    `termsOfService.customerMatchTermsOfServiceStatus` and consent. A list
+    reports `sizeInfo`, `membershipStatus` and `matchRatePercentage`. Gmail
+    addresses lose dots and `+tags`. Unconfirmed: whether the create body
+    wraps the list in a `userList` key, and the error shape.
+  - TikTok (SDK, secondary): from its Business API SDK, the paths
+    `dmp/custom_audience/file/upload/`, `create/`, `update/` (action
+    `APPEND`, `REMOVE` or `REPLACE`) and `get/`, `file_signature` as the
+    file's MD5, and every action failing under 1,000 people. The portal
+    did not load. Unconfirmed: the response fields `file_path` and
+    `custom_audience_id`, the `EMAIL_SHA256` type name, one hash a line
+    with no header, and the audience's size field.
 - **Segment Engage** (snippet): audiences combine events, traits, computed
   traits and other audiences with "within N days" windows. Real-time and
   batch computation, with batch windows not updating in real time.
