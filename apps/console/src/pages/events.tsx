@@ -315,7 +315,7 @@ export function EventView() {
                 {props.map(([k, v]) => (
                   <div key={k}>
                     <dt className="text-muted-foreground">{k}</dt>
-                    <dd className="break-all">{typeof v === "object" && v !== null ? JSON.stringify(v) : String(v)}</dd>
+                    <dd className="break-all">{typeof v === "object" && v !== null ? JSON.stringify(v) : (money(k, v, body["properties"]) ?? String(v))}</dd>
                   </div>
                 ))}
               </dl>
@@ -340,6 +340,21 @@ export function EventView() {
       </div>
     </>
   );
+}
+
+const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+// An amount in the event's currency, as a marketer reads it: value 70 with currency USD is $70.00.
+const AMOUNTS = new Set(["value", "revenue", "total", "subtotal", "price", "tax", "shipping", "discount"]);
+function money(key: string, v: unknown, props: unknown): string | undefined {
+  const currency = (props as Record<string, unknown> | undefined)?.["currency"];
+  const n = typeof v === "string" && v.trim() !== "" ? Number(v) : v;
+  if (!AMOUNTS.has(key) || typeof currency !== "string" || typeof n !== "number" || !Number.isFinite(n)) return undefined;
+  try {
+    return new Intl.NumberFormat("en", { style: "currency", currency }).format(n);
+  } catch {
+    return undefined; // not a currency code Intl knows
+  }
 }
 
 const TONE: Record<string, string> = { sent: "bg-flow/10 text-flow", fired: "bg-flow/10 text-flow", dead: "bg-fault/10 text-fault", failed: "bg-fault/10 text-fault", retrying: "bg-caution/10 text-caution", pending: "bg-caution/10 text-caution", unconfirmed: "bg-caution/10 text-caution" };
@@ -375,7 +390,7 @@ function DeliveryRow({ d, module }: { d: Delivery; module: Module | undefined })
           </span>
         </span>
         <Badge variant="secondary" className={`ml-auto ${TONE[d.status] ?? ""}`}>
-          {statusWord(d.label)}
+          {sentence(statusWord(d.label))}
         </Badge>
       </div>
       <div className="mt-1.5 pl-11 text-sm text-muted-foreground">

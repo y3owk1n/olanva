@@ -381,12 +381,12 @@ test("B34 the console shows, for one event, each copy and each destination's sta
   await expect(page).toHaveURL(new RegExp(`/events/${id}$`));
   await expect(page.getByText(/^From (web|api)/)).toHaveCount(2);
   const hook = page.getByRole("listitem").filter({ has: page.getByText("hook", { exact: true }) });
-  await expect(hook.getByText("sent", { exact: true })).toBeVisible();
+  await expect(hook.getByText("Sent", { exact: true })).toBeVisible();
   await hook.getByText("What was sent and the answer").click();
   await expect(hook.getByText('"status": 200')).toBeVisible();
   // B132: the vendor's message, the field it names and the fix.
   const down = page.getByRole("listitem").filter({ has: page.getByText("down", { exact: true }) });
-  await expect(down.getByText("retrying", { exact: true })).toBeVisible();
+  await expect(down.getByText("Retrying", { exact: true })).toBeVisible();
   await expect(down.getByText(/could not reach 127\.0\.0\.1:9/)).toBeVisible();
   await expect(down.getByText("Field: url")).toBeVisible();
   await expect(page.getByText("because another copy of this event was delivered").first()).toBeVisible();
