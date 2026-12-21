@@ -7,7 +7,7 @@ D2 and D9 are defaults the owner has not confirmed yet.
 
 SDKs, collector, router, destinations and console ship under Apache-2.0.
 Users host it themselves. A hosted product may come later, when the product
-is ready (build step 14). Until then hosting must be easy: one image, Docker
+is ready (D36). Until then hosting must be easy: one image, Docker
 Compose, one-click templates for common hosts, and a guide per host. Why:
 confirmed by the owner. The gap in
 `prd/research.md` is an open source project that does collection, delivery,
@@ -282,8 +282,8 @@ never returned after saving. Self-hosted, a marketer pastes a token once,
 with a guided panel per vendor: Meta's and TikTok's Events Managers each
 generate an access token for their server API, and Google needs a service
 account or OAuth client that the admin registers once at install. One-click
-OAuth needs apps registered with each vendor, so it arrives with the hosted
-mode (build step 14). Every change,
+OAuth needs apps registered with each vendor, so it arrives with a hosted
+mode (D36). Every change,
 publish, rollback, replay and erasure goes to an audit log. Why: editing in
 the console moves trust from git into the product, so the product must carry
 identity, permissions and history itself.
@@ -340,7 +340,7 @@ filter cannot leak another workspace's data. Profiles never merge across
 workspaces. Users have a role per workspace. Why: agencies and multi-brand
 teams run several sites, and mixing their customers would be the worst
 possible bug. Putting the id in from step 1 avoids a migration of every
-table later. This is not the hosted multi-tenancy of step 14, which also
+table later. This is not the multi-tenancy a hosted mode needs (D36), which also
 isolates compute and secrets between customers.
 
 ## D23. Approvals bind to exact draft content
@@ -511,7 +511,7 @@ CDP pays for itself.
 - **Language and runtime**: TypeScript on the current Node LTS (D2).
 - **Monorepo**: pnpm workspaces and Turborepo.
 - **HTTP**: Hono for `ingest` (collector) and `api` (admin API). Hono runs on
-  Node, Bun and Workers, so the step 14 edge collector reuses the code.
+  Node, Bun and Workers, so an edge collector, if one is built (D36), reuses the code.
 - **Console**: React single-page app with Vite, TanStack Router and TanStack
   Query, styled with shadcn/ui and Tailwind. Built to static files and
   served by the `api` role. Charts with shadcn charts, tables with TanStack
@@ -586,7 +586,7 @@ and the purposes it needs, and the console shows both before install. Why:
 nobody can build every integration, and a public module contract lets the
 community and the marketer's own engineers add the tool the team uses.
 Running untrusted plugins for many customers needs sandboxing, which comes
-with hosted mode (step 14).
+with a hosted mode (D36).
 
 Distribution: an install records each plugin's package name, pinned version
 and integrity hash in Postgres. Every container installs the pinned set into
@@ -712,3 +712,18 @@ Why: each SDK is a codebase to keep in step with the wire format, the id
 rules and consent, in a language and toolchain of its own. The marketer's
 first job is the website and the shop's server, which the two SDKs cover.
 Building mobile when a team asks for it beats maintaining it unused.
+
+## D36. No edge collector or hosted mode yet
+
+The collector runs in the image (D28). At the edge, a recipe forwards the
+site's own-origin path to it (D4) for Cloudflare Workers, Vercel and Netlify,
+which keeps the first-party path and cookies. There is no hosted
+multi-tenant mode.
+
+Why: an edge collector would add only validation and buffering at the edge
+while the collector is down, which the browser's queue already covers (B9).
+A hosted mode is a business of its own: sign-up, isolating each customer's
+compute and secrets, OAuth apps registered with each vendor (D19), and
+sandboxing for plugins that are trusted code self-hosted (D30). Transforms
+are a fixed list (D21), so they need no sandbox. Each waits for a team that
+wants Fluxwren run for them.

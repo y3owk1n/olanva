@@ -143,8 +143,8 @@ some event uses it, so a server-only setup ships no vendor code (B11).
 - Mobile apps: not supported yet (D35).
 - Deployment: one container image with `ingest`, `api` and `worker` roles,
   plus Postgres and an S3-compatible bucket. Docker Compose, plus one-click
-  templates for common hosts. A collector that runs at the edge is step 14.
-  The stack is in D28.
+  templates for common hosts. The edge forwards the own-origin path through
+  a recipe (D4). The stack is in D28.
 
 ## Integrations
 
@@ -319,8 +319,7 @@ Each step ends with its behaviours passing.
     (Klaviyo, Customer.io, Braze, Mailchimp, Brevo, Dittofeed), plugin
     installs.
 13. Cut: no Python, Go or mobile SDKs of our own (D35).
-14. Edge collector. Hosted multi-tenant mode with sandboxed transforms and
-    plugins.
+14. Cut: no edge collector or hosted mode yet (D36).
 
 ## Open questions
 
