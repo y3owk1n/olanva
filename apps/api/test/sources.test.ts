@@ -817,7 +817,7 @@ test("B224 a source shows when it last sent, and a website's check says whether 
     const made = await mia.post(`${w.path}/sources`, { name: "web", type: "browser", origins: [origin] });
     site.key = made.body.source.writeKey;
     const listed = async () => (await mia.get(`${w.path}/sources`)).body.sources.find((s: any) => s.name === "web");
-    expect(await listed()).toMatchObject({ lastEventAt: null, lastDay: 0 });
+    expect(await listed()).toMatchObject({ lastEventAt: null, lastDay: 0, everSent: false });
 
     const check = `${w.path}/sources/${made.body.source.id}/check`;
     expect((await w.users.vic!.post(check)).status).toBe(403);
@@ -829,7 +829,10 @@ test("B224 a source shows when it last sent, and a website's check says whether 
     const r = await ingest.request("/v1/batch", { method: "POST", headers: { origin }, body: JSON.stringify({ writeKey: site.key, batch: [{ type: "page", messageId: crypto.randomUUID(), anonymousId: "a1" }] }) });
     expect(r.status).toBe(200);
     await route();
-    expect(await listed()).toMatchObject({ lastEventAt: expect.any(String), lastDay: 1 });
+    expect(await listed()).toMatchObject({ lastEventAt: expect.any(String), lastDay: 1, everSent: true });
+    // A week later the site is quiet, not unset.
+    clock = new Date(clock.getTime() + 8 * 86_400_000);
+    expect(await listed()).toMatchObject({ lastEventAt: null, lastDay: 0, everSent: true });
   } finally {
     server.close();
   }

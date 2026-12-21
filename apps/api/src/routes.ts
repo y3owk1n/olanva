@@ -300,7 +300,12 @@ export function routes(deps: ApiDeps) {
       ),
     );
     const by = new Map(seen.rows.map((r) => [r.source_id, r]));
-    return c.json({ sources: rows.map((s) => ({ ...s, lastEventAt: by.has(s.id) ? new Date(by.get(s.id)!.at).toISOString() : null, lastDay: by.get(s.id)?.day ?? 0, tag: s.type === "browser" ? snippet(s.writeKey) : null })) });
+    // Whether a source quiet this week has ever sent, read from the (workspace, source, event) index.
+    const ever = await c.get("ws")((tx) =>
+      tx.execute<{ id: string; sent: boolean }>(sql`select s.id, exists (select 1 from events e where e.workspace_id = s.workspace_id and e.source_id = s.id) as sent from sources s where s.workspace_id = ${c.get("member").workspaceId}`),
+    );
+    const sent = new Set(ever.rows.filter((r) => r.sent).map((r) => r.id));
+    return c.json({ sources: rows.map((s) => ({ ...s, lastEventAt: by.has(s.id) ? new Date(by.get(s.id)!.at).toISOString() : null, lastDay: by.get(s.id)?.day ?? 0, everSent: sent.has(s.id), tag: s.type === "browser" ? snippet(s.writeKey) : null })) });
   });
   w.post("/sources", async (c) => {
     const m = c.get("member");
