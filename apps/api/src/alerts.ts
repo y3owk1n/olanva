@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { encryptSecrets, hint } from "@fluxwren/config";
@@ -35,13 +35,15 @@ export function alertRoutes(deps: ApiDeps) {
 
   w.get("/alerts", async (c) => {
     const ws = c.get("member").workspaceId;
-    const [rules, recent] = await c.get("ws")((tx) =>
+    // Every open alert (one per rule at most), however old, then the latest closed ones.
+    const [rules, open, closed] = await c.get("ws")((tx) =>
       Promise.all([
         tx.select(shown).from(alertRules).where(eq(alertRules.workspaceId, ws)),
-        tx.select().from(alerts).where(eq(alerts.workspaceId, ws)).orderBy(desc(alerts.openedAt)).limit(100),
+        tx.select().from(alerts).where(and(eq(alerts.workspaceId, ws), isNull(alerts.closedAt))).orderBy(desc(alerts.openedAt)),
+        tx.select().from(alerts).where(and(eq(alerts.workspaceId, ws), isNotNull(alerts.closedAt))).orderBy(desc(alerts.openedAt)).limit(50),
       ]),
     );
-    return c.json({ rules, alerts: recent });
+    return c.json({ rules, alerts: [...open, ...closed] });
   });
 
   const save = (id?: string) => async (c: Context<Env>) => {
