@@ -193,7 +193,7 @@ export function AudiencesPage() {
                   <div role="listitem" key={key}>
                     {i > 0 && <ItemSeparator />}
                     <Item className="rounded-none max-sm:flex-wrap">
-                      <ItemContent className="min-w-0">
+                      <ItemContent className="min-w-0 max-sm:basis-full">
                         <ItemTitle className="text-base">{a.name}</ItemTitle>
                         <ItemDescription className="line-clamp-none text-foreground/80">{describe(a.rule, names)}</ItemDescription>
                         {live && live.destinations.length > 0 && (
@@ -206,11 +206,11 @@ export function AudiencesPage() {
                           </ul>
                         )}
                       </ItemContent>
-                      <ItemActions className="items-start gap-4">
-                        <div className="text-right">
+                      <ItemActions className="items-start gap-4 max-sm:w-full max-sm:justify-between">
+                        <div className="text-right max-sm:text-left">
                           {live && !live.lastError && live.size !== null ? (
                             <Members audience={key} name={a.name}>
-                              <button type="button" className="group rounded-md px-1 text-right outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={`See the ${count(live.size)} ${live.size === 1 ? "member" : "members"} of ${a.name}, counted ${ago(live.evaluatedAt)}`}>
+                              <button type="button" className="group rounded-md px-1 text-right outline-none max-sm:-ml-1 max-sm:text-left focus-visible:ring-2 focus-visible:ring-ring" aria-label={`See the ${count(live.size)} ${live.size === 1 ? "member" : "members"} of ${a.name}, counted ${ago(live.evaluatedAt)}`}>
                                 <p className="text-2xl leading-none font-semibold tabular-nums underline-offset-4 group-hover:underline">{count(live.size)}</p>
                                 <p className="mt-1 text-xs text-muted-foreground">
                                   {live.size === 1 ? "member" : "members"}, {ago(live.evaluatedAt)}
