@@ -343,6 +343,9 @@ test("B214 a profile's activity counts its events across a merge, lists recent e
   const a = (await s.users.mia!.get(`${s.path}/profiles/${p.id}/activity`)).body;
   expect(a.counts).toEqual([{ event: "Order Completed", count: 2, value: 50, lastDay: expect.any(String) }]);
   expect(a.recent.filter((e: any) => e.name === "Order Completed").map((e: any) => e.source).sort()).toEqual(["api", "web"]);
+  // B225: all of a person's events, on the events list, from every merged profile.
+  const theirs = (await s.users.mia!.get(`${s.path}/events?profile=${p.id}&name=Order%20Completed`)).body.events;
+  expect(theirs.map((e: any) => e.source).sort()).toEqual(["api", "web"]);
   expect(a.audiences).toEqual([{ audience: "buyers", name: "buyers", joinedAt: expect.any(String) }]);
   const people = (await s.users.mia!.get(`${s.path}/profiles/recent`)).body.people;
   expect(people).toEqual([{ id: p.id, lastSeenAt: expect.any(String), name: null, email: "cy@shop.example", phone: null, userId: "c9" }]);

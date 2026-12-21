@@ -29,7 +29,7 @@ export function observe(deps: ApiDeps) {
   const w = new Hono<Env>();
 
   // Recent events, newest first, a page at a time (B225). q finds a person (visitor or user id), an event
-  // name, an event id, or an order id. name and source narrow it, and before continues from a page's next.
+  // name, an event id, or an order id. name, type, source and profile narrow it, and before continues from a page's next.
   w.get("/events", async (c) => {
     const ws = c.get("member").workspaceId;
     const q = c.req.query();
@@ -48,6 +48,10 @@ export function observe(deps: ApiDeps) {
             q["name"] ? eq(events.name, q["name"]) : undefined,
             q["type"] ? eq(events.type, q["type"]) : undefined,
             q["source"] ? eq(sources.name, q["source"]) : undefined,
+            // A person, with every profile merged into them (B214).
+            q["profile"] && z.uuid().safeParse(q["profile"]).success
+              ? sql`${events.profileId} in (select id from profiles where workspace_id = ${ws} and (id = ${q["profile"]} or merged_into = ${q["profile"]}))`
+              : undefined,
             Number.isSafeInteger(before) && before > 0 ? lt(events.id, before) : undefined,
             q["q"]
               ? or(
