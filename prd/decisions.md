@@ -680,6 +680,12 @@ boolean and timestamp. A value whose type differs from its column's goes to
 `<column>_<type>` (B101). Objects flatten with `_`, three levels deep.
 Arrays and deeper objects are JSON text.
 
+The `profiles` table is written from Postgres, every profile changed since
+the last run, upserted by id. A profile that denied one of the
+destination's purposes is left out. ClickHouse keeps the newest row of an
+id only after a merge, so its `profiles` is read with `FINAL`. Its event
+tables need no `FINAL`, as the loader skips ids already there.
+
 Why: the raw log is the complete record and can be read again (D9), so a
 reload fixes a bad load without touching the vendors. Loading through the
 gate keeps the warehouse from holding what no other destination may.

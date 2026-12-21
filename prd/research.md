@@ -211,6 +211,47 @@ response, not from script (D4).
   so they report not offered. From recall, not read: GA4 has a User
   Deletion API, which takes OAuth rather than the Measurement Protocol
   secret the module holds.
+- **BigQuery REST** (primary, read 2026-12-21): `POST
+  https://bigquery.googleapis.com/bigquery/v2/projects/{project}/queries` with
+  `query`, `useLegacySql: false`, `parameterMode: NAMED`, `queryParameters`,
+  `location`, `timeoutMs`. While `jobComplete` is false, `GET
+  .../queries/{jobId}` (with `location`). DDL runs the same way. `CREATE TABLE
+  IF NOT EXISTS`. `MERGE ... USING (subquery) ON ... WHEN MATCHED THEN UPDATE
+  SET ... WHEN NOT MATCHED THEN INSERT (cols) VALUES (...)`, at most two
+  mutating DML at once on a table. A query is at most 1,024k characters, a
+  request 10 MB, a table 10,000 columns, a column name 300 characters of
+  letters, digits and `_`. Service account sign-in: an RS256 JWT with `iss`,
+  `scope`, `aud` (the token URL), `iat`, `exp` (at most an hour), posted as
+  `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer`. Unconfirmed:
+  `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` (seen in a summary only), the
+  array parameter shape, `PARSE_TIMESTAMP` with `%E3S`, `JSON_QUERY_ARRAY`
+  over a STRING parameter inside `MERGE`, and the error body. Not run against
+  a live project.
+- **Snowflake SQL API v2** (primary, read 2026-12-21): `POST
+  https://<account>.snowflakecomputing.com/api/v2/statements` with
+  `statement`, `timeout`, `database`, `schema`, `warehouse`, `role`,
+  `bindings` (`{"1": {"type": "TEXT", "value": "..."}}`, not in multi
+  statement requests). Headers `Authorization: Bearer`,
+  `X-Snowflake-Authorization-Token-Type` (`KEYPAIR_JWT` or
+  `PROGRAMMATIC_ACCESS_TOKEN`), `Accept`, `Content-Type`, `User-Agent`. 202
+  means still running: poll `statementStatusUrl`. 422 is a SQL error with
+  `code`, `message`, `sqlState`. Rows are arrays of strings. Key pair JWT:
+  `iss` is `ACCOUNT.USER.SHA256:<base64 sha256 of the DER public key>`, `sub`
+  `ACCOUNT.USER`, uppercase, at most an hour. Unquoted identifiers resolve
+  uppercase, at most 255 characters. Unconfirmed: the account part of the
+  JWT (the docs both drop the part after a dot and say to replace dots with
+  hyphens, so we drop it), `value:"k"::TYPE` casts, `FLATTEN` over
+  `PARSE_JSON(?)`, `TRY_TO_TIMESTAMP_TZ`, and `ADD COLUMN IF NOT EXISTS` (seen
+  in a summary only). Not run against a live account.
+- **ClickHouse HTTP** (primary, read 2026-12-21, and run against
+  clickhouse-server 26.11 in tests): port 8123, `X-ClickHouse-User` and
+  `X-ClickHouse-Key`, `database` URL parameter, `{name:Type}` placeholders
+  with `param_name`, `INSERT ... FORMAT JSONEachRow` with the query in the URL
+  and rows in the body, an error's status by its code (a 200 can still carry
+  one mid-stream). `ReplacingMergeTree` collapses an `ORDER BY` key only on
+  merge, so reads that must see an id once use `FINAL`. `async_insert`
+  defaults to 1, so the loader sets it to 0 to read its own writes.
+  Lightweight `DELETE` waits by default.
 - **Not yet read**: Klaviyo, Customer.io, Braze,
   Mailchimp, Brevo and Dittofeed APIs, TikTok's audience API, WhatsApp opt-in
   policy, and Better Auth custom role definitions. Check each before its

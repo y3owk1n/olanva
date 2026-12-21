@@ -323,6 +323,9 @@ API route, and roles are checked there (D19).
   days is thrown away.
 - **Tracking plan** marks event properties and traits personal, kept
   sealed in the raw log (B93).
+- **Warehouse** destinations (D34) show their loading in place of rules:
+  the newest hour loaded, files waiting or given up, events loaded and left
+  out, the last error, and a form to load an hour range again (B106).
 
 ## Destination module
 
