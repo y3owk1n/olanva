@@ -523,8 +523,10 @@ export const profiles = pgTable(
     // Creation order, which decides the older profile even within one batch.
     seq: bigserial({ mode: "number" }).notNull(),
     mergedInto: uuid(),
+    // Bumped on any identifier, trait or merge, for the warehouse's profiles table (B104).
+    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index().on(t.workspaceId, t.mergedInto)],
+  (t) => [index().on(t.workspaceId, t.mergedInto), index().on(t.workspaceId, t.updatedAt)],
 );
 
 // Each identifier belongs to one live profile. Values are normalised (email lowercased, phone E.164).
@@ -660,4 +662,41 @@ export const privacyRequests = pgTable(
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index().on(t.status)],
+);
+
+// D34: a warehouse destination's loading. Its tables start from `since`, the hour it was first
+// seen. Raw log hours up to scanned_through are listed into warehouse_files.
+export const warehouseState = pgTable(
+  "warehouse_state",
+  {
+    workspaceId: uuid().notNull().references(() => workspaces.id),
+    destination: text().notNull(),
+    since: timestamp({ withTimezone: true }).notNull(),
+    scannedThrough: timestamp({ withTimezone: true }),
+    // Profiles changed after this are written next.
+    profilesAt: timestamp({ withTimezone: true }),
+    leaseUntil: timestamp({ withTimezone: true }),
+    lastError: text(),
+    lastErrorAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.destination] })],
+);
+
+// One raw log object per warehouse, loaded once unless asked again (B102, B106).
+export const warehouseFiles = pgTable(
+  "warehouse_files",
+  {
+    workspaceId: uuid().notNull().references(() => workspaces.id),
+    destination: text().notNull(),
+    key: text().notNull(),
+    hour: timestamp({ withTimezone: true }).notNull(),
+    status: text({ enum: ["queued", "done", "failed"] }).notNull(),
+    rows: integer(),
+    report: jsonb(),
+    attempts: integer().notNull().default(0),
+    nextAt: timestamp({ withTimezone: true }).notNull(),
+    error: text(),
+    updatedAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.destination, t.key] }), index().on(t.status, t.nextAt)],
 );

@@ -64,6 +64,7 @@ export async function resolve(c: Ctx, ids: Id[], lookup: boolean): Promise<strin
       const n = (await counts(target)).get(id.type) ?? 0;
       if (n < c.rules.limit(id.type)) {
         await tx.insert(identifiers).values({ workspaceId: ws, type: id.type, value: id.value, profileId: target, firstSeen: c.at, lastSeen: c.at });
+        await touch(c, target);
         owner.set(key(id), target);
         continue;
       }
@@ -153,7 +154,8 @@ async function merge(c: Ctx, x: string, y: string): Promise<string> {
   await tx.delete(rollups).where(of(rollups));
 
   // One hop from any absorbed id to the survivor.
-  await tx.update(profiles).set({ mergedInto: kept }).where(and(eq(profiles.workspaceId, ws), or(eq(profiles.id, gone), eq(profiles.mergedInto, gone))));
+  await tx.update(profiles).set({ mergedInto: kept, updatedAt: sql`now()` }).where(and(eq(profiles.workspaceId, ws), or(eq(profiles.id, gone), eq(profiles.mergedInto, gone))));
+  await touch(c, kept);
 
   // Keyed so destinations can tell profiles apart: the survivor's user id, else one of its anonymous
   // ids, else the profile id as delivery uses for a person known only by email or CRM id.
@@ -194,6 +196,12 @@ async function keepTrait(c: Ctx, profile: string, name: string, value: unknown, 
     .insert(traits)
     .values({ workspaceId: ws, profileId: profile, name, value: value as object, source, at })
     .onConflictDoUpdate({ target: [traits.workspaceId, traits.profileId, traits.name], set: { value: value as object, source, at } });
+  if (!cur || JSON.stringify(cur.value) !== JSON.stringify(value)) await touch(c, profile);
+}
+
+// The profile changed, for the warehouse's profiles table (B104).
+async function touch(c: Ctx, profile: string): Promise<void> {
+  await c.tx.update(profiles).set({ updatedAt: sql`now()` }).where(and(eq(profiles.workspaceId, c.ws), eq(profiles.id, profile)));
 }
 
 // Router step 3 and 4 for one event: its profile, then what the profile learns from it.
