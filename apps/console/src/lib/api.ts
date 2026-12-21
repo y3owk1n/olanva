@@ -202,7 +202,23 @@ export type Delivery = {
   error: { message?: string; field?: string; fix?: string } | null;
   updatedAt: string;
 };
-export type EventDetail = { eventId: string; copies: { source: string; receivedAt: string; configVersion: number; body: Record<string, unknown> }[]; deliveries: Delivery[] };
+export type EventDetail = { eventId: string; copies: { source: string; receivedAt: string; configVersion: number; profileId: string | null; body: Record<string, unknown> }[]; deliveries: Delivery[] };
+
+export type Profile = {
+  id: string;
+  createdAt: string;
+  identifiers: { type: string; value: string; firstSeen: string; lastSeen: string }[];
+  traits: Record<string, { value: unknown; source: string; at: string }>;
+  consent: Record<string, { granted: boolean; source: string; at: string }>;
+  clickIds: Record<string, { value: string; capturedAt: string }>;
+  refused: { type: string; value: string; reason: string; count: number; lastSeenAt: string }[];
+};
+export type ProfileActivity = {
+  id: string;
+  counts: { event: string; count: number; value: number; lastDay: string }[];
+  recent: { eventId: string; receivedAt: string; type: string; name: string | null; source: string }[];
+  audiences: { audience: string; joinedAt: string }[];
+};
 
 export type PathCounts = { total: number; statuses: Record<string, number>; skipped: Record<string, number> };
 export type Traffic = { events: number; beforeConsent: number; visitors: number };

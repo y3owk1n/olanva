@@ -12,6 +12,10 @@ export function ago(at: string | Date | null | undefined): string {
 }
 
 export const when = (at: string | Date) => dtf.format(new Date(at));
+
+const KIND: Record<string, string> = { page: "Page view", screen: "Screen view", identify: "Identify", group: "Group", alias: "Alias" };
+// A track event by its name, anything else by what kind it is.
+export const eventLabel = (e: { type: string; name?: string | null; event?: string }) => (e.type === "track" ? (e.event ?? e.name ?? "Track") : (KIND[e.type] ?? e.type));
 export const count = (n: number) => n.toLocaleString("en");
 // Delivered and failed across a destination's paths. The API shows sent under the tool's own word, so delivered is what is left.
 const NOT_DELIVERED = ["pending", "retrying", "skipped", "unconfirmed", "dead", "failed"];

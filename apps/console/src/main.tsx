@@ -11,6 +11,7 @@ import { Workspaces } from "@/pages/workspaces";
 import { Plugins } from "@/pages/plugins";
 import { Home } from "@/pages/home";
 import { Events, EventView } from "@/pages/events";
+import { Profiles, ProfileView } from "@/pages/profiles";
 import { Destinations, DestinationView } from "@/pages/destinations";
 import { ConsentPage } from "@/pages/consent";
 import { PlanPage } from "@/pages/plan";
@@ -44,6 +45,8 @@ const router = createBrowserRouter([
       { index: true, element: <Home /> },
       { path: "events", element: <Events /> },
       { path: "events/:eventId", element: <EventView /> },
+      { path: "profiles", element: <Profiles /> },
+      { path: "profiles/:profileId", element: <ProfileView /> },
       { path: "destinations", element: <Destinations /> },
       { path: "destinations/:name", element: <DestinationView /> },
       { path: "plan", element: <PlanPage /> },

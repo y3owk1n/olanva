@@ -820,3 +820,35 @@ test("the sources list shows in Settings after the Events screen has loaded them
   await page.getByRole("tab", { name: "Sources" }).click();
   await expect(page.getByRole("region", { name: "Sources" })).toContainText("web");
 });
+
+test("B214 a marketer finds a person by any identifier and sees what they did, and an event links to its person", async ({ page }) => {
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("Profile shop", [[mia, "owner"]]);
+  const s = await app.sources(ws);
+  const v = await s.consent(["analytics", "marketing"]);
+  const base = { anonymousId: v.anonymousId, context: v.context };
+  await s.fromWeb(
+    [
+      { ...base, type: "identify", messageId: crypto.randomUUID(), traits: { email: "ann.lee@shop.example", first_name: "Ann", last_name: "Lee" } },
+      { ...base, type: "track", event: "Order Completed", messageId: crypto.randomUUID(), properties: { revenue: 80, currency: "USD" } },
+    ],
+    v.cookie,
+  );
+  await s.fromServer([{ type: "identify", messageId: crypto.randomUUID(), userId: "cus_41", traits: { email: "ann.lee@shop.example" } }]);
+  await app.work();
+
+  await signIn(page, mia);
+  await page.goto(`${app.url}/w/${ws}/profiles`);
+  await page.getByLabel("Find a person").fill("nobody@shop.example");
+  await page.getByRole("button", { name: "Find" }).click();
+  await expect(page.getByText("No one found for nobody@shop.example")).toBeVisible();
+  await page.getByLabel("Find a person").fill("cus_41");
+  await page.getByRole("button", { name: "Find" }).click();
+  await expect(page.getByRole("heading", { name: "Ann Lee" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Activity" })).toContainText("Order CompletedOnceworth 80.00");
+  await expect(page.getByText("ann.lee@shop.example").first()).toBeVisible();
+
+  await page.getByRole("list", { name: "Recent events" }).getByRole("link", { name: "Order Completed" }).click();
+  await page.getByRole("link", { name: /^Visitor / }).click();
+  await expect(page.getByRole("heading", { name: "Ann Lee" })).toBeVisible();
+});

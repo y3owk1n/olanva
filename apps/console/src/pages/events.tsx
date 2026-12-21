@@ -13,14 +13,13 @@ import { PageHeader } from "@/app/shell";
 import { cn } from "@/lib/utils";
 import { CopyButton } from "@/components/copy-button";
 import { ApiFailure, get, type Delivery, type EventDetail, type EventRow, type Module, type Source } from "@/lib/api";
-import { ago, statusWord, when } from "@/lib/format";
+import { ago, eventLabel, statusWord, when } from "@/lib/format";
 import { Failed, useDraft, useWorkspace } from "@/lib/workspace";
 import { KindIcon, useCatalogue } from "@/pages/destinations";
 
 type Tailed = { src: string; rcv: string; id: string; type: string; event?: string; anonymousId?: string; userId?: string };
 
-const KIND: Record<string, string> = { page: "Page view", screen: "Screen view", identify: "Identify", group: "Group", alias: "Alias" };
-const label = (e: { type: string; name?: string | null; event?: string }) => (e.type === "track" ? (e.event ?? e.name ?? "Track") : (KIND[e.type] ?? e.type));
+const label = eventLabel;
 // A known person by their id, anyone else as a short visitor tag.
 const who = (e: { userId?: string | null; anonymousId?: string | null }) => (e.userId ? e.userId : e.anonymousId ? `Visitor ${e.anonymousId.slice(-4)}` : "Unknown");
 
@@ -230,7 +229,13 @@ export function EventView() {
         meta={
           <>
             <span title={when(first.receivedAt)}>{ago(first.receivedAt)}</span>
-            <span>{who({ userId: body["userId"] as string, anonymousId: body["anonymousId"] as string })}</span>
+            {first.profileId ? (
+              <Link to={`../../profiles/${first.profileId}`} relative="path" className="underline-offset-4 hover:text-foreground hover:underline">
+                {who({ userId: body["userId"] as string, anonymousId: body["anonymousId"] as string })}
+              </Link>
+            ) : (
+              <span>{who({ userId: body["userId"] as string, anonymousId: body["anonymousId"] as string })}</span>
+            )}
             <CopyButton value={e.eventId} label="Copy the event id" text="Copy id" />
           </>
         }
