@@ -542,6 +542,24 @@ test("connecting Meta shows where each setting comes from and checks the token a
   await expect(page.getByText(/Session has expired.*Generate a new access token/)).toBeVisible();
 });
 
+test("B231 the tracking plan shows what arrives for each planned event and plans an arriving one in one click", async ({ page }) => {
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("Arriving shop", [[mia, "owner"]]);
+  const s = await app.sources(ws);
+  await s.fromServer(["w1", "w2"].map((id) => ({ type: "track", event: "Wishlist Added", messageId: crypto.randomUUID(), userId: id })));
+  await app.work();
+  await signIn(page, mia);
+  await page.goto(`${app.url}/w/${ws}/plan`);
+  await page.getByRole("button", { name: "Plan an event" }).click();
+  await page.getByRole("region", { name: "Arriving, not planned yet" }).getByRole("button", { name: /^Wishlist Added/ }).click();
+  await expect(page.getByRole("button", { name: /^Wishlist Added.*2 in 30 days, last seen/ })).toBeVisible();
+  await page.getByRole("button", { name: "Plan an event" }).click();
+  await expect(page.getByRole("region", { name: "Arriving, not planned yet" })).toHaveCount(0);
+  await page.getByLabel("Event name").fill("Signed Up");
+  await page.getByRole("button", { name: "Plan event", exact: true }).click();
+  await expect(page.getByRole("button", { name: /^Signed Up.*Not seen in 30 days/ })).toBeVisible();
+});
+
 test("B63 the tracking plan page plans an event, and lists what broke it by rule with a sample and a count per day", async ({ page }) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("Plan shop", [[mia, "owner"]]);
