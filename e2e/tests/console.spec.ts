@@ -301,6 +301,14 @@ test("B223 a marketer discards one unpublished change, then the rest, and the ba
   const mia = await app.user("Mia");
   const ws = await app.workspace("Discard shop", [[mia, "owner"]]);
   await signIn(page, mia);
+  // A tool that isn't listed leads to the webhook, shaped in the field mapping.
+  await page.goto(`${app.url}/w/${ws}/destinations`);
+  await page.getByRole("button", { name: "Add destination" }).click();
+  await page.getByPlaceholder("Search tools").fill("Snapchat");
+  await expect(page.getByText("Snapchat isn't listed yet.")).toBeVisible();
+  await page.getByRole("button", { name: "Send by webhook" }).click();
+  await expect(page.getByLabel("URL")).toBeVisible();
+  await page.keyboard.press("Escape");
   await addWebhook(page, ws, "one", vendor.url);
   await publish(page);
   await addWebhook(page, ws, "two", vendor.url);
@@ -386,10 +394,13 @@ test("B205 in the console a marketer maps the consent banner to purposes, and a 
   await page.getByLabel("Where the answer comes from").click();
   await page.getByRole("option", { name: "OneTrust" }).click();
   await expect(page.getByLabel("analytics", { exact: true })).toHaveValue("C0002");
+  // Each save lands before the next step, as leaving the page drops one in flight.
+  const put = () => page.waitForResponse((r) => r.url().endsWith("/draft") && r.request().method() === "PUT");
+  let saved = put();
   await page.getByLabel("analytics", { exact: true }).fill("C0002, C0005");
   await page.getByLabel("analytics", { exact: true }).blur();
-  // Saved before leaving the page, so the next edit starts from it.
-  const saved = page.waitForResponse((r) => r.url().endsWith("/draft") && r.request().method() === "PUT");
+  await saved;
+  saved = put();
   await page.getByRole("checkbox", { name: "GPC withdraws support_chat" }).click();
   await saved;
 
@@ -636,10 +647,10 @@ test("B189 a connected app shows its webhook address, what arrived and what was 
   await signIn(page, mia);
   await page.goto(`${app.url}/w/${ws}/sources`);
   await page.getByRole("button", { name: "Add source" }).first().click();
-  await page.getByPlaceholder("Search sources").fill("typeform");
-  await expect(page.getByText(/Any app that sends webhooks works/)).toBeVisible();
-  await page.getByPlaceholder("Search sources").fill("");
-  await page.getByRole("option", { name: /Any app that sends webhooks/ }).click();
+  // An app that isn't listed leads to its webhook.
+  await page.getByPlaceholder("Search sources").fill("Typeform");
+  await expect(page.getByText("Typeform isn't listed yet.")).toBeVisible();
+  await page.getByRole("button", { name: "Connect by webhook" }).click();
   await page.getByLabel("Name", { exact: true }).fill("forms");
   await page.getByLabel("Signing secret", { exact: true }).fill("whsec-forms");
   await page.getByLabel("Signature header", { exact: true }).fill("x-signature");

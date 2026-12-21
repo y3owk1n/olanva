@@ -151,13 +151,18 @@ function AddDestination() {
   const catalogue = useCatalogue();
   const [module, setModule] = useState<Module>();
   const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const webhook = catalogue.data?.find((m) => m.name === "webhook");
 
   return (
     <Dialog
       open={open}
       onOpenChange={(o) => {
         setOpen(o);
-        if (!o) setModule(undefined);
+        if (!o) {
+          setModule(undefined);
+          setSearch("");
+        }
       }}
     >
       <DialogTrigger asChild>
@@ -175,9 +180,20 @@ function AddDestination() {
               <DialogDescription>Pick a tool to send events to.</DialogDescription>
             </DialogHeader>
             <Command className="rounded-none border-t bg-card">
-              <CommandInput placeholder="Search tools" aria-label="Search tools" />
+              <CommandInput placeholder="Search tools" aria-label="Search tools" value={search} onValueChange={setSearch} />
               <CommandList className="max-h-[min(60dvh,28rem)]">
-                <CommandEmpty>No tool by that name.</CommandEmpty>
+                {/* A tool that isn't listed still has a way in: its webhook, shaped in the field mapping. */}
+                <CommandEmpty className="grid justify-items-center gap-3 px-6 py-8 text-center text-sm">
+                  <p>
+                    <span className="font-medium">{search.trim() || "That tool"} isn&apos;t listed yet.</span>
+                    <span className="mt-1 block text-muted-foreground">If it takes a webhook, send events there and shape each field to what it expects. An admin can also add tools as plugins.</span>
+                  </p>
+                  {webhook && (
+                    <Button size="sm" variant="outline" onClick={() => setModule(webhook)}>
+                      Send by webhook
+                    </Button>
+                  )}
+                </CommandEmpty>
                 {Object.entries(CATEGORY).map(([k, title]) => {
                   const ms = (catalogue.data ?? []).filter((m) => m.category === k);
                   return ms.length === 0 ? null : (

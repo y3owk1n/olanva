@@ -116,6 +116,7 @@ export function AddSource() {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState<Pick_>();
+  const [search, setSearch] = useState("");
   const apps = (connectors.data ?? []).filter((c) => c.name !== "signed-webhook");
   const hook = connectors.data?.find((c) => c.name === "signed-webhook");
   const row = (Icon: LucideIcon, title: string, what: string, value: string, onSelect: () => void) => (
@@ -132,7 +133,10 @@ export function AddSource() {
       open={open}
       onOpenChange={(o) => {
         setOpen(o);
-        if (!o) setPicked(undefined);
+        if (!o) {
+          setPicked(undefined);
+          setSearch("");
+        }
       }}
     >
       <DialogTrigger asChild>
@@ -148,9 +152,19 @@ export function AddSource() {
               <DialogDescription>{manage ? "Pick where events come from." : "An owner adds sites, servers and apps. You can import a file."}</DialogDescription>
             </DialogHeader>
             <Command className="rounded-none border-t bg-card">
-              <CommandInput placeholder="Search sources" aria-label="Search sources" />
+              <CommandInput placeholder="Search sources" aria-label="Search sources" value={search} onValueChange={setSearch} />
               <CommandList className="max-h-[min(60dvh,28rem)]">
-                <CommandEmpty>Nothing by that name. Any app that sends webhooks works, under Anything else.</CommandEmpty>
+                <CommandEmpty className="grid justify-items-center gap-3 px-6 py-8 text-center text-sm">
+                  <p>
+                    <span className="font-medium">{search.trim() || "That app"} isn&apos;t listed yet.</span>
+                    <span className="mt-1 block text-muted-foreground">If it can send webhooks, connect it that way and pick the fields to keep.</span>
+                  </p>
+                  {manage && hook && (
+                    <Button size="sm" variant="outline" onClick={() => setPicked({ kind: "app", module: hook })}>
+                      Connect by webhook
+                    </Button>
+                  )}
+                </CommandEmpty>
                 <CommandGroup heading="Your own">
                   {manage && row(Globe, "Your website", "Visits, clicks and orders on your site", "website site shop store", () => setPicked({ kind: "browser" }))}
                   {manage && row(Server, "Your server", "Orders and sign-ups from your backend", "server backend api", () => setPicked({ kind: "server" }))}
