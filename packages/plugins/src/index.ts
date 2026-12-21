@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
-import { join, resolve, sep } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { z } from "zod";
@@ -63,8 +63,10 @@ export async function inspect(pkg: string, version: string, fetcher: typeof fetc
 
 // Installs the packages named in dir/package.json, with their scripts off.
 export type Installer = (dir: string) => Promise<void>;
+// npm as shipped beside this node binary, so it runs without npm on PATH.
 const npmInstall: Installer = async (dir) => {
-  await promisify(execFile)("npm", ["install", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund"], { cwd: dir, timeout: 300_000 });
+  const cli = resolve(dirname(process.execPath), "../lib/node_modules/npm/bin/npm-cli.js");
+  await promisify(execFile)(process.execPath, [cli, "install", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund"], { cwd: dir, timeout: 300_000 });
 };
 
 // What a process loaded at start, by the version and browser switch it saw then.
@@ -91,7 +93,14 @@ export async function loadPlugins(db: Db, opts: { dir: string; install?: Install
   if (!rows.every((r) => lock[r.package]?.version === r.version)) {
     const dependencies = Object.fromEntries(rows.map((r) => [r.package, r.version]));
     await writeFile(join(opts.dir, "package.json"), `${JSON.stringify({ private: true, dependencies }, null, 2)}\n`);
-    await (opts.install ?? npmInstall)(opts.dir);
+    try {
+      await (opts.install ?? npmInstall)(opts.dir);
+    } catch (err) {
+      // The process still starts, and events for these modules wait for the next start (B129).
+      const reason = `npm install failed: ${err instanceof Error ? err.message : String(err)}`;
+      process.stderr.write(`plugins not loaded: ${reason}\n`);
+      return rows.map((r) => ({ package: r.package, version: r.version, browser: r.browser, status: "refused", reason }));
+    }
     lock = await readLock(opts.dir);
   }
   const out: Loaded[] = [];
