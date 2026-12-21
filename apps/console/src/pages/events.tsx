@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Activity, ArrowLeft, Radio, Search } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Json, Reveal } from "@/components/reveal";
@@ -15,6 +15,8 @@ import { CopyButton } from "@/components/copy-button";
 import { ApiFailure, get, type Delivery, type EventDetail, type EventRow, type Module, type Source } from "@/lib/api";
 import { ago, eventLabel, statusWord, when } from "@/lib/format";
 import { Failed, useDraft, useWorkspace } from "@/lib/workspace";
+import { useEventNames } from "@/components/event-picker";
+import { ShowMore } from "@/components/show-more";
 import { KindIcon, useCatalogue } from "@/pages/destinations";
 
 type Tailed = { src: string; rcv: string; id: string; type: string; event?: string; anonymousId?: string; userId?: string };
@@ -30,29 +32,43 @@ export function Events() {
   const [params, setParams] = useSearchParams();
   const filter = Object.fromEntries(params);
   const [live, setLive] = useState(false);
-  const [source, setSource] = useState(ALL);
-  const [name, setName] = useState(ALL);
-  const recent = useQuery({ queryKey: ["events", path, filter], queryFn: () => get<{ events: EventRow[] }>(`${path}/events?${params}`), refetchInterval: 10_000 });
+  // B225: filters go to the server, so older pages match them too.
+  const recent = useInfiniteQuery({
+    queryKey: ["events", path, filter],
+    queryFn: ({ pageParam }) => get<{ events: EventRow[]; next: string | null }>(`${path}/events?${new URLSearchParams({ ...filter, ...(pageParam && { before: pageParam }) })}`),
+    initialPageParam: "",
+    getNextPageParam: (last) => last.next,
+    refetchInterval: 10_000,
+  });
   const sources = useQuery({ queryKey: ["sources", path], queryFn: () => get<{ sources: Source[] }>(`${path}/sources`).then((r) => r.sources) });
+  const known = useEventNames();
   const names = new Map((sources.data ?? []).map((s) => [s.id, s.name]));
+  const source = filter["source"] ?? ALL;
+  const event = filter["name"] ? `name:${filter["name"]}` : filter["type"] ? `type:${filter["type"]}` : ALL;
+  const narrow = (k: string, v: string | undefined) => {
+    const next = { ...filter };
+    delete next[k];
+    if (k === "name") delete next["type"];
+    if (v) next[k] = v;
+    setParams(next);
+  };
 
   function search(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const q = String(new FormData(e.currentTarget).get("q") ?? "").trim();
-    setParams(q ? { q } : {});
+    narrow("q", q || undefined);
   }
 
-  const all = recent.data?.events ?? [];
+  const all = recent.data?.pages.flatMap((p) => p.events) ?? [];
   // Rows a refresh brought in slide in. The first load and a new search stay still.
   const query = `${path}?${params}`;
   const seen = useRef<{ query: string; keys: Set<string> }>(undefined);
   const keys = all.map((e) => `${e.eventId}-${e.source}`);
   const fresh = new Set(recent.data && seen.current?.query === query ? keys.filter((k) => !seen.current!.keys.has(k)) : []);
   useEffect(() => {
-    if (recent.data) seen.current = { query, keys: new Set(recent.data.events.map((e) => `${e.eventId}-${e.source}`)) };
+    if (recent.data) seen.current = { query, keys: new Set(recent.data.pages.flatMap((p) => p.events).map((e) => `${e.eventId}-${e.source}`)) };
   }, [recent.data, query]);
-  const rows = all.filter((e) => (source === ALL || e.source === source) && (name === ALL || label(e) === name));
-  const options = (xs: string[]) => [...new Set(xs)].sort();
+  const rows = all;
 
   return (
     <>
@@ -71,28 +87,40 @@ export function Events() {
             <InputGroupInput name="q" defaultValue={filter["q"] ?? ""} placeholder="Find a person, order or event id" aria-label="Search events" />
           </InputGroup>
         </form>
-        <Select value={name} onValueChange={setName}>
+        <Select
+          value={event}
+          onValueChange={(v) => {
+            const next = { ...filter };
+            delete next["name"];
+            delete next["type"];
+            if (v.startsWith("name:")) next["name"] = v.slice(5);
+            if (v.startsWith("type:")) next["type"] = v.slice(5);
+            setParams(next);
+          }}
+        >
           <SelectTrigger aria-label="Event" className="w-44 bg-card">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={ALL}>All events</SelectItem>
-            {options(all.map(label)).map((n) => (
-              <SelectItem key={n} value={n}>
-                {n}
+            <SelectItem value="type:page">Page views</SelectItem>
+            <SelectItem value="type:identify">Identify</SelectItem>
+            {(known.data ?? []).map((n) => (
+              <SelectItem key={n.name} value={`name:${n.name}`}>
+                {n.name}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
-        <Select value={source} onValueChange={setSource}>
+        <Select value={source} onValueChange={(v) => narrow("source", v === ALL ? undefined : v)}>
           <SelectTrigger aria-label="Source" className="w-40 bg-card">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={ALL}>All sources</SelectItem>
-            {options(all.map((e) => e.source)).map((n) => (
-              <SelectItem key={n} value={n}>
-                {n}
+            {(sources.data ?? []).map((s) => (
+              <SelectItem key={s.id} value={s.name}>
+                {s.name}
               </SelectItem>
             ))}
           </SelectContent>
@@ -101,7 +129,7 @@ export function Events() {
       {filter["q"] && (
         <p className="mb-3 text-sm text-muted-foreground">
           Matching <span className="font-medium text-foreground">{filter["q"]}</span>.{" "}
-          <button type="button" className="underline underline-offset-4" onClick={() => setParams({})}>
+          <button type="button" className="underline underline-offset-4" onClick={() => narrow("q", undefined)}>
             Clear
           </button>
         </p>
@@ -114,8 +142,8 @@ export function Events() {
             <EmptyMedia variant="icon">
               <Activity />
             </EmptyMedia>
-            <EmptyTitle>{all.length || filter["q"] ? "No matching events" : "No events yet"}</EmptyTitle>
-            <EmptyDescription>{all.length ? "Try other filters." : "Events show up a second or two after your site or server sends them."}</EmptyDescription>
+            <EmptyTitle>{Object.keys(filter).length ? "No matching events" : "No events yet"}</EmptyTitle>
+            <EmptyDescription>{Object.keys(filter).length ? "Try other filters." : "Events show up a second or two after your site or server sends them."}</EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : (
@@ -150,6 +178,7 @@ export function Events() {
               })}
             </TableBody>
           </Table>
+          <ShowMore q={recent} what="events" />
         </div>
       )}
     </>

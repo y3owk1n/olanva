@@ -223,7 +223,7 @@ export type ProfileActivity = {
   audiences: { audience: string; name: string; joinedAt: string }[];
 };
 
-export type AudienceMembers = { total: number; members: (Omit<RecentPerson, "lastSeenAt"> & { joinedAt: string })[] };
+export type AudienceMembers = { total: number; members: (Omit<RecentPerson, "lastSeenAt"> & { joinedAt: string })[]; next: string | null };
 
 export type PathCounts = { total: number; statuses: Record<string, number>; skipped: Record<string, number> };
 export type Traffic = { events: number; beforeConsent: number; visitors: number };

@@ -850,7 +850,7 @@ test("B114 B118 B222 a marketer builds an audience, counts it before saving, and
   const builder = page.getByRole("dialog", { name: "New audience" });
   await builder.getByLabel("Name").fill("Repeat buyers");
   await page.getByLabel("Condition 1 event").click();
-  await page.getByPlaceholder("Search or type a name").fill("Order Completed");
+  await page.getByPlaceholder("Search events").fill("Order Completed");
   await page.keyboard.press("Enter");
   await page.getByLabel("Condition 1 how often").click();
   await page.getByRole("option", { name: "at least", exact: true }).click();
@@ -910,6 +910,42 @@ test("B224 a marketer adds their website, gets the tag, and sees the first visit
 
   await page.getByRole("link", { name: "Sources" }).first().click();
   await expect(page.getByRole("list", { name: "Sources" }).getByRole("listitem")).toContainText(["webshop.example1 24h"]);
+});
+
+test("B225 B226 the events list shows older events on request and filters on the server, by an event picked from those that arrived", async ({ page }) => {
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("Busy shop", [[mia, "owner"]]);
+  const s = await app.sources(ws);
+  await s.fromServer([
+    { type: "track", event: "Order Completed", messageId: crypto.randomUUID(), userId: "first-buyer" },
+    ...Array.from({ length: 60 }, (_, i) => ({ type: "track", event: "Product Viewed", messageId: crypto.randomUUID(), userId: `u${i}` })),
+  ]);
+  await app.work();
+  await signIn(page, mia);
+  await page.goto(`${app.url}/w/${ws}/events`);
+  const rows = page.getByRole("table", { name: "Recent events" }).getByRole("row");
+  await expect(rows).toHaveCount(51);
+  await page.getByRole("button", { name: "Show older events" }).click();
+  await expect(rows).toHaveCount(62);
+  await expect(page.getByRole("button", { name: "Show older events" })).toHaveCount(0);
+
+  // The order is past the first page, and the filter still finds it.
+  await page.reload();
+  await page.getByRole("combobox", { name: "Event" }).click();
+  await page.getByRole("option", { name: "Order Completed" }).click();
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(1)).toContainText("first-buyer");
+
+  // B226: an alert watches an event picked from those known, never a typed name.
+  await page.goto(`${app.url}/w/${ws}/health`);
+  await page.getByRole("button", { name: "Add alert rule" }).click();
+  await page.getByRole("combobox").first().click();
+  await page.getByRole("option", { name: "How many times an event arrives" }).click();
+  await page.getByRole("combobox", { name: "Event" }).click();
+  await page.getByPlaceholder("Search events").fill("Order Complet");
+  await expect(page.getByRole("option", { name: /Order Completed\s*1 in 30 days/ })).toBeVisible();
+  await page.getByPlaceholder("Search events").fill("Refund Issued");
+  await expect(page.getByText("No event by that name.")).toBeVisible();
 });
 
 test("B214 a marketer finds a person by any identifier and sees what they did, and an event links to its person", async ({ page }) => {

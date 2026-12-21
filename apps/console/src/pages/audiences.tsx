@@ -1,5 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
+import { ShowMore } from "@/components/show-more";
 import { Link } from "react-router";
 import { Spinner } from "@/components/ui/spinner";
 import { ChevronRight, Database, MoreHorizontal, Plus, Trash2, Users } from "lucide-react";
@@ -285,7 +286,6 @@ function Builder({ config, editing, targets, save, done }: { config: Config; edi
   const [match, setMatch] = useState<"all" | "any">(start?.match ?? "all");
   const [lines, setLines] = useState<Line[]>(start?.lines ?? [blank("event")]);
   const [to, setTo] = useState<string[]>(existing?.destinations ?? []);
-  const events = Object.keys(config.plan).filter((k) => k !== "*").sort();
   const others = Object.entries(config.audiences ?? {}).filter(([k]) => k !== editing);
   const size = useMutation({
     mutationFn: () => call<{ size: number; reachable: number }>("POST", `${path}/audiences/size`, { rule: toRule(match, lines) }),
@@ -358,7 +358,7 @@ function Builder({ config, editing, targets, save, done }: { config: Config; edi
                   </Button>
                 )}
               </div>
-              {l.kind === "event" && <EventLine l={l} i={i} events={events} props={config.rollups?.[l.event] ?? []} set={(x) => set(i, x)} />}
+              {l.kind === "event" && <EventLine l={l} i={i} props={config.rollups?.[l.event] ?? []} set={(x) => set(i, x)} />}
               {l.kind === "trait" && (
                 <div className="flex flex-wrap items-center gap-2">
                   <Input aria-label={`Condition ${i + 1} trait`} required placeholder="plan" value={l.trait} onChange={(e) => set(i, { ...l, trait: e.target.value })} className="w-40" />
@@ -443,10 +443,10 @@ function Builder({ config, editing, targets, save, done }: { config: Config; edi
   );
 }
 
-function EventLine({ l, i, events, props, set }: { l: Extract<Line, { kind: "event" }>; i: number; events: string[]; props: string[]; set: (l: Line) => void }) {
+function EventLine({ l, i, props, set }: { l: Extract<Line, { kind: "event" }>; i: number; props: string[]; set: (l: Line) => void }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <EventPicker label={`Condition ${i + 1} event`} events={events} value={l.event} onChange={(event) => set({ ...l, event, prop: "", value: "" })} className="w-52" />
+      <EventPicker label={`Condition ${i + 1} event`} value={l.event} onChange={(event) => set({ ...l, event, prop: "", value: "" })} className="w-52" />
       <Select value={l.measure} onValueChange={(v) => set({ ...l, measure: v as typeof l.measure })}>
         <SelectTrigger aria-label={`Condition ${i + 1} how often`} className="w-44">
           <SelectValue />
@@ -539,7 +539,7 @@ function Properties({ config, edit, change }: { config: Config; edit: boolean; c
           <FieldGroup>
             <Field>
               <FieldLabel>Event</FieldLabel>
-              <EventPicker label="Event" value={event} onChange={setEvent} events={Object.keys(config.plan).filter((k) => k !== "*").sort()} className="w-full" />
+              <EventPicker label="Event" value={event} onChange={setEvent} className="w-full" />
             </Field>
             <Field>
               <FieldLabel htmlFor="rollup-props">Properties</FieldLabel>
@@ -764,14 +764,22 @@ function TraitQueries({ config, edit, change, warehouses }: { config: Config; ed
 function Members({ audience, name, children }: { audience: string; name: string; children: ReactNode }) {
   const { path } = useWorkspace();
   const [open, setOpen] = useState(false);
-  const q = useQuery({ queryKey: ["audience-members", path, audience], queryFn: () => get<AudienceMembers>(`${path}/audiences/${audience}/members`), enabled: open });
+  const q = useInfiniteQuery({
+    queryKey: ["audience-members", path, audience],
+    queryFn: ({ pageParam }) => get<AudienceMembers>(`${path}/audiences/${audience}/members${pageParam ? `?before=${encodeURIComponent(pageParam)}` : ""}`),
+    initialPageParam: "",
+    getNextPageParam: (last) => last.next,
+    enabled: open,
+  });
+  const first = q.data?.pages[0];
+  const members = q.data?.pages.flatMap((p) => p.members) ?? [];
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>{children}</SheetTrigger>
       <SheetContent className="w-full overflow-y-auto sm:max-w-md">
         <SheetHeader>
           <SheetTitle>{name}</SheetTitle>
-          <SheetDescription>{q.data ? (q.data.total > q.data.members.length ? `The newest ${q.data.members.length} of ${count(q.data.total)} people in it.` : `${count(q.data.total)} ${q.data.total === 1 ? "person" : "people"} in it now.`) : "Who is in it now."}</SheetDescription>
+          <SheetDescription>{first ? `${count(first.total)} ${first.total === 1 ? "person" : "people"} in it now, newest first.` : "Who is in it now."}</SheetDescription>
         </SheetHeader>
         {q.error ? (
           <Failed error={q.error} retry={() => q.refetch()} />
@@ -779,11 +787,11 @@ function Members({ audience, name, children }: { audience: string; name: string;
           <div className="grid place-items-center py-10">
             <Spinner />
           </div>
-        ) : q.data.members.length === 0 ? (
+        ) : members.length === 0 ? (
           <p className="px-4 text-sm text-muted-foreground">No one is in it right now.</p>
         ) : (
           <ItemGroup aria-label={`Members of ${name}`} className="mx-4 mb-4 rounded-xl border bg-card">
-            {q.data.members.map((m, i) => {
+            {members.map((m, i) => {
               const who = m.name ?? m.email ?? m.phone ?? m.userId ?? "Anonymous visitor";
               return (
                 <div role="listitem" key={m.id}>
@@ -803,6 +811,7 @@ function Members({ audience, name, children }: { audience: string; name: string;
             })}
           </ItemGroup>
         )}
+        <ShowMore q={q} what="members" />
       </SheetContent>
     </Sheet>
   );
