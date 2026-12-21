@@ -287,6 +287,32 @@ test("B152 publishing a draft whose base is no longer published is refused, and 
   await expect(page.getByRole("link", { name: /Webhook/ })).toHaveText([/one/, /three/]);
 });
 
+test("B223 a marketer discards one unpublished change, then the rest, and the bar goes away", async ({ page }) => {
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("Discard shop", [[mia, "owner"]]);
+  await signIn(page, mia);
+  await addWebhook(page, ws, "one", vendor.url);
+  await publish(page);
+  await addWebhook(page, ws, "two", vendor.url);
+  await addWebhook(page, ws, "three", vendor.url);
+  const bar = page.getByRole("region", { name: "Unpublished changes" });
+  await expect(bar).toContainText("2 unpublished changes");
+  await bar.getByRole("button", { name: "Review changes" }).click();
+
+  await bar.getByRole("button", { name: /^Discard .*two/ }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Discard" }).click();
+  await expect(page.getByText(/^Discarded .*two/)).toBeVisible();
+  await expect(bar).toContainText("1 unpublished change");
+
+  await page.goto(`${app.url}/w/${ws}/destinations`);
+  await expect(page.getByRole("link", { name: /Webhook/ })).toHaveText([/one/, /three/]);
+  await bar.getByRole("button", { name: "Review changes" }).click();
+  await bar.getByRole("button", { name: /^Discard .*three/ }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Discard" }).click();
+  await expect(bar).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /Webhook/ })).toHaveText([/one/]);
+});
+
 test("B174 once complete, the checklist leaves home and an item that stops being true comes back as a warning", async ({ page }) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("Checklist shop", [[mia, "owner"]]);

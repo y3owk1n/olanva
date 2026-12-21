@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ChevronDown, ChevronUp, GitBranch } from "lucide-react";
+import { AlertTriangle, ChevronDown, ChevronUp, GitBranch, Undo2 } from "lucide-react";
+import { Confirm } from "@/components/confirm";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -188,6 +189,17 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
       () => call("POST", `${path}/approvals`, { items: Object.fromEntries(toApprove.map((c) => [c.item, c.hash])) }),
       () => toast.success(`Approved ${plural(toApprove.length, "change")}`),
     );
+  // B223: back to how the live version has it.
+  const discard = (items?: Change[]) =>
+    run(
+      () => call("POST", `${path}/draft/discard`, { revision: d.revision, ...(items && { items: items.map((c) => c.item) }) }),
+      () => {
+        toast.success(items ? `Discarded ${title(items[0]!)}` : "Discarded every unpublished change");
+        setLeft(new Set());
+        if (!items) setOpen(false);
+        qc.invalidateQueries({ queryKey: ["preview", path] });
+      },
+    );
   const rebase = () =>
     run(
       () => call<{ conflicts: string[] }>("POST", `${path}/draft/rebase`),
@@ -258,6 +270,13 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
                     </p>
                     <Fields c={c} module={moduleOf(c)} />
                   </div>
+                  {can(ws, "edit") && (
+                    <Confirm title={`Discard ${title(c)}?`} description={c.change === "added" ? "It was never live, so it goes away." : "It goes back to how it is live now."} action="Discard" onConfirm={() => discard([c])}>
+                      <Button variant="ghost" size="sm" disabled={busy} className="shrink-0 text-muted-foreground" aria-label={`Discard ${title(c)}`}>
+                        <Undo2 /> Discard
+                      </Button>
+                    </Confirm>
+                  )}
                 </li>
               ))}
             </ul>
@@ -274,7 +293,16 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
               </ul>
             )}
             {preview.data && preview.data.destinations.length > 0 && <PreviewList p={preview.data} catalogue={catalogue.data ?? []} />}
-            <Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} placeholder="Note for the history (optional)" aria-label="Publish note" className="mt-5" />
+            <div className="mt-5 flex flex-wrap items-center gap-2">
+              <Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} placeholder="Note for the history (optional)" aria-label="Publish note" className="min-w-0 flex-1 basis-60" />
+              {can(ws, "edit") && d.changes.length > 1 && (
+                <Confirm title={`Discard all ${d.changes.length} changes?`} description="Everything goes back to how it is live now. This can't be undone." action="Discard all" onConfirm={() => discard()}>
+                  <Button variant="outline" disabled={busy} className="text-fault hover:text-fault">
+                    Discard all
+                  </Button>
+                </Confirm>
+              )}
+            </div>
           </div>
         )}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 md:px-5">
