@@ -5,7 +5,7 @@ import { ArrowLeft, Check, ChevronRight, Search, UserRound, X } from "lucide-rea
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
-import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemSeparator, ItemTitle } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
@@ -70,7 +70,11 @@ export function Profiles() {
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const [missed, setMissed] = useState<string>();
+  const [typed, setTyped] = useState("");
   const recent = useQuery({ queryKey: ["people", path], queryFn: () => get<{ people: RecentPerson[] }>(`${path}/profiles/recent`).then((r) => r.people) });
+
+  // The recent people matching what is typed, as a first answer before Enter looks through everyone.
+  const shown = (recent.data ?? []).filter((r) => !typed || [r.name, r.email, r.phone, r.userId].some((v) => v?.toLowerCase().includes(typed)));
 
   async function find(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -103,13 +107,20 @@ export function Profiles() {
           <InputGroupAddon>
             <Search />
           </InputGroupAddon>
-          <InputGroupInput name="q" aria-label="Find a person" placeholder="Email, phone, user id or visitor id" onChange={() => setMissed(undefined)} />
-          <InputGroupAddon align="inline-end">
-            <InputGroupButton type="submit" variant="secondary" size="sm" disabled={busy}>
-              {busy && <Spinner />}
-              Find
-            </InputGroupButton>
-          </InputGroupAddon>
+          <InputGroupInput
+            name="q"
+            aria-label="Find a person"
+            placeholder="Email, phone, user id or visitor id"
+            onChange={(e) => {
+              setMissed(undefined);
+              setTyped(e.target.value.trim().toLowerCase());
+            }}
+          />
+          {busy && (
+            <InputGroupAddon align="inline-end">
+              <Spinner />
+            </InputGroupAddon>
+          )}
         </InputGroup>
       </form>
       {missed && (
@@ -135,6 +146,10 @@ export function Profiles() {
               </div>
             ))}
           </div>
+        ) : typed && shown.length === 0 ? (
+          !missed && <p className="rounded-xl border bg-card px-4 py-6 text-center text-sm text-muted-foreground">
+            No one recent matches. Press Enter to look through everyone.
+          </p>
         ) : recent.data.length === 0 ? (
           <Empty className="border">
             <EmptyHeader>
@@ -147,7 +162,7 @@ export function Profiles() {
           </Empty>
         ) : (
           <ItemGroup aria-label="People" className="rounded-xl border bg-card">
-            {recent.data.map((r, i) => {
+            {shown.map((r, i) => {
               const name = r.name ?? r.email ?? r.phone ?? r.userId!;
               const also = [r.name && r.email, r.phone && r.phone !== name && r.phone].filter(Boolean).join(", ");
               return (

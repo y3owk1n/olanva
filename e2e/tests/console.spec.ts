@@ -842,10 +842,11 @@ test("B214 a marketer finds a person by any identifier and sees what they did, a
   // The list opens on the people seen lately.
   await expect(page.getByRole("list", { name: "People" }).getByRole("link", { name: /Ann Lee/ })).toBeVisible();
   await page.getByLabel("Find a person").fill("nobody@shop.example");
-  await page.getByRole("button", { name: "Find" }).click();
+  await expect(page.getByText("No one recent matches")).toBeVisible();
+  await page.getByLabel("Find a person").press("Enter");
   await expect(page.getByRole("status")).toContainText("No one found for nobody@shop.example");
   await page.getByLabel("Find a person").fill("cus_41");
-  await page.getByRole("button", { name: "Find" }).click();
+  await page.getByLabel("Find a person").press("Enter");
   await expect(page.getByRole("heading", { name: "Ann Lee" })).toBeVisible();
   await expect(page.getByRole("list", { name: "Activity" })).toContainText("Order CompletedLast todayOnce80.00 spent");
   await expect(page.getByText("Spent 80.00 over one order")).toBeVisible();
