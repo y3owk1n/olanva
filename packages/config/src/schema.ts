@@ -226,6 +226,59 @@ const codelessRule = z.strictObject({
   enabled: z.boolean().default(true),
 });
 
+// D25: an audience rule, a closed shape, so it can be previewed, diffed and approved.
+const traitName = z.string().min(1).max(100);
+const days = z.int().min(1).max(3650);
+export type AudienceRule =
+  | { all: AudienceRule[] }
+  | { any: AudienceRule[] }
+  | { not: AudienceRule }
+  | { trait: string; op: "equals"; value: string | number | boolean }
+  | { trait: string; op: "in"; value: (string | number | boolean)[] }
+  | { trait: string; op: "contains"; value: string }
+  | { trait: string; op: "exists" }
+  | { trait: string; op: "gt" | "gte" | "lt" | "lte"; value: number }
+  | { trait: string; op: "before" | "after"; value: string }
+  | { trait: string; op: "withinDays" | "olderThanDays"; days: number }
+  | { event: string; days: number; count?: { atLeast: number } | { atMost: number } | undefined; valueSum?: { over: number } | undefined; where?: Record<string, string> | undefined }
+  | { audience: string };
+const isoDate = z.string().refine((s) => !Number.isNaN(Date.parse(s)), "a date, such as 2026-01-31");
+export const audienceRule: z.ZodType<AudienceRule> = z.lazy(() =>
+  z.union([
+    z.strictObject({ all: z.array(audienceRule).min(1).max(20) }),
+    z.strictObject({ any: z.array(audienceRule).min(1).max(20) }),
+    z.strictObject({ not: audienceRule }),
+    z.strictObject({ trait: traitName, op: z.literal("equals"), value: scalar }),
+    z.strictObject({ trait: traitName, op: z.literal("in"), value: z.array(scalar).min(1).max(100) }),
+    z.strictObject({ trait: traitName, op: z.literal("contains"), value: z.string().min(1).max(500) }),
+    z.strictObject({ trait: traitName, op: z.literal("exists") }),
+    z.strictObject({ trait: traitName, op: z.enum(["gt", "gte", "lt", "lte"]), value: z.number().finite() }),
+    z.strictObject({ trait: traitName, op: z.enum(["before", "after"]), value: isoDate }),
+    z.strictObject({ trait: traitName, op: z.enum(["withinDays", "olderThanDays"]), days }),
+    z.strictObject({
+      event: z.string().min(1).max(200),
+      days,
+      count: z.union([z.strictObject({ atLeast: z.int().min(1).max(1_000_000) }), z.strictObject({ atMost: z.int().min(0).max(1_000_000) })]).optional(),
+      valueSum: z.strictObject({ over: z.number().finite() }).optional(),
+      where: z.record(z.string().regex(/^[\w$-]{1,100}$/), z.string().max(500)).optional(),
+    }),
+    z.strictObject({ audience: z.string().min(1) }),
+  ]),
+);
+const key = z.string().regex(/^[a-z][a-z0-9_-]{0,62}$/, "lowercase letters, digits, - and _");
+const audience = z.strictObject({
+  name: z.string().min(1).max(200),
+  rule: audienceRule,
+  destinations: z.array(z.string().min(1)).max(20).default([]),
+});
+// B113: traits read from a warehouse. Its first column is an identifier of type match.
+const traitQuery = z.strictObject({
+  warehouse: z.string().min(1),
+  sql: z.string().min(1).max(20_000),
+  match: idType,
+  every: z.enum(["1h", "6h", "1d"]).default("1d"),
+});
+
 export const configSchema = z.strictObject({
   v: z.literal(1),
   plan: z
@@ -240,7 +293,11 @@ export const configSchema = z.strictObject({
   destinations: z.record(z.string().regex(/^[a-z][a-z0-9_-]{0,62}$/, "lowercase letters, digits, - and _"), destination).default({}),
   consent: consent.optional(),
   identity: identity.optional(),
-  rules: z.record(z.string().regex(/^[a-z][a-z0-9_-]{0,62}$/, "lowercase letters, digits, - and _"), codelessRule).default({}),
+  rules: z.record(key, codelessRule).default({}),
+  // D25: the properties of an event its rollups count by, for audience rules.
+  rollups: z.record(z.string().min(1).max(200), z.array(z.string().regex(/^[\w$-]{1,100}$/, "a property name")).min(1).max(3)).default({}),
+  audiences: z.record(key, audience).default({}),
+  traitQueries: z.record(key, traitQuery).default({}),
 });
 
 export type Config = z.infer<typeof configSchema>;
@@ -248,5 +305,7 @@ export type DestinationConfig = Config["destinations"][string];
 export type PlanEntry = Config["plan"][string];
 
 export type CodelessRule = Config["rules"][string];
+export type Audience = Config["audiences"][string];
+export type TraitQuery = Config["traitQueries"][string];
 
-export const EMPTY_CONFIG: Config = { v: 1, plan: {}, destinations: {}, rules: {} };
+export const EMPTY_CONFIG: Config = { v: 1, plan: {}, destinations: {}, rules: {}, rollups: {}, audiences: {}, traitQueries: {} };

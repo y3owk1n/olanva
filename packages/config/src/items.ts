@@ -14,12 +14,11 @@ export function canonicalJson(value: unknown): string {
   return JSON.stringify(value);
 }
 
-// An item is one entry under plan or destinations, or the whole consent or identity block.
+// An item is one entry under a keyed section, or the whole consent or identity block.
+const KEYED = ["plan", "destinations", "rules", "rollups", "audiences", "traitQueries"] as const;
 export function items(c: Config): Map<string, unknown> {
   const out = new Map<string, unknown>();
-  for (const [k, v] of Object.entries(c.plan)) out.set(`plan.${k}`, v);
-  for (const [k, v] of Object.entries(c.destinations)) out.set(`destinations.${k}`, v);
-  for (const [k, v] of Object.entries(c.rules)) out.set(`rules.${k}`, v);
+  for (const section of KEYED) for (const [k, v] of Object.entries(c[section] ?? {})) out.set(`${section}.${k}`, v);
   if (c.consent !== undefined) out.set("consent", c.consent);
   if (c.identity !== undefined) out.set("identity", c.identity);
   return out;
@@ -41,8 +40,11 @@ export function isProtected(item: string, configs: Config[], catalogue: Record<s
       ? catalogue[c.destinations[key]?.module ?? ""]?.category === "ads"
       : section === "plan"
         ? c.plan[key]?.conversion === true
-        : // A rule that emits a conversion event is as protected as the event (D23).
-          section === "rules" && c.plan[c.rules[key]?.event ?? ""]?.conversion === true,
+        : section === "rules"
+          ? // A rule that emits a conversion event is as protected as the event (D23).
+            c.plan[c.rules[key]?.event ?? ""]?.conversion === true
+          : // An audience that syncs to an ad destination is as protected as the destination.
+            section === "audiences" && (c.audiences[key]?.destinations ?? []).some((d) => catalogue[c.destinations[d]?.module ?? ""]?.category === "ads"),
   );
 }
 
@@ -68,8 +70,8 @@ export function applyItems(published: Config, draft: Config, chosen: readonly st
     const value = d.get(item);
     const [section, ...rest] = item.split(".");
     const key = rest.join(".");
-    if (section === "plan" || section === "destinations" || section === "rules") {
-      const target = next[section] as Record<string, unknown>;
+    if ((KEYED as readonly string[]).includes(section!)) {
+      const target = (next as unknown as Record<string, Record<string, unknown>>)[section!]!;
       if (value === undefined) delete target[key];
       else target[key] = structuredClone(value);
     } else if (section === "consent" || section === "identity") {

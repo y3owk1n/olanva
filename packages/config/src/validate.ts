@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { DestinationModule } from "@fluxwren/destinations";
 import { policy, type Policy } from "@fluxwren/consent";
 import { schemaIssue } from "./plan.js";
-import { configSchema, type Config } from "./schema.js";
+import { configSchema, type AudienceRule, type Config } from "./schema.js";
 
 // The published consent and identity items, defaults filled in.
 export const consentPolicy = (c: Config): Policy => policy(c.consent, c.identity);
@@ -50,10 +50,52 @@ export function credentialIssues(config: Config, catalogue: Record<string, Desti
   return issues;
 }
 
+// The leaves of a rule, each with its path.
+function* leaves(rule: AudienceRule, path: string): Generator<[AudienceRule, string]> {
+  if ("all" in rule) for (const [i, r] of rule.all.entries()) yield* leaves(r, `${path}.all.${i}`);
+  else if ("any" in rule) for (const [i, r] of rule.any.entries()) yield* leaves(r, `${path}.any.${i}`);
+  else if ("not" in rule) yield* leaves(rule.not, `${path}.not`);
+  else yield [rule, path];
+}
+
+// D25, B117, B118: names that exist, windows within the lookback, no audience inside itself.
+function audienceIssues(config: Config, catalogue: Record<string, DestinationModule<any>>, rollupDays: number): ConfigIssue[] {
+  const issues: ConfigIssue[] = [];
+  const uses = new Map<string, string[]>();
+  for (const [key, a] of Object.entries(config.audiences)) {
+    const named: string[] = [];
+    for (const [leaf, path] of leaves(a.rule, `audiences.${key}.rule`)) {
+      if ("audience" in leaf) {
+        if (!config.audiences[leaf.audience]) issues.push({ path: `${path}.audience`, message: `no audience named ${leaf.audience}` });
+        named.push(leaf.audience);
+      } else if ("event" in leaf) {
+        if (leaf.days > rollupDays) issues.push({ path: `${path}.days`, message: `at most ${rollupDays} days, the lookback events are kept for` });
+        for (const p of Object.keys(leaf.where ?? {}))
+          if (!config.rollups[leaf.event]?.includes(p)) issues.push({ path: `${path}.where.${p}`, message: `${p} is not a property ${leaf.event} is counted by. Add it under rollups first` });
+      }
+    }
+    uses.set(key, named);
+    for (const [i, d] of a.destinations.entries()) {
+      const dest = config.destinations[d];
+      if (!dest) issues.push({ path: `audiences.${key}.destinations.${i}`, message: `no destination named ${d}` });
+      else if (!catalogue[dest.module]?.audience) issues.push({ path: `audiences.${key}.destinations.${i}`, message: `${d} does not take audiences` });
+    }
+  }
+  // An audience reached again from itself.
+  const inside = (from: string, seen: Set<string>): boolean => (uses.get(from) ?? []).some((n) => seen.has(n) || inside(n, new Set([...seen, n])));
+  for (const key of uses.keys()) if (inside(key, new Set([key]))) issues.push({ path: `audiences.${key}.rule`, message: "an audience cannot include itself, even through another audience" });
+  for (const [key, q] of Object.entries(config.traitQueries)) {
+    const dest = config.destinations[q.warehouse];
+    if (!dest || !catalogue[dest.module]?.warehouse?.query) issues.push({ path: `traitQueries.${key}.warehouse`, message: `no warehouse named ${q.warehouse} that answers queries` });
+  }
+  return issues;
+}
+
 // Everything publish checks (B38): the shape, each module's settings, and names that must exist.
+// rollupDays is the lookback (FW_ROLLUP_DAYS), 90 by default.
 export function validateConfig(
   body: unknown,
-  ctx: { catalogue: Record<string, DestinationModule<any>>; sourceNames: readonly string[] },
+  ctx: { catalogue: Record<string, DestinationModule<any>>; sourceNames: readonly string[]; rollupDays?: number },
 ): { ok: true; config: Config } | { ok: false; issues: ConfigIssue[] } {
   const parsed = configSchema.safeParse(body);
   if (!parsed.success) {
@@ -68,6 +110,7 @@ export function validateConfig(
       continue;
     }
     if (module.warehouse && d.events) issues.push({ path: `destinations.${key}.events`, message: "a warehouse takes every event its purposes allow, so it has no event rules" });
+    if (module.audience && d.events) issues.push({ path: `destinations.${key}.events`, message: "an audience destination takes audiences, not events" });
     for (const s of module.secrets) {
       if (s in d.settings) issues.push({ path: `destinations.${key}.settings.${s}`, message: "a secret belongs in the connection, not the config" });
     }
@@ -93,5 +136,6 @@ export function validateConfig(
     if (!config.plan[r.event]) issues.push({ path: `rules.${id}.event`, message: `${r.event} is not in the tracking plan. Plan it first` });
   }
   issues.push(...purposeIssues(config));
+  issues.push(...audienceIssues(config, ctx.catalogue, ctx.rollupDays ?? 90));
   return issues.length ? { ok: false, issues } : { ok: true, config };
 }
