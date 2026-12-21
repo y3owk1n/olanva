@@ -50,7 +50,9 @@ export async function evaluateAudiences(deps: EvaluateDeps): Promise<number> {
         if (ran) done++;
       } catch (err) {
         const message = (err instanceof Error ? err.message : String(err)).slice(0, 1000);
-        await inWorkspace(deps.db, ws, (tx) => tx.update(audienceState).set({ lastError: message }).where(and(eq(audienceState.workspaceId, ws), eq(audienceState.audience, key))));
+        // Tried again after the interval, as a slow rule would otherwise run every minute. The
+        // console shows the error in place of the size.
+        await inWorkspace(deps.db, ws, (tx) => tx.update(audienceState).set({ lastError: message, evaluatedAt: now }).where(and(eq(audienceState.workspaceId, ws), eq(audienceState.audience, key))));
       }
     }
   }

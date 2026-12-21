@@ -29,7 +29,7 @@ export function condition(rule: AudienceRule, ctx: Ctx): SQL {
   if ("event" in rule) {
     // The last `days` days, today included, by each event's own day.
     const since = new Date(ctx.now.getTime() - (rule.days - 1) * DAY).toISOString().slice(0, 10);
-    const where = Object.entries(rule.where ?? {}).map(([k, v]) => sql` and r.dims <> '' and (r.dims::jsonb ->> ${k}) = ${v}`);
+    const where = Object.entries(rule.where ?? {}).map(([k, v]) => sql` and (case when r.dims <> '' then r.dims::jsonb ->> ${k} end) = ${v}`);
     const from = sql`from rollups r where r.workspace_id = ${ctx.ws} and r.profile_id = p.id and r.event = ${rule.event} and r.day >= ${since}::date${sql.join(where, sql``)}`;
     const parts: SQL[] = [];
     if (rule.count && "atLeast" in rule.count) parts.push(sql`(select coalesce(sum(r.count), 0) ${from}) >= ${rule.count.atLeast}`);
