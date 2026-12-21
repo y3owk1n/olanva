@@ -303,9 +303,45 @@ const consentSchema = z.object({
   clickIds: z.record(z.string(), z.string().max(500)).optional(),
 });
 
+// collect.shop.com gives shop.com. An address or a bare name keeps its cookies host only.
+function parentDomain(host: string): string | undefined {
+  const name = host.replace(/:\d+$/, "");
+  const labels = name.split(".");
+  if (labels.length < 3 || /^[\d.]+$/.test(name) || name.includes("[")) return undefined;
+  return labels.slice(1).join(".");
+}
+
 export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
   const deps: Deps = { db, now: opts.now ?? (() => new Date()), ip: opts.ip ?? { trusted: PRIVATE_RANGES }, configs: new Map(), ...(opts.secretKey && { secretKey: opts.secretKey }) };
   const app = new Hono();
+
+  // D4, B229: a browser source's own subdomain, for a site that can't forward a path. Only there
+  // does the collector answer another origin, and only the source's own sites. Cookies set there
+  // go to the parent domain, so the site's server reads them too. Misses are kept as well, as
+  // most requests come through a path.
+  const hosts = new Map<string, { origins: string[] | null; at: number }>();
+  const viaHost = async (host: string) => {
+    const hit = hosts.get(host);
+    if (hit && deps.now().getTime() - hit.at < 30_000) return hit.origins;
+    const [row] = await asSystem(db, (tx) => tx.select({ origins: sources.origins }).from(sources).where(and(eq(sources.collectHost, host), eq(sources.type, "browser"))));
+    hosts.set(host, { origins: row?.origins ?? null, at: deps.now().getTime() });
+    return row?.origins ?? null;
+  };
+  app.use("/v1/*", async (c, next) => {
+    const origin = c.req.header("origin");
+    const host = (c.req.header("x-forwarded-host") ?? c.req.header("host") ?? "").toLowerCase();
+    if (!origin || !host || !(await viaHost(host))?.includes(origin)) return next();
+    const cors = { "access-control-allow-origin": origin, "access-control-allow-credentials": "true", vary: "Origin" };
+    if (c.req.method === "OPTIONS") return c.body(null, 204, { ...cors, "access-control-allow-methods": "POST", "access-control-allow-headers": "content-type, authorization", "access-control-max-age": "600" });
+    await next();
+    for (const [k, v] of Object.entries(cors)) c.res.headers.set(k, v);
+    const domain = parentDomain(host);
+    const set = c.res.headers.getSetCookie();
+    if (domain && set.length) {
+      c.res.headers.delete("set-cookie");
+      for (const v of set) c.res.headers.append("set-cookie", `${v}; Domain=${domain}`);
+    }
+  });
 
   app.get("/v1/sdk.js", async (c) => {
     const key = c.req.query("k") ?? "";
