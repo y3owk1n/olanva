@@ -1,9 +1,11 @@
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
+import { CircleAlert } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Wordmark } from "@/app/brand";
 import { call } from "@/lib/api";
 
@@ -35,24 +37,25 @@ export function SignIn() {
         <Wordmark className="text-4xl" />
         <p className="mt-3 text-muted-foreground">Sign in to manage where your site's events go.</p>
         <form onSubmit={submit} className="mt-10 grid gap-5">
-          <div className="grid gap-2">
-            <Label htmlFor="email">Email</Label>
-            <Input id="email" name="email" type="email" autoComplete="username" required autoFocus />
-          </div>
-          <div className="grid gap-2">
-            <Label htmlFor="password">Password</Label>
-            <Input id="password" name="password" type="password" autoComplete="current-password" required />
-          </div>
+          <Field>
+            <FieldLabel htmlFor="email">Email</FieldLabel>
+            <Input id="email" name="email" type="email" autoComplete="username" required autoFocus className="bg-card" />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="password">Password</FieldLabel>
+            <Input id="password" name="password" type="password" autoComplete="current-password" required className="bg-card" />
+          </Field>
           {error && (
-            <p role="alert" className="text-sm text-fault">
-              {error}
-            </p>
+            <Alert variant="destructive">
+              <CircleAlert />
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
           )}
           <Button type="submit" disabled={busy} className="mt-1">
             {busy ? "Signing in" : "Sign in"}
           </Button>
         </form>
-        <p className="mt-8 text-sm text-muted-foreground">No account? An instance admin adds users. The first admin is made with the setup command in the install guide.</p>
+        <p className="mt-8 text-sm text-muted-foreground">No account? Ask whoever runs Fluxwren to add you.</p>
       </div>
     </main>
   );
