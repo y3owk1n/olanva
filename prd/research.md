@@ -281,14 +281,50 @@ response, not from script (D4).
   merge, so reads that must see an id once use `FINAL`. `async_insert`
   defaults to 1, so the loader sets it to 0 to read its own writes.
   Lightweight `DELETE` waits by default.
-- **Not yet read**: Klaviyo, Customer.io, Braze,
-  Mailchimp, Brevo and Dittofeed APIs, TikTok's audience API, WhatsApp opt-in
-  policy, and Better Auth custom role definitions. Check each before its
-  module is built.
+- **Not yet read**: TikTok's audience API docs (its SDK was read, see Ad
+  vendor APIs), and Better Auth custom role definitions. Check each before
+  its module is built.
 - **Airbyte** (snippet): connectors are ELv2, the protocol is MIT. Reusing
   connectors would bring ELv2 code into an Apache-2.0 project.
 
 ## Activation
+
+Each vendor's API, read 2026-12-21 from its own docs, with every URL, in
+`prd/research/`:
+
+- `engagement-klaviyo-customerio-braze.md`
+- `engagement-mailchimp-brevo-dittofeed.md`
+- `email-channels.md`: SES, Resend, Postmark, SMTP, and RFC 8058 one-click
+  unsubscribe
+- `sms-whatsapp-channels.md`: Twilio, Vonage, WhatsApp Cloud API
+
+What shapes the build:
+
+- **No vendor writes a list by email alone.** Klaviyo adds and removes by
+  its own profile id, so a sync looks ids up by email first. Braze has no
+  list API (cohort import is for partners), so membership is one boolean
+  attribute per audience. Dittofeed manual segments only append or replace,
+  so it also takes a boolean trait. Mailchimp tags and Customer.io manual
+  segments skip people the vendor does not have yet, so they are upserted
+  first.
+- **Never make a marketable contact.** Braze makes an unknown email a new
+  profile already subscribed, so writes use `_update_existing_only`.
+  Mailchimp adds with `status_if_new: transactional` and no `status`.
+- **Sends are at most once.** SES, Postmark, Twilio, Vonage and WhatsApp
+  take no idempotency key, so a retried timeout could send twice. Resend
+  (Idempotency-Key) and Dittofeed (messageId) are the exceptions.
+- **One-click unsubscribe** (RFC 8058) needs both headers covered by DKIM,
+  an https URL, and a POST that needs no cookie or redirect. Mail scanners
+  fetch GET links, so only POST unsubscribes. Postmark broadcast streams
+  manage their own unsubscribe unless support approves custom headers.
+- **WhatsApp** may send only a BSUID (`user_id`) in webhooks as usernames
+  roll out, sends only approved templates outside the 24 hour window, and
+  reports a marketing opt-out as error 131050 after the send.
+- **Webhooks**: SNS (SES) signs with a certificate fetched from an
+  amazonaws.com host, Resend uses Svix signatures, Postmark only basic
+  auth or a header, Twilio HMAC-SHA1 over the public URL and sorted
+  parameters, Vonage an HS256 JWT, WhatsApp `X-Hub-Signature-256`.
+  Postmark drops an event on any 4xx but 408 and 429.
 
 - **WhatsApp Business Platform** (snippet): business-initiated messages use
   pre-approved templates in marketing, utility or authentication categories,
