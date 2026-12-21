@@ -5,7 +5,7 @@ import { audienceRule, configSchema, type AudienceRule } from "@fluxwren/config"
 import { audienceMembers, audienceState, audienceSyncs, drafts, traitQueryState } from "@fluxwren/db";
 import { audienceSize } from "@fluxwren/worker";
 import { body } from "./body.js";
-import { ApiError, type ApiDeps, type Env } from "./context.js";
+import { ApiError, need, type ApiDeps, type Env } from "./context.js";
 import { published } from "./drafts.js";
 import { labels } from "./profiles.js";
 
@@ -66,6 +66,7 @@ export function audienceRoutes(deps: ApiDeps) {
 
   // B222: who is in an audience now, the newest joiners first, each with what to call them.
   w.get("/audiences/:key/members", async (c) => {
+    need(c.get("member"), "read");
     const ws = c.get("member").workspaceId;
     const key = c.req.param("key");
     return c.json(
