@@ -3,7 +3,9 @@
 
 // email_google drops the dots of a Gmail address (GA4 and the Google tag). email_google_dm also
 // drops its +tag (Data Manager).
-export type HashKind = "email" | "email_google" | "email_google_dm" | "phone" | "phone_digits" | "name" | "city" | "state" | "zip" | "country" | "id";
+// email_bare drops the dots and +tag of any address (Microsoft Ads). name_bare drops spaces and
+// punctuation too (LinkedIn).
+export type HashKind = "email" | "email_google" | "email_google_dm" | "email_bare" | "phone" | "phone_digits" | "name" | "name_bare" | "city" | "state" | "zip" | "country" | "id";
 
 const GMAIL = /^(.+)@(gmail\.com|googlemail\.com)$/;
 function gmail(email: string, tag: boolean): string {
@@ -24,9 +26,14 @@ export function normalise(kind: HashKind, value: string, country: string | undef
   switch (kind) {
     case "email":
     case "email_google":
-    case "email_google_dm": {
+    case "email_google_dm":
+    case "email_bare": {
       const e = v.toLowerCase().replace(/\s/g, "");
       if (!e.includes("@")) return undefined;
+      if (kind === "email_bare") {
+        const at = e.lastIndexOf("@");
+        return `${e.slice(0, at).split("+")[0]!.replace(/\./g, "")}${e.slice(at)}`;
+      }
       return kind === "email" ? e : gmail(e, kind === "email_google_dm");
     }
     case "phone":
@@ -35,6 +42,7 @@ export function normalise(kind: HashKind, value: string, country: string | undef
       return e164(v, country)?.slice(1);
     case "name":
       return v.toLowerCase();
+    case "name_bare":
     case "city":
       return v.toLowerCase().replace(/[\s\p{P}]/gu, "") || undefined;
     case "state":

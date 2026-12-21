@@ -11,6 +11,7 @@ import { mailchimp } from "./engagement/mailchimp.js";
 import { fixtures as ga4Fixtures, ga4 } from "./ga4/index.js";
 import { fixtures as googleAdsFixtures, googleAds } from "./google-ads/index.js";
 import { fixtures as hubspotFixtures, hubspot } from "./hubspot/index.js";
+import { fixtures as linkedinFixtures, linkedin } from "./linkedin/index.js";
 import { fixtures as metaFixtures, meta } from "./meta/index.js";
 import { fixtures as mixpanelFixtures, mixpanel } from "./mixpanel/index.js";
 import { fixtures as posthogFixtures, posthog } from "./posthog/index.js";
@@ -37,6 +38,7 @@ export const catalogue: Record<string, DestinationModule<any>> = {
   [mixpanel.name]: mixpanel,
   [meta.name]: meta,
   [tiktok.name]: tiktok,
+  [linkedin.name]: linkedin,
   [ga4.name]: ga4,
   [googleAds.name]: googleAds,
   [hubspot.name]: hubspot,
@@ -63,6 +65,7 @@ export const fixtures: Record<string, Fixture[]> = {
   mixpanel: mixpanelFixtures,
   meta: metaFixtures,
   tiktok: tiktokFixtures,
+  linkedin: linkedinFixtures,
   ga4: ga4Fixtures,
   "google-ads": googleAdsFixtures,
   hubspot: hubspotFixtures,
