@@ -219,7 +219,7 @@ export function SourcePage() {
   const pull = module?.kind === "pull";
   return (
     <>
-      <Link to="../settings?tab=sources" relative="path" className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+      <Link to="../../settings?tab=sources" relative="path" className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-4" /> Sources
       </Link>
       <PageHeader
@@ -265,14 +265,14 @@ export function SourcePage() {
               </Panel>
             )}
             <Panel id="received" title="What arrived">
-              <div className="grid gap-4">
-                {!pull && <p className="text-sm">{h.lastOkAt ? `Last good webhook ${ago(h.lastOkAt)}.` : "Nothing has arrived yet."}</p>}
-                {pull && h.days.length === 0 && <p className="text-sm">Nothing has changed in {module!.title} since you connected.</p>}
+              <div className="grid gap-5 sm:grid-cols-2">
+                {!pull && <p className="text-sm sm:col-span-2">{h.lastOkAt ? `Last good webhook ${ago(h.lastOkAt)}.` : "Nothing has arrived yet."}</p>}
+                {pull && h.days.length === 0 && <p className="text-sm sm:col-span-2">Nothing has changed in {module!.title} since you connected.</p>}
                 {h.days.length > 0 && (
                   <>
-                    <DayCounts label="Received per day" days={h.days.map((d) => ({ day: d.day, count: d.received }))} />
-                    <DayCounts label="Rejected per day" days={h.days.map((d) => ({ day: d.day, count: d.rejected }))} />
-                    {h.days.some((d) => d.suppressed > 0) && <DayCounts label="Dropped as erased people's, per day" days={h.days.map((d) => ({ day: d.day, count: d.suppressed }))} />}
+                    <DayCounts title="Received" label="Received per day" days={h.days.map((d) => ({ day: d.day, count: d.received }))} />
+                    <DayCounts title="Turned away" label="Rejected per day" days={h.days.map((d) => ({ day: d.day, count: d.rejected }))} />
+                    {h.days.some((d) => d.suppressed > 0) && <DayCounts title="Dropped as erased people's" label="Dropped as erased people's, per day" days={h.days.map((d) => ({ day: d.day, count: d.suppressed }))} />}
                   </>
                 )}
               </div>
