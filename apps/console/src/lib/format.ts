@@ -13,10 +13,17 @@ export function ago(at: string | Date | null | undefined): string {
 
 export const when = (at: string | Date) => dtf.format(new Date(at));
 export const count = (n: number) => n.toLocaleString("en");
-// Delivered and failed across a destination's paths (statuses from DELIVERY_STATUSES).
+// Delivered and failed across a destination's paths. The API shows sent under the tool's own word, so delivered is what is left.
+const NOT_DELIVERED = ["pending", "retrying", "skipped", "unconfirmed", "dead", "failed"];
 export function deliveries(paths: Record<string, { statuses: Record<string, number> }> = {}) {
-  const sum = (keys: string[]) => Object.values(paths).reduce((n, p) => n + keys.reduce((m, k) => m + (p.statuses[k] ?? 0), 0), 0);
-  return { sent: sum(["sent", "fired"]), failed: sum(["dead", "failed"]) };
+  let sent = 0;
+  let failed = 0;
+  for (const p of Object.values(paths))
+    for (const [k, n] of Object.entries(p.statuses)) {
+      if (k === "dead" || k === "failed") failed += n;
+      else if (!NOT_DELIVERED.includes(k)) sent += n;
+    }
+  return { sent, failed };
 }
 export const plural = (n: number, one: string, many = `${one}s`) => `${count(n)} ${n === 1 ? one : many}`;
 

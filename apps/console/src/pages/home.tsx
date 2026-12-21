@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PageHeader } from "@/app/shell";
+import { RouteMap } from "@/pages/route-map";
 import { call, get, type Checklist, type ChecklistItem, type Health } from "@/lib/api";
 import { ago, count, when } from "@/lib/format";
 import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
@@ -26,7 +27,7 @@ export function Home() {
     const warnings = c.items.filter((i) => !i.ok);
     return (
       <>
-        <PageHeader title={ws.name} lede="Setup is complete. Events reach every published destination." />
+        <PageHeader title={ws.name} lede="Setup is complete." />
         {warnings.length > 0 && (
           <ul className="mb-10 grid gap-3" aria-label="Warnings">
             {warnings.map((i) => (
@@ -42,7 +43,7 @@ export function Home() {
             ))}
           </ul>
         )}
-        <Today />
+        <RouteMap />
       </>
     );
   }
@@ -72,6 +73,9 @@ export function Home() {
             </Button>
           )}
         </section>
+      </div>
+      <div className="mt-12">
+        <RouteMap />
       </div>
     </>
   );
@@ -167,34 +171,3 @@ function SendToEngineer() {
   );
 }
 
-function Today() {
-  const { path } = useWorkspace();
-  const h = useQuery({ queryKey: ["health", path], queryFn: () => get<Health>(`${path}/health`), refetchInterval: 30_000 });
-  const rows = Object.entries(h.data?.windows["24h"] ?? {});
-  return (
-    <section aria-labelledby="today">
-      <h2 id="today" className="mb-3 text-xl font-semibold">
-        Last 24 hours
-      </h2>
-      {rows.length === 0 ? (
-        <p className="text-muted-foreground">No deliveries in the last 24 hours.</p>
-      ) : (
-        <ul className="divide-y border-y">
-          {rows.map(([name, d]) => {
-            const total = Object.values(d.paths).reduce((n, p) => n + p.total, 0);
-            return (
-              <li key={name}>
-                <Link to={`health#${name}`} className="flex items-baseline justify-between gap-4 py-3 hover:text-ring">
-                  <span>
-                    <span className="font-medium">{d.title}</span> <span className="font-mono text-sm text-muted-foreground">{name}</span>
-                  </span>
-                  <span className="text-muted-foreground">{count(total)} routed</span>
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </section>
-  );
-}
