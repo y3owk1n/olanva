@@ -212,8 +212,9 @@ payload a destination module produces. The tag is the build order step in
   adds the two profiles' counts.
 - B208 [7] Two routers working at once on events that share identifiers end
   with one profile and nothing parked.
-- B214 [7] The console's Profiles page finds a person from one search box by
-  email, phone, user id or anonymous id, and shows their identifiers,
+- B214 [7] The console's Profiles page lists the known people seen most recently
+  and finds a person from one search box by email, phone, user id or
+  anonymous id, and shows their identifiers,
   traits, consent, click ids and the audiences they are in now. Their
   activity is each event's count, value and last day from the daily counts,
   and their recent events across every profile merged into them. An event's

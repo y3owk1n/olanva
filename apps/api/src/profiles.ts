@@ -30,6 +30,35 @@ export function profileRoutes(_deps: ApiDeps) {
     return c.json({ profile: found });
   });
 
+  // B214: the known people seen most recently, from the latest events, each under the profile
+  // it merged into, with what to call them. A visitor with no email, phone or user id is left out.
+  w.get("/profiles/recent", async (c) => {
+    need(c.get("member"), "read");
+    const ws = c.get("member").workspaceId;
+    const people = await c.get("ws")(async (tx) => {
+      const seen = await tx.execute<{ id: string; at: string }>(sql`
+        select coalesce(p.merged_into, p.id) as id, max(e.received_at) as at
+        from (select profile_id, received_at from events where workspace_id = ${ws} and profile_id is not null order by received_at desc limit 2000) e
+        join profiles p on p.id = e.profile_id and p.workspace_id = ${ws}
+        where exists (select 1 from identifiers i where i.workspace_id = ${ws} and i.profile_id = coalesce(p.merged_into, p.id) and i.type in ('email', 'phone', 'user_id'))
+        group by 1 order by 2 desc limit 20`);
+      const ids = seen.rows.map((r) => r.id);
+      if (ids.length === 0) return [];
+      const [known, named] = await Promise.all([
+        tx.select().from(identifiers).where(and(eq(identifiers.workspaceId, ws), inArray(identifiers.profileId, ids), inArray(identifiers.type, ["email", "phone", "user_id"]))),
+        tx.select().from(traits).where(and(eq(traits.workspaceId, ws), inArray(traits.profileId, ids), inArray(traits.name, ["name", "first_name", "last_name", "firstName", "lastName"]))),
+      ]);
+      return seen.rows.map((r) => {
+        const t = (n: string) => named.find((x) => x.profileId === r.id && x.name === n)?.value;
+        const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
+        const full = str(t("name")) ?? ([str(t("first_name") ?? t("firstName")), str(t("last_name") ?? t("lastName"))].filter(Boolean).join(" ") || undefined);
+        const id = (type: string) => known.find((x) => x.profileId === r.id && x.type === type)?.value;
+        return { id: r.id, lastSeenAt: new Date(r.at).toISOString(), name: full ?? null, email: id("email") ?? null, phone: id("phone") ?? null, userId: id("user_id") ?? null };
+      });
+    });
+    return c.json({ people });
+  });
+
   w.get("/profiles/:id", async (c) => {
     need(c.get("member"), "read");
     const ws = c.get("member").workspaceId;
