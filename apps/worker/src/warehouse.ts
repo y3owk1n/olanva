@@ -3,7 +3,7 @@ import { GetObjectCommand, ListObjectsV2Command, type S3Client } from "@aws-sdk/
 import { and, asc, eq, gt, inArray, lte, sql } from "drizzle-orm";
 import type { Config } from "@fluxwren/config";
 import { eventRows, place, profileRow, type ColType, type Columns, type DestinationModule, type Row, type SendContext, type TableRow, type Warehouse } from "@fluxwren/destinations";
-import { identifiers, inWorkspace, profileConsent, profiles, traits, warehouseFiles, warehouseState, type Db } from "@fluxwren/db";
+import { identifiers, inWorkspace, profileConsent, profiles, suppressed, traits, warehouseFiles, warehouseState, type Db } from "@fluxwren/db";
 import type { RawLogLine } from "@fluxwren/spec";
 import { children } from "./rawlog.js";
 import type { Clock } from "./routing/clock.js";
@@ -49,14 +49,16 @@ export async function runWarehouses(deps: WarehouseDeps): Promise<number> {
         const ctx: SendContext = { fetch: deps.fetch ?? fetch, now: deps.now };
         await scan(deps, t);
         files += await loadFiles(deps, t, settings, ctx);
+        await renew(deps, t);
         await writeProfiles(deps, t, settings, ctx);
       } catch (err) {
         error = err instanceof Error ? err.message : String(err);
       }
+      // A clean run clears the last error, so the console never shows a fixed problem.
       await inWorkspace(deps.db, ws, (tx) =>
         tx
           .update(warehouseState)
-          .set({ leaseUntil: null, ...(error ? { lastError: error.slice(0, 1000), lastErrorAt: deps.now() } : {}) })
+          .set({ leaseUntil: null, lastError: error?.slice(0, 1000) ?? null, ...(error ? { lastErrorAt: deps.now() } : {}) })
           .where(and(eq(warehouseState.workspaceId, ws), eq(warehouseState.destination, name))),
       );
     }
@@ -64,20 +66,28 @@ export async function runWarehouses(deps: WarehouseDeps): Promise<number> {
   return files;
 }
 
-// Starts a destination at the hour it is first seen. A warehouse wanting older hours loads them again (B106).
+const where = (t: Target) => and(eq(warehouseState.workspaceId, t.ws), eq(warehouseState.destination, t.name));
+
+// Starts a destination at the hour it is first seen. A warehouse wanting older hours loads them
+// again (B106). A warehouse that bills each write runs at most every everyMs.
 async function lease(deps: WarehouseDeps, t: Target): Promise<boolean> {
   return inWorkspace(deps.db, t.ws, async (tx) => {
     const hour = new Date(Math.floor(deps.now().getTime() / HOUR) * HOUR);
     await tx.insert(warehouseState).values({ workspaceId: t.ws, destination: t.name, since: hour }).onConflictDoNothing();
+    const due = t.w.everyMs ? sql`(${warehouseState.scannedThrough} is null or ${warehouseState.scannedThrough} <= ${new Date(deps.now().getTime() - t.w.everyMs)})` : sql`true`;
     const got = await tx
       .update(warehouseState)
       .set({ leaseUntil: sql`now() + interval '10 minutes'` })
-      .where(and(eq(warehouseState.workspaceId, t.ws), eq(warehouseState.destination, t.name), sql`(${warehouseState.leaseUntil} is null or ${warehouseState.leaseUntil} < now())`))
+      .where(and(where(t), due, sql`(${warehouseState.leaseUntil} is null or ${warehouseState.leaseUntil} < now())`))
       .returning({ ws: warehouseState.workspaceId });
     return got.length > 0;
   });
 }
 
+// Held while a run is still working, so no second run loads the same tables (D34).
+async function renew(deps: WarehouseDeps, t: Target) {
+  await inWorkspace(deps.db, t.ws, (tx) => tx.update(warehouseState).set({ leaseUntil: sql`now() + interval '10 minutes'` }).where(where(t)));
+}
 // Lists raw log files from `since`, again from two hours before the last scan, as a file lands in
 // its hour up to a flush after it ends.
 async function scan(deps: WarehouseDeps, t: Target) {
@@ -109,6 +119,8 @@ async function scan(deps: WarehouseDeps, t: Target) {
   });
 }
 
+// The due files of a run, read and gated one by one, then written together: one write per table
+// a run, as a cloud warehouse bills each.
 async function loadFiles(deps: WarehouseDeps, t: Target, settings: unknown, ctx: SendContext): Promise<number> {
   const due = await inWorkspace(deps.db, t.ws, (tx) =>
     tx
@@ -119,24 +131,38 @@ async function loadFiles(deps: WarehouseDeps, t: Target, settings: unknown, ctx:
       .limit(FILES_A_RUN),
   );
   if (!due.length) return 0;
-  const tables = await t.w.columns(settings, ctx);
-  for (const f of due) {
-    const done = (set: Partial<typeof warehouseFiles.$inferInsert>) =>
-      inWorkspace(deps.db, t.ws, (tx) => tx.update(warehouseFiles).set({ ...set, updatedAt: deps.now() }).where(and(eq(warehouseFiles.workspaceId, t.ws), eq(warehouseFiles.destination, t.name), eq(warehouseFiles.key, f.key))));
-    try {
-      const report = await loadFile(deps, t, f.key, tables, settings, ctx);
-      await done({ status: "done", rows: report.loaded, report, error: null });
-    } catch (err) {
-      const attempts = f.attempts + 1;
-      const message = err instanceof Error ? err.message : String(err);
-      await done({ status: attempts >= MAX_ATTEMPTS ? "failed" : "queued", attempts, error: message.slice(0, 1000), nextAt: new Date(deps.now().getTime() + Math.min(2 ** attempts * 60_000, 6 * HOUR)) });
-      throw err;
+  const mark = (keys: string[], set: Partial<typeof warehouseFiles.$inferInsert>) =>
+    inWorkspace(deps.db, t.ws, (tx) => tx.update(warehouseFiles).set({ ...set, updatedAt: deps.now() }).where(and(eq(warehouseFiles.workspaceId, t.ws), eq(warehouseFiles.destination, t.name), inArray(warehouseFiles.key, keys))));
+  const reports = new Map<string, Report>();
+  const rows: TableRow[] = [];
+  const sum: Report = { loaded: 0, erased: 0, blocked: 0, noConsent: 0, droppedRows: 0, droppedValues: 0 };
+  try {
+    for (const f of due) {
+      const r = await readFile(deps, t, f.key, rows);
+      reports.set(f.key, r);
     }
+    const tables = await t.w.columns(settings, ctx);
+    await renew(deps, t);
+    await write(t, rows, tables, false, settings, ctx, sum);
+    await forgetErased(deps, t, rows, tables, settings, ctx);
+  } catch (err) {
+    const message = (err instanceof Error ? err.message : String(err)).slice(0, 1000);
+    for (const f of due) {
+      const attempts = f.attempts + 1;
+      await mark([f.key], { status: attempts >= MAX_ATTEMPTS ? "failed" : "queued", attempts, error: message, nextAt: new Date(deps.now().getTime() + Math.min(2 ** attempts * 60_000, 6 * HOUR)) });
+    }
+    throw err;
+  }
+  for (const f of due) {
+    const r = reports.get(f.key)!;
+    // Dropped rows and values are a run's, counted on its first file.
+    if (f === due[0]) Object.assign(r, { droppedRows: sum.droppedRows, droppedValues: sum.droppedValues });
+    await mark([f.key], { status: "done", rows: r.loaded, report: r, error: null });
   }
   return due.length;
 }
 
-async function loadFile(deps: WarehouseDeps, t: Target, key: string, tables: Record<string, Columns>, settings: unknown, ctx: SendContext): Promise<Report> {
+async function readFile(deps: WarehouseDeps, t: Target, key: string, rows: TableRow[]): Promise<Report> {
   const obj = await deps.s3.send(new GetObjectCommand({ Bucket: deps.bucket, Key: key }));
   const lines = gunzipSync(Buffer.from(await obj.Body!.transformToByteArray()))
     .toString("utf8")
@@ -145,8 +171,6 @@ async function loadFile(deps: WarehouseDeps, t: Target, key: string, tables: Rec
     .map((l) => JSON.parse(l) as RawLogLine)
     .filter((l) => l.ws === t.ws);
   const report: Report = { loaded: 0, erased: 0, blocked: 0, noConsent: 0, droppedRows: 0, droppedValues: 0 };
-  const rows: TableRow[] = [];
-  // Read in a transaction, written after it, so no warehouse call holds Postgres.
   await inWorkspace(deps.db, t.ws, async (tx) => {
     for (const g of await gate(tx, t.ws, t.config, lines)) {
       if (g.verdict !== "pass") {
@@ -158,12 +182,22 @@ async function loadFile(deps: WarehouseDeps, t: Target, key: string, tables: Rec
         continue;
       }
       const receivedAt = new Date(g.line.rcv);
-      rows.push(...eventRows(g.body, { id: g.line.id, source: g.line.src, receivedAt, at: eventTime(g.body, receivedAt), personKey: g.anchor }));
+      // The hash the raw log anchors the event by, so erasure finds exactly the person's rows (D12, B105).
+      rows.push(...eventRows(g.body, { id: g.line.id, source: g.line.src, receivedAt, at: eventTime(g.body, receivedAt), personKey: g.line.anchor.value }));
       report.loaded++;
     }
   });
-  await write(t, rows, tables, false, settings, ctx, report);
   return report;
+}
+
+// A person erased while the run was writing: their rows go again, as the erasure's own delete may
+// have come before the write (B105).
+async function forgetErased(deps: WarehouseDeps, t: Target, rows: TableRow[], tables: Record<string, Columns>, settings: unknown, ctx: SendContext) {
+  const keys = [...new Set(rows.map((r) => String(r.row["person_key"])))];
+  if (!keys.length) return;
+  const gone = [...(await inWorkspace(deps.db, t.ws, (tx) => suppressed(tx, t.ws, keys)))];
+  if (!gone.length) return;
+  for (const [table, cols] of Object.entries(tables)) if ("person_key" in cols) await t.w.remove(table, "person_key", gone, settings, ctx);
 }
 
 // Creates and widens tables as the rows need, then writes each table's rows, once per id.
@@ -187,28 +221,31 @@ async function write(t: Target, rows: TableRow[], tables: Record<string, Columns
 }
 
 // B104: profiles changed since the last run, five minutes back, as a change commits after its
-// time is taken. A profile that denied one of the destination's purposes is left out.
+// time is taken. Paged by (updated_at, id) at the database's precision. As for events, a profile
+// goes in only with each of the destination's purposes granted (B103).
 async function writeProfiles(deps: WarehouseDeps, t: Target, settings: unknown, ctx: SendContext) {
-  const [state] = await inWorkspace(deps.db, t.ws, (tx) => tx.select().from(warehouseState).where(and(eq(warehouseState.workspaceId, t.ws), eq(warehouseState.destination, t.name))));
-  let after = state!.profilesAt ? new Date(state!.profilesAt.getTime() - 5 * 60_000) : new Date(0);
+  const [start] = (await inWorkspace(deps.db, t.ws, (tx) => tx.execute<{ at: string }>(sql`select coalesce(profiles_at - interval '5 minutes', '-infinity')::text as at from ${warehouseState} where ${where(t)}`))).rows;
+  let after = { at: start!.at, id: "00000000-0000-0000-0000-000000000000" };
   let tables: Record<string, Columns> | undefined;
   for (;;) {
     const batch = await inWorkspace(deps.db, t.ws, async (tx) => {
       const ps = await tx
-        .select()
+        .select({ id: profiles.id, mergedInto: profiles.mergedInto, createdAt: profiles.createdAt, updatedAt: profiles.updatedAt, at: sql<string>`${profiles.updatedAt}::text` })
         .from(profiles)
-        .where(and(eq(profiles.workspaceId, t.ws), gt(profiles.updatedAt, after)))
-        .orderBy(asc(profiles.updatedAt))
+        .where(and(eq(profiles.workspaceId, t.ws), sql`(${profiles.updatedAt}, ${profiles.id}) > (${after.at}::timestamptz, ${after.id}::uuid)`))
+        .orderBy(asc(profiles.updatedAt), asc(profiles.id))
         .limit(PROFILES_A_BATCH);
       if (!ps.length) return { ps, rows: [] as TableRow[] };
       const ids = ps.map((p) => p.id);
-      const denied = t.purposes.length
-        ? new Set((await tx.select({ id: profileConsent.profileId }).from(profileConsent).where(and(eq(profileConsent.workspaceId, t.ws), inArray(profileConsent.profileId, ids), inArray(profileConsent.purpose, t.purposes), eq(profileConsent.granted, false)))).map((r) => r.id))
-        : new Set<string>();
+      const granted = new Map<string, number>();
+      if (t.purposes.length)
+        for (const r of await tx.select({ id: profileConsent.profileId }).from(profileConsent).where(and(eq(profileConsent.workspaceId, t.ws), inArray(profileConsent.profileId, ids), inArray(profileConsent.purpose, t.purposes), eq(profileConsent.granted, true))))
+          granted.set(r.id, (granted.get(r.id) ?? 0) + 1);
       const idRows = await tx.select().from(identifiers).where(and(eq(identifiers.workspaceId, t.ws), inArray(identifiers.profileId, ids)));
       const traitRows = await tx.select().from(traits).where(and(eq(traits.workspaceId, t.ws), inArray(traits.profileId, ids)));
       const rows = ps
-        .filter((p) => !denied.has(p.id))
+        // An absorbed profile has no consent of its own left, and its row only names the survivor.
+        .filter((p) => p.mergedInto || (granted.get(p.id) ?? 0) === t.purposes.length)
         .map((p) =>
           profileRow({
             id: p.id,
@@ -223,10 +260,11 @@ async function writeProfiles(deps: WarehouseDeps, t: Target, settings: unknown, 
     });
     if (!batch.ps.length) return;
     tables ??= await t.w.columns(settings, ctx);
-    await write(t, batch.rows, tables, true, settings, ctx, { droppedRows: 0, droppedValues: 0 });
-    const last = batch.ps.at(-1)!.updatedAt;
-    await inWorkspace(deps.db, t.ws, (tx) => tx.update(warehouseState).set({ profilesAt: last }).where(and(eq(warehouseState.workspaceId, t.ws), eq(warehouseState.destination, t.name))));
+    if (batch.rows.length) await write(t, batch.rows, tables, true, settings, ctx, { droppedRows: 0, droppedValues: 0 });
+    const last = batch.ps.at(-1)!;
+    after = { at: last.at, id: last.id };
+    await inWorkspace(deps.db, t.ws, (tx) => tx.update(warehouseState).set({ profilesAt: sql`${last.at}::timestamptz` }).where(where(t)));
     if (batch.ps.length < PROFILES_A_BATCH) return;
-    after = last;
+    await renew(deps, t);
   }
 }

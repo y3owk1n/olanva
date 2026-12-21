@@ -6,7 +6,7 @@ import { noBrowserConsent, profileOf, profilePurposes } from "./profile.js";
 
 export type Gated =
   | { line: RawLogLine; verdict: "erased" | "blocked" }
-  | { line: RawLogLine; verdict: "pass"; body: Record<string, any>; profile: string | null; granted: Set<string>; anchor: string };
+  | { line: RawLogLine; verdict: "pass"; body: Record<string, any>; profile: string | null; granted: Set<string> };
 
 // Raw log lines read again, as the router would judge them now (B36, B103): nothing of an erased
 // or suppressed person, nothing the plan blocks, and the purposes each event carries.
@@ -31,9 +31,7 @@ export async function gate(tx: Tx, ws: string, config: Config, lines: RawLogLine
     // B58: an event no browser collected goes by its profile's choices.
     const profile = await profileOf(tx, ws, config, body, undefined);
     const purposes = noBrowserConsent(body) ? await profilePurposes(tx, ws, profile) : (body["context"].consent.purposes as string[]);
-    // The identifier the event resolves by, as its line is anchored (D12).
-    const anchor = hashes[0] ?? line.anchor.value;
-    out.push({ line, verdict: "pass", body, profile, granted: new Set(["necessary", ...purposes]), anchor });
+    out.push({ line, verdict: "pass", body, profile, granted: new Set(["necessary", ...purposes]) });
   }
   return out;
 }

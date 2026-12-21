@@ -150,7 +150,8 @@ async function erase(deps: PrivacyDeps, job: Request) {
   });
 
   const destinations = await askDestinations(deps, ws, who);
-  const report = { profile: who.profiles[0] ?? null, identifiers: who.ids.length, keysDeleted: keys, destinations };
+  // The profiles, by id only, so a warehouse whose erasure failed can be asked again.
+  const report = { profile: who.profiles[0] ?? null, profiles: who.profiles, identifiers: who.ids.length, keysDeleted: keys, destinations };
   await inWorkspace(deps.db, ws, (tx) =>
     tx.insert(auditLog).values({ workspaceId: ws, actor: job.actor, action: "privacy.erased", target: job.id, at: deps.now(), detail: { profile: report.profile, identifiers: report.identifiers, keysDeleted: keys, destinations: destinations.map((d) => ({ destination: d.destination, status: d.status })) } }),
   );
@@ -188,14 +189,33 @@ export async function pollErasures(deps: PrivacyDeps): Promise<number> {
     tx
       .select()
       .from(privacyRequests)
-      .where(and(eq(privacyRequests.kind, "erase"), eq(privacyRequests.status, "done"), sql`${privacyRequests.report}->'destinations' @> '[{"status":"requested"}]'`)),
+      .where(
+        and(
+          eq(privacyRequests.kind, "erase"),
+          eq(privacyRequests.status, "done"),
+          sql`(${privacyRequests.report}->'destinations' @> '[{"status":"requested"}]' or ${privacyRequests.report}->'destinations' @> '[{"status":"failed"}]')`,
+        ),
+      ),
   );
   for (const job of open) {
-    const report = job.report as { destinations: DestinationErasure[] };
+    const report = job.report as { profiles?: string[]; destinations: DestinationErasure[] };
     const destinations: DestinationErasure[] = [];
     for (const d of report.destinations) {
       const conf = config(deps, job.workspaceId).destinations[d.destination];
       const module = conf ? deps.catalogue[conf.module] : undefined;
+      // A warehouse needs only the hashes the suppression kept and the profile ids, so a failed
+      // one is asked again (B105). A vendor needs the identifiers themselves, which are gone.
+      if (d.status === "failed" && module?.warehouse && module.erase && conf) {
+        try {
+          const kept = await asSystem(deps.db, (tx) => tx.select({ type: suppressions.type, hash: suppressions.hash }).from(suppressions).where(eq(suppressions.requestId, job.id)));
+          const ids: ErasedId[] = [...kept.map((k) => ({ type: k.type, value: "", key: k.hash })), ...(report.profiles ?? []).map((p) => ({ type: "profile", value: p, key: p }))];
+          const settings = await destinationSettings(deps, job.workspaceId, module, conf);
+          destinations.push({ destination: d.destination, title: d.title, ...(await module.erase(ids, settings, { fetch: deps.fetch ?? fetch, now: deps.now })) });
+        } catch (err) {
+          destinations.push({ ...d, message: err instanceof Error ? err.message : String(err) });
+        }
+        continue;
+      }
       if (d.status !== "requested" || !("ref" in d) || !d.ref || !module?.erasureStatus || !conf) {
         destinations.push(d);
         continue;

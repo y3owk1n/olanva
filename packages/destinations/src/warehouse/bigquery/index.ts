@@ -86,6 +86,8 @@ export const bigquery = defineWarehouse<S>({
   secrets: ["serviceAccount"],
   guide: ["Make the dataset first.", "IAM: a service account with BigQuery Data Editor on the dataset and BigQuery Job User on the project.", "Keys: add a JSON key and paste the file."],
   warehouse: {
+    // Each run is a billed job, so a run every 10 minutes, within B104's 15 for profiles.
+    everyMs: 10 * 60_000,
     async columns(s, ctx) {
       const out: Record<string, Record<string, string>> = {};
       for (const [t, c, ty] of await run(s, ctx, `SELECT table_name, column_name, data_type FROM \`${s.project}.${s.dataset}\`.INFORMATION_SCHEMA.COLUMNS`)) (out[t!] ??= {})[c!] = BACK[ty!] ?? ty!;

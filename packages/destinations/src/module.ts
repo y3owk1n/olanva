@@ -35,6 +35,8 @@ export type ErasedId = { type: string; value: string; key: string };
 
 // A warehouse (D34). Each call throws on failure, with the warehouse's own message.
 export type Warehouse<S> = {
+  // How often a run may write, where each write costs money. Every minute otherwise.
+  everyMs?: number;
   // Every table the destination's schema has, with its columns.
   columns(settings: S, ctx: SendContext): Promise<Record<string, Columns>>;
   create(table: string, columns: Record<string, ColType>, settings: S, ctx: SendContext): Promise<void>;

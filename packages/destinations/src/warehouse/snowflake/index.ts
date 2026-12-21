@@ -62,6 +62,8 @@ export const snowflake = defineWarehouse<S>({
   secrets: ["privateKey", "token"],
   guide: ["A user with a key pair, or a programmatic access token, and a role that can create tables in the schema.", "Make the schema first."],
   warehouse: {
+    // Each run is a billed job, so a run every 10 minutes, within B104's 15 for profiles.
+    everyMs: 10 * 60_000,
     async columns(s, ctx) {
       const out: Record<string, Record<string, string>> = {};
       for (const [t, c, ty] of await run(s, ctx, "SELECT TABLE_NAME, COLUMN_NAME, DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = ?", [s.schema])) (out[t!.toLowerCase()] ??= {})[c!.toLowerCase()] = BACK[ty!] ?? ty!;
