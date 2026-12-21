@@ -750,3 +750,44 @@ test("B106 an owner adds a warehouse, sees what it loaded, and loads the hours a
     await pg.drop();
   }
 });
+
+test("B114 B118 a marketer builds an audience, counts it before saving, and it has members once published", async ({ page }) => {
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("Audience shop", [[mia, "owner"]]);
+  const s = await app.sources(ws);
+  const order = (who: string, i: number) => ({ type: "track", event: "Order Completed", messageId: crypto.randomUUID(), userId: who, properties: { total: 20 + i } });
+  await s.fromServer([
+    { type: "identify", messageId: crypto.randomUUID(), userId: "u-jo", traits: { email: "jo@shop.example" } },
+    order("u-jo", 1),
+    order("u-jo", 2),
+    order("u-bo", 1),
+    order("u-max", 1),
+    order("u-max", 2),
+  ]);
+  await app.work();
+
+  await signIn(page, mia);
+  await page.goto(`${app.url}/w/${ws}/audiences`);
+  await expect(page.getByText("No audiences yet.")).toBeVisible();
+  const builder = page.getByRole("region", { name: "New audience" });
+  await builder.getByLabel("Name").fill("Repeat buyers");
+  await page.getByLabel("Condition 1 event").fill("Order Completed");
+  await page.getByLabel("Condition 1 how often").click();
+  await page.getByRole("option", { name: "at least", exact: true }).click();
+  await page.getByLabel("Condition 1 number").fill("2");
+  await page.getByLabel("Condition 1 days").fill("30");
+  await page.getByRole("button", { name: "Count members" }).click();
+  // B114: Jo and Max, and only Jo has an email.
+  await expect(page.getByRole("status")).toHaveText("2 people now. 50% have an email or phone an ad platform can match.");
+
+  await builder.getByRole("button", { name: "Add to draft" }).click();
+  const list = page.getByRole("list", { name: "Audiences" });
+  await expect(list).toContainText("did Order Completed at least 2 times in the last 30 days");
+  // B118: a draft, with no members until it is published.
+  await expect(list).toContainText("Not published yet.");
+  await app.audiences();
+  await publish(page);
+  await app.audiences();
+  await page.reload();
+  await expect(list).toContainText(/2 members, counted/);
+});

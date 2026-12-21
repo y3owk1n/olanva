@@ -8,7 +8,7 @@ import { asSystem, members, sourceState, workspaces, type Role } from "@fluxwren
 import { catalogue } from "@fluxwren/destinations";
 import { createIngest } from "@fluxwren/ingest";
 import { freshBucket, freshDatabase, seedSource, testS3 } from "@fluxwren/testkit";
-import { deliverDue, flushRawLog, pullSources, routeBatch, runPrivacy, runWarehouses, VersionCache } from "@fluxwren/worker";
+import { deliverDue, evaluateAudiences, flushRawLog, pullSources, routeBatch, runPrivacy, runWarehouses, VersionCache } from "@fluxwren/worker";
 
 const consoleDir = fileURLToPath(new URL("../../apps/console/dist", import.meta.url));
 
@@ -108,11 +108,17 @@ export async function startConsole(vendorFetch?: typeof fetch) {
     await runWarehouses({ db: t.db, versions: new VersionCache(t.db), catalogue, now: () => new Date(), secretKey, s3, bucket });
   }
 
+  // One pass of audience evaluation.
+  async function audiences() {
+    await evaluateAudiences({ db: t.db, versions: new VersionCache(t.db), now: () => new Date() });
+  }
+
   return {
     url,
     t,
     privacy,
     warehouses,
+    audiences,
     user,
     workspace,
     sources,
