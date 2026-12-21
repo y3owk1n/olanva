@@ -1,12 +1,15 @@
 import { createHash, createVerify, generateKeyPairSync } from "node:crypto";
 import { sql } from "drizzle-orm";
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { asSystem } from "@fluxwren/db";
 import { catalogue } from "@fluxwren/destinations";
 import { createIngest } from "@fluxwren/ingest";
 import { freshBucket, freshClickhouse, freshWarehouseDatabase, seedSource, testS3, CLICKHOUSE_TEST } from "@fluxwren/testkit";
 import { flushRawLog, routeBatch, runPrivacy, runWarehouses, VersionCache } from "@fluxwren/worker";
 import { harness } from "./harness.js";
+
+// Each test loads a warehouse several times over, slower under the whole suite.
+vi.setConfig({ testTimeout: 30_000 });
 
 let h: Awaited<ReturnType<typeof harness>>;
 const s3 = testS3();
