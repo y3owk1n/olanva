@@ -35,8 +35,9 @@ payload a destination module produces. The tag is the build order step in
 - B7 [1] An event with the same event id and source as one accepted in the
   last 24 hours is accepted and not queued again.
 - B8 [1] The browser SDK loads from the own-origin path and sends events to
-  the same origin. No request goes to any other host unless a destination's
-  browser part makes it.
+  the same origin, or to the source's collect host when it has one (B229).
+  No request goes to any other host unless a destination's browser part
+  makes it.
 - B9 [1] Events tracked while the network is down are sent once it returns,
   in order, with their original timestamps. Events tracked just before
   `pagehide` reach the collector.
@@ -459,7 +460,7 @@ payload a destination module produces. The tag is the build order step in
 
 - B170 [3] A new workspace shows a setup checklist whose items tick
   themselves from observed traffic: a page event through the own-origin
-  path, which needs https because browsers report the origin only there [3], `fw_id` set after consent [4], a consent answer read (with no banner,
+  path or the source's collect host, which needs https because browsers report the origin only there [3], `fw_id` set after consent [4], a consent answer read (with no banner,
   the page's own grant counts) [4], a
   server event carrying request context [3], a standard event seen [5], a
   browser and server pair with one event id for the workspace's main
@@ -547,6 +548,12 @@ payload a destination module produces. The tag is the build order step in
   enables that part.
 - B228 [12] An admin looks a plugin up by its name alone and is shown its
   latest version, which is the one that installs and stays pinned.
+- B229 [3] A site that cannot forward a path collects through a subdomain
+  of its own domain (D4). The owner names it on the source and is shown the
+  DNS record to add. The collector takes events there only from the
+  source's sites, keeps one visitor across pages, and the site's own server
+  still reads the visitor's cookies. A host outside the site's domain is
+  refused.
 
 ## Profile consent
 

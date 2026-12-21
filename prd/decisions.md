@@ -46,6 +46,17 @@ the real origin, served by the real origin's infrastructure, meets none of
 these. Recipes ship for Next.js, nginx, Caddy, Cloudflare Workers, Vercel and
 Netlify.
 
+Hosted site builders (Shopify, Webflow, Wix, Squarespace) cannot forward a
+path, so a browser source may instead name a collect host, a subdomain of
+its own site such as `collect.shop.com`, whose DNS points at the collector.
+The SDK loads from it and posts there with cookies. The collector answers
+CORS only on that host and only for the source's own origins, and sets
+`fw_id` and `fw_consent` for the parent domain, so the site's own server
+still reads them. The cost is the one above: Safari keeps cookies set by a
+subdomain that resolves elsewhere for 7 days, so a visitor who returns after
+a week is new, and blocklists can learn the host. The console offers it only
+as the way in for a site that cannot forward a path.
+
 ## D5. Cookies are set by the server, and the identity cookie waits for consent
 
 The collector sets two cookies on the site's origin, both `HttpOnly`,

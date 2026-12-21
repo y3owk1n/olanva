@@ -112,7 +112,7 @@ and are bound to the origins the config allows.
 
 ## Browser SDK
 
-- Loaded from the own-origin path as one bundle the collector assembles on publish (D16).
+- Loaded from the own-origin path as one bundle the collector assembles on publish (D16). A source with a collect host (D4) loads it from that host instead, and the SDK then sends to the host it came from, with `credentials: "include"`.
 - Holds a queue in memory and in `localStorage`. Flushes on 10 events, 2
   seconds, or `pagehide` (via `sendBeacon` or `fetch` with `keepalive`).
 - Sends the CMP's answer to `/v1/consent` as soon as it arrives on each
@@ -163,6 +163,8 @@ has no peer address, so pass `{ remoteAddress }` or use `trusted: "all"`.
 ## Cookies
 
 Set by the collector from step 4 (D5), read by the server SDK from step 2.
+Host-only on the own-origin path. Through a collect host they carry
+`Domain=` its parent, so the site's own server gets them too.
 Both are `1.` then base64url of JSON, so a later version can change the
 shape. They hold identifiers and choices, not credentials, so they are not
 signed.
