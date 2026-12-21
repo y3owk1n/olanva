@@ -16,6 +16,33 @@ import { call, get, type AuditEntry, type Replay, type Version } from "@/lib/api
 import { ago, itemLabel, when } from "@/lib/format";
 import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
 
+// What a person did, in words. An action this list does not know reads from its name.
+const DID: Record<string, string> = {
+  publish: "Published",
+  rollback: "Rolled back",
+  approve: "Approved changes",
+  replay: "Replayed deliveries",
+  "draft.edit": "Edited the draft",
+  "destination.test": "Sent a test",
+  "alert.create": "Added an alert",
+  "alert.update": "Changed an alert",
+  "alert.remove": "Removed an alert",
+  "connection.set": "Saved credentials",
+  "connection.remove": "Removed credentials",
+  "import.run": "Imported a file",
+  "member.set": "Changed someone's access",
+  "member.remove": "Removed someone",
+  "privacy.erase": "Erased a person",
+  "privacy.export": "Exported a person's data",
+  "privacy.downloaded": "Downloaded an export",
+  "source.create": "Added a source",
+  "source.update": "Changed a source",
+  "tagger.open": "Opened the tagger",
+  "tagger.test": "Tested a codeless rule",
+  "warehouse.reload": "Reloaded a warehouse",
+};
+const did = (a: string) => DID[a] ?? a.replace(/[._]/g, " ").replace(/^./, (c) => c.toUpperCase());
+
 export function History() {
   const [params, setParams] = useSearchParams();
   return (
@@ -163,7 +190,7 @@ function Audit() {
               <div className="whitespace-nowrap">{ago(e.at)}</div>
               <div className="max-w-52 truncate text-xs text-muted-foreground">{e.actor}</div>
             </TableCell>
-            <TableCell className="font-mono text-[13px]">{e.action}</TableCell>
+            <TableCell>{did(e.action)}</TableCell>
             <TableCell className="max-w-60 truncate text-muted-foreground">{e.target}</TableCell>
           </TableRow>
         ))}
