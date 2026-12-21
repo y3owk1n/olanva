@@ -1,8 +1,11 @@
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { DEFAULT_CONSENT, DEFAULT_IDENTITY, startAdapter, type Adapter, type ConsentItem, type IdentityItem } from "@fluxwren/consent";
+import { X } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -10,7 +13,7 @@ import { PageHeader } from "@/app/shell";
 import type { Config } from "@/lib/api";
 import { SavedInput } from "@/lib/saved-input";
 import { can, Failed, useDraft, useWorkspace } from "@/lib/workspace";
-import { Section } from "./settings";
+import { cn } from "@/lib/utils";
 
 type Kind = Adapter["adapter"];
 
@@ -72,30 +75,32 @@ export function ConsentPage() {
 
   return (
     <>
-      <PageHeader title="Consent" lede="What visitors can agree to, where their answer comes from, and what each answer allows. Changes go to the draft and need approval where approvals are on." />
-      <div className="grid gap-14">
-        <Section id="purposes" title="Purposes" lede="Necessary is always granted. Each destination names the purposes it needs, and gets an event only when all of them are granted.">
-          <ul className="mb-4 flex max-w-2xl flex-wrap gap-2">
+      <PageHeader title="Consent" lede="What visitors can agree to, and where their answer comes from." />
+      <div className="grid max-w-3xl gap-4">
+        <Panel id="purposes" title="Purposes" lede="A destination gets an event only when every purpose it needs is granted. Necessary always is.">
+          <ul className="mb-4 flex flex-wrap gap-2" aria-label="Purposes">
             {["necessary", ...consent.purposes].map((p) => (
-              <li key={p} className="flex items-center gap-1 rounded-md border px-2.5 py-1 font-mono text-sm">
-                {p}
-                {p !== "necessary" && edit && (
-                  <button type="button" aria-label={`Remove ${p}`} className="ml-1 text-muted-foreground hover:text-foreground" onClick={() => remove(p)}>
-                    ×
-                  </button>
-                )}
+              <li key={p}>
+                <Badge variant="outline" className={cn("h-7 gap-1 bg-background text-sm font-normal", p !== "necessary" && edit && "pr-1")}>
+                  {p}
+                  {p !== "necessary" && edit && (
+                    <Button variant="ghost" size="icon-xs" aria-label={`Remove ${p}`} className="size-5 rounded-sm text-muted-foreground" onClick={() => remove(p)}>
+                      <X />
+                    </Button>
+                  )}
+                </Badge>
               </li>
             ))}
           </ul>
           {edit && <AddPurpose taken={["necessary", ...consent.purposes]} add={(p) => change((c) => void c.purposes.push(p))} />}
-        </Section>
+        </Panel>
 
-        <Section id="tool" title="Consent banner" lede={TOOLS[consent.adapter.adapter].help}>
-          <div className="grid max-w-xl gap-6">
-            <div className="grid gap-2">
-              <Label htmlFor="adapter">Where the answer comes from</Label>
+        <Panel id="tool" title="Consent banner" lede={TOOLS[consent.adapter.adapter].help}>
+          <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor="adapter">Where the answer comes from</FieldLabel>
               <Select value={consent.adapter.adapter} disabled={!edit} onValueChange={(v) => change((c) => void (c.adapter = startAdapter(v as Kind, c.purposes)))}>
-                <SelectTrigger id="adapter">
+                <SelectTrigger id="adapter" className="w-full sm:w-72">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -106,29 +111,29 @@ export function ConsentPage() {
                   ))}
                 </SelectContent>
               </Select>
-              <p className="text-sm text-muted-foreground">Changing it starts the mapping below again from the banner's usual ids.</p>
-            </div>
+              <FieldDescription>Changing it resets the mapping below to the banner&apos;s usual ids.</FieldDescription>
+            </Field>
             <Mapping consent={consent} edit={edit} change={change} />
-          </div>
-        </Section>
+          </FieldGroup>
+        </Panel>
 
-        <Section id="gpc" title="Global Privacy Control" lede="A browser that sends the Global Privacy Control signal never grants these, whatever its banner answer says.">
+        <Panel id="gpc" title="Global Privacy Control" lede="Browsers sending this signal never grant these, whatever the banner says.">
           <Ticks purposes={consent.purposes} ticked={consent.gpc.deny} edit={edit} label={(p) => `GPC withdraws ${p}`} set={(next) => change((c) => void (c.gpc.deny = next))} />
-        </Section>
+        </Panel>
 
-        <Section id="visitor" title="Visitor id" lede="The fw_id cookie keeps a visitor's id across pages and visits, and lets your backend's events share it. It is set only once the visitor grants this purpose.">
-          <div className="grid max-w-xl gap-6">
+        <Panel id="visitor" title="Visitor id" lede="Remembers a visitor across pages and visits, and links your server's events to them. Set only once its purpose is granted.">
+          <FieldGroup>
             <PurposeSelect id="identity" label="Keep the visitor id with" value={identity.purpose} purposes={consent.purposes} edit={edit} set={(p) => change((_, i) => void (i.purpose = p))} />
             <PurposeSelect
               id="clicks"
-              label="Keep ad click ids (gclid, fbclid and the rest) for 90 days with"
+              label="Keep ad click ids for 90 days with"
               value={identity.clickIds.purpose}
               purposes={consent.purposes}
               edit={edit}
               set={(p) => change((_, i) => void (i.clickIds.purpose = p))}
             />
-            <div className="grid gap-2">
-              <Label htmlFor="param">Your own link parameter for the Google click id</Label>
+            <Field>
+              <FieldLabel htmlFor="param">Your own link parameter for the Google click id</FieldLabel>
               <SavedInput
                 id="param"
                 saved={identity.clickIds.param ?? ""}
@@ -139,12 +144,24 @@ export function ConsentPage() {
                   if (param !== (identity.clickIds.param ?? "")) change((_, i) => void (param ? (i.clickIds.param = param) : delete i.clickIds.param));
                 }}
               />
-              <p className="text-sm text-muted-foreground">Safari removes gclid from links. Add the same value under this name in your Google Ads tracking template and it is read instead.</p>
-            </div>
-          </div>
-        </Section>
+              <FieldDescription>Safari strips gclid from links. Add this parameter to your Google Ads tracking template and it is read instead.</FieldDescription>
+            </Field>
+          </FieldGroup>
+        </Panel>
       </div>
     </>
+  );
+}
+
+function Panel({ id, title, lede, children }: { id: string; title: string; lede: string; children: React.ReactNode }) {
+  return (
+    <section aria-labelledby={id} className="rounded-xl border bg-card p-5">
+      <h2 id={id} className="text-lg font-semibold">
+        {title}
+      </h2>
+      <p className="mt-0.5 mb-4 max-w-[62ch] text-sm text-muted-foreground">{lede}</p>
+      {children}
+    </section>
   );
 }
 
@@ -162,12 +179,10 @@ function AddPurpose({ taken, add }: { taken: string[]; add: (p: string) => void 
   }
   return (
     <form onSubmit={submit} className="flex max-w-md flex-wrap items-start gap-2">
-      <div className="grid flex-1 gap-1">
-        <Input aria-label="New purpose" placeholder="support_chat" value={name} onChange={(e) => setName(e.target.value)} aria-invalid={problem ? true : undefined} aria-describedby="purpose-problem" />
-        <p id="purpose-problem" className="text-sm text-fault" role={problem ? "alert" : undefined}>
-          {problem}
-        </p>
-      </div>
+      <Field className="flex-1" data-invalid={problem ? true : undefined}>
+        <Input aria-label="New purpose" placeholder="support_chat" value={name} onChange={(e) => setName(e.target.value)} aria-invalid={problem ? true : undefined} />
+        {problem && <FieldError>{problem}</FieldError>}
+      </Field>
       <Button type="submit" variant="outline">
         Add purpose
       </Button>
@@ -179,11 +194,11 @@ function Mapping({ consent, edit, change }: { consent: ConsentItem; edit: boolea
   const a = consent.adapter;
   if (a.adapter === "api")
     return (
-      <pre className="overflow-x-auto rounded-md bg-secondary px-4 py-3 font-mono text-sm">{`fluxwren.consent(["${consent.purposes[0] ?? "analytics"}"]); // the purposes the visitor chose`}</pre>
+      <pre className="overflow-x-auto rounded-md bg-secondary px-4 py-3 font-mono text-[13px]">{`fluxwren.consent(["${consent.purposes[0] ?? "analytics"}"]); // the purposes the visitor chose`}</pre>
     );
   if (a.adapter === "none")
     return (
-      <div className="grid gap-2">
+      <div className="grid gap-3">
         <p className="text-sm font-medium">Granted to every visitor</p>
         <Ticks purposes={consent.purposes} ticked={a.granted} edit={edit} label={(p) => `Grant ${p}`} set={(next) => change((c) => void ((c.adapter as typeof a).granted = next))} />
       </div>
@@ -194,7 +209,7 @@ function Mapping({ consent, edit, change }: { consent: ConsentItem; edit: boolea
       <p className="text-sm text-muted-foreground">{TOOLS[a.adapter].ids}. A purpose left empty is never granted.</p>
       {consent.purposes.map((p) => (
         <div key={p} className="grid gap-1.5 sm:grid-cols-[10rem_1fr] sm:items-center">
-          <Label htmlFor={`map-${p}`} className="font-mono">
+          <Label htmlFor={`map-${p}`}>
             {p}
           </Label>
           <SavedInput
@@ -226,10 +241,10 @@ function Mapping({ consent, edit, change }: { consent: ConsentItem; edit: boolea
 
 function Ticks({ purposes, ticked, edit, label, set }: { purposes: string[]; ticked: string[]; edit: boolean; label: (p: string) => string; set: (next: string[]) => void }) {
   return (
-    <ul className="grid gap-2">
+    <ul className="grid gap-3">
       {purposes.map((p) => (
         <li key={p}>
-          <label className="flex items-center gap-2 font-mono text-sm">
+          <label className="flex items-center gap-2.5 text-sm">
             <Checkbox checked={ticked.includes(p)} disabled={!edit} aria-label={label(p)} onCheckedChange={(on) => set(on ? [...ticked, p] : ticked.filter((x) => x !== p))} />
             {p}
           </label>
@@ -241,10 +256,10 @@ function Ticks({ purposes, ticked, edit, label, set }: { purposes: string[]; tic
 
 function PurposeSelect({ id, label, value, purposes, edit, set }: { id: string; label: string; value: string; purposes: string[]; edit: boolean; set: (p: string) => void }) {
   return (
-    <div className="grid gap-2">
-      <Label htmlFor={id}>{label}</Label>
+    <Field>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
       <Select value={value} disabled={!edit} onValueChange={set}>
-        <SelectTrigger id={id}>
+        <SelectTrigger id={id} className="w-full sm:w-56">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -255,6 +270,6 @@ function PurposeSelect({ id, label, value, purposes, edit, set }: { id: string; 
           ))}
         </SelectContent>
       </Select>
-    </div>
+    </Field>
   );
 }
