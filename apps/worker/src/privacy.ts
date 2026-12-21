@@ -133,6 +133,10 @@ async function erase(deps: PrivacyDeps, job: Request) {
       await tx.delete(rollups).where(and(eq(rollups.workspaceId, ws), inArray(rollups.profileId, p)));
       // The hashes each vendor holds stay in audience_sent until the next sync removes them (B116).
       await tx.delete(audienceMembers).where(and(eq(audienceMembers.workspaceId, ws), inArray(audienceMembers.profileId, p)));
+      // An engagement tool's ledger holds the person's own email or phone. The tool is asked to
+      // delete them below, so nothing of them stays here (D29).
+      const plain = Object.entries(config(deps, ws).destinations).filter(([, d]) => deps.catalogue[d.module]?.audience?.plain).map(([n]) => n);
+      if (plain.length) await tx.delete(audienceSent).where(and(eq(audienceSent.workspaceId, ws), inArray(audienceSent.profileId, p), inArray(audienceSent.destination, plain)));
       await tx.delete(identifiers).where(and(eq(identifiers.workspaceId, ws), inArray(identifiers.profileId, p)));
       await tx.delete(profiles).where(and(eq(profiles.workspaceId, ws), inArray(profiles.id, p)));
     }
