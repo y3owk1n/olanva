@@ -216,14 +216,16 @@ payload a destination module produces. The tag is the build order step in
   runs, send ledger rows and audience memberships, deletes the raw log keys
   of all its identifiers, removes it from synced audiences, and calls
   `erase` on every destination module that has one. The suppression keeps
-  only hashed identifiers.
+  only hashed identifiers. Subscriptions, flow runs, send ledger rows and
+  audience memberships are deleted from the steps that add them (11, 12).
 - B91 [9] An event carrying a suppressed identifier is dropped and counted,
   and written to neither the raw log nor the queue. This covers collected
   events, source connector records and CSV rows, so a pull source cannot
   bring an erased person back. An event that resolves to a suppressed
   profile through the graph is dropped at the router.
 - B92 [9] `fluxwren erase` prints a report naming each destination as requested,
-  confirmed, failed or not offered.
+  confirmed, failed or not offered. A requested one becomes confirmed or
+  failed when the vendor says so, checked hourly.
 - B93 [9] After erasure, raw log lines for that profile return personal
   fields as undecryptable on read and in replay.
 - B94 [9] `fluxwren export` with any identifier writes the profile, traits,

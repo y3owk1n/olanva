@@ -170,11 +170,15 @@ every request to the site is the wrong place for it.
 ## D12. Personal fields in the raw log are encrypted per identifier
 
 The collector writes the raw log before any profile exists, so it keys on
-what the event already has. Fields the tracking plan marks as personal
-(email, phone, name, address, IP) are encrypted with the key of the event's
-anchor identifier: its anonymous id, or its user id when it has no anonymous
-id. Keys live in Postgres, one per identifier. Erasure deletes the keys of
-every identifier in the profile. Why: the raw log is append-only and
+what the event already has. Personal fields (email, phone, name, address,
+IP, user id, a CRM's ids, and what the tracking plan marks) are encrypted
+with the key of the event's anchor identifier: its anonymous id, else its
+strongest identifier, as a connector's record often has only an email or a
+CRM id. The line names the anchor by hash only. Keys live in Postgres, one
+per identifier, keyed by the same hash. Erasure deletes the keys of every
+identifier in the profile. Suppression, keys and the graph share one
+normalising function, so a person found once is found everywhere. Why: the
+raw log is append-only and
 rewriting files for each erasure request does not scale. Crypto-shredding
 makes the old lines unreadable for that person without touching them.
 

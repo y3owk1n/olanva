@@ -314,6 +314,13 @@ API route, and roles are checked there (D19).
   with their issues and the plan's verdicts. `POST /w/:ws/imports` with
   `confirmed: true` queues every row as the collector would, into a file
   source (module `csv`), and records the import (B188).
+- **Privacy** (owners and privacy users): erase a person or export what
+  is held on them, by any one identifier, and each request's outcome per
+  destination. `POST /w/:ws/privacy/requests` queues one for the worker.
+  `GET /w/:ws/privacy/requests/:id/file` hands an export over once (B90,
+  B92, B94). A request keeps no identifier once done.
+- **Tracking plan** marks event properties and traits personal, kept
+  sealed in the raw log (B93).
 
 ## Destination module
 
@@ -330,8 +337,9 @@ export default defineDestination({
   purposes: ["marketing"],                                      // what a new destination needs by default
   match?: { clickIds, cookies, profile?: { clickWindowMs, ids } }, // what a connector event borrows from its profile (B185)
   app?: { account(settings), write(payload), only(payload, values) }, // an app that is also a source (B187)
-  server: { batchSize: 1000, send(batch, settings, { test? }) -> Result[],
-            erase?(identifiers, settings) },
+  server: { batchSize: 1000, send(batch, settings, { test? }) -> Result[] },
+  erase?(identifiers, settings) -> { status: requested | confirmed | failed, ref? },   // B90. Absent means not offered (B92)
+  erasureStatus?(ref, settings) -> same,                        // a requested one, polled hourly
   browser?: { load(settings), consent(allowed, settings), send(payload, settings) },
 });
 ```
@@ -366,7 +374,7 @@ source_state(source_id, cursor, last_run_at, running_until, last_ok_at, last_err
 imports(id, workspace_id, source_id, actor, file, spec, rows, imported, skipped)   # B188, B59, with the consent the file declared
 destination_values(workspace_id, destination, key, values)          # B187, what was last written to an app's record
 source_records(source_id, record, consent)                            # B59, a pulled record's last consent fields, so only a change counts
-source_days(source_id, day, received, rejected)                       # B189
+source_days(source_id, day, received, rejected, suppressed)           # B189, B91
 source_rejections(source_id, reason, count, last_seen_at, sample)     # B180, B189. No sample of an unsigned request
 alert_rules.kind silence, .source                                     # B189, nothing from the source for the window
 profile_click_ids(profile_id, type, value, captured_at)               # D27, latest per type
@@ -390,8 +398,9 @@ identifiers(type, value, profile_id, first_seen, last_seen)
 refused_links(a_type, a_value, b_type, b_value, reason, first_event_id, count, last_seen_at)   # B72, once per pair
 traits(profile_id, name, value, source, at)
 profile_consent(profile_id, purpose, granted, source, at)   # D31
-identifier_keys(type, value, key)        # D12, deleted on erasure
-suppressions(type, value, created_at, reason)
+identifier_keys(hash, id, key)           # D12, one per identifier by idHash(type, value), deleted on erasure
+suppressions(hash, type, request_id, created_at)   # B90, an erased person's identifiers, hashed
+privacy_requests(id, kind, type, value, actor, status, report, file)   # B90, B94. value and file cleared when done with
 violations(event, rule, day, action, message, count, sample, last_seen_at)   # B63, per day
 tagger_sessions(user_id, source_id, origin, mode, token_hash, secret_hash, expires_at)   # B163, B167
 ```
@@ -405,21 +414,28 @@ envelope fixed from step 1 so step 9 changes values, not the format:
 
 ```
 { "v": 1, "ws": "<workspace>", "src": "<source>", "rcv": "<received at>", "id": "<event id>",
-  "anchor": { "type": "anonymous_id" | "user_id", "value": "..." },
-  "pii": { "enc": "none", "data": { "<path>": <value>, ... } },
+  "anchor": { "type": "<identifier type>", "value": "<idHash(type, value)>" },
+  "pii": { "enc": "aes-256-gcm", "kid": "<key id>", "iv": "...", "ct": "..." },
   "event": { ...the event with the pii paths removed } }
 ```
 
-Personal fields are lifted out of `event` into `pii.data` by path. Until the
-privacy operations (step 9) let the plan mark fields, the paths are a fixed
-default list:
-`traits.email`, `traits.phone`, `traits.name`, `traits.firstName`,
-`traits.lastName`, `traits.address`, the same under `context.traits`, and
-`context.ip`. From step 9 `pii` becomes
-`{ "enc": "aes-256-gcm", "kid": "<anchor key id>", "iv": "...", "ct": "..." }`,
-encrypted with the anchor identifier's key (D12). A reader merges `pii.data`
-back into `event` when it can decrypt, and leaves the paths out when it
-cannot. Blocked events are kept too. Retention defaults to 90 days.
+Personal fields are lifted out of `event` by path and sealed with the
+anchor's key (D12): AES-256-GCM, a fresh IV per line, the workspace and
+event id as associated data, the tag at the end of `ct`. The paths are
+`userId`, `context.externalIds`, `traits.email`, `traits.phone`,
+`traits.name`, `traits.firstName`, `traits.lastName`, `traits.address`,
+the same under `context.traits`, and `context.ip`, plus what the plan
+marks `personal` (an event's own entry for its properties, the `*` entry
+for every event). A line with no personal fields keeps
+`{ "enc": "none", "data": {} }`, as lines from before step 9 do with
+their fields in the clear.
+
+The anchor is the event's anonymous id, else its strongest identifier
+(D13's order), else the event id alone. Its value is a hash, so the line
+names nobody. A reader merges the fields back when the key exists and
+leaves the paths out when erasure deleted it. Blocked events are kept too.
+Day partitions older than `FW_RAW_RETENTION_DAYS` (90) are deleted by
+their `dt=`, the day received (B95).
 
 ## Router order
 
@@ -428,7 +444,9 @@ them, attached the plan verdict and written the raw log.
 
 1. Plan: the collector never queues an event the plan blocks (D15), so the
    router never sees one. Range replay checks the current plan again (B60).
-2. Suppression: drop events whose resolved profile is suppressed.
+2. Suppression: drop events carrying a suppressed identifier, queued
+   before the erasure (B91). An erasure deletes the person's identifiers, so
+   the graph cannot lead back to them.
 3. Identity: resolve identifiers to a profile, apply merge rules (D13). The
    identifiers are the anonymous id (never a page-scoped one), the user id,
    `traits.email` and `traits.phone` (or `context.traits`), normalised as

@@ -186,6 +186,30 @@ response, not from script (D4).
   with a secret shown in Settings, Notifications, Webhooks ("signed with an
   ID unique to your store"). The connector takes whichever the merchant
   pastes.
+- **Mixpanel GDPR API** (primary, read 2026-12-21, the overview page only,
+  its per-endpoint pages 404): `POST https://mixpanel.com/api/app/data-deletions/v3.0/?token=<project token>`
+  (eu. or in. for those residencies), `Authorization: Bearer <GDPR OAuth
+  token>`, body `{distinct_ids (up to 1999), compliance_type GDPR|CCPA}`.
+  The task id is `results[0].tracking_id`. Status by GET on
+  `.../v3.0/<id>?token=`: PENDING, STAGING, STARTED, SUCCESS, FAILURE,
+  REVOKED, NOT_FOUND, UNKNOWN. Up to 30 days. 1 request a second.
+  Unconfirmed: how the OAuth token is made.
+- **PostHog person deletion** (primary, read 2026-12-21): find by
+  `GET /api/projects/:id/persons/?distinct_id=`, the person's uuid as `id`.
+  `DELETE /api/projects/:id/persons/:uuid/?delete_events=true` removes the
+  person at once (202) and queues the events. Status by
+  `GET .../persons/deletion_status?person_uuid=`, `pending` or `completed`.
+  Personal API key as Bearer, us.posthog.com or eu.posthog.com.
+  Unconfirmed: the scope (person:write is likely) and the status reply's
+  outer shape.
+- **HubSpot GDPR delete** (primary, read 2026-12-21):
+  `POST /crm/v3/objects/contacts/gdpr-delete` with
+  `{objectId: <email>, idProperty: "email"}`, 204. Permanent. An email not
+  found is blocklisted. Unconfirmed: the scope it needs and what a missing
+  contact returns.
+- **No deletion API** for the conversion endpoints of Meta, TikTok, GA4
+  (its User Deletion API needs OAuth, not the Measurement Protocol secret)
+  and Google Ads, so they report not offered.
 - **Not yet read**: Klaviyo, Customer.io, Braze,
   Mailchimp, Brevo and Dittofeed APIs, TikTok's audience API, WhatsApp opt-in
   policy, and Better Auth custom role definitions. Check each before its
