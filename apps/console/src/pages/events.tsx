@@ -161,7 +161,7 @@ export function Events() {
                 <TableHead className="pl-4">Event</TableHead>
                 <TableHead>Who</TableHead>
                 <TableHead className="max-sm:hidden">Source</TableHead>
-                <TableHead className="pr-4 text-right">When</TableHead>
+                <TableHead className="pr-4 text-right max-sm:hidden">When</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -175,9 +175,13 @@ export function Events() {
                         {label(e)}
                       </Link>
                     </TableCell>
-                    <TableCell className={`max-w-48 truncate ${same ? "text-muted-foreground/50" : e.userId ? "" : "text-muted-foreground"}`}>{person}</TableCell>
+                    <TableCell className="max-w-48 max-sm:pr-4">
+                      <span className={cn("block truncate", same ? "text-muted-foreground/50" : e.userId ? "" : "text-muted-foreground")}>{person}</span>
+                      {/* On a phone the time sits under the person, as the When column is hidden. */}
+                      <span className="block text-xs text-muted-foreground tabular-nums sm:hidden">{ago(e.receivedAt)}</span>
+                    </TableCell>
                     <TableCell className="text-muted-foreground max-sm:hidden">{e.source}</TableCell>
-                    <TableCell className="pr-4 text-right text-muted-foreground tabular-nums" title={when(e.receivedAt)}>
+                    <TableCell className="pr-4 text-right text-muted-foreground tabular-nums max-sm:hidden" title={when(e.receivedAt)}>
                       {ago(e.receivedAt)}
                     </TableCell>
                   </TableRow>
