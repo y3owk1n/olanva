@@ -1,6 +1,43 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { defineDestination, type Audience, type DestinationModule, type ErasedId, type Erasure, type SendContext } from "../module.js";
+import { defineDestination, resultFromResponse, type Audience, type DestinationModule, type ErasedId, type Erasure, type Result, type RoutedEvent, type SendContext } from "../module.js";
+
+// D29: a tracked event as an engagement tool takes it. The person's email, phone and user id
+// come from the event, else from its profile, which delivery fills in (match.profile.always).
+export type PersonEvent = { id: string; name: string; at: string; properties: Record<string, unknown>; email?: string; phone?: string; userId?: string };
+
+export function personEvent(e: RoutedEvent): PersonEvent | null {
+  if (e.type !== "track" || !e.event) return null;
+  const ctx = (e["context"] ?? {}) as Record<string, any>;
+  const traits = { ...ctx["traits"], ...(e["traits"] as object | undefined) } as Record<string, unknown>;
+  const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
+  const email = text(traits["email"])?.toLowerCase();
+  const phone = text(traits["phone"]);
+  const userId = text(e["userId"]) ?? text((ctx["externalIds"] as { type: string; id: string }[] | undefined)?.find((x) => x.type === "user_id")?.id);
+  const at = new Date(String(e["timestamp"] ?? e["receivedAt"] ?? ""));
+  return {
+    id: e.messageId,
+    name: e.event,
+    at: Number.isNaN(at.getTime()) ? new Date().toISOString() : at.toISOString(),
+    properties: (e["properties"] as Record<string, unknown> | undefined) ?? {},
+    ...(email && { email }),
+    ...(phone && { phone }),
+    ...(userId && { userId }),
+  };
+}
+
+// An event name as a tool that takes only letters, digits, _ and - wants it: Order Completed is order_completed.
+export const slug = (name: string, max: number) => name.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, max);
+
+// One request per payload, in order, each read the standard way (B31 to B33).
+export async function oneByOne(payloads: unknown[], ctx: SendContext, request: (p: any) => Promise<Response | Result>): Promise<Result[]> {
+  const out: Result[] = [];
+  for (const p of payloads) {
+    const r = await request(p);
+    out.push(r instanceof Response ? await resultFromResponse(r, ctx.now) : r);
+  }
+  return out;
+}
 
 type Def<S> = {
   name: string;
@@ -13,17 +50,37 @@ type Def<S> = {
   // An engagement tool (D29) messages people, so it is "messaging" and deletes them on an erasure.
   category?: "ads" | "messaging";
   erase?(ids: ErasedId[], settings: S, ctx: SendContext): Promise<Erasure>;
+  // The events the destination names, sent to the person in the tool (D29, B213). skip says why
+  // an event cannot go, such as no email, else map makes its payload.
+  events?: {
+    batchSize: number;
+    skip(e: PersonEvent, settings: S): string | undefined;
+    map(e: PersonEvent, settings: S): unknown;
+    send(payloads: unknown[], settings: S, ctx: SendContext): Promise<Result[]>;
+  };
 };
 
-// An audience destination: no rules and no events, only audiences synced to it (D25, D29). It
-// needs marketing by default. An ad one is protected under approvals (D23).
-export function defineAudience<S>(d: Def<S>): DestinationModule<S> {
+// An audience destination: no rules, only audiences synced to it (D25, D29), and for an engagement
+// tool the events its destination names. It needs marketing by default. An ad one is protected
+// under approvals (D23).
+export function defineAudience<S>({ events, ...d }: Def<S>): DestinationModule<S> {
   return defineDestination<S>({
     ...d,
     category: d.category ?? "ads",
     defaultPath: "server",
     purposes: ["marketing"],
-    map: () => null,
+    map: (e, s) => {
+      const p = events && personEvent(e);
+      return p ? events!.map(p, s) : null;
+    },
+    ...(events && {
+      skip: (e: RoutedEvent, s: S) => {
+        const p = personEvent(e);
+        return p ? events.skip(p, s) : "only tracked events go to an engagement tool";
+      },
+      server: { batchSize: events.batchSize, send: events.send },
+      match: { clickIds: [], cookies: [], profile: { ids: ["email", "phone", "user_id"], always: true as const } },
+    }),
     validate: () => [],
     maxEventAgeMs: Number.POSITIVE_INFINITY,
     async check(s, ctx) {

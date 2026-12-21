@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { Member } from "../module.js";
-import { body, defineAudience } from "../audiences/index.js";
+import { body, defineAudience, oneByOne, slug } from "../audiences/index.js";
 
 // Mailchimp tags in one audience, with traits as merge fields (D29). From Mailchimp's docs, read
 // 2026-12-21 (prd/research/engagement-mailchimp-brevo-dittofeed.md). Not verified against a live
@@ -48,6 +48,7 @@ export const mailchimp = defineAudience<Settings>({
   guide: [
     "In Mailchimp, under Profile, Extras, API keys, create a key.",
     "Each Fluxwren audience becomes a tag of its name in the Mailchimp audience you choose. People new to Mailchimp are added as transactional, so no campaign reaches them until they subscribe.",
+    "Events you choose go to people already in the audience, named in lower case with underscores, such as order_completed.",
   ],
   async check(s, ctx) {
     await call("/ping", {}, s, ctx.fetch);
@@ -91,6 +92,26 @@ export const mailchimp = defineAudience<Settings>({
     },
   },
   // Permanent deletion removes the person's details for good. Someone not in the audience is done.
+  // B213: an event on the audience member. Mailchimp has no event for an address that is not a
+  // member, so such a person is skipped. Its event names are short and its values strings.
+  events: {
+    batchSize: 50,
+    skip: (e) => (!e.email ? "no email to find the person in Mailchimp by" : slug(e.name, 30).length < 2 ? "Mailchimp needs an event name of 2 letters or more" : undefined),
+    map: (e) => ({
+      email: e.email,
+      body: { name: slug(e.name, 30), occurred_at: e.at, properties: Object.fromEntries(Object.entries(e.properties).map(([k, v]) => [k, typeof v === "string" ? v : JSON.stringify(v)])) },
+    }),
+    send: (payloads, s, ctx) =>
+      oneByOne(payloads, ctx, async (p) => {
+        const res = await ctx.fetch(`${api(s)}/lists/${s.audienceId}/members/${md5(p.email)}/events`, {
+          method: "POST",
+          headers: { authorization: `Bearer ${s.apiKey}`, "content-type": "application/json" },
+          body: JSON.stringify(p.body),
+          ...(ctx.signal && { signal: ctx.signal }),
+        });
+        return res.status === 404 ? { ok: true, skipped: "not in the Mailchimp audience" } : res;
+      }),
+  },
   async erase(people, s, ctx) {
     const list = [...new Set(people.filter((p) => p.type === "email" && p.value).map((p) => p.value.trim().toLowerCase()))];
     for (const email of list) await call(`/lists/${s.audienceId}/members/${md5(email)}/actions/delete-permanent`, { method: "POST" }, s, ctx.fetch, true);

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Member } from "../module.js";
-import { body, defineAudience } from "../audiences/index.js";
+import { body, defineAudience, oneByOne, slug } from "../audiences/index.js";
+import { resultFromResponse } from "../module.js";
 
 // Brevo lists, with traits as contact attributes (D29). From Brevo's docs, read 2026-12-21
 // (prd/research/engagement-mailchimp-brevo-dittofeed.md). Not verified against a live account.
@@ -50,6 +51,7 @@ export const brevo = defineAudience<Settings>({
   guide: [
     "In Brevo, under SMTP and API, API keys, create a key. If Brevo blocks unknown IP addresses, allow this server's.",
     "Each audience becomes a Brevo list of its name, in a folder called Fluxwren. Only contacts already in Brevo join it.",
+    "Events you choose go to contacts Brevo already has, named in lower case with underscores, such as order_completed.",
   ],
   async check(s, ctx) {
     const a = await call("/account", {}, s, ctx.fetch);
@@ -84,6 +86,31 @@ export const brevo = defineAudience<Settings>({
     async remove(list, members, s, ctx) {
       await call(`/contacts/lists/${list}/contacts/remove`, { method: "POST", json: { emails: emails(members) } }, s, ctx.fetch, true);
     },
+  },
+  // B213: only for a contact Brevo has. Its docs do not say whether an event makes one, so the
+  // contact is looked up first and a person it lacks is skipped.
+  events: {
+    batchSize: 50,
+    skip: (e) => (e.email ? undefined : "no email to find the person in Brevo by"),
+    map: (e) => ({
+      event_name: slug(e.name, 255),
+      identifiers: { email_id: e.email },
+      event_date: e.at,
+      event_properties: Object.fromEntries(Object.entries(e.properties).map(([k, v]) => [k.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 255), v])),
+    }),
+    send: (payloads, s, ctx) =>
+      oneByOne(payloads, ctx, async (p) => {
+        const init = (method: string, json?: unknown) => ({
+          method,
+          headers: { "api-key": s.apiKey, accept: "application/json", "content-type": "application/json" },
+          ...(json !== undefined && { body: JSON.stringify(json) }),
+          ...(ctx.signal && { signal: ctx.signal }),
+        });
+        const found = await ctx.fetch(`${API}/contacts/${encodeURIComponent(p.identifiers.email_id)}?identifierType=email_id`, init("GET"));
+        if (found.status === 404) return { ok: true, skipped: "not a Brevo contact" };
+        if (!found.ok) return resultFromResponse(found, ctx.now);
+        return ctx.fetch(`${API}/events`, init("POST", p));
+      }),
   },
   async erase(people, s, ctx) {
     const list = [...new Set(people.filter((p) => p.type === "email" && p.value).map((p) => p.value.trim().toLowerCase()))];

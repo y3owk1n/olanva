@@ -1,6 +1,6 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
-import { allowed, body, defineAudience, flag, traitsSetting } from "../audiences/index.js";
+import { allowed, body, defineAudience, flag, oneByOne, traitsSetting } from "../audiences/index.js";
 
 // Dittofeed (self-hosted), keyed by user id, with each audience as a true or false trait that a
 // Dittofeed trait segment uses (D29). Manual segments only append or replace, so they are not
@@ -33,6 +33,14 @@ async function call(path: string, init: { method?: string; json?: unknown; admin
   return b;
 }
 
+// Our event id where it is a UUID, else one made from it, the same each time.
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function uuidOf(id: string): string {
+  if (UUID.test(id)) return id;
+  const h = createHash("sha256").update(id).digest("hex");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-${((parseInt(h[16]!, 16) & 3) | 8).toString(16)}${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+
 const identify = (userId: string, traits: Record<string, unknown>) => ({ type: "identify", messageId: randomUUID(), userId, traits });
 
 export const dittofeed = defineAudience<Settings>({
@@ -44,6 +52,7 @@ export const dittofeed = defineAudience<Settings>({
   guide: [
     "In Dittofeed, under Settings, copy the write key, create an admin API key, and note the workspace ID.",
     "Each audience sets a true or false trait named after it, such as fw_repeat_buyers, on the user with the same user ID. Build a Dittofeed segment on that trait to use it.",
+    "Events you choose go to users by your user id, as track events of the same name.",
   ],
   // The write key on an empty batch, then the admin key on the segment list.
   async check(s, ctx) {
@@ -70,6 +79,16 @@ export const dittofeed = defineAudience<Settings>({
     },
   },
   // Deletes the users' events, traits and segment memberships.
+  // B213: a track call by user id, deduped by our event id. A user it makes has no address.
+  events: {
+    batchSize: 50,
+    skip: (e) => (e.userId ? undefined : "no user id. Dittofeed knows people by user id"),
+    map: (e) => ({ type: "track", messageId: uuidOf(e.id), userId: e.userId, event: e.name, timestamp: e.at, properties: e.properties }),
+    send: (payloads, s, ctx) =>
+      oneByOne(payloads, ctx, (p) =>
+        ctx.fetch(`${base(s)}/api/public/apps/track`, { method: "POST", headers: { authorization: s.writeKey, "content-type": "application/json" }, body: JSON.stringify(p), ...(ctx.signal && { signal: ctx.signal }) }),
+      ),
+  },
   async erase(people, s, ctx) {
     const userIds = [...new Set(people.filter((p) => p.type === "user_id" && p.value).map((p) => p.value))];
     if (userIds.length) await call("/api/admin/users/", { method: "DELETE", admin: true, json: { workspaceId: s.workspaceId, userIds } }, s, ctx.fetch);

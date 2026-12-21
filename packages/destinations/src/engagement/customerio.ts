@@ -1,6 +1,7 @@
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { Member } from "../module.js";
-import { allowed, body, defineAudience, traitsSetting } from "../audiences/index.js";
+import { allowed, body, defineAudience, oneByOne, traitsSetting } from "../audiences/index.js";
 
 // Customer.io manual segments (D29). From Customer.io's docs, read 2026-12-21
 // (prd/research/engagement-klaviyo-customerio-braze.md). Not verified against a live account.
@@ -32,6 +33,23 @@ async function call(url: string, init: { method?: string; json?: unknown }, s: S
 const emails = (members: Member[]) => [...new Set(members.flatMap((m) => m.email ?? []))];
 const segment = (s: Settings, list: string, action: "add_customers" | "remove_customers") => `${hosts(s).track}/api/v1/segments/${encodeURIComponent(list)}/${action}?id_type=email`;
 
+// Customer.io dedupes an event by a ULID. Ours is made from the event's time and id, so the same
+// event always has the same one.
+const CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+function ulid(at: string, id: string): string {
+  const bytes = Buffer.concat([Buffer.alloc(6), createHash("sha256").update(id).digest().subarray(0, 10)]);
+  bytes.writeUIntBE(Math.max(0, Date.parse(at)), 0, 6);
+  let n = BigInt(`0x${bytes.toString("hex")}`);
+  let out = "";
+  for (let i = 0; i < 26; i++) {
+    out = CROCKFORD[Number(n & 31n)] + out;
+    n >>= 5n;
+  }
+  return out;
+}
+// Event data fields that change how Customer.io sends a message (C3).
+const EVENT_RESERVED = ["from_address", "recipient", "reply_to"];
+
 export const customerio = defineAudience<Settings>({
   name: "customerio",
   title: "Customer.io",
@@ -41,6 +59,7 @@ export const customerio = defineAudience<Settings>({
   guide: [
     "In Customer.io, under Account settings, API credentials, create an App API key for the workspace.",
     "Each audience becomes a manual segment of its name. Only people already in Customer.io join it, so the sync never adds anyone Customer.io could message. Someone who reaches Customer.io later joins within a day.",
+    "Events you choose go to people by your user id, the id they have in Customer.io. Someone known only by email there gets no events.",
   ],
   async check(s, ctx) {
     const b = await call(`${hosts(s).track}/api/v1/accounts/region`, {}, s, ctx.fetch);
@@ -73,6 +92,22 @@ export const customerio = defineAudience<Settings>({
     },
   },
   // Suppress deletes the person and keeps them from being added again (C5).
+  // B213: by user id only. The docs do not say whether an event makes a person Customer.io lacks,
+  // and one made by id has no email to send to, so no event makes anyone emailable.
+  events: {
+    batchSize: 50,
+    skip: (e) => (e.userId ? undefined : "no user id. Customer.io gets events by the id people have there"),
+    map: (e) => ({ id: e.userId, body: { name: e.name, id: ulid(e.at, e.id), timestamp: Math.floor(Date.parse(e.at) / 1000), data: allowed(e.properties, EVENT_RESERVED) } }),
+    send: (payloads, s, ctx) =>
+      oneByOne(payloads, ctx, (p) =>
+        ctx.fetch(`${hosts(s).track}/api/v1/customers/${encodeURIComponent(p.id)}/events`, {
+          method: "POST",
+          headers: { authorization: `Bearer ${s.apiKey}`, "content-type": "application/json" },
+          body: JSON.stringify(p.body),
+          ...(ctx.signal && { signal: ctx.signal }),
+        }),
+      ),
+  },
   async erase(people, s, ctx) {
     const list = [...new Set(people.filter((p) => p.type === "email" && p.value).map((p) => p.value.trim().toLowerCase()))];
     for (const email of list) await call(`${hosts(s).track}/api/v1/customers/${encodeURIComponent(email)}/suppress`, { method: "POST" }, s, ctx.fetch);

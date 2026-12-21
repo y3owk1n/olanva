@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { allowed, body, defineAudience, flag, traitsSetting } from "../audiences/index.js";
+import { resultFromResponse, type Result } from "../module.js";
 
 // Braze has no list API a self-hosted tool may use, so each audience is a boolean custom
 // attribute, which a Braze segment filters on (D29). From Braze's docs, read 2026-12-21
@@ -42,6 +43,9 @@ async function call(path: string, json: unknown, s: Settings, fetcher: typeof fe
   return b;
 }
 
+// Names an event's properties cannot take (B4).
+const EVENT_RESERVED = ["time", "event_name"];
+
 const failure = (e: any) => new Error(`Braze: ${e?.type ?? JSON.stringify(e)}`);
 
 // The objects Braze refused, by index, or a throw when an error names none.
@@ -62,6 +66,7 @@ export const braze = defineAudience<Settings>({
     "In Braze, under Settings, APIs and identifiers, create a REST API key with users.track, users.delete and users.export.ids.",
     "Each audience sets a true or false attribute named after it, such as fw_repeat_buyers. Build a Braze segment on that attribute to use it.",
     "Only people already in Braze are updated, so the sync never adds anyone Braze could message. Someone who reaches Braze later is updated within a day.",
+    "Events you choose go to users Braze already has, by your user id or else email, as custom events of the same name.",
   ],
   // Braze has no key check, so this asks for one made-up user: a good key gets an empty answer (B4).
   async check(s, ctx) {
@@ -90,6 +95,37 @@ export const braze = defineAudience<Settings>({
     },
   },
   // Up to 50 a request. Braze deletes one profile per email, the unidentified first.
+  // B213: in update-only mode, so an event never makes a user (B14). By user id where the event has
+  // one, else email. Braze keeps no event id, so a retried request may count an event twice.
+  events: {
+    batchSize: 75,
+    skip: (e) => (e.userId || e.email ? undefined : "no user id or email to find the person in Braze by"),
+    map: (e) => ({
+      ...(e.userId ? { external_id: e.userId } : { email: e.email }),
+      name: e.name,
+      time: e.at,
+      properties: allowed(Object.fromEntries(Object.entries(e.properties).filter(([k]) => !k.startsWith("$"))), EVENT_RESERVED),
+      _update_existing_only: true,
+    }),
+    async send(payloads, s, ctx): Promise<Result[]> {
+      const res = await ctx.fetch(`${s.instance}/users/track`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${s.apiKey}`, "content-type": "application/json" },
+        body: JSON.stringify({ events: payloads }),
+        ...(ctx.signal && { signal: ctx.signal }),
+      });
+      if (!res.ok) {
+        const r = await resultFromResponse(res, ctx.now);
+        return payloads.map(() => r);
+      }
+      // A 2xx with errors refused those events by index and kept the rest (B3).
+      const b = await body(res);
+      const errors: any[] = b?.errors ?? [];
+      const at = new Map(errors.filter((e) => Number.isInteger(e?.index)).map((e) => [e.index as number, String(e.type ?? "refused")]));
+      if (at.size < errors.length) return payloads.map(() => ({ ok: false, retryable: false, error: { message: `Braze: ${JSON.stringify(errors.find((e) => !Number.isInteger(e?.index)))}` } }));
+      return payloads.map((_, i) => (at.has(i) ? { ok: false, retryable: false, error: { message: `Braze: ${at.get(i)}` } } : { ok: true, response: b }));
+    },
+  },
   async erase(people, s, ctx) {
     const list = [...new Set(people.filter((p) => p.type === "email" && p.value).map((p) => p.value.trim().toLowerCase()))];
     for (let i = 0; i < list.length; i += 50) {

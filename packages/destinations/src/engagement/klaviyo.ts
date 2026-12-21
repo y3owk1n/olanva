@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Member } from "../module.js";
-import { body, defineAudience, traitsSetting } from "../audiences/index.js";
+import { body, defineAudience, oneByOne, traitsSetting } from "../audiences/index.js";
 
 // Klaviyo lists, with traits as profile properties (D29). From Klaviyo's docs, read 2026-12-21
 // (prd/research/engagement-klaviyo-customerio-braze.md). Not verified against a live account.
@@ -44,6 +44,11 @@ async function ids(list: string[], s: Settings, fetcher: typeof fetch): Promise<
   return out;
 }
 
+const headers = (s: Settings) => ({ authorization: `Klaviyo-API-Key ${s.apiKey}`, revision: REVISION, accept: "application/vnd.api+json", "content-type": "application/vnd.api+json" });
+const E164 = /^\+[1-9]\d{7,14}$/;
+// Revenue, as Klaviyo's value on the event.
+const value = (p: Record<string, unknown>) => [p["revenue"], p["value"], p["total"]].find((v): v is number => typeof v === "number" && Number.isFinite(v));
+
 export const klaviyo = defineAudience<Settings>({
   name: "klaviyo",
   title: "Klaviyo",
@@ -53,6 +58,7 @@ export const klaviyo = defineAudience<Settings>({
   guide: [
     "In Klaviyo, under Settings, API keys, create a private key with full access to Profiles, Lists and Data privacy, and read access to Accounts.",
     "Each audience becomes a Klaviyo list of its name. People are added without subscribing them, so a flow sends only to those who consented in Klaviyo.",
+    "Events you choose arrive as Klaviyo metrics of the same name, so a Klaviyo flow can start from them. The key needs Events write access too.",
   ],
   async check(s, ctx) {
     const b = await call("accounts", {}, s, ctx.fetch);
@@ -101,6 +107,30 @@ export const klaviyo = defineAudience<Settings>({
       for (let i = 0; i < found.length; i += 1000)
         await call(`lists/${list}/relationships/profiles`, { method: "DELETE", json: { data: found.slice(i, i + 1000).map((id) => ({ type: "profile", id })) } }, s, ctx.fetch);
     },
+  },
+  // B213: a metric on the person's profile, deduped by our event id per profile and metric. Klaviyo
+  // makes a profile it lacks with no consent, as the sync does (K5).
+  events: {
+    batchSize: 50,
+    skip: (e) => (e.email || e.userId || (e.phone && E164.test(e.phone)) ? undefined : "no email, phone or user id to find the person in Klaviyo by"),
+    map: (e) => {
+      const v = value(e.properties);
+      const profile = { ...(e.email && { email: e.email }), ...(e.phone && E164.test(e.phone) && { phone_number: e.phone }), ...(e.userId && { external_id: e.userId }) };
+      return {
+        data: {
+          type: "event",
+          attributes: {
+            time: e.at,
+            unique_id: e.id,
+            properties: custom(e.properties),
+            ...(v !== undefined && { value: v }),
+            metric: { data: { type: "metric", attributes: { name: e.name } } },
+            profile: { data: { type: "profile", attributes: profile } },
+          },
+        },
+      };
+    },
+    send: (payloads, s, ctx) => oneByOne(payloads, ctx, (p) => ctx.fetch(`${API}/events`, { method: "POST", headers: headers(s), body: JSON.stringify(p), ...(ctx.signal && { signal: ctx.signal }) })),
   },
   // One deletion job per email, as Klaviyo takes one identifier each. It offers no status to check.
   async erase(people, s, ctx) {
