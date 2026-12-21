@@ -1,22 +1,33 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
+import { ArrowLeft, Radio, Search } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PageHeader } from "@/app/shell";
-import { ApiFailure, get, type Delivery, type EventDetail, type EventRow, type Source } from "@/lib/api";
+import { ApiFailure, get, type Delivery, type EventDetail, type EventRow, type Module, type Source } from "@/lib/api";
 import { ago, when } from "@/lib/format";
-import { Failed, useWorkspace } from "@/lib/workspace";
+import { Failed, useDraft, useWorkspace } from "@/lib/workspace";
+import { KindIcon, useCatalogue } from "@/pages/destinations";
 
 type Tailed = { src: string; rcv: string; id: string; type: string; event?: string; anonymousId?: string; userId?: string };
 
-const label = (e: { type: string; name?: string | null; event?: string }) => (e.type === "track" ? (e.event ?? e.name ?? "track") : e.type);
+const KIND: Record<string, string> = { page: "Page view", screen: "Screen view", identify: "Identify", group: "Group", alias: "Alias" };
+const label = (e: { type: string; name?: string | null; event?: string }) => (e.type === "track" ? (e.event ?? e.name ?? "Track") : (KIND[e.type] ?? e.type));
+// A known person by their id, anyone else as a short visitor tag.
+const who = (e: { userId?: string | null; anonymousId?: string | null }) => (e.userId ? e.userId : e.anonymousId ? `Visitor ${e.anonymousId.slice(-4)}` : "Unknown");
+
+const ALL = "__all";
 
 export function Events() {
   const { path } = useWorkspace();
   const [params, setParams] = useSearchParams();
   const filter = Object.fromEntries(params);
+  const [live, setLive] = useState(false);
+  const [source, setSource] = useState(ALL);
+  const [name, setName] = useState(ALL);
   const recent = useQuery({ queryKey: ["events", path, filter], queryFn: () => get<{ events: EventRow[] }>(`${path}/events?${params}`), refetchInterval: 10_000 });
   const sources = useQuery({ queryKey: ["sources", path], queryFn: () => get<{ sources: Source[] }>(`${path}/sources`).then((r) => r.sources) });
   const names = new Map((sources.data ?? []).map((s) => [s.id, s.name]));
@@ -27,49 +38,83 @@ export function Events() {
     setParams(q ? { q } : {});
   }
 
-  const rows = recent.data?.events ?? [];
+  const all = recent.data?.events ?? [];
+  const rows = all.filter((e) => (source === ALL || e.source === source) && (name === ALL || label(e) === name));
+  const options = (xs: string[]) => [...new Set(xs)].sort();
+
   return (
     <>
-      <PageHeader title="Events" lede="What your site and servers sent, and where each event went." />
-      <form onSubmit={search} className="mb-8 flex max-w-2xl gap-2" role="search">
-        <Input name="q" defaultValue={filter["q"] ?? ""} placeholder="Event id, order id, user id, visitor id or event name" aria-label="Search events" />
-        <Button type="submit" variant="outline">
-          Search
+      <PageHeader title="Events" lede="What your site and servers sent, and where it went.">
+        <Button variant={live ? "secondary" : "outline"} onClick={() => setLive((o) => !o)}>
+          <Radio /> {live ? "Stop watching" : "Watch live"}
         </Button>
-      </form>
-      <LiveTail names={names} />
-      <h2 className="mt-12 mb-3 text-xl font-semibold">{filter["q"] ? `Events matching ${filter["q"]}` : "Recent events"}</h2>
+      </PageHeader>
+      {live && <LiveTail names={names} />}
+      <div className="mb-4 flex flex-wrap gap-2">
+        <form onSubmit={search} className="relative min-w-60 flex-1" role="search">
+          <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input name="q" defaultValue={filter["q"] ?? ""} placeholder="Find a person, order or event id" aria-label="Search events" className="bg-card pl-9" />
+        </form>
+        <Select value={name} onValueChange={setName}>
+          <SelectTrigger aria-label="Event" className="w-44 bg-card">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>All events</SelectItem>
+            {options(all.map(label)).map((n) => (
+              <SelectItem key={n} value={n}>
+                {n}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select value={source} onValueChange={setSource}>
+          <SelectTrigger aria-label="Source" className="w-40 bg-card">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>All sources</SelectItem>
+            {options(all.map((e) => e.source)).map((n) => (
+              <SelectItem key={n} value={n}>
+                {n}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      {filter["q"] && (
+        <p className="mb-3 text-sm text-muted-foreground">
+          Matching <span className="font-medium text-foreground">{filter["q"]}</span>.{" "}
+          <button type="button" className="underline underline-offset-4" onClick={() => setParams({})}>
+            Clear
+          </button>
+        </p>
+      )}
       {recent.error ? (
         <Failed error={recent.error} retry={() => recent.refetch()} />
       ) : rows.length === 0 ? (
-        <p className="text-muted-foreground">{filter["q"] ? "No routed event matches. Events appear a second or two after they arrive." : "No events yet. They appear here a second or two after your site or server sends them."}</p>
+        <p className="rounded-xl border border-dashed px-6 py-12 text-center text-muted-foreground">
+          {all.length ? "Nothing matches these filters." : filter["q"] ? "No event matches. New events show up a second or two after they arrive." : "No events yet. They show up a second or two after your site or server sends them."}
+        </p>
       ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Event</TableHead>
-              <TableHead>Source</TableHead>
-              <TableHead>Who</TableHead>
-              <TableHead className="text-right">Received</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.map((e) => (
-              <TableRow key={`${e.eventId}-${e.source}`}>
-                <TableCell>
-                  <Link to={e.eventId} className="font-mono text-[13px] underline-offset-4 hover:underline">
-                    {label(e)}
-                  </Link>
-                </TableCell>
-                <TableCell>{e.source}</TableCell>
-                <TableCell className="max-w-56 truncate font-mono text-[13px]">{e.userId ?? e.anonymousId}</TableCell>
-                <TableCell className="text-right text-muted-foreground" title={when(e.receivedAt)}>
+        <ol aria-label="Recent events" className="rounded-xl border bg-card py-1">
+          {rows.map((e, i) => {
+            const person = who(e);
+            const same = i > 0 && who(rows[i - 1]!) === person;
+            return (
+              <li key={`${e.eventId}-${e.source}`} className={`relative grid grid-cols-[1fr_auto] items-baseline gap-x-4 px-4 py-2 hover:bg-accent/40 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_6rem_7rem] ${i > 0 && !same ? "mt-1 border-t pt-3" : ""}`}>
+                <Link to={e.eventId} className="truncate font-medium after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-ring">
+                  {label(e)}
+                </Link>
+                <span className={`order-last col-span-2 truncate text-sm sm:order-none sm:col-span-1 ${same ? "text-muted-foreground/50" : e.userId ? "" : "text-muted-foreground"}`}>{person}</span>
+                <span className="hidden truncate text-sm text-muted-foreground sm:block">{e.source}</span>
+                <span className="text-right text-sm text-muted-foreground tabular-nums" title={when(e.receivedAt)}>
                   {ago(e.receivedAt)}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+                </span>
+              </li>
+            );
+          })}
+        </ol>
       )}
     </>
   );
@@ -78,58 +123,47 @@ export function Events() {
 // B12 in the console: events as they arrive, before routing.
 function LiveTail({ names }: { names: Map<string, string> }) {
   const { path } = useWorkspace();
-  const [on, setOn] = useState(false);
   const [lines, setLines] = useState<Tailed[]>([]);
   const [state, setState] = useState<"connecting" | "live" | "lost">("connecting");
 
   useEffect(() => {
-    if (!on) return;
     setState("connecting");
     const es = new EventSource(`/api/v1${path}/tail`);
     es.addEventListener("ready", () => setState("live"));
     es.addEventListener("event", (m) => setLines((l) => [JSON.parse(m.data) as Tailed, ...l].slice(0, 200)));
     es.onerror = () => setState("lost");
     return () => es.close();
-  }, [on, path]);
+  }, [path]);
 
   return (
-    <section aria-labelledby="tail">
-      <div className="mb-3 flex items-center gap-3">
-        <h2 id="tail" className="text-xl font-semibold">
-          Live
-        </h2>
-        {on && (
-          <span className="text-sm text-muted-foreground" aria-live="polite">
-            {state === "live" ? "Listening" : state === "lost" ? "Connection lost. Retrying" : "Connecting"}
-          </span>
-        )}
-        <Button variant="outline" size="sm" className="ml-auto" onClick={() => setOn((o) => !o)}>
-          {on ? "Stop" : "Watch live"}
-        </Button>
-      </div>
-      {on && (
-        <ol className="max-h-80 overflow-y-auto rounded-md border bg-card font-mono text-[13px]" aria-label="Live events">
-          {lines.length === 0 && <li className="px-4 py-3 font-sans text-muted-foreground">Waiting for the next event. Open your site in another tab to send one.</li>}
-          {lines.map((l) => (
-            <li key={`${l.id}-${l.rcv}`} className="flex gap-4 border-b px-4 py-1.5 last:border-0">
-              <span className="text-muted-foreground tabular-nums">{new Date(l.rcv).toLocaleTimeString()}</span>
-              <span className="w-24 truncate text-muted-foreground">{names.get(l.src) ?? "source"}</span>
-              <span className="font-medium">{label(l)}</span>
-              <span className="ml-auto truncate text-muted-foreground">{l.userId ?? l.anonymousId}</span>
-            </li>
-          ))}
-        </ol>
-      )}
+    <section aria-label="Live" className="mb-6 overflow-hidden rounded-xl border border-primary/25 bg-card">
+      <p className="flex items-center gap-2 border-b px-4 py-2 text-sm" aria-live="polite">
+        <span className={`size-2 rounded-full ${state === "live" ? "animate-pulse bg-flow" : state === "lost" ? "bg-fault" : "bg-caution"}`} />
+        {state === "live" ? "Listening" : state === "lost" ? "Connection lost. Retrying" : "Connecting"}
+      </p>
+      <ol className="max-h-72 overflow-y-auto text-sm" aria-label="Live events">
+        {lines.length === 0 && <li className="px-4 py-3 text-muted-foreground">Waiting for the next event. Open your site in another tab to send one.</li>}
+        {lines.map((l) => (
+          <li key={`${l.id}-${l.rcv}`} className="grid grid-cols-[5.5rem_minmax(0,1fr)_minmax(0,1fr)] gap-4 border-b px-4 py-1.5 last:border-0">
+            <span className="text-muted-foreground tabular-nums">{new Date(l.rcv).toLocaleTimeString()}</span>
+            <span className="truncate font-medium">{label(l)}</span>
+            <span className="truncate text-muted-foreground">
+              {who(l)}, {names.get(l.src) ?? "source"}
+            </span>
+          </li>
+        ))}
+      </ol>
     </section>
   );
 }
 
-const STATUS_TONE: Record<string, string> = { sent: "text-flow", fired: "text-flow", dead: "text-fault", failed: "text-fault", retrying: "text-caution", pending: "text-caution", unconfirmed: "text-caution" };
 
 // B34: each copy received, and each destination's status, payload and vendor answer.
 export function EventView() {
   const { path } = useWorkspace();
   const { eventId } = useParams();
+  const draft = useDraft();
+  const catalogue = useCatalogue();
   const q = useQuery({ queryKey: ["event", path, eventId], queryFn: () => get<EventDetail>(`${path}/events/${eventId}`), refetchInterval: 5_000 });
 
   if (q.error instanceof ApiFailure && q.error.status === 404)
@@ -144,62 +178,119 @@ export function EventView() {
   if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
   const e = q.data;
   if (!e) return null;
-  const first = e.copies[0]!.body;
+  const first = e.copies[0]!;
+  const body = first.body;
+  const props = Object.entries((body["properties"] ?? body["traits"] ?? {}) as Record<string, unknown>);
+  const module = (dest: string) => catalogue.data?.find((m) => m.name === draft.data?.config.destinations[dest]?.module);
+
   return (
     <>
-      <PageHeader title={label({ type: String(first["type"]), event: first["event"] as string })} lede={`Event ${e.eventId}`} />
-      <section aria-labelledby="copies" className="mb-10">
-        <h2 id="copies" className="mb-3 text-xl font-semibold">
-          Received
-        </h2>
-        <ul className="grid gap-3">
-          {e.copies.map((c, i) => (
-            <li key={i}>
-              <details className="rounded-md border bg-card">
-                <summary className="cursor-pointer px-4 py-2.5">
-                  From <span className="font-medium">{c.source}</span> {ago(c.receivedAt)}, routed under version {c.configVersion}
-                </summary>
-                <Json value={c.body} />
-              </details>
-            </li>
-          ))}
-        </ul>
-      </section>
-      <section aria-labelledby="deliveries">
-        <h2 id="deliveries" className="mb-3 text-xl font-semibold">
-          Deliveries
-        </h2>
-        {e.deliveries.length === 0 ? <p className="text-muted-foreground">No destination took this event.</p> : <ul className="grid gap-3">{e.deliveries.map((d) => <DeliveryRow key={`${d.destination}-${d.path}`} d={d} />)}</ul>}
-      </section>
+      <Link to=".." relative="path" className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+        <ArrowLeft className="size-4" /> Events
+      </Link>
+      <PageHeader
+        title={label({ type: String(body["type"]), event: body["event"] as string })}
+        meta={
+          <>
+            <span title={when(first.receivedAt)}>{ago(first.receivedAt)}</span>
+            <span>{who({ userId: body["userId"] as string, anonymousId: body["anonymousId"] as string })}</span>
+            <span className="font-mono text-xs">{e.eventId}</span>
+          </>
+        }
+      />
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <section aria-labelledby="deliveries" className="min-w-0">
+          <h2 id="deliveries" className="mb-3 text-xl font-semibold">
+            Where it went
+          </h2>
+          {e.deliveries.length === 0 ? (
+            <p className="rounded-xl border border-dashed px-6 py-10 text-center text-muted-foreground">No destination took this event.</p>
+          ) : (
+            <ul className="divide-y rounded-xl border bg-card">
+              {e.deliveries.map((d) => (
+                <DeliveryRow key={`${d.destination}-${d.path}`} d={d} module={module(d.destination)} />
+              ))}
+            </ul>
+          )}
+        </section>
+        <aside className="self-start divide-y rounded-xl border bg-card">
+          <section aria-labelledby="props" className="px-5 py-4">
+            <h2 id="props" className="mb-2 font-semibold">
+              {body["type"] === "identify" ? "Traits" : "Properties"}
+            </h2>
+            {props.length === 0 ? (
+              <p className="text-sm text-muted-foreground">None</p>
+            ) : (
+              <dl className="grid gap-2 text-sm">
+                {props.map(([k, v]) => (
+                  <div key={k}>
+                    <dt className="text-muted-foreground">{k}</dt>
+                    <dd className="break-all">{typeof v === "object" && v !== null ? JSON.stringify(v) : String(v)}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+          </section>
+          <section aria-labelledby="copies" className="px-5 py-4">
+            <h2 id="copies" className="mb-2 font-semibold">
+              Received
+            </h2>
+            <ul className="grid gap-2 text-sm">
+              {e.copies.map((c, i) => (
+                <li key={i}>
+                  <details>
+                    <summary className="cursor-pointer">
+                      From {c.source}, {ago(c.receivedAt)}
+                    </summary>
+                    <p className="mt-1 text-xs text-muted-foreground">Routed by published version {c.configVersion}</p>
+                    <Json value={c.body} />
+                  </details>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </aside>
+      </div>
     </>
   );
 }
 
-function DeliveryRow({ d }: { d: Delivery }) {
+const TONE: Record<string, string> = { sent: "bg-flow/10 text-flow", fired: "bg-flow/10 text-flow", dead: "bg-fault/10 text-fault", failed: "bg-fault/10 text-fault", retrying: "bg-caution/10 text-caution", pending: "bg-caution/10 text-caution", unconfirmed: "bg-caution/10 text-caution" };
+
+function DeliveryRow({ d, module }: { d: Delivery; module: Module | undefined }) {
   return (
-    <li className="rounded-md border bg-card">
-      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 px-4 py-3">
-        <span className="font-medium">{d.destination}</span>
-        <span className="text-sm text-muted-foreground">{d.path}</span>
-        <span className={`font-medium ${STATUS_TONE[d.status] ?? ""}`}>{d.label}</span>
-        {d.skipReason && <span className="text-sm text-muted-foreground">because {d.skipReason}</span>}
-        {d.fallback && <span className="text-sm text-muted-foreground">sent on the server because the browser copy did not arrive</span>}
-        <span className="ml-auto text-sm text-muted-foreground">
+    <li className="px-4 py-3.5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <KindIcon module={module} className="size-8" />
+        <span className="min-w-0">
+          <span className="block font-medium">{module?.title ?? d.destination}</span>
+          <span className="block text-xs text-muted-foreground">
+            <span className="font-mono">{d.destination}</span>, {d.path === "browser" ? "from the browser" : "from the server"}
+          </span>
+        </span>
+        <Badge variant="secondary" className={`ml-auto ${TONE[d.status] ?? ""}`}>
+          {d.label}
+        </Badge>
+      </div>
+      <div className="mt-1.5 pl-11 text-sm text-muted-foreground">
+        {d.skipReason && <p>Skipped because {d.skipReason}</p>}
+        {d.fallback && <p>Sent from the server because the browser copy did not arrive</p>}
+        <p>
           {d.attempts > 0 && `${d.attempts} ${d.attempts === 1 ? "attempt" : "attempts"}. `}
           {d.status === "retrying" && d.nextAt ? `Next try ${ago(d.nextAt)}` : `Updated ${ago(d.updatedAt)}`}
-        </span>
+        </p>
       </div>
       {d.error && (
-        <div className="border-t bg-fault/5 px-4 py-3 text-sm">
+        <div className="mt-2 ml-11 rounded-lg bg-fault/5 px-3 py-2 text-sm">
           <p className="font-medium text-fault">{d.error.message}</p>
           {d.error.field && <p className="mt-1">Field: <span className="font-mono">{d.error.field}</span></p>}
           {d.error.fix && <p className="mt-1">{d.error.fix}</p>}
         </div>
       )}
       {(d.payload != null || d.response != null) && (
-        <details className="border-t">
-          <summary className="cursor-pointer px-4 py-2 text-sm">Payload and answer</summary>
-          <div className="grid gap-px md:grid-cols-2">
+        <details className="mt-2 ml-11 text-sm">
+          <summary className="cursor-pointer text-muted-foreground hover:text-foreground">Payload and answer</summary>
+          <div className="mt-1 grid gap-2 md:grid-cols-2">
             <Json value={d.payload} title="Sent" />
             <Json value={d.response} title="Answer" />
           </div>
@@ -211,8 +302,8 @@ function DeliveryRow({ d }: { d: Delivery }) {
 
 function Json({ value, title }: { value: unknown; title?: string }) {
   return (
-    <div className="min-w-0 border-t px-4 py-3">
-      {title && <p className="mb-1 text-sm font-medium">{title}</p>}
+    <div className="mt-2 min-w-0 rounded-lg bg-muted/60 px-3 py-2">
+      {title && <p className="mb-1 text-xs font-medium">{title}</p>}
       <pre className="overflow-x-auto font-mono text-xs leading-relaxed">{value == null ? "nothing" : JSON.stringify(value, null, 2)}</pre>
     </div>
   );
