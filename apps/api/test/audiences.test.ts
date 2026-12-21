@@ -192,6 +192,37 @@ test("B116 someone who leaves while the destination is turned off is removed fro
   expect(meta.calls.filter((c) => c.method === "POST" && c.path.endsWith("/customaudiences"))).toHaveLength(1);
 });
 
+test("B116 an erased person is removed from a list that is no longer synced, before the erasure is confirmed", async () => {
+  const buyers = { event: "Order Completed", days: 30 };
+  const dest = (enabled: boolean) => ({ ads: { module: "meta-audiences", settings: { adAccountId: "1234567" }, connection: "ads", purposes: ["marketing"], enabled } });
+  for (const off of [{ destinations: dest(false) }, { destinations: dest(true), audiences: {} }]) {
+    const meta = fakeMeta();
+    const s = await shop(
+      { destinations: dest(true), audiences: { lapsed: { name: "Lapsed buyers", rule: buyers, destinations: ["ads"] } } },
+      { ads: { module: "meta-audiences", secrets: { accessToken: "meta-token-0123456789abcdef" } } },
+      meta.fetch,
+    );
+    expect((await s.publish()).status).toBe(200);
+    await s.collect([...s.shopper("jo", "jo@shop.example", ads, [2]), ...s.shopper("bo", "bo@shop.example", ads, [2])]);
+    await s.run();
+    expect(meta.held.size).toBe(2);
+
+    // Turned off, or the audience taken off the destination.
+    expect((await s.publish(off)).status).toBe(200);
+    const asked = await s.users.pia!.post(`${s.path}/privacy/requests`, { kind: "erase", type: "email", value: "jo@shop.example" });
+    await runPrivacy({ ...(await s.deps()), now: () => new Date() });
+    const erasure = async () => (await s.users.pia!.get(`${s.path}/privacy/requests/${asked.body.request.id}`)).body.request.report.destinations;
+    await pollErasures(await s.deps());
+    expect(await erasure()).toEqual([expect.objectContaining({ destination: "ads", status: "requested" })]);
+
+    s.clock.now += 20 * 60_000;
+    await s.run();
+    expect([...meta.held]).toEqual([sha("bo@shop.example")]);
+    await pollErasures(await s.deps());
+    expect(await erasure()).toEqual([expect.objectContaining({ destination: "ads", status: "confirmed" })]);
+  }
+});
+
 test("B117 B118 a window past the lookback, an unknown property or an audience inside itself is refused, naming why", async () => {
   const s = await shop({ destinations: {}, rollups: { "Order Completed": ["category"] } }, {});
   const tooLong = { event: "Order Completed", days: 120 };
