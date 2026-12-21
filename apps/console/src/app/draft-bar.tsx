@@ -137,6 +137,14 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
   const d = draft.data;
   // A save shows up here: the bar lifts and the count pops. Not on first load or a workspace switch.
   const bar = useRef<HTMLElement>(null);
+  const placed = useRef<DOMRect>(undefined);
+  const [, resized] = useState(0);
+  useEffect(() => {
+    if (!open) return;
+    const r = () => resized((n) => n + 1);
+    addEventListener("resize", r);
+    return () => removeEventListener("resize", r);
+  }, [open]);
   const seen = useRef<{ path: string; revision: number }>(undefined);
   const [bumped, setBumped] = useState<number>();
   useEffect(() => {
@@ -347,7 +355,9 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
         </div>
   );
   // Open, the changes grow up out of the bar in a dialog laid over it, so the page behind dims and holds still.
-  const at = open ? bar.current?.getBoundingClientRect() : undefined;
+  // Kept after close, so the panel folds back to where it opened.
+  if (open && bar.current) placed.current = bar.current.getBoundingClientRect();
+  const at = placed.current;
 
   return (
     <section ref={bar} aria-label="Unpublished changes" className="animate-in fade-in slide-in-from-bottom-4 duration-300">
