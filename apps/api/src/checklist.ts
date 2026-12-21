@@ -78,9 +78,9 @@ const ITEMS: Item[] = [
   {
     id: "server",
     half: "engineer",
-    title: "Server events carry the visitor's request context",
+    title: "Server events can be matched to the visitor",
     missing: "Server events don't carry the visitor's IP address and browser yet, so ad platforms can't match them. Send them from inside the visitor's request with fluxwren.fromRequest(request).",
-    stale: "No server events with request context in the last hour.",
+    stale: "No server event in the last hour came with the visitor's IP address and browser.",
     freshMs: HOUR,
     evidence: (tx, ws, _, since) =>
       latest(
@@ -118,9 +118,9 @@ const ITEMS: Item[] = [
   {
     id: "pair",
     half: "engineer",
-    title: "Browser and server send the main conversion with one event id",
+    title: "Each main conversion counts once from the site and the server",
     missing: "The main conversion hasn't arrived from both the site and the server as one event yet, so it may be counted twice. Give both copies the same id, such as the order id, with the dedupKey option.",
-    stale: "No matched conversion pair in the last day.",
+    stale: "No conversion arrived from both the site and the server in the last day.",
     freshMs: 24 * HOUR,
     evidence: (tx, ws, conversion, since) =>
       latest(
@@ -132,7 +132,7 @@ const ITEMS: Item[] = [
     id: "tested",
     half: "marketer",
     title: "A destination took a test event",
-    missing: "No destination has taken a test event yet. Open a destination and send a test, which shows the vendor's answer before anything goes live.",
+    missing: "No destination has taken a test event yet. Open a destination and send a test, which shows what the tool said before anything goes live.",
     stale: "",
     freshMs: Number.POSITIVE_INFINITY,
     applies: testable,
@@ -183,7 +183,7 @@ export async function evaluate(tx: Tx, ws: string, now: Date, catalogue: ApiDeps
     items.push({
       id: item.id,
       half: item.half,
-      title: item.title.replace("the main conversion", conversion),
+      title: item.title.replace("main conversion", conversion),
       done,
       ok,
       lastSeenAt,

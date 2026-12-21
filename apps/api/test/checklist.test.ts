@@ -90,7 +90,7 @@ test("B170 checklist items tick themselves from traffic and publishing", async (
   l = await s.list();
   expect(l.items.every((i: any) => i.done && i.ok)).toBe(true);
   expect(l.complete).toBe(true);
-  expect(l.items.find((i: any) => i.id === "pair").title).toBe("Browser and server send Order Completed with one event id");
+  expect(l.items.find((i: any) => i.id === "pair").title).toBe("Each Order Completed counts once from the site and the server");
 });
 
 test("B174 once complete, an item that stops being true is a warning and the checklist stays complete", async () => {
