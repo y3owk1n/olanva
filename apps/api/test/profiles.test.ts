@@ -141,6 +141,8 @@ test("B72 a link past a type's limit is refused and recorded, and the event reso
   expect(s.ids(await s.by("user_id", "u3"))).toEqual(["email:u3@shop.example", "user_id:u3"]);
   expect(s.ids(await s.by("user_id", "u1"))).toEqual(["anonymous_id:d1", "user_id:u1"]);
   expect((await s.by("user_id", "u3")).refused.map((r: any) => [r.type, r.value])).toEqual([["anonymous_id", "d1"]]);
+  // No identifier is ever refused a link to itself.
+  expect((await asSystem(h.t.db, (tx) => tx.execute(sql`select count(*)::int as n from refused_links where workspace_id = ${s.ws} and a_type = b_type and a_value = b_value`))).rows[0]!["n"]).toBe(0);
 
   await s.fromWeb({ type: "identify", anonymousId: "d2", traits: { email: "one@shop.example" } });
   await s.fromWeb({ type: "identify", anonymousId: "d2", traits: { email: "two@shop.example" } });

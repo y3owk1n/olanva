@@ -56,10 +56,12 @@ export async function resolve(c: Ctx, ids: Id[], lookup: boolean): Promise<strin
   let target = via ? owner.get(key(via))! : await create(c, ids[0]!);
   if (!via) owner.set(key(ids[0]!), target);
   const counts = (p: string) => countsOf(tx, ws, p);
+  // The profile the event's strongest identifier was refused from, whose refusal is recorded.
+  let refusedFrom: string | undefined;
 
   for (const id of ids) {
     const has = owner.get(key(id));
-    if (has === target) continue;
+    if (has === target || (refusedFrom && has === refusedFrom)) continue;
     if (!has) {
       const n = (await counts(target)).get(id.type) ?? 0;
       if (n < c.rules.limit(id.type)) {
@@ -73,6 +75,7 @@ export async function resolve(c: Ctx, ids: Id[], lookup: boolean): Promise<strin
       // its own, and the event's other new identifiers join it there, not the profile it was
       // refused from: a second person's email never lands on the first's profile.
       if (id === ids[0]) {
+        refusedFrom = target;
         target = await create(c, id);
         owner.set(key(id), target);
       }
