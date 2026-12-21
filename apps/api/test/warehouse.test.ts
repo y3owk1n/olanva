@@ -5,7 +5,7 @@ import { asSystem } from "@fluxwren/db";
 import { catalogue } from "@fluxwren/destinations";
 import { createIngest } from "@fluxwren/ingest";
 import { freshBucket, freshClickhouse, freshWarehouseDatabase, seedSource, testS3, CLICKHOUSE_TEST } from "@fluxwren/testkit";
-import { flushRawLog, routeBatch, runPrivacy, runWarehouses, VersionCache } from "@fluxwren/worker";
+import { flushRawLog, pollErasures as pollErasuresNow, routeBatch, runPrivacy, runWarehouses, VersionCache } from "@fluxwren/worker";
 import { harness } from "./harness.js";
 
 // Each test loads a warehouse several times over, slower under the whole suite.
@@ -66,7 +66,9 @@ async function shop(dw: { module: string; settings: object; secrets: object }, v
     const anonymousId = ((await r.json()) as { anonymousId: string }).anonymousId;
     return { anonymousId, send: (...batch: object[]) => collect(batch.map((e) => ({ anonymousId, context: { consent: { purposes: ["analytics"], signals } }, ...e })), cookie) };
   };
-  return { ...w, mia, collect, load, erase, browser };
+  const lastErasure = async () => (await w.users.pia!.get(`${w.path}/privacy/requests`)).body.requests[0].report;
+  const pollErasures = async () => void (await pollErasuresNow({ ...(await deps()), secretKey: h.secretKey }));
+  return { ...w, mia, collect, load, erase, browser, lastErasure, pollErasures, deps };
 }
 
 const events = [
@@ -221,6 +223,10 @@ function cloudWarehouses() {
   };
   const columns = (vendor: string) => Object.entries(tables[vendor]!).flatMap(([t, cols]) => Object.entries(cols).map(([c, ty]) => (vendor === "snowflake" ? [t.toUpperCase(), c.toUpperCase(), ty === "VARCHAR" ? "TEXT" : ty] : [t, c, ty])));
   let polls = 0;
+  // BigQuery's next queries fail, as an outage would.
+  const down = { bigquery: 0 };
+  // Runs once, while BigQuery takes its first MERGE.
+  const during: { merge?: () => Promise<void> } = {};
   const fetch: typeof globalThis.fetch = async (input, init) => {
     const url = String(input);
     const auth = new Headers(init?.headers).get("authorization") ?? "";
@@ -232,9 +238,18 @@ function cloudWarehouses() {
     }
     if (url === "https://bigquery.googleapis.com/bigquery/v2/projects/shop-data/queries") {
       expect(auth).toBe("Bearer ya29.test");
+      if (down.bigquery > 0) {
+        down.bigquery--;
+        return Response.json({ error: { code: 503, message: "The service is currently unavailable." } }, { status: 503 });
+      }
       const b = JSON.parse(String(init!.body));
       expect(b).toMatchObject({ useLegacySql: false, parameterMode: "NAMED", location: "EU" });
       const rows = b.queryParameters.find((p: any) => p.name === "rows")?.parameterValue.value;
+      if (b.query.startsWith("MERGE") && during.merge) {
+        const run = during.merge;
+        delete during.merge;
+        await run();
+      }
       statements.push({ vendor: "bigquery", sql: b.query, ...(rows && { rows: JSON.parse(rows) }) });
       schema("bigquery", b.query);
       const data = b.query.includes("INFORMATION_SCHEMA") ? columns("bigquery") : [];
@@ -257,7 +272,7 @@ function cloudWarehouses() {
     throw new Error(`unexpected ${url}`);
   };
   const serviceAccount = JSON.stringify({ client_email: "loader@shop.iam.gserviceaccount.com", private_key: pem, token_uri: "https://oauth2.example/token" });
-  return { fetch, statements, tables, serviceAccount, pem };
+  return { fetch, statements, tables, serviceAccount, pem, down, during };
 }
 
 test("B100 B101 B105 BigQuery and Snowflake get each table through their APIs, signed with the service account and the key pair", async () => {
@@ -278,9 +293,46 @@ test("B100 B101 B105 BigQuery and Snowflake get each table through their APIs, s
     expect(into("order_completed").rows.map((r: any) => [r.id, r.total ?? r.total_text])).toEqual([["jo-2", 30], ["ann-1", "thirty"]]);
     expect(into("profiles").sql).toMatch(/WHEN MATCHED THEN UPDATE/);
 
-    await s.erase("email", "jo@shop.example");
+    if (module === "bigquery") {
+      // B105: BigQuery is down for the erasure, and is asked again from the hashes alone.
+      cloud.down.bigquery = 1;
+      await s.erase("email", "jo@shop.example");
+      expect(cloud.statements.filter((x) => x.vendor === module && /^DELETE/.test(x.sql))).toEqual([]);
+      expect((await s.lastErasure()).destinations).toEqual([expect.objectContaining({ destination: "dw", status: "failed" })]);
+      await s.pollErasures();
+      expect((await s.lastErasure()).destinations).toEqual([expect.objectContaining({ destination: "dw", status: "confirmed" })]);
+    } else await s.erase("email", "jo@shop.example");
     const deletes = cloud.statements.filter((x) => x.vendor === module && /^DELETE/.test(x.sql)).map((x) => x.sql);
     expect(deletes.filter((d) => /person_key|PERSON_KEY/.test(d))).toHaveLength(4);
     expect(deletes.filter((d) => /profiles|PROFILES/.test(d))).toHaveLength(1);
   }
+});
+
+test("B104 thousands of profiles changed in one instant all reach the table, and only with the warehouse's purposes", async () => {
+  const pg = await freshWarehouseDatabase();
+  try {
+    const s = await shop({ module: "postgres", settings: {}, secrets: { url: pg.url } });
+    // As a migration or an import stamps them: 2,400 profiles at one time. A third granted
+    // analytics, a third denied it, a third never said.
+    await asSystem(h.t.db, async (tx) => {
+      await tx.execute(sql`insert into profiles (workspace_id, created_at, updated_at) select ${s.ws}, now(), '2026-01-01T00:00:00.123456Z' from generate_series(1, 2400)`);
+      await tx.execute(sql`insert into profile_consent (workspace_id, profile_id, purpose, granted, source, at) select workspace_id, id, 'analytics', (seq % 3 = 0), 'api', now() from profiles where workspace_id = ${s.ws} and seq % 3 <> 2`);
+    });
+    const granted = (await asSystem(h.t.db, (tx) => tx.execute<{ n: number }>(sql`select count(*)::int as n from profile_consent where workspace_id = ${s.ws} and granted`))).rows[0]!.n;
+    await s.load();
+    expect((await pg.query("select count(*)::int as n from fluxwren.profiles"))[0]!["n"]).toBe(granted);
+  } finally {
+    await pg.drop();
+  }
+});
+
+test("B105 a person erased while their rows are being written is removed after the write", async () => {
+  const cloud = cloudWarehouses();
+  const s = await shop({ module: "bigquery", settings: { project: "shop-data", dataset: "analytics", location: "EU" }, secrets: { serviceAccount: cloud.serviceAccount } }, cloud.fetch);
+  await s.collect(events);
+  cloud.during.merge = () => s.erase("email", "jo@shop.example");
+  await s.load();
+  const sql = cloud.statements.map((x) => x.sql);
+  const lastMerge = sql.findLastIndex((q) => q.startsWith("MERGE") && !q.includes(".profiles`"));
+  expect(sql.slice(lastMerge + 1).filter((q) => q.startsWith("DELETE") && q.includes("person_key"))).toHaveLength(4);
 });
