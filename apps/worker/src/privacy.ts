@@ -121,16 +121,8 @@ async function erase(deps: PrivacyDeps, job: Request) {
       .values(who.ids.map((i, n) => ({ workspaceId: ws, hash: hashes[n]!, type: i.type, requestId: job.id })))
       .onConflictDoNothing();
     const gone = await tx.delete(identifierKeys).where(and(eq(identifierKeys.workspaceId, ws), inArray(identifierKeys.hash, hashes))).returning({ id: identifierKeys.id });
-    // Their events, by profile or, for one that never got a profile, by id. Deliveries go with
-    // them, pending ones included.
-    const users = who.ids.filter((i) => i.type === "user_id").map((i) => i.value);
-    const anons = who.ids.filter((i) => i.type === "anonymous_id").map((i) => i.value);
-    const theirs = [
-      ...(who.profiles.length ? [inArray(events.profileId, who.profiles)] : []),
-      ...(users.length ? [inArray(events.userId, users)] : []),
-      ...(anons.length ? [inArray(events.anonymousId, anons)] : []),
-    ];
-    if (theirs.length) await tx.delete(events).where(and(eq(events.workspaceId, ws), or(...theirs)));
+    // Their events. Deliveries go with them, pending ones included.
+    await tx.delete(events).where(and(eq(events.workspaceId, ws), theirEvents(who)));
     if (who.profiles.length) {
       const p = who.profiles;
       await tx.delete(traits).where(and(eq(traits.workspaceId, ws), inArray(traits.profileId, p)));
@@ -235,13 +227,11 @@ async function exportPerson(deps: PrivacyDeps, job: Request) {
   const held = await inWorkspace(deps.db, ws, async (tx) => {
     const who = await person(tx, ws, id);
     const p = who.profiles.length ? who.profiles : ["00000000-0000-0000-0000-000000000000"];
-    const users = who.ids.filter((i) => i.type === "user_id").map((i) => i.value);
-    const anons = who.ids.filter((i) => i.type === "anonymous_id").map((i) => i.value);
     const sends = await tx
       .select({ eventId: events.eventId, event: events.name, type: events.type, destination: deliveries.destination, path: deliveries.path, status: deliveries.status, at: deliveries.updatedAt, payload: deliveries.payload })
       .from(deliveries)
       .innerJoin(events, eq(events.id, deliveries.eventRow))
-      .where(and(eq(events.workspaceId, ws), or(inArray(events.profileId, p), ...(users.length ? [inArray(events.userId, users)] : []), ...(anons.length ? [inArray(events.anonymousId, anons)] : []))));
+      .where(and(eq(events.workspaceId, ws), theirEvents(who)));
     return {
       requested: { type: id.type, value: id.value, at: job.createdAt.toISOString() },
       ids: who.ids,
@@ -292,4 +282,16 @@ export async function expireExports(db: Db): Promise<number> {
       .returning({ id: privacyRequests.id }),
   );
   return gone.length;
+}
+
+// A person's events: those of their profiles, and by their ids those that never got a profile.
+// An id alone would take in another person's event from a shared device.
+function theirEvents(who: { profiles: string[]; ids: Id[] }) {
+  const users = who.ids.filter((i) => i.type === "user_id").map((i) => i.value);
+  const anons = who.ids.filter((i) => i.type === "anonymous_id").map((i) => i.value);
+  const byId = [...(users.length ? [inArray(events.userId, users)] : []), ...(anons.length ? [inArray(events.anonymousId, anons)] : [])];
+  return or(
+    who.profiles.length ? inArray(events.profileId, who.profiles) : sql`false`,
+    byId.length ? and(isNull(events.profileId), or(...byId)) : sql`false`,
+  );
 }

@@ -140,6 +140,7 @@ test("B72 a link past a type's limit is refused and recorded, and the event reso
   await s.fromWeb({ type: "identify", anonymousId: "d1", userId: "u3", traits: { email: "u3@shop.example" } });
   expect(s.ids(await s.by("user_id", "u3"))).toEqual(["email:u3@shop.example", "user_id:u3"]);
   expect(s.ids(await s.by("user_id", "u1"))).toEqual(["anonymous_id:d1", "user_id:u1"]);
+  expect((await s.by("user_id", "u3")).refused.map((r: any) => [r.type, r.value])).toEqual([["anonymous_id", "d1"]]);
 
   await s.fromWeb({ type: "identify", anonymousId: "d2", traits: { email: "one@shop.example" } });
   await s.fromWeb({ type: "identify", anonymousId: "d2", traits: { email: "two@shop.example" } });

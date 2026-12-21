@@ -271,6 +271,7 @@ test("B93 B94 on a shared device each line belongs to the person its event resol
   const bo = await s.ask("export", "user_id", "u-bo");
   const file = (await s.users.pia!.get(`${s.path}/privacy/requests/${bo.id}/file`)).body;
   expect(file.events.map((e: any) => e.messageId)).toEqual(["bo-1"]);
+  expect(new Set(file.sends.map((x: any) => x.eventId))).toEqual(new Set(["bo-1"]));
 
   await s.ask("erase", "email", "jo@shop.example");
   const read = await asSystem(h.t.db, (tx) => openLines(tx, s.ws, lines));
@@ -279,6 +280,7 @@ test("B93 B94 on a shared device each line belongs to the person its event resol
     ["jo-1", true],
   ]);
   expect((await s.mia.get(`${s.path}/profiles?user_id=u-bo`)).status).toBe(200);
+  expect(await s.count("events", "event_id = 'bo-1'")).toBe(1);
 });
 
 test("B90 a person who never got a profile is still erased from the event store by their ids", async () => {
