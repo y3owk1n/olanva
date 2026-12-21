@@ -183,10 +183,12 @@ test("B203 in the console an event rule renames an event, and an event not liste
   release();
   await saved;
   await expect(page.getByLabel("Name Signed Up arrives as")).toBeVisible();
-  // B226: a listed event is not offered again, and page views are.
+  // B226: a listed event is marked, and page views and identifies are offered.
   await page.getByLabel("Event to add").click();
   await page.getByPlaceholder("Search events").fill("Signed Up");
-  await expect(page.getByText("No event by that name.")).toBeVisible();
+  await expect(page.getByRole("option", { name: /Signed Up\s*Already listed/ })).toHaveAttribute("aria-disabled", "true");
+  await page.getByPlaceholder("Search events").fill("identify");
+  await expect(page.getByRole("option", { name: "Identifies" })).toBeVisible();
   await page.getByPlaceholder("Search events").fill("Page views");
   await page.keyboard.press("Enter");
   await expect(page.getByLabel("Path for page")).toBeVisible();
@@ -238,6 +240,24 @@ test("B217 LinkedIn added in the console gets each event its rule names, with th
       user: { userIds: [{ idType: "SHA256_EMAIL", idValue: "6a0bf011a1fc1e9a8add1728704b8ddb5d9d2701ae295a65452d9f1f1cf91be5" }] },
     }),
   ]);
+});
+
+test("B213 B226 a marketer picks the events an engagement tool gets", async ({ page }) => {
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("Klaviyo shop", [[mia, "owner"]]);
+  await signIn(page, mia);
+  await page.goto(`${app.url}/w/${ws}/destinations`);
+  await page.getByRole("button", { name: "Add destination" }).click();
+  await page.getByRole("option", { name: /^Klaviyo/ }).click();
+  await page.getByLabel("Private API key").fill("pk_".padEnd(40, "x"));
+  await page.getByRole("button", { name: "Add to draft" }).click();
+  await page.waitForURL(/\/destinations\/klaviyo$/);
+  await expect(page.getByText("No events go to Klaviyo.")).toBeVisible();
+  await pickEvent(page, "Event to send", "Order Completed");
+  await expect(page.getByLabel("Name Order Completed arrives as")).toBeVisible();
+  await page.getByLabel("Event to send").click();
+  await page.getByPlaceholder("Search events").fill("Order Completed");
+  await expect(page.getByRole("option", { name: /Order Completed\s*Already listed/ })).toHaveAttribute("aria-disabled", "true");
 });
 
 test("B232 a marketer picks the Snapchat name an event arrives as, and Snap gets only events it has a name for", async ({ page }) => {
