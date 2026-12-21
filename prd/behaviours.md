@@ -241,6 +241,14 @@ payload a destination module produces. The tag is the build order step in
   activity is each event's count, value and last day from the daily counts,
   and their recent events across every profile merged into them. An event's
   page links to the profile it resolved to.
+- B225 [3] Long lists come a page at a time, newest first, each page
+  continuing exactly where the last ended, with none repeated or skipped
+  when many rows share a time: events (filtered by name, type or source on
+  the server) and an audience's members.
+- B226 [3] A marketer picks an event from the events that arrived in the
+  last 30 days, with how often, and those the draft's tracking plan and
+  codeless rules name, instead of typing a name. A new event is named only
+  where it is made: the tracking plan, a codeless rule or a file import.
 - B224 [3] The console lists each source with when it last sent an event
   and how many in the last day. A website source's page checks each of its
   saved addresses on request: whether the page loads, whether it carries
