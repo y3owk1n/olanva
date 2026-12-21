@@ -57,7 +57,15 @@ export function Workspaces() {
         </ul>
       )}
       {me.data.instanceAdmin && (
-        <form onSubmit={create} className="mt-10 flex gap-3">
+        <p className="mt-10 text-sm">
+          <Link to="/plugins" className="underline underline-offset-4">
+            Plugins
+          </Link>{" "}
+          <span className="text-muted-foreground">add destinations and sources from npm for every workspace.</span>
+        </p>
+      )}
+      {me.data.instanceAdmin && (
+        <form onSubmit={create} className="mt-6 flex gap-3">
           <Input name="name" placeholder="Workspace name, such as the shop's name" aria-label="Workspace name" required maxLength={100} />
           <Button type="submit" disabled={busy}>
             Create workspace

@@ -8,6 +8,7 @@ import { ApiFailure } from "@/lib/api";
 import { Shell } from "@/app/shell";
 import { SignIn } from "@/pages/sign-in";
 import { Workspaces } from "@/pages/workspaces";
+import { Plugins } from "@/pages/plugins";
 import { Home } from "@/pages/home";
 import { Events, EventView } from "@/pages/events";
 import { Destinations, DestinationView } from "@/pages/destinations";
@@ -35,6 +36,7 @@ const queries = new QueryClient({
 const router = createBrowserRouter([
   { path: "/sign-in", element: <SignIn /> },
   { path: "/", element: <Workspaces /> },
+  { path: "/plugins", element: <Plugins /> },
   {
     path: "/w/:ws",
     element: <Shell />,
