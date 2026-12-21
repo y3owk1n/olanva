@@ -564,6 +564,25 @@ with the user agent. `custom_data`: `value` and `currency` (required for `PURCHA
 invalid batch answering 400 with `event_logs` naming each event by index with `error_msgs`. A
 production error body is not documented. Rate limit figures on the page contradict each other.
 
+**Pinterest Conversions API** (pinterest/api-description v5 OpenAPI 5.32.0, `events/create`,
+read 2026-12-22. The developer site renders in the browser only).
+`POST https://api.pinterest.com/v5/ad_accounts/<adAccountId>/events`, `Authorization: Bearer`
+with a conversion token from Ads Manager (or OAuth `ads:write`). `?test=true` marks a test
+request. Body `{data}`, 1 to 1,000 events. Each needs `event_name`, `action_source` (`web`,
+`offline`, `app_android`, `app_ios`), `event_time` in seconds, `event_id` (dedups with the tag)
+and `user_data`. Names: `add_payment_info`, `add_to_cart`, `add_to_wishlist`, `checkout`,
+`contact`, `custom`, `customize_product`, `find_location`, `initiate_checkout`, `lead`,
+`page_visit`, `schedule`, `search`, `signup`, `start_trial`, `submit_application`, `subscribe`,
+`view_category`, `view_content`, `watch_video` and app events. `user_data` needs `em`,
+`hashed_maids`, or the IP with the user agent. Hashed fields are lists of SHA-256: `em`
+(lowercase), `ph` (digits with country code), `fn`, `ln`, `external_id` and others. Plain:
+`client_ip_address`, `client_user_agent`, `click_id` (the `_epik` cookie or the `epik` URL
+parameter). `custom_data`: `currency`, `value` as a string, `content_ids`, `contents {id,
+item_price as a string, quantity}`, `num_items`, `order_id`, `search_string`. `opt_out` marks an
+opted out visitor. 200 answers `{num_events_received, num_events_processed, events}` with a
+`status` and `error_message` per event, in order. Errors are `{code, message}`. 5,000 calls a
+minute per ad account. No event age limit is stated.
+
 **Amplitude HTTP V2** (amplitude.com docs, updated 2026-11-04). `POST /2/httpapi` on
 `api2.amplitude.com` or `api.eu.amplitude.com`, body `{api_key, events, options.min_id_length}`,
 up to 2,000 events and 1 MB. `insert_id` dedups for 7 days per device, `time` in ms,

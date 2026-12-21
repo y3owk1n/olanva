@@ -89,9 +89,9 @@ Extensions under `context`:
 context.consent   { purposes: string[], signals: { tcf?, gpp?, gcm?, gpc?, cmp? }, pending?: true }
 context.ephemeral true when anonymousId is page scoped, before or without the identity purpose (B5)
 context.session   { id, startedAt }
-context.clickIds  { gclid?, gbraid?, wbraid?, fbclid?, ttclid?, msclkid?, li_fat_id?, ScCid? }
+context.clickIds  { gclid?, gbraid?, wbraid?, fbclid?, ttclid?, msclkid?, li_fat_id?, ScCid?, epik? }
 context.clickSeen { <click id>: <ms when first seen> }, for Meta's fbc (B47)
-context.cookies   { _fbp?, _fbc?, _ttp?, _scid?, _ga?, "_ga_<id>"?, _gcl_aw? }
+context.cookies   { _fbp?, _fbc?, _ttp?, _scid?, _epik?, _ga?, "_ga_<id>"?, _gcl_aw? }
 context.ip, context.userAgent
 context.rule      the codeless rule that emitted the event (B164)
 ```

@@ -14,10 +14,10 @@
 - **Context**: everything about where an event came from: page, user agent,
   IP, locale, campaign, click ids, vendor cookies, consent, session.
 - **Click id**: an ad platform's id on the landing URL (`gclid`, `gbraid`,
-  `wbraid`, `fbclid`, `ttclid`, `msclkid`, `li_fat_id`, `ScCid`). The SDK sends it to
+  `wbraid`, `fbclid`, `ttclid`, `msclkid`, `li_fat_id`, `ScCid`, `epik`). The SDK sends it to
   the collector, which stores it in `fw_id` so later events carry it.
 - **Vendor cookie**: a cookie a vendor's tag sets that its server API wants
-  back (`_fbp`, `_fbc`, `_ttp`, `_scid`, `_ga`, `_ga_<id>`, `_gcl_aw`).
+  back (`_fbp`, `_fbc`, `_ttp`, `_scid`, `_epik`, `_ga`, `_ga_<id>`, `_gcl_aw`).
 - **Source**: a place events come from, with its own write key. A site, a
   backend, a webhook from another tool.
 - **Write key**: a public key that names a source. Not a secret in the
