@@ -155,10 +155,12 @@ const ITEMS: Item[] = [
 ];
 
 // A destination in the draft or the published config whose vendor takes test sends.
+// A webhook's test goes to its live URL, so it is not a vendor test mode.
 async function testable(tx: Tx, ws: string, catalogue: ApiDeps["catalogue"]): Promise<boolean> {
   const [d] = await tx.select({ body: drafts.body }).from(drafts).where(eq(drafts.workspaceId, ws));
   const configs = [(await published(tx, ws)).config, ...(d ? [configSchema.parse(d.body)] : [])];
-  return configs.some((c) => Object.values(c.destinations).some((x) => catalogue[x.module]?.testMode !== undefined));
+  const vendorTest = (m: string) => ![undefined, "marked"].includes(catalogue[m]?.testMode);
+  return configs.some((c) => Object.values(c.destinations).some((x) => vendorTest(x.module)));
 }
 
 export async function evaluate(tx: Tx, ws: string, now: Date, catalogue: ApiDeps["catalogue"]) {
