@@ -105,11 +105,23 @@ test("B90 B92 erasing a person by any identifier removes them everywhere, asks e
   await s.deliver();
   expect((await s.mia.get(`${s.path}/profiles?email=jo@shop.example`)).status).toBe(200);
 
+  // Where else she is kept in the clear: a refused link, what HubSpot was last sent, a CRM
+  // record's consent, and the samples of a rejected record and a plan violation.
+  await asSystem(h.t.db, async (tx) => {
+    const now = new Date().toISOString();
+    await tx.execute(sql`insert into refused_links (workspace_id, a_type, a_value, b_type, b_value, reason, first_event_id, last_seen_at) values (${s.ws}, 'user_id', 'u-jo', 'user_id', 'u-other', 'limit', 'x', ${now})`);
+    await tx.execute(sql`insert into destination_values (workspace_id, destination, key, values, updated_at) values (${s.ws}, 'crm', 'contact:jo@shop.example', '{}', ${now})`);
+    await tx.execute(sql`insert into source_records (workspace_id, source_id, record, consent) values (${s.ws}, ${s.web.sourceId}, 'contact:801', '{}')`);
+    await tx.execute(sql`insert into source_rejections (workspace_id, source_id, reason, count, last_seen_at, sample) values (${s.ws}, ${s.web.sourceId}, 'bad email', 1, ${now}, '{"email":"jo@shop.example"}')`);
+    await tx.execute(sql`insert into violations (workspace_id, event, rule, day, action, message, sample, last_seen_at) values (${s.ws}, 'Order Completed', 'r', ${now.slice(0, 10)}, 'flag', 'm', '{"userId":"u-jo"}', ${now})`);
+    await tx.execute(sql`insert into identifiers (workspace_id, type, value, profile_id, first_seen, last_seen) select workspace_id, 'hubspot_id', '801', profile_id, first_seen, last_seen from identifiers where workspace_id = ${s.ws} and value = 'u-jo'`);
+  });
+
   // Only owners and privacy users erase.
   expect((await s.users.vic!.post(`${s.path}/privacy/requests`, { kind: "erase", type: "email", value: "jo@shop.example" })).status).toBe(403);
   const done = await s.ask("erase", "email", " Jo@Shop.example ");
   expect(done.status).toBe("done");
-  expect(done.report.identifiers).toBe(5);
+  expect(done.report.identifiers).toBe(6);
   expect(done.report.destinations).toEqual([
     { destination: "crm", title: "HubSpot", status: "confirmed", message: "deleted the contact for good" },
     { destination: "hook", title: "Webhook", status: "not offered" },
@@ -128,7 +140,12 @@ test("B90 B92 erasing a person by any identifier removes them everywhere, asks e
   expect(await s.count("traits", "value::text like '%Jo%'")).toBe(0);
   expect(await s.count("profile_click_ids", "true")).toBe(0);
   expect(await s.count("rollups", "event = 'Order Completed'")).toBe(0);
-  expect(await s.count("suppressions", "true")).toBe(5);
+  expect(await s.count("suppressions", "true")).toBe(6);
+  expect(await s.count("refused_links", "true")).toBe(0);
+  expect(await s.count("destination_values", "true")).toBe(0);
+  expect(await s.count("source_records", "true")).toBe(0);
+  expect(await s.count("source_rejections", "sample is not null")).toBe(0);
+  expect(await s.count("violations", "sample::text like '%u-jo%'")).toBe(0);
 
   // Nothing kept names her: not the request, the suppressions or the audit log.
   const kept = await asSystem(h.t.db, (tx) =>
@@ -161,7 +178,8 @@ test("B93 after erasure the person's raw log lines read without their personal f
   await s.ask("erase", "user_id", "u-jo");
   const after = await read();
   expect(after.map((o) => o.erased)).toEqual([true, true, false]);
-  expect(after[0]!.event).toEqual({ type: "identify", messageId: "jo-1", anonymousId: "a-jo", traits: {}, context: { clickIds: { gclid: "G-JO" } } });
+  // Nothing left that leads to her: no ids, no traits, no click ids.
+  expect(after[0]!.event).toEqual({ type: "identify", messageId: "jo-1", traits: {}, context: {} });
   expect(after[1]!.event).not.toHaveProperty("properties.gift_note");
   expect(after[2]!.event).toMatchObject({ traits: { email: "ann@shop.example" } });
 
@@ -239,4 +257,46 @@ test("B94 an export by any identifier holds the person's profile, consent, sends
   // Handed over once.
   expect((await s.users.pia!.get(`${s.path}/privacy/requests/${r.id}/file`)).status).toBe(409);
   expect((await s.users.vic!.get(`${s.path}/privacy/requests/${r.id}`)).status).toBe(403);
+});
+
+test("B93 B94 on a shared device each line belongs to the person its event resolves to", async () => {
+  const s = await shop();
+  // Bo's laptop. Jo signs in on it once, and the link to Bo is refused (one user id a person).
+  expect((await s.collect([{ type: "identify", messageId: "bo-1", anonymousId: "a-shared", userId: "u-bo", traits: { email: "bo@shop.example" } }])).status).toBe(200);
+  await s.route();
+  expect((await s.collect([{ type: "identify", messageId: "jo-1", anonymousId: "a-shared", userId: "u-jo", traits: { email: "jo@shop.example" } }])).status).toBe(200);
+  await s.route();
+  const lines = await s.lines();
+
+  const bo = await s.ask("export", "user_id", "u-bo");
+  const file = (await s.users.pia!.get(`${s.path}/privacy/requests/${bo.id}/file`)).body;
+  expect(file.events.map((e: any) => e.messageId)).toEqual(["bo-1"]);
+
+  await s.ask("erase", "email", "jo@shop.example");
+  const read = await asSystem(h.t.db, (tx) => openLines(tx, s.ws, lines));
+  expect(read.map((o) => [o.line.id, o.erased])).toEqual([
+    ["bo-1", false],
+    ["jo-1", true],
+  ]);
+  expect((await s.mia.get(`${s.path}/profiles?user_id=u-bo`)).status).toBe(200);
+});
+
+test("B90 a person who never got a profile is still erased from the event store by their ids", async () => {
+  const s = await shop();
+  // HubSpot, since turned off, may still hold what it was sent.
+  await s.mia.put(`${s.path}/draft`, { config: { v: 1, destinations: { hook: { module: "webhook", settings: { url: vendor.url } }, old: { module: "hubspot", settings: {}, connection: "hs", enabled: false } } } });
+  expect((await s.mia.post(`${s.path}/publish`)).status).toBe(200);
+  // Signed in, without the purpose identity runs on, so nothing links and no profile is made.
+  const consent = { purposes: ["marketing"], signals: { answered: true } };
+  expect((await s.collect([{ type: "track", event: "Order Completed", messageId: "kim-1", anonymousId: "a-kim", userId: "u-kim", context: { consent } }])).status).toBe(200);
+  await s.route();
+  expect(await s.count("events", "user_id = 'u-kim'")).toBe(1);
+  const done = await s.ask("erase", "user_id", "u-kim");
+  expect(done.report).toMatchObject({ profile: null, identifiers: 1 });
+  expect(done.report.destinations.map((d: any) => [d.destination, d.status])).toEqual([
+    ["hook", "not offered"],
+    ["old", "confirmed"],
+  ]);
+  expect(await s.count("events", "user_id = 'u-kim'")).toBe(0);
+  expect(await s.count("deliveries", "event_id = 'kim-1'")).toBe(0);
 });

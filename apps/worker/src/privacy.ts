@@ -21,6 +21,7 @@ import {
   refusedLinks,
   rollups,
   sourceRejections,
+  sourceRecords,
   suppressions,
   traits,
   violations,
@@ -53,7 +54,9 @@ export async function runPrivacy(deps: PrivacyDeps): Promise<number> {
     tx
       .update(privacyRequests)
       .set({ status: "running", updatedAt: deps.now() })
-      .where(eq(privacyRequests.id, sql`(select id from privacy_requests where status = 'queued' order by created_at limit 1 for update skip locked)`))
+      // A request a stopped worker left running is taken again after 15 minutes. Each step is
+      // safe to repeat.
+      .where(eq(privacyRequests.id, sql`(select id from privacy_requests where status = 'queued' or (status = 'running' and updated_at < now() - interval '15 minutes') order by created_at limit 1 for update skip locked)`))
       .returning(),
   );
   if (!job) return 0;
@@ -65,8 +68,8 @@ export async function runPrivacy(deps: PrivacyDeps): Promise<number> {
     await asSystem(deps.db, (tx) =>
       tx
         .update(privacyRequests)
-        // A failed erasure is asked again, so it too keeps no identifier.
-        .set({ status: "failed", report: { error: message }, ...(job.kind === "erase" ? { value: null } : {}), updatedAt: deps.now() })
+        // Asked again if wanted, so a failed request keeps no identifier.
+        .set({ status: "failed", report: { error: message }, value: null, updatedAt: deps.now() })
         .where(eq(privacyRequests.id, job.id)),
     );
   }
@@ -107,21 +110,29 @@ async function person(tx: Tx, ws: string, id: Id): Promise<{ profiles: string[];
 async function erase(deps: PrivacyDeps, job: Request) {
   const ws = job.workspaceId;
   const id = asked(job);
-  const who = await inWorkspace(deps.db, ws, (tx) => person(tx, ws, id));
-  const hashes = who.ids.map((i) => idHash(i.type, i.value));
-  await inWorkspace(deps.db, ws, (tx) =>
-    tx
+  // One transaction holding the router's lock, so nothing links to the person meanwhile. The
+  // collector checks suppressions as it queues, and the router drops what slipped in.
+  const { who, keys } = await inWorkspace(deps.db, ws, async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`route:${ws}`}, 0))`);
+    const who = await person(tx, ws, id);
+    const hashes = who.ids.map((i) => idHash(i.type, i.value));
+    await tx
       .insert(suppressions)
       .values(who.ids.map((i, n) => ({ workspaceId: ws, hash: hashes[n]!, type: i.type, requestId: job.id })))
-      .onConflictDoNothing(),
-  );
-
-  const keys = await inWorkspace(deps.db, ws, async (tx) => {
+      .onConflictDoNothing();
     const gone = await tx.delete(identifierKeys).where(and(eq(identifierKeys.workspaceId, ws), inArray(identifierKeys.hash, hashes))).returning({ id: identifierKeys.id });
+    // Their events, by profile or, for one that never got a profile, by id. Deliveries go with
+    // them, pending ones included.
+    const users = who.ids.filter((i) => i.type === "user_id").map((i) => i.value);
+    const anons = who.ids.filter((i) => i.type === "anonymous_id").map((i) => i.value);
+    const theirs = [
+      ...(who.profiles.length ? [inArray(events.profileId, who.profiles)] : []),
+      ...(users.length ? [inArray(events.userId, users)] : []),
+      ...(anons.length ? [inArray(events.anonymousId, anons)] : []),
+    ];
+    if (theirs.length) await tx.delete(events).where(and(eq(events.workspaceId, ws), or(...theirs)));
     if (who.profiles.length) {
       const p = who.profiles;
-      // Their deliveries go with them, pending ones included.
-      await tx.delete(events).where(and(eq(events.workspaceId, ws), inArray(events.profileId, p)));
       await tx.delete(traits).where(and(eq(traits.workspaceId, ws), inArray(traits.profileId, p)));
       await tx.delete(profileConsent).where(and(eq(profileConsent.workspaceId, ws), inArray(profileConsent.profileId, p)));
       await tx.delete(profileClickIds).where(and(eq(profileClickIds.workspaceId, ws), inArray(profileClickIds.profileId, p)));
@@ -133,14 +144,17 @@ async function erase(deps: PrivacyDeps, job: Request) {
     for (const i of who.ids) {
       await tx.delete(refusedLinks).where(and(eq(refusedLinks.workspaceId, ws), or(and(eq(refusedLinks.aType, i.type), eq(refusedLinks.aValue, i.value)), and(eq(refusedLinks.bType, i.type), eq(refusedLinks.bValue, i.value)))));
       if (i.type === "email") await tx.delete(destinationValues).where(and(eq(destinationValues.workspaceId, ws), eq(destinationValues.key, `contact:${i.value}`)));
-      // Samples of rejected records and plan violations, matched by the value itself.
-      if (i.value.length >= 5 && i.type !== "anonymous_id") {
+      // A CRM record's last consent, named by the CRM's own id, such as contact:801.
+      if (!["anonymous_id", "user_id", "email", "phone"].includes(i.type)) await tx.delete(sourceRecords).where(and(eq(sourceRecords.workspaceId, ws), sql`split_part(${sourceRecords.record}, ':', 2) = ${i.value}`));
+      // Samples of rejected records and plan violations, matched by the value itself. A chance
+      // match only loses someone else's sample.
+      if (i.value.length >= 3) {
         const like = `%${i.value.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
         await tx.update(sourceRejections).set({ sample: null }).where(and(eq(sourceRejections.workspaceId, ws), sql`${sourceRejections.sample} ilike ${like}`));
         await tx.update(violations).set({ sample: {} }).where(and(eq(violations.workspaceId, ws), sql`${violations.sample}::text ilike ${like}`));
       }
     }
-    return gone.length;
+    return { who, keys: gone.length };
   });
 
   const destinations = await askDestinations(deps, ws, who.ids);
@@ -156,7 +170,8 @@ async function askDestinations(deps: PrivacyDeps, ws: string, ids: Id[]): Promis
   const out: DestinationErasure[] = [];
   for (const [name, d] of Object.entries(config(deps, ws).destinations).sort(([a], [b]) => a.localeCompare(b))) {
     const module = deps.catalogue[d.module];
-    if (!module || !d.enabled) continue;
+    // A destination turned off may still hold what it was sent, so it is asked too.
+    if (!module) continue;
     if (!module.erase) {
       out.push({ destination: name, title: module.title, status: "not offered" });
       continue;
@@ -217,31 +232,34 @@ export async function pollErasures(deps: PrivacyDeps): Promise<number> {
 async function exportPerson(deps: PrivacyDeps, job: Request) {
   const ws = job.workspaceId;
   const id = asked(job);
-  const file = await inWorkspace(deps.db, ws, async (tx) => {
+  const held = await inWorkspace(deps.db, ws, async (tx) => {
     const who = await person(tx, ws, id);
     const p = who.profiles.length ? who.profiles : ["00000000-0000-0000-0000-000000000000"];
+    const users = who.ids.filter((i) => i.type === "user_id").map((i) => i.value);
+    const anons = who.ids.filter((i) => i.type === "anonymous_id").map((i) => i.value);
     const sends = await tx
       .select({ eventId: events.eventId, event: events.name, type: events.type, destination: deliveries.destination, path: deliveries.path, status: deliveries.status, at: deliveries.updatedAt, payload: deliveries.payload })
       .from(deliveries)
       .innerJoin(events, eq(events.id, deliveries.eventRow))
-      .where(and(eq(events.workspaceId, ws), inArray(events.profileId, p)));
-    const raw = await rawEvents(deps, tx, ws, who.ids);
+      .where(and(eq(events.workspaceId, ws), or(inArray(events.profileId, p), ...(users.length ? [inArray(events.userId, users)] : []), ...(anons.length ? [inArray(events.anonymousId, anons)] : []))));
     return {
       requested: { type: id.type, value: id.value, at: job.createdAt.toISOString() },
+      ids: who.ids,
       profiles: who.profiles,
       identifiers: await tx.select({ type: identifiers.type, value: identifiers.value, firstSeen: identifiers.firstSeen, lastSeen: identifiers.lastSeen }).from(identifiers).where(and(eq(identifiers.workspaceId, ws), inArray(identifiers.profileId, p))),
       traits: await tx.select({ name: traits.name, value: traits.value, source: traits.source, at: traits.at }).from(traits).where(and(eq(traits.workspaceId, ws), inArray(traits.profileId, p))),
       clickIds: await tx.select({ type: profileClickIds.type, value: profileClickIds.value, capturedAt: profileClickIds.capturedAt }).from(profileClickIds).where(and(eq(profileClickIds.workspaceId, ws), inArray(profileClickIds.profileId, p))),
       consent: await tx.select({ purpose: profileConsent.purpose, granted: profileConsent.granted, source: profileConsent.source, at: profileConsent.at }).from(profileConsent).where(and(eq(profileConsent.workspaceId, ws), inArray(profileConsent.profileId, p))),
       sends,
-      events: raw,
     };
   });
+  const { ids, ...rest } = held;
+  const file = { ...rest, events: await rawEvents(deps, ws, ids) };
   return { file, report: { profiles: file.profiles.length, identifiers: file.identifiers.length, sends: file.sends.length, events: file.events.length } };
 }
 
 // Every raw log line anchored on one of the person's identifiers: by hash from step 9, by value before.
-async function rawEvents(deps: PrivacyDeps, tx: Tx, ws: string, ids: Id[]): Promise<Record<string, unknown>[]> {
+async function rawEvents(deps: PrivacyDeps, ws: string, ids: Id[]): Promise<Record<string, unknown>[]> {
   if (!deps.s3 || !deps.bucket) throw new Error("an export reads the raw log, which needs S3");
   const anchors = new Set(ids.flatMap((i) => [`${i.type}\n${idHash(i.type, i.value)}`, `${i.type}\n${i.value}`]));
   const out: Record<string, unknown>[] = [];
@@ -256,9 +274,22 @@ async function rawEvents(deps: PrivacyDeps, tx: Tx, ws: string, ids: Id[]): Prom
         .filter(Boolean)
         .map((l) => JSON.parse(l) as RawLogLine)
         .filter((l) => anchors.has(`${l.anchor.type}\n${l.anchor.value}`));
-      for (const { line, event } of await openLines(tx, ws, lines)) out.push({ ...event, messageId: line.id, receivedAt: line.rcv });
+      if (!lines.length) continue;
+      for (const { line, event } of await inWorkspace(deps.db, ws, (tx) => openLines(tx, ws, lines))) out.push({ ...event, messageId: line.id, receivedAt: line.rcv });
     }
     token = list.IsTruncated ? list.NextContinuationToken : undefined;
   } while (token);
   return out;
+}
+
+// An export not fetched in 7 days is thrown away, with the identifier it was asked by.
+export async function expireExports(db: Db): Promise<number> {
+  const gone = await asSystem(db, (tx) =>
+    tx
+      .update(privacyRequests)
+      .set({ file: null, value: null })
+      .where(and(eq(privacyRequests.kind, "export"), sql`(${privacyRequests.file} is not null or ${privacyRequests.value} is not null)`, sql`${privacyRequests.updatedAt} < now() - interval '7 days'`, sql`${privacyRequests.status} in ('done', 'failed')`))
+      .returning({ id: privacyRequests.id }),
+  );
+  return gone.length;
 }
