@@ -902,7 +902,7 @@ test("B114 B118 B222 a marketer builds an audience, counts it before saving, and
   await expect(page.getByRole("link", { name: "Repeat buyers" })).toBeVisible();
 });
 
-test("B224 a marketer adds their website, gets the tag, and sees the first visit tick, with each source's activity in the list", async ({ page }) => {
+test("B224 B229 a marketer adds their website, gets the tag, and sees the first visit tick, with each source's activity in the list", async ({ page }) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("Moving shop", [[mia, "owner"]]);
   await signIn(page, mia);
@@ -918,6 +918,16 @@ test("B224 a marketer adds their website, gets the tag, and sees the first visit
   await expect(page.getByRole("heading", { name: "Get it on your site" })).toBeVisible();
   await expect(page.getByLabel("Tag", { exact: true })).toContainText("/_e/v1/sdk.js?k=wk_");
   await expect(page.getByText(/^Waiting\. Open your site/)).toBeVisible();
+
+  // B229: a site that can't pass /_e/ on collects through its own subdomain instead.
+  await page.getByRole("button", { name: "My site can't do this" }).click();
+  await expect(page.getByLabel("Subdomain", { exact: true })).toHaveValue("collect.shop.example");
+  await page.getByRole("button", { name: "Use this subdomain" }).click();
+  await expect(page.getByText("collect.shop.example points to Fluxwren")).toBeVisible();
+  await expect(page.getByText("CNAME", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Tag", { exact: true })).toContainText("https://collect.shop.example/v1/sdk.js?k=wk_");
+  await page.getByRole("button", { name: "Switch back to /_e/" }).click();
+  await expect(page.getByLabel("Tag", { exact: true })).toContainText('src="/_e/v1/sdk.js?k=wk_');
 
   // A page view from the site ticks every step without a reload.
   const key = (await page.getByLabel("Tag", { exact: true }).textContent())!.match(/k=(wk_[\w-]+)/)![1]!;

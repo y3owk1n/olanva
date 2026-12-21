@@ -276,6 +276,9 @@ export type Source = {
   everSent: boolean;
   // A website's tag, ready to paste.
   tag: string | null;
+  // B229: the subdomain a website collects on when it can't forward /_e/, and where its DNS points.
+  collectHost: string | null;
+  collector?: string | null;
 };
 // A source connector in the catalogue, its settings as JSON Schema.
 export type Connector = { name: string; title: string; kind: "webhook" | "pull"; secrets: string[]; guide: string[]; settings: JsonSchema };

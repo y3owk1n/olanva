@@ -9,7 +9,8 @@ import { CopyButton } from "@/components/copy-button";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
-import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Spinner } from "@/components/ui/spinner";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -392,6 +393,71 @@ type SiteCheck = { origins: { origin: string; loads: boolean; tag: boolean; forw
 const hostOf = (o: string) => o.replace(/^https?:\/\//, "");
 
 // B224: the website's three steps, each ticking from what Fluxwren sees, and a check of the site on request.
+// B229: a site on Shopify, Webflow, Wix or Squarespace can't pass a path on, so it collects
+// through a subdomain of its own instead.
+function CollectHost({ source }: { source: Source }) {
+  const { path } = useWorkspace();
+  const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const base = source.origins[0] ? new URL(source.origins[0]).hostname.replace(/^www\./, "") : "your-site.com";
+
+  async function save(collectHost: string | null) {
+    setBusy(true);
+    try {
+      await call("PATCH", `${path}/sources/${source.id}`, { collectHost });
+      await qc.invalidateQueries({ queryKey: ["sources", path] });
+      toast.success(collectHost ? "Collecting through your subdomain" : "Back to /_e/ on your site");
+      setOpen(false);
+    } catch (err) {
+      showError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (source.collectHost)
+    return (
+      <Button variant="link" size="sm" className="mt-1 h-auto px-0" disabled={busy} onClick={() => save(null)}>
+        Switch back to /_e/
+      </Button>
+    );
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button variant="ghost" size="sm">
+          My site can&apos;t do this
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <form
+          className="grid gap-4"
+          onSubmit={(e: FormEvent<HTMLFormElement>) => {
+            e.preventDefault();
+            void save(String(new FormData(e.currentTarget).get("host") ?? ""));
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>Use a subdomain instead</DialogTitle>
+            <DialogDescription>For Shopify, Webflow, Wix, Squarespace and other sites that can&apos;t pass /_e/ on. Safari forgets returning visitors after 7 days this way.</DialogDescription>
+          </DialogHeader>
+          <Field>
+            <FieldLabel htmlFor="collect-host">Subdomain</FieldLabel>
+            <Input id="collect-host" name="host" defaultValue={`collect.${base}`} required autoFocus />
+            <FieldDescription>Any unused name under {base}. You add one DNS record for it next.</FieldDescription>
+          </Field>
+          <DialogFooter>
+            <Button type="submit" disabled={busy}>
+              {busy && <Spinner />}
+              Use this subdomain
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function WebsiteSetup({ source }: { source: Source }) {
   const { ws, path } = useWorkspace();
   const [check, setCheck] = useState<SiteCheck>();
@@ -413,22 +479,43 @@ function WebsiteSetup({ source }: { source: Source }) {
     }
   }
 
+  const host = source.collectHost;
   const steps: Step[] = [
-    {
-      id: "forward",
-      done: arrived || every("forward"),
-      title: "Your site passes /_e/ on to Fluxwren",
-      body: (
-        <>
-          <p>A one-time change on your site&apos;s server, made by your developer. Tracking then runs as part of your own site, so Safari and ad blockers don&apos;t cut it short.</p>
-          {can(ws, "edit") && (
-            <div className="mt-2">
-              <SendToEngineer />
-            </div>
-          )}
-        </>
-      ),
-    },
+    host
+      ? {
+          id: "forward",
+          done: arrived || every("forward"),
+          title: `${host} points to Fluxwren`,
+          body: (
+            <>
+              <p>Add this record where your domain is managed. Whoever runs Fluxwren also needs a certificate for {host}.</p>
+              <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 rounded-lg bg-muted/60 px-3 py-2.5 text-xs">
+                <dt className="text-muted-foreground">Type</dt>
+                <dd className="font-mono">CNAME</dd>
+                <dt className="text-muted-foreground">Name</dt>
+                <dd className="font-mono">{host.split(".")[0]}</dd>
+                <dt className="text-muted-foreground">Points to</dt>
+                <dd className="font-mono break-all">{source.collector ?? "your Fluxwren collector's address"}</dd>
+              </dl>
+              <p className="mt-2 text-xs text-muted-foreground">Safari forgets returning visitors after 7 days this way. If your site can pass /_e/ on, switch back.</p>
+              {can(ws, "manage") && <CollectHost source={source} />}
+            </>
+          ),
+        }
+      : {
+          id: "forward",
+          done: arrived || every("forward"),
+          title: "Your site passes /_e/ on to Fluxwren",
+          body: (
+            <>
+              <p>A one-time change on your site&apos;s server, made by your developer. Tracking then runs as part of your own site, so Safari and ad blockers don&apos;t cut it short.</p>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                {can(ws, "edit") && <SendToEngineer />}
+                {can(ws, "manage") && <CollectHost source={source} />}
+              </div>
+            </>
+          ),
+        },
     {
       id: "tag",
       done: arrived || every("tag"),
