@@ -13,6 +13,7 @@ import { Confirm } from "@/components/confirm";
 import { Json, Reveal } from "@/components/reveal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { CopyButton } from "@/components/copy-button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -186,13 +187,16 @@ function AddDestination() {
                 <CommandEmpty className="grid justify-items-center gap-3 px-6 py-8 text-center text-sm">
                   <p>
                     <span className="font-medium">{search.trim() || "That tool"} isn&apos;t listed yet.</span>
-                    <span className="mt-1 block text-muted-foreground">If it takes a webhook, send events there and shape each field to what it expects. An admin can also add tools as plugins.</span>
+                    <span className="mt-1 block text-muted-foreground">If it takes a webhook, send events there and shape each field to what it expects. Or ask whoever runs Fluxwren to add it as a plugin.</span>
                   </p>
-                  {webhook && (
-                    <Button size="sm" variant="outline" onClick={() => setModule(webhook)}>
-                      Send by webhook
-                    </Button>
-                  )}
+                  <div className="flex flex-wrap justify-center gap-2">
+                    {webhook && (
+                      <Button size="sm" variant="outline" onClick={() => setModule(webhook)}>
+                        Send by webhook
+                      </Button>
+                    )}
+                    <CopyButton value={`Could you add ${search.trim() || "this tool"} to Fluxwren as a plugin? We'd like to send our events to it. Plugins are added under Plugins in the account menu.`} label="Copy a request for a plugin" text="Copy request" />
+                  </div>
                 </CommandEmpty>
                 {Object.entries(CATEGORY).map(([k, title]) => {
                   const ms = (catalogue.data ?? []).filter((m) => m.category === k);
