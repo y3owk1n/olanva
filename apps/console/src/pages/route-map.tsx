@@ -146,7 +146,7 @@ function Lines({ side, from, height, routes, most = 1, moving = false }: { side:
               />
             )}
             {(r?.lit || r?.state === "failing") && (
-              <path d={d} fill="none" stroke={stroke} strokeOpacity={0.35} strokeWidth={width + 8} strokeLinecap="round" className="animate-glow" />
+              <path d={d} fill="none" stroke={r.lit ? "var(--flow)" : stroke} strokeOpacity={0.35} strokeWidth={width + 8} strokeLinecap="round" className="animate-glow" />
             )}
           </g>
         );
