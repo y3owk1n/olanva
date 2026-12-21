@@ -116,7 +116,17 @@ export function ProfileView() {
   if (!p) return null;
   const name = nameOf(p);
   const initials = name === "Anonymous visitor" ? "?" : name.replace(/@.*/, "").split(/[\s._-]+/).slice(0, 2).map((x) => x[0]?.toUpperCase()).join("");
-  const traits = Object.entries(p.traits).sort(([x], [y]) => x.localeCompare(y));
+  const traits = Object.entries(p.traits)
+    .filter(([k]) => !/^(first|last)_utm_/.test(k))
+    .sort(([x], [y]) => x.localeCompare(y));
+  // B216: the first and latest campaign, read back from their traits.
+  const touch = (prefix: string) => {
+    const v = (k: string) => (p.traits[`${prefix}_utm_${k}`]?.value as string | undefined) ?? undefined;
+    const source = v("source");
+    return source || v("campaign") ? { source, medium: v("medium"), campaign: v("campaign"), at: p.traits[`${prefix}_utm_${source ? "source" : "campaign"}`]!.at } : undefined;
+  };
+  const first = touch("first");
+  const last = touch("last");
   const consent = Object.entries(p.consent).sort(([x], [y]) => x.localeCompare(y));
   const clicks = Object.entries(p.clickIds);
 
@@ -226,9 +236,11 @@ export function ProfileView() {
               <p className="text-sm text-muted-foreground">Nothing stored. Their site events carry the banner&apos;s answer as they happen.</p>
             )}
           </Side>
-          {clicks.length > 0 && (
-            <Side title="Came from ads">
+          {(clicks.length > 0 || first) && (
+            <Side title="Came from">
               <dl className="grid gap-2.5 text-sm">
+                {first && <Touch label="First visit" t={first} />}
+                {last && last.at !== first?.at && <Touch label="Latest visit" t={last} />}
                 {clicks.map(([type, k]) => (
                   <div key={type} className="min-w-0">
                     <dt>{CLICK_WORDS[type] ?? words(type)}</dt>
@@ -269,6 +281,18 @@ export function ProfileView() {
         </Button>
       </div>
     </>
+  );
+}
+
+function Touch({ label, t }: { label: string; t: { source?: string | undefined; medium?: string | undefined; campaign?: string | undefined } }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd>
+        {[t.source, t.medium].filter(Boolean).join(", ") || "A campaign"}
+        {t.campaign && <span className="block text-muted-foreground">Campaign {t.campaign}</span>}
+      </dd>
+    </div>
   );
 }
 

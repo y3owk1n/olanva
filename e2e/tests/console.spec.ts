@@ -830,7 +830,7 @@ test("B214 a marketer finds a person by any identifier and sees what they did, a
   await s.fromWeb(
     [
       { ...base, type: "identify", messageId: crypto.randomUUID(), traits: { email: "ann.lee@shop.example", first_name: "Ann", last_name: "Lee" } },
-      { ...base, type: "track", event: "Order Completed", messageId: crypto.randomUUID(), properties: { revenue: 80, currency: "USD" } },
+      { ...base, type: "track", event: "Order Completed", messageId: crypto.randomUUID(), properties: { revenue: 80, currency: "USD" }, context: { ...v.context, page: { search: "?utm_source=google&utm_medium=cpc&utm_campaign=brand" } } },
     ],
     v.cookie,
   );
@@ -847,6 +847,7 @@ test("B214 a marketer finds a person by any identifier and sees what they did, a
   await expect(page.getByRole("heading", { name: "Ann Lee" })).toBeVisible();
   await expect(page.getByRole("list", { name: "Activity" })).toContainText("Order CompletedOnceworth 80.00");
   await expect(page.getByText("ann.lee@shop.example").first()).toBeVisible();
+  await expect(page.getByText("First visit").locator("..")).toContainText("google, cpcCampaign brand");
 
   await page.getByRole("list", { name: "Recent events" }).getByRole("link", { name: "Order Completed" }).click();
   await page.getByRole("link", { name: /^Visitor / }).click();
