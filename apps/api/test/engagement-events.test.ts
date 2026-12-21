@@ -213,6 +213,15 @@ test.each(tools)("B213 an event chosen for $name reaches the person there as its
   expect(quiet.rows).toEqual([]);
 });
 
+test("B213 Customer.io gets no event by a user id that is an email, which it could make a person to email from", async () => {
+  const fake = customerio();
+  const s = await setup(tools.find((t) => t.module === "customerio")!, fake);
+  await s.collect([{ type: "track", event: "Order Completed", messageId: "em-order", userId: "em@shop.example", properties: { total: 3 }, context: ads }]);
+  await s.deliver();
+  expect(await s.outcomes()).toEqual([["em-order", "skipped: the user id is an email, which Customer.io could make a new person from"]]);
+  expect(fake.messageable()).toEqual(["jo@shop.example"]);
+});
+
 test("B213 an event Klaviyo took but whose answer was lost is sent again with the same event id, and Klaviyo keeps one", async () => {
   const fake = klaviyo();
   const s = await setup(tools[0]!, fake);

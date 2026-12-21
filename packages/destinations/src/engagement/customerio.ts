@@ -59,7 +59,7 @@ export const customerio = defineAudience<Settings>({
   guide: [
     "In Customer.io, under Account settings, API credentials, create an App API key for the workspace.",
     "Each audience becomes a manual segment of its name. Only people already in Customer.io join it, so the sync never adds anyone Customer.io could message. Someone who reaches Customer.io later joins within a day.",
-    "Events you choose go to people by your user id, the id they have in Customer.io. Someone known only by email there gets no events.",
+    "Events you choose go to people by your user id, the id they have in Customer.io. Someone known only by email there gets no events, and neither does a user id that is an email.",
   ],
   async check(s, ctx) {
     const b = await call(`${hosts(s).track}/api/v1/accounts/region`, {}, s, ctx.fetch);
@@ -96,7 +96,8 @@ export const customerio = defineAudience<Settings>({
   // and one made by id has no email to send to, so no event makes anyone emailable.
   events: {
     batchSize: 50,
-    skip: (e) => (e.userId ? undefined : "no user id. Customer.io gets events by the id people have there"),
+    // The path takes an email as well as an id, so a user id that is an email could make a person to email.
+    skip: (e) => (!e.userId ? "no user id. Customer.io gets events by the id people have there" : e.userId.includes("@") ? "the user id is an email, which Customer.io could make a new person from" : undefined),
     map: (e) => ({ id: e.userId, body: { name: e.name, id: ulid(e.at, e.id), timestamp: Math.floor(Date.parse(e.at) / 1000), data: allowed(e.properties, EVENT_RESERVED) } }),
     send: (payloads, s, ctx) =>
       oneByOne(payloads, ctx, (p) =>
