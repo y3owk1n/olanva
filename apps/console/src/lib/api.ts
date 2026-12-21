@@ -31,6 +31,24 @@ export type Role = "owner" | "marketer" | "privacy" | "viewer";
 export type Workspace = { id: string; name: string; kind: "shop" | "leads"; approvals: "off" | "all" | "protected"; role: Role; approver: boolean };
 export type Me = { email: string; instanceAdmin: boolean; mail: boolean };
 
+export type PrivacyRequest = {
+  id: string;
+  kind: "erase" | "export";
+  type: string;
+  status: "queued" | "running" | "done" | "failed";
+  actor: string;
+  createdAt: string;
+  file: boolean;
+  report: {
+    error?: string;
+    profile?: string | null;
+    identifiers?: number;
+    destinations?: { destination: string; title: string; status: string; message?: string }[];
+    events?: number;
+    sends?: number;
+  } | null;
+};
+
 export type Path = "server" | "browser" | "both";
 // Mapping overrides (D21), as @fluxwren/config's schema has them.
 export type Scalar = string | number | boolean;
@@ -61,6 +79,7 @@ export type PlanEntry = {
   onViolation?: "flag" | "block";
   properties?: { type: "object"; properties?: Record<string, PropertySchema>; required?: string[]; [k: string]: unknown };
   unplanned?: "allow" | "flag" | "block";
+  personal?: string[];
   [k: string]: unknown;
 };
 export type ViolationRule = { event: string; rule: string; action: "flag" | "block"; message: string; sample: unknown; lastSeenAt: string; total: number; days: { day: string; count: number }[] };

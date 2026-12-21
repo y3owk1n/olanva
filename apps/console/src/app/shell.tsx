@@ -15,6 +15,7 @@ const NAV = [
   { to: "consent", label: "Consent" },
   { to: "health", label: "Health" },
   { to: "history", label: "History" },
+  { to: "privacy", label: "Privacy", roles: ["owner", "privacy"] },
   { to: "settings", label: "Settings" },
 ];
 
@@ -56,7 +57,7 @@ export function Shell() {
             </SelectContent>
           </Select>
           <nav aria-label="Workspace" className="flex gap-1 overflow-x-auto md:flex-col">
-            {NAV.map((n) => (
+            {NAV.filter((n) => !n.roles || n.roles.includes(ws.role)).map((n) => (
               <NavLink
                 key={n.to}
                 to={n.to}

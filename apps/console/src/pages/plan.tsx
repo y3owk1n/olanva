@@ -57,7 +57,15 @@ export function PlanPage() {
             <Select
               value={plan["*"]?.unplanned ?? "allow"}
               disabled={!edit}
-              onValueChange={(v) => change((p) => void (v === "allow" ? delete p["*"] : (p["*"] = { unplanned: v as "flag" | "block" })))}
+              onValueChange={(v) =>
+                change((p) => {
+                  const all = { ...p["*"] };
+                  if (v === "allow") delete all.unplanned;
+                  else all.unplanned = v as "flag" | "block";
+                  if (Object.keys(all).length) p["*"] = all;
+                  else delete p["*"];
+                })
+              }
             >
               <SelectTrigger id="unplanned-rule">
                 <SelectValue />
@@ -73,6 +81,14 @@ export function PlanPage() {
           </div>
         </Section>
 
+        <Section
+          id="personal"
+          title="Personal fields"
+          lede="Kept encrypted in the raw log with a key per person, so erasing someone makes them unreadable for good (D12). Email, phone, name, address, IP address, user id and ids from other tools always are. Mark event properties in each planned event above."
+        >
+          <PersonalTraits traits={(plan["*"]?.personal ?? []).filter((x) => x.startsWith("traits.")).map((x) => x.slice(7))} edit={edit} change={change} />
+        </Section>
+
         <Violations />
       </div>
     </>
@@ -82,6 +98,14 @@ export function PlanPage() {
 function PlannedEvent({ name, entry, edit, change, remove }: { name: string; entry: PlanEntry; edit: boolean; change: (fn: (e: PlanEntry) => void) => void; remove: () => void }) {
   const props = entry.properties?.properties ?? {};
   const required = new Set(entry.properties?.required ?? []);
+  const personal = new Set(entry.personal ?? []);
+  const mark = (p: string, on: boolean) =>
+    change((e) => {
+      const next = (e.personal ?? []).filter((x) => x !== `properties.${p}`);
+      if (on) next.push(`properties.${p}`);
+      if (next.length) e.personal = next;
+      else delete e.personal;
+    });
   // Edits the properties schema, creating it on first use.
   const schema = (fn: (s: NonNullable<PlanEntry["properties"]>) => void) =>
     change((e) => {
@@ -111,6 +135,7 @@ function PlannedEvent({ name, entry, edit, change, remove }: { name: string; ent
               <TableHead>Property</TableHead>
               <TableHead>Type</TableHead>
               <TableHead>Required</TableHead>
+              <TableHead>Personal</TableHead>
               <TableHead className="sr-only">Remove</TableHead>
             </TableRow>
           </TableHeader>
@@ -127,6 +152,9 @@ function PlannedEvent({ name, entry, edit, change, remove }: { name: string; ent
                     onCheckedChange={(on) => schema((s) => void (s.required = on ? [...(s.required ?? []), p] : (s.required ?? []).filter((r) => r !== p)))}
                   />
                 </TableCell>
+                <TableCell>
+                  <Checkbox aria-label={`${p} is personal`} checked={personal.has(`properties.${p}`)} disabled={!edit} onCheckedChange={(on) => mark(p, on === true)} />
+                </TableCell>
                 <TableCell className="text-right">
                   {edit && (
                     <Button
@@ -134,9 +162,12 @@ function PlannedEvent({ name, entry, edit, change, remove }: { name: string; ent
                       size="sm"
                       aria-label={`Remove ${p}`}
                       onClick={() =>
-                        schema((s) => {
-                          delete s.properties![p];
-                          s.required = (s.required ?? []).filter((r) => r !== p);
+                        change((e) => {
+                          delete e.properties?.properties?.[p];
+                          if (e.properties?.required) e.properties.required = e.properties.required.filter((r) => r !== p);
+                          if (e.properties?.required?.length === 0) delete e.properties.required;
+                          e.personal = (e.personal ?? []).filter((x) => x !== `properties.${p}`);
+                          if (!e.personal.length) delete e.personal;
                         })
                       }
                     >
@@ -171,6 +202,59 @@ function PlannedEvent({ name, entry, edit, change, remove }: { name: string; ent
         </Select>
       </div>
     </article>
+  );
+}
+
+// Traits kept encrypted beyond the defaults, on identify calls and on events' context.traits.
+function PersonalTraits({ traits, edit, change }: { traits: string[]; edit: boolean; change: (fn: (p: Plan) => void) => void }) {
+  const [name, setName] = useState("");
+  const set = (next: string[]) =>
+    change((p) => {
+      const all = { ...p["*"] };
+      const others = (all.personal ?? []).filter((x) => !x.startsWith("traits.") && !x.startsWith("context.traits."));
+      const personal = [...others, ...next.flatMap((t) => [`traits.${t}`, `context.traits.${t}`])];
+      if (personal.length) all.personal = personal;
+      else delete all.personal;
+      if (Object.keys(all).length) p["*"] = all;
+      else delete p["*"];
+    });
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    const t = name.trim();
+    if (!/^[A-Za-z0-9_$-]{1,100}$/.test(t) || traits.includes(t)) return;
+    set([...traits, t]);
+    setName("");
+  }
+  return (
+    <div className="grid max-w-md gap-3">
+      {traits.length === 0 ? (
+        <p className="text-muted-foreground">No other traits are marked.</p>
+      ) : (
+        <ul className="flex flex-wrap gap-2" aria-label="Personal traits">
+          {traits.map((t) => (
+            <li key={t} className="flex items-center gap-1 rounded-md border py-0.5 pr-1 pl-2.5 font-mono text-sm">
+              {t}
+              {edit && (
+                <Button variant="ghost" size="sm" aria-label={`${t} is not personal`} onClick={() => set(traits.filter((x) => x !== t))}>
+                  <Trash2 aria-hidden />
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {edit && (
+        <form onSubmit={submit} className="flex items-end gap-2">
+          <div className="grid flex-1 gap-2">
+            <Label htmlFor="personal-trait">Trait</Label>
+            <Input id="personal-trait" value={name} onChange={(e) => setName(e.target.value)} placeholder="birthday" />
+          </div>
+          <Button type="submit" variant="outline">
+            Mark as personal
+          </Button>
+        </form>
+      )}
+    </div>
   );
 }
 
