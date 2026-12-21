@@ -156,6 +156,7 @@ export type JsonSchema = {
   default?: unknown;
   format?: string;
   enum?: unknown[];
+  examples?: unknown[];
   properties?: Record<string, JsonSchema>;
   required?: string[];
 };

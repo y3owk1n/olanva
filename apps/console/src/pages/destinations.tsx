@@ -309,8 +309,9 @@ function DestinationForm({ module, name, current, onDone, onBack }: { module: Mo
                 id={`d-${k}`}
                 name={k}
                 rows={3}
-                className="font-mono text-xs"
-                placeholder="name: value"
+                placeholder={Object.entries((s.examples?.[0] ?? { name: "value" }) as Record<string, string>)
+                  .map(([h, v]) => `${h}: ${v}`)
+                  .join("\n")}
                 defaultValue={value ? Object.entries(value as Record<string, string>).map(([h, v]) => `${h}: ${v}`).join("\n") : ""}
               />
             ) : s.enum ? (
