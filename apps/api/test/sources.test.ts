@@ -694,3 +694,46 @@ test("B211 a CRM conversion to TikTok with no CRM event set id is skipped", asyn
   const rows = (await asSystem(h.t.db, (tx) => tx.execute<{ status: string; skip_reason: string }>(sql`select d.status, d.skip_reason from deliveries d join events e on e.id = d.event_row where d.workspace_id = ${s.ws} and e.name = 'Deal Won'`))).rows;
   expect(rows).toEqual([{ status: "skipped", skip_reason: "filter" }]);
 });
+
+test("B220 a paid WooCommerce order becomes one Order Completed however many updates follow, a refund one Order Refunded, and the save ping is answered", async () => {
+  clock = new Date();
+  const s = await app("woocommerce", { webhookSecret: "wc&secret" });
+  const hook = { module: "webhook", settings: { url: vendor.url } };
+  expect((await s.mia.put(`${s.path}/draft`, { config: { v: 1, destinations: { hook } } })).status).toBe(200);
+  expect((await s.mia.post(`${s.path}/publish`)).status).toBe(200);
+  const sign = (b: string, key = "wc&secret") => createHmac("sha256", key).update(b).digest("base64");
+  const order = (status: string) =>
+    JSON.stringify({
+      id: 727,
+      status,
+      currency: "EUR",
+      total: "29.35",
+      customer_id: 0,
+      date_created_gmt: "2026-12-20T10:00:00",
+      date_paid_gmt: status === "pending" ? null : "2026-12-20T10:01:00",
+      date_modified_gmt: "2026-12-20T12:00:00",
+      billing: { first_name: "Ida", last_name: "Berg", email: "ida@shop.example", phone: "" },
+      line_items: [{ id: 315, name: "Mug", product_id: 93, variation_id: 0, quantity: 2, sku: "MUG-1", price: 12.5, total: "25.00" }],
+    });
+  const send = (topic: string, body: string, key?: string) => s.send(body, { "x-wc-webhook-topic": topic, "x-wc-webhook-signature": sign(body, key) });
+
+  // The unsigned ping when the webhook is saved, then an unpaid order.
+  const ping = await s.send("webhook_id=42", {});
+  expect(ping.status).toBe(200);
+  await expect(ping.json()).resolves.toMatchObject({ ignored: expect.any(String) });
+  await expect((await send("order.created", order("pending"))).json()).resolves.toMatchObject({ ignored: expect.stringContaining("pending") });
+  expect((await send("order.updated", order("processing"), "other")).status).toBe(401);
+  for (const status of ["processing", "processing", "completed"]) expect((await send("order.updated", order(status))).status).toBe(200);
+  expect((await send("order.updated", order("refunded"))).status).toBe(200);
+  await route();
+
+  const [paid, ...more] = await s.events("Order Completed");
+  expect(more).toHaveLength(0);
+  expect((await s.body(paid.eventId)).copies[0].body).toMatchObject({
+    timestamp: "2026-12-20T10:01:00.000Z",
+    properties: { order_id: "727", total: 29.35, currency: "EUR", products: [{ product_id: "93", sku: "MUG-1", name: "Mug", quantity: 2, price: 12.5 }] },
+    context: { traits: { email: "ida@shop.example", firstName: "Ida", lastName: "Berg" } },
+  });
+  expect(await s.events("Order Refunded")).toHaveLength(1);
+});
+
