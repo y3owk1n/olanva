@@ -598,7 +598,7 @@ test("B189 a connected app shows its webhook address, what arrived and what was 
   await page.getByLabel("Name", { exact: true }).fill("Forms quiet");
   await page.getByRole("combobox").first().click();
   await page.getByRole("option", { name: "A source going quiet" }).click();
-  await page.getByLabel("Source").click();
+  await page.getByRole("combobox", { name: "Source", exact: true }).click();
   await page.getByRole("option", { name: "forms" }).click();
   await page.getByRole("button", { name: "Add alert rule" }).last().click();
   await expect(page.getByText("Nothing from forms in 24h")).toBeVisible();
