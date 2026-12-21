@@ -1,11 +1,14 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Check, Circle, TriangleAlert } from "lucide-react";
+import { Check, Circle, Copy, Send, TriangleAlert } from "lucide-react";
+import { toast } from "sonner";
+import { Reveal } from "@/components/reveal";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PageHeader } from "@/app/shell";
 import { RouteMap } from "@/pages/route-map";
@@ -29,16 +32,16 @@ export function Home() {
       <>
         <PageHeader title={ws.name} lede="Setup is complete." />
         {warnings.length > 0 && (
-          <ul className="mb-10 grid gap-3" aria-label="Warnings">
+          <ul className="mb-8 grid gap-2" aria-label="Warnings">
             {warnings.map((i) => (
-              <li key={i.id} className="flex gap-3 rounded-md border border-caution/40 bg-caution/8 px-4 py-3">
-                <TriangleAlert className="mt-0.5 size-5 shrink-0 text-caution" aria-hidden />
-                <div>
-                  <p className="font-medium">{i.warning}</p>
-                  <p className="text-sm text-muted-foreground">
+              <li key={i.id}>
+                <Alert className="border-caution/40 bg-caution/8">
+                  <TriangleAlert className="text-caution" />
+                  <AlertTitle>{i.warning}</AlertTitle>
+                  <AlertDescription>
                     {i.title}.{i.lastSeenAt && ` Last seen ${ago(i.lastSeenAt)}.`}
-                  </p>
-                </div>
+                  </AlertDescription>
+                </Alert>
               </li>
             ))}
           </ul>
@@ -52,26 +55,32 @@ export function Home() {
   return (
     <>
       <PageHeader title="Set up tracking" lede={`Each step ticks itself when Fluxwren sees it happen. Your main conversion is ${c.conversion}.`} />
-      <div className="grid gap-12 lg:grid-cols-2">
-        <section aria-labelledby="eng">
-          <div className="mb-4 flex items-baseline justify-between gap-3">
-            <h2 id="eng" className="text-xl font-semibold">
-              On the site
-            </h2>
-            {can(ws, "edit") && <SendToEngineer />}
-          </div>
-          <Steps items={half("engineer")} />
-        </section>
-        <section aria-labelledby="mkt">
-          <h2 id="mkt" className="mb-4 text-xl font-semibold">
-            In Fluxwren
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <section aria-labelledby="mkt" className="rounded-xl border bg-card p-5">
+          <h2 id="mkt" className="text-lg font-semibold">
+            Your part
           </h2>
+          <p className="mt-0.5 mb-5 text-sm text-muted-foreground">Done here in Fluxwren.</p>
           <Steps items={half("marketer")} />
           {!half("marketer").every((i) => i.done) && (
-            <Button asChild variant="outline" className="mt-4">
+            <Button asChild className="mt-5">
               <Link to="destinations">Add a destination</Link>
             </Button>
           )}
+        </section>
+        <section aria-labelledby="eng" className="rounded-xl border bg-card p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 id="eng" className="text-lg font-semibold">
+                Your developer&apos;s part
+              </h2>
+              <p className="mt-0.5 text-sm text-muted-foreground">Done on the site. Send them a link with everything they need.</p>
+            </div>
+            {can(ws, "edit") && <SendToEngineer />}
+          </div>
+          <div className="mt-5">
+            <Steps items={half("engineer")} fold />
+          </div>
         </section>
       </div>
       <div className="mt-12">
@@ -81,11 +90,12 @@ export function Home() {
   );
 }
 
-function Steps({ items }: { items: ChecklistItem[] }) {
+// A developer's step folds its how-to away, so the list reads at a glance.
+function Steps({ items, fold = false }: { items: ChecklistItem[]; fold?: boolean }) {
   return (
     <ol className="relative grid gap-0">
       {items.map((i, n) => (
-        <li key={i.id} className="relative flex gap-4 pb-7 last:pb-0">
+        <li key={i.id} className="relative flex gap-4 pb-6 last:pb-0">
           {n < items.length - 1 && <span aria-hidden className={`absolute top-7 bottom-1 left-[11px] w-0.5 ${i.done ? "bg-flow" : "bg-border"}`} />}
           {i.done ? (
             <Check className="relative size-6 shrink-0 rounded-full bg-flow p-1 text-white" aria-label="Done" />
@@ -94,7 +104,14 @@ function Steps({ items }: { items: ChecklistItem[] }) {
           )}
           <div className="min-w-0">
             <p className={i.done ? "font-medium" : "font-medium text-foreground"}>{i.title}</p>
-            {i.missing && <p className="mt-1 text-sm text-muted-foreground">{i.missing}</p>}
+            {i.missing &&
+              (fold ? (
+                <Reveal label="How" className="mt-1">
+                  <p className="mt-1 text-sm text-muted-foreground">{i.missing}</p>
+                </Reveal>
+              ) : (
+                <p className="mt-1 text-sm text-muted-foreground">{i.missing}</p>
+              ))}
             {i.done && i.lastSeenAt && <p className="mt-1 text-sm text-muted-foreground">Last seen {ago(i.lastSeenAt)}</p>}
           </div>
         </li>
@@ -124,7 +141,10 @@ function SendToEngineer() {
   return (
     <Dialog onOpenChange={(o) => !o && setLink(undefined)}>
       <DialogTrigger asChild>
-        <Button variant="outline">Send to engineer</Button>
+        <Button variant="outline" size="sm">
+          <Send aria-hidden />
+          Send to developer
+        </Button>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
@@ -132,22 +152,26 @@ function SendToEngineer() {
           <DialogDescription>Anyone with the link can see the install steps and write keys for 7 days. It holds no secrets.</DialogDescription>
         </DialogHeader>
         {link ? (
-          <div className="grid gap-2">
-            <Label htmlFor="install-url">Install page</Label>
-            <div className="flex gap-2">
-              <Input id="install-url" readOnly value={link.url} onFocus={(e) => e.currentTarget.select()} className="font-mono text-xs" />
-              <Button onClick={() => navigator.clipboard.writeText(link.url)}>Copy</Button>
-            </div>
-            <p className="text-sm text-muted-foreground">
+          <Field>
+            <FieldLabel htmlFor="install-url">Install page</FieldLabel>
+            <InputGroup>
+              <InputGroupInput id="install-url" readOnly value={link.url} onFocus={(e) => e.currentTarget.select()} className="font-mono text-xs" />
+              <InputGroupAddon align="inline-end">
+                <InputGroupButton size="icon-xs" aria-label="Copy the link" onClick={() => void navigator.clipboard.writeText(link.url).then(() => toast.success("Copied"))}>
+                  <Copy />
+                </InputGroupButton>
+              </InputGroupAddon>
+            </InputGroup>
+            <FieldDescription>
               {link.platform ? `Filled in for ${PLATFORMS[link.platform as keyof typeof PLATFORMS] ?? link.platform}.` : "The platform was not detected, so the page shows every platform."} Works until {when(link.expiresAt)}.
-            </p>
-          </div>
+            </FieldDescription>
+          </Field>
         ) : (
           <>
-            <div className="grid gap-2">
-              <Label htmlFor="platform">Site platform</Label>
+            <Field>
+              <FieldLabel htmlFor="platform">Site platform</FieldLabel>
               <Select value={platform} onValueChange={setPlatform}>
-                <SelectTrigger id="platform">
+                <SelectTrigger id="platform" className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -158,7 +182,7 @@ function SendToEngineer() {
                   ))}
                 </SelectContent>
               </Select>
-            </div>
+            </Field>
             <DialogFooter>
               <Button onClick={create} disabled={busy}>
                 Create link
