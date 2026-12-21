@@ -136,7 +136,13 @@ async function merge(c: Ctx, x: string, y: string): Promise<string> {
 
   await tx.update(identifiers).set({ profileId: kept }).where(of(identifiers));
 
-  for (const t of await tx.select().from(traits).where(of(traits))) await keepTrait(c, kept, t.name, t.value, t.source, t.at);
+  const moved = await tx.select().from(traits).where(of(traits));
+  for (const t of moved) if (!CAMPAIGN.test(t.name)) await keepTrait(c, kept, t.name, t.value, t.source, t.at);
+  // B216: a campaign set moves whole, the earlier first and the later last.
+  for (const prefix of ["first_utm_", "last_utm_"]) {
+    const set = moved.filter((t) => t.name.startsWith(prefix));
+    if (set.length) await keepCampaign(c, kept, prefix, Object.fromEntries(set.map((t) => [t.name.slice(prefix.length), t.value as string])), set[0]!.source, set[0]!.at);
+  }
   await tx.delete(traits).where(of(traits));
 
   await tx.execute(sql`insert into profile_consent (workspace_id, profile_id, purpose, granted, source, at)
@@ -192,19 +198,28 @@ async function keepTrait(c: Ctx, profile: string, name: string, value: unknown, 
   const { tx, ws, rules } = c;
   const [cur] = await tx.select().from(traits).where(and(eq(traits.workspaceId, ws), eq(traits.profileId, profile), eq(traits.name, name))).for("update");
   if (cur) {
-    // B216: the first campaign is the earliest, whatever the source.
-    if (name.startsWith("first_utm_")) {
-      if (at >= cur.at) return;
-    } else {
-      const [mine, theirs] = [rules.standing(name, source), rules.standing(name, cur.source)];
-      if (mine > theirs || (mine === theirs && at < cur.at)) return;
-    }
+    const [mine, theirs] = [rules.standing(name, source), rules.standing(name, cur.source)];
+    if (mine > theirs || (mine === theirs && at < cur.at)) return;
   }
   await tx
     .insert(traits)
     .values({ workspaceId: ws, profileId: profile, name, value: value as object, source, at })
     .onConflictDoUpdate({ target: [traits.workspaceId, traits.profileId, traits.name], set: { value: value as object, source, at } });
   if (!cur || JSON.stringify(cur.value) !== JSON.stringify(value)) await touch(c, profile);
+}
+
+const CAMPAIGN = /^(first|last)_utm_/;
+
+// B216: a campaign set written whole, replacing the profile's when it is earlier (first) or not
+// older (last), so a set never mixes two visits.
+async function keepCampaign(c: Ctx, profile: string, prefix: string, set: Record<string, string>, source: string, at: Date): Promise<void> {
+  const { tx, ws } = c;
+  const mine = and(eq(traits.workspaceId, ws), eq(traits.profileId, profile), like(traits.name, `${prefix}%`));
+  const [held] = await tx.select({ at: traits.at }).from(traits).where(mine).limit(1).for("update");
+  if (held && (prefix === "first_utm_" ? at >= held.at : at < held.at)) return;
+  await tx.delete(traits).where(mine);
+  await tx.insert(traits).values(Object.entries(set).map(([k, v]) => ({ workspaceId: ws, profileId: profile, name: `${prefix}${k}`, value: v as unknown as object, source, at })));
+  await touch(c, profile);
 }
 
 // The profile changed, for the warehouse's profiles table (B104).
@@ -260,16 +275,7 @@ export async function profileStep(tx: Tx, ws: string, config: Config | undefined
 
   // B216: the first and the latest campaign, each written as one set.
   const campaign = campaignOf(body);
-  if (campaign) {
-    for (const [prefix, earliest] of [["first_utm_", true], ["last_utm_", false]] as const) {
-      const set = await tx.select({ at: traits.at }).from(traits).where(and(eq(traits.workspaceId, ws), eq(traits.profileId, profile), like(traits.name, `${prefix}%`))).limit(1).for("update");
-      const held = set[0]?.at;
-      if (held && (earliest ? at >= held : at < held)) continue;
-      await tx.delete(traits).where(and(eq(traits.workspaceId, ws), eq(traits.profileId, profile), like(traits.name, `${prefix}%`)));
-      await tx.insert(traits).values(Object.entries(campaign).map(([k, v]) => ({ workspaceId: ws, profileId: profile, name: `${prefix}${k}`, value: v as unknown as object, source: source.name, at })));
-      await touch(c, profile);
-    }
-  }
+  if (campaign) for (const prefix of ["first_utm_", "last_utm_"]) await keepCampaign(c, profile, prefix, campaign, source.name, at);
 
   // D27: the latest click id of each kind, with when it was captured.
   const clicks = body["context"]?.["clickIds"];

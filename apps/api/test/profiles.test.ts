@@ -366,5 +366,5 @@ test("B216 a profile keeps its first and latest campaign, each set whole, and a 
 
   await page("m2", "2026-11-02T00:00:00Z", { campaign: { source: "partner", name: "fall" } });
   await s.fromWeb({ type: "identify", anonymousId: "m2", traits: { email: "mo@shop.example" } });
-  expect(utm(await s.by("email", "mo@shop.example"))).toMatchObject({ first_utm_source: "partner", first_utm_campaign: "fall", last_utm_source: "newsletter" });
+  expect(utm(await s.by("email", "mo@shop.example"))).toEqual({ first_utm_source: "partner", first_utm_campaign: "fall", last_utm_source: "newsletter" });
 });
