@@ -22,3 +22,15 @@ test("B217 a batch LinkedIn refuses goes again without each event it names, and 
   expect(results.map((r) => r.ok)).toEqual([true, false, true, false]);
   expect(results[3]).toMatchObject({ retryable: false, error: { message: expect.stringContaining("within 90 days") } });
 });
+
+test("B217 when LinkedIn names more bad events than there are rounds, the good ones are retried later, not dead", async () => {
+  // Six bad events, one named per request.
+  const fakeFetch = (async (_url: string, init: RequestInit) => {
+    const ids = (JSON.parse(String(init.body)) as { elements: { eventId: string }[] }).elements.map((e) => e.eventId);
+    const bad = ids.findIndex((id) => Number(id.slice(2)) >= 10);
+    return bad < 0 ? new Response(null, { status: 201 }) : new Response(JSON.stringify({ message: `batchIndex: ${bad} bad` }), { status: 400 });
+  }) as unknown as typeof fetch;
+  const s = linkedin.settings.parse({ accessToken: "AQ".padEnd(40, "x"), conversions: { "Order Completed": "1" } });
+  const results = await linkedin.server!.send([0, 10, 11, 12, 13, 14, 15, 1].map(event), s, { fetch: fakeFetch, now: () => new Date() });
+  expect(results.map((r) => (r.ok ? "sent" : r.retryable ? "retry" : "dead"))).toEqual(["retry", "dead", "dead", "dead", "dead", "dead", "retry", "retry"]);
+});

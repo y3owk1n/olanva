@@ -210,18 +210,24 @@ export function maxAge(module: Pick<DestinationModule<any>, "maxEventAgeMs" | "c
 }
 
 // For a vendor that refuses a whole batch and names the bad events by place: each named event goes
-// dead with the answer, and the rest go again, up to rounds times. Places count within each request.
+// dead with the answer, and the rest go again, up to rounds times, then wait for a later try.
+// Places count within each request.
 export async function dropBlamed(payloads: unknown[], post: (batch: unknown[]) => Promise<Result>, blamed: (r: Result) => Set<number>, rounds = 5): Promise<Result[]> {
   const out: Result[] = new Array(payloads.length);
   let left = payloads.map((_, i) => i);
   for (let round = 1; ; round++) {
     const r = await post(left.map((i) => payloads[i]));
     const bad = blamed(r);
-    if (bad.size === 0 || bad.size >= left.length || round === rounds) {
+    if (bad.size === 0 || bad.size >= left.length) {
       for (const i of left) out[i] = r;
       return out;
     }
     const dead: Result = r.ok ? r : { ok: false, retryable: false, error: r.error };
+    // Out of rounds: the named go dead, and the rest wait for a later try rather than die for them.
+    if (round === rounds) {
+      for (const [place, i] of left.entries()) out[i] = bad.has(place) ? dead : r.ok ? r : { ...r, retryable: true };
+      return out;
+    }
     left = left.filter((i, place) => (bad.has(place) ? ((out[i] = dead), false) : true));
   }
 }
