@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Activity, ArrowLeft, Radio, Search } from "lucide-react";
@@ -10,6 +10,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/in
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PageHeader } from "@/app/shell";
+import { cn } from "@/lib/utils";
 import { ApiFailure, get, type Delivery, type EventDetail, type EventRow, type Module, type Source } from "@/lib/api";
 import { ago, statusWord, when } from "@/lib/format";
 import { Failed, useDraft, useWorkspace } from "@/lib/workspace";
@@ -42,6 +43,14 @@ export function Events() {
   }
 
   const all = recent.data?.events ?? [];
+  // Rows a refresh brought in slide in. The first load and a new search stay still.
+  const query = `${path}?${params}`;
+  const seen = useRef<{ query: string; keys: Set<string> }>(undefined);
+  const keys = all.map((e) => `${e.eventId}-${e.source}`);
+  const fresh = new Set(recent.data && seen.current?.query === query ? keys.filter((k) => !seen.current!.keys.has(k)) : []);
+  useEffect(() => {
+    if (recent.data) seen.current = { query, keys: new Set(recent.data.events.map((e) => `${e.eventId}-${e.source}`)) };
+  }, [recent.data, query]);
   const rows = all.filter((e) => (source === ALL || e.source === source) && (name === ALL || label(e) === name));
   const options = (xs: string[]) => [...new Set(xs)].sort();
 
@@ -125,7 +134,7 @@ export function Events() {
                 const person = who(e);
                 const same = i > 0 && who(rows[i - 1]!) === person;
                 return (
-                  <TableRow key={`${e.eventId}-${e.source}`} className={`relative ${rows[i + 1] && who(rows[i + 1]!) === person ? "border-b-0" : ""}`}>
+                  <TableRow key={`${e.eventId}-${e.source}`} className={cn("relative", rows[i + 1] && who(rows[i + 1]!) === person && "border-b-0", fresh.has(`${e.eventId}-${e.source}`) && "animate-arrive")}>
                     <TableCell className="pl-4 font-medium">
                       <Link to={e.eventId} className="after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-ring">
                         {label(e)}
@@ -171,7 +180,7 @@ function LiveTail({ names }: { names: Map<string, string> }) {
       <ol className="max-h-72 overflow-y-auto text-sm" aria-label="Live events">
         {lines.length === 0 && <li className="px-4 py-3 text-muted-foreground">Waiting for the next event. Open your site in another tab to send one.</li>}
         {lines.map((l) => (
-          <li key={`${l.id}-${l.rcv}`} className="grid grid-cols-[5.5rem_minmax(0,1fr)_minmax(0,1fr)] gap-4 border-b px-4 py-1.5 last:border-0">
+          <li key={`${l.id}-${l.rcv}`} className="grid animate-arrive grid-cols-[5.5rem_minmax(0,1fr)_minmax(0,1fr)] gap-4 border-b px-4 py-1.5 last:border-0">
             <span className="text-muted-foreground tabular-nums">{new Date(l.rcv).toLocaleTimeString()}</span>
             <span className="truncate font-medium">{label(l)}</span>
             <span className="truncate text-muted-foreground">
