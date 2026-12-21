@@ -207,9 +207,10 @@ response, not from script (D4).
   `{objectId: <email>, idProperty: "email"}`, 204. Permanent. An email not
   found is blocklisted. Unconfirmed: the scope it needs and what a missing
   contact returns.
-- **No deletion API** for the conversion endpoints of Meta, TikTok, GA4
-  (its User Deletion API needs OAuth, not the Measurement Protocol secret)
-  and Google Ads, so they report not offered.
+- **No deletion offered** by the Meta, TikTok, GA4 and Google Ads modules,
+  so they report not offered. From recall, not read: GA4 has a User
+  Deletion API, which takes OAuth rather than the Measurement Protocol
+  secret the module holds.
 - **Not yet read**: Klaviyo, Customer.io, Braze,
   Mailchimp, Brevo and Dittofeed APIs, TikTok's audience API, WhatsApp opt-in
   policy, and Better Auth custom role definitions. Check each before its
