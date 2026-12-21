@@ -41,8 +41,15 @@ export function metaPayload(members: Member[]) {
   return { schema: ["EMAIL", "PHONE"], data };
 }
 
+// Meta takes at most 10,000 rows a request, and a member may have several emails or phones.
+const ROWS = 10_000;
+const parts = (members: Member[]) => {
+  const { schema, data } = metaPayload(members);
+  return Array.from({ length: Math.ceil(data.length / ROWS) }, (_, i) => ({ schema, data: data.slice(i * ROWS, i * ROWS + ROWS) }));
+};
+
 let session = 0;
-// A session per request, as one request is one batch. Unique within the account.
+// A session per add, its requests numbered in order. Unique within the account.
 const nextSession = () => Date.now() * 1000 + (session++ % 1000);
 
 export const metaAudiences = defineAudience<Settings>({
@@ -80,10 +87,13 @@ export const metaAudiences = defineAudience<Settings>({
       return String(made.id);
     },
     async add(list, members, s, ctx) {
-      await graph(`${GRAPH}/${list}/users`, { method: "POST", body: form(s, { payload: metaPayload(members), session: { session_id: nextSession(), batch_seq: 1, last_batch_flag: true } }) }, s, ctx.fetch);
+      const id = nextSession();
+      const all = parts(members);
+      for (const [i, payload] of all.entries())
+        await graph(`${GRAPH}/${list}/users`, { method: "POST", body: form(s, { payload, session: { session_id: id, batch_seq: i + 1, last_batch_flag: i === all.length - 1 } }) }, s, ctx.fetch);
     },
     async remove(list, members, s, ctx) {
-      await graph(`${GRAPH}/${list}/users`, { method: "DELETE", body: form(s, { payload: metaPayload(members) }) }, s, ctx.fetch);
+      for (const payload of parts(members)) await graph(`${GRAPH}/${list}/users`, { method: "DELETE", body: form(s, { payload }) }, s, ctx.fetch);
     },
     async status(list, s, ctx) {
       const b = await graph(`${GRAPH}/${list}?fields=name,approximate_count_lower_bound,approximate_count_upper_bound,operation_status,delivery_status&access_token=${encodeURIComponent(s.accessToken)}`, {}, s, ctx.fetch);
