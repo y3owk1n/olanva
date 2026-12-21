@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { ID_TYPE } from "@fluxwren/config";
@@ -34,8 +34,19 @@ export function privacyRoutes(deps: ApiDeps) {
   w.get("/privacy/requests", async (c) => {
     const m = c.get("member");
     need(m, "erase");
-    const rows = await c.get("ws")((tx) => tx.select().from(privacyRequests).where(eq(privacyRequests.workspaceId, m.workspaceId)).orderBy(desc(privacyRequests.createdAt)).limit(100));
-    return c.json({ requests: rows.map(view) });
+    // B225: 50 at a time, the time round trip as Postgres text and the id breaking ties.
+    const [at, id] = (c.req.query("before") ?? "").split("|");
+    const after = at && id && /^\d{4}-\d\d-\d\d[ T][\d:.]+([+-]\d\d(:?\d\d)?|Z)?$/.test(at) && z.uuid().safeParse(id).success ? sql`(${privacyRequests.createdAt}, ${privacyRequests.id}) < (${at}::timestamptz, ${id}::uuid)` : undefined;
+    const rows = await c.get("ws")((tx) =>
+      tx
+        .select({ row: privacyRequests, at: sql<string>`${privacyRequests.createdAt}::text` })
+        .from(privacyRequests)
+        .where(and(eq(privacyRequests.workspaceId, m.workspaceId), after))
+        .orderBy(desc(privacyRequests.createdAt), desc(privacyRequests.id))
+        .limit(50),
+    );
+    const last = rows.at(-1);
+    return c.json({ requests: rows.map((r) => view(r.row)), next: rows.length === 50 && last ? `${last.at}|${last.row.id}` : null });
   });
   w.get("/privacy/requests/:id", async (c) => {
     const m = c.get("member");

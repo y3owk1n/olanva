@@ -391,6 +391,34 @@ test("B222 an audience lists who is in it now, newest joiners first, and a profi
   expect((await s.users.mia!.get(`${s.path}/profiles/${dee.id}/activity`)).body.audiences).toEqual([{ audience: "buyers", name: "Bought before", joinedAt: expect.any(String) }]);
 });
 
+test("B225 the audit log and privacy requests come a page at a time, with none repeated or skipped when many share a time", async () => {
+  const s = await shop();
+  // Privacy requests are an owner's to see.
+  const mia = s.users.owner!;
+  await asSystem(h.t.db, (tx) =>
+    Promise.all([
+      tx.execute(sql`insert into audit_log (workspace_id, actor, action, target, at) select ${s.ws}, 'mia', 'draft.save', 'x' || g, now() from generate_series(1, 70) g`),
+      tx.execute(sql`insert into privacy_requests (workspace_id, kind, type, value, actor, status, created_at) select ${s.ws}, 'erase', 'email', 'p' || g || '@shop.example', 'mia', 'done', now() from generate_series(1, 70) g`),
+    ]),
+  );
+  const all = async (list: string, key: string, id: (r: any) => string) => {
+    const seen: string[] = [];
+    let next: string | null = "";
+    while (next !== null) {
+      const page: any = (await mia.get(`${s.path}/${list}${next ? `?before=${encodeURIComponent(next)}` : ""}`)).body;
+      seen.push(...page[key].map(id));
+      next = page.next;
+    }
+    return seen;
+  };
+  const audit = await all("audit", "entries", (e) => e.target);
+  expect(audit.filter((t) => t.startsWith("x"))).toHaveLength(70);
+  expect(new Set(audit).size).toBe(audit.length);
+  const asked = await all("privacy/requests", "requests", (r) => r.id);
+  expect(asked).toHaveLength(70);
+  expect(new Set(asked).size).toBe(70);
+});
+
 test("B225 events and an audience's members come a page at a time, with none repeated or skipped when many share a time", async () => {
   const s = await shop({ audiences: { buyers: { name: "Buyers", rule: { event: "Order Completed", days: 90 }, destinations: [] } } });
   const mia = s.users.mia!;

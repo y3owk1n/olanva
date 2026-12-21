@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, lt, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { decryptSecrets, encryptSecrets, hint } from "@fluxwren/config";
@@ -432,11 +432,18 @@ export function routes(deps: ApiDeps) {
     return c.body(null, 204);
   });
 
+  // B225: 50 at a time, newest first. before continues from a page's next.
   w.get("/audit", async (c) => {
+    const before = Number(c.req.query("before"));
     const rows = await c.get("ws")((tx) =>
-      tx.select().from(auditLog).where(eq(auditLog.workspaceId, c.get("member").workspaceId)).orderBy(desc(auditLog.id)).limit(200),
+      tx
+        .select()
+        .from(auditLog)
+        .where(and(eq(auditLog.workspaceId, c.get("member").workspaceId), Number.isSafeInteger(before) && before > 0 ? lt(auditLog.id, before) : undefined))
+        .orderBy(desc(auditLog.id))
+        .limit(50),
     );
-    return c.json({ entries: rows });
+    return c.json({ entries: rows, next: rows.length === 50 ? String(rows.at(-1)!.id) : null });
   });
 
   w.route("/", observe(deps));
