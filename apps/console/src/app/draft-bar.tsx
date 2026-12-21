@@ -1,34 +1,62 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { AlertTriangle, ChevronDown, ChevronUp, GitBranch } from "lucide-react";
 import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
-import { call, get, type Change, type Draft } from "@/lib/api";
+import { call, get, type Change, type Draft, type Module } from "@/lib/api";
 import { itemLabel, plural } from "@/lib/format";
 import { can, showError, useDraft, useWorkspace } from "@/lib/workspace";
+import { useCatalogue } from "@/pages/destinations";
 
 // Every leaf of a config item, by its dotted path.
-function leaves(v: unknown, at = "", out = new Map<string, string>()): Map<string, string> {
+function leaves(v: unknown, at = "", out = new Map<string, unknown>()): Map<string, unknown> {
   if (v && typeof v === "object" && !Array.isArray(v) && Object.keys(v).length) for (const [k, x] of Object.entries(v)) leaves(x, at ? `${at}.${k}` : k, out);
-  else if (at) out.set(at, JSON.stringify(v));
+  else if (at) out.set(at, v);
   return out;
 }
 
+const TOP: Record<string, string> = { enabled: "Sending", module: "Tool", connection: "Saved credentials", purposes: "Consent purposes", name: "Name" };
+const words = (k: string) => k.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]/g, " ").replace(/^./, (c) => c.toUpperCase());
+
+// A field as the marketer sees it on its own screen: a setting's title, not its key.
+function fieldLabel(path: string, module: Module | undefined): string {
+  const [head, ...rest] = path.split(".");
+  if (!rest.length) return TOP[head!] ?? words(head!);
+  if ((head === "settings" || head === "secrets") && rest.length === 1) return module?.settings.properties?.[rest[0]!]?.title ?? words(rest[0]!);
+  if (head === "events") return `${rest[0] === "*" ? "Every other event" : rest[0]}: ${rest.slice(1).map(words).join(" ").toLowerCase() || "sent"}`;
+  return [head!, ...rest].map(words).join(" › ");
+}
+
+function shownValue(v: unknown): string {
+  if (v === true) return "On";
+  if (v === false) return "Off";
+  if (v === null || v === undefined) return "none";
+  if (Array.isArray(v)) return v.length ? v.map(shownValue).join(", ") : "none";
+  if (typeof v === "object") return Object.keys(v).length ? JSON.stringify(v) : "none";
+  return String(v);
+}
+
 // What an approver reviews: each field the change touches, as published and as drafted.
-function Fields({ c }: { c: Change }) {
+function Fields({ c, module }: { c: Change; module: Module | undefined }) {
   const was = leaves(c.before);
   const now = leaves(c.after);
-  const paths = [...new Set([...was.keys(), ...now.keys()])].sort().filter((p) => was.get(p) !== now.get(p));
+  const same = (p: string) => JSON.stringify(was.get(p)) === JSON.stringify(now.get(p));
+  const paths = [...new Set([...was.keys(), ...now.keys()])].sort().filter((p) => !same(p));
   if (paths.length === 0) return null;
+  const show = (p: string, v: unknown) => (p === "module" && module ? module.title : shownValue(v));
   return (
-    <dl className="mt-1.5 grid gap-1 font-mono text-xs">
+    <dl className="mt-2 grid gap-x-6 gap-y-1.5 rounded-md bg-muted/60 px-3 py-2.5 text-sm sm:grid-cols-[minmax(8rem,auto)_1fr]">
       {paths.map((p) => (
-        <div key={p} className="flex flex-wrap gap-x-3">
-          <dt className="opacity-75">{p}</dt>
-          <dd className="flex flex-wrap gap-x-3">
-            {was.has(p) && <del className="opacity-70">{was.get(p)}</del>}
-            {now.has(p) ? <ins className="font-semibold no-underline">{now.get(p)}</ins> : <span className="opacity-70">removed</span>}
+        <div key={p} className="contents">
+          <dt className="text-muted-foreground">{fieldLabel(p, module)}</dt>
+          <dd className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+            {was.has(p) && <del className="break-all text-muted-foreground">{show(p, was.get(p))}</del>}
+            {was.has(p) && now.has(p) && <span aria-hidden className="text-muted-foreground">to</span>}
+            {now.has(p) ? <ins className="font-medium break-all no-underline">{show(p, now.get(p))}</ins> : <span className="text-muted-foreground">removed</span>}
           </dd>
         </div>
       ))}
@@ -36,12 +64,15 @@ function Fields({ c }: { c: Change }) {
   );
 }
 
+const CHANGE: Record<Change["change"], string> = { added: "Added", changed: "Changed", removed: "Removed" };
+
 const needsApproval = (d: Draft, c: Change) => d.approvals === "all" || (d.approvals === "protected" && c.protected);
 
 // Always visible while the shared draft has changes (prd/architecture.md, Console).
 export function DraftBar() {
   const { ws, path, me } = useWorkspace();
   const draft = useDraft();
+  const catalogue = useCatalogue();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [left, setLeft] = useState<Set<string>>(new Set());
@@ -102,94 +133,106 @@ export function DraftBar() {
           : toast.success("Rebased onto the published version"),
     );
 
+  // A destination change, named by its tool.
+  const moduleOf = (c: Change) => {
+    const m = ((c.after ?? c.before) as { module?: string } | null)?.module;
+    return m ? catalogue.data?.find((x) => x.name === m) : undefined;
+  };
+  const title = (c: Change) => {
+    const m = moduleOf(c);
+    return m ? `${m.title} (${c.item.slice("destinations.".length)})` : itemLabel(c.item);
+  };
+  const status = confirming
+    ? `${plural(issues, "payload")} in the preview would fail the vendor's checks and not be sent. Publish anyway?`
+    : d.rebaseNeeded
+      ? "Needs a rebase"
+      : waiting.length
+        ? `${plural(waiting.length, "change")} waiting for approval`
+        : "Nothing goes live until you publish";
+
   return (
-    <section aria-label="Unpublished changes" className="sticky bottom-0 z-20 bg-draft text-draft-foreground shadow-[0_-1px_0_var(--draft)]">
-      {open && (
-        <div className="max-h-[55dvh] overflow-y-auto border-b border-white/15 px-6 py-5 md:px-10">
-          {d.rebaseNeeded && (
-            <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-md bg-white/10 px-4 py-3">
-              <p>
-                Version {d.published} was published after this draft started from version {d.baseVersion}. Rebase the draft onto it before publishing.
-              </p>
-              <Button variant="secondary" size="sm" disabled={busy || !can(ws, "edit")} onClick={rebase}>
-                Rebase draft
-              </Button>
-            </div>
-          )}
-          <ul className="grid gap-2">
-            {d.changes.map((c) => (
-              <li key={c.item} className="flex flex-wrap items-start gap-3">
-                <Checkbox
-                  id={`pick-${c.item}`}
-                  checked={!left.has(c.item)}
-                  onCheckedChange={(on) => setLeft((s) => {
-                    const n = new Set(s);
-                    if (on) n.delete(c.item);
-                    else n.add(c.item);
-                    return n;
-                  })}
-                  className="mt-1 border-draft-foreground/60 data-[state=checked]:bg-draft-foreground data-[state=checked]:text-draft"
-                  aria-label={`Publish ${itemLabel(c.item)}`}
-                />
-                <label htmlFor={`pick-${c.item}`} className="min-w-0 flex-1">
-                  <span className="font-medium">{itemLabel(c.item)}</span> <span className="opacity-80">{c.change}</span>
-                  <span className="block text-sm opacity-75">
-                    Changed by {c.editedBy.join(", ") || "someone"}
-                    {needsApproval(d, c) && (c.approvedBy.length ? `. Approved by ${c.approvedBy.join(", ")}` : ". Waiting for approval")}
-                  </span>
-                </label>
-                <div className="basis-full pl-7">
-                  <Fields c={c} />
-                </div>
-              </li>
-            ))}
-          </ul>
-          {d.warnings.length > 0 && (
-            <ul aria-label="Before you publish" className="mt-6 grid gap-2">
-              {d.warnings.map((w) => (
-                <li key={w.item} className="text-sm">
-                  <span className="font-medium">{itemLabel(w.item)}.</span> {w.message}
+    <section aria-label="Unpublished changes" className="sticky bottom-0 z-20 px-3 pb-3 md:px-8 md:pb-5">
+      <div className="overflow-hidden rounded-xl bg-draft text-draft-foreground shadow-[0_12px_32px_-12px_rgb(24_35_58/0.45)]">
+        {open && (
+          <div className="max-h-[60dvh] overflow-y-auto bg-card px-4 py-5 text-card-foreground md:px-6">
+            {d.rebaseNeeded && (
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-caution/40 bg-caution/10 px-4 py-3 text-sm">
+                <p className="flex items-center gap-2">
+                  <GitBranch className="size-4 text-caution" />
+                  Version {d.published} was published after this draft started from version {d.baseVersion}
+                </p>
+                <Button variant="outline" size="sm" disabled={busy || !can(ws, "edit")} onClick={rebase}>
+                  Rebase draft
+                </Button>
+              </div>
+            )}
+            <ul className="grid gap-4">
+              {d.changes.map((c) => (
+                <li key={c.item} className="flex items-start gap-3">
+                  <Checkbox
+                    id={`pick-${c.item}`}
+                    checked={!left.has(c.item)}
+                    onCheckedChange={(on) =>
+                      setLeft((x) => {
+                        const n = new Set(x);
+                        if (on) n.delete(c.item);
+                        else n.add(c.item);
+                        return n;
+                      })
+                    }
+                    className="mt-0.5"
+                    aria-label={`Publish ${itemLabel(c.item)}`}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <label htmlFor={`pick-${c.item}`} className="flex flex-wrap items-center gap-2">
+                      <span className="font-medium">{title(c)}</span>
+                      <Badge variant={c.change === "removed" ? "destructive" : "secondary"}>{CHANGE[c.change]}</Badge>
+                    </label>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      By {c.editedBy.join(", ") || "someone"}
+                      {needsApproval(d, c) && (c.approvedBy.length ? `. Approved by ${c.approvedBy.join(", ")}` : ". Waiting for approval")}
+                    </p>
+                    <Fields c={c} module={moduleOf(c)} />
+                  </div>
                 </li>
               ))}
             </ul>
+            {d.warnings.length > 0 && (
+              <ul aria-label="Before you publish" className="mt-5 grid gap-2">
+                {d.warnings.map((w) => (
+                  <li key={w.item} className="flex gap-2 rounded-md border border-caution/40 bg-caution/10 px-3 py-2 text-sm">
+                    <AlertTriangle className="mt-0.5 size-4 shrink-0 text-caution" />
+                    <span>
+                      <span className="font-medium">{itemLabel(w.item)}.</span> {w.message}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {preview.data && preview.data.destinations.length > 0 && <PreviewList p={preview.data} catalogue={catalogue.data ?? []} />}
+            <Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} placeholder="Note for the history (optional)" aria-label="Publish note" className="mt-5" />
+          </div>
+        )}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 md:px-5">
+          <p className="mr-auto min-w-0 text-sm">
+            <span className="font-semibold">{plural(d.changes.length, "unpublished change")}</span>
+            <span className="opacity-80">. {status}</span>
+          </p>
+          <Button variant="ghost" size="sm" className="text-draft-foreground hover:bg-white/10 hover:text-draft-foreground" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+            {open ? <ChevronDown /> : <ChevronUp />}
+            {open ? "Hide changes" : "Review changes"}
+          </Button>
+          {mayApprove && toApprove.length > 0 && (
+            <Button variant="secondary" size="sm" disabled={busy} onClick={approve}>
+              Approve {plural(toApprove.length, "change")}
+            </Button>
           )}
-          {preview.data && preview.data.destinations.length > 0 && <PreviewList p={preview.data} />}
-          <Input
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            maxLength={500}
-            placeholder="Note for the version history (optional)"
-            aria-label="Publish note"
-            className="mt-5 border-white/25 bg-white/10 text-draft-foreground placeholder:text-draft-foreground/60"
-          />
+          {can(ws, "edit") && (
+            <Button size="sm" className="bg-draft-foreground text-draft hover:bg-draft-foreground/90" disabled={busy || picked.length === 0 || d.rebaseNeeded || waiting.length > 0} onClick={publish}>
+              {confirming ? `Publish with ${plural(issues, "issue")}` : picked.length === d.changes.length ? "Publish" : `Publish ${picked.length} of ${d.changes.length}`}
+            </Button>
+          )}
         </div>
-      )}
-      <div className="flex flex-wrap items-center gap-3 px-6 py-3 md:px-10">
-        <p className="mr-auto">
-          <span className="font-semibold">{plural(d.changes.length, "unpublished change")}</span>
-          <span className="opacity-80">
-            {confirming
-              ? `. ${plural(issues, "payload")} in the preview would fail the vendor's checks and not be sent. Publish anyway?`
-              : d.rebaseNeeded
-                ? ". Needs a rebase"
-                : waiting.length
-                  ? `. ${plural(waiting.length, "change")} waiting for approval`
-                  : ". Nothing goes live until you publish"}
-          </span>
-        </p>
-        <Button variant="ghost" className="text-draft-foreground hover:bg-white/10 hover:text-draft-foreground" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-          {open ? "Hide changes" : "Review changes"}
-        </Button>
-        {mayApprove && toApprove.length > 0 && (
-          <Button variant="secondary" disabled={busy} onClick={approve}>
-            Approve {plural(toApprove.length, "change")}
-          </Button>
-        )}
-        {can(ws, "edit") && (
-          <Button className="bg-draft-foreground text-draft hover:bg-draft-foreground/90" disabled={busy || picked.length === 0 || d.rebaseNeeded || waiting.length > 0} onClick={publish}>
-            {confirming ? `Publish with ${plural(issues, "issue")}` : picked.length === d.changes.length ? "Publish" : `Publish ${picked.length} of ${d.changes.length}`}
-          </Button>
-        )}
       </div>
     </section>
   );
@@ -201,38 +244,61 @@ type Preview = { destinations: { name: string; module: string; issues: number; e
 const shown = (s: Side) => (s === null ? "Not sent" : "skip" in s ? `Skipped: ${s.skip}` : JSON.stringify(s.payload, null, 2));
 
 // B126: what each changed destination would get for its recent events, before and after.
-function PreviewList({ p }: { p: Preview }) {
+function PreviewList({ p, catalogue }: { p: Preview; catalogue: Module[] }) {
   return (
-    <section aria-label="Preview" className="mt-6 grid gap-4">
-      <h3 className="font-semibold">Preview against recent events. Nothing is sent</h3>
-      {p.destinations.map((d) => (
-        <details key={d.name} className="rounded-md bg-white/10 px-4 py-3">
-          <summary className="cursor-pointer">
-            <span className="font-medium">{d.name}</span> <span className="opacity-80">{plural(d.events.length, "recent event")}</span>
-            {d.issues > 0 && <span className="ml-2 font-medium">{plural(d.issues, "issue")}</span>}
-          </summary>
-          <ul className="mt-3 grid gap-4">
-            {d.events.slice(0, 5).map((e) => (
-              <li key={e.eventId}>
-                <p className="mb-1 text-sm opacity-80">{e.event}</p>
-                {e.draft && "issues" in e.draft && e.draft.issues.length > 0 && (
-                  <ul className="mb-1 text-sm font-medium">
-                    {e.draft.issues.map((i) => (
-                      <li key={i.field}>
-                        {i.field}: {i.message}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                <div className="grid gap-2 md:grid-cols-2">
-                  <pre className="overflow-x-auto rounded bg-black/20 p-2 text-xs" aria-label={`Published payload for ${e.event}`}>{shown(e.published)}</pre>
-                  <pre className="overflow-x-auto rounded bg-black/20 p-2 text-xs" aria-label={`Draft payload for ${e.event}`}>{shown(e.draft)}</pre>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </details>
-      ))}
+    <section aria-label="Preview" className="mt-6">
+      <h3 className="text-sm font-semibold">Preview on recent events</h3>
+      <p className="text-xs text-muted-foreground">Nothing is sent. An issue is a payload the tool would reject.</p>
+      <div className="mt-2 grid gap-2">
+        {p.destinations.map((d) => (
+          <Collapsible key={d.name} className="rounded-md border">
+            <CollapsibleTrigger className="group flex w-full items-center gap-2 px-3 py-2 text-left text-sm">
+              <span className="font-medium">{catalogue.find((m) => m.name === d.module)?.title ?? d.name}</span>
+              <span className="text-muted-foreground">{plural(d.events.length, "recent event")}</span>
+              {d.issues > 0 ? (
+                <Badge variant="destructive" className="ml-auto">
+                  {plural(d.issues, "issue")}
+                </Badge>
+              ) : (
+                <span className="ml-auto text-xs text-flow">No issues</span>
+              )}
+              <ChevronDown className="size-4 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
+            </CollapsibleTrigger>
+            <CollapsibleContent>
+              <ul className="grid gap-4 border-t px-3 py-3">
+                {d.events.slice(0, 5).map((e) => (
+                  <li key={e.eventId}>
+                    <p className="mb-1 text-sm font-medium">{e.event}</p>
+                    {e.draft && "issues" in e.draft && e.draft.issues.length > 0 && (
+                      <ul className="mb-1.5 text-sm text-destructive">
+                        {e.draft.issues.map((i) => (
+                          <li key={i.field}>
+                            {i.field}: {i.message}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    <div className="grid gap-2 md:grid-cols-2">
+                      <div>
+                        <p className="mb-1 text-xs text-muted-foreground">Now</p>
+                        <pre className="max-h-60 overflow-auto rounded bg-muted p-2 font-mono text-xs" aria-label={`Published payload for ${e.event}`}>
+                          {shown(e.published)}
+                        </pre>
+                      </div>
+                      <div>
+                        <p className="mb-1 text-xs text-muted-foreground">After publishing</p>
+                        <pre className="max-h-60 overflow-auto rounded bg-muted p-2 font-mono text-xs" aria-label={`Draft payload for ${e.event}`}>
+                          {shown(e.draft)}
+                        </pre>
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </CollapsibleContent>
+          </Collapsible>
+        ))}
+      </div>
     </section>
   );
 }

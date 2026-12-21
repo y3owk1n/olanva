@@ -92,9 +92,9 @@ test("B122 a new secret for a published destination waits in the draft until it 
   await page.getByLabel(/^Authorization/).fill("Bearer new-token-BBBB");
   await page.getByRole("button", { name: "Save to draft" }).click();
   await page.getByRole("button", { name: "Review changes" }).click();
-  await expect(page.getByText(/^connection$/)).toBeVisible();
-  await expect(page.getByText(/^secrets\.authorization$/)).toBeVisible();
-  await expect(page.getByText('"ends in BBBB"')).toBeVisible();
+  await expect(page.getByText("Saved credentials", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Unpublished changes" }).getByText("Authorization", { exact: true })).toBeVisible();
+  await expect(page.getByText("ends in BBBB", { exact: true })).toBeVisible();
 
   const send = async () => {
     await s.fromServer([{ type: "track", event: "Signed Up", messageId: crypto.randomUUID(), userId: "u-1" }]);
@@ -188,8 +188,8 @@ test("B150 in the console an approver other than the author reviews each changed
   await signIn(approver, mia);
   await approver.goto(`${app.url}/w/${ws}`);
   await approver.getByRole("button", { name: "Review changes" }).click();
-  await expect(approver.getByText("settings.url")).toBeVisible();
-  await expect(approver.getByText(JSON.stringify(vendor.url))).toBeVisible();
+  await expect(approver.getByRole("region", { name: "Unpublished changes" }).getByText("URL", { exact: true })).toBeVisible();
+  await expect(approver.getByText(vendor.url, { exact: true })).toBeVisible();
   await approver.getByRole("button", { name: "Approve 1 change" }).click();
   await expect(approver.getByText(/Approved by/)).toBeVisible();
 
