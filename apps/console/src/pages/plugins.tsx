@@ -1,10 +1,10 @@
 import { useState, type FormEvent } from "react";
 import { Navigate } from "react-router";
-import { Puzzle, RotateCw, ShieldAlert, TriangleAlert } from "lucide-react";
+import { Loader2, Puzzle, ShieldAlert, TriangleAlert } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Confirm } from "@/components/confirm";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
@@ -18,20 +18,25 @@ import { showError, useMe } from "@/lib/workspace";
 
 type Declared = { kind: "destination" | "source"; name: string; title: string; hosts: string[]; purposes: string[]; browser?: string };
 type Inspected = { package: string; version: string; integrity: string; manifest: { modules: Declared[] } };
-type Installed = { package: string; version: string; integrity: string; modules: { modules: Declared[] }; browser: boolean; installedBy: string; installedAt: string; status: "loaded" | "refused" | "restart"; reason?: string };
+type Installed = { package: string; version: string; integrity: string; modules: { modules: Declared[] }; browser: boolean; installedBy: string; installedAt: string; status: "loaded" | "refused" | "loading"; reason?: string };
 
-const STATUS: Record<Installed["status"], string> = { loaded: "Working", refused: "Not working", restart: "Restart to finish" };
+const STATUS: Record<Installed["status"], string> = { loaded: "Working", refused: "Not working", loading: "Loading" };
 
 // D30, B201: npm packages that add destinations and sources to every workspace. What each
 // declares is shown before install, as a plugin runs inside Fluxwren.
 export function Plugins() {
   const me = useMe();
   const qc = useQueryClient();
-  const list = useQuery({ queryKey: ["plugins"], queryFn: () => call<{ plugins: Installed[] }>("GET", "/plugins").then((r) => r.plugins), enabled: !!me.data?.instanceAdmin });
+  // B235: a change loads in seconds, so the list looks again until nothing is loading.
+  const list = useQuery({
+    queryKey: ["plugins"],
+    queryFn: () => call<{ plugins: Installed[] }>("GET", "/plugins").then((r) => r.plugins),
+    enabled: !!me.data?.instanceAdmin,
+    refetchInterval: (q) => (q.state.data?.some((p) => p.status === "loading") ? 2_000 : false),
+  });
   const [seen, setSeen] = useState<{ plugin: Inspected; taken?: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const waiting = list.data?.filter((p) => p.status === "restart").length ?? 0;
   if (me.error instanceof ApiFailure && me.error.status === 401) return <Navigate to="/sign-in" replace />;
   if (!me.data) return null;
   if (!me.data.instanceAdmin) return <Navigate to="/" replace />;
@@ -59,16 +64,6 @@ export function Plugins() {
         <ShieldAlert />
         <AlertDescription>A plugin runs with Fluxwren&apos;s own access to your data. Install only ones you trust, such as your own team&apos;s.</AlertDescription>
       </Alert>
-      {waiting > 0 && (
-        <Alert className="mb-6 border-caution/40 bg-caution/10">
-          <RotateCw />
-          <AlertTitle>{waiting === 1 ? "1 change waits" : `${waiting} changes wait`} for a restart</AlertTitle>
-          <AlertDescription>
-            <p>Nothing changes in any workspace until the api, ingest and worker restart. With the standard setup, run:</p>
-            <code className="mt-1 block rounded bg-background px-2 py-1 font-mono text-xs">docker compose restart api ingest worker</code>
-          </AlertDescription>
-        </Alert>
-      )}
       {list.data?.length ? (
         <ul className="divide-y rounded-xl border bg-card" aria-label="Plugins">
           {list.data.map((p) => (
@@ -80,7 +75,10 @@ export function Plugins() {
                     {p.package}@{p.version}
                   </span>
                 </span>
-                <Badge variant={p.status === "refused" ? "destructive" : "outline"}>{STATUS[p.status]}</Badge>
+                <Badge variant={p.status === "refused" ? "destructive" : "outline"}>
+                  {p.status === "loading" && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden />}
+                  {STATUS[p.status]}
+                </Badge>
               </div>
               {p.reason && <p className="text-sm text-destructive">{p.reason}</p>}
               <Modules modules={p.modules.modules} />
@@ -105,7 +103,7 @@ export function Plugins() {
                 )}
                 <Confirm
                   title={`Remove ${p.package}?`}
-                  description="Every workspace loses its tools at the next restart."
+                  description="Its tools leave every workspace. None uses them now."
                   action="Remove"
                   onConfirm={() => void act(async () => toast.success((await call<{ message: string }>("DELETE", `/plugins?package=${encodeURIComponent(p.package)}`)).message))}
                 >
