@@ -694,3 +694,21 @@ tables need no `FINAL`, as the loader skips ids already there.
 Why: the raw log is the complete record and can be read again (D9), so a
 reload fixes a bad load without touching the vendors. Loading through the
 gate keeps the warehouse from holding what no other destination may.
+
+## D35. No SDKs beyond the browser and JavaScript server SDKs
+
+Fluxwren ships the browser SDK and one JavaScript server SDK, and no Python,
+Go, iOS, Android or React Native SDK. A backend in another language uses
+Segment's server library for it against a source set to `auth: "writeKey"`
+(D3), or posts to `/v1/batch` with the write key and secret as Basic auth.
+An id from a `dedupKey` is the UUIDv5 of D8, a few lines in any language, so
+B22 holds for any backend that derives it.
+
+Mobile apps are not supported yet. They need a source type for a key that
+ships inside a public app with no origin to check, and the device to keep the
+anonymous id and consent as the browser's cookies do.
+
+Why: each SDK is a codebase to keep in step with the wire format, the id
+rules and consent, in a language and toolchain of its own. The marketer's
+first job is the website and the shop's server, which the two SDKs cover.
+Building mobile when a team asks for it beats maintaining it unused.

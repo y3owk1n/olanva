@@ -138,8 +138,9 @@ some event uses it, so a server-only setup ships no vendor code (B11).
 - Browser SDK: evergreen browsers, ES2020, under 10 KB gzip before any
   destination code.
 - Server SDKs: Node, Bun, Deno and edge runtimes (Cloudflare Workers, Vercel
-  Edge) from one package. Python and Go follow (build step 13).
-- Mobile SDKs: iOS, Android, React Native (build step 13).
+  Edge) from one package. Other languages use Segment's server libraries
+  or plain HTTP to the collector (D3, D35).
+- Mobile apps: not supported yet (D35).
 - Deployment: one container image with `ingest`, `api` and `worker` roles,
   plus Postgres and an S3-compatible bucket. Docker Compose, plus one-click
   templates for common hosts. A collector that runs at the edge is step 14.
@@ -317,7 +318,7 @@ Each step ends with its behaviours passing.
 12. Activation: engagement tool syncs of audiences, traits and events
     (Klaviyo, Customer.io, Braze, Mailchimp, Brevo, Dittofeed), plugin
     installs.
-13. Mobile SDKs, Python and Go server SDKs.
+13. Cut: no Python, Go or mobile SDKs of our own (D35).
 14. Edge collector. Hosted multi-tenant mode with sandboxed transforms and
     plugins.
 
