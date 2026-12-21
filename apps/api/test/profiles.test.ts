@@ -386,6 +386,48 @@ test("B222 an audience lists who is in it now, newest joiners first, and a profi
       { id: eli.id, name: null, email: "eli@shop.example", phone: null, userId: "d2", joinedAt: expect.any(String) },
       { id: dee.id, name: "Dee Ko", email: "dee@shop.example", phone: null, userId: "d1", joinedAt: expect.any(String) },
     ],
+    next: null,
   });
   expect((await s.users.mia!.get(`${s.path}/profiles/${dee.id}/activity`)).body.audiences).toEqual([{ audience: "buyers", name: "Bought before", joinedAt: expect.any(String) }]);
+});
+
+test("B225 events and an audience's members come a page at a time, with none repeated or skipped when many share a time", async () => {
+  const s = await shop({ audiences: { buyers: { name: "Buyers", rule: { event: "Order Completed", days: 90 }, destinations: [] } } });
+  const mia = s.users.mia!;
+  await asSystem(h.t.db, (tx) => tx.execute(sql`insert into audience_members (workspace_id, audience, profile_id, joined_at) select ${s.ws}, 'buyers', gen_random_uuid(), now() from generate_series(1, 120)`));
+  const seen: string[] = [];
+  let next: string | null = "";
+  while (next !== null) {
+    const page: any = (await mia.get(`${s.path}/audiences/buyers/members${next ? `?before=${encodeURIComponent(next)}` : ""}`)).body;
+    expect(page.total).toBe(120);
+    seen.push(...page.members.map((m: any) => m.id));
+    next = page.next;
+  }
+  expect(seen).toHaveLength(120);
+  expect(new Set(seen).size).toBe(120);
+
+  await s.fromApi(...Array.from({ length: 60 }, (_, i) => ({ type: "track", event: i % 3 ? "Product Viewed" : "Order Completed", userId: `u${i}` })));
+  await s.fromWeb({ type: "page", anonymousId: "v1" });
+  const all: string[] = [];
+  let before: string | null = "";
+  while (before !== null) {
+    const page: any = (await mia.get(`${s.path}/events?limit=25&source=api${before ? `&before=${before}` : ""}`)).body;
+    all.push(...page.events.map((e: any) => e.eventId));
+    expect(page.events.every((e: any) => e.source === "api")).toBe(true);
+    before = page.next;
+  }
+  expect(new Set(all).size).toBe(60);
+  expect((await mia.get(`${s.path}/events?name=Order%20Completed`)).body.events).toHaveLength(20);
+  expect((await mia.get(`${s.path}/events?type=page`)).body.events).toHaveLength(1);
+});
+
+test("B226 the events to pick from are those that arrived, with how often, and those the plan and codeless rules name", async () => {
+  const s = await shop({ plan: { "Lead Created": {}, "Demo Booked": {} }, rules: { demo: { event: "Demo Booked", trigger: { on: "click", selector: "#demo" } } } });
+  await s.fromApi({ type: "track", event: "Order Completed", userId: "u1" }, { type: "track", event: "Order Completed", userId: "u2" }, { type: "track", event: "Lead Created", userId: "u3" });
+  const names = (await s.users.mia!.get(`${s.path}/event-names`)).body.events;
+  expect(names).toEqual([
+    { name: "Order Completed", count: 2, lastSeenAt: expect.any(String), planned: false, codeless: false },
+    { name: "Lead Created", count: 1, lastSeenAt: expect.any(String), planned: true, codeless: false },
+    { name: "Demo Booked", count: 0, lastSeenAt: null, planned: true, codeless: true },
+  ]);
 });

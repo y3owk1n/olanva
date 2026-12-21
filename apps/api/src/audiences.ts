@@ -64,7 +64,9 @@ export function audienceRoutes(deps: ApiDeps) {
     );
   });
 
-  // B222: who is in an audience now, the newest joiners first, each with what to call them.
+  const PAGE = 50;
+
+// B222: who is in an audience now, the newest joiners first, each with what to call them.
   w.get("/audiences/:key/members", async (c) => {
     need(c.get("member"), "read");
     const ws = c.get("member").workspaceId;
@@ -72,12 +74,17 @@ export function audienceRoutes(deps: ApiDeps) {
     return c.json(
       await c.get("ws")(async (tx) => {
         const current = and(eq(audienceMembers.workspaceId, ws), eq(audienceMembers.audience, key), isNull(audienceMembers.leftAt));
+        // B225: a page at a time. Everyone in a first count joins at once, so the id breaks ties.
+        // The time goes round trip as Postgres text, as JavaScript would drop its microseconds.
+        const [at, id] = (c.req.query("before") ?? "").split("|");
+        const after = at && id && /^\d{4}-\d\d-\d\d[ T][\d:.]+([+-]\d\d(:?\d\d)?|Z)?$/.test(at) && z.uuid().safeParse(id).success ? sql`(${audienceMembers.joinedAt}, ${audienceMembers.profileId}) < (${at}::timestamptz, ${id}::uuid)` : undefined;
         const [rows, [total]] = await Promise.all([
-          tx.select({ id: audienceMembers.profileId, joinedAt: audienceMembers.joinedAt }).from(audienceMembers).where(current).orderBy(desc(audienceMembers.joinedAt)).limit(50),
+          tx.select({ id: audienceMembers.profileId, joinedAt: audienceMembers.joinedAt, at: sql<string>`${audienceMembers.joinedAt}::text` }).from(audienceMembers).where(and(current, after)).orderBy(desc(audienceMembers.joinedAt), desc(audienceMembers.profileId)).limit(PAGE),
           tx.select({ n: sql<number>`count(*)::int` }).from(audienceMembers).where(current),
         ]);
         const named = await labels(tx, ws, rows.map((r) => r.id));
-        return { total: total?.n ?? 0, members: rows.map((r, i) => ({ ...named[i]!, joinedAt: r.joinedAt.toISOString() })) };
+        const last = rows.at(-1);
+        return { total: total?.n ?? 0, members: rows.map((r, i) => ({ ...named[i]!, joinedAt: r.joinedAt.toISOString() })), next: rows.length === PAGE && last ? `${last.at}|${last.id}` : null };
       }),
     );
   });

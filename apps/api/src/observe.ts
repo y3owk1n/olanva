@@ -1,9 +1,9 @@
-import { and, asc, desc, eq, gte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, lt, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
-import { cspReports, deliveries, events, replays, sources, violations, workspaces, type Tx } from "@fluxwren/db";
-import type { Config } from "@fluxwren/config";
+import { cspReports, deliveries, drafts, events, replays, sources, violations, workspaces, type Tx } from "@fluxwren/db";
+import { configSchema, type Config } from "@fluxwren/config";
 import type { DestinationModule } from "@fluxwren/destinations";
 import { audit } from "./audit.js";
 import { published } from "./drafts.js";
@@ -27,13 +27,16 @@ function statusLabel(module: DestinationModule<any> | undefined, status: string)
 export function observe(deps: ApiDeps) {
   const w = new Hono<Env>();
 
-  // Recent events. q finds a person (visitor or user id), an event name, an event id, or an order id.
+  // Recent events, newest first, a page at a time (B225). q finds a person (visitor or user id), an event
+  // name, an event id, or an order id. name and source narrow it, and before continues from a page's next.
   w.get("/events", async (c) => {
     const ws = c.get("member").workspaceId;
     const q = c.req.query();
+    const limit = Math.min(Number(q["limit"] ?? 50) || 50, 500);
+    const before = Number(q["before"]);
     const rows = await c.get("ws")((tx) =>
       tx
-        .select({ eventId: events.eventId, source: sources.name, receivedAt: events.receivedAt, type: events.type, name: events.name, anonymousId: events.anonymousId, userId: events.userId })
+        .select({ id: events.id, eventId: events.eventId, source: sources.name, receivedAt: events.receivedAt, type: events.type, name: events.name, anonymousId: events.anonymousId, userId: events.userId })
         .from(events)
         .innerJoin(sources, eq(sources.id, events.sourceId))
         .where(
@@ -42,6 +45,9 @@ export function observe(deps: ApiDeps) {
             q["anonymousId"] ? eq(events.anonymousId, q["anonymousId"]) : undefined,
             q["userId"] ? eq(events.userId, q["userId"]) : undefined,
             q["name"] ? eq(events.name, q["name"]) : undefined,
+            q["type"] ? eq(events.type, q["type"]) : undefined,
+            q["source"] ? eq(sources.name, q["source"]) : undefined,
+            Number.isSafeInteger(before) && before > 0 ? lt(events.id, before) : undefined,
             q["q"]
               ? or(
                   eq(events.anonymousId, q["q"]),
@@ -54,9 +60,30 @@ export function observe(deps: ApiDeps) {
           ),
         )
         .orderBy(desc(events.id))
-        .limit(Math.min(Number(q["limit"] ?? 50), 500)),
+        .limit(limit),
     );
-    return c.json({ events: rows });
+    const next = rows.length === limit ? String(rows.at(-1)!.id) : null;
+    return c.json({ events: rows.map(({ id: _, ...e }) => e), next });
+  });
+
+  // B226: the custom events a marketer picks from. What arrived in the last 30 days, with how often,
+  // and what the draft's plan and codeless rules name, even before any arrived.
+  w.get("/event-names", async (c) => {
+    const ws = c.get("member").workspaceId;
+    const since = new Date(deps.now().getTime() - 30 * 86_400_000).toISOString();
+    const out = await c.get("ws")(async (tx) => {
+      const seen = await tx.execute<{ name: string; n: number; at: string }>(
+        sql`select name, count(*)::int as n, max(received_at) as at from events where workspace_id = ${ws} and type = 'track' and name is not null and received_at > ${since} group by name order by n desc limit 500`,
+      );
+      const [d] = await tx.select({ body: drafts.body }).from(drafts).where(eq(drafts.workspaceId, ws));
+      const config = d ? configSchema.parse(d.body) : (await published(tx, ws)).config;
+      const planned = new Set(Object.keys(config.plan).filter((k) => k !== "*"));
+      const codeless = new Set(Object.values(config.rules).map((r) => r.event));
+      const names = new Map(seen.rows.map((r) => [r.name, { name: r.name, count: r.n, lastSeenAt: new Date(r.at).toISOString() }]));
+      for (const n of [...planned, ...codeless]) if (!names.has(n)) names.set(n, { name: n, count: 0, lastSeenAt: null as unknown as string });
+      return [...names.values()].map((e) => ({ ...e, planned: planned.has(e.name), codeless: codeless.has(e.name) }));
+    });
+    return c.json({ events: out });
   });
 
   // B34: one event, each copy received, and each destination's delivery with payload and answer.
