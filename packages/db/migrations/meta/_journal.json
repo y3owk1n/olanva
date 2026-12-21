@@ -232,6 +232,13 @@
       "when": 1797852508722,
       "tag": "0032_plugins",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1797870550260,
+      "tag": "0033_collect_host",
+      "breakpoints": true
     }
   ]
 }

@@ -28,6 +28,8 @@ export const sources = pgTable("sources", {
   origins: text().array().notNull().default([]),
   // ISO 3166 alpha-2, for phone numbers an event gives no country for (B45).
   country: text(),
+  // A browser source's subdomain the collector is reached on, for a site that can't forward a path (D4, B229).
+  collectHost: text().unique(),
   // A connector source (D27): its catalogue module, the connection holding its secrets, its settings.
   module: text(),
   connection: text(),
