@@ -243,6 +243,10 @@ function DestinationForm({ module, name, current, onDone, onBack }: { module: Mo
     const settings: Record<string, unknown> = {};
     const secrets: Record<string, string> = {};
     for (const [k, s] of props) {
+      if (s.type === "boolean") {
+        settings[k] = f.get(k) === "on";
+        continue;
+      }
       const raw = String(f.get(k) ?? "").trim();
       if (!raw) continue;
       if (module.secrets.includes(k)) secrets[k] = raw;
@@ -319,6 +323,16 @@ function DestinationForm({ module, name, current, onDone, onBack }: { module: Mo
       {props.map(([k, s]) => {
         const secret = module.secrets.includes(k);
         const value = current?.settings[k];
+        if (s.type === "boolean")
+          return (
+            <div key={k} className="grid gap-1.5">
+              <div className="flex items-center gap-3">
+                <Switch id={`d-${k}`} name={k} defaultChecked={(value ?? s.default) === true} />
+                <Label htmlFor={`d-${k}`}>{s.title ?? k}</Label>
+              </div>
+              {s.description && <p className="text-sm text-muted-foreground">{s.description}</p>}
+            </div>
+          );
         return (
           <div key={k} className="grid gap-2">
             <Label htmlFor={`d-${k}`}>
@@ -529,7 +543,7 @@ export function DestinationView() {
 
 // A header map shows its names only, since values are often credentials.
 const shown = (v: unknown) =>
-  (Array.isArray(v) ? v.join(", ") : typeof v === "object" && v ? Object.keys(v).join(", ") : v === undefined ? "" : String(v)) || "Not set";
+  typeof v === "boolean" ? (v ? "Yes" : "No") : (Array.isArray(v) ? v.join(", ") : typeof v === "object" && v ? Object.keys(v).join(", ") : v === undefined ? "" : String(v)) || "Not set";
 
 const PATHS: Record<Path, string> = { server: "From the server", browser: "From the browser", both: "Both, sent once" };
 
@@ -793,6 +807,9 @@ function VendorTest({ name, module }: { name: string; module: Module }) {
       setBusy(false);
     }
   }
+  // A webhook has no vendor test mode, so the test goes to its own URL, flagged.
+  const who = module.testMode === "marked" ? "your URL" : module.title;
+  const Who = who.replace(/^./, (c) => c.toUpperCase());
   const taken = result?.results.filter((r) => r.ok).length ?? 0;
   // One reason for every refusal (often the credentials) reads once, at the top.
   const reasons = new Set(result?.results.filter((r) => !r.ok).map((r) => r.error?.message));
@@ -800,7 +817,11 @@ function VendorTest({ name, module }: { name: string; module: Module }) {
   return (
     <section className="px-5 py-4">
       <h2 className="font-semibold">Test</h2>
-      <p className="mt-0.5 mb-3 text-sm text-muted-foreground">Send your latest events to {module.title}&apos;s test mode and see its answer. Nothing goes live.</p>
+      <p className="mt-0.5 mb-3 text-sm text-muted-foreground">
+        {module.testMode === "marked"
+          ? <>Send your latest events to your URL, marked with <code className="font-mono text-[13px]">&quot;test&quot;: true</code>. Use them to set up the tool on the other end.</>
+          : <>Send your latest events to {module.title}&apos;s test mode and see its answer. Nothing goes live.</>}
+      </p>
       <form onSubmit={submit} className="grid gap-3">
         {module.testMode === "test_event_code" && (
           <div className="grid gap-1.5">
@@ -818,13 +839,13 @@ function VendorTest({ name, module }: { name: string; module: Module }) {
         </Reveal>
         <Button type="submit" variant="outline" disabled={busy}>
           {busy ? <Spinner /> : <Send />}
-          {busy ? `Sending to ${module.title}` : "Send test"}
+          {busy ? `Sending to ${who}` : "Send test"}
         </Button>
       </form>
       {result && !busy && (
         <div className="mt-4 animate-in fade-in slide-in-from-top-1 duration-200">
           <p className={cn("text-sm font-medium", result.ok ? "text-flow" : "text-fault")}>
-            {result.ok ? `${module.title} took ${taken === 1 ? "the test event" : `all ${taken} test events`}` : `${module.title} refused ${result.results.length - taken} of ${result.results.length}`}
+            {result.ok ? `${Who} took ${taken === 1 ? "the test event" : `all ${taken} test events`}` : `${Who} refused ${result.results.length - taken} of ${result.results.length}`}
             {shared && `: ${shared}`}
           </p>
           <ul aria-label="Test results" className="mt-2 grid grid-cols-[minmax(0,1fr)] gap-2.5 text-sm">

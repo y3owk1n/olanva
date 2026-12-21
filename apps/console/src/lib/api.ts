@@ -172,7 +172,7 @@ export type Module = {
   sentLabel: string | null;
   // What a new destination of this kind needs, such as marketing for ads.
   purposes: string[];
-  testMode: "test_event_code" | "validation_endpoint" | "validate_only" | null;
+  testMode: "test_event_code" | "validation_endpoint" | "validate_only" | "marked" | null;
   // Where each setting comes from in the vendor's own screens.
   guide: string[];
   // Whether the credentials can be checked against the vendor without an event.
