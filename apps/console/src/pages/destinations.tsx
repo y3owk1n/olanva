@@ -526,7 +526,7 @@ function ChosenEvents({ d, module, edit, update }: { d: Destination; module: Mod
         Events
       </h2>
       <p className="mt-1 mb-4 text-muted-foreground">
-        Events {module.title} gets, so a journey there can start from them. Each goes to a person {module.title} already has, and the delivery log says why any other was skipped.
+        Events {module.title} gets, so a journey there can start from them. An event never makes anyone {module.title} can message who was not there already. One that cannot go is skipped, and the delivery log says why.
       </p>
       {chosen.length === 0 ? (
         <p className="mb-4 text-muted-foreground">No events go to {module.title}.</p>

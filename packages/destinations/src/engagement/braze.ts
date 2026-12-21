@@ -66,7 +66,7 @@ export const braze = defineAudience<Settings>({
     "In Braze, under Settings, APIs and identifiers, create a REST API key with users.track, users.delete and users.export.ids.",
     "Each audience sets a true or false attribute named after it, such as fw_repeat_buyers. Build a Braze segment on that attribute to use it.",
     "Only people already in Braze are updated, so the sync never adds anyone Braze could message. Someone who reaches Braze later is updated within a day.",
-    "Events you choose go to users Braze already has, by your user id or else email, as custom events of the same name.",
+    "Events you choose go to users Braze already has, by your user id or else email, as custom events of the same name. Braze drops one for a user it lacks without saying so, so the log shows it as sent.",
   ],
   // Braze has no key check, so this asks for one made-up user: a good key gets an empty answer (B4).
   async check(s, ctx) {
