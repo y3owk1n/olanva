@@ -402,6 +402,9 @@ payload a destination module produces. The tag is the build order step in
   subset of its changed items, leaving the rest in the draft. Publishing is
   refused when the version the draft was based on is no longer the published
   one, and the console offers to rebase the draft.
+- B223 [3] A chosen unpublished change, or all of them, can be discarded.
+  Each goes back to how the draft's base version had it, the other changes
+  stay, and a stale copy of the draft is refused as with any edit.
 - B153 [3] Rollback to an earlier published version needs no approval and is
   recorded in the audit log with who did it and why.
 - B154 [3] Approvals can be required for every draft, or only for drafts that
