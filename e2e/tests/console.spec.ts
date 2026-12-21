@@ -791,3 +791,14 @@ test("B114 B118 a marketer builds an audience, counts it before saving, and it h
   await page.reload();
   await expect(list).toContainText(/2 members, counted/);
 });
+
+test("the sources list shows in Settings after the Events screen has loaded them", async ({ page }) => {
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("Moving shop", [[mia, "owner"]]);
+  await app.sources(ws);
+  await signIn(page, mia);
+  await page.goto(`${app.url}/w/${ws}/events`);
+  await expect(page.getByRole("heading", { name: "Events", level: 1 })).toBeVisible();
+  await page.getByRole("link", { name: "Settings" }).click();
+  await expect(page.getByRole("region", { name: "Sources" })).toContainText("web");
+});
