@@ -129,7 +129,7 @@ export function createClient(opts: ClientOptions) {
   // param stands in for gclid, which Safari strips.
   const clickIds: Record<string, string> = {};
   const query = new URLSearchParams(location.search);
-  for (const k of ["gclid", "gbraid", "wbraid", "fbclid", "ttclid", "msclkid", "li_fat_id"]) {
+  for (const k of ["gclid", "gbraid", "wbraid", "fbclid", "ttclid", "msclkid", "li_fat_id", "ScCid"]) {
     const v = query.get(k);
     if (v) clickIds[k] = v;
   }
