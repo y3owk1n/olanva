@@ -55,6 +55,9 @@ payload a destination module produces. The tag is the build order step in
 - B14 [1] `fluxwren workspace create <name>` prints the new workspace id, and
   `fluxwren source create` prints the source's write key, plus a secret for
   a server source. The secret is shown once and stored only as a hash.
+- B215 [1] An event from a page whose address carries `utm_` parameters has
+  `context.campaign`, with `name` from `utm_campaign` and `source`,
+  `medium`, `term` and `content` from the rest, as analytics.js sends it.
 
 ## Browser and server as one stream
 
@@ -215,6 +218,13 @@ payload a destination module produces. The tag is the build order step in
   activity is each event's count, value and last day from the daily counts,
   and their recent events across every profile merged into them. An event's
   page links to the profile it resolved to.
+- B216 [7] A profile keeps the campaign of the earliest event that carried
+  one as `first_utm_source`, `first_utm_medium`, `first_utm_campaign`,
+  `first_utm_term` and `first_utm_content` traits, and of the latest as the
+  same `last_utm_` traits. Each set is written whole, so a later visit with
+  only a source clears the last campaign. The campaign is the event's
+  `context.campaign`, or the `utm_` parameters of its page address. A merge
+  keeps the earlier first campaign.
 
 ## Privacy operations
 
