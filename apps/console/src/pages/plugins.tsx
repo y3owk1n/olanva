@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { Navigate } from "react-router";
 import { Loader2, Puzzle, ShieldAlert, TriangleAlert } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -36,6 +36,7 @@ export function Plugins() {
   });
   const [seen, setSeen] = useState<{ plugin: Inspected; taken?: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
 
   if (me.error instanceof ApiFailure && me.error.status === 401) return <Navigate to="/sign-in" replace />;
   if (!me.data) return null;
@@ -103,7 +104,7 @@ export function Plugins() {
                 )}
                 <Confirm
                   title={`Remove ${p.package}?`}
-                  description="Its tools leave every workspace. None uses them now."
+                  description="Its tools leave every workspace. One a workspace still uses can't be removed."
                   action="Remove"
                   onConfirm={() => void act(async () => toast.success((await call<{ message: string }>("DELETE", `/plugins?package=${encodeURIComponent(p.package)}`)).message))}
                 >
@@ -132,7 +133,7 @@ export function Plugins() {
         )
       )}
 
-      <form onSubmit={inspect} className="mt-8 grid gap-4 rounded-xl border bg-card p-5" aria-labelledby="add-plugin">
+      <form ref={form} onSubmit={inspect} className="mt-8 grid gap-4 rounded-xl border bg-card p-5" aria-labelledby="add-plugin">
         <h2 id="add-plugin" className="text-lg font-semibold">
           Add a plugin
         </h2>
@@ -173,6 +174,7 @@ export function Plugins() {
                     const r = await call<{ message: string }>("POST", "/plugins", { package: seen.plugin.package, version: seen.plugin.version, integrity: seen.plugin.integrity });
                     toast.success(r.message);
                     setSeen(null);
+                    form.current?.reset();
                   })
                 }
               >
