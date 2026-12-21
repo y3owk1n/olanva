@@ -205,7 +205,7 @@ test("B217 LinkedIn added in the console gets each event its rule names, with th
   ]);
 });
 
-test("B150 in the console an approver other than the author reviews each changed field and approves", async ({ browser }) => {
+test("B150 B227 in the console an approver other than the author reviews each changed field and approves, and an author with no one else to approve is told why", async ({ browser }) => {
   const mia = await app.user("Mia");
   const ana = await app.user("Ana");
   const ws = await app.workspace("Approval shop", [[mia, "owner", true], [ana, "marketer", true]], { approvals: "all" });
@@ -213,7 +213,8 @@ test("B150 in the console an approver other than the author reviews each changed
   const author = await browser.newPage();
   await signIn(author, ana);
   await addWebhook(author, ws, "hook", vendor.url);
-  await expect(author.getByText(/1 change waiting for approval/)).toBeVisible();
+  // B227: the author is told who can approve it.
+  await expect(author.getByText(/Waiting for \S+ to approve/)).toBeVisible();
   await expect(author.getByRole("button", { name: /^Approve/ })).toHaveCount(0);
   await expect(author.getByRole("button", { name: /^Publish/ })).toBeDisabled();
 
@@ -228,6 +229,15 @@ test("B150 in the console an approver other than the author reviews each changed
 
   await author.reload();
   await publish(author);
+
+  // Alone, an author who is also an approver is told why Publish stays off.
+  const solo = await app.user("Solo");
+  const own = await app.workspace("Solo shop", [[solo, "owner", true]], { approvals: "all" });
+  const page = await browser.newPage();
+  await signIn(page, solo);
+  await addWebhook(page, own, "hook", vendor.url);
+  await expect(page.getByText("You made this change, so someone else approves it.", { exact: false })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Publish/ })).toBeDisabled();
 });
 
 test("B34 the console shows, for one event, each copy and each destination's status, payload and answer", async ({ page }) => {
@@ -909,7 +919,17 @@ test("B224 a marketer adds their website, gets the tag, and sees the first visit
   await expect(page.getByText("Local numbers from web are read as United Kingdom")).toBeVisible();
 
   await page.getByRole("link", { name: "Sources" }).first().click();
-  await expect(page.getByRole("list", { name: "Sources" }).getByRole("listitem")).toContainText(["webshop.example1 24h"]);
+  await expect(page.getByRole("list", { name: "Sources" }).getByRole("listitem")).toContainText(["webshop.example1 event in the last day"]);
+
+  // A server's secret shows once, and not after a reload.
+  await page.getByRole("button", { name: "Add source" }).click();
+  await page.getByRole("option", { name: /Your server/ }).click();
+  await page.getByRole("button", { name: "Add server" }).click();
+  await expect(page.getByText("Copy the secret now")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Secret" })).toHaveValue(/\S{20,}/);
+  await page.reload();
+  await expect(page.getByRole("textbox", { name: "Write key" })).toHaveValue(/^wk_/);
+  await expect(page.getByText("Copy the secret now")).toHaveCount(0);
 });
 
 test("B225 B226 the events list shows older events on request and filters on the server, by an event picked from those that arrived", async ({ page }) => {

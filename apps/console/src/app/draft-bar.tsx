@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router";
 import { AlertTriangle, ChevronDown, ChevronUp, GitBranch, Undo2 } from "lucide-react";
 import { Confirm } from "@/components/confirm";
 import { toast } from "sonner";
@@ -147,6 +148,20 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
   }, [path, d]);
   const touchesDestinations = !!d?.changes.some((c) => c.item.startsWith("destinations."));
   const preview = useQuery({ queryKey: ["preview", path, d?.revision], queryFn: () => get<Preview>(`${path}/preview`), enabled: touchesDestinations });
+  const showing = open && !!d && d.changes.length > 0;
+  useEffect(() => {
+    if (!showing) return;
+    const root = document.documentElement;
+    const was = root.style.overflow;
+    root.style.overflow = "hidden";
+    // Escape closes the panel, unless a confirm on top of it takes the key.
+    const key = (e: KeyboardEvent) => e.key === "Escape" && !document.querySelector('[role="alertdialog"]') && setOpen(false);
+    addEventListener("keydown", key);
+    return () => {
+      root.style.overflow = was;
+      removeEventListener("keydown", key);
+    };
+  }, [showing]);
   if (!d || d.changes.length === 0) return null;
 
   const chosen = (x: typeof d) => x.changes.filter((c) => !left.has(c.item));
@@ -218,19 +233,32 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
     const m = moduleOf(c);
     return m ? `${m.title} (${c.item.slice("destinations.".length)})` : itemLabel(c.item);
   };
+  // B227: who could approve each waiting change. None means the author is stuck, and says how to get unstuck.
+  const others = (c: Change) => (d.approvers ?? []).filter((a) => !c.editedBy.includes(a));
+  const stuck = waiting.some((c) => others(c).length === 0);
+  const names = [...new Set(waiting.flatMap(others))];
   const status = confirming
     ? `${plural(issues, "event")} in the preview would be refused by the tool and not sent. Publish anyway?`
     : d.rebaseNeeded
       ? "A newer version went live"
-      : waiting.length
-        ? `${plural(waiting.length, "change")} waiting for approval`
-        : "Nothing goes live until you publish";
+      : stuck
+        ? waiting.some((c) => c.editedBy.includes(me.email) && (d.approvers ?? []).includes(me.email))
+          ? "You made this change, so someone else approves it. Make another member an approver, or turn approval off in Settings."
+          : "No one else can approve this yet. Make another member an approver, or turn approval off in Settings."
+        : waiting.length
+          ? `Waiting for ${names.length > 2 ? `${names.slice(0, 2).join(", ")} or another approver` : names.join(" or ")} to approve`
+          : "Nothing goes live until you publish";
 
   return (
+    <>
+      {/* Open, the page behind dims and holds still. A click on it closes the panel. */}
+      {open && <div aria-hidden onClick={() => setOpen(false)} className="fixed inset-0 -z-10 animate-in bg-foreground/25 duration-300 fade-in motion-reduce:animate-none" />}
     <section ref={bar} aria-label="Unpublished changes" className="animate-in fade-in slide-in-from-bottom-4 duration-300">
       <div className="overflow-hidden rounded-xl bg-draft text-draft-foreground shadow-[0_12px_32px_-12px_rgb(24_35_58/0.45)]">
-        {open && (
-          <div className="max-h-[60dvh] overflow-y-auto bg-card px-4 py-5 text-card-foreground md:px-6">
+        {/* Grows up out of the bar, and folds back into it. Height is the one property here with no transform equivalent. */}
+        <div inert={!open} className={cn("grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none", open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0")}>
+          <div className="min-h-0 overflow-hidden">
+          <div className="max-h-[min(60dvh,40rem)] overflow-y-auto overscroll-contain bg-card px-4 py-5 text-card-foreground md:px-6">
             {d.rebaseNeeded && (
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-caution/40 bg-caution/10 px-4 py-3 text-sm">
                 <p className="flex items-center gap-2">
@@ -266,7 +294,7 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
                     </label>
                     <p className="mt-0.5 text-xs text-muted-foreground">
                       By {c.editedBy.join(", ") || "someone"}
-                      {needsApproval(d, c) && (c.approvedBy.length ? `. Approved by ${c.approvedBy.join(", ")}` : ". Waiting for approval")}
+                      {needsApproval(d, c) && (c.approvedBy.length ? `. Approved by ${c.approvedBy.join(", ")}` : others(c).length ? `. Waiting for ${others(c).join(" or ")}` : ". No one else can approve it")}
                     </p>
                     <Fields c={c} module={moduleOf(c)} />
                   </div>
@@ -304,7 +332,8 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
               )}
             </div>
           </div>
-        )}
+          </div>
+        </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 md:px-5">
           <p className="min-w-0 flex-1 basis-56 text-sm">
             <span className="font-semibold">
@@ -320,6 +349,11 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
             {open ? <ChevronDown /> : <ChevronUp />}
             {open ? "Hide changes" : "Review changes"}
           </Button>
+          {stuck && ws.role === "owner" && (
+            <Button asChild variant="ghost" size="sm" className="text-draft-foreground hover:bg-white/10 hover:text-draft-foreground">
+              <Link to={`${path}/settings`}>Settings</Link>
+            </Button>
+          )}
           {mayApprove && toApprove.length > 0 && (
             <Button variant="secondary" size="sm" disabled={busy} onClick={approve}>
               Approve {plural(toApprove.length, "change")}
@@ -334,6 +368,7 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
         </div>
       </div>
     </section>
+    </>
   );
 }
 
