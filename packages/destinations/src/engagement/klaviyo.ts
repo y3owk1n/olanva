@@ -1,0 +1,100 @@
+import { z } from "zod";
+import type { Member } from "../module.js";
+import { body, defineAudience, traitsSetting } from "../audiences/index.js";
+
+// Klaviyo lists, with traits as profile properties (D29). From Klaviyo's docs, read 2026-12-21
+// (prd/research/engagement-klaviyo-customerio-braze.md). Not verified against a live account.
+const API = "https://a.klaviyo.com/api";
+const REVISION = "2026-10-15";
+
+type Settings = { apiKey: string; traits: string[] };
+const settings: z.ZodType<Settings> = z.object({
+  apiKey: z.string().regex(/^pk_\w{20,}$/, "a private API key, starting pk_").meta({ title: "Private API key", description: "With profiles:write, lists:write and data-privacy:write." }),
+  traits: traitsSetting,
+});
+
+async function call(path: string, init: { method?: string; json?: unknown }, s: Settings, fetcher: typeof fetch): Promise<any> {
+  const res = await fetcher(path.startsWith("https://") ? path : `${API}/${path}`, {
+    method: init.method ?? "GET",
+    headers: { authorization: `Klaviyo-API-Key ${s.apiKey}`, revision: REVISION, accept: "application/vnd.api+json", "content-type": "application/vnd.api+json" },
+    ...(init.json !== undefined ? { body: JSON.stringify(init.json) } : {}),
+  });
+  const b = await body(res);
+  if (!res.ok) throw new Error(`Klaviyo: ${b?.errors?.[0]?.detail ?? b?.errors?.[0]?.title ?? `HTTP ${res.status}`}`);
+  return b;
+}
+
+const emails = (members: Member[]) => [...new Set(members.flatMap((m) => m.email ?? []))];
+// Klaviyo filters take a quoted string, so a quote or backslash in an email is escaped.
+const quoted = (v: string) => `"${v.replace(/["\\]/g, "\\$&")}"`;
+
+// Klaviyo's own profile ids for these emails. People it does not have are left out.
+async function ids(list: string[], s: Settings, fetcher: typeof fetch): Promise<string[]> {
+  const out: string[] = [];
+  for (let i = 0; i < list.length; i += 100) {
+    let url: string | undefined = `${API}/profiles?filter=${encodeURIComponent(`any(email,[${list.slice(i, i + 100).map(quoted).join(",")}])`)}&page[size]=100&fields[profile]=email`;
+    while (url) {
+      const page: any = await call(url, {}, s, fetcher);
+      for (const p of page?.data ?? []) out.push(String(p.id));
+      url = page?.links?.next ?? undefined;
+    }
+  }
+  return out;
+}
+
+export const klaviyo = defineAudience<Settings>({
+  name: "klaviyo",
+  title: "Klaviyo",
+  category: "messaging",
+  settings,
+  secrets: ["apiKey"],
+  guide: [
+    "In Klaviyo, under Settings, API keys, create a private key with full access to Profiles, Lists and Data privacy, and read access to Accounts.",
+    "Each audience becomes a Klaviyo list of its name. People are added without subscribing them, so a flow sends only to those who consented in Klaviyo.",
+  ],
+  async check(s, ctx) {
+    const b = await call("accounts", {}, s, ctx.fetch);
+    const name = b?.data?.[0]?.attributes?.contact_information?.organization_name;
+    return { ok: true, message: `Connected to the Klaviyo account ${name ?? b?.data?.[0]?.id ?? ""}`.trim() };
+  },
+  audience: {
+    mode: "delta",
+    batchSize: 10_000,
+    keys: [{ type: "email", kind: "email" }],
+    plain: true,
+    traits: true,
+    async create(name, s, ctx) {
+      const found = await call(`lists?filter=${encodeURIComponent(`equals(name,${quoted(name)})`)}`, {}, s, ctx.fetch);
+      if (found?.data?.[0]?.id) return String(found.data[0].id);
+      const made = await call("lists", { method: "POST", json: { data: { type: "list", attributes: { name } } } }, s, ctx.fetch);
+      return String(made.data.id);
+    },
+    // A bulk import adds each person to the list by email, as a profile with no consent, so a
+    // person it makes is not subscribed (K5, K6).
+    async add(list, members, s, ctx) {
+      const profiles = members.flatMap((m) => (m.email ?? []).map((email) => ({ type: "profile", attributes: { email, ...(m.traits ? { properties: m.traits } : {}) } })));
+      if (!profiles.length) return;
+      await call(
+        "profile-bulk-import-jobs",
+        { method: "POST", json: { data: { type: "profile-bulk-import-job", attributes: { profiles: { data: profiles } }, relationships: { lists: { data: [{ type: "list", id: list }] } } } } },
+        s,
+        ctx.fetch,
+      );
+    },
+    // Removing from a list leaves the person's consent as it was (K4).
+    async remove(list, members, s, ctx) {
+      const found = await ids(emails(members), s, ctx.fetch);
+      for (let i = 0; i < found.length; i += 1000)
+        await call(`lists/${list}/relationships/profiles`, { method: "DELETE", json: { data: found.slice(i, i + 1000).map((id) => ({ type: "profile", id })) } }, s, ctx.fetch);
+    },
+  },
+  // One deletion job per email, as Klaviyo takes one identifier each. It offers no status to check.
+  async erase(people, s, ctx) {
+    const list = [...new Set(people.filter((p) => p.type === "email" && p.value).map((p) => p.value.trim().toLowerCase()))];
+    for (const email of list)
+      await call("data-privacy-deletion-jobs", { method: "POST", json: { data: { type: "data-privacy-deletion-job", attributes: { profile: { data: { type: "profile", attributes: { email } } } } } } }, s, ctx.fetch);
+    return list.length
+      ? { status: "requested", message: "Klaviyo deletes the profile in the background and offers no way to check. See its Deleted Profiles page" }
+      : { status: "confirmed", message: "no email to delete by" };
+  },
+});
