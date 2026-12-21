@@ -16,6 +16,8 @@ type Side = { skip: string } | { payload: unknown; issues: { field: string; mess
 async function side(deps: ApiDeps, tx: Tx, ws: string, d: DestinationConfig | undefined, body: Record<string, unknown>, at: { receivedAt: Date; country: string | null; profileId: string | null }): Promise<Side> {
   if (!d || !d.enabled || !ruleFor(d, eventKey(body))) return null;
   const module = deps.catalogue[d.module];
+  // A warehouse sends no payload. It loads the raw log (D34).
+  if (module?.warehouse) return null;
   const parsed = module ? publicSettings(module, d.settings) : undefined;
   const settings = parsed?.success ? parsed.data : undefined;
   if (!module || settings === undefined) return { skip: "settings are incomplete" };
