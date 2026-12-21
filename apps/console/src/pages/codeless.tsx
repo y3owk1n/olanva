@@ -1,13 +1,13 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { MousePointerClick, Plus, Trash2, TriangleAlert } from "lucide-react";
+import { MousePointerClick, Plus, Trash2, TriangleAlert, X } from "lucide-react";
 import { Confirm } from "@/components/confirm";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
-import { Field, FieldDescription, FieldError, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
+import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -368,16 +368,31 @@ function Properties({ properties, set }: { properties: Record<string, Extractor>
     setArg("");
     setProblem("");
   }
-  const argLabel = { text: "Element, as a CSS selector (empty for the one the rule saw)", attribute: "Attribute", query: "Parameter", url: "Part (path, host, href or hash)", dataLayer: "Key", constant: "Value" }[from];
+  const arg_ = {
+    text: { label: "Element", placeholder: "span.price", hint: "A CSS selector. Leave empty for the element the rule saw." },
+    attribute: { label: "Attribute", placeholder: "data-sku" },
+    query: { label: "Parameter", placeholder: "utm_campaign" },
+    url: { label: "Part of the address", placeholder: "path, host, href or hash" },
+    dataLayer: { label: "Key", placeholder: "ecommerce.value" },
+    constant: { label: "Value", placeholder: "web" },
+  }[from] as { label: string; placeholder: string; hint?: string };
+  const list = Object.entries(properties);
 
   return (
-    <FieldSet className="gap-3 rounded-lg border p-4">
-      <FieldLegend className="mb-0">Properties</FieldLegend>
-      {Object.keys(properties).length > 0 && (
-        <ul className="grid gap-1 text-sm" aria-label="Properties to read">
-          {Object.entries(properties).map(([k, x]) => (
-            <li key={k} className="flex items-center gap-2">
-              <span className="font-medium">{k}</span> from {source(x)}
+    <section aria-labelledby="props" className="grid gap-3">
+      <div>
+        <h3 id="props" className="text-sm font-medium">
+          Properties
+        </h3>
+        <p className="text-sm text-muted-foreground">Read from the page and sent with the event.</p>
+      </div>
+      {list.length > 0 && (
+        <ul className="divide-y rounded-lg border bg-card text-sm" aria-label="Properties to read">
+          {list.map(([k, x]) => (
+            <li key={k} className="flex items-center gap-2 py-1.5 pr-1.5 pl-3">
+              <span className="min-w-0 flex-1">
+                <span className="font-medium">{k}</span> <span className="text-muted-foreground">from {source(x)}</span>
+              </span>
               <Button
                 type="button"
                 variant="ghost"
@@ -388,40 +403,55 @@ function Properties({ properties, set }: { properties: Record<string, Extractor>
                   set(rest);
                 }}
               >
-                <Trash2 aria-hidden />
+                <X aria-hidden />
               </Button>
             </li>
           ))}
         </ul>
       )}
-      <div className="grid gap-2 sm:grid-cols-2">
-        <Input aria-label="Property name" value={name} onChange={(e) => setName(e.target.value)} placeholder="sku" />
-        <Select value={from} onValueChange={(v) => setFrom(v as Extractor["from"])}>
-          <SelectTrigger aria-label="Read from" className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {Object.entries(SOURCES).map(([k, label]) => (
-              <SelectItem key={k} value={k}>
-                {label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Input aria-label={argLabel} placeholder={argLabel} value={arg} onChange={(e) => setArg(e.target.value)} className="sm:col-span-2" />
+      <div className="grid gap-4 rounded-lg border border-dashed p-4">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field>
+            <FieldLabel htmlFor="prop-name">Property name</FieldLabel>
+            <Input id="prop-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="sku" />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="prop-from">Read from</FieldLabel>
+            <Select value={from} onValueChange={(v) => setFrom(v as Extractor["from"])}>
+              <SelectTrigger id="prop-from" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {Object.entries(SOURCES).map(([k, label]) => (
+                  <SelectItem key={k} value={k}>
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+        </div>
+        <Field>
+          <FieldLabel htmlFor="prop-arg">{arg_.label}</FieldLabel>
+          <Input id="prop-arg" placeholder={arg_.placeholder} value={arg} onChange={(e) => setArg(e.target.value)} />
+          {arg_.hint && <FieldDescription>{arg_.hint}</FieldDescription>}
+        </Field>
+        {problem && <FieldError>{problem}</FieldError>}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {from === "text" || from === "attribute" || from === "constant" ? (
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox checked={number} onCheckedChange={(on) => setNumber(on === true)} /> Send as a number
+            </label>
+          ) : (
+            <span />
+          )}
+          <Button type="button" variant="outline" size="sm" onClick={addProperty}>
+            <Plus aria-hidden />
+            Add property
+          </Button>
+        </div>
       </div>
-      <div className="flex flex-wrap items-center gap-4">
-        {(from === "text" || from === "attribute" || from === "constant") && (
-          <label className="flex items-center gap-2 text-sm">
-            <Checkbox checked={number} onCheckedChange={(on) => setNumber(on === true)} /> As a number
-          </label>
-        )}
-        <Button type="button" variant="outline" onClick={addProperty}>
-          Add property
-        </Button>
-      </div>
-      {problem && <FieldError>{problem}</FieldError>}
-    </FieldSet>
+    </section>
   );
 }
 
