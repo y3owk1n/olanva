@@ -267,7 +267,7 @@ payload a destination module produces. The tag is the build order step in
   codeless rules name, and the standard events, instead of typing a name. A new event is named only
   where it is made: the tracking plan, a codeless rule or a file import.
   Adding an event to a destination is one pick. It offers page views,
-  screen views and identifies too, and not the events already listed.
+  identifies and the other calls too, and marks those already listed.
 - B231 [3] The tracking plan shows, for each planned event, how many arrived
   in the last 30 days and when the latest did, or that none did. Planning an
   event offers the events arriving that the plan does not list, each planned
