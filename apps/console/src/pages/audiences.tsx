@@ -1,14 +1,17 @@
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { MoreHorizontal, Plus, Trash2, Users } from "lucide-react";
+import { Database, MoreHorizontal, Plus, Trash2, Users } from "lucide-react";
+import { Confirm } from "@/components/confirm";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemSeparator, ItemTitle } from "@/components/ui/item";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -19,7 +22,6 @@ import { call, get, type Audience, type AudienceRule, type AudienceStatus, type 
 import { ago, count } from "@/lib/format";
 import { can, Failed, showError, useDraft, useWorkspace } from "@/lib/workspace";
 import { SyncLine, useCatalogue } from "./destinations";
-import { Section } from "./settings";
 
 const KEY = /^[a-z][a-z0-9_-]{0,62}$/;
 const slug = (name: string) =>
@@ -489,69 +491,117 @@ function EventLine({ l, i, events, props, set }: { l: Extract<Line, { kind: "eve
   );
 }
 
+// One tab's note and its add button, above its list.
+function TabBar({ note, action }: { note: string; action?: ReactNode }) {
+  return (
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <p className="max-w-[62ch] text-sm text-muted-foreground">{note}</p>
+      {action}
+    </div>
+  );
+}
+
 // D25: the properties an event is counted by, so a rule can filter by them.
 function Properties({ config, edit, change }: { config: Config; edit: boolean; change: (fn: (c: Config) => void) => void }) {
-  const rollups = config.rollups ?? {};
+  const rollups = Object.entries(config.rollups ?? {}).sort(([a], [b]) => a.localeCompare(b));
+  const [open, setOpen] = useState(false);
   const [event, setEvent] = useState("");
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const f = new FormData(e.currentTarget);
-    const props = String(f.get("props") ?? "")
+    const props = String(new FormData(e.currentTarget).get("props") ?? "")
       .split(",")
       .map((p) => p.trim())
       .filter(Boolean);
-    if (!event || !props.length) return;
+    if (!event) return showError(new Error("Choose an event"));
+    if (!props.length) return;
     change((c) => {
       c.rollups = { ...(c.rollups ?? {}), [event]: props.slice(0, 3) };
     });
-    e.currentTarget.reset();
     setEvent("");
+    setOpen(false);
   }
-  return (
-    <Section id="properties" title="Properties to filter by" lede="Up to three per event, such as an order's category. Counted from when published.">
-      {Object.keys(rollups).length > 0 && (
-        <ul className="mb-4 grid max-w-3xl gap-2">
-          {Object.entries(rollups).map(([event, props]) => (
-            <li key={event} className="flex items-center justify-between gap-3 rounded-md border px-4 py-2">
-              <span>
-                <span className="font-medium">{event}</span> by {props.join(", ")}
-              </span>
-              {edit && (
-                <Button variant="ghost" size="sm" aria-label={`Stop counting ${event} by its properties`} onClick={() => change((c) => void delete c.rollups![event])}>
-                  <Trash2 aria-hidden />
-                </Button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      {edit && (
-        <form onSubmit={submit} className="flex max-w-3xl flex-wrap items-end gap-3">
-          <div className="grid gap-2">
-            <Label>Event</Label>
-            <EventPicker label="Event" value={event} onChange={setEvent} events={Object.keys(config.plan).filter((k) => k !== "*").sort()} className="w-52" />
-          </div>
-          <div className="grid gap-2">
-            <Label htmlFor="rollup-props">Properties, comma separated</Label>
-            <Input id="rollup-props" name="props" required placeholder="category, brand" className="w-64" />
-          </div>
-          <Button type="submit" variant="outline">
-            Add to draft
-          </Button>
+  const add = edit && (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button variant="outline">
+          <Plus /> Add properties
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <form onSubmit={submit} className="grid gap-6">
+          <DialogHeader>
+            <DialogTitle>Add filter properties</DialogTitle>
+            <DialogDescription>Audience rules can then filter this event by them.</DialogDescription>
+          </DialogHeader>
+          <FieldGroup>
+            <Field>
+              <FieldLabel>Event</FieldLabel>
+              <EventPicker label="Event" value={event} onChange={setEvent} events={Object.keys(config.plan).filter((k) => k !== "*").sort()} className="w-full" />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="rollup-props">Properties</FieldLabel>
+              <Input id="rollup-props" name="props" required placeholder="category, brand" />
+              <FieldDescription>Up to three, separated by commas.</FieldDescription>
+            </Field>
+          </FieldGroup>
+          <DialogFooter>
+            <Button type="submit">Add to draft</Button>
+          </DialogFooter>
         </form>
+      </DialogContent>
+    </Dialog>
+  );
+  return (
+    <>
+      <TabBar note="Event properties audience rules can filter by, such as an order's category. Counted from when published." action={rollups.length > 0 && add} />
+      {rollups.length === 0 ? (
+        <Empty className="border">
+          <EmptyHeader>
+            <EmptyTitle>No filter properties yet</EmptyTitle>
+            <EmptyDescription>Add one to build audiences like "bought a plant".</EmptyDescription>
+          </EmptyHeader>
+          {add && <EmptyContent>{add}</EmptyContent>}
+        </Empty>
+      ) : (
+        <ItemGroup aria-label="Filter properties" className="rounded-xl border bg-card">
+          {rollups.map(([event, props], i) => (
+            <div role="listitem" key={event}>
+              {i > 0 && <ItemSeparator />}
+              <Item className="rounded-none">
+                <ItemContent>
+                  <ItemTitle className="text-base">{event}</ItemTitle>
+                  <ItemDescription>Filter by {props.join(", ")}</ItemDescription>
+                </ItemContent>
+                {edit && (
+                  <ItemActions>
+                    <Confirm title={`Stop filtering ${event}?`} description="Audiences that filter by these properties stop matching." action="Remove" onConfirm={() => change((c) => void delete c.rollups![event])}>
+                      <Button variant="ghost" size="icon" aria-label={`Stop counting ${event} by its properties`}>
+                        <Trash2 />
+                      </Button>
+                    </Confirm>
+                  </ItemActions>
+                )}
+              </Item>
+            </div>
+          ))}
+        </ItemGroup>
       )}
-    </Section>
+    </>
   );
 }
+
+const EVERY = { "1h": "hour", "6h": "6 hours", "1d": "day" } as const;
+const MATCH: Record<string, string> = { email: "email", phone: "phone", user_id: "user id" };
 
 // B113: traits read from a warehouse on a schedule.
 function TraitQueries({ config, edit, change, warehouses }: { config: Config; edit: boolean; change: (fn: (c: Config) => void) => void; warehouses: string[] }) {
   const { path } = useWorkspace();
   const runs = useQuery({ queryKey: ["trait-queries", path], queryFn: () => get<{ queries: TraitQueryRun[] }>(`${path}/trait-queries`).then((r) => r.queries), refetchInterval: 60_000 });
-  const queries = config.traitQueries ?? {};
+  const queries = Object.entries(config.traitQueries ?? {});
+  const [open, setOpen] = useState(false);
   const [warehouse, setWarehouse] = useState("");
   const [match, setMatch] = useState("email");
-  const [every, setEvery] = useState<"1h" | "6h" | "1d">("1d");
+  const [every, setEvery] = useState<keyof typeof EVERY>("1d");
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
@@ -562,107 +612,147 @@ function TraitQueries({ config, edit, change, warehouses }: { config: Config; ed
     change((c) => {
       c.traitQueries = { ...(c.traitQueries ?? {}), [key]: { warehouse, sql, match, every } };
     });
-    e.currentTarget.reset();
+    setOpen(false);
   }
+  const add =
+    edit &&
+    (warehouses.length === 0 ? (
+      <Button variant="outline" asChild>
+        <Link to="../destinations" relative="path">
+          Add a warehouse first
+        </Link>
+      </Button>
+    ) : (
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogTrigger asChild>
+          <Button variant="outline">
+            <Plus /> New query
+          </Button>
+        </DialogTrigger>
+        <DialogContent className="sm:max-w-xl">
+          <form onSubmit={submit} className="grid gap-6">
+            <DialogHeader>
+              <DialogTitle>New trait query</DialogTitle>
+              <DialogDescription>The first column finds the person. Every other column becomes a trait.</DialogDescription>
+            </DialogHeader>
+            <FieldGroup>
+              <Field>
+                <FieldLabel htmlFor="query-name">Name</FieldLabel>
+                <Input id="query-name" name="name" required placeholder="lifetime value" />
+              </Field>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <Field>
+                  <FieldLabel>Warehouse</FieldLabel>
+                  <Select value={warehouse} onValueChange={setWarehouse}>
+                    <SelectTrigger aria-label="Warehouse" className="w-full">
+                      <SelectValue placeholder="Choose" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {warehouses.map((w) => (
+                        <SelectItem key={w} value={w}>
+                          {w}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+                <Field>
+                  <FieldLabel>First column is</FieldLabel>
+                  <Select value={match} onValueChange={setMatch}>
+                    <SelectTrigger aria-label="First column is" className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {Object.entries(MATCH).map(([k, v]) => (
+                        <SelectItem key={k} value={k}>
+                          {v === "email" ? "an email" : `a ${v}`}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+                <Field>
+                  <FieldLabel>Runs every</FieldLabel>
+                  <Select value={every} onValueChange={(v) => setEvery(v as typeof every)}>
+                    <SelectTrigger aria-label="Every" className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {Object.entries(EVERY).map(([k, v]) => (
+                        <SelectItem key={k} value={k}>
+                          {v}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+              </div>
+              <Field>
+                <FieldLabel htmlFor="query-sql">Query</FieldLabel>
+                <Textarea id="query-sql" name="sql" required rows={5} className="font-mono text-sm" placeholder="select email, lifetime_value, tier from crm.customers" />
+                <FieldDescription>Read only. It never adds people.</FieldDescription>
+              </Field>
+            </FieldGroup>
+            <DialogFooter>
+              <Button type="submit">Add to draft</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    ));
   return (
-    <Section
-      id="trait-queries"
-      title="Traits from your warehouse"
-      lede="A scheduled query. The first column finds the person, every other column becomes a trait. It never adds people."
-    >
-      {Object.keys(queries).length > 0 && (
-        <ul className="mb-4 grid max-w-3xl gap-3" aria-label="Trait queries">
-          {Object.entries(queries).map(([key, q]) => {
+    <>
+      <TabBar note="Traits read from your warehouse on a schedule, to build audiences on." action={queries.length > 0 && add} />
+      {queries.length === 0 ? (
+        <Empty className="border">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <Database />
+            </EmptyMedia>
+            <EmptyTitle>No trait queries yet</EmptyTitle>
+            <EmptyDescription>Bring in traits like lifetime value or tier from your warehouse.</EmptyDescription>
+          </EmptyHeader>
+          {add && <EmptyContent>{add}</EmptyContent>}
+        </Empty>
+      ) : (
+        <ItemGroup aria-label="Trait queries" className="rounded-xl border bg-card">
+          {queries.map(([key, q], i) => {
             const run = runs.data?.find((r) => r.key === key);
             return (
-              <li key={key} className="rounded-md border px-4 py-3">
-                <div className="flex items-baseline justify-between gap-3">
-                  <span className="font-medium">{key}</span>
+              <div role="listitem" key={key} className="min-w-0">
+                {i > 0 && <ItemSeparator />}
+                <Item className="flex-nowrap items-start rounded-none">
+                  <ItemContent className="min-w-0">
+                    <ItemTitle className="text-base">{key}</ItemTitle>
+                    <ItemDescription>
+                      From {q.warehouse}, by {MATCH[q.match] ?? q.match}, every {EVERY[q.every as keyof typeof EVERY] ?? q.every}
+                    </ItemDescription>
+                    <pre className="mt-1 w-full truncate rounded-md bg-muted/60 px-3 py-2 font-mono text-xs" title={q.sql}>
+                      {q.sql}
+                    </pre>
+                    <p className={`text-sm ${run?.lastError ? "text-fault" : "text-muted-foreground"}`} role={run?.lastError ? "alert" : undefined}>
+                      {!run?.lastRunAt
+                        ? "Not run yet."
+                        : run.lastError
+                          ? `Failed ${ago(run.lastRunAt)}: ${run.lastError}`
+                          : `Ran ${ago(run.lastRunAt)}. ${count(run.rows ?? 0)} rows, ${count(run.matched ?? 0)} matched a person.`}
+                    </p>
+                  </ItemContent>
                   {edit && (
-                    <Button variant="ghost" size="sm" aria-label={`Remove ${key}`} onClick={() => change((c) => void delete c.traitQueries![key])}>
-                      <Trash2 aria-hidden />
-                    </Button>
+                    <ItemActions>
+                      <Confirm title={`Remove ${key}?`} description="Its traits stop updating." action="Remove" onConfirm={() => change((c) => void delete c.traitQueries![key])}>
+                        <Button variant="ghost" size="icon" aria-label={`Remove ${key}`}>
+                          <Trash2 />
+                        </Button>
+                      </Confirm>
+                    </ItemActions>
                   )}
-                </div>
-                <p className="text-sm text-muted-foreground">
-                  From {q.warehouse}, matched by {q.match}, every {q.every === "1d" ? "day" : q.every === "6h" ? "6 hours" : "hour"}.
-                </p>
-                <pre className="mt-2 overflow-x-auto rounded bg-muted px-3 py-2 text-sm">{q.sql}</pre>
-                <p className="mt-2 text-sm" role={run?.lastError ? "alert" : undefined}>
-                  {!run?.lastRunAt
-                    ? "Not run yet."
-                    : run.lastError
-                      ? `Failed ${ago(run.lastRunAt)}: ${run.lastError}`
-                      : `Ran ${ago(run.lastRunAt)}: ${count(run.rows ?? 0)} rows, ${count(run.matched ?? 0)} matched a profile.`}
-                </p>
-              </li>
+                </Item>
+              </div>
             );
           })}
-        </ul>
+        </ItemGroup>
       )}
-      {edit &&
-        (warehouses.length === 0 ? (
-          <p className="text-muted-foreground">Add a warehouse on the Destinations page first.</p>
-        ) : (
-          <form onSubmit={submit} className="grid max-w-3xl gap-4">
-            <div className="flex flex-wrap gap-3">
-              <div className="grid gap-2">
-                <Label htmlFor="query-name">Name</Label>
-                <Input id="query-name" name="name" required placeholder="lifetime value" className="w-52" />
-              </div>
-              <div className="grid gap-2">
-                <Label>Warehouse</Label>
-                <Select value={warehouse} onValueChange={setWarehouse}>
-                  <SelectTrigger aria-label="Warehouse" className="w-44">
-                    <SelectValue placeholder="Choose" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {warehouses.map((w) => (
-                      <SelectItem key={w} value={w}>
-                        {w}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="grid gap-2">
-                <Label>First column is</Label>
-                <Select value={match} onValueChange={setMatch}>
-                  <SelectTrigger aria-label="First column is" className="w-36">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="email">an email</SelectItem>
-                    <SelectItem value="phone">a phone</SelectItem>
-                    <SelectItem value="user_id">a user id</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="grid gap-2">
-                <Label>Every</Label>
-                <Select value={every} onValueChange={(v) => setEvery(v as typeof every)}>
-                  <SelectTrigger aria-label="Every" className="w-32">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="1h">hour</SelectItem>
-                    <SelectItem value="6h">6 hours</SelectItem>
-                    <SelectItem value="1d">day</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="query-sql">Query</Label>
-              <Textarea id="query-sql" name="sql" required rows={4} className="font-mono" placeholder="select email, lifetime_value, tier from crm.customers" />
-            </div>
-            <div>
-              <Button type="submit" variant="outline">
-                Add to draft
-              </Button>
-            </div>
-          </form>
-        ))}
-    </Section>
+    </>
   );
 }

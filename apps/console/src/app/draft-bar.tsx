@@ -214,10 +214,11 @@ export function DraftBar() {
           </div>
         )}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 md:px-5">
-          <p className="mr-auto min-w-0 text-sm">
+          <p className="min-w-0 flex-1 basis-56 text-sm">
             <span className="font-semibold">{plural(d.changes.length, "unpublished change")}</span>
             <span className="opacity-80">. {status}</span>
           </p>
+          <div className="ml-auto flex shrink-0 items-center gap-2">
           <Button variant="ghost" size="sm" className="text-draft-foreground hover:bg-white/10 hover:text-draft-foreground" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
             {open ? <ChevronDown /> : <ChevronUp />}
             {open ? "Hide changes" : "Review changes"}
@@ -232,6 +233,7 @@ export function DraftBar() {
               {confirming ? `Publish with ${plural(issues, "issue")}` : picked.length === d.changes.length ? "Publish" : `Publish ${picked.length} of ${d.changes.length}`}
             </Button>
           )}
+          </div>
         </div>
       </div>
     </section>
