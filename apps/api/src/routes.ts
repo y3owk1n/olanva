@@ -317,7 +317,7 @@ export function routes(deps: ApiDeps) {
     );
     const sent = new Set(ever.rows.filter((r) => r.sent).map((r) => r.id));
     // A website's collector address is what its collect host's DNS points at (B229).
-    const collector = deps.collectorUrl ? new URL(deps.collectorUrl).host : null;
+    const collector = deps.collectorUrl ? new URL(deps.collectorUrl).hostname : null;
     return c.json({
       sources: rows.map((s) => ({
         ...s,

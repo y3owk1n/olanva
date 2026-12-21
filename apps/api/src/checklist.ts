@@ -243,7 +243,7 @@ export function installPage(deps: ApiDeps) {
       const [link] = await tx.select().from(installLinks).where(eq(installLinks.hash, hashSecret(c.req.param("token"))));
       if (!link) return undefined;
       const [ws] = await tx.select({ name: workspaces.name }).from(workspaces).where(eq(workspaces.id, link.workspaceId));
-      const srcs = await tx.select({ name: sources.name, type: sources.type, writeKey: sources.writeKey, origins: sources.origins, auth: sources.auth }).from(sources).where(eq(sources.workspaceId, link.workspaceId));
+      const srcs = await tx.select({ name: sources.name, type: sources.type, writeKey: sources.writeKey, origins: sources.origins, auth: sources.auth, collectHost: sources.collectHost }).from(sources).where(eq(sources.workspaceId, link.workspaceId));
       const list = await evaluate(tx, link.workspaceId, now, deps.catalogue);
       return { link, name: ws!.name, srcs, list };
     });
@@ -260,6 +260,7 @@ export function installPage(deps: ApiDeps) {
     // A server source that takes the write key alone has no secret, so its key is one and stays off the page.
     const server = found.srcs.filter((s) => s.type === "server" && s.auth === "secret");
     const keyOnly = found.srcs.filter((s) => s.type === "server" && s.auth === "writeKey");
+    const hosted = browser.filter((s) => s.collectHost);
     const recipeHtml = (p: Platform) => `<h3>${escape(PLATFORMS[p].title)}: <code>${escape(PLATFORMS[p].file)}</code></h3><pre>${escape(recipe(p, deps.collectorUrl))}</pre>`;
     const html = [
       `<h1>Install Fluxwren on ${escape(found.name)}</h1>`,
@@ -268,11 +269,21 @@ export function installPage(deps: ApiDeps) {
         .filter((i) => i.half === "engineer")
         .map((i) => `<li class="${i.done ? "done" : ""}">${i.done ? "Done" : "To do"}: ${escape(i.title)}${i.missing ? `. ${escape(i.missing)}` : ""}</li>`)
         .join("")}</ul>`,
-      `<h2>1. Forward /_e/ to the collector</h2>`,
-      deps.collectorUrl ? `<p>The collector is at <code>${escape(deps.collectorUrl)}</code>.</p>` : `<p>Replace <code>https://collector.internal</code> with your collector's address.</p>`,
-      platform ? recipeHtml(platform) : (Object.keys(PLATFORMS) as Platform[]).map(recipeHtml).join(""),
+      // B229: a site that can't forward a path gets a DNS record for its subdomain instead.
+      ...(hosted.length < browser.length || browser.length === 0
+        ? [
+            `<h2>1. Forward /_e/ to the collector</h2>`,
+            deps.collectorUrl ? `<p>The collector is at <code>${escape(deps.collectorUrl)}</code>.</p>` : `<p>Replace <code>https://collector.internal</code> with your collector's address.</p>`,
+            platform ? recipeHtml(platform) : (Object.keys(PLATFORMS) as Platform[]).map(recipeHtml).join(""),
+          ]
+        : [`<h2>1. Point the subdomain at the collector</h2>`]),
+      ...hosted.map((s) => {
+        const to = deps.collectorUrl ? new URL(deps.collectorUrl).hostname : "your collector's address";
+        const type = /^[\d.]+$/.test(to) ? "A" : "CNAME";
+        return `<p>${escape(s.name)} collects on <code>${escape(s.collectHost!)}</code>, as its site can't forward a path. Add the DNS record <code>${type} ${escape(s.collectHost!.split(".")[0]!)} ${escape(to)}</code>, give the collector an HTTPS certificate for ${escape(s.collectHost!)}, and pass the Host header through to it. A site with a Content-Security-Policy allows ${escape(s.collectHost!)} in script-src and connect-src.</p>`;
+      }),
       `<h2>2. Add the tag to every page</h2>`,
-      ...browser.map((s) => `<p>For ${escape(s.name)} (${s.origins.map(escape).join(", ")}):</p><pre>${escape(snippet(s.writeKey))}</pre>`),
+      ...browser.map((s) => `<p>For ${escape(s.name)} (${s.origins.map(escape).join(", ")}):</p><pre>${escape(snippet(s.writeKey, s.collectHost ? `https://${s.collectHost}` : undefined))}</pre>`),
       server.length
         ? `<h2>3. Send server events</h2>${server
             .map(
