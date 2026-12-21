@@ -19,7 +19,7 @@
 - **Vendor cookie**: a cookie a vendor's tag sets that its server API wants
   back (`_fbp`, `_fbc`, `_ttp`, `_ga`, `_ga_<id>`, `_gcl_aw`).
 - **Source**: a place events come from, with its own write key. A site, a
-  backend, a mobile app.
+  backend, a webhook from another tool.
 - **Write key**: a public key that names a source. Not a secret in the
   browser. Server sources also send a secret.
 - **Own-origin path**: the path on the site's domain that serves the SDK and
