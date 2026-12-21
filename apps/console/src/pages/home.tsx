@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Check, Circle, Send, TriangleAlert } from "lucide-react";
@@ -15,6 +15,7 @@ import { PageHeader } from "@/app/shell";
 import { RouteMap } from "@/pages/route-map";
 import { call, get, type Checklist, type ChecklistItem, type Health } from "@/lib/api";
 import { ago, count, when } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
 
 const PLATFORMS = { auto: "Detect from the site", nextjs: "Next.js", vercel: "Vercel", netlify: "Netlify", cloudflare: "Cloudflare", nginx: "nginx", caddy: "Caddy" };
@@ -23,6 +24,12 @@ export function Home() {
   const { ws, path } = useWorkspace();
   const list = useQuery({ queryKey: ["checklist", path], queryFn: () => get<Checklist>(`${path}/checklist`), refetchInterval: 15_000 });
   const c = list.data;
+  // Setup finishing while the page is open gets one quiet moment.
+  const unfinished = useRef(false);
+  const justDone = !!c?.complete && unfinished.current;
+  useEffect(() => {
+    if (c && !c.complete) unfinished.current = true;
+  }, [c]);
   if (list.error) return <Failed error={list.error} retry={() => list.refetch()} />;
   if (!c) return null;
 
@@ -32,6 +39,19 @@ export function Home() {
     return (
       <>
         <PageHeader title={ws.name} lede="Setup is complete." />
+        {justDone && (
+          <div role="status" className="mb-8 flex animate-in items-center gap-4 rounded-xl border border-flow/30 bg-flow/8 px-5 py-4 duration-500 fade-in slide-in-from-top-2">
+            <span className="grid size-10 shrink-0 animate-pop place-items-center rounded-full bg-flow text-white">
+              <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d="M5 12.5l4.5 4.5L19 7" pathLength={1} strokeDasharray="1" className="animate-draw" />
+              </svg>
+            </span>
+            <div>
+              <p className="font-semibold">Tracking is set up</p>
+              <p className="text-sm text-muted-foreground">Every step is done. Your events now flow to each destination below.</p>
+            </div>
+          </div>
+        )}
         {warnings.length > 0 && (
           <ul className="mb-8 grid gap-2" aria-label="Warnings">
             {warnings.map((i) => (
@@ -92,14 +112,20 @@ export function Home() {
 }
 
 // A developer's step folds its how-to away, so the list reads at a glance.
+// A step that ticks while the page is open pops its mark. Steps already done stay still.
 function Steps({ items, fold = false }: { items: ChecklistItem[]; fold?: boolean }) {
+  const was = useRef<Set<string>>(undefined);
+  const fresh = new Set(was.current ? items.filter((i) => i.done && !was.current!.has(i.id)).map((i) => i.id) : []);
+  useEffect(() => {
+    was.current = new Set(items.filter((i) => i.done).map((i) => i.id));
+  });
   return (
     <ol className="relative grid gap-0">
       {items.map((i, n) => (
         <li key={i.id} className="relative flex gap-4 pb-6 last:pb-0">
-          {n < items.length - 1 && <span aria-hidden className={`absolute top-7 bottom-1 left-[11px] w-0.5 ${i.done ? "bg-flow" : "bg-border"}`} />}
+          {n < items.length - 1 && <span aria-hidden className={cn("absolute top-7 bottom-1 left-[11px] w-0.5 transition-colors duration-500", i.done ? "bg-flow" : "bg-border")} />}
           {i.done ? (
-            <Check className="relative size-6 shrink-0 rounded-full bg-flow p-1 text-white" aria-label="Done" />
+            <Check className={cn("relative size-6 shrink-0 rounded-full bg-flow p-1 text-white", fresh.has(i.id) && "animate-pop")} aria-label="Done" />
           ) : (
             <Circle className="relative size-6 shrink-0 text-input" strokeWidth={2.5} aria-label="Not yet" />
           )}
