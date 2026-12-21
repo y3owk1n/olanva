@@ -1,9 +1,11 @@
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Globe, Plug, Server, type LucideIcon } from "lucide-react";
 import { Item, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { get, type Health, type Source } from "@/lib/api";
 import { count, deliveries } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { useDraft, useWorkspace } from "@/lib/workspace";
 import { KindIcon, useCatalogue } from "@/pages/destinations";
 
@@ -11,7 +13,10 @@ const ROW = 64;
 const SOURCE_ICON: Record<Source["type"], LucideIcon> = { browser: Globe, server: Server, connector: Plug };
 const SOURCE_KIND: Record<Source["type"], string> = { browser: "Website", server: "Server", connector: "Connected app" };
 
-type Route = { name: string; title: string; state: "ok" | "failing" | "draft" | "idle"; sent: number; failed: number };
+type Route = { name: string; title: string; state: "ok" | "failing" | "draft" | "idle"; sent: number; failed: number; lit: boolean };
+
+// What the draft bar just published, so the map can light those routes.
+export type JustPublished = { items: string[]; at: number };
 
 // Sources into one stream that fans out to each destination, with the last 24 hours on each line.
 export function RouteMap() {
@@ -20,16 +25,18 @@ export function RouteMap() {
   const catalogue = useCatalogue();
   const health = useQuery({ queryKey: ["health", path], queryFn: () => get<Health>(`${path}/health`), refetchInterval: 30_000 });
   const sources = useQuery({ queryKey: ["sources", path], queryFn: () => get<{ sources: Source[] }>(`${path}/sources`).then((r) => r.sources) });
+  const published = useQuery<JustPublished | null>({ queryKey: ["published", path], queryFn: () => null, enabled: false, staleTime: Infinity });
   if (!draft.data || !health.data || !sources.data) return null;
 
   const modules = new Map((catalogue.data ?? []).map((m) => [m.name, m]));
   const added = new Set(draft.data.changes.filter((c) => c.change === "added").map((c) => c.item));
+  const lit = new Set(published.data && Date.now() - published.data.at < 8000 ? published.data.items : []);
   const routes: Route[] = Object.entries(draft.data.config.destinations)
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([name, d]) => {
       const { sent, failed } = deliveries(health.data.windows["24h"][name]?.paths);
       const state = added.has(`destinations.${name}`) ? "draft" : !d.enabled || sent + failed === 0 ? "idle" : failed ? "failing" : "ok";
-      return { name, title: modules.get(d.module)?.title ?? d.module, state, sent, failed };
+      return { name, title: modules.get(d.module)?.title ?? d.module, state, sent, failed, lit: lit.has(`destinations.${name}`) };
     });
   const traffic = health.data.traffic["24h"];
   const most = Math.max(1, ...routes.map((r) => r.sent + r.failed));
@@ -60,7 +67,7 @@ export function RouteMap() {
             );
           })}
         </ul>
-        <Lines side="in" from={sources.data.length} height={height} />
+        <Lines side="in" from={sources.data.length} height={height} moving={traffic.events > 0} />
         <div className="rounded-xl bg-primary px-5 py-4 text-primary-foreground md:min-w-40">
           <p className="text-3xl font-semibold tabular-nums tracking-tight">{count(traffic.events)}</p>
           <p className="text-sm opacity-75">events from {count(traffic.visitors)} visitors</p>
@@ -69,7 +76,7 @@ export function RouteMap() {
         <ul aria-label="Destinations" className="grid">
           {routes.map((r) => (
             <li key={r.name}>
-              <Item asChild size="sm" className="-mx-2 flex-nowrap px-2 md:h-16">
+              <Item asChild size="sm" className={cn("-mx-2 flex-nowrap px-2 md:h-16", r.lit && "animate-flash")}>
                 <Link to={`destinations/${r.name}`}>
                   <KindIcon module={modules.get(draft.data.config.destinations[r.name]!.module)} className="size-8" />
                   <ItemContent className="min-w-0 gap-0">
@@ -91,29 +98,57 @@ export function RouteMap() {
 
 const STROKE = { ok: "var(--flow)", failing: "var(--fault)", draft: "var(--draft)", idle: "var(--border)" };
 
-// Curves from each row to the middle. Stretched to the column, so strokes do not scale.
-function Lines({ side, from, height, routes, most = 1 }: { side: "in" | "out"; from: number; height: number; routes?: Route[]; most?: number }) {
+// Curves from each row to the middle, drawn at the column's real width so dots stay round.
+// Dots move along lines that carried events, faster for more. A failing line pulses once.
+function Lines({ side, from, height, routes, most = 1, moving = false }: { side: "in" | "out"; from: number; height: number; routes?: Route[]; most?: number; moving?: boolean }) {
+  const ref = useRef<SVGSVGElement>(null);
+  const [w, setW] = useState(100);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setW(Math.max(1, Math.round(e!.contentRect.width))));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const top = (height - from * ROW) / 2;
   const mid = height / 2;
   return (
-    <svg aria-hidden viewBox={`0 0 100 ${height}`} preserveAspectRatio="none" className="hidden w-full md:block" style={{ height }}>
+    <svg ref={ref} aria-hidden viewBox={`0 0 ${w} ${height}`} className="hidden w-full overflow-visible md:block" style={{ height }}>
       {Array.from({ length: from }, (_, i) => {
         const y = top + i * ROW + ROW / 2;
         const r = routes?.[i];
-        const d = side === "in" ? `M0 ${y} C60 ${y} 40 ${mid} 100 ${mid}` : `M0 ${mid} C60 ${mid} 40 ${y} 100 ${y}`;
-        const width = r && (r.state === "ok" || r.state === "failing") ? 1.5 + 3.5 * Math.sqrt((r.sent + r.failed) / most) : 1.5;
+        const d = side === "in" ? `M0 ${y} C${w * 0.6} ${y} ${w * 0.4} ${mid} ${w} ${mid}` : `M0 ${mid} C${w * 0.6} ${mid} ${w * 0.4} ${y} ${w} ${y}`;
+        const share = r ? Math.sqrt((r.sent + r.failed) / most) : 1;
+        const live = r ? r.state === "ok" || r.state === "failing" : moving;
+        const width = r && live ? 1.5 + 3.5 * share : 1.5;
+        const stroke = r ? STROKE[r.state] : "var(--foreground)";
         return (
-          <path
-            key={i}
-            d={d}
-            fill="none"
-            stroke={r ? STROKE[r.state] : "var(--foreground)"}
-            strokeOpacity={r ? 1 : 0.35}
-            strokeWidth={width}
-            strokeDasharray={r?.state === "draft" ? "5 5" : undefined}
-            strokeLinecap="round"
-            vectorEffect="non-scaling-stroke"
-          />
+          <g key={i}>
+            <path
+              d={d}
+              fill="none"
+              stroke={stroke}
+              strokeOpacity={r ? (live ? 0.45 : 1) : 0.3}
+              strokeWidth={width}
+              strokeDasharray={r?.state === "draft" ? "5 5" : undefined}
+              strokeLinecap="round"
+            />
+            {live && (
+              <path
+                d={d}
+                fill="none"
+                stroke={stroke}
+                strokeOpacity={r ? 1 : 0.55}
+                strokeWidth={width + 1.5}
+                strokeDasharray="0 24"
+                strokeLinecap="round"
+                style={{ animation: `flow ${(2.4 - 1.2 * share).toFixed(2)}s linear infinite` }}
+              />
+            )}
+            {(r?.lit || r?.state === "failing") && (
+              <path d={d} fill="none" stroke={stroke} strokeOpacity={0.35} strokeWidth={width + 8} strokeLinecap="round" className="animate-glow" />
+            )}
+          </g>
         );
       })}
     </svg>
