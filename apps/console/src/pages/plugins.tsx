@@ -1,10 +1,10 @@
 import { useState, type FormEvent } from "react";
 import { Navigate } from "react-router";
-import { Info, Puzzle, TriangleAlert } from "lucide-react";
+import { Puzzle, RotateCw, ShieldAlert, TriangleAlert } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Confirm } from "@/components/confirm";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
@@ -20,7 +20,7 @@ type Declared = { kind: "destination" | "source"; name: string; title: string; h
 type Inspected = { package: string; version: string; integrity: string; manifest: { modules: Declared[] } };
 type Installed = { package: string; version: string; integrity: string; modules: { modules: Declared[] }; browser: boolean; installedBy: string; installedAt: string; status: "loaded" | "refused" | "restart"; reason?: string };
 
-const STATUS: Record<Installed["status"], string> = { loaded: "Loaded", refused: "Not loaded", restart: "Loads when Fluxwren next restarts" };
+const STATUS: Record<Installed["status"], string> = { loaded: "Working", refused: "Not working", restart: "Restart to finish" };
 
 // D30, B201: npm packages that add destinations and sources to every workspace. What each
 // declares is shown before install, as a plugin runs inside Fluxwren.
@@ -31,6 +31,7 @@ export function Plugins() {
   const [seen, setSeen] = useState<{ plugin: Inspected; taken?: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const waiting = list.data?.filter((p) => p.status === "restart").length ?? 0;
   if (me.error instanceof ApiFailure && me.error.status === 401) return <Navigate to="/sign-in" replace />;
   if (!me.data) return null;
   if (!me.data.instanceAdmin) return <Navigate to="/" replace />;
@@ -53,11 +54,21 @@ export function Plugins() {
   };
 
   return (
-    <Bare email={me.data.email} instanceAdmin title="Plugins" lede="Destinations and sources from npm, for every workspace. A plugin runs inside Fluxwren, so install only code you trust.">
+    <Bare email={me.data.email} instanceAdmin title="Plugins" lede="Add tools Fluxwren doesn't include. A plugin is an npm package that adds destinations or sources to every workspace here.">
       <Alert className="mb-6">
-        <Info />
-        <AlertDescription>Changes load when Fluxwren next restarts.</AlertDescription>
+        <ShieldAlert />
+        <AlertDescription>A plugin runs with Fluxwren&apos;s own access to your data. Install only ones you trust, such as your own team&apos;s.</AlertDescription>
       </Alert>
+      {waiting > 0 && (
+        <Alert className="mb-6 border-caution/40 bg-caution/10">
+          <RotateCw />
+          <AlertTitle>{waiting === 1 ? "1 change waits" : `${waiting} changes wait`} for a restart</AlertTitle>
+          <AlertDescription>
+            <p>Nothing changes in any workspace until the api, ingest and worker restart. With the standard setup, run:</p>
+            <code className="mt-1 block rounded bg-background px-2 py-1 font-mono text-xs">docker compose restart api ingest worker</code>
+          </AlertDescription>
+        </Alert>
+      )}
       {list.data?.length ? (
         <ul className="divide-y rounded-xl border bg-card" aria-label="Plugins">
           {list.data.map((p) => (
@@ -117,7 +128,7 @@ export function Plugins() {
                 <Puzzle />
               </EmptyMedia>
               <EmptyTitle>No plugins yet</EmptyTitle>
-              <EmptyDescription>Look one up below to see what it would do before you install it.</EmptyDescription>
+              <EmptyDescription>Look one up below. You see what it does before anything installs.</EmptyDescription>
             </EmptyHeader>
           </Empty>
         )
@@ -129,12 +140,12 @@ export function Plugins() {
         </h2>
         <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_8rem]">
           <Field>
-            <FieldLabel htmlFor="pkg">npm package</FieldLabel>
+            <FieldLabel htmlFor="pkg">Package name</FieldLabel>
             <Input id="pkg" name="package" placeholder="fluxwren-acme" required maxLength={214} />
           </Field>
           <Field>
-            <FieldLabel htmlFor="pkg-version">Exact version</FieldLabel>
-            <Input id="pkg-version" name="version" placeholder="1.2.3" required maxLength={64} />
+            <FieldLabel htmlFor="pkg-version">Version</FieldLabel>
+            <Input id="pkg-version" name="version" placeholder="Latest" maxLength={64} />
           </Field>
         </div>
         <div>
@@ -189,9 +200,9 @@ function Modules({ modules }: { modules: Declared[] }) {
           <dt className="font-medium">
             {m.title} <span className="font-normal text-muted-foreground">({m.kind === "destination" ? "destination" : "source"})</span>
           </dt>
-          <dd className="text-muted-foreground">Calls {m.hosts.length ? m.hosts.join(", ") : "no hosts"}.</dd>
-          <dd className="text-muted-foreground">Needs {m.purposes.length ? `consent for ${m.purposes.join(", ")}` : "no consent purpose"}.</dd>
-          {m.browser && <dd className="text-muted-foreground">Has a browser part, which stays off your sites until you switch it on.</dd>}
+          <dd className="text-muted-foreground">{m.hosts.length ? `Sends data to ${m.hosts.join(", ")}` : "Sends data nowhere outside Fluxwren"}.</dd>
+          <dd className="text-muted-foreground">{m.purposes.length ? `Only for visitors who allow ${m.purposes.join(", ")}` : "Needs no consent"}.</dd>
+          {m.browser && <dd className="text-muted-foreground">Can also run on your sites, once you switch that on.</dd>}
         </div>
       ))}
     </dl>
