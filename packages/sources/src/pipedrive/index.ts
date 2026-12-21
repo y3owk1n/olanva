@@ -92,7 +92,7 @@ export const pipedrive = defineSource({
   crm: true,
   settings,
   secrets: ["apiToken"],
-  guide: ["In Pipedrive, open your account menu, Company settings, Personal preferences, API", "Copy your personal API token", "Your company domain is the part before .pipedrive.com in your Pipedrive address"],
+  guide: ["In Pipedrive, open your account menu, Company settings, Personal preferences, API", "Copy your personal API token"],
   async *pull({ cursor, start, settings: s, secrets, fetch }): AsyncGenerator<Page> {
     const token = secrets["apiToken"];
     if (!token) throw new Error("no Pipedrive API token saved");
