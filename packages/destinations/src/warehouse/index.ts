@@ -57,6 +57,14 @@ export function keyFingerprint(privateKeyPem: string): string {
   return `SHA256:${createHash("sha256").update(der).digest("base64")}`;
 }
 
+// B113: a marketer's query as one read-only SELECT of at most limit rows. As a subquery, a
+// statement that writes is a syntax error on every engine here.
+export function readOnly(sql: string, limit: number): string {
+  const body = sql.trim().replace(/;\s*$/, "");
+  if (body.includes(";")) throw new Error("one query only, without ;");
+  return `select * from (${body}) as q limit ${Math.floor(limit)}`;
+}
+
 // Rows in chunks of at most n rows and about max bytes of JSON.
 export function chunks<T>(rows: T[], n: number, max = 2_000_000): T[][] {
   const out: T[][] = [];

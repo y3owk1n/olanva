@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { SendContext } from "../../module.js";
-import { chunks, defineWarehouse, failure, type ColType } from "../index.js";
+import { chunks, defineWarehouse, failure, readOnly, type ColType } from "../index.js";
 
 const settings = z.object({
   url: z.url().meta({ title: "URL", description: "The HTTP interface, such as https://abc.clickhouse.cloud:8443" }),
@@ -17,8 +17,9 @@ const q = (name: string) => `\`${name.replaceAll("\\", "\\\\").replaceAll("`", "
 // An Array(String) parameter value.
 const list = (values: string[]) => `[${values.map((v) => `'${v.replaceAll("\\", "\\\\").replaceAll("'", "\\'")}'`).join(",")}]`;
 
-async function run(s: S, ctx: SendContext, sql: string, opts: { params?: Record<string, string>; body?: string } = {}): Promise<string> {
+async function run(s: S, ctx: SendContext, sql: string, opts: { params?: Record<string, string>; body?: string; settings?: Record<string, string> } = {}): Promise<string> {
   const url = new URL(s.url);
+  for (const [k, v] of Object.entries(opts.settings ?? {})) url.searchParams.set(k, v);
   url.searchParams.set("database", s.database);
   // Visible to the next read at once, which the lookup before an insert needs (B102).
   url.searchParams.set("async_insert", "0");
@@ -44,6 +45,11 @@ export const clickhouse = defineWarehouse<S>({
   secrets: ["password"],
   guide: ["A user that can create tables and insert, select and delete in the database."],
   warehouse: {
+    // readonly=2 reads only and still takes this request's own settings.
+    async query(sql, limit, s, ctx) {
+      const out = await run(s, ctx, `${readOnly(sql, limit)} FORMAT JSON`, { settings: { readonly: "2", max_execution_time: "60" } });
+      return (JSON.parse(out) as { data: Record<string, unknown>[] }).data;
+    },
     async columns(s, ctx) {
       const out: Record<string, Record<string, string>> = {};
       for (const r of await json(s, ctx, "SELECT table, name, type FROM system.columns WHERE database = {db:String}", { db: s.database })) (out[r["table"]!] ??= {})[r["name"]!] = BACK[r["type"]!] ?? r["type"]!;

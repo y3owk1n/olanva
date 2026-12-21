@@ -1,6 +1,6 @@
 import pg from "pg";
 import { z } from "zod";
-import { defineWarehouse, type ColType } from "../index.js";
+import { defineWarehouse, readOnly, type ColType } from "../index.js";
 
 const settings = z.object({
   url: z.string().regex(/^postgres(ql)?:\/\//, "A postgres:// connection URL").meta({ title: "Connection URL", description: "postgres://user:password@host:5432/database" }),
@@ -27,6 +27,28 @@ const q = (name: string) => `"${name.replaceAll('"', '""')}"`;
 const table = (s: S, t: string) => `${q(s.schema)}.${q(t)}`;
 const run = async (s: S, sql: string, params: unknown[] = []) => (await pool(s.url).query(sql, params)).rows;
 
+const NUMERIC = 1700;
+
+// In a read-only transaction, one statement by the extended protocol, 60 seconds at most.
+async function select(s: S, sql: string): Promise<Record<string, unknown>[]> {
+  const c = await pool(s.url).connect();
+  try {
+    await c.query("begin read only");
+    await c.query("set local statement_timeout = 60000");
+    // The extended protocol takes one statement only. pg reads queryMode, which its types lack.
+    // numeric as a number, as other engines give it, rather than pg's text.
+    const types = { getTypeParser: (oid: number, format?: string) => (oid === NUMERIC ? Number : pg.types.getTypeParser(oid, format as "text")) };
+    const res = await c.query({ text: sql, queryMode: "extended", types } as pg.QueryConfig);
+    await c.query("commit");
+    return res.rows;
+  } catch (err) {
+    await c.query("rollback").catch(() => undefined);
+    throw err;
+  } finally {
+    c.release();
+  }
+}
+
 export const postgres = defineWarehouse<S>({
   name: "postgres",
   title: "Postgres",
@@ -34,6 +56,7 @@ export const postgres = defineWarehouse<S>({
   secrets: ["url"],
   guide: ["A user that can create tables in the schema, or create the schema."],
   warehouse: {
+    query: (sql, limit, s) => select(s, readOnly(sql, limit)),
     async columns(s) {
       const rows = await run(s, "select table_name, column_name, data_type from information_schema.columns where table_schema = $1", [s.schema]);
       const out: Record<string, Record<string, string>> = {};

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { SendContext } from "../../module.js";
-import { chunks, defineWarehouse, failure, signJwt, type ColType } from "../index.js";
+import { chunks, defineWarehouse, failure, readOnly, signJwt, type ColType } from "../index.js";
 
 const API = "https://bigquery.googleapis.com/bigquery/v2";
 const SCOPE = "https://www.googleapis.com/auth/bigquery";
@@ -71,6 +71,44 @@ async function run(s: S, ctx: SendContext, query: string, params: Param[] = []):
   return (b.rows ?? []).map((r) => r.f.map((c) => c.v));
 }
 
+// B113: a read-only query's rows by column name, each page of them, as its schema types them.
+type Field = { name: string; type: string };
+async function select(s: S, ctx: SendContext, query: string): Promise<Record<string, unknown>[]> {
+  const headers = { authorization: `Bearer ${await token(s, ctx)}`, "content-type": "application/json" };
+  const res = await ctx.fetch(`${API}/projects/${s.project}/queries`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ query, useLegacySql: false, timeoutMs: 60_000, ...(s.location && { location: s.location }) }),
+  });
+  if (!res.ok) throw await failure("BigQuery", res);
+  type Page = { jobComplete: boolean; jobReference: { jobId: string; location?: string }; schema?: { fields: Field[] }; rows?: { f: { v: string | null }[] }[]; pageToken?: string };
+  let b = (await res.json()) as Page;
+  const out: Record<string, unknown>[] = [];
+  let fields: Field[] = b.schema?.fields ?? [];
+  for (;;) {
+    if (b.jobComplete) {
+      fields = b.schema?.fields ?? fields;
+      for (const r of b.rows ?? []) out.push(Object.fromEntries(fields.map((f, i) => [f.name, typed(f.type, r.f[i]?.v ?? null)])));
+      if (!b.pageToken) return out;
+    }
+    const u = new URL(`${API}/projects/${s.project}/queries/${b.jobReference.jobId}`);
+    u.searchParams.set("timeoutMs", "60000");
+    if (b.jobComplete && b.pageToken) u.searchParams.set("pageToken", b.pageToken);
+    if (b.jobReference.location) u.searchParams.set("location", b.jobReference.location);
+    const r = await ctx.fetch(u, { headers });
+    if (!r.ok) throw await failure("BigQuery", r);
+    b = { ...((await r.json()) as Page), jobReference: b.jobReference };
+  }
+}
+// BigQuery sends every value as text, and a timestamp as seconds.
+function typed(type: string, v: string | null): unknown {
+  if (v === null) return null;
+  if (/^(INT64|INTEGER|FLOAT64|FLOAT|NUMERIC|BIGNUMERIC)$/.test(type)) return Number(v);
+  if (/^(BOOL|BOOLEAN)$/.test(type)) return v === "true";
+  if (type === "TIMESTAMP") return new Date(Number(v) * 1000).toISOString();
+  return v;
+}
+
 const q = (name: string) => `\`${name.replaceAll("`", "")}\``;
 const table = (s: S, t: string) => `\`${s.project}.${s.dataset}.${t}\``;
 // A value of the row's JSON as its column's type.
@@ -86,6 +124,7 @@ export const bigquery = defineWarehouse<S>({
   secrets: ["serviceAccount"],
   guide: ["Make the dataset first.", "IAM: a service account with BigQuery Data Editor on the dataset and BigQuery Job User on the project.", "Keys: add a JSON key and paste the file."],
   warehouse: {
+    query: (sql, limit, s, ctx) => select(s, ctx, readOnly(sql, limit)),
     // Each run is a billed job, so a run every 10 minutes, within B104's 15 for profiles.
     everyMs: 10 * 60_000,
     async columns(s, ctx) {

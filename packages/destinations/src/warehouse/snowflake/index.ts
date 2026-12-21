@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { SendContext } from "../../module.js";
-import { chunks, defineWarehouse, failure, keyFingerprint, signJwt, type ColType } from "../index.js";
+import { chunks, defineWarehouse, failure, keyFingerprint, readOnly, signJwt, type ColType } from "../index.js";
 
 const settings = z.object({
   account: z.string().regex(/^[A-Za-z0-9._-]+$/).meta({ title: "Account", description: "The account identifier, such as myorg-myaccount." }),
@@ -50,6 +50,42 @@ async function run(s: S, ctx: SendContext, statement: string, bindings: string[]
   return ((await res.json()) as { data?: (string | null)[][] }).data ?? [];
 }
 
+// B113: a read-only query's rows by column name, each partition of them. One statement a request
+// is Snowflake's default.
+async function select(s: S, ctx: SendContext, statement: string): Promise<Record<string, unknown>[]> {
+  const base = `https://${s.account.toLowerCase()}.snowflakecomputing.com`;
+  const headers = { ...auth(s, ctx), "content-type": "application/json", accept: "application/json", "user-agent": "fluxwren/1" };
+  let res = await ctx.fetch(`${base}/api/v2/statements`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ statement, timeout: 60, database: s.database, schema: s.schema, warehouse: s.warehouse, ...(s.role && { role: s.role }) }),
+  });
+  while (res.status === 202) {
+    const { statementStatusUrl } = (await res.json()) as { statementStatusUrl: string };
+    await new Promise((r) => setTimeout(r, 500));
+    res = await ctx.fetch(`${base}${statementStatusUrl}`, { headers });
+  }
+  if (!res.ok) throw await failure("Snowflake", res);
+  type Result = { statementHandle: string; data?: (string | null)[][]; resultSetMetaData?: { rowType: { name: string; type: string }[]; partitionInfo?: unknown[] } };
+  const first = (await res.json()) as Result;
+  const cols = first.resultSetMetaData?.rowType ?? [];
+  const rows = [...(first.data ?? [])];
+  for (let p = 1; p < (first.resultSetMetaData?.partitionInfo?.length ?? 1); p++) {
+    const r = await ctx.fetch(`${base}/api/v2/statements/${first.statementHandle}?partition=${p}`, { headers });
+    if (!r.ok) throw await failure("Snowflake", r);
+    rows.push(...(((await r.json()) as Result).data ?? []));
+  }
+  return rows.map((r) => Object.fromEntries(cols.map((c, i) => [c.name.toLowerCase(), typed(c.type, r[i] ?? null)])));
+}
+// Snowflake sends every value as text, and a timestamp as seconds since the epoch.
+function typed(type: string, v: string | null): unknown {
+  if (v === null) return null;
+  if (type === "fixed" || type === "real") return Number(v);
+  if (type === "boolean") return v === "true" || v === "1";
+  if (type.startsWith("timestamp") || type === "date") return new Date(Number.parseFloat(v) * (type === "date" ? 86_400_000 : 1000)).toISOString();
+  return v;
+}
+
 // Quoted and uppercase, so plain queries name the columns without quotes.
 const q = (name: string) => `"${name.toUpperCase().replaceAll('"', '""')}"`;
 // A value of the row's JSON as its column's type.
@@ -62,6 +98,7 @@ export const snowflake = defineWarehouse<S>({
   secrets: ["privateKey", "token"],
   guide: ["A user with a key pair, or a programmatic access token, and a role that can create tables in the schema.", "Make the schema first."],
   warehouse: {
+    query: (sql, limit, s, ctx) => select(s, ctx, readOnly(sql, limit)),
     // Each run is a billed job, so a run every 10 minutes, within B104's 15 for profiles.
     everyMs: 10 * 60_000,
     async columns(s, ctx) {
