@@ -2,11 +2,10 @@ import { createHash, createVerify, generateKeyPairSync } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { asSystem } from "@fluxwren/db";
-import { catalogue } from "@fluxwren/destinations";
-import { createIngest } from "@fluxwren/ingest";
-import { freshWarehouseDatabase, seedSource } from "@fluxwren/testkit";
-import { evaluateAudiences, pollErasures, routeBatch, runPrivacy, runTraitQueries, syncAudiences, VersionCache } from "@fluxwren/worker";
+import { freshWarehouseDatabase } from "@fluxwren/testkit";
+import { pollErasures, runPrivacy, runTraitQueries } from "@fluxwren/worker";
 import { harness } from "./harness.js";
+import { ads, consent, DAY, lapsed, sha, shop } from "./shop.js";
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -17,52 +16,6 @@ beforeAll(async () => {
 afterAll(async () => {
   await h.close();
 });
-
-const DAY = 86_400_000;
-const sha = (v: string) => createHash("sha256").update(v).digest("hex");
-const consent = (...purposes: string[]) => ({ consent: { purposes, signals: { answered: true } } });
-const ads = consent("analytics", "marketing");
-const ago = (now: number, days: number) => new Date(now - days * DAY).toISOString();
-
-// Bought twice or more in 90 days, not in the last 30 (prd/journeys.md).
-const lapsed = { all: [{ event: "Order Completed", days: 90, count: { atLeast: 2 } }, { not: { event: "Order Completed", days: 30 } }] };
-
-// A shop with the destinations and audiences given, and a clock the test moves.
-async function shop(config: { destinations: object; audiences?: object; traitQueries?: object; rollups?: object }, connections: Record<string, { module: string; secrets: object }>, vendorFetch?: typeof fetch) {
-  const w = await h.workspace({ mia: { role: "owner" }, pia: { role: "privacy" } });
-  const mia = w.users.mia!;
-  for (const [name, c] of Object.entries(connections)) expect((await mia.put(`${w.path}/connections/${name}`, c)).status).toBe(200);
-  const publish = async (extra: object = {}) => {
-    const draft = await mia.put(`${w.path}/draft`, { config: { v: 1, ...config, ...extra } });
-    expect(draft.status).toBe(200);
-    return mia.post(`${w.path}/publish`);
-  };
-  const web = await seedSource(h.t.db, "browser", ["https://shop.example"], w.ws, "web");
-  const versions = new VersionCache(h.t.db);
-  const clock = { now: Date.now() };
-  const deps = async () => {
-    await versions.refresh();
-    return { db: h.t.db, versions, catalogue, now: () => new Date(clock.now), secretKey: h.secretKey, ...(vendorFetch && { fetch: vendorFetch }) };
-  };
-  const ingest = createIngest(h.t.db);
-  const collect = async (batch: object[]) => {
-    const r = await ingest.request("/v1/batch", { method: "POST", headers: { origin: "https://shop.example" }, body: JSON.stringify({ writeKey: web.writeKey, batch }) });
-    expect(r.status).toBe(200);
-    const d = await deps();
-    while ((await routeBatch(d)) > 0);
-  };
-  // A signed-in shopper, their email if any, the consent they gave, and orders days ago.
-  const shopper = (name: string, email: string | null, context: object, orders: number[]) => [
-    { type: "identify", messageId: `${name}-id`, userId: `u-${name}`, traits: email ? { email } : {}, context },
-    ...orders.map((d, i) => ({ type: "track", event: "Order Completed", messageId: `${name}-o${i}`, userId: `u-${name}`, timestamp: ago(clock.now, d), properties: { total: 20 }, context })),
-  ];
-  const run = async () => {
-    await evaluateAudiences(await deps());
-    await syncAudiences(await deps());
-  };
-  const audiences = async () => (await mia.get(`${w.path}/audiences`)).body.audiences;
-  return { ...w, mia, publish, collect, shopper, run, audiences, clock, deps };
-}
 
 // Meta's Graph API for one ad account, as its docs describe it: the list, its users, its counts.
 function fakeMeta() {
@@ -96,7 +49,7 @@ function fakeMeta() {
 
 test("B110 B111 B112 B114 B115 B116 B118 lapsed buyers sync to Meta as deltas, and leave by their window, by erasure or by withdrawing consent", async () => {
   const meta = fakeMeta();
-  const s = await shop(
+  const s = await shop(h, 
     {
       destinations: { ads: { module: "meta-audiences", settings: { adAccountId: "act_1234567" }, connection: "ads", purposes: ["marketing"] } },
       audiences: { lapsed: { name: "Lapsed buyers", rule: lapsed, destinations: ["ads"] } },
@@ -169,7 +122,7 @@ test("B116 someone who leaves while the destination is turned off is removed fro
   const meta = fakeMeta();
   const buyers = { event: "Order Completed", days: 30 };
   const dest = (enabled: boolean) => ({ ads: { module: "meta-audiences", settings: { adAccountId: "1234567" }, connection: "ads", purposes: ["marketing"], enabled } });
-  const s = await shop(
+  const s = await shop(h, 
     { destinations: dest(true), audiences: { lapsed: { name: "Lapsed buyers", rule: buyers, destinations: ["ads"] } } },
     { ads: { module: "meta-audiences", secrets: { accessToken: "meta-token-0123456789abcdef" } } },
     meta.fetch,
@@ -197,7 +150,7 @@ test("B116 an erased person is removed from a list that is no longer synced, bef
   const dest = (enabled: boolean) => ({ ads: { module: "meta-audiences", settings: { adAccountId: "1234567" }, connection: "ads", purposes: ["marketing"], enabled } });
   for (const off of [{ destinations: dest(false) }, { destinations: dest(true), audiences: {} }]) {
     const meta = fakeMeta();
-    const s = await shop(
+    const s = await shop(h, 
       { destinations: dest(true), audiences: { lapsed: { name: "Lapsed buyers", rule: buyers, destinations: ["ads"] } } },
       { ads: { module: "meta-audiences", secrets: { accessToken: "meta-token-0123456789abcdef" } } },
       meta.fetch,
@@ -224,7 +177,7 @@ test("B116 an erased person is removed from a list that is no longer synced, bef
 });
 
 test("B117 B118 a window past the lookback, an unknown property or an audience inside itself is refused, naming why", async () => {
-  const s = await shop({ destinations: {}, rollups: { "Order Completed": ["category"] } }, {});
+  const s = await shop(h, { destinations: {}, rollups: { "Order Completed": ["category"] } }, {});
   const tooLong = { event: "Order Completed", days: 120 };
   const size = await s.mia.post(`${s.path}/audiences/size`, { rule: tooLong });
   expect(size.status).toBe(400);
@@ -253,7 +206,7 @@ test("B117 B118 a window past the lookback, an unknown property or an audience i
 });
 
 test("B111 an event filtered by a promoted property, a trait comparison and another audience combine in one rule", async () => {
-  const s = await shop({ destinations: {}, rollups: { "Order Completed": ["category"] } }, {});
+  const s = await shop(h, { destinations: {}, rollups: { "Order Completed": ["category"] } }, {});
   expect((await s.publish()).status).toBe(200);
   const order = (who: string, i: number, category: string) => ({ type: "track", event: "Order Completed", messageId: `${who}-${i}`, userId: `u-${who}`, properties: { category, total: 50 }, context: ads });
   await s.collect([
@@ -327,7 +280,7 @@ function fakeGoogleAndTikTok() {
 
 test("B111 Google Customer Match takes deltas with its terms and consent, and TikTok the whole list as a file", async () => {
   const v = fakeGoogleAndTikTok();
-  const s = await shop(
+  const s = await shop(h, 
     {
       destinations: {
         google: { module: "google-audiences", settings: { customerId: "123-456-7890", termsAccepted: true }, connection: "google", purposes: ["marketing"] },
@@ -386,7 +339,7 @@ test("B113 a warehouse query sets traits on the profiles it matches, read-only, 
   try {
     await pg.query("create table crm (email text, ltv numeric, tier text, seen timestamptz)");
     await pg.query("insert into crm values ('JO@shop.example', 120.5, 'gold', '2026-01-02T03:04:05Z'), ('nobody@shop.example', 5, 'none', null)");
-    const s = await shop(
+    const s = await shop(h, 
       {
         destinations: { dw: { module: "postgres", settings: { schema: "analytics" }, connection: "dw", purposes: ["analytics"] } },
         traitQueries: { ltv: { warehouse: "dw", sql: "select email, ltv, tier, seen from crm;", match: "email", every: "1d" } },
