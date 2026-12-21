@@ -383,7 +383,7 @@ function AddEvent({ taken, arriving, add }: { taken: string[]; arriving: KnownEv
                     }}
                   >
                     {e.name}
-                    <span className="text-muted-foreground tabular-nums">{count(e.count)}</span>
+                    <span className="text-muted-foreground">{count(e.count)}</span>
                   </Button>
                 ))}
               </div>

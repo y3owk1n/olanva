@@ -137,8 +137,8 @@ function TrafficLine({ t }: { t: Traffic }) {
   if (t.events === 0) return null;
   return (
     <p className="mb-6 text-sm text-muted-foreground">
-      <span className="font-medium text-foreground tabular-nums">{plural(t.events, "event", "events")}</span> collected, {count(t.beforeConsent)} before consent.{" "}
-      <span className="font-medium text-foreground tabular-nums">{plural(t.visitors, "visitor", "visitors")}</span>, counted once they consent.
+      <span className="font-medium text-foreground">{plural(t.events, "event", "events")}</span> collected, {count(t.beforeConsent)} before consent.{" "}
+      <span className="font-medium text-foreground">{plural(t.visitors, "visitor", "visitors")}</span>, counted once they consent.
     </p>
   );
 }

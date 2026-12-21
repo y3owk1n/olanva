@@ -92,7 +92,7 @@ export function Sources() {
 export function Activity({ s, className }: { s: Source; className?: string }) {
   if (!s.lastEventAt) return <span className={cn("text-muted-foreground", className)}>{s.everSent ? "Quiet for over a week" : s.type === "browser" ? "Not set up yet" : "Nothing yet"}</span>;
   return (
-    <span className={cn("flex items-center gap-1.5 tabular-nums", className)}>
+    <span className={cn("flex items-center gap-1.5", className)}>
       <span className={cn("size-2 rounded-full", s.lastDay > 0 ? "bg-flow" : "bg-muted-foreground/40")} />
       {s.lastDay > 0 ? (
         <span>

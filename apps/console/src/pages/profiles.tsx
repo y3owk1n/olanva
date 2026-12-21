@@ -293,7 +293,7 @@ export function ProfileView() {
                         <ItemDescription>Last {c.lastDay === today ? "today" : ago(c.lastDay)}</ItemDescription>
                       </ItemContent>
                       <ItemActions className="flex-col items-end gap-0 text-right">
-                        <span className="font-medium tabular-nums">{c.count === 1 ? "Once" : `${count(c.count)} times`}</span>
+                        <span className="font-medium">{c.count === 1 ? "Once" : `${count(c.count)} times`}</span>
                         {c.event === "Order Completed" && c.value > 0 && <span className="text-sm text-muted-foreground">{money.format(c.value)} spent</span>}
                       </ItemActions>
                     </Item>

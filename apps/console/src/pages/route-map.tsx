@@ -69,7 +69,7 @@ export function RouteMap() {
         </ul>
         <Lines side="in" from={sources.data.length} height={height} moving={traffic.events > 0} />
         <div className="rounded-xl bg-primary px-5 py-4 text-primary-foreground md:min-w-40">
-          <p className="text-3xl font-semibold tabular-nums tracking-tight">{count(traffic.events)}</p>
+          <p className="text-3xl font-semibold tracking-tight">{count(traffic.events)}</p>
           <p className="text-sm opacity-75">{traffic.visitors ? `events from ${count(traffic.visitors)} ${traffic.visitors === 1 ? "visitor" : "visitors"}` : traffic.events === 1 ? "event" : "events"}</p>
         </div>
         <Lines side="out" from={routes.length} height={height} routes={routes} most={most} />
@@ -81,7 +81,7 @@ export function RouteMap() {
                   <KindIcon module={modules.get(draft.data.config.destinations[r.name]!.module)} className="size-8" />
                   <ItemContent className="min-w-0 gap-0">
                     <ItemTitle className="text-base">{r.title}</ItemTitle>
-                    <ItemDescription className={`text-xs tabular-nums ${r.state === "failing" ? "text-fault" : r.state === "draft" ? "text-draft" : ""}`}>
+                    <ItemDescription className={`text-xs ${r.state === "failing" ? "text-fault" : r.state === "draft" ? "text-draft" : ""}`}>
                       {r.state === "draft" ? "Starts when published" : r.state === "idle" ? "Nothing sent" : r.failed ? `${count(r.failed)} failed, ${count(r.sent)} sent` : `${count(r.sent)} sent`}
                     </ItemDescription>
                   </ItemContent>

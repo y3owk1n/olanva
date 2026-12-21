@@ -78,7 +78,7 @@ function Group({ heading, events, value, exclude, pick }: { heading?: string; ev
         <CommandItem key={e.name} value={e.name} disabled={exclude.includes(e.name)} onSelect={() => pick(e.name)} className="gap-2">
           <Check className={cn("shrink-0", value === e.name ? "opacity-100" : "opacity-0")} />
           <span className="min-w-0 flex-1 truncate">{e.name}</span>
-          <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{exclude.includes(e.name) ? "Already listed" : e.count ? `${count(e.count)} in 30 days` : "None yet"}</span>
+          <span className="shrink-0 text-xs text-muted-foreground">{exclude.includes(e.name) ? "Already listed" : e.count ? `${count(e.count)} in 30 days` : "None yet"}</span>
         </CommandItem>
       ))}
     </CommandGroup>

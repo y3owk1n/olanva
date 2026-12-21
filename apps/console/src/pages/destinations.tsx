@@ -116,7 +116,7 @@ export function Destinations() {
                       ) : change === "added" || quiet ? null : sent + failed === 0 ? (
                         <span className="text-muted-foreground">None sent in the last day</span>
                       ) : (
-                        <span className="flex items-center gap-1.5 tabular-nums">
+                        <span className="flex items-center gap-1.5">
                           <span className={`size-2 rounded-full ${failed ? "bg-fault" : "bg-flow"}`} />
                           {failed ? `${count(failed)} failed of ${count(sent + failed)}` : `${count(sent)} sent`}
                           <span className="text-muted-foreground">in the last day</span>

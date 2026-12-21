@@ -11,7 +11,7 @@ export function DayCounts({ days, label = "Per day", title }: { days: { day: str
     <div className="mt-2 w-fit min-w-20 max-w-xs">
       {title && (
         <p className="mb-1.5 text-sm">
-          {title} <span className="text-muted-foreground tabular-nums">{total}</span>
+          {title} <span className="text-muted-foreground">{total}</span>
         </p>
       )}
       <ol aria-label={label} className="flex h-8 items-end gap-0.5">

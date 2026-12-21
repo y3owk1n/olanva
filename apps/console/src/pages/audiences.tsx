@@ -211,7 +211,7 @@ export function AudiencesPage() {
                           {live && !live.lastError && live.size !== null ? (
                             <Members audience={key} name={a.name}>
                               <button type="button" className="group rounded-md px-1 text-right outline-none max-sm:-ml-1 max-sm:text-left focus-visible:ring-2 focus-visible:ring-ring" aria-label={`See the ${count(live.size)} ${live.size === 1 ? "member" : "members"} of ${a.name}, counted ${ago(live.evaluatedAt)}`}>
-                                <p className="text-2xl leading-none font-semibold tabular-nums underline-offset-4 group-hover:underline">{count(live.size)}</p>
+                                <p className="text-2xl leading-none font-semibold underline-offset-4 group-hover:underline">{count(live.size)}</p>
                                 <p className="mt-1 text-xs text-muted-foreground">
                                   {live.size === 1 ? "member" : "members"}, {ago(live.evaluatedAt)}
                                 </p>
