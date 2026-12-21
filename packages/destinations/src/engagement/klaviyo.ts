@@ -59,7 +59,8 @@ export const klaviyo = defineAudience<Settings>({
   },
   audience: {
     mode: "delta",
-    batchSize: 10_000,
+    // A bulk import takes 5MB, so traits leave room at 1,000 people.
+    batchSize: 1000,
     keys: [{ type: "email", kind: "email" }],
     plain: true,
     traits: true,
