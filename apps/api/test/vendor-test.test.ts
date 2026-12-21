@@ -64,6 +64,18 @@ test("B127 a destination with no test facility shows that test is not available"
   expect(r.body.error.message).toBe("PostHog has no test facility, so test is not available");
 });
 
+test("B127 a webhook test posts to its own URL, marked as a test", async () => {
+  const { path, mia } = await shop();
+  await mia.put(`${path}/draft`, { config: { v: 1, destinations: { zap: { module: "webhook", settings: { url: "https://hooks.example/fw" } } } } });
+  vendor.respond({ status: 200, body: { status: "success" } });
+  const r = await mia.post(`${path}/destinations/zap/test`, { eventIds: ["real-1"] });
+  expect(r.body).toMatchObject({ ok: true, results: [{ event: "Lead Created", ok: true, response: { status: 200 } }] });
+  const sent = vendor.requests.at(-1)!;
+  expect(sent.path).toBe("/fw");
+  expect(sent.headers["x-fluxwren-test"]).toBe("true");
+  expect(sent.body).toMatchObject({ test: true, batch: [{ event: "Lead Created", messageId: r.body.results[0].eventId }] });
+});
+
 test("B127 GA4 tests through its validation endpoint and shows what it would refuse", async () => {
   const { path, mia } = await shop();
   await mia.put(`${path}/connections/ga-main`, { module: "ga4", secrets: { apiSecret: "secret-123456" } });

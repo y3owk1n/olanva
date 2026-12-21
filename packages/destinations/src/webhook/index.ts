@@ -3,7 +3,7 @@ import { z } from "zod";
 import { defineDestination, resultFromResponse, type Result } from "../module.js";
 
 const settings = z.object({
-  url: z.url().meta({ title: "URL", description: "Where to POST each batch of events." }),
+  url: z.url().meta({ title: "URL", description: "Where to POST events." }),
   headers: z
     .record(z.string(), z.string())
     .default({})
@@ -16,9 +16,11 @@ const settings = z.object({
   authorization: z.string().min(1).optional().meta({ title: "Authorization", description: "Optional. Sent as the Authorization header, such as Bearer and a token." }),
   // Signs each request body with HMAC-SHA256 when set.
   signingSecret: z.string().min(16).optional().meta({ title: "Signing secret", description: "Optional. Signs each body with HMAC-SHA256 in the X-Fluxwren-Signature header." }),
+  // B230: for receivers such as Zapier that take one event at a time.
+  each: z.boolean().default(false).meta({ title: "One event per request", description: "For tools like Zapier, Make or n8n that read one event at a time. Off sends up to 100 at once as { batch: [...] }." }),
 });
 
-// Posts events as they are, a batch per request: { "batch": [event, ...] }.
+// Posts events as they are, a batch per request as { "batch": [event, ...] }, or one per request.
 export const webhook = defineDestination<z.infer<typeof settings>>({
   name: "webhook",
   title: "Webhook",
@@ -26,6 +28,8 @@ export const webhook = defineDestination<z.infer<typeof settings>>({
   settings,
   secrets: ["signingSecret", "authorization"],
   defaultPath: "server",
+  // B127: a test goes to the live URL, flagged so the receiver can tell it apart.
+  testMode: "marked",
   map: (event) => event,
   validate: () => [],
   // A receiver of our own has no limit. Five years, so an imported history still goes (B188).
@@ -38,16 +42,25 @@ export const webhook = defineDestination<z.infer<typeof settings>>({
   server: {
     batchSize: 100,
     async send(payloads, s, ctx) {
-      const body = JSON.stringify({ batch: payloads });
-      const headers: Record<string, string> = { ...s.headers, "content-type": "application/json" };
-      if (s.authorization) headers["authorization"] = s.authorization;
-      if (s.signingSecret) headers["x-fluxwren-signature"] = `sha256=${createHmac("sha256", s.signingSecret).update(body).digest("hex")}`;
-      let result: Result;
-      try {
-        result = await resultFromResponse(await ctx.fetch(s.url, { method: "POST", headers, body, ...(ctx.signal ? { signal: ctx.signal } : {}) }), ctx.now);
-      } catch (err) {
-        result = { ok: false, retryable: true, error: { message: `could not reach ${new URL(s.url).host}: ${String(err)}` } };
+      const test = ctx.test ? { test: true } : {};
+      const post = async (data: unknown): Promise<Result> => {
+        const body = JSON.stringify(data);
+        const headers: Record<string, string> = { ...s.headers, "content-type": "application/json" };
+        if (s.authorization) headers["authorization"] = s.authorization;
+        if (s.signingSecret) headers["x-fluxwren-signature"] = `sha256=${createHmac("sha256", s.signingSecret).update(body).digest("hex")}`;
+        if (ctx.test) headers["x-fluxwren-test"] = "true";
+        try {
+          return await resultFromResponse(await ctx.fetch(s.url, { method: "POST", headers, body, ...(ctx.signal ? { signal: ctx.signal } : {}) }), ctx.now);
+        } catch (err) {
+          return { ok: false, retryable: true, error: { message: `could not reach ${new URL(s.url).host}: ${String(err)}` } };
+        }
+      };
+      if (s.each) {
+        const out: Result[] = [];
+        for (const p of payloads) out.push(await post({ ...(p as object), ...test }));
+        return out;
       }
+      const result = await post({ batch: payloads, ...test });
       return payloads.map(() => result);
     },
   },

@@ -114,8 +114,9 @@ export type DestinationModule<S = Record<string, unknown>> = {
   erasureStatus?(ref: string, settings: S, ctx: SendContext): Promise<Erasure>;
   // Checks the credentials against the vendor without sending an event.
   check?(settings: S, ctx: SendContext): Promise<{ ok: boolean; message: string; field?: string }>;
-  // How the vendor takes test events (B127). Absent means test is not available.
-  testMode?: "test_event_code" | "validation_endpoint" | "validate_only";
+  // How the vendor takes test events (B127). marked: the live endpoint, with the event flagged as a test.
+  // Absent means test is not available.
+  testMode?: "test_event_code" | "validation_endpoint" | "validate_only" | "marked";
   validate(payload: unknown): Issue[];
   // Oldest event the vendor accepts, in milliseconds (B36).
   maxEventAgeMs: number;
