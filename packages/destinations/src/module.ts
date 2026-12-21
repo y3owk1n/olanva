@@ -208,3 +208,20 @@ export function maxAge(module: Pick<DestinationModule<any>, "maxEventAgeMs" | "c
   const crm = (body["context"] as { connector?: { crm?: boolean } } | undefined)?.connector?.crm;
   return crm && module.crmMaxEventAgeMs !== undefined ? module.crmMaxEventAgeMs : module.maxEventAgeMs;
 }
+
+// For a vendor that refuses a whole batch and names the bad events by place: each named event goes
+// dead with the answer, and the rest go again, up to rounds times. Places count within each request.
+export async function dropBlamed(payloads: unknown[], post: (batch: unknown[]) => Promise<Result>, blamed: (r: Result) => Set<number>, rounds = 5): Promise<Result[]> {
+  const out: Result[] = new Array(payloads.length);
+  let left = payloads.map((_, i) => i);
+  for (let round = 1; ; round++) {
+    const r = await post(left.map((i) => payloads[i]));
+    const bad = blamed(r);
+    if (bad.size === 0 || bad.size >= left.length || round === rounds) {
+      for (const i of left) out[i] = r;
+      return out;
+    }
+    const dead: Result = r.ok ? r : { ok: false, retryable: false, error: r.error };
+    left = left.filter((i, place) => (bad.has(place) ? ((out[i] = dead), false) : true));
+  }
+}

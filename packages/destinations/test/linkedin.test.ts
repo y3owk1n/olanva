@@ -3,21 +3,22 @@ import { linkedin, type LinkedInEvent } from "../src/linkedin/index.js";
 
 const event = (n: number): LinkedInEvent => ({ conversion: "urn:lla:llaPartnerConversion:1", conversionHappenedAt: 1796119200000, eventId: `e-${n}`, user: { ids: { SHA256_EMAIL: "a".repeat(64) } } });
 
-test("B217 a batch LinkedIn refuses for one event goes again without it, and that one goes dead", async () => {
+test("B217 a batch LinkedIn refuses goes again without each event it names, and those go dead", async () => {
   const bodies: { elements: { eventId: string; user: unknown }[] }[] = [];
   const headers: Headers[] = [];
+  // LinkedIn names the first bad event of each request: e-1, then e-3.
   const fakeFetch = (async (_url: string, init: RequestInit) => {
-    bodies.push(JSON.parse(String(init.body)));
+    const body = JSON.parse(String(init.body)) as (typeof bodies)[number];
+    bodies.push(body);
     headers.push(new Headers(init.headers));
-    return bodies.length === 1
-      ? new Response(JSON.stringify({ status: 400, message: "/elements/1 batchIndex: 1 Conversion time should be within 90 days." }), { status: 400 })
-      : new Response(null, { status: 201 });
+    const bad = body.elements.findIndex((e) => e.eventId === "e-1" || e.eventId === "e-3");
+    return bad < 0 ? new Response(null, { status: 201 }) : new Response(JSON.stringify({ status: 400, message: `/elements/${bad} batchIndex: ${bad} Conversion time should be within 90 days.` }), { status: 400 });
   }) as unknown as typeof fetch;
   const s = linkedin.settings.parse({ accessToken: "AQ".padEnd(40, "x"), conversions: { "Order Completed": "1" } });
-  const results = await linkedin.server!.send([event(0), event(1), event(2)], s, { fetch: fakeFetch, now: () => new Date() });
-  expect(bodies.map((b) => b.elements.map((e) => e.eventId))).toEqual([["e-0", "e-1", "e-2"], ["e-0", "e-2"]]);
+  const results = await linkedin.server!.send([0, 1, 2, 3].map(event), s, { fetch: fakeFetch, now: () => new Date() });
+  expect(bodies.map((b) => b.elements.map((e) => e.eventId))).toEqual([["e-0", "e-1", "e-2", "e-3"], ["e-0", "e-2", "e-3"], ["e-0", "e-2"]]);
   expect(bodies[0]!.elements[0]!.user).toEqual({ userIds: [{ idType: "SHA256_EMAIL", idValue: "a".repeat(64) }] });
   expect(headers[0]!.get("x-restli-method")).toBe("BATCH_CREATE");
-  expect(results.map((r) => r.ok)).toEqual([true, false, true]);
-  expect(results[1]).toMatchObject({ retryable: false, error: { message: expect.stringContaining("within 90 days") } });
+  expect(results.map((r) => r.ok)).toEqual([true, false, true, false]);
+  expect(results[3]).toMatchObject({ retryable: false, error: { message: expect.stringContaining("within 90 days") } });
 });

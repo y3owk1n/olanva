@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { commerce } from "@fluxwren/spec/standard";
-import { defineDestination, resultFromResponse, type Issue, type Result, type RoutedEvent, type SendContext } from "../module.js";
+import { defineDestination, dropBlamed, resultFromResponse, type Issue, type Result, type RoutedEvent, type SendContext } from "../module.js";
 
 // Field names from Amplitude's HTTP V2 API docs, read 2026-12-21 (last updated 2026-11-04).
 // Not verified against a live Amplitude project.
@@ -127,19 +127,9 @@ export const amplitude = defineDestination<AmplitudeSettings>({
   server: {
     // Amplitude takes 2,000 events and 1 MB a request.
     batchSize: 500,
-    async send(payloads, s, ctx) {
-      const r = await post(payloads, s, ctx);
-      const bad = named(r);
-      if (bad.size === 0 || bad.size >= payloads.length) return payloads.map(() => r);
-      // The named events go dead with Amplitude's answer. The rest go again once.
-      const dead: Result = { ok: false, retryable: false, error: (r as Extract<Result, { ok: false }>).error };
-      const rest = await post(
-        payloads.filter((_, i) => !bad.has(i)),
-        s,
-        ctx,
-      );
-      return payloads.map((_, i) => (bad.has(i) ? dead : rest));
-    },
+    // The named events go dead with Amplitude's answer and the rest go again. Amplitude may name
+    // only the first bad event of each field.
+    send: (payloads, s, ctx) => dropBlamed(payloads, (batch) => post(batch, s, ctx), named),
   },
 });
 

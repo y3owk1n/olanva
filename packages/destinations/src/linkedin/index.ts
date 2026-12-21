@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { commerce, contact } from "@fluxwren/spec/standard";
-import { defineDestination, resultFromResponse, type Issue, type Result, type RoutedEvent, type SendContext } from "../module.js";
+import { defineDestination, dropBlamed, resultFromResponse, type Issue, type Result, type RoutedEvent, type SendContext } from "../module.js";
 
 // Field names from LinkedIn's Conversions API docs on learn.microsoft.com, read 2026-12-21
 // (updated 2026-11-16). Not verified against a live ad account.
@@ -95,9 +95,9 @@ async function post(events: LinkedInEvent[], s: LinkedInSettings, ctx: SendConte
 
 // The event a refused batch names, from the batchIndex in LinkedIn's message.
 const blamed = (r: Result) => {
-  if (r.ok || r.retryable) return undefined;
+  if (r.ok || r.retryable) return new Set<number>();
   const m = /batchIndex\D{0,5}(\d+)/i.exec(`${r.error.message} ${JSON.stringify(r.error.body ?? "")}`);
-  return m ? Number(m[1]) : undefined;
+  return new Set(m ? [Number(m[1])] : []);
 };
 
 // Not verified against a live LinkedIn ad account. Built from the docs read 2026-12-21.
@@ -143,19 +143,8 @@ export const linkedin = defineDestination<LinkedInSettings>({
     // LinkedIn takes up to 5,000 and asks for smaller batches when in doubt.
     batchSize: 500,
     // LinkedIn refuses a whole batch for one bad event and names its batchIndex. That event goes
-    // dead, the rest are sent again once.
-    async send(payloads, s, ctx) {
-      const events = payloads as LinkedInEvent[];
-      const r = await post(events, s, ctx);
-      const bad = blamed(r);
-      if (bad === undefined || bad >= events.length || events.length === 1) return events.map(() => r);
-      const rest = await post(
-        events.filter((_, i) => i !== bad),
-        s,
-        ctx,
-      );
-      return events.map((_, i) => (i === bad ? r : rest));
-    },
+    // dead and the rest go again.
+    send: (payloads, s, ctx) => dropBlamed(payloads, (batch) => post(batch as LinkedInEvent[], s, ctx), blamed),
   },
 });
 
