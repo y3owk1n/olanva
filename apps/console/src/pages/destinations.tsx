@@ -324,7 +324,10 @@ export function DestinationView() {
           {module.category === "warehouse" ? (
             <WarehouseLoads name={name} edit={edit} />
           ) : module.audience ? (
-            <SyncedAudiences name={name} />
+            <>
+              <SyncedAudiences name={name} />
+              {module.events && <ChosenEvents d={d} module={module} edit={edit} update={update} />}
+            </>
           ) : (
             <Rules d={d} module={module} edit={edit} update={update} />
           )}
@@ -496,6 +499,89 @@ function Rules({ d, module, edit, update }: { d: Destination; module: Module; ed
           }}
         >
           <Input value={event} onChange={(e) => setEvent(e.target.value)} placeholder="Order Completed, page, identify" aria-label="Event to add" />
+          <Button type="submit" variant="outline">
+            Add event
+          </Button>
+        </form>
+      )}
+    </section>
+  );
+}
+
+// B213: the events an engagement tool gets, each on the person it already has. None until chosen.
+function ChosenEvents({ d, module, edit, update }: { d: Destination; module: Module; edit: boolean; update: (fn: (x: Destination) => void) => void }) {
+  const [event, setEvent] = useState("");
+  const chosen = Object.entries(d.events ?? {}).filter(([k]) => k !== "*");
+  const set = (key: string, rule: Rule | null) =>
+    update((x) => {
+      x.events ??= {};
+      if (rule) x.events[key] = rule;
+      else delete x.events[key];
+      if (!Object.keys(x.events).length) delete x.events;
+    });
+
+  return (
+    <section aria-labelledby="chosen-events">
+      <h2 id="chosen-events" className="text-xl font-semibold">
+        Events
+      </h2>
+      <p className="mt-1 mb-4 text-muted-foreground">
+        Events {module.title} gets, so a journey there can start from them. Each goes to a person {module.title} already has, and the delivery log says why any other was skipped.
+      </p>
+      {chosen.length === 0 ? (
+        <p className="mb-4 text-muted-foreground">No events go to {module.title}.</p>
+      ) : (
+        <Table className="mb-4">
+          <TableHeader>
+            <TableRow>
+              <TableHead>Event</TableHead>
+              <TableHead>Arrives as</TableHead>
+              <TableHead className="w-0" />
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {chosen.map(([k, r]) => (
+              <TableRow key={k}>
+                <TableCell className="font-mono text-[13px]">{k}</TableCell>
+                <TableCell>
+                  <SavedInput
+                    saved={r.as ?? ""}
+                    placeholder={k}
+                    disabled={!edit}
+                    aria-label={`Name ${k} arrives as`}
+                    className="h-8 font-mono text-[13px]"
+                    onSave={(text) => {
+                      const as = text.trim();
+                      if (as === (r.as ?? "")) return;
+                      const { as: _old, ...rest } = r;
+                      set(k, as ? { ...rest, as } : rest);
+                    }}
+                  />
+                </TableCell>
+                <TableCell>
+                  {edit && (
+                    <Button variant="ghost" size="sm" onClick={() => set(k, null)} aria-label={`Stop sending ${k}`}>
+                      Remove
+                    </Button>
+                  )}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+      {edit && (
+        <form
+          className="flex max-w-md gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const k = event.trim();
+            if (!k) return;
+            set(k, {});
+            setEvent("");
+          }}
+        >
+          <Input value={event} onChange={(e) => setEvent(e.target.value)} placeholder="Order Completed" aria-label="Event to send" />
           <Button type="submit" variant="outline">
             Add event
           </Button>

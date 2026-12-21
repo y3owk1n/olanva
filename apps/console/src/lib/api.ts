@@ -176,6 +176,8 @@ export type Module = {
   checks: boolean;
   // Takes audiences, or answers trait queries.
   audience: boolean;
+  // An engagement tool, which also takes the events its destination names.
+  events: boolean;
   queries: boolean;
   settings: JsonSchema;
 };
