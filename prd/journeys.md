@@ -182,6 +182,17 @@ Google as deltas. Each destination shows the vendor's reported status and
 last sync time (B111, B115). A customer who asks to be erased drops out at
 the next sync (B116).
 
+## Marketer: who is this customer?
+
+A customer writes in saying they never got their discount. The marketer
+types their email into Profiles. The profile shows the email, the phone
+from the checkout and the anonymous id from their first visit, with the
+`gclid` from the ad they clicked. Consent shows `marketing` granted by the
+banner two weeks ago. Activity shows `Order Completed` twice with its value,
+and the audiences show they joined "Bought 2+ times" yesterday, so the
+win-back email went out. Opening an order from the recent events shows
+exactly what Klaviyo got (B214).
+
 ## Marketer: a win-back in Klaviyo
 
 The team sends from Klaviyo. The marketer syncs the audience "Bought 2+
