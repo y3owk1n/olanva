@@ -18,12 +18,11 @@ export function useEventNames() {
 }
 
 // Pick an event the workspace knows. A new one is named where it is made, so a typo can't slip in.
-// calls also offers page views and identifies, for rules keyed on the call. exclude hides those already listed.
+// calls also offers page views and identifies, for rules keyed on the call. exclude shows those already listed, greyed.
 export function EventPicker({ value, onChange, label, placeholder = "Choose an event", className, calls = false, exclude = [] }: { value: string; onChange: (v: string) => void; label: string; placeholder?: string; className?: string; calls?: boolean; exclude?: string[] }) {
   const [open, setOpen] = useState(false);
   const known = useEventNames();
-  const events = (known.data ?? []).filter((e) => !exclude.includes(e.name));
-  const kinds = calls ? Object.entries(CALLS).filter(([k]) => !exclude.includes(k)) : [];
+  const events = known.data ?? [];
   const pick = (v: string) => {
     onChange(v);
     setOpen(false);
@@ -47,30 +46,41 @@ export function EventPicker({ value, onChange, label, placeholder = "Choose an e
                 "No event by that name. A new one is added in Codeless events or the Tracking plan."
               )}
             </CommandEmpty>
-            {events.length > 0 && (
-              <CommandGroup>
-                {events.map((e) => (
-                  <CommandItem key={e.name} value={e.name} onSelect={() => pick(e.name)} className="gap-2">
-                    <Check className={cn("shrink-0", value === e.name ? "opacity-100" : "opacity-0")} />
-                    <span className="min-w-0 flex-1 truncate">{e.name}</span>
-                    <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{e.count ? `${count(e.count)} in 30 days` : "None yet"}</span>
-                  </CommandItem>
-                ))}
-              </CommandGroup>
-            )}
-            {kinds.length > 0 && (
-              <CommandGroup heading="Not named events">
-                {kinds.map(([k, words]) => (
-                  <CommandItem key={k} value={words} onSelect={() => pick(k)} className="gap-2">
-                    <Check className={cn("shrink-0", value === k ? "opacity-100" : "opacity-0")} />
-                    {words}
-                  </CommandItem>
-                ))}
-              </CommandGroup>
+            {calls ? (
+              <>
+                <Group heading="Arriving" events={events.filter((e) => e.count)} value={value} exclude={exclude} pick={pick} />
+                <CommandGroup heading="Views and profile updates">
+                  {Object.entries(CALLS).map(([k, words]) => (
+                    <CommandItem key={k} value={words} keywords={[k]} disabled={exclude.includes(k)} onSelect={() => pick(k)} className="gap-2">
+                      <Check className={cn("shrink-0", value === k ? "opacity-100" : "opacity-0")} />
+                      <span className="min-w-0 flex-1 truncate">{words}</span>
+                      {exclude.includes(k) && <span className="shrink-0 text-xs text-muted-foreground">Already listed</span>}
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+                <Group heading="None arrived yet" events={events.filter((e) => !e.count)} value={value} exclude={exclude} pick={pick} />
+              </>
+            ) : (
+              <Group events={events} value={value} exclude={exclude} pick={pick} />
             )}
           </CommandList>
         </Command>
       </PopoverContent>
     </Popover>
+  );
+}
+
+function Group({ heading, events, value, exclude, pick }: { heading?: string; events: KnownEvent[]; value: string; exclude: string[]; pick: (v: string) => void }) {
+  if (!events.length) return null;
+  return (
+    <CommandGroup {...(heading && { heading })}>
+      {events.map((e) => (
+        <CommandItem key={e.name} value={e.name} disabled={exclude.includes(e.name)} onSelect={() => pick(e.name)} className="gap-2">
+          <Check className={cn("shrink-0", value === e.name ? "opacity-100" : "opacity-0")} />
+          <span className="min-w-0 flex-1 truncate">{e.name}</span>
+          <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{exclude.includes(e.name) ? "Already listed" : e.count ? `${count(e.count)} in 30 days` : "None yet"}</span>
+        </CommandItem>
+      ))}
+    </CommandGroup>
   );
 }
