@@ -488,6 +488,9 @@ payload a destination module produces. The tag is the build order step in
   `Email Bounced`, `Message Read`).
 - B200 [12] A hard bounce or a spam complaint suppresses that email address
   for marketing sends.
+- B212 [12] A subscription recorded by API or in the console is the
+  profile's for that channel, with its source and time. Under double opt-in
+  it stays `pending` until the person confirms by the link sent to them.
 - B201 [12] Installing a plugin shows the hosts it calls and the purposes it
   needs, and a plugin with a browser part stays off the site until an admin
   enables that part.
