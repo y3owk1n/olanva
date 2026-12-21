@@ -31,10 +31,19 @@ export function useDraft() {
   const { path } = useWorkspace();
   const qc = useQueryClient();
   const key = ["draft", path];
-  const query = useQuery({ queryKey: key, queryFn: () => get<Draft>(`${path}/draft`) });
+  // A read that started before a save can land after it. It never replaces a newer revision.
+  const query = useQuery({
+    queryKey: key,
+    queryFn: async () => {
+      const d = await get<Draft>(`${path}/draft`);
+      const cur = qc.getQueryData<Draft>(key);
+      return cur && cur.revision > d.revision ? cur : d;
+    },
+  });
   // Saves run one at a time, each from the draft the last one returned.
   const save = useMutation({
     scope: { id: `draft:${path}` },
+    onMutate: () => qc.cancelQueries({ queryKey: key }),
     mutationFn: async (edit: (c: Config) => Config) => {
       const d = qc.getQueryData<Draft>(key) ?? (await get<Draft>(`${path}/draft`));
       return call<Draft>("PUT", `${path}/draft`, { config: edit(structuredClone(d.config)), revision: d.revision });
