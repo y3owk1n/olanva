@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray, like, or, sql } from "drizzle-orm";
-import { ID_TYPE as TYPE, identifiersOf, identityRules, type Config, type Id, type IdentityRules } from "@fluxwren/config";
+import { ID_TYPE as TYPE, identifiersOf, identityRules, system, type Config, type Id, type IdentityRules } from "@fluxwren/config";
 import { events, identifiers, ingestQueue, profileClickIds, profileConsent, profiles, refusedLinks, rollups, traits, type Tx } from "@fluxwren/db";
 import { commerce, deriveEventId } from "@fluxwren/spec";
 
@@ -19,7 +19,6 @@ export function eventTime(body: Body, receivedAt: Date): Date {
 }
 
 // An event the platform made, such as Profile Merged. Not something the person did.
-export const system = (body: Body) => body["context"]?.["library"]?.["name"] === "fluxwren";
 
 // D31: what the person chose, as purpose and granted. An answer (the SDK's CMP adapters mark
 // one, and a server or API caller says so) covers every purpose. An opt-out alone (GPC, a GPP

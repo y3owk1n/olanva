@@ -15,6 +15,25 @@ export function ruleFor(d: DestinationConfig, key: string): EventRule | undefine
   return d.events ? (d.events[key] ?? d.events["*"]) : {};
 }
 
+// An event the platform made itself, such as an audience entry.
+export const system = (body: Body) => (body["context"] as { library?: { name?: string } } | undefined)?.library?.name === "fluxwren";
+
+// Why a destination takes no copy of an event (B234).
+export type Unrouted = "off" | "warehouse" | "audiences" | "not listed";
+
+// The rule routing an event to a destination, or why there is none.
+export function route(d: DestinationConfig, module: DestinationModule<any> | undefined, body: Body): { rule: EventRule } | { skip: Unrouted } {
+  if (!d.enabled) return { skip: "off" };
+  // A warehouse loads from the raw log instead (D34), and an audience destination syncs audiences (D25).
+  if (module?.warehouse) return { skip: "warehouse" };
+  if (module?.audience && !module.server) return { skip: "audiences" };
+  const key = eventKey(body);
+  // An event the platform made goes only where the destination names it (B77). So does any event
+  // to an engagement tool, which takes only the events chosen for it (D29).
+  const rule = system(body) ? d.events?.[key] : module?.audience ? d.events && ruleFor(d, key) : ruleFor(d, key);
+  return rule ? { rule } : { skip: "not listed" };
+}
+
 // B166: the ad destinations that get this event as their purchase.
 export function purchasesFor(config: Config, catalogue: Record<string, DestinationModule<any>>, event: string): string[] {
   return Object.entries(config.destinations)
