@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import type { Hashed } from "./pii.js";
+import type { Hashed, HashKind } from "./pii.js";
 import type { ColType, Columns, Row } from "./warehouse/rows.js";
 
 // The destination module contract (D6, prd/architecture.md, Destination module).
@@ -44,6 +44,28 @@ export type Warehouse<S> = {
   // Keyed by id: a present key is skipped, or replaced when upsert.
   write(table: string, columns: Record<string, ColType>, rows: Row[], opts: { upsert: boolean }, settings: S, ctx: SendContext): Promise<void>;
   remove(table: string, column: string, values: string[], settings: S, ctx: SendContext): Promise<void>;
+  // B113: rows of a read-only query, at most limit of them, each column by name.
+  query?(sql: string, limit: number, settings: S, ctx: SendContext): Promise<Record<string, unknown>[]>;
+};
+
+// One audience member as a vendor gets it: its hashes, by identifier type (D25).
+export type Member = Partial<Record<"email" | "phone", string[]>>;
+export type AudienceStatus = { status: string; size?: string; matchRate?: string; detail?: unknown };
+
+// An ad audience (D25). Each call throws on failure, with the vendor's own message.
+export type Audience<S> = {
+  // delta: adds and removes. replace: the whole list each sync.
+  mode: "delta" | "replace";
+  batchSize: number;
+  // The identifier types sent, each normalised and hashed as its kind (D14).
+  keys: readonly { type: "email" | "phone"; kind: HashKind }[];
+  // delta: the vendor's id for a list of this name, found or made, then adds and removes.
+  create?(name: string, settings: S, ctx: SendContext): Promise<string>;
+  add?(list: string, members: Member[], settings: S, ctx: SendContext): Promise<void>;
+  remove?(list: string, members: Member[], settings: S, ctx: SendContext): Promise<void>;
+  // replace: the whole list, made with its first members where the vendor needs some. Returns its id.
+  replace?(list: string | null, name: string, members: Member[], settings: S, ctx: SendContext): Promise<string>;
+  status(list: string, settings: S, ctx: SendContext): Promise<AudienceStatus>;
 };
 
 // A known vendor error, matched on its message, with the fix in plain words (B132).
@@ -107,6 +129,8 @@ export type DestinationModule<S = Record<string, unknown>> = {
   };
   // Loaded from the raw log instead of routed (D34). Never has server or browser parts.
   warehouse?: Warehouse<S>;
+  // Synced from audiences instead of routed (D25). Never has server or browser parts.
+  audience?: Audience<S>;
   server?: {
     batchSize: number;
     // One result per payload, in order.
