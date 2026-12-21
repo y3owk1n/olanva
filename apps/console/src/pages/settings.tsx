@@ -1,16 +1,17 @@
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router";
-import { Copy, Globe, KeyRound, Plug, Server } from "lucide-react";
+import { Globe, KeyRound, Plug, Server } from "lucide-react";
 import { toast } from "sonner";
 import { Confirm } from "@/components/confirm";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { CopyButton } from "@/components/copy-button";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { FieldDescription, FieldGroup, Field as UiField, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemSeparator, ItemTitle } from "@/components/ui/item";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -287,9 +288,7 @@ function Shown({ title, value, note }: { title: string; value: string; note: str
       <InputGroup>
         <InputGroupInput readOnly value={value} aria-label={title} onFocus={(e) => e.currentTarget.select()} className="font-mono text-xs" />
         <InputGroupAddon align="inline-end">
-          <InputGroupButton size="icon-xs" aria-label={`Copy the ${title.toLowerCase()}`} onClick={() => void navigator.clipboard.writeText(value).then(() => toast.success("Copied"))}>
-            <Copy />
-          </InputGroupButton>
+          <CopyButton value={value} label={`Copy the ${title.toLowerCase()}`} />
         </InputGroupAddon>
       </InputGroup>
       <FieldDescription>{note}</FieldDescription>
@@ -429,9 +428,7 @@ function Sources() {
               <InputGroup className="mt-1 max-w-md">
                 <InputGroupInput readOnly value={s.writeKey} aria-label={`Write key for ${s.name}`} className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
                 <InputGroupAddon align="inline-end">
-                  <InputGroupButton size="icon-xs" aria-label={`Copy the write key for ${s.name}`} onClick={() => void navigator.clipboard.writeText(s.writeKey).then(() => toast.success("Copied"))}>
-                    <Copy />
-                  </InputGroupButton>
+                  <CopyButton value={s.writeKey} label={`Copy the write key for ${s.name}`} />
                 </InputGroupAddon>
               </InputGroup>
             )}

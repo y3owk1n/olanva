@@ -1,14 +1,15 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Check, Circle, Copy, Send, TriangleAlert } from "lucide-react";
+import { Check, Circle, Send, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { Reveal } from "@/components/reveal";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { CopyButton } from "@/components/copy-button";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PageHeader } from "@/app/shell";
 import { RouteMap } from "@/pages/route-map";
@@ -157,9 +158,7 @@ function SendToEngineer() {
             <InputGroup>
               <InputGroupInput id="install-url" readOnly value={link.url} onFocus={(e) => e.currentTarget.select()} className="font-mono text-xs" />
               <InputGroupAddon align="inline-end">
-                <InputGroupButton size="icon-xs" aria-label="Copy the link" onClick={() => void navigator.clipboard.writeText(link.url).then(() => toast.success("Copied"))}>
-                  <Copy />
-                </InputGroupButton>
+                <CopyButton value={link.url} label={"Copy the link"} />
               </InputGroupAddon>
             </InputGroup>
             <FieldDescription>

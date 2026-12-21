@@ -1,15 +1,16 @@
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router";
-import { ArrowLeft, Copy, Plug, TriangleAlert } from "lucide-react";
+import { ArrowLeft, Plug, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { Reveal } from "@/components/reveal";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { CopyButton } from "@/components/copy-button";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { PageHeader } from "@/app/shell";
@@ -252,9 +253,7 @@ export function SourcePage() {
                   <InputGroup>
                     <InputGroupInput readOnly value={h.hookUrl} aria-label="Webhook address" className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
                     <InputGroupAddon align="inline-end">
-                      <InputGroupButton size="icon-xs" aria-label="Copy the webhook address" onClick={() => void navigator.clipboard.writeText(h.hookUrl!).then(() => toast.success("Copied"))}>
-                        <Copy />
-                      </InputGroupButton>
+                      <CopyButton value={h.hookUrl!} label={"Copy the webhook address"} />
                     </InputGroupAddon>
                   </InputGroup>
                 ) : (
