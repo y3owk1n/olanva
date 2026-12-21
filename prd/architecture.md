@@ -406,6 +406,23 @@ platform, the values for an engagement tool, and a digest of the traits
 sent, so a changed trait is a delta. An erasure deletes an engagement
 tool's ledger rows as it asks the tool to delete the person.
 
+A plugin (D30) is an npm package whose `package.json` has a `fluxwren`
+field, read from the registry before install and shown to the admin
+(B201):
+
+```ts
+fluxwren: { modules: [{ kind: "destination" | "source", name, title, hosts: ["api.acme.example"], purposes: ["analytics"], browser?: "dist/acme.js" }] }
+```
+
+Its entry exports `fluxwren = { destinations?: [...], sources?: [...] }`,
+each a module of this contract or the source contract, and nothing it does
+not declare. At start the api, ingest and worker install the pinned set with
+`npm install --ignore-scripts`, refuse a package whose lockfile integrity
+differs from the pinned one, and add the modules to the catalogue with the
+declared purposes. A plugin never takes a built-in module's name. Until the
+admin enables its browser part, a destination with a server part runs
+server only, and one without is not loaded.
+
 An engagement tool also takes the events its destination's `events` names,
 and no others (B213). Its module has a `server` part fed by `map` like any
 destination, and asks delivery for the profile's email, phone and user id on
@@ -474,7 +491,7 @@ audience_syncs(audience, destination, list_id, last_sync_at, reconciled_at, vend
 audience_sent(audience, destination, profile_id, keys)                  # D25, the hashes the vendor holds
 trait_query_state(query, last_run_at, rows, matched, last_error)       # B113
 checklist(item, satisfied_at, last_seen_at)                           # D26
-plugins(package, version, enabled_browser, hosts, purposes)           # D30
+plugins(package, version, integrity, modules, browser, installed_by)  # D30, for the whole instance, so no workspace and no row policy
 alerts(id, destination, rule, raised_at, cleared_at)
 ingest_queue(id, event_id, source_id, received_at, body, locked_until)    # until the router takes it
 events(id, event_id, source_id, received_at, type, name, anonymous_id, user_id, config_version, body)   # routed events
@@ -611,6 +628,7 @@ FW_EVENT_RETENTION_DAYS   default 30
 FW_RAW_RETENTION_DAYS     default 90, the raw log's day partitions (B95)
 FW_ROLLUP_DAYS            default 90, the audience lookback (D25)
 FW_TRUSTED_PROXIES        proxies whose X-Forwarded-For the collector believes: CIDRs, comma separated, or "all"
+FW_PLUGIN_DIR             default ./plugins. Where each process installs the pinned plugins at start (D30)
                           behind a platform proxy (Vercel, Netlify). Default: loopback and private ranges
 ```
 
