@@ -213,6 +213,8 @@ export type Profile = {
   clickIds: Record<string, { value: string; capturedAt: string }>;
   refused: { type: string; value: string; reason: string; count: number; lastSeenAt: string }[];
 };
+export type RecentPerson = { id: string; lastSeenAt: string; name: string | null; email: string | null; phone: string | null; userId: string | null };
+
 export type ProfileActivity = {
   id: string;
   counts: { event: string; count: number; value: number; lastDay: string }[];

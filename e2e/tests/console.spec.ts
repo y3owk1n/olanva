@@ -839,17 +839,20 @@ test("B214 a marketer finds a person by any identifier and sees what they did, a
 
   await signIn(page, mia);
   await page.goto(`${app.url}/w/${ws}/profiles`);
+  // The list opens on the people seen lately.
+  await expect(page.getByRole("list", { name: "People" }).getByRole("link", { name: /Ann Lee/ })).toBeVisible();
   await page.getByLabel("Find a person").fill("nobody@shop.example");
   await page.getByRole("button", { name: "Find" }).click();
-  await expect(page.getByText("No one found for nobody@shop.example")).toBeVisible();
+  await expect(page.getByRole("status")).toContainText("No one found for nobody@shop.example");
   await page.getByLabel("Find a person").fill("cus_41");
   await page.getByRole("button", { name: "Find" }).click();
   await expect(page.getByRole("heading", { name: "Ann Lee" })).toBeVisible();
-  await expect(page.getByRole("list", { name: "Activity" })).toContainText("Order CompletedOnceworth 80.00");
+  await expect(page.getByRole("list", { name: "Activity" })).toContainText("Order CompletedLast todayOnce80.00 spent");
+  await expect(page.getByText("Spent 80.00 over one order")).toBeVisible();
   await expect(page.getByText("ann.lee@shop.example").first()).toBeVisible();
   await expect(page.getByText("First visit").locator("..")).toContainText("google, cpcCampaign brand");
 
-  await page.getByRole("list", { name: "Recent events" }).getByRole("link", { name: "Order Completed" }).click();
+  await page.getByRole("table", { name: "Recent events" }).getByRole("link", { name: "Order Completed" }).first().click();
   await page.getByRole("link", { name: /^Visitor / }).click();
   await expect(page.getByRole("heading", { name: "Ann Lee" })).toBeVisible();
 });
