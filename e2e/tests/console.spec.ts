@@ -117,8 +117,8 @@ test("B124 a secret changed before the first publish, or given again after remov
   await page.getByRole("button", { name: "Save to draft" }).click();
   await expect(page.getByText(/Ends in BBBB/)).toBeVisible();
 
-  page.once("dialog", (d) => void d.accept());
   await page.getByRole("button", { name: "Remove" }).first().click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
   await expect(page.getByRole("region", { name: "Unpublished changes" })).toHaveCount(0);
   await addWebhook(page, ws, "crm", vendor.url, { authorization: "Bearer third-CCCC" });
   await publish(page);

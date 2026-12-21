@@ -6,6 +6,11 @@ import { DEFAULT_CONSENT } from "@fluxwren/consent";
 import { ArrowLeft, ChartLine, ChevronRight, Database, Mail, Megaphone, Plus, Send, Trash2, Webhook, type LucideIcon } from "lucide-react";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Badge } from "@/components/ui/badge";
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemSeparator, ItemTitle } from "@/components/ui/item";
+import { cn } from "@/lib/utils";
+import { Confirm } from "@/components/confirm";
+import { Json, Reveal } from "@/components/reveal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -35,12 +40,12 @@ function useConnections() {
 const KIND_ICON: Record<Module["category"], LucideIcon> = { ads: Megaphone, analytics: ChartLine, messaging: Mail, warehouse: Database, other: Webhook };
 
 // The kind of tool, as a glyph. Vendor logos are not ours to ship.
-export function KindIcon({ module, className = "" }: { module: Module | undefined; className?: string }) {
+export function KindIcon({ module, className }: { module: Module | undefined; className?: string }) {
   const Icon = KIND_ICON[module?.category ?? "other"];
   return (
-    <span aria-hidden className={`grid size-9 shrink-0 place-items-center rounded-lg bg-secondary text-muted-foreground ${className}`}>
-      <Icon className="size-[18px]" />
-    </span>
+    <ItemMedia variant="icon" aria-hidden className={cn("size-9 rounded-lg text-muted-foreground", className)}>
+      <Icon />
+    </ItemMedia>
   );
 }
 
@@ -67,61 +72,74 @@ export function Destinations() {
         {can(ws, "edit") && entries.length > 0 && <AddDestination />}
       </PageHeader>
       {draft.data && entries.length === 0 && removed.length === 0 ? (
-        <div className="grid place-items-center rounded-xl border border-dashed px-6 py-16 text-center">
-          <Send className="size-7 text-muted-foreground" />
-          <p className="mt-3 font-medium">No destinations yet</p>
-          <p className="mt-1 text-sm text-muted-foreground">Add one, publish, and events start flowing. No site change needed.</p>
+        <Empty className="border">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <Send />
+            </EmptyMedia>
+            <EmptyTitle>No destinations yet</EmptyTitle>
+            <EmptyDescription>Add one, publish, and events start flowing. No site change needed.</EmptyDescription>
+          </EmptyHeader>
           {can(ws, "edit") && (
-            <div className="mt-5">
+            <EmptyContent>
               <AddDestination />
-            </div>
+            </EmptyContent>
           )}
-        </div>
+        </Empty>
       ) : (
-        <ul className="divide-y rounded-xl border bg-card">
-          {entries.map(([name, d]) => {
+        <ItemGroup aria-label="Destinations" className="rounded-xl border bg-card">
+          {entries.map(([name, d], i) => {
             const m = modules.get(d.module);
             const change = pending.get(`destinations.${name}`);
             const { sent, failed } = deliveries(health.data?.windows["24h"][name]?.paths);
             const quiet = m?.category === "warehouse" || (m?.audience && !m.events);
             return (
-              <li key={name}>
-                <Link to={name} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5 first:rounded-t-xl last:rounded-b-xl hover:bg-accent/40 focus-visible:outline-2 sm:flex-nowrap">
-                  <KindIcon module={m} />
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-center gap-2">
-                      <span className="truncate font-medium">{m?.title ?? d.module}</span>
-                      {shared.has(d.module) && <span className="font-mono text-xs text-muted-foreground">{name}</span>}
-                    </span>
-                    <span className="block truncate text-sm text-muted-foreground">{m ? does(m) : "Tool not installed"}</span>
-                  </span>
-                  <span className="flex items-center gap-3 pl-13 text-sm sm:pl-0">
-                    {change && <Badge className="bg-draft/10 text-draft">{change === "added" ? "Not published yet" : "Unpublished changes"}</Badge>}
-                    {!d.enabled ? (
-                      <span className="text-muted-foreground">Off</span>
-                    ) : change === "added" || quiet ? null : sent + failed === 0 ? (
-                      <span className="text-muted-foreground">None sent today</span>
-                    ) : (
-                      <span className="flex items-center gap-1.5 tabular-nums">
-                        <span className={`size-2 rounded-full ${failed ? "bg-fault" : "bg-flow"}`} />
-                        {failed ? `${count(failed)} failed of ${count(sent + failed)}` : `${count(sent)} sent`}
-                        <span className="text-muted-foreground">24h</span>
-                      </span>
-                    )}
-                    <ChevronRight className="hidden size-4 text-muted-foreground sm:block" />
-                  </span>
-                </Link>
-              </li>
+              <div role="listitem" key={name}>
+                {i > 0 && <ItemSeparator />}
+                <Item asChild className="rounded-none flex-nowrap max-sm:flex-wrap">
+                  <Link to={name}>
+                    <KindIcon module={m} />
+                    <ItemContent className="min-w-0 gap-0.5">
+                      <ItemTitle className="text-base">
+                        {m?.title ?? d.module}
+                        {shared.has(d.module) && <span className="font-mono text-xs font-normal text-muted-foreground">{name}</span>}
+                      </ItemTitle>
+                      <ItemDescription className="truncate">{m ? does(m) : "Tool not installed"}</ItemDescription>
+                    </ItemContent>
+                    <ItemActions className="gap-3 max-sm:basis-full max-sm:pl-13">
+                      {change && <Badge className="bg-draft/10 text-draft">{change === "added" ? "Not published yet" : "Unpublished changes"}</Badge>}
+                      {!d.enabled ? (
+                        <span className="text-muted-foreground">Off</span>
+                      ) : change === "added" || quiet ? null : sent + failed === 0 ? (
+                        <span className="text-muted-foreground">None sent today</span>
+                      ) : (
+                        <span className="flex items-center gap-1.5 tabular-nums">
+                          <span className={`size-2 rounded-full ${failed ? "bg-fault" : "bg-flow"}`} />
+                          {failed ? `${count(failed)} failed of ${count(sent + failed)}` : `${count(sent)} sent`}
+                          <span className="text-muted-foreground">24h</span>
+                        </span>
+                      )}
+                      <ChevronRight className="size-4 text-muted-foreground max-sm:hidden" />
+                    </ItemActions>
+                  </Link>
+                </Item>
+              </div>
             );
           })}
           {removed.map((name) => (
-            <li key={name} className="flex items-center gap-4 px-4 py-3.5 text-muted-foreground">
-              <span className="size-9" />
-              <span className="flex-1 line-through">{name}</span>
-              <Badge className="bg-draft/10 text-draft">Removed in the draft</Badge>
-            </li>
+            <div role="listitem" key={name}>
+              <ItemSeparator />
+              <Item className="rounded-none text-muted-foreground">
+                <ItemContent>
+                  <ItemTitle className="line-through">{name}</ItemTitle>
+                </ItemContent>
+                <ItemActions>
+                  <Badge className="bg-draft/10 text-draft">Removed in the draft</Badge>
+                </ItemActions>
+              </Item>
+            </div>
           ))}
-        </ul>
+        </ItemGroup>
       )}
     </>
   );
@@ -399,11 +417,11 @@ export function DestinationView() {
         }
       >
         {edit && (
-          <Button
-            variant="ghost"
-            className="text-muted-foreground hover:text-destructive"
-            onClick={() => {
-              if (!confirm(`Remove ${name} from the draft? It keeps receiving events until the draft is published.`)) return;
+          <Confirm
+            title={`Remove ${module.title}?`}
+            description="It keeps receiving events until you publish."
+            action="Remove"
+            onConfirm={() => {
               draft.save.mutate((c) => {
                 delete c.destinations[name];
                 return c;
@@ -411,8 +429,10 @@ export function DestinationView() {
               navigate("..", { relative: "path" });
             }}
           >
-            <Trash2 /> Remove
-          </Button>
+            <Button variant="ghost" className="text-muted-foreground hover:text-destructive">
+              <Trash2 /> Remove
+            </Button>
+          </Confirm>
         )}
       </PageHeader>
 
@@ -777,10 +797,9 @@ function VendorTest({ name, module }: { name: string; module: Module }) {
           {result.results.map((r) => (
             <li key={r.eventId}>
               <p className="font-medium">{r.ok ? `Taken, from event ${r.from}` : `Refused, from event ${r.from}: ${r.error?.message}`}</p>
-              <details>
-                <summary className="cursor-pointer text-muted-foreground">What was sent and the answer</summary>
-                <pre className="mt-1 overflow-x-auto rounded bg-muted p-2 text-xs">{JSON.stringify({ sent: r.payload, answer: r.ok ? r.response : r.error }, null, 2)}</pre>
-              </details>
+              <Reveal label="What was sent and the answer">
+                <Json value={{ sent: r.payload, answer: r.ok ? r.response : r.error }} />
+              </Reveal>
             </li>
           ))}
           {result.skipped.map((s) => (

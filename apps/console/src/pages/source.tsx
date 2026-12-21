@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router";
+import { Reveal } from "@/components/reveal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -263,10 +264,9 @@ export function SourcePage() {
                       </span>
                     </p>
                     {r.sample && (
-                      <details>
-                        <summary className="cursor-pointer text-sm text-muted-foreground">The latest one</summary>
-                        <pre className="mt-2 overflow-x-auto rounded-md bg-muted p-3 font-mono text-[13px]">{r.sample}</pre>
-                      </details>
+                      <Reveal label="The latest one">
+                        <pre className="mt-2 overflow-x-auto rounded-lg bg-muted/60 px-3 py-2 font-mono text-xs">{r.sample}</pre>
+                      </Reveal>
                     )}
                   </li>
                 ))}

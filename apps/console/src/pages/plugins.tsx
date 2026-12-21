@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link, Navigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { Confirm } from "@/components/confirm";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -91,16 +92,16 @@ export function Plugins() {
                 ) : (
                   <span className="text-sm text-muted-foreground">Server only</span>
                 )}
-                <Button
-                  variant="ghost"
-                  disabled={busy}
-                  onClick={() => {
-                    if (!confirm(`Remove ${p.package}? Every workspace loses its modules at the next restart.`)) return;
-                    void act(async () => toast.success((await call<{ message: string }>("DELETE", `/plugins?package=${encodeURIComponent(p.package)}`)).message));
-                  }}
+                <Confirm
+                  title={`Remove ${p.package}?`}
+                  description="Every workspace loses its tools at the next restart."
+                  action="Remove"
+                  onConfirm={() => void act(async () => toast.success((await call<{ message: string }>("DELETE", `/plugins?package=${encodeURIComponent(p.package)}`)).message))}
                 >
-                  Remove
-                </Button>
+                  <Button variant="ghost" disabled={busy}>
+                    Remove
+                  </Button>
+                </Confirm>
               </div>
               <p className="text-xs text-muted-foreground">
                 Installed by {p.installedBy}. Pinned to {p.integrity.slice(0, 20)}…

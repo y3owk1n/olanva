@@ -1,10 +1,13 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Radio, Search } from "lucide-react";
+import { Activity, ArrowLeft, Radio, Search } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Json, Reveal } from "@/components/reveal";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PageHeader } from "@/app/shell";
 import { ApiFailure, get, type Delivery, type EventDetail, type EventRow, type Module, type Source } from "@/lib/api";
@@ -51,9 +54,13 @@ export function Events() {
       </PageHeader>
       {live && <LiveTail names={names} />}
       <div className="mb-4 flex flex-wrap gap-2">
-        <form onSubmit={search} className="relative min-w-60 flex-1" role="search">
-          <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input name="q" defaultValue={filter["q"] ?? ""} placeholder="Find a person, order or event id" aria-label="Search events" className="bg-card pl-9" />
+        <form onSubmit={search} className="min-w-60 flex-1" role="search">
+          <InputGroup className="bg-card">
+            <InputGroupAddon>
+              <Search />
+            </InputGroupAddon>
+            <InputGroupInput name="q" defaultValue={filter["q"] ?? ""} placeholder="Find a person, order or event id" aria-label="Search events" />
+          </InputGroup>
         </form>
         <Select value={name} onValueChange={setName}>
           <SelectTrigger aria-label="Event" className="w-44 bg-card">
@@ -93,28 +100,48 @@ export function Events() {
       {recent.error ? (
         <Failed error={recent.error} retry={() => recent.refetch()} />
       ) : rows.length === 0 ? (
-        <p className="rounded-xl border border-dashed px-6 py-12 text-center text-muted-foreground">
-          {all.length ? "Nothing matches these filters." : filter["q"] ? "No event matches. New events show up a second or two after they arrive." : "No events yet. They show up a second or two after your site or server sends them."}
-        </p>
+        <Empty className="border">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <Activity />
+            </EmptyMedia>
+            <EmptyTitle>{all.length || filter["q"] ? "No matching events" : "No events yet"}</EmptyTitle>
+            <EmptyDescription>{all.length ? "Try other filters." : "Events show up a second or two after your site or server sends them."}</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
       ) : (
-        <ol aria-label="Recent events" className="rounded-xl border bg-card py-1">
-          {rows.map((e, i) => {
-            const person = who(e);
-            const same = i > 0 && who(rows[i - 1]!) === person;
-            return (
-              <li key={`${e.eventId}-${e.source}`} className={`relative grid grid-cols-[1fr_auto] items-baseline gap-x-4 px-4 py-2 hover:bg-accent/40 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_6rem_7rem] ${i > 0 && !same ? "mt-1 border-t pt-3" : ""}`}>
-                <Link to={e.eventId} className="truncate font-medium after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-ring">
-                  {label(e)}
-                </Link>
-                <span className={`order-last col-span-2 truncate text-sm sm:order-none sm:col-span-1 ${same ? "text-muted-foreground/50" : e.userId ? "" : "text-muted-foreground"}`}>{person}</span>
-                <span className="hidden truncate text-sm text-muted-foreground sm:block">{e.source}</span>
-                <span className="text-right text-sm text-muted-foreground tabular-nums" title={when(e.receivedAt)}>
-                  {ago(e.receivedAt)}
-                </span>
-              </li>
-            );
-          })}
-        </ol>
+        <div className="rounded-xl border bg-card">
+          <Table aria-label="Recent events">
+            <TableHeader>
+              <TableRow>
+                <TableHead className="pl-4">Event</TableHead>
+                <TableHead>Who</TableHead>
+                <TableHead className="max-sm:hidden">Source</TableHead>
+                <TableHead className="pr-4 text-right">When</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((e, i) => {
+                const person = who(e);
+                const same = i > 0 && who(rows[i - 1]!) === person;
+                return (
+                  <TableRow key={`${e.eventId}-${e.source}`} className={`relative ${rows[i + 1] && who(rows[i + 1]!) === person ? "border-b-0" : ""}`}>
+                    <TableCell className="pl-4 font-medium">
+                      <Link to={e.eventId} className="after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-ring">
+                        {label(e)}
+                      </Link>
+                    </TableCell>
+                    <TableCell className={`max-w-48 truncate ${same ? "text-muted-foreground/50" : e.userId ? "" : "text-muted-foreground"}`}>{person}</TableCell>
+                    <TableCell className="text-muted-foreground max-sm:hidden">{e.source}</TableCell>
+                    <TableCell className="pr-4 text-right text-muted-foreground tabular-nums" title={when(e.receivedAt)}>
+                      {ago(e.receivedAt)}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </div>
       )}
     </>
   );
@@ -204,7 +231,12 @@ export function EventView() {
             Where it went
           </h2>
           {e.deliveries.length === 0 ? (
-            <p className="rounded-xl border border-dashed px-6 py-10 text-center text-muted-foreground">No destination took this event.</p>
+            <Empty className="border">
+              <EmptyHeader>
+                <EmptyTitle>No destination took this event</EmptyTitle>
+                <EmptyDescription>It may be held back by consent or the tracking plan.</EmptyDescription>
+              </EmptyHeader>
+            </Empty>
           ) : (
             <ul className="divide-y rounded-xl border bg-card">
               {e.deliveries.map((d) => (
@@ -238,13 +270,10 @@ export function EventView() {
             <ul className="grid gap-2 text-sm">
               {e.copies.map((c, i) => (
                 <li key={i}>
-                  <details>
-                    <summary className="cursor-pointer">
-                      From {c.source}, {ago(c.receivedAt)}
-                    </summary>
+                  <Reveal label={`From ${c.source}, ${ago(c.receivedAt)}`}>
                     <p className="mt-1 text-xs text-muted-foreground">Routed by published version {c.configVersion}</p>
                     <Json value={c.body} />
-                  </details>
+                  </Reveal>
                 </li>
               ))}
             </ul>
@@ -288,23 +317,13 @@ function DeliveryRow({ d, module }: { d: Delivery; module: Module | undefined })
         </div>
       )}
       {(d.payload != null || d.response != null) && (
-        <details className="mt-2 ml-11 text-sm">
-          <summary className="cursor-pointer text-muted-foreground hover:text-foreground">Payload and answer</summary>
-          <div className="mt-1 grid gap-2 md:grid-cols-2">
+        <Reveal label="Payload and answer" className="mt-2 ml-11">
+          <div className="grid gap-2 md:grid-cols-2">
             <Json value={d.payload} title="Sent" />
             <Json value={d.response} title="Answer" />
           </div>
-        </details>
+        </Reveal>
       )}
     </li>
-  );
-}
-
-function Json({ value, title }: { value: unknown; title?: string }) {
-  return (
-    <div className="mt-2 min-w-0 rounded-lg bg-muted/60 px-3 py-2">
-      {title && <p className="mb-1 text-xs font-medium">{title}</p>}
-      <pre className="overflow-x-auto font-mono text-xs leading-relaxed">{value == null ? "nothing" : JSON.stringify(value, null, 2)}</pre>
-    </div>
   );
 }

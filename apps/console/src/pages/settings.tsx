@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { toast } from "sonner";
+import { Confirm } from "@/components/confirm";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -112,7 +113,6 @@ function Members() {
     }
   };
   const remove = async (m: MemberRow) => {
-    if (!confirm(`Remove ${m.email} from ${ws.name}?`)) return;
     try {
       await call("DELETE", `${path}/members/${m.userId}`);
       await qc.invalidateQueries({ queryKey: ["members", path] });
@@ -148,9 +148,11 @@ function Members() {
               Approver
             </label>
             {owner && (
-              <Button variant="ghost" size="sm" onClick={() => remove(m)}>
-                Remove
-              </Button>
+              <Confirm title={`Remove ${m.email} from ${ws.name}?`} action="Remove" onConfirm={() => void remove(m)}>
+                <Button variant="ghost" size="sm">
+                  Remove
+                </Button>
+              </Confirm>
             )}
           </li>
         ))}
@@ -416,7 +418,6 @@ function Keys() {
     }
   }
   async function revoke(k: ApiKey) {
-    if (!confirm(`Revoke ${k.name}? Anything using it stops working.`)) return;
     await call("DELETE", `${path}/keys/${k.id}`).catch(showError);
     await qc.invalidateQueries({ queryKey: ["keys", path] });
   }
@@ -442,9 +443,11 @@ function Keys() {
             <span className="text-sm text-muted-foreground">
               Ends in <span className="font-mono">{k.last4}</span>. Last used {ago(k.lastUsedAt)}
             </span>
-            <Button variant="ghost" size="sm" className="ml-auto" onClick={() => revoke(k)}>
-              Revoke
-            </Button>
+            <Confirm title={`Revoke ${k.name}?`} description="Anything using it stops working." action="Revoke" onConfirm={() => void revoke(k)}>
+              <Button variant="ghost" size="sm" className="ml-auto">
+                Revoke
+              </Button>
+            </Confirm>
           </li>
         ))}
       </ul>

@@ -1,6 +1,7 @@
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Globe, Plug, Server, type LucideIcon } from "lucide-react";
+import { Item, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { get, type Health, type Source } from "@/lib/api";
 import { count, deliveries } from "@/lib/format";
 import { useDraft, useWorkspace } from "@/lib/workspace";
@@ -68,15 +69,17 @@ export function RouteMap() {
         <ul aria-label="Destinations" className="grid">
           {routes.map((r) => (
             <li key={r.name}>
-              <Link to={`destinations/${r.name}`} className="-mx-2 flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-accent/50 md:h-16">
-                <KindIcon module={modules.get(draft.data.config.destinations[r.name]!.module)} className="size-8" />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{r.title}</span>
-                  <span className={`block text-xs tabular-nums ${r.state === "failing" ? "text-fault" : r.state === "draft" ? "text-draft" : "text-muted-foreground"}`}>
-                    {r.state === "draft" ? "Starts when published" : r.state === "idle" ? "Nothing sent" : r.failed ? `${count(r.failed)} failed, ${count(r.sent)} sent` : `${count(r.sent)} sent`}
-                  </span>
-                </span>
-              </Link>
+              <Item asChild size="sm" className="-mx-2 flex-nowrap px-2 md:h-16">
+                <Link to={`destinations/${r.name}`}>
+                  <KindIcon module={modules.get(draft.data.config.destinations[r.name]!.module)} className="size-8" />
+                  <ItemContent className="min-w-0 gap-0">
+                    <ItemTitle className="text-base">{r.title}</ItemTitle>
+                    <ItemDescription className={`text-xs tabular-nums ${r.state === "failing" ? "text-fault" : r.state === "draft" ? "text-draft" : ""}`}>
+                      {r.state === "draft" ? "Starts when published" : r.state === "idle" ? "Nothing sent" : r.failed ? `${count(r.failed)} failed, ${count(r.sent)} sent` : `${count(r.sent)} sent`}
+                    </ItemDescription>
+                  </ItemContent>
+                </Link>
+              </Item>
             </li>
           ))}
           {routes.length === 0 && <li className="text-sm text-muted-foreground">No destinations yet. <Link to="destinations" className="underline underline-offset-4">Add one</Link></li>}

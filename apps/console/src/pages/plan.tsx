@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
+import { Json, Reveal } from "@/components/reveal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -360,10 +361,9 @@ function Violations() {
                 {r.total} in 7 days, last {ago(r.lastSeenAt)}.
               </p>
               <PerDay since={v.data.since} days={r.days} />
-              <details className="mt-3">
-                <summary className="cursor-pointer text-sm">Latest event</summary>
-                <pre className="mt-2 overflow-x-auto rounded-md bg-secondary px-4 py-3 font-mono text-xs">{JSON.stringify(r.sample, null, 2)}</pre>
-              </details>
+              <Reveal label="Latest event" className="mt-3">
+                <Json value={r.sample} />
+              </Reveal>
             </li>
           ))}
         </ul>
