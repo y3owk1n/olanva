@@ -11,3 +11,7 @@ export { eventTime, fromProfile } from "./routing/enrich.js";
 export { expireExports, pollErasures, runPrivacy, type PrivacyDeps } from "./privacy.js";
 export { openLines } from "./rawlog.js";
 export { runWarehouses, type WarehouseDeps } from "./warehouse.js";
+export { audienceSize, membersSql } from "./audiences/rule.js";
+export { evaluateAudiences, type EvaluateDeps } from "./audiences/evaluate.js";
+export { syncAudiences, type SyncDeps } from "./audiences/sync.js";
+export { runTraitQueries } from "./audiences/traits.js";

@@ -2,6 +2,9 @@ import { hostname } from "node:os";
 import { connect } from "@fluxwren/db";
 import { catalogue } from "@fluxwren/destinations";
 import { checkAlerts } from "./alerts.js";
+import { evaluateAudiences } from "./audiences/evaluate.js";
+import { syncAudiences } from "./audiences/sync.js";
+import { runTraitQueries } from "./audiences/traits.js";
 import { env, mailerFromEnv, s3FromEnv, secretKeyFromEnv } from "./env.js";
 import { every } from "./loop.js";
 import { pruneEvents, pruneIngestDedup, pruneRollups } from "./maintenance.js";
@@ -46,6 +49,10 @@ const loops = [
   every("event prune", 3_600_000, () => pruneEvents(db, retentionDays)),
   every("rollup prune", 3_600_000, () => pruneRollups(db, rollupDays)),
   every("raw log prune", 3_600_000, () => pruneRawLog(s3, bucket, systemClock(), rawDays)),
+  // Each run checks what is due: audiences every 5 minutes, syncs every 15, queries on their schedule.
+  every("audiences", 60_000, () => evaluateAudiences(deps)),
+  every("audience syncs", 60_000, () => syncAudiences(deps)),
+  every("trait queries", 60_000, () => runTraitQueries(deps)),
   every("source pulls", 60_000, async () => void (await pullSources({ db, now: systemClock, secretKey: key }))),
 ];
 

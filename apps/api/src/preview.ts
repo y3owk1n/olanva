@@ -17,7 +17,7 @@ async function side(deps: ApiDeps, tx: Tx, ws: string, d: DestinationConfig | un
   if (!d || !d.enabled || !ruleFor(d, eventKey(body))) return null;
   const module = deps.catalogue[d.module];
   // A warehouse sends no payload. It loads the raw log (D34).
-  if (module?.warehouse) return null;
+  if (module?.warehouse || module?.audience) return null;
   const parsed = module ? publicSettings(module, d.settings) : undefined;
   const settings = parsed?.success ? parsed.data : undefined;
   if (!module || settings === undefined) return { skip: "settings are incomplete" };

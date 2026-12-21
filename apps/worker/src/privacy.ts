@@ -7,6 +7,7 @@ import {
   asSystem,
   auditLog,
   deliveries,
+  audienceMembers,
   destinationValues,
   events,
   identifierKeys,
@@ -129,6 +130,8 @@ async function erase(deps: PrivacyDeps, job: Request) {
       await tx.delete(profileConsent).where(and(eq(profileConsent.workspaceId, ws), inArray(profileConsent.profileId, p)));
       await tx.delete(profileClickIds).where(and(eq(profileClickIds.workspaceId, ws), inArray(profileClickIds.profileId, p)));
       await tx.delete(rollups).where(and(eq(rollups.workspaceId, ws), inArray(rollups.profileId, p)));
+      // The hashes each vendor holds stay in audience_sent until the next sync removes them (B116).
+      await tx.delete(audienceMembers).where(and(eq(audienceMembers.workspaceId, ws), inArray(audienceMembers.profileId, p)));
       await tx.delete(identifiers).where(and(eq(identifiers.workspaceId, ws), inArray(identifiers.profileId, p)));
       await tx.delete(profiles).where(and(eq(profiles.workspaceId, ws), inArray(profiles.id, p)));
     }
@@ -251,6 +254,10 @@ async function exportPerson(deps: PrivacyDeps, job: Request) {
       identifiers: await tx.select({ type: identifiers.type, value: identifiers.value, firstSeen: identifiers.firstSeen, lastSeen: identifiers.lastSeen }).from(identifiers).where(and(eq(identifiers.workspaceId, ws), inArray(identifiers.profileId, p))),
       traits: await tx.select({ name: traits.name, value: traits.value, source: traits.source, at: traits.at }).from(traits).where(and(eq(traits.workspaceId, ws), inArray(traits.profileId, p))),
       clickIds: await tx.select({ type: profileClickIds.type, value: profileClickIds.value, capturedAt: profileClickIds.capturedAt }).from(profileClickIds).where(and(eq(profileClickIds.workspaceId, ws), inArray(profileClickIds.profileId, p))),
+      audiences: await tx
+        .select({ audience: audienceMembers.audience, joinedAt: audienceMembers.joinedAt, leftAt: audienceMembers.leftAt })
+        .from(audienceMembers)
+        .where(and(eq(audienceMembers.workspaceId, ws), inArray(audienceMembers.profileId, p))),
       consent: await tx.select({ purpose: profileConsent.purpose, granted: profileConsent.granted, source: profileConsent.source, at: profileConsent.at }).from(profileConsent).where(and(eq(profileConsent.workspaceId, ws), inArray(profileConsent.profileId, p))),
       sends,
     };
