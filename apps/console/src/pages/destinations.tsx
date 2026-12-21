@@ -143,6 +143,7 @@ function DestinationForm({ module, name, current, onDone }: { module: Module; na
       if (!raw) continue;
       if (module.secrets.includes(k)) secrets[k] = raw;
       else if (s.type === "object") settings[k] = Object.fromEntries(raw.split("\n").map((l) => l.split(/:(.*)/s).map((x) => x.trim())).filter(([h, v]) => h && v));
+      else if (s.type === "array") settings[k] = raw.split(",").map((x) => x.trim()).filter(Boolean);
       else settings[k] = s.type === "number" || s.type === "integer" ? Number(raw) : raw;
     }
     setBusy(true);
@@ -216,9 +217,22 @@ function DestinationForm({ module, name, current, onDone }: { module: Module; na
                 name={k}
                 rows={3}
                 className="font-mono text-xs"
-                placeholder="X-Source: fluxwren"
+                placeholder="name: value"
                 defaultValue={value ? Object.entries(value as Record<string, string>).map(([h, v]) => `${h}: ${v}`).join("\n") : ""}
               />
+            ) : s.enum ? (
+              <Select name={k} defaultValue={value === undefined ? undefined : String(value)} required={required.has(k)}>
+                <SelectTrigger id={`d-${k}`} className="w-full">
+                  <SelectValue placeholder="Choose one" />
+                </SelectTrigger>
+                <SelectContent>
+                  {s.enum.map((v) => (
+                    <SelectItem key={String(v)} value={String(v)}>
+                      {String(v)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             ) : (
               <Input
                 id={`d-${k}`}
@@ -227,7 +241,7 @@ function DestinationForm({ module, name, current, onDone }: { module: Module; na
                 autoComplete="off"
                 required={required.has(k) && s.default === undefined && !secret}
                 placeholder={secret && conn?.hints[k] ? `Saved, ends in ${conn.hints[k]}. Type to replace` : s.default !== undefined ? String(s.default) : ""}
-                defaultValue={secret || value === undefined ? "" : String(value)}
+                defaultValue={secret || value === undefined ? "" : Array.isArray(value) ? value.join(", ") : String(value)}
               />
             )}
             {s.description && <p className="text-sm text-muted-foreground">{s.description}</p>}
@@ -368,7 +382,8 @@ export function DestinationView() {
 }
 
 // A header map shows its names only, since values are often credentials.
-const shown = (v: unknown) => (v === undefined ? "not set" : typeof v === "object" && v ? Object.keys(v).join(", ") || "none" : String(v));
+const shown = (v: unknown) =>
+  v === undefined ? "not set" : Array.isArray(v) ? v.join(", ") || "none" : typeof v === "object" && v ? Object.keys(v).join(", ") || "none" : String(v);
 
 const PATHS: Record<Path, string> = { server: "From the server", browser: "From the browser", both: "Both, sent once" };
 
@@ -814,7 +829,7 @@ function SyncedAudiences({ name }: { name: string }) {
         Audiences
       </h2>
       <p className="mt-1 max-w-2xl text-muted-foreground">
-        Members who granted this destination's purposes, matched by their email or phone. Pick audiences for it on the{" "}
+        Members who granted this destination's purposes, matched by the email, phone or user ID the tool takes. Pick audiences for it on the{" "}
         <Link to="../../audiences" relative="path" className="underline underline-offset-4">
           Audiences
         </Link>{" "}
@@ -847,13 +862,20 @@ export function SyncLine({ name, d }: { name: string; d: AudienceStatus["destina
       ) : null}
       <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
         <dt className="text-muted-foreground">Vendor says</dt>
-        <dd>{d.vendor ? [d.vendor.status, d.vendor.size && `about ${d.vendor.size} people`, d.vendor.matchRate && `${d.vendor.matchRate} matched`].filter(Boolean).join(", ") : "Nothing yet"}</dd>
+        <dd>
+          {d.vendor
+            ? [d.vendor.status, d.vendor.size && `about ${d.vendor.size} people`, d.vendor.matchRate && `${d.vendor.matchRate} matched`, skipped(d.vendor.detail) && `${skipped(d.vendor.detail)} not added, as the tool does not have them yet`].filter(Boolean).join(", ")
+            : "Nothing yet"}
+        </dd>
         <dt className="text-muted-foreground">Last synced</dt>
         <dd>{d.lastSyncAt ? new Date(d.lastSyncAt).toLocaleString() : "Not yet"}</dd>
       </dl>
     </div>
   );
 }
+
+// D29: people an engagement tool did not have, which a sync never adds.
+const skipped = (detail: unknown) => (detail && typeof detail === "object" && "skipped" in detail ? Number(detail.skipped) : 0);
 
 // B106: what the warehouse has loaded, and loading hours again.
 function WarehouseLoads({ name, edit }: { name: string; edit: boolean }) {

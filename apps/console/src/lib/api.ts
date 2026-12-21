@@ -123,7 +123,7 @@ export type AudienceStatus = {
   size: number | null;
   evaluatedAt: string | null;
   lastError: string | null;
-  destinations: { destination: string; lastSyncAt: string | null; vendor: { status: string; size?: string; matchRate?: string; at: string } | null; lastError: string | null; lastErrorAt: string | null }[];
+  destinations: { destination: string; lastSyncAt: string | null; vendor: { status: string; size?: string; matchRate?: string; detail?: unknown; at: string } | null; lastError: string | null; lastErrorAt: string | null }[];
 };
 export type TraitQueryRun = { key: string; lastRunAt: string | null; rows: number | null; matched: number | null; lastError: string | null };
 
