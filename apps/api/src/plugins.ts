@@ -1,0 +1,112 @@
+import { asc, eq, sql } from "drizzle-orm";
+import { Hono, type Context } from "hono";
+import { z } from "zod";
+import { asSystem, plugins } from "@fluxwren/db";
+import { inspect, manifestSchema, PluginError, type Manifest } from "@fluxwren/plugins";
+import { body } from "./body.js";
+import { ApiError, type ApiDeps, type Env } from "./context.js";
+
+const pick = z.object({ package: z.string().trim().min(1).max(214), version: z.string().trim().min(1).max(64) });
+
+// D30, B201: plugins, for the whole instance, so only an instance admin manages them. Each loads
+// when the api, ingest and worker next start.
+export function pluginRoutes(deps: ApiDeps) {
+  const api = new Hono<Env>();
+  const admin = (c: Context<Env>) => {
+    if (!c.get("actor").instanceAdmin) throw new ApiError(403, "only an instance admin manages plugins");
+  };
+  const look = async (b: z.infer<typeof pick>) => {
+    try {
+      return await inspect(b.package, b.version, deps.fetch ?? fetch, deps.registry);
+    } catch (err) {
+      if (err instanceof PluginError) throw new ApiError(400, err.message);
+      throw err;
+    }
+  };
+
+  api.get("/plugins", async (c) => {
+    admin(c);
+    const rows = await asSystem(deps.db, (tx) => tx.select().from(plugins).orderBy(asc(plugins.package)));
+    return c.json({
+      plugins: rows.map((r) => {
+        const loaded = deps.plugins?.find((p) => p.package === r.package);
+        // Loaded at start as another version or switch, or not at all: the next start loads this.
+        const status = loaded && loaded.version === r.version && loaded.browser === r.browser ? loaded.status : "restart";
+        return { ...r, status, ...(status === "refused" && loaded?.reason && { reason: loaded.reason }) };
+      }),
+    });
+  });
+
+  // B201: what a package declares, shown before install. Nothing of it runs.
+  api.post("/plugins/inspect", async (c) => {
+    admin(c);
+    const plugin = await look(await body(c.req.raw, pick));
+    const taken = await takenBy(plugin.package, plugin.manifest);
+    return c.json({ plugin, ...(taken && { taken }) });
+  });
+
+  // Pins the version and integrity the admin was shown. A package that changed since is refused.
+  api.post("/plugins", async (c) => {
+    admin(c);
+    const b = await body(c.req.raw, pick.extend({ integrity: z.string().min(1).max(200) }));
+    const plugin = await look(b);
+    if (plugin.integrity !== b.integrity) throw new ApiError(409, "the package is not the one you inspected. Inspect it again");
+    const taken = await takenBy(plugin.package, plugin.manifest);
+    if (taken) throw new ApiError(409, taken);
+    const values = { version: plugin.version, integrity: plugin.integrity, modules: plugin.manifest, installedBy: c.get("actor").email, installedAt: deps.now() };
+    // A new version's browser part is off until enabled again, as its code is new.
+    await asSystem(deps.db, (tx) =>
+      tx
+        .insert(plugins)
+        .values({ package: plugin.package, ...values })
+        .onConflictDoUpdate({ target: plugins.package, set: { ...values, browser: sql`${plugins.browser} and ${plugins.version} = ${plugin.version}` } }),
+    );
+    return c.json({ plugin: { package: plugin.package, version: plugin.version }, message: "Installed. It loads when the api, ingest and worker next start." }, 201);
+  });
+
+  // B201: a browser part runs on the sites, so it is enabled on its own.
+  api.patch("/plugins", async (c) => {
+    admin(c);
+    const b = await body(c.req.raw, z.object({ package: z.string().min(1).max(214), browser: z.boolean() }));
+    const [row] = await asSystem(deps.db, (tx) => tx.select().from(plugins).where(eq(plugins.package, b.package)));
+    if (!row) throw new ApiError(404, `${b.package} is not installed`);
+    if (b.browser && !manifestSchema.parse(row.modules).modules.some((m) => m.browser)) throw new ApiError(400, `${b.package} has no browser part`);
+    await asSystem(deps.db, (tx) => tx.update(plugins).set({ browser: b.browser }).where(eq(plugins.package, b.package)));
+    return c.json({ package: b.package, browser: b.browser, message: "Takes effect when the api, ingest and worker next start." });
+  });
+
+  // Refused while a workspace's draft or published config, or a source, uses one of its modules.
+  api.delete("/plugins", async (c) => {
+    admin(c);
+    const pkg = c.req.query("package") ?? "";
+    const [row] = await asSystem(deps.db, (tx) => tx.select().from(plugins).where(eq(plugins.package, pkg)));
+    if (!row) throw new ApiError(404, `${pkg} is not installed`);
+    for (const m of manifestSchema.parse(row.modules).modules) {
+      const used = await asSystem(deps.db, (tx) =>
+        tx.execute<{ name: string }>(sql`
+          select w.name from workspaces w
+          where exists (select 1 from sources s where s.workspace_id = w.id and s.module = ${m.name})
+             or exists (select 1 from drafts d where d.workspace_id = w.id and jsonb_path_exists(d.body, '$.destinations.*.module ? (@ == $m)', jsonb_build_object('m', ${m.name}::text)))
+             or exists (select 1 from config_versions v where v.workspace_id = w.id and v.version = (select max(version) from config_versions x where x.workspace_id = w.id)
+                        and jsonb_path_exists(v.body, '$.destinations.*.module ? (@ == $m)', jsonb_build_object('m', ${m.name}::text)))
+          limit 1`),
+      );
+      if (used.rows[0]) throw new ApiError(409, `the workspace ${used.rows[0].name} uses ${m.title}. Remove it there first`);
+    }
+    await asSystem(deps.db, (tx) => tx.delete(plugins).where(eq(plugins.package, pkg)));
+    return c.json({ package: pkg, message: "Removed. It unloads when the api, ingest and worker next start." });
+  });
+
+  // Another installed plugin with a module of the same name.
+  async function takenBy(pkg: string, manifest: Manifest): Promise<string | undefined> {
+    const rows = await asSystem(deps.db, (tx) => tx.select().from(plugins));
+    for (const r of rows) {
+      if (r.package === pkg) continue;
+      const clash = manifestSchema.parse(r.modules).modules.find((m) => manifest.modules.some((x) => x.name === m.name));
+      if (clash) return `${r.package} already has a module named ${clash.name}`;
+    }
+    return undefined;
+  }
+
+  return api;
+}

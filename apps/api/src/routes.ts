@@ -20,6 +20,7 @@ import { importRoutes } from "./imports.js";
 import { privacyRoutes } from "./privacy.js";
 import { warehouseRoutes } from "./warehouse.js";
 import { audienceRoutes } from "./audiences.js";
+import { pluginRoutes } from "./plugins.js";
 import { connectionFor, parseSettings, sourceRoutes } from "./sources.js";
 import { connectors } from "@fluxwren/sources";
 
@@ -77,6 +78,8 @@ export function routes(deps: ApiDeps) {
     );
     return c.json({ workspaces: rows.filter((w) => !a.keyWorkspace || w.id === a.keyWorkspace) });
   });
+
+  api.route("/", pluginRoutes(deps));
 
   api.post("/workspaces", async (c) => {
     const a = c.get("actor");
