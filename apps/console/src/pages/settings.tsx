@@ -57,15 +57,16 @@ export function Settings() {
 export function Section({ id, title, lede, action, children }: { id: string; title: string; lede?: string | undefined; action?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section aria-labelledby={id}>
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 id={id} className="text-lg font-semibold">
-            {title}
-          </h2>
-          {lede && <p className="mt-0.5 max-w-[62ch] text-sm text-muted-foreground">{lede}</p>}
+      {/* The tab already names the section on screen. */}
+      <h2 id={id} className="sr-only">
+        {title}
+      </h2>
+      {(lede || action) && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          {lede ? <p className="max-w-[62ch] text-sm text-muted-foreground">{lede}</p> : <span />}
+          {action}
         </div>
-        {action}
-      </div>
+      )}
       {children}
     </section>
   );
@@ -335,7 +336,7 @@ function Sources() {
       title="Sources"
       lede="Where events come from: your site, your servers, or a connected app."
       action={
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {can(ws, "edit") && (
             <Button variant="outline" asChild>
               <Link to="../import" relative="path">
