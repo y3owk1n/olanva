@@ -290,7 +290,16 @@ export function routes(deps: ApiDeps) {
         .where(eq(sources.workspaceId, c.get("member").workspaceId))
         .orderBy(asc(sources.name)),
     );
-    return c.json({ sources: rows });
+    // B224: when each last sent something, and how much in the last day. Bounded to a week so it reads the time index.
+    const now = deps.now();
+    const seen = await c.get("ws")((tx) =>
+      tx.execute<{ source_id: string; at: string; day: number }>(
+        sql`select source_id, max(received_at) as at, (count(*) filter (where received_at > ${new Date(now.getTime() - 86_400_000).toISOString()}))::int as day
+            from events where workspace_id = ${c.get("member").workspaceId} and received_at > ${new Date(now.getTime() - 7 * 86_400_000).toISOString()} group by source_id`,
+      ),
+    );
+    const by = new Map(seen.rows.map((r) => [r.source_id, r]));
+    return c.json({ sources: rows.map((s) => ({ ...s, lastEventAt: by.has(s.id) ? new Date(by.get(s.id)!.at).toISOString() : null, lastDay: by.get(s.id)?.day ?? 0 })) });
   });
   w.post("/sources", async (c) => {
     const m = c.get("member");

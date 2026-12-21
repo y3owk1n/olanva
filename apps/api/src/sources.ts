@@ -49,5 +49,31 @@ export function sourceRoutes(deps: ApiDeps) {
     if (!view) throw new ApiError(404, "no such source");
     return c.json(view);
   });
+  // B224: whether each of a website's addresses loads, carries its tag and forwards /_e/ here.
+  // Only the source's saved addresses are fetched, and only yes or no comes back.
+  w.post("/sources/:id/check", async (c) => {
+    const m = c.get("member");
+    need(m, "edit");
+    const id = c.req.param("id");
+    if (!z.uuid().safeParse(id).success) throw new ApiError(404, "no such source");
+    const [s] = await c.get("ws")((tx) => tx.select().from(sources).where(and(eq(sources.workspaceId, m.workspaceId), eq(sources.id, id))));
+    if (!s) throw new ApiError(404, "no such source");
+    if (s.type !== "browser") throw new ApiError(400, "only a website source has a site to check");
+    const get = async (url: string) => {
+      try {
+        const r = await (deps.fetch ?? fetch)(url, { redirect: "follow", signal: AbortSignal.timeout(5000), headers: { accept: "text/html,*/*" } });
+        return r.ok ? (await r.text()).slice(0, 2_000_000) : undefined;
+      } catch {
+        return undefined;
+      }
+    };
+    const origins = await Promise.all(
+      s.origins.slice(0, 5).map(async (origin) => {
+        const [page, sdk] = await Promise.all([get(origin), get(`${origin}/_e/v1/sdk.js?k=${encodeURIComponent(s.writeKey)}`)]);
+        return { origin, loads: page !== undefined, tag: !!page && page.includes("/v1/sdk.js") && page.includes(s.writeKey), forward: !!sdk && sdk.includes(m.workspaceId) };
+      }),
+    );
+    return c.json({ origins });
+  });
   return w;
 }

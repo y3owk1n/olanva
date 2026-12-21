@@ -794,3 +794,43 @@ test("B221 a Pipedrive pull makes an identify per changed person and one Deal Wo
   await pullSources({ db: h.t.db, now: () => clock, secretKey: h.secretKey, fetch });
   expect(asked.slice(-3)).toEqual([`/api/v2/persons ${at(1)}`, `/api/v2/deals ${at(3)}`, "/api/v2/persons ids=8"]);
 });
+
+test("B224 a source shows when it last sent, and a website's check says whether each address loads, has the tag and forwards /_e/ here", async () => {
+  clock = new Date();
+  const { createServer } = await import("node:http");
+  const { snippet } = await import("@fluxwren/recipes");
+  const ingest = createIngest(h.t.db, { now: () => clock });
+  const site = { tagged: false, forwarded: false, key: "" };
+  const server = createServer(async (req, res) => {
+    if (req.url === "/") return res.writeHead(200, { "content-type": "text/html" }).end(`<html><head>${site.tagged ? snippet(site.key) : ""}</head></html>`);
+    if (req.url!.startsWith("/_e/") && site.forwarded) {
+      const r = await ingest.request(req.url!.slice(3));
+      return res.writeHead(r.status, { "content-type": "text/javascript" }).end(await r.text());
+    }
+    res.writeHead(404).end();
+  });
+  await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
+  const origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  try {
+    const w = await h.workspace({ mia: { role: "owner" }, vic: { role: "viewer" } });
+    const mia = w.users.mia!;
+    const made = await mia.post(`${w.path}/sources`, { name: "web", type: "browser", origins: [origin] });
+    site.key = made.body.source.writeKey;
+    const listed = async () => (await mia.get(`${w.path}/sources`)).body.sources.find((s: any) => s.name === "web");
+    expect(await listed()).toMatchObject({ lastEventAt: null, lastDay: 0 });
+
+    const check = `${w.path}/sources/${made.body.source.id}/check`;
+    expect((await w.users.vic!.post(check)).status).toBe(403);
+    expect((await mia.post(check)).body.origins).toEqual([{ origin, loads: true, tag: false, forward: false }]);
+    site.tagged = true;
+    site.forwarded = true;
+    expect((await mia.post(check)).body.origins).toEqual([{ origin, loads: true, tag: true, forward: true }]);
+
+    const r = await ingest.request("/v1/batch", { method: "POST", headers: { origin }, body: JSON.stringify({ writeKey: site.key, batch: [{ type: "page", messageId: crypto.randomUUID(), anonymousId: "a1" }] }) });
+    expect(r.status).toBe(200);
+    await route();
+    expect(await listed()).toMatchObject({ lastEventAt: expect.any(String), lastDay: 1 });
+  } finally {
+    server.close();
+  }
+});
