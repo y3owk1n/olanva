@@ -819,7 +819,7 @@ function VendorTest({ name, module }: { name: string; module: Module }) {
       <h2 className="font-semibold">Test</h2>
       <p className="mt-0.5 mb-3 text-sm text-muted-foreground">
         {module.testMode === "marked"
-          ? <>Send your latest events to your URL, marked with <code className="font-mono text-[13px]">&quot;test&quot;: true</code>. Use them to set up the tool on the other end.</>
+          ? <>Send your latest events to your URL, marked with <code className="font-mono text-[13px]">&quot;test&quot;: true</code>. Whatever listens there runs on them, so use this while you set it up.</>
           : <>Send your latest events to {module.title}&apos;s test mode and see its answer. Nothing goes live.</>}
       </p>
       <form onSubmit={submit} className="grid gap-3">
