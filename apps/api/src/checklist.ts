@@ -49,7 +49,7 @@ const ITEMS: Item[] = [
     freshMs: HOUR,
     // Only through the site's own /_e/ path, which the browser reports as same-origin.
     evidence: (tx, ws, _, since) =>
-      latest(tx, sql`select max(e.received_at) as at from events e join sources s on s.id = e.source_id where e.workspace_id = ${ws} and e.received_at > ${since} and s.type = 'browser' and e.type = 'page' and e.own_origin`),
+      latest(tx, sql`select max(e.received_at) as at from events e join sources s on s.id = e.source_id where e.workspace_id = ${ws} and e.received_at > ${since} and s.type = 'browser' and e.type = 'page' and (e.own_origin or s.collect_host is not null)`),
   },
   {
     id: "identity",

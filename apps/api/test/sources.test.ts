@@ -837,3 +837,25 @@ test("B224 a source shows when it last sent, and a website's check says whether 
     server.close();
   }
 });
+
+test("B229 an owner names a subdomain of the site to collect on, the tag points there, and a host outside the site is refused", async () => {
+  const w = await h.workspace({ mia: { role: "owner" }, max: { role: "marketer" } });
+  const mia = w.users.mia!;
+  const made = await mia.post(`${w.path}/sources`, { name: "shop", type: "browser", origins: ["https://www.shop.example"] });
+  const id = made.body.source.id;
+  const set = (who: typeof mia, collectHost: string | null) => who.patch(`${w.path}/sources/${id}`, { collectHost });
+
+  expect((await set(w.users.max!, "collect.shop.example")).status).toBe(403);
+  expect((await set(mia, "collect.elsewhere.example")).body.error.message).toBe("collect.elsewhere.example is not under your site's address. Use a subdomain of it, such as collect.shop.example");
+  expect((await set(mia, "https://Collect.Shop.Example/")).body).toMatchObject({ collectHost: "collect.shop.example" });
+  const listed = (await mia.get(`${w.path}/sources`)).body.sources.find((s: any) => s.id === id);
+  expect(listed.tag).toContain(`src="https://collect.shop.example/v1/sdk.js?k=${made.body.source.writeKey}"`);
+
+  // One host belongs to one source.
+  const other = await h.workspace({ ana: { role: "owner" } });
+  const theirs = await other.users.ana!.post(`${other.path}/sources`, { name: "shop", type: "browser", origins: ["https://shop.example"] });
+  expect((await other.users.ana!.patch(`${other.path}/sources/${theirs.body.source.id}`, { collectHost: "collect.shop.example" })).status).toBe(409);
+
+  expect((await set(mia, null)).body).toMatchObject({ collectHost: null });
+  expect((await mia.get(`${w.path}/sources`)).body.sources.find((s: any) => s.id === id).tag).toContain('src="/_e/v1/sdk.js');
+});

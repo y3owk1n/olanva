@@ -49,7 +49,8 @@ export function sourceRoutes(deps: ApiDeps) {
     if (!view) throw new ApiError(404, "no such source");
     return c.json(view);
   });
-  // B224: whether each of a website's addresses loads, carries its tag and forwards /_e/ here.
+  // B224: whether each of a website's addresses loads, carries its tag and forwards /_e/ here, or
+  // with a collect host, whether that host reaches here (B229).
   // Only the source's saved addresses are fetched, and only yes or no comes back.
   w.post("/sources/:id/check", async (c) => {
     const m = c.get("member");
@@ -69,7 +70,8 @@ export function sourceRoutes(deps: ApiDeps) {
     };
     const origins = await Promise.all(
       s.origins.slice(0, 5).map(async (origin) => {
-        const [page, sdk] = await Promise.all([get(origin), get(`${origin}/_e/v1/sdk.js?k=${encodeURIComponent(s.writeKey)}`)]);
+        const base = s.collectHost ? `https://${s.collectHost}` : `${origin}/_e`;
+        const [page, sdk] = await Promise.all([get(origin), get(`${base}/v1/sdk.js?k=${encodeURIComponent(s.writeKey)}`)]);
         return { origin, loads: page !== undefined, tag: !!page && page.includes("/v1/sdk.js") && page.includes(s.writeKey), forward: !!sdk && sdk.includes(m.workspaceId) };
       }),
     );
