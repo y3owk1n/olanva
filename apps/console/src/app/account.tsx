@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { call } from "@/lib/api";
 import { showError } from "@/lib/workspace";
-import { Field } from "@/pages/health";
+import { TextField } from "@/components/text-field";
 
 const initials = (email: string) => email.slice(0, 2).toUpperCase();
 
@@ -94,9 +94,9 @@ function ChangePassword({ open, onOpenChange }: { open: boolean; onOpenChange: (
             <DialogTitle>Change password</DialogTitle>
             <DialogDescription>At least 12 characters. Your other sessions are signed out.</DialogDescription>
           </DialogHeader>
-          <Field label="Current password" name="current" type="password" autoComplete="current-password" required />
-          <Field label="New password" name="next" type="password" autoComplete="new-password" minLength={12} required />
-          <Field label="New password again" name="again" type="password" autoComplete="new-password" minLength={12} required />
+          <TextField label="Current password" name="current" type="password" autoComplete="current-password" required />
+          <TextField label="New password" name="next" type="password" autoComplete="new-password" minLength={12} required />
+          <TextField label="New password again" name="again" type="password" autoComplete="new-password" minLength={12} required />
           <DialogFooter>
             <Button type="submit" disabled={busy}>
               Change password

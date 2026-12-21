@@ -1,14 +1,21 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { Link } from "react-router";
+import { Bell, BellRing, HeartPulse, ShieldAlert, TriangleAlert } from "lucide-react";
+import { Confirm } from "@/components/confirm";
+import { TextField } from "@/components/text-field";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemSeparator, ItemTitle } from "@/components/ui/item";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageHeader } from "@/app/shell";
-import { call, get, type Alert, type AlertRule, type Health, type MatchShares, type PathCounts, type Source, type Traffic } from "@/lib/api";
+import { call, get, type Alert as AlertRow, type AlertRule, type Health, type MatchShares, type PathCounts, type Source, type Traffic } from "@/lib/api";
 import { DayCounts } from "@/lib/day-counts";
 import { ago, count, plural } from "@/lib/format";
 import { can, Failed, showError, useDraft, useWorkspace } from "@/lib/workspace";
@@ -30,7 +37,7 @@ export function HealthPage() {
 
   return (
     <>
-      <PageHeader title="Health" lede="Every event routed to a destination, and what happened to it. The counts for each destination add up to what was routed.">
+      <PageHeader title="Health" lede="What happened to every event sent to each destination.">
         <Tabs value={win} onValueChange={(v) => setWin(v as typeof win)}>
           <TabsList>
             <TabsTrigger value="24h">24 hours</TabsTrigger>
@@ -40,28 +47,45 @@ export function HealthPage() {
       </PageHeader>
       {h.error && <Failed error={h.error} retry={() => h.refetch()} />}
       {h.data && <TrafficLine t={h.data.traffic[win]} />}
-      {h.data && rows.length === 0 && <p className="text-muted-foreground">Nothing routed in this window yet. Destinations show here once events reach them.</p>}
-      <div className="grid gap-10">
+      {h.data && rows.length === 0 && (
+        <Empty className="border">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <HeartPulse />
+            </EmptyMedia>
+            <EmptyTitle>Nothing sent in this window</EmptyTitle>
+            <EmptyDescription>Destinations show here once events reach them.</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      )}
+      <div className="grid gap-4">
         {rows.map(([name, d]) => (
-          <section key={name} id={name} aria-labelledby={`h-${name}`} className="scroll-mt-8">
-            <div className="mb-3 flex flex-wrap items-baseline justify-between gap-3">
-              <h2 id={`h-${name}`} className="text-xl font-semibold">
-                {d.title} <span className="font-mono text-sm font-normal text-muted-foreground">{name}</span>
+          <section key={name} id={name} aria-labelledby={`h-${name}`} className="scroll-mt-8 rounded-xl border bg-card p-5">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <h2 id={`h-${name}`} className="flex items-baseline gap-2 text-lg font-semibold">
+                <Link to={`../destinations/${name}`} relative="path" className="underline-offset-4 hover:underline">
+                  {d.title}
+                </Link>
+                {name !== d.title.toLowerCase() && <span className="text-sm font-normal text-muted-foreground">{name}</span>}
               </h2>
               <ReplayDead destination={name} dead={Object.values(d.paths).reduce((n, p) => n + (p.statuses["dead"] ?? 0), 0)} />
             </div>
             <div className="grid gap-5">
+              {h.data?.csp
+                .filter((r) => r.destination === name)
+                .map((r) => (
+                  <Alert key={`${r.host} ${r.directive}`} variant="destructive">
+                    <ShieldAlert />
+                    <AlertTitle>Your site blocks {r.host}</AlertTitle>
+                    <AlertDescription>
+                      Add it to {r.directive} in your site&apos;s Content Security Policy, or {d.title} cannot run on the page. Last seen {ago(r.lastSeenAt)}.
+                    </AlertDescription>
+                  </Alert>
+                ))}
               {Object.entries(d.paths).map(([p, counts]) => (
                 <PathBar key={p} path={p} counts={counts} />
               ))}
               {h.data?.match[name] && <Match name={name} m={h.data.match[name]} />}
-              {h.data?.csp
-                .filter((r) => r.destination === name)
-                .map((r) => (
-                  <p key={`${r.host} ${r.directive}`} role="alert" className="text-sm font-medium text-destructive">
-                    Your site&apos;s Content Security Policy blocks {r.host}. Add it to {r.directive} on your site, or {d.title} cannot run on the page. Last seen {ago(r.lastSeenAt)}.
-                  </p>
-                ))}
             </div>
           </section>
         ))}
@@ -76,21 +100,27 @@ export function HealthPage() {
 function RuleFires({ rules }: { rules: Health["rules"] }) {
   return (
     <section aria-labelledby="h-rules" className="mt-12">
-      <h2 id="h-rules" className="text-xl font-semibold">
+      <h2 id="h-rules" className="text-lg font-semibold">
         Codeless events
       </h2>
-      <p className="mt-1 max-w-2xl text-muted-foreground">How often each published rule fired, by day. A rule stops firing when the page it reads changes.</p>
-      <ul className="mt-5 grid max-w-4xl gap-6" aria-label="Codeless rules">
+      <p className="mt-0.5 text-sm text-muted-foreground">Fires per day. A rule stops firing when the page it reads changes.</p>
+      <ul className="mt-4 grid divide-y rounded-xl border bg-card" aria-label="Codeless rules">
         {rules.map((r) => (
-          <li key={r.id}>
+          <li key={r.id} className="grid gap-3 p-4">
             <p className="font-medium">
-              {r.event} <span className="font-mono text-sm font-normal text-muted-foreground">{r.id}</span>
-              {!r.enabled && <span className="ml-2 text-sm font-normal text-muted-foreground">Turned off</span>}
+              {r.event} <span className="text-sm font-normal text-muted-foreground">{r.id}</span>
+              {!r.enabled && (
+                <Badge variant="secondary" className="ml-2">
+                  Off
+                </Badge>
+              )}
             </p>
             {r.silent && (
-              <p role="alert" className="mt-1 text-sm font-medium text-destructive">
-                {r.id} fired every day for a week and not once yesterday. The page it reads may have changed. Test it on the live site from Codeless events.
-              </p>
+              <Alert variant="destructive">
+                <TriangleAlert />
+                <AlertTitle>{r.id} stopped firing</AlertTitle>
+                <AlertDescription>It fired every day for a week and not once yesterday. The page may have changed. Test it on the live site from Codeless events.</AlertDescription>
+              </Alert>
             )}
             <DayCounts days={r.days} label={`${r.id} per day`} />
           </li>
@@ -104,8 +134,9 @@ function RuleFires({ rules }: { rules: Health["rules"] }) {
 function TrafficLine({ t }: { t: Traffic }) {
   if (t.events === 0) return null;
   return (
-    <p className="mb-8 text-sm">
-      <span className="font-medium tabular-nums">{plural(t.events, "event", "events")}</span> collected, {count(t.beforeConsent)} of them before consent. {plural(t.visitors, "visitor", "visitors")}, counted only once they consent.
+    <p className="mb-6 text-sm text-muted-foreground">
+      <span className="font-medium text-foreground tabular-nums">{plural(t.events, "event", "events")}</span> collected, {count(t.beforeConsent)} before consent.{" "}
+      <span className="font-medium text-foreground tabular-nums">{plural(t.visitors, "visitor", "visitors")}</span>, counted once they consent.
     </p>
   );
 }
@@ -115,14 +146,14 @@ function PathBar({ path, counts }: { path: string; counts: PathCounts }) {
   return (
     <div>
       <p className="mb-1.5 text-sm">
-        <span className="font-medium">{path === "browser" ? "Browser" : "Server"}</span> <span className="text-muted-foreground">{count(counts.total)} routed</span>
+        <span className="font-medium">{path === "browser" ? "From the page" : "From the server"}</span> <span className="text-muted-foreground">{count(counts.total)} events</span>
       </p>
       <div className="flex h-3 overflow-hidden rounded-sm bg-secondary" role="img" aria-label={parts.map(([s, n]) => `${s} ${n}`).join(", ")}>
         {parts.map(([s, n]) => (
           <span key={s} className={tone(s)} style={{ width: `${(n / counts.total) * 100}%` }} />
         ))}
       </div>
-      <dl className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm">
+      <dl className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm">
         {parts.map(([s, n]) => (
           <div key={s} className="flex items-center gap-1.5">
             <span aria-hidden className={`size-2.5 rounded-[2px] ${tone(s)}`} />
@@ -163,7 +194,7 @@ function ReplayDead({ destination, dead }: { destination: string; dead: number }
 function Alerts() {
   const { ws, path } = useWorkspace();
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ["alerts", path], queryFn: () => get<{ rules: AlertRule[]; alerts: Alert[] }>(`${path}/alerts`) });
+  const q = useQuery({ queryKey: ["alerts", path], queryFn: () => get<{ rules: AlertRule[]; alerts: AlertRow[] }>(`${path}/alerts`) });
   const remove = useMutation({
     mutationFn: (id: string) => call("DELETE", `${path}/alert-rules/${id}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["alerts", path] }),
@@ -174,47 +205,69 @@ function Alerts() {
   const open = (q.data?.alerts ?? []).filter((a) => !a.closedAt);
 
   return (
-    <section aria-labelledby="alerts" className="mt-14">
-      <div className="mb-3 flex items-baseline justify-between gap-3">
-        <h2 id="alerts" className="text-xl font-semibold">
-          Alerts
-        </h2>
+    <section aria-labelledby="alerts" className="mt-12">
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 id="alerts" className="text-lg font-semibold">
+            Alerts
+          </h2>
+          <p className="mt-0.5 text-sm text-muted-foreground">Get an email or Slack message when something needs a look.</p>
+        </div>
         {can(ws, "edit") && <AlertForm />}
       </div>
       {open.length > 0 && (
-        <ul className="mb-6 grid gap-2">
+        <div className="mb-4 grid gap-2">
           {open.map((a) => (
-            <li key={a.id} className="rounded-md border border-fault/40 bg-fault/6 px-4 py-3">
-              <p className="font-medium">{a.message}</p>
-              <p className="text-sm text-muted-foreground">
+            <Alert key={a.id} variant="destructive">
+              <BellRing />
+              <AlertTitle>{a.message}</AlertTitle>
+              <AlertDescription>
                 {byId.get(a.ruleId)?.name}. Raised {ago(a.openedAt)}
-              </p>
-            </li>
+              </AlertDescription>
+            </Alert>
           ))}
-        </ul>
+        </div>
       )}
       {q.error ? (
         <Failed error={q.error} retry={() => q.refetch()} />
       ) : !q.data ? null : rules.length === 0 ? (
-        <p className="text-muted-foreground">No alert rules. Add one to hear about dead deliveries or a drop in an event's volume.</p>
+        <Empty className="border">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <Bell />
+            </EmptyMedia>
+            <EmptyTitle>No alert rules</EmptyTitle>
+            <EmptyDescription>Hear about failed deliveries, a drop in an event, or a source going quiet.</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
       ) : (
-        <ul className="divide-y border-y">
-          {rules.map((r) => (
-            <li key={r.id} className="flex flex-wrap items-baseline justify-between gap-3 py-3">
-              <div>
-                <p className="font-medium">{r.name}</p>
-                <p className="text-sm text-muted-foreground">
-                  {r.kind === "silence" ? `Nothing from ${r.source} in ${r.window}` : `${r.kind === "dead" ? `Dead deliveries to ${r.destination}` : `${r.event} events`} ${r.direction} ${count(r.threshold)} in ${r.window}`}. Tells {[...r.emails, ...(r.slackHint ? [`Slack (…${r.slackHint})`] : [])].join(", ") || "no one yet"}
-                </p>
-              </div>
-              {can(ws, "edit") && (
-                <Button variant="ghost" size="sm" onClick={() => remove.mutate(r.id)}>
-                  Remove
-                </Button>
-              )}
-            </li>
+        <ItemGroup aria-label="Alert rules" className="rounded-xl border bg-card">
+          {rules.map((r, i) => (
+            <div role="listitem" key={r.id}>
+              {i > 0 && <ItemSeparator />}
+              <Item className="rounded-none">
+                <ItemMedia variant="icon" className="size-9 rounded-lg text-muted-foreground">
+                  <Bell />
+                </ItemMedia>
+                <ItemContent>
+                  <ItemTitle>{r.name}</ItemTitle>
+                  <ItemDescription className="line-clamp-none">
+                    {r.kind === "silence" ? `Nothing from ${r.source} in ${r.window}` : `${r.kind === "dead" ? `Dead deliveries to ${r.destination}` : `${r.event} events`} ${r.direction} ${count(r.threshold)} in ${r.window}`}. Tells {[...r.emails, ...(r.slackHint ? [`Slack (…${r.slackHint})`] : [])].join(", ") || "no one yet"}
+                  </ItemDescription>
+                </ItemContent>
+                {can(ws, "edit") && (
+                  <ItemActions>
+                    <Confirm title={`Remove ${r.name}?`} action="Remove" onConfirm={() => remove.mutate(r.id)}>
+                      <Button variant="ghost" size="sm">
+                        Remove
+                      </Button>
+                    </Confirm>
+                  </ItemActions>
+                )}
+              </Item>
+            </div>
           ))}
-        </ul>
+        </ItemGroup>
       )}
     </section>
   );
@@ -266,10 +319,10 @@ function AlertForm() {
         <DialogHeader>
           <DialogTitle>Add alert rule</DialogTitle>
         </DialogHeader>
-        <form onSubmit={submit} className="grid gap-4">
-          <Field label="Name" name="name" required placeholder="Meta purchases failing" />
-          <div className="grid gap-2">
-            <Label>Watch</Label>
+        <form onSubmit={submit} className="grid gap-5">
+          <TextField label="Name" name="name" required placeholder="Meta purchases failing" />
+          <Field>
+            <FieldLabel>Watch</FieldLabel>
             <Select value={kind} onValueChange={(v) => setKind(v as typeof kind)}>
               <SelectTrigger>
                 <SelectValue />
@@ -280,10 +333,10 @@ function AlertForm() {
                 <SelectItem value="silence">A source going quiet</SelectItem>
               </SelectContent>
             </Select>
-          </div>
+          </Field>
           {kind === "silence" ? (
-            <div className="grid gap-2">
-              <Label>Source</Label>
+            <Field>
+              <FieldLabel>Source</FieldLabel>
               <Select value={source} onValueChange={setSource}>
                 <SelectTrigger aria-label="Source">
                   <SelectValue placeholder="Choose a source" />
@@ -296,10 +349,10 @@ function AlertForm() {
                   ))}
                 </SelectContent>
               </Select>
-            </div>
+            </Field>
           ) : kind === "dead" ? (
-            <div className="grid gap-2">
-              <Label>Destination</Label>
+            <Field>
+              <FieldLabel>Destination</FieldLabel>
               <Select value={destination} onValueChange={setDestination}>
                 <SelectTrigger>
                   <SelectValue placeholder="Choose a destination" />
@@ -312,12 +365,12 @@ function AlertForm() {
                   ))}
                 </SelectContent>
               </Select>
-            </div>
+            </Field>
           ) : (
             <>
-              <Field label="Event" name="event" required placeholder="Order Completed" />
-              <div className="grid gap-2">
-                <Label>Alert when the count is</Label>
+              <TextField label="Event" name="event" required placeholder="Order Completed" />
+              <Field>
+                <FieldLabel>Alert when the count is</FieldLabel>
                 <Select value={direction} onValueChange={(v) => setDirection(v as typeof direction)}>
                   <SelectTrigger>
                     <SelectValue />
@@ -327,39 +380,29 @@ function AlertForm() {
                     <SelectItem value="above">Above the threshold</SelectItem>
                   </SelectContent>
                 </Select>
-              </div>
+              </Field>
             </>
           )}
           {kind === "silence" ? (
-            <Field label="Nothing arrives for" name="window" required defaultValue="24h" hint="Such as 6h or 2d" />
+            <TextField label="Nothing arrives for" name="window" required defaultValue="24h" hint="Such as 6h or 2d" />
           ) : (
             <div className="grid grid-cols-2 gap-4">
-              <Field label="Threshold" name="threshold" type="number" min={0} required defaultValue="1" />
-              <Field label="Within" name="window" required defaultValue="1h" hint="Such as 15m, 1h or 1d" />
+              <TextField label="Threshold" name="threshold" type="number" min={0} required defaultValue="1" />
+              <TextField label="Within" name="window" required defaultValue="1h" hint="Such as 15m, 1h or 1d" />
             </div>
           )}
           {me.mail ? (
-            <Field label="Email to" name="emails" placeholder="you@shop.example, team@shop.example" />
+            <TextField label="Email to" name="emails" placeholder="you@shop.example, team@shop.example" />
           ) : (
-            <Field label="Email to" name="emails" disabled hint="Email is off on this server. An admin turns it on by setting FW_SMTP_URL and FW_MAIL_FROM. Slack still works." />
+            <TextField label="Email to" name="emails" disabled hint="Email is off on this server. An admin turns it on by setting FW_SMTP_URL and FW_MAIL_FROM. Slack still works." />
           )}
-          <Field label="Slack webhook URL" name="slack" type="url" placeholder="https://hooks.slack.com/services/…" hint="Stored sealed. Only its last four characters are shown again." />
+          <TextField label="Slack webhook URL" name="slack" type="url" placeholder="https://hooks.slack.com/services/…" hint="Stored sealed. Only its last four characters are shown again." />
           <DialogFooter>
             <Button type="submit">Add alert rule</Button>
           </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
-  );
-}
-
-export function Field({ label, name, hint, ...input }: { label: string; name: string; hint?: string } & React.ComponentProps<typeof Input>) {
-  return (
-    <div className="grid gap-2">
-      <Label htmlFor={`f-${name}`}>{label}</Label>
-      <Input id={`f-${name}`} name={name} {...input} />
-      {hint && <p className="text-sm text-muted-foreground">{hint}</p>}
-    </div>
   );
 }
 
@@ -388,9 +431,10 @@ function Match({ name, m }: { name: string; m: { week: MatchShares; before: Matc
         ))}
       </dl>
       {m.warnings.map((w) => (
-        <p key={w} role="alert" className="mt-2 text-sm font-medium text-destructive">
-          {w}
-        </p>
+        <Alert key={w} variant="destructive" className="mt-3">
+          <TriangleAlert />
+          <AlertTitle>{w}</AlertTitle>
+        </Alert>
       ))}
     </div>
   );

@@ -12,7 +12,7 @@ import { call, get, type Connector, type JsonSchema, type Source, type SourceHea
 import { DayCounts } from "@/lib/day-counts";
 import { ago } from "@/lib/format";
 import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
-import { Field } from "./health";
+import { TextField } from "@/components/text-field";
 
 const NAME = /^[a-z][a-z0-9_-]{0,62}$/;
 // signingSecret reads as "Signing secret".
@@ -83,7 +83,7 @@ function SettingFields({ schema, current = {} }: { schema: JsonSchema; current?:
               {p.description && <p className="text-sm text-muted-foreground">{p.description}</p>}
             </div>
           );
-        return <Field key={k} label={label} name={k} required={required.has(k)} defaultValue={value === undefined ? "" : String(value)} {...(p.description ? { hint: p.description } : {})} />;
+        return <TextField key={k} label={label} name={k} required={required.has(k)} defaultValue={value === undefined ? "" : String(value)} {...(p.description ? { hint: p.description } : {})} />;
       })}
     </>
   );
@@ -148,9 +148,9 @@ export function ConnectApp() {
                   ))}
                 </ol>
               )}
-              <Field label="Name" name="__name" required placeholder="forms" className="font-mono" />
+              <TextField label="Name" name="__name" required placeholder="forms" className="font-mono" />
               {module.secrets.map((k) => (
-                <Field key={k} label={words(k)} name={`__secret_${k}`} type="password" required hint="Stored sealed. Only its last four characters are shown again." />
+                <TextField key={k} label={words(k)} name={`__secret_${k}`} type="password" required hint="Stored sealed. Only its last four characters are shown again." />
               ))}
               <SettingFields schema={module.settings} />
             </>

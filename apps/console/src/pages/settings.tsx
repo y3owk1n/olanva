@@ -20,7 +20,7 @@ import { call, get, type ApiKey, type MemberRow, type Role, type Source, type Wo
 import { ago } from "@/lib/format";
 import { SavedInput } from "@/lib/saved-input";
 import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
-import { Field } from "./health";
+import { TextField } from "@/components/text-field";
 import { ConnectApp } from "./source";
 
 const ROLES: Record<Role, string> = { owner: "Owner: everything, including people and sources", marketer: "Marketer: edits and publishes", privacy: "Privacy: reads, and erases people", viewer: "Viewer: reads only" };
@@ -245,8 +245,8 @@ function AddMember({ save }: { save: (email: string, role: Role, approver: boole
               {me.instanceAdmin ? "Give a name to make a new account. Leave it empty to add someone who already has one." : "They need a Fluxwren account first. An instance admin makes accounts."}
             </DialogDescription>
           </DialogHeader>
-          <Field label="Email" name="email" type="email" required />
-          {me.instanceAdmin && <Field label="Name for a new account" name="name" maxLength={100} />}
+          <TextField label="Email" name="email" type="email" required />
+          {me.instanceAdmin && <TextField label="Name for a new account" name="name" maxLength={100} />}
           <div className="grid gap-2">
             <Label>Role</Label>
             <Select value={role} onValueChange={(r) => setRole(r as Role)}>
@@ -370,7 +370,7 @@ function Sources() {
                   <DialogHeader>
                     <DialogTitle>Add source</DialogTitle>
                   </DialogHeader>
-                  <Field label="Name" name="name" required placeholder="web" />
+                  <TextField label="Name" name="name" required placeholder="web" />
                   <div className="grid gap-2">
                     <Label>Kind</Label>
                     <Select value={type} onValueChange={(t) => setType(t as Source["type"])}>
@@ -383,7 +383,7 @@ function Sources() {
                       </SelectContent>
                     </Select>
                   </div>
-                  {type === "browser" && <Field label="Site addresses" name="origins" required placeholder="https://shop.example" hint="Events are only taken from these. Separate several with commas." />}
+                  {type === "browser" && <TextField label="Site addresses" name="origins" required placeholder="https://shop.example" hint="Events are only taken from these. Separate several with commas." />}
                   <DialogFooter>
                     <Button type="submit">Add source</Button>
                   </DialogFooter>
