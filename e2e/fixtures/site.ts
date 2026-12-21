@@ -4,9 +4,10 @@ import { GetObjectCommand, ListObjectsV2Command } from "@aws-sdk/client-s3";
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
 import { createIngest } from "@fluxwren/ingest";
-import { fromRawLogLine, type RawLogLine } from "@fluxwren/spec";
+import { asSystem } from "@fluxwren/db";
+import type { RawLogLine } from "@fluxwren/spec";
 import { freshBucket, freshDatabase, seedSource, testS3, type TestDatabase } from "@fluxwren/testkit";
-import { flushRawLog } from "@fluxwren/worker";
+import { flushRawLog, openLines } from "@fluxwren/worker";
 
 export type Site = {
   origin: string;
@@ -56,7 +57,9 @@ export async function startSite(opts: { now?: () => Date } = {}): Promise<Site> 
       for (const o of list.Contents ?? []) {
         const obj = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: o.Key }));
         const text = gunzipSync(await obj.Body!.transformToByteArray()).toString();
-        for (const l of text.trim().split("\n")) events.push(fromRawLogLine(JSON.parse(l) as RawLogLine));
+        const lines = text.trim().split("\n").map((l) => JSON.parse(l) as RawLogLine);
+        // Personal fields unsealed with their keys, as replay reads them.
+        for (const { event } of await asSystem(t.db, (tx) => openLines(tx, workspaceId, lines))) events.push(event);
       }
       return events;
     },
