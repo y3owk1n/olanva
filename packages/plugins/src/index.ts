@@ -75,7 +75,7 @@ const npmInstall: Installer = async (dir) => {
   await promisify(execFile)(process.execPath, [cli, "install", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund"], { cwd: dir, timeout: 300_000 });
 };
 
-// What a process loaded at start, by the version and browser switch it saw then.
+// What a process has loaded, by the version and browser switch it last saw.
 export type Loaded = { package: string; version: string; browser: boolean; status: "loaded" | "refused"; reason?: string };
 
 type Lock = Record<string, { version?: string; integrity?: string }>;
@@ -88,51 +88,114 @@ async function readLock(dir: string): Promise<Lock> {
   }
 }
 
-// D30: at start, every process installs the pinned set into dir and adds the modules to the
-// catalogue. A package whose integrity differs from the pinned hash is refused, so every replica
-// runs the same code. A browser part is left out until an admin enables it (B201).
-export async function loadPlugins(db: Db, opts: { dir: string; install?: Installer }): Promise<Loaded[]> {
-  const rows = await asSystem(db, (tx) => tx.select().from(plugins));
-  if (!rows.length) return [];
-  let lock = await readLock(opts.dir);
-  if (!rows.every((r) => lock[r.package]?.version === r.version)) {
-    const dependencies = Object.fromEntries(rows.map((r) => [r.package, r.version]));
-    try {
-      await mkdir(opts.dir, { recursive: true });
-      await writeFile(join(opts.dir, "package.json"), `${JSON.stringify({ private: true, dependencies }, null, 2)}\n`);
-      await (opts.install ?? npmInstall)(opts.dir);
-    } catch (err) {
-      // The process still starts, and events for these modules wait for the next start (B129).
-      const reason = `could not install: ${err instanceof Error ? err.message : String(err)}`;
-      process.stderr.write(`plugins not loaded: ${reason}\n`);
-      return rows.map((r) => ({ package: r.package, version: r.version, browser: r.browser, status: "refused", reason }));
-    }
-    lock = await readLock(opts.dir);
-  }
-  const out: Loaded[] = [];
-  for (const r of rows) {
-    try {
-      await loadOne(r, lock, opts.dir);
-      out.push({ package: r.package, version: r.version, browser: r.browser, status: "loaded" });
-    } catch (err) {
-      const reason = err instanceof Error ? err.message : String(err);
-      process.stderr.write(`plugin ${r.package}@${r.version} not loaded: ${reason}\n`);
-      out.push({ package: r.package, version: r.version, browser: r.browser, status: "refused", reason });
-    }
-  }
-  return out;
-}
-
 type Row = typeof plugins.$inferSelect;
 type Exported = { destinations?: DestinationModule<any>[]; sources?: SourceModule<any>[] };
+// What a loaded plugin put in the catalogue, so it can be taken out again.
+type Added = { destinations: Map<string, DestinationModule<any>>; sources: Map<string, SourceModule<any>>; parts: Map<string, string> };
 
-async function loadOne(r: Row, lock: Lock, dir: string): Promise<void> {
+// D30: the admin's plugins, kept in step with the plugins table while the process runs. Each
+// pinned version installs into its own directory, so an upgrade imports new files rather than
+// the copy Node already holds. A package whose integrity differs from the pinned hash is refused,
+// so every replica runs the same code. A browser part is left out until an admin enables it (B201).
+export class Plugins {
+  loaded: Loaded[] = [];
+  private added = new Map<string, Added>();
+  private seen = "";
+  private at = 0;
+  private running: Promise<Loaded[]> | undefined;
+
+  constructor(
+    private db: Db,
+    private opts: { dir: string; install?: Installer; retryMs?: number; now?: () => number },
+  ) {}
+
+  // One sync at a time. A caller during one gets its result.
+  sync(): Promise<Loaded[]> {
+    return (this.running ??= this.run().finally(() => (this.running = undefined)));
+  }
+
+  // B235: checks the table every few seconds, so a change needs no restart.
+  watch(ms = 5_000): () => void {
+    const t = setInterval(() => {
+      this.sync().catch((err) => process.stderr.write(`plugins not synced: ${err instanceof Error ? err.message : String(err)}\n`));
+    }, ms);
+    t.unref();
+    return () => clearInterval(t);
+  }
+
+  private async run(): Promise<Loaded[]> {
+    const now = (this.opts.now ?? Date.now)();
+    const rows = await asSystem(this.db, (tx) => tx.select().from(plugins));
+    const seen = JSON.stringify(rows.map((r) => [r.package, r.version, r.integrity, r.browser]).sort());
+    // A refused plugin is tried again now and then, as npm may be back.
+    const retry = this.loaded.some((l) => l.status === "refused") && now - this.at >= (this.opts.retryMs ?? 60_000);
+    if (seen === this.seen && !retry) return this.loaded;
+
+    // Everything that waits happens first. The catalogue then changes in one step, as routing reads it.
+    const same = (r: Row) => this.loaded.find((l) => l.package === r.package && l.version === r.version && l.browser === r.browser && l.status === "loaded");
+    const next: Loaded[] = [];
+    const adds = new Map<string, Added>();
+    for (const r of rows) {
+      const kept = same(r);
+      if (kept) {
+        next.push(kept);
+        adds.set(r.package, this.added.get(r.package)!);
+        continue;
+      }
+      try {
+        adds.set(r.package, await prepare(r, this.opts));
+        next.push({ package: r.package, version: r.version, browser: r.browser, status: "loaded" });
+      } catch (err) {
+        // The process runs on, and events for these modules wait until it loads (B129).
+        const reason = err instanceof Error ? err.message : String(err);
+        process.stderr.write(`plugin ${r.package}@${r.version} not loaded: ${reason}\n`);
+        next.push({ package: r.package, version: r.version, browser: r.browser, status: "refused", reason });
+      }
+    }
+    for (const a of this.added.values()) {
+      for (const [name, m] of a.destinations) if (catalogue[name] === m) delete catalogue[name];
+      for (const [name, m] of a.sources) if (connectors[name] === m) delete connectors[name];
+      for (const [name, path] of a.parts) if (browserParts.get(name) === path) browserParts.delete(name);
+    }
+    for (const a of adds.values()) {
+      for (const [name, m] of a.destinations) catalogue[name] = m;
+      for (const [name, m] of a.sources) connectors[name] = m;
+      for (const [name, path] of a.parts) browserParts.set(name, path);
+    }
+    this.added = adds;
+    this.loaded = next;
+    this.seen = seen;
+    this.at = now;
+    return next;
+  }
+}
+
+// Where a pinned version is: baked into the shared directory of an image, or in its own.
+async function installed(r: Row, opts: { dir: string; install?: Installer }): Promise<{ root: string; lock: Lock }> {
+  const shared = await readLock(opts.dir);
+  if (shared[r.package]?.version === r.version) return { root: resolve(opts.dir, "node_modules", r.package), lock: shared };
+  const own = join(opts.dir, "versions", `${r.package.replace("/", "+")}@${r.version}`);
+  let lock = await readLock(own);
+  if (lock[r.package]?.version !== r.version) {
+    try {
+      await mkdir(own, { recursive: true });
+      await writeFile(join(own, "package.json"), `${JSON.stringify({ private: true, dependencies: { [r.package]: r.version } }, null, 2)}\n`);
+      await (opts.install ?? npmInstall)(own);
+    } catch (err) {
+      throw new Error(`could not install: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    lock = await readLock(own);
+  }
+  return { root: resolve(own, "node_modules", r.package), lock };
+}
+
+async function prepare(r: Row, opts: { dir: string; install?: Installer }): Promise<Added> {
+  const { root, lock } = await installed(r, opts);
   const l = lock[r.package];
   if (!l) throw new Error("npm did not install it");
   if (l.version !== r.version) throw new Error(`npm installed ${l.version}, not the pinned ${r.version}`);
   if (l.integrity !== r.integrity) throw new Error("its integrity hash differs from the one pinned at install");
   const manifest = manifestSchema.parse(r.modules);
-  const root = resolve(dir, "node_modules", r.package);
   const pj = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
   const mod = await import(pathToFileURL(inside(root, entryOf(pj))).href);
   const exported = (mod.fluxwren ?? mod.default?.fluxwren ?? mod.default ?? {}) as Exported;
@@ -143,13 +206,13 @@ async function loadOne(r: Row, lock: Lock, dir: string): Promise<void> {
   for (const name of dest.keys()) if (!declared.has(`destination:${name}`)) throw new Error(`it exports the destination ${name}, which its manifest does not declare`);
   for (const name of src.keys()) if (!declared.has(`source:${name}`)) throw new Error(`it exports the source ${name}, which its manifest does not declare`);
 
-  const adds: (() => void)[] = [];
+  const added: Added = { destinations: new Map(), sources: new Map(), parts: new Map() };
   for (const spec of manifest.modules) {
     if (coreName(spec.name)) throw new Error(`${spec.name} is a built-in module's name`);
     if (spec.kind === "source") {
       const m = src.get(spec.name);
       if (!m) throw new Error(`it declares the source ${spec.name} but does not export it`);
-      adds.push(() => (connectors[spec.name] = m));
+      added.sources.set(spec.name, m);
       continue;
     }
     const m = dest.get(spec.name);
@@ -161,17 +224,15 @@ async function loadOne(r: Row, lock: Lock, dir: string): Promise<void> {
     if (spec.browser && r.browser) {
       const part = inside(root, spec.browser);
       await stat(part);
-      adds.push(() => {
-        browserParts.set(spec.name, part);
-        catalogue[spec.name] = module;
-      });
+      added.parts.set(spec.name, part);
+      added.destinations.set(spec.name, module);
     } else if (module.server) {
       // Off the site until an admin enables the browser part, so server only meanwhile.
       const { browser: _, ...server } = module;
-      adds.push(() => (catalogue[spec.name] = { ...server, defaultPath: "server" }));
+      added.destinations.set(spec.name, { ...server, defaultPath: "server" });
     }
   }
-  for (const add of adds) add();
+  return added;
 }
 
 // The file its package exports, as Node would import it.
