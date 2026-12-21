@@ -209,7 +209,7 @@ test("B6 an event more than 30 minutes after the last gets a new session, and wi
 });
 
 test("B10 landing click ids reach every later event for 90 days when granted on the landing page", async ({ page }) => {
-  await open(page, "/?gclid=G1&fbclid=F1&ScCid=S1");
+  await open(page, "/?gclid=G1&fbclid=F1&ScCid=S1&epik=P1");
   await fw(page).consent(["analytics", "marketing"]);
   const landing = await sent(page);
   await open(page, "/next");
@@ -218,13 +218,13 @@ test("B10 landing click ids reach every later event for 90 days when granted on 
   await page.evaluate(() => fetch("/api/order", { method: "POST" }));
   skew = 91 * 864e5;
   const expired = await sent(page);
-  expect((await ctxOf(landing)).clickIds).toEqual({ gclid: "G1", fbclid: "F1", ScCid: "S1" });
-  expect((await ctxOf(later)).clickIds).toEqual({ gclid: "G1", fbclid: "F1", ScCid: "S1" });
+  expect((await ctxOf(landing)).clickIds).toEqual({ gclid: "G1", fbclid: "F1", ScCid: "S1", epik: "P1" });
+  expect((await ctxOf(later)).clickIds).toEqual({ gclid: "G1", fbclid: "F1", ScCid: "S1", epik: "P1" });
   expect((await ctxOf(expired)).clickIds).toBeUndefined();
   // The backend's event carries them too.
   const rows = await asSystem(site.t.db, (tx) => tx.select().from(events).where(eq(events.name, "Order Paid")));
   const order = rows.sort((a, b) => a.id - b.id).at(-1)!;
-  expect((order.body as { context: { clickIds?: unknown } }).context.clickIds).toEqual({ gclid: "G1", fbclid: "F1", ScCid: "S1" });
+  expect((order.body as { context: { clickIds?: unknown } }).context.clickIds).toEqual({ gclid: "G1", fbclid: "F1", ScCid: "S1", epik: "P1" });
 });
 
 test("B215 a page's utm_ parameters ride on its events as context.campaign, later pages of a granted visit keep them, and a denial forgets them", async ({ page }) => {

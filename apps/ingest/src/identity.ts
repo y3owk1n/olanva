@@ -22,7 +22,7 @@ export function touch(id: FwId, now: number): FwId {
 
 // B10: a landing page's click ids last 90 days.
 const CLICK_TTL = 90 * 24 * 60 * 60 * 1000;
-export const CLICK_PARAMS = ["gclid", "gbraid", "wbraid", "fbclid", "ttclid", "msclkid", "li_fat_id", "ScCid"] as const;
+export const CLICK_PARAMS = ["gclid", "gbraid", "wbraid", "fbclid", "ttclid", "msclkid", "li_fat_id", "ScCid", "epik"] as const;
 
 // The id with the landing page's click ids added (granted) or all of them dropped (not).
 export function withClicks(id: FwId, clicks: Record<string, string>, allowed: boolean, now: number): FwId {
