@@ -4,6 +4,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { decryptSecrets, encryptSecrets, hint } from "@fluxwren/config";
 import { apiKeys, asSystem, auditLog, configVersions, connections, hashSecret, members, newApiKey, newSecret, newWriteKey, ROLES, sources, workspaces, type Tx } from "@fluxwren/db";
+import { snippet } from "@fluxwren/recipes";
 import { workspace } from "./actor.js";
 import { audit } from "./audit.js";
 import { ApiError, need, type ApiDeps, type Env } from "./context.js";
@@ -299,7 +300,7 @@ export function routes(deps: ApiDeps) {
       ),
     );
     const by = new Map(seen.rows.map((r) => [r.source_id, r]));
-    return c.json({ sources: rows.map((s) => ({ ...s, lastEventAt: by.has(s.id) ? new Date(by.get(s.id)!.at).toISOString() : null, lastDay: by.get(s.id)?.day ?? 0 })) });
+    return c.json({ sources: rows.map((s) => ({ ...s, lastEventAt: by.has(s.id) ? new Date(by.get(s.id)!.at).toISOString() : null, lastDay: by.get(s.id)?.day ?? 0, tag: s.type === "browser" ? snippet(s.writeKey) : null })) });
   });
   w.post("/sources", async (c) => {
     const m = c.get("member");
