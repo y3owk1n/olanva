@@ -773,3 +773,16 @@ export const traitQueryState = pgTable(
   },
   (t) => [primaryKey({ columns: [t.workspaceId, t.query] })],
 );
+
+// D30: an npm package an instance admin installed, pinned by version and integrity. For the whole
+// instance, so it has no workspace and no row policy. modules is the manifest the package declares,
+// shown before install (B201). A browser part stays off the site until browser is set.
+export const plugins = pgTable("plugins", {
+  package: text().primaryKey(),
+  version: text().notNull(),
+  integrity: text().notNull(),
+  modules: jsonb().notNull(),
+  browser: boolean().notNull().default(false),
+  installedBy: text().notNull(),
+  installedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+});

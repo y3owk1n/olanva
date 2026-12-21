@@ -225,6 +225,13 @@
       "when": 1797816004016,
       "tag": "0031_audiences",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797852508722,
+      "tag": "0032_plugins",
+      "breakpoints": true
     }
   ]
 }
