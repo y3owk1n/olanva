@@ -24,7 +24,7 @@ const SKIP_WORDS: Record<string, string> = {
 const UNROUTED_WORDS: Record<Unrouted | "later", string> = {
   off: "It was turned off.",
   "not listed": "This event isn't one it sends.",
-  warehouse: "It loads all events in batches, not one at a time.",
+  warehouse: "It loads events in batches, only those its purposes allow.",
   audiences: "It syncs audiences, not events.",
   later: "It was published after this event arrived.",
 };
@@ -122,11 +122,13 @@ export function observe(deps: ApiDeps) {
     const [{ config }, routedBy] = await c.get("ws")((tx) => Promise.all([published(tx, ws), first.configVersion == null ? undefined : versionConfig(tx, ws, first.configVersion)]));
     const taken = new Set(rows.map((d) => d.destination));
     const notSent: { destination: string; module: string; why: Unrouted | "later"; reason: string }[] = [];
-    for (const [name, d] of Object.entries(routedBy?.destinations ?? {})) {
+    // A consent record only updates the person, so no destination is meant to take it.
+    const routes = first.body["type"] === "consent" ? {} : (routedBy?.destinations ?? {});
+    for (const [name, d] of Object.entries(routes)) {
       const r = route(d, deps.catalogue[d.module], first.body as Record<string, unknown>);
       if (!taken.has(name) && "skip" in r) notSent.push({ destination: name, module: d.module, why: r.skip, reason: UNROUTED_WORDS[r.skip] });
     }
-    for (const [name, d] of Object.entries(config.destinations)) if (!taken.has(name) && !routedBy?.destinations[name]) notSent.push({ destination: name, module: d.module, why: "later", reason: UNROUTED_WORDS.later });
+    if (first.body["type"] !== "consent") for (const [name, d] of Object.entries(config.destinations)) if (!taken.has(name) && !routedBy?.destinations[name]) notSent.push({ destination: name, module: d.module, why: "later", reason: UNROUTED_WORDS.later });
     return c.json({
       eventId: id,
       copies,
