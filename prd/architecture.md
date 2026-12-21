@@ -394,9 +394,17 @@ audience: {
   keys: [{ kind: "email" }, { kind: "phone_digits" }],   // normalised and hashed per vendor (D14)
   create(name, settings) -> { id },    // finds a list of that name first
   add(id, members, settings), remove(id, members, settings), replace?(id, members, settings),
-  status(id, settings) -> { status, size?, matchRate?, detail },   // as the vendor reports them (B115)
+  status?(id, settings) -> { status, size?, matchRate?, detail },  // as the vendor reports them (B115)
+  plain?: true,                        // an engagement tool (D29): keys sent as normalised values, not hashed
+  traits?: true,                       // members carry the traits the destination's settings choose (B190)
 }
 ```
+
+A member is `{ email?, phone?, user_id?, traits? }`. The ledger
+(`audience_sent`) keeps what the vendor's remove needs: the hashes for an ad
+platform, the values for an engagement tool, and a digest of the traits
+sent, so a changed trait is a delta. An erasure deletes an engagement
+tool's ledger rows as it asks the tool to delete the person.
 
 ```ts
 warehouse: {
