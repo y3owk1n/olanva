@@ -396,7 +396,7 @@ audience: {
   add(id, members, settings), remove(id, members, settings), replace?(id, members, settings),
   status?(id, settings) -> { status, size?, matchRate?, detail },  // as the vendor reports them (B115)
   plain?: true,                        // an engagement tool (D29): keys sent as normalised values, not hashed
-  traits?: true,                       // members carry the traits the destination's settings choose (B190)
+  traits?(settings) -> string[],       // the traits members carry, as the destination's settings choose (B190)
 }
 ```
 

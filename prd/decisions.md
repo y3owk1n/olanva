@@ -581,8 +581,10 @@ list), or a boolean attribute per audience where the tool has no list API
 that takes people (Braze, Dittofeed). The destination's chosen traits are
 set on the same people. A sync never makes someone marketable: it creates a
 person only where the tool has a state that is not subscribed (Klaviyo with
-no consent, Mailchimp `transactional`). Elsewhere it updates people the tool
-already has, and says how many it skipped.
+no consent, Mailchimp `transactional`), or with no address to message
+(Dittofeed, keyed by user id). Elsewhere it updates people the tool already
+has, and says how many it skipped. No trait is sent under a name the tool
+keeps for subscription.
 
 Templates use trait variables with defaults, in a closed syntax, previewed
 against real profiles. Rich email design comes from the engagement tool or
