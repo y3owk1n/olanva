@@ -829,7 +829,7 @@ function VendorTest({ name, module }: { name: string; module: Module }) {
                   <Minus className="size-3" />
                 </span>
                 <p className="min-w-0">
-                  <span className="font-medium text-foreground">{s.event}</span> not sent. {s.reason}
+                  <span className="font-medium text-foreground">{s.event}</span> not sent. {s.reason.replace(/^./, (c) => c.toUpperCase())}
                 </p>
               </li>
             ))}

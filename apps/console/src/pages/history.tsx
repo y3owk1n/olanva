@@ -35,6 +35,7 @@ const DID: Record<string, string> = {
   "privacy.erase": "Erased a person",
   "privacy.export": "Exported a person's data",
   "privacy.downloaded": "Downloaded an export",
+  "privacy.erased": "Erased a person",
   "source.create": "Added a source",
   "source.update": "Changed a source",
   "tagger.open": "Opened the tagger",

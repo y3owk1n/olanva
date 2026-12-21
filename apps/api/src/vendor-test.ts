@@ -59,7 +59,8 @@ export async function vendorTest(deps: ApiDeps, tx: Tx, ws: string, actor: Actor
   for (const e of rows) {
     // What the marketer knows the event by: its name, or its type for page and identify.
     const b = e.body as { event?: string; type?: string; name?: string };
-    const event = b.event ?? (b.type === "page" && b.name ? `Page ${b.name}` : (b.type ?? "event"));
+    const kind = (b.type ?? "event").replace(/^./, (c) => c.toUpperCase());
+    const event = b.event ?? (b.type === "page" && b.name ? `Page ${b.name}` : kind);
     if (sends.length >= (req.eventIds?.length ? 20 : 5)) break;
     const eventId = uuidv7();
     const body = { ...(e.body as Record<string, unknown>), messageId: eventId };
