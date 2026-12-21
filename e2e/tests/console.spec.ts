@@ -42,6 +42,13 @@ async function publish(page: Page) {
   await expect(page.locator('section[aria-label="Unpublished changes"]')).toHaveCount(0);
 }
 
+// B226: events are picked, never typed.
+async function pickEvent(page: Page, label: string, name: string) {
+  await page.getByLabel(label).click();
+  await page.getByPlaceholder("Search events").fill(name);
+  await page.getByRole("option", { name: new RegExp(`^${name}`) }).click();
+}
+
 test("B142 the console shows only the workspaces the user belongs to, with their role in each", async ({ page }) => {
   const kim = await app.user("Kim");
   const other = await app.user("Other");
@@ -162,9 +169,8 @@ test("B203 in the console an event rule renames an event, and an event not liste
   await signIn(page, mia);
   await addWebhook(page, ws, "orders", vendor.url);
 
-  await page.getByLabel("Event to add").fill("Order Completed");
-  await page.getByLabel("Event to add").press("Enter");
-  // Typing on while the rename saves keeps both. The save is held until the typing is done.
+  await pickEvent(page, "Event to add", "Order Completed");
+  // Adding an event while the rename saves keeps both. The save is held until the pick is done.
   let release = () => {};
   const held = new Promise<void>((r) => (release = r));
   await page.route("**/draft", async (route) => {
@@ -172,17 +178,19 @@ test("B203 in the console an event rule renames an event, and an event not liste
     await route.continue();
   });
   await page.getByLabel("Name Order Completed arrives as").fill("purchase");
-  await page.getByLabel("Event to add").pressSequentially("Signed Up");
+  await pickEvent(page, "Event to add", "Signed Up");
   const saved = page.waitForResponse((r) => r.url().endsWith("/draft") && r.request().method() === "PUT");
   release();
   await saved;
-  // Two frames, so React has rendered the saved draft.
-  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-  await expect(page.getByLabel("Name Order Completed arrives as")).toHaveValue("purchase");
-  await expect(page.getByLabel("Event to add")).toBeFocused();
-  await expect(page.getByLabel("Event to add")).toHaveValue("Signed Up");
-  await page.getByLabel("Event to add").press("Enter");
   await expect(page.getByLabel("Name Signed Up arrives as")).toBeVisible();
+  // B226: a listed event is not offered again, and page views are.
+  await page.getByLabel("Event to add").click();
+  await page.getByPlaceholder("Search events").fill("Signed Up");
+  await expect(page.getByText("No event by that name.")).toBeVisible();
+  await page.getByPlaceholder("Search events").fill("Page views");
+  await page.keyboard.press("Enter");
+  await expect(page.getByLabel("Path for page")).toBeVisible();
+  await expect(page.getByRole("cell", { name: "Page views" })).toBeVisible();
   await expect(page.getByLabel("Name Order Completed arrives as")).toHaveValue("purchase");
   await page.getByLabel("Every other event").click();
   await page.getByRole("option", { name: "Not sent" }).click();
@@ -244,8 +252,7 @@ test("B232 a marketer picks the Snapchat name an event arrives as, and Snap gets
   await page.getByLabel("Access token").fill("snap".padEnd(40, "x"));
   await page.getByRole("button", { name: "Add to draft" }).click();
   await page.waitForURL(/\/destinations\/snapchat$/);
-  await page.getByPlaceholder("Order Completed, page, identify").fill("Lead Created");
-  await page.getByRole("button", { name: "Add event" }).click();
+  await pickEvent(page, "Event to add", "Lead Created");
   await page.getByLabel("Name Lead Created arrives as").click();
   await page.getByRole("option", { name: "SIGN_UP", exact: true }).click();
   await expect(page.getByLabel("Name Lead Created arrives as")).toHaveText("SIGN_UP");
@@ -525,8 +532,7 @@ test("B138 in the console an override sets a field from the event with a transfo
   const s = await app.sources(ws);
   await signIn(page, mia);
   await addWebhook(page, ws, "orders", vendor.url);
-  await page.getByLabel("Event to add").fill("Order Completed");
-  await page.getByLabel("Event to add").press("Enter");
+  await pickEvent(page, "Event to add", "Order Completed");
 
   await page.getByRole("button", { name: "Overrides for Order Completed" }).click();
   const dialog = page.getByRole("dialog");
