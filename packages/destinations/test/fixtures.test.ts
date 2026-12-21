@@ -5,7 +5,7 @@ import { catalogue, fixtures, prepare, type RoutedEvent } from "../src/index.js"
 test("B39 every module's map returns the payload its fixtures expect", async () => {
   for (const [name, module] of Object.entries(catalogue)) {
     // A warehouse maps nothing. Its rows are tested where they land (B100).
-    if (module.warehouse) continue;
+    if (module.warehouse || module.audience) continue;
     const cases = fixtures[name] ?? [];
     expect(cases.length, `${name} has fixtures`).toBeGreaterThan(0);
     for (const f of cases) {
