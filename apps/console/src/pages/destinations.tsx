@@ -25,7 +25,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { PageHeader } from "@/app/shell";
 import { EventPicker } from "@/components/event-picker";
 import { call, get, type AudienceStatus, type Condition, type Connection, type Destination, type FieldRule, type Health, type JsonSchema, type Module, type Path, type Rule, type Scalar, type Transform } from "@/lib/api";
-import { ago, count, deliveries } from "@/lib/format";
+import { ago, count, deliveries, keyLabel } from "@/lib/format";
 import { SavedInput } from "@/lib/saved-input";
 import { can, Failed, showError, useDraft, useWorkspace } from "@/lib/workspace";
 
@@ -551,7 +551,6 @@ const USUAL = "__usual";
 const PATHS: Record<Path, string> = { server: "From the server", browser: "From the browser", both: "Both, sent once" };
 
 function Rules({ d, module, edit, update }: { d: Destination; module: Module; edit: boolean; update: (fn: (x: Destination) => void) => void }) {
-  const [event, setEvent] = useState("");
   const rules = Object.entries(d.events ?? {}).filter(([k]) => k !== "*");
   const others = !d.events || "*" in d.events;
   const paths = (module.browser ? ["server", "browser", "both"] : ["server"]) as Path[];
@@ -581,7 +580,7 @@ function Rules({ d, module, edit, update }: { d: Destination; module: Module; ed
         <TableBody>
           {rules.map(([k, r]) => (
             <TableRow key={k}>
-              <TableCell className="font-mono text-[13px]">{k}</TableCell>
+              <TableCell className="font-mono text-[13px]">{keyLabel(k)}</TableCell>
               <TableCell>
                 <Select value={r.path ?? module.defaultPath} disabled={!edit || paths.length === 1} onValueChange={(v) => set(k, { ...r, path: v as Path })}>
                   <SelectTrigger size="sm" aria-label={`Path for ${k}`}>
@@ -672,30 +671,13 @@ function Rules({ d, module, edit, update }: { d: Destination; module: Module; ed
           </TableRow>
         </TableBody>
       </Table>
-      {edit && (
-        <form
-          className="mt-4 flex max-w-md gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const k = event.trim();
-            if (!k) return;
-            set(k, {});
-            setEvent("");
-          }}
-        >
-          <Input value={event} onChange={(e) => setEvent(e.target.value)} placeholder="Order Completed, page, identify" aria-label="Event to add" />
-          <Button type="submit" variant="outline">
-            Add event
-          </Button>
-        </form>
-      )}
+      {edit && <EventPicker label="Event to add" placeholder="Add an event" value="" onChange={(k) => set(k, {})} calls exclude={rules.map(([k]) => k)} className="mt-4 w-full max-w-md" />}
     </section>
   );
 }
 
 // B213: the events an engagement tool gets, each on the person it already has. None until chosen.
 function ChosenEvents({ d, module, edit, update }: { d: Destination; module: Module; edit: boolean; update: (fn: (x: Destination) => void) => void }) {
-  const [event, setEvent] = useState("");
   const chosen = Object.entries(d.events ?? {}).filter(([k]) => k !== "*");
   const set = (key: string, rule: Rule | null) =>
     update((x) => {
@@ -755,23 +737,7 @@ function ChosenEvents({ d, module, edit, update }: { d: Destination; module: Mod
           </TableBody>
         </Table>
       )}
-      {edit && (
-        <form
-          className="flex max-w-md gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const k = event.trim();
-            if (!k) return;
-            set(k, {});
-            setEvent("");
-          }}
-        >
-          <EventPicker label="Event to send" value={event} onChange={setEvent} className="min-w-0 flex-1" />
-          <Button type="submit" variant="outline">
-            Add event
-          </Button>
-        </form>
-      )}
+      {edit && <EventPicker label="Event to send" placeholder="Add an event" value="" onChange={(k) => set(k, {})} exclude={chosen.map(([k]) => k)} className="w-full max-w-md" />}
     </section>
   );
 }

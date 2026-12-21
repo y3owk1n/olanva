@@ -14,6 +14,10 @@ export function ago(at: string | Date | null | undefined): string {
 export const when = (at: string | Date) => dtf.format(new Date(at));
 
 const KIND: Record<string, string> = { page: "Page view", screen: "Screen view", identify: "Identify", group: "Group", alias: "Alias" };
+// The calls a destination rule can key on besides a named event.
+export const CALLS: Record<string, string> = { page: "Page views", screen: "Screen views", identify: "Identifies" };
+// A rule key in words: a named event as it is, a call by what it is.
+export const keyLabel = (k: string) => CALLS[k] ?? k;
 // A track event by its name, anything else by what kind it is.
 export const eventLabel = (e: { type: string; name?: string | null; event?: string }) => (e.type === "track" ? (e.event ?? e.name ?? "Track") : (KIND[e.type] ?? e.type));
 export const count = (n: number) => n.toLocaleString("en");
