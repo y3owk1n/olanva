@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, like, or, sql } from "drizzle-orm";
 import { ID_TYPE as TYPE, identifiersOf, identityRules, type Config, type Id, type IdentityRules } from "@fluxwren/config";
 import { events, identifiers, ingestQueue, profileClickIds, profileConsent, profiles, refusedLinks, rollups, traits, type Tx } from "@fluxwren/db";
 import { commerce, deriveEventId } from "@fluxwren/spec";
@@ -192,8 +192,13 @@ async function keepTrait(c: Ctx, profile: string, name: string, value: unknown, 
   const { tx, ws, rules } = c;
   const [cur] = await tx.select().from(traits).where(and(eq(traits.workspaceId, ws), eq(traits.profileId, profile), eq(traits.name, name))).for("update");
   if (cur) {
-    const [mine, theirs] = [rules.standing(name, source), rules.standing(name, cur.source)];
-    if (mine > theirs || (mine === theirs && at < cur.at)) return;
+    // B216: the first campaign is the earliest, whatever the source.
+    if (name.startsWith("first_utm_")) {
+      if (at >= cur.at) return;
+    } else {
+      const [mine, theirs] = [rules.standing(name, source), rules.standing(name, cur.source)];
+      if (mine > theirs || (mine === theirs && at < cur.at)) return;
+    }
   }
   await tx
     .insert(traits)
@@ -253,6 +258,19 @@ export async function profileStep(tx: Tx, ws: string, config: Config | undefined
     for (const [k, v] of Object.entries(t as Body).slice(0, 200)) if (v !== undefined && v !== null) await keepTrait(c, profile, `${prefix}${k}`.slice(0, 100), v, source.name, at);
   }
 
+  // B216: the first and the latest campaign, each written as one set.
+  const campaign = campaignOf(body);
+  if (campaign) {
+    for (const [prefix, earliest] of [["first_utm_", true], ["last_utm_", false]] as const) {
+      const set = await tx.select({ at: traits.at }).from(traits).where(and(eq(traits.workspaceId, ws), eq(traits.profileId, profile), like(traits.name, `${prefix}%`))).limit(1).for("update");
+      const held = set[0]?.at;
+      if (held && (earliest ? at >= held : at < held)) continue;
+      await tx.delete(traits).where(and(eq(traits.workspaceId, ws), eq(traits.profileId, profile), like(traits.name, `${prefix}%`)));
+      await tx.insert(traits).values(Object.entries(campaign).map(([k, v]) => ({ workspaceId: ws, profileId: profile, name: `${prefix}${k}`, value: v as unknown as object, source: source.name, at })));
+      await touch(c, profile);
+    }
+  }
+
   // D27: the latest click id of each kind, with when it was captured.
   const clicks = body["context"]?.["clickIds"];
   const seen = body["context"]?.["clickSeen"] ?? {};
@@ -283,6 +301,25 @@ export async function profileStep(tx: Tx, ws: string, config: Config | undefined
       on conflict (workspace_id, profile_id, event, day, dims) do update set count = rollups.count + 1, value_sum = rollups.value_sum + excluded.value_sum`);
   }
   return profile;
+}
+
+const UTM: Record<string, string> = { utm_source: "source", utm_medium: "medium", utm_campaign: "campaign", utm_term: "term", utm_content: "content" };
+
+// The campaign a track or page event came with, as trait names without their prefix:
+// context.campaign, or else the utm_ parameters of its page address.
+function campaignOf(body: Body): Record<string, string> | undefined {
+  if (body["type"] !== "track" && body["type"] !== "page") return undefined;
+  const out: Record<string, string> = {};
+  const given = body["context"]?.["campaign"];
+  if (given && typeof given === "object") {
+    for (const [k, name] of [["source", "source"], ["medium", "medium"], ["name", "campaign"], ["term", "term"], ["content", "content"]] as const)
+      if (typeof given[k] === "string" && given[k]) out[name] = given[k].slice(0, 500);
+  } else {
+    const page = body["context"]?.["page"] ?? {};
+    const search = typeof page["search"] === "string" ? page["search"] : typeof page["url"] === "string" ? (URL.parse(page["url"])?.search ?? "") : "";
+    for (const [k, v] of new URLSearchParams(search)) if (UTM[k] && v) out[UTM[k]] = v.slice(0, 500);
+  }
+  return Object.keys(out).length ? out : undefined;
 }
 
 // The profile an event's identifiers have now, without linking anything.

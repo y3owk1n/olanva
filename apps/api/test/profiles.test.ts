@@ -349,3 +349,20 @@ test("B214 a profile's activity counts its events across a merge, lists recent e
   const detail = (await s.users.mia!.get(`${s.path}/events/${order.eventId}`)).body;
   expect(detail.copies[0].profileId).toEqual(expect.any(String));
 });
+
+test("B216 a profile keeps its first and latest campaign, each set whole, and a merge keeps the earlier first", async () => {
+  const s = await shop();
+  const page = (anonymousId: string, timestamp: string, context: object) => s.fromWeb({ type: "page", anonymousId, timestamp, context });
+  await page("m1", "2026-12-01T00:00:00Z", { page: { search: "?utm_source=google&utm_medium=cpc&utm_campaign=brand" } });
+  await s.fromWeb({ type: "track", event: "Signed Up", anonymousId: "m1", timestamp: "2026-12-10T00:00:00Z", context: { campaign: { source: "newsletter" } } });
+  // An older visit arriving late is not the latest, but it is the first.
+  await page("m1", "2026-11-20T00:00:00Z", { page: { url: "https://shop.example/?utm_source=tiktok&utm_campaign=launch" } });
+  // An identify carries no campaign of its own.
+  await s.fromWeb({ type: "identify", anonymousId: "m1", traits: { email: "mo@shop.example" }, context: { campaign: { source: "ignored" } } });
+  const utm = (p: any) => Object.fromEntries(Object.entries(p.traits).filter(([k]) => k.includes("_utm_")).map(([k, t]: [string, any]) => [k, t.value]));
+  expect(utm(await s.by("anonymous_id", "m1"))).toEqual({ first_utm_source: "tiktok", first_utm_campaign: "launch", last_utm_source: "newsletter" });
+
+  await page("m2", "2026-11-02T00:00:00Z", { campaign: { source: "partner", name: "fall" } });
+  await s.fromWeb({ type: "identify", anonymousId: "m2", traits: { email: "mo@shop.example" } });
+  expect(utm(await s.by("email", "mo@shop.example"))).toMatchObject({ first_utm_source: "partner", first_utm_campaign: "fall", last_utm_source: "newsletter" });
+});
