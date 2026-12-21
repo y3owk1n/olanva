@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { Check, Copy } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { InputGroupButton } from "@/components/ui/input-group";
 import { cn } from "@/lib/utils";
 
 // Copies a value and turns its icon into a tick for a moment. The name stays the same.
-export function CopyButton({ value, label }: { value: string; label: string }) {
+// With text it is a small button of its own, otherwise an icon inside an input group.
+export function CopyButton({ value, label, text }: { value: string; label: string; text?: string }) {
   const [done, setDone] = useState(false);
   useEffect(() => {
     if (!done) return;
@@ -12,13 +14,28 @@ export function CopyButton({ value, label }: { value: string; label: string }) {
     return () => clearTimeout(t);
   }, [done]);
   const icon = "absolute transition-[opacity,transform] duration-200 ease-out";
-  return (
-    <InputGroupButton size="icon-xs" aria-label={label} onClick={() => void navigator.clipboard.writeText(value).then(() => setDone(true))} className="relative">
-      <Copy className={cn(icon, done && "scale-50 opacity-0")} />
-      <Check className={cn(icon, "text-flow", !done && "scale-50 opacity-0")} />
+  const copy = () => void navigator.clipboard.writeText(value).then(() => setDone(true));
+  const inner = (
+    <>
+      <span className="relative grid size-4 place-items-center">
+        <Copy className={cn(icon, done && "scale-50 opacity-0")} />
+        <Check className={cn(icon, "text-flow", !done && "scale-50 opacity-0")} />
+      </span>
       <span aria-live="polite" className="sr-only">
         {done ? "Copied" : ""}
       </span>
+    </>
+  );
+  if (text)
+    return (
+      <Button type="button" variant="ghost" size="sm" aria-label={label} onClick={copy} className="-my-1 h-7 px-2 text-muted-foreground">
+        {inner}
+        {done ? "Copied" : text}
+      </Button>
+    );
+  return (
+    <InputGroupButton size="icon-xs" aria-label={label} onClick={copy}>
+      {inner}
     </InputGroupButton>
   );
 }

@@ -103,7 +103,7 @@ export function Destinations() {
                     <ItemContent className="min-w-0 gap-0.5">
                       <ItemTitle className="text-base">
                         {m?.title ?? d.module}
-                        {shared.has(d.module) && <span className="font-mono text-xs font-normal text-muted-foreground">{name}</span>}
+                        {shared.has(d.module) && <span className="text-sm font-normal text-muted-foreground">{name}</span>}
                       </ItemTitle>
                       <ItemDescription className="truncate">{m ? does(m) : "Tool not installed"}</ItemDescription>
                     </ItemContent>
@@ -403,7 +403,7 @@ export function DestinationView() {
         icon={<KindIcon module={module} className="size-12" />}
         meta={
           <>
-            <span className="font-mono">{name}</span>
+            <span>Named {name}</span>
             {change === "added" ? (
               <Badge className="bg-draft/10 text-draft">Not published yet</Badge>
             ) : (

@@ -257,9 +257,14 @@ export function SourcePage() {
                     </InputGroupAddon>
                   </InputGroup>
                 ) : (
-                  <p className="text-sm text-muted-foreground">
-                    The collector&apos;s address followed by <code className="font-mono text-xs">/v1/hooks/{source.id}</code>. An admin can set FW_COLLECTOR_URL so this shows in full.
-                  </p>
+                  <div className="text-sm text-muted-foreground">
+                    <p>Fluxwren doesn&apos;t know its public address yet, so it can&apos;t show this one. Ask whoever runs Fluxwren to set it.</p>
+                    <Reveal label="For whoever runs Fluxwren" className="mt-2">
+                      <p className="mt-1">
+                        Set FW_COLLECTOR_URL to the collector&apos;s public address. This source&apos;s address is that followed by /v1/hooks/{source.id}.
+                      </p>
+                    </Reveal>
+                  </div>
                 )}
               </Panel>
             )}

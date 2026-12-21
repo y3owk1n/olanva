@@ -217,7 +217,7 @@ test("B34 the console shows, for one event, each copy and each destination's sta
   await expect(page.getByText(/^From (web|api)/)).toHaveCount(2);
   const hook = page.getByRole("listitem").filter({ has: page.getByText("hook", { exact: true }) });
   await expect(hook.getByText("sent", { exact: true })).toBeVisible();
-  await hook.getByText("Payload and answer").click();
+  await hook.getByText("What was sent and the answer").click();
   await expect(hook.getByText('"status": 200')).toBeVisible();
   // B132: the vendor's message, the field it names and the fix.
   const down = page.getByRole("listitem").filter({ has: page.getByText("down", { exact: true }) });

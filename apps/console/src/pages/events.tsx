@@ -11,6 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PageHeader } from "@/app/shell";
 import { cn } from "@/lib/utils";
+import { CopyButton } from "@/components/copy-button";
 import { ApiFailure, get, type Delivery, type EventDetail, type EventRow, type Module, type Source } from "@/lib/api";
 import { ago, statusWord, when } from "@/lib/format";
 import { Failed, useDraft, useWorkspace } from "@/lib/workspace";
@@ -230,7 +231,7 @@ export function EventView() {
           <>
             <span title={when(first.receivedAt)}>{ago(first.receivedAt)}</span>
             <span>{who({ userId: body["userId"] as string, anonymousId: body["anonymousId"] as string })}</span>
-            <span className="font-mono text-xs">{e.eventId}</span>
+            <CopyButton value={e.eventId} label="Copy the event id" text="Copy id" />
           </>
         }
       />
@@ -303,7 +304,7 @@ function DeliveryRow({ d, module }: { d: Delivery; module: Module | undefined })
         <span className="min-w-0">
           <span className="block font-medium">{module?.title ?? d.destination}</span>
           <span className="block text-xs text-muted-foreground">
-            <span className="font-mono">{d.destination}</span>, {d.path === "browser" ? "from the browser" : "from the server"}
+            <span>{d.destination}</span>, {d.path === "browser" ? "from the browser" : "from the server"}
           </span>
         </span>
         <Badge variant="secondary" className={`ml-auto ${TONE[d.status] ?? ""}`}>
@@ -321,12 +322,12 @@ function DeliveryRow({ d, module }: { d: Delivery; module: Module | undefined })
       {d.error && (
         <div className="mt-2 ml-11 rounded-lg bg-fault/5 px-3 py-2 text-sm">
           <p className="font-medium text-fault">{d.error.message}</p>
-          {d.error.field && <p className="mt-1">Field: <span className="font-mono">{d.error.field}</span></p>}
+          {d.error.field && <p className="mt-1">Field: {d.error.field}</p>}
           {d.error.fix && <p className="mt-1">{d.error.fix}</p>}
         </div>
       )}
       {(d.payload != null || d.response != null) && (
-        <Reveal label="Payload and answer" className="mt-2 ml-11">
+        <Reveal label="What was sent and the answer" className="mt-2 ml-11">
           <div className="grid gap-2 md:grid-cols-2">
             <Json value={d.payload} title="Sent" />
             <Json value={d.response} title="Answer" />
