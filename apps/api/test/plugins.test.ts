@@ -1,11 +1,16 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
+import { asSystem } from "@fluxwren/db";
 import { browserParts, catalogue } from "@fluxwren/destinations";
 import { createIngest } from "@fluxwren/ingest";
 import { loadPlugins } from "@fluxwren/plugins";
 import { seedSource } from "@fluxwren/testkit";
+import { deliverDue } from "@fluxwren/worker";
 import { harness } from "./harness.js";
+import { consent, shop } from "./shop.js";
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -33,18 +38,23 @@ afterAll(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-// What npm leaves behind after installing the package: the package itself and its lockfile.
+// What the plugin sent, by the settings and secret it was given.
+const sent: unknown[] = [];
+(globalThis as { acmeSent?: unknown[] }).acmeSent = sent;
+
+// What npm leaves behind after installing the package: the package, its own copy of zod, and the lockfile.
 async function installed(integrity: string) {
   const root = join(dir, "node_modules", "fluxwren-acme");
   await mkdir(join(root, "browser"), { recursive: true });
+  await cp(dirname(fileURLToPath(import.meta.resolve("zod"))), join(dir, "node_modules", "zod"), { recursive: true, dereference: true });
   await writeFile(join(root, "package.json"), JSON.stringify({ name: "fluxwren-acme", version: "1.0.0", type: "module", exports: "./index.js", fluxwren: manifest }));
   await writeFile(
     join(root, "index.js"),
     `import { z } from "zod";
 export const fluxwren = { destinations: [{
-  name: "acme", title: "Acme Analytics", category: "analytics", settings: z.object({ siteId: z.string() }), secrets: [],
+  name: "acme", title: "Acme Analytics", category: "analytics", settings: z.object({ siteId: z.string(), apiKey: z.string() }), secrets: ["apiKey"],
   defaultPath: "browser", browser: true, map: (e) => e, validate: () => [], maxEventAgeMs: 86400000,
-  server: { batchSize: 10, send: async (p) => p.map(() => ({ ok: true })) },
+  server: { batchSize: 10, send: async (p, s) => p.map((e) => (globalThis.acmeSent.push({ event: e.messageId, siteId: s.siteId, apiKey: s.apiKey }), { ok: true })) },
 }] };`,
   );
   await writeFile(join(root, "browser", "acme.js"), "/* the acme browser part */\n");
@@ -83,7 +93,12 @@ test("B201 installing a plugin shows the hosts it calls and the purposes it need
   expect(catalogue["acme"]).not.toHaveProperty("browser");
 
   const web = await seedSource(h.t.db, "browser", ["https://shop.example"], w.ws, "web");
-  expect((await admin.put(`${w.path}/draft`, { config: { v: 1, destinations: { acme: { module: "acme", settings: { siteId: "s1" }, purposes: ["analytics"] } } } })).status).toBe(200);
+  const acme = { module: "acme", settings: { siteId: "s1" }, purposes: ["analytics"] };
+  // The plugin's own schema says which secret it needs.
+  expect((await admin.put(`${w.path}/draft`, { config: { v: 1, destinations: { acme } } })).status).toBe(200);
+  expect((await admin.post(`${w.path}/publish`)).body.error.issues).toContainEqual({ path: "destinations.acme.connection", message: "Acme Analytics needs a connection with apiKey" });
+  expect((await admin.put(`${w.path}/connections/acme`, { module: "acme", secrets: { apiKey: "k-123" } })).status).toBe(200);
+  expect((await admin.put(`${w.path}/draft`, { config: { v: 1, destinations: { acme: { ...acme, connection: "acme" } } } })).status).toBe(200);
   expect((await admin.post(`${w.path}/publish`)).status).toBe(200);
   const sdk = async () => (await createIngest(h.t.db).request(`/v1/sdk.js?k=${web.writeKey}`)).text();
   expect(await sdk()).not.toContain("the acme browser part");
@@ -103,4 +118,39 @@ test("B201 a plugin whose installed package differs from the pinned integrity is
   const [loaded] = await reload();
   expect(loaded).toMatchObject({ package: "fluxwren-acme", status: "refused", reason: "its integrity hash differs from the one pinned at install" });
   expect(catalogue["acme"]).toBeUndefined();
+  // Nor when npm cannot install it, and the process still starts.
+  await rm(join(dir, "node_modules", ".package-lock.json"));
+  expect((await reload())[0]).toMatchObject({ status: "refused", reason: expect.stringMatching(/^npm install failed/) });
+});
+
+test("B129 a plugin's events go with its own settings and secret, and wait with the reason while it is not loaded", async () => {
+  await installed(INTEGRITY);
+  await reload();
+  const s = await shop(h, { destinations: { acme: { module: "acme", connection: "acme", settings: { siteId: "s2" }, purposes: ["analytics"], events: { "Order Completed": { path: "server" } } } } }, { acme: { module: "acme", secrets: { apiKey: "k-456" } } });
+  expect((await s.publish()).status).toBe(200);
+  const deliver = async () => {
+    while ((await deliverDue(await s.deps())) > 0);
+  };
+  const order = (id: string) => ({ type: "track", event: "Order Completed", messageId: id, anonymousId: "a-1", context: consent("analytics") });
+  const status = async (id: string) =>
+    (await asSystem(h.t.db, (tx) => tx.execute<{ status: string; last_error: { message: string } | null }>(sql`select status, last_error from deliveries where workspace_id = ${s.ws} and event_id = ${id}`))).rows;
+
+  await s.collect([order("o1")]);
+  await deliver();
+  expect(sent).toContainEqual({ event: "o1", siteId: "s2", apiKey: "k-456" });
+
+  // The plugin fails to load: its event is routed and held, never lost.
+  await installed("sha512-tampered");
+  await reload();
+  await s.collect([order("o2")]);
+  await deliver();
+  expect(await status("o2")).toEqual([{ status: "retrying", last_error: { message: "module acme is not loaded, see Plugins" } }]);
+
+  // Loaded again at the next start, the held event goes.
+  await installed(INTEGRITY);
+  await reload();
+  s.clock.now += 86_400_000;
+  await deliver();
+  expect(await status("o2")).toEqual([expect.objectContaining({ status: "sent" })]);
+  expect(sent).toContainEqual({ event: "o2", siteId: "s2", apiKey: "k-456" });
 });
