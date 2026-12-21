@@ -339,6 +339,29 @@ test("B150 B227 in the console an approver other than the author reviews each ch
   await expect(page.getByRole("button", { name: /^Publish/ })).toBeDisabled();
 });
 
+test("B234 an event's page says why a destination got no copy of it", async ({ page }) => {
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("Quiet shop", [[mia, "owner"]]);
+  const s = await app.sources(ws);
+  await signIn(page, mia);
+  await addWebhook(page, ws, "picky", vendor.url);
+  await pickEvent(page, "Event to add", "Signed Up");
+  await choose(page, page.getByLabel("Every other event"), "Not sent");
+  await publish(page);
+
+  const id = crypto.randomUUID();
+  await s.fromServer([{ type: "track", event: "Order Completed", messageId: id, userId: "u-1" }]);
+  await app.work();
+  await addWebhook(page, ws, "late", vendor.url);
+  await publish(page);
+
+  await page.goto(`${app.url}/w/${ws}/events/${id}`);
+  const row = (name: string) => page.getByRole("listitem").filter({ has: page.getByText(name, { exact: true }) });
+  await expect(row("picky").getByText("Not sent")).toBeVisible();
+  await expect(row("picky").getByText("This event isn't one it sends.")).toBeVisible();
+  await expect(row("late").getByText("It was published after this event arrived.")).toBeVisible();
+});
+
 test("B34 the console shows, for one event, each copy and each destination's status, payload and answer", async ({ page }) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("Event shop", [[mia, "owner"]]);
