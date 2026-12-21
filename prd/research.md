@@ -287,6 +287,24 @@ response, not from script (D4).
 - **Airbyte** (snippet): connectors are ELv2, the protocol is MIT. Reusing
   connectors would bring ELv2 code into an Apache-2.0 project.
 
+### WooCommerce and Pipedrive, read 2026-12-21
+
+**WooCommerce webhooks** (class-wc-webhook.php on trunk, and woocommerce.com/document/webhooks).
+`X-WC-Webhook-Signature` is base64 HMAC-SHA256 of the body as sent, keyed with the secret
+(HTML entities decoded). `X-WC-Webhook-Topic` such as `order.created`. Saving a webhook sends an
+unsigned `webhook_id=<N>` ping with no WooCommerce headers, which needs a 2xx. `order.created`
+fires for pending orders, drafts excluded. `order.updated` fires on any change and on refunds.
+Deliveries succeed on 200 to 302, and the seventh failure in a row disables the webhook. Order
+fields follow the v3 REST order. Money is decimal text.
+
+**Pipedrive** (pipedrive.readme.io guides and developers.pipedrive.com). A personal token goes in
+`x-api-token` on `https://<company>.pipedrive.com`. v2 lists (`/api/v2/deals`, `/api/v2/persons`)
+take `updated_since` (RFC 3339 without fractions), `sort_by=update_time`, `limit` up to 500 and
+`cursor`, answering `additional_data.next_cursor`, null at the end. A daily token budget per
+company and a burst limit per 2 seconds answer 429. Item fields (`emails` and `phones` as
+`{value, primary, label}`, `won_time`, `person_id`) come from the v2 schema summary, not read
+verbatim.
+
 ## Activation
 
 Each vendor's API, read 2026-12-21 from its own docs, with every URL, in

@@ -461,15 +461,25 @@ payload a destination module produces. The tag is the build order step in
 - B181 [8] A Shopify `orders/create` webhook becomes one `Order Completed`
   with the order id as `dedupKey`, so it dedups with the storefront's own
   event (B22).
+- B220 [8] A WooCommerce `order.created` or `order.updated` webhook for an
+  order that is paid (processing or completed) becomes one `Order Completed`
+  with the order id as `dedupKey`, however many updates follow. A refunded
+  order becomes one `Order Refunded`. An unpaid order is answered and
+  ignored, and the unsigned ping WooCommerce sends when a webhook is saved is
+  answered 2xx.
 - B182 [8] A Stripe `invoice.paid` or `checkout.session.completed` webhook
   becomes the mapped standard event with the Stripe customer id as an
   identifier.
-- B183 [8] A pull source (HubSpot, Salesforce) fetches only records changed
+- B183 [8] A pull source (HubSpot, Salesforce, Pipedrive) fetches only records changed
   since its stored cursor, and a restart resumes from the cursor without
   gaps or repeats of the same change.
 - B184 [8] A CRM record becomes an `identify` with its email, phone and CRM
   id as identifiers, and a configured stage change becomes the mapped event,
   such as `Lead Qualified` or `Deal Won`.
+- B221 [8] A Pipedrive pull turns each person changed since its cursor into
+  an `identify` with their email, phone and Pipedrive id, and a deal won
+  after connecting into one `Deal Won` with its value and currency on the
+  deal's person.
 - B185 [8] A CRM conversion sent to Google Ads carries the `gclid`, `gbraid`
   or `wbraid` the profile was last seen with inside the vendor's click
   window, or hashed email and phone for enhanced conversions when it has
