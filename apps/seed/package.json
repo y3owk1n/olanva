@@ -1,0 +1,24 @@
+{
+  "name": "@fluxwren/seed",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "seed": "node src/seed.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@fluxwren/api": "workspace:*",
+    "@fluxwren/auth": "workspace:*",
+    "@fluxwren/config": "workspace:*",
+    "@fluxwren/db": "workspace:*",
+    "@fluxwren/destinations": "workspace:*",
+    "@fluxwren/ingest": "workspace:*",
+    "@fluxwren/worker": "workspace:*",
+    "@aws-sdk/client-s3": "3.1194.0",
+    "@types/node": "26.6.12",
+    "@types/pg": "8.23.1",
+    "drizzle-orm": "0.45.4",
+    "pg": "8.23.1"
+  }
+}

@@ -1,0 +1,290 @@
+// Fills a workspace with weeks of a small shop's traffic, so every console screen has something
+// to show. It runs the real collector, API and worker in this process on a clock it moves day
+// by day, so history lands where it would have. For development only. Stop pnpm dev first, or
+// its worker takes the events and stamps them today.
+//
+//   node apps/seed/src/seed.ts --workspace <id> [--days 60]
+//
+// Reads dev.env's settings from the environment. Sends nothing to a real vendor: the webhook
+// goes to FW_SEED_WEBHOOK (the demo shop's sink by default) and the warehouse is a local database.
+import { createHash, randomUUID } from "node:crypto";
+import { parseArgs } from "node:util";
+import { S3Client } from "@aws-sdk/client-s3";
+import { createApi, Tail } from "@fluxwren/api";
+import { createAuth } from "@fluxwren/auth";
+import { secretKey as readKey, type Config } from "@fluxwren/config";
+import { apiKeys, asSystem, configVersions, connect, hashSecret, members, newApiKey } from "@fluxwren/db";
+import { catalogue } from "@fluxwren/destinations";
+import { createIngest } from "@fluxwren/ingest";
+import { deliverDue, evaluateAudiences, flushRawLog, routeBatch, runTraitQueries, runWarehouses, VersionCache } from "@fluxwren/worker";
+import { and, eq } from "drizzle-orm";
+import pg from "pg";
+
+const { values: args } = parseArgs({ options: { workspace: { type: "string" }, days: { type: "string", default: "60" } } });
+const ws = args.workspace;
+const days = Number(args.days);
+if (!ws || !Number.isInteger(days) || days < 1 || days > 85) fail("usage: seed --workspace <id> [--days 1-85]");
+
+function env(name: string): string {
+  const v = process.env[name];
+  if (!v) fail(`${name} is not set. Run with dev.env's settings, as pnpm seed does`);
+  return v;
+}
+function fail(message: string): never {
+  process.stderr.write(`${message}\n`);
+  process.exit(1);
+}
+
+const DAY = 86_400_000;
+const realNow = Date.now();
+const start = Math.floor(realNow / DAY) * DAY - days * DAY;
+let at = start;
+const now = () => new Date(at);
+
+// The same shop every run.
+let seed = 20261221;
+function rand(): number {
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rand() * xs.length)]!;
+const chance = (p: number) => rand() < p;
+
+const databaseUrl = env("DATABASE_URL");
+const db = connect(databaseUrl);
+const secretKey = readKey(env("FW_SECRET_KEY"));
+const publicUrl = env("FW_PUBLIC_URL");
+const webhookUrl = process.env["FW_SEED_WEBHOOK"] ?? "http://localhost:8070/hook";
+const warehouseUrl = Object.assign(new URL(databaseUrl), { pathname: "/fluxwren_wh" }).toString();
+const s3 = new S3Client({ endpoint: env("S3_ENDPOINT"), forcePathStyle: true, region: process.env["S3_REGION"] ?? "us-east-1" });
+const bucket = env("S3_BUCKET");
+
+const published = await asSystem(db, (tx) => tx.select({ v: configVersions.version }).from(configVersions).where(eq(configVersions.workspaceId, ws)).limit(1));
+if (published.length) fail(`workspace ${ws} already has a published config. Seed a new workspace`);
+const [owner] = await asSystem(db, (tx) => tx.select({ userId: members.userId }).from(members).where(and(eq(members.workspaceId, ws), eq(members.role, "owner"))).limit(1));
+if (!owner) fail(`workspace ${ws} has no owner to act as`);
+
+const admin = new pg.Client({ connectionString: databaseUrl });
+await admin.connect();
+if (!(await admin.query("select 1 from pg_database where datname = 'fluxwren_wh'")).rowCount) await admin.query("create database fluxwren_wh");
+await admin.end();
+
+// The webhook's stand-in while seeding: it answers 503 on two days, so Health has retries to show.
+const badDays = new Set([Math.floor(days * 0.4), Math.floor(days * 0.75)].map((d) => start + d * DAY));
+const vendor: typeof fetch = async (input) => {
+  const url = String(input instanceof Request ? input.url : input);
+  if (!url.startsWith(webhookUrl)) throw new Error(`the seed sends nothing to ${url}`);
+  return new Response(null, { status: badDays.has(Math.floor(at / DAY) * DAY) ? 503 : 200 });
+};
+
+const auth = createAuth({ pool: db.$client, secret: env("FW_AUTH_SECRET"), baseURL: publicUrl });
+const api = createApi({ db, auth, catalogue, secretKey, publicUrl, now, tail: new Tail(db), rollupDays: 90, fetch: vendor });
+const ingest = createIngest(db, { secretKey, now });
+const versions = new VersionCache(db);
+
+// The owner's key for the seed's own API calls, removed when it is done.
+const key = newApiKey();
+const [k] = await asSystem(db, (tx) =>
+  tx.insert(apiKeys).values({ workspaceId: ws, userId: owner.userId, name: "seed", hash: hashSecret(key), last4: key.slice(-4), createdAt: now() }).returning({ id: apiKeys.id }),
+);
+
+async function call<T = any>(method: string, path: string, body?: unknown): Promise<T> {
+  const r = await api.request(`/api/v1/w/${ws}${path}`, {
+    method,
+    headers: { authorization: `Bearer ${key}`, ...(body === undefined ? {} : { "content-type": "application/json" }) },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  const text = await r.text();
+  if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${text}`);
+  return (text ? JSON.parse(text) : undefined) as T;
+}
+
+async function publish(change: (c: Config) => void, note: string) {
+  const d = await call<{ revision: number; config: Config }>("GET", "/draft");
+  change(d.config);
+  await call("PUT", "/draft", { config: d.config, revision: d.revision });
+  await call("POST", "/publish", { note });
+  await versions.refresh();
+}
+
+// What the worker does between days: route the queue, deliver what is due, and load the warehouse.
+async function work() {
+  await versions.refresh();
+  while ((await routeBatch({ db, versions, catalogue, now })) > 0);
+  while ((await deliverDue({ db, versions, catalogue, now, secretKey, fetch: vendor })) > 0);
+  while ((await flushRawLog({ db, s3, bucket, instance: "seed" })) > 0);
+  await runWarehouses({ db, versions, catalogue, now, secretKey, s3, bucket });
+}
+
+type Ctx = { site: Record<string, string>; web: string; backend: { writeKey: string; secret: string } };
+type Action = { at: number; run: (c: Ctx) => Promise<void> };
+
+const FIRST = ["Ava", "Ben", "Chloe", "Dev", "Ema", "Finn", "Grace", "Hugo", "Iris", "Jon", "Kim", "Leo", "Maya", "Noah", "Olive", "Priya", "Quinn", "Rosa", "Sam", "Tara", "Uma", "Vik", "Wen", "Yara", "Zoe"];
+const LAST = ["Park", "Okafor", "Nguyen", "Silva", "Kowalski", "Haddad", "Tanaka", "Moreau", "Brennan", "Lindqvist", "Ortiz", "Rao", "Fischer", "Abara", "Costa"];
+const PRODUCTS = [
+  { id: "monstera", name: "Monstera", category: "plants", price: 42 },
+  { id: "snake-plant", name: "Snake plant", category: "plants", price: 28 },
+  { id: "fiddle-fig", name: "Fiddle leaf fig", category: "plants", price: 65 },
+  { id: "pothos", name: "Golden pothos", category: "plants", price: 18 },
+  { id: "ceramic-pot", name: "Ceramic pot", category: "pots", price: 24 },
+  { id: "terracotta-set", name: "Terracotta set", category: "pots", price: 36 },
+  { id: "watering-can", name: "Brass watering can", category: "tools", price: 31 },
+  { id: "shears", name: "Pruning shears", category: "tools", price: 22 },
+  { id: "potting-mix", name: "Potting mix", category: "care", price: 12 },
+] as const;
+const CAMPAIGNS = [
+  { source: "instagram", medium: "social", name: "spring-repot" },
+  { source: "google", medium: "cpc", name: "houseplants" },
+  { source: "newsletter", medium: "email", name: "weekly-greens" },
+] as const;
+
+// Shoppers arrive more each week. Each picks a consent answer once, then visits a few times.
+function makeShoppers(days: number) {
+  const out: { actions: Action[] }[] = [];
+  for (let i = 0; i < days * 6; i++) {
+    const first = Math.floor(Math.sqrt(rand()) * days);
+    const name = { first: pick(FIRST), last: pick(LAST) };
+    const email = `${name.first}.${name.last}${i}@example.com`.toLowerCase();
+    const userId = `cus_${createHash("sha256").update(email).digest("hex").slice(0, 10)}`;
+    const purposes = chance(0.7) ? ["analytics", "marketing", "personalization"] : chance(0.65) ? ["analytics"] : [];
+    const campaign = chance(0.4) ? pick(CAMPAIGNS) : undefined;
+    const keen = rand();
+    let browser: { cookie: string; anonymousId: string | null; consent: unknown } | undefined;
+    let known = false;
+    const actions: Action[] = [];
+    let d = first;
+    for (let v = 0; d < days; v++) {
+      const t0 = start + d * DAY + (8 + Math.floor(rand() * 15)) * 3_600_000 + Math.floor(rand() * 3_600_000);
+      const steps: ((c: Ctx) => Promise<void>)[] = [];
+      // With no analytics consent the SDK has no visitor id, only one for the page (D5).
+      const pageId = randomUUID();
+      const send = (event: Record<string, unknown>) => async (c: Ctx) => {
+        const body = { ...event, anonymousId: browser!.anonymousId ?? pageId, messageId: randomUUID(), timestamp: now().toISOString(), context: { consent: browser!.consent, ...(browser!.anonymousId ? {} : { ephemeral: true }), ...(v === 0 && campaign ? { campaign } : {}), page: { url: "http://localhost:8070/" } } };
+        await expectOk(ingest.request("/v1/batch", { method: "POST", headers: { ...c.site, cookie: browser!.cookie }, body: JSON.stringify({ writeKey: c.web, batch: [body] }) }));
+      };
+      if (v === 0) {
+        steps.push(async (c) => {
+          const r = await ingest.request("/v1/consent", { method: "POST", headers: c.site, body: JSON.stringify({ writeKey: c.web, purposes, signals: { cmp: "api" } }) });
+          await expectOk(r.clone());
+          const cookie = r.headers.getSetCookie().map((x) => x.split(";")[0]).join("; ");
+          browser = { cookie, anonymousId: ((await r.json()) as { anonymousId: string | null }).anonymousId, consent: { purposes: ["necessary", ...purposes], signals: { cmp: "api" } } };
+        });
+      }
+      steps.push(send({ type: "page", name: "Home", properties: { path: "/", title: "Fernhollow" } }));
+      const seen = Array.from({ length: 1 + Math.floor(rand() * 4) }, () => pick(PRODUCTS));
+      for (const p of seen) {
+        // A few pages still send the price as text, which the plan flags.
+        steps.push(send({ type: "track", event: "Product Viewed", properties: { product_id: p.id, category: p.category, price: chance(0.04) ? `$${p.price}` : p.price } }));
+      }
+      if (chance(0.05)) steps.push(send({ type: "track", event: "Wishlist Added", properties: { product_id: seen[0]!.id } }));
+      const cart = seen.filter(() => chance(0.25 + keen * 0.4));
+      for (const p of cart) steps.push(send({ type: "track", event: "Product Added", properties: { product_id: p.id, price: p.price, quantity: 1 } }));
+      const total = cart.reduce((s, p) => s + p.price, 0);
+      if (cart.length && chance(0.45 + keen * 0.3)) {
+        if (!known) {
+          known = true;
+          steps.push(async (c) => {
+            await send({ type: "identify", userId, traits: { email, first_name: name.first, last_name: name.last, newsletter: chance(0.5) } })(c);
+            await send({ type: "track", event: "Signed Up", userId, properties: { method: "checkout" } })(c);
+          });
+        }
+        steps.push(send({ type: "track", event: "Checkout Started", userId, properties: { value: total } }));
+        if (chance(0.75)) {
+          const category = cart.reduce((a, p) => (cart.filter((x) => x.category === p.category).length > cart.filter((x) => x.category === a.category).length ? p : a), cart[0]!).category;
+          steps.push(async (c) => {
+            const order = { type: "track", event: "Order Completed", userId, messageId: randomUUID(), timestamp: now().toISOString(), context: { traits: { email } }, properties: { order_id: `FH-${10000 + i * 10 + v}`, value: total, currency: "USD", category, products: cart.map((p) => ({ product_id: p.id, price: p.price, quantity: 1 })) } };
+            await expectOk(ingest.request("/v1/batch", { method: "POST", headers: { authorization: `Basic ${btoa(`${c.backend.writeKey}:${c.backend.secret}`)}` }, body: JSON.stringify({ batch: [order] }) }));
+          });
+        }
+      }
+      steps.forEach((run, n) => actions.push({ at: t0 + n * 40_000, run }));
+      d += 2 + Math.floor(rand() * (6 + (1 - keen) * 20));
+      if (chance(0.25)) break;
+    }
+    out.push({ actions });
+  }
+  return out;
+}
+
+async function expectOk(r: Response | Promise<Response>) {
+  const res = await r;
+  if (!res.ok) throw new Error(`collector answered ${res.status}: ${await res.text()}`);
+}
+
+try {
+  // Sources: the site the demo shop is, and the shop's backend.
+  const { sources: existing } = await call<{ sources: { name: string; type: string; writeKey: string }[] }>("GET", "/sources");
+  const web = existing.find((s) => s.type === "browser") ?? (await call<{ source: { writeKey: string } }>("POST", "/sources", { name: "web", type: "browser", origins: ["http://localhost:8070"] })).source;
+  const { source: backend } = await call<{ source: { writeKey: string; secret: string } }>("POST", "/sources", { name: "backend", type: "server" });
+  await call("PUT", "/connections/warehouse", { module: "postgres", secrets: { url: warehouseUrl } });
+
+  await publish((c) => {
+    c.plan = {
+      "*": { unplanned: "flag" },
+      "Product Viewed": { properties: { type: "object", required: ["product_id", "price"], properties: { product_id: { type: "string" }, category: { type: "string" }, price: { type: "number" } } } },
+      "Product Added": { properties: { type: "object", required: ["product_id"], properties: { product_id: { type: "string" }, price: { type: "number" }, quantity: { type: "integer" } } } },
+      "Checkout Started": { properties: { type: "object", properties: { value: { type: "number" } } } },
+      "Order Completed": { conversion: true, properties: { type: "object", required: ["order_id", "value"], properties: { order_id: { type: "string" }, value: { type: "number" }, currency: { type: "string" }, category: { type: "string" } } } },
+      "Signed Up": {},
+    };
+    c.destinations = {
+      events: { module: "webhook", settings: { url: webhookUrl, headers: {} }, purposes: ["analytics"], enabled: true },
+      warehouse: { module: "postgres", connection: "warehouse", settings: { schema: "fluxwren" }, purposes: [], enabled: true },
+    };
+    c.rollups = { "Order Completed": ["category"] };
+    c.audiences = {
+      "repeat-buyers": { name: "Bought twice or more", rule: { event: "Order Completed", days: 60, count: { atLeast: 2 } }, destinations: [] },
+      lapsed: { name: "Lapsed buyers", rule: { all: [{ event: "Order Completed", days: 60 }, { not: { event: "Order Completed", days: 21 } }] }, destinations: [] },
+      "cart-left": { name: "Left a cart this week", rule: { all: [{ event: "Product Added", days: 7 }, { not: { event: "Order Completed", days: 7 } }] }, destinations: [] },
+      "plant-people": { name: "Plant buyers", rule: { event: "Order Completed", days: 60, where: { category: "plants" } }, destinations: [] },
+      newsletter: { name: "Newsletter readers", rule: { trait: "newsletter", op: "equals", value: true }, destinations: [] },
+    };
+  }, "The shop's first plan, its webhook and warehouse, and five audiences");
+  // The warehouse loads from the hour it is first seen (B106).
+  await work();
+
+  const shoppers = makeShoppers(days);
+  const actions = shoppers.flatMap((s) => s.actions).sort((a, b) => a.at - b.at);
+  const site = { origin: "http://localhost:8070", "sec-fetch-site": "same-origin" };
+  let day = start;
+  let later = false;
+  for (const a of actions) {
+    while (a.at >= day + DAY) {
+      at = day + DAY - 1;
+      await work();
+      day += DAY;
+      // Halfway, the team adds two audiences and a trait from the warehouse.
+      if (!later && day >= start + Math.floor(days / 2) * DAY) {
+        later = true;
+        at = day + 9 * 3_600_000;
+        await publish((c) => {
+          c.traitQueries = {
+            ltv: { warehouse: "warehouse", sql: "select user_id, sum(value) as lifetime_value, count(*) as orders from fluxwren.order_completed group by user_id", match: "user_id", every: "1d" },
+          };
+          c.audiences["big-spenders"] = { name: "Spent over $150", rule: { event: "Order Completed", days: 60, valueSum: { over: 150 } }, destinations: [] };
+          c.audiences["vip"] = { name: "VIPs", rule: { any: [{ trait: "lifetime_value", op: "gte", value: 200 }, { audience: "repeat-buyers" }] }, destinations: [] };
+        }, "Spenders and VIPs, with lifetime value from the warehouse");
+      }
+    }
+    at = a.at;
+    await a.run({ site, web: web.writeKey, backend });
+  }
+  at = realNow;
+  await work();
+  await runTraitQueries({ db, versions, catalogue, now, secretKey, fetch: vendor });
+  await work();
+  await evaluateAudiences({ db, versions, now });
+
+  // Left as a draft for you to review: Meta, with a token that is not real.
+  await call("PUT", "/connections/meta", { module: "meta", secrets: { accessToken: "EAAB-seed-token-not-real" } });
+  const d = await call<{ revision: number; config: Config }>("GET", "/draft");
+  d.config.destinations["meta"] = { module: "meta", connection: "meta", settings: { pixelId: "1234567890" }, purposes: ["marketing"], enabled: true };
+  await call("PUT", "/draft", { config: d.config, revision: d.revision });
+
+  process.stdout.write(`seeded ${shoppers.length} shoppers over ${days} days, ${actions.length} calls to the collector. Meta waits in the draft.\n`);
+} finally {
+  await asSystem(db, (tx) => tx.delete(apiKeys).where(eq(apiKeys.id, k!.id)));
+  await db.$client.end();
+}

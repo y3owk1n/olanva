@@ -9,7 +9,8 @@
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
-    "dev": "sh scripts/dev.sh"
+    "dev": "sh scripts/dev.sh",
+    "seed": "sh -c 'set -a; . ./dev.env; set +a; exec node apps/seed/src/seed.ts \"$@\"' seed"
   },
   "devDependencies": {
     "@types/node": "26.6.12",

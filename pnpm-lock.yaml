@@ -380,6 +380,45 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16))
 
+  apps/seed:
+    devDependencies:
+      '@aws-sdk/client-s3':
+        specifier: 3.1194.0
+        version: 3.1194.0
+      '@fluxwren/api':
+        specifier: workspace:*
+        version: link:../api
+      '@fluxwren/auth':
+        specifier: workspace:*
+        version: link:../../packages/auth
+      '@fluxwren/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@fluxwren/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@fluxwren/destinations':
+        specifier: workspace:*
+        version: link:../../packages/destinations
+      '@fluxwren/ingest':
+        specifier: workspace:*
+        version: link:../ingest
+      '@fluxwren/worker':
+        specifier: workspace:*
+        version: link:../worker
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@cloudflare/workers-types@5.20261216.1)(@types/pg@8.23.1)(kysely@0.29.10)(pg@8.23.1)
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
+
   apps/worker:
     dependencies:
       '@aws-sdk/client-s3':
