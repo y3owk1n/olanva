@@ -15,7 +15,6 @@ export type MicrosoftEvent = {
   eventSourceUrl?: string;
   referrerUrl?: string;
   pageTitle?: string;
-  adStorageConsent?: "G" | "D";
   userData: { em?: string; ph?: string; externalId?: string; msclkid?: string; clientIpAddress?: string; clientUserAgent?: string };
   customData?: Record<string, unknown>;
 };
@@ -57,7 +56,6 @@ export function mapMicrosoft(e: RoutedEvent, _s: MicrosoftSettings): MicrosoftEv
     ...(c.query && { searchTerm: c.query }),
     ...(products.length && { items: products.map((p) => ({ id: p.id, ...(p.quantity !== undefined && { quantity: p.quantity }), ...(p.price !== undefined && { price: p.price }), ...(p.name && { name: p.name }) })) }),
   };
-  const purposes = ctx["consent"]?.["purposes"];
   return {
     eventType: e.type === "page" ? "pageLoad" : "custom",
     eventId: e.messageId,
@@ -66,7 +64,6 @@ export function mapMicrosoft(e: RoutedEvent, _s: MicrosoftSettings): MicrosoftEv
     ...(url && { eventSourceUrl: url }),
     ...(referrer && { referrerUrl: referrer }),
     ...(title && { pageTitle: title }),
-    ...(Array.isArray(purposes) && { adStorageConsent: purposes.includes("marketing") ? "G" : "D" }),
     userData: {
       ...(who.email && { em: who.email }),
       ...(who.phone && { ph: who.phone }),
@@ -101,6 +98,12 @@ export const microsoftAds = defineDestination<MicrosoftSettings>({
   secrets: ["apiToken"],
   defaultPath: "server",
   purposes: ["marketing"],
+  // Microsoft matches on these only. IP and user agent help but never identify alone.
+  skip(e) {
+    const ev = e as Record<string, any>;
+    const who = contact(ev);
+    return who.email || who.phone || typeof ev["userId"] === "string" || ev["context"]?.["clickIds"]?.["msclkid"] ? undefined : "Microsoft needs an email, phone, user id or Microsoft click to match the person";
+  },
   map: mapMicrosoft,
   hashed: [
     { path: "userData.em", kind: "email_bare" },
@@ -117,7 +120,8 @@ export const microsoftAds = defineDestination<MicrosoftSettings>({
     const p = payload as MicrosoftEvent;
     const issues: Issue[] = [];
     if (p.eventType === "pageLoad" && !p.eventSourceUrl) issues.push({ field: "eventSourceUrl", message: "a page view needs the page address" });
-    if (Object.keys(p.userData).length === 0) issues.push({ field: "userData", message: "an email, phone, user id, Microsoft click or IP address to match the person" });
+    const { em, ph, externalId, msclkid } = p.userData;
+    if (!em && !ph && !externalId && !msclkid) issues.push({ field: "userData", message: "an email, phone, user id or Microsoft click to match the person" });
     if (p.userData.msclkid && !/^[0-9a-f]{32}$/i.test(p.userData.msclkid)) issues.push({ field: "userData.msclkid", message: "a Microsoft click id, 32 hex digits" });
     return issues;
   },
@@ -146,11 +150,11 @@ export const microsoftAds = defineDestination<MicrosoftSettings>({
       }
       const named = refused(r.ok ? r.response : r.error);
       if (named.size === 0) return payloads.map(() => r);
-      // Every event refused is a 400 for the batch. Otherwise only the named ones failed.
+      // A 200 kept every event it did not name. A 400 kept none, and names at most 10.
       return payloads.map((_, i): Result => {
         const why = named.get(i);
         if (why) return { ok: false, retryable: false, error: { message: why, ...(!r.ok && { status: r.error.status, body: r.error.body }) } };
-        return r.ok ? r : { ok: true, response: r.error.body };
+        return r;
       });
     },
   },
@@ -171,7 +175,7 @@ export const fixtures = [
       ...at,
       traits: { email: "Ann.Lee+promo@Shop.Example", phone: "(425) 555-1234" },
       properties: { order_id: "o-1", revenue: 20, currency: "usd", products: [{ product_id: "sku-1", price: 10, quantity: 2, name: "Sock" }] },
-      context: { ip: "203.0.113.9", userAgent: "Mozilla/5.0", page: { url: "https://shop.example/thanks" }, clickIds: { msclkid: "dd4afccc-b1c9-4a4c-ad95-44dd7e5006ab" }, consent: { purposes: ["marketing"] } },
+      context: { ip: "203.0.113.9", userAgent: "Mozilla/5.0", page: { url: "https://shop.example/thanks" }, clickIds: { msclkid: "dd4afccc-b1c9-4a4c-ad95-44dd7e5006ab" } },
     },
     country: "US",
     expected: {
@@ -180,7 +184,6 @@ export const fixtures = [
       eventName: "purchase",
       eventTime: 1796119200,
       eventSourceUrl: "https://shop.example/thanks",
-      adStorageConsent: "G",
       userData: {
         em: "4f1de18d1c7e85c0bc5f6cc04db5a11b479cf02e0899dc6cb3cf8ac62b76fc58",
         ph: "c59475d96e9f01d7d18d06cfad84dd02333207f02c0c2c5663ef2782cda0390e",
@@ -193,9 +196,9 @@ export const fixtures = [
     },
   },
   {
-    name: "B218 a page view is a pageLoad with its address",
+    name: "B218 a page view from an ad click is a pageLoad with its address",
     settings: s,
-    event: { type: "page", messageId: "m-2", anonymousId: "a1", ...at, context: { ip: "203.0.113.9", page: { url: "https://shop.example/", title: "Shop", referrer: "https://www.bing.com/" } } },
+    event: { type: "page", messageId: "m-2", anonymousId: "a1", ...at, context: { ip: "203.0.113.9", page: { url: "https://shop.example/", title: "Shop", referrer: "https://www.bing.com/" }, clickIds: { msclkid: "dd4afcccb1c94a4cad9544dd7e5006ab" } } },
     expected: {
       eventType: "pageLoad",
       eventId: "m-2",
@@ -203,8 +206,14 @@ export const fixtures = [
       eventSourceUrl: "https://shop.example/",
       referrerUrl: "https://www.bing.com/",
       pageTitle: "Shop",
-      userData: { clientIpAddress: "203.0.113.9" },
+      userData: { msclkid: "dd4afcccb1c94a4cad9544dd7e5006ab", clientIpAddress: "203.0.113.9" },
     },
+  },
+  {
+    name: "B218 an anonymous page view with nothing to match on is skipped",
+    settings: s,
+    event: { type: "page", messageId: "m-3", anonymousId: "a1", ...at, context: { ip: "203.0.113.9", page: { url: "https://shop.example/" } } },
+    expected: null,
   },
 ];
 
