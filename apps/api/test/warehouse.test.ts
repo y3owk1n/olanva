@@ -166,3 +166,31 @@ test("B105 erasing one person of a shared device leaves the other's rows", async
     await pg.drop();
   }
 });
+
+test("B100 B101 B102 B105 a ClickHouse warehouse gets each table, splits a changed type, holds each event once and forgets an erased person", async () => {
+  const ch = await freshClickhouse();
+  try {
+    const s = await shop({ module: "clickhouse", settings: { url: CLICKHOUSE_TEST.url, database: ch.database, user: CLICKHOUSE_TEST.user }, secrets: { password: CLICKHOUSE_TEST.password } });
+    await s.collect(events);
+    await s.load();
+    expect((await ch.query("SELECT name FROM system.tables WHERE database = currentDatabase() ORDER BY name")).map((r) => r["name"])).toEqual(["identifies", "order_completed", "pages", "profiles", "tracks"]);
+    expect(await ch.query("SELECT id, total, total_text, items FROM order_completed ORDER BY id")).toEqual([
+      { id: "ann-1", total: null, total_text: "thirty", items: null },
+      { id: "jo-2", total: 30, total_text: null, items: '[{"sku":"mug"}]' },
+    ]);
+    const [page] = await ch.query("SELECT name, path, toString(received_at) AS at FROM pages");
+    expect(page).toMatchObject({ name: "Pricing", path: "/pricing", at: expect.stringMatching(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}$/) });
+
+    // B102: without FINAL, so no merge hides a second copy.
+    const hour = new Date(Math.floor(Date.now() / 3_600_000) * 3_600_000);
+    expect((await s.mia.post(`${s.path}/destinations/dw/warehouse/reload`, { from: new Date(hour.getTime() - 3_600_000).toISOString(), to: new Date(hour.getTime() + 3_600_000).toISOString() })).status).toBe(200);
+    await s.load();
+    expect(await ch.query("SELECT count() AS n FROM tracks")).toEqual([{ n: 2 }]);
+
+    await s.erase("email", "jo@shop.example");
+    expect((await ch.query("SELECT id FROM tracks")).map((r) => r["id"])).toEqual(["ann-1"]);
+    expect(await ch.query("SELECT id FROM identifies")).toEqual([]);
+  } finally {
+    await ch.drop();
+  }
+});
