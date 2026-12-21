@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { runPrivacy } from "@fluxwren/worker";
 import { harness } from "./harness.js";
@@ -207,9 +208,60 @@ function fakeBraze(): Tool {
   return { fetch, people, members: () => [...people].filter(([, p]) => p.fw_recent_buyers === true).map(([e]) => e).sort() };
 }
 
+// Brevo's contacts API as its docs describe it: lists in folders, updates and list adds that take
+// existing contacts only.
+function fakeBrevo(): Tool {
+  const people = new Map<string, Record<string, unknown>>([["jo@shop.example", {}], ["bo@shop.example", {}]]);
+  const lists = new Map<number, { name: string; emails: Set<string> }>();
+  const folders: { id: number; name: string }[] = [];
+  const fetch: typeof globalThis.fetch = async (input, init) => {
+    const url = new URL(String(input));
+    const method = init?.method ?? "GET";
+    if (new Headers(init?.headers).get("api-key") !== "xkeysib-0123456789abcdef") return Response.json({ code: "unauthorized", message: "Key not found" }, { status: 401 });
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    const path = url.pathname.replace(/^\/v3/, "");
+    const page = <T>(all: T[]) => all.slice(Number(url.searchParams.get("offset")), Number(url.searchParams.get("offset")) + Number(url.searchParams.get("limit")));
+    if (path === "/contacts/lists" && method === "GET") return Response.json({ lists: page([...lists].map(([id, l]) => ({ id, name: l.name }))) });
+    if (path === "/contacts/lists") {
+      expect(folders.map((f) => f.id)).toContain(body.folderId);
+      lists.set(lists.size + 1, { name: body.name, emails: new Set() });
+      return Response.json({ id: lists.size }, { status: 201 });
+    }
+    if (path === "/contacts/folders" && method === "GET") return Response.json({ folders: page(folders) });
+    if (path === "/contacts/folders") {
+      folders.push({ id: folders.length + 7, name: body.name });
+      return Response.json({ id: folders.at(-1)!.id }, { status: 201 });
+    }
+    const change = /^\/contacts\/lists\/(\d+)\/contacts\/(add|remove)$/.exec(path);
+    if (change) {
+      const list = lists.get(Number(change[1]))!;
+      const known = body.emails.filter((e: string) => people.has(e));
+      for (const e of known) change[2] === "add" ? list.emails.add(e) : list.emails.delete(e);
+      return Response.json({ contacts: { success: known, failure: body.emails.filter((e: string) => !people.has(e)) } }, { status: 201 });
+    }
+    const contact = /^\/contacts\/([^/]+)$/.exec(path);
+    if (contact) {
+      expect(url.searchParams.get("identifierType")).toBe("email_id");
+      const email = decodeURIComponent(contact[1]!);
+      if (!people.has(email)) return Response.json({ code: "document_not_found", message: "Contact does not exist" }, { status: 404 });
+      if (method === "DELETE") {
+        people.delete(email);
+        for (const l of lists.values()) l.emails.delete(email);
+      } else {
+        expect(Object.keys(body)).toEqual(["attributes"]);
+        Object.assign(people.get(email)!, body.attributes);
+      }
+      return new Response(null, { status: 204 });
+    }
+    return Response.json({ code: "not_found", message: `unexpected ${method} ${path}` }, { status: 404 });
+  };
+  return { fetch, people, members: () => [...lists.values()].filter((l) => l.name === "Recent buyers").flatMap((l) => [...l.emails]).sort() };
+}
+
 const tools = [
-  { name: "Customer.io", module: "customerio", secrets: { apiKey: "sk_us_secret0123" }, settings: {}, reserved: "unsubscribed", fake: fakeCustomerio },
-  { name: "Braze", module: "braze", secrets: { apiKey: "braze-key-0123456789abcdef" }, settings: { instance: "https://rest.fra-01.braze.eu" }, reserved: "email_subscribe", fake: fakeBraze },
+  { name: "Customer.io", module: "customerio", secrets: { apiKey: "sk_us_secret0123" }, settings: { traits: ["first_name", "plan", "unsubscribed"] }, as: { first_name: "first_name", plan: "plan" }, reserved: "unsubscribed", erased: "requested", fake: fakeCustomerio },
+  { name: "Braze", module: "braze", secrets: { apiKey: "braze-key-0123456789abcdef" }, settings: { instance: "https://rest.fra-01.braze.eu", traits: ["first_name", "plan", "email_subscribe"] }, as: { first_name: "first_name", plan: "plan" }, reserved: "email_subscribe", erased: "requested", fake: fakeBraze },
+  { name: "Brevo", module: "brevo", secrets: { apiKey: "xkeysib-0123456789abcdef" }, settings: { attributes: { first_name: "FIRSTNAME", plan: "PLAN" } }, as: { first_name: "FIRSTNAME", plan: "PLAN" }, reserved: "emailBlacklisted", erased: "confirmed", fake: fakeBrevo },
 ];
 
 test.each(tools)("B190 an audience synced to $name adds and removes the people it already has, never makes one, and updates chosen traits", async (tool) => {
@@ -217,7 +269,7 @@ test.each(tools)("B190 an audience synced to $name adds and removes the people i
   const s = await shop(
     h,
     {
-      destinations: { tool: { module: tool.module, connection: "tool", settings: { ...tool.settings, traits: ["first_name", "plan", tool.reserved] }, purposes: ["marketing"] } },
+      destinations: { tool: { module: tool.module, connection: "tool", settings: tool.settings, purposes: ["marketing"] } },
       audiences: { buyers: { name: "Recent buyers", rule: buyers, destinations: ["tool"] } },
     },
     { tool: { module: tool.module, secrets: tool.secrets } },
@@ -237,19 +289,153 @@ test.each(tools)("B190 an audience synced to $name adds and removes the people i
   await s.run();
   expect(v.members()).toEqual(["bo@shop.example", "jo@shop.example"]);
   expect(v.people.has("cy@shop.example")).toBe(false);
-  expect(v.people.get("jo@shop.example")).toMatchObject({ first_name: "Jo", plan: "pro" });
+  expect(v.people.get("jo@shop.example")).toMatchObject({ [tool.as.first_name]: "Jo", [tool.as.plan]: "pro" });
   expect(v.people.get("jo@shop.example")).not.toHaveProperty(tool.reserved);
 
   await s.collect([person("jo", { plan: "max" }, ads), person("bo", {}, consent("analytics"))]);
   s.clock.now += 20 * 60_000;
   await s.run();
-  expect(v.people.get("jo@shop.example")).toMatchObject({ plan: "max" });
+  expect(v.people.get("jo@shop.example")).toMatchObject({ [tool.as.plan]: "max" });
   expect(v.members()).toEqual(["jo@shop.example"]);
   expect(v.people.has("bo@shop.example")).toBe(true);
 
   const asked = await s.users.pia!.post(`${s.path}/privacy/requests`, { kind: "erase", type: "email", value: "jo@shop.example" });
   await runPrivacy({ ...(await s.deps()), now: () => new Date() });
   const report = (await s.users.pia!.get(`${s.path}/privacy/requests/${asked.body.request.id}`)).body.request.report.destinations;
-  expect(report).toEqual([expect.objectContaining({ destination: "tool", status: "requested" })]);
+  expect(report).toEqual([expect.objectContaining({ destination: "tool", status: tool.erased })]);
   expect(v.people.has("jo@shop.example")).toBe(false);
+});
+
+test("B190 an audience synced to Mailchimp tags its members, adds a new person as transactional, and fills chosen merge fields", async () => {
+  const api = "https://us21.api.mailchimp.com/3.0/lists/a1b2c3";
+  const members = new Map<string, { status: string; merge_fields: Record<string, unknown> }>([["jo@shop.example", { status: "subscribed", merge_fields: {} }]]);
+  const tags = new Map<string, { name: string; emails: Set<string> }>();
+  const md5 = (e: string) => createHash("md5").update(e).digest("hex");
+  const fetch: typeof globalThis.fetch = async (input, init) => {
+    const url = String(input);
+    const method = init?.method ?? "GET";
+    expect(new Headers(init?.headers).get("authorization")).toBe("Bearer 0123456789abcdef0123456789abcdef-us21");
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    const path = new URL(url).pathname;
+    if (url.startsWith(`${api}/tag-search`)) {
+      const name = new URL(url).searchParams.get("name")!;
+      return Response.json({ tags: [...tags].filter(([, t]) => t.name.startsWith(name)).map(([id, t]) => ({ id: Number(id), name: t.name })) });
+    }
+    if (url === `${api}/segments`) {
+      expect(body.static_segment).toEqual([]);
+      tags.set(String(tags.size + 1), { name: body.name, emails: new Set() });
+      return Response.json({ id: tags.size });
+    }
+    const tag = /\/segments\/(\d+)$/.exec(path);
+    if (tag) {
+      for (const e of body.members_to_add ?? []) if (members.has(e)) tags.get(tag[1]!)!.emails.add(e);
+      for (const e of body.members_to_remove ?? []) tags.get(tag[1]!)!.emails.delete(e);
+      return Response.json({ total_added: 0, total_removed: 0, errors: [] });
+    }
+    const member = /\/members\/([0-9a-f]{32})(\/actions\/delete-permanent)?$/.exec(path);
+    if (member) {
+      const email = [...members.keys(), body?.email_address].find((e) => e && md5(e) === member[1]);
+      if (member[2]) {
+        if (!email || !members.has(email)) return Response.json({ title: "Resource Not Found", status: 404 }, { status: 404 });
+        members.delete(email);
+        for (const t of tags.values()) t.emails.delete(email);
+        return new Response(null, { status: 204 });
+      }
+      expect(method).toBe("PUT");
+      expect(body).not.toHaveProperty("status");
+      const m = members.get(body.email_address) ?? { status: body.status_if_new, merge_fields: {} };
+      Object.assign(m.merge_fields, body.merge_fields ?? {});
+      members.set(body.email_address, m);
+      return Response.json({ email_address: body.email_address, status: m.status });
+    }
+    return Response.json({ title: `unexpected ${method} ${path}`, status: 404 }, { status: 404 });
+  };
+  const s = await shop(
+    h,
+    {
+      destinations: { mc: { module: "mailchimp", connection: "mc", settings: { audienceId: "a1b2c3", mergeFields: { first_name: "FNAME", orders: "ORDERS" } }, purposes: ["marketing"] } },
+      audiences: { buyers: { name: "Recent buyers", rule: buyers, destinations: ["mc"] } },
+    },
+    { mc: { module: "mailchimp", secrets: { apiKey: "0123456789abcdef0123456789abcdef-us21" } } },
+    fetch,
+  );
+  expect((await s.publish()).status).toBe(200);
+  await s.collect([
+    person("jo", { email: "jo@shop.example", first_name: "Jo", orders: 3 }, ads),
+    ...s.shopper("jo", null, ads, [2]),
+    person("cy", { email: "cy@shop.example", first_name: "Cy" }, ads),
+    ...s.shopper("cy", null, ads, [2]),
+  ]);
+  await s.run();
+  const tagged = () => [...[...tags.values()].find((t) => t.name === "Recent buyers")!.emails].sort();
+  expect(tagged()).toEqual(["cy@shop.example", "jo@shop.example"]);
+  // Jo keeps the subscription Mailchimp had. Cy is new, and not marketed to.
+  expect(members.get("jo@shop.example")).toEqual({ status: "subscribed", merge_fields: { FNAME: "Jo", ORDERS: 3 } });
+  expect(members.get("cy@shop.example")).toEqual({ status: "transactional", merge_fields: { FNAME: "Cy" } });
+
+  await s.collect([person("cy", {}, consent("analytics"))]);
+  s.clock.now += 20 * 60_000;
+  await s.run();
+  expect(tagged()).toEqual(["jo@shop.example"]);
+
+  const asked = await s.users.pia!.post(`${s.path}/privacy/requests`, { kind: "erase", type: "email", value: "jo@shop.example" });
+  await runPrivacy({ ...(await s.deps()), now: () => new Date() });
+  expect((await s.users.pia!.get(`${s.path}/privacy/requests/${asked.body.request.id}`)).body.request.report.destinations).toEqual([expect.objectContaining({ destination: "mc", status: "confirmed" })]);
+  expect(members.has("jo@shop.example")).toBe(false);
+});
+
+test("B190 an audience synced to Dittofeed sets a trait per audience on the same user id, with chosen traits but never an address", async () => {
+  const users = new Map<string, Record<string, unknown>>();
+  const ids = new Set<string>();
+  const fetch: typeof globalThis.fetch = async (input, init) => {
+    const url = new URL(String(input));
+    expect(url.origin).toBe("https://dittofeed.shop.example");
+    const auth = new Headers(init?.headers).get("authorization");
+    const body = JSON.parse(String(init!.body));
+    if (url.pathname === "/api/public/apps/batch") {
+      expect(auth).toBe("Basic c2VjcmV0SWQ6c2VjcmV0");
+      for (const e of body.batch) {
+        expect(ids.has(e.messageId)).toBe(false);
+        ids.add(e.messageId);
+        users.set(e.userId, { ...users.get(e.userId), ...e.traits });
+      }
+      return new Response(null, { status: 204 });
+    }
+    if (url.pathname === "/api/admin/users/" && init?.method === "DELETE") {
+      expect(auth).toBe(`Bearer ${"ab".repeat(32)}`);
+      expect(body.workspaceId).toBe("0b9e7c4e-5a3c-4c55-9d7e-2f1c2d3e4f50");
+      for (const id of body.userIds) users.delete(id);
+      return new Response(null, { status: 204 });
+    }
+    return Response.json({ message: `unexpected ${url.pathname}` }, { status: 404 });
+  };
+  const s = await shop(
+    h,
+    {
+      destinations: { df: { module: "dittofeed", connection: "df", settings: { host: "https://dittofeed.shop.example/", workspaceId: "0b9e7c4e-5a3c-4c55-9d7e-2f1c2d3e4f50", traits: ["first_name", "email"] }, purposes: ["marketing"] } },
+      audiences: { buyers: { name: "Recent buyers", rule: buyers, destinations: ["df"] } },
+    },
+    { df: { module: "dittofeed", secrets: { writeKey: "Basic c2VjcmV0SWQ6c2VjcmV0", adminKey: "ab".repeat(32) } } },
+    fetch,
+  );
+  expect((await s.publish()).status).toBe(200);
+  await s.collect([
+    person("jo", { email: "jo@shop.example", first_name: "Jo" }, ads),
+    ...s.shopper("jo", null, ads, [2]),
+    person("bo", { email: "bo@shop.example", first_name: "Bo" }, ads),
+    ...s.shopper("bo", null, ads, [2]),
+  ]);
+  await s.run();
+  expect(users.get("u-jo")).toEqual({ first_name: "Jo", fw_recent_buyers: true });
+  expect(users.get("u-bo")).toEqual({ first_name: "Bo", fw_recent_buyers: true });
+
+  await s.collect([person("bo", {}, consent("analytics"))]);
+  s.clock.now += 20 * 60_000;
+  await s.run();
+  expect(users.get("u-bo")).toEqual({ first_name: "Bo", fw_recent_buyers: false });
+
+  const asked = await s.users.pia!.post(`${s.path}/privacy/requests`, { kind: "erase", type: "email", value: "jo@shop.example" });
+  await runPrivacy({ ...(await s.deps()), now: () => new Date() });
+  expect((await s.users.pia!.get(`${s.path}/privacy/requests/${asked.body.request.id}`)).body.request.report.destinations).toEqual([expect.objectContaining({ destination: "df", status: "confirmed" })]);
+  expect(users.has("u-jo")).toBe(false);
 });
