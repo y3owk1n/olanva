@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router";
 import { Check, ChevronsUpDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
@@ -10,7 +9,7 @@ import { count } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useWorkspace } from "@/lib/workspace";
 
-export type KnownEvent = { name: string; count: number; lastSeenAt: string | null; planned: boolean; codeless: boolean };
+export type KnownEvent = { name: string; count: number; lastSeenAt: string | null; planned: boolean; codeless: boolean; standard: boolean };
 
 // B226: what arrived in the last 30 days, and what the plan and codeless rules name.
 export function useEventNames() {
@@ -20,7 +19,6 @@ export function useEventNames() {
 
 // Pick an event the workspace knows. A new one is named where it is made, so a typo can't slip in.
 export function EventPicker({ value, onChange, label, placeholder = "Choose an event", className }: { value: string; onChange: (v: string) => void; label: string; placeholder?: string; className?: string }) {
-  const { path } = useWorkspace();
   const [open, setOpen] = useState(false);
   const known = useEventNames();
   const events = known.data ?? [];
@@ -28,11 +26,6 @@ export function EventPicker({ value, onChange, label, placeholder = "Choose an e
     onChange(v);
     setOpen(false);
   };
-  const link = (to: string, text: string) => (
-    <Link to={`${path}/${to}`} className="font-medium text-foreground underline underline-offset-4" onClick={() => setOpen(false)}>
-      {text}
-    </Link>
-  );
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -49,9 +42,7 @@ export function EventPicker({ value, onChange, label, placeholder = "Choose an e
               {known.isPending ? (
                 "Loading events."
               ) : (
-                <>
-                  No event by that name. Add one in {link("codeless", "Codeless events")} or the {link("plan", "Tracking plan")}.
-                </>
+                "No event by that name. A new one is added in Codeless events or the Tracking plan."
               )}
             </CommandEmpty>
             {events.length > 0 && (

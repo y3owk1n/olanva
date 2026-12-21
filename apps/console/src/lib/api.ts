@@ -145,6 +145,8 @@ export type Draft = {
   approvals: Workspace["approvals"];
   config: Config;
   changes: Change[];
+  // Emails of those who may approve (B227).
+  approvers?: string[];
   // Things to know before publishing, such as a codeless rule reporting revenue (B166).
   warnings: { item: string; message: string }[];
 };
@@ -271,6 +273,7 @@ export type Source = {
   // B224: its last event in the past week, and how many in the last day.
   lastEventAt: string | null;
   lastDay: number;
+  everSent: boolean;
   // A website's tag, ready to paste.
   tag: string | null;
 };

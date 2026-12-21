@@ -181,11 +181,14 @@ export function AppForm({ module, onBack, onDone }: { module: Connector; onBack:
 export function SourcePage() {
   const { path } = useWorkspace();
   const { id } = useParams();
-  // Polled fast until something arrives, so a first visit ticks in seconds.
+  // A website that never sent is polled fast, so its first visit ticks in seconds.
   const sources = useQuery({
     queryKey: ["sources", path],
     queryFn: () => get<{ sources: Source[] }>(`${path}/sources`).then((r) => r.sources),
-    refetchInterval: (q) => (q.state.data?.find((s) => s.id === id)?.lastEventAt ? 30_000 : 5_000),
+    refetchInterval: (q) => {
+      const s = q.state.data?.find((x) => x.id === id);
+      return s?.type === "browser" && !s.everSent ? 5_000 : 30_000;
+    },
   });
   const connectors = useConnectors();
   const source = sources.data?.find((s) => s.id === id);
@@ -393,7 +396,7 @@ function WebsiteSetup({ source }: { source: Source }) {
   const { ws, path } = useWorkspace();
   const [check, setCheck] = useState<SiteCheck>();
   const [checking, setChecking] = useState(false);
-  const arrived = !!source.lastEventAt;
+  const arrived = source.everSent;
   const every = (k: "forward" | "tag") => !!check && check.origins.every((o) => o[k]);
 
   async function run() {
@@ -452,7 +455,7 @@ function WebsiteSetup({ source }: { source: Source }) {
       title: arrived ? "Visits are arriving" : "Your first visit arrives",
       body: arrived ? (
         <p>
-          Last event {ago(source.lastEventAt!)}.{" "}
+          {source.lastEventAt ? `Last event ${ago(source.lastEventAt)}.` : "Quiet for over a week."}{" "}
           <Link to="../../events" relative="path" className="font-medium text-foreground underline underline-offset-4">
             See them in Events
           </Link>
@@ -541,7 +544,13 @@ function Steps({ steps }: { steps: Step[] }) {
 // A server's keys for the developer. The secret comes only once, right after it is made.
 function ServerSetup({ source }: { source: Source }) {
   const { ws } = useWorkspace();
-  const secret = (useLocation().state as { secret?: string } | null)?.secret;
+  const location = useLocation();
+  const navigate = useNavigate();
+  // Kept in memory and taken out of history, so a reload or Back can't show it again.
+  const [secret] = useState(() => (location.state as { secret?: string } | null)?.secret);
+  useEffect(() => {
+    if (location.state) navigate(".", { replace: true, state: null });
+  }, [location.state, navigate]);
   return (
     <>
       {secret && (
@@ -572,7 +581,7 @@ function ServerSetup({ source }: { source: Source }) {
         </Field>
       </Panel>
       <Panel id="arrived" title="What arrived">
-        <p className="text-sm">{source.lastEventAt ? `Last event ${ago(source.lastEventAt)}, ${count(source.lastDay)} in the last day.` : "Nothing yet. Events show here once your server sends its first one."}</p>
+        <p className="text-sm">{source.lastEventAt ? `Last event ${ago(source.lastEventAt)}, ${count(source.lastDay)} in the last day.` : source.everSent ? "Quiet for over a week." : "Nothing yet. Events show here once your server sends its first one."}</p>
       </Panel>
     </>
   );
