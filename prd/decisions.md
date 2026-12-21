@@ -680,9 +680,15 @@ boolean and timestamp. A value whose type differs from its column's goes to
 `<column>_<type>` (B101). Objects flatten with `_`, three levels deep.
 Arrays and deeper objects are JSON text.
 
-The `profiles` table is written from Postgres, every profile changed since
-the last run, upserted by id. A profile that denied one of the
-destination's purposes is left out. ClickHouse keeps the newest row of an
+A run reads its due files (up to 50), then writes once per table, as
+BigQuery and Snowflake bill each statement. They run every 10 minutes,
+the rest every minute. After a write the run deletes the rows of anyone
+erased meanwhile. The `profiles` table is written from Postgres, every
+profile changed since the last run, upserted by id. As for events, a
+profile goes in only with each of the destination's purposes granted. An
+absorbed profile's row stays, naming the survivor. A warehouse whose
+erasure failed is asked again hourly from the request's hashes and profile
+ids, as nothing else of the person is left. ClickHouse keeps the newest row of an
 id only after a merge, so its `profiles` is read with `FINAL`. Its event
 tables need no `FINAL`, as the loader skips ids already there.
 

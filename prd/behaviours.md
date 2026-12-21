@@ -247,11 +247,13 @@ payload a destination module produces. The tag is the build order step in
 - B103 [10] A warehouse gets only what a destination may: no event the plan
   blocks, none without the destination's purposes, and nothing of an erased
   person, even when an hour is loaded again after the erasure.
-- B104 [10] The `profiles` table holds one row per profile with its
-  identifiers and traits, updated within 15 minutes of a change. An absorbed
-  profile's row names the profile it merged into.
+- B104 [10] The `profiles` table holds one row per profile that granted the
+  destination's purposes, with its identifiers and traits, updated within 15
+  minutes of a change. An absorbed profile's row names the profile it merged
+  into.
 - B105 [10] Erasing a person deletes their rows from every warehouse table,
-  and leaves those of another person who used the same device.
+  and leaves those of another person who used the same device. A row written
+  while the erasure ran goes too, and a warehouse that failed is asked again.
 - B106 [10] A warehouse's health shows the newest hour loaded, the files
   waiting and the last error. Loading an hour range again is one action.
 
