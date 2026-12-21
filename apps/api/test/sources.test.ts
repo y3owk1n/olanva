@@ -737,7 +737,7 @@ test("B220 a paid WooCommerce order becomes one Order Completed however many upd
   expect(await s.events("Order Refunded")).toHaveLength(1);
 });
 
-test("B221 a Pipedrive pull makes an identify per changed person and one Deal Won per deal won after connecting, on its person", async () => {
+test("B221 a Pipedrive pull makes an identify per changed person and one Deal Won per deal won after connecting, on its person, fetched if unchanged", async () => {
   clock = new Date();
   const w = await h.workspace({ mia: { role: "owner" } });
   const mia = w.users.mia!;
@@ -753,12 +753,20 @@ test("B221 a Pipedrive pull makes an identify per changed person and one Deal Wo
     // Won before connecting, edited since: nothing.
     { id: 41, status: "won", value: 10, currency: "EUR", person_id: 7, won_time: at(-900), update_time: at(2) },
     { id: 42, status: "open", value: 99, currency: "EUR", person_id: 7, update_time: at(2) },
+    // Won by someone not edited since connecting: they are fetched by id, so the win has an email.
+    { id: 43, status: "won", value: 50, currency: "EUR", person_id: 8, won_time: at(3), update_time: at(3) },
   ];
+  const old = { id: 8, name: "Mo Diaz", emails: [{ value: "mo@shop.example", primary: true }], phones: [], update_time: at(-600) };
   const asked: string[] = [];
   const fetch: typeof globalThis.fetch = async (input, init) => {
     const url = new URL(String(input));
     const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
     if (url.origin !== "https://acme.pipedrive.com" || (init?.headers as Record<string, string>)["x-api-token"] !== "pd-token") return json({ success: false, error: "unauthorized" }, 401);
+    if (url.searchParams.has("ids")) {
+      asked.push(`${url.pathname} ids=${url.searchParams.get("ids")}`);
+      const ids = url.searchParams.get("ids")!.split(",");
+      return json({ success: true, data: [...persons, old].filter((p) => ids.includes(String(p.id))), additional_data: { next_cursor: null } });
+    }
     asked.push(`${url.pathname} ${url.searchParams.get("updated_since")}`);
     const list = url.pathname === "/api/v2/persons" ? persons : url.pathname === "/api/v2/deals" ? deals : undefined;
     if (!list) return json({ success: false, error: "not found" }, 404);
@@ -772,13 +780,17 @@ test("B221 a Pipedrive pull makes an identify per changed person and one Deal Wo
   const lea = (await mia.get(`${w.path}/profiles?pipedrive_id=7`)).body.profile;
   expect(lea.identifiers.map((i: any) => `${i.type}:${i.value}`).sort()).toEqual(["email:lea@shop.example", "phone:+14155550107", "pipedrive_id:7"]);
   const won = (await mia.get(`${w.path}/events?name=Deal%20Won`)).body.events as any[];
-  expect(won).toHaveLength(1);
-  const deal = (await mia.get(`${w.path}/events/${won[0].eventId}`)).body.copies[0];
+  expect(won).toHaveLength(2);
+  const mo = (await mia.get(`${w.path}/profiles?pipedrive_id=8`)).body.profile;
+  expect(mo.identifiers.map((i: any) => `${i.type}:${i.value}`).sort()).toEqual(["email:mo@shop.example", "pipedrive_id:8"]);
+  const copies = await Promise.all(won.map(async (e) => (await mia.get(`${w.path}/events/${e.eventId}`)).body.copies[0]));
+  expect(copies.find((c) => c.body.properties.deal_id === "43").profileId).toBe(mo.id);
+  const deal = copies.find((c) => c.body.properties.deal_id === "40");
   expect(deal.body).toMatchObject({ timestamp: new Date(Date.parse(at(2))).toISOString(), properties: { deal_id: "40", value: 1200.5, currency: "EUR" } });
   expect(deal.profileId).toBe(lea.id);
 
   // The next pull asks only from the newest change it read.
   clock = new Date(t0 + 12 * 60_000);
   await pullSources({ db: h.t.db, now: () => clock, secretKey: h.secretKey, fetch });
-  expect(asked.slice(-2)).toEqual([`/api/v2/persons ${at(1)}`, `/api/v2/deals ${at(2)}`]);
+  expect(asked.slice(-3)).toEqual([`/api/v2/persons ${at(1)}`, `/api/v2/deals ${at(3)}`, "/api/v2/persons ids=8"]);
 });

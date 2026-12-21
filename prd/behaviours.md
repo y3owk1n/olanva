@@ -485,7 +485,8 @@ payload a destination module produces. The tag is the build order step in
 - B221 [8] A Pipedrive pull turns each person changed since its cursor into
   an `identify` with their email, phone and Pipedrive id, and a deal won
   after connecting into one `Deal Won` with its value and currency on the
-  deal's person.
+  deal's person. A deal's person not changed since then is fetched by id,
+  so the win carries their email.
 - B185 [8] A CRM conversion sent to Google Ads carries the `gclid`, `gbraid`
   or `wbraid` the profile was last seen with inside the vendor's click
   window, or hashed email and phone for enhanced conversions when it has

@@ -103,9 +103,12 @@ export const pipedrive = defineSource({
     const begin = start.getTime();
     // Ties at the newest time are read again next time, as the same events.
     const newest = (items: Item[], from: number) => items.reduce((n, x) => Math.max(n, time(x["update_time"]) ?? n), from);
+    // People read in this pull. A won deal's person not among them is fetched, so the win carries an email to match.
+    const seen = new Set<string>();
     if (s.persons) {
       for await (const items of changed(base, token, fetch, "persons", at.persons ?? begin)) {
         at.persons = newest(items, at.persons ?? begin);
+        for (const p of items) if (text(p["id"])) seen.add(text(p["id"])!);
         yield { events: items.map((p) => personEvent(p, begin)).filter((e): e is SourceEvent => !!e), rejected: [], cursor: { ...at }, account };
       }
     }
@@ -119,7 +122,18 @@ export const pipedrive = defineSource({
           if (e === "no person") rejected.push({ reason: "a won deal with no person", sample: JSON.stringify({ id: d["id"] }) });
           else if (e) events.push(e);
         }
-        yield { events, rejected, cursor: { ...at }, account };
+        const missing = [...new Set(events.map((e) => e.context!.externalIds![0]!.id))].filter((id) => !seen.has(id));
+        const people: SourceEvent[] = [];
+        // The v2 list takes up to 100 ids at a time.
+        for (let i = 0; i < missing.length; i += 100) {
+          const r = await call(base, token, fetch, `/api/v2/persons?${new URLSearchParams({ ids: missing.slice(i, i + 100).join(",") })}`);
+          for (const p of Array.isArray(r.data) ? (r.data as Item[]) : []) {
+            const e = personEvent(p, begin);
+            if (e) people.push(e);
+          }
+        }
+        for (const id of missing) seen.add(id);
+        yield { events: [...people, ...events], rejected, cursor: { ...at }, account };
       }
     }
   },
