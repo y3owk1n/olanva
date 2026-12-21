@@ -1,12 +1,11 @@
 import { gunzipSync } from "node:zlib";
 import { GetObjectCommand, ListObjectsV2Command, type S3Client } from "@aws-sdk/client-s3";
 import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
-import { decryptSecrets, EMPTY_CONFIG, normaliseId, type Config, type Id } from "@fluxwren/config";
-import type { DestinationModule, Erasure } from "@fluxwren/destinations";
+import { EMPTY_CONFIG, normaliseId, type Config, type Id } from "@fluxwren/config";
+import type { DestinationModule, ErasedId, Erasure } from "@fluxwren/destinations";
 import {
   asSystem,
   auditLog,
-  connections,
   deliveries,
   destinationValues,
   events,
@@ -30,6 +29,7 @@ import {
 } from "@fluxwren/db";
 import type { RawLogLine } from "@fluxwren/spec";
 import { openLines } from "./rawlog.js";
+import { destinationSettings } from "./settings.js";
 import type { Clock } from "./routing/clock.js";
 import type { VersionCache } from "./routing/versions.js";
 
@@ -149,7 +149,7 @@ async function erase(deps: PrivacyDeps, job: Request) {
     return { who, keys: gone.length };
   });
 
-  const destinations = await askDestinations(deps, ws, who.ids);
+  const destinations = await askDestinations(deps, ws, who);
   const report = { profile: who.profiles[0] ?? null, identifiers: who.ids.length, keysDeleted: keys, destinations };
   await inWorkspace(deps.db, ws, (tx) =>
     tx.insert(auditLog).values({ workspaceId: ws, actor: job.actor, action: "privacy.erased", target: job.id, at: deps.now(), detail: { profile: report.profile, identifiers: report.identifiers, keysDeleted: keys, destinations: destinations.map((d) => ({ destination: d.destination, status: d.status })) } }),
@@ -158,8 +158,10 @@ async function erase(deps: PrivacyDeps, job: Request) {
 }
 
 // Every enabled destination in the published config, asked or marked not offered (B92).
-async function askDestinations(deps: PrivacyDeps, ws: string, ids: Id[]): Promise<DestinationErasure[]> {
+async function askDestinations(deps: PrivacyDeps, ws: string, who: { ids: Id[]; profiles: string[] }): Promise<DestinationErasure[]> {
   const out: DestinationErasure[] = [];
+  // Each identifier with its hash, as a warehouse row keeps it (B105), and the person's profiles.
+  const ids: ErasedId[] = [...who.ids.map((i) => ({ ...i, key: idHash(i.type, i.value) })), ...who.profiles.map((p) => ({ type: "profile", value: p, key: p }))];
   for (const [name, d] of Object.entries(config(deps, ws).destinations).sort(([a], [b]) => a.localeCompare(b))) {
     const module = deps.catalogue[d.module];
     // A destination turned off may still hold what it was sent, so it is asked too.
@@ -170,7 +172,7 @@ async function askDestinations(deps: PrivacyDeps, ws: string, ids: Id[]): Promis
     }
     let result: Erasure;
     try {
-      const settings = await settingsOf(deps, ws, module, d);
+      const settings = await destinationSettings(deps, ws, module, d);
       result = await module.erase(ids, settings, { fetch: deps.fetch ?? fetch, now: deps.now, signal: AbortSignal.timeout(VENDOR_TIMEOUT_MS) });
     } catch (err) {
       result = { status: "failed", message: err instanceof Error ? err.message : String(err) };
@@ -178,16 +180,6 @@ async function askDestinations(deps: PrivacyDeps, ws: string, ids: Id[]): Promis
     out.push({ destination: name, title: module.title, ...result });
   }
   return out;
-}
-
-async function settingsOf(deps: PrivacyDeps, ws: string, module: DestinationModule<any>, d: Config["destinations"][string]): Promise<unknown> {
-  let secrets: Record<string, string> = {};
-  if (d.connection) {
-    const [conn] = await inWorkspace(deps.db, ws, (tx) => tx.select().from(connections).where(and(eq(connections.workspaceId, ws), eq(connections.name, d.connection!), isNull(connections.deletedAt))));
-    if (!conn) throw new Error(`connection ${d.connection} is missing`);
-    secrets = decryptSecrets(deps.secretKey, conn.secrets);
-  }
-  return module.settings.parse({ ...d.settings, ...secrets });
 }
 
 // B92: a deletion a vendor queued becomes confirmed or failed when it says so. Checked hourly.
@@ -209,7 +201,7 @@ export async function pollErasures(deps: PrivacyDeps): Promise<number> {
         continue;
       }
       try {
-        const settings = await settingsOf(deps, job.workspaceId, module, conf);
+        const settings = await destinationSettings(deps, job.workspaceId, module, conf);
         destinations.push({ destination: d.destination, title: d.title, ...(await module.erasureStatus(d.ref, settings, { fetch: deps.fetch ?? fetch, now: deps.now, signal: AbortSignal.timeout(VENDOR_TIMEOUT_MS) })) });
       } catch {
         destinations.push(d);
