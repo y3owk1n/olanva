@@ -91,7 +91,8 @@ export function HealthPage() {
         ))}
       </div>
       {h.data && h.data.rules.length > 0 && <RuleFires rules={h.data.rules} />}
-      <Alerts />
+      {/* After the counts load, so nothing shifts it while someone reaches for it. */}
+      {(h.data || h.error) && <Alerts />}
     </>
   );
 }
