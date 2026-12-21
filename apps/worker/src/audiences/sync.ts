@@ -26,25 +26,38 @@ export async function syncAudiences(deps: SyncDeps): Promise<number> {
   let synced = 0;
   for (const ws of deps.versions.workspaces()) {
     const config = deps.versions.latest(ws)!.config;
+    const pair = (audience: string, destination: string) => `${audience}\n${destination}`;
     const targets: Target[] = [];
-    const named: string[] = [];
+    // Lists the vendor may still hold that are not synced now: a destination turned off, or an
+    // audience taken off one. They keep their ledger, so erased people are still removed (B116),
+    // and a list turned back on catches up with its leavers.
+    const quiet: Target[] = [];
+    const audienceOf = (destination: string) => {
+      const d = config.destinations[destination];
+      const a = d ? deps.catalogue[d.module]?.audience : undefined;
+      return a ? { d: d!, a } : undefined;
+    };
     for (const [audience, au] of Object.entries(config.audiences))
       for (const destination of au.destinations) {
-        const d = config.destinations[destination];
-        const a = d ? deps.catalogue[d.module]?.audience : undefined;
-        if (!a) continue;
-        // A destination turned off keeps its ledger, so leavers are removed when it is back on.
-        named.push(`${audience}\n${destination}`);
-        if (d!.enabled) targets.push({ ws, audience, name: au.name, destination, a, purposes: d!.purposes });
+        const m = audienceOf(destination);
+        if (m) (m.d.enabled ? targets : quiet).push({ ws, audience, name: au.name, destination, a: m.a, purposes: m.d.purposes });
       }
-    await forgetUnpublished(deps, ws, named);
-    for (const t of targets) {
+    const named = new Set([...targets, ...quiet].map((t) => pair(t.audience, t.destination)));
+    const held = await inWorkspace(deps.db, ws, (tx) => tx.select({ audience: audienceSyncs.audience, destination: audienceSyncs.destination }).from(audienceSyncs).where(eq(audienceSyncs.workspaceId, ws)));
+    for (const h of held) {
+      const m = named.has(pair(h.audience, h.destination)) ? undefined : audienceOf(h.destination);
+      if (m) quiet.push({ ws, audience: h.audience, name: h.audience, destination: h.destination, a: m.a, purposes: m.d.purposes });
+    }
+    await forgetUnpublished(deps, ws, [...targets, ...quiet].map((t) => pair(t.audience, t.destination)));
+    for (const t of [...targets, ...quiet]) {
       if (!(await lease(deps, t))) continue;
       let error: string | null = null;
       try {
         const d = config.destinations[t.destination]!;
         const settings = await destinationSettings(deps, ws, deps.catalogue[d.module]!, d);
-        await syncOne(deps, t, settings, { fetch: deps.fetch ?? fetch, now: deps.now });
+        const ctx = { fetch: deps.fetch ?? fetch, now: deps.now };
+        if (targets.includes(t)) await syncOne(deps, t, settings, ctx);
+        else await removeErased(deps, t, settings, ctx);
         synced++;
       } catch (err) {
         error = (err instanceof Error ? err.message : String(err)).slice(0, 1000);
@@ -62,8 +75,8 @@ export async function syncAudiences(deps: SyncDeps): Promise<number> {
 
 const where = (t: Target) => and(eq(audienceSyncs.workspaceId, t.ws), eq(audienceSyncs.audience, t.audience), eq(audienceSyncs.destination, t.destination));
 
-// An audience taken off a destination keeps its vendor list, which a campaign may use, but nothing
-// of it is kept here.
+// A destination removed from the config can no longer be reached, so nothing of its lists is
+// kept. Its vendor lists stay, which a campaign may use.
 async function forgetUnpublished(deps: SyncDeps, ws: string, live: string[]) {
   await inWorkspace(deps.db, ws, async (tx) => {
     const pair = sql`(audience || E'\\n' || destination)`;
@@ -122,6 +135,32 @@ async function wanted(deps: SyncDeps, t: Target): Promise<Map<string, Keys>> {
     }
   }
   return out;
+}
+
+// For a list not synced now: the people erased since are removed from it, and from the ledger.
+async function removeErased(deps: SyncDeps, t: Target, settings: unknown, ctx: SendContext) {
+  const [state] = await inWorkspace(deps.db, t.ws, (tx) => tx.select().from(audienceSyncs).where(where(t)));
+  // A replace list is only ever sent whole, so it changes at its next full sync.
+  if (!state?.listId || t.a.mode !== "delta") return;
+  const erased = await inWorkspace(deps.db, t.ws, (tx) =>
+    tx
+      .select({ profileId: audienceSent.profileId, keys: audienceSent.keys })
+      .from(audienceSent)
+      .where(
+        and(
+          eq(audienceSent.workspaceId, t.ws),
+          eq(audienceSent.audience, t.audience),
+          eq(audienceSent.destination, t.destination),
+          sql`not exists (select 1 from profiles p where p.workspace_id = ${audienceSent.workspaceId} and p.id = ${audienceSent.profileId})`,
+        ),
+      ),
+  );
+  for (const c of chunks(erased, t.a.batchSize)) {
+    await t.a.remove!(state.listId, c.map((r) => r.keys as Member), settings, ctx);
+    await inWorkspace(deps.db, t.ws, (tx) =>
+      tx.delete(audienceSent).where(and(eq(audienceSent.workspaceId, t.ws), eq(audienceSent.audience, t.audience), eq(audienceSent.destination, t.destination), inArray(audienceSent.profileId, c.map((r) => r.profileId)))),
+    );
+  }
 }
 
 const chunks = <T>(xs: T[], n: number) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
