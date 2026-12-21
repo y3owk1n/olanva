@@ -635,6 +635,7 @@ FW_RAW_RETENTION_DAYS     default 90, the raw log's day partitions (B95)
 FW_ROLLUP_DAYS            default 90, the audience lookback (D25)
 FW_TRUSTED_PROXIES        proxies whose X-Forwarded-For the collector believes: CIDRs, comma separated, or "all"
 FW_PLUGIN_DIR             default ./plugins. Where each process installs the pinned plugins (D30)
+FW_NPM_REGISTRY           default npm's public registry. Where plugins are looked up and installed from, such as a team's private one (D30)
                           behind a platform proxy (Vercel, Netlify). Default: loopback and private ranges
 ```
 
