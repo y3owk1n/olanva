@@ -5,7 +5,7 @@ import { createAuth } from "@fluxwren/auth";
 import { secretKey } from "@fluxwren/config";
 import { connect } from "@fluxwren/db";
 import { catalogue } from "@fluxwren/destinations";
-import { loadPlugins } from "@fluxwren/plugins";
+import { Plugins } from "@fluxwren/plugins";
 import { createApi } from "./app.js";
 import { Tail } from "./tail.js";
 
@@ -26,8 +26,10 @@ try {
   process.exit(1);
 }
 const db = connect(env("DATABASE_URL"));
-// The admin's plugins (D30), and whether each loaded, for the plugins page.
-const plugins = await loadPlugins(db, { dir: process.env["FW_PLUGIN_DIR"] ?? "plugins" });
+// The admin's plugins (D30), kept in step without a restart (B235), and whether each loaded.
+const plugins = new Plugins(db, { dir: process.env["FW_PLUGIN_DIR"] ?? "plugins" });
+await plugins.sync();
+plugins.watch();
 const publicUrl = env("FW_PUBLIC_URL");
 const auth = createAuth({ pool: db.$client, secret: env("FW_AUTH_SECRET"), baseURL: publicUrl });
 const collectorUrl = process.env["FW_COLLECTOR_URL"];

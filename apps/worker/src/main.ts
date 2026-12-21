@@ -1,7 +1,7 @@
 import { hostname } from "node:os";
 import { connect } from "@fluxwren/db";
 import { catalogue } from "@fluxwren/destinations";
-import { loadPlugins } from "@fluxwren/plugins";
+import { Plugins } from "@fluxwren/plugins";
 import { checkAlerts } from "./alerts.js";
 import { evaluateAudiences } from "./audiences/evaluate.js";
 import { syncAudiences } from "./audiences/sync.js";
@@ -25,8 +25,10 @@ const retentionDays = Number(process.env["FW_EVENT_RETENTION_DAYS"] ?? 30);
 const rollupDays = Number(process.env["FW_ROLLUP_DAYS"] ?? 90);
 const rawDays = Number(process.env["FW_RAW_RETENTION_DAYS"] ?? 90);
 const db = connect(env("DATABASE_URL"));
-// The admin's plugins (D30), before anything routes or syncs.
-await loadPlugins(db, { dir: process.env["FW_PLUGIN_DIR"] ?? "plugins" });
+// The admin's plugins (D30), before anything routes or syncs, then kept in step (B235).
+const plugins = new Plugins(db, { dir: process.env["FW_PLUGIN_DIR"] ?? "plugins" });
+await plugins.sync();
+plugins.watch();
 const versions = new VersionCache(db);
 await versions.refresh();
 const deps = { db, versions, catalogue, now: systemClock, secretKey: key };

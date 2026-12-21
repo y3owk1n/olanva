@@ -274,14 +274,15 @@ async function readJson(c: Context): Promise<unknown> {
 const sdk = readFileSync(fileURLToPath(import.meta.resolve("@fluxwren/browser/sdk.js")), "utf8");
 const tagger = readFileSync(fileURLToPath(import.meta.resolve("@fluxwren/browser/tagger.js")), "utf8");
 
-// Prebuilt browser parts by module name, read once (D16).
+// Prebuilt browser parts by file, read once (D16). A plugin's part is in its own package, at a
+// path of its version, so an upgrade reads the new file (D30).
 const partCache = new Map<string, string>();
 function part(module: string): string {
-  let js = partCache.get(module);
+  const path = browserParts.get(module) ?? fileURLToPath(import.meta.resolve(`@fluxwren/destinations/browser/${module}.iife.js`));
+  let js = partCache.get(path);
   if (js === undefined) {
-    // A plugin's part is in its own package (D30).
-    js = readFileSync(browserParts.get(module) ?? fileURLToPath(import.meta.resolve(`@fluxwren/destinations/browser/${module}.iife.js`)), "utf8");
-    partCache.set(module, js);
+    js = readFileSync(path, "utf8");
+    partCache.set(path, js);
   }
   return js;
 }
