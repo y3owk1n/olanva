@@ -134,7 +134,7 @@ export type JsonSchema = {
 export type Module = {
   name: string;
   title: string;
-  category: "ads" | "analytics" | "messaging" | "other";
+  category: "ads" | "analytics" | "messaging" | "warehouse" | "other";
   defaultPath: Path;
   browser: boolean;
   secrets: string[];

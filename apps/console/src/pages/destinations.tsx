@@ -18,7 +18,7 @@ import { ago, itemLabel } from "@/lib/format";
 import { SavedInput } from "@/lib/saved-input";
 import { can, Failed, showError, useDraft, useWorkspace } from "@/lib/workspace";
 
-const CATEGORY: Record<Module["category"], string> = { ads: "Ad platforms", analytics: "Analytics", messaging: "Messaging", other: "Other" };
+const CATEGORY: Record<Module["category"], string> = { ads: "Ad platforms", analytics: "Analytics", messaging: "Messaging", warehouse: "Warehouses", other: "Other" };
 const NAME = /^[a-z][a-z0-9_-]{0,62}$/;
 
 function useCatalogue() {
@@ -104,7 +104,7 @@ function AddDestination() {
                     <li key={m.name}>
                       <button type="button" onClick={() => setModule(m)} className="w-full rounded-md border bg-card px-4 py-3 text-left hover:border-ring focus-visible:outline-2">
                         <span className="font-medium">{m.title}</span>
-                        <span className="block text-sm text-muted-foreground">{m.browser ? "Server and browser" : "Server"}</span>
+                        <span className="block text-sm text-muted-foreground">{m.category === "warehouse" ? "Every event, from the raw log" : m.browser ? "Server and browser" : "Server"}</span>
                       </button>
                     </li>
                   ))}
@@ -307,7 +307,7 @@ export function DestinationView() {
 
       <div className="grid gap-12 lg:grid-cols-[1fr_20rem]">
         <div className="grid content-start gap-12">
-          <Rules d={d} module={module} edit={edit} update={update} />
+          {module.category === "warehouse" ? <WarehouseLoads name={name} edit={edit} /> : <Rules d={d} module={module} edit={edit} update={update} />}
         </div>
         <aside className="grid content-start gap-8">
           <div className="flex items-center justify-between gap-4">
@@ -354,7 +354,7 @@ export function DestinationView() {
             </dl>
           </section>
           <Purposes d={d} edit={edit} update={update} />
-          {edit && <VendorTest name={name} module={module} />}
+          {edit && module.category !== "warehouse" && <VendorTest name={name} module={module} />}
         </aside>
       </div>
     </>
@@ -792,5 +792,98 @@ function Overrides({ event, rule, edit, save }: { event: string; rule: Rule; edi
         )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+type WarehouseHealth = { newestHour: string | null; waiting: number; failed: number; loaded: { events: number; erased: number; blocked: number; noConsent: number }; lastError: string | null };
+
+// B106: what the warehouse has loaded, and loading hours again.
+function WarehouseLoads({ name, edit }: { name: string; edit: boolean }) {
+  const { path } = useWorkspace();
+  const qc = useQueryClient();
+  const health = useQuery({ queryKey: ["warehouse", path, name], queryFn: () => get<WarehouseHealth>(`${path}/destinations/${name}/warehouse`), refetchInterval: 30_000, retry: false });
+  const [busy, setBusy] = useState(false);
+  async function reload(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const at = (k: string) => new Date(String(f.get(k))).toISOString();
+    setBusy(true);
+    try {
+      const r = await call<{ files: number }>("POST", `${path}/destinations/${name}/warehouse/reload`, { from: at("from"), to: at("to") });
+      toast.success(r.files ? `Loading ${r.files} files again. Rows already there stay once.` : "Nothing was loaded in those hours yet. Older hours are listed on the next run.");
+      await qc.invalidateQueries({ queryKey: ["warehouse", path, name] });
+    } catch (err) {
+      showError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const h = health.data;
+  const local = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+  const now = new Date();
+  return (
+    <section aria-labelledby="wh-loading" className="grid gap-6">
+      <div>
+        <h2 id="wh-loading" className="mb-1 font-semibold">
+          Loading
+        </h2>
+        <p className="text-muted-foreground text-sm">Every event its purposes allow goes in, from the raw log, about a minute after it arrives. Profiles follow within 15 minutes of a change.</p>
+      </div>
+      {!h ? (
+        <p className="text-sm">{health.isLoading ? "Loading." : "Nothing loaded yet. The first load starts within a minute of publishing."}</p>
+      ) : (
+        <dl className="grid grid-cols-2 gap-x-8 gap-y-3 text-sm sm:grid-cols-3">
+          <div>
+            <dt className="text-muted-foreground">Newest hour loaded</dt>
+            <dd>{h.newestHour ? new Date(h.newestHour).toLocaleString() : "None yet"}</dd>
+          </div>
+          <div>
+            <dt className="text-muted-foreground">Files waiting</dt>
+            <dd>{h.waiting}</dd>
+          </div>
+          <div>
+            <dt className="text-muted-foreground">Files that gave up</dt>
+            <dd>{h.failed}</dd>
+          </div>
+          <div>
+            <dt className="text-muted-foreground">Events loaded</dt>
+            <dd>{h.loaded.events}</dd>
+          </div>
+          <div>
+            <dt className="text-muted-foreground">Left out by the plan or consent</dt>
+            <dd>{h.loaded.blocked + h.loaded.noConsent}</dd>
+          </div>
+          <div>
+            <dt className="text-muted-foreground">Left out as erased people's</dt>
+            <dd>{h.loaded.erased}</dd>
+          </div>
+          {h.lastError && (
+            <div className="col-span-full">
+              <dt className="text-muted-foreground">Last error</dt>
+              <dd className="font-mono text-[13px] break-words">{h.lastError}</dd>
+            </div>
+          )}
+        </dl>
+      )}
+      {edit && (
+        <form onSubmit={reload} className="grid gap-3">
+          <h3 className="font-medium">Load hours again</h3>
+          <p className="text-muted-foreground text-sm">Rows already in the warehouse stay once. Erased people stay out.</p>
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="grid gap-1">
+              <Label htmlFor="wh-from">From</Label>
+              <Input id="wh-from" name="from" type="datetime-local" required defaultValue={local(new Date(now.getTime() - 24 * 3_600_000))} />
+            </div>
+            <div className="grid gap-1">
+              <Label htmlFor="wh-to">To</Label>
+              <Input id="wh-to" name="to" type="datetime-local" required defaultValue={local(now)} />
+            </div>
+            <Button type="submit" disabled={busy}>
+              Load again
+            </Button>
+          </div>
+        </form>
+      )}
+    </section>
   );
 }
