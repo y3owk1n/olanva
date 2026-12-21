@@ -18,6 +18,8 @@ export type ApiDeps = {
   mail?: boolean;
   // For test sends to vendors (B127). Tests replace it.
   fetch?: typeof fetch;
+  // FW_ROLLUP_DAYS, the longest window an audience rule may use (B117). 90 by default.
+  rollupDays?: number;
   // The console's built files. Served with index.html for every path the API does not own.
   consoleDir?: string;
 };

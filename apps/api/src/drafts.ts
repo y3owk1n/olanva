@@ -195,7 +195,7 @@ async function spendApprovals(tx: Tx, ws: string, published: string[]) {
 // B38: the schema, module settings, names, and the connections each destination needs.
 async function check(deps: ApiDeps, tx: Tx, ws: string, config: Config): Promise<ConfigIssue[]> {
   const names = (await tx.select({ name: sources.name }).from(sources).where(eq(sources.workspaceId, ws))).map((s) => s.name);
-  const res = validateConfig(config, { catalogue: deps.catalogue, sourceNames: names });
+  const res = validateConfig(config, { catalogue: deps.catalogue, sourceNames: names, rollupDays: deps.rollupDays ?? 90 });
   const out = res.ok ? [] : [...res.issues];
   const wanted = Object.values(config.destinations).map((d) => d.connection).filter((x): x is string => !!x);
   const conns = wanted.length ? await tx.select().from(connections).where(and(eq(connections.workspaceId, ws), inArray(connections.name, wanted), isNull(connections.deletedAt))) : [];

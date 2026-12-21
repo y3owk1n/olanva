@@ -19,6 +19,7 @@ import { checklistRoutes } from "./checklist.js";
 import { importRoutes } from "./imports.js";
 import { privacyRoutes } from "./privacy.js";
 import { warehouseRoutes } from "./warehouse.js";
+import { audienceRoutes } from "./audiences.js";
 import { connectionFor, parseSettings, sourceRoutes } from "./sources.js";
 import { connectors } from "@fluxwren/sources";
 
@@ -392,6 +393,7 @@ export function routes(deps: ApiDeps) {
   w.route("/", importRoutes(deps));
   w.route("/", privacyRoutes(deps));
   w.route("/", warehouseRoutes(deps));
+  w.route("/", audienceRoutes(deps));
   api.route("/w/:ws", w);
   return api;
 }
