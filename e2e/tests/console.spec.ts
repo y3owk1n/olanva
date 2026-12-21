@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
-import { fakeVendor, via, type FakeVendor } from "@fluxwren/testkit";
+import { fakeVendor, freshWarehouseDatabase, via, type FakeVendor } from "@fluxwren/testkit";
 import { startConsole, type ConsoleApp } from "../fixtures/console.js";
 
 let app: ConsoleApp;
@@ -714,4 +714,39 @@ test("B90 B92 B94 a privacy user exports and erases a person from the console, a
   await expect(erased).toContainText("Profile erased, 2 identifiers suppressed", { timeout: 10_000 });
   // The table never shows who it was.
   await expect(page.getByRole("table")).not.toContainText("jo@shop.example");
+});
+
+test("B106 an owner adds a warehouse, sees what it loaded, and loads the hours again", async ({ page }) => {
+  const wes = await app.user("Wes");
+  const ws = await app.workspace("Warehouse shop", [[wes, "owner"]]);
+  const s = await app.sources(ws);
+  const pg = await freshWarehouseDatabase();
+  try {
+    await signIn(page, wes);
+    await page.goto(`${app.url}/w/${ws}/destinations`);
+    await page.getByRole("button", { name: "Add destination" }).click();
+    await expect(page.getByRole("heading", { name: "Warehouses" })).toBeVisible();
+    await page.getByRole("button", { name: /^Postgres/ }).click();
+    await page.getByLabel("Name").fill("dw");
+    await page.getByLabel("Connection URL").fill(pg.url);
+    await page.getByRole("button", { name: "Add to draft" }).click();
+    await page.waitForURL(/\/destinations\/dw$/);
+    await publish(page);
+
+    const v = await s.consent(["analytics"]);
+    await s.fromWeb([{ type: "track", event: "Order Completed", messageId: crypto.randomUUID(), anonymousId: v.anonymousId, context: v.context, properties: { total: 30 } }], v.cookie);
+    await app.work();
+    await app.warehouses();
+    await page.reload();
+    const loading = page.getByRole("region", { name: "Loading" });
+    await expect(loading.getByText("Events loaded")).toBeVisible();
+    await expect(loading.locator("dd").nth(3)).toHaveText("1");
+
+    await loading.getByRole("button", { name: "Load again" }).click();
+    await expect(page.getByText("Loading 1 files again.")).toBeVisible();
+    await app.warehouses();
+    expect(await pg.query("select total from fluxwren.order_completed")).toEqual([{ total: 30 }]);
+  } finally {
+    await pg.drop();
+  }
 });

@@ -8,7 +8,7 @@ import { asSystem, members, sourceState, workspaces, type Role } from "@fluxwren
 import { catalogue } from "@fluxwren/destinations";
 import { createIngest } from "@fluxwren/ingest";
 import { freshBucket, freshDatabase, seedSource, testS3 } from "@fluxwren/testkit";
-import { deliverDue, flushRawLog, pullSources, routeBatch, runPrivacy, VersionCache } from "@fluxwren/worker";
+import { deliverDue, flushRawLog, pullSources, routeBatch, runPrivacy, runWarehouses, VersionCache } from "@fluxwren/worker";
 
 const consoleDir = fileURLToPath(new URL("../../apps/console/dist", import.meta.url));
 
@@ -101,10 +101,18 @@ export async function startConsole(vendorFetch?: typeof fetch) {
     while ((await runPrivacy({ db: t.db, versions, catalogue, now: () => new Date(), secretKey, s3, bucket, ...(vendorFetch && { fetch: vendorFetch }) })) > 0);
   }
 
+  // One pass of the warehouse loader, with the raw log written first.
+  async function warehouses() {
+    bucket ??= await freshBucket(s3);
+    await flushRawLog({ db: t.db, s3, bucket, instance: "e2e" });
+    await runWarehouses({ db: t.db, versions: new VersionCache(t.db), catalogue, now: () => new Date(), secretKey, s3, bucket });
+  }
+
   return {
     url,
     t,
     privacy,
+    warehouses,
     user,
     workspace,
     sources,
