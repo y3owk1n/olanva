@@ -171,8 +171,9 @@ async function askDestinations(deps: PrivacyDeps, ws: string, who: { ids: Id[]; 
     const module = deps.catalogue[d.module];
     // A destination turned off may still hold what it was sent, so it is asked too.
     if (!module) continue;
-    // Its lists hold the person's hashes until the next sync removes them (B116).
-    if (module.audience) {
+    // Its lists hold the person's hashes until the next sync removes them (B116). A module that
+    // deletes people itself is asked instead, below.
+    if (module.audience && !module.erase) {
       out.push({ destination: name, title: module.title, status: "requested", message: "removed from its audiences at the next sync, within 15 minutes" });
       continue;
     }
