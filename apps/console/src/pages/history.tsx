@@ -1,8 +1,13 @@
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useSearchParams } from "react-router";
+import { History as HistoryIcon, RotateCcw, ScrollText } from "lucide-react";
 import { toast } from "sonner";
+import { Reveal } from "@/components/reveal";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
@@ -12,22 +17,23 @@ import { ago, itemLabel, when } from "@/lib/format";
 import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
 
 export function History() {
+  const [params, setParams] = useSearchParams();
   return (
     <>
       <PageHeader title="History" lede="Every published version, who did what, and replays." />
-      <Tabs defaultValue="versions">
+      <Tabs value={params.get("tab") ?? "versions"} onValueChange={(t) => setParams(t === "versions" ? {} : { tab: t })}>
         <TabsList>
           <TabsTrigger value="versions">Versions</TabsTrigger>
           <TabsTrigger value="audit">Audit log</TabsTrigger>
           <TabsTrigger value="replays">Replays</TabsTrigger>
         </TabsList>
-        <TabsContent value="versions" className="mt-6">
+        <TabsContent value="versions" className="mt-4">
           <Versions />
         </TabsContent>
-        <TabsContent value="audit" className="mt-6">
+        <TabsContent value="audit" className="mt-4">
           <Audit />
         </TabsContent>
-        <TabsContent value="replays" className="mt-6">
+        <TabsContent value="replays" className="mt-4">
           <Replays />
         </TabsContent>
       </Tabs>
@@ -41,28 +47,52 @@ function Versions() {
   if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
   if (!q.data) return null;
   const versions = q.data;
-  if (versions.length === 0) return <p className="text-muted-foreground">Nothing published yet. The first publish creates version 1.</p>;
+  if (versions.length === 0) return <Nothing icon={<HistoryIcon />} title="Nothing published yet" text="The first publish creates version 1." />;
   const live = versions[0]!.version;
+  const changes = (list: Version["changes"]) => (
+    <ul className="grid gap-0.5 text-sm">
+      {list.map((c) => (
+        <li key={c.item}>
+          {itemLabel(c.item)} <span className="text-muted-foreground">{c.change}</span>
+        </li>
+      ))}
+    </ul>
+  );
   return (
-    <ol className="divide-y border-y">
+    <ol className="divide-y rounded-xl border bg-card" aria-label="Versions">
       {versions.map((v) => (
-        <li key={v.version} className="flex flex-wrap items-start gap-x-6 gap-y-2 py-4">
-          <span className="w-14 text-2xl font-semibold tabular-nums">{v.version}</span>
-          <div className="min-w-0 flex-1">
-            <p>
-              {v.kind === "rollback" ? "Rolled back" : "Published"} by {v.author} <span className="text-muted-foreground" title={when(v.publishedAt)}>{ago(v.publishedAt)}</span>
-              {v.version === live && <span className="ml-2 text-sm font-medium text-flow">Live</span>}
-            </p>
-            {v.note && <p className="mt-1 text-muted-foreground">{v.note}</p>}
-            <ul className="mt-1.5 text-sm">
-              {v.changes.map((c) => (
-                <li key={c.item}>
-                  {itemLabel(c.item)} <span className="text-muted-foreground">{c.change}</span>
-                </li>
-              ))}
-            </ul>
+        <li key={v.version} className="flex items-start gap-4 p-4">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-secondary text-sm font-semibold tabular-nums" aria-label={`Version ${v.version}`}>
+            {v.version}
+          </span>
+          <div className="grid min-w-0 flex-1 gap-1.5">
+            <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+              <div className="min-w-0">
+                <p className="font-medium">
+                  {v.note || (v.kind === "rollback" ? "Rollback" : `Version ${v.version}`)}
+                  {v.version === live && (
+                    <Badge variant="outline" className="ml-2 border-flow/40 align-middle text-flow">
+                      Live
+                    </Badge>
+                  )}
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  {v.kind === "rollback" ? "Rolled back" : "Published"} by {v.author}, <span title={when(v.publishedAt)}>{ago(v.publishedAt)}</span>
+                </p>
+              </div>
+              {v.version !== live && can(ws, "edit") && <Rollback version={v.version} />}
+            </div>
+            {v.changes.length <= 4 ? (
+              changes(v.changes)
+            ) : (
+              <>
+                {changes(v.changes.slice(0, 3))}
+                <Reveal label={`${v.changes.length - 3} more changes`}>
+                  <div className="mt-0.5">{changes(v.changes.slice(3))}</div>
+                </Reveal>
+              </>
+            )}
           </div>
-          {v.version !== live && can(ws, "edit") && <Rollback version={v.version} />}
         </li>
       ))}
     </ol>
@@ -114,11 +144,14 @@ function Audit() {
   const { path } = useWorkspace();
   const q = useQuery({ queryKey: ["audit", path], queryFn: () => get<{ entries: AuditEntry[] }>(`${path}/audit`).then((r) => r.entries) });
   if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
+  if (!q.data) return null;
+  if (q.data.length === 0) return <Nothing icon={<ScrollText />} title="Nothing logged yet" text="Edits, publishes and sign-ins show here." />;
   return (
+    <div className="rounded-xl border bg-card">
     <Table>
       <TableHeader>
         <TableRow>
-          <TableHead>When</TableHead>
+          <TableHead className="pl-4">When</TableHead>
           <TableHead>Who</TableHead>
           <TableHead>What</TableHead>
           <TableHead>On</TableHead>
@@ -127,7 +160,7 @@ function Audit() {
       <TableBody>
         {(q.data ?? []).map((e) => (
           <TableRow key={e.id}>
-            <TableCell className="whitespace-nowrap text-muted-foreground" title={when(e.at)}>
+            <TableCell className="whitespace-nowrap pl-4 text-muted-foreground" title={when(e.at)}>
               {ago(e.at)}
             </TableCell>
             <TableCell>{e.actor}</TableCell>
@@ -137,6 +170,7 @@ function Audit() {
         ))}
       </TableBody>
     </Table>
+    </div>
   );
 }
 
@@ -148,11 +182,11 @@ function Replays() {
   if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
   if (!q.data) return null;
   const rows = q.data;
-  if (rows.length === 0) return <p className="text-muted-foreground">No replays yet. Replay dead deliveries from Health, or a time range with fluxwren replay.</p>;
+  if (rows.length === 0) return <Nothing icon={<RotateCcw />} title="No replays yet" text="Resend failed deliveries from Health." />;
   return (
-    <ul className="divide-y border-y">
+    <ul className="divide-y rounded-xl border bg-card" aria-label="Replays">
       {rows.map((r) => (
-        <li key={r.id} className="py-4">
+        <li key={r.id} className="p-4">
           <p>
             {r.mode === "dead" ? "Dead deliveries" : "A time range"} to {r.destinations.join(", ")}, by {r.requestedBy} <span className="text-muted-foreground">{ago(r.createdAt)}</span>
           </p>
@@ -169,5 +203,17 @@ function Replays() {
         </li>
       ))}
     </ul>
+  );
+}
+
+function Nothing({ icon, title, text }: { icon: React.ReactNode; title: string; text: string }) {
+  return (
+    <Empty className="border">
+      <EmptyHeader>
+        <EmptyMedia variant="icon">{icon}</EmptyMedia>
+        <EmptyTitle>{title}</EmptyTitle>
+        <EmptyDescription>{text}</EmptyDescription>
+      </EmptyHeader>
+    </Empty>
   );
 }
