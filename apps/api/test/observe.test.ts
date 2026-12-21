@@ -73,10 +73,12 @@ test("B234 one event lists each destination that took no copy, and why, by the v
   const { ws, path, users } = await h.workspace({ mia: { role: "owner" } });
   const web = await seedSource(h.t.db, "browser", ["https://shop.example"], ws, "web");
   expect((await users.mia!.put(`${path}/connections/lake`, { module: "postgres", secrets: { url: "postgres://lake@127.0.0.1:1/lake" } })).status).toBe(200);
+  expect((await users.mia!.put(`${path}/connections/ads`, { module: "meta-audiences", secrets: { accessToken: "meta-token-0123456789abcdef" } })).status).toBe(200);
   const hook = { module: "webhook", settings: { url: good.url } };
   const publish = async (destinations: Record<string, unknown>) => {
     const draft = (await users.mia!.get(`${path}/draft`)).body;
-    expect((await users.mia!.put(`${path}/draft`, { config: { ...draft.config, destinations }, revision: draft.revision })).status).toBe(200);
+    const put = await users.mia!.put(`${path}/draft`, { config: { ...draft.config, destinations }, revision: draft.revision });
+    expect(put.status).toBe(200);
     expect((await users.mia!.post(`${path}/publish`)).status).toBe(200);
   };
   const v1 = {
@@ -84,6 +86,7 @@ test("B234 one event lists each destination that took no copy, and why, by the v
     off: { ...hook, enabled: false },
     picky: { ...hook, events: { "Signed Up": {} } },
     lake: { module: "postgres", settings: {}, connection: "lake" },
+    ads: { module: "meta-audiences", settings: { adAccountId: "act_1234567" }, connection: "ads", purposes: ["marketing"] },
   };
   await publish(v1);
   const versions = new VersionCache(h.t.db);
@@ -93,6 +96,11 @@ test("B234 one event lists each destination that took no copy, and why, by the v
     headers: { origin: "https://shop.example" },
     body: JSON.stringify({ writeKey: web.writeKey, batch: [{ type: "track", event: "Order Completed", messageId: "n1", anonymousId: "a1" }] }),
   });
+  // A visitor with an id changes their answer, which leaves a consent record.
+  const answer = (purposes: string[], cookie = "") =>
+    createIngest(h.t.db).request("/v1/consent", { method: "POST", headers: { origin: "https://shop.example", cookie }, body: JSON.stringify({ writeKey: web.writeKey, purposes, signals: { cmp: "api", answered: true } }) });
+  const first = await answer(["analytics"]);
+  await answer([], first.headers.getSetCookie().map((c) => c.split(";")[0]).join("; "));
   await routeBatch({ db: h.t.db, versions, catalogue, now: () => new Date(), secretKey: h.secretKey });
   // Turned on and added since. The event still answers by the version that routed it.
   await publish({ ...v1, off: hook, late: hook });
@@ -102,9 +110,14 @@ test("B234 one event lists each destination that took no copy, and why, by the v
   expect(Object.fromEntries(r.body.notSent.map((n: any) => [n.destination, n.reason]))).toEqual({
     off: "It was turned off.",
     picky: "This event isn't one it sends.",
-    lake: "It loads all events in batches, not one at a time.",
+    lake: "It loads events in batches, only those its purposes allow.",
+    ads: "It syncs audiences, not events.",
     late: "It was published after this event arrived.",
   });
+  // A consent record updates the person and goes nowhere, so no destination is listed for it.
+  const [c1] = (await users.mia!.get(`${path}/events?type=consent`)).body.events;
+  const record = await users.mia!.get(`${path}/events/${c1.eventId}`);
+  expect([record.body.deliveries, record.body.notSent]).toEqual([[], []]);
 });
 
 test("event search finds an event by visitor, event name, event id or order id", async () => {
