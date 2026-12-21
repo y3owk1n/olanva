@@ -149,6 +149,8 @@ async function loadOne(r: Row, lock: Lock, dir: string): Promise<void> {
     const m = dest.get(spec.name);
     if (!m) throw new Error(`it declares the destination ${spec.name} but does not export it`);
     if (m.browser && !spec.browser) throw new Error(`${spec.name} has a browser part its manifest does not declare`);
+    // The console and publish read the settings as zod 4, which any copy of zod 4 satisfies.
+    if (!(m.settings as { _zod?: unknown } | undefined)?._zod) throw new Error(`${spec.name} has settings that are not a zod 4 schema`);
     const module = { ...m, purposes: spec.purposes };
     if (spec.browser && r.browser) {
       const part = inside(root, spec.browser);

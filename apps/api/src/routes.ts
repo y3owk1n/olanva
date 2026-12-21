@@ -25,16 +25,6 @@ import { connectionFor, parseSettings, sourceRoutes } from "./sources.js";
 import { connectors } from "@fluxwren/sources";
 
 
-// A plugin's settings schema from a zod this one cannot read, such as zod 3 (D30). Then the
-// console shows no settings form, and publish still checks the settings.
-function jsonSchema(s: z.ZodType): object {
-  try {
-    return z.toJSONSchema(s, { io: "input", unrepresentable: "any" });
-  } catch {
-    return { type: "object", properties: {} };
-  }
-}
-
 const COUNTRY = z.string().regex(/^[A-Za-z]{2}$/, "a two letter country code, such as US or GB").transform((c) => c.toUpperCase());
 
 export function routes(deps: ApiDeps) {
@@ -65,7 +55,7 @@ export function routes(deps: ApiDeps) {
         // An engagement tool also takes the events its destination names (B213).
         events: m.audience !== undefined && m.server !== undefined,
         queries: m.warehouse?.query !== undefined,
-        settings: jsonSchema(m.settings),
+        settings: z.toJSONSchema(m.settings, { io: "input", unrepresentable: "any" }),
       })),
     }),
   );
