@@ -159,6 +159,33 @@ test("B110 B111 B112 B114 B115 B116 B118 lapsed buyers sync to Meta as deltas, a
   expect(left.rows[0]!["n"]).toBe(0);
 });
 
+test("B116 someone who leaves while the destination is turned off is removed from the same list once it is back on", async () => {
+  const meta = fakeMeta();
+  const buyers = { event: "Order Completed", days: 30 };
+  const dest = (enabled: boolean) => ({ ads: { module: "meta-audiences", settings: { adAccountId: "1234567" }, connection: "ads", purposes: ["marketing"], enabled } });
+  const s = await shop(
+    { destinations: dest(true), audiences: { lapsed: { name: "Lapsed buyers", rule: buyers, destinations: ["ads"] } } },
+    { ads: { module: "meta-audiences", secrets: { accessToken: "meta-token-0123456789abcdef" } } },
+    meta.fetch,
+  );
+  expect((await s.publish()).status).toBe(200);
+  await s.collect([...s.shopper("jo", "jo@shop.example", ads, [2]), ...s.shopper("bo", "bo@shop.example", ads, [2])]);
+  await s.run();
+  expect(meta.held.size).toBe(2);
+
+  expect((await s.publish({ destinations: dest(false) })).status).toBe(200);
+  await s.collect([{ type: "identify", messageId: "bo-no", userId: "u-bo", context: consent("analytics") }]);
+  s.clock.now += 20 * 60_000;
+  await s.run();
+  expect(meta.held.size).toBe(2);
+
+  expect((await s.publish({ destinations: dest(true) })).status).toBe(200);
+  s.clock.now += 20 * 60_000;
+  await s.run();
+  expect([...meta.held]).toEqual([sha("jo@shop.example")]);
+  expect(meta.calls.filter((c) => c.method === "POST" && c.path.endsWith("/customaudiences"))).toHaveLength(1);
+});
+
 test("B117 B118 a window past the lookback, an unknown property or an audience inside itself is refused, naming why", async () => {
   const s = await shop({ destinations: {}, rollups: { "Order Completed": ["category"] } }, {});
   const tooLong = { event: "Order Completed", days: 120 };
@@ -172,6 +199,8 @@ test("B117 B118 a window past the lookback, an unknown property or an audience i
       a: { name: "A", rule: { audience: "b" } },
       b: { name: "B", rule: { any: [{ audience: "a" }, { trait: "plan", op: "exists" }] } },
     },
+    // With no purpose listed, every member would be sent (B112).
+    destinations: { ads: { module: "meta-audiences", settings: { adAccountId: "1234567" }, connection: "ads", purposes: [] } },
   });
   expect(refused.status).toBe(422);
   expect(refused.body.error.issues).toEqual(
@@ -179,6 +208,7 @@ test("B117 B118 a window past the lookback, an unknown property or an audience i
       { path: "audiences.long.rule.days", message: expect.stringContaining("at most 90 days") },
       { path: "audiences.shoes.rule.where.colour", message: expect.stringContaining("not a property Order Completed is counted by") },
       { path: "audiences.a.rule", message: expect.stringContaining("cannot include itself") },
+      { path: "destinations.ads.purposes", message: expect.stringContaining("needs a purpose its members grant") },
     ]),
   );
   // Only the closed shape (D25).
