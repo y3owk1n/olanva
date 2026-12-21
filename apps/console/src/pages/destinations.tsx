@@ -13,7 +13,7 @@ import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { PageHeader } from "@/app/shell";
-import { call, get, type Condition, type Connection, type Destination, type FieldRule, type JsonSchema, type Module, type Path, type Rule, type Scalar, type Transform } from "@/lib/api";
+import { call, get, type AudienceStatus, type Condition, type Connection, type Destination, type FieldRule, type JsonSchema, type Module, type Path, type Rule, type Scalar, type Transform } from "@/lib/api";
 import { ago, itemLabel } from "@/lib/format";
 import { SavedInput } from "@/lib/saved-input";
 import { can, Failed, showError, useDraft, useWorkspace } from "@/lib/workspace";
@@ -21,7 +21,7 @@ import { can, Failed, showError, useDraft, useWorkspace } from "@/lib/workspace"
 const CATEGORY: Record<Module["category"], string> = { ads: "Ad platforms", analytics: "Analytics", messaging: "Messaging", warehouse: "Warehouses", other: "Other" };
 const NAME = /^[a-z][a-z0-9_-]{0,62}$/;
 
-function useCatalogue() {
+export function useCatalogue() {
   return useQuery({ queryKey: ["catalogue"], queryFn: () => get<{ modules: Module[] }>("/catalogue").then((r) => r.modules), staleTime: Infinity });
 }
 function useConnections() {
@@ -104,7 +104,7 @@ function AddDestination() {
                     <li key={m.name}>
                       <button type="button" onClick={() => setModule(m)} className="w-full rounded-md border bg-card px-4 py-3 text-left hover:border-ring focus-visible:outline-2">
                         <span className="font-medium">{m.title}</span>
-                        <span className="block text-sm text-muted-foreground">{m.category === "warehouse" ? "Every event, from the raw log" : m.browser ? "Server and browser" : "Server"}</span>
+                        <span className="block text-sm text-muted-foreground">{m.category === "warehouse" ? "Every event, from the raw log" : m.audience ? "Audiences you sync to it" : m.browser ? "Server and browser" : "Server"}</span>
                       </button>
                     </li>
                   ))}
@@ -307,7 +307,13 @@ export function DestinationView() {
 
       <div className="grid gap-12 lg:grid-cols-[1fr_20rem]">
         <div className="grid content-start gap-12">
-          {module.category === "warehouse" ? <WarehouseLoads name={name} edit={edit} /> : <Rules d={d} module={module} edit={edit} update={update} />}
+          {module.category === "warehouse" ? (
+            <WarehouseLoads name={name} edit={edit} />
+          ) : module.audience ? (
+            <SyncedAudiences name={name} />
+          ) : (
+            <Rules d={d} module={module} edit={edit} update={update} />
+          )}
         </div>
         <aside className="grid content-start gap-8">
           <div className="flex items-center justify-between gap-4">
@@ -354,7 +360,7 @@ export function DestinationView() {
             </dl>
           </section>
           <Purposes d={d} edit={edit} update={update} />
-          {edit && module.category !== "warehouse" && <VendorTest name={name} module={module} />}
+          {edit && module.category !== "warehouse" && !module.audience && <VendorTest name={name} module={module} />}
         </aside>
       </div>
     </>
@@ -796,6 +802,58 @@ function Overrides({ event, rule, edit, save }: { event: string; rule: Rule; edi
 }
 
 type WarehouseHealth = { newestHour: string | null; waiting: number; failed: number; loaded: { events: number; erased: number; blocked: number; noConsent: number }; lastError: string | null };
+
+// B115: the audiences synced here, with what the vendor last reported.
+function SyncedAudiences({ name }: { name: string }) {
+  const { path } = useWorkspace();
+  const list = useQuery({ queryKey: ["audiences", path], queryFn: () => get<{ audiences: AudienceStatus[] }>(`${path}/audiences`).then((r) => r.audiences), refetchInterval: 30_000 });
+  const here = (list.data ?? []).flatMap((a) => a.destinations.filter((d) => d.destination === name).map((d) => ({ a, d })));
+  return (
+    <section aria-labelledby="synced">
+      <h2 id="synced" className="text-xl font-semibold">
+        Audiences
+      </h2>
+      <p className="mt-1 max-w-2xl text-muted-foreground">
+        Members who granted this destination's purposes, matched by their email or phone. Pick audiences for it on the{" "}
+        <Link to="../../audiences" relative="path" className="underline underline-offset-4">
+          Audiences
+        </Link>{" "}
+        page.
+      </p>
+      {here.length === 0 ? (
+        <p className="mt-4 text-muted-foreground">No published audience syncs here yet.</p>
+      ) : (
+        <ul className="mt-4 grid gap-3">
+          {here.map(({ a, d }) => (
+            <li key={a.key}>
+              <SyncLine name={a.name} d={d} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+// One audience at one destination: the vendor's own words and figures, and when it last synced.
+export function SyncLine({ name, d }: { name: string; d: AudienceStatus["destinations"][number] }) {
+  return (
+    <div className="rounded-md border px-4 py-3">
+      <p className="font-medium">{name}</p>
+      {d.lastError ? (
+        <p role="alert" className="mt-1 text-sm text-fault">
+          {d.lastError}
+        </p>
+      ) : null}
+      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+        <dt className="text-muted-foreground">Vendor says</dt>
+        <dd>{d.vendor ? [d.vendor.status, d.vendor.size && `about ${d.vendor.size} people`, d.vendor.matchRate && `${d.vendor.matchRate} matched`].filter(Boolean).join(", ") : "Nothing yet"}</dd>
+        <dt className="text-muted-foreground">Last synced</dt>
+        <dd>{d.lastSyncAt ? new Date(d.lastSyncAt).toLocaleString() : "Not yet"}</dd>
+      </dl>
+    </div>
+  );
+}
 
 // B106: what the warehouse has loaded, and loading hours again.
 function WarehouseLoads({ name, edit }: { name: string; edit: boolean }) {

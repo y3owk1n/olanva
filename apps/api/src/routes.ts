@@ -49,6 +49,9 @@ export function routes(deps: ApiDeps) {
         testMode: m.testMode ?? null,
         guide: m.guide ?? [],
         checks: m.check !== undefined,
+        // Takes audiences (D25), or answers trait queries (B113).
+        audience: m.audience !== undefined,
+        queries: m.warehouse?.query !== undefined,
         settings: z.toJSONSchema(m.settings, { io: "input", unrepresentable: "any" }),
       })),
     }),

@@ -13,6 +13,7 @@ import { Events, EventView } from "@/pages/events";
 import { Destinations, DestinationView } from "@/pages/destinations";
 import { ConsentPage } from "@/pages/consent";
 import { PlanPage } from "@/pages/plan";
+import { AudiencesPage } from "@/pages/audiences";
 import { CodelessPage } from "@/pages/codeless";
 import { HealthPage } from "@/pages/health";
 import { History } from "@/pages/history";
@@ -45,6 +46,7 @@ const router = createBrowserRouter([
       { path: "destinations/:name", element: <DestinationView /> },
       { path: "plan", element: <PlanPage /> },
       { path: "codeless", element: <CodelessPage /> },
+      { path: "audiences", element: <AudiencesPage /> },
       { path: "consent", element: <ConsentPage /> },
       { path: "health", element: <HealthPage /> },
       { path: "history", element: <History /> },

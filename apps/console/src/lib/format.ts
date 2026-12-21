@@ -22,5 +22,8 @@ export function itemLabel(item: string): string {
   if (section === "destinations") return `Destination ${name}`;
   if (section === "plan") return name === "*" ? "Events not in the plan" : `Event ${name}`;
   if (section === "rules") return `Codeless rule ${name}`;
+  if (section === "audiences") return `Audience ${name}`;
+  if (section === "rollups") return `Audience properties of ${name}`;
+  if (section === "traitQueries") return `Trait query ${name}`;
   return section === "consent" ? "Consent map" : "Identity rules";
 }

@@ -97,7 +97,35 @@ export type Trigger =
   | { on: "submit"; selector: string; url?: UrlMatch; identify?: { field: string; kind: "email" | "phone" } }
   | { on: "dataLayer"; event: string };
 export type CodelessRule = { event: string; trigger: Trigger; properties: Record<string, Extractor>; enabled: boolean };
-export type Config = { v: 1; plan: Record<string, PlanEntry>; destinations: Record<string, Destination>; consent?: unknown; identity?: unknown; rules: Record<string, CodelessRule> };
+export type Config = {
+  v: 1;
+  plan: Record<string, PlanEntry>;
+  destinations: Record<string, Destination>;
+  consent?: unknown;
+  identity?: unknown;
+  rules: Record<string, CodelessRule>;
+  rollups?: Record<string, string[]>;
+  audiences?: Record<string, Audience>;
+  traitQueries?: Record<string, TraitQuery>;
+};
+
+// D25: an audience rule, the closed shape config takes.
+export type TraitOp = "equals" | "in" | "contains" | "exists" | "gt" | "gte" | "lt" | "lte" | "before" | "after" | "withinDays" | "olderThanDays";
+export type EventCondition = { event: string; days: number; count?: { atLeast: number } | { atMost: number }; valueSum?: { over: number }; where?: Record<string, string> };
+export type TraitCondition = { trait: string; op: TraitOp; value?: string | number | boolean | (string | number | boolean)[]; days?: number };
+export type AudienceRule = { all: AudienceRule[] } | { any: AudienceRule[] } | { not: AudienceRule } | EventCondition | TraitCondition | { audience: string };
+export type Audience = { name: string; rule: AudienceRule; destinations: string[] };
+export type TraitQuery = { warehouse: string; sql: string; match: string; every: "1h" | "6h" | "1d" };
+// B115: an audience as it runs, with what each vendor last reported.
+export type AudienceStatus = {
+  key: string;
+  name: string;
+  size: number | null;
+  evaluatedAt: string | null;
+  lastError: string | null;
+  destinations: { destination: string; lastSyncAt: string | null; vendor: { status: string; size?: string; matchRate?: string; at: string } | null; lastError: string | null; lastErrorAt: string | null }[];
+};
+export type TraitQueryRun = { key: string; lastRunAt: string | null; rows: number | null; matched: number | null; lastError: string | null };
 
 export type Change = {
   item: string;
@@ -146,6 +174,9 @@ export type Module = {
   guide: string[];
   // Whether the credentials can be checked against the vendor without an event.
   checks: boolean;
+  // Takes audiences, or answers trait queries.
+  audience: boolean;
+  queries: boolean;
   settings: JsonSchema;
 };
 export type Connection = { name: string; module: string; hints: Record<string, string>; updatedBy: string; updatedAt: string };
