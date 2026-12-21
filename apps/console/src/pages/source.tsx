@@ -22,7 +22,12 @@ import { TextField } from "@/components/text-field";
 
 const NAME = /^[a-z][a-z0-9_-]{0,62}$/;
 // signingSecret reads as "Signing secret".
-const words = (key: string) => key.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase()).replace(/ (.)/g, (m) => m.toLowerCase());
+const words = (key: string) =>
+  key
+    .replace(/([A-Z])/g, " $1")
+    .replace(/^./, (c) => c.toUpperCase())
+    .replace(/ (.)/g, (m) => m.toLowerCase())
+    .replace(/^Api\b/, "API");
 
 const useConnectors = () => useQuery({ queryKey: ["source-catalogue"], queryFn: () => get<{ connectors: Connector[] }>("/api/v1/source-catalogue").then((r) => r.connectors) });
 
@@ -171,7 +176,7 @@ export function ConnectApp() {
                   ))}
                 </ol>
               )}
-              <TextField label="Name" name="__name" required placeholder="forms" hint="Lowercase, such as forms or crm." />
+              <TextField label="Name" name="__name" required placeholder={module.name} hint="Lowercase, as it shows in event lists." />
               {module.secrets.map((k) => (
                 <TextField key={k} label={words(k)} name={`__secret_${k}`} type="password" required hint="Stored sealed. Only its last four characters are shown again." />
               ))}
