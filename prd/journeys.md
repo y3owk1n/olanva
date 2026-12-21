@@ -14,8 +14,10 @@ promises behind it are in `prd/behaviours.md`, cited as B-numbers.
 3. Items tick as traffic arrives: first page event, cookie after consent,
    consent signal, a server event with request context, a matched
    `Order Completed` pair (B170).
-4. The marketer's half: connect Meta, preview, test, publish. The checklist
-   leaves the home screen. If page events stop for an hour later, a warning
+4. The marketer's half: connect Meta, preview, test, publish. Above the
+   checklist, one card names their next step with a single button and how
+   many steps are done. When the last step ticks, one short confirmation
+   shows, and the checklist leaves the home screen for the route map. If page events stop for an hour later, a warning
    comes back (B174).
 
 ## Marketer: add TikTok without a ticket

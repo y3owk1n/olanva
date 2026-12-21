@@ -10,13 +10,14 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PageHeader } from "@/app/shell";
 import { RouteMap } from "@/pages/route-map";
 import { call, get, type Checklist, type ChecklistItem, type Health } from "@/lib/api";
 import { ago, count, when } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
+import { can, Failed, showError, useDraft, useWorkspace } from "@/lib/workspace";
 
 const PLATFORMS = { auto: "Detect from the site", nextjs: "Next.js", vercel: "Vercel", netlify: "Netlify", cloudflare: "Cloudflare", nginx: "nginx", caddy: "Caddy" };
 
@@ -76,6 +77,7 @@ export function Home() {
   return (
     <>
       <PageHeader title="Set up tracking" lede={`Each step ticks itself when Fluxwren sees it happen. Your main conversion is ${c.conversion}.`} />
+      <NextStep items={c.items} />
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <section aria-labelledby="mkt" className="rounded-xl border bg-card p-5">
           <h2 id="mkt" className="text-lg font-semibold">
@@ -83,11 +85,6 @@ export function Home() {
           </h2>
           <p className="mt-0.5 mb-5 text-sm text-muted-foreground">Done here in Fluxwren.</p>
           <Steps items={half("marketer")} />
-          {!half("marketer").every((i) => i.done) && (
-            <Button asChild className="mt-5">
-              <Link to="destinations">Add a destination</Link>
-            </Button>
-          )}
         </section>
         <section aria-labelledby="eng" className="rounded-xl border bg-card p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -112,6 +109,44 @@ export function Home() {
 }
 
 // A developer's step folds its how-to away, so the list reads at a glance.
+// The marketer's next step, as one action, with how far setup has come.
+// Add a tool, test it, publish it, then consent. After that they wait on the developer.
+type Next = { title: string; why: string; action?: string; to?: string };
+const ADD: Next = { title: "Add your first tool", why: "Pick where your events should go, such as Meta or Google Analytics.", action: "Add a destination", to: "destinations" };
+const NEXT: Record<string, Next> = {
+  tested: { title: "Send a test", why: "Open your destination and send a test. You see the tool's answer before anything goes live.", action: "Open destinations", to: "destinations" },
+  published: { title: "Publish your destination", why: "It waits in your draft. Review it in the bar below, then publish to start sending." },
+  consent: { title: "Connect your consent banner", why: "Events reach a tool only for visitors who agreed to it.", action: "Set up consent", to: "consent" },
+};
+
+function NextStep({ items }: { items: ChecklistItem[] }) {
+  const { ws } = useWorkspace();
+  const draft = useDraft();
+  const done = items.filter((i) => i.done).length;
+  const mine = ["tested", "published", "consent"].map((id) => items.find((i) => i.id === id)).find((i) => i && !i.done);
+  const anyDestination = Object.keys(draft.data?.config.destinations ?? {}).length > 0;
+  const step = !anyDestination ? ADD : mine && NEXT[mine.id];
+  return (
+    <section aria-label="Next step" className="mb-6 flex flex-wrap items-center gap-x-6 gap-y-4 rounded-xl bg-primary px-5 py-5 text-primary-foreground md:px-6">
+      <div className="min-w-0 flex-1 basis-72">
+        <p className="text-sm opacity-75">
+          {done} of {items.length} steps done
+        </p>
+        <Progress value={(done / items.length) * 100} aria-label="Setup progress" className="mt-2 mb-4 h-1.5 max-w-sm bg-white/15 [&>*]:bg-flow [&>*]:duration-700 [&>*]:ease-out" />
+        <h2 key={step?.title} className="animate-in text-xl font-semibold duration-300 fade-in slide-in-from-bottom-1">
+          {step ? step.title : "Your part is done"}
+        </h2>
+        <p className="mt-1 text-sm opacity-80">{step ? step.why : "The rest happens on your site. Send your developer the link, and each step ticks as their changes go live."}</p>
+      </div>
+      {step?.to && can(ws, "edit") && (
+        <Button asChild variant="secondary" size="lg">
+          <Link to={step.to}>{step.action}</Link>
+        </Button>
+      )}
+    </section>
+  );
+}
+
 // A step that ticks while the page is open pops its mark. Steps already done stay still.
 function Steps({ items, fold = false }: { items: ChecklistItem[]; fold?: boolean }) {
   const was = useRef<Set<string>>(undefined);
