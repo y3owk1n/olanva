@@ -69,6 +69,44 @@ test("B34 one event shows each destination's status, the payload sent and the ve
   expect(by.ads).toMatchObject({ status: "skipped", skipReason: "consent not granted for marketing" });
 });
 
+test("B234 one event lists each destination that took no copy, and why, by the version that routed it", async () => {
+  const { ws, path, users } = await h.workspace({ mia: { role: "owner" } });
+  const web = await seedSource(h.t.db, "browser", ["https://shop.example"], ws, "web");
+  expect((await users.mia!.put(`${path}/connections/lake`, { module: "postgres", secrets: { url: "postgres://lake@127.0.0.1:1/lake" } })).status).toBe(200);
+  const hook = { module: "webhook", settings: { url: good.url } };
+  const publish = async (destinations: Record<string, unknown>) => {
+    const draft = (await users.mia!.get(`${path}/draft`)).body;
+    expect((await users.mia!.put(`${path}/draft`, { config: { ...draft.config, destinations }, revision: draft.revision })).status).toBe(200);
+    expect((await users.mia!.post(`${path}/publish`)).status).toBe(200);
+  };
+  const v1 = {
+    all: hook,
+    off: { ...hook, enabled: false },
+    picky: { ...hook, events: { "Signed Up": {} } },
+    lake: { module: "postgres", settings: {}, connection: "lake" },
+  };
+  await publish(v1);
+  const versions = new VersionCache(h.t.db);
+  await versions.refresh();
+  await createIngest(h.t.db).request("/v1/batch", {
+    method: "POST",
+    headers: { origin: "https://shop.example" },
+    body: JSON.stringify({ writeKey: web.writeKey, batch: [{ type: "track", event: "Order Completed", messageId: "n1", anonymousId: "a1" }] }),
+  });
+  await routeBatch({ db: h.t.db, versions, catalogue, now: () => new Date(), secretKey: h.secretKey });
+  // Turned on and added since. The event still answers by the version that routed it.
+  await publish({ ...v1, off: hook, late: hook });
+
+  const r = await users.mia!.get(`${path}/events/n1`);
+  expect(r.body.deliveries.map((d: any) => d.destination)).toEqual(["all"]);
+  expect(Object.fromEntries(r.body.notSent.map((n: any) => [n.destination, n.reason]))).toEqual({
+    off: "It was turned off.",
+    picky: "This event isn't one it sends.",
+    lake: "It loads all events in batches, not one at a time.",
+    late: "It was published after this event arrived.",
+  });
+});
+
 test("event search finds an event by visitor, event name, event id or order id", async () => {
   const find = async (q: string) =>
     ((await s.users.vic!.get(`${s.path}/events?q=${encodeURIComponent(q)}`)).body.events as { eventId: string }[]).map((e) => e.eventId);
