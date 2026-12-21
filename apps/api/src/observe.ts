@@ -66,7 +66,7 @@ export function observe(deps: ApiDeps) {
     const [copies, rows] = await c.get("ws")((tx) =>
       Promise.all([
         tx
-          .select({ source: sources.name, receivedAt: events.receivedAt, configVersion: events.configVersion, body: events.body })
+          .select({ source: sources.name, receivedAt: events.receivedAt, configVersion: events.configVersion, profileId: events.profileId, body: events.body })
           .from(events)
           .innerJoin(sources, eq(sources.id, events.sourceId))
           .where(and(eq(events.workspaceId, ws), eq(events.eventId, id)))

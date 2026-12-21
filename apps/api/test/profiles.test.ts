@@ -330,3 +330,22 @@ test("B208 two routers working at once on events that share identifiers end with
   const p = await s.by("user_id", "xu");
   expect(s.ids(p)).toEqual(["anonymous_id:x0", "anonymous_id:x1", "anonymous_id:x2", "anonymous_id:x3", "email:xu@shop.example", "user_id:xu"]);
 });
+
+test("B214 a profile's activity counts its events across a merge, lists recent events from every merged profile, and names its audiences", async () => {
+  const s = await shop();
+  await s.fromWeb({ type: "track", event: "Order Completed", anonymousId: "c1", properties: { revenue: 20 } });
+  await s.fromApi({ type: "track", event: "Order Completed", userId: "c9", properties: { revenue: 30 } }, { type: "identify", userId: "c9", traits: { email: "cy@shop.example" } });
+  await s.fromWeb({ type: "identify", anonymousId: "c1", traits: { email: "cy@shop.example" } });
+  const p = await s.by("email", "cy@shop.example");
+  expect((await s.by("user_id", "c9")).id).toBe(p.id);
+  await asSystem(h.t.db, (tx) => tx.execute(sql`insert into audience_members (workspace_id, audience, profile_id, joined_at) values (${s.ws}, 'buyers', ${p.id}, now())`));
+
+  const a = (await s.users.mia!.get(`${s.path}/profiles/${p.id}/activity`)).body;
+  expect(a.counts).toEqual([{ event: "Order Completed", count: 2, value: 50, lastDay: expect.any(String) }]);
+  expect(a.recent.filter((e: any) => e.name === "Order Completed").map((e: any) => e.source).sort()).toEqual(["api", "web"]);
+  expect(a.audiences).toEqual([{ audience: "buyers", joinedAt: expect.any(String) }]);
+  // An event's page names the profile it resolved to.
+  const order = a.recent.find((e: any) => e.source === "web" && e.name === "Order Completed");
+  const detail = (await s.users.mia!.get(`${s.path}/events/${order.eventId}`)).body;
+  expect(detail.copies[0].profileId).toEqual(expect.any(String));
+});

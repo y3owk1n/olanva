@@ -1,8 +1,8 @@
-import { and, desc, eq, or } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { Hono } from "hono";
 import { e164, normalise } from "@fluxwren/destinations";
-import { identifiers, profileClickIds, profileConsent, profiles, refusedLinks, traits, type Tx } from "@fluxwren/db";
+import { audienceMembers, events, identifiers, profileClickIds, profileConsent, profiles, refusedLinks, rollups, sources, traits, type Tx } from "@fluxwren/db";
 import { ApiError, need, type ApiDeps, type Env } from "./context.js";
 
 const TYPE = /^[a-z][a-z0-9_]{0,39}$/;
@@ -41,6 +41,46 @@ export function profileRoutes(_deps: ApiDeps) {
     });
     if (!found) throw new ApiError(404, "no such profile");
     return c.json({ profile: found });
+  });
+
+  // B214: what a person did and where they are, for the console's profile page.
+  // Counts come from the survivor's daily counts, which a merge adds up (B207). Events keep the
+  // profile they resolved to, so recent events read every profile merged into this one.
+  w.get("/profiles/:id/activity", async (c) => {
+    need(c.get("member"), "read");
+    const ws = c.get("member").workspaceId;
+    const id = c.req.param("id");
+    if (!/^[0-9a-f-]{36}$/.test(id)) throw new ApiError(404, "no such profile");
+    const found = await c.get("ws")(async (tx) => {
+      const [p] = await tx.select().from(profiles).where(and(eq(profiles.workspaceId, ws), eq(profiles.id, id)));
+      if (!p) return null;
+      const root = p.mergedInto ?? p.id;
+      const absorbed = await tx.select({ id: profiles.id }).from(profiles).where(and(eq(profiles.workspaceId, ws), eq(profiles.mergedInto, root)));
+      const all = [root, ...absorbed.map((x) => x.id)];
+      const [counts, recent, member] = await Promise.all([
+        tx
+          .select({ event: rollups.event, count: sql<number>`sum(${rollups.count})::int`, value: sql<number>`sum(${rollups.valueSum})::float`, lastDay: sql<string>`max(${rollups.day})::text` })
+          .from(rollups)
+          .where(and(eq(rollups.workspaceId, ws), eq(rollups.profileId, root)))
+          .groupBy(rollups.event)
+          .orderBy(desc(sql`max(${rollups.day})`), rollups.event),
+        tx
+          .select({ eventId: events.eventId, receivedAt: events.receivedAt, type: events.type, name: events.name, source: sources.name })
+          .from(events)
+          .innerJoin(sources, eq(sources.id, events.sourceId))
+          .where(and(eq(events.workspaceId, ws), inArray(events.profileId, all)))
+          .orderBy(desc(events.receivedAt))
+          .limit(25),
+        tx
+          .select({ audience: audienceMembers.audience, joinedAt: audienceMembers.joinedAt })
+          .from(audienceMembers)
+          .where(and(eq(audienceMembers.workspaceId, ws), eq(audienceMembers.profileId, root), isNull(audienceMembers.leftAt)))
+          .orderBy(audienceMembers.audience),
+      ]);
+      return { id: root, counts, recent, audiences: member };
+    });
+    if (!found) throw new ApiError(404, "no such profile");
+    return c.json(found);
   });
   return w;
 }
