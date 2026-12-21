@@ -66,7 +66,7 @@ createRoot(document.getElementById("root")!).render(
       <TooltipProvider>
         <RouterProvider router={router} />
         {/* Bottom right, above the draft bar, so a toast never covers a page's header actions. */}
-        <Toaster position="bottom-right" offset={{ bottom: 80, right: 24 }} mobileOffset={{ bottom: 128 }} />
+        <Toaster position="bottom-right" offset={{ bottom: 112, right: 24 }} mobileOffset={{ bottom: 128 }} />
       </TooltipProvider>
     </QueryClientProvider>
   </StrictMode>,
