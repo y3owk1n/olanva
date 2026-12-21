@@ -214,8 +214,31 @@ becomes `{ "adapter": "tcf", "map": {...} }`, `metaCapi({...})` becomes
   "identity":     { "purpose": "analytics", "clickIds": { "purpose": "marketing", "param"?: "<fallback gclid param>" },
                     "limits": { "email": 5 }, "priority": ["user_id", "email"], "blocklist": ["shared@shop.example"],
                     "traits": { "<trait>": ["<source name, first wins>"] } },
-  "rules":        { "<rule id>": { "event": "<planned event>", "enabled": true, "trigger": <trigger>, "properties": { "<name>": <extractor> } } } }
+  "rules":        { "<rule id>": { "event": "<planned event>", "enabled": true, "trigger": <trigger>, "properties": { "<name>": <extractor> } } },
+  "rollups":      { "<event>": ["<property>", ...up to 3] },
+  "audiences":    { "<key>": { "name": "Lapsed buyers", "rule": <rule>, "destinations": ["<destination key>"] } },
+  "traitQueries": { "<key>": { "warehouse": "<destination key>", "sql": "select email, ltv from ...", "match": "email", "every": "1d" } } }
 ```
+
+An audience rule (D25) is one of:
+
+```
+{ "all": [<rule>, ...] }   { "any": [<rule>, ...] }   { "not": <rule> }
+{ "trait": "plan", "op": "equals" | "in" | "contains" | "exists" | "gt" | "gte" | "lt" | "lte" | "before" | "after", "value"?: ... }
+{ "trait": "signed_up", "op": "withinDays" | "olderThanDays", "days": 30 }
+{ "event": "Order Completed", "days": 90, "count"?: { "atLeast": 2 } | { "atMost": 0 }, "valueSum"?: { "over": 100 },
+  "where"?: { "<rollup property>": "<value>" } }
+{ "audience": "<key>" }
+```
+
+An event condition with neither `count` nor `valueSum` means at least once.
+`days` is at most the lookback (`FW_ROLLUP_DAYS`, 90 by default). `where`
+names only properties under `rollups` for that event, and counts events from
+the publish that promoted them. An audience may name another only without a
+cycle. A trait value that is not a number or date fails that comparison
+rather than the audience. A trait query reads its warehouse read-only, at
+most 100,000 rows and 60 seconds a run. Its first column is an identifier of
+type `match`, the rest are traits.
 
 A codeless rule (D24) has one trigger and any number of extractors:
 
@@ -270,8 +293,9 @@ GPP uses its EU TCF section through `map`. A US section's opt-out of sale,
 sharing or targeted advertising denies the purposes in `optOut`.
 
 A destination with no `events` gets every event on its module's default
-path. An item is one entry under `plan`, `destinations`, `consent` or
-`identity`. Approval hashes (D23) and partial publish (B152) work on items:
+path. An item is one entry under `plan`, `destinations`, `consent`,
+`identity`, `rules`, `rollups`, `audiences` or `traitQueries`. An audience
+that syncs to an ads destination is protected (D23). Approval hashes (D23) and partial publish (B152) work on items:
 the hash is SHA-256 of the item's canonical JSON with its key.
 
 Sources are not versioned. Their keys, secrets, auth mode and origins live
@@ -350,7 +374,21 @@ export default defineDestination({
 ```
 
 A warehouse (D34) has a `warehouse` part instead of `server` and `browser`,
-and no rules: the router never makes deliveries for it.
+and no rules: the router never makes deliveries for it. It also answers a
+trait query, read-only.
+
+An ad audience (D25) has an `audience` part instead, and is never routed:
+
+```ts
+audience: {
+  mode: "delta" | "replace",          // replace sends the whole list each sync
+  batchSize: 10000,
+  keys: [{ kind: "email" }, { kind: "phone_digits" }],   // normalised and hashed per vendor (D14)
+  create(name, settings) -> { id },    // finds a list of that name first
+  add(id, members, settings), remove(id, members, settings), replace?(id, members, settings),
+  status(id, settings) -> { status, size?, matchRate?, detail },   // as the vendor reports them (B115)
+}
+```
 
 ```ts
 warehouse: {
@@ -407,9 +445,11 @@ source_rejections(source_id, reason, count, last_seen_at, sample)     # B180, B1
 alert_rules.kind silence, .source                                     # B189, nothing from the source for the window
 profile_click_ids(profile_id, type, value, captured_at)               # D27, latest per type
 rollups(profile_id, event, day, dims, count, value_sum)               # D25, track events
-audiences(id, status, rule, last_evaluated_at)
-audience_members(audience_id, profile_id, joined_at, left_at)
-audience_syncs(audience_id, destination, last_sync_at, vendor_status)
+audience_state(audience, evaluated_at, size, lease_until)               # D25, rules live in config
+audience_members(audience, profile_id, joined_at, left_at)              # left_at set when a member leaves
+audience_syncs(audience, destination, list_id, last_sync_at, reconciled_at, vendor_status, last_error, lease_until)
+audience_sent(audience, destination, profile_id, keys)                  # D25, the hashes the vendor holds
+trait_query_state(query, last_run_at, rows, matched, last_error)       # B113
 checklist(item, satisfied_at, last_seen_at)                           # D26
 subscriptions(profile_id, channel, status, source, changed_at)        # D29
 flows(id, status, kind, trigger, steps)                               # kind marketing | transactional

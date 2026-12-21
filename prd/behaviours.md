@@ -269,7 +269,8 @@ payload a destination module produces. The tag is the build order step in
 - B112 [11] An audience never syncs a profile whose consent lacks the
   destination's purposes.
 - B113 [11] A trait read from a warehouse query on a schedule is set on the
-  matching profiles.
+  matching profiles. A row matching no profile, or an erased person, makes
+  nothing. The query runs read-only.
 - B114 [11] The builder shows the audience's current size and the share of
   members with a hashable email or phone before it is saved.
 - B115 [11] Each synced audience shows the vendor's own reported status,

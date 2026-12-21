@@ -401,9 +401,19 @@ combine, with and, or and not:
   properties the marketer promotes to rollup dimensions),
 - membership in another audience.
 
-Membership re-evaluates on events and hourly for windowed rules. Sync is add
-and remove deltas, at most 10,000 members per request (Meta and Google's
-limit), with a daily full reconcile. The console shows each vendor's own
+Rules, promoted properties and audiences live in config, so they are drafted,
+approved and published like the rest (D7). Membership is recomputed in full
+by one SQL query per audience every 5 minutes, which covers both a new event
+and a window running out, and the builder's preview runs the same query.
+Sync is add and remove deltas, at most 10,000 members per request (Meta and
+Google's limit). Each sync sends only members holding every purpose the
+destination needs, granted explicitly, as for warehouses (D34). What was
+sent is kept per member as the vendor's hashes, so a removal works after
+the person's identifiers are erased, and a changed email removes the old
+hash. The daily reconcile sends every member again and removes anything
+the ledger holds that is no longer a member. It never empties a list, as a
+live campaign uses it. TikTok takes files, so its module replaces the whole
+list each sync, and TikTok refuses a list under 1,000. The console shows each vendor's own
 reported status and match figures and does not hard-code a minimum size,
 since vendors disagree and change it (Google states 100 members). Google
 syncs carry Customer Match terms acceptance and consent fields, Meta needs
