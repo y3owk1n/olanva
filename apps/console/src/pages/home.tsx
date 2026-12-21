@@ -187,7 +187,7 @@ function Steps({ items, fold = false }: { items: ChecklistItem[]; fold?: boolean
 }
 
 // B171: a link to the install page with the keys and the platform's snippet filled in.
-function SendToEngineer() {
+export function SendToEngineer() {
   const { path } = useWorkspace();
   const [platform, setPlatform] = useState("auto");
   const [link, setLink] = useState<{ url: string; platform: string | null; expiresAt: string }>();

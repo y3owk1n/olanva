@@ -268,6 +268,11 @@ export type Source = {
   module: string | null;
   connection: string | null;
   settings: Record<string, unknown>;
+  // B224: its last event in the past week, and how many in the last day.
+  lastEventAt: string | null;
+  lastDay: number;
+  // A website's tag, ready to paste.
+  tag: string | null;
 };
 // A source connector in the catalogue, its settings as JSON Schema.
 export type Connector = { name: string; title: string; kind: "webhook" | "pull"; secrets: string[]; guide: string[]; settings: JsonSchema };

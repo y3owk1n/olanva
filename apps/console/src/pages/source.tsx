@@ -1,14 +1,17 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useParams } from "react-router";
-import { ArrowLeft, Plug, TriangleAlert } from "lucide-react";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
+import { ArrowLeft, Check, ChevronsUpDown, Circle, KeyRound, RefreshCw, TriangleAlert, X } from "lucide-react";
 import { toast } from "sonner";
 import { Reveal } from "@/components/reveal";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { CopyButton } from "@/components/copy-button";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Spinner } from "@/components/ui/spinner";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -16,11 +19,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { PageHeader } from "@/app/shell";
 import { call, get, type Connector, type JsonSchema, type Source, type SourceHealth } from "@/lib/api";
 import { DayCounts } from "@/lib/day-counts";
-import { ago } from "@/lib/format";
+import { ago, count } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { SendToEngineer } from "./home";
+import { Activity, sourceIcon } from "./sources";
 import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
 import { TextField } from "@/components/text-field";
 
-const NAME = /^[a-z][a-z0-9_-]{0,62}$/;
+export const NAME = /^[a-z][a-z0-9_-]{0,62}$/;
 // signingSecret reads as "Signing secret".
 const words = (key: string) =>
   key
@@ -29,7 +35,7 @@ const words = (key: string) =>
     .replace(/ (.)/g, (m) => m.toLowerCase())
     .replace(/^Api\b/, "API");
 
-const useConnectors = () => useQuery({ queryKey: ["source-catalogue"], queryFn: () => get<{ connectors: Connector[] }>("/api/v1/source-catalogue").then((r) => r.connectors) });
+export const useConnectors = () => useQuery({ queryKey: ["source-catalogue"], queryFn: () => get<{ connectors: Connector[] }>("/api/v1/source-catalogue").then((r) => r.connectors) });
 
 // A connector's settings from its JSON Schema: text, a choice, a yes or no, or "key: value" lines.
 function readSettings(schema: JsonSchema, f: FormData): Record<string, unknown> {
@@ -109,106 +115,120 @@ function SettingFields({ schema, current = {} }: { schema: JsonSchema; current?:
 }
 
 // D27: an app that sends its own records, with its secret saved in a new connection (D32).
-export function ConnectApp() {
+export function AppForm({ module, onBack, onDone }: { module: Connector; onBack: () => void; onDone: () => void }) {
   const { path } = useWorkspace();
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const connectors = useConnectors();
-  const [open, setOpen] = useState(false);
-  const [chosen, setChosen] = useState<string>();
-  const module = connectors.data?.find((c) => c.name === chosen) ?? connectors.data?.[0];
+  const [busy, setBusy] = useState(false);
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!module) return;
     const f = new FormData(e.currentTarget);
     const name = String(f.get("__name") ?? "").trim();
     if (!NAME.test(name)) return showError(new Error("A name is lowercase letters, digits, - and _, starting with a letter"));
     const secrets = Object.fromEntries(module.secrets.map((k) => [k, String(f.get(`__secret_${k}`) ?? "").trim()]));
     const connection = `${name}-${Date.now().toString(36)}`;
+    setBusy(true);
     try {
       await call("PUT", `${path}/connections/${connection}`, { module: module.name, secrets });
       const r = await call<{ source: { id: string } }>("POST", `${path}/sources`, { name, type: "connector", module: module.name, connection, settings: readSettings(module.settings, f) });
       await qc.invalidateQueries({ queryKey: ["sources", path] });
-      setOpen(false);
+      onDone();
       navigate(`../sources/${r.source.id}`, { relative: "path" });
     } catch (err) {
       showError(err);
+    } finally {
+      setBusy(false);
     }
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button variant="outline">Connect an app</Button>
-      </DialogTrigger>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
-        <form onSubmit={submit} className="grid gap-5">
-          <DialogHeader>
-            <DialogTitle>Connect an app</DialogTitle>
-            <DialogDescription>Its records arrive as events, like any other source.</DialogDescription>
-          </DialogHeader>
-          {connectors.error && <Failed error={connectors.error} retry={() => connectors.refetch()} />}
-          <Field>
-            <FieldLabel htmlFor="c-module">App</FieldLabel>
-            <Select value={module?.name ?? ""} onValueChange={setChosen}>
-              <SelectTrigger id="c-module" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {(connectors.data ?? []).map((c) => (
-                  <SelectItem key={c.name} value={c.name}>
-                    {c.title}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
-          {module && (
-            <FieldGroup key={module.name}>
-              {module.guide.length > 0 && (
-                <ol aria-label={`Where to find ${module.title}'s settings`} className="grid gap-2 rounded-lg border bg-muted/50 p-3 text-sm">
-                  {module.guide.map((g, i) => (
-                    <li key={g} className="flex gap-2.5">
-                      <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-background text-xs font-medium tabular-nums ring-1 ring-border">{i + 1}</span>
-                      {g}
-                    </li>
-                  ))}
-                </ol>
-              )}
-              <TextField label="Name" name="__name" required placeholder={module.name} hint="Lowercase, as it shows in event lists." />
-              {module.secrets.map((k) => (
-                <TextField key={k} label={words(k)} name={`__secret_${k}`} type="password" required hint="Stored sealed. Only its last four characters are shown again." />
-              ))}
-              <SettingFields schema={module.settings} />
-            </FieldGroup>
-          )}
-          <DialogFooter>
-            <Button type="submit" disabled={!module}>
-              Connect
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <form onSubmit={submit} className="grid gap-5">
+      <DialogHeader>
+        <DialogTitle>{module.name === "signed-webhook" ? "Connect an app by webhook" : `Connect ${module.title}`}</DialogTitle>
+        <DialogDescription>Its records arrive as events, like any other source.</DialogDescription>
+      </DialogHeader>
+      <FieldGroup>
+        {module.guide.length > 0 && (
+          <ol aria-label={`Where to find ${module.title}'s settings`} className="grid gap-2 rounded-lg border bg-muted/50 p-3 text-sm">
+            {module.guide.map((g, i) => (
+              <li key={g} className="flex gap-2.5">
+                <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-background text-xs font-medium tabular-nums ring-1 ring-border">{i + 1}</span>
+                {g}
+              </li>
+            ))}
+          </ol>
+        )}
+        <TextField label="Name" name="__name" required placeholder={module.name} hint="Lowercase, as it shows in event lists." />
+        {module.secrets.map((k) => (
+          <TextField key={k} label={words(k)} name={`__secret_${k}`} type="password" required hint="Stored sealed. Only its last four characters are shown again." />
+        ))}
+        <SettingFields schema={module.settings} />
+      </FieldGroup>
+      <DialogFooter>
+        <Button type="button" variant="ghost" onClick={onBack}>
+          Back
+        </Button>
+        <Button type="submit" disabled={busy}>
+          Connect
+        </Button>
+      </DialogFooter>
+    </form>
   );
 }
 
-// B189: where the app sends, when it last worked, and what was turned away and why.
+// B189, B224: a source's page. A website's is its setup, with a check of the site.
 export function SourcePage() {
-  const { ws, path } = useWorkspace();
+  const { path } = useWorkspace();
   const { id } = useParams();
-  const qc = useQueryClient();
-  const sources = useQuery({ queryKey: ["sources", path], queryFn: () => get<{ sources: Source[] }>(`${path}/sources`).then((r) => r.sources) });
-  const health = useQuery({ queryKey: ["source-health", path, id], queryFn: () => get<SourceHealth>(`${path}/sources/${id}/health`), refetchInterval: 30_000 });
+  // Polled fast until something arrives, so a first visit ticks in seconds.
+  const sources = useQuery({
+    queryKey: ["sources", path],
+    queryFn: () => get<{ sources: Source[] }>(`${path}/sources`).then((r) => r.sources),
+    refetchInterval: (q) => (q.state.data?.find((s) => s.id === id)?.lastEventAt ? 30_000 : 5_000),
+  });
   const connectors = useConnectors();
   const source = sources.data?.find((s) => s.id === id);
   const module = connectors.data?.find((c) => c.name === source?.module);
+  if (sources.error) return <Failed error={sources.error} retry={() => sources.refetch()} />;
+  if (!sources.data) return null;
+  if (!source) return <p className="text-muted-foreground">No such source.</p>;
+  const Icon = sourceIcon(source);
+  const lede = source.type === "browser" ? `Your website, ${source.origins.map((o) => o.replace(/^https?:\/\//, "")).join(", ")}` : source.type === "server" ? "Your server" : module && (module.kind === "pull" ? `${module.title}, read every five minutes` : `${module.title}, sending to its own address`);
+  return (
+    <>
+      <Link to="../../sources" relative="path" className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+        <ArrowLeft className="size-4" /> Sources
+      </Link>
+      <PageHeader
+        title={source.name}
+        icon={
+          <span className="flex size-12 items-center justify-center rounded-lg bg-secondary text-muted-foreground">
+            <Icon className="size-5" />
+          </span>
+        }
+        {...(lede && { lede })}
+      >
+        <Activity s={source} className="text-sm" />
+      </PageHeader>
+      <div className="grid max-w-3xl grid-cols-[minmax(0,1fr)] gap-4">
+        {source.type === "browser" ? <WebsiteSetup source={source} /> : source.type === "server" ? <ServerSetup source={source} /> : <AppBody source={source} module={module} />}
+        <PhoneCountry source={source} />
+      </div>
+    </>
+  );
+}
+
+// B189: a connected app's address or schedule, what arrived, what was turned away, and its settings.
+function AppBody({ source, module }: { source: Source; module: Connector | undefined }) {
+  const { ws, path } = useWorkspace();
+  const qc = useQueryClient();
+  const health = useQuery({ queryKey: ["source-health", path, source.id], queryFn: () => get<SourceHealth>(`${path}/sources/${source.id}/health`), refetchInterval: 30_000 });
   const [editing, setEditing] = useState(false);
 
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!module || !source) return;
+    if (!module) return;
     try {
       await call("PATCH", `${path}/sources/${source.id}`, { settings: readSettings(module.settings, new FormData(e.currentTarget)) });
       await qc.invalidateQueries({ queryKey: ["sources", path] });
@@ -218,27 +238,11 @@ export function SourcePage() {
     }
   }
 
-  if (sources.error) return <Failed error={sources.error} retry={() => sources.refetch()} />;
-  if (!sources.data) return null;
-  if (!source) return <p className="text-muted-foreground">No such source.</p>;
   const h = health.data;
   const pull = module?.kind === "pull";
   return (
     <>
-      <Link to="../../settings?tab=sources" relative="path" className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="size-4" /> Sources
-      </Link>
-      <PageHeader
-        title={source.name}
-        icon={
-          <span className="flex size-12 items-center justify-center rounded-lg bg-secondary text-muted-foreground">
-            <Plug className="size-5" />
-          </span>
-        }
-        {...(module && { lede: pull ? `${module.title}, read every five minutes` : `${module.title}, sending to its own address` })}
-      />
       {health.error && <Failed error={health.error} retry={() => health.refetch()} />}
-      <div className="grid max-w-3xl gap-4">
         {h && (
           <>
             {pull ? (
@@ -349,7 +353,6 @@ export function SourcePage() {
             )}
           </Panel>
         )}
-      </div>
     </>
   );
 }
@@ -379,5 +382,269 @@ function Panel({ id, title, lede, action, children }: { id: string; title: strin
       </div>
       {children}
     </section>
+  );
+}
+
+type SiteCheck = { origins: { origin: string; loads: boolean; tag: boolean; forward: boolean }[] };
+const hostOf = (o: string) => o.replace(/^https?:\/\//, "");
+
+// B224: the website's three steps, each ticking from what Fluxwren sees, and a check of the site on request.
+function WebsiteSetup({ source }: { source: Source }) {
+  const { ws, path } = useWorkspace();
+  const [check, setCheck] = useState<SiteCheck>();
+  const [checking, setChecking] = useState(false);
+  const arrived = !!source.lastEventAt;
+  const every = (k: "forward" | "tag") => !!check && check.origins.every((o) => o[k]);
+
+  async function run() {
+    setChecking(true);
+    try {
+      const r = await call<SiteCheck>("POST", `${path}/sources/${source.id}/check`);
+      setCheck(r);
+      if (r.origins.every((o) => o.forward && o.tag)) toast.success("Your site is set up");
+      else if (r.origins.some((o) => !o.loads)) toast.warning(`Couldn't open ${r.origins.filter((o) => !o.loads).map((o) => hostOf(o.origin)).join(", ")}`);
+    } catch (err) {
+      showError(err);
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  const steps: Step[] = [
+    {
+      id: "forward",
+      done: arrived || every("forward"),
+      title: "Your site passes /_e/ on to Fluxwren",
+      body: (
+        <>
+          <p>A one-time change on your site&apos;s server, made by your developer. Tracking then runs as part of your own site, so Safari and ad blockers don&apos;t cut it short.</p>
+          {can(ws, "edit") && (
+            <div className="mt-2">
+              <SendToEngineer />
+            </div>
+          )}
+        </>
+      ),
+    },
+    {
+      id: "tag",
+      done: arrived || every("tag"),
+      title: "The tag is on every page",
+      body: (
+        <>
+          <p>Paste it before &lt;/head&gt; on every page. Or add it in your tag manager as a Custom HTML tag that fires on all pages.</p>
+          {source.tag && (
+            <div className="relative mt-2">
+              <pre aria-label="Tag" className="overflow-x-auto rounded-lg bg-muted/60 py-3 pr-12 pl-3 font-mono text-xs leading-relaxed text-foreground">
+                {source.tag}
+              </pre>
+              <span className="absolute top-1.5 right-1.5">
+                <CopyButton value={source.tag} label="Copy the tag" />
+              </span>
+            </div>
+          )}
+        </>
+      ),
+    },
+    {
+      id: "visit",
+      done: arrived,
+      title: arrived ? "Visits are arriving" : "Your first visit arrives",
+      body: arrived ? (
+        <p>
+          Last event {ago(source.lastEventAt!)}.{" "}
+          <Link to="../../events" relative="path" className="font-medium text-foreground underline underline-offset-4">
+            See them in Events
+          </Link>
+        </p>
+      ) : (
+        <p className="flex items-center gap-2">
+          <span className="relative flex size-2">
+            <span className="absolute inline-flex size-full animate-ping rounded-full bg-caution opacity-60 motion-reduce:animate-none" />
+            <span className="relative inline-flex size-2 rounded-full bg-caution" />
+          </span>
+          Waiting. Open your site in another tab, and this ticks within seconds.
+        </p>
+      ),
+    },
+  ];
+
+  return (
+    <Panel
+      id="setup"
+      title={arrived ? "On your site" : "Get it on your site"}
+      lede={arrived ? "Everything works. Check again after a site change." : "Three steps. Each ticks itself when Fluxwren sees it."}
+      action={
+        can(ws, "edit") && (
+          <Button variant="outline" size="sm" onClick={run} disabled={checking}>
+            {checking ? <Spinner /> : <RefreshCw />}
+            Check my site
+          </Button>
+        )
+      }
+    >
+      <Steps steps={steps} />
+      {check && (
+        <div className="mt-5 grid gap-3 animate-in fade-in slide-in-from-top-1 duration-300">
+          {check.origins.map((o) => (
+            <ul key={o.origin} aria-label={`Check of ${hostOf(o.origin)}`} className="grid gap-1.5 rounded-lg border bg-muted/40 p-3 text-sm">
+              <li className="font-medium">{hostOf(o.origin)}</li>
+              <Result ok={o.loads} yes="The page opens" no="The page didn't open. Is the address right, and is the site up?" />
+              {o.loads && <Result ok={o.tag} yes="The tag is in the page" no={arrived ? "The tag isn't in the page's code. Fine, your tag manager adds it." : "The tag isn't in the page's code. Fine if your tag manager adds it."} soft={arrived} />}
+              {o.loads && <Result ok={o.forward} yes="/_e/ reaches Fluxwren" no="/_e/ doesn't reach Fluxwren yet. That's your developer's part." />}
+            </ul>
+          ))}
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+function Result({ ok, yes, no, soft = false }: { ok: boolean; yes: string; no: string; soft?: boolean }) {
+  return (
+    <li className="flex items-start gap-2">
+      {ok ? <Check className="mt-0.5 size-4 shrink-0 text-flow" aria-label="Yes" /> : <X className={cn("mt-0.5 size-4 shrink-0", soft ? "text-muted-foreground" : "text-fault")} aria-label="No" />}
+      <span className={ok ? "" : "text-muted-foreground"}>{ok ? yes : no}</span>
+    </li>
+  );
+}
+
+type Step = { id: string; done: boolean; title: string; body: React.ReactNode };
+
+// A step that ticks while the page is open pops its mark.
+function Steps({ steps }: { steps: Step[] }) {
+  const was = useRef<Set<string>>(undefined);
+  const fresh = new Set(was.current ? steps.filter((s) => s.done && !was.current!.has(s.id)).map((s) => s.id) : []);
+  useEffect(() => {
+    was.current = new Set(steps.filter((s) => s.done).map((s) => s.id));
+  });
+  return (
+    <ol aria-label="Setup steps" className="grid grid-cols-[minmax(0,1fr)]">
+      {steps.map((s, n) => (
+        <li key={s.id} className="relative flex gap-4 pb-6 last:pb-0">
+          {n < steps.length - 1 && <span aria-hidden className={cn("absolute top-7 bottom-1 left-[11px] w-0.5 transition-colors duration-500", s.done ? "bg-flow" : "bg-border")} />}
+          {s.done ? (
+            <Check className={cn("relative size-6 shrink-0 rounded-full bg-flow p-1 text-white", fresh.has(s.id) && "animate-pop")} role="img" aria-label="Done" />
+          ) : (
+            <Circle className="relative size-6 shrink-0 text-input" strokeWidth={2.5} role="img" aria-label="Not yet" />
+          )}
+          <div className="min-w-0 flex-1">
+            <p className="font-medium">{s.title}</p>
+            <div className="mt-1 text-sm text-muted-foreground">{s.body}</div>
+          </div>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+// A server's keys for the developer. The secret comes only once, right after it is made.
+function ServerSetup({ source }: { source: Source }) {
+  const { ws } = useWorkspace();
+  const secret = (useLocation().state as { secret?: string } | null)?.secret;
+  return (
+    <>
+      {secret && (
+        <Alert className="border-caution/40 bg-caution/8">
+          <KeyRound />
+          <AlertTitle>Copy the secret now</AlertTitle>
+          <AlertDescription>
+            <p>It&apos;s shown this once. Your developer keeps it in the server&apos;s settings, never in a page.</p>
+            <InputGroup className="mt-2 max-w-md">
+              <InputGroupInput readOnly value={secret} aria-label="Secret" className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
+              <InputGroupAddon align="inline-end">
+                <CopyButton value={secret} label="Copy the secret" />
+              </InputGroupAddon>
+            </InputGroup>
+          </AlertDescription>
+        </Alert>
+      )}
+      <Panel id="keys" title="For your developer" lede="Your server sends events with this key. The install page has the code." action={can(ws, "edit") && <SendToEngineer />}>
+        <Field>
+          <FieldLabel htmlFor="write-key">Write key</FieldLabel>
+          <InputGroup className="max-w-md">
+            <InputGroupInput id="write-key" readOnly value={source.writeKey} className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
+            <InputGroupAddon align="inline-end">
+              <CopyButton value={source.writeKey} label="Copy the write key" />
+            </InputGroupAddon>
+          </InputGroup>
+          <FieldDescription>{source.auth === "secret" ? "Each request also carries the secret, shown once when this source was added." : "This source takes events with the key alone."}</FieldDescription>
+        </Field>
+      </Panel>
+      <Panel id="arrived" title="What arrived">
+        <p className="text-sm">{source.lastEventAt ? `Last event ${ago(source.lastEventAt)}, ${count(source.lastDay)} in the last day.` : "Nothing yet. Events show here once your server sends its first one."}</p>
+      </Panel>
+    </>
+  );
+}
+
+// Every two-letter code the browser can name, less the ones that are not places with phones.
+const REGIONS = new Intl.DisplayNames(["en"], { type: "region", fallback: "none" });
+const NOT_COUNTRIES = new Set(["CP", "DG", "EA", "EU", "EZ", "IC", "QO", "TA", "UN", "XA", "XB", "ZZ"]);
+const COUNTRIES = (() => {
+  const out: { code: string; name: string }[] = [];
+  const A = 65;
+  for (let i = 0; i < 26; i++)
+    for (let j = 0; j < 26; j++) {
+      const code = String.fromCharCode(A + i, A + j);
+      const name = NOT_COUNTRIES.has(code) ? undefined : REGIONS.of(code);
+      // Old aliases such as UK name the same place as GB. The first code wins.
+      if (name && name !== code && !out.some((c) => c.name === name)) out.push({ code, name });
+    }
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+})();
+const countryName = (c: string) => REGIONS.of(c) ?? c;
+
+// B45: the country a local phone number is read as, so ad platforms can match it.
+function PhoneCountry({ source }: { source: Source }) {
+  const { ws, path } = useWorkspace();
+  const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  async function pick(c: string | null) {
+    setOpen(false);
+    if (c === source.country) return;
+    try {
+      await call("PATCH", `${path}/sources/${source.id}`, { country: c });
+      toast.success(c ? `Local numbers from ${source.name} are read as ${countryName(c)}` : `${source.name} sends only numbers with a country code`);
+    } catch (err) {
+      showError(err);
+    }
+    await qc.invalidateQueries({ queryKey: ["sources", path] });
+  }
+  const none = "None. Only numbers with a country code";
+  return (
+    <Panel id="phones" title="Phone numbers" lede="Ad platforms match a phone number only with its country code, like +1 415 555 0107. A number typed without one, like (415) 555-0107, is read as this country.">
+      <Field>
+        <FieldLabel htmlFor="phone-country">Country for local numbers</FieldLabel>
+        <Popover open={open} onOpenChange={setOpen}>
+          <PopoverTrigger asChild>
+            <Button id="phone-country" variant="outline" role="combobox" aria-expanded={open} disabled={!can(ws, "manage")} className="w-full justify-between font-normal sm:w-80">
+              <span className="truncate">{source.country ? countryName(source.country) : none}</span>
+              <ChevronsUpDown className="opacity-50" />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent className="w-(--radix-popover-trigger-width) p-0" align="start">
+            <Command>
+              <CommandInput placeholder="Search countries" aria-label="Search countries" />
+              <CommandList>
+                <CommandEmpty>No country by that name.</CommandEmpty>
+                <CommandGroup>
+                  <CommandItem value="none only with a country code" onSelect={() => pick(null)}>
+                    {none}
+                    <Check className={cn("ml-auto", source.country ? "opacity-0" : "")} />
+                  </CommandItem>
+                  {COUNTRIES.map((c) => (
+                    <CommandItem key={c.code} value={`${c.name} ${c.code}`} onSelect={() => pick(c.code)}>
+                      {c.name}
+                      <Check className={cn("ml-auto", source.country === c.code ? "" : "opacity-0")} />
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              </CommandList>
+            </Command>
+          </PopoverContent>
+        </Popover>
+      </Field>
+    </Panel>
   );
 }

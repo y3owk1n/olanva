@@ -22,6 +22,7 @@ import { History } from "@/pages/history";
 import { Settings } from "@/pages/settings";
 import { ImportPage } from "@/pages/import";
 import { PrivacyPage } from "@/pages/privacy";
+import { Sources } from "./pages/sources";
 import { SourcePage } from "@/pages/source";
 import "./index.css";
 
@@ -56,6 +57,7 @@ const router = createBrowserRouter([
       { path: "health", element: <HealthPage /> },
       { path: "history", element: <History /> },
       { path: "settings", element: <Settings /> },
+      { path: "sources", element: <Sources /> },
       { path: "sources/:id", element: <SourcePage /> },
       { path: "import", element: <ImportPage /> },
       { path: "privacy", element: <PrivacyPage /> },

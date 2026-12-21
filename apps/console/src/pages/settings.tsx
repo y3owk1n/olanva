@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useSearchParams } from "react-router";
-import { Globe, KeyRound, Plug, Server } from "lucide-react";
+import { Navigate, useSearchParams } from "react-router";
+import { KeyRound } from "lucide-react";
 import { toast } from "sonner";
 import { Confirm } from "@/components/confirm";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -16,17 +16,16 @@ import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageHeader } from "@/app/shell";
-import { call, get, type ApiKey, type MemberRow, type Role, type Source, type Workspace } from "@/lib/api";
+import { call, get, type ApiKey, type MemberRow, type Role, type Workspace } from "@/lib/api";
 import { ago } from "@/lib/format";
-import { SavedInput } from "@/lib/saved-input";
 import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
 import { TextField } from "@/components/text-field";
-import { ConnectApp } from "./source";
 
 const ROLES: Record<Role, string> = { owner: "Owner: everything, including people and sources", marketer: "Marketer: edits and publishes", privacy: "Privacy: reads, and erases people", viewer: "Viewer: reads only" };
 
 export function Settings() {
   const [params, setParams] = useSearchParams();
+  if (params.get("tab") === "sources") return <Navigate to="../sources" relative="path" replace />;
   return (
     <>
       <PageHeader title="Settings" />
@@ -34,7 +33,6 @@ export function Settings() {
         <TabsList className="mb-6">
           <TabsTrigger value="general">General</TabsTrigger>
           <TabsTrigger value="people">People</TabsTrigger>
-          <TabsTrigger value="sources">Sources</TabsTrigger>
           <TabsTrigger value="keys">API keys</TabsTrigger>
         </TabsList>
         <TabsContent value="general">
@@ -42,9 +40,6 @@ export function Settings() {
         </TabsContent>
         <TabsContent value="people">
           <Members />
-        </TabsContent>
-        <TabsContent value="sources">
-          <Sources />
         </TabsContent>
         <TabsContent value="keys">
           <Keys />
@@ -293,164 +288,6 @@ function Shown({ title, value, note }: { title: string; value: string; note: str
       </InputGroup>
       <FieldDescription>{note}</FieldDescription>
     </UiField>
-  );
-}
-
-function Sources() {
-  const { ws, path } = useWorkspace();
-  const qc = useQueryClient();
-  const q = useQuery({ queryKey: ["sources", path], queryFn: () => get<{ sources: Source[] }>(`${path}/sources`).then((r) => r.sources) });
-  const [open, setOpen] = useState(false);
-  const [type, setType] = useState<Source["type"]>("browser");
-  const [made, setMade] = useState<{ name: string; writeKey: string; secret?: string }>();
-
-  // B45: phone numbers with no country code are read as this country.
-  async function country(s: Source, text: string) {
-    const c = text.trim().toUpperCase();
-    if (c === (s.country ?? "")) return;
-    try {
-      await call("PATCH", `${path}/sources/${s.id}`, { country: c || null });
-      toast.success(c ? `${s.name} reads phone numbers as ${c}` : `${s.name} reads only international phone numbers`);
-    } catch (err) {
-      showError(err);
-    }
-    await qc.invalidateQueries({ queryKey: ["sources", path] });
-  }
-
-  async function submit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const f = new FormData(e.currentTarget);
-    try {
-      const r = await call<{ source: { name: string; writeKey: string; secret?: string } }>("POST", `${path}/sources`, {
-        name: f.get("name"),
-        type,
-        ...(type === "browser" ? { origins: String(f.get("origins")).split(/[\s,]+/).filter(Boolean) } : {}),
-      });
-      setMade(r.source);
-      await qc.invalidateQueries({ queryKey: ["sources", path] });
-    } catch (err) {
-      showError(err);
-    }
-  }
-
-  return (
-    <Section
-      id="sources"
-      title="Sources"
-      lede="Where events come from: your site, your servers, or a connected app."
-      action={
-        <div className="flex flex-wrap gap-2">
-          {can(ws, "edit") && (
-            <Button variant="outline" asChild>
-              <Link to="../import" relative="path">
-                Import a file
-              </Link>
-            </Button>
-          )}
-          {can(ws, "manage") && (
-          <>
-          <ConnectApp />
-          <Dialog
-            open={open}
-            onOpenChange={(o) => {
-              setOpen(o);
-              if (!o) setMade(undefined);
-            }}
-          >
-            <DialogTrigger asChild>
-              <Button variant="outline">Add source</Button>
-            </DialogTrigger>
-            <DialogContent>
-              {made ? (
-                <div className="grid gap-4">
-                  <DialogHeader>
-                    <DialogTitle>{made.name} is ready</DialogTitle>
-                  </DialogHeader>
-                  <Shown title="Write key" value={made.writeKey} note="Goes in the tag or the server SDK." />
-                  {made.secret && <Shown title="Secret" value={made.secret} note="Shown this once. Keep it in your server's environment, never in a page." />}
-                </div>
-              ) : (
-                <form onSubmit={submit} className="grid gap-4">
-                  <DialogHeader>
-                    <DialogTitle>Add source</DialogTitle>
-                  </DialogHeader>
-                  <TextField label="Name" name="name" required placeholder="web" />
-                  <UiField>
-                    <FieldLabel htmlFor="source-kind">Kind</FieldLabel>
-                    <Select value={type} onValueChange={(t) => setType(t as Source["type"])}>
-                      <SelectTrigger id="source-kind" className="w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="browser">A website</SelectItem>
-                        <SelectItem value="server">A server</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </UiField>
-                  {type === "browser" && <TextField label="Site addresses" name="origins" required placeholder="https://shop.example" hint="Events are only taken from these. Separate several with commas." />}
-                  <DialogFooter>
-                    <Button type="submit">Add source</Button>
-                  </DialogFooter>
-                </form>
-              )}
-            </DialogContent>
-          </Dialog>
-          </>
-          )}
-        </div>
-      }
-    >
-      {q.error && <Failed error={q.error} retry={() => q.refetch()} />}
-      <ItemGroup aria-label="Sources" className="rounded-xl border bg-card">
-        {(q.data ?? []).map((s, i) => {
-          const Icon = s.type === "browser" ? Globe : s.type === "server" ? Server : Plug;
-          return (
-          <div role="listitem" key={s.id}>
-          {i > 0 && <ItemSeparator />}
-          <Item className="items-start rounded-none">
-            <ItemMedia variant="icon" className="size-9 rounded-lg text-muted-foreground">
-              <Icon />
-            </ItemMedia>
-            <ItemContent className="min-w-0">
-            <ItemTitle className="text-base">
-              {s.type === "connector" ? (
-                <Link to={`../sources/${s.id}`} relative="path" className="underline-offset-4 hover:underline">
-                  {s.name}
-                </Link>
-              ) : (
-                s.name
-              )}
-            </ItemTitle>
-            <ItemDescription className="break-words">
-              {s.type === "connector" ? "Connected app. Open it for its address, health and settings." : s.type === "browser" ? s.origins.join(", ") : s.auth === "secret" ? "Server, with a secret" : "Server, write key only"}
-            </ItemDescription>
-            {s.type !== "connector" && (
-              <InputGroup className="mt-1 max-w-md">
-                <InputGroupInput readOnly value={s.writeKey} aria-label={`Write key for ${s.name}`} className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
-                <InputGroupAddon align="inline-end">
-                  <CopyButton value={s.writeKey} label={`Copy the write key for ${s.name}`} />
-                </InputGroupAddon>
-              </InputGroup>
-            )}
-            <label className="mt-1 flex items-center gap-3 text-sm text-muted-foreground">
-              Phone numbers without a country code are from
-              <SavedInput
-                saved={s.country ?? ""}
-                onSave={(t) => country(s, t)}
-                disabled={!can(ws, "manage")}
-                maxLength={2}
-                placeholder="US"
-                aria-label={`Phone country for ${s.name}`}
-                className="h-8 w-16 uppercase"
-              />
-            </label>
-            </ItemContent>
-          </Item>
-          </div>
-          );
-        })}
-      </ItemGroup>
-    </Section>
   );
 }
 

@@ -1,0 +1,224 @@
+import { useState, type FormEvent } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useNavigate } from "react-router";
+import { ChevronRight, FileSpreadsheet, Globe, Plug, Plus, Server, Webhook, type LucideIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { FieldGroup } from "@/components/ui/field";
+import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemSeparator, ItemTitle } from "@/components/ui/item";
+import { TextField } from "@/components/text-field";
+import { PageHeader } from "@/app/shell";
+import { call, get, type Connector, type Source } from "@/lib/api";
+import { ago, count } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
+import { AppForm, NAME, useConnectors } from "./source";
+
+export const useSources = (refetchInterval?: number) => {
+  const { path } = useWorkspace();
+  return useQuery({ queryKey: ["sources", path], queryFn: () => get<{ sources: Source[] }>(`${path}/sources`).then((r) => r.sources), ...(refetchInterval && { refetchInterval }) });
+};
+
+export const sourceIcon = (s: Pick<Source, "type" | "module">): LucideIcon => (s.type === "browser" ? Globe : s.type === "server" ? Server : s.module === "signed-webhook" ? Webhook : Plug);
+const host = (o: string) => o.replace(/^https?:\/\//, "");
+
+// What a source is, in a few words.
+export function sourceKind(s: Source, connectors: Connector[] | undefined): string {
+  if (s.type === "browser") return s.origins.map(host).join(", ");
+  if (s.type === "server") return "Your server";
+  return connectors?.find((c) => c.name === s.module)?.title ?? "Connected app";
+}
+
+// B224: where events come from, and whether each is sending.
+export function Sources() {
+  const { ws } = useWorkspace();
+  const q = useSources(30_000);
+  const connectors = useConnectors();
+  if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
+  const list = q.data ?? [];
+  return (
+    <>
+      <PageHeader title="Sources" lede="Where your events come from.">
+        {can(ws, "edit") && list.length > 0 && <AddSource />}
+      </PageHeader>
+      {q.data && list.length === 0 ? (
+        <Empty className="border">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <Globe />
+            </EmptyMedia>
+            <EmptyTitle>No sources yet</EmptyTitle>
+            <EmptyDescription>Start with your website. Each visit, click and order then shows up in Events.</EmptyDescription>
+          </EmptyHeader>
+          {can(ws, "edit") && (
+            <EmptyContent>
+              <AddSource />
+            </EmptyContent>
+          )}
+        </Empty>
+      ) : (
+        <ItemGroup aria-label="Sources" className="rounded-xl border bg-card">
+          {list.map((s, i) => {
+            const Icon = sourceIcon(s);
+            return (
+              <div role="listitem" key={s.id}>
+                {i > 0 && <ItemSeparator />}
+                <Item asChild className="flex-nowrap rounded-none max-sm:flex-wrap">
+                  <Link to={s.id}>
+                    <ItemMedia variant="icon" aria-hidden className="size-9 rounded-lg text-muted-foreground">
+                      <Icon />
+                    </ItemMedia>
+                    <ItemContent className="min-w-0 gap-0.5">
+                      <ItemTitle className="text-base">{s.name}</ItemTitle>
+                      <ItemDescription className="truncate">{sourceKind(s, connectors.data)}</ItemDescription>
+                    </ItemContent>
+                    <ItemActions className="gap-3 max-sm:basis-full max-sm:pl-13">
+                      <Activity s={s} />
+                      <ChevronRight className="size-4 text-muted-foreground max-sm:hidden" />
+                    </ItemActions>
+                  </Link>
+                </Item>
+              </div>
+            );
+          })}
+        </ItemGroup>
+      )}
+    </>
+  );
+}
+
+export function Activity({ s, className }: { s: Source; className?: string }) {
+  if (!s.lastEventAt) return <span className={cn("text-muted-foreground", className)}>{s.type === "browser" ? "Not set up yet" : "Nothing yet"}</span>;
+  return (
+    <span className={cn("flex items-center gap-1.5 tabular-nums", className)}>
+      <span className={cn("size-2 rounded-full", s.lastDay > 0 ? "bg-flow" : "bg-muted-foreground/40")} />
+      {s.lastDay > 0 ? (
+        <>
+          {count(s.lastDay)} <span className="text-muted-foreground">24h</span>
+        </>
+      ) : (
+        <span className="text-muted-foreground">Last event {ago(s.lastEventAt)}</span>
+      )}
+    </span>
+  );
+}
+
+type Pick_ = { kind: "browser" | "server" } | { kind: "app"; module: Connector };
+
+// One catalogue for every kind of source, like adding a destination.
+// Only an owner adds a site, server or app. A marketer may import a file.
+export function AddSource() {
+  const { ws } = useWorkspace();
+  const manage = can(ws, "manage");
+  const connectors = useConnectors();
+  const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
+  const [picked, setPicked] = useState<Pick_>();
+  const apps = (connectors.data ?? []).filter((c) => c.name !== "signed-webhook");
+  const hook = connectors.data?.find((c) => c.name === "signed-webhook");
+  const row = (Icon: LucideIcon, title: string, what: string, value: string, onSelect: () => void) => (
+    <CommandItem key={value} value={value} onSelect={onSelect} className="gap-3 py-2">
+      <Icon className="size-4 text-muted-foreground" />
+      <span className="min-w-0">
+        <span className="block truncate font-medium">{title}</span>
+        <span className="block truncate text-xs text-muted-foreground">{what}</span>
+      </span>
+    </CommandItem>
+  );
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        setOpen(o);
+        if (!o) setPicked(undefined);
+      }}
+    >
+      <DialogTrigger asChild>
+        <Button>
+          <Plus /> Add source
+        </Button>
+      </DialogTrigger>
+      <DialogContent className={picked ? "max-h-[90dvh] overflow-y-auto sm:max-w-lg" : "gap-0 overflow-hidden p-0 sm:max-w-lg"}>
+        {!picked ? (
+          <>
+            <DialogHeader className="px-5 pt-5 pb-3">
+              <DialogTitle>Add source</DialogTitle>
+              <DialogDescription>{manage ? "Pick where events come from." : "An owner adds sites, servers and apps. You can import a file."}</DialogDescription>
+            </DialogHeader>
+            <Command className="rounded-none border-t bg-card">
+              <CommandInput placeholder="Search sources" aria-label="Search sources" />
+              <CommandList className="max-h-[min(60dvh,28rem)]">
+                <CommandEmpty>Nothing by that name. Any app that sends webhooks works, under Anything else.</CommandEmpty>
+                <CommandGroup heading="Your own">
+                  {manage && row(Globe, "Your website", "Visits, clicks and orders on your site", "website site shop store", () => setPicked({ kind: "browser" }))}
+                  {manage && row(Server, "Your server", "Orders and sign-ups from your backend", "server backend api", () => setPicked({ kind: "server" }))}
+                  {row(FileSpreadsheet, "A CSV file", "Customers from a spreadsheet, once", "csv file import spreadsheet", () => navigate("../import", { relative: "path" }))}
+                </CommandGroup>
+                {manage && apps.length > 0 && (
+                  <CommandGroup heading="Apps">{apps.map((c) => row(Plug, c.title, c.kind === "pull" ? "Read every five minutes" : "Sends as things happen", `${c.title} app`, () => setPicked({ kind: "app", module: c })))}</CommandGroup>
+                )}
+                {manage && hook && <CommandGroup heading="Anything else">{row(Webhook, "Any app that sends webhooks", "Forms, payments, anything with a webhook", "webhook any other app custom", () => setPicked({ kind: "app", module: hook }))}</CommandGroup>}
+              </CommandList>
+            </Command>
+          </>
+        ) : picked.kind === "app" ? (
+          <AppForm module={picked.module} onBack={() => setPicked(undefined)} onDone={() => setOpen(false)} />
+        ) : (
+          <OwnForm kind={picked.kind} onBack={() => setPicked(undefined)} onDone={() => setOpen(false)} />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// A website takes events only from its own addresses. A server gets a secret, shown once on its page.
+function OwnForm({ kind, onBack, onDone }: { kind: "browser" | "server"; onBack: () => void; onDone: () => void }) {
+  const { path } = useWorkspace();
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const [busy, setBusy] = useState(false);
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const name = String(f.get("name") ?? "").trim();
+    if (!NAME.test(name)) return showError(new Error("A name is lowercase letters, digits, - and _, starting with a letter"));
+    // shop.example reads as https://shop.example.
+    const origins = String(f.get("origins") ?? "")
+      .split(/[\s,]+/)
+      .filter(Boolean)
+      .map((o) => (/^https?:\/\//.test(o) ? o : `https://${o}`));
+    setBusy(true);
+    try {
+      const r = await call<{ source: { id: string; secret?: string } }>("POST", `${path}/sources`, { name, type: kind, ...(kind === "browser" && { origins }) });
+      await qc.invalidateQueries({ queryKey: ["sources", path] });
+      onDone();
+      navigate(`../sources/${r.source.id}`, { relative: "path", state: r.source.secret ? { secret: r.source.secret } : null });
+    } catch (err) {
+      showError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <form onSubmit={submit} className="grid gap-5">
+      <DialogHeader>
+        <DialogTitle>{kind === "browser" ? "Add your website" : "Add your server"}</DialogTitle>
+        <DialogDescription>{kind === "browser" ? "Next you get the tag for your site, and a check that it works." : "Next you get the keys your developer needs."}</DialogDescription>
+      </DialogHeader>
+      <FieldGroup>
+        <TextField label="Name" name="name" required defaultValue={kind === "browser" ? "web" : "backend"} hint="Lowercase, as it shows in event lists." />
+        {kind === "browser" && <TextField label="Site address" name="origins" required placeholder="yourshop.com" hint="Events are taken only from here. Add a staging site after a comma." />}
+      </FieldGroup>
+      <DialogFooter>
+        <Button type="button" variant="ghost" onClick={onBack}>
+          Back
+        </Button>
+        <Button type="submit" disabled={busy}>
+          {kind === "browser" ? "Add website" : "Add server"}
+        </Button>
+      </DialogFooter>
+    </form>
+  );
+}

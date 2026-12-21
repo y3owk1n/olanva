@@ -624,8 +624,12 @@ test("B189 a connected app shows its webhook address, what arrived and what was 
   const mia = await app.user("Mia");
   const ws = await app.workspace("Forms shop", [[mia, "owner"]]);
   await signIn(page, mia);
-  await page.goto(`${app.url}/w/${ws}/settings?tab=sources`);
-  await page.getByRole("button", { name: "Connect an app" }).click();
+  await page.goto(`${app.url}/w/${ws}/sources`);
+  await page.getByRole("button", { name: "Add source" }).first().click();
+  await page.getByPlaceholder("Search sources").fill("typeform");
+  await expect(page.getByText(/Any app that sends webhooks works/)).toBeVisible();
+  await page.getByPlaceholder("Search sources").fill("");
+  await page.getByRole("option", { name: /Any app that sends webhooks/ }).click();
   await page.getByLabel("Name", { exact: true }).fill("forms");
   await page.getByLabel("Signing secret", { exact: true }).fill("whsec-forms");
   await page.getByLabel("Signature header", { exact: true }).fill("x-signature");
@@ -667,10 +671,9 @@ test("B189 a CRM read on a schedule shows its last good read and why the last on
   const mia = await app.user("Mia");
   const ws = await app.workspace("CRM shop", [[mia, "owner"]]);
   await signIn(page, mia);
-  await page.goto(`${app.url}/w/${ws}/settings?tab=sources`);
-  await page.getByRole("button", { name: "Connect an app" }).click();
-  await page.getByLabel("App", { exact: true }).click();
-  await page.getByRole("option", { name: "HubSpot" }).click();
+  await page.goto(`${app.url}/w/${ws}/sources`);
+  await page.getByRole("button", { name: "Add source" }).first().click();
+  await page.getByRole("option", { name: /HubSpot/ }).click();
   await page.getByLabel("Name", { exact: true }).fill("crm");
   await page.getByLabel("Access token", { exact: true }).fill("pat-old");
   await page.getByRole("button", { name: "Connect" }).click();
@@ -692,8 +695,9 @@ test("B188 a marketer maps a CSV file's columns, previews its rows with their is
   const mia = await app.user("Mia");
   const ws = await app.workspace("List shop", [[mia, "marketer"]]);
   await signIn(page, mia);
-  await page.goto(`${app.url}/w/${ws}/settings?tab=sources`);
-  await page.getByRole("link", { name: "Import a file" }).click();
+  await page.goto(`${app.url}/w/${ws}/sources`);
+  await page.getByRole("button", { name: "Add source" }).first().click();
+  await page.getByRole("option", { name: /A CSV file/ }).click();
   const csv = 'Email,Plan,"Signed up"\nann@shop.example,gold,2026-11-02\nnot-an-email,silver,2026-11-03\nbo@shop.example,bronze,2026-11-04\n';
   await page.getByLabel("CSV file").setInputFiles({ name: "people.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
   await expect(page.getByLabel("What Email holds")).toHaveText("Email");
@@ -874,16 +878,38 @@ test("B114 B118 B222 a marketer builds an audience, counts it before saving, and
   await expect(page.getByRole("link", { name: "Repeat buyers" })).toBeVisible();
 });
 
-test("the sources list shows in Settings after the Events screen has loaded them", async ({ page }) => {
+test("B224 a marketer adds their website, gets the tag, and sees the first visit tick, with each source's activity in the list", async ({ page }) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("Moving shop", [[mia, "owner"]]);
-  await app.sources(ws);
   await signIn(page, mia);
-  await page.goto(`${app.url}/w/${ws}/events`);
-  await expect(page.getByRole("heading", { name: "Events", level: 1 })).toBeVisible();
-  await page.getByRole("link", { name: "Settings" }).click();
-  await page.getByRole("tab", { name: "Sources" }).click();
-  await expect(page.getByRole("region", { name: "Sources" })).toContainText("web");
+  // An old link to the Settings tab lands on Sources.
+  await page.goto(`${app.url}/w/${ws}/settings?tab=sources`);
+  await expect(page.getByRole("heading", { name: "Sources", level: 1 })).toBeVisible();
+  await expect(page.getByText("No sources yet")).toBeVisible();
+  await page.getByRole("button", { name: "Add source" }).click();
+  await page.getByRole("option", { name: /Your website/ }).click();
+  await page.getByLabel("Site address").fill("shop.example");
+  await page.getByRole("button", { name: "Add website" }).click();
+  await page.waitForURL(/\/sources\/[0-9a-f-]+$/);
+  await expect(page.getByRole("heading", { name: "Get it on your site" })).toBeVisible();
+  await expect(page.getByLabel("Tag", { exact: true })).toContainText("/_e/v1/sdk.js?k=wk_");
+  await expect(page.getByText(/^Waiting\. Open your site/)).toBeVisible();
+
+  // A page view from the site ticks every step without a reload.
+  const key = (await page.getByLabel("Tag", { exact: true }).textContent())!.match(/k=(wk_[\w-]+)/)![1]!;
+  await app.batch(key, "https://shop.example", [{ type: "page", messageId: crypto.randomUUID(), anonymousId: "a1" }]);
+  await app.work();
+  await expect(page.getByRole("heading", { name: "On your site", exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("list", { name: "Setup steps" }).getByRole("img", { name: "Done" })).toHaveCount(3);
+
+  // B45: local phone numbers, by country name.
+  await page.getByRole("combobox", { name: "Country for local numbers" }).click();
+  await page.getByPlaceholder("Search countries").fill("united kingdom");
+  await page.getByRole("option", { name: "United Kingdom" }).click();
+  await expect(page.getByText("Local numbers from web are read as United Kingdom")).toBeVisible();
+
+  await page.getByRole("link", { name: "Sources" }).first().click();
+  await expect(page.getByRole("list", { name: "Sources" }).getByRole("listitem")).toContainText(["webshop.example1 24h"]);
 });
 
 test("B214 a marketer finds a person by any identifier and sees what they did, and an event links to its person", async ({ page }) => {

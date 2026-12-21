@@ -75,6 +75,10 @@ export async function startConsole(vendorFetch?: typeof fetch) {
     return { web, api, fromWeb, fromServer, consent, sdk };
   }
 
+  // A site's batch under a write key made in the console.
+  const batch = (writeKey: string, origin: string, events: unknown[]) =>
+    ingest.request("/v1/batch", { method: "POST", headers: { origin, "sec-fetch-site": "same-origin" }, body: JSON.stringify({ writeKey, batch: events }) });
+
   // One pass of the worker: route what is queued, then deliver what is due.
   async function work() {
     const versions = new VersionCache(t.db);
@@ -122,6 +126,7 @@ export async function startConsole(vendorFetch?: typeof fetch) {
     user,
     workspace,
     sources,
+    batch,
     hook,
     work,
     pull,
