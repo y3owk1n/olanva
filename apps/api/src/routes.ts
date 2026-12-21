@@ -60,6 +60,8 @@ export function routes(deps: ApiDeps) {
         sentLabel: m.sentLabel ?? null,
         purposes: m.purposes ?? [],
         testMode: m.testMode ?? null,
+        // A vendor with a closed list of event names, which a rule picks from.
+        names: m.names ?? null,
         guide: m.guide ?? [],
         checks: m.check !== undefined,
         // Takes audiences (D25), or answers trait queries (B113).
