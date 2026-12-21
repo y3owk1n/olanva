@@ -8,6 +8,7 @@ import { customerio } from "./engagement/customerio.js";
 import { dittofeed } from "./engagement/dittofeed.js";
 import { klaviyo } from "./engagement/klaviyo.js";
 import { mailchimp } from "./engagement/mailchimp.js";
+import { amplitude, fixtures as amplitudeFixtures } from "./amplitude/index.js";
 import { fixtures as ga4Fixtures, ga4 } from "./ga4/index.js";
 import { fixtures as googleAdsFixtures, googleAds } from "./google-ads/index.js";
 import { fixtures as hubspotFixtures, hubspot } from "./hubspot/index.js";
@@ -37,6 +38,7 @@ export const catalogue: Record<string, DestinationModule<any>> = {
   [webhook.name]: webhook,
   [posthog.name]: posthog,
   [mixpanel.name]: mixpanel,
+  [amplitude.name]: amplitude,
   [meta.name]: meta,
   [tiktok.name]: tiktok,
   [linkedin.name]: linkedin,
@@ -69,6 +71,7 @@ export const fixtures: Record<string, Fixture[]> = {
   tiktok: tiktokFixtures,
   linkedin: linkedinFixtures,
   "microsoft-ads": microsoftFixtures,
+  amplitude: amplitudeFixtures,
   ga4: ga4Fixtures,
   "google-ads": googleAdsFixtures,
   hubspot: hubspotFixtures,
