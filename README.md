@@ -23,7 +23,7 @@ Then forward `/_e/` on your site to the collector with a recipe from
 ## Development
 
 The toolchain (Node and pnpm) is pinned in `oku.toml`. Tests need the
-Postgres and RustFS services from `compose.yaml`.
+Postgres, RustFS and ClickHouse services from `compose.yaml`.
 
 ```
 oku sync

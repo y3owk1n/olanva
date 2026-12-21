@@ -42,6 +42,48 @@ export async function freshDatabase(): Promise<TestDatabase> {
   };
 }
 
+// An empty database, as a warehouse a destination loads into. Its URL and a query on it.
+export async function freshWarehouseDatabase(): Promise<{ url: string; query: (sql: string) => Promise<Record<string, any>[]>; drop: () => Promise<void> }> {
+  const name = `wh_${randomBytes(6).toString("hex")}`;
+  const admin = new pg.Client({ connectionString: ADMIN_URL });
+  await admin.connect();
+  await admin.query(`create database ${name}`);
+  await admin.end();
+  const url = new URL(ADMIN_URL);
+  url.pathname = `/${name}`;
+  const c = new pg.Client({ connectionString: url.toString() });
+  await c.connect();
+  return {
+    url: url.toString(),
+    query: async (sql) => (await c.query(sql)).rows,
+    drop: async () => {
+      await c.end();
+      const a = new pg.Client({ connectionString: ADMIN_URL });
+      await a.connect();
+      await a.query(`drop database ${name} with (force)`);
+      await a.end();
+    },
+  };
+}
+
+export const CLICKHOUSE_TEST = { url: process.env["TEST_CLICKHOUSE_URL"] ?? "http://localhost:8124", user: "fluxwren", password: "fluxwren" };
+
+// A new ClickHouse database, and a query on it that returns rows.
+export async function freshClickhouse(): Promise<{ database: string; query: (sql: string) => Promise<Record<string, any>[]>; drop: () => Promise<void> }> {
+  const database = `wh_${randomBytes(6).toString("hex")}`;
+  const run = async (sql: string, db = "default") => {
+    const res = await fetch(`${CLICKHOUSE_TEST.url}/?database=${db}`, { method: "POST", headers: { "X-ClickHouse-User": CLICKHOUSE_TEST.user, "X-ClickHouse-Key": CLICKHOUSE_TEST.password }, body: sql });
+    if (!res.ok) throw new Error(`ClickHouse ${res.status}: ${await res.text()}`);
+    return res.text();
+  };
+  await run(`CREATE DATABASE ${database}`);
+  return {
+    database,
+    query: async (sql) => (JSON.parse(await run(`${sql} FORMAT JSON`, database)) as { data: Record<string, any>[] }).data,
+    drop: async () => void (await run(`DROP DATABASE ${database}`)),
+  };
+}
+
 // A source in a new workspace, or in workspaceId when given.
 export async function seedSource(db: Db, type: "browser" | "server" = "browser", origins: string[] = [], workspaceId?: string, name = "test") {
   const writeKey = `wk_${randomBytes(9).toString("hex")}`;

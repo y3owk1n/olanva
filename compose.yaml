@@ -28,6 +28,21 @@ services:
       interval: 2s
       retries: 30
 
+  # The ClickHouse warehouse tests load into (D34).
+  clickhouse:
+    image: clickhouse/clickhouse-server:26.11
+    environment:
+      CLICKHOUSE_USER: fluxwren
+      CLICKHOUSE_PASSWORD: fluxwren
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+    ports: ["8124:8123"]
+    ulimits:
+      nofile: { soft: 262144, hard: 262144 }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8123/ping"]
+      interval: 2s
+      retries: 30
+
 volumes:
   postgres:
   rustfs:
