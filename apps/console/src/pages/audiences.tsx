@@ -106,19 +106,21 @@ function toLines(rule: AudienceRule): { match: "all" | "any"; lines: Line[] } | 
   return { match: "any" in rule ? "any" : "all", lines };
 }
 
-// A rule in words, for the list.
-export function describe(rule: AudienceRule, names: Record<string, string>): string {
+// A rule in words, for the list. A single negated line reads as a sentence, not "not (...)".
+export function describe(rule: AudienceRule, names: Record<string, string>, not = false): string {
   if ("all" in rule) return rule.all.map((r) => describe(r, names)).join(", and ");
   if ("any" in rule) return rule.any.map((r) => describe(r, names)).join(", or ");
-  if ("not" in rule) return `not (${describe(rule.not, names)})`;
-  if ("audience" in rule) return `in ${names[rule.audience] ?? rule.audience}`;
+  if ("not" in rule) return "all" in rule.not || "any" in rule.not || "not" in rule.not ? `not (${describe(rule.not, names)})` : describe(rule.not, names, true);
+  if ("audience" in rule) return `${not ? "not in" : "in"} ${names[rule.audience] ?? rule.audience}`;
   if ("trait" in rule) {
-    const v = rule.days !== undefined ? `${rule.days} days` : rule.value === undefined ? "" : Array.isArray(rule.value) ? rule.value.join(", ") : String(rule.value);
-    return `${rule.trait} ${TRAIT_OPS[rule.op]}${v ? ` ${v}` : ""}`;
+    const v = rule.value === undefined ? "" : Array.isArray(rule.value) ? rule.value.join(", ") : String(rule.value);
+    const op = rule.op === "withinDays" ? `is within the last ${rule.days} days` : rule.op === "olderThanDays" ? `is more than ${rule.days} days ago` : `${TRAIT_OPS[rule.op]}${v ? ` ${v}` : ""}`;
+    return `${rule.trait} ${not ? op.replace(/^is /, "is not ").replace(/^contains/, "does not contain") : op}`;
   }
   const how = rule.valueSum ? `with a total value over ${rule.valueSum.over}` : rule.count ? ("atLeast" in rule.count ? `at least ${rule.count.atLeast} times` : `at most ${rule.count.atMost} times`) : "at least once";
-  const where = Object.entries(rule.where ?? {}).map(([k, v]) => ` where ${k} is ${v}`);
-  return `did ${rule.event}${where.join("")} ${how} in the last ${rule.days} days`;
+  const where = Object.entries(rule.where ?? {}).map(([k, v]) => ` where ${k} is ${v}`).join("");
+  if (not) return how === "at least once" ? `no ${rule.event}${where} in the last ${rule.days} days` : `not ${rule.event}${where} ${how} in the last ${rule.days} days`;
+  return `did ${rule.event}${where} ${how} in the last ${rule.days} days`;
 }
 
 export function AudiencesPage() {
