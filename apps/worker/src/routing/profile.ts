@@ -273,8 +273,13 @@ export async function profileStep(tx: Tx, ws: string, config: Config | undefined
   if (body["type"] === "track" && typeof body["event"] === "string" && !system(body) && !counted) {
     await tx.update(events).set({ counted: true }).where(eq(events.id, copy));
     const value = commerce(body["properties"] ?? {}).value ?? 0;
+    // Counted by the properties the config promotes for the event, as JSON with sorted keys, so
+    // a rule can filter by them (D25). One row per event either way.
+    const props = (body["properties"] ?? {}) as Record<string, unknown>;
+    const promoted = [...(config?.rollups?.[body["event"]] ?? [])].sort();
+    const dims = promoted.length ? JSON.stringify(Object.fromEntries(promoted.map((p) => [p, props[p] === undefined || props[p] === null ? null : String(props[p]).slice(0, 500)]))) : "";
     await tx.execute(sql`insert into rollups (workspace_id, profile_id, event, day, dims, count, value_sum)
-      values (${ws}, ${profile}, ${body["event"]}, ${at.toISOString().slice(0, 10)}, '', 1, ${value})
+      values (${ws}, ${profile}, ${body["event"]}, ${at.toISOString().slice(0, 10)}, ${dims}, 1, ${value})
       on conflict (workspace_id, profile_id, event, day, dims) do update set count = rollups.count + 1, value_sum = rollups.value_sum + excluded.value_sum`);
   }
   return profile;

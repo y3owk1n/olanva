@@ -105,8 +105,8 @@ async function routeOne(deps: RouterDeps, tx: Tx, row: Row, source: { id: string
   for (const [dest, d] of Object.entries(v.config.destinations)) {
     if (!d.enabled) continue;
     const module = deps.catalogue[d.module];
-    // A warehouse loads from the raw log instead (D34).
-    if (!module || module.warehouse) continue;
+    // A warehouse loads from the raw log instead (D34), and an audience destination syncs audiences (D25).
+    if (!module || module.warehouse || module.audience) continue;
     // An event the platform made goes only where the destination names it (B77).
     const rule = system(body) ? d.events?.[key] : ruleFor(d, key);
     if (!rule) continue; // not routed to this destination
