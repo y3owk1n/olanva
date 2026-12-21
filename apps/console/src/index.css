@@ -93,7 +93,43 @@
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
       animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
     }
   }
+}
+
+/* Motion answers something the user did. Strong curves, short times. */
+@theme {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --animate-pop: pop 320ms var(--ease-out);
+  --animate-draw: draw 420ms var(--ease-out) 120ms both;
+  --animate-glow: glow 1600ms var(--ease-out) both;
+  --animate-arrive: arrive 360ms var(--ease-out) both;
+  --animate-flash: flash 2400ms var(--ease-out);
+
+  @keyframes pop {
+    from { transform: scale(0.6); opacity: 0; }
+  }
+  @keyframes draw {
+    from { stroke-dashoffset: 1; }
+    to { stroke-dashoffset: 0; }
+  }
+  @keyframes glow {
+    from { opacity: 0.9; }
+    to { opacity: 0; }
+  }
+  @keyframes arrive {
+    from { transform: translateY(-6px); opacity: 0; background-color: color-mix(in oklab, var(--flow) 14%, transparent); }
+    40% { background-color: color-mix(in oklab, var(--flow) 14%, transparent); }
+  }
+  @keyframes flash {
+    from, 30% { background-color: color-mix(in oklab, var(--flow) 16%, transparent); }
+  }
+}
+
+/* Dots along a route map line. Used inline, so kept outside the theme. */
+@keyframes flow {
+  to { stroke-dashoffset: -24; }
 }
