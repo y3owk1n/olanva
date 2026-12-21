@@ -56,8 +56,13 @@ export const webhook = defineDestination<z.infer<typeof settings>>({
         }
       };
       if (s.each) {
+        // Ten at a time, so a slow receiver still takes a full batch inside the send timeout.
         const out: Result[] = [];
-        for (const p of payloads) out.push(await post({ ...(p as object), ...test }));
+        let next = 0;
+        const lane = async () => {
+          for (let i = next++; i < payloads.length; i = next++) out[i] = await post({ ...(payloads[i] as object), ...test });
+        };
+        await Promise.all(Array.from({ length: Math.min(10, payloads.length) }, lane));
         return out;
       }
       const result = await post({ batch: payloads, ...test });
