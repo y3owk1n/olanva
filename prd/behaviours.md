@@ -163,14 +163,15 @@ payload a destination module produces. The tag is the build order step in
   the event id as `event_id`, the time in milliseconds, `ScCid` as
   `sc_click_id` and the `_scid` cookie as `sc_cookie1` when present, and
   SHA-256 hashed email, phone without its `+`, and user id. An event Snap has
-  no name for, and no rule names one, is skipped with that reason. A test
+  no name for, and no rule names one, is skipped with that reason. A rule
+  picks the name from Snap's list. A test
   goes through Snap's validate endpoint and shows which events it refuses.
 - B233 [5] Pinterest receives each standard event as Pinterest's event name,
   with the event id as `event_id`, the time in seconds, the `_epik` cookie
   or else the `epik` click id as `click_id`, value and item prices as text,
   and SHA-256 hashed email, phone without its `+`, and user id, each in a
   list. An event Pinterest has no name for, and no rule names one, is
-  skipped with that reason. An event Pinterest's answer marks as failed goes
+  skipped with that reason. A rule picks the name from Pinterest's list. An event Pinterest's answer marks as failed goes
   dead alone and the others count as sent. A test is sent with `test=true`.
 - B219 [5] Amplitude receives each event with the event id as `insert_id`,
   the user id and anonymous id as `user_id` and `device_id`, time in
