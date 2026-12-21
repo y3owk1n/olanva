@@ -152,7 +152,6 @@ function Audit() {
       <TableHeader>
         <TableRow>
           <TableHead className="pl-4">When</TableHead>
-          <TableHead>Who</TableHead>
           <TableHead>What</TableHead>
           <TableHead>On</TableHead>
         </TableRow>
@@ -160,12 +159,12 @@ function Audit() {
       <TableBody>
         {(q.data ?? []).map((e) => (
           <TableRow key={e.id}>
-            <TableCell className="whitespace-nowrap pl-4 text-muted-foreground" title={when(e.at)}>
-              {ago(e.at)}
+            <TableCell className="pl-4" title={when(e.at)}>
+              <div className="whitespace-nowrap">{ago(e.at)}</div>
+              <div className="max-w-52 truncate text-xs text-muted-foreground">{e.actor}</div>
             </TableCell>
-            <TableCell>{e.actor}</TableCell>
             <TableCell className="font-mono text-[13px]">{e.action}</TableCell>
-            <TableCell className="max-w-80 truncate">{e.target}</TableCell>
+            <TableCell className="max-w-60 truncate text-muted-foreground">{e.target}</TableCell>
           </TableRow>
         ))}
       </TableBody>
@@ -182,13 +181,13 @@ function Replays() {
   if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
   if (!q.data) return null;
   const rows = q.data;
-  if (rows.length === 0) return <Nothing icon={<RotateCcw />} title="No replays yet" text="Resend failed deliveries from Health." />;
+  if (rows.length === 0) return <Nothing icon={<RotateCcw />} title="No replays yet" text="Replay failed deliveries from Health." />;
   return (
     <ul className="divide-y rounded-xl border bg-card" aria-label="Replays">
       {rows.map((r) => (
         <li key={r.id} className="p-4">
           <p>
-            {r.mode === "dead" ? "Dead deliveries" : "A time range"} to {r.destinations.join(", ")}, by {r.requestedBy} <span className="text-muted-foreground">{ago(r.createdAt)}</span>
+            {r.mode === "dead" ? "Failed deliveries" : "A time range"} to {r.destinations.join(", ")}, by {r.requestedBy} <span className="text-muted-foreground">{ago(r.createdAt)}</span>
           </p>
           <p className="text-sm text-muted-foreground">
             {r.status === "done" && r.report

@@ -17,7 +17,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageHeader } from "@/app/shell";
 import { call, get, type Alert as AlertRow, type AlertRule, type Health, type MatchShares, type PathCounts, type Source, type Traffic } from "@/lib/api";
 import { DayCounts } from "@/lib/day-counts";
-import { ago, count, plural } from "@/lib/format";
+import { ago, count, plural, statusWord } from "@/lib/format";
 import { can, Failed, showError, useDraft, useWorkspace } from "@/lib/workspace";
 
 // Labels come from the API as they are (B129). Only their colour is decided here.
@@ -148,7 +148,7 @@ function PathBar({ path, counts }: { path: string; counts: PathCounts }) {
       <p className="mb-1.5 text-sm">
         <span className="font-medium">{path === "browser" ? "From the page" : "From the server"}</span> <span className="text-muted-foreground">{count(counts.total)} events</span>
       </p>
-      <div className="flex h-3 overflow-hidden rounded-sm bg-secondary" role="img" aria-label={parts.map(([s, n]) => `${s} ${n}`).join(", ")}>
+      <div className="flex h-3 overflow-hidden rounded-sm bg-secondary" role="img" aria-label={parts.map(([s, n]) => `${statusWord(s)} ${n}`).join(", ")}>
         {parts.map(([s, n]) => (
           <span key={s} className={tone(s)} style={{ width: `${(n / counts.total) * 100}%` }} />
         ))}
@@ -157,7 +157,7 @@ function PathBar({ path, counts }: { path: string; counts: PathCounts }) {
         {parts.map(([s, n]) => (
           <div key={s} className="flex items-center gap-1.5">
             <span aria-hidden className={`size-2.5 rounded-[2px] ${tone(s)}`} />
-            <dt>{s}</dt>
+            <dt>{statusWord(s)}</dt>
             <dd className="font-medium tabular-nums">{count(n)}</dd>
           </div>
         ))}
@@ -180,13 +180,13 @@ function ReplayDead({ destination, dead }: { destination: string; dead: number }
   const { ws, path } = useWorkspace();
   const replay = useMutation({
     mutationFn: () => call("POST", `${path}/replays`, { destinations: [destination], mode: "dead" }),
-    onSuccess: () => toast.success(`Replay queued for ${plural(dead, "dead delivery", "dead deliveries")}. The report is under History`),
+    onSuccess: () => toast.success(`Replay queued for ${plural(dead, "failed delivery", "failed deliveries")}. The report is under History`),
     onError: showError,
   });
   if (dead === 0 || !can(ws, "edit")) return null;
   return (
     <Button variant="outline" size="sm" disabled={replay.isPending} onClick={() => replay.mutate()}>
-      Replay {plural(dead, "dead delivery", "dead deliveries")}
+      Replay {plural(dead, "failed delivery", "failed deliveries")}
     </Button>
   );
 }
@@ -252,7 +252,7 @@ function Alerts() {
                 <ItemContent>
                   <ItemTitle>{r.name}</ItemTitle>
                   <ItemDescription className="line-clamp-none">
-                    {r.kind === "silence" ? `Nothing from ${r.source} in ${r.window}` : `${r.kind === "dead" ? `Dead deliveries to ${r.destination}` : `${r.event} events`} ${r.direction} ${count(r.threshold)} in ${r.window}`}. Tells {[...r.emails, ...(r.slackHint ? [`Slack (…${r.slackHint})`] : [])].join(", ") || "no one yet"}
+                    {r.kind === "silence" ? `Nothing from ${r.source} in ${r.window}` : `${r.kind === "dead" ? `Failed deliveries to ${r.destination}` : `${r.event} events`} ${r.direction} ${count(r.threshold)} in ${r.window}`}. Tells {[...r.emails, ...(r.slackHint ? [`Slack (…${r.slackHint})`] : [])].join(", ") || "no one yet"}
                   </ItemDescription>
                 </ItemContent>
                 {can(ws, "edit") && (
@@ -328,7 +328,7 @@ function AlertForm() {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="dead">Dead deliveries to a destination</SelectItem>
+                <SelectItem value="dead">Failed deliveries to a destination</SelectItem>
                 <SelectItem value="volume">How many times an event arrives</SelectItem>
                 <SelectItem value="silence">A source going quiet</SelectItem>
               </SelectContent>

@@ -11,7 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PageHeader } from "@/app/shell";
 import { ApiFailure, get, type Delivery, type EventDetail, type EventRow, type Module, type Source } from "@/lib/api";
-import { ago, when } from "@/lib/format";
+import { ago, statusWord, when } from "@/lib/format";
 import { Failed, useDraft, useWorkspace } from "@/lib/workspace";
 import { KindIcon, useCatalogue } from "@/pages/destinations";
 
@@ -298,7 +298,7 @@ function DeliveryRow({ d, module }: { d: Delivery; module: Module | undefined })
           </span>
         </span>
         <Badge variant="secondary" className={`ml-auto ${TONE[d.status] ?? ""}`}>
-          {d.label}
+          {statusWord(d.label)}
         </Badge>
       </div>
       <div className="mt-1.5 pl-11 text-sm text-muted-foreground">

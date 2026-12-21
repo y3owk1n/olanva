@@ -39,3 +39,6 @@ export function itemLabel(item: string): string {
   if (section === "traitQueries") return `Trait query ${name}`;
   return section === "consent" ? "Consent map" : "Identity rules";
 }
+
+// The API's "dead" reads as "failed" to a marketer.
+export const statusWord = (label: string) => (label === "dead" ? "failed" : label);
