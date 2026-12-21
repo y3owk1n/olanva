@@ -1,40 +1,73 @@
 import { useState, type FormEvent } from "react";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
+import { ChevronsUpDown, KeyRound, LayoutGrid, LogOut, Puzzle } from "lucide-react";
 import { toast } from "sonner";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { call } from "@/lib/api";
 import { showError } from "@/lib/workspace";
 import { Field } from "@/pages/health";
 
-// The signed-in user's email with Change password and Sign out.
-export function Account({ email }: { email: string }) {
+const initials = (email: string) => email.slice(0, 2).toUpperCase();
+
+// The signed-in user: change password, sign out, and for an instance admin the instance pages.
+export function Account({ email, instanceAdmin = false, compact = false }: { email: string; instanceAdmin?: boolean; compact?: boolean }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const [changing, setChanging] = useState(false);
   async function signOut() {
     await call("POST", "/api/auth/sign-out", {});
     qc.clear();
     navigate("/sign-in");
   }
   return (
-    <div className="text-sm">
-      <p className="truncate text-muted-foreground" title={email}>
-        {email}
-      </p>
-      <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 whitespace-nowrap">
-        <ChangePassword />
-        <button type="button" onClick={signOut} className="underline-offset-4 hover:underline">
-          Sign out
-        </button>
-      </div>
-    </div>
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" className={compact ? "h-auto gap-2 px-2 py-1.5" : "h-auto w-full justify-start gap-2.5 px-2 py-2"} aria-label="Your account">
+            <Avatar className="size-7 rounded-md">
+              <AvatarFallback className="rounded-md bg-primary text-[11px] font-semibold text-primary-foreground">{initials(email)}</AvatarFallback>
+            </Avatar>
+            <span className="min-w-0 flex-1 truncate text-left text-sm font-normal">{email}</span>
+            <ChevronsUpDown className="size-4 text-muted-foreground" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" side="top" className="w-60">
+          <DropdownMenuLabel className="truncate font-normal text-muted-foreground">{email}</DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          {instanceAdmin && (
+            <>
+              <DropdownMenuItem asChild>
+                <Link to="/">
+                  <LayoutGrid /> All workspaces
+                </Link>
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild>
+                <Link to="/plugins">
+                  <Puzzle /> Plugins
+                </Link>
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+            </>
+          )}
+          <DropdownMenuItem onSelect={() => setChanging(true)}>
+            <KeyRound /> Change password
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => void signOut()}>
+            <LogOut /> Sign out
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <ChangePassword open={changing} onOpenChange={setChanging} />
+    </>
   );
 }
 
 // Replaces the one-time password an admin handed out. Other sessions are signed out.
-export function ChangePassword() {
-  const [open, setOpen] = useState(false);
+function ChangePassword({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const [busy, setBusy] = useState(false);
 
   async function submit(e: FormEvent<HTMLFormElement>) {
@@ -45,7 +78,7 @@ export function ChangePassword() {
     try {
       await call("POST", "/api/auth/change-password", { currentPassword: f.get("current"), newPassword: f.get("next"), revokeOtherSessions: true });
       toast.success("Password changed. Other sessions are signed out");
-      setOpen(false);
+      onOpenChange(false);
     } catch (err) {
       showError(err);
     } finally {
@@ -54,17 +87,12 @@ export function ChangePassword() {
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <button type="button" className="underline-offset-4 hover:underline">
-          Change password
-        </button>
-      </DialogTrigger>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <form onSubmit={submit} className="grid gap-4">
           <DialogHeader>
             <DialogTitle>Change password</DialogTitle>
-            <DialogDescription>At least 12 characters.</DialogDescription>
+            <DialogDescription>At least 12 characters. Your other sessions are signed out.</DialogDescription>
           </DialogHeader>
           <Field label="Current password" name="current" type="password" autoComplete="current-password" required />
           <Field label="New password" name="next" type="password" autoComplete="new-password" minLength={12} required />
