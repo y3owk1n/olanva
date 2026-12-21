@@ -156,9 +156,10 @@ export function place(rows: TableRow[], existing: Record<string, Columns>): Plan
     const have = cols(table)!;
     const out: Row = {};
     for (const [name, v] of Object.entries(row)) {
-      if (v === null) continue;
       const t = types[name]!;
       let col = name;
+      // A null fits any column. Only a fixed column is ever null, so it is still made.
+      if (v === null && have[col] !== undefined) continue;
       if (have[col] !== undefined && have[col] !== t) col = `${name.slice(0, MAX_NAME - t.length - 1)}_${t}`;
       if (have[col] === undefined) {
         if (Object.keys(have).length >= MAX_COLUMNS) {
