@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ChevronDown, ChevronUp, GitBranch } from "lucide-react";
 import { toast } from "sonner";
@@ -9,6 +9,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Input } from "@/components/ui/input";
 import { call, get, type Change, type Draft, type Module } from "@/lib/api";
 import { itemLabel, plural } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { can, showError, useDraft, useWorkspace } from "@/lib/workspace";
 import { useCatalogue } from "@/pages/destinations";
 
@@ -69,7 +70,58 @@ const CHANGE: Record<Change["change"], string> = { added: "Added", changed: "Cha
 const needsApproval = (d: Draft, c: Change) => d.approvals === "all" || (d.approvals === "protected" && c.protected);
 
 // Always visible while the shared draft has changes (prd/architecture.md, Console).
+// Publishing ends on a short "Published" note, and lights the routes it changed on the map.
 export function DraftBar() {
+  const { path } = useWorkspace();
+  const qc = useQueryClient();
+  const [live, setLive] = useState<{ version: number; at: number }>();
+  useEffect(() => {
+    if (!live) return;
+    const t = setTimeout(() => setLive(undefined), 2800);
+    return () => clearTimeout(t);
+  }, [live]);
+  const published = (version: number, items: string[]) => {
+    const at = Date.now();
+    setLive({ version, at });
+    qc.setQueryData(["published", path], { items, at });
+  };
+  return (
+    <div className="pointer-events-none sticky bottom-0 z-20 grid gap-2 px-3 pb-3 md:px-8 md:pb-5 *:pointer-events-auto">
+      {live && <Published key={live.at} version={live.version} />}
+      <Bar onPublished={published} />
+    </div>
+  );
+}
+
+function Published({ version }: { version: number }) {
+  const [leaving, setLeaving] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setLeaving(true), 2400);
+    return () => clearTimeout(t);
+  }, []);
+  return (
+    <div
+      role="status"
+      className={cn(
+        "flex items-center gap-3 rounded-xl bg-flow px-4 py-3 text-sm text-white shadow-[0_12px_32px_-12px_rgb(19_121_91/0.55)] duration-300",
+        leaving ? "animate-out fade-out slide-out-to-bottom-3 [animation-fill-mode:forwards]" : "animate-in fade-in slide-in-from-bottom-3",
+      )}
+    >
+      <span className="grid size-6 shrink-0 place-items-center rounded-full bg-white/20">
+        <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="M5 12.5l4.5 4.5L19 7" pathLength={1} strokeDasharray="1" className="animate-draw" />
+        </svg>
+      </span>
+      <p>
+        <span className="font-semibold">Published.</span> Version {version} is live.
+      </p>
+    </div>
+  );
+}
+
+const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function Bar({ onPublished }: { onPublished: (version: number, items: string[]) => void }) {
   const { ws, path, me } = useWorkspace();
   const draft = useDraft();
   const catalogue = useCatalogue();
@@ -80,6 +132,18 @@ export function DraftBar() {
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const d = draft.data;
+  // A save shows up here: the bar lifts and the count pops. Not on first load or a workspace switch.
+  const bar = useRef<HTMLElement>(null);
+  const seen = useRef<{ path: string; revision: number }>(undefined);
+  const [bumped, setBumped] = useState<number>();
+  useEffect(() => {
+    if (!d) return;
+    const prev = seen.current;
+    seen.current = { path, revision: d.revision };
+    if (!prev || prev.path !== path || d.revision <= prev.revision) return;
+    setBumped(d.revision);
+    if (!reduced()) bar.current?.animate([{ transform: "none" }, { transform: "translateY(-4px)", offset: 0.3 }, { transform: "none" }], { duration: 420, easing: "cubic-bezier(0.23, 1, 0.32, 1)" });
+  }, [path, d]);
   const touchesDestinations = !!d?.changes.some((c) => c.item.startsWith("destinations."));
   const preview = useQuery({ queryKey: ["preview", path, d?.revision], queryFn: () => get<Preview>(`${path}/preview`), enabled: touchesDestinations });
   if (!d || d.changes.length === 0) return null;
@@ -110,7 +174,7 @@ export function DraftBar() {
     return run(
       () => call<{ version: number }>("POST", `${path}/publish`, { items: picked.map((c) => c.item), ...(note.trim() ? { note: note.trim() } : {}) }),
       (r) => {
-        toast.success(`Published version ${r.version}`);
+        onPublished(r.version, picked.map((c) => c.item));
         setOpen(false);
         setNote("");
         setLeft(new Set());
@@ -129,8 +193,8 @@ export function DraftBar() {
       () => call<{ conflicts: string[] }>("POST", `${path}/draft/rebase`),
       (r) =>
         r.conflicts.length
-          ? toast.warning("Rebased. Your version won where both changed", { description: r.conflicts.map(itemLabel).join(", ") })
-          : toast.success("Rebased onto the published version"),
+          ? toast.warning("Their changes are in. Yours were kept where you both changed something", { description: r.conflicts.map(itemLabel).join(", ") })
+          : toast.success("Their changes are in your draft"),
     );
 
   // A destination change, named by its tool.
@@ -143,15 +207,15 @@ export function DraftBar() {
     return m ? `${m.title} (${c.item.slice("destinations.".length)})` : itemLabel(c.item);
   };
   const status = confirming
-    ? `${plural(issues, "payload")} in the preview would fail the vendor's checks and not be sent. Publish anyway?`
+    ? `${plural(issues, "event")} in the preview would be refused by the tool and not sent. Publish anyway?`
     : d.rebaseNeeded
-      ? "Needs a rebase"
+      ? "Someone published since you started"
       : waiting.length
         ? `${plural(waiting.length, "change")} waiting for approval`
         : "Nothing goes live until you publish";
 
   return (
-    <section aria-label="Unpublished changes" className="sticky bottom-0 z-20 px-3 pb-3 md:px-8 md:pb-5">
+    <section ref={bar} aria-label="Unpublished changes" className="animate-in fade-in slide-in-from-bottom-4 duration-300">
       <div className="overflow-hidden rounded-xl bg-draft text-draft-foreground shadow-[0_12px_32px_-12px_rgb(24_35_58/0.45)]">
         {open && (
           <div className="max-h-[60dvh] overflow-y-auto bg-card px-4 py-5 text-card-foreground md:px-6">
@@ -159,10 +223,10 @@ export function DraftBar() {
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-caution/40 bg-caution/10 px-4 py-3 text-sm">
                 <p className="flex items-center gap-2">
                   <GitBranch className="size-4 text-caution" />
-                  Version {d.published} was published after this draft started from version {d.baseVersion}
+                  Someone published version {d.published} after you started. Bring their changes in before you publish.
                 </p>
                 <Button variant="outline" size="sm" disabled={busy || !can(ws, "edit")} onClick={rebase}>
-                  Rebase draft
+                  Bring in their changes
                 </Button>
               </div>
             )}
@@ -215,7 +279,12 @@ export function DraftBar() {
         )}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 md:px-5">
           <p className="min-w-0 flex-1 basis-56 text-sm">
-            <span className="font-semibold">{plural(d.changes.length, "unpublished change")}</span>
+            <span className="font-semibold">
+              <span key={d.revision} className={cn("inline-block tabular-nums", bumped === d.revision && "animate-pop")}>
+                {d.changes.length}
+              </span>{" "}
+              {d.changes.length === 1 ? "unpublished change" : "unpublished changes"}
+            </span>
             <span className="opacity-80">. {status}</span>
           </p>
           <div className="ml-auto flex shrink-0 items-center gap-2">
@@ -250,7 +319,7 @@ function PreviewList({ p, catalogue }: { p: Preview; catalogue: Module[] }) {
   return (
     <section aria-label="Preview" className="mt-6">
       <h3 className="text-sm font-semibold">Preview on recent events</h3>
-      <p className="text-xs text-muted-foreground">Nothing is sent. An issue is a payload the tool would reject.</p>
+      <p className="text-xs text-muted-foreground">Nothing is sent from here. An issue is an event the tool would refuse.</p>
       <div className="mt-2 grid gap-2">
         {p.destinations.map((d) => (
           <Collapsible key={d.name} className="rounded-md border">

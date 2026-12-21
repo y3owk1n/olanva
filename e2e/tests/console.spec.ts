@@ -245,10 +245,10 @@ test("B152 publishing a draft whose base is no longer published is refused, and 
   await expect(page.getByText(/Rolled back\. Version 3 is live/)).toBeVisible();
 
   await page.getByRole("button", { name: "Review changes" }).click();
-  await expect(page.getByText("Version 3 was published after this draft started from version 2")).toBeVisible();
+  await expect(page.getByText(/Someone published version 3 after you started/)).toBeVisible();
   await expect(page.getByRole("button", { name: /^Publish/ })).toBeDisabled();
-  await page.getByRole("button", { name: "Rebase draft" }).click();
-  await expect(page.getByText("Rebased onto the published version")).toBeVisible();
+  await page.getByRole("button", { name: "Bring in their changes" }).click();
+  await expect(page.getByText("Their changes are in your draft")).toBeVisible();
   await publish(page);
   await page.goto(`${app.url}/w/${ws}/destinations`);
   await expect(page.getByRole("link", { name: /Webhook/ })).toHaveText([/one/, /three/]);
@@ -372,7 +372,7 @@ test("B136 publishing a draft whose preview has issues asks first and shows thei
   await expect(bar.getByLabel("Published payload for Order Completed")).toContainText('"event": "Order Completed"');
   await expect(bar.getByLabel("Draft payload for Order Completed")).toContainText('"event": "purchase"');
   await bar.getByRole("button", { name: /^Publish/ }).click();
-  await expect(bar.getByText("1 payload in the preview would fail the vendor's checks and not be sent. Publish anyway?")).toBeVisible();
+  await expect(bar.getByText("1 event in the preview would be refused by the tool and not sent. Publish anyway?")).toBeVisible();
   await bar.getByRole("button", { name: "Publish with 1 issue" }).click();
   await expect(page.getByRole("region", { name: "Unpublished changes" })).toHaveCount(0);
 });
