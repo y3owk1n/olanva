@@ -490,22 +490,26 @@ test("B166 a codeless rule for an event an ad platform takes as a purchase warns
   await page.reload();
 
   const form = page.getByRole("form", { name: "New rule" });
-  const addRule = async (name: string, event: string, path: string) => {
+  const addRule = async (name: string, event: string, path: string, more?: () => Promise<void>) => {
+    await page.getByRole("button", { name: "New rule" }).click();
     await form.getByLabel("Rule name").fill(name);
     await form.getByLabel("Sends").click();
     await page.getByRole("option", { name: event }).click();
     await form.getByLabel("When").click();
     await page.getByRole("option", { name: "A page is viewed" }).click();
     await form.getByLabel("Path to match").fill(path);
+    await more?.();
     await form.getByRole("button", { name: "Add rule" }).click();
+    await expect(form).toHaveCount(0);
   };
   await addRule("product", "Product Viewed", "/p/");
-  await form.getByLabel("Property name").fill("order");
-  await form.getByLabel("Read from").click();
-  await page.getByRole("option", { name: "A link parameter" }).click();
-  await form.getByLabel("Parameter").fill("order_id");
-  await form.getByRole("button", { name: "Add property" }).click();
-  await addRule("thanks", "Order Completed", "/thank-you");
+  await addRule("thanks", "Order Completed", "/thank-you", async () => {
+    await form.getByLabel("Property name").fill("order");
+    await form.getByLabel("Read from").click();
+    await page.getByRole("option", { name: "A link parameter" }).click();
+    await form.getByLabel("Parameter").fill("order_id");
+    await form.getByRole("button", { name: "Add property" }).click();
+  });
   await addRule("done", "Checkout Done", "/done");
 
   const rules = page.getByRole("list", { name: "Rules" });

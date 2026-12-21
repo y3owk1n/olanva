@@ -1,17 +1,20 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { Trash2, TriangleAlert } from "lucide-react";
+import { MousePointerClick, Plus, Trash2, TriangleAlert } from "lucide-react";
+import { Confirm } from "@/components/confirm";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { Field, FieldDescription, FieldError, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import { PageHeader } from "@/app/shell";
 import { call, get, type CodelessRule, type Extractor, type Source, type Trigger } from "@/lib/api";
 import { can, Failed, showError, useDraft, useWorkspace } from "@/lib/workspace";
-import { Section } from "./settings";
 
 const TRIGGERS: Record<Trigger["on"], string> = {
   page: "A page is viewed",
@@ -35,6 +38,7 @@ export function CodelessPage() {
   const { ws } = useWorkspace();
   const draft = useDraft();
   const edit = can(ws, "edit");
+  const [adding, setAdding] = useState(false);
   if (draft.error) return <Failed error={draft.error} retry={() => draft.refetch()} />;
   if (!draft.data) return null;
   const { config, warnings } = draft.data;
@@ -50,77 +54,109 @@ export function CodelessPage() {
 
   return (
     <>
-      <PageHeader
-        title="Codeless events"
-        lede="Events your site sends without new code: what to watch for on the page, and what to read from it. Rules never read what visitors type. They reach your site when the draft is published."
-      />
-      <div className="grid gap-14">
+      <PageHeader title="Codeless events" lede="Send events from your site without new code. Rules never read what visitors type.">
+        {edit && (
+          <Button onClick={() => setAdding(true)}>
+            <Plus aria-hidden />
+            New rule
+          </Button>
+        )}
+      </PageHeader>
+      <div className="grid gap-8">
         {edit && <FromTagger taken={ids} add={(id, rule) => change((rules) => void (rules[id] = rule))} />}
-        <Section id="rules" title="Rules">
+        {edit && <OnYourSite />}
+        <section aria-labelledby="rules">
+          <h2 id="rules" className="mb-3 text-lg font-semibold">
+            Rules
+          </h2>
           {ids.length === 0 ? (
-            <p className="text-muted-foreground">No rules yet.</p>
+            <Empty className="border">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <MousePointerClick />
+                </EmptyMedia>
+                <EmptyTitle>No rules yet</EmptyTitle>
+                <EmptyDescription>Pick an element with the tagger, or add a rule by hand.</EmptyDescription>
+              </EmptyHeader>
+            </Empty>
           ) : (
-            <ul className="grid max-w-3xl gap-4" aria-label="Rules">
+            <ul className="divide-y rounded-xl border bg-card" aria-label="Rules">
               {ids.map((id) => {
                 const r = config.rules[id]!;
                 const warning = warnings.find((w) => w.item === `rules.${id}`);
                 return (
-                  <li key={id} className="rounded-md border px-5 py-4">
-                    <div className="flex flex-wrap items-baseline justify-between gap-3">
-                      <h3 className="text-lg font-semibold">
-                        {r.event} <span className="font-mono text-sm font-normal text-muted-foreground">{id}</span>
+                  <li key={id} className="grid gap-2 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                      <h3 className="font-semibold">
+                        {r.event} <span className="text-sm font-normal text-muted-foreground">{id}</span>
                       </h3>
-                      <div className="flex items-center gap-3">
-                        <label className="flex items-center gap-2 text-sm">
+                      <div className="flex items-center gap-1">
+                        <label className="mr-2 flex items-center gap-2 text-sm text-muted-foreground">
                           <Switch checked={r.enabled} disabled={!edit} onCheckedChange={(on) => change((rules) => void (rules[id]!.enabled = on))} aria-label={`${id} is on`} />
-                          On
+                          {r.enabled ? "On" : "Off"}
                         </label>
                         {edit && (
-                          <Button variant="ghost" size="sm" aria-label={`Remove ${id}`} onClick={() => change((rules) => void delete rules[id])}>
-                            <Trash2 aria-hidden />
-                          </Button>
+                          <Confirm title={`Remove ${id}?`} description="It stops sending once the draft is published." action="Remove" onConfirm={() => change((rules) => void delete rules[id])}>
+                            <Button variant="ghost" size="icon-sm" aria-label={`Remove ${id}`}>
+                              <Trash2 aria-hidden />
+                            </Button>
+                          </Confirm>
                         )}
                       </div>
                     </div>
-                    <p className="mt-1">{describe(r.trigger)}</p>
+                    <p className="text-sm">{describe(r.trigger)}</p>
                     {Object.keys(r.properties).length > 0 && (
-                      <ul className="mt-2 grid gap-1 text-sm text-muted-foreground">
+                      <ul className="grid gap-1 text-sm text-muted-foreground">
                         {Object.entries(r.properties).map(([k, x]) => (
                           <li key={k}>
-                            <span className="font-mono text-foreground">{k}</span> from {source(x)}
+                            <span className="font-medium text-foreground">{k}</span> from {source(x)}
                           </li>
                         ))}
                       </ul>
                     )}
                     {warning && (
-                      <p role="alert" className="mt-3 flex gap-2 rounded-md border border-caution/40 bg-caution/8 px-3 py-2 text-sm">
-                        <TriangleAlert className="mt-0.5 size-4 shrink-0 text-caution" aria-hidden />
-                        {warning.message}
-                      </p>
+                      <Alert className="mt-1 border-caution/40 bg-caution/8">
+                        <TriangleAlert className="text-caution" />
+                        <AlertDescription className="text-foreground">{warning.message}</AlertDescription>
+                      </Alert>
                     )}
                   </li>
                 );
               })}
             </ul>
           )}
-        </Section>
-        {edit && <OnYourSite />}
-        {edit && (
-          <Section id="new-rule" title="New rule" lede="A rule sends one of your planned events, so the tracking plan checks it like any other.">
-            {planned.length === 0 ? (
-              <p className="text-muted-foreground">
-                Plan an event first in the{" "}
-                <Link to="../plan" relative="path" className="underline underline-offset-4">
-                  tracking plan
-                </Link>
-                .
-              </p>
-            ) : (
-              <NewRule planned={planned} taken={ids} add={(id, rule) => change((rules) => void (rules[id] = rule))} />
-            )}
-          </Section>
-        )}
+        </section>
       </div>
+      {edit && (
+        <Sheet open={adding} onOpenChange={setAdding}>
+          <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
+            <SheetHeader>
+              <SheetTitle>New rule</SheetTitle>
+              <SheetDescription>Sends one of your planned events, so the plan checks it like any other.</SheetDescription>
+            </SheetHeader>
+            <div className="px-4 pb-6">
+              {planned.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  Plan an event first in the{" "}
+                  <Link to="../plan" relative="path" className="underline underline-offset-4">
+                    tracking plan
+                  </Link>
+                  .
+                </p>
+              ) : (
+                <NewRule
+                  planned={planned}
+                  taken={ids}
+                  add={(id, rule) => {
+                    change((rules) => void (rules[id] = rule));
+                    setAdding(false);
+                  }}
+                />
+              )}
+            </div>
+          </SheetContent>
+        </Sheet>
+      )}
     </>
   );
 }
@@ -203,14 +239,14 @@ function NewRule({ planned, taken, add }: { planned: string[]; taken: string[]; 
   }
 
   return (
-    <form onSubmit={submit} aria-label="New rule" className="grid max-w-2xl gap-5">
+    <form onSubmit={submit} aria-label="New rule" className="grid gap-5">
       <div className="grid gap-4 sm:grid-cols-2">
-        <div className="grid gap-2">
-          <Label htmlFor="rule-id">Rule name</Label>
+        <Field>
+          <FieldLabel htmlFor="rule-id">Rule name</FieldLabel>
           <Input id="rule-id" value={id} onChange={(e) => setId(e.target.value)} placeholder="add-to-cart" />
-        </div>
-        <div className="grid gap-2">
-          <Label htmlFor="rule-event">Sends</Label>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="rule-event">Sends</FieldLabel>
           <Select value={event} onValueChange={setEvent}>
             <SelectTrigger id="rule-event">
               <SelectValue />
@@ -223,10 +259,10 @@ function NewRule({ planned, taken, add }: { planned: string[]; taken: string[]; 
               ))}
             </SelectContent>
           </Select>
-        </div>
+        </Field>
       </div>
-      <div className="grid gap-2">
-        <Label htmlFor="rule-on">When</Label>
+      <Field>
+        <FieldLabel htmlFor="rule-on">When</FieldLabel>
         <Select value={on} onValueChange={(v) => setOn(v as Trigger["on"])}>
           <SelectTrigger id="rule-on">
             <SelectValue />
@@ -239,11 +275,11 @@ function NewRule({ planned, taken, add }: { planned: string[]; taken: string[]; 
             ))}
           </SelectContent>
         </Select>
-      </div>
+      </Field>
       {on === "page" ? (
         <div className="grid gap-2 sm:grid-cols-[10rem_1fr] sm:items-end">
-          <div className="grid gap-2">
-            <Label htmlFor="rule-op">Path</Label>
+          <Field>
+            <FieldLabel htmlFor="rule-op">Path</FieldLabel>
             <Select value={op} onValueChange={(v) => setOp(v as typeof op)}>
               <SelectTrigger id="rule-op">
                 <SelectValue />
@@ -256,24 +292,24 @@ function NewRule({ planned, taken, add }: { planned: string[]; taken: string[]; 
                 ))}
               </SelectContent>
             </Select>
-          </div>
+          </Field>
           <Input aria-label="Path to match" value={value} onChange={(e) => setValue(e.target.value)} placeholder="/products/" />
         </div>
       ) : on === "dataLayer" ? (
-        <div className="grid gap-2">
-          <Label htmlFor="rule-dl">dataLayer event name</Label>
+        <Field>
+          <FieldLabel htmlFor="rule-dl">dataLayer event name</FieldLabel>
           <Input id="rule-dl" value={value} onChange={(e) => setValue(e.target.value)} placeholder="purchase" />
-        </div>
+        </Field>
       ) : (
-        <div className="grid gap-2">
-          <Label htmlFor="rule-selector">{on === "submit" ? "The form, as a CSS selector" : "The element, as a CSS selector"}</Label>
+        <Field>
+          <FieldLabel htmlFor="rule-selector">{on === "submit" ? "The form, as a CSS selector" : "The element, as a CSS selector"}</FieldLabel>
           <Input id="rule-selector" value={selector} onChange={(e) => setSelector(e.target.value)} placeholder={on === "submit" ? "#signup" : ".add-to-cart"} className="font-mono" />
-          <p className="text-sm text-muted-foreground">The visual tagger picks this for you on your site.</p>
-        </div>
+          <FieldDescription>The tagger picks this for you on your site.</FieldDescription>
+        </Field>
       )}
       {on === "submit" && (
-        <div className="grid gap-2">
-          <Label htmlFor="rule-identify">Email or phone field to link the visitor (optional)</Label>
+        <Field>
+          <FieldLabel htmlFor="rule-identify">Field to link the visitor by (optional)</FieldLabel>
           <div className="flex gap-2">
             <Input id="rule-identify" value={identify} onChange={(e) => setIdentify(e.target.value)} placeholder="email" className="font-mono" />
             <Select value={kind} onValueChange={(v) => setKind(v as typeof kind)}>
@@ -286,13 +322,11 @@ function NewRule({ planned, taken, add }: { planned: string[]; taken: string[]; 
               </SelectContent>
             </Select>
           </div>
-          <p className="text-sm text-muted-foreground">The field's name. Read only when the form is sent, and only when the visitor allows the visitor id. No other field is ever read.</p>
-        </div>
+          <FieldDescription>An email or phone field, read only when the form is sent and the visitor allows it. No other field is read.</FieldDescription>
+        </Field>
       )}
       <Properties properties={properties} set={setProperties} />
-      <p className="text-sm text-fault" role={problem ? "alert" : undefined}>
-        {problem}
-      </p>
+      {problem && <FieldError>{problem}</FieldError>}
       <div>
         <Button type="submit">Add rule</Button>
       </div>
@@ -337,17 +371,17 @@ function Properties({ properties, set }: { properties: Record<string, Extractor>
   const argLabel = { text: "Element, as a CSS selector (empty for the one the rule saw)", attribute: "Attribute", query: "Parameter", url: "Part (path, host, href or hash)", dataLayer: "Key", constant: "Value" }[from];
 
   return (
-    <fieldset className="grid gap-3">
-      <legend className="mb-1 font-medium">Properties</legend>
+    <FieldSet className="gap-3 rounded-lg border p-4">
+      <FieldLegend className="mb-0">Properties</FieldLegend>
       {Object.keys(properties).length > 0 && (
         <ul className="grid gap-1 text-sm" aria-label="Properties to read">
           {Object.entries(properties).map(([k, x]) => (
             <li key={k} className="flex items-center gap-2">
-              <span className="font-mono">{k}</span> from {source(x)}
+              <span className="font-medium">{k}</span> from {source(x)}
               <Button
                 type="button"
                 variant="ghost"
-                size="sm"
+                size="icon-sm"
                 aria-label={`Remove ${k}`}
                 onClick={() => {
                   const { [k]: _, ...rest } = properties;
@@ -360,10 +394,10 @@ function Properties({ properties, set }: { properties: Record<string, Extractor>
           ))}
         </ul>
       )}
-      <div className="grid gap-2 sm:grid-cols-[9rem_12rem_1fr] sm:items-start">
+      <div className="grid gap-2 sm:grid-cols-2">
         <Input aria-label="Property name" value={name} onChange={(e) => setName(e.target.value)} placeholder="sku" />
         <Select value={from} onValueChange={(v) => setFrom(v as Extractor["from"])}>
-          <SelectTrigger aria-label="Read from">
+          <SelectTrigger aria-label="Read from" className="w-full">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -374,7 +408,7 @@ function Properties({ properties, set }: { properties: Record<string, Extractor>
             ))}
           </SelectContent>
         </Select>
-        <Input aria-label={argLabel} placeholder={argLabel} value={arg} onChange={(e) => setArg(e.target.value)} />
+        <Input aria-label={argLabel} placeholder={argLabel} value={arg} onChange={(e) => setArg(e.target.value)} className="sm:col-span-2" />
       </div>
       <div className="flex flex-wrap items-center gap-4">
         {(from === "text" || from === "attribute" || from === "constant") && (
@@ -386,10 +420,8 @@ function Properties({ properties, set }: { properties: Record<string, Extractor>
           Add property
         </Button>
       </div>
-      <p className="text-sm text-fault" role={problem ? "alert" : undefined}>
-        {problem}
-      </p>
-    </fieldset>
+      {problem && <FieldError>{problem}</FieldError>}
+    </FieldSet>
   );
 }
 
@@ -416,27 +448,36 @@ function OnYourSite() {
   }
 
   return (
-    <Section id="on-your-site" title="On your site" lede="Test on URL shows which rules in the draft match on a page, and what they would send. The tagger lets you pick an element and makes the rule. Both open your site in a new tab and send nothing from it.">
+    <section aria-labelledby="on-your-site" className="rounded-xl border bg-card p-5">
+      <h2 id="on-your-site" className="text-lg font-semibold">
+        On your site
+      </h2>
+      <p className="mt-0.5 text-sm text-muted-foreground">Pick an element to make a rule, or see what the draft&apos;s rules would send on a page. Nothing is sent from the tab.</p>
       {origins.length === 0 ? (
-        <p className="text-muted-foreground">Add your site's address to the browser source first, in Settings.</p>
+        <p className="mt-4 text-sm text-muted-foreground">
+          Add your site&apos;s address to a website source first, in{" "}
+          <Link to="../settings?tab=sources" relative="path" className="underline underline-offset-4">
+            Settings
+          </Link>
+          .
+        </p>
       ) : (
-        <div className="grid max-w-2xl gap-3">
-          <div className="grid gap-2">
-            <Label htmlFor="site-page">Page on your site</Label>
-            <Input id="site-page" value={page} onChange={(e) => setUrl(e.target.value)} className="font-mono" />
-          </div>
+        <Field className="mt-4">
+          <FieldLabel htmlFor="site-page">Page on your site</FieldLabel>
           <div className="flex flex-wrap gap-2">
-            <Button type="button" onClick={() => void open("test")}>
-              Test on URL
-            </Button>
-            <Button type="button" variant="outline" onClick={() => void open("tag")}>
+            <Input id="site-page" value={page} onChange={(e) => setUrl(e.target.value)} className="min-w-0 flex-1 basis-64" />
+            <Button type="button" onClick={() => void open("tag")}>
+              <MousePointerClick aria-hidden />
               Open the tagger
             </Button>
+            <Button type="button" variant="outline" onClick={() => void open("test")}>
+              Test on URL
+            </Button>
           </div>
-          <p className="text-sm text-muted-foreground">The link works once, for 10 minutes, and only for someone who can edit this workspace.</p>
-        </div>
+          <FieldDescription>Opens in a new tab. The link works once, for 10 minutes.</FieldDescription>
+        </Field>
       )}
-    </Section>
+    </section>
   );
 }
 
@@ -475,7 +516,7 @@ function FromTagger({ taken, add }: { taken: string[]; add: (id: string, rule: C
   if (!handed) return null;
   const problem = !ID.test(id) ? "Name the rule with lowercase letters, digits, - and _." : taken.includes(id) ? `${id} is already a rule. Give this one another name.` : "";
   return (
-    <section aria-label="From the tagger" className="max-w-3xl rounded-md border-2 border-draft/50 px-5 py-4">
+    <section aria-label="From the tagger" className="rounded-xl border-2 border-draft/50 bg-card p-5">
       <h2 className="text-lg font-semibold">From the tagger</h2>
       <p className="mt-1">
         Sends <strong>{handed.rule.event}</strong>. {describe(handed.rule.trigger)}
@@ -484,19 +525,17 @@ function FromTagger({ taken, add }: { taken: string[]; add: (id: string, rule: C
         <ul className="mt-2 grid gap-1 text-sm text-muted-foreground">
           {Object.entries(handed.rule.properties).map(([k, x]) => (
             <li key={k}>
-              <span className="font-mono text-foreground">{k}</span> from {source(x)}
+              <span className="font-medium text-foreground">{k}</span> from {source(x)}
             </li>
           ))}
         </ul>
       )}
-      <div className="mt-4 grid max-w-sm gap-2">
-        <Label htmlFor="handed-id">Rule name</Label>
-        <Input id="handed-id" value={id} onChange={(e) => setId(e.target.value)} />
-        <p className="text-sm text-fault" role={problem ? "alert" : undefined}>
-          {problem}
-        </p>
-      </div>
-      <div className="mt-2 flex gap-2">
+      <Field className="mt-4 max-w-sm" data-invalid={problem ? true : undefined}>
+        <FieldLabel htmlFor="handed-id">Rule name</FieldLabel>
+        <Input id="handed-id" value={id} onChange={(e) => setId(e.target.value)} aria-invalid={!!problem} />
+        {problem && <FieldError>{problem}</FieldError>}
+      </Field>
+      <div className="mt-4 flex gap-2">
         <Button
           type="button"
           disabled={!!problem}
