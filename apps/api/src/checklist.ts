@@ -79,7 +79,7 @@ const ITEMS: Item[] = [
     id: "server",
     half: "engineer",
     title: "Server events carry the visitor's request context",
-    missing: "No server event with the visitor's IP and user agent yet. Build server events with fluxwren.fromRequest(request).",
+    missing: "Server events don't carry the visitor's IP address and browser yet, so ad platforms can't match them. Send them from inside the visitor's request with fluxwren.fromRequest(request).",
     stale: "No server events with request context in the last hour.",
     freshMs: HOUR,
     evidence: (tx, ws, _, since) =>
@@ -119,7 +119,7 @@ const ITEMS: Item[] = [
     id: "pair",
     half: "engineer",
     title: "Browser and server send the main conversion with one event id",
-    missing: "No conversion seen from both the browser and the server with the same event id. Pass the same dedupKey, such as the order id, on both sides.",
+    missing: "The main conversion hasn't arrived from both the site and the server as one event yet, so it may be counted twice. Give both copies the same id, such as the order id, with the dedupKey option.",
     stale: "No matched conversion pair in the last day.",
     freshMs: 24 * HOUR,
     evidence: (tx, ws, conversion, since) =>
