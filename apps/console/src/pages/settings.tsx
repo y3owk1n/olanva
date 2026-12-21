@@ -12,7 +12,6 @@ import { FieldDescription, FieldGroup, Field as UiField, FieldLabel } from "@/co
 import { Input } from "@/components/ui/input";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemSeparator, ItemTitle } from "@/components/ui/item";
-import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageHeader } from "@/app/shell";
@@ -248,10 +247,10 @@ function AddMember({ save }: { save: (email: string, role: Role, approver: boole
           </DialogHeader>
           <TextField label="Email" name="email" type="email" required />
           {me.instanceAdmin && <TextField label="Name for a new account" name="name" maxLength={100} />}
-          <div className="grid gap-2">
-            <Label>Role</Label>
+          <UiField>
+            <FieldLabel htmlFor="member-role">Role</FieldLabel>
             <Select value={role} onValueChange={(r) => setRole(r as Role)}>
-              <SelectTrigger>
+              <SelectTrigger id="member-role" className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -262,11 +261,14 @@ function AddMember({ save }: { save: (email: string, role: Role, approver: boole
                 ))}
               </SelectContent>
             </Select>
-          </div>
+          </UiField>
           {(role === "owner" || role === "marketer") && (
-            <label className="flex items-center gap-2">
-              <Checkbox name="approver" /> Can approve other people's changes
-            </label>
+            <UiField orientation="horizontal">
+              <Checkbox id="member-approver" name="approver" />
+              <FieldLabel htmlFor="member-approver" className="font-normal">
+                Can approve other people&apos;s changes
+              </FieldLabel>
+            </UiField>
           )}
           <DialogFooter>
             <Button type="submit">Add person</Button>
@@ -280,16 +282,18 @@ function AddMember({ save }: { save: (email: string, role: Role, approver: boole
 
 function Shown({ title, value, note }: { title: string; value: string; note: string }) {
   return (
-    <div className="grid gap-2">
-      <Label>{title}</Label>
-      <div className="flex gap-2">
-        <Input readOnly value={value} onFocus={(e) => e.currentTarget.select()} className="font-mono text-xs" />
-        <Button type="button" onClick={() => navigator.clipboard.writeText(value)}>
-          Copy
-        </Button>
-      </div>
-      <p className="text-sm text-muted-foreground">{note}</p>
-    </div>
+    <UiField>
+      <FieldLabel>{title}</FieldLabel>
+      <InputGroup>
+        <InputGroupInput readOnly value={value} aria-label={title} onFocus={(e) => e.currentTarget.select()} className="font-mono text-xs" />
+        <InputGroupAddon align="inline-end">
+          <InputGroupButton size="icon-xs" aria-label={`Copy the ${title.toLowerCase()}`} onClick={() => void navigator.clipboard.writeText(value).then(() => toast.success("Copied"))}>
+            <Copy />
+          </InputGroupButton>
+        </InputGroupAddon>
+      </InputGroup>
+      <FieldDescription>{note}</FieldDescription>
+    </UiField>
   );
 }
 
@@ -372,10 +376,10 @@ function Sources() {
                     <DialogTitle>Add source</DialogTitle>
                   </DialogHeader>
                   <TextField label="Name" name="name" required placeholder="web" />
-                  <div className="grid gap-2">
-                    <Label>Kind</Label>
+                  <UiField>
+                    <FieldLabel htmlFor="source-kind">Kind</FieldLabel>
                     <Select value={type} onValueChange={(t) => setType(t as Source["type"])}>
-                      <SelectTrigger>
+                      <SelectTrigger id="source-kind" className="w-full">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -383,7 +387,7 @@ function Sources() {
                         <SelectItem value="server">A server</SelectItem>
                       </SelectContent>
                     </Select>
-                  </div>
+                  </UiField>
                   {type === "browser" && <TextField label="Site addresses" name="origins" required placeholder="https://shop.example" hint="Events are only taken from these. Separate several with commas." />}
                   <DialogFooter>
                     <Button type="submit">Add source</Button>
