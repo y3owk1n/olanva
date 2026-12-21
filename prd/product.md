@@ -158,7 +158,7 @@ out. Some tools are both.
 | Payments | Stripe | yes | |
 | CRM | HubSpot, Salesforce, Pipedrive | yes | yes |
 | Engagement tools | Klaviyo, Customer.io, Braze, Mailchimp, Brevo, Dittofeed | | audiences, traits, events |
-| Ad platforms | Meta, Google Ads, TikTok, LinkedIn, Microsoft Ads | | yes |
+| Ad platforms | Meta, Google Ads, TikTok, LinkedIn, Microsoft Ads, Snapchat | | yes |
 | Analytics | GA4, PostHog, Mixpanel, Amplitude | | yes |
 | Files | CSV import of customers and offline conversions | yes | |
 | Warehouses | BigQuery, Snowflake, ClickHouse, Postgres | traits | yes |

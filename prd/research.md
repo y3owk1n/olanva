@@ -546,6 +546,24 @@ dataProvider}`, up to 1,000. `eventType` `pageLoad` (needs `eventSourceUrl`) or 
 `clientUserAgent`. `customData`: `value`, `currency`, `transactionId`, `items`, `searchTerm`.
 Errors name events by `index` in `error.details`, warnings with `isWarning`. No test mode.
 
+**Snap Conversions API v3** (developers.snap.com, Conversions API pages, read 2026-12-22).
+`POST https://tr.snapchat.com/v3/<pixelId>/events?access_token=<token>`, a long-lived token
+from Ads Manager, Business Details, Conversions API Tokens (organization admin). Body `{data}`,
+up to 2,000. Each event: `event_name` from a fixed list (`PURCHASE`, `ADD_CART`,
+`VIEW_CONTENT`, `START_CHECKOUT`, `ADD_BILLING`, `SIGN_UP`, `SEARCH`, `PAGE_VIEW`,
+`SUBSCRIBE`, `START_TRIAL`, `ADD_TO_WISHLIST`, `LIST_VIEW`, `LOGIN`, `CUSTOM_EVENT_1` to `_5`
+and others), `action_source` `WEB`, `OFFLINE` or `MOBILE_APP`, `event_time` in s or ms within 7
+days, `event_id` matching the pixel's `client_dedup_id`, `event_source_url` (required for web).
+`user_data`: `em` (trim, lowercase), `ph` (country code, digits only), `fn`, `ln`, `external_id`
+SHA-256, and unhashed `client_ip_address`, `client_user_agent`, `sc_click_id` (the `ScCid` URL
+parameter) and `sc_cookie1` (the pixel's `_scid` cookie). A web event needs `em`, `ph` or the IP
+with the user agent. `custom_data`: `value` and `currency` (required for `PURCHASE`),
+`order_id`, `content_ids`, `contents {id, quantity, item_price}`, `num_items` as a string,
+`search_string`. `data_processing_options` `["LMU"]` for limited use. Success is
+`{"status":"VALID"}`. `POST .../events/validate` checks events without counting them, an
+invalid batch answering 400 with `event_logs` naming each event by index with `error_msgs`. A
+production error body is not documented. Rate limit figures on the page contradict each other.
+
 **Amplitude HTTP V2** (amplitude.com docs, updated 2026-11-04). `POST /2/httpapi` on
 `api2.amplitude.com` or `api.eu.amplitude.com`, body `{api_key, events, options.min_id_length}`,
 up to 2,000 events and 1 MB. `insert_id` dedups for 7 days per device, `time` in ms,
