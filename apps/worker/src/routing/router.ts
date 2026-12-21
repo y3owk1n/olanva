@@ -104,14 +104,15 @@ async function routeOne(deps: RouterDeps, tx: Tx, row: Row, source: { id: string
 
   for (const [dest, d] of Object.entries(v.config.destinations)) {
     if (!d.enabled) continue;
-    const module = deps.catalogue[d.module];
+    // Undefined when a plugin did not load (D30). Its events still route and wait at delivery.
+    const module = deps.catalogue[d.module] as (typeof deps.catalogue)[string] | undefined;
     // A warehouse loads from the raw log instead (D34), and an audience destination syncs audiences (D25).
-    if (!module || module.warehouse || (module.audience && !module.server)) continue;
+    if (module?.warehouse || (module?.audience && !module.server)) continue;
     // An event the platform made goes only where the destination names it (B77). So does any event
     // to an engagement tool, which takes only the events chosen for it (D29).
-    const rule = system(body) ? d.events?.[key] : module.audience ? d.events && ruleFor(d, key) : ruleFor(d, key);
+    const rule = system(body) ? d.events?.[key] : module?.audience ? d.events && ruleFor(d, key) : ruleFor(d, key);
     if (!rule) continue; // not routed to this destination
-    const path = rule.path ?? module.defaultPath;
+    const path = rule.path ?? module?.defaultPath ?? "server";
     for (const p of path === "both" ? (["server", "browser"] as const) : [path]) {
       const base: NewDelivery = {
         workspaceId: row.workspaceId,

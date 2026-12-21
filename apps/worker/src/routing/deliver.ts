@@ -65,6 +65,11 @@ async function deliverGroup(deps: DeliverDeps, tx: Tx, group: Due[], now: Date):
   if (!deps.versions.get(first.workspaceId, first.configVersion)) await deps.versions.refresh();
   const dest = deps.versions.get(first.workspaceId, first.configVersion)?.config.destinations[first.destination];
   const module = dest ? deps.catalogue[dest.module] : undefined;
+  if (dest && !module) {
+    // A plugin that did not load on this worker (D30). Held for a restart that loads it.
+    for (const d of group) await retryOrDie(deps, tx, d, now, { ok: false, retryable: true, error: { message: `module ${dest.module} is not loaded, see Plugins` } });
+    return false;
+  }
   if (!dest || !module?.server) {
     for (const d of group) await finish(tx, d, now, { status: "dead", lastError: { message: "destination or its config version is gone" } });
     return false;
