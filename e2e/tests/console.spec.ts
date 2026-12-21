@@ -232,6 +232,39 @@ test("B217 LinkedIn added in the console gets each event its rule names, with th
   ]);
 });
 
+test("B232 a marketer picks the Snapchat name an event arrives as, and Snap gets only events it has a name for", async ({ page }) => {
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("Snap shop", [[mia, "owner"]]);
+  const s = await app.sources(ws);
+  await signIn(page, mia);
+  await page.goto(`${app.url}/w/${ws}/destinations`);
+  await page.getByRole("button", { name: "Add destination" }).click();
+  await page.getByRole("option", { name: /^Snapchat/ }).click();
+  await page.getByLabel("Pixel id").fill("a1b2c3d4-e5f6-7890");
+  await page.getByLabel("Access token").fill("snap".padEnd(40, "x"));
+  await page.getByRole("button", { name: "Add to draft" }).click();
+  await page.waitForURL(/\/destinations\/snapchat$/);
+  await page.getByPlaceholder("Order Completed, page, identify").fill("Lead Created");
+  await page.getByRole("button", { name: "Add event" }).click();
+  await page.getByLabel("Name Lead Created arrives as").click();
+  await page.getByRole("option", { name: "SIGN_UP", exact: true }).click();
+  await expect(page.getByLabel("Name Lead Created arrives as")).toHaveText("SIGN_UP");
+  await publish(page);
+
+  const before = vendor.requests.length;
+  const { context } = await s.consent(["analytics", "marketing"]);
+  const id = () => crypto.randomUUID();
+  await s.fromServer([
+    { type: "track", event: "Lead Created", messageId: id(), userId: "u-1", traits: { email: "ann@shop.example" }, context },
+    { type: "track", event: "Order Completed", messageId: id(), userId: "u-1", traits: { email: "ann@shop.example" }, properties: { revenue: 20, currency: "USD" }, context },
+    { type: "track", event: "Order Refunded", messageId: id(), userId: "u-1", traits: { email: "ann@shop.example" }, context },
+  ]);
+  await app.work();
+  const got = vendor.requests.slice(before).filter((r) => r.path.startsWith("/v3/a1b2c3d4-e5f6-7890/events"));
+  const names = got.flatMap((r) => (r.body as { data: { event_name: string }[] }).data.map((e) => e.event_name));
+  expect(names.sort()).toEqual(["PURCHASE", "SIGN_UP"]);
+});
+
 test("B150 B227 in the console an approver other than the author reviews each changed field and approves, and an author with no one else to approve is told why", async ({ browser }) => {
   const mia = await app.user("Mia");
   const ana = await app.user("Ana");

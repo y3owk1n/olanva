@@ -545,6 +545,9 @@ export function DestinationView() {
 const shown = (v: unknown) =>
   typeof v === "boolean" ? (v ? "Yes" : "No") : (Array.isArray(v) ? v.join(", ") : typeof v === "object" && v ? Object.keys(v).join(", ") : v === undefined ? "" : String(v)) || "Not set";
 
+// The Select value for no `as`, since an item's value cannot be empty.
+const USUAL = "__usual";
+
 const PATHS: Record<Path, string> = { server: "From the server", browser: "From the browser", both: "Both, sent once" };
 
 function Rules({ d, module, edit, update }: { d: Destination; module: Module; edit: boolean; update: (fn: (x: Destination) => void) => void }) {
@@ -594,6 +597,30 @@ function Rules({ d, module, edit, update }: { d: Destination; module: Module; ed
                 </Select>
               </TableCell>
               <TableCell>
+                {module.names ? (
+                  <Select
+                    value={r.as ?? USUAL}
+                    disabled={!edit}
+                    onValueChange={(v) => {
+                      const { as: _old, ...rest } = r;
+                      set(k, v === USUAL ? rest : { ...rest, as: v });
+                    }}
+                  >
+                    <SelectTrigger size="sm" aria-label={`Name ${k} arrives as`} className="w-full font-mono text-[13px]">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={USUAL} className="font-sans">
+                        Its usual name
+                      </SelectItem>
+                      {module.names.map((n) => (
+                        <SelectItem key={n} value={n} className="font-mono text-[13px]">
+                          {n}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : (
                 <SavedInput
                   saved={r.as ?? ""}
                   placeholder={k}
@@ -607,6 +634,7 @@ function Rules({ d, module, edit, update }: { d: Destination; module: Module; ed
                     set(k, as ? { ...rest, as } : rest);
                   }}
                 />
+                )}
               </TableCell>
               <TableCell className="whitespace-nowrap">
                 <Overrides event={k} rule={r} edit={edit} save={(next) => set(k, next)} />
