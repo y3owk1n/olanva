@@ -27,13 +27,17 @@ export async function syncAudiences(deps: SyncDeps): Promise<number> {
   for (const ws of deps.versions.workspaces()) {
     const config = deps.versions.latest(ws)!.config;
     const targets: Target[] = [];
+    const named: string[] = [];
     for (const [audience, au] of Object.entries(config.audiences))
       for (const destination of au.destinations) {
         const d = config.destinations[destination];
-        const a = d?.enabled ? deps.catalogue[d.module]?.audience : undefined;
-        if (a) targets.push({ ws, audience, name: au.name, destination, a, purposes: d!.purposes });
+        const a = d ? deps.catalogue[d.module]?.audience : undefined;
+        if (!a) continue;
+        // A destination turned off keeps its ledger, so leavers are removed when it is back on.
+        named.push(`${audience}\n${destination}`);
+        if (d!.enabled) targets.push({ ws, audience, name: au.name, destination, a, purposes: d!.purposes });
       }
-    await forgetUnpublished(deps, ws, targets);
+    await forgetUnpublished(deps, ws, named);
     for (const t of targets) {
       if (!(await lease(deps, t))) continue;
       let error: string | null = null;
@@ -60,8 +64,7 @@ const where = (t: Target) => and(eq(audienceSyncs.workspaceId, t.ws), eq(audienc
 
 // An audience taken off a destination keeps its vendor list, which a campaign may use, but nothing
 // of it is kept here.
-async function forgetUnpublished(deps: SyncDeps, ws: string, targets: Target[]) {
-  const live = targets.map((t) => `${t.audience}\n${t.destination}`);
+async function forgetUnpublished(deps: SyncDeps, ws: string, live: string[]) {
   await inWorkspace(deps.db, ws, async (tx) => {
     const pair = sql`(audience || E'\\n' || destination)`;
     const keep = live.length ? sql`${pair} not in (${sql.join(live.map((l) => sql`${l}`), sql`, `)})` : sql`true`;
@@ -81,6 +84,8 @@ async function lease(deps: SyncDeps, t: Target): Promise<boolean> {
           where(t),
           sql`(${audienceSyncs.leaseUntil} is null or ${audienceSyncs.leaseUntil} < now())`,
           sql`(${audienceSyncs.lastSyncAt} is null or ${audienceSyncs.lastSyncAt} <= ${new Date(deps.now().getTime() - SYNC_EVERY_MS)})`,
+          // A failure waits the same interval, so a bad token is not tried every minute.
+          sql`(${audienceSyncs.lastErrorAt} is null or ${audienceSyncs.lastErrorAt} <= ${new Date(deps.now().getTime() - SYNC_EVERY_MS)})`,
         ),
       )
       .returning({ ws: audienceSyncs.workspaceId });
