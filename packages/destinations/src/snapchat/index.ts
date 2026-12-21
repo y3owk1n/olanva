@@ -93,7 +93,7 @@ function mapSnap(e: RoutedEvent): SnapEvent | null {
 }
 
 const settings: z.ZodType<SnapSettings> = z.object({
-  pixelId: z.string().regex(/^[A-Za-z0-9-]{8,64}$/, "the pixel id, as Snap shows it in Events Manager").meta({ title: "Pixel id", description: "In Snap Events Manager, under your pixel's name." }),
+  pixelId: z.string().regex(/^[A-Za-z0-9-]{8,64}$/, "the pixel id, as Snap shows it in Events Manager").meta({ title: "Pixel id", description: "Your Snap Pixel's id, from Snap Events Manager." }),
   accessToken: z.string().min(20).meta({ title: "Access token", description: "In Snap Ads Manager, Business Details, under Conversions API Tokens." }),
 });
 
@@ -103,6 +103,7 @@ export const snapchat = defineDestination<SnapSettings>({
   title: "Snapchat",
   category: "ads",
   purchase: { event: "PURCHASE", names: SNAP_EVENTS },
+  names: [...SNAP_NAMES],
   settings,
   secrets: ["accessToken"],
   defaultPath: "server",
@@ -119,7 +120,7 @@ export const snapchat = defineDestination<SnapSettings>({
   match: { clickIds: ["ScCid"], cookies: ["_scid"] },
   testMode: "validation_endpoint",
   guide: [
-    "In Snap Events Manager, pick the pixel your site uses. Its id is under the name.",
+    "Copy the id of the Snap Pixel your site uses, from Snap Events Manager.",
     "In Snap Ads Manager, open Business Details. Under Conversions API Tokens, choose Generate Token and copy it. This needs an organization admin.",
     "Paste both here, then send a test. Snap checks the test events without counting them.",
   ],
@@ -148,7 +149,7 @@ export const snapchat = defineDestination<SnapSettings>({
       const url = `${BASE}/${encodeURIComponent(s.pixelId)}/events${ctx.test ? "/validate" : ""}?access_token=${encodeURIComponent(s.accessToken)}`;
       try {
         const res = await ctx.fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ data: payloads }), ...(ctx.signal ? { signal: ctx.signal } : {}) });
-        return await snapResults(res, payloads.length, ctx.now());
+        return await snapResults(res, payloads.length, ctx.now(), !!ctx.test);
       } catch (err) {
         return payloads.map(() => ({ ok: false, retryable: true, error: { message: `could not reach Snapchat: ${String(err)}` } }));
       }
@@ -156,8 +157,9 @@ export const snapchat = defineDestination<SnapSettings>({
   },
 });
 
-// One result per event. The validate answer names refused events by index in event_logs.
-async function snapResults(res: Response, n: number, now: Date): Promise<Result[]> {
+// One result per event. Only the validate answer is documented to name refused events, by index
+// in event_logs. A live refusal fails the whole batch, and the worker then sends each alone.
+async function snapResults(res: Response, n: number, now: Date, validate: boolean): Promise<Result[]> {
   const text = await res.text();
   let body: any = text;
   try {
@@ -166,7 +168,7 @@ async function snapResults(res: Response, n: number, now: Date): Promise<Result[
     // not JSON, keep the text
   }
   if (res.ok && body?.status !== "INVALID") return Array.from({ length: n }, () => ({ ok: true, response: body }));
-  const logs = Array.isArray(body?.event_logs) ? (body.event_logs as { event?: number; status?: string; errors?: { error_msgs?: string[] } }[]) : [];
+  const logs = validate && Array.isArray(body?.event_logs) ? (body.event_logs as { event?: number; status?: string; errors?: { error_msgs?: string[] } }[]) : [];
   const named = new Map(logs.filter((l) => typeof l.event === "number" && l.status !== "VALID").map((l) => [l.event!, l.errors?.error_msgs?.join("; ") || "refused"]));
   const retryable = res.status >= 500 || res.status === 429;
   const after = res.status === 429 ? retryAfter(res.headers.get("retry-after"), now) : undefined;

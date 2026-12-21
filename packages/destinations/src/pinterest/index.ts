@@ -93,8 +93,8 @@ function mapPinterest(e: RoutedEvent): PinterestEvent | null {
 }
 
 const settings: z.ZodType<PinterestSettings> = z.object({
-  adAccountId: z.string().regex(/^\d{6,20}$/, "the ad account id, digits only").meta({ title: "Ad account id", description: "In Pinterest Ads Manager, in the account menu. Digits only." }),
-  accessToken: z.string().min(20).meta({ title: "Conversion access token", description: "In Pinterest Ads Manager, Conversions, under Conversions API: Generate new token." }),
+  adAccountId: z.string().regex(/^\d{1,18}$/, "the ad account id, digits only").meta({ title: "Ad account id", description: "Your Pinterest ad account's id. Digits only." }),
+  accessToken: z.string().min(20).meta({ title: "Conversion access token", description: "Generated in Pinterest Ads Manager for the Conversions API." }),
 });
 
 // Not verified against a live Pinterest ad account. Built from the OpenAPI read 2026-12-22 (prd/research.md).
@@ -103,6 +103,7 @@ export const pinterest = defineDestination<PinterestSettings>({
   title: "Pinterest",
   category: "ads",
   purchase: { event: "checkout", names: PINTEREST_EVENTS },
+  names: [...PINTEREST_NAMES],
   settings,
   secrets: ["accessToken"],
   defaultPath: "server",
@@ -119,8 +120,8 @@ export const pinterest = defineDestination<PinterestSettings>({
   match: { clickIds: ["epik"], cookies: ["_epik"] },
   testMode: "validation_endpoint",
   guide: [
-    "In Pinterest Ads Manager, open the account menu. The ad account id is the number under its name.",
-    "Open Conversions, then Conversions API, and choose Generate new token. Copy it.",
+    "Find your ad account's id in Pinterest Ads Manager. It is digits only.",
+    "Generate a conversion access token for the Conversions API in Ads Manager. You need to own the ad account, or hold its Admin, Analyst, Audience or Campaign role.",
     "Paste both here, then send a test. Pinterest marks the test events so they don't count.",
   ],
   validate(payload) {
@@ -170,7 +171,7 @@ async function pinterestResults(res: Response, n: number, now: Date): Promise<Re
     const events = Array.isArray(body?.events) ? (body.events as { status?: string; error_message?: string | null }[]) : [];
     return Array.from({ length: n }, (_, i): Result => {
       const r = events[i];
-      return r?.error_message || r?.status === "failed" ? { ok: false, retryable: false, error: { message: r.error_message ?? "failed", body: r } } : { ok: true, response: r ?? body };
+      return r?.status === "failed" ? { ok: false, retryable: false, error: { message: r.error_message ?? "failed", body: r } } : { ok: true, response: r ?? body };
     });
   }
   const retryable = res.status >= 500 || res.status === 429;
