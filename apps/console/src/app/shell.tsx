@@ -176,14 +176,18 @@ function WorkspaceSwitcher({ current, all, admin }: { current: Workspace; all: W
   );
 }
 
-export function PageHeader({ title, lede, children }: { title: string; lede?: string; children?: React.ReactNode }) {
+export function PageHeader({ title, lede, icon, meta, children }: { title: string; lede?: string; icon?: React.ReactNode; meta?: React.ReactNode; children?: React.ReactNode }) {
   return (
     <header className="mb-8 flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <h1 className="text-3xl font-semibold tracking-tight">{title}</h1>
-        {lede && <p className="mt-1.5 max-w-2xl text-muted-foreground">{lede}</p>}
+      <div className="flex min-w-0 items-center gap-4">
+        {icon}
+        <div className="min-w-0">
+          <h1 className="text-[1.95rem] leading-tight font-semibold tracking-[-0.02em]">{title}</h1>
+          {meta && <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">{meta}</div>}
+          {lede && <p className="mt-1.5 max-w-[62ch] text-muted-foreground">{lede}</p>}
+        </div>
       </div>
-      {children && <div className="flex gap-2">{children}</div>}
+      {children && <div className="flex flex-wrap gap-2">{children}</div>}
     </header>
   );
 }

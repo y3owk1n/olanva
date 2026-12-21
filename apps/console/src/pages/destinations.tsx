@@ -3,6 +3,8 @@ import { Link, useNavigate, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { DEFAULT_CONSENT } from "@fluxwren/consent";
+import { ArrowLeft, Plus, Search, Send, Trash2 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -13,8 +15,8 @@ import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { PageHeader } from "@/app/shell";
-import { call, get, type AudienceStatus, type Condition, type Connection, type Destination, type FieldRule, type JsonSchema, type Module, type Path, type Rule, type Scalar, type Transform } from "@/lib/api";
-import { ago, itemLabel } from "@/lib/format";
+import { call, get, type AudienceStatus, type Condition, type Connection, type Destination, type FieldRule, type Health, type JsonSchema, type Module, type Path, type Rule, type Scalar, type Transform } from "@/lib/api";
+import { ago, count } from "@/lib/format";
 import { SavedInput } from "@/lib/saved-input";
 import { can, Failed, showError, useDraft, useWorkspace } from "@/lib/workspace";
 
@@ -29,10 +31,21 @@ function useConnections() {
   return useQuery({ queryKey: ["connections", path], queryFn: () => get<{ connections: Connection[] }>(`${path}/connections`).then((r) => r.connections) });
 }
 
+// A tool's two-letter tile, since vendor logos are not ours to ship.
+export function ToolTile({ title, className = "" }: { title: string; className?: string }) {
+  const letters = title.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+  return <span aria-hidden className={`grid size-10 shrink-0 place-items-center rounded-lg border bg-background text-sm font-semibold tracking-tight ${className}`}>{letters}</span>;
+}
+
+// What a tool does with events, in a few words.
+const does = (m: Module) =>
+  m.category === "warehouse" ? "Every event, for your own queries" : m.events ? "Audiences, traits and chosen events" : m.audience ? "Audiences for ads" : m.browser ? "Site and server events" : "Server events";
+
 export function Destinations() {
-  const { ws } = useWorkspace();
+  const { ws, path } = useWorkspace();
   const draft = useDraft();
   const catalogue = useCatalogue();
+  const health = useQuery({ queryKey: ["health", path], queryFn: () => get<Health>(`${path}/health`), refetchInterval: 30_000 });
   const modules = new Map((catalogue.data ?? []).map((m) => [m.name, m]));
   const pending = new Map((draft.data?.changes ?? []).map((c) => [c.item, c.change]));
   const entries = Object.entries(draft.data?.config.destinations ?? {}).sort(([a], [b]) => a.localeCompare(b));
@@ -40,28 +53,67 @@ export function Destinations() {
 
   return (
     <>
-      <PageHeader title="Destinations" lede="The tools your events go to. Changes here wait in the draft until someone publishes them.">
-        {can(ws, "edit") && <AddDestination />}
+      <PageHeader title="Destinations" lede="The tools your events go to.">
+        {can(ws, "edit") && entries.length > 0 && <AddDestination />}
       </PageHeader>
-      {entries.length === 0 ? (
-        <p className="text-muted-foreground">No destinations yet. Add one and publish it, and events start flowing to it with no change to your site.</p>
+      {draft.data && entries.length === 0 ? (
+        <div className="grid place-items-center rounded-xl border border-dashed px-6 py-16 text-center">
+          <Send className="size-8 text-muted-foreground" />
+          <p className="mt-3 font-medium">No destinations yet</p>
+          <p className="mt-1 text-sm text-muted-foreground">Add one, publish, and events start flowing. No site change needed.</p>
+          {can(ws, "edit") && (
+            <div className="mt-5">
+              <AddDestination />
+            </div>
+          )}
+        </div>
       ) : (
-        <ul className="divide-y border-y">
-          {entries.map(([name, d]) => (
-            <li key={name}>
-              <Link to={name} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 py-4 hover:text-ring">
-                <span className="text-lg font-medium">{modules.get(d.module)?.title ?? d.module}</span>
-                <span className="font-mono text-sm text-muted-foreground">{name}</span>
-                {!d.enabled && <span className="text-sm text-muted-foreground">Off</span>}
-                {pending.has(`destinations.${name}`) && <span className="ml-auto text-sm font-medium text-draft">Unpublished {pending.get(`destinations.${name}`) === "added" ? "addition" : "change"}</span>}
-              </Link>
-            </li>
-          ))}
-          {[...pending].filter(([i, c]) => i.startsWith("destinations.") && c === "removed").map(([i]) => (
-            <li key={i} className="py-4 text-muted-foreground">
-              {itemLabel(i)} <span className="text-sm font-medium text-draft">removed in the draft</span>
-            </li>
-          ))}
+        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {entries.map(([name, d]) => {
+            const m = modules.get(d.module);
+            const change = pending.get(`destinations.${name}`);
+            const day = Object.values(health.data?.windows["24h"][name]?.paths ?? {});
+            const sent = day.reduce((n, c) => n + (c.statuses["sent"] ?? 0) + (c.statuses["fired"] ?? 0), 0);
+            const failed = day.reduce((n, c) => n + (c.statuses["dead"] ?? 0) + (c.statuses["failed"] ?? 0), 0);
+            return (
+              <li key={name}>
+                <Link to={name} className="flex h-full flex-col gap-4 rounded-xl border bg-card p-4 transition-colors hover:border-ring/50 focus-visible:outline-2">
+                  <div className="flex items-start gap-3">
+                    <ToolTile title={m?.title ?? d.module} />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-medium">{m?.title ?? d.module}</p>
+                      <p className="truncate font-mono text-xs text-muted-foreground">{name}</p>
+                    </div>
+                    {change ? (
+                      <Badge className="bg-draft/10 text-draft">{change === "added" ? "Unpublished addition" : "Unpublished change"}</Badge>
+                    ) : !d.enabled ? (
+                      <Badge variant="secondary">Off</Badge>
+                    ) : null}
+                  </div>
+                  <p className="mt-auto flex items-center gap-2 text-sm text-muted-foreground">
+                    {m?.category === "warehouse" || (m?.audience && !m.events) ? (
+                      does(m)
+                    ) : day.length === 0 ? (
+                      "Nothing sent in 24 hours"
+                    ) : (
+                      <>
+                        <span className={`size-2 rounded-full ${failed ? "bg-fault" : "bg-flow"}`} />
+                        {count(sent)} sent{failed ? `, ${count(failed)} failed` : ""} in 24 hours
+                      </>
+                    )}
+                  </p>
+                </Link>
+              </li>
+            );
+          })}
+          {[...pending]
+            .filter(([i, c]) => i.startsWith("destinations.") && c === "removed")
+            .map(([i]) => (
+              <li key={i} className="flex items-center gap-3 rounded-xl border border-dashed p-4 text-muted-foreground">
+                <span className="line-through">{i.slice("destinations.".length)}</span>
+                <Badge className="ml-auto bg-draft/10 text-draft">Removed in the draft</Badge>
+              </li>
+            ))}
         </ul>
       )}
     </>
@@ -72,8 +124,10 @@ function AddDestination() {
   const catalogue = useCatalogue();
   const [module, setModule] = useState<Module>();
   const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const match = (m: Module) => !q.trim() || `${m.title} ${CATEGORY[m.category]}`.toLowerCase().includes(q.trim().toLowerCase());
   const groups = Object.entries(CATEGORY)
-    .map(([k, title]) => ({ title, modules: (catalogue.data ?? []).filter((m) => m.category === k) }))
+    .map(([k, title]) => ({ title, modules: (catalogue.data ?? []).filter((m) => m.category === k && match(m)) }))
     .filter((g) => g.modules.length);
 
   return (
@@ -81,30 +135,43 @@ function AddDestination() {
       open={open}
       onOpenChange={(o) => {
         setOpen(o);
-        if (!o) setModule(undefined);
+        if (!o) {
+          setModule(undefined);
+          setQ("");
+        }
       }}
     >
       <DialogTrigger asChild>
-        <Button>Add destination</Button>
+        <Button>
+          <Plus /> Add destination
+        </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
         {module ? (
-          <DestinationForm module={module} onDone={() => setOpen(false)} />
+          <DestinationForm module={module} onDone={() => setOpen(false)} onBack={() => setModule(undefined)} />
         ) : (
           <>
             <DialogHeader>
               <DialogTitle>Add destination</DialogTitle>
-              <DialogDescription>Pick where events should go.</DialogDescription>
+              <DialogDescription>Pick a tool to send events to.</DialogDescription>
             </DialogHeader>
+            <div className="relative">
+              <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search tools" aria-label="Search tools" className="pl-9" />
+            </div>
+            {groups.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">No tool matches "{q}".</p>}
             {groups.map((g) => (
               <section key={g.title}>
                 <h3 className="mb-2 text-sm font-medium text-muted-foreground">{g.title}</h3>
                 <ul className="grid gap-2 sm:grid-cols-2">
                   {g.modules.map((m) => (
                     <li key={m.name}>
-                      <button type="button" onClick={() => setModule(m)} className="w-full rounded-md border bg-card px-4 py-3 text-left hover:border-ring focus-visible:outline-2">
-                        <span className="font-medium">{m.title}</span>
-                        <span className="block text-sm text-muted-foreground">{m.category === "warehouse" ? "Every event, from the raw log" : m.audience ? "Audiences you sync to it" : m.browser ? "Server and browser" : "Server"}</span>
+                      <button type="button" onClick={() => setModule(m)} className="flex w-full items-center gap-3 rounded-lg border bg-card px-3 py-2.5 text-left transition-colors hover:border-ring/50 hover:bg-accent/40 focus-visible:outline-2">
+                        <ToolTile title={m.title} className="size-9" />
+                        <span className="min-w-0">
+                          <span className="block truncate font-medium">{m.title}</span>
+                          <span className="block truncate text-xs text-muted-foreground">{does(m)}</span>
+                        </span>
                       </button>
                     </li>
                   ))}
@@ -119,7 +186,7 @@ function AddDestination() {
 }
 
 // Settings from the module's JSON Schema. Secrets go to the connection, never the config (B124).
-function DestinationForm({ module, name, current, onDone }: { module: Module; name?: string; current?: Destination; onDone: () => void }) {
+function DestinationForm({ module, name, current, onDone, onBack }: { module: Module; name?: string; current?: Destination; onDone: () => void; onBack?: () => void }) {
   const { path } = useWorkspace();
   const draft = useDraft();
   const connections = useConnections();
@@ -183,12 +250,22 @@ function DestinationForm({ module, name, current, onDone }: { module: Module; na
 
   return (
     <form onSubmit={submit} className="grid gap-5">
-      <DialogHeader>
-        <DialogTitle>{name ? `${module.title} settings` : `Add ${module.title}`}</DialogTitle>
+      <DialogHeader className="flex-row items-center gap-3">
+        <ToolTile title={module.title} />
+        <div className="grid gap-0.5 text-left">
+          <DialogTitle>{name ? `${module.title} settings` : `Add ${module.title}`}</DialogTitle>
+          <DialogDescription>{does(module)}</DialogDescription>
+        </div>
+        {onBack && (
+          <Button type="button" variant="ghost" size="sm" className="mr-6 ml-auto" onClick={onBack}>
+            <ArrowLeft /> All tools
+          </Button>
+        )}
       </DialogHeader>
       {module.guide.length > 0 && (
-        <section aria-label={`Where to find ${module.title}'s settings`} className="rounded-md bg-muted px-4 py-3 text-sm">
-          <ol className="grid list-decimal gap-1.5 pl-5">
+        <section aria-label={`Where to find ${module.title}'s settings`} className="rounded-lg border bg-muted/50 px-4 py-3 text-sm">
+          <p className="mb-1.5 font-medium">Where to find these</p>
+          <ol className="grid list-decimal gap-1.5 pl-5 text-muted-foreground">
             {module.guide.map((step) => (
               <li key={step}>{step}</li>
             ))}
@@ -199,7 +276,7 @@ function DestinationForm({ module, name, current, onDone }: { module: Module; na
         <div className="grid gap-2">
           <Label htmlFor="d-name">Name</Label>
           <Input id="d-name" name="__name" defaultValue={module.name} required pattern="[a-z][a-z0-9_\-]{0,62}" className="font-mono" />
-          <p className="text-sm text-muted-foreground">How this destination is named in reports. Lowercase, such as posthog or posthog-eu.</p>
+          <p className="text-sm text-muted-foreground">Lowercase, as shown in reports. Such as posthog-eu.</p>
         </div>
       )}
       {props.map(([k, s]) => {
@@ -301,10 +378,25 @@ export function DestinationView() {
 
   return (
     <>
-      <PageHeader title={module.title} lede={`Destination ${name}. Every change here waits in the draft until it is published.`}>
+      <Link to=".." relative="path" className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+        <ArrowLeft className="size-4" /> Destinations
+      </Link>
+      <PageHeader
+        title={module.title}
+        icon={<ToolTile title={module.title} className="size-12 text-base" />}
+        meta={
+          <>
+            <span className="font-mono">{name}</span>
+            <Badge variant={d.enabled ? "secondary" : "outline"} className={d.enabled ? "bg-flow/10 text-flow" : ""}>
+              {d.enabled ? "Sending" : "Off"}
+            </Badge>
+          </>
+        }
+      >
         {edit && (
           <Button
             variant="ghost"
+            className="text-muted-foreground hover:text-destructive"
             onClick={() => {
               if (!confirm(`Remove ${name} from the draft? It keeps receiving events until the draft is published.`)) return;
               draft.save.mutate((c) => {
@@ -314,13 +406,13 @@ export function DestinationView() {
               navigate("..", { relative: "path" });
             }}
           >
-            Remove
+            <Trash2 /> Remove
           </Button>
         )}
       </PageHeader>
 
-      <div className="grid gap-12 lg:grid-cols-[1fr_20rem]">
-        <div className="grid content-start gap-12">
+      <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
+        <div className="grid min-w-0 content-start gap-6">
           {module.category === "warehouse" ? (
             <WarehouseLoads name={name} edit={edit} />
           ) : module.audience ? (
@@ -332,14 +424,17 @@ export function DestinationView() {
             <Rules d={d} module={module} edit={edit} update={update} />
           )}
         </div>
-        <aside className="grid content-start gap-8">
-          <div className="flex items-center justify-between gap-4">
-            <Label htmlFor="enabled" className="text-base">
-              Sending
-            </Label>
+        <aside className="self-start divide-y rounded-xl border bg-card">
+          <div className="flex items-center justify-between gap-4 px-5 py-4">
+            <div>
+              <Label htmlFor="enabled" className="text-base">
+                Sending
+              </Label>
+              <p className="text-xs text-muted-foreground">{d.enabled ? "Events go out once published" : "Paused. Nothing is sent"}</p>
+            </div>
             <Switch id="enabled" checked={d.enabled} disabled={!edit} onCheckedChange={(on) => update((x) => void (x.enabled = on))} />
           </div>
-          <section>
+          <section className="px-5 py-4">
             <div className="mb-2 flex items-baseline justify-between gap-3">
               <h2 className="mr-auto font-semibold">Settings</h2>
               {edit && module.checks && (
@@ -599,18 +694,18 @@ function Purposes({ d, edit, update }: { d: Destination; edit: boolean; update: 
   const shown = [...listed, ...d.purposes.filter((p) => !listed.includes(p))];
   const set = (p: string, on: boolean) => update((x) => void (x.purposes = on ? [...x.purposes, p] : x.purposes.filter((y) => y !== p)));
   return (
-    <section>
-      <h2 className="mb-1 font-semibold">Consent purposes</h2>
-      <p className="mb-2 text-sm text-muted-foreground">
-        The visitor must grant every purpose ticked here before events go to this destination. None ticked means necessary only. The list is on the <Link to="../../consent" relative="path" className="underline underline-offset-4">Consent</Link> page.
+    <section className="px-5 py-4">
+      <h2 className="font-semibold">Consent</h2>
+      <p className="mt-0.5 mb-3 text-sm text-muted-foreground">
+        Sent only when the visitor grants every ticked purpose. <Link to="../../consent" relative="path" className="underline underline-offset-4">Edit purposes</Link>
       </p>
       <ul className="grid gap-2">
         {shown.map((p) => (
           <li key={p}>
             <label className="flex items-center gap-2 text-sm">
               <Checkbox checked={d.purposes.includes(p)} disabled={!edit} aria-label={`Needs ${p}`} onCheckedChange={(on) => set(p, on === true)} />
-              <span className="font-mono">{p}</span>
-              {!listed.includes(p) && <span className="text-fault">not a purpose of this workspace, so publishing refuses it</span>}
+              <span>{p}</span>
+              {!listed.includes(p) && <span className="text-fault">not a purpose here, so publishing refuses it</span>}
             </label>
           </li>
         ))}
@@ -629,9 +724,9 @@ function VendorTest({ name, module }: { name: string; module: Module }) {
   const [result, setResult] = useState<TestResult>();
   if (!module.testMode)
     return (
-      <section>
-        <h2 className="mb-2 font-semibold">Test</h2>
-        <p className="text-sm text-muted-foreground">{module.title} has no test facility, so test is not available. Watch its deliveries on Health instead.</p>
+      <section className="px-5 py-4">
+        <h2 className="font-semibold">Test</h2>
+        <p className="mt-0.5 text-sm text-muted-foreground">{module.title} has no test mode. Watch its deliveries on Health.</p>
       </section>
     );
   async function submit(e: FormEvent<HTMLFormElement>) {
@@ -653,9 +748,9 @@ function VendorTest({ name, module }: { name: string; module: Module }) {
     }
   }
   return (
-    <section>
-      <h2 className="mb-1 font-semibold">Test</h2>
-      <p className="mb-3 text-sm text-muted-foreground">Sends events as the draft maps them, under new event ids, to {module.title}&apos;s test facility.</p>
+    <section className="px-5 py-4">
+      <h2 className="font-semibold">Test</h2>
+      <p className="mt-0.5 mb-3 text-sm text-muted-foreground">Send recent events to {module.title}&apos;s test mode, as the draft maps them.</p>
       <form onSubmit={submit} className="grid gap-3">
         {module.testMode === "test_event_code" && (
           <div className="grid gap-1.5">
