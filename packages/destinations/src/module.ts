@@ -53,8 +53,10 @@ export type Warehouse<S> = {
 export type MemberKey = "email" | "phone" | "user_id";
 export type Member = Partial<Record<MemberKey, string[]>> & { traits?: Record<string, unknown> };
 export type AudienceStatus = { status: string; size?: string; matchRate?: string; detail?: unknown };
-// The people an add left out because the tool did not have them and a sync never makes anyone (D29).
-export type AddResult = { skipped?: number } | void;
+// The people an add left out (D29). refused: the members, by place in the batch, the tool did not
+// take, as it lacks them or refused them. The next sync tries them again. skipped: a count the tool
+// gives without saying who, which the daily reconcile retries.
+export type AddResult = { refused?: number[]; skipped?: number } | void;
 
 // An ad audience (D25), or an engagement tool's (D29). Each call throws on failure, with the vendor's own message.
 export type Audience<S> = {

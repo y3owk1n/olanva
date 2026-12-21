@@ -236,9 +236,11 @@ async function syncOne(deps: SyncDeps, t: Target, settings: unknown, ctx: SendCo
     const left = gone.filter((p) => !want.has(p));
     for (const c of chunks(left, 1000)) await write((tx) => tx.delete(audienceSent).where(and(eq(audienceSent.workspaceId, t.ws), eq(audienceSent.audience, t.audience), eq(audienceSent.destination, t.destination), inArray(audienceSent.profileId, c))));
     for (const c of chunks(adds, t.a.batchSize)) {
-      skipped += (await t.a.add!(list, c.map(([, m]) => m), settings, ctx))?.skipped ?? 0;
+      const r = await t.a.add!(list, c.map(([, m]) => m), settings, ctx);
+      const refused = new Set(r?.refused ?? []);
+      skipped += refused.size + (r?.skipped ?? 0);
       await write(async (tx) => {
-        for (const [p] of c) {
+        for (const [p] of c.filter((_, i) => !refused.has(i))) {
           const keys = keysOf.get(p)!;
           await tx.insert(audienceSent).values({ ...pk(p), keys }).onConflictDoUpdate({ target: [audienceSent.workspaceId, audienceSent.audience, audienceSent.destination, audienceSent.profileId], set: { keys } });
         }
