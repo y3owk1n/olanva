@@ -6,7 +6,8 @@
 //   node apps/seed/src/seed.ts --workspace <id> [--days 60]
 //
 // Reads dev.env's settings from the environment. Sends nothing to a real vendor: the webhook
-// goes to FW_SEED_WEBHOOK (the demo shop's sink by default) and the warehouse is a local database.
+// goes to FW_SEED_WEBHOOK (the demo shop's /hook by default, shop/server.ts) and the warehouse is a
+// local database.
 import { createHash, randomUUID } from "node:crypto";
 import { parseArgs } from "node:util";
 import { S3Client } from "@aws-sdk/client-s3";
@@ -71,12 +72,15 @@ await admin.connect();
 if (!(await admin.query("select 1 from pg_database where datname = 'fluxwren_wh'")).rowCount) await admin.query("create database fluxwren_wh");
 await admin.end();
 
-// The webhook's stand-in while seeding: it answers 503 on two days, so Health has retries to show.
-const badDays = new Set([Math.floor(days * 0.4), Math.floor(days * 0.75)].map((d) => start + d * DAY));
-const vendor: typeof fetch = async (input) => {
+// The webhook's stand-in while seeding. On two days, one of them this week, it is down (503, retried
+// the next day) and refuses orders outright for their products field (400, dead), so Health has failures to show.
+const badDays = new Set([Math.floor(days * 0.4), days - 2].map((d) => start + d * DAY));
+const vendor: typeof fetch = async (input, init) => {
   const url = String(input instanceof Request ? input.url : input);
   if (!url.startsWith(webhookUrl)) throw new Error(`the seed sends nothing to ${url}`);
-  return new Response(null, { status: badDays.has(Math.floor(at / DAY) * DAY) ? 503 : 200 });
+  if (!badDays.has(Math.floor(at / DAY) * DAY)) return new Response(null, { status: 200 });
+  if (String(init?.body ?? "").includes('"products"')) return Response.json({ error: "unknown field: products" }, { status: 400 });
+  return new Response(null, { status: 503 });
 };
 
 const auth = createAuth({ pool: db.$client, secret: env("FW_AUTH_SECRET"), baseURL: publicUrl });
@@ -166,10 +170,11 @@ function makeShoppers(days: number) {
       };
       if (v === 0) {
         steps.push(async (c) => {
-          const r = await ingest.request("/v1/consent", { method: "POST", headers: c.site, body: JSON.stringify({ writeKey: c.web, purposes, signals: { cmp: "api" } }) });
+          // As the SDK's fluxwren.consent() sends it.
+          const r = await ingest.request("/v1/consent", { method: "POST", headers: c.site, body: JSON.stringify({ writeKey: c.web, purposes, signals: { cmp: "api", answered: true } }) });
           await expectOk(r.clone());
           const cookie = r.headers.getSetCookie().map((x) => x.split(";")[0]).join("; ");
-          browser = { cookie, anonymousId: ((await r.json()) as { anonymousId: string | null }).anonymousId, consent: { purposes: ["necessary", ...purposes], signals: { cmp: "api" } } };
+          browser = { cookie, anonymousId: ((await r.json()) as { anonymousId: string | null }).anonymousId, consent: { purposes: ["necessary", ...purposes], signals: { cmp: "api", answered: true } } };
         });
       }
       steps.push(send({ type: "page", name: "Home", properties: { path: "/", title: "Fernhollow" } }));
@@ -216,7 +221,9 @@ async function expectOk(r: Response | Promise<Response>) {
 try {
   // Sources: the site the demo shop is, and the shop's backend.
   const { sources: existing } = await call<{ sources: { name: string; type: string; writeKey: string }[] }>("GET", "/sources");
-  const web = existing.find((s) => s.type === "browser") ?? (await call<{ source: { writeKey: string } }>("POST", "/sources", { name: "web", type: "browser", origins: ["http://localhost:8070"] })).source;
+  // The demo shop on :8070, by name and by the host the console is opened at.
+  const origins = [...new Set(["http://localhost:8070", `http://${new URL(publicUrl).hostname}:8070`])];
+  const web = existing.find((s) => s.type === "browser") ?? (await call<{ source: { writeKey: string } }>("POST", "/sources", { name: "web", type: "browser", origins })).source;
   const { source: backend } = await call<{ source: { writeKey: string; secret: string } }>("POST", "/sources", { name: "backend", type: "server" });
   await call("PUT", "/connections/warehouse", { module: "postgres", secrets: { url: warehouseUrl } });
 
@@ -233,6 +240,7 @@ try {
       events: { module: "webhook", settings: { url: webhookUrl, headers: {} }, purposes: ["analytics"], enabled: true },
       warehouse: { module: "postgres", connection: "warehouse", settings: { schema: "fluxwren" }, purposes: [], enabled: true },
     };
+    c.consent = { purposes: ["analytics", "marketing", "personalization"], adapter: { adapter: "api" }, gpc: { deny: ["marketing"] } };
     c.rollups = { "Order Completed": ["category"] };
     c.audiences = {
       "repeat-buyers": { name: "Bought twice or more", rule: { event: "Order Completed", days: 60, count: { atLeast: 2 } }, destinations: [] },
