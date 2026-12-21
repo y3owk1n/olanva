@@ -23,6 +23,8 @@ export async function prepare(
   opts: { country?: string | undefined; override?: (payload: unknown) => void } = {},
 ): Promise<Prepared> {
   if (module.filter && !module.filter(event, settings)) return { skip: "filter" };
+  const why = module.skip?.(event, settings);
+  if (why) return { skip: why };
   const payload = module.map(event, settings);
   if (payload === null || payload === undefined) return { skip: "nothing to send for this event" };
   opts.override?.(payload);

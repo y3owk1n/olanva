@@ -162,7 +162,8 @@ async function deliverGroup(deps: DeliverDeps, tx: Tx, group: Due[], now: Date):
         paused = true;
       }
       const known = !r.ok ? module.errors?.find((e) => e.match.test(r.error.message)) : undefined;
-      if (r.ok) {
+      if (r.ok && r.skipped) await finish(tx, d, now, { status: "skipped", skipReason: r.skipped, payload, attempts: d.attempts + 1 });
+      else if (r.ok) {
         await finish(tx, d, now, { status: "sent", payload, response: r.response ?? null, attempts: d.attempts + 1 });
         if (write) await remember(tx, d, write, now);
       } else {

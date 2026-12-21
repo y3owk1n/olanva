@@ -21,7 +21,8 @@ export type SendError = {
 };
 
 export type Result =
-  | { ok: true; response?: unknown }
+  // skipped: the vendor does not have the person, so nothing was sent and nothing is retried.
+  | { ok: true; response?: unknown; skipped?: string }
   | { ok: false; retryable: boolean; retryAfter?: Date; error: SendError };
 
 // test: a test send through the vendor's test facility (B127), with the code the vendor gave.
@@ -94,6 +95,8 @@ export type DestinationModule<S = Record<string, unknown>> = {
   purposes?: readonly string[];
   // False skips the event with reason `filter`, as GA4 does without its cookies (B43).
   filter?(event: RoutedEvent, settings: S): boolean;
+  // Why this event is skipped, in plain words, or nothing to send it.
+  skip?(event: RoutedEvent, settings: S): string | undefined;
   // Pure and synchronous, shared by both paths. Null means nothing to send. Never hashes.
   map(event: RoutedEvent, settings: S): unknown;
   // Payload paths the platform normalises and hashes after map (D14, B46).
@@ -101,7 +104,8 @@ export type DestinationModule<S = Record<string, unknown>> = {
   // The click ids and vendor cookies that help this vendor match a conversion (B130).
   // profile: what an event from a connected app borrows from its profile (B185, B186). The click id
   // last seen inside clickWindowMs before the event, and identifiers of these types it lacks.
-  match?: { clickIds: readonly string[]; cookies: readonly string[]; profile?: { clickWindowMs?: number; ids: readonly string[] } };
+  // always: for every event, not only a connected app's, as an engagement tool keys every event on the person (D29).
+  match?: { clickIds: readonly string[]; cookies: readonly string[]; profile?: { clickWindowMs?: number; ids: readonly string[]; always?: true } };
   // Where in the vendor's own screens each setting comes from, shown when connecting (D19).
   guide?: readonly string[];
   // B90: asks the vendor to delete everything it holds on a person. Absent means not offered.
@@ -139,7 +143,8 @@ export type DestinationModule<S = Record<string, unknown>> = {
   };
   // Loaded from the raw log instead of routed (D34). Never has server or browser parts.
   warehouse?: Warehouse<S>;
-  // Synced from audiences instead of routed (D25). Never has server or browser parts.
+  // Synced from audiences instead of routed (D25). An engagement tool's also takes the events its
+  // destination names, by its server part (D29). Never has a browser part.
   audience?: Audience<S>;
   server?: {
     batchSize: number;

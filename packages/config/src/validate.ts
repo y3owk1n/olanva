@@ -113,7 +113,7 @@ export function validateConfig(
       continue;
     }
     if (module.warehouse && d.events) issues.push({ path: `destinations.${key}.events`, message: "a warehouse takes every event its purposes allow, so it has no event rules" });
-    if (module.audience && d.events) issues.push({ path: `destinations.${key}.events`, message: "an audience destination takes audiences, not events" });
+    if (module.audience && !module.server && d.events) issues.push({ path: `destinations.${key}.events`, message: "an audience destination takes audiences, not events" });
     for (const s of module.secrets) {
       if (s in d.settings) issues.push({ path: `destinations.${key}.settings.${s}`, message: "a secret belongs in the connection, not the config" });
     }
