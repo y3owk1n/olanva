@@ -31,9 +31,9 @@ export function pluginRoutes(deps: ApiDeps) {
     const rows = await asSystem(deps.db, (tx) => tx.select().from(plugins).orderBy(asc(plugins.package)));
     return c.json({
       plugins: rows.map((r) => {
-        const loaded = deps.plugins?.find((p) => p.package === r.package);
-        // Loaded at start as another version or switch, or not at all: the next start loads this.
-        const status = loaded && loaded.version === r.version && loaded.browser === r.browser ? loaded.status : "restart";
+        const loaded = deps.plugins?.loaded.find((p) => p.package === r.package);
+        // Loaded as another version or switch, or not yet: the next sync loads this (B235).
+        const status = loaded && loaded.version === r.version && loaded.browser === r.browser ? loaded.status : "loading";
         return { ...r, status, ...(status === "refused" && loaded?.reason && { reason: loaded.reason }) };
       }),
     });
@@ -63,7 +63,8 @@ export function pluginRoutes(deps: ApiDeps) {
         .values({ package: plugin.package, ...values })
         .onConflictDoUpdate({ target: plugins.package, set: { ...values, browser: sql`${plugins.browser} and ${plugins.version} = ${plugin.version}` } }),
     );
-    return c.json({ plugin: { package: plugin.package, version: plugin.version }, message: "Installed. It loads when the api, ingest and worker next start." }, 201);
+    loadSoon();
+    return c.json({ plugin: { package: plugin.package, version: plugin.version }, message: "Installed. It loads in a few seconds." }, 201);
   });
 
   // B201: a browser part runs on the sites, so it is enabled on its own.
@@ -74,7 +75,8 @@ export function pluginRoutes(deps: ApiDeps) {
     if (!row) throw new ApiError(404, `${b.package} is not installed`);
     if (b.browser && !manifestSchema.parse(row.modules).modules.some((m) => m.browser)) throw new ApiError(400, `${b.package} has no browser part`);
     await asSystem(deps.db, (tx) => tx.update(plugins).set({ browser: b.browser }).where(eq(plugins.package, b.package)));
-    return c.json({ package: b.package, browser: b.browser, message: "Takes effect when the api, ingest and worker next start." });
+    loadSoon();
+    return c.json({ package: b.package, browser: b.browser, message: b.browser ? "Its browser part reaches the sites in a minute or so." : "Its browser part leaves the sites in a minute or so." });
   });
 
   // Refused while a workspace's draft or published config, or a source, uses one of its modules.
@@ -96,8 +98,14 @@ export function pluginRoutes(deps: ApiDeps) {
       if (used.rows[0]) throw new ApiError(409, `the workspace ${used.rows[0].name} uses ${m.title}. Remove it there first`);
     }
     await asSystem(deps.db, (tx) => tx.delete(plugins).where(eq(plugins.package, pkg)));
-    return c.json({ package: pkg, message: "Removed. It unloads when the api, ingest and worker next start." });
+    loadSoon();
+    return c.json({ package: pkg, message: "Removed." });
   });
+
+  // This process picks a change up now, without holding the request on npm. The others do on their next sync.
+  function loadSoon() {
+    deps.plugins?.sync().catch((err) => process.stderr.write(`plugins not synced: ${err instanceof Error ? err.message : String(err)}\n`));
+  }
 
   // Another installed plugin with a module of the same name.
   async function takenBy(pkg: string, manifest: Manifest): Promise<string | undefined> {
