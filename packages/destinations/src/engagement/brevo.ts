@@ -78,7 +78,8 @@ export const brevo = defineAudience<Settings>({
         for (const email of m.email ?? []) await call(`/contacts/${encodeURIComponent(email)}?identifierType=email_id`, { method: "PUT", json: { attributes } }, s, ctx.fetch, true);
       }
       const r = await call(`/contacts/lists/${list}/contacts/add`, { method: "POST", json: { emails: emails(members) } }, s, ctx.fetch);
-      return { skipped: r?.contacts?.failure?.length ?? 0 };
+      const failed = new Set<string>(r?.contacts?.failure ?? []);
+      return { refused: members.flatMap((m, i) => (m.email?.length && m.email.every((e) => failed.has(e)) ? [i] : [])) };
     },
     async remove(list, members, s, ctx) {
       await call(`/contacts/lists/${list}/contacts/remove`, { method: "POST", json: { emails: emails(members) } }, s, ctx.fetch, true);

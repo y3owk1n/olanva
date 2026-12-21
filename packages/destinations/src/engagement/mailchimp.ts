@@ -22,6 +22,9 @@ const settings: z.ZodType<Settings> = z.object({
 const api = (s: Settings) => `https://${s.apiKey.split("-").pop()}.api.mailchimp.com/3.0`;
 const md5 = (email: string) => createHash("md5").update(email.toLowerCase()).digest("hex");
 
+class Refused extends Error {}
+
+// A 400 refuses that one request, such as an address deleted permanently, and is a Refused.
 async function call(path: string, init: { method?: string; json?: unknown }, s: Settings, fetcher: typeof fetch, allow404 = false): Promise<any> {
   const res = await fetcher(`${api(s)}${path}`, {
     method: init.method ?? "GET",
@@ -30,7 +33,7 @@ async function call(path: string, init: { method?: string; json?: unknown }, s: 
   });
   if (allow404 && res.status === 404) return null;
   const b = await body(res);
-  if (!res.ok) throw new Error(`Mailchimp: ${b?.detail ?? b?.title ?? `HTTP ${res.status}`}`);
+  if (!res.ok) throw new (res.status === 400 ? Refused : Error)(`Mailchimp: ${b?.detail ?? b?.title ?? `HTTP ${res.status}`}`);
   return b;
 }
 
@@ -65,14 +68,23 @@ export const mailchimp = defineAudience<Settings>({
       const made = await call(`/lists/${s.audienceId}/segments`, { method: "POST", json: { name, static_segment: [] } }, s, ctx.fetch);
       return String(made.id);
     },
-    // A tag ignores emails not in the audience, so each person is upserted first.
+    // A tag ignores emails not in the audience, so each person is upserted first. Someone Mailchimp
+    // refuses is left out, and tried again at the next sync.
     async add(list, members, s, ctx) {
-      for (const m of members)
-        for (const email of m.email ?? []) {
-          const merge = Object.fromEntries(Object.entries(s.mergeFields).flatMap(([trait, tag]) => (m.traits?.[trait] == null ? [] : [[tag, m.traits[trait]]])));
-          await call(`/lists/${s.audienceId}/members/${md5(email)}?skip_merge_validation=true`, { method: "PUT", json: { email_address: email, status_if_new: "transactional", ...(Object.keys(merge).length ? { merge_fields: merge } : {}) } }, s, ctx.fetch);
+      const refused: number[] = [];
+      for (const [i, m] of members.entries()) {
+        const merge = Object.fromEntries(Object.entries(s.mergeFields).flatMap(([trait, tag]) => (m.traits?.[trait] == null ? [] : [[tag, m.traits[trait]]])));
+        try {
+          for (const email of m.email ?? [])
+            await call(`/lists/${s.audienceId}/members/${md5(email)}?skip_merge_validation=true`, { method: "PUT", json: { email_address: email, status_if_new: "transactional", ...(Object.keys(merge).length ? { merge_fields: merge } : {}) } }, s, ctx.fetch);
+        } catch (err) {
+          if (!(err instanceof Refused)) throw err;
+          refused.push(i);
         }
-      await call(`/lists/${s.audienceId}/segments/${list}`, { method: "POST", json: { members_to_add: emails(members) } }, s, ctx.fetch);
+      }
+      const taken = emails(members.filter((_, i) => !refused.includes(i)));
+      if (taken.length) await call(`/lists/${s.audienceId}/segments/${list}`, { method: "POST", json: { members_to_add: taken } }, s, ctx.fetch);
+      return { refused };
     },
     async remove(list, members, s, ctx) {
       await call(`/lists/${s.audienceId}/segments/${list}`, { method: "POST", json: { members_to_remove: emails(members) } }, s, ctx.fetch);

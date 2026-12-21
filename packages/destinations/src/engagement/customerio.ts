@@ -40,7 +40,7 @@ export const customerio = defineAudience<Settings>({
   secrets: ["apiKey"],
   guide: [
     "In Customer.io, under Account settings, API credentials, create an App API key for the workspace.",
-    "Each audience becomes a manual segment of its name. Only people already in Customer.io join it, so the sync never adds anyone Customer.io could message.",
+    "Each audience becomes a manual segment of its name. Only people already in Customer.io join it, so the sync never adds anyone Customer.io could message. Someone who reaches Customer.io later joins within a day.",
   ],
   async check(s, ctx) {
     const b = await call(`${hosts(s).track}/api/v1/accounts/region`, {}, s, ctx.fetch);

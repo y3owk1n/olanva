@@ -25,6 +25,8 @@ async function call(path: string, init: { method?: string; json?: unknown }, s: 
 }
 
 const emails = (members: Member[]) => [...new Set(members.flatMap((m) => m.email ?? []))];
+// Custom properties only. Klaviyo's own special properties start with $.
+const custom = (traits: Record<string, unknown>) => Object.fromEntries(Object.entries(traits).filter(([k]) => !k.startsWith("$")));
 // Klaviyo filters take a quoted string, so a quote or backslash in an email is escaped.
 const quoted = (v: string) => `"${v.replace(/["\\]/g, "\\$&")}"`;
 
@@ -71,16 +73,27 @@ export const klaviyo = defineAudience<Settings>({
       return String(made.data.id);
     },
     // A bulk import adds each person to the list by email, as a profile with no consent, so a
-    // person it makes is not subscribed (K5, K6).
+    // person it makes is not subscribed (K5, K6). It runs in the background, so the job is
+    // watched for half a minute: failed profiles are counted, and the daily reconcile sends them
+    // again. A job still running then is left to finish.
     async add(list, members, s, ctx) {
-      const profiles = members.flatMap((m) => (m.email ?? []).map((email) => ({ type: "profile", attributes: { email, ...(m.traits ? { properties: m.traits } : {}) } })));
+      const profiles = members.flatMap((m) => (m.email ?? []).map((email) => ({ type: "profile", attributes: { email, ...(m.traits ? { properties: custom(m.traits) } : {}) } })));
       if (!profiles.length) return;
-      await call(
+      const job = await call(
         "profile-bulk-import-jobs",
         { method: "POST", json: { data: { type: "profile-bulk-import-job", attributes: { profiles: { data: profiles } }, relationships: { lists: { data: [{ type: "list", id: list }] } } } } },
         s,
         ctx.fetch,
       );
+      for (let i = 0; i < 30; i++) {
+        const a = (await call(`profile-bulk-import-jobs/${job.data.id}`, {}, s, ctx.fetch))?.data?.attributes ?? {};
+        if (a.status === "cancelled") throw new Error("Klaviyo: the import job was cancelled");
+        if (a.status === "complete") {
+          if (profiles.length && a.failed_count >= profiles.length) throw new Error(`Klaviyo: the import job took none of ${profiles.length} profiles`);
+          return { skipped: a.failed_count ?? 0 };
+        }
+        await new Promise((r) => setTimeout(r, 1000));
+      }
     },
     // Removing from a list leaves the person's consent as it was (K4).
     async remove(list, members, s, ctx) {

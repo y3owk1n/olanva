@@ -34,13 +34,22 @@ const settings: z.ZodType<Settings> = z.object({
 // Subscription and identity fields (B4, B8).
 const RESERVED = ["email_subscribe", "push_subscribe", "subscription_groups", "external_id", "braze_id", "user_alias", "email", "phone", "_update_existing_only"];
 
+// A 2xx with errors failed some of the objects and kept the rest (B3), so it is returned as is.
 async function call(path: string, json: unknown, s: Settings, fetcher: typeof fetch): Promise<any> {
   const res = await fetcher(`${s.instance}${path}`, { method: "POST", headers: { authorization: `Bearer ${s.apiKey}`, "content-type": "application/json" }, body: JSON.stringify(json) });
   const b = await body(res);
   if (!res.ok) throw new Error(`Braze: ${b?.message ?? `HTTP ${res.status}`}`);
-  // A 2xx with errors failed some of the objects and kept the rest (B3).
-  if (b?.errors?.length) throw new Error(`Braze: ${b.errors[0]?.type ?? JSON.stringify(b.errors[0])}`);
   return b;
+}
+
+const failure = (e: any) => new Error(`Braze: ${e?.type ?? JSON.stringify(e)}`);
+
+// The objects Braze refused, by index, or a throw when an error names none.
+function refusedOf(b: any): Set<number> {
+  const errors: any[] = b?.errors ?? [];
+  const at = new Set(errors.map((e) => e?.index).filter((i): i is number => Number.isInteger(i)));
+  if (at.size < errors.length) throw failure(errors.find((e) => !Number.isInteger(e?.index)));
+  return at;
 }
 
 export const braze = defineAudience<Settings>({
@@ -52,7 +61,7 @@ export const braze = defineAudience<Settings>({
   guide: [
     "In Braze, under Settings, APIs and identifiers, create a REST API key with users.track, users.delete and users.export.ids.",
     "Each audience sets a true or false attribute named after it, such as fw_repeat_buyers. Build a Braze segment on that attribute to use it.",
-    "Only people already in Braze are updated, so the sync never adds anyone Braze could message.",
+    "Only people already in Braze are updated, so the sync never adds anyone Braze could message. Someone who reaches Braze later is updated within a day.",
   ],
   // Braze has no key check, so this asks for one made-up user: a good key gets an empty answer (B4).
   async check(s, ctx) {
@@ -69,19 +78,24 @@ export const braze = defineAudience<Settings>({
       return flag(name);
     },
     async add(list, members, s, ctx) {
+      const owner = members.flatMap((m, i) => (m.email ?? []).map(() => i));
       const attributes = members.flatMap((m) => (m.email ?? []).map((email) => ({ ...allowed(m.traits, RESERVED), email, [list]: true, _update_existing_only: true })));
-      if (attributes.length) await call("/users/track", { attributes }, s, ctx.fetch);
+      if (!attributes.length) return;
+      const refused = refusedOf(await call("/users/track", { attributes }, s, ctx.fetch));
+      return { refused: [...new Set([...refused].map((i) => owner[i]!))] };
     },
     async remove(list, members, s, ctx) {
       const attributes = members.flatMap((m) => (m.email ?? []).map((email) => ({ email, [list]: null, _update_existing_only: true })));
-      if (attributes.length) await call("/users/track", { attributes }, s, ctx.fetch);
+      if (attributes.length) refusedOf(await call("/users/track", { attributes }, s, ctx.fetch));
     },
   },
   // Up to 50 a request. Braze deletes one profile per email, the unidentified first.
   async erase(people, s, ctx) {
     const list = [...new Set(people.filter((p) => p.type === "email" && p.value).map((p) => p.value.trim().toLowerCase()))];
-    for (let i = 0; i < list.length; i += 50)
-      await call("/users/delete", { email_addresses: list.slice(i, i + 50).map((email) => ({ email, prioritization: ["unidentified", "most_recently_updated"] })) }, s, ctx.fetch);
+    for (let i = 0; i < list.length; i += 50) {
+      const b = await call("/users/delete", { email_addresses: list.slice(i, i + 50).map((email) => ({ email, prioritization: ["unidentified", "most_recently_updated"] })) }, s, ctx.fetch);
+      if (b?.errors?.length) throw failure(b.errors[0]);
+    }
     return list.length
       ? { status: "requested", message: "Braze deletes one profile per email, within minutes, with no way to check. Delete any duplicates in Braze" }
       : { status: "confirmed", message: "no email to delete by" };
