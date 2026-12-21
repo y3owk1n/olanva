@@ -7,6 +7,8 @@ import { body } from "./body.js";
 import { ApiError, type ApiDeps, type Env } from "./context.js";
 
 const pick = z.object({ package: z.string().trim().min(1).max(214), version: z.string().trim().min(1).max(64) });
+// A lookup may leave the version out for the latest (B228). Install always names the one shown.
+const lookup = pick.extend({ version: z.string().trim().max(64).optional().transform((v) => v || undefined) });
 
 // D30, B201: plugins, for the whole instance, so only an instance admin manages them. Each loads
 // when the api, ingest and worker next start.
@@ -15,7 +17,7 @@ export function pluginRoutes(deps: ApiDeps) {
   const admin = (c: Context<Env>) => {
     if (!c.get("actor").instanceAdmin) throw new ApiError(403, "only an instance admin manages plugins");
   };
-  const look = async (b: z.infer<typeof pick>) => {
+  const look = async (b: { package: string; version: string | undefined }) => {
     try {
       return await inspect(b.package, b.version, deps.fetch ?? fetch, deps.registry);
     } catch (err) {
@@ -40,7 +42,7 @@ export function pluginRoutes(deps: ApiDeps) {
   // B201: what a package declares, shown before install. Nothing of it runs.
   api.post("/plugins/inspect", async (c) => {
     admin(c);
-    const plugin = await look(await body(c.req.raw, pick));
+    const plugin = await look(await body(c.req.raw, lookup));
     const taken = await takenBy(plugin.package, plugin.manifest);
     return c.json({ plugin, ...(taken && { taken }) });
   });

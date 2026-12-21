@@ -42,13 +42,19 @@ const CORE = new Set([...Object.keys(catalogue), ...Object.keys(connectors)]);
 export const coreName = (name: string) => CORE.has(name);
 
 // B201: what a package version declares, read from the registry without running any of it.
-export async function inspect(pkg: string, version: string, fetcher: typeof fetch = fetch, registry = "https://registry.npmjs.org"): Promise<Inspected> {
+// No version means the latest, which is then shown and pinned like any other (B228).
+export async function inspect(pkg: string, version: string | undefined, fetcher: typeof fetch = fetch, registry = "https://registry.npmjs.org"): Promise<Inspected> {
   if (!NAME.test(pkg)) throw new PluginError(`${pkg} is not an npm package name`);
-  if (!VERSION.test(version)) throw new PluginError("give an exact version, such as 1.2.3");
-  const res = await fetcher(`${registry}/${pkg.replace("/", "%2F")}/${version}`, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(15_000) });
-  if (res.status === 404) throw new PluginError(`npm has no ${pkg}@${version}`);
-  if (!res.ok) throw new Error(`npm answered HTTP ${res.status} for ${pkg}@${version}`);
-  const meta = (await res.json()) as { dist?: { integrity?: unknown }; fluxwren?: unknown };
+  if (version !== undefined && !VERSION.test(version)) throw new PluginError("give an exact version, such as 1.2.3, or leave it empty for the latest");
+  const at = version ?? "latest";
+  const res = await fetcher(`${registry}/${pkg.replace("/", "%2F")}/${at}`, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(15_000) });
+  if (res.status === 404) throw new PluginError(version ? `npm has no ${pkg}@${version}` : `npm has no package named ${pkg}`);
+  if (!res.ok) throw new Error(`npm answered HTTP ${res.status} for ${pkg}@${at}`);
+  const meta = (await res.json()) as { version?: unknown; dist?: { integrity?: unknown }; fluxwren?: unknown };
+  if (version === undefined) {
+    if (typeof meta.version !== "string" || !VERSION.test(meta.version)) throw new PluginError(`npm gives no exact latest version for ${pkg}`);
+    version = meta.version;
+  }
   const integrity = meta.dist?.integrity;
   if (typeof integrity !== "string" || !integrity.startsWith("sha512-")) throw new PluginError(`npm gives no sha512 integrity for ${pkg}@${version}`);
   if (meta.fluxwren === undefined) throw new PluginError(`${pkg} is not a Fluxwren plugin: its package.json has no fluxwren field naming its modules`);

@@ -20,7 +20,7 @@ const manifest = { modules: [{ kind: "destination", name: "acme", title: "Acme A
 // npm's registry as it answers for one version of a package: its package.json and dist.
 const registry: typeof fetch = async (input) => {
   const url = String(input);
-  if (url === "https://registry.npmjs.org/fluxwren-acme/1.0.0") return Response.json({ name: "fluxwren-acme", version: "1.0.0", dist: { integrity: INTEGRITY }, fluxwren: manifest });
+  if (url === "https://registry.npmjs.org/fluxwren-acme/1.0.0" || url === "https://registry.npmjs.org/fluxwren-acme/latest") return Response.json({ name: "fluxwren-acme", version: "1.0.0", dist: { integrity: INTEGRITY }, fluxwren: manifest });
   if (url === "https://registry.npmjs.org/left-pad/1.3.0") return Response.json({ name: "left-pad", version: "1.3.0", dist: { integrity: "sha512-x" } });
   return Response.json({ error: "Not found" }, { status: 404 });
 };
@@ -111,6 +111,18 @@ test("B201 installing a plugin shows the hosts it calls and the purposes it need
 
   // Removing it is refused while a workspace uses it.
   expect((await admin.del("/api/v1/plugins?package=fluxwren-acme")).body.error.message).toMatch(/uses Acme Analytics/);
+});
+
+test("B228 a plugin looked up by name alone shows its latest version, and that version is what installs", async () => {
+  const w = await h.workspace({});
+  const admin = w.users.owner!;
+  const seen = await admin.post("/api/v1/plugins/inspect", { package: "fluxwren-acme", version: "" });
+  expect(seen.status).toBe(200);
+  expect(seen.body.plugin).toMatchObject({ package: "fluxwren-acme", version: "1.0.0" });
+  expect((await admin.post("/api/v1/plugins/inspect", { package: "fluxwren-nothing" })).body.error.message).toBe("npm has no package named fluxwren-nothing");
+  const installed = await admin.post("/api/v1/plugins", { package: "fluxwren-acme", version: seen.body.plugin.version, integrity: seen.body.plugin.integrity });
+  expect(installed.status).toBe(201);
+  expect((await admin.get("/api/v1/plugins")).body.plugins[0]).toMatchObject({ package: "fluxwren-acme", version: "1.0.0" });
 });
 
 test("B201 a plugin whose installed package differs from the pinned integrity is not loaded", async () => {
