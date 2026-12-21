@@ -1,14 +1,20 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { Plus, Trash2 } from "lucide-react";
+import { MoreHorizontal, Plus, Trash2, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemSeparator, ItemTitle } from "@/components/ui/item";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { PageHeader } from "@/app/shell";
+import { EventPicker } from "@/components/event-picker";
 import { call, get, type Audience, type AudienceRule, type AudienceStatus, type Config, type TraitOp, type TraitQueryRun } from "@/lib/api";
 import { ago, count } from "@/lib/format";
 import { can, Failed, showError, useDraft, useWorkspace } from "@/lib/workspace";
@@ -116,6 +122,7 @@ export function AudiencesPage() {
   const catalogue = useCatalogue();
   const status = useQuery({ queryKey: ["audiences", path], queryFn: () => get<{ audiences: AudienceStatus[] }>(`${path}/audiences`).then((r) => r.audiences), refetchInterval: 30_000 });
   const [editing, setEditing] = useState<string | null>(null);
+  const [building, setBuilding] = useState(false);
   const edit = can(ws, "edit");
   if (draft.error) return <Failed error={draft.error} retry={() => draft.refetch()} />;
   if (!draft.data) return null;
@@ -132,85 +139,135 @@ export function AudiencesPage() {
       return c;
     });
 
+  const sorted = Object.entries(audiences).sort(([, a], [, b]) => a.name.localeCompare(b.name));
+  const open = (key: string | null) => {
+    setEditing(key);
+    setBuilding(true);
+  };
+
   return (
     <>
-      <PageHeader
-        title="Audiences"
-        lede="People who match a rule over their traits and what they did, kept up to date every few minutes and synced to your ad accounts. A new or changed audience waits in the draft until it is published."
-      />
-      <div className="grid gap-14">
-        <Section id="audience-list" title="Your audiences">
-          {Object.keys(audiences).length === 0 ? (
-            <p className="text-muted-foreground">No audiences yet. Build one below.</p>
-          ) : (
-            <ul className="grid max-w-3xl gap-4" aria-label="Audiences">
-              {Object.entries(audiences)
-                .sort(([, a], [, b]) => a.name.localeCompare(b.name))
-                .map(([key, a]) => {
-                  const live = status.data?.find((s) => s.key === key);
-                  return (
-                    <li key={key} className="rounded-md border px-5 py-4">
-                      <div className="flex flex-wrap items-baseline justify-between gap-3">
-                        <h3 className="text-lg font-semibold">{a.name}</h3>
-                        {edit && (
-                          <div className="flex gap-1">
-                            {toLines(a.rule) && (
-                              <Button variant="ghost" size="sm" onClick={() => setEditing(key)}>
-                                Edit
-                              </Button>
-                            )}
-                            <Button variant="ghost" size="sm" aria-label={`Remove ${a.name}`} onClick={() => change((c) => void delete c.audiences![key])}>
-                              <Trash2 aria-hidden />
-                            </Button>
-                          </div>
-                        )}
-                      </div>
-                      <p className="mt-1">{describe(a.rule, names)}</p>
-                      <p className="mt-2 text-sm text-muted-foreground">
-                        {!live
-                          ? "Not published yet."
-                          : live.lastError
-                            ? live.lastError
-                            : live.size === null
-                              ? "Counting its members."
-                              : `${count(live.size)} ${live.size === 1 ? "member" : "members"}, counted ${ago(live.evaluatedAt)}.`}
-                      </p>
-                      {live && live.destinations.length > 0 && (
-                        <ul className="mt-3 grid gap-2">
-                          {live.destinations.map((d) => (
-                            <li key={d.destination}>
-                              <SyncLine name={d.destination} d={d} />
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </li>
-                  );
-                })}
-            </ul>
-          )}
-        </Section>
-
+      <PageHeader title="Audiences" lede="People who match a rule, kept up to date and synced to your ad accounts.">
         {edit && (
-          <Section id="builder" title={editing ? `Change ${audiences[editing]?.name}` : "New audience"} lede="Before you save, count who it holds now and how many have an email or phone an ad platform can match.">
-            <Builder
-              key={editing ?? "new"}
-              config={config}
-              editing={editing}
-              targets={targets}
-              done={() => setEditing(null)}
-              save={(key, a) =>
-                change((c) => {
-                  c.audiences = { ...(c.audiences ?? {}), [key]: a };
-                })
-              }
-            />
-          </Section>
+          <Button onClick={() => open(null)}>
+            <Plus /> New audience
+          </Button>
         )}
+      </PageHeader>
+      <Tabs defaultValue="audiences">
+        <TabsList className="mb-4">
+          <TabsTrigger value="audiences">Audiences</TabsTrigger>
+          <TabsTrigger value="properties">Filter properties</TabsTrigger>
+          <TabsTrigger value="traits">Warehouse traits</TabsTrigger>
+        </TabsList>
+        <TabsContent value="audiences">
+          {sorted.length === 0 ? (
+            <Empty className="border">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <Users />
+                </EmptyMedia>
+                <EmptyTitle>No audiences yet</EmptyTitle>
+                <EmptyDescription>Group people by what they did or who they are, then sync them to your ad accounts.</EmptyDescription>
+              </EmptyHeader>
+              {edit && (
+                <EmptyContent>
+                  <Button onClick={() => open(null)}>
+                    <Plus /> New audience
+                  </Button>
+                </EmptyContent>
+              )}
+            </Empty>
+          ) : (
+            <ItemGroup aria-label="Audiences" className="rounded-xl border bg-card">
+              {sorted.map(([key, a], i) => {
+                const live = status.data?.find((s) => s.key === key);
+                return (
+                  <div role="listitem" key={key}>
+                    {i > 0 && <ItemSeparator />}
+                    <Item className="rounded-none max-sm:flex-wrap">
+                      <ItemContent className="min-w-0">
+                        <ItemTitle className="text-base">{a.name}</ItemTitle>
+                        <ItemDescription className="line-clamp-none text-foreground/80">{describe(a.rule, names)}</ItemDescription>
+                        {live && live.destinations.length > 0 && (
+                          <ul className="mt-1 grid gap-1">
+                            {live.destinations.map((d) => (
+                              <li key={d.destination}>
+                                <SyncLine name={d.destination} d={d} />
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </ItemContent>
+                      <ItemActions className="items-start gap-4">
+                        <div className="text-right">
+                          {live && !live.lastError && live.size !== null ? (
+                            <>
+                              <p className="text-2xl leading-none font-semibold tabular-nums">{count(live.size)}</p>
+                              <p className="mt-1 text-xs text-muted-foreground">{live.size === 1 ? "member" : "members"}, {ago(live.evaluatedAt)}</p>
+                              <span className="sr-only">
+                                {count(live.size)} {live.size === 1 ? "member" : "members"}, counted {ago(live.evaluatedAt)}.
+                              </span>
+                            </>
+                          ) : (
+                            <p className={`text-sm ${live?.lastError ? "text-fault" : "text-muted-foreground"}`}>{!live ? "Not published yet." : live.lastError ? live.lastError : "Counting its members."}</p>
+                          )}
+                        </div>
+                        {edit && (
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button variant="ghost" size="icon" aria-label={`Actions for ${a.name}`}>
+                                <MoreHorizontal />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              {toLines(a.rule) && <DropdownMenuItem onSelect={() => open(key)}>Edit</DropdownMenuItem>}
+                              <DropdownMenuItem variant="destructive" onSelect={() => change((c) => void delete c.audiences![key])}>
+                                Remove
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        )}
+                      </ItemActions>
+                    </Item>
+                  </div>
+                );
+              })}
+            </ItemGroup>
+          )}
+        </TabsContent>
+        <TabsContent value="properties">
+          <Properties config={config} edit={edit} change={change} />
+        </TabsContent>
+        <TabsContent value="traits">
+          <TraitQueries config={config} edit={edit} change={change} warehouses={Object.entries(config.destinations).filter(([, d]) => modules.get(d.module)?.queries).map(([k]) => k)} />
+        </TabsContent>
+      </Tabs>
 
-        <Properties config={config} edit={edit} change={change} />
-        <TraitQueries config={config} edit={edit} change={change} warehouses={Object.entries(config.destinations).filter(([, d]) => modules.get(d.module)?.queries).map(([k]) => k)} />
-      </div>
+      {edit && (
+        <Sheet open={building} onOpenChange={setBuilding}>
+          <SheetContent className="w-full overflow-y-auto sm:max-w-2xl">
+            <SheetHeader>
+              <SheetTitle>{editing ? `Change ${audiences[editing]?.name}` : "New audience"}</SheetTitle>
+              <SheetDescription>Count who it holds before you save.</SheetDescription>
+            </SheetHeader>
+            <div className="px-4 pb-6">
+              <Builder
+                key={`${editing ?? "new"}-${String(building)}`}
+                config={config}
+                editing={editing}
+                targets={targets}
+                done={() => setBuilding(false)}
+                save={(key, a) =>
+                  change((c) => {
+                    c.audiences = { ...(c.audiences ?? {}), [key]: a };
+                  })
+                }
+              />
+            </div>
+          </SheetContent>
+        </Sheet>
+      )}
     </>
   );
 }
@@ -238,6 +295,8 @@ function Builder({ config, editing, targets, save, done }: { config: Config; edi
     e.preventDefault();
     const key = editing ?? slug(name);
     if (!KEY.test(key)) return showError(new Error("Give the audience a name that starts with a letter"));
+    const missing = lines.findIndex((l) => l.kind === "event" && !l.event);
+    if (missing >= 0) return showError(new Error(`Pick an event for condition ${missing + 1}`));
     if (!editing && config.audiences?.[key]) return showError(new Error(`There is already an audience called ${name}`));
     save(key, { name: name.trim(), rule: toRule(match, lines), destinations: to });
     done();
@@ -247,7 +306,7 @@ function Builder({ config, editing, targets, save, done }: { config: Config; edi
   }
 
   return (
-    <form onSubmit={submit} className="grid max-w-3xl gap-6">
+    <form onSubmit={submit} className="grid gap-6">
       <div className="grid gap-2">
         <Label htmlFor="audience-name">Name</Label>
         <Input id="audience-name" required value={name} onChange={(e) => setName(e.target.value)} placeholder="Lapsed buyers" className="max-w-sm" />
@@ -353,11 +412,10 @@ function Builder({ config, editing, targets, save, done }: { config: Config; edi
         <legend className="mb-1 font-medium">Sync to</legend>
         {targets.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            No ad account takes audiences yet. Add Meta custom audiences, Google Ads Customer Match or TikTok custom audiences on the{" "}
+            No ad account takes audiences yet.{" "}
             <Link to="../destinations" relative="path" className="underline underline-offset-4">
-              Destinations
-            </Link>{" "}
-            page.
+              Add one
+            </Link>
           </p>
         ) : (
           targets.map((t) => (
@@ -367,16 +425,14 @@ function Builder({ config, editing, targets, save, done }: { config: Config; edi
             </label>
           ))
         )}
-        <p className="text-sm text-muted-foreground">Only members who granted the destination's purposes are sent. Someone who leaves, withdraws or is erased is removed at the next sync.</p>
+        <p className="text-sm text-muted-foreground">Only members who consented are sent. Anyone who leaves is removed at the next sync.</p>
       </fieldset>
 
       <div className="flex gap-2">
         <Button type="submit">{editing ? "Save changes" : "Add to draft"}</Button>
-        {editing && (
-          <Button type="button" variant="ghost" onClick={done}>
-            Cancel
-          </Button>
-        )}
+        <Button type="button" variant="ghost" onClick={done}>
+          Cancel
+        </Button>
       </div>
     </form>
   );
@@ -385,14 +441,9 @@ function Builder({ config, editing, targets, save, done }: { config: Config; edi
 function EventLine({ l, i, events, props, set }: { l: Extract<Line, { kind: "event" }>; i: number; events: string[]; props: string[]; set: (l: Line) => void }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Input aria-label={`Condition ${i + 1} event`} required list="planned-events" placeholder="Order Completed" value={l.event} onChange={(e) => set({ ...l, event: e.target.value, prop: "", value: "" })} className="w-52" />
-      <datalist id="planned-events">
-        {events.map((e) => (
-          <option key={e} value={e} />
-        ))}
-      </datalist>
+      <EventPicker label={`Condition ${i + 1} event`} events={events} value={l.event} onChange={(event) => set({ ...l, event, prop: "", value: "" })} className="w-52" />
       <Select value={l.measure} onValueChange={(v) => set({ ...l, measure: v as typeof l.measure })}>
-        <SelectTrigger aria-label={`Condition ${i + 1} how often`} className="w-52">
+        <SelectTrigger aria-label={`Condition ${i + 1} how often`} className="w-44">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -404,11 +455,11 @@ function EventLine({ l, i, events, props, set }: { l: Extract<Line, { kind: "eve
         </SelectContent>
       </Select>
       {l.measure !== "once" && (
-        <Input aria-label={`Condition ${i + 1} number`} type="number" min={0} required value={l.n} onChange={(e) => set({ ...l, n: e.target.value })} className="w-24" />
+        <Input aria-label={`Condition ${i + 1} number`} type="number" min={0} required value={l.n} onChange={(e) => set({ ...l, n: e.target.value })} className="w-16" />
       )}
       {(l.measure === "atLeast" || l.measure === "atMost") && <span>times</span>}
       <span>in the last</span>
-      <Input aria-label={`Condition ${i + 1} days`} type="number" min={1} required value={l.days} onChange={(e) => set({ ...l, days: e.target.value })} className="w-20" />
+      <Input aria-label={`Condition ${i + 1} days`} type="number" min={1} required value={l.days} onChange={(e) => set({ ...l, days: e.target.value })} className="w-16" />
       <span>days</span>
       {props.length > 0 && (
         <span className="flex basis-full flex-wrap items-center gap-2">
@@ -441,10 +492,10 @@ function EventLine({ l, i, events, props, set }: { l: Extract<Line, { kind: "eve
 // D25: the properties an event is counted by, so a rule can filter by them.
 function Properties({ config, edit, change }: { config: Config; edit: boolean; change: (fn: (c: Config) => void) => void }) {
   const rollups = config.rollups ?? {};
+  const [event, setEvent] = useState("");
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    const event = String(f.get("event") ?? "").trim();
     const props = String(f.get("props") ?? "")
       .split(",")
       .map((p) => p.trim())
@@ -454,9 +505,10 @@ function Properties({ config, edit, change }: { config: Config; edit: boolean; c
       c.rollups = { ...(c.rollups ?? {}), [event]: props.slice(0, 3) };
     });
     e.currentTarget.reset();
+    setEvent("");
   }
   return (
-    <Section id="properties" title="Properties to filter by" lede="Up to three properties of an event that audience rules can filter by, such as an order's category. They count from when they are published.">
+    <Section id="properties" title="Properties to filter by" lede="Up to three per event, such as an order's category. Counted from when published.">
       {Object.keys(rollups).length > 0 && (
         <ul className="mb-4 grid max-w-3xl gap-2">
           {Object.entries(rollups).map(([event, props]) => (
@@ -476,15 +528,8 @@ function Properties({ config, edit, change }: { config: Config; edit: boolean; c
       {edit && (
         <form onSubmit={submit} className="flex max-w-3xl flex-wrap items-end gap-3">
           <div className="grid gap-2">
-            <Label htmlFor="rollup-event">Event</Label>
-            <Input id="rollup-event" name="event" required list="planned-events-props" placeholder="Order Completed" className="w-52" />
-            <datalist id="planned-events-props">
-              {Object.keys(config.plan)
-                .filter((k) => k !== "*")
-                .map((e) => (
-                  <option key={e} value={e} />
-                ))}
-            </datalist>
+            <Label>Event</Label>
+            <EventPicker label="Event" value={event} onChange={setEvent} events={Object.keys(config.plan).filter((k) => k !== "*").sort()} className="w-52" />
           </div>
           <div className="grid gap-2">
             <Label htmlFor="rollup-props">Properties, comma separated</Label>
@@ -523,7 +568,7 @@ function TraitQueries({ config, edit, change, warehouses }: { config: Config; ed
     <Section
       id="trait-queries"
       title="Traits from your warehouse"
-      lede="A query your warehouse answers on a schedule. Its first column finds each person by an identifier, and every other column becomes a trait you can build audiences on. It only reads, and it never adds people."
+      lede="A scheduled query. The first column finds the person, every other column becomes a trait. It never adds people."
     >
       {Object.keys(queries).length > 0 && (
         <ul className="mb-4 grid max-w-3xl gap-3" aria-label="Trait queries">

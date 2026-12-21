@@ -769,10 +769,13 @@ test("B114 B118 a marketer builds an audience, counts it before saving, and it h
 
   await signIn(page, mia);
   await page.goto(`${app.url}/w/${ws}/audiences`);
-  await expect(page.getByText("No audiences yet.")).toBeVisible();
-  const builder = page.getByRole("region", { name: "New audience" });
+  await expect(page.getByText("No audiences yet")).toBeVisible();
+  await page.getByRole("button", { name: "New audience" }).first().click();
+  const builder = page.getByRole("dialog", { name: "New audience" });
   await builder.getByLabel("Name").fill("Repeat buyers");
-  await page.getByLabel("Condition 1 event").fill("Order Completed");
+  await page.getByLabel("Condition 1 event").click();
+  await page.getByPlaceholder("Search or type a name").fill("Order Completed");
+  await page.keyboard.press("Enter");
   await page.getByLabel("Condition 1 how often").click();
   await page.getByRole("option", { name: "at least", exact: true }).click();
   await page.getByLabel("Condition 1 number").fill("2");
