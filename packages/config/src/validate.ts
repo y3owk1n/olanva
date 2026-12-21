@@ -84,6 +84,9 @@ function audienceIssues(config: Config, catalogue: Record<string, DestinationMod
   // An audience reached again from itself.
   const inside = (from: string, seen: Set<string>): boolean => (uses.get(from) ?? []).some((n) => seen.has(n) || inside(n, new Set([...seen, n])));
   for (const key of uses.keys()) if (inside(key, new Set([key]))) issues.push({ path: `audiences.${key}.rule`, message: "an audience cannot include itself, even through another audience" });
+  // B112: members are sent only with each listed purpose granted, so none listed would send everyone.
+  for (const [key, d] of Object.entries(config.destinations))
+    if (catalogue[d.module]?.audience && !d.purposes.length) issues.push({ path: `destinations.${key}.purposes`, message: "an audience destination needs a purpose its members grant, such as marketing" });
   for (const [key, q] of Object.entries(config.traitQueries)) {
     const dest = config.destinations[q.warehouse];
     if (!dest || !catalogue[dest.module]?.warehouse?.query) issues.push({ path: `traitQueries.${key}.warehouse`, message: `no warehouse named ${q.warehouse} that answers queries` });
