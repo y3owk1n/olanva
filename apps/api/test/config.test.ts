@@ -166,6 +166,27 @@ test("B152 publish takes a chosen subset, and a draft on a stale base is refused
   expect((await users.mia!.post(`${path}/publish`)).status).toBe(200);
 });
 
+test("B223 one unpublished change or all of them are discarded, back to the published version, and a stale copy is refused", async () => {
+  const { path, users } = await h.workspace({ mia: { role: "marketer" }, vic: { role: "viewer" } });
+  const hook = (url: string) => ({ module: "webhook", settings: { url } });
+  await users.mia!.put(`${path}/draft`, { config: { v: 1, destinations: { a: hook("https://a.example/in") } } });
+  await users.mia!.post(`${path}/publish`);
+  await users.mia!.put(`${path}/draft`, { config: { v: 1, destinations: { a: hook("https://a2.example/in"), b: hook("https://b.example/in") }, plan: { "Lead Created": {} } } });
+  const d = (await users.mia!.get(`${path}/draft`)).body;
+  expect(d.changes.map((c: any) => c.item)).toEqual(["destinations.a", "destinations.b", "plan.Lead Created"]);
+
+  expect((await users.vic!.post(`${path}/draft/discard`, { revision: d.revision })).status).toBe(403);
+  const one = await users.mia!.post(`${path}/draft/discard`, { items: ["destinations.a"], revision: d.revision });
+  expect(one.status).toBe(200);
+  expect(one.body.changes.map((c: any) => c.item)).toEqual(["destinations.b", "plan.Lead Created"]);
+  expect(one.body.config.destinations.a.settings.url).toBe("https://a.example/in");
+  expect((await users.mia!.post(`${path}/draft/discard`, { revision: d.revision })).status).toBe(409);
+
+  const all = await users.mia!.post(`${path}/draft/discard`, { revision: one.body.revision });
+  expect(all.body.changes).toEqual([]);
+  expect(all.body.config).toEqual((await users.mia!.get(`${path}/versions/1`)).body.version.body);
+});
+
 test("B153 rollback needs no approval and is audited with who and why", async () => {
   const { path, users } = await h.workspace({ mia: { role: "marketer" }, ana: { role: "marketer", approver: true } });
   await users.mia!.put(`${path}/draft`, { config: hookConfig() });

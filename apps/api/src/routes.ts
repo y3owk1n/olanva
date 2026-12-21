@@ -8,7 +8,7 @@ import { workspace } from "./actor.js";
 import { audit } from "./audit.js";
 import { ApiError, need, type ApiDeps, type Env } from "./context.js";
 import { body } from "./body.js";
-import { approve, draftView, publish, published, putDraft, rebase, rollback } from "./drafts.js";
+import { approve, discard, draftView, publish, published, putDraft, rebase, rollback } from "./drafts.js";
 import { observe } from "./observe.js";
 import { preview } from "./preview.js";
 import { testSchema, vendorCheck, vendorTest } from "./vendor-test.js";
@@ -123,6 +123,11 @@ export function routes(deps: ApiDeps) {
     need(c.get("member"), "edit");
     const { config, revision } = await body(c.req.raw, z.object({ config: z.unknown(), revision: z.number().int() }));
     return c.json(await c.get("ws")((tx) => putDraft(deps, tx, c.get("member").workspaceId, c.get("actor"), config, revision)));
+  });
+  w.post("/draft/discard", async (c) => {
+    need(c.get("member"), "edit");
+    const b = await body(c.req.raw, z.object({ items: z.array(z.string()).min(1).optional(), revision: z.number().int() }));
+    return c.json(await c.get("ws")((tx) => discard(deps, tx, c.get("member").workspaceId, c.get("actor"), b)));
   });
   w.post("/draft/rebase", async (c) => {
     need(c.get("member"), "edit");

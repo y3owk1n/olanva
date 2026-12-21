@@ -122,6 +122,17 @@ export async function putDraft(deps: ApiDeps, tx: Tx, ws: string, actor: Actor, 
   return draftView(deps, tx, ws);
 }
 
+// B223: chosen changes, or all of them, go back to how the draft's base had them.
+export async function discard(deps: ApiDeps, tx: Tx, ws: string, actor: Actor, req: { items?: string[] | undefined; revision: number }) {
+  const [d] = await tx.select().from(drafts).where(eq(drafts.workspaceId, ws));
+  if (!d) return draftView(deps, tx, ws);
+  const draft = configSchema.parse(d.body);
+  const base = (await versionConfig(tx, ws, d.baseVersion)) ?? (await published(tx, ws)).config;
+  const drop = req.items && new Set(req.items);
+  const keep = drop ? diff(base, draft).map((c) => c.item).filter((i) => !drop.has(i)) : [];
+  return putDraft(deps, tx, ws, actor, applyItems(base, draft, keep), req.revision);
+}
+
 // D23: an approval records the hashes of the items it covers.
 export async function approve(deps: ApiDeps, tx: Tx, ws: string, actor: Actor, seen: Record<string, string>) {
   const view = await draftView(deps, tx, ws);
