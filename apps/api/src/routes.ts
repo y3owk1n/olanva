@@ -25,7 +25,7 @@ import { connectionFor, parseSettings, sourceRoutes } from "./sources.js";
 import { connectors } from "@fluxwren/sources";
 
 
-// A plugin may bring its own copy of zod (D30), whose schema this one may not read. Then the
+// A plugin's settings schema from a zod this one cannot read, such as zod 3 (D30). Then the
 // console shows no settings form, and publish still checks the settings.
 function jsonSchema(s: z.ZodType): object {
   try {
