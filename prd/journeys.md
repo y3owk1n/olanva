@@ -179,18 +179,11 @@ Google as deltas. Each destination shows the vendor's reported status and
 last sync time (B111, B115). A customer who asks to be erased drops out at
 the next sync (B116).
 
-## Marketer: a WhatsApp win-back
+## Marketer: a win-back in Klaviyo
 
-The team has no engagement tool. The marketer connects WhatsApp Cloud API as
-a channel and picks the approved template "We miss you". They build a flow:
-trigger on joining the audience "Bought 2+ times, none in 60 days", wait 1
-day, check `whatsapp` subscription, send the template with `first_name`. The
-preview says 312 profiles would receive it now, 41 are skipped as not
-subscribed (B192, B197). Test sends to the marketer's own phone. After
-approval it publishes. A customer replies STOP, and their WhatsApp
-subscription ends within a minute (B195). The flow's sends, deliveries and
-reads show as events on each profile (B199).
-
-If the team already used Klaviyo, the same audience would sync to Klaviyo
-instead and the campaign would live there (B190).
+The team sends from Klaviyo. The marketer syncs the audience "Bought 2+
+times, none in 60 days" to Klaviyo with `first_name`, and picks
+`Order Completed` as an event Klaviyo gets. A Klaviyo flow triggers on
+joining the list and stops when an `Order Completed` arrives. Klaviyo sends
+the email, and its unsubscribe stays Klaviyo's (B190, B213).
 

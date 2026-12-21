@@ -104,10 +104,9 @@ graph, no profiles, no durable delivery log with replay and no erasure. See
   provider and the GTM `dataLayer` already hold events and customers. Source
   connectors bring them in, and CRM stages go back to ad platforms as offline
   conversions (D27).
-- **Act on the data**: segments become email, SMS and WhatsApp, either by
-  syncing audiences and traits to the engagement tool the team already uses,
-  or through built-in flows that send through a channel the team connects
-  (D29).
+- **Act on the data**: audiences, traits and chosen events go to the
+  engagement tool the team already uses, which sends the email, SMS or
+  WhatsApp (D29).
 - **Events without a ticket**: a marketer defines events from page URLs,
   clicks, form submits and the `dataLayer`, previewed and approved like any
   change (D24).
@@ -157,8 +156,7 @@ out. Some tools are both.
 | Commerce | Shopify (web pixel and order webhooks), WooCommerce | yes | |
 | Payments | Stripe | yes | |
 | CRM | HubSpot, Salesforce, Pipedrive | yes | yes |
-| Engagement tools | Klaviyo, Customer.io, Braze, Mailchimp, Brevo, Dittofeed | delivery events | audiences, traits, events |
-| Channels, built in | email (SES, Resend, Postmark, SMTP), SMS (Twilio, Vonage), WhatsApp (Cloud API) | delivery events | flows |
+| Engagement tools | Klaviyo, Customer.io, Braze, Mailchimp, Brevo, Dittofeed | | audiences, traits, events |
 | Ad platforms | Meta, Google Ads, TikTok, LinkedIn, Microsoft Ads | | yes |
 | Analytics | GA4, PostHog, Mixpanel, Amplitude | | yes |
 | Files | CSV import of customers and offline conversions | yes | |
@@ -203,9 +201,9 @@ These are permanent edges of the product, not deferrals.
   a deploy. Pasting custom JavaScript into the page is not offered. Browser
   code ships only as a catalogue module, core or installed by an admin as a
   plugin, and codeless events only as declarative rules (D16, D24, D30).
-- **Not a campaign suite.** Built-in flows are short and linear. Branching
-  journeys, A/B tests, an email designer and a shared inbox stay in
-  engagement tools, which Fluxwren feeds (D29).
+- **Not a sender.** It sends no email, SMS or WhatsApp itself. Journeys,
+  templates, deliverability and opt-outs stay in engagement tools, which
+  Fluxwren feeds (D29).
 - **Not a warehouse.** It writes to one and, from step 11, reads traits from
   one. Its own history is the raw log plus per-profile daily rollups for
   audiences (D25), not a queryable event store.
@@ -239,11 +237,6 @@ These are permanent edges of the product, not deferrals.
 - **Matching offline conversions.** A deal closed in the CRM converts only if
   the profile kept a click id, a Meta lead id, or a hashable email or phone
   from the original visit. Coverage is shown, not assumed.
-- **Messaging is regulated and fragile.** Marketing email needs an
-  authenticated sending domain and a working unsubscribe, SMS and WhatsApp
-  need recorded opt-in, WhatsApp sends only pre-approved templates and bills
-  per delivered message. Subscriptions, suppression and a send ledger exist
-  so a retry never messages someone twice and an opt-out is never missed.
 - **Shopify stores bend the cookie rules.** A Shopify app proxy gives the
   store a path on its own domain (`/apps/...`), but Shopify strips `Cookie`
   and `Set-Cookie` on that path, so D5's server-set cookie is not available.
@@ -321,9 +314,9 @@ Each step ends with its behaviours passing.
 10. Warehouse destinations: BigQuery, Snowflake, ClickHouse, Postgres.
 11. Audiences: builder, rollup-based rules, sync to Meta, Google and TikTok.
     Traits read from the warehouse.
-12. Activation: engagement tool syncs (Klaviyo, Customer.io, Braze,
-    Mailchimp, Brevo, Dittofeed), subscriptions per channel, flows, channel
-    modules for email, SMS and WhatsApp, plugin installs.
+12. Activation: engagement tool syncs of audiences, traits and events
+    (Klaviyo, Customer.io, Braze, Mailchimp, Brevo, Dittofeed), plugin
+    installs.
 13. Mobile SDKs, Python and Go server SDKs.
 14. Edge collector. Hosted multi-tenant mode with sandboxed transforms and
     plugins.

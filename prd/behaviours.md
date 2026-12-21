@@ -213,12 +213,12 @@ payload a destination module produces. The tag is the build order step in
 ## Privacy operations
 
 - B90 [9] `fluxwren erase` with any identifier suppresses the profile and
-  deletes its traits, identifiers, click ids, rollups, subscriptions, flow
-  runs, send ledger rows and audience memberships, deletes the raw log keys
+  deletes its traits, identifiers, click ids, rollups and audience
+  memberships, deletes the raw log keys
   of all its identifiers, removes it from synced audiences, and calls
   `erase` on every destination module that has one. The suppression keeps
-  only hashed identifiers. Subscriptions, flow runs, send ledger rows and
-  audience memberships are deleted from the steps that add them (11, 12).
+  only hashed identifiers. Audience memberships are deleted from step 11,
+  which adds them.
 - B91 [9] An event carrying a suppressed identifier is dropped and counted,
   and written to neither the raw log nor the queue. This covers collected
   events, source connector records and CSV rows, so a pull source cannot
@@ -464,33 +464,11 @@ payload a destination module produces. The tag is the build order step in
 - B190 [12] An audience synced to Klaviyo, Customer.io, Braze, Mailchimp,
   Brevo or Dittofeed adds and removes members as they join and leave, and
   chosen traits update on the vendor's profile.
-- B191 [12] A flow runs its steps in order for each profile that meets its
-  trigger, at most once per trigger occurrence.
-- B192 [12] A marketing send goes only to a profile subscribed to that
-  channel. A missing subscription skips the step with reason `not
-  subscribed`.
-- B193 [12] Quiet hours delay a send to the next allowed time in the
-  recipient's time zone, and a frequency cap skips it with reason `cap`.
-- B194 [12] A retried send step never delivers a second message to the same
-  profile for the same flow run and step.
-- B195 [12] An unsubscribe link, a one-click unsubscribe header, an SMS STOP
-  or a WhatsApp opt-out ends that channel's subscription within one minute,
-  and records `Unsubscribed` with its source.
-- B196 [12] A WhatsApp send uses an approved template chosen in the console,
-  with its variables mapped to traits. A template not approved by Meta
-  cannot be selected.
-- B197 [12] Flow preview shows how many profiles would receive each send now
-  and a sample of them, and test sends only to the author.
-- B198 [12] Pausing a flow stops all pending sends within one minute. Resume
-  continues from each run's current step.
-- B199 [12] Delivery and engagement webhooks from a channel provider become
-  events on the profile (`Email Delivered`, `Email Opened`,
-  `Email Bounced`, `Message Read`).
-- B200 [12] A hard bounce or a spam complaint suppresses that email address
-  for marketing sends.
-- B212 [12] A subscription recorded by API or in the console is the
-  profile's for that channel, with its source and time. Under double opt-in
-  it stays `pending` until the person confirms by the link sent to them.
+- B213 [12] An event chosen for Klaviyo, Customer.io, Braze, Mailchimp,
+  Brevo or Dittofeed reaches the person in that tool as the tool's own
+  event with its properties, keyed by its event id where the tool dedupes
+  by one. It never makes anyone the tool can message who was not there
+  already, and an event that cannot go is skipped with the reason.
 - B201 [12] Installing a plugin shows the hosts it calls and the purposes it
   needs, and a plugin with a browser part stays off the site until an admin
   enables that part.
@@ -501,7 +479,7 @@ payload a destination module produces. The tag is the build order step in
   its time and source (browser, CRM field, CSV column, API). The most recent
   explicit choice from any source wins for that purpose.
 - B58 [7] An event with no browser context (a source connector record, a CSV
-  row, a server event without a request, an audience sync, a flow send) is
+  row, a server event without a request, an audience sync) is
   checked against its profile's consent at routing time.
 - B209 [7] A known visitor's withdrawal reaches their profile with no event
   after it, a banner replaying an older answer never outdates a newer

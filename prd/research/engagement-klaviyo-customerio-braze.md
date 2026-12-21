@@ -136,6 +136,7 @@ Sources (read 2026-12-21):
   - `id` is a ULID used for dedupe.
   - `data.from_address`, `recipient` and `reply_to` are reserved and override message settings.
   - Name max 100 bytes, data max 100,000 bytes (C3).
+- Whether an event makes a person Customer.io lacks is not documented on any page read 2026-12-21 (journeys/events, integrations/api/send-data, the v1 and v2 track pages), and no update-only flag is documented. Only a CSV event upload says the people "*must* already exist".
 - v2 batch op: `{"type":"person","action":"event","identifiers":{"email":"..."},"name":"plan_upgraded","timestamp":1764583200,"id":"<ULID>","attributes":{...}}`.
 
 **6. Deletion**
@@ -172,6 +173,7 @@ Sources (read 2026-12-21):
 - B11 https://www.braze.com/docs/partners/data_and_analytics/customer_data_platform/segment/segment_engage
 - B12 https://www.braze.com/docs/user_guide/channels/email/subscriptions
 - B13 https://www.braze.com/docs/user_guide/administer/personal/sdk_endpoints
+- B14 https://www.braze.com/docs/api/objects_filters/event_object (read 2026-12-21: the event object takes `_update_existing_only`, "If this value is omitted, Braze will create a new user profile if the `external_id` does not already exist")
 
 **1. Auth and instances**
 - `Authorization: Bearer <REST API key>` and `Content-Type: application/json` (415 without it) (B3).

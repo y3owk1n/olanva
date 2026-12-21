@@ -46,7 +46,6 @@ packages/browser/       browser SDK                          @fluxwren/browser
 packages/server/        server SDK, request context bridge   @fluxwren/server
 packages/destinations/  one folder per destination module    @fluxwren/destination-<name>
 packages/sources/       one folder per source connector      @fluxwren/sources
-packages/channels/      email, SMS, WhatsApp channel modules @fluxwren/channel-<name>
 packages/config/        defineConfig, config schema, build   @fluxwren/config
 packages/cli/           fluxwren init | workspace | source | pull | push | types | tail | replay | erase | export | doctor
 apps/ingest/            Hono: collector, receipts, source webhooks
@@ -357,7 +356,8 @@ API route, and roles are checked there (D19).
   counts members and how many have an email or phone before saving
   (B114). The same page lists the properties events are counted by and
   the trait queries with their last run (B113). An audience destination
-  lists the audiences synced to it in place of rules.
+  lists the audiences synced to it in place of rules, and an engagement
+  tool's also the events chosen for it (B213).
 
 ## Destination module
 
@@ -406,6 +406,13 @@ platform, the values for an engagement tool, and a digest of the traits
 sent, so a changed trait is a delta. An erasure deletes an engagement
 tool's ledger rows as it asks the tool to delete the person.
 
+An engagement tool also takes the events its destination's `events` names,
+and no others (B213). Its module has a `server` part fed by `map` like any
+destination, and asks delivery for the profile's email, phone and user id on
+every event (`match.profile.always`). `skip(event, settings)` names why an
+event cannot go, such as no email, and a send result of `{ ok: true,
+skipped }` records a person the tool does not have as skipped.
+
 ```ts
 warehouse: {
   columns(settings) -> { [table]: { [column]: "text" | "number" | "boolean" | "timestamp" } },
@@ -437,112 +444,6 @@ Each module ships fixtures: input events and the exact vendor payload
 expected. The module test suite runs `map` against them. Nothing calls the
 vendor in tests.
 
-## Activation (D29)
-
-Config adds three sections. Secrets live in connections, as for
-destinations.
-
-```ts
-channels: {
-  mail: { module: "resend", connection: "resend", settings: { from: "Shop <hi@shop.example>", replyTo?: "..." } },
-  sms: { module: "twilio", connection: "twilio", settings: { from: "+15005550006" } },
-},
-messaging: {
-  timezone: "Europe/London",                     // when a profile has no timezone trait
-  quietHours: { from: "21:00", to: "08:00" },    // marketing sends only
-  cap: { email: { sends: 3, days: 7 } },         // marketing sends per profile and channel
-  doubleOptIn: { email: true },
-},
-flows: {
-  "cart-left": {
-    name: "Cart left", kind: "marketing",        // or transactional, which skips subscription, quiet hours and cap
-    trigger: { event: "Checkout Started", where?: Condition }
-           | { audience: "cart-left", on: "joined" | "left" }
-           | { trait: "plan" },                  // any change of the trait's value
-    steps: [                                     // at most 5, run in order, no branches
-      { wait: { days?: 1, hours?: 2, minutes?: 30 } },          // at most 30 days in all
-      { check: AudienceRule },                   // stop the run when false
-      { send: { channel: "mail", subject: "{{first_name|there}}, your cart", html: "...", text: "..." } },
-      { send: { channel: "wa", template: { name: "cart_v2", language: "en", variables: ["first_name|there"] } } },
-      { set: { trait: "nudged", value: true } },
-      { webhook: { url: "https://...", connection?: "..." } },
-    ],
-  },
-},
-```
-
-A template takes `{{trait}}` and `{{trait|default}}` and nothing else.
-Values are escaped for HTML. A trait with no value and no default skips the
-send with reason `missing trait`.
-
-A channel module has the destination module's shape for settings, secrets,
-`check` and `guide`, plus:
-
-```ts
-{
-  channel: "email" | "sms" | "whatsapp",
-  send(message, settings, ctx) -> { providerId },   // throws Refused (the provider said no),
-                                                    // Retry (it said not now) or anything else (unknown)
-  idempotent?: true,                    // takes our send id as a key, so an unknown outcome may be retried
-  webhook?: { verify(req, settings), map(body) -> ChannelEvent[] },   // delivery, engagement, opt-outs
-  templates?(settings, ctx) -> { name, language, status, variables }[],   // WhatsApp (B196)
-}
-```
-
-**Subscriptions.** A server source records one with
-`POST /v1/subscriptions` (`{ userId | anonymousId | email | phone, channel,
-status, source }`), and so does the console's profile screen. It queues a
-`subscription` record the router applies to the profile, as a consent
-record is (D31). With `messaging.doubleOptIn` on for the channel, a
-`subscribed` arrives as `pending` and a confirm message goes out through
-the channel. Its link, signed as an unsubscribe link is, makes it
-`subscribed`. Each change queues a `Subscribed` or `Unsubscribed` event
-with its source.
-
-**Runs.** The router starts runs in the same transaction that routes the
-event (router order step 6), so a run starts once per trigger occurrence
-(B191): `flow_runs` is unique on flow, profile and trigger key (the event
-id, the audience join or leave time, or the trait's new value and time). An
-audience trigger starts runs when `evaluateAudiences` records the join or
-leave. The worker's flow loop takes due runs (`next_at <= now`) with skip
-locked, runs one step each, and sets the next step's time. A run of a
-paused flow waits, and a resumed flow carries on from each run's step
-(B198). A run of a flow unpublished or with fewer steps than its step
-number ends `stopped`.
-
-**Sends (B192 to B194).** Before a send step calls the provider, in order:
-the profile's subscription to the channel (marketing only), the address's
-suppression, quiet hours in the profile's time zone (the `timezone` trait,
-which the browser SDK fills from the device when the profile has none,
-else `messaging.timezone`, else UTC), and the cap. A skip writes the
-reason. A delay moves `next_at` to the end of quiet hours. Then the worker
-commits the ledger row (`sends`, unique on run and step) as `sending`, and
-only then calls the provider. A provider id makes it `sent`. Refused makes
-it `failed`. Retry puts it back for a later attempt. Anything else, a
-timeout included, makes it `unknown` and is never sent again, unless the
-module is idempotent. A provider webhook moves a send on by its provider id.
-
-**Opt-outs (B195, B200).** Every marketing email carries an unsubscribe
-link and the `List-Unsubscribe` and `List-Unsubscribe-Post` headers, both
-naming `/v1/unsubscribe/<token>` on the collector. The token is an HMAC of
-workspace, profile, channel and send under the instance key. A GET shows a
-page with one button. Only the POST unsubscribes, so mail scanners that
-fetch links change nothing. An SMS STOP, a WhatsApp opt-out and a provider's
-unsubscribe event arrive by the channel's webhook. Each writes the
-subscription as `unsubscribed` with its source and queues an
-`Unsubscribed` event. A hard bounce or a complaint suppresses the address
-for marketing on that channel.
-
-**Webhooks (B199).** A channel's provider calls
-`/v1/channels/<channel id>/webhook` on the collector, where the channel id
-is a stable id the console makes with the channel. The module verifies the
-request against its secrets and the public collector URL, then maps it to
-events (`Email Delivered`, `Email Opened`, `Email Bounced`, `Message Read`)
-whose id is the provider's message id and event type, so a repeat is the
-same event. The collector answers 200 once the events are queued, and 5xx
-on its own fault, never 4xx, as Postmark drops a webhook on a 4xx. The
-router finds the profile through the send's provider id.
-
 ## Postgres tables
 
 ```
@@ -573,13 +474,7 @@ audience_syncs(audience, destination, list_id, last_sync_at, reconciled_at, vend
 audience_sent(audience, destination, profile_id, keys)                  # D25, the hashes the vendor holds
 trait_query_state(query, last_run_at, rows, matched, last_error)       # B113
 checklist(item, satisfied_at, last_seen_at)                           # D26
-subscriptions(profile_id, channel, status, source, changed_at)        # D29, status subscribed | pending | unsubscribed
-suppressions(channel, address, reason, at)                            # B200, an address, as bounces and complaints name one
-flow_state(flow, paused_at)                                           # B198, outside config so a pause needs no publish
-flow_runs(id, flow, profile_id, trigger_key, step, next_at, status)   # unique per flow, profile and trigger key (B191)
-sends(id, run_id, step, profile_id, channel, address, provider_id, status, reason, attempts, at)   # ledger, unique per run and step (B194)
-channel_hooks(id, channel)                                            # the stable id in a channel's webhook URL
-plugins(package, version, integrity, enabled_browser, hosts, purposes) # D30
+plugins(package, version, enabled_browser, hosts, purposes)           # D30
 alerts(id, destination, rule, raised_at, cleared_at)
 ingest_queue(id, event_id, source_id, received_at, body, locked_until)    # until the router takes it
 events(id, event_id, source_id, received_at, type, name, anonymous_id, user_id, config_version, body)   # routed events
@@ -655,8 +550,6 @@ them, attached the plan verdict and written the raw log.
    (the profile's, for an event no browser collected, B58), the event
    filter, the delivery path and the `routeFrom` rule (B27), then create a
    delivery or a skip.
-6. Flows: start a run for each published flow whose trigger the event or a
-   trait change meets (D29).
 
 One router at a time works on a workspace (a transaction advisory lock), so
 two batches whose events share identifiers never deadlock. A merge keeps

@@ -114,12 +114,4 @@
   (D26).
 - **Engagement tool**: an external product that sends campaigns and
   journeys (Klaviyo, Customer.io, Braze). Fed by sync (D29).
-- **Flow**: a built-in trigger with up to 5 linear steps that can send a
-  message (D29).
-- **Channel module**: a catalogue module that sends email, SMS or WhatsApp
-  and turns provider webhooks back into events.
-- **Subscription**: a profile's opt-in to marketing on one channel, with its
-  source and time. Separate from cookie consent.
-- **Send ledger**: one row per flow run, step and profile, so a send happens
-  once (B194).
 - **Plugin**: a module an admin installs from npm into the catalogue (D30).

@@ -95,7 +95,7 @@ Lines marked **OBSERVED** come from live unauthenticated probes made today with 
 ```
   `event_name` max 255 chars, `[A-Za-z0-9_-]` only. Properties max 50 KB. These are stored as custom events and don't trigger ecommerce automations.
 - Batch: `POST /v3/events/batch`. The reference shows the body as `{"events":[...]}` (https://developers.brevo.com/reference/create-batch-events.md). **The guide disagrees.** Its prose and its cURL example send a bare top-level array `[ {...}, {...} ]`, while the OpenAPI requires an object with `events` (https://developers.brevo.com/openapi/events.json). The guide also gives **max 200 events and 512 KB body per request** (https://developers.brevo.com/docs/event-endpoints.md). Test both shapes before you pick one. Responses: 202 `{message,count}`, 207 partial `{errors:[{eventIndex:[..],message}]}`, 400 when all fail. Accepted events are not rolled back.
-- Not documented: whether an event for an unknown email creates a contact.
+- Not documented: whether an event for an unknown email creates a contact (create-event.md, event-endpoints.md and openapi/events.json checked again 2026-12-21). `event_properties` takes string, integer, boolean, object and array in the schema, and the prose adds number and date. Keys are letters, digits, `-` and `_`, up to 255.
 
 ### Delete
 - `DELETE /v3/contacts/{email-urlencoded}` (or `?identifierType=email_id`) returns 204. This is the full contact delete. The docs mention no separate GDPR or permanent variant. https://developers.brevo.com/reference/delete-contact.md

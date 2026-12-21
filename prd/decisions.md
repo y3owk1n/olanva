@@ -274,7 +274,7 @@ Console users sign in with email and password or OIDC. An install has
 instance admins, who create workspaces and install plugins. Each user has a
 role per workspace (D22): `owner` (users, sources, settings, everything),
 `marketer` (destinations, mappings, codeless rules, consent map, audiences,
-flows, publish when approvals allow, replay), `privacy` (erasure and
+publish when approvals allow, replay), `privacy` (erasure and
 export), `viewer` (read only). `approver` is a permission an owner grants to
 any owner or marketer. The admin API enforces roles, not just the UI. Vendor
 credentials are encrypted at rest with a key from the environment and are
@@ -541,39 +541,13 @@ the CLI and role checks (B123) run against it. A static SPA served by that
 API is one process, one port and one origin for auth cookies, which keeps
 self-hosting simple. Next.js fits a public website and docs later.
 
-## D29. Activation: sync to engagement tools first, built-in flows second
+## D29. Activation: sync to the engagement tool the team uses
 
-Marketers act on segments in two ways, and the console offers both from the
-audience screen.
-
-- **Sync** (the default path): audiences, traits and chosen events go to the
-  team's engagement tool as a destination (Klaviyo, Customer.io, Braze,
-  Mailchimp, Brevo, or Dittofeed, which is MIT and self-hostable). The tool
-  owns templates, journeys and deliverability.
-- **Flows** (built in): a trigger (event, audience joined or left, trait
-  changed), then up to 5 linear steps from a closed set: wait (up to 30
-  days), check a condition (stop if false), send through a channel, set a
-  trait, call a webhook. No branching, no loops.
-
-Channels are channel modules, the third catalogue kind after sources and
-destinations: email (SES, Resend, Postmark, SMTP), SMS (Twilio, Vonage),
-WhatsApp (Meta Cloud API, approved templates only). Each module sends,
-receives delivery and engagement webhooks as events (`Email Delivered`,
-`Message Read`, `Unsubscribed`), and handles opt-outs (unsubscribe link and
-one-click header for email, STOP for SMS, WhatsApp opt-out).
-
-Rules every send obeys:
-
-- A flow is marked marketing or transactional. Marketing sends need the
-  profile's subscription to that channel, a separate record from cookie
-  consent with its source and time. Double opt-in is available per channel.
-- Suppression, quiet hours in the recipient's time zone, and a frequency cap
-  per channel apply before every send.
-- Every send has a ledger row keyed by flow run, step and profile, so a retry
-  never sends twice.
-- Flows are drafts until published, need approval when the workspace says
-  so, preview who would receive them now, send a test to the author, and
-  have a pause switch.
+Marketers act on segments through their engagement tool. Audiences, traits
+and chosen events go to it as a destination (Klaviyo, Customer.io, Braze,
+Mailchimp, Brevo, or Dittofeed, which is MIT and self-hostable). The tool
+owns templates, journeys, deliverability and opt-outs. Fluxwren sends no
+message itself.
 
 An audience synced to an engagement tool is that tool's own idea of a group
 (a Klaviyo list, a Customer.io manual segment, a Mailchimp tag, a Brevo
@@ -586,19 +560,24 @@ no consent, Mailchimp `transactional`), or with no address to message
 has, and says how many it skipped. No trait is sent under a name the tool
 keeps for subscription.
 
-Templates use trait variables with defaults, in a closed syntax, previewed
-against real profiles. Rich email design comes from the engagement tool or
-pasted HTML.
+An event chosen for the tool goes to it as the tool's own event on the
+person, so a journey there can start from it. It is routed like any event,
+by the destination's purposes, and only the events the destination names
+go. As with a sync, it never makes anyone the tool can message: Klaviyo
+makes a profile with no consent, Braze runs in update-only mode, Mailchimp
+and Brevo skip a person they lack, and Customer.io and Dittofeed get events
+by user id, which makes no address.
 
 Why: most teams already pay for an engagement tool, and feeding it clean
-segments is the cheapest win. Teams without one, or who need a simple
-WhatsApp or email trigger, get flows without adopting another product. A
-full journey builder is a product of its own, so flows stay short.
+segments and events is the cheapest win. Sending email, SMS and WhatsApp
+well (deliverability, opt-out law, quiet hours, templates, provider
+webhooks) is a product of its own. Built-in flows and channels were
+specified and cut for that reason. A team with no tool can self-host
+Dittofeed beside Fluxwren.
 
 ## D30. Plugins are catalogue modules an admin installs
 
-Sources, destinations and channels share one module contract and one
-catalogue. The catalogue ships with the core modules. An admin can install
+Sources and destinations share one module contract and one catalogue. The catalogue ships with the core modules. An admin can install
 more from npm packages that export a module, and a marketer can then use
 them like any other. Self-hosted, an installed plugin is trusted code that
 runs in the worker, and a plugin with a browser part needs a separate admin
@@ -645,13 +624,12 @@ newer is known. An opt-out alone (`Sec-GPC`, a GPP US opt-out) is a choice
 too, carried as `signals.optedOut`. It records only those purposes as
 denied, since the rest of the state is a default. "No browser context" means
 the event carries no consent of its own. Events with no browser context
-(sources, CSV rows, server events without a request, audience syncs and
-flows) use the profile's consent at routing time. A profile with no record
+(sources, CSV rows, server events without a request and audience syncs)
+use the profile's consent at routing time. A profile with no record
 gets `necessary` only. Source connectors can map a CRM field to a purpose,
 and a CSV import must say where its consent comes from. Why: without this, a
 CRM deal or a webhook could never reach an ad platform (B50), or would reach
-one with no consent at all. Messaging subscriptions (D29) are a separate
-record because channel opt-in is a different legal basis.
+one with no consent at all.
 
 ## D32. Connections are write-once
 
