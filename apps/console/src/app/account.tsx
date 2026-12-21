@@ -31,11 +31,11 @@ export function Account({ email, instanceAdmin = false, compact = false }: { ema
             <Avatar className="size-7 rounded-md">
               <AvatarFallback className="rounded-md bg-primary text-[11px] font-semibold text-primary-foreground">{initials(email)}</AvatarFallback>
             </Avatar>
-            <span className="min-w-0 flex-1 truncate text-left text-sm font-normal">{email}</span>
+            <span className={compact ? "hidden truncate text-sm font-normal sm:inline" : "min-w-0 flex-1 truncate text-left text-sm font-normal"}>{email}</span>
             <ChevronsUpDown className="size-4 text-muted-foreground" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" side="top" className="w-60">
+        <DropdownMenuContent align="end" side={compact ? "bottom" : "top"} className="w-60">
           <DropdownMenuLabel className="truncate font-normal text-muted-foreground">{email}</DropdownMenuLabel>
           <DropdownMenuSeparator />
           {instanceAdmin && (

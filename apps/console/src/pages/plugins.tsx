@@ -1,14 +1,18 @@
 import { useState, type FormEvent } from "react";
-import { Link, Navigate } from "react-router";
+import { Navigate } from "react-router";
+import { Info, Puzzle, TriangleAlert } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Confirm } from "@/components/confirm";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { Account } from "@/app/account";
-import { Wordmark } from "@/app/brand";
+import { Bare } from "@/app/bare";
 import { ApiFailure, call } from "@/lib/api";
 import { showError, useMe } from "@/lib/workspace";
 
@@ -49,27 +53,23 @@ export function Plugins() {
   };
 
   return (
-    <main className="mx-auto max-w-2xl px-6 py-16">
-      <div className="flex items-start justify-between gap-6">
-        <Link to="/" aria-label="Workspaces">
-          <Wordmark className="text-2xl" />
-        </Link>
-        <Account email={me.data.email} />
-      </div>
-      <h1 className="mt-12 text-3xl font-semibold tracking-tight">Plugins</h1>
-      <p className="mt-3 text-muted-foreground">
-        Destinations and sources from npm, for every workspace. A plugin runs as part of Fluxwren and sees the data its modules are given, so install only code you trust. Changes load when the api, ingest and worker next restart.
-      </p>
-
+    <Bare email={me.data.email} instanceAdmin title="Plugins" lede="Destinations and sources from npm, for every workspace. A plugin runs inside Fluxwren, so install only code you trust.">
+      <Alert className="mb-6">
+        <Info />
+        <AlertDescription>Changes load when Fluxwren next restarts.</AlertDescription>
+      </Alert>
       {list.data?.length ? (
-        <ul className="mt-8 divide-y border-y">
+        <ul className="divide-y rounded-xl border bg-card" aria-label="Plugins">
           {list.data.map((p) => (
-            <li key={p.package} className="grid gap-3 py-5">
-              <div className="flex items-baseline justify-between gap-4">
-                <span className="font-mono text-[15px]">
-                  {p.package}@{p.version}
+            <li key={p.package} className="grid gap-3 p-5">
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                <span className="flex min-w-0 items-center gap-3">
+                  <Puzzle className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                  <span className="truncate font-mono text-sm">
+                    {p.package}@{p.version}
+                  </span>
                 </span>
-                <span className={p.status === "refused" ? "text-sm text-destructive" : "text-sm text-muted-foreground"}>{STATUS[p.status]}</span>
+                <Badge variant={p.status === "refused" ? "destructive" : "outline"}>{STATUS[p.status]}</Badge>
               </div>
               {p.reason && <p className="text-sm text-destructive">{p.reason}</p>}
               <Modules modules={p.modules.modules} />
@@ -104,32 +104,57 @@ export function Plugins() {
                 </Confirm>
               </div>
               <p className="text-xs text-muted-foreground">
-                Installed by {p.installedBy}. Pinned to {p.integrity.slice(0, 20)}…
+                Installed by {p.installedBy}. Pinned to <span className="font-mono">{p.integrity.slice(0, 20)}…</span>
               </p>
             </li>
           ))}
         </ul>
       ) : (
-        list.data && <p className="mt-8 text-muted-foreground">No plugins yet. Look one up by its npm name to see what it would do.</p>
+        list.data && (
+          <Empty className="border">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <Puzzle />
+              </EmptyMedia>
+              <EmptyTitle>No plugins yet</EmptyTitle>
+              <EmptyDescription>Look one up below to see what it would do before you install it.</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        )
       )}
 
-      <h2 className="mt-12 text-xl font-semibold">Add a plugin</h2>
-      <form onSubmit={inspect} className="mt-4 grid gap-3 sm:grid-cols-[1fr_8rem_auto]">
-        <Input name="package" placeholder="npm package, such as fluxwren-acme" aria-label="npm package" required maxLength={214} />
-        <Input name="version" placeholder="1.2.3" aria-label="Exact version" required maxLength={64} />
-        <Button type="submit" variant="outline" disabled={busy}>
-          Look it up
-        </Button>
+      <form onSubmit={inspect} className="mt-8 grid gap-4 rounded-xl border bg-card p-5" aria-labelledby="add-plugin">
+        <h2 id="add-plugin" className="text-lg font-semibold">
+          Add a plugin
+        </h2>
+        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_8rem]">
+          <Field>
+            <FieldLabel htmlFor="pkg">npm package</FieldLabel>
+            <Input id="pkg" name="package" placeholder="fluxwren-acme" required maxLength={214} />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="pkg-version">Exact version</FieldLabel>
+            <Input id="pkg-version" name="version" placeholder="1.2.3" required maxLength={64} />
+          </Field>
+        </div>
+        <div>
+          <Button type="submit" variant="outline" disabled={busy}>
+            Look it up
+          </Button>
+        </div>
       </form>
 
       {seen && (
-        <section className="mt-6 grid gap-4 rounded-md border p-5" aria-labelledby="seen">
-          <h3 id="seen" className="font-mono text-[15px]">
+        <section className="mt-4 grid gap-4 rounded-xl border-2 border-ring/40 bg-card p-5" aria-labelledby="seen">
+          <h3 id="seen" className="font-mono text-sm font-medium">
             {seen.plugin.package}@{seen.plugin.version}
           </h3>
           <Modules modules={seen.plugin.manifest.modules} />
           {seen.taken ? (
-            <p className="text-sm text-destructive">{seen.taken}</p>
+            <Alert variant="destructive">
+              <TriangleAlert />
+              <AlertDescription>{seen.taken}</AlertDescription>
+            </Alert>
           ) : (
             <div className="flex gap-3">
               <Button
@@ -151,7 +176,7 @@ export function Plugins() {
           )}
         </section>
       )}
-    </main>
+    </Bare>
   );
 }
 

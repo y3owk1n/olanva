@@ -1,10 +1,13 @@
 import { useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
+import { ChevronRight } from "lucide-react";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Account } from "@/app/account";
-import { Wordmark } from "@/app/brand";
+import { Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemSeparator, ItemTitle } from "@/components/ui/item";
+import { Bare } from "@/app/bare";
 import { ApiFailure, call, type Workspace } from "@/lib/api";
 import { showError, useMe, useWorkspaces } from "@/lib/workspace";
 
@@ -36,42 +39,50 @@ export function Workspaces() {
   }
 
   return (
-    <main className="mx-auto max-w-xl px-6 py-16">
-      <div className="flex items-start justify-between gap-6">
-        <Wordmark className="text-2xl" />
-        <Account email={me.data.email} />
-      </div>
-      <h1 className="mt-12 text-3xl font-semibold tracking-tight">Workspaces</h1>
-      {list.data.length === 0 ? (
-        <p className="mt-3 text-muted-foreground">You are not in a workspace yet. {me.data.instanceAdmin ? "Create the first one below." : "Ask a workspace owner to add you."}</p>
-      ) : (
-        <ul className="mt-6 divide-y border-y">
-          {list.data.map((w) => (
-            <li key={w.id}>
-              <Link to={`/w/${w.id}`} className="flex items-baseline justify-between gap-4 py-4 hover:text-ring focus-visible:outline-2">
-                <span className="text-lg font-medium">{w.name}</span>
-                <span className="text-sm text-muted-foreground">{ROLE[w.role]}</span>
-              </Link>
-            </li>
+    <Bare email={me.data.email} instanceAdmin={me.data.instanceAdmin} title="Workspaces" lede={list.data.length === 0 ? (me.data.instanceAdmin ? "Create the first one below." : "You are not in a workspace yet. Ask a workspace owner to add you.") : undefined}>
+      {list.data.length > 0 && (
+        <ItemGroup aria-label="Workspaces" className="rounded-xl border bg-card">
+          {list.data.map((w, i) => (
+            <div role="listitem" key={w.id}>
+              {i > 0 && <ItemSeparator />}
+              <Item asChild className="rounded-none hover:bg-accent/50">
+                <Link to={`/w/${w.id}`}>
+                  <ItemMedia>
+                    <Avatar className="size-9 rounded-lg">
+                      <AvatarFallback className="rounded-lg bg-primary text-sm font-semibold text-primary-foreground">{w.name.slice(0, 1).toUpperCase()}</AvatarFallback>
+                    </Avatar>
+                  </ItemMedia>
+                  <ItemContent>
+                    <ItemTitle className="text-base">{w.name}</ItemTitle>
+                    <ItemDescription>{ROLE[w.role]}</ItemDescription>
+                  </ItemContent>
+                  <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
+                </Link>
+              </Item>
+            </div>
           ))}
-        </ul>
+        </ItemGroup>
       )}
       {me.data.instanceAdmin && (
-        <p className="mt-10 text-sm">
-          <Link to="/plugins" className="underline underline-offset-4">
-            Plugins
-          </Link>{" "}
-          <span className="text-muted-foreground">add destinations and sources from npm for every workspace.</span>
-        </p>
-      )}
-      {me.data.instanceAdmin && (
-        <form onSubmit={create} className="mt-6 flex gap-3">
-          <Input name="name" placeholder="Workspace name, such as the shop's name" aria-label="Workspace name" required maxLength={100} />
-          <Button type="submit" disabled={busy}>
-            Create workspace
-          </Button>
+        <form onSubmit={create} className="mt-8 grid gap-3 rounded-xl border bg-card p-5">
+          <Field>
+            <FieldLabel htmlFor="ws-name">New workspace</FieldLabel>
+            <div className="flex flex-wrap gap-2">
+              <Input id="ws-name" name="name" placeholder="The shop's name" required maxLength={100} className="min-w-0 flex-1 basis-56" />
+              <Button type="submit" disabled={busy}>
+                Create workspace
+              </Button>
+            </div>
+            <FieldDescription>
+              Add destinations and sources from npm for every workspace in{" "}
+              <Link to="/plugins" className="underline underline-offset-4">
+                Plugins
+              </Link>
+              .
+            </FieldDescription>
+          </Field>
         </form>
       )}
-    </main>
+    </Bare>
   );
 }
