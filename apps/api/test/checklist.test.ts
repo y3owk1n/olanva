@@ -80,6 +80,10 @@ test("B170 checklist items tick themselves from traffic and publishing", async (
   await s.users.mia!.put(`${s.path}/draft`, { config: config({ module: "meta", settings: { pixelId: "1234567890" }, connection: "meta-main", purposes: ["necessary"] }) });
   const tested = async () => (await s.list()).items.find((i: any) => i.id === "tested").done;
   expect(await tested()).toBe(false);
+  // A webhook's test goes to its own live URL, so it does not tick it.
+  vendor.respond({ status: 200 });
+  expect((await s.users.mia!.post(`${s.path}/destinations/hook/test`, {})).body.ok).toBe(true);
+  expect(await tested()).toBe(false);
   const send = async () => (await s.users.mia!.post(`${s.path}/destinations/meta/test`, { code: "TEST1" })).body.ok;
   vendor.respond({ status: 400, body: { error: { message: "bad", code: 100 } } });
   expect(await send()).toBe(false);
@@ -107,7 +111,7 @@ test("B174 once complete, an item that stops being true is a warning and the che
     cookie,
   );
   await s.fromApi([{ type: "track", event: "Order Completed", messageId: "o1", userId: "u1", context: { ip: "203.0.113.9", userAgent: "UA" } }]);
-  // A webhook takes no test send, so setup completes without one.
+  // A webhook has no vendor test mode, so setup completes without a test.
   await s.users.mia!.put(`${s.path}/draft`, { config: { ...hookConfig(), consent: { adapter: { adapter: "api" } } } });
   await s.users.mia!.post(`${s.path}/publish`);
   expect((await s.list()).items.map((i: any) => i.id)).not.toContain("tested");

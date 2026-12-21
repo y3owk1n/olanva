@@ -81,6 +81,6 @@ export async function vendorTest(deps: ApiDeps, tx: Tx, ws: string, actor: Actor
     return { from: s.from, event: s.event, eventId: s.eventId, payload: s.payload, ok: r.ok, ...(r.ok ? { response: r.response ?? null } : { error: r.error }) };
   });
   const ok = out.every((r) => r.ok);
-  await audit(tx, ws, actor, now, "destination.test", name, { ok, events: out.length });
+  await audit(tx, ws, actor, now, "destination.test", name, { ok, events: out.length, mode: module.testMode });
   return { ok, results: out, skipped };
 }

@@ -136,9 +136,9 @@ const ITEMS: Item[] = [
     stale: "",
     freshMs: Number.POSITIVE_INFINITY,
     applies: testable,
-    // A test send the vendor took, from the audit log.
+    // A test send a vendor test mode took, from the audit log. A webhook's goes to its live URL.
     evidence: (tx, ws, _, since) =>
-      latest(tx, sql`select max(at) as at from audit_log where workspace_id = ${ws} and at > ${since} and action = 'destination.test' and (detail->>'ok')::boolean`),
+      latest(tx, sql`select max(at) as at from audit_log where workspace_id = ${ws} and at > ${since} and action = 'destination.test' and (detail->>'ok')::boolean and detail->>'mode' is distinct from 'marked'`),
   },
   {
     id: "published",
