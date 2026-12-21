@@ -193,8 +193,8 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
       () => call<{ conflicts: string[] }>("POST", `${path}/draft/rebase`),
       (r) =>
         r.conflicts.length
-          ? toast.warning("Their changes are in. Yours were kept where you both changed something", { description: r.conflicts.map(itemLabel).join(", ") })
-          : toast.success("Their changes are in your draft"),
+          ? toast.warning("Your draft now has the live version. Your edits were kept where both changed", { description: r.conflicts.map(itemLabel).join(", ") })
+          : toast.success("Your draft now has the live version"),
     );
 
   // A destination change, named by its tool.
@@ -209,7 +209,7 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
   const status = confirming
     ? `${plural(issues, "event")} in the preview would be refused by the tool and not sent. Publish anyway?`
     : d.rebaseNeeded
-      ? "Someone published since you started"
+      ? "A newer version went live"
       : waiting.length
         ? `${plural(waiting.length, "change")} waiting for approval`
         : "Nothing goes live until you publish";
@@ -223,10 +223,10 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-caution/40 bg-caution/10 px-4 py-3 text-sm">
                 <p className="flex items-center gap-2">
                   <GitBranch className="size-4 text-caution" />
-                  Someone published version {d.published} after you started. Bring their changes in before you publish.
+                  Version {d.published} went live after this draft started. Bring it in before you publish.
                 </p>
                 <Button variant="outline" size="sm" disabled={busy || !can(ws, "edit")} onClick={rebase}>
-                  Bring in their changes
+                  Bring in the live version
                 </Button>
               </div>
             )}

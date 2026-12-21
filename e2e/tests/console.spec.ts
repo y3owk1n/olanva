@@ -245,10 +245,10 @@ test("B152 publishing a draft whose base is no longer published is refused, and 
   await expect(page.getByText(/Rolled back\. Version 3 is live/)).toBeVisible();
 
   await page.getByRole("button", { name: "Review changes" }).click();
-  await expect(page.getByText(/Someone published version 3 after you started/)).toBeVisible();
+  await expect(page.getByText(/Version 3 went live after this draft started/)).toBeVisible();
   await expect(page.getByRole("button", { name: /^Publish/ })).toBeDisabled();
-  await page.getByRole("button", { name: "Bring in their changes" }).click();
-  await expect(page.getByText("Their changes are in your draft")).toBeVisible();
+  await page.getByRole("button", { name: "Bring in the live version" }).click();
+  await expect(page.getByText("Your draft now has the live version")).toBeVisible();
   await publish(page);
   await page.goto(`${app.url}/w/${ws}/destinations`);
   await expect(page.getByRole("link", { name: /Webhook/ })).toHaveText([/one/, /three/]);
