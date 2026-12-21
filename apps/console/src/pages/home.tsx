@@ -14,6 +14,7 @@ import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PageHeader } from "@/app/shell";
 import { RouteMap } from "@/pages/route-map";
+import { useSources } from "@/pages/sources";
 import { call, get, type Checklist, type ChecklistItem, type Health } from "@/lib/api";
 import { ago, count, when } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -112,6 +113,7 @@ export function Home() {
 // The marketer's next step, as one action, with how far setup has come.
 // Add a tool, test it, publish it, then consent. After that they wait on the developer.
 type Next = { title: string; why: string; action?: string; to?: string };
+const SITE: Next = { title: "Add your website", why: "Everything starts with your site's visits. Add it, then put its tag on your pages.", action: "Add your website", to: "sources" };
 const ADD: Next = { title: "Add your first tool", why: "Pick where your events should go, such as Meta or Google Analytics.", action: "Add a destination", to: "destinations" };
 const NEXT: Record<string, Next> = {
   tested: { title: "Send a test", why: "Open your destination and send a test. You see the tool's answer before anything goes live.", action: "Open destinations", to: "destinations" },
@@ -122,14 +124,17 @@ const NEXT: Record<string, Next> = {
 function NextStep({ items }: { items: ChecklistItem[] }) {
   const { ws } = useWorkspace();
   const draft = useDraft();
+  const sources = useSources();
   const done = items.filter((i) => i.done).length;
   const mine = ["tested", "published", "consent"].map((id) => items.find((i) => i.id === id)).find((i) => i && !i.done);
   const anyDestination = Object.keys(draft.data?.config.destinations ?? {}).length > 0;
   // A destination change waiting in the draft makes publishing the step, from the bar below.
   const waiting = draft.data?.changes.some((c) => c.item.startsWith("destinations."));
   const publish: Next = { title: "Publish your destination", why: "It waits in your draft. Review it in the bar below, then publish to start sending." };
-  if (!draft.data) return null;
-  const step = !anyDestination ? ADD : mine?.id === "published" && waiting ? publish : mine && NEXT[mine.id];
+  if (!draft.data || !sources.data) return null;
+  // Only an owner adds a website, so anyone else is told who does.
+  const site = can(ws, "manage") ? SITE : { title: SITE.title, why: "Everything starts with your site's visits. Ask a workspace owner to add it in Sources." };
+  const step = !sources.data.some((s) => s.type === "browser") ? site : !anyDestination ? ADD : mine?.id === "published" && waiting ? publish : mine && NEXT[mine.id];
   return (
     <section aria-label="Next step" className="mb-6 flex flex-wrap items-center gap-x-6 gap-y-4 rounded-xl bg-primary px-5 py-5 text-primary-foreground md:px-6">
       <div className="min-w-0 flex-1 basis-72">
