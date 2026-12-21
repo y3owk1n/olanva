@@ -3,11 +3,11 @@ import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import { cspReports, deliveries, drafts, events, replays, sources, violations, workspaces, type Tx } from "@fluxwren/db";
-import { configSchema, type Config } from "@fluxwren/config";
+import { configSchema, route, type Config, type Unrouted } from "@fluxwren/config";
 import { STANDARD_EVENTS } from "@fluxwren/spec";
 import type { DestinationModule } from "@fluxwren/destinations";
 import { audit } from "./audit.js";
-import { published } from "./drafts.js";
+import { published, versionConfig } from "./drafts.js";
 import { ApiError, need, type ApiDeps, type Env } from "./context.js";
 import { body } from "./body.js";
 
@@ -18,6 +18,15 @@ const SKIP_WORDS: Record<string, string> = {
   filter: "the event lacks what the destination needs, such as its vendor cookies",
   condition: "the event did not meet the destination's condition for it",
   "own account": "it came from this app account, so it is not sent back",
+};
+
+// B234: why a destination took no copy of an event.
+const UNROUTED_WORDS: Record<Unrouted | "later", string> = {
+  off: "It was turned off.",
+  "not listed": "This event isn't one it sends.",
+  warehouse: "It loads all events in batches, not one at a time.",
+  audiences: "It syncs audiences, not events.",
+  later: "It was published after this event arrived.",
 };
 
 // B129: the words a status is shown in, such as "accepted by PostHog" or "tag fired".
@@ -108,10 +117,20 @@ export function observe(deps: ApiDeps) {
       ]),
     );
     if (copies.length === 0) throw new ApiError(404, "no event with that id in the last retention window");
-    const { config } = await c.get("ws")((tx) => published(tx, ws));
+    // The first copy is the one routed, by the version live when it arrived.
+    const first = copies[0]!;
+    const [{ config }, routedBy] = await c.get("ws")((tx) => Promise.all([published(tx, ws), first.configVersion == null ? undefined : versionConfig(tx, ws, first.configVersion)]));
+    const taken = new Set(rows.map((d) => d.destination));
+    const notSent: { destination: string; module: string; why: Unrouted | "later"; reason: string }[] = [];
+    for (const [name, d] of Object.entries(routedBy?.destinations ?? {})) {
+      const r = route(d, deps.catalogue[d.module], first.body as Record<string, unknown>);
+      if (!taken.has(name) && "skip" in r) notSent.push({ destination: name, module: d.module, why: r.skip, reason: UNROUTED_WORDS[r.skip] });
+    }
+    for (const [name, d] of Object.entries(config.destinations)) if (!taken.has(name) && !routedBy?.destinations[name]) notSent.push({ destination: name, module: d.module, why: "later", reason: UNROUTED_WORDS.later });
     return c.json({
       eventId: id,
       copies,
+      notSent,
       deliveries: rows.map((d) => ({
         destination: d.destination,
         path: d.path,

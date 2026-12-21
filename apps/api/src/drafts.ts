@@ -12,7 +12,7 @@ export async function published(tx: Tx, ws: string): Promise<Published> {
   return v ? { version: v.version, config: configSchema.parse(v.body) } : { version: 0, config: EMPTY_CONFIG };
 }
 
-async function versionConfig(tx: Tx, ws: string, version: number): Promise<Config | undefined> {
+export async function versionConfig(tx: Tx, ws: string, version: number): Promise<Config | undefined> {
   if (version === 0) return EMPTY_CONFIG;
   const [v] = await tx.select().from(configVersions).where(and(eq(configVersions.workspaceId, ws), eq(configVersions.version, version)));
   return v ? configSchema.parse(v.body) : undefined;
