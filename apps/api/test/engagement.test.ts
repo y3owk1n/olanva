@@ -53,6 +53,7 @@ function fakeKlaviyo() {
       }
       return Response.json({ data: { type: "profile-bulk-import-job", id: "J1", attributes: { status: "queued" } } }, { status: 202 });
     }
+    if (url.pathname === "/api/profile-bulk-import-jobs/J1") return Response.json({ data: { type: "profile-bulk-import-job", id: "J1", attributes: { status: "complete", completed_count: 1, failed_count: 0 } } });
     if (url.pathname === "/api/profiles") {
       const wanted = [...filter.matchAll(/"([^"]*)"/g)].map((m) => m[1]);
       return Response.json({ data: [...profiles.values()].filter((p) => wanted.includes(p.email)).map((p) => ({ type: "profile", id: p.id })), links: {} });
@@ -182,22 +183,24 @@ function fakeCustomerio(): Tool {
 }
 
 // Braze's /users/track and /users/delete as its docs describe them, keyed by email.
-function fakeBraze(): Tool {
-  const people = new Map<string, Record<string, unknown>>([["jo@shop.example", {}], ["bo@shop.example", {}]]);
+function fakeBraze(refuse = new Set<string>()): Tool {
+  const people = new Map<string, Record<string, unknown>>([["jo@shop.example", {}], ["bo@shop.example", {}], ...[...refuse].map((e): [string, Record<string, unknown>] => [e, {}])]);
   const fetch: typeof globalThis.fetch = async (input, init) => {
     const url = new URL(String(input));
     expect(url.origin).toBe("https://rest.fra-01.braze.eu");
     if (new Headers(init?.headers).get("authorization") !== "Bearer braze-key-0123456789abcdef") return Response.json({ message: "Invalid API key" }, { status: 401 });
     const body = JSON.parse(String(init!.body));
     if (url.pathname === "/users/track") {
-      for (const { email, _update_existing_only, ...attrs } of body.attributes) {
+      const errors: object[] = [];
+      for (const [index, { email, _update_existing_only, ...attrs }] of body.attributes.entries()) {
         expect(_update_existing_only).toBe(true);
+        if (refuse.has(email)) errors.push({ type: "'email' is not a valid email address", input_array: "attributes", index });
         const p = people.get(email);
-        if (!p) continue;
+        if (!p || refuse.has(email)) continue;
         for (const [k, v] of Object.entries(attrs)) if (v === null) delete p[k];
           else p[k] = v;
       }
-      return Response.json({ message: "success", attributes_processed: body.attributes.length }, { status: 201 });
+      return Response.json({ message: "success", attributes_processed: body.attributes.length - errors.length, ...(errors.length && { errors }) }, { status: 201 });
     }
     if (url.pathname === "/users/delete") {
       for (const { email } of body.email_addresses) people.delete(email);
@@ -259,9 +262,9 @@ function fakeBrevo(): Tool {
 }
 
 const tools = [
-  { name: "Customer.io", module: "customerio", secrets: { apiKey: "sk_us_secret0123" }, settings: { traits: ["first_name", "plan", "unsubscribed"] }, as: { first_name: "first_name", plan: "plan" }, reserved: "unsubscribed", erased: "requested", fake: fakeCustomerio },
-  { name: "Braze", module: "braze", secrets: { apiKey: "braze-key-0123456789abcdef" }, settings: { instance: "https://rest.fra-01.braze.eu", traits: ["first_name", "plan", "email_subscribe"] }, as: { first_name: "first_name", plan: "plan" }, reserved: "email_subscribe", erased: "requested", fake: fakeBraze },
-  { name: "Brevo", module: "brevo", secrets: { apiKey: "xkeysib-0123456789abcdef" }, settings: { attributes: { first_name: "FIRSTNAME", plan: "PLAN" } }, as: { first_name: "FIRSTNAME", plan: "PLAN" }, reserved: "emailBlacklisted", erased: "confirmed", fake: fakeBrevo },
+  { name: "Customer.io", module: "customerio", secrets: { apiKey: "sk_us_secret0123" }, settings: { traits: ["first_name", "plan", "unsubscribed"] }, as: { first_name: "first_name", plan: "plan" }, reserved: "unsubscribed", erased: "requested", joins: "next day", fake: fakeCustomerio },
+  { name: "Braze", module: "braze", secrets: { apiKey: "braze-key-0123456789abcdef" }, settings: { instance: "https://rest.fra-01.braze.eu", traits: ["first_name", "plan", "email_subscribe"] }, as: { first_name: "first_name", plan: "plan" }, reserved: "email_subscribe", erased: "requested", joins: "next day", fake: () => fakeBraze() },
+  { name: "Brevo", module: "brevo", secrets: { apiKey: "xkeysib-0123456789abcdef" }, settings: { attributes: { first_name: "FIRSTNAME", plan: "PLAN" } }, as: { first_name: "FIRSTNAME", plan: "PLAN" }, erased: "confirmed", joins: "next sync", fake: fakeBrevo },
 ];
 
 test.each(tools)("B190 an audience synced to $name adds and removes the people it already has, never makes one, and updates chosen traits", async (tool) => {
@@ -278,7 +281,7 @@ test.each(tools)("B190 an audience synced to $name adds and removes the people i
   expect((await s.publish()).status).toBe(200);
   await s.collect([
     // A trait named like the tool's own subscription field never reaches it.
-    person("jo", { email: "jo@shop.example", first_name: "Jo", plan: "pro", [tool.reserved]: "yes" }, ads),
+    person("jo", { email: "jo@shop.example", first_name: "Jo", plan: "pro", ...(tool.reserved && { [tool.reserved]: "yes" }) }, ads),
     ...s.shopper("jo", null, ads, [2]),
     person("bo", { email: "bo@shop.example", first_name: "Bo" }, ads),
     ...s.shopper("bo", null, ads, [2]),
@@ -290,9 +293,21 @@ test.each(tools)("B190 an audience synced to $name adds and removes the people i
   expect(v.members()).toEqual(["bo@shop.example", "jo@shop.example"]);
   expect(v.people.has("cy@shop.example")).toBe(false);
   expect(v.people.get("jo@shop.example")).toMatchObject({ [tool.as.first_name]: "Jo", [tool.as.plan]: "pro" });
-  expect(v.people.get("jo@shop.example")).not.toHaveProperty(tool.reserved);
+  if (tool.reserved) expect(v.people.get("jo@shop.example")).not.toHaveProperty(tool.reserved);
 
-  await s.collect([person("jo", { plan: "max" }, ads), person("bo", {}, consent("analytics"))]);
+  // Cy joins the tool by other means. Where the tool names who it did not take, Cy is tried at
+  // the next sync. Otherwise the daily reconcile sends everyone again.
+  v.people.set("cy@shop.example", {});
+  s.clock.now += 20 * 60_000;
+  await s.run();
+  if (tool.joins === "next day") {
+    expect(v.members()).toEqual(["bo@shop.example", "jo@shop.example"]);
+    s.clock.now += 24 * 3_600_000;
+    await s.run();
+  }
+  expect(v.members()).toEqual(["bo@shop.example", "cy@shop.example", "jo@shop.example"]);
+
+  await s.collect([person("jo", { plan: "max" }, ads), person("bo", {}, consent("analytics")), person("cy", {}, consent("analytics"))]);
   s.clock.now += 20 * 60_000;
   await s.run();
   expect(v.people.get("jo@shop.example")).toMatchObject({ [tool.as.plan]: "max" });
@@ -343,6 +358,8 @@ test("B190 an audience synced to Mailchimp tags its members, adds a new person a
       }
       expect(method).toBe("PUT");
       expect(body).not.toHaveProperty("status");
+      // An address deleted permanently cannot come back (Mailchimp's delete-permanent page).
+      if (body.email_address === "zed@shop.example") return Response.json({ title: "Forgotten Email Not Subscribed", status: 400, detail: "zed@shop.example was permanently deleted and cannot be re-imported." }, { status: 400 });
       const m = members.get(body.email_address) ?? { status: body.status_if_new, merge_fields: {} };
       Object.assign(m.merge_fields, body.merge_fields ?? {});
       members.set(body.email_address, m);
@@ -365,8 +382,11 @@ test("B190 an audience synced to Mailchimp tags its members, adds a new person a
     ...s.shopper("jo", null, ads, [2]),
     person("cy", { email: "cy@shop.example", first_name: "Cy" }, ads),
     ...s.shopper("cy", null, ads, [2]),
+    person("zed", { email: "zed@shop.example" }, ads),
+    ...s.shopper("zed", null, ads, [2]),
   ]);
   await s.run();
+  expect((await s.audiences())[0].destinations[0]).toMatchObject({ vendor: { detail: { skipped: 1 } }, lastError: null });
   const tagged = () => [...[...tags.values()].find((t) => t.name === "Recent buyers")!.emails].sort();
   expect(tagged()).toEqual(["cy@shop.example", "jo@shop.example"]);
   // Jo keeps the subscription Mailchimp had. Cy is new, and not marketed to.
@@ -438,4 +458,33 @@ test("B190 an audience synced to Dittofeed sets a trait per audience on the same
   await runPrivacy({ ...(await s.deps()), now: () => new Date() });
   expect((await s.users.pia!.get(`${s.path}/privacy/requests/${asked.body.request.id}`)).body.request.report.destinations).toEqual([expect.objectContaining({ destination: "df", status: "confirmed" })]);
   expect(users.has("u-jo")).toBe(false);
+});
+
+test("B190 a person Braze refuses is left out and tried again, and the rest of the audience still syncs", async () => {
+  const v = fakeBraze(new Set(["zed@shop.example"]));
+  let tries = 0;
+  const counted: typeof fetch = async (input, init) => {
+    if (String(init?.body).includes("zed@shop.example")) tries++;
+    return v.fetch(input, init);
+  };
+  const s = await shop(
+    h,
+    {
+      destinations: { braze: { module: "braze", connection: "braze", settings: { instance: "https://rest.fra-01.braze.eu" }, purposes: ["marketing"] } },
+      audiences: { buyers: { name: "Recent buyers", rule: buyers, destinations: ["braze"] } },
+    },
+    { braze: { module: "braze", secrets: { apiKey: "braze-key-0123456789abcdef" } } },
+    counted,
+  );
+  expect((await s.publish()).status).toBe(200);
+  await s.collect([person("jo", { email: "jo@shop.example" }, ads), ...s.shopper("jo", null, ads, [2]), person("zed", { email: "zed@shop.example" }, ads), ...s.shopper("zed", null, ads, [2])]);
+  await s.run();
+  expect(v.members()).toEqual(["jo@shop.example"]);
+  expect((await s.audiences())[0].destinations[0]).toMatchObject({ vendor: { status: "synced", detail: { skipped: 1 } }, lastError: null });
+  // Tried again at the next sync, not only at the daily reconcile.
+  expect(tries).toBe(1);
+  s.clock.now += 20 * 60_000;
+  await s.run();
+  expect(tries).toBe(2);
+  expect((await s.audiences())[0].destinations[0]).toMatchObject({ vendor: { detail: { skipped: 1 } }, lastError: null });
 });
