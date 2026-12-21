@@ -5,6 +5,7 @@ import { Link } from "react-router";
 import { Bell, BellRing, HeartPulse, ShieldAlert, TriangleAlert } from "lucide-react";
 import { Confirm } from "@/components/confirm";
 import { TextField } from "@/components/text-field";
+import { EventPicker } from "@/components/event-picker";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -286,6 +287,7 @@ function AlertForm() {
   const [open, setOpen] = useState(false);
   const destinations = Object.keys(draft.data?.config.destinations ?? {});
   const [destination, setDestination] = useState<string>("");
+  const [event, setEvent] = useState("");
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -295,7 +297,7 @@ function AlertForm() {
       await call("POST", `${path}/alert-rules`, {
         name: text("name"),
         kind,
-        ...(kind === "dead" ? { destination } : kind === "silence" ? { source } : { event: text("event") }),
+        ...(kind === "dead" ? { destination } : kind === "silence" ? { source } : { event }),
         window: text("window"),
         ...(kind !== "silence" && { threshold: Number(text("threshold")), direction: kind === "dead" ? "above" : direction }),
         emails: text("emails").split(/[\s,]+/).filter(Boolean),
@@ -369,7 +371,10 @@ function AlertForm() {
             </Field>
           ) : (
             <>
-              <TextField label="Event" name="event" required placeholder="Order Completed" />
+              <Field>
+                <FieldLabel>Event</FieldLabel>
+                <EventPicker label="Event" value={event} onChange={setEvent} className="w-full" />
+              </Field>
               <Field>
                 <FieldLabel>Alert when the count is</FieldLabel>
                 <Select value={direction} onValueChange={(v) => setDirection(v as typeof direction)}>

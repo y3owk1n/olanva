@@ -22,6 +22,7 @@ import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { PageHeader } from "@/app/shell";
+import { EventPicker } from "@/components/event-picker";
 import { call, get, type AudienceStatus, type Condition, type Connection, type Destination, type FieldRule, type Health, type JsonSchema, type Module, type Path, type Rule, type Scalar, type Transform } from "@/lib/api";
 import { ago, count, deliveries } from "@/lib/format";
 import { SavedInput } from "@/lib/saved-input";
@@ -703,7 +704,7 @@ function ChosenEvents({ d, module, edit, update }: { d: Destination; module: Mod
             setEvent("");
           }}
         >
-          <Input value={event} onChange={(e) => setEvent(e.target.value)} placeholder="Order Completed" aria-label="Event to send" />
+          <EventPicker label="Event to send" value={event} onChange={setEvent} className="min-w-0 flex-1" />
           <Button type="submit" variant="outline">
             Add event
           </Button>
