@@ -88,16 +88,16 @@ async function readLock(dir: string): Promise<Lock> {
 export async function loadPlugins(db: Db, opts: { dir: string; install?: Installer }): Promise<Loaded[]> {
   const rows = await asSystem(db, (tx) => tx.select().from(plugins));
   if (!rows.length) return [];
-  await mkdir(opts.dir, { recursive: true });
   let lock = await readLock(opts.dir);
   if (!rows.every((r) => lock[r.package]?.version === r.version)) {
     const dependencies = Object.fromEntries(rows.map((r) => [r.package, r.version]));
-    await writeFile(join(opts.dir, "package.json"), `${JSON.stringify({ private: true, dependencies }, null, 2)}\n`);
     try {
+      await mkdir(opts.dir, { recursive: true });
+      await writeFile(join(opts.dir, "package.json"), `${JSON.stringify({ private: true, dependencies }, null, 2)}\n`);
       await (opts.install ?? npmInstall)(opts.dir);
     } catch (err) {
       // The process still starts, and events for these modules wait for the next start (B129).
-      const reason = `npm install failed: ${err instanceof Error ? err.message : String(err)}`;
+      const reason = `could not install: ${err instanceof Error ? err.message : String(err)}`;
       process.stderr.write(`plugins not loaded: ${reason}\n`);
       return rows.map((r) => ({ package: r.package, version: r.version, browser: r.browser, status: "refused", reason }));
     }

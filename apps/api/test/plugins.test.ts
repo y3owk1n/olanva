@@ -120,7 +120,7 @@ test("B201 a plugin whose installed package differs from the pinned integrity is
   expect(catalogue["acme"]).toBeUndefined();
   // Nor when npm cannot install it, and the process still starts.
   await rm(join(dir, "node_modules", ".package-lock.json"));
-  expect((await reload())[0]).toMatchObject({ status: "refused", reason: expect.stringMatching(/^npm install failed/) });
+  expect((await reload())[0]).toMatchObject({ status: "refused", reason: expect.stringMatching(/^could not install: /) });
 });
 
 test("B129 a plugin's events go with its own settings and secret, and wait with the reason while it is not loaded", async () => {
