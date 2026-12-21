@@ -208,6 +208,8 @@ test("B91 an erased person's events are dropped from the browser, connectors and
   // Counted where they were dropped: three at the door, one at the router.
   const dropped = await asSystem(h.t.db, (tx) => tx.execute<{ n: number }>(sql`select sum(suppressed)::int as n from source_days where workspace_id = ${s.ws}`));
   expect(dropped.rows[0]!.n).toBe(4);
+  const formsDays = (await mia.get(`${s.path}/sources/${forms.body.source.id}/health`)).body.days;
+  expect(formsDays.map((d: any) => d.suppressed)).toEqual([1]);
 });
 
 test("B94 an export by any identifier holds the person's profile, consent, sends and every raw log event, handed over once", async () => {

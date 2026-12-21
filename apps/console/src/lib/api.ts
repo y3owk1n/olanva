@@ -222,7 +222,7 @@ export type SourceHealth = {
   lastOkAt: string | null;
   lastError: { message: string; at: string } | null;
   hookUrl?: string;
-  days: { day: string; received: number; rejected: number }[];
+  days: { day: string; received: number; rejected: number; suppressed: number }[];
   rejections: { reason: string; count: number; lastSeenAt: string; sample: string | null }[];
 };
 export type MemberRow = { userId: string; email: string; name: string; role: Role; approver: boolean };

@@ -241,6 +241,7 @@ export function SourcePage() {
               <>
                 <DayCounts label="Received per day" days={h.days.map((d) => ({ day: d.day, count: d.received }))} />
                 <DayCounts label="Rejected per day" days={h.days.map((d) => ({ day: d.day, count: d.rejected }))} />
+                {h.days.some((d) => d.suppressed > 0) && <DayCounts label="Dropped as erased people's, per day" days={h.days.map((d) => ({ day: d.day, count: d.suppressed }))} />}
               </>
             )}
           </section>
