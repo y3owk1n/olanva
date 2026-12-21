@@ -233,7 +233,7 @@ export const configSchema = z.strictObject({
     .default({})
     .superRefine((plan, ctx) => {
       for (const [key, e] of Object.entries(plan)) {
-        if (key === "*" && Object.keys(e).some((k) => k !== "unplanned")) ctx.addIssue({ code: "custom", path: [key], message: "the * entry takes only unplanned" });
+        if (key === "*" && Object.keys(e).some((k) => k !== "unplanned" && k !== "personal")) ctx.addIssue({ code: "custom", path: [key], message: "the * entry takes only unplanned and personal" });
         if (key !== "*" && e.unplanned !== undefined) ctx.addIssue({ code: "custom", path: [key, "unplanned"], message: "unplanned belongs on the * entry" });
       }
     }),
