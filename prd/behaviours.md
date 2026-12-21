@@ -575,6 +575,10 @@ payload a destination module produces. The tag is the build order step in
 - B201 [12] Installing a plugin shows the hosts it calls and the purposes it
   needs, and a plugin with a browser part stays off the site until an admin
   enables that part.
+- B235 [12] Installing, upgrading or removing a plugin, or switching its
+  browser part, takes effect in the api, ingest and worker within a minute,
+  with no restart. Until a process has it, the plugins page says it is
+  loading, and its events wait (B129).
 - B228 [12] An admin looks a plugin up by its name alone and is shown its
   latest version, which is the one that installs and stays pinned.
 - B229 [3] A site that cannot forward a path collects through a subdomain

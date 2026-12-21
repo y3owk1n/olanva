@@ -418,12 +418,16 @@ fluxwren: { modules: [{ kind: "destination" | "source", name, title, hosts: ["ap
 
 Its entry exports `fluxwren = { destinations?: [...], sources?: [...] }`,
 each a module of this contract or the source contract, and nothing it does
-not declare. At start the api, ingest and worker install the pinned set with
-`npm install --ignore-scripts`, refuse a package whose lockfile integrity
-differs from the pinned one, and add the modules to the catalogue with the
-declared purposes. A plugin never takes a built-in module's name. Until the
-admin enables its browser part, a destination with a server part runs
-server only, and one without is not loaded.
+not declare. The api, ingest and worker check the plugins table at start and
+every few seconds after. Each installs a pinned version it lacks into its
+own directory with `npm install --ignore-scripts`, refuses a package whose
+lockfile integrity differs from the pinned one, and swaps the catalogue in
+one step: new modules in with the declared purposes, removed ones out. A
+version gets its own directory because Node never imports a file path twice,
+so an upgrade must reach new paths. Old versions stay in memory until a
+restart. A plugin never takes a built-in module's name. Until the admin
+enables its browser part, a destination with a server part runs server only,
+and one without is not loaded.
 
 An engagement tool also takes the events its destination's `events` names,
 and no others (B213). Its module has a `server` part fed by `map` like any
@@ -630,7 +634,7 @@ FW_EVENT_RETENTION_DAYS   default 30
 FW_RAW_RETENTION_DAYS     default 90, the raw log's day partitions (B95)
 FW_ROLLUP_DAYS            default 90, the audience lookback (D25)
 FW_TRUSTED_PROXIES        proxies whose X-Forwarded-For the collector believes: CIDRs, comma separated, or "all"
-FW_PLUGIN_DIR             default ./plugins. Where each process installs the pinned plugins at start (D30)
+FW_PLUGIN_DIR             default ./plugins. Where each process installs the pinned plugins (D30)
                           behind a platform proxy (Vercel, Netlify). Default: loopback and private ranges
 ```
 

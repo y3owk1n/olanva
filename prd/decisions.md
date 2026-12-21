@@ -601,9 +601,10 @@ with a hosted mode (D36).
 
 Distribution: an install records each plugin's package name, pinned version
 and integrity hash in Postgres. Every container installs the pinned set into
-its plugin directory at start and refuses a package whose hash differs, so
-all replicas run the same code. Teams that build their own image can bake
-plugins in instead.
+its plugin directory, at start and whenever the set changes, and refuses a
+package whose hash differs, so all replicas run the same code. A change
+needs no restart: each process checks the set every few seconds (B235).
+Teams that build their own image can bake plugins in instead.
 
 ## D31. Profiles carry consent for events with no browser
 
