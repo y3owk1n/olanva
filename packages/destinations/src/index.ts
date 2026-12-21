@@ -27,7 +27,10 @@ export { e164, prepare, type Prepared } from "./prepare.js";
 export type { BrowserPart } from "./browser-part.js";
 export * from "./warehouse/rows.js";
 
-// Every module a config can name, by its module name.
+// A plugin's browser part, by module name: the file on disk the collector serves (D30).
+export const browserParts = new Map<string, string>();
+
+// Every module a config can name, by its module name. Plugins add theirs at start (D30).
 export const catalogue: Record<string, DestinationModule<any>> = {
   [webhook.name]: webhook,
   [posthog.name]: posthog,

@@ -8,7 +8,7 @@ import { granted, type Policy } from "@fluxwren/consent";
 import { clientIp, encodeFwConsent, parseCookies, vendorCookies, type IpOptions } from "@fluxwren/cookies";
 import { deriveEventId, uuidv7 } from "@fluxwren/ids";
 import { connectors, type SourceEvent } from "@fluxwren/sources";
-import { catalogue } from "@fluxwren/destinations";
+import { browserParts, catalogue } from "@fluxwren/destinations";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { auth as basicAuth } from "hono/utils/basic-auth";
@@ -279,7 +279,8 @@ const partCache = new Map<string, string>();
 function part(module: string): string {
   let js = partCache.get(module);
   if (js === undefined) {
-    js = readFileSync(fileURLToPath(import.meta.resolve(`@fluxwren/destinations/browser/${module}.iife.js`)), "utf8");
+    // A plugin's part is in its own package (D30).
+    js = readFileSync(browserParts.get(module) ?? fileURLToPath(import.meta.resolve(`@fluxwren/destinations/browser/${module}.iife.js`)), "utf8");
     partCache.set(module, js);
   }
   return js;

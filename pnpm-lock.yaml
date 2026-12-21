@@ -221,6 +221,9 @@ importers:
       '@fluxwren/ingest':
         specifier: workspace:*
         version: link:../ingest
+      '@fluxwren/plugins':
+        specifier: workspace:*
+        version: link:../../packages/plugins
       '@fluxwren/recipes':
         specifier: workspace:*
         version: link:../../packages/recipes
@@ -351,6 +354,9 @@ importers:
       '@fluxwren/ids':
         specifier: workspace:*
         version: link:../../packages/ids
+      '@fluxwren/plugins':
+        specifier: workspace:*
+        version: link:../../packages/plugins
       '@fluxwren/sources':
         specifier: workspace:*
         version: link:../../packages/sources
@@ -436,6 +442,9 @@ importers:
       '@fluxwren/ingest':
         specifier: workspace:*
         version: link:../ingest
+      '@fluxwren/plugins':
+        specifier: workspace:*
+        version: link:../../packages/plugins
       '@fluxwren/sources':
         specifier: workspace:*
         version: link:../../packages/sources
@@ -674,6 +683,25 @@ importers:
         version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16))
 
   packages/ids: {}
+
+  packages/plugins:
+    dependencies:
+      '@fluxwren/db':
+        specifier: workspace:*
+        version: link:../db
+      '@fluxwren/destinations':
+        specifier: workspace:*
+        version: link:../destinations
+      '@fluxwren/sources':
+        specifier: workspace:*
+        version: link:../sources
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
 
   packages/recipes:
     devDependencies:

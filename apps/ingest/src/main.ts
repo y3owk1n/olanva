@@ -1,6 +1,7 @@
 import { serve } from "@hono/node-server";
 import { secretKey } from "@fluxwren/config";
 import { connect } from "@fluxwren/db";
+import { loadPlugins } from "@fluxwren/plugins";
 import { createIngest, PRIVATE_RANGES } from "./app.js";
 
 const url = process.env["DATABASE_URL"];
@@ -13,6 +14,9 @@ const proxies = process.env["FW_TRUSTED_PROXIES"]?.trim();
 const trusted = !proxies ? PRIVATE_RANGES : proxies === "all" ? "all" : proxies.split(",").map((s) => s.trim()).filter(Boolean);
 // Reads connector signing secrets (D19). Without it, connector webhooks are refused.
 const key = process.env["FW_SECRET_KEY"] ? secretKey(process.env["FW_SECRET_KEY"]) : undefined;
-serve({ fetch: createIngest(connect(url), { ip: { trusted }, ...(key && { secretKey: key }) }).fetch, port }, (info) => {
+const db = connect(url);
+// The admin's plugins, with their browser parts where enabled (D30).
+await loadPlugins(db, { dir: process.env["FW_PLUGIN_DIR"] ?? "plugins" });
+serve({ fetch: createIngest(db, { ip: { trusted }, ...(key && { secretKey: key }) }).fetch, port }, (info) => {
   process.stdout.write(`ingest listening on ${info.port}\n`);
 });
