@@ -1,11 +1,16 @@
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router";
+import { ArrowLeft, Copy, Plug, TriangleAlert } from "lucide-react";
+import { toast } from "sonner";
 import { Reveal } from "@/components/reveal";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { PageHeader } from "@/app/shell";
 import { call, get, type Connector, type JsonSchema, type Source, type SourceHealth } from "@/lib/api";
@@ -49,28 +54,36 @@ function SettingFields({ schema, current = {} }: { schema: JsonSchema; current?:
         const value = current[k] ?? p.default;
         if (p.type === "boolean")
           return (
-            <label key={k} className="flex items-center gap-2 text-sm">
-              <input type="checkbox" name={k} defaultChecked={value === true} className="size-4" />
-              {label}
-            </label>
+            <Field key={k} orientation="horizontal">
+              <Checkbox id={`s-${k}`} name={k} defaultChecked={value === true} />
+              <FieldLabel htmlFor={`s-${k}`} className="font-normal">
+                {label}
+              </FieldLabel>
+            </Field>
           );
         if (p.enum)
           return (
-            <div key={k} className="grid gap-2">
-              <Label htmlFor={`s-${k}`}>{label}</Label>
-              <select id={`s-${k}`} name={k} defaultValue={String(value ?? "")} className="h-9 rounded-md border bg-transparent px-3 text-sm">
-                {p.enum.map((o) => (
-                  <option key={String(o)} value={String(o)}>
-                    {String(o)}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <Field key={k}>
+              <FieldLabel htmlFor={`s-${k}`}>{label}</FieldLabel>
+              <Select name={k} defaultValue={String(value ?? p.enum[0] ?? "")}>
+                <SelectTrigger id={`s-${k}`} className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {p.enum.map((o) => (
+                    <SelectItem key={String(o)} value={String(o)}>
+                      {String(o)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {p.description && <FieldDescription>{p.description}</FieldDescription>}
+            </Field>
           );
         if (p.type === "object")
           return (
-            <div key={k} className="grid gap-2">
-              <Label htmlFor={`s-${k}`}>{label}</Label>
+            <Field key={k}>
+              <FieldLabel htmlFor={`s-${k}`}>{label}</FieldLabel>
               <Textarea
                 id={`s-${k}`}
                 name={k}
@@ -80,8 +93,8 @@ function SettingFields({ schema, current = {} }: { schema: JsonSchema; current?:
                   .map(([a, b]) => `${a}: ${b}`)
                   .join("\n")}
               />
-              {p.description && <p className="text-sm text-muted-foreground">{p.description}</p>}
-            </div>
+              {p.description && <FieldDescription>{p.description}</FieldDescription>}
+            </Field>
           );
         return <TextField key={k} label={label} name={k} required={required.has(k)} defaultValue={value === undefined ? "" : String(value)} {...(p.description ? { hint: p.description } : {})} />;
       })}
@@ -123,37 +136,46 @@ export function ConnectApp() {
       <DialogTrigger asChild>
         <Button variant="outline">Connect an app</Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[90vh] overflow-y-auto">
-        <form onSubmit={submit} className="grid gap-4">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+        <form onSubmit={submit} className="grid gap-5">
           <DialogHeader>
             <DialogTitle>Connect an app</DialogTitle>
+            <DialogDescription>Its records arrive as events, like any other source.</DialogDescription>
           </DialogHeader>
           {connectors.error && <Failed error={connectors.error} retry={() => connectors.refetch()} />}
-          <div className="grid gap-2">
-            <Label htmlFor="c-module">App</Label>
-            <select id="c-module" value={module?.name ?? ""} onChange={(e) => setChosen(e.target.value)} className="h-9 rounded-md border bg-transparent px-3 text-sm">
-              {(connectors.data ?? []).map((c) => (
-                <option key={c.name} value={c.name}>
-                  {c.title}
-                </option>
-              ))}
-            </select>
-          </div>
+          <Field>
+            <FieldLabel htmlFor="c-module">App</FieldLabel>
+            <Select value={module?.name ?? ""} onValueChange={setChosen}>
+              <SelectTrigger id="c-module" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {(connectors.data ?? []).map((c) => (
+                  <SelectItem key={c.name} value={c.name}>
+                    {c.title}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
           {module && (
-            <>
+            <FieldGroup key={module.name}>
               {module.guide.length > 0 && (
-                <ol aria-label={`Where to find ${module.title}'s settings`} className="grid list-decimal gap-1.5 rounded-md bg-muted py-3 pr-4 pl-9 text-sm">
-                  {module.guide.map((g) => (
-                    <li key={g}>{g}</li>
+                <ol aria-label={`Where to find ${module.title}'s settings`} className="grid gap-2 rounded-lg border bg-muted/50 p-3 text-sm">
+                  {module.guide.map((g, i) => (
+                    <li key={g} className="flex gap-2.5">
+                      <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-background text-xs font-medium tabular-nums ring-1 ring-border">{i + 1}</span>
+                      {g}
+                    </li>
                   ))}
                 </ol>
               )}
-              <TextField label="Name" name="__name" required placeholder="forms" className="font-mono" />
+              <TextField label="Name" name="__name" required placeholder="forms" hint="Lowercase, such as forms or crm." />
               {module.secrets.map((k) => (
                 <TextField key={k} label={words(k)} name={`__secret_${k}`} type="password" required hint="Stored sealed. Only its last four characters are shown again." />
               ))}
               <SettingFields schema={module.settings} />
-            </>
+            </FieldGroup>
           )}
           <DialogFooter>
             <Button type="submit" disabled={!module}>
@@ -194,121 +216,159 @@ export function SourcePage() {
   if (!sources.data) return null;
   if (!source) return <p className="text-muted-foreground">No such source.</p>;
   const h = health.data;
+  const pull = module?.kind === "pull";
   return (
-    <div className="grid gap-10">
-      <PageHeader title={source.name} {...(module && { lede: module.kind === "pull" ? `${module.title}, read every five minutes` : `${module.title}, sending to its own address` })} />
-      <p>
-        <Link to="../settings#sources" relative="path" className="text-sm underline">
-          All sources
-        </Link>
-      </p>
+    <>
+      <Link to="../settings?tab=sources" relative="path" className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+        <ArrowLeft className="size-4" /> Sources
+      </Link>
+      <PageHeader
+        title={source.name}
+        icon={
+          <span className="flex size-12 items-center justify-center rounded-lg bg-secondary text-muted-foreground">
+            <Plug className="size-5" />
+          </span>
+        }
+        {...(module && { lede: pull ? `${module.title}, read every five minutes` : `${module.title}, sending to its own address` })}
+      />
       {health.error && <Failed error={health.error} retry={() => health.refetch()} />}
-      {h && (
-        <>
-          {module?.kind === "pull" ? (
-            <section aria-labelledby="pull" className="grid gap-2">
-              <h2 id="pull" className="text-xl font-semibold">
-                Reading from {module.title}
-              </h2>
-              <p>{h.lastOkAt ? `Last good read ${ago(h.lastOkAt)}.` : "Not read yet. The first read starts within five minutes and takes only what changed since you connected."}</p>
-              {h.lastError && (
-                <p role="alert" className="max-w-2xl text-destructive">
-                  The last read failed {ago(h.lastError.at)}: {h.lastError.message}. The next read continues from where the last good one stopped.
-                </p>
-              )}
-            </section>
-          ) : (
-          <section aria-labelledby="hook" className="grid gap-2">
-            <h2 id="hook" className="text-xl font-semibold">
-              Webhook address
-            </h2>
-            {h.hookUrl ? (
-              <Input readOnly value={h.hookUrl} aria-label="Webhook address" className="max-w-2xl font-mono text-[13px]" onFocus={(e) => e.currentTarget.select()} />
+      <div className="grid max-w-3xl gap-4">
+        {h && (
+          <>
+            {pull ? (
+              <Panel id="pull" title={`Reading from ${module!.title}`}>
+                <p className="text-sm">{h.lastOkAt ? `Last good read ${ago(h.lastOkAt)}.` : "Not read yet. The first read starts within five minutes and takes only what changed since you connected."}</p>
+                {h.lastError && (
+                  <Alert variant="destructive" className="mt-3">
+                    <TriangleAlert />
+                    <AlertTitle>The last read failed {ago(h.lastError.at)}</AlertTitle>
+                    <AlertDescription>{h.lastError.message}. The next read continues from where the last good one stopped.</AlertDescription>
+                  </Alert>
+                )}
+              </Panel>
             ) : (
-              <p className="max-w-2xl text-muted-foreground">
-                The collector's address followed by <code className="font-mono text-[13px]">/v1/hooks/{source.id}</code>. An admin can set FW_COLLECTOR_URL so this shows in full.
-              </p>
+              <Panel id="hook" title="Webhook address" lede="Paste it into the app's webhook settings, with the same signing secret.">
+                {h.hookUrl ? (
+                  <InputGroup>
+                    <InputGroupInput readOnly value={h.hookUrl} aria-label="Webhook address" className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
+                    <InputGroupAddon align="inline-end">
+                      <InputGroupButton size="icon-xs" aria-label="Copy the webhook address" onClick={() => void navigator.clipboard.writeText(h.hookUrl!).then(() => toast.success("Copied"))}>
+                        <Copy />
+                      </InputGroupButton>
+                    </InputGroupAddon>
+                  </InputGroup>
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    The collector&apos;s address followed by <code className="font-mono text-xs">/v1/hooks/{source.id}</code>. An admin can set FW_COLLECTOR_URL so this shows in full.
+                  </p>
+                )}
+              </Panel>
             )}
-            <p className="text-muted-foreground">Paste it into the app's webhook settings, with the same signing secret.</p>
-          </section>
-          )}
-          <section aria-labelledby="received" className="grid gap-2">
-            <h2 id="received" className="text-xl font-semibold">
-              What arrived
-            </h2>
-            {module?.kind !== "pull" && <p>{h.lastOkAt ? `Last good webhook ${ago(h.lastOkAt)}.` : "Nothing has arrived yet."}</p>}
-            {module?.kind === "pull" && h.days.length === 0 && <p>Nothing has changed in {module.title} since you connected.</p>}
-            {h.days.length > 0 && (
-              <>
-                <DayCounts label="Received per day" days={h.days.map((d) => ({ day: d.day, count: d.received }))} />
-                <DayCounts label="Rejected per day" days={h.days.map((d) => ({ day: d.day, count: d.rejected }))} />
-                {h.days.some((d) => d.suppressed > 0) && <DayCounts label="Dropped as erased people's, per day" days={h.days.map((d) => ({ day: d.day, count: d.suppressed }))} />}
-              </>
-            )}
-          </section>
-          <section aria-labelledby="rejected" className="grid gap-2">
-            <h2 id="rejected" className="text-xl font-semibold">
-              Turned away
-            </h2>
-            {h.rejections.length === 0 ? (
-              <p className="text-muted-foreground">Nothing has been turned away.</p>
-            ) : (
-              <ul aria-label="Rejections" className="divide-y border-y">
-                {h.rejections.map((r) => (
-                  <li key={r.reason} className="grid gap-1 py-3">
-                    <p>
-                      <span className="font-medium">{r.reason}</span>
-                      <span className="text-muted-foreground">
-                        {" "}
-                        {r.count} times, last {ago(r.lastSeenAt)}
-                      </span>
-                    </p>
-                    {r.sample && (
-                      <Reveal label="The latest one">
-                        <pre className="mt-2 overflow-x-auto rounded-lg bg-muted/60 px-3 py-2 font-mono text-xs">{r.sample}</pre>
-                      </Reveal>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        </>
-      )}
-      {module && (
-        <section aria-labelledby="settings" className="grid max-w-xl gap-4">
-          <div className="flex items-baseline justify-between">
-            <h2 id="settings" className="text-xl font-semibold">
-              Settings
-            </h2>
-            {can(ws, "manage") && !editing && (
-              <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
-                Change settings
-              </Button>
-            )}
-          </div>
-          {editing ? (
-            <form onSubmit={save} className="grid gap-4">
-              <SettingFields schema={module.settings} current={source.settings} />
-              <div className="flex gap-2">
-                <Button type="submit">Save settings</Button>
-                <Button type="button" variant="ghost" onClick={() => setEditing(false)}>
-                  Cancel
-                </Button>
+            <Panel id="received" title="What arrived">
+              <div className="grid gap-4">
+                {!pull && <p className="text-sm">{h.lastOkAt ? `Last good webhook ${ago(h.lastOkAt)}.` : "Nothing has arrived yet."}</p>}
+                {pull && h.days.length === 0 && <p className="text-sm">Nothing has changed in {module!.title} since you connected.</p>}
+                {h.days.length > 0 && (
+                  <>
+                    <DayCounts label="Received per day" days={h.days.map((d) => ({ day: d.day, count: d.received }))} />
+                    <DayCounts label="Rejected per day" days={h.days.map((d) => ({ day: d.day, count: d.rejected }))} />
+                    {h.days.some((d) => d.suppressed > 0) && <DayCounts label="Dropped as erased people's, per day" days={h.days.map((d) => ({ day: d.day, count: d.suppressed }))} />}
+                  </>
+                )}
               </div>
-            </form>
-          ) : (
-            <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-1 text-sm">
-              {Object.entries(module.settings.properties ?? {}).map(([k, p]) => (
-                <div key={k} className="contents">
-                  <dt className="text-muted-foreground">{p.title ?? words(k)}</dt>
-                  <dd className="font-mono text-[13px] break-all">{JSON.stringify(source.settings[k] ?? null)}</dd>
+            </Panel>
+            <Panel id="rejected" title="Turned away">
+              {h.rejections.length === 0 ? (
+                <p className="text-sm text-muted-foreground">Nothing has been turned away.</p>
+              ) : (
+                <ul aria-label="Rejections" className="divide-y rounded-lg border">
+                  {h.rejections.map((r) => (
+                    <li key={r.reason} className="grid gap-1 px-3 py-2.5">
+                      <p className="text-sm">
+                        <span className="font-medium">{r.reason}</span>
+                        <span className="text-muted-foreground">
+                          {" "}
+                          {r.count} times, last {ago(r.lastSeenAt)}
+                        </span>
+                      </p>
+                      {r.sample && (
+                        <Reveal label="The latest one">
+                          <pre className="mt-2 overflow-x-auto rounded-lg bg-muted/60 px-3 py-2 font-mono text-xs">{r.sample}</pre>
+                        </Reveal>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Panel>
+          </>
+        )}
+        {module && (
+          <Panel
+            id="settings"
+            title="Settings"
+            action={
+              can(ws, "manage") &&
+              !editing && (
+                <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
+                  Change settings
+                </Button>
+              )
+            }
+          >
+            {editing ? (
+              <form onSubmit={save} className="grid gap-5">
+                <FieldGroup>
+                  <SettingFields schema={module.settings} current={source.settings} />
+                </FieldGroup>
+                <div className="flex gap-2">
+                  <Button type="submit">Save settings</Button>
+                  <Button type="button" variant="ghost" onClick={() => setEditing(false)}>
+                    Cancel
+                  </Button>
                 </div>
-              ))}
-            </dl>
-          )}
-        </section>
-      )}
-    </div>
+              </form>
+            ) : (
+              <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[max-content_1fr]">
+                {Object.entries(module.settings.properties ?? {}).map(([k, p]) => (
+                  <div key={k} className="contents">
+                    <dt className="text-muted-foreground">{p.title ?? words(k)}</dt>
+                    <dd className="break-all">{shown(source.settings[k])}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+          </Panel>
+        )}
+      </div>
+    </>
+  );
+}
+
+// A saved setting in words: text as it is, a list or map as lines.
+function shown(v: unknown): React.ReactNode {
+  if (v === undefined || v === null || v === "") return <span className="text-muted-foreground">Not set</span>;
+  if (typeof v === "boolean") return v ? "Yes" : "No";
+  if (typeof v === "object")
+    return Object.entries(v as Record<string, unknown>)
+      .map(([a, b]) => `${a}: ${String(b)}`)
+      .join(", ") || <span className="text-muted-foreground">Not set</span>;
+  return String(v);
+}
+
+function Panel({ id, title, lede, action, children }: { id: string; title: string; lede?: string; action?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section aria-labelledby={id} className="rounded-xl border bg-card p-5">
+      <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 id={id} className="text-lg font-semibold">
+            {title}
+          </h2>
+          {lede && <p className="mt-0.5 text-sm text-muted-foreground">{lede}</p>}
+        </div>
+        {action}
+      </div>
+      {children}
+    </section>
   );
 }

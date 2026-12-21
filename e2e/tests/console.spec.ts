@@ -591,7 +591,7 @@ test("B189 a connected app shows its webhook address, what arrived and what was 
   await page.getByRole("button", { name: "Change settings" }).click();
   await page.getByLabel("Event name", { exact: true }).fill("Lead Captured");
   await page.getByRole("button", { name: "Save settings" }).click();
-  await expect(page.getByText('"Lead Captured"')).toBeVisible();
+  await expect(page.getByRole("region", { name: "Settings" }).getByText("Lead Captured", { exact: true })).toBeVisible();
 
   await page.goto(`${app.url}/w/${ws}/health`);
   await page.getByRole("button", { name: "Add alert rule" }).click();
@@ -610,7 +610,8 @@ test("B189 a CRM read on a schedule shows its last good read and why the last on
   await signIn(page, mia);
   await page.goto(`${app.url}/w/${ws}/settings?tab=sources`);
   await page.getByRole("button", { name: "Connect an app" }).click();
-  await page.getByLabel("App", { exact: true }).selectOption({ label: "HubSpot" });
+  await page.getByLabel("App", { exact: true }).click();
+  await page.getByRole("option", { name: "HubSpot" }).click();
   await page.getByLabel("Name", { exact: true }).fill("crm");
   await page.getByLabel("Access token", { exact: true }).fill("pat-old");
   await page.getByRole("button", { name: "Connect" }).click();
