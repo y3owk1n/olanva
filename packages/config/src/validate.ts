@@ -67,6 +67,7 @@ export function validateConfig(
       issues.push({ path: `destinations.${key}.module`, message: `no module named ${d.module}` });
       continue;
     }
+    if (module.warehouse && d.events) issues.push({ path: `destinations.${key}.events`, message: "a warehouse takes every event its purposes allow, so it has no event rules" });
     for (const s of module.secrets) {
       if (s in d.settings) issues.push({ path: `destinations.${key}.settings.${s}`, message: "a secret belongs in the connection, not the config" });
     }
