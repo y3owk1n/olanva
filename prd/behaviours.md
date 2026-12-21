@@ -252,6 +252,10 @@ payload a destination module produces. The tag is the build order step in
   last 30 days, with how often, those the draft's tracking plan and
   codeless rules name, and the standard events, instead of typing a name. A new event is named only
   where it is made: the tracking plan, a codeless rule or a file import.
+- B231 [3] The tracking plan shows, for each planned event, how many arrived
+  in the last 30 days and when the latest did, or that none did. Planning an
+  event offers the events arriving that the plan does not list, each planned
+  in one click.
 - B224 [3] The console lists each source with when it last sent an event
   and how many in the last day, and tells a source quiet for over a week
   from one that never sent. A website source's page checks each of its
