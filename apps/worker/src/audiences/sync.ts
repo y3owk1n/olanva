@@ -18,8 +18,9 @@ type Keys = Partial<Record<MemberKey, string[]>> & { t?: string };
 const TYPES: MemberKey[] = ["email", "phone", "user_id"];
 
 const sha256 = (v: string) => createHash("sha256").update(v).digest("hex");
-const same = (x: Keys, y: Keys) => JSON.stringify(x) === JSON.stringify(y);
 const sorted = (o: Record<string, unknown>) => JSON.stringify(Object.fromEntries(Object.entries(o).sort(([a], [b]) => a.localeCompare(b))));
+// By sorted keys, as jsonb gives them back in its own order.
+const same = (x: Keys, y: Keys) => sorted(x) === sorted(y);
 const ledger = (m: Member): Keys => {
   const { traits: tr, ...keys } = m;
   return { ...keys, ...(tr ? { t: sha256(sorted(tr)) } : {}) };
