@@ -105,7 +105,8 @@ export function Events() {
             <SelectItem value={ALL}>All events</SelectItem>
             <SelectItem value="type:page">Page views</SelectItem>
             <SelectItem value="type:identify">Identify</SelectItem>
-            {(known.data ?? []).map((n) => (
+            {/* Only what arrived. A filter on an event never seen finds nothing. */}
+            {(known.data ?? []).filter((n) => n.count > 0).map((n) => (
               <SelectItem key={n.name} value={`name:${n.name}`}>
                 {n.name}
               </SelectItem>
