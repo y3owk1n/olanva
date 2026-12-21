@@ -235,7 +235,7 @@ export function EventView() {
           </>
         }
       />
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <section aria-labelledby="deliveries" className="min-w-0">
           <h2 id="deliveries" className="mb-3 text-xl font-semibold">
             Where it went
@@ -255,7 +255,7 @@ export function EventView() {
             </ul>
           )}
         </section>
-        <aside className="self-start divide-y rounded-xl border bg-card">
+        <aside className="min-w-0 self-start divide-y rounded-xl border bg-card">
           <section aria-labelledby="props" className="px-5 py-4">
             <h2 id="props" className="mb-2 font-semibold">
               {body["type"] === "identify" ? "Traits" : "Properties"}
@@ -277,7 +277,7 @@ export function EventView() {
             <h2 id="copies" className="mb-2 font-semibold">
               Received
             </h2>
-            <ul className="grid gap-2 text-sm">
+            <ul className="grid grid-cols-[minmax(0,1fr)] gap-2 text-sm">
               {e.copies.map((c, i) => (
                 <li key={i}>
                   <Reveal label={`From ${c.source}, ${ago(c.receivedAt)}`}>
@@ -328,7 +328,7 @@ function DeliveryRow({ d, module }: { d: Delivery; module: Module | undefined })
       )}
       {(d.payload != null || d.response != null) && (
         <Reveal label="What was sent and the answer" className="mt-2 ml-11">
-          <div className="grid gap-2 md:grid-cols-2">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-2 md:grid-cols-2">
             <Json value={d.payload} title="Sent" />
             <Json value={d.response} title="Answer" />
           </div>

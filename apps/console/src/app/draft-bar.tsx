@@ -230,7 +230,7 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
                 </Button>
               </div>
             )}
-            <ul className="grid gap-4">
+            <ul className="grid grid-cols-[minmax(0,1fr)] gap-4">
               {d.changes.map((c) => (
                 <li key={c.item} className="flex items-start gap-3">
                   <Checkbox
@@ -320,7 +320,7 @@ function PreviewList({ p, catalogue }: { p: Preview; catalogue: Module[] }) {
     <section aria-label="Preview" className="mt-6">
       <h3 className="text-sm font-semibold">Preview on recent events</h3>
       <p className="text-xs text-muted-foreground">Nothing is sent from here. An issue is an event the tool would refuse.</p>
-      <div className="mt-2 grid gap-2">
+      <div className="mt-2 grid grid-cols-[minmax(0,1fr)] gap-2">
         {p.destinations.map((d) => (
           <Collapsible key={d.name} className="rounded-md border">
             <CollapsibleTrigger className="group flex w-full items-center gap-2 px-3 py-2 text-left text-sm">
@@ -336,7 +336,7 @@ function PreviewList({ p, catalogue }: { p: Preview; catalogue: Module[] }) {
               <ChevronDown className="size-4 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
             </CollapsibleTrigger>
             <CollapsibleContent>
-              <ul className="grid gap-4 border-t px-3 py-3">
+              <ul className="grid grid-cols-[minmax(0,1fr)] gap-4 border-t px-3 py-3">
                 {d.events.slice(0, 5).map((e) => (
                   <li key={e.eventId}>
                     <p className="mb-1 text-sm font-medium">{e.event}</p>
@@ -349,7 +349,7 @@ function PreviewList({ p, catalogue }: { p: Preview; catalogue: Module[] }) {
                         ))}
                       </ul>
                     )}
-                    <div className="grid gap-2 md:grid-cols-2">
+                    <div className="grid grid-cols-[minmax(0,1fr)] gap-2 md:grid-cols-2">
                       <div>
                         <p className="mb-1 text-xs text-muted-foreground">Now</p>
                         <pre className="max-h-60 overflow-auto rounded bg-muted p-2 font-mono text-xs" aria-label={`Published payload for ${e.event}`}>
