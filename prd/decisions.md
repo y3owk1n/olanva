@@ -171,10 +171,12 @@ every request to the site is the wrong place for it.
 
 The collector writes the raw log before any profile exists, so it keys on
 what the event already has. Personal fields (email, phone, name, address,
-IP, user id, a CRM's ids, and what the tracking plan marks) are encrypted
-with the key of the event's anchor identifier: its anonymous id, else its
-strongest identifier, as a connector's record often has only an email or a
-CRM id. The line names the anchor by hash only. Keys live in Postgres, one
+IP, the user and anonymous ids, click ids, vendor cookies, a CRM's ids, and
+what the tracking plan marks) are encrypted with the key of the event's
+anchor: the identifier the router resolves the event by (D13), so on a
+shared device a line belongs to the person its event does. An event naming
+nobody, with only a page-scoped id, shares its workspace's key for the day,
+as no erasure could find it. The line names the anchor by hash only. Keys live in Postgres, one
 per identifier, keyed by the same hash. Erasure deletes the keys of every
 identifier in the profile. Suppression, keys and the graph share one
 normalising function, so a person found once is found everywhere. Why: the

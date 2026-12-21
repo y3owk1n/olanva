@@ -318,7 +318,9 @@ API route, and roles are checked there (D19).
   is held on them, by any one identifier, and each request's outcome per
   destination. `POST /w/:ws/privacy/requests` queues one for the worker.
   `GET /w/:ws/privacy/requests/:id/file` hands an export over once (B90,
-  B92, B94). A request keeps no identifier once done.
+  B92, B94). A request keeps no identifier once done. One a stopped worker
+  left running is taken again after 15 minutes. An export not fetched in 7
+  days is thrown away.
 - **Tracking plan** marks event properties and traits personal, kept
   sealed in the raw log (B93).
 
@@ -422,7 +424,8 @@ envelope fixed from step 1 so step 9 changes values, not the format:
 Personal fields are lifted out of `event` by path and sealed with the
 anchor's key (D12): AES-256-GCM, a fresh IV per line, the workspace and
 event id as associated data, the tag at the end of `ct`. The paths are
-`userId`, `context.externalIds`, `traits.email`, `traits.phone`,
+`anonymousId`, `userId`, `context.externalIds`, `context.clickIds`,
+`context.cookies`, `traits.email`, `traits.phone`,
 `traits.name`, `traits.firstName`, `traits.lastName`, `traits.address`,
 the same under `context.traits`, and `context.ip`, plus what the plan
 marks `personal` (an event's own entry for its properties, the `*` entry
@@ -430,9 +433,9 @@ for every event). A line with no personal fields keeps
 `{ "enc": "none", "data": {} }`, as lines from before step 9 do with
 their fields in the clear.
 
-The anchor is the event's anonymous id, else its strongest identifier
-(D13's order), else the event id alone. Its value is a hash, so the line
-names nobody. A reader merges the fields back when the key exists and
+The anchor is the identifier the router resolves the event by, the first
+in D13's order, else the day (type `day`) for an event with only a
+page-scoped id. Its value is a hash, so the line names nobody. A reader merges the fields back when the key exists and
 leaves the paths out when erasure deleted it. Blocked events are kept too.
 Day partitions older than `FW_RAW_RETENTION_DAYS` (90) are deleted by
 their `dt=`, the day received (B95).
