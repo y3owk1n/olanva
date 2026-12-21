@@ -29,6 +29,7 @@ const CLICK_WORDS: Record<string, string> = {
   msclkid: "Microsoft Ads click",
   li_fat_id: "LinkedIn click",
   ScCid: "Snapchat click",
+  epik: "Pinterest click",
 };
 const ANON = "Anonymous visitor";
 const money = new Intl.NumberFormat("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
