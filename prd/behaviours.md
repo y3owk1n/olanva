@@ -545,6 +545,8 @@ payload a destination module produces. The tag is the build order step in
 - B201 [12] Installing a plugin shows the hosts it calls and the purposes it
   needs, and a plugin with a browser part stays off the site until an admin
   enables that part.
+- B228 [12] An admin looks a plugin up by its name alone and is shown its
+  latest version, which is the one that installs and stays pinned.
 
 ## Profile consent
 
