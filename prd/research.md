@@ -507,6 +507,34 @@ event fails the whole request (fast fail) and the error's field path names its i
 UNAVAILABLE, INTERNAL, DEADLINE_EXCEEDED, ABORTED and RESOURCE_EXHAUSTED retry.
 2,000 events a request.
 
+**LinkedIn Conversions API** (learn.microsoft.com, updated 2026-11-16).
+`POST https://api.linkedin.com/rest/conversionEvents` with `X-RestLi-Method: BATCH_CREATE`,
+`Linkedin-Version: 202611` and `X-Restli-Protocol-Version: 2.0.0`, body `{elements}`, up to
+5,000. Each event: `conversion` (`urn:lla:llaPartnerConversion:<rule id>`),
+`conversionHappenedAt` in ms within 90 days, `conversionValue {currencyCode, amount}` with
+amount a decimal string, `eventId` for dedup, and `user.userIds` (`SHA256_EMAIL`,
+`SHA256_PHONE` digits without `+`, `LINKEDIN_FIRST_PARTY_ADS_TRACKING_UUID`,
+`PLAINTEXT_IP_ADDRESS` IPv4) or `userInfo` with a first and last name pair (hashed names
+lowercase without spaces or punctuation). One bad event fails the batch with a `batchIndex`.
+OAuth `rw_conversions`, tokens last 60 days. No test mode. The dedup page was a 404.
+
+**Microsoft Ads Conversions API** (learn.microsoft.com, updated 2026-12-04).
+`POST https://capi.uet.microsoft.com/v1/<tagId>/events`, `Authorization: Bearer <token>` from
+the UET tag's Conversions API setting. Body `{data, continueOnValidationError,
+dataProvider}`, up to 1,000. `eventType` `pageLoad` (needs `eventSourceUrl`) or `custom`,
+`eventTime` in seconds within 90 days, `eventId` and `eventName` for dedup with the tag.
+`userData`: `em` (trim, drop dots and `+alias` before the `@`, lowercase, SHA-256), `ph`
+(E.164 with `+`, SHA-256), `externalId`, `msclkid` without hyphens, `clientIpAddress`,
+`clientUserAgent`. `customData`: `value`, `currency`, `transactionId`, `items`, `searchTerm`.
+Errors name events by `index` in `error.details`, warnings with `isWarning`. No test mode.
+
+**Amplitude HTTP V2** (amplitude.com docs, updated 2026-11-04). `POST /2/httpapi` on
+`api2.amplitude.com` or `api.eu.amplitude.com`, body `{api_key, events, options.min_id_length}`,
+up to 2,000 events and 1 MB. `insert_id` dedups for 7 days per device, `time` in ms,
+`$identify` with `user_properties.$set` sets traits. A 400 names bad events in
+`events_with_invalid_fields` and `events_with_missing_fields` and refuses the request. 429 asks
+for a 30 second pause. No test mode.
+
 **Normalising differs by vendor.** Meta phones have no plus, everyone else's do. Google
 also strips dots from gmail addresses (Data Manager also strips a `+tag`).
 
@@ -580,3 +608,8 @@ TikTok: `analytics.tiktok.com` (script, img, connect). Google: `www.googletagman
 - https://ads.tiktok.com/help/article/how-to-adopt-tiktoks-updated-standard-events
 - https://developers.facebook.com/docs/marketing-api/conversions-api/get-started
 - https://developers.facebook.com/docs/marketing-api/conversions-api/parameters/server-event
+- https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads-reporting/conversions-api
+- https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads-reporting/conversions-api-schema
+- https://learn.microsoft.com/en-us/advertising/guides/uet-conversion-api-integration
+- https://amplitude.com/docs/apis/analytics/http-v2
+- https://amplitude.com/docs/apis/analytics/identify
