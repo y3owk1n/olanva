@@ -207,7 +207,9 @@ export type Delivery = {
   error: { message?: string; field?: string; fix?: string } | null;
   updatedAt: string;
 };
-export type EventDetail = { eventId: string; copies: { source: string; receivedAt: string; configVersion: number; profileId: string | null; body: Record<string, unknown> }[]; deliveries: Delivery[] };
+export type EventDetail = { eventId: string; copies: { source: string; receivedAt: string; configVersion: number; profileId: string | null; body: Record<string, unknown> }[]; deliveries: Delivery[]; notSent: NotSent[] };
+// B234: a destination that took no copy, and why.
+export type NotSent = { destination: string; module: string; why: "off" | "not listed" | "warehouse" | "audiences" | "later"; reason: string };
 
 export type Profile = {
   id: string;

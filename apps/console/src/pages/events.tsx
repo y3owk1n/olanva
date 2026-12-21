@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { PageHeader } from "@/app/shell";
 import { cn } from "@/lib/utils";
 import { CopyButton } from "@/components/copy-button";
-import { ApiFailure, get, type Delivery, type EventDetail, type EventRow, type Module, type Source } from "@/lib/api";
+import { ApiFailure, get, type Delivery, type EventDetail, type EventRow, type Module, type NotSent, type Source } from "@/lib/api";
 import { ago, eventLabel, statusWord, when } from "@/lib/format";
 import { Failed, useDraft, useWorkspace } from "@/lib/workspace";
 import { useEventNames } from "@/components/event-picker";
@@ -285,7 +285,7 @@ export function EventView() {
           <h2 id="deliveries" className="mb-3 text-xl font-semibold">
             Where it went
           </h2>
-          {e.deliveries.length === 0 ? (
+          {e.deliveries.length + e.notSent.length === 0 ? (
             <Empty className="border">
               <EmptyHeader>
                 <EmptyTitle>No destination took this event</EmptyTitle>
@@ -296,6 +296,9 @@ export function EventView() {
             <ul className="divide-y rounded-xl border bg-card">
               {e.deliveries.map((d) => (
                 <DeliveryRow key={`${d.destination}-${d.path}`} d={d} module={module(d.destination)} />
+              ))}
+              {e.notSent.map((n) => (
+                <NotSentRow key={n.destination} n={n} module={catalogue.data?.find((m) => m.name === n.module)} />
               ))}
             </ul>
           )}
@@ -340,6 +343,25 @@ export function EventView() {
 }
 
 const TONE: Record<string, string> = { sent: "bg-flow/10 text-flow", fired: "bg-flow/10 text-flow", dead: "bg-fault/10 text-fault", failed: "bg-fault/10 text-fault", retrying: "bg-caution/10 text-caution", pending: "bg-caution/10 text-caution", unconfirmed: "bg-caution/10 text-caution" };
+
+// B234: a destination with no delivery of its own, quieter than one with one.
+function NotSentRow({ n, module }: { n: NotSent; module: Module | undefined }) {
+  return (
+    <li className="px-4 py-3.5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <KindIcon module={module} className="size-8 opacity-60" />
+        <span className="min-w-0">
+          <span className="block font-medium text-muted-foreground">{module?.title ?? n.module}</span>
+          <span className="block text-xs text-muted-foreground">{n.destination}</span>
+        </span>
+        <Badge variant="outline" className="ml-auto text-muted-foreground">
+          {n.why === "warehouse" ? "In batches" : "Not sent"}
+        </Badge>
+      </div>
+      <p className="mt-1.5 pl-11 text-sm text-muted-foreground">{n.reason}</p>
+    </li>
+  );
+}
 
 function DeliveryRow({ d, module }: { d: Delivery; module: Module | undefined }) {
   return (
