@@ -820,7 +820,8 @@ function WarehouseLoads({ name, edit }: { name: string; edit: boolean }) {
   }
   const h = health.data;
   const local = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-  const now = new Date();
+  // The end of this hour, so the hour still loading is in.
+  const now = new Date(Math.ceil(Date.now() / 3_600_000) * 3_600_000);
   return (
     <section aria-labelledby="wh-loading" className="grid gap-6">
       <div>

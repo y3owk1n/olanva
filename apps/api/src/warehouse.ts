@@ -55,7 +55,8 @@ export function warehouseRoutes(deps: ApiDeps) {
       const again = await tx
         .update(warehouseFiles)
         .set({ status: "queued", attempts: 0, nextAt: sql`now()`, error: null, updatedAt: sql`now()` })
-        .where(and(eq(warehouseFiles.workspaceId, m.workspaceId), eq(warehouseFiles.destination, name), sql`${warehouseFiles.hour} >= ${from} and ${warehouseFiles.hour} < ${to}`))
+        // Every hour with any part in the range.
+        .where(and(eq(warehouseFiles.workspaceId, m.workspaceId), eq(warehouseFiles.destination, name), sql`${warehouseFiles.hour} > ${new Date(from.getTime() - 3_600_000)} and ${warehouseFiles.hour} < ${to}`))
         .returning({ key: warehouseFiles.key });
       await audit(tx, m.workspaceId, c.get("actor"), deps.now(), "warehouse.reload", name, { from: b.from, to: b.to });
       return again.length;
