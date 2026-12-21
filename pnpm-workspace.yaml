@@ -5,3 +5,7 @@ packages:
 allowBuilds:
   esbuild: true
   workerd: true
+
+overrides:
+  # drizzle-kit loads TS through @esbuild-kit, which pins an esbuild with a dev server advisory (GHSA-67mh-4wv8-2f99).
+  "@esbuild-kit/core-utils>esbuild": ^0.25.0
