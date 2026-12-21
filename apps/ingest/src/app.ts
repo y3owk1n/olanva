@@ -1,7 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { browserPlan, check, decryptSecrets, identifiersOf, identityRules, pageRules, personalPaths, configSchema, consentPolicy, EMPTY_CONFIG, type Config, type Verdict } from "@fluxwren/config";
 import { granted, type Policy } from "@fluxwren/consent";
@@ -317,15 +317,15 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
 
   // D4, B229: a browser source's own subdomain, for a site that can't forward a path. Only there
   // does the collector answer another origin, and only the source's own sites. Cookies set there
-  // go to the parent domain, so the site's server reads them too. Misses are kept as well, as
-  // most requests come through a path.
-  const hosts = new Map<string, { origins: string[] | null; at: number }>();
+  // go to the parent domain, so the site's server reads them too.
+  // The whole set is read every 30 seconds, as the host comes from the request.
+  let hosts: { at: number; origins: Map<string, string[]> } | undefined;
   const viaHost = async (host: string) => {
-    const hit = hosts.get(host);
-    if (hit && deps.now().getTime() - hit.at < 30_000) return hit.origins;
-    const [row] = await asSystem(db, (tx) => tx.select({ origins: sources.origins }).from(sources).where(and(eq(sources.collectHost, host), eq(sources.type, "browser"))));
-    hosts.set(host, { origins: row?.origins ?? null, at: deps.now().getTime() });
-    return row?.origins ?? null;
+    if (!hosts || deps.now().getTime() - hosts.at >= 30_000) {
+      const rows = await asSystem(db, (tx) => tx.select({ host: sources.collectHost, origins: sources.origins }).from(sources).where(and(isNotNull(sources.collectHost), eq(sources.type, "browser"))));
+      hosts = { at: deps.now().getTime(), origins: new Map(rows.map((r) => [r.host!, r.origins])) };
+    }
+    return hosts.origins.get(host);
   };
   app.use("/v1/*", async (c, next) => {
     const origin = c.req.header("origin");
