@@ -7,11 +7,16 @@ import { fixtures as mixpanelFixtures, mixpanel } from "./mixpanel/index.js";
 import { fixtures as posthogFixtures, posthog } from "./posthog/index.js";
 import { fixtures as tiktokFixtures, tiktok } from "./tiktok/index.js";
 import { fixtures as webhookFixtures, webhook } from "./webhook/index.js";
+import { bigquery } from "./warehouse/bigquery/index.js";
+import { clickhouse } from "./warehouse/clickhouse/index.js";
+import { postgres } from "./warehouse/postgres/index.js";
+import { snowflake } from "./warehouse/snowflake/index.js";
 
 export * from "./module.js";
 export * from "./pii.js";
 export { e164, prepare, type Prepared } from "./prepare.js";
 export type { BrowserPart } from "./browser-part.js";
+export * from "./warehouse/rows.js";
 
 // Every module a config can name, by its module name.
 export const catalogue: Record<string, DestinationModule<any>> = {
@@ -23,6 +28,10 @@ export const catalogue: Record<string, DestinationModule<any>> = {
   [ga4.name]: ga4,
   [googleAds.name]: googleAds,
   [hubspot.name]: hubspot,
+  [postgres.name]: postgres,
+  [clickhouse.name]: clickhouse,
+  [bigquery.name]: bigquery,
+  [snowflake.name]: snowflake,
 };
 
 // Input events and the exact payloads expected, per module (B39).

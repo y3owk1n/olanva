@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import type { Hashed } from "./pii.js";
+import type { ColType, Columns, Row } from "./warehouse/rows.js";
 
 // The destination module contract (D6, prd/architecture.md, Destination module).
 
@@ -28,8 +29,20 @@ export type SendContext = { fetch: typeof fetch; now: () => Date; signal?: Abort
 
 // What a vendor said to a deletion request (B92). ref is the vendor's id for a queued one.
 export type Erasure = { status: "requested" | "confirmed" | "failed"; ref?: string; message?: string };
-// An identifier as the graph keeps it.
-export type ErasedId = { type: string; value: string };
+// An identifier as the graph keeps it, with its hash as the raw log anchors by it (D12). The
+// person's profiles come as type "profile".
+export type ErasedId = { type: string; value: string; key: string };
+
+// A warehouse (D34). Each call throws on failure, with the warehouse's own message.
+export type Warehouse<S> = {
+  // Every table the destination's schema has, with its columns.
+  columns(settings: S, ctx: SendContext): Promise<Record<string, Columns>>;
+  create(table: string, columns: Record<string, ColType>, settings: S, ctx: SendContext): Promise<void>;
+  add(table: string, columns: Record<string, ColType>, settings: S, ctx: SendContext): Promise<void>;
+  // Keyed by id: a present key is skipped, or replaced when upsert.
+  write(table: string, columns: Record<string, ColType>, rows: Row[], opts: { upsert: boolean }, settings: S, ctx: SendContext): Promise<void>;
+  remove(table: string, column: string, values: string[], settings: S, ctx: SendContext): Promise<void>;
+};
 
 // A known vendor error, matched on its message, with the fix in plain words (B132).
 export type KnownError = { match: RegExp; field?: string; fix: string };
@@ -38,7 +51,7 @@ export type DestinationModule<S = Record<string, unknown>> = {
   name: string;
   title: string;
   // Ad destinations are protected items under approvals (D23).
-  category: "ads" | "analytics" | "messaging" | "other";
+  category: "ads" | "analytics" | "messaging" | "warehouse" | "other";
   settings: z.ZodType<S>;
   // Setting keys that hold credentials. Stored encrypted, never returned (B124).
   secrets: readonly string[];
@@ -90,6 +103,8 @@ export type DestinationModule<S = Record<string, unknown>> = {
     // The payload setting only these values.
     only(payload: unknown, values: Record<string, unknown>): unknown;
   };
+  // Loaded from the raw log instead of routed (D34). Never has server or browser parts.
+  warehouse?: Warehouse<S>;
   server?: {
     batchSize: number;
     // One result per payload, in order.

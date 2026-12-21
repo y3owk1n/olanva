@@ -19,10 +19,12 @@
     "@fluxwren/ids": "workspace:*",
     "@fluxwren/spec": "workspace:*",
     "libphonenumber-js": "1.13.19",
+    "pg": "8.23.1",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "26.6.12",
+    "@types/pg": "8.23.1",
     "tsdown": "0.23.11",
     "vitest": "5.1.2"
   }
