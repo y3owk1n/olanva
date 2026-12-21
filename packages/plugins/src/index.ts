@@ -51,6 +51,7 @@ export async function inspect(pkg: string, version: string, fetcher: typeof fetc
   const meta = (await res.json()) as { dist?: { integrity?: unknown }; fluxwren?: unknown };
   const integrity = meta.dist?.integrity;
   if (typeof integrity !== "string" || !integrity.startsWith("sha512-")) throw new PluginError(`npm gives no sha512 integrity for ${pkg}@${version}`);
+  if (meta.fluxwren === undefined) throw new PluginError(`${pkg} is not a Fluxwren plugin: its package.json has no fluxwren field naming its modules`);
   const parsed = manifestSchema.safeParse(meta.fluxwren);
   if (!parsed.success) {
     const i = parsed.error.issues[0]!;
