@@ -190,7 +190,7 @@ function Outcome({ r, path }: { r: PrivacyRequest; path: string }) {
         {rep?.destinations?.map((d) => (
           <li key={d.destination}>
             <span className="font-medium">{d.destination}</span> ({d.title}): {STATUS[d.status] ?? d.status}
-            {d.message && d.status === "failed" ? `. ${d.message}` : ""}
+            {d.message && d.status !== "confirmed" ? `. ${d.message}` : ""}
           </li>
         ))}
       </ul>
