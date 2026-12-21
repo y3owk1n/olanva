@@ -18,9 +18,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageHeader } from "@/app/shell";
+import { useEventNames, type KnownEvent } from "@/components/event-picker";
 import { get, type PlanEntry, type PropertySchema, type ViolationRule } from "@/lib/api";
 import { DayCounts } from "@/lib/day-counts";
-import { ago, plural } from "@/lib/format";
+import { ago, count, plural } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { can, Failed, useDraft, useWorkspace } from "@/lib/workspace";
 
 type Plan = Record<string, PlanEntry>;
@@ -36,6 +38,7 @@ export function PlanPage() {
   const [params, setParams] = useSearchParams();
   const [open, setOpen] = useState<string[]>([]);
   const violations = useQuery({ queryKey: ["violations", path], queryFn: () => get<{ since: string; rules: ViolationRule[] }>(`${path}/violations`), refetchInterval: 30_000 });
+  const known = useEventNames();
   const edit = can(ws, "edit");
   if (draft.error) return <Failed error={draft.error} retry={() => draft.refetch()} />;
   if (!draft.data) return null;
@@ -56,6 +59,7 @@ export function PlanPage() {
         {edit && (
           <AddEvent
             taken={names}
+            arriving={(known.data ?? []).filter((e) => e.count > 0 && !names.includes(e.name)).slice(0, 8)}
             add={(n) => {
               change((p) => void (p[n] = {}));
               setOpen((o) => [...o, n]);
@@ -87,7 +91,7 @@ export function PlanPage() {
           ) : (
             <Accordion type="multiple" value={open} onValueChange={setOpen} className="rounded-xl border bg-card">
               {names.map((n) => (
-                <PlannedEvent key={n} name={n} entry={plan[n]!} edit={edit} change={(fn) => change((p) => fn(p[n]!))} remove={() => change((p) => void delete p[n])} />
+                <PlannedEvent key={n} name={n} entry={plan[n]!} seen={known.data && (known.data.find((e) => e.name === n) ?? null)} edit={edit} change={(fn) => change((p) => fn(p[n]!))} remove={() => change((p) => void delete p[n])} />
               ))}
             </Accordion>
           )}
@@ -145,7 +149,8 @@ export function PlanPage() {
   );
 }
 
-function PlannedEvent({ name, entry, edit, change, remove }: { name: string; entry: PlanEntry; edit: boolean; change: (fn: (e: PlanEntry) => void) => void; remove: () => void }) {
+// seen: what arrived in 30 days, null for nothing, undefined while loading.
+function PlannedEvent({ name, entry, seen, edit, change, remove }: { name: string; entry: PlanEntry; seen: KnownEvent | null | undefined; edit: boolean; change: (fn: (e: PlanEntry) => void) => void; remove: () => void }) {
   const props = entry.properties?.properties ?? {};
   const required = new Set(entry.properties?.required ?? []);
   const personal = new Set(entry.personal ?? []);
@@ -172,6 +177,11 @@ function PlannedEvent({ name, entry, edit, change, remove }: { name: string; ent
         <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-1">
           <span className="text-base font-medium">{name}</span>
           <span className="text-sm font-normal text-muted-foreground">{Object.keys(props).length === 0 ? "Any properties" : plural(Object.keys(props).length, "property", "properties")}</span>
+          {seen !== undefined && (
+            <span className={cn("text-sm font-normal", seen?.count ? "text-muted-foreground" : "text-caution")}>
+              {seen?.count ? `${count(seen.count)} in 30 days, last seen ${ago(seen.lastSeenAt!)}` : "Not seen in 30 days"}
+            </span>
+          )}
         </span>
         {entry.onViolation === "block" && <Badge variant="secondary">Held back if broken</Badge>}
       </AccordionTrigger>
@@ -324,7 +334,8 @@ function typeLabel(s: PropertySchema): string {
   return [s.type ?? []].flat().includes("null") ? `${label}, or empty` : label;
 }
 
-function AddEvent({ taken, add }: { taken: string[]; add: (name: string) => void }) {
+// arriving: events the site sends that the plan doesn't list yet, to plan in one click.
+function AddEvent({ taken, arriving, add }: { taken: string[]; arriving: KnownEvent[]; add: (name: string) => void }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [problem, setProblem] = useState("");
@@ -356,6 +367,28 @@ function AddEvent({ taken, add }: { taken: string[]; add: (name: string) => void
             <Input id="event-name" autoFocus placeholder="Order Completed" value={name} onChange={(e) => setName(e.target.value)} aria-invalid={problem ? true : undefined} />
             {problem ? <FieldError>{problem}</FieldError> : <FieldDescription>As your code sends it.</FieldDescription>}
           </Field>
+          {arriving.length > 0 && (
+            <section aria-label="Arriving, not planned yet" className="grid gap-2">
+              <p className="text-sm font-medium">Arriving in the last 30 days, not planned yet</p>
+              <div className="flex flex-wrap gap-2">
+                {arriving.map((e) => (
+                  <Button
+                    key={e.name}
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      add(e.name);
+                      setOpen(false);
+                    }}
+                  >
+                    {e.name}
+                    <span className="text-muted-foreground tabular-nums">{count(e.count)}</span>
+                  </Button>
+                ))}
+              </div>
+            </section>
+          )}
           <DialogFooter>
             <Button type="submit">Plan event</Button>
           </DialogFooter>
