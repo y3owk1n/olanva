@@ -103,6 +103,11 @@ payload a destination module produces. The tag is the build order step in
   the given time.
 - B34 [3] The console shows, for one event, each destination's status, the
   payload sent and the vendor's response.
+- B234 [3] For one event, the console also lists each destination that took
+  no copy of it, and why, judged by the published version that routed it:
+  turned off, the event is not one it sends, it loads from the raw log as a
+  warehouse, or it syncs audiences only. A destination published after the
+  event arrived says so.
 - B35 [3] A destination receives events in batches no larger than its
   module's `batchSize`.
 - B36 [3] Replay, from the console or `fluxwren replay`, resends dead deliveries,
