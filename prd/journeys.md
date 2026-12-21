@@ -7,8 +7,9 @@ promises behind it are in `prd/behaviours.md`, cited as B-numbers.
 
 1. Someone on the team runs the compose file or a one-click host template.
    The marketer signs in and creates a workspace for the shop.
-2. The home screen is the setup checklist. Engineer items are unticked.
-   "Send to engineer" gives a link to an install page with the keys and the
+2. The home screen is the setup checklist, split into the marketer's part
+   and the developer's part. The developer's items are unticked. "Send to
+   developer" gives a link to an install page with the keys and the
    Next.js snippet filled in (B171, B172).
 3. Items tick as traffic arrives: first page event, cookie after consent,
    consent signal, a server event with request context, a matched
