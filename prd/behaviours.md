@@ -238,12 +238,22 @@ payload a destination module produces. The tag is the build order step in
 ## Warehouses
 
 - B100 [10] A warehouse destination creates one table per event name plus
-  `tracks`, `identifies`, `pages` and `profiles`, and adds a column when a
-  new property appears.
+  `tracks`, `identifies`, `pages`, `screens`, `groups`, `aliases` and
+  `profiles`, and adds a column when a new property appears.
 - B101 [10] A property whose type changes lands in a new column suffixed with
   the type and the load does not fail.
 - B102 [10] Loading the same raw log hour twice leaves each event in the
   warehouse once.
+- B103 [10] A warehouse gets only what a destination may: no event the plan
+  blocks, none without the destination's purposes, and nothing of an erased
+  person, even when an hour is loaded again after the erasure.
+- B104 [10] The `profiles` table holds one row per profile with its
+  identifiers and traits, updated within 15 minutes of a change. An absorbed
+  profile's row names the profile it merged into.
+- B105 [10] Erasing a person deletes their rows from every warehouse table,
+  and leaves those of another person who used the same device.
+- B106 [10] A warehouse's health shows the newest hour loaded, the files
+  waiting and the last error. Loading an hour range again is one action.
 
 ## Audiences
 

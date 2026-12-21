@@ -656,3 +656,30 @@ replay resends from the raw log (B36), and an ad destination resent without
 the visitor's IP and cookies matches fewer people than the first send did.
 The client's own fields are never rewritten. A user agent the client sent is
 kept.
+
+## D34. Warehouses load from the raw log, through the router's gate
+
+A warehouse destination loads raw log files, not routed deliveries, a file
+at a time and each file once unless asked again. Each event passes the same
+gate as a replay: nothing of an erased or suppressed person, nothing the
+current plan blocks, nothing without the destination's purposes (analytics
+by default). Rows are keyed by event id and written so that a key already
+present is skipped (Postgres `on conflict do nothing`, BigQuery and
+Snowflake `merge`, ClickHouse a lookup of the batch's ids before the insert,
+one load per destination at a time). Each row carries `person_key`, the
+hash the raw log anchors the event by (D12), so erasure deletes exactly the
+rows the router gave that person.
+
+Names come from senders, so they are cleaned: lowercase, anything outside
+`a-z0-9_` becomes `_`, at most 63 characters, a leading digit gets `_`.
+Names that clean to the same column share it. An event named like a fixed
+table gets `_event`. A destination keeps at most 500 event tables and 1,000
+columns a table. Past that an event goes to `tracks` only and a new property
+is dropped, both counted in the load's report. Types are text, number,
+boolean and timestamp. A value whose type differs from its column's goes to
+`<column>_<type>` (B101). Objects flatten with `_`, three levels deep.
+Arrays and deeper objects are JSON text.
+
+Why: the raw log is the complete record and can be read again (D9), so a
+reload fixes a bad load without touching the vendors. Loading through the
+gate keeps the warehouse from holding what no other destination may.

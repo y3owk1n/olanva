@@ -346,6 +346,27 @@ export default defineDestination({
 });
 ```
 
+A warehouse (D34) has a `warehouse` part instead of `server` and `browser`,
+and no rules: the router never makes deliveries for it.
+
+```ts
+warehouse: {
+  columns(settings) -> { [table]: { [column]: "text" | "number" | "boolean" | "timestamp" } },
+  create(table, columns, settings), add(table, columns, settings),
+  write(table, columns, rows, { upsert }, settings),   // keyed by id, a present key skipped or replaced
+  remove(table, column, values, settings),             // erasure
+}
+```
+
+Every event table has `id`, `person_key`, `source_id`, `received_at`,
+`timestamp`, `anonymous_id`, `user_id`, `context_*`, then by type: `event`
+and `event_text` (`tracks` and each event's own table, which adds its
+properties), the traits (`identifies`, `groups` with `group_id`), `name`
+and the properties (`pages`, `screens`), `previous_id` (`aliases`). A
+property or trait named like a fixed column gets `properties_` or `traits_`.
+`profiles` has `id`, `merged_into`, `created_at`, `updated_at`, `user_id`,
+`identifiers` (JSON text) and the traits.
+
 `map` is pure and synchronous, so both paths share it. It never hashes. The
 platform runs map, then normalises and hashes the `hashed` paths, then
 `validate`, in the worker, in preview and in test sends alike. A browser
@@ -377,6 +398,8 @@ imports(id, workspace_id, source_id, actor, file, spec, rows, imported, skipped)
 destination_values(workspace_id, destination, key, values)          # B187, what was last written to an app's record
 source_records(source_id, record, consent)                            # B59, a pulled record's last consent fields, so only a change counts
 source_days(source_id, day, received, rejected, suppressed)           # B189, B91
+warehouse_files(destination, key, status, rows, report, attempts, next_at, error)   # D34, one per raw log object
+warehouse_state(destination, since, scanned_through, profiles_at, lease_until)       # D34
 source_rejections(source_id, reason, count, last_seen_at, sample)     # B180, B189. No sample of an unsigned request
 alert_rules.kind silence, .source                                     # B189, nothing from the source for the window
 profile_click_ids(profile_id, type, value, captured_at)               # D27, latest per type
@@ -395,7 +418,7 @@ ingest_queue(id, event_id, source_id, received_at, body, locked_until)    # unti
 events(id, event_id, source_id, received_at, type, name, anonymous_id, user_id, config_version, body)   # routed events
 deliveries(event_id, destination, path, status, attempts, next_at, last_error, skip_reason,
            payload, response, config_version)   # one row per event id, destination and path (B27)
-profiles(id, created_at, seq, merged_into)          # seq orders "older" within a batch
+profiles(id, created_at, seq, merged_into, updated_at)   # seq orders "older" within a batch. updated_at on any identifier, trait or merge (B104)
 identifiers(type, value, profile_id, first_seen, last_seen)
 refused_links(a_type, a_value, b_type, b_value, reason, first_event_id, count, last_seen_at)   # B72, once per pair
 traits(profile_id, name, value, source, at)
