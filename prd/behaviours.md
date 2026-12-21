@@ -472,8 +472,8 @@ payload a destination module produces. The tag is the build order step in
   [3], an `identify` that links a web visitor to an email [7], and a
   destination tested [5] and published [3]. Items arrive with the step in
   brackets. The tested item is listed once the draft or published config has
-  a destination whose vendor takes test sends (B127), so a workspace with
-  none can still complete.
+  a destination with a vendor test mode (B127), so a workspace with none can
+  still complete. A webhook's test goes to its live URL and does not tick it.
 - B171 [3] An unticked item names what is missing and, for engineer items,
   offers a share link to an install page with the workspace's keys and the
   snippet for the detected platform filled in.
