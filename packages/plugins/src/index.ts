@@ -3,9 +3,9 @@ import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { dirname, join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
-import { z } from "zod";
 import { asSystem, plugins, type Db } from "@fluxwren/db";
 import { browserParts, catalogue, type DestinationModule } from "@fluxwren/destinations";
+import { check, kitMismatch, manifestSchema, type Manifest, type Plugin } from "@fluxwren/plugin-kit";
 import { connectors, type SourceModule } from "@fluxwren/sources";
 
 // D30: plugins are npm packages that export catalogue modules. Self-hosted, a plugin is trusted
@@ -15,23 +15,7 @@ import { connectors, type SourceModule } from "@fluxwren/sources";
 const NAME = /^(@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/;
 const VERSION = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
 
-export const manifestSchema = z.strictObject({
-  modules: z
-    .array(
-      z.strictObject({
-        kind: z.enum(["destination", "source"]),
-        name: z.string().regex(/^[a-z][a-z0-9-]{1,62}$/, "lowercase letters, digits and -"),
-        title: z.string().min(1).max(100),
-        hosts: z.array(z.string().regex(/^(\*\.)?[a-z0-9.-]+$/i, "a host name such as api.example.com").max(253)).max(50),
-        purposes: z.array(z.string().min(1).max(40)).max(10),
-        // Where its browser part is in the package, when it has one.
-        browser: z.string().min(1).max(200).optional(),
-      }),
-    )
-    .min(1)
-    .max(20),
-});
-export type Manifest = z.infer<typeof manifestSchema>;
+export { manifestSchema, type Manifest } from "@fluxwren/plugin-kit";
 export type Inspected = { package: string; version: string; integrity: string; manifest: Manifest };
 
 // A refusal the admin can act on, as opposed to npm being down.
@@ -63,6 +47,10 @@ export async function inspect(pkg: string, version: string | undefined, fetcher:
     const i = parsed.error.issues[0]!;
     throw new PluginError(`${pkg} is not a Fluxwren plugin: its package.json needs a fluxwren field naming its modules (fluxwren.${i.path.join(".")}: ${i.message})`);
   }
+  // B236: it says which kit it was built for, and this Fluxwren has one in that range.
+  if (!parsed.data.kit) throw new PluginError(`${pkg}@${version} names no plugin kit versions (fluxwren.kit), so it may not run on this Fluxwren`);
+  const mismatch = kitMismatch(parsed.data.kit);
+  if (mismatch) throw new PluginError(`${pkg}@${version} can't run here: ${mismatch}`);
   for (const m of parsed.data.modules) if (coreName(m.name)) throw new PluginError(`${pkg} has a module named ${m.name}, which is a built-in module's name`);
   return { package: pkg, version, integrity, manifest: parsed.data };
 }
@@ -93,7 +81,6 @@ async function readLock(dir: string): Promise<Lock> {
 }
 
 type Row = typeof plugins.$inferSelect;
-type Exported = { destinations?: DestinationModule<any>[]; sources?: SourceModule<any>[] };
 // What a loaded plugin put in the catalogue, so it can be taken out again.
 type Added = { destinations: Map<string, DestinationModule<any>>; sources: Map<string, SourceModule<any>>; parts: Map<string, string> };
 
@@ -194,36 +181,31 @@ async function installed(r: Row, opts: { dir: string; install?: Installer; regis
 }
 
 async function prepare(r: Row, opts: { dir: string; install?: Installer; registry?: string }): Promise<Added> {
+  // B236: a host upgrade can leave an installed plugin outside the kit range it names.
+  const mismatch = kitMismatch(manifestSchema.parse(r.modules).kit);
+  if (mismatch) throw new Error(mismatch);
   const { root, lock } = await installed(r, opts);
   const l = lock[r.package];
   if (!l) throw new Error("npm did not install it");
   if (l.version !== r.version) throw new Error(`npm installed ${l.version}, not the pinned ${r.version}`);
   if (l.integrity !== r.integrity) throw new Error("its integrity hash differs from the one pinned at install");
-  const manifest = manifestSchema.parse(r.modules);
   const pj = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
   const mod = await import(pathToFileURL(inside(root, entryOf(pj))).href);
-  const exported = (mod.fluxwren ?? mod.default?.fluxwren ?? mod.default ?? {}) as Exported;
+  const exported = (mod.fluxwren ?? mod.default?.fluxwren ?? mod.default ?? {}) as Plugin;
+  // B238: the same contract check a built-in passes, against the manifest the admin was shown.
+  const { manifest, problems } = check(r.modules, exported);
+  if (problems.length) throw new Error(problems.join(". "));
   const dest = new Map((exported.destinations ?? []).map((m) => [m.name, m]));
   const src = new Map((exported.sources ?? []).map((m) => [m.name, m]));
-  // Every module it exports is declared, so the hosts and purposes shown cover all of it.
-  const declared = new Set(manifest.modules.map((m) => `${m.kind}:${m.name}`));
-  for (const name of dest.keys()) if (!declared.has(`destination:${name}`)) throw new Error(`it exports the destination ${name}, which its manifest does not declare`);
-  for (const name of src.keys()) if (!declared.has(`source:${name}`)) throw new Error(`it exports the source ${name}, which its manifest does not declare`);
 
   const added: Added = { destinations: new Map(), sources: new Map(), parts: new Map() };
   for (const spec of manifest.modules) {
     if (coreName(spec.name)) throw new Error(`${spec.name} is a built-in module's name`);
     if (spec.kind === "source") {
-      const m = src.get(spec.name);
-      if (!m) throw new Error(`it declares the source ${spec.name} but does not export it`);
-      added.sources.set(spec.name, m);
+      added.sources.set(spec.name, src.get(spec.name)!);
       continue;
     }
-    const m = dest.get(spec.name);
-    if (!m) throw new Error(`it declares the destination ${spec.name} but does not export it`);
-    if (m.browser && !spec.browser) throw new Error(`${spec.name} has a browser part its manifest does not declare`);
-    // The console and publish read the settings as zod 4, which any copy of zod 4 satisfies.
-    if (!(m.settings as { _zod?: unknown } | undefined)?._zod) throw new Error(`${spec.name} has settings that are not a zod 4 schema`);
+    const m = dest.get(spec.name)!;
     const module = { ...m, purposes: spec.purposes };
     if (spec.browser && r.browser) {
       const part = inside(root, spec.browser);

@@ -1,9 +1,9 @@
 import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
-import { asSystem } from "@fluxwren/db";
+import { asSystem, plugins } from "@fluxwren/db";
 import { browserParts, catalogue } from "@fluxwren/destinations";
 import { createIngest } from "@fluxwren/ingest";
 import { Plugins } from "@fluxwren/plugins";
@@ -15,10 +15,10 @@ import { consent, shop } from "./shop.js";
 vi.setConfig({ testTimeout: 30_000 });
 
 const INTEGRITY = "sha512-AcmeAcmeAcmeAcmeAcmeAcmeAcmeAcmeAcmeAcmeAcmeAcmeAcmeAcmeAcmeAcmeAcmeAcmeAcmeAcmeAcme==";
-const manifest = { modules: [{ kind: "destination", name: "acme", title: "Acme Analytics", hosts: ["api.acme.example", "cdn.acme.example"], purposes: ["analytics"], browser: "browser/acme.js" }] };
+const manifest = { kit: ">=0.1.0", modules: [{ kind: "destination", name: "acme", title: "Acme Analytics", hosts: ["api.acme.example", "cdn.acme.example"], purposes: ["analytics"], browser: "browser/acme.js" }] };
 
 const BOLT = { "1.0.0": "sha512-Bolt100Bolt100Bolt100Bolt100Bolt100Bolt100Bolt100Bolt100Bolt100Bolt100Bolt100Bolt100Bo==", "1.1.0": "sha512-Bolt110Bolt110Bolt110Bolt110Bolt110Bolt110Bolt110Bolt110Bolt110Bolt110Bolt110Bolt110Bo==" };
-const boltManifest = { modules: [{ kind: "destination", name: "bolt", title: "Bolt", hosts: ["api.bolt.example"], purposes: ["analytics"], browser: "part.js" }] };
+const boltManifest = { kit: ">=0.1.0", modules: [{ kind: "destination", name: "bolt", title: "Bolt", hosts: ["api.bolt.example"], purposes: ["analytics"], browser: "part.js" }] };
 
 // npm's registry as it answers for one version of a package: its package.json and dist.
 const registry: typeof fetch = async (input) => {
@@ -26,6 +26,10 @@ const registry: typeof fetch = async (input) => {
   const bolt = url.match(/^https:\/\/registry\.npmjs\.org\/fluxwren-bolt\/(1\.[01]\.0)$/)?.[1] as keyof typeof BOLT | undefined;
   if (bolt) return Response.json({ name: "fluxwren-bolt", version: bolt, dist: { integrity: BOLT[bolt] }, fluxwren: boltManifest });
   if (url === "https://registry.npmjs.org/fluxwren-acme/1.0.0" || url === "https://registry.npmjs.org/fluxwren-acme/latest") return Response.json({ name: "fluxwren-acme", version: "1.0.0", dist: { integrity: INTEGRITY }, fluxwren: manifest });
+  const plain = { kind: "destination", name: "plain", title: "Plain", hosts: [], purposes: ["analytics"] };
+  if (url === "https://registry.npmjs.org/fluxwren-unranged/1.0.0") return Response.json({ name: "fluxwren-unranged", version: "1.0.0", dist: { integrity: INTEGRITY }, fluxwren: { modules: [plain] } });
+  if (url === "https://registry.npmjs.org/fluxwren-future/1.0.0") return Response.json({ name: "fluxwren-future", version: "1.0.0", dist: { integrity: INTEGRITY }, fluxwren: { kit: "^99.0.0", modules: [plain] } });
+  if (url === "https://registry.npmjs.org/fluxwren-newer/1.0.0") return Response.json({ name: "fluxwren-newer", version: "1.0.0", dist: { integrity: INTEGRITY }, fluxwren: { kit: ">=0.1.0", sandbox: "strict", modules: [{ ...plain, icon: "plain.svg" }] } });
   if (url === "https://registry.npmjs.org/left-pad/1.3.0") return Response.json({ name: "left-pad", version: "1.3.0", dist: { integrity: "sha512-x" } });
   return Response.json({ error: "Not found" }, { status: 404 });
 };
@@ -248,4 +252,24 @@ test("B235 a plugin installs, upgrades, reaches the site and is removed while th
   expect(catalogue["bolt"]).toBeUndefined();
   expect(browserParts.has("bolt")).toBe(false);
   expect(await listed()).toBeUndefined();
+});
+
+test("B236 a plugin names the kit versions it works with, and one outside them neither installs nor loads", async () => {
+  const admin = (await h.workspace({})).users.owner!;
+  const look = async (pkg: string) => admin.post("/api/v1/plugins/inspect", { package: pkg, version: "1.0.0" });
+  expect((await look("fluxwren-unranged")).body.error.message).toMatch(/names no plugin kit versions/);
+  expect((await look("fluxwren-future")).body.error.message).toMatch(/can't run here: it works with plugin kit \^99\.0\.0/);
+  // Fields this Fluxwren doesn't know are left out, not refused.
+  const newer = await look("fluxwren-newer");
+  expect(newer.status).toBe(200);
+  expect(newer.body.plugin.manifest).toEqual({ kit: ">=0.1.0", modules: [{ kind: "destination", name: "plain", title: "Plain", hosts: [], purposes: ["analytics"] }] });
+
+  // Installed before an upgrade left it outside its range: it stops loading and says why.
+  const row = { package: "fluxwren-future", version: "1.0.0", integrity: INTEGRITY, modules: { kit: "^99.0.0", modules: [{ kind: "destination", name: "future", title: "Future", hosts: [], purposes: ["analytics"] }] }, installedBy: "ops@example.com", installedAt: new Date() };
+  await asSystem(h.t.db, (tx) => tx.insert(plugins).values(row));
+  await running.sync();
+  expect((await admin.get("/api/v1/plugins")).body.plugins).toContainEqual(expect.objectContaining({ package: "fluxwren-future", status: "refused", reason: expect.stringMatching(/plugin kit \^99\.0\.0/) }));
+  expect(catalogue["future"]).toBeUndefined();
+  await asSystem(h.t.db, (tx) => tx.delete(plugins).where(eq(plugins.package, "fluxwren-future")));
+  await running.sync();
 });

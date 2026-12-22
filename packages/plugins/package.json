@@ -3,7 +3,12 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "watch": "tsc -p tsconfig.json --watch --preserveWatchOutput",
@@ -12,8 +17,8 @@
   "dependencies": {
     "@fluxwren/db": "workspace:*",
     "@fluxwren/destinations": "workspace:*",
-    "@fluxwren/sources": "workspace:*",
-    "zod": "4.6.7"
+    "@fluxwren/plugin-kit": "workspace:*",
+    "@fluxwren/sources": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "26.6.12"

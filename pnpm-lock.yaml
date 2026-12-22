@@ -732,12 +732,12 @@ importers:
       '@fluxwren/destinations':
         specifier: workspace:*
         version: link:../destinations
+      '@fluxwren/plugin-kit':
+        specifier: workspace:*
+        version: link:../plugin-kit
       '@fluxwren/sources':
         specifier: workspace:*
         version: link:../sources
-      zod:
-        specifier: 4.6.7
-        version: 4.6.7
     devDependencies:
       '@types/node':
         specifier: 26.6.12
