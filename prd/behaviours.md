@@ -709,6 +709,9 @@ payload a destination module produces. The tag is the build order step in
   whose link or click came from that platform's ads: what came back for each
   unit spent, or what an order or a lead cost, in all and for each campaign.
   A campaign no sale names is shown as such, with the tag that links it.
+- B271 [12] LinkedIn's and TikTok's costs are read the same way as Meta's and
+  Google's. When campaigns on two platforms share a name, a sale goes to the
+  one its link says it came by, and to neither when the link can't say.
 - B258 [12] A destination says what its tool gets from the events arriving now,
   in the tool's own names, and which it has no name for and so never gets.
   Consent says which tools each yes lets through.

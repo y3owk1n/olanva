@@ -2,7 +2,7 @@
   "name": "@fluxwren/linkedin",
   "version": "0.0.0",
   "private": true,
-  "description": "LinkedIn Conversions API.",
+  "description": "LinkedIn Conversions API, and what the ads cost.",
   "type": "module",
   "exports": {
     ".": {
@@ -37,6 +37,15 @@
         "purposes": [
           "marketing"
         ]
+      },
+      {
+        "kind": "source",
+        "name": "linkedin-ads-spend",
+        "title": "LinkedIn Ads spend",
+        "hosts": [
+          "api.linkedin.com"
+        ],
+        "purposes": []
       }
     ]
   }

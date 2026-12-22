@@ -17,12 +17,14 @@
   "dependencies": {
     "@fluxwren/google": "workspace:*",
     "@fluxwren/hubspot": "workspace:*",
+    "@fluxwren/linkedin": "workspace:*",
     "@fluxwren/meta": "workspace:*",
     "@fluxwren/pipedrive": "workspace:*",
     "@fluxwren/plugin-kit": "workspace:*",
     "@fluxwren/salesforce": "workspace:*",
     "@fluxwren/shopify": "workspace:*",
     "@fluxwren/stripe": "workspace:*",
+    "@fluxwren/tiktok": "workspace:*",
     "@fluxwren/webhook": "workspace:*",
     "@fluxwren/woocommerce": "workspace:*",
     "zod": "4.6.7"

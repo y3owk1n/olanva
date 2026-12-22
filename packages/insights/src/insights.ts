@@ -2,7 +2,7 @@ import { reportingCurrency, type Reporting } from "./currency.js";
 import { and, desc, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import { events, profiles, sources, workspaces, type Tx } from "@fluxwren/db";
 import { commerce } from "@fluxwren/spec";
-import { channelOf, platformOf, type Touch } from "./channels.js";
+import { channelOf, platformOf, siteOf, type Touch } from "./channels.js";
 import type { Spend, Totals } from "./words.js";
 
 const DAY = 86_400_000;
@@ -219,6 +219,13 @@ export async function performance(tx: Tx, w: Window, model: Model) {
   const campaigns = new Map<string, Row & { campaign: string; channel: string }>();
   const channel = (c: string) => channels.get(c) ?? channels.set(c, blank()).get(c)!;
   const campaign = (name: string, c: string) => campaigns.get(`${c}\n${name}`) ?? campaigns.set(`${c}\n${name}`, { campaign: name, channel: c, ...blank() }).get(`${c}\n${name}`)!;
+  // The same by whose ad it was, as one name often runs on several platforms at once.
+  const tagged = new Map<string, Tagged>();
+  const tag = (name: string, r: Touch) => {
+    const [ads, site] = [platformOf(r), siteOf(r)];
+    const key = `${ads}\n${site}\n${name}`;
+    return tagged.get(key) ?? tagged.set(key, { campaign: name, platform: ads ?? site, paid: ads !== null, orders: 0, won: 0, sales: 0 }).get(key)!;
+  };
   const platforms = new Map<string, Row>();
   const platform = (p: string) => platforms.get(p) ?? platforms.set(p, blank()).get(p)!;
   const credit = async (name: string | string[], key: "orders" | "qualified" | "won", pays: boolean) => {
@@ -229,6 +236,11 @@ export async function performance(tx: Tx, w: Window, model: Model) {
         x[key] += r.n;
         if (pays) x.sales += r.sales;
       }
+      if (r.found && r.campaign) {
+        const x = tag(r.campaign, r);
+        if (key !== "qualified") x[key] += r.n;
+        if (pays) x.sales += r.sales;
+      }
     }
   };
   await credit(w.conversion, "orders", !leads);
@@ -237,6 +249,7 @@ export async function performance(tx: Tx, w: Window, model: Model) {
     await credit(WON, "won", true);
   }
   for (const r of people) for (const x of [channel(channelOf(r)), ...(r.campaign ? [campaign(r.campaign, channelOf(r))] : [])]) for (const p of r.people) x.people.add(p);
+  for (const r of people) if (r.campaign) tag(r.campaign, r);
   const ranked = <T extends Row>(xs: T[]) => xs.sort((a, b) => b.sales - a.sales || b.orders - a.orders || b.people.size - a.people.size).map(({ people: ps, ...x }) => ({ ...x, visitors: ps.size }));
 
   // What sold. A product's name can be on the order or only on the pages that showed it.
@@ -264,7 +277,7 @@ export async function performance(tx: Tx, w: Window, model: Model) {
   const paidThen = then ? await costs(local(before + DAY / 2), local(w.from - DAY / 2)) : [];
   // What the other side of the business got from each campaign, by name.
   const other_ = new Set(w.views.length > 1 && paidNow.length ? (await earned(leads ? "Order Completed" : ["Lead Created", WON])).flatMap((r) => (r.campaign ? [r.campaign] : [])) : []);
-  const { spend, mine } = spendOf(paidNow, then ? paidThen : null, currency, platforms, campaigns, other_);
+  const { spend, mine } = spendOf(paidNow, then ? paidThen : null, currency, platforms, [...tagged.values()], other_);
   if (spend) {
     now.totals.spend = spend.total;
     if (then) then.totals.spend = spend.previous ?? 0;
@@ -302,28 +315,39 @@ export async function performance(tx: Tx, w: Window, model: Model) {
 }
 
 type Brought = { orders: number; won: number; sales: number };
+// paid says the link calls it an ad, so its platform's own sum has it already.
+type Tagged = Brought & { campaign: string; platform: string | null; paid: boolean };
 type Cost = { id: string; platform: string; campaign: string; channel: string; currency: string; amount: number; spend: number | null; clicks: number };
+const keyOf = (c: Cost) => `${c.platform}\n${c.id}`;
 // A campaign's name as a link and an ad account might each write it.
 const plain = (n: string) => n.toLowerCase().replace(/[\s_+-]+/g, " ").trim();
 
-// Each ad campaign next to the sales that carry its name, or its id, on their link. A cost no
-// rate is known for is named apart (D39). mine says which costs the total holds.
-function spendOf(costs: Cost[], before: Cost[] | null, currency: string | null, platforms: Map<string, Brought>, campaigns: Map<string, Brought & { campaign: string }>, other: Set<string>): { spend: Spend | null; mine: (c: Cost) => boolean } {
+// Each ad campaign next to the sales that carry its name, or its id, on their link, and came by its
+// own platform when the link says which (B271). A cost no rate is known for is named apart (D39).
+// mine says which costs the total holds.
+function spendOf(costs: Cost[], before: Cost[] | null, currency: string | null, platforms: Map<string, Brought>, campaigns: Tagged[], other: Set<string>): { spend: Spend | null; mine: (c: Cost) => boolean } {
   const left = new Map<string, number>();
   for (const c of costs) if (c.spend === null) left.set(c.currency, (left.get(c.currency) ?? 0) + c.amount);
   if (!currency || !costs.some((c) => c.amount)) return { spend: null, mine: () => false };
   const rows = new Map<string, Spend["campaigns"][number] & { names: Set<string> }>();
   for (const c of costs) {
     if (c.spend === null) continue;
-    const x = rows.get(c.id) ?? rows.set(c.id, { campaign: c.campaign, channel: c.channel, spend: 0, clicks: 0, matched: false, orders: 0, won: 0, sales: 0, names: new Set([c.id]) }).get(c.id)!;
+    const key = keyOf(c);
+    const x = rows.get(key) ?? rows.set(key, { campaign: c.campaign, platform: c.platform, channel: c.channel, spend: 0, clicks: 0, matched: false, orders: 0, won: 0, sales: 0, names: new Set([c.id]) }).get(key)!;
     x.spend += c.spend;
     x.clicks += c.clicks;
     x.names.add(plain(c.campaign));
   }
   const names = (x: { names: Set<string> }, campaign: string) => x.names.has(campaign) || x.names.has(plain(campaign));
-  for (const c of campaigns.values()) {
-    const x = [...rows.values()].find((r) => names(r, c.campaign));
+  // Sales a campaign's name ties to an ad whose platform the link doesn't say, such as a podcast's.
+  const beside: Brought[] = [];
+  const costly = new Set(costs.map((c) => c.platform));
+  for (const c of campaigns) {
+    const named = [...rows.values()].filter((r) => names(r, c.campaign));
+    // With nothing to tell two platforms' campaigns apart, neither is given the sale.
+    const x = c.platform ? (named.find((r) => r.platform === c.platform) ?? named.find((r) => r.platform === "other")) : (named.find((r) => r.platform === "other") ?? (named.length === 1 ? named[0] : undefined));
     if (!x) continue;
+    if (!c.paid || !costly.has(c.platform!)) beside.push(c);
     x.matched = true;
     x.orders += c.orders;
     x.won += c.won;
@@ -331,8 +355,8 @@ function spendOf(costs: Cost[], before: Cost[] | null, currency: string | null, 
   }
   const away = new Map([...rows].filter(([, x]) => !x.orders && !x.won && [...other].some((c) => names(x, c))));
   for (const id of away.keys()) rows.delete(id);
-  const mine = (c: Cost) => c.spend !== null && !away.has(c.id);
-  const paid = [...new Set(costs.filter(mine).map((c) => c.platform))].map((p) => platforms.get(p)).filter((c): c is Brought => !!c);
+  const mine = (c: Cost) => c.spend !== null && !away.has(keyOf(c));
+  const paid = [...[...new Set(costs.filter(mine).map((c) => c.platform))].flatMap((p) => platforms.get(p) ?? []), ...beside];
   const sum = (k: keyof Brought) => paid.reduce((n, c) => n + c[k], 0);
   const add = (xs: { spend: number | null }[]) => xs.reduce((n, c) => n + (c.spend ?? 0), 0);
   if (!rows.size && !left.size) return { spend: null, mine: () => false };

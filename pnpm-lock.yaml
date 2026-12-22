@@ -1268,6 +1268,9 @@ importers:
       '@fluxwren/hubspot':
         specifier: workspace:*
         version: link:../../integrations/hubspot
+      '@fluxwren/linkedin':
+        specifier: workspace:*
+        version: link:../../integrations/linkedin
       '@fluxwren/meta':
         specifier: workspace:*
         version: link:../../integrations/meta
@@ -1286,6 +1289,9 @@ importers:
       '@fluxwren/stripe':
         specifier: workspace:*
         version: link:../../integrations/stripe
+      '@fluxwren/tiktok':
+        specifier: workspace:*
+        version: link:../../integrations/tiktok
       '@fluxwren/webhook':
         specifier: workspace:*
         version: link:../../integrations/webhook

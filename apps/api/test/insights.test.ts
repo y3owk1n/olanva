@@ -306,3 +306,68 @@ test("B257 what ads cost is read from Meta and Google, set against the sales the
   const meta = (await s.mia.get(`${s.path}/sources`)).body.sources.find((x: { name: string }) => x.name === "meta-ads");
   expect(meta.cost).toMatchObject({ spend: 120, currency: "USD", error: expect.stringContaining("Make a new one and connect again") });
 });
+
+test("B271 LinkedIn's and TikTok's costs are read too, and a name two platforms share goes to the one that brought the sale", async () => {
+  const s = await setup();
+  const day = (ago: number) => new Date(now - ago * DAY).toISOString().slice(0, 10);
+  const connect = async (module: string, settings: object) => {
+    expect((await s.mia.put(`${s.path}/connections/${module}`, { module, secrets: { accessToken: "t".repeat(30) } })).status).toBe(200);
+    expect((await s.mia.post(`${s.path}/sources`, { name: module, type: "connector", module, connection: module, settings })).status).toBe(201);
+  };
+  await connect("linkedin-ads-spend", { accountId: "502840441" });
+  await connect("tiktok-ads-spend", { advertiserId: "7000000000000000001" });
+  const from = (source: string, medium: string, name: string) => ({ campaign: { source, medium, name } });
+  await s.visit("a", 2, from("linkedin", "paid_social", "Spring sale"), [order(500, "p1")]);
+  await s.visit("b", 2, from("tiktok", "paid_social", "Spring sale"), [order(70, "p2")]);
+  // An ad tagged as plain social. Its source still says whose it was.
+  await s.visit("c", 2, from("tiktok", "social", "spring_sale"), [order(30, "p3")]);
+  // The same name on a platform with no costs here is nobody else's.
+  await s.visit("d", 2, from("pinterest", "paid_social", "Spring sale"), [order(1000, "p4")]);
+
+  const asked: URL[] = [];
+  let slow = false;
+  const vendor = (async (input: string | URL, init?: RequestInit) => {
+    const u = new URL(String(input));
+    asked.push(u);
+    const sent = init?.headers as Record<string, string>;
+    if (u.host === "api.linkedin.com") {
+      expect(sent).toMatchObject({ authorization: `Bearer ${"t".repeat(30)}`, "x-restli-protocol-version": "2.0.0" });
+      if (u.pathname === "/rest/adAnalytics") {
+        const [y, m, d] = day(2).split("-").map(Number);
+        return Response.json({ elements: [{ dateRange: { start: { year: y, month: m, day: d } }, pivotValues: ["urn:li:sponsoredCampaign:301"], costInLocalCurrency: "199.91833", clicks: 12, impressions: 900 }] });
+      }
+      if (u.pathname === "/rest/adAccounts/502840441") return Response.json({ currency: "USD" });
+      expect(u.pathname + u.search).toBe("/rest/adAccounts/502840441/adCampaigns?ids=List(301)");
+      return Response.json({ results: { 301: { name: "Spring Sale" } } });
+    }
+    expect(sent["access-token"]).toBe("t".repeat(30));
+    if (slow) return Response.json({ code: 40105, message: "Access token is incorrect or has been revoked." });
+    if (u.pathname.endsWith("/advertiser/info/")) return Response.json({ code: 0, message: "OK", data: { list: [{ currency: "USD" }] } });
+    const q = u.searchParams;
+    // Never more than the 30 days it answers for.
+    expect((Date.parse(q.get("end_date")!) - Date.parse(q.get("start_date")!)) / DAY).toBeLessThan(30);
+    const mine = q.get("start_date")! <= day(2) && day(2) <= q.get("end_date")!;
+    const row = (id: string, name: string, spend: string) => ({ dimensions: { campaign_id: id, stat_time_day: `${day(2)} 00:00:00` }, metrics: { campaign_name: name, spend, clicks: "8", impressions: "80" } });
+    // Two pages, a row each.
+    return Response.json({ code: 0, message: "OK", data: { list: mine ? [q.get("page") === "1" ? row("901", "Spring sale", "40.00") : row("902", "Teaser", "10.00")] : [], page_info: { total_number: mine ? 2 : 0 } } });
+  }) as unknown as typeof fetch;
+  const read = (at: number) => pullSources({ db: h.t.db, now: () => new Date(at), secretKey: h.secretKey, fetch: vendor });
+  await read(now);
+  expect(asked.find((u) => u.pathname === "/rest/adAnalytics")!.search).toContain("accounts=List(urn%3Ali%3AsponsoredAccount%3A502840441)");
+  // The 90 days of the first read, in three.
+  expect(new Set(asked.map((u) => u.searchParams.get("start_date")).filter(Boolean)).size).toBe(3);
+
+  const { spend } = await s.performance();
+  expect(spend.campaigns).toMatchObject([
+    { campaign: "Spring Sale", platform: "linkedin", orders: 1, sales: 500, matched: true },
+    { campaign: "Spring sale", platform: "tiktok", spend: 40, orders: 2, sales: 100, matched: true },
+    { campaign: "Teaser", platform: "tiktok", spend: 10, matched: false },
+  ]);
+  expect(spend.total).toBeCloseTo(249.91833, 6);
+  expect(spend).toMatchObject({ orders: 3, sales: 600 });
+
+  slow = true;
+  await read(now + 2 * 3_600_000);
+  const tiktok = (await s.mia.get(`${s.path}/sources`)).body.sources.find((x: { name: string }) => x.name === "tiktok-ads-spend");
+  expect(tiktok.cost).toMatchObject({ spend: 50, error: expect.stringContaining("Make a new one and connect again") });
+});

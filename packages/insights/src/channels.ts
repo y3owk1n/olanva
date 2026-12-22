@@ -40,6 +40,8 @@ const PLATFORMS: [name: string, sources: RegExp, clicks: RegExp][] = [
   ["pinterest", /^(pinterest|pinterest[_ -]?ads)$/, /^epik$/i],
   ["snapchat", /^(snapchat|snap|snapchat[_ -]?ads)$/, /^sccid$/i],
 ];
+// Whose site the link names, paid or not. A tag of plain social on an ad still says whose.
+export const siteOf = (t: Touch): string | null => PLATFORMS.find(([, s]) => s.test((t.source ?? "").toLowerCase()))?.[0] ?? null;
 export function platformOf(t: Touch): string | null {
   const source = (t.source ?? "").toLowerCase();
   const paid = PAID.test((t.medium ?? "").toLowerCase());

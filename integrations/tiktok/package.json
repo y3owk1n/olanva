@@ -2,7 +2,7 @@
   "name": "@fluxwren/tiktok",
   "version": "0.0.0",
   "private": true,
-  "description": "TikTok: the Events API and Pixel, and custom audiences.",
+  "description": "TikTok: the Events API and Pixel, custom audiences, and what the ads cost.",
   "type": "module",
   "exports": {
     ".": {
@@ -49,6 +49,15 @@
         "purposes": [
           "marketing"
         ]
+      },
+      {
+        "kind": "source",
+        "name": "tiktok-ads-spend",
+        "title": "TikTok Ads spend",
+        "hosts": [
+          "business-api.tiktok.com"
+        ],
+        "purposes": []
       }
     ]
   }

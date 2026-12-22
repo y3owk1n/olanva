@@ -694,3 +694,21 @@ TikTok: `analytics.tiktok.com` (script, img, connect). Google: `www.googletagman
   its invoice, so a refund of a subscription's payment may find no order.
 - WooCommerce orders list `refunds[]` with `id`, `reason` and `total` as a minus
   (class-wc-rest-orders-v2-controller.php on trunk).
+
+**Ad costs from more platforms** (read 2026-12-22).
+- LinkedIn `GET /rest/adAnalytics?q=analytics` takes `pivot=CAMPAIGN`, `timeGranularity=DAILY`,
+  `dateRange=(start:(year,month,day),end:(..))` and `accounts=List(urn)` with the urn's colons
+  encoded. `costInLocalCurrency` comes as text. There are no pages, and at most 15,000 rows. The
+  currency is on `/rest/adAccounts/{id}`, names on `/adCampaigns?ids=List(..)`. Tokens last 60 days
+  and only some partners can renew them (ads-reporting, authorization-code-flow, learn.microsoft.com).
+- TikTok's docs need a browser. Names are from Airbyte's source-tiktok-marketing manifest and
+  Singer's tap-tiktok-ads (secondary). `report/integrated/get/` with `report_type=BASIC`,
+  `data_level=AUCTION_CAMPAIGN`, JSON text for `dimensions` and `metrics`, rows in `data.list`, count
+  in `page_info.total_number`, at most 30 days with a daily dimension. The currency is on
+  `advertiser/info/`. Mistakes come as HTTP 200 with a `code`.
+- Microsoft Advertising's report needs a developer token and an Azure app, and a refresh token that
+  is replaced on each use. The report is a zipped file fetched after polling. Not built. A file
+  exported from Microsoft Advertising does the same with no setup (B272).
+- Link tags. LinkedIn fills `{{CAMPAIGN_NAME}}` (linkedin.com/help/lms/answer/a5968064) and TikTok
+  `__CAMPAIGN_NAME__` (ads.tiktok.com, About UTM Parameters). Microsoft's auto-tagging adds five utm
+  tags by itself (help.ads.microsoft.com 60125).
