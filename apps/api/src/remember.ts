@@ -14,7 +14,9 @@ const LANES = 4;
 
 type Kept = { until: number; answer: Promise<string | null> };
 
-export function remember({ over, keep }: Remember, clock: () => number = Date.now) {
+// stamp: what an answer also depends on. One kept under another stamp is not given out.
+export function remember({ over, keep }: Remember, stamp: (ws: string) => Promise<string>) {
+  const clock = Date.now;
   const kept = new Map<string, Map<string, Kept>>();
   let busy = 0;
   const queue: (() => void)[] = [];
@@ -29,7 +31,7 @@ export function remember({ over, keep }: Remember, clock: () => number = Date.no
     const ws = c.get("member").workspaceId;
     const mine = kept.get(ws) ?? kept.set(ws, new Map()).get(ws)!;
     const url = new URL(c.req.url);
-    const key = url.pathname + url.search;
+    const key = `${url.pathname}${url.search}\n${await stamp(ws)}`;
     const had = mine.get(key);
     if (had && had.until > clock()) {
       const text = await had.answer;

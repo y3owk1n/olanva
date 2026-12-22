@@ -18,9 +18,9 @@ run `docker compose up -d` to apply them.
 | Setting | Default | What it is |
 | --- | --- | --- |
 | `OLANVA_COLLECTOR_URL` | none | Where sites reach the collector. Filled into the steps you send a developer. |
-| `OLANVA_API_PORT` | `8081` | The port for the console. `127.0.0.1:8081` keeps it on this machine. |
-| `OLANVA_INGEST_PORT` | `8080` | The port for the collector, in the same form. |
-| `OLANVA_TRUSTED_PROXIES` | private addresses | Whose `X-Forwarded-For` to believe. A list of ranges, or `all` when a platform such as Vercel forwards to the collector. |
+| `OLANVA_API_PORT` | `127.0.0.1:8081` | The port for the console, on this machine only. `8081` opens it to the network. |
+| `OLANVA_INGEST_PORT` | `127.0.0.1:8080` | The port for the collector, in the same form. |
+| `OLANVA_TRUSTED_PROXIES` | private addresses | Whose `X-Forwarded-For` to believe. A list of ranges, or `all` when a platform such as Vercel forwards to the collector. The console never believes `all`. If people reach it from a private network, list your proxy's own address here, or its limit on wrong passwords can be fooled. |
 | `OLANVA_SMTP_URL`, `OLANVA_MAIL_FROM` | none | Sends alerts by email. Without them, alerts go to Slack only. |
 | `OLANVA_RATES_URL` | the European Central Bank | Where daily exchange rates are read from, for sales in other currencies. A mirror of its file, or `off`. |
 | `OLANVA_EVENT_RETENTION_DAYS` | `90` | How long the console keeps events and what was sent. Performance and Journeys go back this far. |

@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { createAuth, ssoFromEnv } from "@olanva/auth";
+import { asSystem, instanceSettings } from "@olanva/db";
 import { catalogue } from "@olanva/destinations";
 import { createApi, Tail } from "../src/index.js";
 import { harness, ORIGIN, type Client } from "./harness.js";
@@ -69,6 +70,34 @@ test("B297 guessing a password stops after a few tries, for that address and acc
   expect(JSON.stringify(await log())).not.toContain("my-password-by-mistake");
 });
 
+test("B297 no way round the count: many tries at once, a form, or a session guessing its own password", async () => {
+  const eve = await add("eve");
+  const burst = await Promise.all(Array.from({ length: 30 }, (_, i) => signIn({ ...eve, password: `wrong-guess-${i}` }, "203.0.113.60")));
+  expect(burst.filter((r) => r.status === 401)).toHaveLength(8);
+  expect(burst.filter((r) => r.status === 429)).toHaveLength(22);
+  // One home's IPv6 addresses are one place.
+  for (let i = 0; i < 8; i++) expect((await signIn({ ...eve, password: "wrong-wrong-wrong" }, `2001:db8:1:2::${i + 1}`)).status).toBe(401);
+  expect((await signIn(eve, "2001:db8:1:2:ffff::9")).status).toBe(429);
+  const form = await h.app.request("/api/auth/sign-in/email", { method: "POST", headers: { origin: ORIGIN, "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ email: eve.email, password: eve.password }).toString() });
+  expect(form.status).toBe(415);
+
+  const session = { cookie: cookies(await signIn(eve, "203.0.113.61")) };
+  const change = (currentPassword: string) => post(h.app, "/api/auth/change-password", { currentPassword, newPassword: "a-new-long-password" }, session);
+  for (let i = 0; i < 8; i++) expect((await change(`wrong-guess-${i}`)).status).toBe(400);
+  expect((await change(eve.password)).status).toBe(429);
+  expect((await log())[0]).toMatchObject({ actor: eve.email, action: "password.wrong" });
+});
+
+test("B297 a stranger's wrong codes hold up nobody else's second step", async () => {
+  const kai = await add("kai");
+  const session = { cookie: cookies(await signIn(kai)) };
+  const on = (await (await post(h.app, "/api/auth/two-factor/enable", { password: kai.password }, session)).json()) as { totpURI: string; backupCodes: string[] };
+  await post(h.app, "/api/auth/two-factor/verify-totp", { code: code(on.totpURI) }, session);
+  for (let i = 0; i < 50; i++) await post(h.app, "/api/auth/two-factor/verify-totp", { code: "000000" });
+  const half = { cookie: cookies(await signIn(kai)) };
+  expect((await post(h.app, "/api/auth/two-factor/verify-backup-code", { code: on.backupCodes[0] }, half)).status).toBe(200);
+});
+
 test("B298 a second step guards the password, and an admin can ask it of everyone", async () => {
   const leo = await add("leo");
   const first = await signIn(leo);
@@ -123,6 +152,8 @@ test("B299 an account turned off is out at once, with its API keys, and one rese
   expect((await root.patch(`/api/v1/accounts/${row.id}`, { enabled: true })).status).toBe(200);
   expect((await byKey()).status).toBe(200);
   const fresh = await root.post(`/api/v1/accounts/${row.id}/reset`);
+  // Whoever was in there may have made the key.
+  expect((await byKey()).status).toBe(401);
   expect((await signIn({ email: kim.email, password: fresh.body.password })).status).toBe(200);
   // Nobody turns themselves off, so one admin always stays.
   const me = (await root.get("/api/v1/accounts")).body.accounts.find((a: any) => a.email === root.email);
@@ -134,6 +165,31 @@ test("B299 an account turned off is out at once, with its API keys, and one rese
   expect(sheet.text.split("\r\n")[0]).toBe("at,who,action,about,address,detail");
   expect(sheet.text).toContain(`${root.email},account.off,${kim.email}`);
   expect((await kim.get("/api/v1/security-log")).status).toBeGreaterThanOrEqual(401);
+});
+
+test("B299 an admin's API key is for its workspace, and does nothing to the install", async () => {
+  const w = await h.workspace({ mo: { role: "owner" } });
+  const list = (await root.get("/api/v1/accounts")).body.accounts;
+  const id = (email: string) => list.find((a: any) => a.email === email).id;
+  await root.patch(`/api/v1/accounts/${id(w.users.mo!.email)}`, { admin: true });
+  const key = (await w.users.mo!.post(`${w.path}/keys`, { name: "ci" })).body.key;
+  const headers = { authorization: `Bearer ${key}`, "content-type": "application/json" };
+  expect((await h.app.request(`${w.path}/draft`, { headers })).status).toBe(200);
+  for (const [method, path] of [["GET", "/accounts"], ["GET", "/security-log.csv"], ["POST", `/accounts/${id(root.email)}/reset`], ["POST", "/users"]] as const)
+    expect((await h.app.request(`/api/v1${path}`, { method, headers, ...(method === "POST" && { body: "{}" }) })).status, path).toBe(403);
+});
+
+test("B299 an open live view ends when its viewer is taken out", async () => {
+  const auth = createAuth({ pool: h.t.db.$client, secret: randomBytes(32).toString("hex"), baseURL: ORIGIN });
+  const app = createApi({ db: h.t.db, auth, catalogue, secretKey: randomBytes(32), publicUrl: ORIGIN, now: () => new Date(), tail: new Tail(h.t.db), recheckMs: 50 });
+  const w = await h.workspace({ lu: { role: "owner" }, vi: { role: "viewer" } });
+  const key = (await w.users.vi!.post(`${w.path}/keys`, { name: "tail" })).body.key;
+  const res = await app.request(`${w.path}/tail`, { headers: { authorization: `Bearer ${key}` } });
+  expect(res.status).toBe(200);
+  const people = (await w.users.lu!.get(`${w.path}/members`)).body.members;
+  expect((await w.users.lu!.del(`${w.path}/members/${people.find((m: any) => m.email === w.users.vi!.email).userId}`)).status).toBeLessThan(300);
+  const reader = res.body!.getReader();
+  while (!(await reader.read()).done);
 });
 
 test("B301 people sign in through their company, only into an account they have, and passwords can be turned off", async () => {
@@ -169,7 +225,14 @@ test("B301 people sign in through their company, only into an account they have,
       nonce = to.searchParams.get("nonce");
       return app.request(`/api/auth/callback/sso?code=c&state=${encodeURIComponent(to.searchParams.get("state")!)}`, { headers: { cookie: cookies(start) } });
     };
+    // An email the provider hasn't checked could be anyone's, so it opens nobody's account.
+    const unsure = await through({ sub: "z0", email: zoe.email, email_verified: false, name: "Not Zoe" });
+    expect((await app.request("/api/v1/me", { headers: { cookie: cookies(unsure) } })).status).toBe(401);
     const back = await through({ sub: "z1", email: zoe.email, email_verified: true, name: "Zoe" });
+    // The company has its own second step, so she owes none here.
+    await asSystem(h.t.db, (tx) => tx.insert(instanceSettings).values({ key: "require_two_step", value: true, updatedBy: "test", updatedAt: new Date() }).onConflictDoUpdate({ target: instanceSettings.key, set: { value: true } }));
+    expect(await (await app.request("/api/v1/me", { headers: { cookie: cookies(back) } })).json()).toMatchObject({ owesTwoStep: false });
+    await asSystem(h.t.db, (tx) => tx.update(instanceSettings).set({ value: false }));
     expect((await app.request("/api/v1/me", { headers: { cookie: cookies(back) } })).status, `${back.status} ${back.headers.get("location")}`).toBe(200);
     // Someone the company knows and this install doesn't.
     const stranger = await through({ sub: "z2", email: "stranger@acme.example", email_verified: true, name: "S" });
@@ -178,6 +241,7 @@ test("B301 people sign in through their company, only into an account they have,
     server.close();
   }
   expect(() => ssoFromEnv({ OLANVA_SSO_ONLY: "true" })).toThrow(/nobody could sign in/);
+  expect(() => ssoFromEnv({ OLANVA_SSO_ISSUER: "https://login.microsoftonline.com/common/v2.0", OLANVA_SSO_CLIENT_ID: "a", OLANVA_SSO_CLIENT_SECRET: "b" })).toThrow(/tenant/);
   expect(() => ssoFromEnv({ OLANVA_SSO_ISSUER: "http://login.acme.example", OLANVA_SSO_CLIENT_ID: "a", OLANVA_SSO_CLIENT_SECRET: "b" })).toThrow(/https/);
 });
 

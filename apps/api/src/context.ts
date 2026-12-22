@@ -27,6 +27,8 @@ export type ApiDeps = {
   mail?: boolean;
   // OLANVA_METRICS_TOKEN, asked of whoever reads /metrics. Without it there is no such page.
   metricsToken?: string;
+  // How often an open live view asks whether its viewer may still see it. 10 seconds by default.
+  recheckMs?: number;
   // For test sends to vendors (B127). Tests replace it.
   fetch?: typeof fetch;
   // OLANVA_ROLLUP_DAYS, the longest window an audience rule may use (B117). 90 by default.

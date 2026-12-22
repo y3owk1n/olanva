@@ -3,10 +3,11 @@ import { desc, eq, lt, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { PRIVATE_RANGES, type IpOptions } from "@olanva/cookies";
-import { asSystem, instanceSettings, securityLog, type Db, type Tx } from "@olanva/db";
+import { COMPANY } from "@olanva/auth";
+import { apiKeys, asSystem, instanceSettings, securityLog, type Db, type Tx } from "@olanva/db";
 import { body } from "./body.js";
 import { ApiError, type ApiDeps, type Env } from "./context.js";
-import { ipOf, tries } from "./guard.js";
+import { counted, ipOf, tries, type Counted } from "./guard.js";
 
 // Who may use this install, and what was done to it (B296 to B300).
 
@@ -15,15 +16,16 @@ export async function logged(tx: Tx, e: { at: Date; actor: string | null; action
 }
 
 const PASSWORD = "credential";
+const PENDING = /(?:^|;\s*)[^=;]*two_factor=([^;]+)/;
 const REQUIRE = "require_two_step";
 export async function twoStepRequired(db: Db): Promise<boolean> {
   const [r] = await asSystem(db, (tx) => tx.select({ value: instanceSettings.value }).from(instanceSettings).where(eq(instanceSettings.key, REQUIRE)));
   return r?.value === true;
 }
-// B298: whether someone still has to add their second step. One who only signs in through the
-// company answers to the company's own rules.
-export async function owesTwoStep(db: Db, user: { id: string; twoFactorEnabled?: boolean | null | undefined }): Promise<boolean> {
-  if (user.twoFactorEnabled || !(await twoStepRequired(db))) return false;
+// B298: whether someone still has to add their second step. One who came in through the company
+// answers to the company's own rules.
+export async function owesTwoStep(db: Db, { user, session }: { user: { id: string; twoFactorEnabled?: boolean | null | undefined }; session: { via?: string | null | undefined } }): Promise<boolean> {
+  if (user.twoFactorEnabled || session.via === COMPANY || !(await twoStepRequired(db))) return false;
   return (await asSystem(db, (tx) => tx.execute(sql`select 1 from auth.account where "userId" = ${user.id} and "providerId" = ${PASSWORD}`))).rows.length > 0;
 }
 
@@ -46,6 +48,9 @@ const OPEN = new Set([
   "POST /two-factor/generate-backup-codes",
   "POST /revoke-other-sessions",
 ]);
+// Asked of someone signed in, with their password again. Whoever holds only their session has to guess
+// it here, so these are counted as signing in is (B297).
+const ASKS = new Set(["/change-password", "/two-factor/enable", "/two-factor/disable", "/two-factor/generate-backup-codes"]);
 const LOGGED: Record<string, string> = { "/change-password": "password.change", "/two-factor/disable": "two-step.off", "/two-factor/generate-backup-codes": "two-step.new-codes", "/revoke-other-sessions": "session.revoke-others" };
 
 export function signIn(deps: ApiDeps) {
@@ -56,19 +61,23 @@ export function signIn(deps: ApiDeps) {
     const path = c.req.path.slice("/api/auth".length);
     if (!OPEN.has(`${c.req.method} ${path}`)) return c.json({ message: "no such route" }, 404);
     const from = ipOf(c, ip);
-    const guessing = path === "/sign-in/email" || path.startsWith("/two-factor/verify-");
+    // Better Auth reads a form too, which a page on another site could send.
+    const type = c.req.header("content-type");
+    if ((type || path === "/sign-in/email") && !/^application\/json\b/i.test(type ?? "")) return c.json({ message: "send it as JSON" }, 415);
     let account = "";
     if (path === "/sign-in/email") account = String(((await c.req.raw.clone().json().catch(() => ({}))) as { email?: unknown }).email ?? "").slice(0, 320);
-    if (guessing) {
-      const wait = await guard.wait(from, account);
-      if (wait) return c.json({ message: `Too many tries. Wait ${wait} ${wait === 1 ? "minute" : "minutes"}, then try again` }, 429, { "retry-after": String(wait * 60) });
-    }
-    // Someone signed in already is proving their new second step, not signing in.
-    const before = LOGGED[path] || path === "/two-factor/verify-totp" ? await emailOf(c.req.raw.headers) : null;
+    const code = path.startsWith("/two-factor/verify-");
+    // Who is signed in as it is asked. With a code, they are proving their new second step.
+    const before = LOGGED[path] || code || ASKS.has(path) ? await emailOf(c.req.raw.headers) : null;
+    const pending = PENDING.exec(c.req.header("cookie") ?? "")?.[1];
+    const by: Counted | undefined = path === "/sign-in/email" ? counted.password(from, account) : before && (code || ASKS.has(path)) ? counted.self(before) : code && pending ? counted.code(pending) : undefined;
+    const wait = by && (await guard.take(by));
+    if (wait) return c.json({ message: `Too many tries. Wait ${wait} ${wait === 1 ? "minute" : "minutes"}, then try again` }, 429, { "retry-after": String(wait * 60) });
     const res = await deps.auth.handler(c.req.raw);
     const say = (action: string, actor: string | null, detail?: unknown) => asSystem(deps.db, (tx) => logged(tx, { at: deps.now(), actor, action, ip: from, detail }));
-    if (guessing && res.status >= 400 && res.status < 500) {
-      await guard.wrong(from, account);
+    if (by && (res.ok || res.status >= 500)) await guard.right(by);
+    else if (by && before) await say("password.wrong", before);
+    else if (by) {
       // Only an account that exists is named, as what was typed may be a password.
       const known = account ? (await asSystem(deps.db, (tx) => tx.execute<{ email: string }>(sql`select email from auth."user" where lower(email) = lower(${account})`))).rows[0]?.email : undefined;
       await say("sign-in.failed", null, known ? { email: known } : undefined);
@@ -78,7 +87,6 @@ export function signIn(deps: ApiDeps) {
     if (made && path !== "/get-session" && !before) {
       const email = await emailOf(new Headers({ cookie: made.split(";")[0]! }));
       if (email && path !== "/two-factor/enable") {
-        await guard.right(from, account || email);
         await say("sign-in", email, path.includes("callback") ? { by: "company" } : undefined);
       }
     }
@@ -171,6 +179,8 @@ export function accountRoutes(deps: ApiDeps) {
       await tx.execute(sql`delete from auth."twoFactor" where "userId" = ${u.id}`);
       await tx.execute(sql`update auth."user" set "twoFactorEnabled" = false, "updatedAt" = now() where id = ${u.id}`);
       await tx.execute(sql`delete from auth.session where "userId" = ${u.id}`);
+      // Whoever was in their account may have made one.
+      await tx.delete(apiKeys).where(eq(apiKeys.userId, u.id));
       await note(c, tx, "account.reset", u.email);
       return u.email;
     });

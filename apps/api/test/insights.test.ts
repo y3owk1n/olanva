@@ -3,7 +3,7 @@ import { channelOf, workOut } from "@olanva/insights";
 import { seedSource } from "@olanva/testkit";
 import { and, eq } from "drizzle-orm";
 import { generateKeyPairSync } from "node:crypto";
-import { pullSources, sendSummaries } from "@olanva/worker";
+import { pullSources, runPrivacy, sendSummaries } from "@olanva/worker";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { harness } from "./harness.js";
 import { ads, DAY, shop } from "./shop.js";
@@ -476,7 +476,25 @@ test("B302 a slow page's answer is shared for a while, by its own workspace only
     expect((await a.mia.put(`${a.path}/settings`, { currency: "EUR" })).status).toBe(200);
     expect(await orders(a)).toBe(2);
     expect(await orders(b)).toBe(0);
+
+    // Someone erased is in none of them, though the worker erased them after the request was answered.
+    await a.collect([{ type: "identify", messageId: "ann-id", userId: "u-ann", anonymousId: "v1", traits: { email: "ann@acme.example" }, context: ads }, { type: "track", event: "Order Completed", messageId: "o3", userId: "u-ann", context: ads, properties: { order_id: "o3", value: 10, currency: "USD" } }]);
+    const names = async () => JSON.stringify((await a.mia.get(`${a.path}/companies?days=90`)).body);
+    expect(await names()).toContain("ann@acme.example");
+    expect((await a.mia.post(`${a.path}/privacy/requests`, { kind: "erase", type: "email", value: "ann@acme.example" })).status).toBeLessThan(300);
+    expect(await names()).toContain("ann@acme.example");
+    await runPrivacy(await a.deps());
+    expect(await names()).not.toContain("ann@acme.example");
   } finally {
     await slow.close();
   }
+});
+
+test("B248 B251 a time no clock shows, or a letter no database holds, breaks no page", async () => {
+  const s = await setup();
+  const at = (timestamp: string, id: string) => ({ type: "track", event: "Order Completed", messageId: id, anonymousId: "v1", timestamp, properties: { order_id: id, value: `1.${"0".repeat(20_000)}`, currency: "USD" }, context: { ...ads, offline: "store" } });
+  await s.collect([at("0000-01-01T00:00:00Z", "zero"), at("2026-01-01T00:00:00+23:00", "far"), at(`2026-01-01T00:00:00.${"1".repeat(200)}Z`, "long")]);
+  await s.collect([{ type: "page", messageId: "nul", anonymousId: "v2\u0000\ud83d", context: { ...ads, page: { url: "https://shop.example/?utm_source=a%00b&utm_medium=cpc" } }, properties: { ["k\u0000"]: "\ud83d" } }]);
+  for (const page of ["performance", "journeys", "companies"]) expect((await s.mia.get(`${s.path}/${page}?days=7`)).status, page).toBe(200);
+  expect(await asSystem(h.t.db, (tx) => tx.$count(events, and(eq(events.workspaceId, s.ws), eq(events.eventId, "nul"))))).toBe(1);
 });

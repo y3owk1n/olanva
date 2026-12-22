@@ -1,4 +1,5 @@
 import { betterAuth, type BetterAuthOptions } from "better-auth";
+import { APIError } from "better-auth/api";
 import { admin } from "better-auth/plugins/admin";
 import { genericOAuth } from "better-auth/plugins/generic-oauth";
 import { twoFactor } from "better-auth/plugins/two-factor";
@@ -19,6 +20,8 @@ export type AuthSettings = {
 // signUp: someone the company lets in who has no account here gets one, in no workspace.
 export type Sso = { issuer: string; clientId: string; clientSecret: string; name: string; only: boolean; signUp: boolean };
 export const SSO = "sso";
+// How a session began, kept on it (auth.session.via).
+export const COMPANY = "company";
 
 // OLANVA_SSO_*. Undefined when none is set.
 export function ssoFromEnv(env: Record<string, string | undefined>): Sso | undefined {
@@ -29,6 +32,8 @@ export function ssoFromEnv(env: Record<string, string | undefined>): Sso | undef
   }
   if (!issuer || !clientId || !clientSecret) throw new Error("Company sign-in needs OLANVA_SSO_ISSUER, OLANVA_SSO_CLIENT_ID and OLANVA_SSO_CLIENT_SECRET together");
   if (!URL.canParse(issuer) || !/^https:|^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(issuer)) throw new Error("OLANVA_SSO_ISSUER is the https address of your identity provider");
+  // Any company's people could come in by these, and each says for itself what its people's emails are.
+  if (/login\.microsoftonline\.com\/(common|organizations|consumers)\b/.test(issuer)) throw new Error("OLANVA_SSO_ISSUER is for every company on Microsoft. Use your own, with your tenant's id in it");
   return { issuer: issuer.replace(/\/$/, ""), clientId, clientSecret, name: env["OLANVA_SSO_NAME"]?.trim() || "your company", only: env["OLANVA_SSO_ONLY"] === "true", signUp: env["OLANVA_SSO_SIGN_UP"] === "true" };
 }
 
@@ -43,7 +48,8 @@ export function authOptions(s: AuthSettings) {
     database: { dialect: new PostgresDialect({ pool: s.pool }), type: "postgres", schemaName: "auth" },
     // Users are added by an admin, never by signing up (prd/architecture.md, Accounts).
     emailAndPassword: { enabled: !s.sso?.only, disableSignUp: true, minPasswordLength: 12 },
-    session: { expiresIn: Math.round((s.sessionHours ?? 168) * 3600), updateAge: Math.min(86_400, Math.round(((s.sessionHours ?? 168) * 3600) / 4)) },
+    session: { expiresIn: Math.round((s.sessionHours ?? 168) * 3600), updateAge: Math.min(86_400, Math.round(((s.sessionHours ?? 168) * 3600) / 4)), additionalFields: { via: { type: "string", required: false, input: false } } },
+    databaseHooks: { session: { create: { before: async (session, ctx) => (ctx?.path?.includes("/callback") ? { data: { ...session, via: COMPANY } } : undefined) } } },
     // The api counts wrong tries itself, by account and by address, in the database (B297).
     rateLimit: { enabled: false },
     // An admin made every account and vouched for its email, so the company's sign-in joins the one it names.
@@ -66,6 +72,12 @@ export function authOptions(s: AuthSettings) {
                   scopes: ["openid", "email", "profile"],
                   pkce: true,
                   disableSignUp: !s.sso.signUp,
+                  // The account is found by this email, so one the provider says it hasn't checked can't
+                  // be used to open someone else's. Some never say, and vouch for their own people.
+                  mapProfileToUser: (profile) => {
+                    if (profile["email_verified"] === false || profile["email_verified"] === "false") throw new APIError("FORBIDDEN", { message: "email_not_verified" });
+                    return {};
+                  },
                 },
               ],
             }),

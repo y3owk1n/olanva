@@ -691,22 +691,28 @@ payload a destination module produces. The tag is the build order step in
 - B297 [12] After eight wrong tries from one address for one account in a quarter of an
   hour, that address waits. One address is held at 40 for all accounts, and one account
   at 100 from everywhere, so nobody can cheaply lock a person out. Every api process
-  counts together.
+  counts together, and a try is counted before it is made, so many at once don't slip by.
+  Someone signed in who is asked for their password again gets eight tries too. A wrong code
+  counts against the sign-in it was for, and holds up nobody else.
 - B298 [12] Anyone can add a second step to their password: a code from an app on their
   phone, or a backup code that works once. An admin who has it can ask it of everyone,
   and then a person without it adds it before anything else.
 - B299 [12] An admin sees every account: where it belongs, how it signs in and when it was
   last here. One turned off is signed out at once and its API keys stop. One reset gets a
-  new password, shown once, and its second step is cleared. Nobody changes their own.
+  new password, shown once, and its second step and API keys are cleared. An open live view
+  ends within seconds. Nobody changes their own. An API key works in its one workspace, and
+  never on accounts, tools or the install, whoever made it.
 - B300 [12] Every sign-in, failed one, account change, plugin change and new workspace is in
   a security log, with who, when and from where. It and each workspace's history
   download as a spreadsheet. What was typed at a failed sign-in is never kept.
 - B301 [12] People sign in through their company's own identity provider, over OpenID
-  Connect, into the account an admin made for that email. Someone without one is told so,
+  Connect, into the account an admin made for that email. An email the provider says it has
+  not checked opens nothing. Someone without an account is told so,
   unless the install lets the company's people in. Passwords can be turned off.
 - B302 [12] A page that takes over a second to count is worked out once for everyone in the
   workspace who asks for it, and kept for five minutes or until something in the workspace is
-  changed. A quicker one is never kept, so most workspaces always see this moment.
+  changed, or someone in it erased. A quicker one is never kept, so most workspaces always
+  see this moment.
 - B244 [12] The tools page shows everyone every destination and source, built
   in, installed or listed by the index, and which of their workspaces use it.
   Each opens straight into setting it up. An admin installs there, sees when it

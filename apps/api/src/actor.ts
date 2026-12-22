@@ -7,36 +7,52 @@ import { ApiError, type ApiDeps, type Env } from "./context.js";
 const SAFE = new Set(["GET", "HEAD", "OPTIONS"]);
 
 // Who is asking: an API key (Bearer fwk_...) or a console session.
+async function who(deps: ApiDeps, headers: Headers) {
+  const bearer = /^Bearer (fwk_\S+)$/.exec(headers.get("authorization") ?? "")?.[1];
+  if (bearer) {
+    const row = await asSystem(deps.db, async (tx) => {
+      const [k] = await tx.select().from(apiKeys).where(eq(apiKeys.hash, hashSecret(bearer)));
+      if (!k) return undefined;
+      await tx.update(apiKeys).set({ lastUsedAt: deps.now() }).where(eq(apiKeys.id, k.id));
+      const user = await tx.execute<{ email: string }>(sql`select email from auth."user" where id = ${k.userId} and not coalesce(banned, false)`);
+      return { k, user: user.rows[0] };
+    });
+    if (!row?.user) throw new ApiError(401, "unknown API key");
+    // A key is for its workspace. What an admin may do to the whole install, only they do, signed in.
+    return { actor: { userId: row.k.userId, email: row.user.email, instanceAdmin: false, keyWorkspace: row.k.workspaceId } };
+  }
+  const session = await deps.auth.api.getSession({ headers });
+  if (!session) throw new ApiError(401, "sign in first");
+  return { actor: { userId: session.user.id, email: session.user.email, instanceAdmin: isAdmin(session.user.role) }, session };
+}
+
 export function actor(deps: ApiDeps) {
   return createMiddleware<Env>(async (c, next) => {
-    const bearer = /^Bearer (fwk_\S+)$/.exec(c.req.header("authorization") ?? "")?.[1];
-    if (bearer) {
-      const row = await asSystem(deps.db, async (tx) => {
-        const [k] = await tx.select().from(apiKeys).where(eq(apiKeys.hash, hashSecret(bearer)));
-        if (!k) return undefined;
-        await tx.update(apiKeys).set({ lastUsedAt: deps.now() }).where(eq(apiKeys.id, k.id));
-        const user = await tx.execute<{ email: string; role: string | null }>(sql`select email, role from auth."user" where id = ${k.userId} and not coalesce(banned, false)`);
-        return { k, user: user.rows[0] };
-      });
-      if (!row?.user) throw new ApiError(401, "unknown API key");
-      c.set("actor", { userId: row.k.userId, email: row.user.email, instanceAdmin: isAdmin(row.user.role), keyWorkspace: row.k.workspaceId });
-      return next();
-    }
-    const session = await deps.auth.api.getSession({ headers: c.req.raw.headers });
-    if (!session) throw new ApiError(401, "sign in first");
+    const { actor: a, session } = await who(deps, c.req.raw.headers);
+    c.set("actor", a);
+    if (!session) return next();
     // A cookie rides along on cross-site requests, so a change must come from the console's own origin.
     if (!SAFE.has(c.req.method) && c.req.header("origin") !== new URL(deps.publicUrl).origin) {
       throw new ApiError(403, "request did not come from the console");
     }
     // B298: until their second step is on, they can see who they are and nothing else.
-    if (c.req.path !== "/api/v1/me" && (await owesTwoStep(deps.db, session.user))) throw new ApiError(403, "Turn on two-step sign-in to go on. Everyone here uses it", undefined, "two_step");
-    c.set("actor", { userId: session.user.id, email: session.user.email, instanceAdmin: isAdmin(session.user.role) });
+    if (c.req.path !== "/api/v1/me" && (await owesTwoStep(deps.db, session))) throw new ApiError(403, "Turn on two-step sign-in to go on. Everyone here uses it", undefined, "two_step");
     return next();
   });
 }
 
 function isAdmin(role: string | null | undefined): boolean {
   return (role ?? "").split(",").includes("admin");
+}
+
+// For an answer that goes on for as long as it is watched: whether the one watching still may.
+export async function stillIn(deps: ApiDeps, headers: Headers, ws: string): Promise<boolean> {
+  const found = await who(deps, headers).catch((err) => {
+    if (err instanceof ApiError) return undefined;
+    throw err;
+  });
+  if (!found || (found.actor.keyWorkspace && found.actor.keyWorkspace !== ws)) return false;
+  return (await asSystem(deps.db, (tx) => tx.select({ id: members.userId }).from(members).where(and(eq(members.workspaceId, ws), eq(members.userId, found.actor.userId))))).length > 0;
 }
 
 // Resolves :ws to the actor's membership. Not a member reads as not found.

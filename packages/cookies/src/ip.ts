@@ -73,6 +73,12 @@ function inCidr(a: Addr, cidr: string): boolean {
   return a.n >> shift === b.n >> shift;
 }
 
+// Whose address it is, for counting: an IPv6 home or office has a whole /64 and can use any of it.
+export function network(ip: string): string {
+  const a = parse(ip);
+  return !a || !a.v6 ? ip : format({ v6: true, n: (a.n >> 64n) << 64n });
+}
+
 export type IpOptions = {
   // X-Forwarded-For, or a single value header a platform sets such as cf-connecting-ip.
   header?: string;

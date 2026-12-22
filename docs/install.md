@@ -35,17 +35,14 @@ openssl rand -hex 20      # OLANVA_S3_SECRET_KEY
 Use hex for the database password. It goes into a URL, and base64 can hold
 characters that break one.
 
-Then set where people and sites reach it, and keep the ports on this machine so
-only your proxy can use them:
+Then set where people and sites reach it:
 
 ```sh
 OLANVA_PUBLIC_URL=https://olanva.shop.example
 OLANVA_COLLECTOR_URL=https://collector.shop.example
-OLANVA_API_PORT=127.0.0.1:8081
-OLANVA_INGEST_PORT=127.0.0.1:8080
 ```
 
-Docker opens ports past most firewalls, so the `127.0.0.1` matters.
+Both listen on this machine only, for your proxy to reach.
 
 **Keep a copy of `OLANVA_SECRET_KEY` somewhere else.** It encrypts the keys you save
 for your tools. Without it, every one has to be pasted in again.

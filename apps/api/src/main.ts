@@ -65,7 +65,8 @@ if (!(sessionHours >= 1 && sessionHours <= 24 * 90)) {
 }
 const auth = createAuth({ pool: db.$client, secret: env("OLANVA_AUTH_SECRET"), baseURL: publicUrl, sessionHours, ...(sso && { sso }) });
 const proxies = process.env["OLANVA_TRUSTED_PROXIES"]?.trim();
-const ip = { trusted: !proxies ? PRIVATE_RANGES : proxies === "all" ? ("all" as const) : proxies.split(",").map((s) => s.trim()).filter(Boolean) };
+// "all" is for a collector behind a platform. Here it would let anyone say which address they are at.
+const ip = { trusted: !proxies || proxies === "all" ? PRIVATE_RANGES : proxies.split(",").map((s) => s.trim()).filter(Boolean) };
 const collectorUrl = process.env["OLANVA_COLLECTOR_URL"];
 const consoleDir = join(dirname(createRequire(import.meta.url).resolve("@olanva/console/package.json")), "dist");
 const metricsToken = process.env["OLANVA_METRICS_TOKEN"];

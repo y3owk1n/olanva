@@ -9,7 +9,7 @@ privacy or viewer.
 
 From Accounts an admin can also make someone an admin, sign them out
 everywhere, reset how they sign in, or turn them off. Turning someone off signs
-them out at once and stops their API keys.
+them out at once and stops their API keys. Resetting someone deletes their keys.
 
 If the only admin is locked out, make another on the server, then reset the
 first:
@@ -25,7 +25,8 @@ takes the password and a code from an app such as Google Authenticator or
 1Password. Backup codes, shown once, stand in for a lost phone.
 
 An admin who has it on can ask it of everyone, under Accounts. A person without
-it adds it the next time they open the console, and sees nothing until then.
+it adds it the next time they open the console, and sees nothing until then. API
+keys don't ask for one, so make few and delete the old ones under Settings.
 
 ## Your company's sign-in
 
@@ -49,10 +50,14 @@ OLANVA_SSO_NAME=Acme
 The sign-in page now has **Sign in with Acme**. It opens the account an admin
 made for the same email. Someone with no account is turned away, unless
 `OLANVA_SSO_SIGN_UP=true` makes them one, still with no workspace until an owner
-adds them.
+adds them. Only do that with a provider that lets in your own people alone.
+
+With Microsoft, use the address with your tenant's id in it, such as
+`https://login.microsoftonline.com/<tenant id>/v2.0`. The one for every company is
+refused.
 
 Once everyone can get in that way, `OLANVA_SSO_ONLY=true` turns passwords off.
-Someone who only signs in through your company isn't asked for a second step
+Someone who signs in through your company isn't asked for a second step
 here, so ask for it there.
 
 SAML isn't there yet, nor is turning people off here when they leave the

@@ -95,7 +95,7 @@ services:
     healthcheck: *healthy
     # Time to finish what it is doing.
     stop_grace_period: 30s
-    ports: ["${OLANVA_INGEST_PORT:-8080}:8080"]
+    ports: ["${OLANVA_INGEST_PORT:-127.0.0.1:8080}:8080"]
     depends_on:
       setup: { condition: service_completed_successfully }
 
@@ -105,7 +105,7 @@ services:
     healthcheck: *healthy
     # Time to finish what it is doing.
     stop_grace_period: 30s
-    ports: ["${OLANVA_API_PORT:-8081}:8080"]
+    ports: ["${OLANVA_API_PORT:-127.0.0.1:8081}:8080"]
     depends_on:
       setup: { condition: service_completed_successfully }
 

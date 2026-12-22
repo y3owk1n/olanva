@@ -57,9 +57,9 @@ export function routes(deps: ApiDeps) {
 
   api.get("/me", async (c) => {
     const a = c.get("actor");
-    const user = a.keyWorkspace ? undefined : ((await deps.auth.api.getSession({ headers: c.req.raw.headers }))?.user as { id: string; twoFactorEnabled?: boolean } | undefined);
+    const session = a.keyWorkspace ? null : await deps.auth.api.getSession({ headers: c.req.raw.headers });
     // Whether they have a second step, and still have to add one (B298).
-    return c.json({ email: a.email, instanceAdmin: a.instanceAdmin, mail: deps.mail ?? false, twoStep: user?.twoFactorEnabled ?? false, owesTwoStep: user ? await owesTwoStep(deps.db, user) : false });
+    return c.json({ email: a.email, instanceAdmin: a.instanceAdmin, mail: deps.mail ?? false, twoStep: session?.user.twoFactorEnabled ?? false, owesTwoStep: session ? await owesTwoStep(deps.db, session) : false });
   });
   api.route("/", accountRoutes(deps));
 
@@ -174,7 +174,12 @@ export function routes(deps: ApiDeps) {
   const w = new Hono<Env>();
   w.use("*", workspace(deps));
   if (deps.remember) {
-    const { answers, changes } = remember(deps.remember);
+    // An erasure is done by the worker, after the request that asked for it. What was kept from before
+    // it still holds the person, so it isn't given out after (B91).
+    const { answers, changes } = remember(deps.remember, async (ws) => {
+      const [r] = (await asSystem(deps.db, (tx) => tx.execute<{ at: string | null }>(sql`select max(updated_at)::text as at from privacy_requests where workspace_id = ${ws} and kind = 'erase' and status = 'done'`))).rows;
+      return r?.at ?? "";
+    });
     w.use("*", changes);
     for (const page of ["performance", "journeys", "companies", "reach", "health", "matching", "event-names", "trait-names"]) w.use(`/${page}`, answers);
   }

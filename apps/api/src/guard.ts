@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Context, MiddlewareHandler } from "hono";
 import { sql } from "drizzle-orm";
-import { clientIp, type IpOptions } from "@olanva/cookies";
+import { clientIp, network, type IpOptions } from "@olanva/cookies";
 import { asSystem, type Db } from "@olanva/db";
 
 // B296: what a browser is told of the console, so a mistake in a page can't load someone else's
@@ -32,37 +32,49 @@ const peerOf = (c: Context): string | undefined => {
 export const ipOf = (c: Context, ip: IpOptions): string => clientIp((n) => c.req.header(n), peerOf(c), ip) ?? "unknown";
 
 const MINUTES = 15;
-// Wrong tries in a quarter of an hour before a wait: by one address for one account, by one address
-// for any, and for one account from anywhere, which is high so nobody can lock a person out cheaply.
-const MOST = { pair: 8, ip: 40, email: 100 };
+// What tries are counted by, and the most in a quarter of an hour before a wait.
+export type Counted = { key: string; most: number }[];
+const hash = (s: string) => createHash("sha256").update(s).digest("hex");
+export const counted = {
+  // A password: by one address for one account, by one address for any, and for one account from
+  // anywhere, which is high so nobody can lock a person out cheaply.
+  password(ip: string, account: string): Counted {
+    const [a, from] = [account.trim().toLowerCase(), network(ip)];
+    return [{ key: hash(`pair\n${from}\n${a}`), most: 8 }, { key: hash(`ip\n${from}`), most: 40 }, ...(a ? [{ key: hash(`email\n${a}`), most: 100 }] : [])];
+  },
+  // The second step, by the sign-in it finishes, so a stranger's wrong codes hold up nobody else.
+  code: (pending: string): Counted => [{ key: hash(`code\n${pending}`), most: 8 }],
+  // Someone signed in who is asked for their password again.
+  self: (email: string): Counted => [{ key: hash(`self\n${email}`), most: 8 }],
+};
 
 // B297: keeps the count in the database, so every api process counts together. Kept as hashes, as a
 // typed email may be anyone's.
 export function tries(db: Db, now: () => Date) {
-  const hash = (s: string) => createHash("sha256").update(s).digest("hex");
-  const keys = (ip: string, account: string) => {
-    const a = account.trim().toLowerCase();
-    return [{ key: hash(`pair\n${ip}\n${a}`), most: MOST.pair }, { key: hash(`ip\n${ip}`), most: MOST.ip }, ...(a ? [{ key: hash(`email\n${a}`), most: MOST.email }] : [])];
-  };
   const since = () => new Date(now().getTime() - MINUTES * 60_000);
   return {
-    // Minutes to wait, or nothing.
-    async wait(ip: string, account: string): Promise<number | undefined> {
-      const ks = keys(ip, account);
-      const r = await asSystem(db, (tx) => tx.execute<{ key: string; count: number; at: Date }>(sql`select key, count, started_at as at from sign_in_tries where key = any(${sql.param(ks.map((k) => k.key))}::text[]) and started_at > ${since()}`));
-      const over = r.rows.filter((x) => x.count >= ks.find((k) => k.key === x.key)!.most).map((x) => new Date(x.at).getTime() + MINUTES * 60_000 - now().getTime());
-      return over.length ? Math.max(1, Math.ceil(Math.max(...over) / 60_000)) : undefined;
-    },
-    async wrong(ip: string, account: string): Promise<void> {
-      await asSystem(db, async (tx) => {
-        await tx.execute(sql`insert into sign_in_tries (key, count, started_at) select k, 1, ${now()} from unnest(${sql.param(keys(ip, account).map((k) => k.key).sort())}::text[]) k
-          on conflict (key) do update set count = case when sign_in_tries.started_at > ${since()} then sign_in_tries.count + 1 else 1 end, started_at = case when sign_in_tries.started_at > ${since()} then sign_in_tries.started_at else excluded.started_at end`);
-        await tx.execute(sql`delete from sign_in_tries where started_at < ${since()}`);
+    // Counts a try before it is made, so many at once can't all slip past. Minutes to wait instead,
+    // and then nothing is counted, so one address held up can't use up an account's.
+    async take(by: Counted): Promise<number | undefined> {
+      const ks = [...by].sort((a, b) => (a.key < b.key ? -1 : 1));
+      const list = sql`${sql.param(ks.map((k) => k.key))}::text[]`;
+      return asSystem(db, async (tx) => {
+        await tx.execute(sql`delete from sign_in_tries where started_at < ${since()} and key <> all(${list})`);
+        // Holds the rows, in one order, until this is decided.
+        const r = await tx.execute<{ key: string; count: number; at: Date }>(sql`insert into sign_in_tries (key, count, started_at) select k, 0, ${now()} from unnest(${list}) k
+          on conflict (key) do update set count = case when sign_in_tries.started_at > ${since()} then sign_in_tries.count else 0 end, started_at = case when sign_in_tries.started_at > ${since()} then sign_in_tries.started_at else excluded.started_at end
+          returning key, count, started_at as at`);
+        const over = r.rows.filter((x) => x.count >= ks.find((k) => k.key === x.key)!.most).map((x) => new Date(x.at).getTime() + MINUTES * 60_000 - now().getTime());
+        if (over.length) return Math.max(1, Math.ceil(Math.max(...over) / 60_000));
+        await tx.execute(sql`update sign_in_tries set count = count + 1 where key = any(${list})`);
+        return undefined;
       });
     },
-    // The right password clears that address's tries for that account, and no more.
-    async right(ip: string, account: string): Promise<void> {
-      await asSystem(db, (tx) => tx.execute(sql`delete from sign_in_tries where key = ${keys(ip, account)[0]!.key}`));
+    // It was right. The first count starts again, and the others forget this one try.
+    async right(by: Counted): Promise<void> {
+      await asSystem(db, async (tx) => {
+        for (const k of [...by].sort((a, b) => (a.key < b.key ? -1 : 1))) await tx.execute(sql`update sign_in_tries set count = ${k.key === by[0]!.key ? sql`0` : sql`greatest(0, count - 1)`} where key = ${k.key}`);
+      });
     },
   };
 }

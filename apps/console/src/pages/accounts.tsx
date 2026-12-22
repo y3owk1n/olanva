@@ -213,6 +213,7 @@ const DID: Record<string, string> = {
   "sign-in": "signed in",
   "sign-in.failed": "A sign-in failed",
   "password.change": "changed their password",
+  "password.wrong": "got their password or code wrong while signed in",
   "two-step.on": "turned on two-step sign-in",
   "two-step.off": "turned off two-step sign-in",
   "two-step.new-codes": "made new backup codes",

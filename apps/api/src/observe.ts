@@ -7,6 +7,7 @@ import { configSchema, route, type Config, type Unrouted } from "@olanva/config"
 import { commerce, STANDARD_EVENTS } from "@olanva/spec";
 import type { DestinationModule } from "@olanva/destinations";
 import { cameBy, roomy } from "@olanva/insights";
+import { stillIn } from "./actor.js";
 import { audit } from "./audit.js";
 import { published, versionConfig } from "./drafts.js";
 import { ApiError, need, type ApiDeps, type Env } from "./context.js";
@@ -354,11 +355,17 @@ export function observe(deps: ApiDeps) {
       });
       stream.onAbort(stop);
       await stream.writeSSE({ event: "ready", data: "{}" });
+      // Asked again as it goes on, as someone taken out of the workspace may still have it open (B299).
+      let asked = performance.now();
       while (!stream.aborted) {
+        if (performance.now() - asked >= (deps.recheckMs ?? 10_000)) {
+          if (!(await stillIn(deps, c.req.raw.headers, ws))) break;
+          asked = performance.now();
+        }
         while (queue.length) await stream.writeSSE({ event: "event", data: queue.shift()! });
         await new Promise<void>((r) => {
           wake = r;
-          setTimeout(r, 15_000);
+          setTimeout(r, deps.recheckMs ?? 10_000);
         });
         if (!queue.length) await stream.writeSSE({ event: "ping", data: "{}" });
       }
