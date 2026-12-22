@@ -124,7 +124,7 @@ function Brands({ brands, side, days, currency }: { brands: Brand[]; side: Side;
           <TableRow>
             <TableHead className="pl-5">Brand</TableHead>
             <TableHead className="w-[34%]">{leads ? "Leads" : "Sales"}</TableHead>
-            <TableHead>Than before</TableHead>
+            <TableHead>Change</TableHead>
             <TableHead className="text-right">{leads ? "Won revenue" : "Orders"}</TableHead>
             {spends && (
               <>
