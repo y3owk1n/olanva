@@ -52,7 +52,13 @@ export async function deliverDue(deps: DeliverDeps, limit = 1000): Promise<numbe
     for (const group of groups.values()) {
       const dest = `${group[0]!.workspaceId}\u0000${group[0]!.destination}`;
       if (paused.has(dest)) continue;
-      if (await deliverGroup(deps, tx, group, now)) paused.add(dest);
+      try {
+        // A savepoint, so what one destination breaks is undone alone and the rest is kept.
+        if (await tx.transaction((own) => deliverGroup(deps, own, group, now))) paused.add(dest);
+      } catch (err) {
+        process.stderr.write(`delivery to ${group[0]!.destination} failed: ${err instanceof Error ? err.message : String(err)}\n`);
+        for (const d of group) await retryOrDie(deps, tx, d, now, { ok: false, retryable: true, error: { message: "Olanva could not finish sending it" } });
+      }
     }
     return due.length;
   });
@@ -166,6 +172,7 @@ async function deliverGroup(deps: DeliverDeps, tx: Tx, group: Due[], now: Date):
         return payloads.map(() => ({ ok: false, retryable: true, error: { message: String(err instanceof Error ? err.message : err) } }));
       }
     };
+    const from = Date.now();
     let results = await send(chunk.map((c) => c.payload));
     // Some vendors refuse a whole request for one bad event. Then each goes alone, so only it fails.
     if (chunk.length > 1 && results.every((r) => !r.ok && !r.retryable)) {
@@ -190,6 +197,11 @@ async function deliverGroup(deps: DeliverDeps, tx: Tx, group: Due[], now: Date):
         if (r.retryable) await retryOrDie(deps, tx, d, now, { ...r, error }, payload);
         else await finish(tx, d, now, { status: "dead", payload, lastError: error, attempts: d.attempts + 1 });
       }
+    }
+    // One that gave no answer in time would hold every other destination up again with the next.
+    if (!paused && Date.now() - from >= SEND_TIMEOUT_MS) {
+      await pause(tx, first as Due, new Date(now.getTime() + 60_000));
+      return true;
     }
     // The rest stay due and go once the pause ends.
     if (paused) return true;
