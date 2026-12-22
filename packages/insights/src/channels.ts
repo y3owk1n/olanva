@@ -27,3 +27,20 @@ export function channelOf(t: Touch): string {
   if (host) return "Other sites";
   return "Direct";
 }
+
+// Whose paid ad a visit came by, or null (B257). fbclid is on unpaid links too, so Meta's ads need
+// a paid tag. The others put their own click id only on ads.
+const PLATFORMS: [name: string, sources: RegExp, clicks: RegExp][] = [
+  ["google", /^(google|youtube|gads|adwords|google[_ -]?ads)$/, /^(gclid|gbraid|wbraid)$/i],
+  ["meta", /^(facebook|fb|instagram|ig|meta|an|messenger|threads|facebook[_ -]?ads|meta[_ -]?ads)$/, /^$/],
+  ["microsoft", /^(bing|microsoft|msn|bing[_ -]?ads)$/, /^msclkid$/i],
+  ["tiktok", /^(tiktok|tiktok[_ -]?ads)$/, /^ttclid$/i],
+  ["linkedin", /^(linkedin|linkedin[_ -]?ads)$/, /^li_fat_id$/i],
+  ["pinterest", /^(pinterest|pinterest[_ -]?ads)$/, /^epik$/i],
+  ["snapchat", /^(snapchat|snap|snapchat[_ -]?ads)$/, /^sccid$/i],
+];
+export function platformOf(t: Touch): string | null {
+  const source = (t.source ?? "").toLowerCase();
+  const paid = PAID.test((t.medium ?? "").toLowerCase());
+  return PLATFORMS.find(([, s, c]) => (t.click && c.test(t.click)) || (paid && s.test(source)))?.[0] ?? null;
+}

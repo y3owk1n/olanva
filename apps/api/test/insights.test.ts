@@ -2,7 +2,8 @@ import { asSystem, events } from "@fluxwren/db";
 import { channelOf } from "@fluxwren/insights";
 import { seedSource } from "@fluxwren/testkit";
 import { and, eq } from "drizzle-orm";
-import { sendSummaries } from "@fluxwren/worker";
+import { generateKeyPairSync } from "node:crypto";
+import { pullSources, sendSummaries } from "@fluxwren/worker";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { harness } from "./harness.js";
 import { ads, DAY, shop } from "./shop.js";
@@ -242,4 +243,66 @@ test("B254 the weekly summary covers the last 7 whole days, in Slack's, Discord'
   expect(sent[1]!.body).not.toContain("<Fig>");
   expect(new Date((await s.mia.get(`${s.path}/summary`)).body.summary.nextAt).getTime()).toBe(next.getTime() + 7 * DAY);
   expect((await s.mia.del(`${s.path}/summary`)).status).toBe(204);
+});
+
+test("B257 what ads cost is read from Meta and Google, set against the sales their own links brought, and names a campaign no sale mentions", async () => {
+  const s = await setup();
+  const day = (ago: number) => new Date(now - ago * DAY).toISOString().slice(0, 10);
+  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs8", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" } });
+  const connect = async (name: string, module: string, secrets: object, settings: object) => {
+    expect((await s.mia.put(`${s.path}/connections/${name}`, { module, secrets })).status).toBe(200);
+    expect((await s.mia.post(`${s.path}/sources`, { name, type: "connector", module, connection: name, settings })).status).toBe(201);
+  };
+  await connect("meta-ads", "meta-ads-spend", { accessToken: "t".repeat(30) }, { accountId: "act_1234567" });
+  await connect("google-ads", "google-ads-spend", { serviceAccountKey: JSON.stringify({ client_email: "f@x.iam", private_key: privateKey }) }, { customerId: "123-456-7890" });
+  // A sale from Meta's campaign, one from LinkedIn on the same channel, and one from Google that only the click names.
+  await s.visit("a", 2, { campaign: { source: "facebook", medium: "paid_social", name: "Spring sale" } }, [order(300, "c1")]);
+  await s.visit("b", 2, { campaign: { source: "linkedin", medium: "paid_social", name: "cfo" } }, [order(900, "c2")]);
+  await s.visit("c", 2, { url: "https://shop.example/?gclid=x9" }, [order(50, "c3")]);
+
+  const calls: string[] = [];
+  let token = "ok";
+  const vendor = (async (input: string | URL, init?: RequestInit) => {
+    const url = String(input);
+    calls.push(url);
+    if (url.includes("graph.facebook.com")) {
+      if (token === "expired") return Response.json({ error: { message: "Session has expired", code: 190 } }, { status: 400 });
+      const u = new URL(url);
+      expect(u.pathname).toBe("/v27.0/act_1234567/insights");
+      // Two pages.
+      const row = (campaign_id: string, campaign_name: string, spend: string) => ({ campaign_id, campaign_name, spend, account_currency: "USD", clicks: "10", impressions: "100", date_start: day(2), date_stop: day(2) });
+      return u.searchParams.get("after") ? Response.json({ data: [row("m2", "Brand", "20.00")], paging: { cursors: { after: "z" } } }) : Response.json({ data: [row("m1", "Spring_Sale", "100.00")], paging: { cursors: { after: "y" }, next: "https://next" } });
+    }
+    if (url.includes("oauth2")) return Response.json({ access_token: "g", expires_in: 3600 });
+    expect(url).toBe("https://googleads.googleapis.com/v26/customers/1234567890/googleAds:searchStream");
+    expect(JSON.stringify(init?.headers)).not.toContain("developer-token");
+    return Response.json([{ results: [{ campaign: { id: "77", name: "Search", advertisingChannelType: "SEARCH" }, customer: { currencyCode: "USD" }, segments: { date: day(1) }, metrics: { costMicros: "30000000", clicks: "5", impressions: "50" } }] }]);
+  }) as unknown as typeof fetch;
+  const read = (at: number) => pullSources({ db: h.t.db, now: () => new Date(at), secretKey: h.secretKey, fetch: vendor });
+  await read(now);
+
+  const { spend, totals, series } = await s.performance();
+  expect(spend).toMatchObject({ total: 150, currency: "USD", comparable: true, orders: 2, sales: 350 });
+  expect(totals.spend).toBe(150);
+  expect(series.reduce((n: number, d: { spend: number }) => n + d.spend, 0)).toBe(150);
+  expect(spend.campaigns).toMatchObject([
+    { campaign: "Spring_Sale", spend: 100, matched: true, orders: 1, sales: 300 },
+    { campaign: "Search", channel: "Paid search", spend: 30, matched: false },
+    { campaign: "Brand", spend: 20, matched: false },
+  ]);
+
+  // Selling both ways, a campaign that only brings leads costs the leads side, not the shop.
+  await s.visit("e", 1, { campaign: { source: "facebook", medium: "paid_social", name: "Brand" } }, [{ event: "Lead Created", id: "l9" }]);
+  expect((await s.mia.put(`${s.path}/settings`, { kind: "both" })).status).toBe(200);
+  expect((await s.performance()).spend).toMatchObject({ total: 130, elsewhere: { campaigns: ["Brand"], spend: 20 } });
+  expect((await s.performance("days=7&view=leads")).spend).toMatchObject({ total: 50, orders: 1, elsewhere: { campaigns: ["Spring_Sale"], spend: 100 } });
+
+  // Read again within the hour it waits. After it, a refusal is put in words and what was read stays.
+  const before = calls.length;
+  await read(now + 10 * 60_000);
+  expect(calls).toHaveLength(before);
+  token = "expired";
+  await read(now + 2 * 3_600_000);
+  const meta = (await s.mia.get(`${s.path}/sources`)).body.sources.find((x: { name: string }) => x.name === "meta-ads");
+  expect(meta.cost).toMatchObject({ spend: 120, currency: "USD", error: expect.stringContaining("Make a new one and connect again") });
 });

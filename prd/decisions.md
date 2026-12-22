@@ -828,5 +828,13 @@ its own window. The console says how it counts, next to the number.
 
 It reads the events table, so it goes back as far as
 `FW_EVENT_RETENTION_DAYS`, now 90 by default so a month can be compared with
-the one before. Not here: a report builder, spend and return on ad spend (it
-needs the ad platforms' costs), and modelled attribution.
+the one before.
+
+What ads cost comes from the ad platforms themselves, as a third kind of
+source next to webhooks and pulls, so a plugin can add a platform (B257). Only
+sales whose own link or click names that platform count for its ads. That
+understates a badly tagged account, so the console names each campaign no sale
+mentions and gives the tag that fixes it. The other way, crediting a platform
+with its whole channel, would hand Meta what LinkedIn earned.
+
+Not here: a report builder, and modelled attribution.

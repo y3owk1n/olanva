@@ -352,6 +352,17 @@ export function routes(deps: ApiDeps) {
       tx.execute<{ id: string; sent: boolean }>(sql`select s.id, exists (select 1 from events e where e.workspace_id = s.workspace_id and e.source_id = s.id) as sent from sources s where s.workspace_id = ${c.get("member").workspaceId}`),
     );
     const sent = new Set(ever.rows.filter((r) => r.sent).map((r) => r.id));
+    // An ad account sends no events. It shows what it cost, and how the last read went (B257).
+    const costs = new Map(
+      (
+        await c.get("ws")((tx) =>
+          tx.execute<{ id: string; spend: number | null; currency: string | null; at: string | null; error: string | null }>(sql`
+            select s.id, st.last_ok_at as at, st.last_error as error, a.spend, a.currency from sources s left join source_state st on st.source_id = s.id
+            left join lateral (select currency, sum(spend)::float8 as spend from ad_costs a where a.source_id = s.id and a.day > ${new Date(now.getTime() - 30 * 86_400_000).toISOString().slice(0, 10)}::date group by currency order by 2 desc limit 1) a on true
+            where s.workspace_id = ${c.get("member").workspaceId}`),
+        )
+      ).rows.map((r) => [r.id, r]),
+    );
     // A website's collector address is what its collect host's DNS points at (B229).
     const collector = deps.collectorUrl ? new URL(deps.collectorUrl).hostname : null;
     return c.json({
@@ -362,6 +373,7 @@ export function routes(deps: ApiDeps) {
         everSent: sent.has(s.id),
         tag: s.type === "browser" ? snippet(s.writeKey, s.collectHost ? `https://${s.collectHost}` : undefined) : null,
         ...(s.type === "browser" && { collector }),
+        ...((connectors[s.module ?? ""]?.kind === "costs" || costs.get(s.id)?.spend) && { cost: { spend: costs.get(s.id)?.spend ?? null, currency: costs.get(s.id)?.currency ?? null, readAt: costs.get(s.id)?.at ? new Date(costs.get(s.id)!.at!).toISOString() : null, error: costs.get(s.id)?.error ?? null } }),
       })),
     });
   });

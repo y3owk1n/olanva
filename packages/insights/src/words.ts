@@ -2,7 +2,7 @@
 
 export type Side = "shop" | "leads";
 // orders is what the workspace counts: orders, or leads (B251). qualified and won come from its CRM.
-export type Totals = { sales: number; orders: number; visitors: number; buyers: number; qualified: number; won: number };
+export type Totals = { sales: number; orders: number; visitors: number; buyers: number; qualified: number; won: number; spend: number };
 
 // Money in the shop's currency. Whole units once it is large enough that cents are noise.
 export function money(n: number, currency: string | null): string {
@@ -13,6 +13,30 @@ export function money(n: number, currency: string | null): string {
   } catch {
     return `${n.toLocaleString("en", digits)} ${currency}`;
   }
+}
+// What ads cost (B257), next to the sales whose link or click says they came by those platforms.
+export type Spend = {
+  total: number;
+  previous: number | null;
+  currency: string;
+  // Whether sales are in the same money, so one can be set against the other.
+  comparable: boolean;
+  // What the platforms with costs brought: orders or leads, deals won, and their money.
+  orders: number;
+  won: number;
+  sales: number;
+  // Campaigns that only bring the other side of a business that sells both ways, and their cost,
+  // which is left out here.
+  elsewhere: { campaigns: string[]; spend: number } | null;
+  campaigns: { campaign: string; channel: string; spend: number; clicks: number; matched: boolean; orders: number; won: number; sales: number }[];
+};
+// What the ads gave back, in a sentence.
+export function spendLine(side: Side, s: Spend): string {
+  const cost = money(s.total, s.currency);
+  const things = side === "leads" ? "lead" : "order";
+  if (s.comparable && s.sales > 0) return `You spent ${cost} on ads, and they brought ${money(s.sales, s.currency)}. That's ${money(Math.round((s.sales / s.total) * 100) / 100, s.currency)} back for every ${money(1, s.currency)}.`;
+  if (s.orders > 0) return `You spent ${cost} on ads, and they brought ${s.orders.toLocaleString("en")} ${things}${s.orders === 1 ? "" : "s"}, at ${money(s.total / s.orders, s.currency)} each.`;
+  return `You spent ${cost} on ads, and no ${things} has come from them yet.`;
 }
 export const share = (part: number, whole: number) => (whole ? part / whole : 0);
 export const percent = (x: number) => new Intl.NumberFormat("en", { style: "percent", maximumFractionDigits: x > 0 && x < 0.1 ? 1 : 0 }).format(x);

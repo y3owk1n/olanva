@@ -1,8 +1,8 @@
 import { and, desc, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import { events, profiles, sources, workspaces, type Tx } from "@fluxwren/db";
 import { commerce } from "@fluxwren/spec";
-import { channelOf, type Touch } from "./channels.js";
-import type { Totals } from "./words.js";
+import { channelOf, platformOf, type Touch } from "./channels.js";
+import type { Spend, Totals } from "./words.js";
 
 const DAY = 86_400_000;
 // How many days a visit can earn what came after it (B247). A business takes longer to decide (B251).
@@ -96,10 +96,11 @@ export async function performance(tx: Tx, w: Window, model: Model) {
   const other = rows.filter((r) => r.currency && r.currency !== currency).map((r) => ({ currency: r.currency!, orders: r.n }));
   const money = sql`coalesce(sum(value) filter (where currency is null or currency = ${currency}), 0)::float8`;
 
-  const none: Totals = { sales: 0, orders: 0, visitors: 0, buyers: 0, qualified: 0, won: 0 };
+  const none: Totals = { sales: 0, orders: 0, visitors: 0, buyers: 0, qualified: 0, won: 0, spend: 0 };
+  const at_ = (days: Map<string, Totals>, d: string) => days.get(d) ?? days.set(d, { ...none }).get(d)!;
   const span = async (from: number, to: number, shift: number) => {
     const byDay = new Map<string, typeof none>();
-    const at = (d: string) => byDay.get(d) ?? byDay.set(d, { ...none }).get(d)!;
+    const at = (d: string) => at_(byDay, d);
     const daily = async (name: string | string[]) => (await tx.execute<{ d: string; sales: number; n: number }>(sql`with ${sales(ws, name, from, to)} select ${day(sql`at`, shift)} as d, ${money} as sales, count(*)::int as n from sales group by 1`)).rows;
     for (const r of await daily(w.conversion)) Object.assign(at(r.d), { orders: r.n, ...(!leads && { sales: r.sales }) });
     if (leads) {
@@ -146,10 +147,13 @@ export async function performance(tx: Tx, w: Window, model: Model) {
   const campaigns = new Map<string, Row & { campaign: string; channel: string }>();
   const channel = (c: string) => channels.get(c) ?? channels.set(c, blank()).get(c)!;
   const campaign = (name: string, c: string) => campaigns.get(`${c}\n${name}`) ?? campaigns.set(`${c}\n${name}`, { campaign: name, channel: c, ...blank() }).get(`${c}\n${name}`)!;
+  const platforms = new Map<string, Row>();
+  const platform = (p: string) => platforms.get(p) ?? platforms.set(p, blank()).get(p)!;
   const credit = async (name: string | string[], key: "orders" | "qualified" | "won", pays: boolean) => {
     for (const r of await earned(name)) {
       const c = r.found ? channelOf(r) : NOT_KNOWN;
-      for (const x of [channel(c), ...(r.found && r.campaign ? [campaign(r.campaign, c)] : [])]) {
+      const ads = r.found ? platformOf(r) : null;
+      for (const x of [channel(c), ...(r.found && r.campaign ? [campaign(r.campaign, c)] : []), ...(ads ? [platform(ads)] : [])]) {
         x[key] += r.n;
         if (pays) x.sales += r.sales;
       }
@@ -178,6 +182,24 @@ export async function performance(tx: Tx, w: Window, model: Model) {
       select id, max(name) as name, sum(units)::float8 as units, coalesce(sum(units * price), 0)::float8 as sales from items where id is not null group by id order by 4 desc, 3 desc, 1 limit 8`)
   ).rows;
 
+  // B257: what the ads cost on these days, by the ad accounts' own days.
+  const local = (at: number) => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date(at));
+  const costs = async (from: string, to: string) =>
+    (await tx.execute<{ day: string; id: string; platform: string; campaign: string; channel: string; currency: string; spend: number; clicks: number }>(sql`
+      select day::text as day, campaign_id as id, platform, (array_agg(campaign order by day desc))[1] as campaign, (array_agg(channel order by day desc))[1] as channel, currency, sum(spend)::float8 as spend, sum(clicks)::int as clicks
+      from ad_costs where workspace_id = ${ws} and day >= ${from}::date and day <= ${to}::date group by day, campaign_id, platform, currency`)).rows;
+  const paidNow = await costs(list[0]!, list.at(-1)!);
+  const paidThen = then ? await costs(local(before + DAY / 2), local(w.from - DAY / 2)) : [];
+  // What the other side of the business got from each campaign, by name.
+  const other_ = new Set(w.views.length > 1 && paidNow.length ? (await earned(leads ? "Order Completed" : ["Lead Created", WON])).flatMap((r) => (r.campaign ? [r.campaign] : [])) : []);
+  const { spend, mine } = spendOf(paidNow, then ? paidThen : null, currency, platforms, campaigns, other_);
+  if (spend) {
+    now.totals.spend = spend.total;
+    if (then) then.totals.spend = spend.previous ?? 0;
+    for (const c of paidNow) if (mine(c)) at_(now.byDay, c.day).spend += c.spend;
+    for (const c of paidThen) if (then && mine(c)) at_(then.byDay, local(Date.parse(`${c.day}T12:00:00Z`) + w.days * DAY)).spend += c.spend;
+  }
+
   return {
     since,
     days: w.days,
@@ -194,6 +216,59 @@ export async function performance(tx: Tx, w: Window, model: Model) {
     channels: ranked([...channels].map(([name, x]) => ({ channel: name, ...x }))),
     campaigns: ranked([...campaigns.values()]).slice(0, 8),
     products,
+    spend,
+  };
+}
+
+type Brought = { orders: number; won: number; sales: number };
+type Cost = { id: string; platform: string; campaign: string; channel: string; currency: string; spend: number; clicks: number };
+// A campaign's name as a link and an ad account might each write it.
+const plain = (n: string) => n.toLowerCase().replace(/[\s_+-]+/g, " ").trim();
+
+// Each ad campaign next to the sales that carry its name, or its id, on their link. A second
+// currency is left out rather than added up. mine says which costs the total holds.
+function spendOf(costs: Cost[], before: Cost[] | null, sales: string | null, platforms: Map<string, Brought>, campaigns: Map<string, Brought & { campaign: string }>, other: Set<string>): { spend: Spend | null; mine: (c: Cost) => boolean } {
+  const by = new Map<string, number>();
+  for (const c of costs) by.set(c.currency, (by.get(c.currency) ?? 0) + c.spend);
+  const currency = [...by].sort((a, b) => b[1] - a[1])[0]?.[0];
+  if (!currency || !by.get(currency)) return { spend: null, mine: () => false };
+  const rows = new Map<string, Spend["campaigns"][number] & { names: Set<string> }>();
+  for (const c of costs) {
+    if (c.currency !== currency) continue;
+    const x = rows.get(c.id) ?? rows.set(c.id, { campaign: c.campaign, channel: c.channel, spend: 0, clicks: 0, matched: false, orders: 0, won: 0, sales: 0, names: new Set([c.id]) }).get(c.id)!;
+    x.spend += c.spend;
+    x.clicks += c.clicks;
+    x.names.add(plain(c.campaign));
+  }
+  const names = (x: { names: Set<string> }, campaign: string) => x.names.has(campaign) || x.names.has(plain(campaign));
+  for (const c of campaigns.values()) {
+    const x = [...rows.values()].find((r) => names(r, c.campaign));
+    if (!x) continue;
+    x.matched = true;
+    x.orders += c.orders;
+    x.won += c.won;
+    x.sales += c.sales;
+  }
+  const away = new Map([...rows].filter(([, x]) => !x.orders && !x.won && [...other].some((c) => names(x, c))));
+  for (const id of away.keys()) rows.delete(id);
+  const mine = (c: Cost) => c.currency === currency && !away.has(c.id);
+  const paid = [...new Set(costs.filter(mine).map((c) => c.platform))].map((p) => platforms.get(p)).filter((c): c is Brought => !!c);
+  const sum = (k: keyof Brought) => paid.reduce((n, c) => n + c[k], 0);
+  const add = (xs: { spend: number }[]) => xs.reduce((n, c) => n + c.spend, 0);
+  if (!rows.size) return { spend: null, mine: () => false };
+  return {
+    mine,
+    spend: {
+      total: add([...rows.values()]),
+      previous: before && add(before.filter(mine)),
+      currency,
+      comparable: !sales || sales === currency,
+      orders: sum("orders"),
+      won: sum("won"),
+      sales: sum("sales"),
+      elsewhere: away.size ? { campaigns: [...away.values()].map((x) => x.campaign), spend: add([...away.values()]) } : null,
+      campaigns: [...rows.values()].sort((a, b) => b.spend - a.spend).slice(0, 12).map(({ names: _, ...x }) => x),
+    },
   };
 }
 

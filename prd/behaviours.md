@@ -658,6 +658,12 @@ payload a destination module produces. The tag is the build order step in
   values where there are at most 12.
 - B256 [12] The events list names a known person and says what each event was
   about: the page, the products or the money.
+- B257 [12] A connected ad account's cost is read hourly, a campaign a day, and
+  the last 30 days again each time. Performance sets it against the sales
+  whose link or click came from that platform's ads: what came back for each
+  unit spent, or what an order or a lead cost, in all and for each campaign.
+  A campaign no sale names is shown as such, with the tag that links it. Two
+  currencies are never compared.
 - B254 [12] A weekly summary goes to the emails and the Slack or Discord channel
   a marketer names, on the day and hour they pick where they are. It covers the
   last 7 whole days for each way the workspace sells: the numbers and how they
