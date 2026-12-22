@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { defineSource, lossless, text, type SourceEvent } from "@fluxwren/plugin-kit";
+import { defineSource, lossless, text, type Mapped, type SourceEvent } from "@fluxwren/plugin-kit";
 import { hmac, same } from "@fluxwren/plugin-kit";
 
 // Shopify order webhooks (B181). Signed with HMAC-SHA256 of the raw body, base64, in
@@ -14,6 +14,25 @@ const settings = z.object({
 type Line = { product_id?: unknown; variant_id?: unknown; sku?: unknown; title?: unknown; quantity?: unknown; price?: unknown };
 const num = (v: unknown) => (typeof v === "string" || typeof v === "number") && Number.isFinite(Number(v)) ? Number(v) : undefined;
 
+// B269: what was paid back on an order, from the refund's own transactions. Shopify's Refund has the
+// order's id and no customer. A restock with no money back is no refund.
+function refund(body: string): Mapped {
+  let r: Record<string, any>;
+  try {
+    r = lossless(body) as Record<string, any>;
+  } catch {
+    return { rejected: "body is not JSON" };
+  }
+  const id = text(r["id"]);
+  const order = text(r["order_id"]);
+  if (!id || !order) return { rejected: "no refund or order id" };
+  const back = (Array.isArray(r["transactions"]) ? (r["transactions"] as Record<string, unknown>[]) : []).filter((t) => t["kind"] === "refund" && t["status"] !== "failure" && t["status"] !== "error");
+  const total = back.reduce((n, t) => n + (num(t["amount"]) ?? 0), 0);
+  if (!total) return { ignored: "nothing was paid back" };
+  const at = Date.parse(String(r["created_at"] ?? ""));
+  return { events: [{ type: "track", event: "Order Refunded", dedupKey: `refund:${id}`, ...(!Number.isNaN(at) && { timestamp: new Date(at).toISOString() }), properties: { order_id: order, refund_id: id, total, currency: text(back[0]!["currency"]) } }] };
+}
+
 export const shopify = defineSource({
   name: "shopify",
   title: "Shopify",
@@ -24,6 +43,7 @@ export const shopify = defineSource({
     "For webhooks you add in Shopify admin under Settings, Notifications, Webhooks: the key shown there that your webhooks are signed with",
     "For an app's webhooks: the app's client secret",
     "Subscribe to orders/create, in JSON, sending to this source's address",
+    "Subscribe to refunds/create the same way, so refunds come off your sales",
   ],
   verify(h, _s, secrets) {
     const secret = secrets["webhookSecret"];
@@ -34,6 +54,7 @@ export const shopify = defineSource({
   },
   hook(h, s) {
     const topic = h.header("x-shopify-topic") ?? "";
+    if (topic === "refunds/create") return refund(h.body);
     const event = s.events[topic as keyof typeof s.events];
     if (!event) return { ignored: `topic ${topic || "missing"} is not mapped` };
     let order: Record<string, any>;

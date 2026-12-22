@@ -87,6 +87,39 @@ const sales = (ws: string, name: string | string[], from: number, to: number, ta
     ) c
   )`;
 
+// B269: money given back, once each, as a sale below zero. It counts on the day it was given back, and
+// is credited to what brought the order. It is worth what it was on the order's own day, so an
+// order refunded in full comes to nothing, and never more than the order was. One that names no
+// amount is the whole order, and one with no rate known is left out, as its sale is. bought is when the order was, or the refund when no order is known.
+const refunded = (ws: string, from: number, to: number, target: string | null) => sql`
+  refunds as materialized (
+    select distinct on (e.event_id) e.event_id as id, e.order_id, ${happened} as at, ${person} as person, abs(${amount}) as amount, ${paidIn(target)} as currency
+    from events e join sources s on s.id = e.source_id ${known}
+    where e.workspace_id = ${ws} and e.name = 'Order Refunded' order by e.event_id, ${amount} is null, ${said} is null, e.id
+  ), ordered as materialized (
+    select order_id, min(at) as at, max(person) as person, (array_agg(paid order by rank))[1] as paid, (array_agg(currency order by rank))[1] as currency from (
+      select e.order_id, ${happened} as at, ${person} as person, ${amount} as paid, ${paidIn(target)} as currency, row_number() over (partition by e.order_id order by ${amount} is null, ${said} is null, s.type = 'browser', e.id) as rank
+      from events e join sources s on s.id = e.source_id ${known}
+      where e.workspace_id = ${ws} and e.name = 'Order Completed' and e.order_id in (select order_id from refunds)
+    ) c group by order_id
+  ), back as materialized (
+    select id, at, bought, person, case when worth is null or full_ is null then worth else greatest(0, least(worth, full_ - coalesce(before, 0))) end as worth from (
+      select x.*, sum(worth) over (partition by coalesce(order_id, id) order by at, id rows between unbounded preceding and 1 preceding) as before from (
+        select r.id, r.order_id, r.at, coalesce(o.at, r.at) as bought, coalesce(o.person, r.person) as person,
+          fw_convert(${ws}, coalesce(r.amount, o.paid), case when r.amount is null then o.currency else r.currency end, ${target}, (coalesce(o.at, r.at) at time zone 'UTC')::date) as worth,
+          fw_convert(${ws}, o.paid, o.currency, ${target}, (o.at at time zone 'UTC')::date) as full_
+        from refunds r left join ordered o on o.order_id = r.order_id
+      ) x
+    ) y where at >= ${iso(from)} and at < ${iso(to)}
+  )`;
+// Sales with what was given back taken off. n is 1 for a sale and 0 for money given back, so orders
+// are counted by adding it up.
+const net = (ws: string, name: string | string[], from: number, to: number, target: string | null, taken: boolean) =>
+  taken
+    ? sql`${sales(ws, name, from, to, target, "sold")}, ${refunded(ws, from, to, target)}, sales as materialized (
+        select id, at, at as bought, person, value, 1 as n from sold union all select id, at, bought, person, -worth, 0 from back)`
+    : sql`${sales(ws, name, from, to, target, "sold")}, sales as (select id, at, at as bought, person, value, 1 as n from sold)`;
+
 const pick = (model: Model) => (model === "last" ? sql`v.direct, v.at desc` : sql`v.at`);
 
 // kind is the side shown. A workspace that sells both ways has two, and also is one it gets
@@ -131,10 +164,11 @@ export async function performance(tx: Tx, w: Window, model: Model) {
 
   const none: Totals = { sales: 0, orders: 0, visitors: 0, buyers: 0, qualified: 0, won: 0, spend: 0 };
   const at_ = (days: Map<string, Totals>, d: string) => days.get(d) ?? days.set(d, { ...none }).get(d)!;
+  let returned = { n: 0, worth: 0 };
   const span = async (from: number, to: number, shift: number) => {
     const byDay = new Map<string, typeof none>();
     const at = (d: string) => at_(byDay, d);
-    const daily = async (name: string | string[]) => (await tx.execute<{ d: string; sales: number; n: number }>(sql`with ${sales(ws, name, from, to, currency)} select ${day(sql`at`, shift)} as d, ${money} as sales, count(*)::int as n from sales group by 1`)).rows;
+    const daily = async (name: string | string[]) => (await tx.execute<{ d: string; sales: number; n: number }>(sql`with ${net(ws, name, from, to, currency, name === w.conversion && !leads)} select ${day(sql`at`, shift)} as d, ${money} as sales, sum(n)::int as n from sales group by 1`)).rows;
     for (const r of await daily(w.conversion)) Object.assign(at(r.d), { orders: r.n, ...(!leads && { sales: r.sales }) });
     if (leads) {
       for (const r of await daily(WON)) Object.assign(at(r.d), { won: r.n, sales: r.sales });
@@ -149,6 +183,11 @@ export async function performance(tx: Tx, w: Window, model: Model) {
         select (select ${money} from ${sql.raw(leads ? "won" : "sales")}) as sales, (select count(*)::int from won) as won, (select count(*)::int from qualified) as qualified, (select count(*)::int from sales) as orders, (select count(distinct person)::int from visits) as visitors,
           (select count(distinct s.person)::int from sales s where s.person in (select person from visits)) as buyers`)
     ).rows;
+    if (!leads) {
+      const [off] = (await tx.execute<{ n: number; worth: number }>(sql`with ${refunded(ws, from, to, currency)} select count(*)::int as n, coalesce(sum(worth), 0)::float8 as worth from back where worth > 0`)).rows;
+      t!.sales -= off!.worth;
+      if (from === w.from) returned = off!;
+    }
     return { byDay, totals: t! };
   };
   const now = await span(w.from, w.to, 0);
@@ -163,15 +202,15 @@ export async function performance(tx: Tx, w: Window, model: Model) {
   const earned = async (name: string | string[]) =>
     (
       await tx.execute<Earned>(sql`
-        with ${sales(ws, name, w.from, w.to, currency)}, ${visits(ws, w.from - look * DAY, w.to)},
+        with ${net(ws, name, w.from, w.to, currency, name === w.conversion && !leads)}, ${visits(ws, (name === w.conversion && !leads && returned.n ? Math.min(w.from, w.to - 90 * DAY) : w.from) - look * DAY, w.to)},
         firsts as (select ${person} as person, min(${happened}) as at from events e ${known} where e.workspace_id = ${ws} and e.name = ${w.conversion} and ${leads}::boolean group by 1),
-        anchored as (select s.*, least(s.at, coalesce(f.at, s.at)) as anchor from sales s left join firsts f on f.person = s.person),
+        anchored as (select s.*, least(s.bought, coalesce(f.at, s.bought)) as anchor from sales s left join firsts f on f.person = s.person),
         earned as (
-          select distinct on (s.id) s.id, s.value, s.currency, v.person is not null as found, v.source, v.medium, v.campaign, v.click, v.host
+          select distinct on (s.id) s.id, s.value, s.n, v.person is not null as found, v.source, v.medium, v.campaign, v.click, v.host
           from anchored s left join visits v on v.person = s.person and v.at <= s.anchor + interval '1 minute' and v.at > s.anchor - make_interval(days => ${look}::int)
           order by s.id, ${pick(model)}
         )
-        select found, source, medium, campaign, click, host, count(*)::int as n, ${money} as sales from earned group by 1, 2, 3, 4, 5, 6`)
+        select found, source, medium, campaign, click, host, sum(n)::int as n, ${money} as sales from earned group by 1, 2, 3, 4, 5, 6`)
     ).rows.map(plainly);
   const people = (await tx.execute<Raw & { people: string[] }>(sql`with ${visits(ws, w.from, w.to)} select source, medium, campaign, click, host, array_agg(distinct person) as people from visits group by 1, 2, 3, 4, 5`)).rows.map(plainly);
   type Row = { people: Set<string>; orders: number; qualified: number; won: number; sales: number };
@@ -250,6 +289,8 @@ export async function performance(tx: Tx, w: Window, model: Model) {
     paid: paidRows.filter((r) => r.orders && r.currency).map(({ currency: c, orders, amount, value }) => ({ currency: c!, orders, amount, value })),
     bare: paidRows.reduce((n, r) => n + r.bare, 0),
     blank: paidRows.reduce((n, r) => n + r.blank, 0),
+    // Given back on these days, and off the sales above (B269).
+    refunds: { count: returned.n, amount: returned.worth },
     totals: now.totals,
     previous: then?.totals ?? null,
     series: list.map((d) => ({ day: d, ...(now.byDay.get(d) ?? none), previous: then ? (then.byDay.get(d) ?? none) : null })),

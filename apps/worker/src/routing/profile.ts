@@ -297,7 +297,9 @@ export async function profileStep(tx: Tx, ws: string, config: Config | undefined
     body["type"] === "track" ? await tx.select({ id: events.id }).from(events).where(and(eq(events.workspaceId, ws), eq(events.eventId, eventId), eq(events.counted, true))).limit(1) : [];
   if (body["type"] === "track" && typeof body["event"] === "string" && !system(body) && !counted) {
     await tx.update(events).set({ counted: true }).where(eq(events.id, copy));
-    const value = commerce(body["properties"] ?? {}).value ?? 0;
+    const paid = commerce(body["properties"] ?? {}).value ?? 0;
+    // Some write money given back as a minus and some don't (B269).
+    const value = body["event"] === "Order Refunded" ? Math.abs(paid) : paid;
     // Counted by the properties the config promotes for the event, as JSON with sorted keys, so
     // a rule can filter by them (D25). One row per event either way.
     const props = (body["properties"] ?? {}) as Record<string, unknown>;

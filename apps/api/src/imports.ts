@@ -63,7 +63,8 @@ async function matched(ws: Env["Variables"]["ws"], id: string, config: Parameter
   ok.forEach((r, i) => {
     const e = r.event!;
     const named = e.anonymousId || e.userId || (e.traits ?? e.context?.["traits"]) || e.context?.["externalIds"];
-    if (known[i]!.profile || named) return;
+    // A refund's person is its order's (B269).
+    if (known[i]!.profile || named || e.event === "Order Refunded") return;
     r.issues.push({ message: "nobody who visited your site made this ad click" });
     r.blocked = true;
   });

@@ -72,8 +72,8 @@ export function offlineRoutes(deps: ApiDeps) {
     const ws = c.get("member").workspaceId;
     const since = new Date(deps.now().getTime() - CLICK_DAYS * DAY).toISOString();
     const types = Object.keys(CLICK_NAMES);
-    // Marked as such, from a CRM, or an event from a file with no word on where.
-    const off = sql`e.type = 'track' and (e.body->'context'->>'offline' is not null or e.body->'context'->'connector'->>'crm' = 'true' or e.body->'context'->'connector'->>'name' = 'csv')`;
+    // Marked as such, or a sale from a CRM or a file with no word on where. Not a CRM's other stages.
+    const off = sql`e.type = 'track' and e.name <> 'Order Refunded' and (e.body->'context'->>'offline' is not null or (e.name in ('Order Completed', 'Deal Won') and (e.body->'context'->'connector'->>'crm' = 'true' or e.body->'context'->'connector'->>'name' = 'csv')))`;
     const { currency } = await c.get("ws")((tx) => reportingCurrency(tx, ws));
     const [rows, sent, files] = await c.get("ws")((tx) =>
       Promise.all([
@@ -93,7 +93,7 @@ export function offlineRoutes(deps: ApiDeps) {
         tx.execute<{ destination: string; status: string; n: number }>(sql`
           select d.destination, case when bool_or(d.status in ('sent', 'fired')) then 'sent' when bool_or(d.status in ('dead', 'failed')) then 'failed' when bool_or(d.status in ('pending', 'retrying')) then 'waiting' else 'held' end as status, d.event_id
           from events e join ${deliveries} d on d.event_row = e.id where e.workspace_id = ${ws} and e.received_at >= ${since}::timestamptz and ${off} group by d.destination, d.event_id`),
-        tx.select({ id: imports.id, file: imports.file, actor: imports.actor, rows: imports.rows, imported: imports.imported, skipped: imports.skipped, createdAt: imports.createdAt }).from(imports).where(and(eq(imports.workspaceId, ws), sql`${imports.spec}->>'type' = 'track'`)).orderBy(sql`${imports.createdAt} desc`).limit(10),
+        tx.select({ id: imports.id, file: imports.file, event: sql<string | null>`${imports.spec}->>'event'`, actor: imports.actor, rows: imports.rows, imported: imports.imported, skipped: imports.skipped, createdAt: imports.createdAt }).from(imports).where(and(eq(imports.workspaceId, ws), sql`${imports.spec}->>'type' = 'track'`)).orderBy(sql`${imports.createdAt} desc`).limit(10),
       ]),
     );
     const { config } = await c.get("ws")((tx) => published(tx, ws));

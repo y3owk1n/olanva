@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { EMPTY_CONFIG, eventKey, identifiersOf, identityRules, renamed, route, sendable } from "@fluxwren/config";
 import { parseDuration, type DestinationModule } from "@fluxwren/destinations";
 import { asSystem, deliveries, events, idHash, ingestQueue, sourceDays, sources, suppressed, type Tx } from "@fluxwren/db";
+import { commerce } from "@fluxwren/spec/standard";
 import type { Clock } from "./clock.js";
 import { noBrowserConsent, profilePurposes, profileStep } from "./profile.js";
 import type { VersionCache } from "./versions.js";
@@ -58,8 +59,31 @@ export async function routeBatch(deps: RouterDeps, limit = 500): Promise<number>
   });
 }
 
+// B269: a refund that names only its order or payment is about whoever that order was, and keeps the
+// order's id, so it can be taken off the right sale. One that names no amount is all of it.
+async function ofOrder(tx: Tx, ws: string, body: Body): Promise<Body> {
+  if (body["event"] !== "Order Refunded" || body["type"] !== "track") return body;
+  const [id, payment] = [orderId(body), body["properties"]?.["payment_id"]];
+  const named = body["userId"] || body["anonymousId"] || body["context"]?.["traits"] || body["context"]?.["externalIds"];
+  const silent = commerce(body["properties"] ?? {}).value === undefined;
+  if ((named && id && !silent) || (!id && typeof payment !== "string")) return body;
+  const [order] = await tx
+    .select({ body: events.body, orderId: events.orderId })
+    .from(events)
+    .where(and(eq(events.workspaceId, ws), eq(events.name, "Order Completed"), id ? eq(events.orderId, id) : sql`${events.body}->'properties'->>'payment_id' = ${payment}`))
+    .orderBy(sql`${events.profileId} is null`, asc(events.id))
+    .limit(1);
+  if (!order) return body;
+  const o = order.body as Body;
+  const { traits, externalIds } = (o["context"] ?? {}) as Body;
+  const paid = commerce((o["properties"] ?? {}) as Record<string, unknown>);
+  const all = silent && paid.value !== undefined ? { value: paid.value, ...(paid.currency && { currency: paid.currency }) } : {};
+  const who = named ? {} : { ...(o["userId"] && { userId: o["userId"] }), ...(o["anonymousId"] && !o["context"]?.["ephemeral"] && { anonymousId: o["anonymousId"] }) };
+  return { ...body, ...who, properties: { ...body["properties"], ...all, ...(order.orderId && { order_id: order.orderId }) }, context: { ...body["context"], ...(!named && traits && { traits }), ...(!named && externalIds && { externalIds }) } };
+}
+
 async function routeOne(deps: RouterDeps, tx: Tx, row: Row, source: { id: string; name: string; type: string; country: string | null; currency: string | null }, now: Date): Promise<void> {
-  const body = row.body as Body;
+  const body = await ofOrder(tx, row.workspaceId, row.body as Body);
   const v = deps.versions.at(row.workspaceId, row.receivedAt);
   // Queued before its person was erased: dropped and counted, as the collector does (B91).
   const ids = identifiersOf(body, identityRules(v?.config ?? EMPTY_CONFIG), source.country ?? undefined).map((i) => idHash(i.type, i.value));

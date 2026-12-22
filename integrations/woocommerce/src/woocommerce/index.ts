@@ -70,6 +70,17 @@ export const woocommerce = defineSource({
       Object.entries({ email, phone, firstName: text(billing["first_name"]), lastName: text(billing["last_name"]) }).filter(([, v]) => v),
     );
     const when = refunded ? (gmt(order["date_modified_gmt"]) ?? gmt(order["date_paid_gmt"])) : (gmt(order["date_paid_gmt"]) ?? gmt(order["date_created_gmt"]));
+    const context = {
+      ...(Object.keys(traits).length && { traits }),
+      ...(customer && { externalIds: [{ type: "woocommerce_customer_id", id: customer }] }),
+    };
+    // B269: each refund the order lists, with its own id. Its total is written as a minus.
+    const back = (Array.isArray(order["refunds"]) ? (order["refunds"] as Record<string, unknown>[]) : []).flatMap((x) => {
+      const total = Math.abs(num(x["total"]) ?? 0);
+      const at = gmt(order["date_modified_gmt"]);
+      return text(x["id"]) && total ? [{ type: "track" as const, event: s.refunded, dedupKey: `${id}:refund:${text(x["id"])}`, ...(at && { timestamp: at }), properties: { order_id: id, refund_id: text(x["id"]), total, currency: text(order["currency"]) }, context }] : [];
+    });
+    if (refunded && back.length) return { events: back };
     const e: SourceEvent = {
       type: "track",
       event: refunded ? s.refunded : s.paid,
@@ -78,11 +89,8 @@ export const woocommerce = defineSource({
       shared: !refunded,
       ...(when && { timestamp: when }),
       properties: { order_id: id, total: num(order["total"]), currency: text(order["currency"]), products },
-      context: {
-        ...(Object.keys(traits).length && { traits }),
-        ...(customer && { externalIds: [{ type: "woocommerce_customer_id", id: customer }] }),
-      },
+      context,
     };
-    return { events: [e] };
+    return { events: [e, ...back] };
   },
 });

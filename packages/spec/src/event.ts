@@ -32,7 +32,8 @@ export const eventSchema = z
   });
 
 // A source connector's event (D27). A CRM record has no user or anonymous id of the site's, so an
-// email, a phone or a typed external id (context.externalIds) stands in for them.
+// email, a phone or a typed external id (context.externalIds) stands in for them. A refund often says
+// only which order or payment it is for, and its person is that order's (B269).
 const traitsOf = (e: { context?: Record<string, unknown> | undefined; traits?: Record<string, unknown> | undefined }) => ({ ...(e.context?.["traits"] as object), ...e.traits }) as Record<string, unknown>;
 export const connectorEventSchema = z
   .discriminatedUnion("type", [track, identify])
@@ -40,9 +41,9 @@ export const connectorEventSchema = z
     (e) => {
       const t = traitsOf(e);
       const ext = e.context?.["externalIds"];
-      return e.anonymousId !== undefined || e.userId !== undefined || typeof t["email"] === "string" || typeof t["phone"] === "string" || (Array.isArray(ext) && ext.length > 0);
+      return e.anonymousId !== undefined || e.userId !== undefined || typeof t["email"] === "string" || typeof t["phone"] === "string" || (Array.isArray(ext) && ext.length > 0) || (e.type === "track" && ["order_id", "payment_id"].some((k) => typeof e.properties?.[k] === "string"));
     },
-    { message: "an id, an email, a phone or an external id is required" },
+    { message: "an id, an email, a phone, an external id or an order is required" },
   );
 
 export type Event = z.infer<typeof eventSchema>;

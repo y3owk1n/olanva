@@ -683,3 +683,14 @@ TikTok: `analytics.tiktok.com` (script, img, connect). Google: `www.googletagman
   events. An offline one over 62 days old gets a warning and is still processed.
 - LinkedIn and Microsoft's UET Conversions API have no offline marker. Both take 90 days.
 - TikTok's and Pinterest's pages render in a browser only and were not read this time.
+
+**Refunds** (read 2026-12-22).
+- Shopify `refunds/create` carries the Refund resource: `id`, `order_id`, `created_at`,
+  `transactions[]` with `kind`, `status`, `amount` and `currency`. It has no customer. `kind`
+  `refund` is money returned. Values of `status` are not listed, and samples show `success`.
+- Stripe `refund.created` has a Refund: `amount` in the smallest unit, `currency`, `payment_intent`,
+  `status` (`requires_action`, `pending`, `succeeded`, `failed`, `canceled`) and no customer.
+  `charge.refunded` fires for partial refunds too, with the total so far. A charge no longer names
+  its invoice, so a refund of a subscription's payment may find no order.
+- WooCommerce orders list `refunds[]` with `id`, `reason` and `total` as a minus
+  (class-wc-rest-orders-v2-controller.php on trunk).

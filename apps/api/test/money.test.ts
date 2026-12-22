@@ -196,6 +196,43 @@ test("B265 an ad tool gets what was paid, never changed, and a missing currency 
   }
 });
 
+test("B269 money given back comes off sales on the day it is, from what brought the order, at the order's own rate, and never more than was paid", async () => {
+  const s = await shop({ audiences: { big: { name: "Kept 100", rule: { event: "Order Completed", days: 30, valueSum: { over: 100, currency: "USD" } }, destinations: [] } } });
+  await s.mia.put(`${s.path}/settings`, { currency: "USD" });
+  // Bought 10 days ago for 88 pounds, or 110 dollars had there been a rate. Rates start 3 days ago here.
+  await asSystem(h.t.db, (tx) => tx.insert(fxRates).values([{ currency: "USD", day: day(12), perEur: "1.10" }, { currency: "GBP", day: day(12), perEur: "0.88" }]).onConflictDoNothing());
+  await s.sent("till", 10, "s1", "ann", { order_id: "A", value: 88, currency: "GBP" });
+  await s.sent("till", 2, "s2", "ann", { order_id: "B", value: 150, currency: "USD" });
+  await s.sent("till", 2, "s3", "bob", { order_id: "C", value: 120, currency: "USD" });
+  await s.sent("till", 2, "s4", "cat", { order_id: "V", value: 250_000, currency: "VND" });
+  expect((await s.performance()).totals).toMatchObject({ sales: 270, orders: 2 + 1 });
+
+  // The whole of A, with no amount said. Half of B, then the shop says 100 more, though 75 is left.
+  await s.sent("till", 1, "r1", "ann", { order_id: "A" }, "Order Refunded");
+  await s.sent("till", 1, "r2", "ann", { order_id: "B", value: 75, currency: "USD" }, "Order Refunded");
+  await s.sent("till", 1, "r3", "ann", { order_id: "B", value: -100, currency: "USD" }, "Order Refunded");
+  // Part of the dong nobody has a rate for takes nothing off, and one for no order known is taken off.
+  await s.sent("till", 1, "r4", "cat", { order_id: "V", value: 1000, currency: "VND" }, "Order Refunded");
+  await s.sent("till", 1, "r5", "eve", { order_id: "long-gone", value: 5, currency: "USD" }, "Order Refunded");
+  const week = await s.performance();
+  // 150 + 120 - 110 - 75 - 75 - 5, and still three orders.
+  expect(week.totals.sales).toBeCloseTo(5, 6);
+  expect(week.totals.orders).toBe(3);
+  expect(week.refunds.count).toBe(4);
+  expect(week.refunds.amount).toBeCloseTo(265, 6);
+  const on = Object.fromEntries(week.series.map((d: any) => [d.day, d.sales]));
+  expect(on[day(2)]).toBeCloseTo(270, 6);
+  expect(on[day(1)]).toBeCloseTo(-265, 6);
+  // Every channel adds up to the total.
+  expect(week.channels.reduce((n: number, c: any) => n + c.sales, 0)).toBeCloseTo(5, 6);
+  // Over the month the pounds came and went, and leave nothing.
+  expect((await s.performance("days=30")).totals.sales).toBeCloseTo(110 + 270 - 265, 6);
+
+  await evaluateAudiences(await s.deps());
+  const kept = await asSystem(h.t.db, (tx) => tx.execute<{ v: string }>(sql`select i.value as v from audience_members m join identifiers i on i.profile_id = m.profile_id and i.type = 'user_id' where m.workspace_id = ${s.ws} and m.left_at is null`));
+  expect(kept.rows.map((r) => r.v)).toEqual(["bob"]);
+});
+
 test("B266 the central bank's daily rates are added as they come, and one already used never changes", async () => {
   const file = (usd: string) => `<?xml version="1.0" encoding="UTF-8"?><gesmes:Envelope><Cube><Cube time="${day(0)}"><Cube currency="USD" rate="${usd}"/><Cube currency="NOK" rate="10.6535"/></Cube><Cube time="${day(40)}"><Cube currency="NOK" rate="11"/><Cube currency="BGN" rate="N/A"/></Cube><Cube time="1999-01-04"><Cube currency="USD" rate="1.1789"/></Cube></Cube></gesmes:Envelope>`;
   const asked: string[] = [];

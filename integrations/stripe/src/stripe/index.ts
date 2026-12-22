@@ -24,7 +24,7 @@ export const stripe = defineSource({
   kind: "webhook",
   settings,
   secrets: ["signingSecret"],
-  guide: ["In Stripe, Developers, Webhooks, add an endpoint with this source's address and the events checkout.session.completed and invoice.paid", "Copy the endpoint's signing secret, which starts with whsec_"],
+  guide: ["In Stripe, Developers, Webhooks, add an endpoint with this source's address and the events checkout.session.completed, invoice.paid and refund.created", "Copy the endpoint's signing secret, which starts with whsec_"],
   verify(h, _s, secrets, now) {
     const secret = secrets["signingSecret"];
     if (!secret) return "no signing secret saved";
@@ -45,6 +45,14 @@ export const stripe = defineSource({
       return { rejected: "body is not JSON" };
     }
     const type = text(body["type"]) ?? "";
+    if (type === "refund.created") {
+      // B269: Stripe's Refund names its payment and no customer. Its amount is this refund's alone.
+      const r = body["data"]?.["object"] as Record<string, unknown> | undefined;
+      const [id, currency] = [text(r?.["id"]), text(r?.["currency"])?.toUpperCase()];
+      if (!r || !id || !currency || typeof r["amount"] !== "number") return { rejected: "no refund in the event" };
+      if (r["status"] === "failed" || r["status"] === "canceled") return { ignored: `the refund ${String(r["status"])}` };
+      return { events: [{ type: "track", event: "Order Refunded", dedupKey: id, ...(Number.isFinite(body["created"]) && { timestamp: new Date(body["created"] * 1000).toISOString() }), properties: { refund_id: id, payment_id: text(r["payment_intent"]) ?? id, total: major(r["amount"], currency), currency } }] };
+    }
     const event = s.events[type];
     if (!event) return { ignored: `${type || "an event with no type"} is not mapped` };
     const o = body["data"]?.["object"];
@@ -74,7 +82,7 @@ export const stripe = defineSource({
       event,
       dedupKey: key,
       ...(Number.isFinite(body["created"]) && { timestamp: new Date(body["created"] * 1000).toISOString() }),
-      properties: { order_id: key, ...(typeof amount === "number" && currency && { total: major(amount, currency), currency }) },
+      properties: { order_id: key, ...(text(o["payment_intent"]) && { payment_id: text(o["payment_intent"]) }), ...(typeof amount === "number" && currency && { total: major(amount, currency), currency }) },
       context: {
         ...((email || phone) && { traits: { ...(email && { email }), ...(phone && { phone }) } }),
         ...(customer && { externalIds: [{ type: "stripe_customer_id", id: customer }] }),

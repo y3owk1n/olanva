@@ -3,10 +3,11 @@
 // by day, so history lands where it would have. For development only. Stop pnpm dev first, or
 // its worker takes the events and stamps them today.
 //
-//   node apps/seed/src/seed.ts --workspace <id> [--days 60] [--add leads|spend|offline]
+//   node apps/seed/src/seed.ts --workspace <id> [--days 60] [--add leads|spend|offline|refunds]
 //
 // --add leads gives a workspace that already has its traffic a leads side: visitors from companies,
 // and a CRM that closes deals. Its config and draft stay as they are.
+// --add refunds gives money back on some of its orders.
 // --add offline gives it store and phone sales, most by people who came to the site first.
 // --add spend gives it what its Google and Meta ads would have cost, and nothing else.
 //
@@ -29,8 +30,8 @@ import pg from "pg";
 const { values: args } = parseArgs({ options: { workspace: { type: "string" }, days: { type: "string", default: "60" }, add: { type: "string" } } });
 const ws = args.workspace;
 const days = Number(args.days);
-if (!ws || !Number.isInteger(days) || days < 1 || days > 85) fail("usage: seed --workspace <id> [--days 1-85] [--add leads|spend|offline]");
-if (args.add !== undefined && !["leads", "spend", "offline"].includes(args.add)) fail("--add takes leads, spend or offline");
+if (!ws || !Number.isInteger(days) || days < 1 || days > 85) fail("usage: seed --workspace <id> [--days 1-85] [--add leads|spend|offline|refunds]");
+if (args.add !== undefined && !["leads", "spend", "offline", "refunds"].includes(args.add)) fail("--add takes leads, spend, offline or refunds");
 const adding = args.add !== undefined;
 
 function env(name: string): string {
@@ -339,17 +340,33 @@ async function seedOffline(wsId: string) {
   }
 }
 
+// Money given back on some of the last weeks' orders, a few of them in full.
+async function seedRefunds(wsId: string) {
+  at = realNow;
+  const { rows } = await asSystem(db, (tx) =>
+    tx.execute<{ id: string; total: number; at: string }>(sql`select distinct on (order_id) order_id as id, (body->'properties'->>'value')::float8 as total, received_at as at from events where workspace_id = ${wsId} and name = 'Order Completed' and order_id is not null and body->'properties'->>'value' is not null and received_at > ${new Date(realNow - 40 * DAY).toISOString()} order by order_id, id`),
+  );
+  const lines = ["Refund,Order,Date,Amount,Currency"];
+  for (const o of rows.filter((_, i) => i % 14 === 0)) {
+    const back = new Date(Math.min(new Date(o.at).getTime() + (2 + rand() * 9) * DAY, realNow - 3_600_000)).toISOString();
+    lines.push(`R-${o.id},${o.id},${back},${(chance(0.6) ? o.total : o.total / 2).toFixed(2)},USD`);
+  }
+  const spec = { source: "returns", type: "track", event: "Order Refunded", columns: { Refund: "id", Order: "property.order_id", Date: "timestamp", Amount: "amount", Currency: "currency" }, basis: { kind: "contract", purposes: ["analytics"] } };
+  await call("POST", "/imports", { csv: lines.join("\n"), file: "returns.csv", spec, confirmed: true });
+}
+
 async function expectOk(r: Response | Promise<Response>) {
   const res = await r;
   if (!res.ok) throw new Error(`collector answered ${res.status}: ${await res.text()}`);
 }
 
-if (args.add === "spend" || args.add === "offline") {
+if (args.add === "spend" || args.add === "offline" || args.add === "refunds") {
   if (args.add === "spend") await seedSpend(ws);
+  else if (args.add === "refunds") await seedRefunds(ws);
   else await seedOffline(ws);
   await asSystem(db, (tx) => tx.delete(apiKeys).where(eq(apiKeys.id, k!.id)));
   await db.$client.end();
-  process.stdout.write(`seeded ${args.add === "spend" ? `${days} days of ad costs` : "offline sales"}.\n`);
+  process.stdout.write(`seeded ${args.add === "spend" ? `${days} days of ad costs` : args.add === "refunds" ? "refunds" : "offline sales"}.\n`);
   process.exit(0);
 }
 

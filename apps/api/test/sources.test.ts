@@ -223,6 +223,57 @@ test("B182 a Stripe invoice.paid or checkout.session.completed becomes the mappe
   expect(p.identifiers.map((i: any) => i.type).sort()).toEqual(["email", "stripe_customer_id"]);
 });
 
+test("B269 a refund from Shopify, Stripe or WooCommerce is its own event, about whoever the order was, with only what was paid back", async () => {
+  const taken = async (s: Awaited<ReturnType<typeof app>>) => {
+    const list = await s.events("Order Refunded");
+    return Promise.all(list.map(async (e) => (await s.body(e.eventId)).copies[0].body));
+  };
+  const sales = async (s: Awaited<ReturnType<typeof app>>) => (await s.mia.get(`${s.path}/performance?days=90`)).body.totals.sales;
+  const today = new Date(clock.getTime() - 3_600_000).toISOString();
+
+  // Shopify's refund has the order's id and nobody's name. Restocking with no money back is none.
+  const shopify = await app("shopify", { webhookSecret: "shpss_key" });
+  const push = (topic: string, body: string) => shopify.send(body, { "x-shopify-topic": topic, "x-shopify-hmac-sha256": createHmac("sha256", "shpss_key").update(body).digest("base64") });
+  await push("orders/create", `{"id":820982911946154508,"email":"jon@example.com","created_at":"${today}","currency":"USD","total_price":"404.95","line_items":[]}`);
+  await route();
+  const refund = (id: number, transactions: string) => `{"id":${id},"order_id":820982911946154508,"created_at":"${today}","note":"wrong size","user_id":799407056,"transactions":[${transactions}]}`;
+  await push("refunds/create", refund(1, `{"kind":"refund","status":"success","amount":"100.00","currency":"USD"},{"kind":"refund","status":"failure","amount":"100.00","currency":"USD"}`));
+  await push("refunds/create", refund(1, `{"kind":"refund","status":"success","amount":"100.00","currency":"USD"}`));
+  await expect((await push("refunds/create", refund(2, ""))).json()).resolves.toMatchObject({ ignored: "nothing was paid back" });
+  await route();
+  expect(await taken(shopify)).toEqual([expect.objectContaining({ properties: { order_id: "820982911946154508", refund_id: "1", total: 100, currency: "USD" }, context: expect.objectContaining({ traits: { email: "jon@example.com" } }) })]);
+  expect(await sales(shopify)).toBeCloseTo(304.95, 6);
+
+  // Stripe's names only the payment.
+  const stripe = await app("stripe", { signingSecret: "whsec_test" });
+  const now = Math.floor(clock.getTime() / 1000);
+  const signed = (type: string, object: object) => {
+    const body = JSON.stringify({ id: `evt_${type}`, type, created: now, data: { object } });
+    return stripe.send(body, { "stripe-signature": `t=${now},v1=${createHmac("sha256", "whsec_test").update(`${now}.${body}`).digest("hex")}` });
+  };
+  await signed("checkout.session.completed", { id: "cs_9", mode: "payment", payment_status: "paid", payment_intent: "pi_9", amount_total: 5000, currency: "usd", customer: "cus_9", customer_details: { email: "kim@shop.example" } });
+  await route();
+  await signed("refund.created", { id: "re_1", amount: 1250, currency: "usd", payment_intent: "pi_9", charge: "ch_9", status: "succeeded" });
+  await expect((await signed("refund.created", { id: "re_2", amount: 100, currency: "usd", payment_intent: "pi_9", status: "failed" })).json()).resolves.toMatchObject({ ignored: "the refund failed" });
+  await route();
+  expect(await taken(stripe)).toEqual([expect.objectContaining({ properties: { order_id: "cs_9", refund_id: "re_1", payment_id: "pi_9", total: 12.5, currency: "USD" } })]);
+  expect(await sales(stripe)).toBeCloseTo(37.5, 6);
+  expect((await stripe.mia.get(`${stripe.path}/profiles?email=kim@shop.example`)).status).toBe(200);
+
+  // WooCommerce lists every refund on the order each time it changes, as a minus.
+  const woo = await app("woocommerce", { webhookSecret: "wc-key" });
+  const order = async (status: string, refunds: object[]) => {
+    const body = JSON.stringify({ id: 727, status, currency: "EUR", total: "30.00", date_created_gmt: today.slice(0, 19), date_paid_gmt: today.slice(0, 19), date_modified_gmt: today.slice(0, 19), billing: { email: "ida@shop.example" }, line_items: [], refunds });
+    expect((await woo.send(body, { "x-wc-webhook-topic": "order.updated", "x-wc-webhook-signature": createHmac("sha256", "wc-key").update(body).digest("base64") })).status).toBe(200);
+  };
+  await order("completed", []);
+  await order("completed", [{ id: 801, reason: "", total: "-10.00" }]);
+  await order("refunded", [{ id: 802, reason: "all of it", total: "-20.00" }, { id: 801, reason: "", total: "-10.00" }]);
+  await route();
+  expect((await taken(woo)).map((e) => e.properties.total).sort()).toEqual([10, 20]);
+  expect(await sales(woo)).toBeCloseTo(0, 6);
+});
+
 // HubSpot at its HTTP boundary: search filtered, sorted and paged as the real one does it.
 type Row = { id: string; properties: Record<string, string> };
 function fakeHubspot() {
@@ -402,12 +453,12 @@ test("B202 a CRM record carrying the visitor id from a form's hidden field links
 });
 
 // A shop whose CRM has been connected for a year, its site's server sending what visitors did.
-async function crmShop(destination: { name: string; module: string; settings: object; secrets: object }, settings: object = {}) {
+async function crmShop(destination: { name: string; module: string; settings: object; secrets: object; events?: object }, settings: object = {}) {
   clock = new Date();
   const s = await hubspotSource(settings);
   await asSystem(h.t.db, (tx) => tx.execute(sql`update sources set created_at = created_at - interval '365 days' where id = ${s.id}`));
   expect((await s.mia.put(`${s.path}/connections/${destination.name}`, { module: destination.module, secrets: destination.secrets })).status).toBe(200);
-  await s.mia.put(`${s.path}/draft`, { config: { v: 1, destinations: { [destination.name]: { module: destination.module, settings: destination.settings, connection: destination.name, purposes: ["necessary"] } } } });
+  await s.mia.put(`${s.path}/draft`, { config: { v: 1, destinations: { [destination.name]: { module: destination.module, settings: destination.settings, connection: destination.name, purposes: ["necessary"], ...(destination.events && { events: destination.events }) } } } });
   expect((await s.mia.post(`${s.path}/publish`)).status).toBe(200);
   const site = await seedSource(h.t.db, "server", [], s.ws, "site");
   const ingest = createIngest(h.t.db, { now: () => clock });
@@ -427,7 +478,7 @@ const sha = (v: string) => createHash("sha256").update(v).digest("hex");
 test("B185 a CRM conversion to Google Ads carries the click id the person was last seen with inside the click window before it, else their hashed email", async () => {
   const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
   const key = JSON.stringify({ client_email: "fw@p.iam.gserviceaccount.com", private_key: privateKey.export({ type: "pkcs8", format: "pem" }) });
-  const s = await crmShop({ name: "ads", module: "google-ads", settings: { conversionId: "AW-123456789", conversionLabel: "AbC-dEf", customerId: "123-456-7890", conversionActionId: "987654321" }, secrets: { serviceAccountKey: key } });
+  const s = await crmShop({ name: "ads", module: "google-ads", settings: { conversionId: "AW-123456789", conversionLabel: "AbC-dEf", customerId: "123-456-7890", conversionActionId: "987654321" }, events: { "Deal Won": {} }, secrets: { serviceAccountKey: key } });
   // Fay clicked 95 days ago and won 10 days ago, inside 90 days of her click. Gus clicked after his.
   const click = (who: string, gclid: string, at: Date) => ({ type: "identify", messageId: `id-${who}`, anonymousId: `anon-${who}`, timestamp: at.toISOString(), traits: { email: `${who}@shop.example` }, context: { clickIds: { gclid }, clickSeen: { gclid: at.getTime() } } });
   clock = new Date();

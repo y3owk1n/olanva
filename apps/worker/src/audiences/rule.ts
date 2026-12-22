@@ -35,7 +35,12 @@ export function condition(rule: AudienceRule, ctx: Ctx): SQL {
     const parts: SQL[] = [];
     if (rule.count && "atLeast" in rule.count) parts.push(sql`(select coalesce(sum(r.count), 0) ${from}) >= ${rule.count.atLeast}`);
     if (rule.count && "atMost" in rule.count) parts.push(sql`(select coalesce(sum(r.count), 0) ${from}) <= ${rule.count.atMost}`);
-    if (rule.valueSum) parts.push(sql`(select coalesce(sum(fw_convert(${ctx.ws}, r.value_sum::numeric, nullif(r.currency, ''), ${rule.valueSum.currency ?? ctx.currency}, r.day)), 0) ${from}) > ${rule.valueSum.over}`);
+    if (rule.valueSum) {
+      const sum = (rows: SQL) => sql`(select coalesce(sum(fw_convert(${ctx.ws}, abs(r.value_sum)::numeric, nullif(r.currency, ''), ${rule.valueSum!.currency ?? ctx.currency}, r.day)), 0) ${rows})`;
+      // What they spent is what they kept (B269).
+      const back = sql`from rollups r where r.workspace_id = ${ctx.ws} and r.profile_id = p.id and r.event = 'Order Refunded' and r.day >= ${since}::date`;
+      parts.push(sql`${sum(from)}${rule.event === "Order Completed" && !where.length ? sql` - ${sum(back)}` : sql``} > ${rule.valueSum.over}`);
+    }
     if (!parts.length) parts.push(sql`exists (select 1 ${from})`);
     return sql`(${sql.join(parts, sql` and `)})`;
   }

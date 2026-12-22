@@ -142,6 +142,9 @@ payload a destination module produces. The tag is the build order step in
   skipped with reason `filter`. The module never generates either id (D17).
 - B44 [5] A Google Ads conversion carries whichever of `gclid`, `gbraid` and
   `wbraid` the event has, and hashed user data for enhanced conversions.
+- B268 [5] A tool that counts every event it gets as a conversion, as Google Ads
+  does, gets only its purchase until a destination names others, from the page
+  and the server alike. "Every other event" is never one of them.
 - B45 [5] Phone numbers are normalised to E.164 using the event's country
   or the source default before hashing. Emails are trimmed and lowercased.
 - B46 [5] A personal field never leaves the deployment unhashed for a
@@ -525,7 +528,8 @@ payload a destination module produces. The tag is the build order step in
 - B220 [8] A WooCommerce `order.created` or `order.updated` webhook for an
   order that is paid (processing or completed) becomes one `Order Completed`
   with the order id as `dedupKey`, however many updates follow. A refunded
-  order becomes one `Order Refunded`. An unpaid order is answered and
+  order that lists no refunds becomes one `Order Refunded`, else each does
+  (B269). An unpaid order is answered and
   ignored, and the unsigned ping WooCommerce sends when a webhook is saved is
   answered 2xx.
 - B182 [8] A Stripe `invoice.paid` or `checkout.session.completed` webhook
@@ -685,6 +689,15 @@ payload a destination module produces. The tag is the build order step in
   An amount with no currency gets the one its source is said to charge in, on
   both paths. With none said, nothing is assumed, and an ad tool that needs one
   refuses it by name.
+- B269 [12] Money given back comes off sales on the day it is given back, from
+  what brought the order. It is worth what it was on the order's own day, so an
+  order refunded in full comes to nothing, and all of an order's refunds never
+  come to more than it. One that names no amount is the whole order. Orders
+  still count. What a person spent, and an audience's amount, are what they
+  kept. A refund that names only its order or payment is about whoever that
+  order was. Shopify's `refunds/create`, Stripe's `refund.created` and each
+  refund on a WooCommerce order become one `Order Refunded`, and so does a row
+  of a file with an order number.
 - B266 [12] The European Central Bank's rates are read a few times a day, from a
   mirror, or not at all. A rate once stored never changes.
 - B257 [12] A connected ad account's cost is read hourly, a campaign a day, and

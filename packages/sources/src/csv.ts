@@ -55,7 +55,7 @@ export const importSpec = z
   .superRefine((s, ctx) => {
     const t = Object.values(s.columns);
     if (!t.some((x) => x.startsWith("consent.")) && !s.basis) ctx.addIssue({ code: "custom", path: ["basis"], message: "Name a consent column or declare the basis these people are contacted on" });
-    if (!t.some((x) => ["email", "phone", "userId", "anonymousId"].includes(x) || x.startsWith("externalId.") || x.startsWith("click."))) ctx.addIssue({ code: "custom", path: ["columns"], message: "Map a column to an email, phone, user id, anonymous id or external id, so each row names a person" });
+    if (!t.some((x) => ["email", "phone", "userId", "anonymousId"].includes(x) || x.startsWith("externalId.") || x.startsWith("click.") || (s.event === "Order Refunded" && x === "property.order_id"))) ctx.addIssue({ code: "custom", path: ["columns"], message: "Map a column to an email, phone, user id, anonymous id or external id, so each row names a person" });
     if (s.type === "track" && !s.event && !t.includes("event")) ctx.addIssue({ code: "custom", path: ["event"], message: "Name the event, or map a column to the event name" });
   });
 export type ImportSpec = z.infer<typeof importSpec>;
@@ -117,6 +117,8 @@ export function rowEvent(header: string[], row: string[], spec: ImportSpec): { e
     else if (to === "consentAt") consentAt = time(column, v);
     else if (kind === "trait") traits[name!] = v;
     // A plain number is a number. Leading zeros stay text, as in a postcode.
+    // An order's id is a name, even one made of digits.
+    else if (to === "property.order_id") properties["order_id"] = v;
     else if (kind === "property") properties[name!] = /^-?(0|[1-9]\d{0,14})(\.\d+)?$/.test(v) ? Number(v) : v;
     else if (kind === "externalId") externalIds.push({ type: name!.toLowerCase(), id: v });
     else if (kind === "consent") {
@@ -128,7 +130,7 @@ export function rowEvent(header: string[], row: string[], spec: ImportSpec): { e
   if (traits["email"] && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(traits["email"])) issues.push({ column: Object.keys(spec.columns).find((c) => spec.columns[c] === "email")!, message: `${JSON.stringify(traits["email"])} is not an email address` });
   const at = consentAt ?? UNDATED;
   const choices = spec.basis ? spec.basis.purposes.map((purpose) => ({ purpose, granted: true, at })) : consent.map((c) => ({ ...c, at }));
-  const named = traits["email"] || traits["phone"] || e.userId || e.anonymousId || externalIds.length || Object.keys(clickIds).length;
+  const named = traits["email"] || traits["phone"] || e.userId || e.anonymousId || externalIds.length || Object.keys(clickIds).length || (spec.event === "Order Refunded" && properties["order_id"]);
   if (properties["value"] !== undefined && spec.currency) properties["currency"] ??= spec.currency;
   if (spec.offline && id) properties["order_id"] ??= id;
   if (!named) issues.push({ message: "this row names no person" });

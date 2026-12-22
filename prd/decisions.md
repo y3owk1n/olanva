@@ -874,4 +874,9 @@ rewrite last year.
 A value in an audience's rule is written with its currency. Without it, over 150
 would mean something else the day the workspace reports in yen.
 
-Not here: gains and losses from exchange, and refunds taken off sales.
+A refund is a sale below zero, dated when the money went back. Taking it off the
+day of the sale would change a month already reported. It is credited to what
+brought the order, so an ad does not keep a sale that came back, and changed at
+the order's own rate, so a full refund leaves exactly nothing.
+
+Not here: gains and losses from exchange, and fees.

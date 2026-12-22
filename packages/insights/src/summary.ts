@@ -53,6 +53,7 @@ export async function summaryOf(tx: Tx, ws: string, at: { now: number; tz: strin
               { label: "Won", value: t.sales ? money(t.sales, p.currency) : n(t.won), moved: moved(t.sales || t.won, was ? (t.sales ? was.sales : was.won) : undefined) },
             ],
       notes: [
+        ...(p.refunds.count ? [`${money(p.refunds.amount, p.currency)} was refunded, and is off these sales.`] : []),
         ...(p.spend ? [spendLine(side, p.spend)] : []),
         ...(best ? [`${best.channel} brought the most, ${best.sales ? money(best.sales, p.currency) : `${n(best.orders)} ${side === "leads" ? "leads" : "orders"}`}.`] : []),
         ...(top ? [`${productName(top)} sold best, ${n(top.units)} of them.`] : []),
