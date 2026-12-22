@@ -113,7 +113,7 @@ function unpacked(file: Buffer): Map<string, Buffer> {
 type PackageJson = { name: string; version: string; dependencies?: Record<string, string>; peerDependencies?: Record<string, string>; olanva?: unknown };
 function packageOf(files: Map<string, Buffer>): PackageJson {
   const text = files.get("package.json")?.toString("utf8");
-  if (!text) throw new PluginError("The file has no package.json. Make it with npm pack");
+  if (!text) throw new PluginError("This file isn't a packed plugin, as it has no package.json inside");
   let pj: Partial<PackageJson>;
   try {
     pj = JSON.parse(text) as Partial<PackageJson>;

@@ -1,6 +1,6 @@
 # Command line
 
-`olanva` isn't on npm yet. The image has it. Run it from `deploy/`:
+`olanva` comes with the image. Run it from `deploy/`:
 
 ```sh
 docker compose run --rm setup cli <command>

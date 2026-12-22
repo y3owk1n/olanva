@@ -274,19 +274,19 @@ function Body({ target, admin, workspaces, plugins, everywhere, onClose }: Shown
             </Section>
             <Collapsible>
               <CollapsibleTrigger className="group flex items-center gap-1.5 rounded-sm text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50">
-                Package details <ChevronDown className="size-4 transition-transform duration-150 ease-out group-data-[state=open]:rotate-180" />
+                Details <ChevronDown className="size-4 transition-transform duration-150 ease-out group-data-[state=open]:rotate-180" />
               </CollapsibleTrigger>
               <CollapsibleContent>
                 <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-1.5 text-sm [&_dt]:text-muted-foreground">
-                  <dt>Package</dt>
+                  <dt>Name</dt>
                   <dd className="font-mono break-all">{plugin.package}</dd>
                   <dt>Version</dt>
                   <dd>{plugin.version}</dd>
-                  <dt>Installed</dt>
+                  <dt>Added</dt>
                   <dd>
                     {when(plugin.installedAt)} by {plugin.installedBy}
                   </dd>
-                  <dt>Pinned to</dt>
+                  <dt>Fingerprint</dt>
                   <dd className="font-mono text-xs break-all">{plugin.integrity}</dd>
                 </dl>
               </CollapsibleContent>

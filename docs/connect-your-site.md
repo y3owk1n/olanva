@@ -117,7 +117,7 @@ The format is Segment's, and the collector answers on Segment's paths.
 
 `packages/server` is a TypeScript SDK that reads the visitor's id, consent and
 click ids from the request, so a server event joins the visit that caused it. It
-isn't on npm yet.
+isn't published yet, so copy it from this repo.
 
 ## Check it
 

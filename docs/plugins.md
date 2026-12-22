@@ -28,7 +28,7 @@ the page can do.
 
 ## Use a file
 
-Drop in a tool file, or a plugin a developer packed with `npm pack`. You see what
+Drop in a tool file, or a plugin a developer packed (`.tgz`). You see what
 it does, and the version it would replace, before it is added.
 
 A packed plugin is code. Where it says it sends data and the consent it needs are

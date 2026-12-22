@@ -1,6 +1,6 @@
 import { gunzipSync } from "node:zlib";
 
-// Reads the .tgz npm pack makes: plain files under one folder, which is dropped. A link or any
+// Reads a packed plugin (.tgz): plain files under one folder, which is dropped. A link or any
 // other kind of entry is refused, as is a path that leads outside.
 const BLOCK = 512;
 const MOST = 30 * 1024 * 1024;

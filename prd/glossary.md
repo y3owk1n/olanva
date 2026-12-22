@@ -119,4 +119,4 @@
   (D26).
 - **Engagement tool**: an external product that sends campaigns and
   journeys (Klaviyo, Customer.io, Braze). Fed by sync (D29).
-- **Plugin**: a module an admin installs from npm into the catalogue (D30).
+- **Plugin**: a file an admin adds, whose modules join the catalogue (D30, D40).

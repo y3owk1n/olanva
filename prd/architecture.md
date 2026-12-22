@@ -504,7 +504,7 @@ audience_syncs(audience, destination, list_id, last_sync_at, reconciled_at, vend
 audience_sent(audience, destination, profile_id, keys)                  # D25, the hashes the vendor holds
 trait_query_state(query, last_run_at, rows, matched, last_error)       # B113
 checklist(item, satisfied_at, last_seen_at)                           # D26
-plugins(package, kind, version, integrity, modules, browser, workspaces, blocked, installed_by)  # D30, for the whole instance, so no workspace and no row policy. lock is npm's lockfile from install, workspaces the ids that may use it or null for all (B245), blocked the index's reason (D37)
+plugins(package, kind, version, integrity, modules, browser, workspaces, blocked, installed_by)  # D30, for the whole instance, so no workspace and no row policy. workspaces the ids that may use it or null for all (B245), blocked the index's reason (D37)
 alerts(id, destination, rule, raised_at, cleared_at)
 ad_costs(workspace_id, source_id, day, campaign_id, campaign, platform, channel, spend, currency, clicks, impressions)  # B257
 fx_rates(currency, day, per_eur) # D39, the same for everyone, never changed once written
