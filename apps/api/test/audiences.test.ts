@@ -13,9 +13,13 @@ let h: Awaited<ReturnType<typeof harness>>;
 beforeAll(async () => {
   h = await harness();
 });
+// Dropping a database waits for Postgres to write to disk, up to half a minute while other files
+// drop theirs, so it is done here and not on a test's time.
+const drops: (() => Promise<void>)[] = [];
 afterAll(async () => {
+  for (const drop of drops) await drop();
   await h.close();
-});
+}, 120_000);
 
 // Meta's Graph API for one ad account, as its docs describe it: the list, its users, its counts.
 function fakeMeta() {
@@ -363,6 +367,6 @@ test("B113 a warehouse query sets traits on the profiles it matches, read-only, 
     expect((await s.mia.get(`${s.path}/trait-queries`)).body.queries[0].lastError).toMatch(/syntax error/);
     expect(await pg.query("select count(*)::int as n from crm")).toEqual([{ n: 2 }]);
   } finally {
-    await pg.drop();
+    drops.push(pg.drop);
   }
 });

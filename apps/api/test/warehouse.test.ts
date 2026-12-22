@@ -16,9 +16,13 @@ const s3 = testS3();
 beforeAll(async () => {
   h = await harness();
 });
+// Dropping a database waits for Postgres to write to disk, up to half a minute while other files
+// drop theirs, so it is done here and not on a test's time.
+const drops: (() => Promise<void>)[] = [];
 afterAll(async () => {
+  for (const drop of drops) await drop();
   await h.close();
-});
+}, 120_000);
 
 const consent = (...purposes: string[]) => ({ consent: { purposes, signals: { answered: true } } });
 const all = consent("analytics", "identity");
@@ -147,7 +151,7 @@ test("B100 B101 B102 B103 B104 B105 B106 a Postgres warehouse gets each table, s
     expect((await q("select id from analytics.order_completed order by id")).map((r) => r["id"])).toEqual(["ann-1"]);
     expect(await left("identifies")).toEqual(["kim-1", "kim-2", "kim-3"]);
   } finally {
-    await pg.drop();
+    drops.push(pg.drop);
   }
 });
 
@@ -169,7 +173,7 @@ test("B105 erasing one person of a shared device leaves the other's rows", async
     expect(await pg.query("select id from fluxwren.tracks")).toEqual([]);
     expect((await pg.query("select user_id from fluxwren.profiles where user_id is not null order by 1")).map((r) => r["user_id"])).toEqual(["u-bo"]);
   } finally {
-    await pg.drop();
+    drops.push(pg.drop);
   }
 });
 
@@ -197,7 +201,7 @@ test("B100 B101 B102 B105 a ClickHouse warehouse gets each table, splits a chang
     expect((await ch.query("SELECT id FROM tracks")).map((r) => r["id"])).toEqual(["ann-1"]);
     expect(await ch.query("SELECT id FROM identifies")).toEqual([]);
   } finally {
-    await ch.drop();
+    drops.push(ch.drop);
   }
 });
 
@@ -322,7 +326,7 @@ test("B104 thousands of profiles changed in one instant all reach the table, and
     await s.load();
     expect((await pg.query("select count(*)::int as n from fluxwren.profiles"))[0]!["n"]).toBe(granted);
   } finally {
-    await pg.drop();
+    drops.push(pg.drop);
   }
 });
 
