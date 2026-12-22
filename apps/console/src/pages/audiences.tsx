@@ -132,6 +132,7 @@ export function AudiencesPage() {
     setParams({}, { replace: true });
   }, [did, params, setParams]);
   const edit = can(ws, "edit");
+  const reports = useMoney().data?.currency ?? null;
   if (draft.error) return <Failed error={draft.error} retry={() => draft.refetch()} />;
   if (!draft.data) return null;
   const { config } = draft.data;
@@ -188,6 +189,21 @@ export function AudiencesPage() {
               )}
             </Empty>
           ) : (
+            <>
+            {sorted.every(([, a]) => a.destinations.length === 0) && (
+              <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl border bg-card px-5 py-4">
+                <p className="min-w-0 flex-1 basis-72">
+                  <span className="font-semibold">No tool gets these yet.</span> {targets.length ? "Edit one and pick where to send it." : "Add an ad or email tool, and it keeps the same list, up to date by itself."}
+                </p>
+                {!targets.length && edit && (
+                  <Button asChild variant="outline">
+                    <Link to="../destinations?do=add" relative="path">
+                      Add a tool
+                    </Link>
+                  </Button>
+                )}
+              </div>
+            )}
             <ItemGroup aria-label="Audiences" className="rounded-xl border bg-card">
               {sorted.map(([key, a], i) => {
                 const live = status.data?.find((s) => s.key === key);
@@ -197,7 +213,7 @@ export function AudiencesPage() {
                     <Item className="rounded-none max-sm:flex-wrap">
                       <ItemContent className="min-w-0 max-sm:basis-full">
                         <ItemTitle className="text-base">{a.name}</ItemTitle>
-                        <ItemDescription className="line-clamp-none text-foreground/80">{ruleInWords(a.rule, names)}</ItemDescription>
+                        <ItemDescription className="line-clamp-none text-foreground/80">{ruleInWords(a.rule, names, reports)}</ItemDescription>
                         {live && live.destinations.length > 0 && (
                           <ul className="mt-1 grid gap-1">
                             {live.destinations.map((d) => (
@@ -244,6 +260,7 @@ export function AudiencesPage() {
                 );
               })}
             </ItemGroup>
+            </>
           )}
           {edit && (
             <Ideas
@@ -354,6 +371,7 @@ function Ideas({ taken, onPick }: { taken: string[]; onPick: (s: Seed) => void }
 
 function Builder({ config, editing, seed, targets, save, done }: { config: Config; editing: string | null; seed?: Seed | undefined; targets: string[]; save: (key: string, a: Audience) => void; done: () => void }) {
   const { path } = useWorkspace();
+  const reports = useMoney().data?.currency ?? null;
   const existing = editing ? config.audiences?.[editing] : undefined;
   const start = existing ? toLines(existing.rule) : null;
   const [name, setName] = useState(existing?.name ?? seed?.name ?? "");
@@ -487,7 +505,7 @@ function Builder({ config, editing, seed, targets, save, done }: { config: Confi
       <div className="rounded-lg border bg-card px-4 py-3.5" aria-busy={size.isFetching}>
         {whole ? (
           <>
-            <p className="font-medium">{ruleInWords(toRule(match, lines), names)}</p>
+            <p className="font-medium">{ruleInWords(toRule(match, lines), names, reports)}</p>
             <p role="status" className={cn("mt-1 text-sm text-muted-foreground transition-opacity duration-150", (size.isFetching || asked !== settled) && "opacity-50")}>
               {size.error ? (size.error as Error).message : !size.data ? "Counting" : size.data.size === 0 ? "0 people now. Try a longer time." : `${plural(size.data.size, "person", "people")} now. ${Math.round((size.data.reachable / size.data.size) * 100)}% have an email or phone an ad platform can match.`}
             </p>

@@ -45,9 +45,9 @@ const times = (n: number) => (n === 1 ? "once" : n === 2 ? "twice" : `${n} times
 
 type Said = { text: string; negative: boolean; event?: string; days?: number };
 
-function say(rule: AudienceRule, names: Record<string, string>, not: boolean, before: Said | undefined): Said {
-  if ("not" in rule) return say(rule.not, names, !not, before);
-  if ("all" in rule || "any" in rule) return { text: `${not ? "not " : ""}(${sentence(rule, names)})`, negative: not };
+function say(rule: AudienceRule, names: Record<string, string>, reports: string | null, not: boolean, before: Said | undefined): Said {
+  if ("not" in rule) return say(rule.not, names, reports, !not, before);
+  if ("all" in rule || "any" in rule) return { text: `${not ? "not " : ""}(${sentence(rule, names, reports)})`, negative: not };
   if ("audience" in rule) return { text: `${not ? "aren't" : "are"} in ${names[rule.audience] ?? rule.audience}`, negative: not };
   if ("trait" in rule) {
     const name = traitName(rule.trait);
@@ -64,25 +64,26 @@ function say(rule: AudienceRule, names: Record<string, string>, not: boolean, be
   const when = before?.days === days ? "" : ` ${window(days)}`;
   const v = verb(event);
   let text: string;
-  if (rule.valueSum) text = PAID.has(event) ? `${not ? "didn't spend" : "spent"} over ${money(rule.valueSum.over, rule.valueSum.currency ?? null)}${where}` : `${not ? v.not : v.did}${where} worth over ${money(rule.valueSum.over, rule.valueSum.currency ?? null)} in all`;
+  if (rule.valueSum) text = PAID.has(event) ? `${not ? "didn't spend" : "spent"} over ${money(rule.valueSum.over, rule.valueSum.currency ?? reports)}${where}` : `${not ? v.not : v.did}${where} worth over ${money(rule.valueSum.over, rule.valueSum.currency ?? reports)} in all`;
   else if (rule.count) text = `${not ? v.not : v.did}${where} ${"atLeast" in rule.count ? `${times(rule.count.atLeast)}${rule.count.atLeast > 1 ? " or more" : ""}` : `${times(rule.count.atMost)} at most`}`;
   else text = `${not ? v.not : v.did}${where}`;
   return { text: text + when, negative: not, event, days };
 }
 
-function sentence(rule: AudienceRule, names: Record<string, string>): string {
-  if (!("all" in rule) && !("any" in rule)) return say(rule, names, false, undefined).text;
+function sentence(rule: AudienceRule, names: Record<string, string>, reports: string | null): string {
+  if (!("all" in rule) && !("any" in rule)) return say(rule, names, reports, false, undefined).text;
   const any = "any" in rule;
   let before: Said | undefined;
   return (any ? rule.any : rule.all).reduce((out, part, i) => {
-    const said = say(part, names, false, any ? undefined : before);
+    const said = say(part, names, reports, false, any ? undefined : before);
     const joined = i === 0 ? said.text : `${out}${any ? ", or " : said.negative && !before?.negative ? ", but " : ", and "}${said.text}`;
     before = said;
     return joined;
   }, "");
 }
 
-export function ruleInWords(rule: AudienceRule, names: Record<string, string>): string {
-  const s = sentence(rule, names);
+// reports: what the workspace reports in, which an amount with no currency of its own is counted in (D39).
+export function ruleInWords(rule: AudienceRule, names: Record<string, string>, reports: string | null): string {
+  const s = sentence(rule, names, reports);
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
