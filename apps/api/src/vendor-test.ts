@@ -3,6 +3,7 @@ import { z } from "zod";
 import { configSchema, decryptSecrets, payloadFor } from "@olanva/config";
 import { connections, drafts, events, sources, type Tx } from "@olanva/db";
 import { uuidv7 } from "@olanva/ids";
+import { fromProfile } from "@olanva/worker";
 import { audit } from "./audit.js";
 import { ApiError, type Actor, type ApiDeps } from "./context.js";
 import { published } from "./drafts.js";
@@ -49,7 +50,7 @@ export async function vendorTest(deps: ApiDeps, tx: Tx, ws: string, actor: Actor
   if (!module.testMode) throw new ApiError(400, `${module.title} has no test facility, so test is not available`);
   if (module.testMode === "test_event_code" && !req.code) throw new ApiError(400, `copy the test code from ${module.title}'s test events screen`, [{ path: "code", message: "required" }]);
 
-  const recent = tx.select({ eventId: events.eventId, body: events.body, country: sources.country, currency: sources.currency }).from(events).innerJoin(sources, eq(sources.id, events.sourceId));
+  const recent = tx.select({ eventId: events.eventId, body: events.body, receivedAt: events.receivedAt, profileId: events.profileId, country: sources.country, currency: sources.currency }).from(events).innerJoin(sources, eq(sources.id, events.sourceId));
   const rows = req.eventIds?.length
     ? await recent.where(and(eq(events.workspaceId, ws), inArray(events.eventId, req.eventIds)))
     : await recent.where(eq(events.workspaceId, ws)).orderBy(desc(events.receivedAt)).limit(200);
@@ -63,7 +64,9 @@ export async function vendorTest(deps: ApiDeps, tx: Tx, ws: string, actor: Actor
     const event = b.event ?? (b.type === "page" && b.name ? `Page ${b.name}` : kind);
     if (sends.length >= (req.eventIds?.length ? 20 : 5)) break;
     const eventId = uuidv7();
-    const body = { ...(e.body as Record<string, unknown>), messageId: eventId };
+    // With what the worker adds from the person, so a test shows what will be sent (B185).
+    const full = await fromProfile(tx, module, { workspaceId: ws, profileId: e.profileId, body: e.body as never, receivedAt: e.receivedAt });
+    const body = { ...(full as Record<string, unknown>), messageId: eventId };
     const p = await payloadFor(module, dest, body as never, settings, { receivedAt: now, country: e.country, currency: e.currency });
     if ("skip" in p) skipped.push({ from: e.eventId, event, reason: p.skip });
     else if (p.issues.length) skipped.push({ from: e.eventId, event, reason: p.issues.map((i) => `${i.field}: ${i.message}`).join("; ") });
