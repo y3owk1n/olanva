@@ -706,6 +706,56 @@ test("B262 B263 a marketer sees which tool didn't get an event and why, sends it
   expect(vendor.requests.slice(before).flatMap((r) => r.body.batch.map((e: { event: string }) => e.event))).toEqual(["Signed Up"]);
 });
 
+test("B264 a marketer uploads store sales, sees whom they match before bringing them in, and writes one down", async ({ page }) => {
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("Till shop", [[mia, "owner"]]);
+  const s = await app.sources(ws);
+  const v = await s.consent(["analytics", "marketing"]);
+  const context = { ...v.context, clickIds: { gclid: "G-1" }, page: { url: "https://shop.example/" } };
+  await s.fromWeb([{ type: "page", messageId: crypto.randomUUID(), anonymousId: v.anonymousId, context }, { type: "identify", messageId: crypto.randomUUID(), anonymousId: v.anonymousId, traits: { email: "ann@shop.example" }, context }], v.cookie);
+  await app.work();
+  await signIn(page, mia);
+  await page.goto(`${app.url}/w/${ws}/offline`);
+  await page.getByRole("button", { name: /^Upload a spreadsheet/ }).click();
+  const dialog = page.getByRole("dialog");
+  // Sold a moment from now on another clock would be before the click, so the sale is now.
+  const now = new Date().toISOString();
+  await dialog.getByLabel("CSV file").setInputFiles({ name: "till.csv", mimeType: "text/csv", buffer: Buffer.from(`Receipt,Customer email,Sold on,Total\nA-1,ann@shop.example,${now},"$1,084.00"\nA-2,new@shop.example,${now},20\nA-3,nobody,${now},5\n`) });
+  await expect(dialog.getByLabel("Column with the email")).toHaveText("Customer email");
+  await expect(dialog.getByLabel("Column with the amount")).toHaveText("Total");
+  await dialog.getByRole("button", { name: "Check it" }).click();
+  await expect(dialog.getByText("Say where these sales happened.")).toBeVisible();
+  await dialog.getByRole("radio", { name: "In a store" }).click();
+  await dialog.getByRole("button", { name: "Check it" }).click();
+  await expect(dialog.getByText("Say whether your ad tools may learn of these people.")).toBeVisible();
+  await dialog.getByLabel("Yes, they all agreed to marketing").click();
+  await dialog.getByRole("button", { name: "Check it" }).click();
+  await expect(dialog.getByRole("heading", { name: "2 sales ready to bring in" })).toBeVisible();
+  const found = dialog.getByRole("list", { name: "What we found" });
+  await expect(found).toContainText("1 of 2 are people we know");
+  await expect(found).toContainText("1 of 2 clicked an ad first");
+  await expect(found).toContainText("1 from Google");
+  await dialog.getByText("See which").click();
+  await expect(dialog.getByRole("list", { name: "Rows with problems" })).toContainText('Row 4, "nobody" is not an email address');
+  await dialog.getByRole("button", { name: "Bring in 2 sales" }).click();
+  await expect(dialog.getByText("2 sales brought in")).toBeVisible();
+  await dialog.getByRole("button", { name: "See them" }).click();
+  await app.work();
+
+  await page.getByRole("button", { name: /^Write one down/ }).click();
+  await dialog.getByLabel("Their email or phone").fill("ann@shop.example");
+  await dialog.getByLabel("How much?").fill("16");
+  await dialog.getByLabel("No, or I haven't asked").click();
+  await dialog.getByRole("button", { name: "Save the sale" }).click();
+  await expect(page.getByText(/^Saved\. They/)).toBeVisible();
+  await app.work();
+  await page.reload();
+  const chain = page.getByRole("list", { name: "From sale back to ad" });
+  await expect(chain.getByRole("listitem").first()).toContainText("$1,120, 2 in a store, 1 by phone");
+  await expect(chain.getByRole("listitem").nth(1)).toContainText("Visited your site first");
+  await expect(page.getByRole("list", { name: "Brought in before" })).toContainText("till.csv");
+});
+
 test("B259 a campaign link is counted where it said it would be, and B260 its numbers download as a spreadsheet no cell of which is a formula", async ({ page }) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("Link shop", [[mia, "owner"]]);

@@ -50,6 +50,20 @@ Use the standard names, such as `Product Added` and `Order Completed`. Each tool
 then gets its own version of them with nothing to map. Clicks and page visits
 don't need code. A marketer picks them on the page under Tracking.
 
+### Sales made off the site
+
+A marketer brings these in under **Offline sales**. A till or a phone system can
+send them itself, from a server. Say where the sale happened, and when.
+
+```js
+fluxwren.track(
+  "Order Completed",
+  { order_id: "S-1001", value: 84, currency: "USD" },
+  // offline is store, phone or other.
+  { userId: "user-1", timestamp: "2026-12-01T10:00:00Z", context: { offline: "store", traits: { email: "ada@example.com" } } },
+);
+```
+
 ## 5. Connect consent
 
 Events wait on the page until the visitor answers. Under Consent, choose the

@@ -1,6 +1,7 @@
 import { and, eq, inArray } from "drizzle-orm";
 import type { DestinationModule, RoutedEvent } from "@fluxwren/destinations";
 import { identifiers, profileClickIds, profiles, type Tx } from "@fluxwren/db";
+import { offlineOf } from "@fluxwren/spec/standard";
 
 // When an event happened: its own time, else when it arrived.
 export function eventTime(body: Record<string, unknown>, receivedAt: Date): Date {
@@ -8,15 +9,16 @@ export function eventTime(body: Record<string, unknown>, receivedAt: Date): Date
   return Number.isNaN(at) ? receivedAt : new Date(at);
 }
 
-// B185, B186: an event from a connected app carries what its profile knows that the vendor
-// matches on. The click id it was last seen with inside the vendor's click window, counted back
-// from when the event happened, and the identifiers the module asks for that the event lacks.
+// B185, B186, B264: an event from a connected app, or a sale made off the site, carries what its
+// profile knows that the vendor matches on. The click id it was last seen with inside the vendor's
+// click window, counted back from when the event happened, and the identifiers the module asks for
+// that the event lacks.
 // Only for modules that ask, so nothing reaches a vendor that maps the whole event. An engagement
 // tool asks for every event, as it keys each on the person (D29).
 export async function fromProfile(tx: Tx, module: DestinationModule<any>, e: { workspaceId: string; profileId: string | null; body: RoutedEvent; receivedAt: Date }): Promise<RoutedEvent> {
   const want = module.match?.profile;
   const ctx = (e.body["context"] ?? {}) as Record<string, any>;
-  if (!want || !e.profileId || !(ctx["connector"] || want.always)) return e.body;
+  if (!want || !e.profileId || !(ctx["connector"] || offlineOf(e.body) || want.always)) return e.body;
   const [p] = await tx.select({ id: profiles.id, mergedInto: profiles.mergedInto }).from(profiles).where(and(eq(profiles.workspaceId, e.workspaceId), eq(profiles.id, e.profileId)));
   if (!p) return e.body;
   const profileId = p.mergedInto ?? p.id;

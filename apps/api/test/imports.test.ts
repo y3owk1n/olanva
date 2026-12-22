@@ -94,7 +94,7 @@ test("B264 a store sale from a file is tied to the visit and ad click before it,
     const answer = await ingest.request("/v1/consent", { method: "POST", headers, body: JSON.stringify({ writeKey: web.writeKey, purposes: ["analytics", "marketing"], signals }) });
     const cookie = answer.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
     const { anonymousId } = (await answer.json()) as { anonymousId: string };
-    const context = { consent: { purposes: ["analytics", "marketing"], signals }, clickIds: { gclid: "G-FAY" }, campaign: { source: "google", medium: "cpc", name: "autumn" }, page: { url: "https://shop.example/" } };
+    const context = { consent: { purposes: ["analytics", "marketing"], signals }, clickIds: { gclid: "G-FAY", fbclid: "F-FAY" }, campaign: { source: "google", medium: "cpc", name: "autumn" }, page: { url: "https://shop.example/" } };
     const batch = [{ type: "page" }, { type: "identify", traits: { email: "fay@shop.example" } }].map((e) => ({ ...e, messageId: randomUUID(), anonymousId, context }));
     expect((await ingest.request("/v1/batch", { method: "POST", headers: { ...headers, cookie }, body: JSON.stringify({ writeKey: web.writeKey, batch }) })).status).toBe(200);
     await route();
@@ -104,7 +104,7 @@ test("B264 a store sale from a file is tied to the visit and ad click before it,
     const csv = `Order,Email,Amount,Date,GCLID\nS-1,Fay@Shop.example,"$1,200.50",${ago(10).toISOString()},\nS-2,gus@shop.example,80,${ago(70).toISOString()},\nS-3,,30,${ago(9).toISOString()},G-FAY\nS-4,,30,${ago(9).toISOString()},G-NOBODY\n`;
     const spec = { type: "track", event: "Order Completed", offline: "store", currency: "USD", columns: { Order: "id", Email: "email", Amount: "amount", Date: "timestamp", GCLID: "click.gclid" }, basis: { kind: "consent_elsewhere", purposes: ["marketing"] } };
     const preview = (await mia.post(`${path}/imports/preview`, { csv, spec })).body;
-    expect(preview).toMatchObject({ total: 4, blocked: 1, value: 1310.5, match: { known: 2, clicked: 2, clicks: { Google: 2 } }, tools: [{ destination: "meta", title: "Meta", going: 3, tooOld: 1 }] });
+    expect(preview).toMatchObject({ total: 4, blocked: 1, value: 1310.5, match: { known: 2, clicked: 2, clicks: { Google: 2, Meta: 2 } }, tools: [{ destination: "meta", title: "Meta", going: 3, tooOld: 1 }] });
     expect(preview.rows[3].issues).toEqual([{ message: "nobody who visited your site made this ad click" }]);
     expect((await mia.post(`${path}/imports`, { csv, spec, confirmed: true, file: "till.csv" })).body).toMatchObject({ imported: 3, skipped: 1 });
     await route();
@@ -114,7 +114,7 @@ test("B264 a store sale from a file is tied to the visit and ad click before it,
     await deliverDue({ db: h.t.db, versions, catalogue, now: () => clock, secretKey: h.secretKey, fetch: via(vendor) });
     const sent = vendor.requests.flatMap((r) => r.body.data);
     expect(sent).toHaveLength(2);
-    expect(sent.find((e) => e.custom_data.order_id === "S-1")).toMatchObject({ event_name: "Purchase", action_source: "physical_store", event_time: Math.floor(ago(10).getTime() / 1000), custom_data: { value: 1200.5, currency: "USD" } });
+    expect(sent.find((e) => e.custom_data.order_id === "S-1")).toMatchObject({ event_name: "Purchase", action_source: "physical_store", event_time: Math.floor(ago(10).getTime() / 1000), user_data: { fbc: `fb.1.${ago(20).getTime()}.F-FAY` }, custom_data: { value: 1200.5, currency: "USD" } });
 
     // On its own day, credited to the visit before it.
     const month = (await mia.get(`${path}/performance?days=30`)).body;
@@ -125,11 +125,21 @@ test("B264 a store sale from a file is tied to the visit and ad click before it,
 
     // The click she made keeps its own time, whatever a file says later.
     const clicks = await asSystem(h.t.db, (tx) => tx.execute<{ at: string }>(sql`select captured_at as at from profile_click_ids where workspace_id = ${ws}`));
-    expect(clicks.rows.map((r) => new Date(r.at).getTime())).toEqual([ago(20).getTime()]);
+    expect(clicks.rows.map((r) => new Date(r.at).getTime())).toEqual([ago(20).getTime(), ago(20).getTime()]);
 
     const { body } = await mia.get(`${path}/offline`);
     expect(body).toMatchObject({ sales: 3, known: 2, clicked: 2, money: { USD: 1310.5 }, places: [{ place: "store", n: 3 }], tools: [{ destination: "meta", sent: 2, failed: 1 }] });
     expect(body.files).toEqual([expect.objectContaining({ file: "till.csv", imported: 3, skipped: 1 })]);
+
+    // A till's own server says the same, and gets the same.
+    const till = await seedSource(h.t.db, "server", [], ws, "till");
+    const sale = { type: "track", event: "Order Completed", messageId: "till-1", userId: "u-fay", timestamp: ago(5).toISOString(), properties: { order_id: "S-9", value: 40, currency: "USD" }, context: { offline: "store", traits: { email: "fay@shop.example" }, consent: { purposes: ["marketing"] } } };
+    expect((await createIngest(h.t.db, { now: () => clock }).request("/v1/batch", { method: "POST", headers: { authorization: `Basic ${btoa(`${till.writeKey}:${till.secret}`)}` }, body: JSON.stringify({ batch: [sale] }) })).status).toBe(200);
+    await route();
+    vendor.requests.length = 0;
+    await deliverDue({ db: h.t.db, versions, catalogue, now: () => clock, secretKey: h.secretKey, fetch: via(vendor) });
+    expect(vendor.requests[0]!.body.data[0]).toMatchObject({ action_source: "physical_store", user_data: { fbc: `fb.1.${ago(20).getTime()}.F-FAY` } });
+    expect((await mia.get(`${path}/performance?days=30`)).body.series.filter((d: { orders: number }) => d.orders).map((d: { sales: number }) => d.sales)).toEqual([1200.5, 30, 40]);
   } finally {
     await vendor.close();
   }

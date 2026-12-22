@@ -26,6 +26,7 @@ import { CompaniesPage } from "@/pages/companies";
 import { JourneysPage } from "@/pages/journeys";
 import { FlowPage } from "@/pages/flow";
 import { LinksPage } from "@/pages/links";
+import { OfflinePage } from "@/pages/offline";
 import { PerformancePage } from "@/pages/performance";
 import { PrivacyPage } from "@/pages/privacy";
 import { Sources } from "./pages/sources";
@@ -60,6 +61,7 @@ const router = createBrowserRouter([
               { path: "performance", element: <PerformancePage /> },
               { path: "journeys", element: <JourneysPage /> },
               { path: "links", element: <LinksPage /> },
+              { path: "offline", element: <OfflinePage /> },
               { path: "flow", element: <FlowPage /> },
               { path: "companies", element: <CompaniesPage /> },
               { path: "events", element: <Events /> },

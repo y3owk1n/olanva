@@ -3,10 +3,11 @@
 // by day, so history lands where it would have. For development only. Stop pnpm dev first, or
 // its worker takes the events and stamps them today.
 //
-//   node apps/seed/src/seed.ts --workspace <id> [--days 60] [--add leads|spend]
+//   node apps/seed/src/seed.ts --workspace <id> [--days 60] [--add leads|spend|offline]
 //
 // --add leads gives a workspace that already has its traffic a leads side: visitors from companies,
 // and a CRM that closes deals. Its config and draft stay as they are.
+// --add offline gives it store and phone sales, most by people who came to the site first.
 // --add spend gives it what its Google and Meta ads would have cost, and nothing else.
 //
 // Reads dev.env's settings from the environment. Sends nothing to a real vendor: the webhook
@@ -22,14 +23,14 @@ import { adCosts, apiKeys, asSystem, configVersions, connect, hashSecret, member
 import { catalogue } from "@fluxwren/destinations";
 import { createIngest } from "@fluxwren/ingest";
 import { deliverDue, evaluateAudiences, flushRawLog, routeBatch, runTraitQueries, runWarehouses, VersionCache } from "@fluxwren/worker";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import pg from "pg";
 
 const { values: args } = parseArgs({ options: { workspace: { type: "string" }, days: { type: "string", default: "60" }, add: { type: "string" } } });
 const ws = args.workspace;
 const days = Number(args.days);
-if (!ws || !Number.isInteger(days) || days < 1 || days > 85) fail("usage: seed --workspace <id> [--days 1-85] [--add leads|spend]");
-if (args.add !== undefined && args.add !== "leads" && args.add !== "spend") fail("--add takes leads or spend");
+if (!ws || !Number.isInteger(days) || days < 1 || days > 85) fail("usage: seed --workspace <id> [--days 1-85] [--add leads|spend|offline]");
+if (args.add !== undefined && !["leads", "spend", "offline"].includes(args.add)) fail("--add takes leads, spend or offline");
 const adding = args.add !== undefined;
 
 function env(name: string): string {
@@ -314,16 +315,41 @@ async function seedSpend(wsId: string) {
   });
 }
 
+// Store and phone sales from a till's file, by people the site knows and a few it doesn't.
+async function seedOffline(wsId: string) {
+  // The files arrive now. What is in them happened before.
+  at = realNow;
+  const known = await asSystem(db, async (tx) => {
+    const { rows } = await tx.execute<{ email: string; profile: string; at: string }>(sql`select value as email, profile_id as profile, first_seen as at from identifiers where workspace_id = ${wsId} and type = 'email' order by md5(value) limit 26`);
+    // Some of them first came by an ad, whose click the demo's visits don't carry.
+    for (const [n, x] of rows.slice(0, 14).entries())
+      await tx.execute(sql`insert into profile_click_ids (workspace_id, profile_id, type, value, captured_at) values (${wsId}, ${x.profile}, ${n % 3 ? "gclid" : "fbclid"}, ${`demo-${n}`}, ${x.at}) on conflict do nothing`);
+    return rows;
+  });
+  const buyers = [...known.map((k) => ({ email: k.email, from: new Date(k.at).getTime() })), ...Array.from({ length: 9 }, (_, i) => ({ email: `walk-in-${i + 1}@example.com`, from: realNow - 40 * DAY }))];
+  for (const place of ["store", "phone"] as const) {
+    const lines = ["Receipt,Email,Date,Amount"];
+    for (const [i, x] of buyers.entries()) {
+      if ((i % 3 === 0) !== (place === "phone")) continue;
+      const sold = x.from + rand() * Math.max(DAY, realNow - x.from - DAY);
+      lines.push(`${place}-${1000 + i},${x.email},${new Date(Math.min(sold, realNow - 3_600_000)).toISOString()},${(18 + rand() * 140).toFixed(2)}`);
+    }
+    const spec = { type: "track", event: "Order Completed", offline: place, currency: "USD", columns: { Receipt: "id", Email: "email", Date: "timestamp", Amount: "amount" }, basis: { kind: "consent_elsewhere", purposes: ["analytics", "marketing"] } };
+    await call("POST", "/imports", { csv: lines.join("\n"), file: place === "store" ? "till-export.csv" : "phone-orders.csv", spec, confirmed: true });
+  }
+}
+
 async function expectOk(r: Response | Promise<Response>) {
   const res = await r;
   if (!res.ok) throw new Error(`collector answered ${res.status}: ${await res.text()}`);
 }
 
-if (args.add === "spend") {
-  await seedSpend(ws);
+if (args.add === "spend" || args.add === "offline") {
+  if (args.add === "spend") await seedSpend(ws);
+  else await seedOffline(ws);
   await asSystem(db, (tx) => tx.delete(apiKeys).where(eq(apiKeys.id, k!.id)));
   await db.$client.end();
-  process.stdout.write(`seeded ${days} days of ad costs.\n`);
+  process.stdout.write(`seeded ${args.add === "spend" ? `${days} days of ad costs` : "offline sales"}.\n`);
   process.exit(0);
 }
 

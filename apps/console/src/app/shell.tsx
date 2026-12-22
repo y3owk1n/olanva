@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { Activity, Building2, Cable, ChartLine, Check, ChevronsUpDown, Fingerprint, HeartPulse, History, House, Link2, ListChecks, Send, Settings, ShieldCheck, Split, UserRound, Users, Waypoints } from "lucide-react";
+import { Activity, Building2, Cable, ChartLine, Check, ChevronsUpDown, Fingerprint, HeartPulse, History, House, Link2, ListChecks, Send, Settings, ShieldCheck, Split, Store, UserRound, Users, Waypoints } from "lucide-react";
 import { Navigate, NavLink, Outlet, useMatch, useNavigate, useParams, useResolvedPath } from "react-router";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import {
@@ -53,6 +53,7 @@ const NAV: { label?: string; items: Item[] }[] = [
     items: [
       { to: "tracking", label: "Tracking", icon: ListChecks },
       { to: "links", label: "Campaign links", icon: Link2 },
+      { to: "offline", label: "Offline sales", icon: Store },
       { to: "sources", label: "Sources", icon: Cable },
       { to: "consent", label: "Consent", icon: ShieldCheck },
     ],

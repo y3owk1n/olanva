@@ -57,9 +57,9 @@ export const visits = (ws: string, from: number, to: number) => sql`
     ) v
   )`;
 
-// When something happened. What an app or a file brings can come long after, so its own time counts
+// When something happened. What an app or a file brings, or a till sends, can come long after, so its own time counts
 // (B264). A site's or a server's counts when it arrives, as a clock out there may be wrong.
-const happened = sql`(case when e.body->'context'->'connector' is not null and e.body->>'timestamp' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+(Z|[+-][0-9]{2}:[0-9]{2})$' then least((e.body->>'timestamp')::timestamptz, e.received_at) else e.received_at end)`;
+const happened = sql`(case when (e.body->'context'->'connector' is not null or e.body->'context'->>'offline' in ('store', 'phone', 'other')) and e.body->>'timestamp' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+(Z|[+-][0-9]{2}:[0-9]{2})$' then least((e.body->>'timestamp')::timestamptz, e.received_at) else e.received_at end)`;
 // Nothing happens after it arrives, so the first check lets the index leave out the rest.
 const within = (from: number, to: number) => sql`e.received_at >= ${iso(from)} and ${happened} >= ${iso(from)} and ${happened} < ${iso(to)}`;
 
