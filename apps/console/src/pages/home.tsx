@@ -148,9 +148,10 @@ export function Home() {
 
 // A developer's step folds its how-to away, so the list reads at a glance.
 // The marketer's next step, as one action, with how far setup has come.
-// Add a tool, test it, publish it, then consent. After that they wait on the developer.
+// Track something, add a tool, test it, publish it, then consent. After that they wait on the developer.
 type Next = { title: string; why: string; action?: string; to?: string };
 const SITE: Next = { title: "Add your website", why: "Everything starts with your site's visits. Add it, then put its tag on your pages.", action: "Add your website", to: "sources" };
+const TRACK: Next = { title: "Track what matters", why: "Pick what you want to know, such as who adds to their cart or gets in touch. Fluxwren walks you through catching it.", action: "Track something", to: "tracking" };
 const ADD: Next = { title: "Add your first tool", why: "Pick where your events should go, such as Meta or Google Analytics.", action: "Add a destination", to: "destinations" };
 const NEXT: Record<string, Next> = {
   tested: { title: "Send a test", why: "Open your destination and send a test. You see the tool's answer before anything goes live.", action: "Open destinations", to: "destinations" },
@@ -171,7 +172,7 @@ function NextStep({ items }: { items: ChecklistItem[] }) {
   if (!draft.data || !sources.data) return null;
   // Only an owner adds a website, so anyone else is told who does.
   const site = can(ws, "manage") ? SITE : { title: SITE.title, why: "Everything starts with your site's visits. Ask a workspace owner to add it in Sources." };
-  const step = !sources.data.some((s) => s.type === "browser") ? site : !anyDestination ? ADD : mine?.id === "published" && waiting ? publish : mine && NEXT[mine.id];
+  const step = !sources.data.some((s) => s.type === "browser") ? site : items.some((i) => i.id === "standard" && !i.done) ? TRACK : !anyDestination ? ADD : mine?.id === "published" && waiting ? publish : mine && NEXT[mine.id];
   return (
     <section aria-label="Next step" className="mb-6 flex flex-wrap items-center gap-x-6 gap-y-4 rounded-xl bg-primary px-5 py-5 text-primary-foreground md:px-6">
       <div className="min-w-0 flex-1 basis-72">

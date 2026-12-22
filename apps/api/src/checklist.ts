@@ -92,7 +92,7 @@ const ITEMS: Item[] = [
     id: "linked",
     half: "engineer",
     title: "An identify links a web visitor to an email",
-    missing: "No identify has linked a site visitor to an email yet. Call fluxwren.identify with the email when a visitor signs up or sends a form, or name the email field in a codeless form rule.",
+    missing: "No identify has linked a site visitor to an email yet. Call fluxwren.identify with the email when a visitor signs up or sends a form, or name the email field when you track a form under Tracking.",
     stale: "No identify linked a visitor to an email in the last week.",
     freshMs: 7 * 24 * HOUR,
     // The identify's profile, or the one it later merged into, has both.
@@ -107,10 +107,10 @@ const ITEMS: Item[] = [
   },
   {
     id: "standard",
-    half: "engineer",
-    title: "The site sends standard events",
-    missing: "No event with a standard name yet. Name events as the standard vocabulary does, such as Order Completed, Product Added or Lead Created, so ad destinations map them to their own events without overrides.",
-    stale: "No standard event in the last day.",
+    half: "marketer",
+    title: "What matters to you is tracked",
+    missing: "None of the common events has come in yet, such as Product Added or Lead Created. Pick one under Tracking and how to catch it. Your ad tools know these by name.",
+    stale: "Nothing you track came in during the last day.",
     freshMs: 24 * HOUR,
     evidence: (tx, ws, _, since) =>
       latest(tx, sql`select max(received_at) as at from events where workspace_id = ${ws} and received_at > ${since} and name in ${sql`(${sql.join(STANDARD_EVENTS.map((n) => sql`${n}`), sql`, `)})`}`),
