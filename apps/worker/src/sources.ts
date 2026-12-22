@@ -61,7 +61,7 @@ async function readCosts(deps: PullDeps, source: Source, module: Costs): Promise
     await asSystem(deps.db, async (tx) => {
       // What the platform no longer lists for these days is gone, so the days are written whole.
       await tx.delete(adCosts).where(and(eq(adCosts.sourceId, source.id), gte(adCosts.day, from)));
-      const kept = rows.filter((r) => r.day >= from && Number.isFinite(r.spend)).map((r) => ({ workspaceId: source.workspaceId, sourceId: source.id, platform: module.platform, ...r }));
+      const kept = rows.filter((r) => r.day >= from && Number.isFinite(r.spend)).map((r) => ({ ...r, workspaceId: source.workspaceId, sourceId: source.id, platform: module.platform }));
       for (let i = 0; i < kept.length; i += 1000) await tx.insert(adCosts).values(kept.slice(i, i + 1000)).onConflictDoNothing();
       await tx.update(sourceState).set({ runningUntil: null, lastOkAt: now, lastError: null, lastErrorAt: null }).where(state);
     });
