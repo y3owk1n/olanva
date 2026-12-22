@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { EMPTY_CONFIG, eventKey, identifiersOf, identityRules, renamed, route, sendable, system, type Id } from "@olanva/config";
 import { deliveries, events, idHash, identifiers, sourceDays, suppressed, type Tx } from "@olanva/db";
+import { keepVisits, type Seen } from "@olanva/insights";
 import { Known } from "./known.js";
 import { countable, eventTime, learn, links, noBrowserConsent, rowOf, traitsIn } from "./profile.js";
 import { orderId, type Body, type NewDelivery, type RouterDeps, type Row, type RouterSource } from "./router.js";
@@ -201,6 +202,7 @@ export async function routeTogether(deps: RouterDeps, tx: Tx, ws: string, rows: 
     i.deliveries = deliveriesOf(deps, i, now, () => (i.profile ? k.granted(i.profile) : []));
   }
   await k.flush();
+  await keepVisits(tx, ws, items.flatMap((i) => visitOf(i.source, i.body, i.profile, i.row.receivedAt)));
 
   const inserted = await tx.execute<{ id: string; n: string }>(sql`
     insert into events (workspace_id, source_id, event_id, received_at, type, name, anonymous_id, user_id, own_origin, order_id, ephemeral, config_version, profile_id, counted, body)
@@ -222,6 +224,13 @@ export async function routeTogether(deps: RouterDeps, tx: Tx, ws: string, rows: 
   const lost = active.filter((d) => !won.has(one(d))).map((d): NewDelivery => ({ ...d, status: "skipped", skipReason: "duplicate", nextAt: null }));
   for (const part of parts([...wanted.filter((d) => d.status === "skipped"), ...lost])) await tx.insert(deliveries).values(part);
   return left;
+}
+
+// An event on the site by someone who can be told from another is part of a visit (B247). One the
+// platform made isn't something they did.
+export function visitOf(source: Pick<RouterSource, "type">, body: Body, profile: string | null, at: Date): Seen[] {
+  const person = profile ?? (typeof body["anonymousId"] === "string" ? body["anonymousId"] : null);
+  return source.type === "browser" && person && body["context"]?.ephemeral !== true && !system(body) ? [{ person, at, body }] : [];
 }
 
 // A statement takes 65,535 values, and a delivery has 18.

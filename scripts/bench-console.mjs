@@ -10,11 +10,14 @@ const { values: a } = parseArgs({ options: { events: { type: "string", default: 
 const ADMIN = process.env.BENCH_DATABASE_URL ?? "postgres://olanva:olanva@localhost:5434/olanva";
 const E = Number(a.events);
 const P = Number(a.people);
-const name = `console_${E}_${P}`;
+const name = `console_real_${E}_${P}`;
 const admin = new pg.Client({ connectionString: ADMIN });
 await admin.connect();
 const url = Object.assign(new URL(ADMIN), { pathname: `/${name}` }).toString();
 const { connect } = await import("../packages/db/dist/index.js");
+const { createApi, Tail } = await import("../apps/api/dist/index.js");
+const { catalogue } = await import("../packages/destinations/dist/index.js");
+const { fillVisits } = await import("../packages/insights/dist/index.js");
 const ws = "00000000-0000-4000-8000-000000000001";
 const src = "00000000-0000-4000-8000-000000000002";
 const user = "bench-user";
@@ -50,17 +53,20 @@ if (!full) {
           'properties', case when nm = 'Order Completed' then jsonb_build_object('order_id', 'o' || g, 'value', 20 + g % 180, 'currency', case when g % 9 = 0 then 'MYR' else 'USD' end, 'products', jsonb_build_array(jsonb_build_object('id', 'sku' || g % 300, 'price', 20, 'quantity', 1))) else jsonb_build_object('path', '/p/' || g % 300) end,
           'context', jsonb_build_object('consent', jsonb_build_object('purposes', array['analytics','marketing']), 'session', jsonb_build_object('id', 's' || n || '-' || g % 3, 'startedAt', at - interval '5 minutes'), 'page', jsonb_build_object('url', 'https://shop.example/p/' || g % 300, 'referrer', case when g % 4 = 0 then 'https://www.google.com/' end),
             'campaign', case when g % 3 = 0 then jsonb_build_object('source', (array['google','facebook','newsletter'])[1 + g % 3], 'medium', (array['cpc','paid','email'])[1 + g % 3], 'name', 'c' || g % 40) end)))
-      from (select g, 1 + floor(power(random(), 2) * $3::int)::int n, now() - random() * interval '89 days' as at, g % 100 as k, case when g % 100 >= 98 then 'Order Completed' when g % 100 >= 96 then 'Lead Created' when g % 100 >= 80 then 'Product Added' when g % 100 >= 60 then 'Product Viewed' end as nm from generate_series($4::int + 1, $5::int) g) x`, [ws, src, P, at, Math.min(E, at + 500_000)]);
+      from (
+        -- Six events a visit, a visit after the other, more of them by a few who come often.
+        select g, n, base + ((g - 1) % 6) * interval '40 seconds' as at, g % 100 as k, case when g % 100 >= 98 then 'Order Completed' when g % 100 >= 96 then 'Lead Created' when g % 100 >= 80 then 'Product Added' when g % 100 >= 60 then 'Product Viewed' end as nm
+        from (select v, 1 + floor(power(random(), 2) * $3::int)::int as n, now() - interval '89 days' + (v * 6.0 / ${E}) * interval '89 days' as base from generate_series(($4::int) / 6, $5::int / 6) v) visit, lateral generate_series(greatest(v * 6 + 1, $4::int + 1), least(v * 6 + 6, $5::int)) g order by g) x`, [ws, src, P, at, Math.min(E, at + 500_000)]);
   await step("deliveries", `insert into deliveries (workspace_id, event_row, event_id, destination, path, status, skip_reason, attempts, config_version, created_at, updated_at)
     select $1::uuid, id, event_id, d, 'server', case when d = 'meta' and id % 7 = 0 then 'skipped' when id % 500 = 0 then 'dead' else 'sent' end, case when d = 'meta' and id % 7 = 0 then 'consent not granted for marketing' end, 1, 1, received_at, received_at from events, unnest(array['hook','meta']) d where received_at > now() - interval '30 days'`, [ws]);
+  const filler = connect(url);
+  await fillVisits(filler, (l) => console.log(`  ${l}, ${((performance.now() - t) / 1000).toFixed(0)}s`));
+  await filler.$client.end();
   await step("daily counts", `insert into rollups (workspace_id, profile_id, event, day, dims, currency, count, value_sum) select $1::uuid, profile_id, name, received_at::date, '', coalesce(body->'properties'->>'currency', ''), count(*), sum(coalesce((body->'properties'->>'value')::float8, 0)) from events where type = 'track' group by 2, 3, 4, 6`, [ws]);
   await step("tidying", "vacuum analyze");
   await db.query(`comment on database ${name} is 'filled'`);
 }
 
-const { createApi } = await import("../apps/api/dist/index.js");
-const { catalogue } = await import("../packages/destinations/dist/index.js");
-const { Tail } = await import("../apps/api/dist/index.js");
 const app_db = connect(url);
 // Signed in as the owner without a password, as only reading is timed.
 const auth = { handler: () => new Response("no", { status: 404 }), api: { getSession: async () => ({ user: { id: user, email: "bench@example.com", name: "Bench", role: "admin" }, session: { id: "s" } }) } };

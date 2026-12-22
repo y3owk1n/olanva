@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
 import { ID_TYPE as TYPE, identifiersOf, identityRules, system, type Config, type Id, type IdentityRules } from "@olanva/config";
 import { events, identifiers, ingestQueue, keptApart, profileClickIds, profileConsent, profiles, refusedLinks, rollups, traits, type Tx } from "@olanva/db";
+import { visitsAgain } from "@olanva/insights";
 import { CAMPAIGN_TRAITS, Known } from "./known.js";
 import { commerce, deriveEventId } from "@olanva/spec";
 
@@ -183,6 +184,7 @@ export async function merge(c: Ctx, x: string, y: string): Promise<string> {
   // One hop from any absorbed id to the survivor.
   await tx.update(profiles).set({ mergedInto: kept, updatedAt: sql`now()` }).where(and(eq(profiles.workspaceId, ws), or(eq(profiles.id, gone), eq(profiles.mergedInto, gone))));
   await touch(c, kept);
+  await visitsAgain(tx, ws, [kept]);
 
   // Keyed so destinations can tell profiles apart: the survivor's user id, else its first anonymous
   // id, else the profile id as delivery uses for a person known only by email or CRM id.

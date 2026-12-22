@@ -1,6 +1,7 @@
 import { and, asc, eq, gt, inArray, or, sql } from "drizzle-orm";
 import { identifiersOf, identityRules, system, type Config, type Id } from "@olanva/config";
 import { events, identifiers, keptApart, profileClickIds, profileConsent, profiles, sources, traits, type Tx } from "@olanva/db";
+import { visitsAgain } from "@olanva/insights";
 import { Known } from "./known.js";
 import { eventTime, learn, links, merge, pairOf, rowOf, touch, type Ctx } from "./profile.js";
 
@@ -137,6 +138,7 @@ export async function splitPerson(by: By & { actor: string }, id: string, theirs
   if (dropped) await again(root, [root, ...rest]);
 
   await tx.insert(keptApart).values({ workspaceId: ws, ...pairOf(root, other), by: by.actor, at: now });
+  await visitsAgain(tx, ws, [root, other]);
   await touch({ tx, ws }, root);
   await touch({ tx, ws }, other);
   return { id: root, other, events: mine.length, orders };

@@ -351,6 +351,13 @@
       "when": 1797941098906,
       "tag": "0049_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797942088843,
+      "tag": "0050_visits",
+      "breakpoints": true
     }
   ]
 }

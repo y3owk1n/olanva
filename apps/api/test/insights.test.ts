@@ -1,5 +1,5 @@
 import { asSystem, events } from "@olanva/db";
-import { channelOf } from "@olanva/insights";
+import { channelOf, workOut } from "@olanva/insights";
 import { seedSource } from "@olanva/testkit";
 import { and, eq } from "drizzle-orm";
 import { generateKeyPairSync } from "node:crypto";
@@ -29,6 +29,8 @@ async function setup() {
     // A past visit, by someone who allowed an id.
     for (const [i, e] of batch.entries())
       await asSystem(h.t.db, (tx) => tx.update(events).set({ receivedAt: new Date(now - daysAgo * DAY + i * 1000), ephemeral: false }).where(and(eq(events.workspaceId, s.ws), eq(events.eventId, e.messageId))));
+    // Moved in time, so its visit is too.
+    await workOut(h.t.db, s.ws);
   };
   const performance = async (q = "days=7") => (await s.mia.get(`${s.path}/performance?${q}`)).body;
   const journeys = async (q = "days=7") => (await s.mia.get(`${s.path}/journeys?${q}`)).body;
@@ -104,6 +106,7 @@ test("B247 a sale belongs to the last visit before it that was not direct, or th
   await s.collect([{ type: "track", event: "Order Completed", messageId: "p3", userId: "ghost", properties: { value: 5, currency: "USD" }, context: ads }]);
   const backend = await seedSource(h.t.db, "server", [], s.ws, "backend");
   await asSystem(h.t.db, (tx) => tx.update(events).set({ sourceId: backend.sourceId }).where(and(eq(events.workspaceId, s.ws), eq(events.eventId, "p3"))));
+  await workOut(h.t.db, s.ws);
   const by = async (q: string) => Object.fromEntries((await s.performance(q)).channels.map((c: { channel: string; sales: number }) => [c.channel, c.sales]));
   expect(await by("days=7")).toMatchObject({ Email: 100, Direct: 10, "Not known": 5, "Paid search": 7 });
   expect(await by("days=7&model=first")).toMatchObject({ "Paid search": 107, Direct: 10, "Not known": 5, Email: 0 });
@@ -150,6 +153,7 @@ test("B249 a person's story is their visits, newest first, with how they came an
   const place = async (id: string, minutesAgo: number, body: object) => {
     await s.collect([{ messageId: id, userId: "u-9", ...body, context: { ...ads, ...(body as { context?: object }).context } }]);
     await asSystem(h.t.db, (tx) => tx.update(events).set({ receivedAt: new Date(now - minutesAgo * 60_000) }).where(and(eq(events.workspaceId, s.ws), eq(events.eventId, id))));
+    await workOut(h.t.db, s.ws);
   };
   await place("y1", 3000, { type: "page", properties: { title: "Pricing" }, context: { campaign: { source: "linkedin", medium: "paid_social", name: "q4" } } });
   await place("y2", 2999, { type: "track", event: "Product Viewed", properties: { product_id: "fig", name: "Fiddle fig" } });
@@ -172,6 +176,7 @@ test("B251 B252 a deal won in the CRM belongs to the ad that brought the lead we
   const step = async (who: string, id: string, daysAgo: number, body: object, crm = false) => {
     await s.collect([{ messageId: id, userId: who, context: ads, ...body }]);
     await asSystem(h.t.db, (tx) => tx.update(events).set({ receivedAt: new Date(now - daysAgo * DAY), ...(crm && { sourceId: backend.sourceId }) }).where(and(eq(events.workspaceId, s.ws), eq(events.eventId, id))));
+    await workOut(h.t.db, s.ws);
   };
   const from = (campaign: object) => ({ type: "page", properties: { title: "Pricing" }, context: { ...ads, campaign } });
   await step("ann", "a0", 60, { type: "identify", traits: { email: "ann@acme.example", first_name: "Ann", company: "Acme" } });

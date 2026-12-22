@@ -16,6 +16,7 @@ export async function pruneEvents(db: Db, days: number, now = new Date()): Promi
   const before = new Date(now.getTime() - days * 86_400_000);
   // A few at a time, so a day of a busy site never holds the tables or fills the disk with one change.
   for (let gone = PART; gone === PART; ) gone = (await asSystem(db, (tx) => tx.execute(sql`delete from events where id = any(array(select id from events where received_at < ${before} order by received_at limit ${PART}))`))).rowCount ?? 0;
+  for (let gone = PART; gone === PART; ) gone = (await asSystem(db, (tx) => tx.execute(sql`delete from visits where id = any(array(select id from visits where until < ${before} order by until limit ${PART}))`))).rowCount ?? 0;
 }
 
 // D25: rollups cover the lookback (OLANVA_ROLLUP_DAYS) and no further.

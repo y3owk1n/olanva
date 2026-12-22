@@ -48,7 +48,7 @@ export function platformOf(t: Touch): string | null {
   return PLATFORMS.find(([, s, c]) => (t.click && c.test(t.click)) || (paid && s.test(source)))?.[0] ?? null;
 }
 
-const hostOf = (url: string | undefined) => {
+export const hostOf = (url: string | undefined) => {
   try {
     return url ? new URL(url).hostname.replace(/^www\./, "") : null;
   } catch {

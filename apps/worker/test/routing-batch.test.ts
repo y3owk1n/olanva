@@ -2,6 +2,7 @@ import { eq, sql } from "drizzle-orm";
 import { expect, test } from "vitest";
 import { catalogue } from "@olanva/destinations";
 import { asSystem, ingestQueue, inWorkspace } from "@olanva/db";
+import { workOut } from "@olanva/insights";
 import { freshDatabase, seedConfig, seedSource } from "@olanva/testkit";
 import { routeBatch, VersionCache } from "../src/index.js";
 import { START, stream } from "./stream.js";
@@ -23,6 +24,11 @@ async function outcome(events: ReturnType<typeof stream>, plan: object, limit: n
     const versions = new VersionCache(t.db);
     await versions.refresh();
     while ((await routeBatch({ db: t.db, versions, catalogue, now: () => new Date(START + 9e8) }, limit)) > 0);
+    // Visits written as events come are the ones all of a person's events make (B247).
+    const written = () => asSystem(t.db, async (tx) => (await tx.execute<Record<string, unknown>>(sql`select coalesce(p.merged_into::text, v.person) as person, at, until, source, medium, campaign, click, host from visits v left join profiles p on p.id::text = v.person order by 1, 2, 3`)).rows);
+    const asTheyCame = await written();
+    await workOut(t.db, ws);
+    expect(asTheyCame).toEqual(await written());
     return await asSystem(t.db, async (tx) => {
       const all = async (q: ReturnType<typeof sql>) => (await tx.execute<Record<string, any>>(q)).rows;
       const root = new Map((await all(sql`select id, coalesce(merged_into, id) as root from profiles`)).map((p) => [p["id"], p["root"]]));
@@ -39,6 +45,7 @@ async function outcome(events: ReturnType<typeof stream>, plan: object, limit: n
         traits: with_(await all(sql`select profile_id, name, value, source, at from traits`)),
         consent: with_(await all(sql`select profile_id, purpose, granted, source, at from profile_consent`)),
         clicks: with_(await all(sql`select profile_id, type, value, captured_at from profile_click_ids`)),
+        visits: (await all(sql`select person, at, until, source, medium, campaign, click, host from visits`)).map(({ person, ...v }) => JSON.stringify({ who: named.get(root.get(person) ?? person) ?? person, ...v })).sort(),
         rollups: with_(await all(sql`select profile_id, event, day, dims, currency, count, value_sum from rollups`)),
         refused: (await all(sql`select a_type, a_value, b_type, b_value, count, reason, first_event_id from refused_links order by 1, 2, 3, 4`)).map((x) => JSON.stringify(x)),
         deliveries: (await all(sql`select d.event_id, destination, path, status, skip_reason from deliveries d join events e on e.id = d.event_row where e.name is distinct from 'Profile Merged' order by 1, 2, 3, 4, 5`)).map((x) => JSON.stringify(x)),

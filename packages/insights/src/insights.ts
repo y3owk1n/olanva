@@ -22,55 +22,12 @@ const prop = (k: string) => sql`(e.body->'properties'->>${sql.raw(`'${k}'`)})`;
 // One person whichever device or id the event had, or null for someone who allowed no id.
 export const person = sql`coalesce(p.merged_into::text, p.id::text, case when not e.ephemeral then e.anonymous_id end)`;
 export const known = sql`left join profiles p on p.id = e.profile_id and p.workspace_id = e.workspace_id`;
-const host = (url: SQL) => sql`regexp_replace(substring(${url} from '^https?://([^/:?#]+)'), '^www[.]', '')`;
 
-// The page's address. Some libraries send its query apart, and leave its utm_ tags in it.
-const address = sql`(coalesce(body->'context'->'page'->>'url', '') || coalesce(body->'context'->'page'->>'search', ''))`;
-// Left encoded as in an address, and read by plainly, as Postgres would fail on a malformed one.
-const utm = (field: string, tag: string) => sql`coalesce(replace(nullif(body->'context'->'campaign'->>${sql.raw(`'${field}'`)}, ''), '%', '%25'), replace(substring(${address} from ${sql.raw(`'[?&]utm_${tag}=([^&#]+)'`)}), '+', '%20'))`;
-
-const decoded = (v: string | null) => {
-  try {
-    return v && decodeURIComponent(v);
-  } catch {
-    return v;
-  }
-};
-const plainly = <T extends { source: string | null; medium: string | null }>(r: T): T => ({ ...r, source: decoded(r.source), medium: decoded(r.medium), ...("campaign" in r && { campaign: decoded(r.campaign as string | null) }) });
-
-// The campaign or ad click an event's link came by, or null. A campaign is enough on its own, as the
-// click id is only on the page the ad opened.
-const arrival = sql`coalesce(nullif(concat_ws('|', ${utm("source", "source")}, ${utm("medium", "medium")}, ${utm("name", "campaign")}), ''), 'click ' || substring(${address} from '[?&](gclid|gbraid|wbraid|msclkid|fbclid|ttclid|li_fat_id|ScCid|epik)='))`;
-// A visit is what someone does on the site until they are quiet for 30 minutes, or come again by
-// another campaign, as someone does who leaves and is won back by an ad. Its first event
-// that carries a page or a campaign says how it came, as an identify can be sent without either. The site's own address is not where someone came from.
+// Visits in a window. One under way as it begins counts from then.
 export const visits = (ws: string, from: number, to: number) => sql`
   visits as materialized (
-    select person, at, source, medium, campaign, click, host, (source is null and click is null and host is null) as direct from (
-      select person, at, ${utm("source", "source")} as source, ${utm("medium", "medium")} as medium, ${utm("name", "campaign")} as campaign,
-        substring(${address} from '[?&](gclid|gbraid|wbraid|msclkid|fbclid|ttclid|li_fat_id|ScCid|epik)=') as click,
-        nullif(${host(sql`(body->'context'->'page'->>'referrer')`)}, coalesce(${host(sql`(body->'context'->'page'->>'url')`)}, '')) as host
-      from (
-        select distinct on (person, visit) person, min(at) over (partition by person, visit) as at, body from (
-          select *, count(*) filter (where starts or (arrives is not null and said and arrives is distinct from held)) over (partition by person order by at, id) as visit from (
-            select *, lag(latest) over (partition by person, spell order by at, id) as held from (
-              select *, first_value(arrives) over (partition by person, spell, nth order by at, id) as latest from (
-                select *, count(arrives) over (partition by person, spell order by at, id) as nth from (
-                  select *, count(*) filter (where starts) over (partition by person order by at, id) as spell from (
-                    select *, coalesce(at - lag(at) over w > interval '30 minutes', true) as starts, lag(says) over w as said from (
-                      select ${person} as person, e.received_at as at, e.id, e.body, ${arrival} as arrives, (e.body->'context'->'page' is not null or e.body->'context'->'campaign' is not null) as says
-                      from events e ${known}
-                      join sources s on s.id = e.source_id and s.type = 'browser'
-                      where e.workspace_id = ${ws} and e.received_at >= ${iso(from)} and e.received_at < ${iso(to)} and not e.ephemeral
-                    ) a where person is not null window w as (partition by person order by at, id)
-                  ) b
-                ) c
-              ) d
-            ) f
-          ) y
-        ) z order by person, visit, (body->'context'->'page' is not null or body->'context'->'campaign' is not null) desc, z.at, id
-      ) x
-    ) v
+    select person, greatest(at, ${iso(from)}) as at, source, medium, campaign, click, host, (source is null and click is null and host is null) as direct
+    from visits where workspace_id = ${ws} and until >= ${iso(from)} and at < ${iso(to)}
   )`;
 
 // When something happened. What an app or a file brings, or a till sends, can come long after, so its own time counts
@@ -226,8 +183,8 @@ export async function performance(tx: Tx, w: Window, model: Model) {
           order by s.id, ${pick(model)}
         )
         select found, source, medium, campaign, click, host, sum(n)::int as n, ${money} as sales from earned group by 1, 2, 3, 4, 5, 6`)
-    ).rows.map(plainly);
-  const people = (await tx.execute<Raw & { people: string[] }>(sql`with ${visits(ws, w.from, w.to)} select source, medium, campaign, click, host, array_agg(distinct person) as people from visits group by 1, 2, 3, 4, 5`)).rows.map(plainly);
+    ).rows;
+  const people = (await tx.execute<Raw & { people: string[] }>(sql`with ${visits(ws, w.from, w.to)} select source, medium, campaign, click, host, array_agg(distinct person) as people from visits group by 1, 2, 3, 4, 5`)).rows;
   type Row = { people: Set<string>; orders: number; qualified: number; won: number; sales: number };
   const blank = (): Row => ({ people: new Set(), orders: 0, qualified: 0, won: 0, sales: 0 });
   const channels = new Map<string, Row>();
@@ -424,7 +381,7 @@ export async function journeys(tx: Tx, w: Window, model: Model, steps: string[])
         group by 1
       )
       select source, medium, click, host, coalesce(reached, 0) as reached, count(*)::int as n from came left join did using (person) group by 1, 2, 3, 4, 5`)
-  ).rows.map(plainly);
+  ).rows;
   // reached[i] is how many got to step i or past it. The first is everyone who came.
   const channels = new Map<string, number[]>();
   for (const r of rows) {

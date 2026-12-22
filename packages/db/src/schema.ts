@@ -693,6 +693,29 @@ export const profileClickIds = pgTable(
   (t) => [primaryKey({ columns: [t.workspaceId, t.profileId, t.type] })],
 );
 
+// Each visit to the site and how it came (D38), written as its events are routed, so charts read
+// these and not every event. person is a profile, or the browser of someone who allowed no id.
+export const visits = pgTable(
+  "visits",
+  {
+    id: bigserial({ mode: "number" }).primaryKey(),
+    workspaceId: uuid().notNull().references(() => workspaces.id),
+    person: text().notNull(),
+    at: timestamp({ withTimezone: true }).notNull(),
+    until: timestamp({ withTimezone: true }).notNull(),
+    source: text(),
+    medium: text(),
+    campaign: text(),
+    click: text(),
+    host: text(),
+    // For the next event to know where this one stands (packages/insights/src/visits.ts).
+    landed: boolean().notNull(),
+    said: boolean().notNull(),
+    held: text(),
+  },
+  (t) => [index().on(t.workspaceId, t.person, t.until), index().on(t.workspaceId, t.until), index().on(t.until)],
+);
+
 // D25: per profile, event and UTC day, a count and a value sum. dims holds promoted properties (step 10).
 export const rollups = pgTable(
   "rollups",

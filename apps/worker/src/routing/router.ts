@@ -3,7 +3,8 @@ import { EMPTY_CONFIG, eventKey, identifiersOf, identityRules, renamed, route, s
 import { parseDuration, type DestinationModule } from "@olanva/destinations";
 import { asSystem, deliveries, events, idHash, ingestQueue, sourceDays, sources, suppressed, type Tx } from "@olanva/db";
 import { commerce } from "@olanva/spec/standard";
-import { routeTogether } from "./batch.js";
+import { keepVisits } from "@olanva/insights";
+import { routeTogether, visitOf } from "./batch.js";
 import type { Clock } from "./clock.js";
 import { noBrowserConsent, profilePurposes, profileStep } from "./profile.js";
 import type { VersionCache } from "./versions.js";
@@ -183,6 +184,7 @@ async function routeOne(deps: RouterDeps, tx: Tx, row: Row, source: RouterSource
   if (!ev) return;
   const profile = await profileStep(tx, row.workspaceId, v?.config, body, source, row.eventId, row.receivedAt, ev.id);
   if (profile) await tx.update(events).set({ profileId: profile }).where(eq(events.id, ev.id));
+  await keepVisits(tx, row.workspaceId, visitOf(source, body, profile, row.receivedAt));
   // A consent record only updates the profile.
   if (!v || body["type"] === "consent") return;
 
