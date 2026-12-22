@@ -125,7 +125,14 @@ async function deliverGroup(deps: DeliverDeps, tx: Tx, group: Due[], now: Date):
       await finish(tx, d, now, { status: "dead", lastError: { message: `happened longer ago than ${module.title} accepts` } });
       continue;
     }
-    const p = await payloadFor(module, dest, body, settings, d);
+    let p: Awaited<ReturnType<typeof payloadFor>>;
+    try {
+      p = await payloadFor(module, dest, body, settings, d);
+    } catch (err) {
+      // A plugin's own fault. Its events wait for a version that works, and nothing else does.
+      await retryOrDie(deps, tx, d, now, { ok: false, retryable: true, error: { message: String(err instanceof Error ? err.message : err) } });
+      continue;
+    }
     if ("skip" in p) {
       await finish(tx, d, now, { status: "skipped", skipReason: p.skip });
       continue;
