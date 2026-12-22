@@ -180,3 +180,16 @@ test("B301 people sign in through their company, only into an account they have,
   expect(() => ssoFromEnv({ OLANVA_SSO_ONLY: "true" })).toThrow(/nobody could sign in/);
   expect(() => ssoFromEnv({ OLANVA_SSO_ISSUER: "http://login.acme.example", OLANVA_SSO_CLIENT_ID: "a", OLANVA_SSO_CLIENT_SECRET: "b" })).toThrow(/https/);
 });
+
+test("B304 monitoring reads what is waiting with its own token, and nothing else opens it", async () => {
+  const auth = createAuth({ pool: h.t.db.$client, secret: randomBytes(32).toString("hex"), baseURL: ORIGIN });
+  const deps = { db: h.t.db, auth, catalogue, secretKey: randomBytes(32), publicUrl: ORIGIN, now: () => new Date(), tail: new Tail(h.t.db) };
+  const app = createApi({ ...deps, metricsToken: "s3cret" });
+  const read = (headers: Record<string, string>) => app.request("/metrics", { headers });
+  expect((await read({})).status).toBe(401);
+  expect((await read({ authorization: "Bearer wrong" })).status).toBe(401);
+  const ok = await read({ authorization: "Bearer s3cret" });
+  expect(ok.status).toBe(200);
+  expect(await ok.text()).toMatch(/^olanva_events_waiting \d+$/m);
+  expect((await createApi(deps).request("/metrics", { headers: { authorization: "Bearer s3cret" } })).status).toBe(404);
+});

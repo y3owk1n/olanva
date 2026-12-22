@@ -1,3 +1,4 @@
+import { createServer } from "node:http";
 import { hostname } from "node:os";
 import { connect } from "@olanva/db";
 import { catalogue } from "@olanva/destinations";
@@ -38,11 +39,13 @@ const mail = mailerFromEnv();
 
 const s3 = s3FromEnv();
 const bucket = env("S3_BUCKET");
+// Routing comes round every quarter of a second, unless this process is stuck or can't reach Postgres.
+const routing = every("routing", 250, () => routeBatch(deps));
 const loops = [
   startRawLogWriter({ db, s3, bucket, instance: hostname() }),
   // A publish routes within 10 seconds (B37 allows 60).
   every("config refresh", 10_000, () => versions.refresh()),
-  every("routing", 250, () => routeBatch(deps)),
+  routing,
   startDelivery(deps),
   every("receipts", 5000, async () => void (await applyReceipts(db, systemClock()))),
   every("replay", 2000, () => runReplay({ ...deps, s3, bucket })),
@@ -68,4 +71,12 @@ const loops = [
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, () => void Promise.all(loops.map((l) => l.stop())).then(() => process.exit(0)));
 }
+// B295: the worker takes no requests, so its health is on a port of its own, when it is given one.
+const port = Number(process.env["PORT"] || 0);
+if (port)
+  createServer((req, res) => {
+    const known = req.url === "/healthz" || req.url === "/readyz";
+    const well = Date.now() - routing.ranAt() < 120_000;
+    res.writeHead(!known ? 404 : well ? 200 : 503).end(!known ? "" : well ? "ok" : "routing has not come round for two minutes");
+  }).listen(port);
 process.stdout.write("worker started\n");

@@ -22,7 +22,7 @@ export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 // A startup option, so a missing role fails the connection instead of
 // quietly running as the owner.
 export function connect(url: string): Db {
-  const max = Number(process.env["OLANVA_DB_POOL"] ?? 10);
+  const max = Number(process.env["OLANVA_DB_POOL"] || 10);
   const pool = new pg.Pool({
     connectionString: url,
     options: "-c role=olanva_app",

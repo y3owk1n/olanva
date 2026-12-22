@@ -678,7 +678,13 @@ payload a destination module produces. The tag is the build order step in
   answers slowly, holds up no other. A person's erasure waits for anything of theirs
   that is already being sent.
 - B295 [12] The collector and the api say they are alive at `/healthz` and ready for work
-  at `/readyz`. Told to stop, they finish the requests they have before they end.
+  at `/readyz`. The worker says so while its routing comes round. Told to stop, each
+  finishes what it has before it ends.
+- B303 [12] An install can cap the events a second any one source sends each collector.
+  A source over it is told when to try again, a burst of ten seconds' worth is fine, and no
+  other source is held up. The site's script keeps what it couldn't send and tries again.
+- B304 [12] With a token set, `/metrics` tells a team's own monitoring how many events and
+  deliveries wait and for how long. It names no workspace, person or tool.
 - B296 [12] The console tells a browser to run only its own code, to send nothing
   elsewhere, never to be framed by another site, and to keep nothing the api answers.
   Only the sign-in endpoints the console uses exist.

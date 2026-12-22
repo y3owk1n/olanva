@@ -25,6 +25,8 @@ export type ApiDeps = {
   remember?: Remember;
   // Whether alert email can be sent (OLANVA_SMTP_URL is set).
   mail?: boolean;
+  // OLANVA_METRICS_TOKEN, asked of whoever reads /metrics. Without it there is no such page.
+  metricsToken?: string;
   // For test sends to vendors (B127). Tests replace it.
   fetch?: typeof fetch;
   // OLANVA_ROLLUP_DAYS, the longest window an audience rule may use (B117). 90 by default.

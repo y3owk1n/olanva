@@ -4,6 +4,13 @@
 # then sign in at OLANVA_PUBLIC_URL.
 name: olanva
 
+x-healthy: &healthy
+  test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/readyz').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+  interval: 10s
+  timeout: 5s
+  retries: 6
+  start_period: 30s
+
 x-app: &app
   image: ${OLANVA_IMAGE:-olanva:local}
   build: ..
@@ -26,6 +33,17 @@ x-app: &app
     OLANVA_SMTP_URL: ${OLANVA_SMTP_URL:-}
     OLANVA_MAIL_FROM: ${OLANVA_MAIL_FROM:-}
     OLANVA_PLUGIN_INDEX: ${OLANVA_PLUGIN_INDEX:-}
+    OLANVA_SSO_ISSUER: ${OLANVA_SSO_ISSUER:-}
+    OLANVA_SSO_CLIENT_ID: ${OLANVA_SSO_CLIENT_ID:-}
+    OLANVA_SSO_CLIENT_SECRET: ${OLANVA_SSO_CLIENT_SECRET:-}
+    OLANVA_SSO_NAME: ${OLANVA_SSO_NAME:-}
+    OLANVA_SSO_ONLY: ${OLANVA_SSO_ONLY:-}
+    OLANVA_SSO_SIGN_UP: ${OLANVA_SSO_SIGN_UP:-}
+    OLANVA_SESSION_HOURS: ${OLANVA_SESSION_HOURS:-168}
+    OLANVA_METRICS_TOKEN: ${OLANVA_METRICS_TOKEN:-}
+    OLANVA_SOURCE_LIMIT: ${OLANVA_SOURCE_LIMIT:-}
+    OLANVA_DB_POOL: ${OLANVA_DB_POOL:-}
+    PORT: 8080
 
 services:
   postgres:
@@ -74,6 +92,9 @@ services:
   ingest:
     <<: *app
     command: ["ingest"]
+    healthcheck: *healthy
+    # Time to finish what it is doing.
+    stop_grace_period: 30s
     ports: ["${OLANVA_INGEST_PORT:-8080}:8080"]
     depends_on:
       setup: { condition: service_completed_successfully }
@@ -81,6 +102,9 @@ services:
   api:
     <<: *app
     command: ["api"]
+    healthcheck: *healthy
+    # Time to finish what it is doing.
+    stop_grace_period: 30s
     ports: ["${OLANVA_API_PORT:-8081}:8080"]
     depends_on:
       setup: { condition: service_completed_successfully }
@@ -88,6 +112,9 @@ services:
   worker:
     <<: *app
     command: ["worker"]
+    healthcheck: *healthy
+    # Time to finish what it is doing.
+    stop_grace_period: 30s
     depends_on:
       setup: { condition: service_completed_successfully }
 
