@@ -1,0 +1,32 @@
+{
+  "name": "@fluxwren/plugin-kit",
+  "version": "0.1.0",
+  "description": "Build Fluxwren integrations: the module contract, helpers and a contract check.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "files": ["dist"],
+  "exports": {
+    ".": { "types": "./dist/index.d.mts", "default": "./dist/index.mjs" },
+    "./browser": { "types": "./dist/browser.d.mts", "default": "./dist/browser.mjs" },
+    "./engagement": { "types": "./dist/engagement.d.mts", "default": "./dist/engagement.mjs" },
+    "./warehouse": { "types": "./dist/warehouse.d.mts", "default": "./dist/warehouse.mjs" },
+    "./standard": { "types": "./dist/standard.d.mts", "default": "./dist/standard.mjs" }
+  },
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "watch": "tsdown --watch"
+  },
+  "dependencies": {
+    "libphonenumber-js": "1.13.19",
+    "semver": "7.8.6",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@fluxwren/ids": "workspace:*",
+    "@fluxwren/spec": "workspace:*",
+    "@types/node": "26.6.12",
+    "@types/semver": "7.8.0",
+    "tsdown": "0.23.11"
+  }
+}

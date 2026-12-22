@@ -1,0 +1,59 @@
+import { isDeepStrictEqual } from "node:util";
+import type { DestinationModule, RoutedEvent } from "./destination.js";
+import { manifestSchema, type Manifest } from "./manifest.js";
+import { prepare } from "./prepare.js";
+import type { SourceModule } from "./source.js";
+
+// Input events and the exact payloads expected, per module (B39).
+export type Fixture = { name: string; settings: unknown; event: Record<string, unknown>; expected: unknown; country?: string };
+
+// What a plugin's entry exports as fluxwren. A built-in exports the same (D37).
+export type Plugin = { destinations?: DestinationModule<any>[]; sources?: SourceModule<any>[]; fixtures?: Record<string, Fixture[]> };
+
+export type Checked = { manifest: Manifest; problems: string[] };
+
+// B238: what every plugin must be, built-in or not. The manifest parses, every module it
+// exports is declared and every declared one exported, so the hosts and purposes shown cover
+// all of it, and its settings are zod 4, which the console and publish read.
+export function check(fluxwrenField: unknown, plugin: Plugin): Checked {
+  const parsed = manifestSchema.safeParse(fluxwrenField);
+  if (!parsed.success) {
+    const i = parsed.error.issues[0]!;
+    return { manifest: { modules: [] }, problems: [`its package.json needs a fluxwren field naming its modules (fluxwren.${i.path.join(".")}: ${i.message})`] };
+  }
+  const manifest = parsed.data;
+  const problems: string[] = [];
+  const declared = new Map(manifest.modules.map((m) => [`${m.kind}:${m.name}`, m]));
+  const dest = new Map((plugin.destinations ?? []).map((m) => [m.name, m]));
+  const src = new Map((plugin.sources ?? []).map((m) => [m.name, m]));
+  for (const name of dest.keys()) if (!declared.has(`destination:${name}`)) problems.push(`it exports the destination ${name}, which its manifest does not declare`);
+  for (const name of src.keys()) if (!declared.has(`source:${name}`)) problems.push(`it exports the source ${name}, which its manifest does not declare`);
+  for (const spec of manifest.modules) {
+    const m = spec.kind === "source" ? src.get(spec.name) : dest.get(spec.name);
+    if (!m) {
+      problems.push(`it declares the ${spec.kind} ${spec.name} but does not export it`);
+      continue;
+    }
+    if (!(m.settings as { _zod?: unknown } | undefined)?._zod) problems.push(`${spec.name} has settings that are not a zod 4 schema`);
+    if (spec.kind === "destination" && (m as DestinationModule<any>).browser && !spec.browser) problems.push(`${spec.name} has a browser part its manifest does not declare`);
+  }
+  return { manifest, problems };
+}
+
+// B39: each destination that maps events turns its fixtures into the exact payloads expected,
+// through the same platform step delivery runs (D14). A warehouse or audience maps nothing.
+export async function checkFixtures(plugin: Plugin): Promise<string[]> {
+  const problems: string[] = [];
+  for (const module of plugin.destinations ?? []) {
+    if (module.warehouse || module.audience) continue;
+    const cases = plugin.fixtures?.[module.name] ?? [];
+    if (!cases.length) problems.push(`${module.name} has no fixtures`);
+    for (const f of cases) {
+      const settings = module.settings.parse(f.settings);
+      const p = await prepare(module, f.event as RoutedEvent, settings, f.country ? { country: f.country } : {});
+      const ok = f.expected === null ? "skip" in p : isDeepStrictEqual(p, { payload: f.expected, issues: [] });
+      if (!ok) problems.push(`${module.name}, ${f.name}: expected ${JSON.stringify(f.expected)}, got ${JSON.stringify(p)}`);
+    }
+  }
+  return problems;
+}

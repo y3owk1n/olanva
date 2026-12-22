@@ -1,0 +1,35 @@
+import semver from "semver";
+import { z } from "zod";
+import { kitVersion } from "./version.js";
+
+// What a package.json's fluxwren field declares, read from the registry before anything runs
+// (B201). Fields a newer kit adds are dropped here, so a newer plugin never breaks an older host
+// on a field alone (B236).
+export const manifestSchema = z.object({
+  // The kit versions it works with, such as ^0.1.0. Plugins installed before kit ranges have none.
+  kit: z
+    .string()
+    .refine((r) => semver.validRange(r) !== null, "a semver range, such as ^0.1.0")
+    .optional(),
+  modules: z
+    .array(
+      z.object({
+        kind: z.enum(["destination", "source"]),
+        name: z.string().regex(/^[a-z][a-z0-9-]{1,62}$/, "lowercase letters, digits and -"),
+        title: z.string().min(1).max(100),
+        hosts: z.array(z.string().regex(/^(\*\.)?[a-z0-9.-]+$/i, "a host name such as api.example.com").max(253)).max(50),
+        purposes: z.array(z.string().min(1).max(40)).max(10),
+        // Where its browser part is in the package, when it has one.
+        browser: z.string().min(1).max(200).optional(),
+      }),
+    )
+    .min(1)
+    .max(20),
+});
+export type Manifest = z.infer<typeof manifestSchema>;
+
+// Why this kit can't run a plugin that names the range, or nothing when it can (B236).
+export function kitMismatch(range: string | undefined): string | undefined {
+  if (range === undefined || semver.satisfies(kitVersion, range)) return undefined;
+  return `it works with plugin kit ${range}, and this Fluxwren has ${kitVersion}`;
+}
