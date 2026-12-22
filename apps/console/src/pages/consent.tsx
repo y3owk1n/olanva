@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { DEFAULT_CONSENT, DEFAULT_IDENTITY, startAdapter, type Adapter, type ConsentItem, type IdentityItem } from "@fluxwren/consent";
-import { X } from "lucide-react";
+import { Check, X } from "lucide-react";
+import { Reveal } from "@/components/reveal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -12,14 +13,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { PageHeader } from "@/app/shell";
 import type { Config } from "@/lib/api";
 import { SavedInput } from "@/lib/saved-input";
+import { purposeLabel } from "@/lib/format";
+import { useItemNames } from "@/lib/item-names";
 import { can, Failed, useDraft, useWorkspace } from "@/lib/workspace";
-import { cn } from "@/lib/utils";
 
 type Kind = Adapter["adapter"];
 
 const TOOLS: Record<Kind, { label: string; help: string; ids?: string }> = {
   none: { label: "No consent banner", help: "Every visitor gets the purposes ticked here as the page loads. Only for sites where no law asks for consent." },
-  api: { label: "Our own banner", help: "Your banner calls fluxwren.consent() with the purposes the visitor chose, on every page and on every change." },
+  api: { label: "Our own banner", help: "Your site's own banner tells Fluxwren what each visitor chose. It takes one line from your developer." },
   tcf: { label: "An IAB TCF banner", help: "Read from the banner's __tcfapi. A purpose here is granted when the visitor consents to every TCF purpose listed for it.", ids: "TCF purpose numbers, such as 1, 8" },
   gpp: { label: "An IAB GPP banner", help: "Read from the banner's __gpp. European visitors use the TCF numbers. A US visitor's opt-out of sale, sharing or targeted ads withdraws the purposes ticked below.", ids: "TCF purpose numbers, such as 1, 8" },
   gcm: { label: "Google consent mode", help: "Read from the consent calls your banner makes with gtag. A purpose here is granted when every signal listed for it is granted.", ids: "analytics_storage, ad_storage, ad_user_data, ad_personalization, functionality_storage, personalization_storage, security_storage" },
@@ -29,11 +31,18 @@ const TOOLS: Record<Kind, { label: string; help: string; ids?: string }> = {
 
 const PURPOSE = /^[a-z][a-z0-9_]{0,39}$/;
 
+// What a yes is usually asked for. A purpose someone added has no line of its own.
+const ABOUT: Record<string, string> = {
+  analytics: "Counting visits and seeing what people do",
+  marketing: "Ads, and showing them to the right people",
+  personalization: "Changing what a visitor sees to suit them",
+};
+
 // Destinations and visitor id settings that need a purpose, by name.
-function usesOf(config: Config, identity: IdentityItem, purpose: string): string[] {
+function usesOf(config: Config, identity: IdentityItem, purpose: string, names: Record<string, string>): string[] {
   const uses = Object.entries(config.destinations)
     .filter(([, d]) => d.purposes.includes(purpose))
-    .map(([name]) => `the ${name} destination`);
+    .map(([name]) => names[`destinations.${name}`] ?? name);
   if (identity.purpose === purpose) uses.push("the visitor id");
   if (identity.clickIds.purpose === purpose) uses.push("ad click ids");
   return uses;
@@ -42,6 +51,7 @@ function usesOf(config: Config, identity: IdentityItem, purpose: string): string
 export function ConsentPage() {
   const { ws } = useWorkspace();
   const draft = useDraft();
+  const names = useItemNames();
   const edit = can(ws, "edit");
   if (draft.error) return <Failed error={draft.error} retry={() => draft.refetch()} />;
   if (!draft.data) return null;
@@ -62,8 +72,8 @@ export function ConsentPage() {
     });
 
   function remove(p: string) {
-    const uses = usesOf(config, identity, p);
-    if (uses.length) return toast.error(`${p} is still needed by ${uses.join(", ")}. Change those first.`);
+    const uses = usesOf(config, identity, p, names);
+    if (uses.length) return toast.error(`${purposeLabel(p)} is still needed by ${uses.join(", ")}. Change those first.`);
     change((c) => {
       c.purposes = c.purposes.filter((x) => x !== p);
       c.gpc.deny = c.gpc.deny.filter((x) => x !== p);
@@ -75,22 +85,41 @@ export function ConsentPage() {
 
   return (
     <>
-      <PageHeader title="Consent" lede="What visitors can agree to, and where their answer comes from." />
+      <PageHeader title="Consent" lede="What visitors say yes to, and which tools that lets through." />
       <div className="grid max-w-3xl gap-4">
-        <Panel id="purposes" title="Purposes" lede="A destination gets an event only when every purpose it needs is granted. Necessary always is.">
-          <ul className="mb-4 flex flex-wrap gap-2" aria-label="Purposes">
-            {["necessary", ...consent.purposes].map((p) => (
-              <li key={p}>
-                <Badge variant="outline" className={cn("h-7 gap-1 bg-background text-sm font-normal", p !== "necessary" && edit && "pr-1")}>
-                  {p}
-                  {p !== "necessary" && edit && (
-                    <Button variant="ghost" size="icon-xs" aria-label={`Remove ${p}`} className="size-5 rounded-sm text-muted-foreground" onClick={() => remove(p)}>
+        <Panel id="purposes" title="What a yes lets through" lede="A visitor says yes or no to each of these. A tool gets their events only when they said yes to everything it needs.">
+          <ul className="mb-5 divide-y rounded-lg border" aria-label="Purposes">
+            {["necessary", ...consent.purposes].map((p) => {
+              const uses = p === "necessary" ? [] : usesOf(config, identity, p, names);
+              const open = Object.entries(config.destinations).filter(([, d]) => d.purposes.length === 0).map(([name]) => names[`destinations.${name}`] ?? name);
+              const through = p === "necessary" ? open : uses;
+              return (
+                <li key={p} className="grid grid-cols-[minmax(0,1fr)_2rem] items-start gap-x-4 gap-y-2 px-4 py-3 sm:grid-cols-[17rem_minmax(0,1fr)_2rem]">
+                  <div>
+                    <p className="font-medium">{purposeLabel(p)}</p>
+                    <p className="text-xs text-muted-foreground">{p === "necessary" ? "Always on, never asked" : ABOUT[p]}</p>
+                  </div>
+                  <ul className="flex flex-wrap gap-1.5 max-sm:col-start-1 max-sm:row-start-2 sm:pt-0.5" aria-label={`${purposeLabel(p)} lets through`}>
+                    {through.map((u) => (
+                      <li key={u}>
+                        <Badge variant="outline" className="h-6 gap-1 font-normal">
+                          <Check className="text-flow" aria-hidden />
+                          {u.replace(/^the visitor id$/, "Remembering the visitor").replace(/^ad click ids$/, "Remembering the ad they clicked")}
+                        </Badge>
+                      </li>
+                    ))}
+                    {through.length === 0 && <li className="text-sm text-muted-foreground">{p === "necessary" ? "No tool gets events without a yes" : "Nothing needs this yet"}</li>}
+                  </ul>
+                  {p !== "necessary" && edit ? (
+                    <Button variant="ghost" size="icon-xs" aria-label={`Remove ${p}`} className="size-7 text-muted-foreground max-sm:col-start-2 max-sm:row-start-1" onClick={() => remove(p)}>
                       <X />
                     </Button>
+                  ) : (
+                    <span className="max-sm:hidden" />
                   )}
-                </Badge>
-              </li>
-            ))}
+                </li>
+              );
+            })}
           </ul>
           {edit && <AddPurpose taken={["necessary", ...consent.purposes]} add={(p) => change((c) => void c.purposes.push(p))} />}
         </Panel>
@@ -111,22 +140,22 @@ export function ConsentPage() {
                   ))}
                 </SelectContent>
               </Select>
-              <FieldDescription>Changing it resets the mapping below to the banner&apos;s usual ids.</FieldDescription>
+              <FieldDescription>Changing it starts over with that banner&apos;s usual choices.</FieldDescription>
             </Field>
             <Mapping consent={consent} edit={edit} change={change} />
           </FieldGroup>
         </Panel>
 
-        <Panel id="gpc" title="Global Privacy Control" lede="Browsers sending this signal never grant these, whatever the banner says.">
+        <Panel id="gpc" title="Browsers that say no" lede="Some browsers ask every site not to share data, a signal called Global Privacy Control. It counts as a no to these, whatever the banner says.">
           <Ticks purposes={consent.purposes} ticked={consent.gpc.deny} edit={edit} label={(p) => `GPC withdraws ${p}`} set={(next) => change((c) => void (c.gpc.deny = next))} />
         </Panel>
 
-        <Panel id="visitor" title="Visitor id" lede="Remembers a visitor across pages and visits, and links your server's events to them. Set only once its purpose is granted.">
+        <Panel id="visitor" title="Remembering visitors" lede="Knowing it's the same person on their next visit, and which ad they clicked. Neither is kept until the visitor says yes.">
           <FieldGroup>
-            <PurposeSelect id="identity" label="Keep the visitor id with" value={identity.purpose} purposes={consent.purposes} edit={edit} set={(p) => change((_, i) => void (i.purpose = p))} />
+            <PurposeSelect id="identity" label="Remember a visitor once they say yes to" value={identity.purpose} purposes={consent.purposes} edit={edit} set={(p) => change((_, i) => void (i.purpose = p))} />
             <PurposeSelect
               id="clicks"
-              label="Keep ad click ids for 90 days with"
+              label="Remember their ad click for 90 days once they say yes to"
               value={identity.clickIds.purpose}
               purposes={consent.purposes}
               edit={edit}
@@ -170,9 +199,9 @@ function AddPurpose({ taken, add }: { taken: string[]; add: (p: string) => void 
   const [problem, setProblem] = useState("");
   function submit(e: FormEvent) {
     e.preventDefault();
-    const p = name.trim();
-    if (!PURPOSE.test(p)) return setProblem("Use lowercase letters, digits and _, starting with a letter.");
-    if (taken.includes(p)) return setProblem(`${p} is already a purpose.`);
+    const p = name.trim().toLowerCase().replace(/[\s-]+/g, "_");
+    if (!PURPOSE.test(p)) return setProblem("Use letters, digits and spaces, starting with a letter.");
+    if (taken.includes(p)) return setProblem(`${purposeLabel(p)} is already here.`);
     add(p);
     setName("");
     setProblem("");
@@ -180,7 +209,7 @@ function AddPurpose({ taken, add }: { taken: string[]; add: (p: string) => void 
   return (
     <form onSubmit={submit} className="flex max-w-md flex-wrap items-start gap-2">
       <Field className="flex-1" data-invalid={problem ? true : undefined}>
-        <Input aria-label="New purpose" placeholder="support_chat" value={name} onChange={(e) => setName(e.target.value)} aria-invalid={problem ? true : undefined} />
+        <Input aria-label="New purpose" placeholder="Support chat" value={name} onChange={(e) => setName(e.target.value)} aria-invalid={problem ? true : undefined} />
         {problem && <FieldError>{problem}</FieldError>}
       </Field>
       <Button type="submit" variant="outline">
@@ -194,7 +223,10 @@ function Mapping({ consent, edit, change }: { consent: ConsentItem; edit: boolea
   const a = consent.adapter;
   if (a.adapter === "api")
     return (
-      <pre className="overflow-x-auto rounded-md bg-secondary px-4 py-3 font-mono text-[13px]">{`fluxwren.consent(["${consent.purposes[0] ?? "analytics"}"]); // the purposes the visitor chose`}</pre>
+      <Reveal label="The line for your developer">
+        <p className="mt-2 mb-2 text-sm text-muted-foreground">Call it with the purposes the visitor chose, on every page and on every change.</p>
+        <pre className="overflow-x-auto rounded-md bg-secondary px-4 py-3 font-mono text-[13px]">{`fluxwren.consent(["${consent.purposes[0] ?? "analytics"}"]);`}</pre>
+      </Reveal>
     );
   if (a.adapter === "none")
     return (
@@ -210,7 +242,7 @@ function Mapping({ consent, edit, change }: { consent: ConsentItem; edit: boolea
       {consent.purposes.map((p) => (
         <div key={p} className="grid gap-1.5 sm:grid-cols-[10rem_1fr] sm:items-center">
           <Label htmlFor={`map-${p}`}>
-            {p}
+            {purposeLabel(p)}
           </Label>
           <SavedInput
             id={`map-${p}`}
@@ -246,7 +278,7 @@ function Ticks({ purposes, ticked, edit, label, set }: { purposes: string[]; tic
         <li key={p}>
           <label className="flex items-center gap-2.5 text-sm">
             <Checkbox checked={ticked.includes(p)} disabled={!edit} aria-label={label(p)} onCheckedChange={(on) => set(on ? [...ticked, p] : ticked.filter((x) => x !== p))} />
-            {p}
+            {purposeLabel(p)}
           </label>
         </li>
       ))}
@@ -265,7 +297,7 @@ function PurposeSelect({ id, label, value, purposes, edit, set }: { id: string; 
         <SelectContent>
           {purposes.map((p) => (
             <SelectItem key={p} value={p}>
-              {p}
+              {purposeLabel(p)}
             </SelectItem>
           ))}
         </SelectContent>

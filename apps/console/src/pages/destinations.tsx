@@ -23,10 +23,11 @@ import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { PageHeader } from "@/app/shell";
-import { EventPicker } from "@/components/event-picker";
+import { EventPicker, useEventNames } from "@/components/event-picker";
 import { call, get, mayUse, type AudienceStatus, type Condition, type Connection, type Destination, type FieldRule, type Health, type JsonSchema, type Listed, type Module, type Path, type Rule, type Scalar, type Tier, type Transform } from "@/lib/api";
-import { ago, count, deliveries, keyLabel } from "@/lib/format";
+import { ago, count, deliveries, keyLabel, purposeLabel } from "@/lib/format";
 import { SavedInput } from "@/lib/saved-input";
+import { Week } from "@/components/week";
 import { TIER, TierBadge } from "@/components/tier-badge";
 import { can, Failed, showError, useDraft, useMe, useWorkspace } from "@/lib/workspace";
 
@@ -71,7 +72,7 @@ export function Destinations() {
   const { ws, path } = useWorkspace();
   const draft = useDraft();
   const catalogue = useCatalogue();
-  const health = useQuery({ queryKey: ["health", path], queryFn: () => get<Health>(`${path}/health`), refetchInterval: 30_000 });
+  const health = useQuery({ queryKey: ["health", path], queryFn: () => get<Health>(`${path}/health?tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`), refetchInterval: 30_000 });
   const modules = new Map((catalogue.data ?? []).map((m) => [m.name, m]));
   const stopped = new Map((useStopped().data ?? []).map((m) => [m.name, m.title]));
   const pending = new Map((draft.data?.changes ?? []).map((c) => [c.item, c.change]));
@@ -121,7 +122,8 @@ export function Destinations() {
                       </ItemTitle>
                       <ItemDescription className="truncate">{m ? does(m) : stopped.has(d.module) ? "Its events wait for up to a day" : "Tool not installed"}</ItemDescription>
                     </ItemContent>
-                    <ItemActions className="gap-3 max-sm:basis-full max-sm:pl-13">
+                    <ItemActions className="gap-4 max-sm:basis-full max-sm:pl-13">
+                      {health.data?.days[name] && <Week days={health.data.days[name]} small />}
                       {change && <Badge className="bg-draft/10 text-draft">{change === "added" ? "Not published yet" : "Unpublished changes"}</Badge>}
                       {!d.enabled ? (
                         <span className="text-muted-foreground">Off</span>
@@ -674,6 +676,56 @@ const USUAL = "__usual";
 
 const PATHS: Record<Path, string> = { server: "From the server", browser: "From the browser", both: "Both, sent once" };
 
+// What the tool gets from the events arriving now, each in its own words, drawn as a line across.
+function Arrives({ d, module }: { d: Destination; module: Module }) {
+  const known = useEventNames();
+  const events = (known.data ?? []).filter((e) => e.count > 0).slice(0, 8);
+  if (!module.arrivesAs || !events.length) return null;
+  const others = !d.events || "*" in d.events;
+  return (
+    <div className="mb-10">
+      <h2 className="text-xl font-semibold">What {module.title} gets</h2>
+      <p className="mt-1 mb-4 text-muted-foreground">Your events from the last 30 days, and what {module.title} calls each one.</p>
+      <ul aria-label={`What ${module.title} gets`} className="grid gap-px overflow-hidden rounded-xl border bg-border">
+        {events.map((e) => {
+          const rule: Rule | undefined = d.events?.[e.name] ?? d.events?.["*"] ?? (others ? {} : undefined);
+          const name = rule?.as ?? e.name;
+          const own = module.arrivesAs![name] ?? (module.names?.includes(name) ? name : undefined);
+          // A vendor with a closed list drops a name that isn't on it.
+          const as = rule && (own ?? (module.names ? undefined : name));
+          return (
+            <li key={e.name} className="grid grid-cols-[minmax(0,1fr)_3.5rem_minmax(0,1fr)] items-center gap-3 bg-card px-4 py-2.5">
+              <span className="min-w-0">
+                <span className="block truncate font-medium">{e.name}</span>
+                <span className="block text-xs text-muted-foreground">{count(e.count)} times</span>
+              </span>
+              <span aria-hidden className="flex items-center">
+                <span className={cn("h-0.5 flex-1", as ? "bg-flow" : "bg-border")} />
+                <span className={cn("size-2 rounded-full", as ? "bg-flow" : "border-2 border-border")} />
+              </span>
+              <span className="min-w-0">
+                {as ? (
+                  <>
+                    <span className="block truncate font-medium">{as}</span>
+                    <span className="block truncate text-xs text-muted-foreground">{own ? "One of its own events" : "A custom event"}
+                      {rule?.when && ", when its rule allows"}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span className="block text-muted-foreground">Not sent</span>
+                    {rule && <span className="block text-xs text-muted-foreground">{module.title} has no such event. Add it below and pick one.</span>}
+                  </>
+                )}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 function Rules({ d, module, edit, update }: { d: Destination; module: Module; edit: boolean; update: (fn: (x: Destination) => void) => void }) {
   const rules = Object.entries(d.events ?? {}).filter(([k]) => k !== "*");
   const others = !d.events || "*" in d.events;
@@ -688,6 +740,7 @@ function Rules({ d, module, edit, update }: { d: Destination; module: Module; ed
 
   return (
     <section aria-labelledby="rules">
+      <Arrives d={d} module={module} />
       <h2 id="rules" className="text-xl font-semibold">
         Events sent
       </h2>
@@ -877,14 +930,14 @@ function Purposes({ d, edit, update }: { d: Destination; edit: boolean; update: 
     <section className="px-5 py-4">
       <h2 className="font-semibold">Consent</h2>
       <p className="mt-0.5 mb-3 text-sm text-muted-foreground">
-        Sent only when the visitor grants every ticked purpose. <Link to="../../consent" relative="path" className="underline underline-offset-4">Edit purposes</Link>
+        Sent only when the visitor said yes to everything ticked. <Link to="../../consent" relative="path" className="underline underline-offset-4">See what each means</Link>
       </p>
       <ul className="grid gap-2">
         {shown.map((p) => (
           <li key={p}>
             <label className="flex items-center gap-2 text-sm">
               <Checkbox checked={d.purposes.includes(p)} disabled={!edit} aria-label={`Needs ${p}`} onCheckedChange={(on) => set(p, on === true)} />
-              <span>{p}</span>
+              <span>{purposeLabel(p)}</span>
               {!listed.includes(p) && <span className="text-fault">not a purpose here, so publishing refuses it</span>}
             </label>
           </li>

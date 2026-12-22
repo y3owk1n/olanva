@@ -664,6 +664,9 @@ payload a destination module produces. The tag is the build order step in
   unit spent, or what an order or a lead cost, in all and for each campaign.
   A campaign no sale names is shown as such, with the tag that links it. Two
   currencies are never compared.
+- B258 [12] A destination says what its tool gets from the events arriving now,
+  in the tool's own names, and which it has no name for and so never gets.
+  Consent says which tools each yes lets through.
 - B254 [12] A weekly summary goes to the emails and the Slack or Discord channel
   a marketer names, on the day and hour they pick where they are. It covers the
   last 7 whole days for each way the workspace sells: the numbers and how they

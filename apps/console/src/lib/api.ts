@@ -214,6 +214,8 @@ export type Module = {
   testMode: "test_event_code" | "validation_endpoint" | "validate_only" | "marked" | null;
   // The only names the vendor takes, so a rule picks one rather than typing it.
   names: string[] | null;
+  // What the vendor calls the standard events, such as Order Completed: Purchase.
+  arrivesAs: Record<string, string> | null;
   // Where each setting comes from in the vendor's own screens.
   guide: string[];
   // Whether the credentials can be checked against the vendor without an event.

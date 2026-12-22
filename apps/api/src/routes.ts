@@ -92,6 +92,8 @@ export function routes(deps: ApiDeps) {
         testMode: m.testMode ?? null,
         // A vendor with a closed list of event names, which a rule picks from.
         names: m.names ?? null,
+        // What the vendor calls the standard events, so the console can say how each arrives.
+        arrivesAs: m.purchase && Object.keys(m.purchase.names).length ? m.purchase.names : null,
         guide: m.guide ?? [],
         checks: m.check !== undefined,
         // Takes audiences (D25), or answers trait queries (B113).

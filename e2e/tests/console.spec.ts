@@ -606,15 +606,15 @@ test("B205 in the console a marketer maps the consent banner to purposes, and a 
   await expect(page.getByRole("button", { name: "Remove personalization" })).toHaveCount(0);
   // The visitor id still needs analytics.
   await page.getByRole("button", { name: "Remove analytics" }).click();
-  await expect(page.getByText("analytics is still needed by the visitor id")).toBeVisible();
+  await expect(page.getByText("Analytics is still needed by the visitor id")).toBeVisible();
 
   await choose(page, page.getByLabel("Where the answer comes from"), "OneTrust");
-  await expect(page.getByLabel("analytics", { exact: true })).toHaveValue("C0002");
+  await expect(page.getByLabel("Analytics", { exact: true })).toHaveValue("C0002");
   // Each save lands before the next step, as leaving the page drops one in flight.
   const put = () => page.waitForResponse((r) => r.url().endsWith("/draft") && r.request().method() === "PUT");
   let saved = put();
-  await page.getByLabel("analytics", { exact: true }).fill("C0002, C0005");
-  await page.getByLabel("analytics", { exact: true }).blur();
+  await page.getByLabel("Analytics", { exact: true }).fill("C0002, C0005");
+  await page.getByLabel("Analytics", { exact: true }).blur();
   await saved;
   saved = put();
   await page.getByRole("checkbox", { name: "GPC withdraws support_chat" }).click();
@@ -644,6 +644,26 @@ test("B205 in the console a marketer maps the consent banner to purposes, and a 
   await app.work();
   const sent = vendor.requests.slice(before).flatMap((r) => (r.body as { batch: { messageId: string }[] }).batch.map((e) => e.messageId));
   expect(sent).toEqual([granted]);
+});
+
+test("B258 a destination says what its tool gets in the tool's own names, and consent which tools a yes lets through", async ({ page }) => {
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("Pin shop", [[mia, "owner"]]);
+  const s = await app.sources(ws);
+  await s.fromServer(["Order Completed", "Lead Qualified"].map((event) => ({ type: "track", event, messageId: crypto.randomUUID(), userId: "u-1" })));
+  await app.work();
+  await signIn(page, mia);
+  await putDraft(page, ws, { v: 1, destinations: { pins: { module: "pinterest", enabled: true, purposes: ["marketing"], settings: { adAccountId: "123" } } } });
+
+  await page.goto(`${app.url}/w/${ws}/destinations/pins`);
+  const gets = page.getByRole("list", { name: "What Pinterest gets" }).getByRole("listitem");
+  await expect(gets.filter({ hasText: "Order Completed" })).toContainText("checkout");
+  // Pinterest takes only its own names, so an event it has none for never gets there.
+  await expect(gets.filter({ hasText: "Lead Qualified" })).toContainText("Not sent");
+
+  await page.goto(`${app.url}/w/${ws}/consent`);
+  await expect(page.getByRole("list", { name: "Marketing lets through" })).toContainText("Pinterest (pins)");
+  await expect(page.getByRole("list", { name: "Analytics lets through" })).not.toContainText("Pinterest");
 });
 
 test("B136 publishing a draft whose preview has issues asks first and shows their count, and B126 shows both payloads", async ({ page }) => {
