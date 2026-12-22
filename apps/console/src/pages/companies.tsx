@@ -18,7 +18,7 @@ import { Face } from "@/components/face";
 const STAGE: Record<NonNullable<Company["stage"]>, { label: string; tone: string }> = {
   lead: { label: "Lead", tone: "bg-flow/12 text-foreground" },
   qualified: { label: "Qualified", tone: "bg-flow/30 text-foreground" },
-  won: { label: "Won", tone: "bg-flow text-white" },
+  won: { label: "Customer", tone: "bg-flow text-white" },
 };
 
 // B252: the companies behind the people, and how warm each one is.
@@ -59,7 +59,7 @@ export function CompaniesPage() {
               <InputGroupInput aria-label="Find a company or person" placeholder="Find a company or person" value={text} onChange={(e) => setText(e.target.value)} />
             </InputGroup>
             <ToggleGroup type="single" spacing={1} value={stage} onValueChange={(v) => setStage(v || "all")} aria-label="Stage" className="flex-wrap">
-              {Object.entries({ all: "All", lead: "Leads", qualified: "Qualified", won: "Won" }).map(([k, l]) => (
+              {Object.entries({ all: "All", lead: "Leads", qualified: "Qualified", won: "Customers" }).filter(([k]) => k === "all" || k === "won" || all.some((c) => c.stage === k)).map(([k, l]) => (
                 <ToggleGroupItem key={k} value={k} className="rounded-md px-3">
                   {l} <span className="text-muted-foreground">{k === "all" ? all.length : all.filter((c) => c.stage === k).length}</span>
                 </ToggleGroupItem>

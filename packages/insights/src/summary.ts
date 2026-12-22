@@ -38,7 +38,7 @@ export async function summaryOf(tx: Tx, ws: string, at: { now: number; tz: strin
     const n = (x: number) => x.toLocaleString("en");
     sections.push({
       side,
-      title: today.views.length > 1 ? (side === "shop" ? "Sales" : "Leads and deals") : null,
+      title: today.views.length > 1 ? (side === "shop" ? "Online sales" : "Leads") : null,
       headline: whatChanged(p) ?? null,
       figures:
         side === "shop"

@@ -1,4 +1,4 @@
-import { KindPicker } from "@/components/kind-picker";
+import { BuyersPicker, KindPicker } from "@/components/kind-picker";
 import { MoneySettings } from "@/components/money-settings";
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -78,7 +78,7 @@ function WorkspaceSettings() {
   const { ws } = useWorkspace();
   const qc = useQueryClient();
   const owner = can(ws, "manage");
-  async function set(change: Partial<Pick<Workspace, "kind" | "approvals">>) {
+  async function set(change: Partial<Pick<Workspace, "kind" | "buyers" | "approvals">>) {
     try {
       await call("PUT", `/w/${ws.id}/settings`, change);
       await Promise.all([qc.invalidateQueries({ queryKey: ["workspaces"] }), qc.invalidateQueries({ queryKey: ["draft"] }), qc.invalidateQueries({ queryKey: ["checklist"] })]);
@@ -92,6 +92,9 @@ function WorkspaceSettings() {
       <FieldGroup className="max-w-xl rounded-xl border bg-card p-5">
         <UiField>
           <KindPicker kind={ws.kind} disabled={!owner} onChange={(kind) => set({ kind })} />
+        </UiField>
+        <UiField>
+          <BuyersPicker buyers={ws.buyers} disabled={!owner} onChange={(buyers) => set({ buyers })} />
         </UiField>
         <UiField>
           <FieldLabel htmlFor="approvals">Approval before publishing</FieldLabel>

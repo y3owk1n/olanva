@@ -45,7 +45,7 @@ const FOR: Record<string, string> = {
   analytics: "Reports and funnels, from the same events.",
   messaging: "Audiences and events for your campaigns.",
   warehouse: "Every event, for your own queries.",
-  sources: "Bring orders, people and deals in.",
+  sources: "Bring orders, people and closed sales in.",
 };
 
 export const usePlugins = (admin: boolean) =>

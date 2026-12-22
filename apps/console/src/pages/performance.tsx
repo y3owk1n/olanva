@@ -114,7 +114,7 @@ export function PerformancePage() {
       </PageHeader>
       {p && (
         <p className="-mt-4 mb-6 hidden text-sm text-muted-foreground print:block">
-          {ws.name}, {p.kind === "leads" ? "leads and deals" : "sales"}, the last {p.days} days to {new Date().toLocaleDateString("en", { dateStyle: "long" })}
+          {ws.name}, {p.kind === "leads" ? "leads" : "sales"}, the last {p.days} days to {new Date().toLocaleDateString("en", { dateStyle: "long" })}
         </p>
       )}
       {p && <AlsoSells also={p.also} />}
@@ -193,7 +193,7 @@ const worth = (p: Performance, x: { sales: number; orders: number }) => (p.total
 function Channels({ p, model, onModel }: { p: Performance; model: Model; onModel: (m: Model) => void }) {
   if (p.kind === "leads")
     return (
-      <Card title="Which channels bring leads that close" lede="Each deal counts for what brought the person before they became a lead." action={<CreditPicker model={model} onChange={onModel} />}>
+      <Card title="Which channels bring leads that close" lede="Each sale counts for what brought the person before they became a lead." action={<CreditPicker model={model} onChange={onModel} />}>
         <Pipeline p={p} />
       </Card>
     );
@@ -243,7 +243,7 @@ export function HowCounted({ p }: { p: Performance }) {
       <PopoverContent align="end" className="w-80 text-sm">
         <ul className="grid gap-3">
           <li>
-            <span className="font-medium">Each {p.kind === "leads" ? "lead and deal" : "order"} counts once</span>, even when your site and your server both send it. {p.kind === "leads" ? "Revenue is what your CRM says a won deal is worth." : (p.refunds.count > 0 ? `${plural(p.refunds.count, "refund")} came off sales, on the day the money went back and from the channel that brought the order.` : "Refunds come off sales on the day the money goes back.")}
+            <span className="font-medium">Each {p.kind === "leads" ? "lead and sale" : "order"} counts once</span>, even when your site and your server both send it. {p.kind === "leads" ? "Revenue is what your CRM says a won deal is worth." : (p.refunds.count > 0 ? `${plural(p.refunds.count, "refund")} came off sales, on the day the money went back and from the channel that brought the order.` : "Refunds come off sales on the day the money goes back.")}
           </li>
           <li>
             <span className="font-medium">Visitors</span> are people who allowed an id. Others visit too, but can&apos;t be told apart.
@@ -258,7 +258,7 @@ export function HowCounted({ p }: { p: Performance }) {
           )}
           {p.blank > 0 && (
             <li>
-              <span className="font-medium">{plural(p.blank, p.kind === "leads" ? "deal" : "order")}</span> came with no amount, so {p.blank === 1 ? "it adds" : "they add"} nothing to sales.
+              <span className="font-medium">{plural(p.blank, p.kind === "leads" ? "sale" : "order")}</span> came with no amount, so {p.blank === 1 ? "it adds" : "they add"} nothing to sales.
             </li>
           )}
           <li className="text-muted-foreground">Ad platforms count views too, over their own days, so their numbers will differ.</li>

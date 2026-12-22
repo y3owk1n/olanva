@@ -436,7 +436,7 @@ function Worth({ currency, bought, back, won, came }: { currency: string | null;
           { label: bought.count === 1 ? "Order" : "Orders", value: count(bought.count), note: `last ${dayAgo(bought.lastDay)}` },
         ]
       : []),
-    ...(won ? [{ label: won.count === 1 ? "Deal signed" : "Deals signed", value: money(won.value, currency), note: `last ${dayAgo(won.lastDay)}` }] : []),
+    ...(won ? [{ label: won.count === 1 ? "Sale closed" : "Sales closed", value: money(won.value, currency), note: `last ${dayAgo(won.lastDay)}` }] : []),
     ...(came ? [{ label: "First came by", value: channelOf({ source: came.source ?? null, medium: came.medium ?? null, host: null, click: null }), note: came.campaign ?? "" }] : []),
   ];
   if (!tiles.length) return null;

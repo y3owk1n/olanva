@@ -53,7 +53,7 @@ export function examplePerformance(side: Side, currency: string | null): Perform
   const of = (k: keyof Totals) => split(totals[k], CHANNELS.map((c) => c.part));
   const [visitors, orders, qualified, won, sales] = [of("visitors"), of("orders"), of("qualified"), of("won"), of("sales")];
   const channels = CHANNELS.map((c, i) => ({ channel: c.channel, visitors: visitors[i]!, orders: orders[i]!, qualified: qualified[i]!, won: won[i]!, sales: sales[i]! }));
-  const names = side === "leads" ? ["Webinar follow-up", "Case studies", "Book a demo"] : ["Weekly picks", "Summer launch", "Best sellers"];
+  const names = side === "leads" ? ["Monthly letter", "Free consultation", "Open day"] : ["Weekly picks", "Summer launch", "Best sellers"];
   const campaigns = names.map((campaign, i) => ({ ...channels[i]!, campaign }));
   const ads = campaigns.slice(1).map((c, i) => ({
     campaign: c.campaign,

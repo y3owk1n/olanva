@@ -191,7 +191,7 @@ export function AddSource() {
                 </CommandEmpty>
                 <CommandGroup heading="Your own">
                   {manage && row(Globe, "Your website", "Visits, clicks, forms and orders", "website site shop store", () => setPicked({ kind: "browser" }))}
-                  {manage && row(Server, "Your server", "Orders, sign-ups and deals from your backend", "server backend api", () => setPicked({ kind: "server" }))}
+                  {manage && row(Server, "Your server", "Orders, sign-ups and closed sales from your backend", "server backend api", () => setPicked({ kind: "server" }))}
                   {row(FileSpreadsheet, "A CSV file", "Customers from a spreadsheet, once", "csv file import spreadsheet", () => navigate("../import", { relative: "path" }))}
                 </CommandGroup>
                 {manage && apps.length > 0 && (

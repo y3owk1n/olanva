@@ -25,7 +25,7 @@ export function JourneysPage() {
 
   return (
     <>
-      <PageHeader title="Journeys" lede={j?.kind === "leads" ? "How people get from a first visit to a signed deal, and where they wait." : "How people get from arriving to buying, and where they leave."}>
+      <PageHeader title="Journeys" lede={j?.kind === "leads" ? "How people get from a first visit to becoming a customer, and where they wait." : "How people get from arriving to buying, and where they leave."}>
         {j && (
           <SidePicker
             views={j.views}

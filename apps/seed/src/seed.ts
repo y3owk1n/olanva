@@ -78,7 +78,7 @@ if (!owner) fail(`workspace ${ws} has no owner to act as`);
 // A shop, a company that sells through leads, or both (B251). Each has its own visitors.
 const [space] = await asSystem(db, (tx) => tx.select({ kind: workspaces.kind }).from(workspaces).where(eq(workspaces.id, ws)));
 const [online, b2b] = [space!.kind !== "leads" && !adding, space!.kind !== "shop" || args.add === "leads"];
-if (args.add === "leads" && space!.kind === "shop") await asSystem(db, (tx) => tx.update(workspaces).set({ kind: "both" }).where(eq(workspaces.id, ws)));
+if (args.add === "leads" && space!.kind === "shop") await asSystem(db, (tx) => tx.update(workspaces).set({ kind: "both", buyers: "both" }).where(eq(workspaces.id, ws)));
 
 const admin = new pg.Client({ connectionString: databaseUrl });
 await admin.connect();

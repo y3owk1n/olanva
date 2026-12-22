@@ -3,7 +3,7 @@ import { Activity, Building2, Cable, ChartLine, Fingerprint, HeartPulse, History
 import type { Workspace } from "@/lib/api";
 
 // words are what else someone might call the page, for finding it.
-export type Item = { to: string; words: string; label: string; icon: LucideIcon; end?: boolean; roles?: Workspace["role"][]; kind?: Workspace["kind"] };
+export type Item = { to: string; words: string; label: string; icon: LucideIcon; end?: boolean; roles?: Workspace["role"][]; companies?: true };
 
 // The way a marketer thinks of it: how it's going, who the people are, what comes in and where it
 // goes. What is set up once, or looked at when something is off, is folded away.
@@ -20,7 +20,7 @@ export const NAV: { label?: string; folded?: true; items: Item[] }[] = [
     label: "Who they are",
     items: [
       { to: "profiles", words: "customers users contacts visitors profiles buyers", label: "People", icon: UserRound },
-      { to: "companies", words: "accounts business b2b leads", label: "Companies", icon: Building2, kind: "leads" },
+      { to: "companies", words: "accounts business b2b wholesale", label: "Companies", icon: Building2, companies: true },
       { to: "matching", words: "duplicates merge join split identity resolution stitching dedupe same person", label: "Matching", icon: Merge },
       { to: "audiences", words: "segments lists retargeting lookalike", label: "Audiences", icon: Users },
     ],
@@ -57,4 +57,4 @@ export const NAV: { label?: string; folded?: true; items: Item[] }[] = [
 ];
 
 // The pages this person has in this workspace.
-export const pagesOf = (ws: Workspace, items: Item[]) => items.filter((n) => (!n.roles || n.roles.includes(ws.role)) && (!n.kind || n.kind === ws.kind || ws.kind === "both"));
+export const pagesOf = (ws: Workspace, items: Item[]) => items.filter((n) => (!n.roles || n.roles.includes(ws.role)) && (!n.companies || ws.buyers !== "people"));

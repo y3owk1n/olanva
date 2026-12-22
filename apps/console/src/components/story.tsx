@@ -24,11 +24,11 @@ export const KNOWN: Record<string, { icon: LucideIcon; text: string }> = {
   "Lead Created": { icon: Mail, text: "Became a lead" },
   "Lead Qualified": { icon: BadgeCheck, text: "Was qualified" },
   "Lead Converted": { icon: BadgeCheck, text: "Was qualified" },
-  "Deal Won": { icon: Handshake, text: "Signed a deal" },
+  "Deal Won": { icon: Handshake, text: "Became a customer" },
 };
 // The events a sale is.
 const PAID = new Set(["Order Completed", "Deal Won"]);
-const sold = (l: Line) => (l.paid !== undefined && !l.paid.startsWith("-")) || l.text === "Bought" || l.text === "Signed a deal";
+const sold = (l: Line) => (l.paid !== undefined && !l.paid.startsWith("-")) || l.text === "Bought" || l.text === "Became a customer";
 const list = (names: string[]) => {
   const once = [...new Set(names)];
   return new Intl.ListFormat("en").format(once.length > 4 ? [...once.slice(0, 3), `${once.length - 3} more`] : once);

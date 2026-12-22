@@ -325,7 +325,7 @@ const IDEAS: { side: "shop" | "leads"; why: string; seed: Seed }[] = [
   { side: "shop", why: "Your best customers, and who to find more of", seed: rule("Bought twice or more", "Order Completed", "", "90", "90", "2") },
   { side: "shop", why: "Curious, but nothing caught them yet", seed: rule("Looked, never added", "Product Viewed", "Product Added", "30") },
   { side: "leads", why: "Keep them warm while sales gets to them", seed: rule("Leads not qualified yet", "Lead Created", "Lead Qualified", "60") },
-  { side: "leads", why: "Help your team close, with proof and stories", seed: rule("Qualified, not signed yet", "Lead Qualified", "Deal Won", "90") },
+  { side: "leads", why: "Help your team close, with proof and stories", seed: rule("Qualified, not a customer yet", "Lead Qualified", "Deal Won", "90") },
   { side: "leads", why: "Leave them out of ads, or find more like them", seed: rule("Customers", "Deal Won", "", "90") },
 ];
 

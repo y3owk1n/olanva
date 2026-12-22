@@ -18,7 +18,7 @@ export function CurrencyNote({ p }: { p: Performance }) {
   const qc = useQueryClient();
   const owner = can(ws, "manage");
   if (!p.currency) return null;
-  const thing = p.kind === "leads" ? "deal" : "order";
+  const thing = p.kind === "leads" ? "sale" : "order";
   const lost = p.paid.filter((x) => x.value === null);
   const ads = p.spend?.left ?? [];
   const settle = async () => {

@@ -10,7 +10,7 @@ import { planTypes } from "./types.js";
 
 const USAGE = `usage:
   olanva admin create --email <email> [--name <name>] [--json]
-  olanva workspace create <name> [--owner <email>] [--kind shop|leads|both] [--currency USD] [--json]
+  olanva workspace create <name> [--owner <email>] [--kind shop|leads|both] [--buyers people|companies|both] [--currency USD] [--json]
   olanva source create --workspace <id> --name <name> --type browser|server [--origin <url>]... [--auth writeKey] [--json]
   olanva tail [--workspace <id>] [--source <id>] [--event <name>] [--id <anonymous or user id>] [--json]
   olanva replay --destination <name>... (--dead | --from <time> --to <time>) [--force] [--json]
@@ -193,6 +193,7 @@ async function main(argv: string[]): Promise<void> {
       email: { type: "string" },
       owner: { type: "string" },
       kind: { type: "string" },
+      buyers: { type: "string" },
     currency: { type: "string" },
       type: { type: "string" },
       origin: { type: "string", multiple: true },
@@ -242,11 +243,13 @@ async function main(argv: string[]): Promise<void> {
       const owner = values.owner;
       const kind = values.kind ?? "shop";
       if (kind !== "shop" && kind !== "leads" && kind !== "both") fail("--kind is how it sells: shop, leads or both");
+      const buyers = values.buyers ?? "people";
+      if (buyers !== "people" && buyers !== "companies" && buyers !== "both") fail("--buyers is who buys: people, companies or both");
       // What its reports are in (D39). Asked for in the console when it is left out.
       const currency = values.currency?.trim().toUpperCase();
       if (currency && !Intl.supportedValuesOf("currency").includes(currency)) fail("--currency is what it reports in, such as USD");
       const ws = await asSystem(db, async (tx) => {
-        const [w] = await tx.insert(workspaces).values({ name, kind, ...(currency && { currency }) }).returning();
+        const [w] = await tx.insert(workspaces).values({ name, kind, buyers, ...(currency && { currency }) }).returning();
         if (owner) {
           const u = await tx.execute<{ id: string }>(sql`select id from auth."user" where lower(email) = lower(${owner})`);
           if (!u.rows[0]) fail(`no user with the email ${owner}. Create one with: olanva admin create --email ${owner}`);

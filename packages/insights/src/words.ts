@@ -66,7 +66,7 @@ const DID: Record<string, string> = {
   "Lead Created": "Became a lead",
   "Lead Qualified": "Were qualified",
   "Lead Converted": "Were qualified",
-  "Deal Won": "Signed a deal",
+  "Deal Won": "Became a customer",
   "Signed Up": "Signed up",
   "Product Removed": "Took something out of the cart",
   "Wishlist Added": "Saved a product",
@@ -74,7 +74,7 @@ const DID: Record<string, string> = {
   "Order Refunded": "Got money back",
 };
 // The same after "haven't", for leads, who are still open and not gone.
-const YET: Record<string, string> = { "Lead Qualified": "been qualified", "Lead Converted": "been qualified", "Deal Won": "signed a deal", "Lead Created": "become a lead" };
+const YET: Record<string, string> = { "Lead Qualified": "been qualified", "Lead Converted": "been qualified", "Deal Won": "become a customer", "Lead Created": "become a lead" };
 export const did = (step: string) => DID[step] ?? step;
 export const didInline = (step: string) => (DID[step] ? DID[step].charAt(0).toLowerCase() + DID[step].slice(1) : `did ${step}`);
 export const notYet = (step: string) => YET[step] ?? didInline(step);
@@ -92,7 +92,7 @@ export function leak(side: Side, reached: readonly number[], both = false): { st
 export function leakLine(side: Side, steps: readonly string[], at: { step: number; left: number }, channel?: string): string {
   const from = at.step ? steps[at.step - 1]! : null;
   const people = `${at.left.toLocaleString("en")} ${at.left === 1 ? "person" : "people"}${channel ? ` from ${channel}` : ""}`;
-  return `${people} ${from ? didInline(from) : "came"} but ${side === "leads" && from ? `haven't ${notYet(steps[at.step]!)} yet` : `never ${didInline(steps[at.step]!)}`}.`;
+  return `${people} ${from ? didInline(from) : "came"} but ${side === "leads" && from ? `${at.left === 1 ? "hasn't" : "haven't"} ${notYet(steps[at.step]!)} yet` : `never ${didInline(steps[at.step]!)}`}.`;
 }
 
 // What moved sales the most, in a sentence. Sales are visitors, times orders each, times what an

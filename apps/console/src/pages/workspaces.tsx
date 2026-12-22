@@ -9,7 +9,7 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTi
 import { TextField } from "@/components/text-field";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { CurrencyPicker } from "@/components/currency-picker";
-import { KindPicker } from "@/components/kind-picker";
+import { BuyersPicker, KindPicker } from "@/components/kind-picker";
 import { Bare } from "@/app/bare";
 import { ApiFailure, call, type Overview, type Workspace } from "@/lib/api";
 import { ago, count, plural } from "@/lib/format";
@@ -160,12 +160,13 @@ function NewWorkspace() {
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [kind, setKind] = useState<Workspace["kind"]>("shop");
+  const [buyers, setBuyers] = useState<Workspace["buyers"]>("people");
   const [currency, setCurrency] = useState<string | null>(null);
   async function create(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setBusy(true);
     try {
-      const r = await call<{ workspace: { id: string } }>("POST", "/workspaces", { name: new FormData(e.currentTarget).get("name"), kind, currency });
+      const r = await call<{ workspace: { id: string } }>("POST", "/workspaces", { name: new FormData(e.currentTarget).get("name"), kind, buyers, currency });
       await qc.invalidateQueries({ queryKey: ["workspaces"] });
       navigate(`/w/${r.workspace.id}`);
     } catch (err) {
@@ -189,6 +190,7 @@ function NewWorkspace() {
           </DialogHeader>
           <TextField label="Name" name="name" placeholder="Your brand or company" required maxLength={100} autoFocus />
           <KindPicker kind={kind} onChange={setKind} />
+          <BuyersPicker buyers={buyers} onChange={setBuyers} />
           <Field>
             <FieldLabel htmlFor="currency">What do you report in?</FieldLabel>
             <CurrencyPicker id="currency" value={currency} onChange={setCurrency} className="sm:w-full" />

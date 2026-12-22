@@ -708,17 +708,19 @@ payload a destination module produces. The tag is the build order step in
   draw an example of themselves, marked as one, for how the business sells.
   Above it is the next step, adding the website or getting its tag. It is
   gone with the first event.
-- B251 [12] A workspace says how it sells: online, through leads and deals, or
-  both. With both, Performance and Journeys switch between the two sides and
+- B251 [12] A workspace says how it sells: online, through leads, or both. With both, Performance and Journeys switch between the two sides and
   never add them up. Events of a side it does not show are pointed out, with
   one click to show it. The leads side shows leads, qualified leads,
-  deals won and their revenue in place of orders and sales. Each belongs to
+  closed sales and their revenue in place of orders and sales. Each belongs to
   the channel that brought the person before they became a lead, within 90
   days, so a deal won in the CRM weeks later counts for the ad that started
   it. Journeys shows the time between stages.
 - B252 [12] Companies lists the companies of known people by their work email
-  or the company they gave: who came, when, what they opened, and how far the
-  deal got. A visitor who gave no name is never matched to a company.
+  or the company they gave: who came, when, what they opened, and how far they
+  got, from a lead to a customer who closed a sale or ordered online. A visitor who gave no name is never matched to a company.
+- B282 [12] A workspace says who buys: people, companies, or both, whichever way
+  it sells. Companies is in the menu only with companies among them, and what
+  is suggested to track fits who buys. The leads side reads the same for both.
 - B255 [12] An audience's rule reads as a sentence and counts its people as it
   changes. What is known about people is picked from what they have, with its
   values where there are at most 12.

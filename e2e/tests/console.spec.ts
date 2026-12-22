@@ -112,7 +112,7 @@ test("B243 B244 someone with several workspaces sees which one needs them, and s
   await expect(page.getByRole("region", { name: "In use" })).toContainText("Used by Busy shop");
 });
 
-test("B248 B251 a business that sells both ways follows its leads to won deals, and turns those waiting into an audience", async ({ page }) => {
+test("B248 B251 B282 a business that sells both ways follows its leads to customers, and turns those waiting into an audience", async ({ page }) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("Both ways", [[mia, "owner"]]);
   const s = await app.sources(ws);
@@ -129,8 +129,8 @@ test("B248 B251 a business that sells both ways follows its leads to won deals, 
   await page.goto(`${app.url}/w/${ws}/performance`);
   // A shop by default, which is told about its leads and shows them in one click.
   await expect(page.getByText("You're getting leads too.")).toBeVisible();
-  await page.getByRole("button", { name: "Show leads and deals" }).click();
-  await page.getByRole("tab", { name: "Leads and deals" }).click();
+  await page.getByRole("button", { name: "Show leads" }).click();
+  await page.getByRole("tab", { name: "Leads", exact: true }).click();
   await expect(page.getByRole("tab", { name: /^Won revenue/ })).toContainText("$9,000");
   await expect(page.getByRole("list", { name: "Channels" }).getByRole("listitem").first()).toContainText("Paid social2 leads, 1 qualified, 1 won$9,000");
 
@@ -143,12 +143,16 @@ test("B248 B251 a business that sells both ways follows its leads to won deals, 
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Sent Mondays" })).toBeVisible();
 
+  // B282: leads can be people buying for themselves, so companies show once someone says they buy too.
+  await expect(page.getByRole("link", { name: "Companies" })).toHaveCount(0);
+  await page.goto(`${app.url}/w/${ws}/settings`);
+  await page.getByRole("group", { name: /Who buys from you/ }).getByRole("checkbox", { name: /^Companies/ }).click();
   await page.getByRole("link", { name: "Companies" }).click();
   await expect(page.getByRole("list", { name: "Companies" }).getByRole("listitem").first()).toContainText("Acme2 people");
 
   await page.getByRole("link", { name: "Journeys" }).click();
-  await page.getByRole("tab", { name: "Leads and deals" }).click();
-  await expect(page.getByText("1 person became a lead but haven't been qualified yet.")).toBeVisible();
+  await page.getByRole("tab", { name: "Leads", exact: true }).click();
+  await expect(page.getByText("1 person became a lead but hasn't been qualified yet.")).toBeVisible();
   await page.getByRole("link", { name: "Make an audience of them" }).click();
   await expect(page.getByLabel("Name")).toHaveValue("Became a lead, not qualified yet");
   await expect(page.getByText(/^1 person now/)).toBeVisible();
@@ -160,7 +164,7 @@ test("B248 B251 a business that sells both ways follows its leads to won deals, 
   await expect(page.getByLabel("Name")).toHaveValue("Customers");
   await expect(page.getByText(/^1 person now/)).toBeVisible();
   // B255: the rule in words, and a detail picked from what people have.
-  await expect(page.getByText("Signed a deal in the last 90 days")).toBeVisible();
+  await expect(page.getByText("Became a customer in the last 90 days")).toBeVisible();
   await page.getByLabel("Condition 1 kind").click();
   await page.getByRole("option", { name: "have a detail" }).click();
   await page.getByLabel("Condition 1 detail").click();

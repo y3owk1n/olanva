@@ -114,7 +114,7 @@ function What({ taken, pick }: { taken: string[]; pick: (event: string) => void 
   const { ws } = useWorkspace();
   const [name, setName] = useState("");
   const [problem, setProblem] = useState("");
-  const common = [...(ws.kind === "leads" ? [] : COMMON.shop), ...(ws.kind === "shop" ? [] : COMMON.leads)].filter((e, i, all) => !taken.includes(e) && all.indexOf(e) === i);
+  const common = [...(ws.kind === "leads" ? [] : COMMON.shop), ...(ws.kind === "shop" ? [] : [...(ws.buyers === "companies" ? [] : COMMON.people), ...(ws.buyers === "people" ? [] : COMMON.companies)])].filter((e, i, all) => !taken.includes(e) && all.indexOf(e) === i);
   function submit(e: FormEvent) {
     e.preventDefault();
     const n = name.trim();

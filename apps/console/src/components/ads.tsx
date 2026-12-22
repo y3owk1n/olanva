@@ -62,7 +62,7 @@ export function Ads({ p }: { p: Performance }) {
                 {back !== null ? (
                   <>
                     <span className={cn("block text-lg leading-tight font-semibold", back < 1 && "text-fault")}>{back.toFixed(1)}x</span>
-                    <span className="block text-xs text-muted-foreground">back, {plural(p.kind === "leads" ? r.won : r.orders, p.kind === "leads" ? "deal" : "order")}</span>
+                    <span className="block text-xs text-muted-foreground">back, {plural(p.kind === "leads" ? r.won : r.orders, p.kind === "leads" ? "sale" : "order")}</span>
                   </>
                 ) : r.orders > 0 ? (
                   <>
@@ -89,7 +89,7 @@ export function Ads({ p }: { p: Performance }) {
       )}
       {s.elsewhere && (
         <p className="mt-5 text-sm text-muted-foreground">
-          {s.elsewhere.campaigns.length === 1 ? s.elsewhere.campaigns[0] : plural(s.elsewhere.campaigns.length, "campaign")}, {money(s.elsewhere.spend, s.currency)}, only {s.elsewhere.campaigns.length === 1 ? "brings" : "bring"} {p.kind === "leads" ? "orders" : "leads"}, so {s.elsewhere.campaigns.length === 1 ? "it counts" : "they count"} under {p.kind === "leads" ? "Sales" : "Leads and deals"}.
+          {s.elsewhere.campaigns.length === 1 ? s.elsewhere.campaigns[0] : plural(s.elsewhere.campaigns.length, "campaign")}, {money(s.elsewhere.spend, s.currency)}, only {s.elsewhere.campaigns.length === 1 ? "brings" : "bring"} {p.kind === "leads" ? "orders" : "leads"}, so {s.elsewhere.campaigns.length === 1 ? "it counts" : "they count"} under {p.kind === "leads" ? "Online sales" : "Leads"}.
         </p>
       )}
       {lost.length > 0 && (

@@ -28,7 +28,7 @@ function download(name: string, rows: Cell[][]) {
 function tables(p: Performance): { name: string; rows: Cell[][] }[] {
   const leads = p.kind === "leads";
   const sales = `${leads ? "Won revenue" : "Sales"}${p.currency ? ` (${p.currency})` : ""}`;
-  const head = leads ? ["Leads", "Qualified", "Deals won", sales] : ["Orders", sales];
+  const head = leads ? ["Leads", "Qualified", "Sales closed", sales] : ["Orders", sales];
   const nums = (x: { orders: number; qualified: number; won: number; sales: number }) => (leads ? [x.orders, x.qualified, x.won, x.sales] : [x.orders, x.sales]);
   const spend = p.spend;
   const all = [
@@ -48,7 +48,7 @@ function headlines(p: Performance): string {
     `The last ${p.days} days`,
     whatChanged(p),
     "",
-    ...(leads ? [`Leads: ${count(t.orders)}`, `Deals won: ${count(t.won)}`, `Won revenue: ${money(t.sales, p.currency)}`] : [`Sales: ${money(t.sales, p.currency)}${p.refunds.count ? `, after ${money(p.refunds.amount, p.currency)} refunded` : ""}`, `Orders: ${count(t.orders)}`, `Visitors: ${count(t.visitors)}`]),
+    ...(leads ? [`Leads: ${count(t.orders)}`, `Sales closed: ${count(t.won)}`, `Won revenue: ${money(t.sales, p.currency)}`] : [`Sales: ${money(t.sales, p.currency)}${p.refunds.count ? `, after ${money(p.refunds.amount, p.currency)} refunded` : ""}`, `Orders: ${count(t.orders)}`, `Visitors: ${count(t.visitors)}`]),
     ...(p.spend ? ["", spendLine(p.kind, p.spend)] : []),
   ]
     .filter((l) => l !== undefined)

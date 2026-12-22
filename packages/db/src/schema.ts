@@ -10,6 +10,8 @@ export const workspaces = pgTable("workspaces", {
   approvals: text({ enum: ["off", "all", "protected"] }).notNull().default("off"),
   // Decides the main conversion the checklist looks for (B170).
   kind: text({ enum: ["shop", "leads", "both"] }).notNull().default("shop"),
+  // Who buys, for themselves or for where they work (B282). Either can be online or through leads.
+  buyers: text({ enum: ["people", "companies", "both"] }).notNull().default("people"),
   // What its reports are in, chosen by its people (D39). Null until they have.
   currency: text(),
   // Bumped by every change to the draft. A save must name the one it started from.

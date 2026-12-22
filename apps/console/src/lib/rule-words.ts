@@ -15,7 +15,7 @@ const VERB: Record<string, Verb> = {
   "Lead Created": { did: "became a lead", not: "didn't become a lead" },
   "Lead Qualified": { did: "were qualified", not: "weren't qualified" },
   "Lead Converted": { did: "were qualified", not: "weren't qualified" },
-  "Deal Won": { did: "signed a deal", not: "didn't sign a deal" },
+  "Deal Won": { did: "became a customer", not: "didn't become a customer" },
   "Subscription Started": { did: "subscribed", not: "didn't subscribe" },
   "Trial Started": { did: "started a trial", not: "didn't start a trial" },
 };

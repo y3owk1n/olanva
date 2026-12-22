@@ -18,7 +18,10 @@ const MEANS: Record<string, string> = {
   "Signed Up": "Someone signs up",
   "Lead Created": "Someone gets in touch",
   "Lead Qualified": "Sales says a lead is worth calling",
-  "Deal Won": "A deal is signed",
+  "Deal Won": "A lead becomes a customer",
+  "Appointment Booked": "Someone books an appointment",
+  "Quote Requested": "Someone asks for a quote",
+  "Brochure Downloaded": "Someone downloads your brochure",
   "Trial Started": "Someone starts a trial",
   "Subscription Started": "Someone starts paying",
   "Demo Booked": "Someone books a demo",
@@ -29,7 +32,9 @@ export const means = (event: string): string | undefined => MEANS[event];
 // The ones most start with, by how the workspace sells.
 export const COMMON = {
   shop: ["Product Viewed", "Product Added", "Checkout Started", "Order Completed", "Signed Up", "Product Added to Wishlist"],
-  leads: ["Pricing Viewed", "Demo Booked", "Lead Created", "Trial Started", "Signed Up", "Subscription Started"],
+  // Leads who buy for themselves, and those who buy for where they work.
+  people: ["Lead Created", "Appointment Booked", "Quote Requested", "Brochure Downloaded", "Pricing Viewed", "Signed Up"],
+  companies: ["Lead Created", "Demo Booked", "Pricing Viewed", "Trial Started", "Signed Up", "Subscription Started"],
 };
 // Money and the CRM's own stages. A browser can miss or repeat these.
 export const FROM_BACKEND = new Set(["Order Completed", "Order Refunded", "Subscription Started", "Lead Qualified", "Deal Won"]);

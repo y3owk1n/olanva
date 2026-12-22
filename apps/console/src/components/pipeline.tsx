@@ -59,7 +59,7 @@ export function Pipeline({ p }: { p: Performance }) {
       {!crm && (
         <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-lg bg-secondary/60 px-4 py-3.5">
           <p className="min-w-0 flex-1 basis-72">
-            <span className="font-semibold">See which leads close.</span> Connect HubSpot, Salesforce or Pipedrive, and each won deal counts for the ad that started it.
+            <span className="font-semibold">See which leads close.</span> Connect HubSpot, Salesforce or Pipedrive, and each closed sale counts for the ad that started it.
           </p>
           <Button asChild variant="outline" className="bg-card">
             <Link to="../sources" relative="path">

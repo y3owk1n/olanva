@@ -28,7 +28,7 @@ export async function call<T>(method: string, path: string, body?: unknown): Pro
 export const get = <T>(path: string) => call<T>("GET", path);
 
 export type Role = "owner" | "marketer" | "privacy" | "viewer";
-export type Workspace = { id: string; name: string; kind: "shop" | "leads" | "both"; currency: string | null; approvals: "off" | "all" | "protected"; role: Role; approver: boolean };
+export type Workspace = { id: string; name: string; kind: "shop" | "leads" | "both"; buyers: "people" | "companies" | "both"; currency: string | null; approvals: "off" | "all" | "protected"; role: Role; approver: boolean };
 // B243: one workspace at a glance. Hours run oldest to newest.
 export type Overview = {
   id: string;

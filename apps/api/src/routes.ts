@@ -126,7 +126,7 @@ export function routes(deps: ApiDeps) {
     const a = c.get("actor");
     const rows = await asSystem(deps.db, (tx) =>
       tx
-        .select({ id: workspaces.id, name: workspaces.name, kind: workspaces.kind, currency: workspaces.currency, approvals: workspaces.approvals, role: members.role, approver: members.approver })
+        .select({ id: workspaces.id, name: workspaces.name, kind: workspaces.kind, buyers: workspaces.buyers, currency: workspaces.currency, approvals: workspaces.approvals, role: members.role, approver: members.approver })
         .from(members)
         .innerJoin(workspaces, eq(workspaces.id, members.workspaceId))
         .where(eq(members.userId, a.userId))
@@ -142,9 +142,9 @@ export function routes(deps: ApiDeps) {
     const a = c.get("actor");
     if (!a.instanceAdmin) throw new ApiError(403, "only an instance admin creates workspaces");
     // How it sells decides the numbers and words it opens with (B251).
-    const { name, kind, currency } = await body(c.req.raw, z.object({ name: z.string().trim().min(1).max(100), kind: z.enum(["shop", "leads", "both"]).default("shop"), currency: CURRENCY.optional() }));
+    const { name, kind, buyers, currency } = await body(c.req.raw, z.object({ name: z.string().trim().min(1).max(100), kind: z.enum(["shop", "leads", "both"]).default("shop"), buyers: z.enum(["people", "companies", "both"]).default("people"), currency: CURRENCY.optional() }));
     const ws = await asSystem(deps.db, async (tx) => {
-      const [w] = await tx.insert(workspaces).values({ name, kind, ...(currency && { currency }) }).returning();
+      const [w] = await tx.insert(workspaces).values({ name, kind, buyers, ...(currency && { currency }) }).returning();
       await tx.insert(members).values({ workspaceId: w!.id, userId: a.userId, role: "owner" });
       return w!;
     });
@@ -228,7 +228,7 @@ export function routes(deps: ApiDeps) {
     need(m, "manage");
     const b = await body(
       c.req.raw,
-      z.object({ approvals: z.enum(["off", "all", "protected"]).optional(), kind: z.enum(["shop", "leads", "both"]).optional(), currency: CURRENCY.optional() }).refine((s) => Object.keys(s).length > 0, { message: "nothing to change" }),
+      z.object({ approvals: z.enum(["off", "all", "protected"]).optional(), kind: z.enum(["shop", "leads", "both"]).optional(), buyers: z.enum(["people", "companies", "both"]).optional(), currency: CURRENCY.optional() }).refine((s) => Object.keys(s).length > 0, { message: "nothing to change" }),
     );
     await c.get("ws")(async (tx) => {
       const { currency, ...rest } = b;
