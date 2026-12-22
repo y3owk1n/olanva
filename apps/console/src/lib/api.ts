@@ -162,7 +162,14 @@ export type Draft = {
   approvers?: string[];
   // Things to know before publishing, such as a codeless rule reporting revenue (B166).
   warnings: { item: string; message: string }[];
+  // Changes that can't go live yet, with the settings or tools each waits for (B293).
+  unfinished: Record<string, { needs: string[] }>;
 };
+
+// One client's setup, to start another from (B292).
+export type SetupPart = "tracking" | "tools" | "audiences" | "consent" | "page" | "alerts";
+export type Setup = { olanva: "setup"; version: 1; name: string; kind: Workspace["kind"]; buyers: Workspace["buyers"]; config: Pick<Config, "plan" | "destinations" | "audiences" | "rules" | "consent">; alerts: { name: string }[] };
+export type SetupLeft = { item: string; why: "here" | "tool" | "person" | "fixed" };
 
 export type JsonSchema = {
   type?: string;

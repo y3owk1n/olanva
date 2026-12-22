@@ -32,6 +32,14 @@ export type ConfigIssue = { path: string; message: string };
 const withoutSecrets = (module: DestinationModule<any>): z.ZodType =>
   module.settings instanceof z.ZodObject ? module.settings.partial(Object.fromEntries(module.secrets.map((s) => [s, true])) as Record<string, true>) : module.settings;
 
+// B293: what a destination still lacks before it can go live, as the names people see. Any of its
+// secrets that has to be there comes with a connection.
+export function unfinished(d: Config["destinations"][string], module: DestinationModule<any> | undefined): string[] {
+  if (!module || !(module.settings instanceof z.ZodObject)) return [];
+  const missing = Object.entries(module.settings.shape as Record<string, z.ZodType>).filter(([k, s]) => !(k in d.settings) && !(module.secrets.includes(k) && d.connection) && !s.safeParse(undefined).success);
+  return missing.map(([k, s]) => (z.toJSONSchema(s, { io: "input", unrepresentable: "any" }) as { title?: string }).title ?? k);
+}
+
 // A credential in a destination's settings, which every role can read (B124). A draft save refuses these.
 export function credentialIssues(config: Config, catalogue: Record<string, DestinationModule<any>>): ConfigIssue[] {
   const issues: ConfigIssue[] = [];

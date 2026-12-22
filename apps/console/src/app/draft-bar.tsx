@@ -161,7 +161,9 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
   const preview = useQuery({ queryKey: ["preview", path, d?.revision], queryFn: () => get<Preview>(`${path}/preview`), enabled: touchesDestinations });
   if (!d || d.changes.length === 0) return null;
 
-  const chosen = (x: typeof d) => x.changes.filter((c) => !left.has(c.item));
+  // One that still needs something can't go live, so it waits without holding up the rest (B293).
+  const waits = (c: Change) => d.unfinished[c.item]?.needs;
+  const chosen = (x: typeof d) => x.changes.filter((c) => !left.has(c.item) && !x.unfinished[c.item]);
   const picked = chosen(d);
   // B136: payloads the draft would send that fail the vendor's checks.
   const issues = (preview.data?.destinations ?? []).filter((p) => picked.some((c) => c.item === `destinations.${p.name}`)).reduce((n, p) => n + p.issues, 0);
@@ -234,6 +236,8 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
   const others = (c: Change) => (d.approvers ?? []).filter((a) => !c.editedBy.includes(a));
   const stuck = waiting.some((c) => others(c).length === 0);
   const names = [...new Set(waiting.flatMap(others))];
+  const unready = d.changes.filter(waits).length;
+  const here = `/w/${ws.id}`;
   // Nothing to act on, so a phone leaves it out and the bar stays one line.
   const plain = !confirming && !d.rebaseNeeded && !waiting.length;
   const status = confirming
@@ -246,7 +250,9 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
           : "No one else can approve this yet. Make another member an approver, or turn approval off in Settings."
         : waiting.length
           ? `Waiting for ${names.length > 2 ? `${names.slice(0, 2).join(", ")} or another approver` : names.join(" or ")} to approve`
-          : "Nothing goes live until you publish";
+          : unready
+            ? `${plural(unready, "change")} still ${unready === 1 ? "needs" : "need"} something, and ${unready === 1 ? "waits" : "wait"}`
+            : "Nothing goes live until you publish";
 
   const panel = (
           <div className="max-h-[min(70dvh,44rem)] overflow-y-auto overscroll-contain bg-card px-4 py-5 text-card-foreground md:px-6">
@@ -266,7 +272,8 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
                 <li key={c.item} className="flex items-start gap-3">
                   <Checkbox
                     id={`pick-${c.item}`}
-                    checked={!left.has(c.item)}
+                    checked={!left.has(c.item) && !waits(c)}
+                    disabled={!!waits(c)}
                     onCheckedChange={(on) =>
                       setLeft((x) => {
                         const n = new Set(x);
@@ -287,6 +294,16 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
                       By {c.editedBy.join(", ") || "someone"}
                       {needsApproval(d, c) && (c.approvedBy.length ? `. Approved by ${c.approvedBy.join(", ")}` : others(c).length ? `. Waiting for ${others(c).join(" or ")}` : ". No one else can approve it")}
                     </p>
+                    {waits(c) && (
+                      <p className="mt-1 flex flex-wrap items-baseline gap-x-2 text-sm">
+                        <span>{c.item.startsWith("audiences.") ? `Waits for ${waits(c)!.join(" and ")}.` : `Still needs ${waits(c)!.join(" and ")}.`}</span>
+                        {c.item.startsWith("destinations.") && (
+                          <Link to={`${here}/${c.item.replace(".", "/")}`} onClick={() => setOpen(false)} className="font-medium underline underline-offset-4">
+                            Finish it
+                          </Link>
+                        )}
+                      </p>
+                    )}
                     <Fields c={c} module={moduleOf(c)} />
                   </div>
                   {can(ws, "edit") && (

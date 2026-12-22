@@ -1,6 +1,6 @@
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
-import { applyItems, configSchema, credentialIssues, diff, EMPTY_CONFIG, isProtected, itemHash, items, purchasesFor, validateConfig, type Config, type ConfigIssue } from "@olanva/config";
+import { applyItems, configSchema, credentialIssues, diff, EMPTY_CONFIG, isProtected, itemHash, items, purchasesFor, unfinished, validateConfig, type Config, type ConfigIssue } from "@olanva/config";
 import { approvals, configVersions, connections, drafts, members, sources, workspaces, type Tx } from "@olanva/db";
 import { audit } from "./audit.js";
 import { keptFrom, notHere } from "./availability.js";
@@ -30,7 +30,7 @@ export async function draftView(deps: ApiDeps, tx: Tx, ws: string) {
   const pub = await published(tx, ws);
   const [d] = await tx.select().from(drafts).where(eq(drafts.workspaceId, ws));
   const [w] = await tx.select({ approvals: workspaces.approvals, draftRevision: workspaces.draftRevision }).from(workspaces).where(eq(workspaces.id, ws));
-  if (!d) return { revision: w!.draftRevision, baseVersion: pub.version, published: pub.version, rebaseNeeded: false, approvals: w!.approvals, config: pub.config, changes: [], warnings: warnings(deps, pub.config) };
+  if (!d) return { revision: w!.draftRevision, baseVersion: pub.version, published: pub.version, rebaseNeeded: false, approvals: w!.approvals, config: pub.config, changes: [], unfinished: {}, warnings: warnings(deps, pub.config) };
   const config = configSchema.parse(d.body);
   const base = (await versionConfig(tx, ws, d.baseVersion)) ?? pub.config;
   const di = items(config);
@@ -74,8 +74,24 @@ export async function draftView(deps: ApiDeps, tx: Tx, ws: string) {
     approvals: w!.approvals,
     config,
     changes: changes.map(({ editors, ...c }) => ({ ...c, editedBy: editors.map((e) => who.get(e) ?? e), approvedBy: c.approvedBy.map((a) => who.get(a) ?? a) })),
+    unfinished: unfinishedIn(deps, base, config),
     warnings: warnings(deps, config),
   };
+}
+
+// B293: changes that can't go live yet, each with what it waits for.
+function unfinishedIn(deps: ApiDeps, base: Config, config: Config): Record<string, { needs: string[] }> {
+  const out: Record<string, { needs: string[] }> = {};
+  for (const [name, d] of Object.entries(config.destinations)) {
+    const needs = unfinished(d, deps.catalogue[d.module]);
+    if (needs.length) out[`destinations.${name}`] = { needs };
+  }
+  // An audience can't name a tool that isn't live.
+  for (const [name, a] of Object.entries(config.audiences)) {
+    const waits = a.destinations.filter((x) => out[`destinations.${x}`] && !base.destinations[x]);
+    if (waits.length) out[`audiences.${name}`] = { needs: waits.map((x) => deps.catalogue[config.destinations[x]!.module]?.title ?? x) };
+  }
+  return out;
 }
 
 // B166: a codeless rule whose event an ad platform takes as a purchase reports revenue the browser saw.

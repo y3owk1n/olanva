@@ -133,7 +133,7 @@ export function Destinations() {
                     </ItemContent>
                     <ItemActions className="gap-4 max-sm:basis-full max-sm:pl-13">
                       {health.data?.days[name] && <Week days={health.data.days[name]} small />}
-                      {change && <Badge className="bg-draft/10 text-draft">{change === "added" ? "Not published yet" : "Unpublished changes"}</Badge>}
+                      {draft.data?.unfinished[`destinations.${name}`] ? <Badge variant="secondary">Finish setting up</Badge> : change && <Badge className="bg-draft/10 text-draft">{change === "added" ? "Not published yet" : "Unpublished changes"}</Badge>}
                       {!d.enabled ? (
                         <span className="text-muted-foreground">Off</span>
                       ) : stopped.has(d.module) ? (
@@ -587,6 +587,7 @@ export function DestinationView() {
     });
   const conn = connections.data?.find((c) => c.name === d.connection);
   const change = draft.data.changes.find((c) => c.item === `destinations.${name}`)?.change;
+  const needs = draft.data.unfinished[`destinations.${name}`]?.needs;
   const settingKeys = Object.keys(module.settings.properties ?? {}).filter((k) => !module.secrets.includes(k));
 
   return (
@@ -615,6 +616,14 @@ export function DestinationView() {
       >
         {edit && remove(module.title)}
       </PageHeader>
+      {needs && (
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card px-5 py-4">
+          <p>
+            <span className="font-semibold">Almost there.</span> It still needs {new Intl.ListFormat("en").format(needs)}.
+          </p>
+          {edit && <Button onClick={() => setEditing(true)}>Finish setting up</Button>}
+        </div>
+      )}
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="grid min-w-0 content-start gap-6">
