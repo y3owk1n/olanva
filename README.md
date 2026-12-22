@@ -153,14 +153,12 @@ serves the console. They share one image and scale on their own.
 - **No connection has been tried on a live account.** Each is built from the
   tool's own docs and tested against a stand-in. Use the test on a tool's page
   first, and keep the pixel you have.
-- No published image. You build it from this repo.
-- Nothing on npm. That covers the server SDK, the command line and the plugin
-  kit. [Plugins](docs/plugins.md#write-a-plugin) says what it means for
-  writing one.
-- No public plugin index. The list of built-ins and its format are in
-  [`index/`](index/README.md), and each install chooses which index to read.
-- Plugins with code are not sandboxed. One runs with full access to your data. A
-  tool you make on the page has no code.
+- **No hosted version.** You need a server of your own.
+- **No mobile apps.** It covers websites, servers and the tools you connect.
+- **Credit goes to one visit**, the last or the first. None is shared between
+  several.
+- **No published image or packages.** You build it from this repo, and servers
+  send events as [plain requests](docs/connect-your-site.md#events-from-your-server).
 
 ## Licence
 
