@@ -41,4 +41,5 @@ and `build`. The scope is the package, page or tool. One change per commit, on
 ## Done means
 
 `pnpm turbo run typecheck build` passes, the package's tests pass, and for
-anything seen, the browser tests in `e2e` pass and you looked at it.
+anything seen, the browser tests in `e2e` pass and you looked at it. `test:all` tries
+the console in every browser too, for a release.

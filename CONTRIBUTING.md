@@ -55,6 +55,13 @@ pnpm --filter @olanva/e2e exec playwright install chromium firefox webkit
 pnpm test
 ```
 
+While working, run only what you touched, such as
+`pnpm --filter @olanva/e2e exec playwright test -g "B306" --project=chromium`.
+
+What runs on a site is tried in three browsers and the console in one. Before a
+release, or after changing how the console's pages load, print or download, run
+`pnpm --filter @olanva/e2e test:all`.
+
 Each promise in `prd/behaviours.md` has a number, and its test starts with it. A
 change in behaviour changes that file and its test together. Nothing else needs
 a test.
