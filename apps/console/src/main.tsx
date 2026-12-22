@@ -20,20 +20,36 @@ const queries = new QueryClient({
   },
 });
 
-// Each page is its own file, fetched when first opened, so signing in loads only what it shows.
-const page = <N extends string>(load: () => Promise<Record<N, ComponentType>>, name: N) => ({ lazy: async () => ({ Component: (await load())[name] }) });
-// A newer version went live since this tab was opened, and the page asked for has a new file name.
-// Leaving a page also stops its files, and a reload then would stop where they are going.
+// Leaving a page also stops its files, which is no reason to load anything again. A download looks
+// like leaving too, so it doesn't count for long.
 let leaving = false;
-addEventListener("beforeunload", () => (leaving = true));
-addEventListener("pageshow", () => (leaving = false));
-addEventListener("vite:preloadError", (e) => {
-  if (leaving) return;
-  const last = Number(sessionStorage.getItem("reloaded"));
-  if (Date.now() - last < 10_000) return;
-  sessionStorage.setItem("reloaded", String(Date.now()));
-  e.preventDefault();
-  location.reload();
+addEventListener("beforeunload", () => {
+  leaving = true;
+  setTimeout(() => (leaving = false), 3_000);
+});
+// B313: a newer version went live since this tab was opened, and the page asked for has a new file
+// name. Loading it afresh, where they were going, gets the new one. Once, so a page that is really
+// broken still says so.
+function afresh(): boolean {
+  if (leaving) return true;
+  const last = Number(sessionStorage.getItem("afresh"));
+  if (Date.now() - last < 10_000) return false;
+  sessionStorage.setItem("afresh", String(Date.now()));
+  const to = router.state.navigation.location ?? router.state.location;
+  location.replace(`${to.pathname}${to.search}${to.hash}`);
+  return true;
+}
+// Each page is its own file, fetched when first opened, so signing in loads only what it shows.
+const page = <N extends string>(load: () => Promise<Record<N, ComponentType>>, name: N) => ({
+  lazy: async () => {
+    try {
+      return { Component: (await load())[name] };
+    } catch (err) {
+      // Never settles, as the page it was for is going away.
+      if (afresh()) return new Promise<never>(() => {});
+      throw err;
+    }
+  },
 });
 
 const router = createBrowserRouter([

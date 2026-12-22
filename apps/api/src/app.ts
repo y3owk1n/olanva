@@ -38,6 +38,8 @@ export function createApi(deps: ApiDeps) {
   if (deps.consoleDir) {
     const dir = deps.consoleDir;
     app.use("/assets/*", serveStatic({ root: dir, onFound: (_, c) => c.header("cache-control", "public, max-age=31536000, immutable") }));
+    // One from an older build. The shell in its place would be read as a script.
+    app.get("/assets/*", (c) => c.text("no such file", 404));
     // The console routes in the browser, so any other page gets its shell.
     app.get("*", async (c) => {
       if (c.req.path.startsWith("/api/")) return c.json({ error: { message: "no such route" } }, 404);
