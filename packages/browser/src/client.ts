@@ -2,6 +2,7 @@ import { allows, granted, policy, type Policy } from "@olanva/consent";
 import { deriveEventId, uuidv7 } from "@olanva/ids";
 import { watchCmp } from "./cmp.js";
 import { startCodeless, type CodelessRule } from "./codeless.js";
+import { onPage } from "./navigation.js";
 import { fillVisitorFields } from "./visitor-field.js";
 
 export const VERSION = "0.0.0";
@@ -23,6 +24,8 @@ export type ClientOptions = {
   rules?: CodelessRule[];
   // Hidden form fields to fill with the visitor's id (B202).
   formFields?: string[];
+  // Counts each page by itself (B328).
+  pages?: boolean;
 };
 
 // As @olanva/config's browserPlan gives it.
@@ -423,16 +426,19 @@ export function createClient(opts: ClientOptions) {
   });
   fillVisitorFields(opts.formFields ?? [], () => (!who.ephemeral && answer?.purposes.includes(rules.identity.purpose) ? who.anonymousId : undefined));
 
-  // Last, as a page left early is counted by listeners above and Chrome calls them in this order.
-  addEventListener("pagehide", beacon);
+  const page = (name?: unknown, properties?: Props): Props => ({ type: "page", ...(name === undefined ? {} : { name }), properties: { ...context().page, ...properties } });
+  // B328: whether the site has counted the page it is on itself, which stands in for ours.
+  let counted = false;
 
   // Each call returns the event id, to pass to a backend as x-ol-event-id (D8).
-  return {
+  const client = {
     // Pass the same dedupKey (an order id, say) on the server to share the id (D8).
     track: (...[event, properties = {}, opts]: TrackArgs<TrackOptions>) =>
       enqueue({ type: "track", event, properties }, undefined, eventId(event, opts)),
-    page: (name?: string, properties: Props = {}) =>
-      enqueue({ type: "page", ...(name === undefined ? {} : { name }), properties: { ...context().page, ...properties } }),
+    page: (name?: string, properties: Props = {}) => {
+      counted = true;
+      return enqueue(page(name, properties));
+    },
     identify: (id?: string, traits: Props = {}) => {
       if (id !== undefined) userId = id;
       return enqueue({ type: "identify", traits });
@@ -455,14 +461,28 @@ export function createClient(opts: ClientOptions) {
       if (method === "identify" && typeof args[0] === "string") userId = args[0];
       const fields: Record<string, (a: unknown[]) => Props> = {
         track: (a) => ({ type: "track", event: a[0], properties: a[1] ?? {} }),
-        page: (a) => ({ type: "page", ...(a[0] === undefined ? {} : { name: a[0] }), properties: { ...context().page, ...((a[1] as Props) ?? {}) } }),
+        page: (a) => page(a[0], a[1] as Props | undefined),
         identify: (a) => ({ type: "identify", traits: a[1] ?? {} }),
         group: (a) => ({ type: "group", groupId: a[0], traits: a[1] ?? {} }),
       };
+      if (method === "page") counted = true;
       const f = fields[method];
       if (f) enqueue(f(args), timestamp, method === "track" ? eventId(String(args[0]), args[2] as TrackOptions | undefined) : uuidv7());
     },
   };
+  // A page is its path, or its #/path in an app that routes by one. What follows a ? sorts and filters.
+  if (opts.pages)
+    onPage(
+      (u) => u.pathname + (u.hash.startsWith("#/") ? u.hash : ""),
+      () => {
+        const at = new Date().toISOString();
+        counted = false;
+        return () => counted || void enqueue(page(), at);
+      },
+    );
+  // Last, as a page left early is counted by listeners above and Chrome calls them in this order.
+  addEventListener("pagehide", beacon);
+  return client;
 }
 
 export type Client = ReturnType<typeof createClient>;

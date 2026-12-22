@@ -23,6 +23,7 @@ compare the two on how easily a question gets answered.
 | Links | short links on the site's own address | B325 |
 | Traffic by weekday and hour | the same, for orders too | B327 |
 | MCP | the same, with a key that only reads the reports | B326 |
+| The tag counts pages by itself, in single page apps too | the same, by path, so a sort or filter is not a page | B328 |
 
 ## Left out
 

@@ -39,6 +39,10 @@ window.olanva=window.olanva||[];["track","page","identify","group","consent"].fo
 <script async src="/_e/v1/sdk.js?k=YOUR_WRITE_KEY"></script>
 ```
 
+That counts each page a visitor opens, in a single page app too, where a new path is a new
+page. If your site calls `olanva.page()` for a page, that call is used instead. To send
+every page yourself, add `data-pages="off"` to the second script.
+
 ## 4. Track what matters
 
 ```js

@@ -70,13 +70,15 @@ if (script && !(w.olanva && !Array.isArray(w.olanva))) {
   const src = new URL(script.src);
   // The site's own path, or the source's collect host when the script came from there (D4, B229).
   const endpoint = (src.origin === location.origin ? "" : src.origin) + src.pathname.replace(/\/v1\/sdk\.js$/, "");
-  const start = () => {
+  const begin = () => {
     const writeKey = src.searchParams.get("k") ?? "";
-    const client = createClient({ ...config, writeKey, endpoint });
+    const client = createClient({ ...config, writeKey, endpoint, pages: script.dataset["pages"] !== "off" });
     const pending = Array.isArray(w.olanva) ? w.olanva : [];
     w.olanva = client;
     for (const [time, method, ...args] of pending) client.replay(time, method, args);
   };
+  // B328: Chrome can load a page ahead of a click that never comes, so nothing starts until it is opened.
+  const start = () => ((document as { prerendering?: boolean }).prerendering ? document.addEventListener("prerenderingchange", begin, { once: true }) : begin());
   // A dry run: no client, so nothing is sent from this tab. The stub keeps the site's calls harmless.
   const tagger = () => {
     const t = document.createElement("script");

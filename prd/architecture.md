@@ -118,6 +118,7 @@ and are bound to the origins the config allows.
 ## Browser SDK
 
 - Loaded from the own-origin path as one bundle the collector assembles on publish (D16). A source with a collect host (D4) loads it from that host instead, and the SDK then sends to the host it came from, with `credentials: "include"`.
+- Counts each page once it settles, by path, unless the site counted it or the tag says `data-pages="off"` (B328). Starts only once a page loaded ahead is opened.
 - Holds a queue in memory and in `localStorage`. Flushes on 10 events, 2
   seconds, or `pagehide` (via `sendBeacon` or `fetch` with `keepalive`).
 - Sends the CMP's answer to `/v1/consent` as soon as it arrives on each

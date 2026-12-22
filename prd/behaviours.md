@@ -56,6 +56,10 @@ payload a destination module produces. The tag is the build order step in
 - B14 [1] `olanva workspace create <name>` prints the new workspace id, and
   `olanva source create` prints the source's write key, plus a secret for
   a server source. The secret is shown once and stored only as a hash.
+- B328 [1] The tag alone counts each page a visitor opens, with nothing else to call. In an app
+  that never reloads, a new path is a new page, and a sort, a filter or a jump down the page is
+  not. A site that calls `page` for one itself isn't counted twice, and `data-pages="off"` on the
+  tag leaves it to the site. A page the browser loads ahead counts once it is opened.
 - B215 [1] An event from a page whose address carries `utm_` parameters has
   `context.campaign`, with `name` from `utm_campaign` and `source`,
   `medium`, `term` and `content` from the rest, as analytics.js sends it.

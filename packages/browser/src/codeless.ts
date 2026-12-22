@@ -1,3 +1,5 @@
+import { onPage } from "./navigation.js";
+
 // Codeless events (D24): published rules that emit planned events from the page, once per match
 // (B160). Never what a visitor types (B161). The one exception is a submit rule's identify field,
 // read on submit only and only with the identity purpose granted.
@@ -109,38 +111,6 @@ export function targets(r: CodelessRule): Element[] | "page" | "dataLayer" | "el
   }
 }
 
-// Runs fn once the page has its content: parsed, then no DOM change for 150ms (2s at most), so
-// after a route change the new page is the one read. The returned function runs it at once if
-// it has not run, for when the visitor moves on first.
-function settled(fn: () => void): () => void {
-  let done = false;
-  let stop = () => {};
-  const finish = () => {
-    if (done) return;
-    done = true;
-    stop();
-    fn();
-  };
-  const run = () => {
-    if (done) return;
-    let quiet = setTimeout(finish, 150);
-    const cap = setTimeout(finish, 2000);
-    const mo = new MutationObserver(() => {
-      clearTimeout(quiet);
-      quiet = setTimeout(finish, 150);
-    });
-    mo.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
-    stop = () => {
-      mo.disconnect();
-      clearTimeout(quiet);
-      clearTimeout(cap);
-    };
-  };
-  if (document.readyState === "loading") addEventListener("DOMContentLoaded", run, { once: true });
-  else run();
-  return finish;
-}
-
 const toNumber = (s: string) => {
   const n = Number.parseFloat(s.replace(/[^\d.-]/g, ""));
   return Number.isFinite(n) ? n : undefined;
@@ -218,39 +188,16 @@ export function startCodeless(rules: CodelessRule[], emit: Emit): void {
   }
 
   const pages = of("page");
-  if (pages.length) {
-    // A page is its address without the fragment, so jumping to an anchor is not a new page.
-    const page = (href: string) => href.split("#")[0]!;
-    let last = "";
-    let pending: (() => void) | undefined;
-    // Matched on the URL as it changes, read once that page has settled, or as the visitor
-    // leaves it, while it still shows.
-    const visit = () => {
-      const href = page(location.href);
-      if (href === last) return;
-      last = href;
-      const matched = pages.filter((r) => urlMatches(r.trigger.url));
-      pending = matched.length ? settled(() => matched.forEach((r) => fire(r, {}))) : undefined;
-    };
-    visit();
-    // Single page apps move with pushState, replaceState and the back button. A call that keeps
-    // the address (routers make them on start) leaves the pending read waiting.
-    for (const m of ["pushState", "replaceState"] as const) {
-      const original = history[m];
-      history[m] = function (this: History, ...args: Parameters<History["pushState"]>) {
-        const to = args[2] == null ? last : page(new URL(String(args[2]), location.href).href);
-        if (to !== last) pending?.();
-        original.apply(this, args);
-        visit();
-      };
-    }
-    addEventListener("popstate", () => {
-      if (page(location.href) !== last) pending?.();
-      visit();
-    });
-    // Leaving before the page settles still counts the view.
-    addEventListener("pagehide", () => pending?.());
-  }
+  if (pages.length)
+    // A page is its address without the fragment, so jumping to an anchor is not a new page. Matched
+    // on the URL as it changes, read once that page has settled.
+    onPage(
+      (u) => u.href.split("#")[0]!,
+      () => {
+        const matched = pages.filter((r) => urlMatches(r.trigger.url));
+        return matched.length ? () => matched.forEach((r) => fire(r, {})) : undefined;
+      },
+    );
 
   const clicks = of("click");
   if (clicks.length)

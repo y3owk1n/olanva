@@ -100,3 +100,87 @@ test("B315 someone from the shop opens one link, and their browser counts for no
   await expect.poll(async () => (await queued([id])).length, { timeout: 10_000 }).toBe(1);
   expect((await asSystem(site.t.db, (tx) => tx.select().from(ingestQueue))).some((r) => (r.body as any).event === "Own Click")).toBe(false);
 });
+
+type Seen = { name?: string; path: string; title: string };
+// Page views a site got, in the order they happened.
+async function views(at: Site): Promise<Seen[]> {
+  const rows = await asSystem(at.t.db, (tx) => tx.select().from(ingestQueue));
+  return rows
+    .map((r) => r.body as { type: string; name?: string; timestamp: string; context: { page: { path: string } }; properties: { title: string } })
+    .filter((b) => b.type === "page")
+    .sort((a, b) => a.timestamp.localeCompare(b.timestamp))
+    .map((b) => ({ ...(b.name && { name: b.name }), path: b.context.page.path, title: b.properties.title }));
+}
+
+test.describe("B328 pages", () => {
+  let site: Site;
+  const html = (path: string, body: string) => site.files.set(path, { type: "text/html", body: `<!doctype html>${body}` });
+  test.beforeEach(async () => {
+    site = await startSite();
+    html("/", `<title>Home</title>${snippet(site.writeKey)}`);
+    html("/next", "<title>Next</title>");
+  });
+  test.afterEach(async () => {
+    await site.close();
+  });
+
+  test("B328 the tag alone counts each page, in an app that never reloads too", async ({ page }) => {
+    await page.goto(site.origin);
+    await loaded(page);
+    await expect.poll(() => views(site), { timeout: 10_000 }).toEqual([{ path: "/", title: "Home" }]);
+    await page.evaluate(() => {
+      history.pushState({}, "", "/mugs");
+      document.title = "Mugs";
+    });
+    await expect.poll(() => views(site), { timeout: 10_000 }).toHaveLength(2);
+    // Sorting a list and jumping down the page are the same page.
+    await page.evaluate(() => {
+      history.replaceState({}, "", "/mugs?sort=price");
+      history.pushState({}, "", "/mugs?sort=price#reviews");
+    });
+    await page.goBack();
+    await page.goBack();
+    await expect.poll(() => views(site), { timeout: 10_000 }).toHaveLength(3);
+    // Gone before it settled, and still counted.
+    await page.evaluate(() => {
+      history.pushState({}, "", "/cups");
+      document.title = "Cups";
+    });
+    await page.goto(`${site.origin}/next`);
+    await expect.poll(async () => (await views(site)).map((v) => v.path), { timeout: 10_000 }).toEqual(["/", "/mugs", "/", "/cups"]);
+    expect((await views(site))[1]).toEqual({ path: "/mugs", title: "Mugs" });
+  });
+
+  test("B328 a site that counts a page itself isn't counted twice, and can turn it off", async ({ page }) => {
+    html("/own", `<title>Own</title>${snippet(site.writeKey)}<script>olanva.page("Mine")</script>`);
+    html("/off", `<title>Off</title>${snippet(site.writeKey).replace("<script async", '<script async data-pages="off"')}`);
+    await page.goto(`${site.origin}/own`);
+    await loaded(page);
+    await page.evaluate(() => {
+      history.pushState({}, "", "/own/two");
+      (window as unknown as { olanva: { page: Call } }).olanva.page("Two");
+    });
+    await page.waitForTimeout(500);
+    await page.goto(`${site.origin}/off`);
+    await loaded(page);
+    await page.waitForTimeout(500);
+    const last = await track(page, "B328 Off");
+    await expect.poll(async () => (await asSystem(site.t.db, (tx) => tx.select().from(ingestQueue))).some((r) => r.eventId === last), { timeout: 10_000 }).toBe(true);
+    expect((await views(site)).map((v) => v.name)).toEqual(["Mine", "Two"]);
+  });
+
+  test("B328 a page the browser loads ahead counts only once it is opened", async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(document, "prerendering", { configurable: true, get: () => !(window as unknown as { opened?: boolean }).opened });
+    });
+    await page.goto(site.origin);
+    await page.evaluate(() => (window as unknown as { olanva: { track: Call } }).olanva.track("B328 Early"));
+    await page.waitForTimeout(3000);
+    expect(await asSystem(site.t.db, (tx) => tx.select().from(ingestQueue))).toEqual([]);
+    await page.evaluate(() => {
+      (window as unknown as { opened: boolean }).opened = true;
+      document.dispatchEvent(new Event("prerenderingchange"));
+    });
+    await expect.poll(() => views(site), { timeout: 10_000 }).toEqual([{ path: "/", title: "Home" }]);
+  });
+});
