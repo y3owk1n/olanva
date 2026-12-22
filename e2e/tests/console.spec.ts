@@ -1703,7 +1703,7 @@ test("B284 B285 an admin makes a tool from the example in its docs, sets it up, 
   await expect(preview).toContainText('activity: "purchase"');
   await page.getByRole("button", { name: "Add this tool" }).click();
 
-  const sheet = page.getByRole("dialog", { name: /Acme Rewards/ });
+  const sheet = page.getByRole("dialog", { name: /^Acme Rewards/ });
   await expect(sheet).toContainText("no code in it");
   await sheet.getByRole("link", { name: "Set up" }).click();
   await page.waitForURL(new RegExp(`/w/${ws}/destinations`));
@@ -1737,7 +1737,8 @@ test("B284 B285 an admin makes a tool from the example in its docs, sets it up, 
   await page.getByLabel("Field 4 text").fill("silver");
   await page.getByRole("button", { name: "Save it" }).click();
   await expect(page.getByText("Acme Rewards is changed")).toBeVisible();
-  await page.keyboard.press("Escape");
+  await sheet.getByRole("button", { name: "Close" }).click();
+  await expect(sheet).toHaveCount(0);
   await page.getByRole("button", { name: "Add your own" }).click();
   await page.getByLabel(/^Use a file/).setInputFiles({ name: "acme-rewards.json", mimeType: "application/json", buffer: file });
   await expect(page.getByRole("dialog")).toContainText("Version 1.0.0, in place of 1.0.1");
