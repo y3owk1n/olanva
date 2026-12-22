@@ -178,6 +178,7 @@ export type JsonSchema = {
 export type Tier = "built-in" | "verified" | "community";
 // A plugin the index lists that isn't installed here yet (B239).
 export type Listed = { package: string; kind: "destination" | "source"; name: string; title: string; category: Module["category"]; tier: Tier; description: string; owner: string; repo: string };
+export const mayUse = (t: { plugin: PluginOf | null }, workspace: string) => !t.plugin?.workspaces || t.plugin.workspaces.includes(workspace);
 // What a plugin says one of its tools does (B201).
 export type Declared = { kind: "destination" | "source"; name: string; title: string; hosts: string[]; purposes: string[]; browser?: string };
 export type InstalledPlugin = {
@@ -190,13 +191,17 @@ export type InstalledPlugin = {
   installedAt: string;
   tier: Tier | null;
   // Every workspace that uses it, which removing it waits on.
-  usedBy: string[];
+  usedBy: { id: string; name: string }[];
+  // The ids that may use it, or null for every workspace.
+  workspaces: string[] | null;
   status: "loaded" | "refused" | "loading";
   reason?: string;
 };
+// workspaces: the user's own that may use it, or null for every one (B245).
+export type PluginOf = { package: string; tier: Tier | null; description: string | null; workspaces: string[] | null };
 export type Module = {
   // The plugin that adds it, unless it comes with Fluxwren.
-  plugin: { package: string; tier: Tier | null; description: string | null } | null;
+  plugin: PluginOf | null;
   name: string;
   title: string;
   category: "ads" | "analytics" | "messaging" | "warehouse" | "other";
@@ -319,7 +324,7 @@ export type Source = {
   collector?: string | null;
 };
 // A source connector in the catalogue, its settings as JSON Schema.
-export type Connector = { name: string; title: string; kind: "webhook" | "pull"; secrets: string[]; guide: string[]; settings: JsonSchema };
+export type Connector = { plugin: PluginOf | null; name: string; title: string; kind: "webhook" | "pull"; secrets: string[]; guide: string[]; settings: JsonSchema };
 // B189
 export type SourceHealth = {
   lastOkAt: string | null;

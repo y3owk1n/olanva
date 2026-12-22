@@ -8,6 +8,7 @@ import { CopyButton } from "@/components/copy-button";
 import { TIER, TierBadge } from "@/components/tier-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Label } from "@/components/ui/label";
@@ -15,29 +16,31 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
-import { call, type Declared, type InstalledPlugin, type Workspace } from "@/lib/api";
+import { call, mayUse, type Declared, type InstalledPlugin, type Workspace } from "@/lib/api";
 import { when } from "@/lib/format";
 import { can, showError } from "@/lib/workspace";
 import { Port, type Tool } from "./tools";
 
 type Target = { tool: Tool; package?: undefined } | { tool?: undefined; package: string; version: string };
+type Shown = { target: Target; admin: boolean; workspaces: Workspace[]; plugins: InstalledPlugin[]; everywhere: { id: string; name: string }[]; onClose: () => void };
 type Inspected = { plugin: { package: string; version: string; integrity: string; manifest: { modules: Declared[] } }; taken?: string };
 
 const newer = (a: string, b: string) => a.localeCompare(b, "en", { numeric: true }) > 0;
 const names = (list: string[]) => new Intl.ListFormat("en").format(list);
 
 // Everything about one tool: setting it up, who uses it, and for an admin its plugin.
-export function ToolSheet({ open, target, admin, workspaces, plugins, onClose }: { open: boolean; target: Target | undefined; admin: boolean; workspaces: Workspace[]; plugins: InstalledPlugin[]; onClose: () => void }) {
+// everywhere: every workspace on the instance, for an admin to choose from (B245).
+export function ToolSheet({ open, target, ...props }: { open: boolean; target: Target | undefined } & Omit<Shown, "target">) {
   return (
-    <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
+    <Sheet open={open} onOpenChange={(o) => !o && props.onClose()}>
       <SheetContent className="w-full gap-0 overflow-y-auto ease-out data-[state=closed]:duration-200 data-[state=open]:duration-300 sm:max-w-md">
-        {target && <Body key={target.tool?.package ?? target.tool?.id ?? target.package} target={target} admin={admin} workspaces={workspaces} plugins={plugins} onClose={onClose} />}
+        {target && <Body key={target.tool?.package ?? target.tool?.id ?? target.package} {...props} target={target} />}
       </SheetContent>
     </Sheet>
   );
 }
 
-function Body({ target, admin, workspaces, plugins, onClose }: { target: Target; admin: boolean; workspaces: Workspace[]; plugins: InstalledPlugin[]; onClose: () => void }) {
+function Body({ target, admin, workspaces, plugins, everywhere, onClose }: Shown) {
   const qc = useQueryClient();
   const { tool } = target;
   const pkg = tool ? tool.package : target.package;
@@ -69,6 +72,8 @@ function Body({ target, admin, workspaces, plugins, onClose }: { target: Target;
 
   const title = tool?.title ?? (seen.data ? names(seen.data.plugin.manifest.modules.map((m) => m.title)) : target.package!);
   const ready = tool?.state === "ready" && plugin?.status !== "loading";
+  // The user's workspaces that may use it.
+  const on = tool ? workspaces.filter((w) => [tool.sends, tool.brings].some((t) => t && mayUse(t, w.id))) : [];
   const update = plugin && seen.data && newer(seen.data.plugin.version, plugin.version) ? seen.data.plugin : undefined;
   const hosts = (ms: Declared[]) => [...new Set(ms.flatMap((m) => m.hosts))];
   const added = update && plugin ? hosts(update.manifest.modules).filter((h) => !hosts(plugin.modules.modules).includes(h)) : [];
@@ -114,14 +119,23 @@ function Body({ target, admin, workspaces, plugins, onClose }: { target: Target;
                     <path d="M5 12.5l4.5 4.5L19 7" pathLength={1} strokeDasharray="1" className="animate-draw" />
                   </svg>
                 </span>
-                Ready in every workspace. Set it up to start.
+                {plugin?.workspaces ? "Ready to use." : "Ready in every workspace. Set it up to start."}
               </p>
             )}
             <div className="flex flex-wrap gap-2">
-              {tool.sends && <SetUp label={tool.brings ? "Send events to it" : "Set up"} options={workspaces.filter((w) => can(w, "edit"))} to={(w) => `/w/${w.id}/destinations?add=${tool.sends!.name}`} />}
-              {tool.brings && <SetUp label={tool.sends ? "Bring its records in" : "Set up"} secondary={!!tool.sends} options={workspaces.filter((w) => can(w, "manage"))} to={(w) => `/w/${w.id}/sources?add=${tool.brings!.name}`} />}
+              {tool.sends && <SetUp label={tool.brings ? "Send events to it" : "Set up"} options={workspaces.filter((w) => can(w, "edit") && mayUse(tool.sends!, w.id))} to={(w) => `/w/${w.id}/destinations?add=${tool.sends!.name}`} />}
+              {tool.brings && <SetUp label={tool.sends ? "Bring its records in" : "Set up"} secondary={!!tool.sends} options={workspaces.filter((w) => can(w, "manage") && mayUse(tool.brings!, w.id))} to={(w) => `/w/${w.id}/sources?add=${tool.brings!.name}`} />}
             </div>
-            {!workspaces.some((w) => can(w, tool.sends ? "edit" : "manage")) && <p className="text-sm text-muted-foreground">Ask {tool.sends ? "a marketer or owner" : "an owner"} of your workspace to set it up.</p>}
+            {!on.length && !admin && (
+              <div className="grid gap-3">
+                <p>An admin turns it on for your workspace first.</p>
+                <div className="-ml-2">
+                  <CopyButton value={`Could you turn on ${title} for ${names(workspaces.map((w) => w.name))}? ${location.origin}/tools?tool=${tool.id}`} label="Copy a request for an admin" text="Copy request" />
+                </div>
+              </div>
+            )}
+            {!on.length && admin && <p className="text-sm text-muted-foreground">None of your workspaces may use it. Turn one on below.</p>}
+            {on.length > 0 && !on.some((w) => can(w, tool.sends ? "edit" : "manage")) && <p className="text-sm text-muted-foreground">Ask {tool.sends ? "a marketer or owner" : "an owner"} of your workspace to set it up.</p>}
           </div>
         )}
 
@@ -218,9 +232,12 @@ function Body({ target, admin, workspaces, plugins, onClose }: { target: Target;
                 </div>
               )}
             </Section>
+            <Section title="Who can use it">
+              <Choose plugin={plugin} everywhere={everywhere} busy={busy} onChoose={(ids) => void act(() => call("PUT", "/plugins/workspaces", { package: plugin.package, workspaces: ids }))} />
+            </Section>
             <Section title="Remove it">
               {plugin.usedBy.length > 0 ? (
-                <p className="text-sm text-muted-foreground">{names(plugin.usedBy)} {plugin.usedBy.length === 1 ? "uses" : "use"} it. Remove and publish it there first.</p>
+                <p className="text-sm text-muted-foreground">{names(plugin.usedBy.map((u) => u.name))} {plugin.usedBy.length === 1 ? "uses" : "use"} it. Remove and publish it there first.</p>
               ) : (
                 <>
                   <p className="mb-3 text-sm text-muted-foreground">No workspace uses it.</p>
@@ -274,6 +291,38 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
       <h3 className="mb-2 font-semibold">{title}</h3>
       {children}
     </section>
+  );
+}
+
+// B245: every workspace, or the ones ticked. One that uses it stays ticked.
+function Choose({ plugin, everywhere, busy, onChoose }: { plugin: InstalledPlugin; everywhere: { id: string; name: string }[]; busy: boolean; onChoose: (ids: string[] | null) => void }) {
+  const chosen = plugin.workspaces;
+  return (
+    <div className="rounded-lg border bg-card">
+      <div className="flex items-center justify-between gap-4 px-4 py-3">
+        <Label htmlFor="everyone">Every workspace</Label>
+        <Switch id="everyone" checked={!chosen} disabled={busy} onCheckedChange={(all) => onChoose(all ? null : everywhere.map((w) => w.id))} />
+      </div>
+      {chosen && (
+        <div className="animate-in border-t px-4 py-3 duration-200 ease-out fade-in">
+          <ul className="grid max-h-64 gap-3 overflow-y-auto" aria-label="Workspaces that can use it">
+            {everywhere.map((w) => {
+              const uses = plugin.usedBy.some((u) => u.id === w.id);
+              return (
+                <li key={w.id} className="flex items-center gap-3">
+                  <Checkbox id={`may-${w.id}`} checked={chosen.includes(w.id)} disabled={busy || uses} onCheckedChange={(yes) => onChoose(yes ? [...chosen, w.id] : chosen.filter((id) => id !== w.id))} />
+                  <Label htmlFor={`may-${w.id}`} className="min-w-0 flex-1 truncate font-normal">
+                    {w.name}
+                  </Label>
+                  {uses && <span className="text-xs text-muted-foreground">Uses it</span>}
+                </li>
+              );
+            })}
+          </ul>
+          <p className="mt-3 text-xs text-muted-foreground">A new workspace starts without it.</p>
+        </div>
+      )}
+    </div>
   );
 }
 

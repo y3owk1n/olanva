@@ -65,10 +65,10 @@ const takes = (m: Module) =>
 export const usePlugins = (admin: boolean) =>
   useQuery({
     queryKey: ["plugins"],
-    queryFn: () => call<{ plugins: InstalledPlugin[] }>("GET", "/plugins").then((r) => r.plugins),
+    queryFn: () => call<{ plugins: InstalledPlugin[]; workspaces: { id: string; name: string }[] }>("GET", "/plugins"),
     enabled: admin,
     // B235: a change loads in seconds, so it looks again until nothing is loading.
-    refetchInterval: (q) => (q.state.data?.some((p) => p.status === "loading") ? 1_500 : false),
+    refetchInterval: (q) => (q.state.data?.plugins.some((p) => p.status === "loading") ? 1_500 : false),
   });
 
 function build(q: { modules: Module[]; connectors: Connector[]; listed: Listed[]; stopped: { name: string; title: string; package: string }[]; plugins: InstalledPlugin[]; overview: Overview[]; workspaces: Workspace[] }): Tool[] {
@@ -113,7 +113,7 @@ export function Tools() {
   const [params, setParams] = useSearchParams();
 
   // A plugin that finishes loading brings its tools with it.
-  const loaded = plugins.data?.map((p) => `${p.package}@${p.version}:${p.status}`).join();
+  const loaded = plugins.data?.plugins.map((p) => `${p.package}@${p.version}:${p.status}`).join();
   useEffect(() => {
     if (loaded === undefined) return;
     void qc.invalidateQueries({ queryKey: ["catalogue"] });
@@ -123,7 +123,7 @@ export function Tools() {
   const tools = useMemo(
     () =>
       catalogue.data && connectors.data && listed.data && stopped.data && workspaces.data
-        ? build({ modules: catalogue.data, connectors: connectors.data, listed: listed.data, stopped: stopped.data, plugins: plugins.data ?? [], overview: overview.data ?? [], workspaces: workspaces.data })
+        ? build({ modules: catalogue.data, connectors: connectors.data, listed: listed.data, stopped: stopped.data, plugins: plugins.data?.plugins ?? [], overview: overview.data ?? [], workspaces: workspaces.data })
         : undefined,
     [catalogue.data, connectors.data, listed.data, stopped.data, plugins.data, overview.data, workspaces.data],
   );
@@ -190,7 +190,7 @@ export function Tools() {
           {shown.length === 0 && <NoMatch search={search.trim()} admin={admin} onLookUp={(pkg) => setParams({ package: pkg })} onClear={() => (setSearch(""), setFilter("all"))} />}
         </>
       )}
-      <ToolSheet open={!!target} target={target ?? last.current} admin={admin} workspaces={workspaces.data ?? []} plugins={plugins.data ?? []} onClose={() => setParams({})} />
+      <ToolSheet open={!!target} target={target ?? last.current} admin={admin} workspaces={workspaces.data ?? []} plugins={plugins.data?.plugins ?? []} everywhere={plugins.data?.workspaces ?? []} onClose={() => setParams({})} />
     </Bare>
   );
 }

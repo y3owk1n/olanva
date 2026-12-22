@@ -10,7 +10,7 @@ import { FieldGroup } from "@/components/ui/field";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemSeparator, ItemTitle } from "@/components/ui/item";
 import { TextField } from "@/components/text-field";
 import { PageHeader } from "@/app/shell";
-import { call, get, type Connector, type Source } from "@/lib/api";
+import { call, get, mayUse, type Connector, type Source } from "@/lib/api";
 import { ago, count } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
@@ -112,7 +112,9 @@ type Pick_ = { kind: "browser" | "server" } | { kind: "app"; module: Connector }
 export function AddSource() {
   const { ws } = useWorkspace();
   const manage = can(ws, "manage");
-  const connectors = useConnectors();
+  // Only the ones an admin lets this workspace use (B245).
+  const all = useConnectors();
+  const connectors = { data: all.data?.filter((c) => mayUse(c, ws.id)) };
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState<Pick_>();

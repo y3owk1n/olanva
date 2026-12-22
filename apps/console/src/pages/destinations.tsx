@@ -24,7 +24,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { PageHeader } from "@/app/shell";
 import { EventPicker } from "@/components/event-picker";
-import { call, get, type AudienceStatus, type Condition, type Connection, type Destination, type FieldRule, type Health, type JsonSchema, type Listed, type Module, type Path, type Rule, type Scalar, type Transform } from "@/lib/api";
+import { call, get, mayUse, type AudienceStatus, type Condition, type Connection, type Destination, type FieldRule, type Health, type JsonSchema, type Listed, type Module, type Path, type Rule, type Scalar, type Tier, type Transform } from "@/lib/api";
 import { ago, count, deliveries, keyLabel } from "@/lib/format";
 import { SavedInput } from "@/lib/saved-input";
 import { TIER, TierBadge } from "@/components/tier-badge";
@@ -162,11 +162,20 @@ export function Destinations() {
   );
 }
 
+// A tool of the index that isn't installed, or of a plugin this workspace may not use yet.
+type Wanted = { package: string; name: string; title: string; category: Module["category"]; tier: Tier | null; description: string; installed: boolean };
+
 function AddDestination() {
-  const catalogue = useCatalogue();
+  const { ws } = useWorkspace();
+  const all = useCatalogue();
+  const catalogue = { data: all.data?.filter((m) => mayUse(m, ws.id)) };
   const listed = useListed().data?.filter((l) => l.kind === "destination");
+  const wants: Wanted[] = [
+    ...(all.data ?? []).filter((m) => !mayUse(m, ws.id)).map((m) => ({ package: m.plugin!.package, name: m.name, title: m.title, category: m.category, tier: m.plugin!.tier, description: m.plugin!.description ?? does(m), installed: true })),
+    ...(listed ?? []).map((l) => ({ ...l, installed: false })),
+  ];
   const [module, setModule] = useState<Module>();
-  const [wanted, setWanted] = useState<Listed>();
+  const [wanted, setWanted] = useState<Wanted>();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const webhook = catalogue.data?.find((m) => m.name === "webhook");
@@ -243,9 +252,9 @@ function AddDestination() {
                     </CommandGroup>
                   );
                 })}
-                {!!listed?.length && (
-                  <CommandGroup heading="Not installed yet">
-                    {listed.map((l) => (
+                {wants.length > 0 && (
+                  <CommandGroup heading="An admin adds these first">
+                    {wants.map((l) => (
                       <CommandItem key={`${l.package}:${l.name}`} value={`${l.title} ${CATEGORY[l.category]} ${l.package}`} onSelect={() => setWanted(l)} className="py-2">
                         <span className="min-w-0 flex-1 px-1">
                           <span className="block truncate font-medium">{l.title}</span>
@@ -267,7 +276,8 @@ function AddDestination() {
 
 // B239: a listed plugin that isn't installed. An admin goes on to review it, anyone else has
 // a request to send one.
-function NotInstalled({ plugin, onBack }: { plugin: Listed; onBack: () => void }) {
+function NotInstalled({ plugin, onBack }: { plugin: Wanted; onBack: () => void }) {
+  const { ws } = useWorkspace();
   const admin = useMe().data?.instanceAdmin ?? false;
   return (
     <div className="grid gap-4 p-5">
@@ -278,7 +288,11 @@ function NotInstalled({ plugin, onBack }: { plugin: Listed; onBack: () => void }
         <DialogDescription>{plugin.description}</DialogDescription>
       </DialogHeader>
       <p className="text-sm">
-        {TIER[plugin.tier].says} {admin ? "See what it does, then install it for every workspace." : "An admin adds it to Fluxwren first. Then it shows up here."}
+        {plugin.installed
+          ? admin
+            ? "It's installed, but not turned on for this workspace."
+            : "An admin turns it on for this workspace first. Then you can set it up here."
+          : `${TIER[plugin.tier ?? "unlisted"].says} ${admin ? "See what it does, then install it." : "An admin adds it to Fluxwren first. Then it shows up here."}`}
       </p>
       <DialogFooter className="items-center">
         <Button variant="ghost" onClick={onBack}>
@@ -286,11 +300,11 @@ function NotInstalled({ plugin, onBack }: { plugin: Listed; onBack: () => void }
         </Button>
         {admin ? (
           <Button asChild>
-            <Link to={`/tools?package=${encodeURIComponent(plugin.package)}`}>Review and install</Link>
+            <Link to={`/tools?package=${encodeURIComponent(plugin.package)}`}>{plugin.installed ? "Turn it on" : "Review and install"}</Link>
           </Button>
         ) : (
           <CopyButton
-            value={`Could you add ${plugin.title} to Fluxwren? We'd like to send our events to it. It's the plugin ${plugin.package}: ${location.origin}/tools?package=${encodeURIComponent(plugin.package)}`}
+            value={`Could you ${plugin.installed ? `turn on ${plugin.title} for ${ws.name}` : `add ${plugin.title} to Fluxwren`}? We'd like to send our events to it: ${location.origin}/tools?package=${encodeURIComponent(plugin.package)}`}
             label="Copy a request for an admin"
             text="Copy request"
           />
