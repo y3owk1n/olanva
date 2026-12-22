@@ -34,7 +34,11 @@ export function check(fluxwrenField: unknown, plugin: Plugin): Checked {
       problems.push(`it declares the ${spec.kind} ${spec.name} but does not export it`);
       continue;
     }
+    if (m.title !== spec.title) problems.push(`${spec.name} is titled ${m.title}, and its manifest says ${spec.title}`);
     if (!(m.settings as { _zod?: unknown } | undefined)?._zod) problems.push(`${spec.name} has settings that are not a zod 4 schema`);
+    // A module that names its purposes names the ones its manifest shows the admin.
+    const own = (m as DestinationModule<any>).purposes;
+    if (own && own.join() !== spec.purposes.join()) problems.push(`${spec.name} needs ${own.join(", ") || "no purposes"}, and its manifest says ${spec.purposes.join(", ") || "none"}`);
     if (spec.kind === "destination" && (m as DestinationModule<any>).browser && !spec.browser) problems.push(`${spec.name} has a browser part its manifest does not declare`);
   }
   return { manifest, problems };

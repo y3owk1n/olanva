@@ -1,4 +1,4 @@
-import type { BrowserPart } from "../browser-part.js";
+import type { BrowserPart } from "@fluxwren/plugin-kit/browser";
 import { mapPostHog, type PostHogSettings } from "./map.js";
 
 // One event from the page to the capture endpoint, with no PostHog library.

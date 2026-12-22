@@ -18,7 +18,9 @@
   },
   "dependencies": {
     "@fluxwren/ids": "workspace:*",
+    "@fluxwren/linkedin": "workspace:*",
     "@fluxwren/plugin-kit": "workspace:*",
+    "@fluxwren/posthog": "workspace:*",
     "@fluxwren/spec": "workspace:*",
     "libphonenumber-js": "1.13.19",
     "pg": "8.23.1",

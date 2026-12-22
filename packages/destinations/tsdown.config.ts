@@ -1,7 +1,7 @@
 import { defineConfig } from "tsdown";
 
 // Each module's browser part as one script the collector serves before the SDK core (D16).
-const parts = ["posthog", "mixpanel", "meta", "tiktok", "ga4", "google-ads"];
+const parts = ["mixpanel", "meta", "tiktok", "ga4", "google-ads"];
 
 export default defineConfig(
   parts.map((name) => ({

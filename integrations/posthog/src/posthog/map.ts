@@ -1,4 +1,4 @@
-import type { RoutedEvent } from "../module.js";
+import type { RoutedEvent } from "@fluxwren/plugin-kit";
 
 // Pure, so the browser part shares it. Field names from posthog.com/docs/api/capture (read 2026-12-21).
 export type PostHogSettings = { host: string; apiKey: string; groupType: string; projectId?: string | undefined; personalApiKey?: string | undefined };

@@ -1,0 +1,42 @@
+{
+  "name": "@fluxwren/posthog",
+  "version": "0.0.0",
+  "private": true,
+  "description": "PostHog product analytics, from the server or the page.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsdown && tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@fluxwren/plugin-kit": "workspace:*",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "tsdown": "0.23.11"
+  },
+  "fluxwren": {
+    "kit": "^0.1.0",
+    "modules": [
+      {
+        "kind": "destination",
+        "name": "posthog",
+        "title": "PostHog",
+        "hosts": [
+          "us.i.posthog.com",
+          "eu.i.posthog.com"
+        ],
+        "purposes": [],
+        "browser": "dist/browser/posthog.iife.js"
+      }
+    ]
+  }
+}

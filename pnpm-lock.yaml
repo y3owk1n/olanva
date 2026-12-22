@@ -540,6 +540,51 @@ importers:
         specifier: 5.0.3
         version: 5.0.3
 
+  integrations/linkedin:
+    dependencies:
+      '@fluxwren/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16))
+
+  integrations/pipedrive:
+    dependencies:
+      '@fluxwren/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+
+  integrations/posthog:
+    dependencies:
+      '@fluxwren/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+      tsdown:
+        specifier: 0.23.11
+        version: 0.23.11(tsx@4.23.16)(typescript@7.1.2)
+
   packages/auth:
     dependencies:
       better-auth:
@@ -665,9 +710,15 @@ importers:
       '@fluxwren/ids':
         specifier: workspace:*
         version: link:../ids
+      '@fluxwren/linkedin':
+        specifier: workspace:*
+        version: link:../../integrations/linkedin
       '@fluxwren/plugin-kit':
         specifier: workspace:*
         version: link:../plugin-kit
+      '@fluxwren/posthog':
+        specifier: workspace:*
+        version: link:../../integrations/posthog
       '@fluxwren/spec':
         specifier: workspace:*
         version: link:../spec
@@ -742,6 +793,9 @@ importers:
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16))
 
   packages/recipes:
     devDependencies:
@@ -787,6 +841,9 @@ importers:
 
   packages/sources:
     dependencies:
+      '@fluxwren/pipedrive':
+        specifier: workspace:*
+        version: link:../../integrations/pipedrive
       '@fluxwren/plugin-kit':
         specifier: workspace:*
         version: link:../plugin-kit

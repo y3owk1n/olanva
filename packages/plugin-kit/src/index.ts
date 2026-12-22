@@ -8,4 +8,4 @@ export * from "./sign.js";
 export * from "./manifest.js";
 export * from "./check.js";
 export * from "./version.js";
-export { uuidv5 } from "@fluxwren/ids";
+export { uuidv5 } from "./ids.js";

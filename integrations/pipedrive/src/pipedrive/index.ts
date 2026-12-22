@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { defineSource, text, type Page, type SourceEvent } from "../module.js";
+import { defineSource, text, type Page, type SourceEvent } from "@fluxwren/plugin-kit";
 
 // Pipedrive persons and deals, pulled (B221). The v2 lists filter by updated_since and sort by
 // update_time, oldest first, with cursor pages. Auth, paging and limits from Pipedrive's guides

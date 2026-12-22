@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, expect, test } from "vitest";
+import { browserParts } from "@fluxwren/destinations";
 import { freshDatabase, seedConfig, seedSource, type TestDatabase } from "@fluxwren/testkit";
 import { createIngest } from "../src/app.js";
 
@@ -12,7 +13,7 @@ afterAll(async () => {
   await t.drop();
 });
 
-const partOf = (m: string) => readFileSync(fileURLToPath(import.meta.resolve(`@fluxwren/destinations/browser/${m}.iife.js`)), "utf8").trim();
+const partOf = (m: string) => readFileSync(browserParts.get(m) ?? fileURLToPath(import.meta.resolve(`@fluxwren/destinations/browser/${m}.iife.js`)), "utf8").trim();
 const posthog = (events?: Record<string, unknown>) => ({ module: "posthog", settings: { apiKey: "phc_test" }, ...(events ? { events } : {}) });
 
 test("B11 sdk.js has no destination browser code when every published destination is on the server path", async () => {

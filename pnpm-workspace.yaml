@@ -1,6 +1,7 @@
 packages:
   - "apps/*"
   - "packages/*"
+  - "integrations/*"
   - "e2e"
 allowBuilds:
   esbuild: true

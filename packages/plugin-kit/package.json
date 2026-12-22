@@ -10,7 +10,8 @@
     "./browser": { "types": "./dist/browser.d.mts", "default": "./dist/browser.mjs" },
     "./engagement": { "types": "./dist/engagement.d.mts", "default": "./dist/engagement.mjs" },
     "./warehouse": { "types": "./dist/warehouse.d.mts", "default": "./dist/warehouse.mjs" },
-    "./standard": { "types": "./dist/standard.d.mts", "default": "./dist/standard.mjs" }
+    "./standard": { "types": "./dist/standard.d.mts", "default": "./dist/standard.mjs" },
+    "./ids": { "types": "./dist/ids.d.mts", "default": "./dist/ids.mjs" }
   },
   "scripts": {
     "build": "tsdown",

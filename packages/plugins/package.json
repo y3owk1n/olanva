@@ -10,9 +10,10 @@
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
-    "watch": "tsc -p tsconfig.json --watch --preserveWatchOutput",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "pnpm run typecheck && vitest run",
+    "watch": "tsc -p tsconfig.build.json --watch --preserveWatchOutput"
   },
   "dependencies": {
     "@fluxwren/db": "workspace:*",
@@ -21,6 +22,7 @@
     "@fluxwren/sources": "workspace:*"
   },
   "devDependencies": {
-    "@types/node": "26.6.12"
+    "@types/node": "26.6.12",
+    "vitest": "5.1.2"
   }
 }

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { defineDestination, resultFromResponse, type Issue, type Result } from "../module.js";
+import { defineDestination, resultFromResponse, type Issue, type Result } from "@fluxwren/plugin-kit";
 import { mapPostHog, type PostHogEvent, type PostHogSettings } from "./map.js";
 
 const bytes = (s: string) => new TextEncoder().encode(s).length;
