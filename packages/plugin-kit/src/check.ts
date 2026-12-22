@@ -19,7 +19,7 @@ export function check(olanvaField: unknown, plugin: Plugin): Checked {
   const parsed = manifestSchema.safeParse(olanvaField);
   if (!parsed.success) {
     const i = parsed.error.issues[0]!;
-    return { manifest: { modules: [] }, problems: [`its package.json needs a olanva field naming its modules (olanva.${i.path.join(".")}: ${i.message})`] };
+    return { manifest: { modules: [] }, problems: [`its package.json needs an olanva field naming its modules (olanva.${i.path.join(".")}: ${i.message})`] };
   }
   const manifest = parsed.data;
   const problems: string[] = [];

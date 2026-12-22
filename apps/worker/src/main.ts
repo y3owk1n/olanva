@@ -28,8 +28,7 @@ const rollupDays = Number(process.env["OLANVA_ROLLUP_DAYS"] ?? 90);
 const rawDays = Number(process.env["OLANVA_RAW_RETENTION_DAYS"] ?? 90);
 const db = connect(env("DATABASE_URL"));
 // The admin's plugins (D30), before anything routes or syncs, then kept in step (B235).
-const registry = process.env["OLANVA_NPM_REGISTRY"];
-const plugins = new Plugins(db, { dir: process.env["OLANVA_PLUGIN_DIR"] ?? "plugins", ...(registry && { registry }) });
+const plugins = new Plugins(db, { dir: process.env["OLANVA_PLUGIN_DIR"] ?? "plugins" });
 await plugins.sync();
 plugins.watch();
 const versions = new VersionCache(db);

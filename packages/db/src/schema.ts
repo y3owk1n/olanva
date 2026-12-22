@@ -865,14 +865,12 @@ export const traitQueryState = pgTable(
 // shown before install (B201). A browser part stays off the site until browser is set.
 export const plugins = pgTable("plugins", {
   package: text().primaryKey(),
-  // Where its code is: npm, or a file an admin gave, kept in plugin_files. A tool file has no code (D40).
-  kind: text({ enum: ["npm", "file", "tool"] }).notNull().default("npm"),
+  // A packed plugin, or a tool file with no code (D40). Both are kept in plugin_files.
+  kind: text({ enum: ["file", "tool"] }).notNull().default("file"),
   version: text().notNull(),
   integrity: text().notNull(),
   modules: jsonb().notNull(),
   browser: boolean().notNull().default(false),
-  // npm's lockfile from install, so every process installs the same tree (B237). Older installs have none.
-  lock: jsonb(),
   // The ids of the workspaces that may use it, or null for every one (B245).
   workspaces: jsonb().$type<string[]>(),
   // Why the plugin index blocks this version, kept so every process stops it (B240).

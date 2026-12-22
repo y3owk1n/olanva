@@ -1,50 +1,55 @@
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
-import { asSystem, plugins } from "@olanva/db";
+import { asSystem, pluginFiles, plugins } from "@olanva/db";
 import { browserParts, catalogue } from "@olanva/destinations";
 import { createIngest } from "@olanva/ingest";
 import { applyBlocks, PluginIndex, Plugins } from "@olanva/plugins";
 import { seedSource } from "@olanva/testkit";
 import { deliverDue } from "@olanva/worker";
-import { harness } from "./harness.js";
+import { harness, type Client } from "./harness.js";
+import { integrityOf, pack } from "./pack.js";
 import { consent, shop } from "./shop.js";
 
 vi.setConfig({ testTimeout: 30_000 });
 
-const INTEGRITY = "sha512-AcmeAcmeAcmeAcmeAcmeAcmeAcmeAcmeAcmeAcmeAcmeAcmeAcmeAcmeAcmeAcmeAcmeAcmeAcmeAcmeAcme==";
-const manifest = { kit: ">=0.1.0", modules: [{ kind: "destination", name: "acme", title: "Acme Analytics", hosts: ["api.acme.example", "cdn.acme.example"], purposes: ["analytics"], browser: "browser/acme.js" }] };
+// What the plugin sent, by the settings and secret it was given.
+const sent: unknown[] = [];
+(globalThis as { acmeSent?: unknown[] }).acmeSent = sent;
 
-const BOLT = { "1.0.0": "sha512-Bolt100Bolt100Bolt100Bolt100Bolt100Bolt100Bolt100Bolt100Bolt100Bolt100Bolt100Bolt100Bo==", "1.1.0": "sha512-Bolt110Bolt110Bolt110Bolt110Bolt110Bolt110Bolt110Bolt110Bolt110Bolt110Bolt110Bolt110Bo==" };
-const boltManifest = { kit: ">=0.1.0", modules: [{ kind: "destination", name: "bolt", title: "Bolt", hosts: ["api.bolt.example"], purposes: ["analytics"], browser: "part.js" }] };
+const packageOf = (name: string, version: string, olanva: unknown) => JSON.stringify({ name, version, type: "module", exports: "./index.js", ...(olanva !== undefined && { olanva }) });
+const ACME = pack({
+  "package.json": packageOf("olanva-acme", "1.0.0", {
+    kit: ">=0.1.0",
+    modules: [{ kind: "destination", name: "acme", title: "Acme Analytics", hosts: ["api.acme.example", "cdn.acme.example"], purposes: ["analytics"], browser: "browser/acme.js" }],
+  }),
+  "index.js": `import { z } from "zod";
+export const olanva = { destinations: [{
+  name: "acme", title: "Acme Analytics", category: "analytics", settings: z.object({ siteId: z.string(), apiKey: z.string() }), secrets: ["apiKey"],
+  defaultPath: "browser", browser: true, map: (e) => e, validate: () => [], maxEventAgeMs: 86400000,
+  server: { batchSize: 10, send: async (p, s) => p.map((e) => (globalThis.acmeSent.push({ event: e.messageId, siteId: s.siteId, apiKey: s.apiKey }), { ok: true })) },
+}] };`,
+  "browser/acme.js": "/* the acme browser part */\n",
+});
+// Each version marks what it sends.
+const bolt = (version: string) =>
+  pack({
+    "package.json": packageOf("olanva-bolt", version, { kit: ">=0.1.0", modules: [{ kind: "destination", name: "bolt", title: "Bolt", hosts: ["api.bolt.example"], purposes: ["analytics"], browser: "part.js" }] }),
+    "index.js": `import { z } from "zod";
+export const olanva = { destinations: [{
+  name: "bolt", title: "Bolt", category: "analytics", settings: z.object({}), secrets: [],
+  defaultPath: "server", browser: true, map: (e) => e, validate: () => [], maxEventAgeMs: 86400000,
+  server: { batchSize: 10, send: async (p) => p.map((e) => (globalThis.acmeSent.push({ event: e.messageId, bolt: "${version}" }), { ok: true })) },
+}] };`,
+    "part.js": `/* bolt ${version} part */\n`,
+  });
+const plain = (name: string, olanva: unknown) => pack({ "package.json": packageOf(name, "1.0.0", olanva), "index.js": "" });
 
-// npm's registry as it answers for one version of a package: its package.json and dist.
-const registry: typeof fetch = async (input) => {
-  const url = String(input);
-  const bolt = url.match(/^https:\/\/registry\.npmjs\.org\/olanva-bolt\/(1\.[01]\.0)$/)?.[1] as keyof typeof BOLT | undefined;
-  if (bolt) return Response.json({ name: "olanva-bolt", version: bolt, dist: { integrity: BOLT[bolt] }, olanva: boltManifest });
-  if (url === "https://registry.npmjs.org/olanva-acme/1.0.0" || url === "https://registry.npmjs.org/olanva-acme/latest") return Response.json({ name: "olanva-acme", version: "1.0.0", dist: { integrity: INTEGRITY }, olanva: manifest });
-  const plain = { kind: "destination", name: "plain", title: "Plain", hosts: [], purposes: ["analytics"] };
-  if (url === "https://registry.npmjs.org/olanva-unranged/1.0.0") return Response.json({ name: "olanva-unranged", version: "1.0.0", dist: { integrity: INTEGRITY }, olanva: { modules: [plain] } });
-  if (url === "https://registry.npmjs.org/olanva-future/1.0.0") return Response.json({ name: "olanva-future", version: "1.0.0", dist: { integrity: INTEGRITY }, olanva: { kit: "^99.0.0", modules: [plain] } });
-  if (url === "https://registry.npmjs.org/olanva-newer/1.0.0") return Response.json({ name: "olanva-newer", version: "1.0.0", dist: { integrity: INTEGRITY }, olanva: { kit: ">=0.1.0", sandbox: "strict", modules: [{ ...plain, icon: "plain.svg" }] } });
-  if (url === "https://registry.npmjs.org/olanva-pinned/1.0.0") return Response.json({ name: "olanva-pinned", version: "1.0.0", dist: { integrity: PINNED }, olanva: { kit: ">=0.1.0", modules: [{ ...plain, name: "pinned", title: "Pinned" }] } });
-  if (url === "https://registry.npmjs.org/left-pad/1.3.0") return Response.json({ name: "left-pad", version: "1.3.0", dist: { integrity: "sha512-x" } });
-  return Response.json({ error: "Not found" }, { status: 404 });
-};
-
-const PINNED = "sha512-PinnedPinnedPinnedPinnedPinnedPinnedPinnedPinnedPinnedPinnedPinnedPinnedPinnedPinnedPi==";
-// npm resolving a package's tree as the registry has it at install: the package, and for
-// olanva-pinned, the zod it depends on.
-const integrities: Record<string, string> = { "olanva-acme": INTEGRITY, "olanva-pinned": PINNED, ...Object.fromEntries(Object.entries(BOLT).map(([v, i]) => [`olanva-bolt@${v}`, i])) };
-const resolveTree = async (at: string) => {
-  const [pkg, version] = Object.entries(JSON.parse(await readFile(join(at, "package.json"), "utf8")).dependencies as Record<string, string>)[0]!;
-  const packages: Record<string, { version: string; integrity: string }> = { [`node_modules/${pkg}`]: { version, integrity: integrities[pkg] ?? integrities[`${pkg}@${version}`]! } };
-  if (pkg === "olanva-pinned") packages["node_modules/zod"] = { version: "4.6.7", integrity: "sha512-zod467" };
-  await writeFile(join(at, "package-lock.json"), JSON.stringify({ lockfileVersion: 3, packages }));
-};
+// Where plugin authors keep their files.
+const files = new Map<string, Response>();
+const web: typeof fetch = async (input) => files.get(String(input))?.clone() ?? new Response("Not Found", { status: 404 });
 
 let h: Awaited<ReturnType<typeof harness>>;
 // The plugin index the api reads (D37), a file this test writes.
@@ -54,52 +59,34 @@ let dir: string;
 // The api's own plugins, kept in step as a running process keeps them.
 let running: Plugins;
 beforeAll(async () => {
-  // Under node_modules, so the plugin's own import of zod resolves as it would in a real install.
-  await mkdir("node_modules/.cache", { recursive: true });
-  dir = await mkdtemp(join("node_modules/.cache", "plugins-"));
+  dir = await mkdtemp(join(tmpdir(), "olanva-plugins-"));
   indexFile = join(dir, "index.json");
   index = new PluginIndex(indexFile);
-  h = await harness(() => new Date(), registry, (db) => (running = new Plugins(db, { dir, install: npm, resolve: resolveTree, retryMs: 0 })), index);
+  h = await harness(() => new Date(), web, (db) => (running = new Plugins(db, { dir: join(dir, "api"), retryMs: 0 })), index);
 });
 afterAll(async () => {
   await h.close();
   await rm(dir, { recursive: true, force: true });
 });
 
-// What the plugin sent, by the settings and secret it was given.
-const sent: unknown[] = [];
-(globalThis as { acmeSent?: unknown[] }).acmeSent = sent;
-
-// What npm leaves behind after installing the package: the package, its own copy of zod, and the lockfile.
-async function installed(integrity: string) {
-  const root = join(dir, "node_modules", "olanva-acme");
-  await mkdir(join(root, "browser"), { recursive: true });
-  await cp(dirname(fileURLToPath(import.meta.resolve("zod"))), join(dir, "node_modules", "zod"), { recursive: true, dereference: true });
-  await writeFile(join(root, "package.json"), JSON.stringify({ name: "olanva-acme", version: "1.0.0", type: "module", exports: "./index.js", olanva: manifest }));
-  await writeFile(
-    join(root, "index.js"),
-    `import { z } from "zod";
-export const olanva = { destinations: [{
-  name: "acme", title: "Acme Analytics", category: "analytics", settings: z.object({ siteId: z.string(), apiKey: z.string() }), secrets: ["apiKey"],
-  defaultPath: "browser", browser: true, map: (e) => e, validate: () => [], maxEventAgeMs: 86400000,
-  server: { batchSize: 10, send: async (p, s) => p.map((e) => (globalThis.acmeSent.push({ event: e.messageId, siteId: s.siteId, apiKey: s.apiKey }), { ok: true })) },
-}] };`,
-  );
-  await writeFile(join(root, "browser", "acme.js"), "/* the acme browser part */\n");
-  await writeFile(join(dir, "node_modules", ".package-lock.json"), JSON.stringify({ packages: { "node_modules/olanva-acme": { version: "1.0.0", integrity } } }));
-}
-// npm here never installs. A test can hold it, to see what the page says meanwhile.
-let gate: Promise<void> = Promise.resolve();
-const npm = async () => {
-  await gate;
-  throw new Error("npm install ran, but the pinned version was already there");
+const look = async (who: Client, file: Buffer) => {
+  const res = await h.app.request("/api/v1/plugins/file/inspect", { method: "POST", headers: who.headers, body: new Uint8Array(file) });
+  return { status: res.status, body: (await res.json()) as any };
 };
-// A process starting afresh, with nothing loaded yet.
+async function add(who: Client, file: Buffer) {
+  const res = await h.app.request(`/api/v1/plugins/file?integrity=${encodeURIComponent(integrityOf(file))}`, { method: "POST", headers: who.headers, body: new Uint8Array(file) });
+  await running.sync();
+  return { status: res.status, body: (await res.json()) as any };
+}
+// Another process starting with nothing on its disk, so it reads the kept file.
+let starts = 0;
 const start = async () => {
   delete catalogue["acme"];
   browserParts.delete("acme");
-  return new Plugins(h.t.db, { dir, install: npm }).sync();
+  return new Plugins(h.t.db, { dir: join(dir, `p${starts++}`) }).sync();
 };
+// The kept file as something else, or as it was.
+const keepAs = (body: Buffer) => asSystem(h.t.db, (tx) => tx.update(pluginFiles).set({ body }).where(eq(pluginFiles.package, "olanva-acme")));
 
 test("B201 installing a plugin shows the hosts it calls and the purposes it needs, and its browser part stays off the site until an admin enables it", async () => {
   const w = await h.workspace({ mia: { role: "owner" } });
@@ -107,25 +94,19 @@ test("B201 installing a plugin shows the hosts it calls and the purposes it need
   const mia = w.users.mia!;
 
   // Only an instance admin manages plugins.
-  expect((await mia.post("/api/v1/plugins/inspect", { package: "olanva-acme", version: "1.0.0" })).status).toBe(403);
-  const seen = await admin.post("/api/v1/plugins/inspect", { package: "olanva-acme", version: "1.0.0" });
+  expect((await look(mia, ACME)).status).toBe(403);
+  const seen = await look(admin, ACME);
   expect(seen.status).toBe(200);
   expect(seen.body.plugin.manifest.modules[0]).toMatchObject({ hosts: ["api.acme.example", "cdn.acme.example"], purposes: ["analytics"], browser: "browser/acme.js" });
   // A package that declares no modules is not a plugin.
-  expect((await admin.post("/api/v1/plugins/inspect", { package: "left-pad", version: "1.3.0" })).body.error.message).toMatch(/not a Olanva plugin/);
-  // What is pinned is what the admin was shown.
-  expect((await admin.post("/api/v1/plugins", { package: "olanva-acme", version: "1.0.0", integrity: "sha512-other" })).status).toBe(409);
-  let release = () => {};
-  gate = new Promise((r) => (release = r));
-  expect((await admin.post("/api/v1/plugins", { package: "olanva-acme", version: "1.0.0", integrity: INTEGRITY })).status).toBe(201);
-  // B235: loading while npm works, with no restart asked for.
-  expect((await admin.get("/api/v1/plugins")).body.plugins).toEqual([expect.objectContaining({ package: "olanva-acme", version: "1.0.0", browser: false, status: "loading" })]);
+  expect((await look(admin, plain("left-pad", undefined))).body.error.message).toMatch(/not an Olanva plugin/);
+  // What is kept is what the admin was shown.
+  const other = await h.app.request("/api/v1/plugins/file?integrity=sha512-other", { method: "POST", headers: admin.headers, body: new Uint8Array(ACME) });
+  expect(other.status).toBe(409);
 
   // The plugin loads, server only.
-  await installed(INTEGRITY);
-  release();
-  await running.sync();
-  expect(await running.sync()).toEqual([{ package: "olanva-acme", version: "1.0.0", integrity: INTEGRITY, browser: false, status: "loaded" }]);
+  expect((await add(admin, ACME)).status).toBe(201);
+  expect(running.loaded).toEqual([{ package: "olanva-acme", version: "1.0.0", integrity: integrityOf(ACME), browser: false, status: "loaded" }]);
   expect(catalogue["acme"]).toMatchObject({ defaultPath: "server", purposes: ["analytics"] });
   expect(catalogue["acme"]).not.toHaveProperty("browser");
 
@@ -152,30 +133,42 @@ test("B201 installing a plugin shows the hosts it calls and the purposes it need
   expect((await admin.post(`${w.path}/publish`)).status).toBeLessThan(300);
 });
 
-test("B228 a plugin looked up by name alone shows its latest version, and that version is what installs", async () => {
-  const w = await h.workspace({});
-  const admin = w.users.owner!;
-  const seen = await admin.post("/api/v1/plugins/inspect", { package: "olanva-acme", version: "" });
-  expect(seen.status).toBe(200);
-  expect(seen.body.plugin).toMatchObject({ package: "olanva-acme", version: "1.0.0" });
-  expect((await admin.post("/api/v1/plugins/inspect", { package: "olanva-nothing" })).body.error.message).toBe("npm has no package named olanva-nothing");
-  const installed = await admin.post("/api/v1/plugins", { package: "olanva-acme", version: seen.body.plugin.version, integrity: seen.body.plugin.integrity });
-  expect(installed.status).toBe(201);
-  expect((await admin.get("/api/v1/plugins")).body.plugins[0]).toMatchObject({ package: "olanva-acme", version: "1.0.0" });
+test("B284 a plugin is added from a link to its file, read once, and refused when the file has changed since it was shown", async () => {
+  const admin = (await h.workspace({})).users.owner!;
+  const url = "https://github.example/acme/releases/download/v1.0.0/bolt.tgz";
+  const seen = () => admin.post("/api/v1/plugins/link/inspect", { url });
+  expect((await seen()).body.error.message).toBe("github.example answered 404, so there is no file at that link");
+  files.set(url, new Response("<html>", { headers: { "content-type": "text/html" } }));
+  expect((await seen()).body.error.message).toMatch(/opens a page/);
+  expect((await admin.post("/api/v1/plugins/link/inspect", { url: "http://github.example/x.tgz" })).body.error.message).toMatch(/starts with https/);
+  files.set(url, new Response(new Uint8Array(bolt("1.0.0"))));
+  const { plugin } = (await seen()).body;
+  expect(plugin).toMatchObject({ kind: "file", package: "olanva-bolt", version: "1.0.0" });
+  files.set(url, new Response(new Uint8Array(bolt("1.0.1"))));
+  expect((await admin.post("/api/v1/plugins/link", { url, integrity: plugin.integrity })).status).toBe(409);
+  files.set(url, new Response(new Uint8Array(bolt("1.0.0"))));
+  expect((await admin.post("/api/v1/plugins/link", { url, integrity: plugin.integrity })).status).toBe(201);
+  // Kept here, so the link can go.
+  files.clear();
+  await running.sync();
+  expect(running.loaded.find((l) => l.package === "olanva-bolt")).toMatchObject({ status: "loaded", version: "1.0.0" });
+  expect((await admin.del("/api/v1/plugins?package=olanva-bolt")).status).toBe(200);
+  await running.sync();
 });
 
-test("B201 a plugin whose installed package differs from the pinned integrity is not loaded", async () => {
-  await installed("sha512-tampered");
+test("B237 a process runs the file the admin saw or nothing, and says why", async () => {
+  await keepAs(bolt("1.0.0"));
   const [loaded] = await start();
   expect(loaded).toMatchObject({ package: "olanva-acme", status: "refused", reason: "its integrity hash differs from the one pinned at install" });
   expect(catalogue["acme"]).toBeUndefined();
-  // Nor when npm cannot install it, and the process still starts.
-  await rm(join(dir, "node_modules", ".package-lock.json"));
-  expect((await start())[0]).toMatchObject({ status: "refused", reason: expect.stringMatching(/^could not install: /) });
+  await asSystem(h.t.db, (tx) => tx.delete(pluginFiles).where(eq(pluginFiles.package, "olanva-acme")));
+  expect((await start())[0]).toMatchObject({ status: "refused", reason: "its file is gone. Add it again" });
+  await asSystem(h.t.db, (tx) => tx.insert(pluginFiles).values({ package: "olanva-acme", body: ACME }));
+  expect((await start())[0]).toMatchObject({ status: "loaded" });
 });
 
 test("B129 a plugin's events go with its own settings and secret, and wait with the reason while it is not loaded", async () => {
-  await installed(INTEGRITY);
+  await keepAs(ACME);
   await start();
   const s = await shop(h, { destinations: { acme: { module: "acme", connection: "acme", settings: { siteId: "s2" }, purposes: ["analytics"], events: { "Order Completed": { path: "server" } } } } }, { acme: { module: "acme", secrets: { apiKey: "k-456" } } });
   expect((await s.publish()).status).toBe(200);
@@ -191,14 +184,14 @@ test("B129 a plugin's events go with its own settings and secret, and wait with 
   expect(sent).toContainEqual({ event: "o1", siteId: "s2", apiKey: "k-456" });
 
   // The plugin fails to load: its event is routed and held, never lost.
-  await installed("sha512-tampered");
+  await keepAs(bolt("1.0.0"));
   await start();
   await s.collect([order("o2")]);
   await deliver();
   expect(await status("o2")).toEqual([{ status: "retrying", last_error: { message: "module acme is not loaded, see Tools" } }]);
 
   // Loaded again, the held event goes.
-  await installed(INTEGRITY);
+  await keepAs(ACME);
   await start();
   s.clock.now += 86_400_000;
   await deliver();
@@ -207,36 +200,10 @@ test("B129 a plugin's events go with its own settings and secret, and wait with 
   expect((await s.publish({ destinations: {} })).status).toBe(200);
 });
 
-// A version of olanva-bolt as npm leaves it in its own directory. Each version marks what it sends.
-async function bolt(version: keyof typeof BOLT) {
-  const own = join(dir, "versions", `olanva-bolt@${version}`);
-  const root = join(own, "node_modules", "olanva-bolt");
-  await mkdir(root, { recursive: true });
-  await cp(dirname(fileURLToPath(import.meta.resolve("zod"))), join(own, "node_modules", "zod"), { recursive: true, dereference: true });
-  await writeFile(join(root, "package.json"), JSON.stringify({ name: "olanva-bolt", version, type: "module", exports: "./index.js", olanva: boltManifest }));
-  await writeFile(
-    join(root, "index.js"),
-    `import { z } from "zod";
-export const olanva = { destinations: [{
-  name: "bolt", title: "Bolt", category: "analytics", settings: z.object({}), secrets: [],
-  defaultPath: "server", browser: true, map: (e) => e, validate: () => [], maxEventAgeMs: 86400000,
-  server: { batchSize: 10, send: async (p) => p.map((e) => (globalThis.acmeSent.push({ event: e.messageId, bolt: "${version}" }), { ok: true })) },
-}] };`,
-  );
-  await writeFile(join(root, "part.js"), `/* bolt ${version} part */\n`);
-  await writeFile(join(own, "node_modules", ".package-lock.json"), JSON.stringify({ packages: { "node_modules/olanva-bolt": { version, integrity: BOLT[version] } } }));
-}
-
 test("B235 a plugin installs, upgrades, reaches the site and is removed while the process runs", async () => {
-  await bolt("1.0.0");
-  await bolt("1.1.0");
   const s = await shop(h, { destinations: { bolt: { module: "bolt", settings: {}, purposes: ["analytics"], events: { "Order Completed": { path: "server" } } } } }, {});
   const admin = s.users.owner!;
-  const install = async (version: string) => {
-    const seen = (await admin.post("/api/v1/plugins/inspect", { package: "olanva-bolt", version })).body.plugin;
-    expect((await admin.post("/api/v1/plugins", { package: "olanva-bolt", version, integrity: seen.integrity })).status).toBe(201);
-    await running.sync();
-  };
+  const install = async (version: string) => expect((await add(admin, bolt(version))).status).toBe(201);
   const listed = async () => (await admin.get("/api/v1/plugins")).body.plugins.find((p: { package: string }) => p.package === "olanva-bolt");
   const deliver = async () => {
     while ((await deliverDue(await s.deps())) > 0);
@@ -276,56 +243,22 @@ test("B235 a plugin installs, upgrades, reaches the site and is removed while th
 
 test("B236 a plugin names the kit versions it works with, and one outside them neither installs nor loads", async () => {
   const admin = (await h.workspace({})).users.owner!;
-  const look = async (pkg: string) => admin.post("/api/v1/plugins/inspect", { package: pkg, version: "1.0.0" });
-  expect((await look("olanva-unranged")).body.error.message).toMatch(/names no plugin kit versions/);
-  expect((await look("olanva-future")).body.error.message).toMatch(/can't run here: it works with plugin kit \^99\.0\.0/);
+  const quiet = { kind: "destination", name: "plain", title: "Plain", hosts: [], purposes: ["analytics"] };
+  const seen = (olanva: object) => look(admin, plain("olanva-plain", olanva));
+  expect((await seen({ modules: [quiet] })).body.error.message).toMatch(/names no plugin kit versions/);
+  expect((await seen({ kit: "^99.0.0", modules: [quiet] })).body.error.message).toMatch(/can't run here: it works with plugin kit \^99\.0\.0/);
   // Fields this Olanva doesn't know are left out, not refused.
-  const newer = await look("olanva-newer");
+  const newer = await seen({ kit: ">=0.1.0", sandbox: "strict", modules: [{ ...quiet, icon: "x" }] });
   expect(newer.status).toBe(200);
-  expect(newer.body.plugin.manifest).toEqual({ kit: ">=0.1.0", modules: [{ kind: "destination", name: "plain", title: "Plain", hosts: [], purposes: ["analytics"] }] });
+  expect(newer.body.plugin.manifest).toEqual({ kit: ">=0.1.0", modules: [quiet] });
 
   // Installed before an upgrade left it outside its range: it stops loading and says why.
-  const row = { package: "olanva-future", version: "1.0.0", integrity: INTEGRITY, modules: { kit: "^99.0.0", modules: [{ kind: "destination", name: "future", title: "Future", hosts: [], purposes: ["analytics"] }] }, installedBy: "ops@example.com", installedAt: new Date() };
+  const row = { package: "olanva-future", version: "1.0.0", integrity: "sha512-x", modules: { kit: "^99.0.0", modules: [{ kind: "destination", name: "future", title: "Future", hosts: [], purposes: ["analytics"] }] }, installedBy: "ops@example.com", installedAt: new Date() };
   await asSystem(h.t.db, (tx) => tx.insert(plugins).values(row));
   await running.sync();
   expect((await admin.get("/api/v1/plugins")).body.plugins).toContainEqual(expect.objectContaining({ package: "olanva-future", status: "refused", reason: expect.stringMatching(/plugin kit \^99\.0\.0/) }));
   expect(catalogue["future"]).toBeUndefined();
   await asSystem(h.t.db, (tx) => tx.delete(plugins).where(eq(plugins.package, "olanva-future")));
-  await running.sync();
-});
-
-test("B237 every process installs the dependencies resolved at install, not only the same plugin version", async () => {
-  const admin = (await h.workspace({})).users.owner!;
-  const seen = (await admin.post("/api/v1/plugins/inspect", { package: "olanva-pinned", version: "1.0.0" })).body.plugin;
-  expect((await admin.post("/api/v1/plugins", { package: "olanva-pinned", version: "1.0.0", integrity: seen.integrity })).status).toBe(201);
-
-  // A process's npm, with the zod the registry would give it now, and the lockfile it was handed.
-  const handed: unknown[] = [];
-  const process = async (zod: string) => {
-    const own = await mkdtemp(join("node_modules/.cache", "plugins-"));
-    const install = async (at: string) => {
-      handed.push(JSON.parse(await readFile(join(at, "package-lock.json"), "utf8")));
-      const root = join(at, "node_modules", "olanva-pinned");
-      await mkdir(root, { recursive: true });
-      await cp(dirname(fileURLToPath(import.meta.resolve("zod"))), join(at, "node_modules", "zod"), { recursive: true, dereference: true });
-      await writeFile(join(root, "package.json"), JSON.stringify({ name: "olanva-pinned", version: "1.0.0", type: "module", exports: "./index.js" }));
-      await writeFile(join(root, "index.js"), `import { z } from "zod";\nexport const olanva = { destinations: [{ name: "pinned", title: "Pinned", category: "analytics", settings: z.object({}), secrets: [], defaultPath: "server", map: (e) => e, validate: () => [], maxEventAgeMs: 86400000, server: { batchSize: 1, send: async (p) => p.map(() => ({ ok: true })) } }] };`);
-      const integrity = zod === "4.6.7" ? "sha512-zod467" : "sha512-zod400";
-      await writeFile(join(at, "node_modules", ".package-lock.json"), JSON.stringify({ packages: { "node_modules/olanva-pinned": { version: "1.0.0", integrity: PINNED }, "node_modules/zod": { version: zod, integrity } } }));
-    };
-    delete catalogue["pinned"];
-    const loaded = await new Plugins(h.t.db, { dir: own, install }).sync();
-    await rm(own, { recursive: true, force: true });
-    return loaded.find((l) => l.package === "olanva-pinned");
-  };
-
-  // The tree that installs elsewhere is the one resolved at install, down to zod.
-  expect(await process("4.6.7")).toMatchObject({ status: "loaded" });
-  expect(handed).toContainEqual(expect.objectContaining({ packages: expect.objectContaining({ "node_modules/zod": { version: "4.6.7", integrity: "sha512-zod467" } }) }));
-  // A dependency that comes out differently is refused, with which one.
-  expect(await process("4.0.0")).toMatchObject({ status: "refused", reason: "its dependency zod is 4.0.0, not the 4.6.7 pinned at install" });
-
-  expect((await admin.del("/api/v1/plugins?package=olanva-pinned")).status).toBe(200);
   await running.sync();
 });
 
@@ -336,6 +269,7 @@ const entry = (pkg: string, tier: string, more: object = {}) => ({
   owner: "Acme",
   repo: `https://github.com/acme/${pkg}`,
   tier,
+  latest: { version: "1.0.0", url: `https://files.example/${pkg}.tgz`, integrity: integrityOf(Buffer.from(pkg)) },
   modules: [{ kind: "destination", name: pkg.replace("olanva-", ""), title: pkg.replace("olanva-", "").toUpperCase(), category: "messaging" }],
   ...more,
 });
@@ -355,6 +289,13 @@ test("B239 the index's plugins are listed with their tier, taken from the index 
   expect(cat.listed).toContainEqual(expect.objectContaining({ package: "olanva-listed", name: "listed", title: "LISTED", tier: "community", owner: "Acme" }));
   expect(cat.listed).toContainEqual(expect.objectContaining({ package: "olanva-checked", tier: "verified" }));
   expect(cat.modules.find((m: { name: string }) => m.name === "meta").plugin).toBeNull();
+  // One whose file isn't the one its entry was written for is not added.
+  const url = "https://files.example/olanva-bolt.tgz";
+  files.set(url, new Response(new Uint8Array(bolt("1.0.0"))));
+  await writeIndex(entry("olanva-bolt", "verified"));
+  expect((await w.users.owner!.post("/api/v1/plugins/link/inspect", { url })).body.error.message).toMatch(/not the one the index lists/);
+  await writeIndex(entry("olanva-bolt", "verified", { latest: { version: "1.0.0", url, integrity: integrityOf(bolt("1.0.0")) } }));
+  expect((await w.users.owner!.post("/api/v1/plugins/link/inspect", { url })).status).toBe(200);
   // A package's own claim to a tier counts for nothing.
   await writeIndex();
   expect((await w.users.mia!.get("/api/v1/catalogue")).body.listed).toEqual([]);
@@ -363,12 +304,12 @@ test("B239 the index's plugins are listed with their tier, taken from the index 
 test("B240 a version the index blocks cannot be installed, and an installed one stops with the reason, until the index lifts it", async () => {
   const admin = (await h.workspace({})).users.owner!;
   await writeIndex(entry("olanva-acme", "community", { blocked: [{ versions: "<1.1.0", reason: "It sent card numbers to its own server." }] }));
-  const looked = await admin.post("/api/v1/plugins/inspect", { package: "olanva-acme", version: "1.0.0" });
+  const looked = await look(admin, ACME);
   expect(looked.status).toBe(409);
   expect(looked.body.error.message).toBe("The plugin index blocks olanva-acme@1.0.0: It sent card numbers to its own server.");
 
   // Installed before the block: every process stops it and says why.
-  const row = { package: "olanva-unsafe", version: "1.0.0", integrity: INTEGRITY, modules: { kit: ">=0.1.0", modules: [{ kind: "destination", name: "unsafe", title: "Unsafe", hosts: [], purposes: [] }] }, installedBy: "ops@example.com", installedAt: new Date() };
+  const row = { package: "olanva-unsafe", version: "1.0.0", integrity: "sha512-x", modules: { kit: ">=0.1.0", modules: [{ kind: "destination", name: "unsafe", title: "Unsafe", hosts: [], purposes: [] }] }, installedBy: "ops@example.com", installedAt: new Date() };
   await asSystem(h.t.db, (tx) => tx.insert(plugins).values(row));
   await writeIndex(entry("olanva-unsafe", "community", { blocked: [{ versions: "1.0.0", reason: "It crashes the worker." }] }));
   await applyBlocks(h.t.db, index);
@@ -392,7 +333,7 @@ test("B240 a version the index blocks cannot be installed, and an installed one 
 });
 
 test("B245 an admin chooses which workspaces may use a plugin, and nothing sets it up in the others", async () => {
-  await installed(INTEGRITY);
+  await keepAs(ACME);
   await start();
   const secret = { module: "acme", secrets: { apiKey: "k-1" } };
   const acme = { module: "acme", connection: "acme", settings: { siteId: "s4" }, purposes: ["analytics"], events: { "Order Completed": { path: "server" } } };
@@ -429,7 +370,7 @@ test("B245 an admin chooses which workspaces may use a plugin, and nothing sets 
 });
 
 test("B241 B242 a stopped plugin's destination says so and holds nothing else up, and removing the plugin ends what waits and deletes its keys", async () => {
-  await installed(INTEGRITY);
+  await keepAs(ACME);
   await start();
   const acme = { module: "acme", connection: "acme", settings: { siteId: "s3" }, purposes: ["analytics"], events: { "Order Completed": { path: "server" } } };
   const s = await shop(h, { destinations: { acme } }, { acme: { module: "acme", secrets: { apiKey: "k-789" } } });
@@ -442,7 +383,7 @@ test("B241 B242 a stopped plugin's destination says so and holds nothing else up
   const order = (id: string) => ({ type: "track", event: "Order Completed", messageId: id, anonymousId: "a-1", context: consent("analytics") });
 
   // Stopped: named as such, its event waits, and another change still publishes.
-  await installed("sha512-tampered");
+  await keepAs(bolt("1.0.0"));
   await start();
   expect((await s.users.owner!.get("/api/v1/catalogue")).body.stopped).toContainEqual({ name: "acme", title: "Acme Analytics", package: "olanva-acme" });
   await s.collect([order("r1")]);

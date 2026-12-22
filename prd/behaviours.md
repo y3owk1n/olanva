@@ -622,22 +622,20 @@ payload a destination module produces. The tag is the build order step in
   browser part, takes effect in the api, ingest and worker within a minute,
   with no restart. Until a process has it, the tools page says it is
   loading, and its events wait (B129).
-- B228 [12] An admin looks a plugin up by its name alone and is shown its
-  latest version, which is the one that installs and stays pinned.
 - B236 [12] A plugin names the plugin kit versions it works with. One the
   running Olanva does not satisfy cannot be installed, and an installed
   one that stops matching stops loading, with the reason on the tools
   page. Manifest fields Olanva does not know are ignored.
-- B237 [12] Every process runs the dependencies resolved when the admin
-  installed or upgraded a plugin, not only the same version of the plugin.
+- B237 [12] Every process runs a plugin's file as the admin saw it, byte for
+  byte, or doesn't run it and says why. Nothing else is fetched for it.
 - B238 [12] Every built-in integration is a package with the same manifest
   a plugin has and passes the same contract check, and a plugin built only
   on the published kit runs like a built-in.
 - B239 [12] With an index set, the tools page and Add destination list its
   plugins with their tier, built-in, verified or community, taken from the
   index only. From either, an admin is one click from what a listed plugin
-  declares (B201) and its install, with no name to type. Anyone else is told
-  an admin adds it.
+  declares (B201) and adding it, with no link to paste. A file that isn't the one
+  its entry was written for is refused. Anyone else is told an admin adds it.
 - B240 [12] A version the index blocks cannot be installed, and an installed
   one stops loading within a minute, with the index's reason on the tools
   page. An index that cannot be reached changes nothing.
@@ -660,8 +658,8 @@ payload a destination module produces. The tag is the build order step in
   default. Elsewhere its tools cannot be set up, published or rolled back to,
   and the console says an admin turns it on. A workspace that still uses it
   cannot be left out.
-- B284 [5] An admin adds a plugin from a file, with no registry: one packed by
-  npm pack, or a tool file. It shows what it does, and the version it would
+- B284 [5] An admin adds a plugin from a file, or a link to one: one packed by
+  npm pack, or a tool file. A link is read once, and never needed again. It shows what it does, and the version it would
   replace, before it is added. A packed plugin runs with Olanva's own kit and
   zod, and one that needs anything else not inside it is refused. A tool file
   has no code. It sends only what it names, only to the host it shows, one

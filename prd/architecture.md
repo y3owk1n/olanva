@@ -413,8 +413,8 @@ platform, the values for an engagement tool, and a digest of the traits
 sent, so a changed trait is a delta. An erasure deletes an engagement
 tool's ledger rows as it asks the tool to delete the person.
 
-A plugin (D30) is an npm package whose `package.json` has a `olanva`
-field, read from the registry before install and shown to the admin
+A plugin (D30) is a packed package whose `package.json` has an `olanva`
+field, read from the file before it is kept and shown to the admin
 (B201):
 
 ```ts
@@ -424,13 +424,12 @@ olanva: { kit: "^0.1.0", modules: [{ kind: "destination" | "source", name, title
 Its entry exports `olanva = { destinations?: [...], sources?: [...] }`,
 each a module of this contract or the source contract, and nothing it does
 not declare. A built-in under `integrations/` has the same field and export,
-and the built-in catalogues are read from them (D37). At install the api
-resolves the plugin with npm and keeps the lockfile on its row. The api,
+and the built-in catalogues are read from them (D37). The api keeps
+the file in `plugin_files` with its hash on the plugin's row. The api,
 ingest and worker check the plugins table at start and every few seconds
-after. Each installs a pinned version it lacks into its own directory from
-that lockfile with `npm ci --ignore-scripts`, refuses a package whose
-lockfile integrity differs from the pinned one, and swaps the catalogue in
-one step: new modules in with the declared purposes, removed ones out. A
+after. Each unpacks a file it lacks into its own directory, with Olanva's own
+kit and zod beside it, refuses one whose hash differs from the row's, and
+swaps the catalogue in one step: new modules in with the declared purposes, removed ones out. A
 version gets its own directory because Node never imports a file path twice,
 so an upgrade must reach new paths. Old versions stay in memory until a
 restart. A plugin never takes a built-in module's name. Until the admin
@@ -505,7 +504,7 @@ audience_syncs(audience, destination, list_id, last_sync_at, reconciled_at, vend
 audience_sent(audience, destination, profile_id, keys)                  # D25, the hashes the vendor holds
 trait_query_state(query, last_run_at, rows, matched, last_error)       # B113
 checklist(item, satisfied_at, last_seen_at)                           # D26
-plugins(package, version, integrity, modules, browser, lock, workspaces, blocked, installed_by)  # D30, for the whole instance, so no workspace and no row policy. lock is npm's lockfile from install, workspaces the ids that may use it or null for all (B245), blocked the index's reason (D37)
+plugins(package, kind, version, integrity, modules, browser, workspaces, blocked, installed_by)  # D30, for the whole instance, so no workspace and no row policy. lock is npm's lockfile from install, workspaces the ids that may use it or null for all (B245), blocked the index's reason (D37)
 alerts(id, destination, rule, raised_at, cleared_at)
 ad_costs(workspace_id, source_id, day, campaign_id, campaign, platform, channel, spend, currency, clicks, impressions)  # B257
 fx_rates(currency, day, per_eur) # D39, the same for everyone, never changed once written
@@ -647,8 +646,7 @@ OLANVA_RAW_RETENTION_DAYS     default 90, the raw log's day partitions (B95)
 OLANVA_ROLLUP_DAYS            default 90, the audience lookback (D25)
 OLANVA_TRUSTED_PROXIES        proxies whose X-Forwarded-For the collector believes: CIDRs, comma separated, or "all"
                           behind a platform proxy (Vercel, Netlify). Default: loopback and private ranges
-OLANVA_PLUGIN_DIR             default ./plugins. Where each process installs the pinned plugins (D30)
-OLANVA_NPM_REGISTRY           default npm's public registry. Where plugins are looked up and installed from, such as a team's private one (D30)
+OLANVA_PLUGIN_DIR             default ./plugins. Where each process unpacks its plugins (D30)
 OLANVA_PLUGIN_INDEX           default unset, no index. The URL or file of the compiled plugin index (index/dist/index.json) the api lists and blocks from, read every 45 seconds (D37)
 ```
 

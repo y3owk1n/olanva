@@ -309,6 +309,13 @@
       "when": 1797929893325,
       "tag": "0043_plugin_files",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1797931944059,
+      "tag": "0044_no_registry",
+      "breakpoints": true
     }
   ]
 }

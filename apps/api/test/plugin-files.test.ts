@@ -8,6 +8,7 @@ import { catalogue } from "@olanva/destinations";
 import { Plugins } from "@olanva/plugins";
 import { deliverDue } from "@olanva/worker";
 import { harness, type Client } from "./harness.js";
+import { entry } from "./pack.js";
 import { sha, shop } from "./shop.js";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -15,13 +16,10 @@ vi.setConfig({ testTimeout: 60_000 });
 let h: Awaited<ReturnType<typeof harness>>;
 let dir: string;
 let running: Plugins;
-// Far from this repo, so a plugin finds only what Olanva puts beside it. npm must never run.
+// Far from this repo, so a plugin finds only what Olanva puts beside it.
 beforeAll(async () => {
   dir = await mkdtemp(join(tmpdir(), "olanva-files-"));
-  const never = async () => {
-    throw new Error("npm ran");
-  };
-  h = await harness(() => new Date(), undefined, (db) => (running = new Plugins(db, { dir: join(dir, "plugins"), install: never, resolve: never, retryMs: 0 })));
+  h = await harness(() => new Date(), undefined, (db) => (running = new Plugins(db, { dir: join(dir, "plugins"), retryMs: 0 })));
 });
 afterAll(async () => {
   await h.close();
@@ -157,17 +155,8 @@ test("B284 a plugin packed with npm pack runs from its file, with Olanva's own k
 test("B284 a plugin file that needs something not in it, or holds a path outside it, is refused before it is kept", async () => {
   const admin = await h.user("root", { admin: true });
   expect((await look(admin, await packed("1.0.0", { dependencies: { "@olanva/plugin-kit": "0.1.0", lodash: "4.17.21" } }))).body.error.message).toMatch(/needs lodash, which isn't inside the file/);
-  // One entry of a tar, by hand.
-  const tar = (name: string, body: string, kind = "0") => {
-    const head = Buffer.alloc(512);
-    head.write(name, 0);
-    head.write(body.length.toString(8).padStart(11, "0"), 124);
-    head.write(kind, 156);
-    head.write("ustar", 257);
-    return Buffer.concat([head, Buffer.from(body.padEnd(Math.ceil(body.length / 512) * 512, "\0"))]);
-  };
   for (const [name, kind] of [["package/../../../etc/x", "0"], ["package//abs", "0"], ["package/link", "2"]] as const)
-    expect((await look(admin, gzipSync(Buffer.concat([tar(name, "x", kind), Buffer.alloc(1024)])))).body.error.message).toMatch(/can't be opened/);
+    expect((await look(admin, gzipSync(Buffer.concat([entry(name, "x", kind), Buffer.alloc(1024)])))).body.error.message).toMatch(/can't be opened/);
   expect((await look(admin, Buffer.alloc(6 * 1024 * 1024))).body.error.message).toBe("A plugin file is at most 5 MB");
   expect((await look(admin, gzipSync(Buffer.alloc(60 * 1024 * 1024)))).body.error.message).toMatch(/can't be opened/);
 });

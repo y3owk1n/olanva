@@ -597,7 +597,7 @@ Dittofeed beside Olanva.
 ## D30. Plugins are catalogue modules an admin installs
 
 Sources and destinations share one module contract and one catalogue. The catalogue ships with the core modules. An admin can install
-more from npm packages that export a module, and a marketer can then use
+more from files that hold a module, and a marketer can then use
 them like any other. Self-hosted, an installed plugin is trusted code that
 runs in the worker, and a plugin with a browser part needs a separate admin
 switch because it lands on the site. Each plugin declares the hosts it calls
@@ -609,15 +609,11 @@ community and the marketer's own engineers add the tool the team uses.
 Running untrusted plugins for many customers needs sandboxing, which comes
 with a hosted mode (D36).
 
-Distribution: an install records each plugin's package name, pinned version
-and integrity hash in Postgres, with the lockfile npm resolved for it then.
-Every container installs the pinned set from those lockfiles into its plugin
-directory, at start and whenever the set changes, and refuses a package
-whose hash differs, so all replicas run the same code down to every
-dependency. A change
-needs no restart: each process checks the set every few seconds (B235).
-Teams that build their own image can bake plugins in instead, and a team's
-own registry serves its private plugins (OLANVA_NPM_REGISTRY).
+Distribution: Postgres keeps each plugin's file with its hash (D40). Every
+container unpacks it into its plugin directory, at start and whenever the set
+changes, and refuses a file whose hash differs, so all replicas run the same
+code. A change needs no restart: each process checks the set every few
+seconds (B235).
 
 A plugin installs for the whole instance, as its code runs in processes every
 workspace shares, and an admin then chooses which workspaces may use it
@@ -767,8 +763,8 @@ manifest schema and a contract check. Each built-in is a package under
 `integrations/`, one per vendor, with the same `olanva` manifest a plugin
 has, and passes the same check. Built-ins stay in this repo, are released and
 tested with core, and ship in the image, so a fresh install has every one
-with no registry. Third-party plugins live in their authors' repos and on
-npm. Why: one contract makes each built-in a reference plugin. Projects keep
+with nothing to fetch. Third-party plugins live in their authors' repos.
+Why: one contract makes each built-in a reference plugin. Projects keep
 first-party integrations in their main repo until they have hundreds and many
 maintainers, and a shared community repo puts every review on the core team
 (research/plugin-ecosystem.md).
@@ -783,9 +779,9 @@ a field alone.
 
 An index lists plugins. It is one file per plugin in `index/`, compiled to
 one JSON file the API fetches from `OLANVA_PLUGIN_INDEX` (unset, no index). An
-entry gives the package, title, category, description, owner, repo and tier:
-built-in, verified (reviewed by the Olanva team and published from CI with
-npm provenance) or community (listed, not reviewed). The tier comes only
+entry gives the package, title, category, description, owner, repo, where its
+newest file is with its hash, and a tier: built-in, verified (that very file was
+reviewed by the Olanva team) or community (listed, not reviewed). The tier comes only
 from the index, never from a package, so a lookalike can't claim one. The
 index also blocks versions. A blocked version cannot be installed, and an
 installed one stops loading on every process with the index's reason. An
@@ -793,8 +789,8 @@ index that cannot be reached keeps the last copy and blocks nothing new.
 Why: a blocklist the host enforces is how Home Assistant, VS Code and
 Obsidian stop a bad version after its first review passed.
 
-Not yet: sandboxing (D36), paid plugins, and publishing each built-in to npm
-so one can be upgraded ahead of a release.
+Not yet: sandboxing (D36), paid plugins, and a way to upgrade one built-in
+ahead of a release.
 
 ## D38. Olanva shows marketers their own numbers
 
@@ -891,15 +887,20 @@ Not here: gains and losses from exchange, and fees.
 
 ## D40. A tool can be a file, with or without code
 
-A plugin no longer has to be on npm. An admin can give the file npm pack
-makes, or a tool file, and Postgres keeps it (`plugin_files`), so every
-process loads the same bytes and checks them against the hash the admin saw.
-npm stays as a third way, for what is published.
+A plugin is a file. An admin gives the one npm pack makes, a tool file, or a
+link to either, such as a release on GitHub. Postgres keeps it
+(`plugin_files`), so every process loads the same bytes, checks them against
+the hash the admin saw, and doesn't need the link again.
 
-A packed plugin gets Olanva's own kit and zod beside it, and nothing else. No
-registry is asked for its other dependencies, so an author bundles them. Why:
-the kit is not on npm yet, a file that fetches more isn't the file the admin
-saw, and a private plugin should not need a private registry.
+There is no registry. Olanva used to look plugins up on npm by name, and that is
+gone. Why: it made a public registry part of running Olanva, a private plugin
+needed a private one, and pinning what npm resolves took more code than
+reading a file. What is lost is adding one by its name. The index does that, by
+naming the file (D37).
+
+A packed plugin gets Olanva's own kit and zod beside it, and nothing else. Nothing
+is fetched for its other dependencies, so an author bundles them. Why: a file
+that fetches more isn't the file the admin saw.
 
 A tool file is JSON that says where a tool takes events, how its key goes and
 what each field holds. Most tools a team misses need no more than that, and

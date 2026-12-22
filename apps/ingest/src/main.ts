@@ -16,8 +16,7 @@ const trusted = !proxies ? PRIVATE_RANGES : proxies === "all" ? "all" : proxies.
 const key = process.env["OLANVA_SECRET_KEY"] ? secretKey(process.env["OLANVA_SECRET_KEY"]) : undefined;
 const db = connect(url);
 // The admin's plugins, with their browser parts where enabled (D30), kept in step (B235).
-const registry = process.env["OLANVA_NPM_REGISTRY"];
-const plugins = new Plugins(db, { dir: process.env["OLANVA_PLUGIN_DIR"] ?? "plugins", ...(registry && { registry }) });
+const plugins = new Plugins(db, { dir: process.env["OLANVA_PLUGIN_DIR"] ?? "plugins" });
 await plugins.sync();
 plugins.watch();
 serve({ fetch: createIngest(db, { ip: { trusted }, ...(key && { secretKey: key }) }).fetch, port }, (info) => {

@@ -2,7 +2,7 @@ import semver from "semver";
 import { z } from "zod";
 import { kitVersion } from "./version.js";
 
-// What a package.json's olanva field declares, read from the registry before anything runs
+// What a package.json's olanva field declares, read before anything runs
 // (B201). Fields a newer kit adds are dropped here, so a newer plugin never breaks an older host
 // on a field alone (B236).
 export const manifestSchema = z.object({

@@ -27,8 +27,7 @@ try {
 }
 const db = connect(env("DATABASE_URL"));
 // The admin's plugins (D30), kept in step without a restart (B235), and whether each loaded.
-const registry = process.env["OLANVA_NPM_REGISTRY"];
-const plugins = new Plugins(db, { dir: process.env["OLANVA_PLUGIN_DIR"] ?? "plugins", ...(registry && { registry }) });
+const plugins = new Plugins(db, { dir: process.env["OLANVA_PLUGIN_DIR"] ?? "plugins" });
 await plugins.sync();
 plugins.watch();
 // The plugin index (D37), read every 45 seconds so a block lands within a minute. Its blocks reach every process through the plugins
@@ -49,6 +48,6 @@ const publicUrl = env("OLANVA_PUBLIC_URL");
 const auth = createAuth({ pool: db.$client, secret: env("OLANVA_AUTH_SECRET"), baseURL: publicUrl });
 const collectorUrl = process.env["OLANVA_COLLECTOR_URL"];
 const consoleDir = join(dirname(createRequire(import.meta.url).resolve("@olanva/console/package.json")), "dist");
-const app = createApi({ db, auth, catalogue, plugins, ...(registry && { registry }), ...(index && { index }), secretKey: key, publicUrl, now: () => new Date(), tail: new Tail(db), consoleDir, mail: !!process.env["OLANVA_SMTP_URL"], rollupDays: Number(process.env["OLANVA_ROLLUP_DAYS"] ?? 90), ...(collectorUrl ? { collectorUrl } : {}) });
+const app = createApi({ db, auth, catalogue, plugins, ...(index && { index }), secretKey: key, publicUrl, now: () => new Date(), tail: new Tail(db), consoleDir, mail: !!process.env["OLANVA_SMTP_URL"], rollupDays: Number(process.env["OLANVA_ROLLUP_DAYS"] ?? 90), ...(collectorUrl ? { collectorUrl } : {}) });
 const port = Number(process.env["PORT"] ?? 8080);
 serve({ fetch: app.fetch, port }, (info) => process.stdout.write(`api listening on ${info.port}\n`));

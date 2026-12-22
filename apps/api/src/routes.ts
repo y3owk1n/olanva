@@ -82,8 +82,8 @@ export function routes(deps: ApiDeps) {
       // B242: tools of an installed plugin that isn't running.
       stopped: rows.flatMap((r) => manifestSchema.parse(r.modules).modules.filter((m) => m.kind === "destination" && !deps.catalogue[m.name]).map((m) => ({ name: m.name, title: m.title, package: r.package }))),
       listed: (deps.index?.entries ?? [])
-        .filter((e) => e.tier !== "built-in" && !installed.has(e.package))
-        .flatMap((e) => e.modules.map((m) => ({ package: e.package, kind: m.kind, name: m.name, title: m.title, category: m.category ?? "other", tier: e.tier, description: e.description, owner: e.owner, repo: e.repo }))),
+        .filter((e) => e.tier !== "built-in" && e.latest && !installed.has(e.package))
+        .flatMap((e) => e.modules.map((m) => ({ package: e.package, kind: m.kind, name: m.name, title: m.title, category: m.category ?? "other", tier: e.tier, description: e.description, owner: e.owner, repo: e.repo, latest: e.latest ?? null }))),
       modules: Object.values(deps.catalogue).map((m) => ({
         plugin: pluginOf("destination", m.name),
         name: m.name,

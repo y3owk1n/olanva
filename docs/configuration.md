@@ -26,7 +26,6 @@ run `docker compose up -d` to apply them.
 | `OLANVA_EVENT_RETENTION_DAYS` | `90` | How long the console keeps events and what was sent. Performance and Journeys go back this far. |
 | `OLANVA_RAW_RETENTION_DAYS` | `90` | How long the raw log is kept. It is what a replay past the console's events reads. |
 | `OLANVA_ROLLUP_DAYS` | `90` | How far back an audience can look. |
-| `OLANVA_NPM_REGISTRY` | npm | Where [plugins](plugins.md) are looked up and installed from. |
 | `OLANVA_PLUGIN_INDEX` | none | The URL of a [plugin index](plugins.md#the-plugin-index). |
 | `OLANVA_IMAGE` | `olanva:local` | The image to run. |
 
