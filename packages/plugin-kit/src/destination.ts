@@ -133,6 +133,9 @@ export type DestinationModule<S = Record<string, unknown>> = {
   // The vendor's purchase event, and the vendor names it gives standard events, so the console
   // can warn when a codeless rule reports revenue to it (B166).
   purchase?: { event: string; names: Readonly<Record<string, string>> };
+  // Every event it gets counts as a conversion, so it takes only those a destination names, and with
+  // none named its purchase alone (B268). "*" is not a name.
+  onlyNamed?: true;
   // Has a prebuilt browser part, dist/browser/<name>.iife.js (D16).
   browser?: true;
   // The hosts the browser part loads from or sends to, by CSP directive, for the CSP report (B133).

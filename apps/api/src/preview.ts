@@ -1,5 +1,5 @@
 import { desc, eq } from "drizzle-orm";
-import { configSchema, diff, eventKey, payloadFor, publicSettings, ruleFor, type Config, type DestinationConfig } from "@fluxwren/config";
+import { configSchema, diff, eventKey, eventsOf, payloadFor, publicSettings, ruleFor, type Config, type DestinationConfig } from "@fluxwren/config";
 import type { Prepared } from "@fluxwren/destinations";
 import { drafts, events, sources, type Tx } from "@fluxwren/db";
 import { fromProfile } from "@fluxwren/worker";
@@ -14,8 +14,9 @@ const SCANNED = 2000;
 type Side = { skip: string } | { payload: unknown; issues: { field: string; message: string }[] } | null;
 
 async function side(deps: ApiDeps, tx: Tx, ws: string, d: DestinationConfig | undefined, body: Record<string, unknown>, at: { receivedAt: Date; country: string | null; currency: string | null; profileId: string | null }): Promise<Side> {
-  if (!d || !d.enabled || !ruleFor(d, eventKey(body))) return null;
+  if (!d) return null;
   const module = deps.catalogue[d.module];
+  if (!d.enabled || !ruleFor({ ...d, events: eventsOf(d, module) }, eventKey(body))) return null;
   // A warehouse sends no payload. It loads the raw log (D34).
   if (module?.warehouse || module?.audience) return null;
   const parsed = module ? publicSettings(module, d.settings) : undefined;

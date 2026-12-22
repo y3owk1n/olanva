@@ -216,6 +216,8 @@ export type Module = {
   names: string[] | null;
   // What the vendor calls the standard events, such as Order Completed: Purchase.
   arrivesAs: Record<string, string> | null;
+  // The one event it takes until others are named, as each it gets counts as a conversion.
+  onlyNamed: string | null;
   // Where each setting comes from in the vendor's own screens.
   guide: string[];
   // Whether the credentials can be checked against the vendor without an event.

@@ -49,6 +49,14 @@ export function track(name: string, d: Draft, known: KnownEvent[], now = Date.no
   return { name, planned: name in d.config.plan, stage, count: seen?.count ?? 0, lastSeenAt: seen?.lastSeenAt ?? null, sources: seen?.sources ?? [], rules };
 }
 
+// A tool's event rules as the router reads them. One that counts each event as a conversion takes only
+// the ones named, and its purchase when none are (B268).
+export function listed(d: Destination, module: Module): Record<string, Rule> {
+  const events = d.events ?? { "*": {} };
+  if (!module.onlyNamed) return events;
+  const named = Object.entries(events).filter(([k]) => k !== "*");
+  return named.length || !("*" in events) ? Object.fromEntries(named) : { [module.onlyNamed]: events["*"] ?? {} };
+}
 // What a tool gets an event as (B258), judged as the router does. why is what keeps it from going:
 // switched off, not one picked for a tool that takes only picked ones, a name the tool doesn't
 // know, or a tool that takes no events at all.
@@ -57,7 +65,8 @@ export function arrival(d: Destination, module: Module, event: string): Arrival 
   const none = { own: false, some: false, batch: false };
   if (module.category === "warehouse") return { ...none, as: event, batch: true };
   if (module.audience && !module.events) return { ...none, why: "audiences" };
-  const rule: Rule | undefined = d.events ? (d.events[event] ?? d.events["*"]) : module.events ? undefined : {};
+  const rules = module.events ? (d.events ?? {}) : listed(d, module);
+  const rule: Rule | undefined = rules[event] ?? rules["*"];
   if (!rule) return { ...none, why: "unpicked" };
   if (rule.off) return { ...none, why: "off" };
   const name = rule.as ?? event;
@@ -69,6 +78,7 @@ export function arrival(d: Destination, module: Module, event: string): Arrival 
 
 // Switches one event on or off for one tool, leaving the rest of what it gets alone (B262).
 export function send(d: Destination, module: Module, event: string, on: boolean): void {
+  if (module.onlyNamed) d.events = listed(d, module);
   if (on) {
     const { off: _, ...rule } = d.events?.[event] ?? {};
     d.events ??= {};

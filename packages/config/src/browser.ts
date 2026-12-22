@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { DestinationModule } from "@fluxwren/destinations";
+import { eventsOf } from "./rules.js";
 import type { CodelessRule, Condition, Config } from "./schema.js";
 
 // What a browser source's SDK needs to run destination parts on the page (D16).
@@ -23,12 +24,13 @@ export function browserPlan(config: Config, catalogue: Record<string, Destinatio
     if (!d.enabled || !module?.browser) continue;
     const onPage = (path: string | undefined) => (path ?? module.defaultPath) !== "server";
     const events: BrowserDestination["events"] = {};
-    const rest = d.events?.["*"];
-    for (const [key, rule] of Object.entries(d.events ?? {}))
+    const chosen = eventsOf(d, module);
+    const rest = chosen?.["*"];
+    for (const [key, rule] of Object.entries(chosen ?? {}))
       if (rule.off || !onPage(rule.path)) {
         if (rest && !rest.off && onPage(rest.path)) events[key] = false;
       } else events[key] = { ...(rule.as && { as: rule.as }), ...(rule.when && { when: rule.when }) };
-    const all = !d.events && onPage(undefined);
+    const all = !chosen && onPage(undefined);
     if (!all && !Object.values(events).some(Boolean)) continue;
     const settings = publicSettings(module, d.settings);
     // Publish checks settings (B38), so a failure here is an older version. Leave it off the page.

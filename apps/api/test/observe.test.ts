@@ -1,3 +1,4 @@
+import { generateKeyPairSync } from "node:crypto";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { catalogue } from "@fluxwren/destinations";
 import { createIngest } from "@fluxwren/ingest";
@@ -80,6 +81,26 @@ test("B263 for each event, how many reached each destination, and what became of
   expect(cell("page", "ads")).toMatchObject({ sent: 1, held: [{ purposes: ["marketing"], n: 1 }] });
   const { users } = await h.workspace({ zed: { role: "viewer" } });
   expect((await users.zed!.get(`${s.path}/reach`)).status).toBe(404);
+});
+
+test("B268 a tool that counts every event as a conversion gets only its purchase until others are named, however it is set up", async () => {
+  const { ws, path, users } = await h.workspace({ mia: { role: "owner" } });
+  const web = await seedSource(h.t.db, "browser", ["https://shop.example"], ws, "web");
+  await users.mia!.put(`${path}/connections/ads`, { module: "google-ads", secrets: { serviceAccountKey: JSON.stringify({ client_email: "fw@p.iam.gserviceaccount.com", private_key: generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ type: "pkcs8", format: "pem" }) }) } });
+  const ads = (events?: object) => ({ module: "google-ads", connection: "ads", settings: { conversionId: "AW-123456789", conversionLabel: "AbC-dEf", customerId: "123-456-7890", conversionActionId: "987654321" }, ...(events && { events }) });
+  const config = { v: 1, destinations: { plain: ads(), all: ads({ "*": {} }), leads: ads({ "Lead Created": {} }) } };
+  expect((await users.mia!.put(`${path}/draft`, { config })).status).toBe(200);
+  expect((await users.mia!.post(`${path}/publish`)).status).toBe(200);
+  const versions = new VersionCache(h.t.db);
+  await versions.refresh();
+  const batch = ["Order Completed", "Product Viewed", "Order Refunded", "Lead Created"].map((event, i) => ({ type: "track", event, messageId: `g-${i}`, anonymousId: "a1" }));
+  await createIngest(h.t.db).request("/v1/batch", { method: "POST", headers: { origin: "https://shop.example" }, body: JSON.stringify({ writeKey: web.writeKey, batch }) });
+  await routeBatch({ db: h.t.db, versions, catalogue, now: () => new Date(), secretKey: h.secretKey } as Parameters<typeof routeBatch>[0]);
+  const { body } = await users.mia!.get(`${path}/reach`);
+  expect(body.cells.map((x: any) => `${x.destination}: ${x.event}`).sort()).toEqual(["all: Order Completed", "leads: Lead Created", "plain: Order Completed"]);
+  // The page's own tag goes by the same list.
+  const sdk = await (await createIngest(h.t.db).request(`/v1/sdk.js?k=${web.writeKey}`)).text();
+  expect(sdk).not.toContain("Product Viewed");
 });
 
 test("B262 an event is off for one destination while every other still goes there", async () => {

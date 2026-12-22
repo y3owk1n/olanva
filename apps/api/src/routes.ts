@@ -96,6 +96,8 @@ export function routes(deps: ApiDeps) {
         names: m.names ?? null,
         // What the vendor calls the standard events, so the console can say how each arrives.
         arrivesAs: m.purchase && Object.keys(m.purchase.names).length ? m.purchase.names : null,
+        // The one event it takes until others are named, as each it gets counts as a conversion (B268).
+        onlyNamed: m.onlyNamed ? (m.purchase?.event ?? null) : null,
         guide: m.guide ?? [],
         checks: m.check !== undefined,
         // Takes audiences (D25), or answers trait queries (B113).

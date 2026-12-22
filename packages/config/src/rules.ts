@@ -17,6 +17,13 @@ export function ruleFor(d: DestinationConfig, key: string): EventRule | undefine
   return rule?.off ? undefined : rule;
 }
 
+// A destination's rules as its module reads them.
+export function eventsOf(d: DestinationConfig, module: Pick<DestinationModule<any>, "onlyNamed" | "purchase"> | undefined): DestinationConfig["events"] {
+  if (!module?.onlyNamed || !module.purchase) return d.events;
+  const named = Object.entries(d.events ?? {}).filter(([k]) => k !== "*");
+  return named.length || (d.events && !d.events["*"]) ? Object.fromEntries(named) : { [module.purchase.event]: d.events?.["*"] ?? {} };
+}
+
 // An event the platform made itself, such as an audience entry.
 export const system = (body: Body) => (body["context"] as { library?: { name?: string } } | undefined)?.library?.name === "fluxwren";
 
@@ -32,7 +39,8 @@ export function route(d: DestinationConfig, module: DestinationModule<any> | und
   const key = eventKey(body);
   // An event the platform made goes only where the destination names it (B77). So does any event
   // to an engagement tool, which takes only the events chosen for it (D29).
-  const rule = system(body) ? d.events?.[key] && ruleFor(d, key) : module?.audience ? d.events && ruleFor(d, key) : ruleFor(d, key);
+  const own = { ...d, events: eventsOf(d, module) };
+  const rule = system(body) ? own.events?.[key] && ruleFor(own, key) : module?.audience ? own.events && ruleFor(own, key) : ruleFor(own, key);
   return rule ? { rule } : { skip: "not listed" };
 }
 
@@ -41,7 +49,7 @@ export function purchasesFor(config: Config, catalogue: Record<string, Destinati
   return Object.entries(config.destinations)
     .filter(([, d]) => {
       const p = catalogue[d.module]?.purchase;
-      const rule = ruleFor(d, event);
+      const rule = ruleFor({ ...d, events: eventsOf(d, catalogue[d.module]) }, event);
       return d.enabled && p && catalogue[d.module]!.category === "ads" && rule && (rule.as ?? p.names[event] ?? event) === p.event;
     })
     .map(([name]) => name);

@@ -28,7 +28,7 @@ import { call, get, mayUse, type AudienceStatus, type Condition, type Connection
 import { ago, count, deliveries, keyLabel, purposeLabel } from "@/lib/format";
 import { SavedInput } from "@/lib/saved-input";
 import { Week } from "@/components/week";
-import { arrival } from "@/lib/tracking";
+import { arrival, listed } from "@/lib/tracking";
 import { TIER, TierBadge } from "@/components/tier-badge";
 import { can, Failed, showError, useDraft, useMe, useWorkspace } from "@/lib/workspace";
 
@@ -319,7 +319,7 @@ function NotInstalled({ plugin, onBack }: { plugin: Wanted; onBack: () => void }
 
 // Settings from the module's JSON Schema. Secrets go to the connection, never the config (B124).
 function DestinationForm({ module, name, current, onDone, onBack }: { module: Module; name?: string; current?: Destination; onDone: () => void; onBack?: () => void }) {
-  const { path } = useWorkspace();
+  const { ws, path } = useWorkspace();
   const draft = useDraft();
   const connections = useConnections();
   const qc = useQueryClient();
@@ -366,7 +366,7 @@ function DestinationForm({ module, name, current, onDone, onBack }: { module: Mo
     try {
       await draft.save.mutateAsync((c) => {
         c.destinations[key] = {
-          ...(current ?? { purposes: [...module.purposes], enabled: true }),
+          ...(current ?? { purposes: [...module.purposes], enabled: true, ...(module.onlyNamed && { events: { [ws.kind === "leads" ? "Lead Created" : module.onlyNamed]: {} } }) }),
           module: module.name,
           settings,
           ...(connection ? { connection } : {}),
@@ -723,13 +723,14 @@ function Arrives({ d, module }: { d: Destination; module: Module }) {
 }
 
 function Rules({ d, module, edit, update }: { d: Destination; module: Module; edit: boolean; update: (fn: (x: Destination) => void) => void }) {
-  const rules = Object.entries(d.events ?? {}).filter(([k]) => k !== "*");
-  const others = !d.events || "*" in d.events;
+  const own = listed(d, module);
+  const rules = Object.entries(own).filter(([k]) => k !== "*");
+  const others = "*" in own;
   const paths = (module.browser ? ["server", "browser", "both"] : ["server"]) as Path[];
   const set = (key: string, rule: Rule | null) =>
     update((x) => {
       // No events map means every event on the default path. Writing one rule keeps that with "*".
-      x.events ??= { "*": {} };
+      x.events = { ...listed(x, module) };
       if (rule) x.events[key] = rule;
       else delete x.events[key];
     });
@@ -828,6 +829,11 @@ function Rules({ d, module, edit, update }: { d: Destination; module: Module; ed
           ))}
           <TableRow>
             <TableCell className="text-muted-foreground">Every other event</TableCell>
+            {module.onlyNamed ? (
+              <TableCell colSpan={3} className="whitespace-normal text-muted-foreground">
+                Not sent. {module.title} counts each event it gets as a conversion, so add only those that are.
+              </TableCell>
+            ) : (
             <TableCell colSpan={3}>
               <Select
                 value={others ? "send" : "skip"}
@@ -849,6 +855,7 @@ function Rules({ d, module, edit, update }: { d: Destination; module: Module; ed
                 </SelectContent>
               </Select>
             </TableCell>
+            )}
           </TableRow>
         </TableBody>
       </Table>
