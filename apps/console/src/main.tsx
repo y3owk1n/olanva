@@ -9,6 +9,7 @@ import { Shell } from "@/app/shell";
 import { SignIn } from "@/pages/sign-in";
 import { Workspaces } from "@/pages/workspaces";
 import { Tools } from "@/pages/tools";
+import { Crashed, NotFound } from "@/pages/dead-end";
 import { Home } from "@/pages/home";
 import { Events, EventView } from "@/pages/events";
 import { Profiles, ProfileView } from "@/pages/profiles";
@@ -36,31 +37,44 @@ const queries = new QueryClient({
 });
 
 const router = createBrowserRouter([
-  { path: "/sign-in", element: <SignIn /> },
-  { path: "/", element: <Workspaces /> },
-  { path: "/tools", element: <Tools /> },
   {
-    path: "/w/:ws",
-    element: <Shell />,
+    errorElement: <Crashed alone />,
     children: [
-      { index: true, element: <Home /> },
-      { path: "events", element: <Events /> },
-      { path: "events/:eventId", element: <EventView /> },
-      { path: "profiles", element: <Profiles /> },
-      { path: "profiles/:profileId", element: <ProfileView /> },
-      { path: "destinations", element: <Destinations /> },
-      { path: "destinations/:name", element: <DestinationView /> },
-      { path: "plan", element: <PlanPage /> },
-      { path: "codeless", element: <CodelessPage /> },
-      { path: "audiences", element: <AudiencesPage /> },
-      { path: "consent", element: <ConsentPage /> },
-      { path: "health", element: <HealthPage /> },
-      { path: "history", element: <History /> },
-      { path: "settings", element: <Settings /> },
-      { path: "sources", element: <Sources /> },
-      { path: "sources/:id", element: <SourcePage /> },
-      { path: "import", element: <ImportPage /> },
-      { path: "privacy", element: <PrivacyPage /> },
+      { path: "/sign-in", element: <SignIn /> },
+      { path: "/", element: <Workspaces /> },
+      { path: "/tools", element: <Tools /> },
+      {
+        path: "/w/:ws",
+        element: <Shell />,
+        children: [
+          {
+            // Inside the shell, so the sidebar stays when a page breaks.
+            errorElement: <Crashed />,
+            children: [
+              { index: true, element: <Home /> },
+              { path: "events", element: <Events /> },
+              { path: "events/:eventId", element: <EventView /> },
+              { path: "profiles", element: <Profiles /> },
+              { path: "profiles/:profileId", element: <ProfileView /> },
+              { path: "destinations", element: <Destinations /> },
+              { path: "destinations/:name", element: <DestinationView /> },
+              { path: "plan", element: <PlanPage /> },
+              { path: "codeless", element: <CodelessPage /> },
+              { path: "audiences", element: <AudiencesPage /> },
+              { path: "consent", element: <ConsentPage /> },
+              { path: "health", element: <HealthPage /> },
+              { path: "history", element: <History /> },
+              { path: "settings", element: <Settings /> },
+              { path: "sources", element: <Sources /> },
+              { path: "sources/:id", element: <SourcePage /> },
+              { path: "import", element: <ImportPage /> },
+              { path: "privacy", element: <PrivacyPage /> },
+              { path: "*", element: <NotFound /> },
+            ],
+          },
+        ],
+      },
+      { path: "*", element: <NotFound alone /> },
     ],
   },
 ]);

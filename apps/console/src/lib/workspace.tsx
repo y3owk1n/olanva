@@ -1,6 +1,10 @@
 import { createContext, use, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Unplug } from "lucide-react";
 import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { sentence } from "./format";
 import { ApiFailure, call, get, type Config, type Draft, type Me, type Workspace } from "./api";
 
 type Ctx = { me: Me; ws: Workspace; path: string };
@@ -60,12 +64,20 @@ export function useDraft() {
 // What a screen shows when its data could not be loaded.
 export function Failed({ error, retry }: { error: unknown; retry: () => void }) {
   return (
-    <div role="alert" className="max-w-xl rounded-md border border-fault/40 bg-fault/5 px-4 py-3">
-      <p className="font-medium">This page could not load. {(error as Error).message}</p>
-      <button type="button" onClick={retry} className="mt-1 text-sm underline underline-offset-4">
-        Try again
-      </button>
-    </div>
+    <Empty role="alert" className="border border-fault/30">
+      <EmptyHeader>
+        <EmptyMedia variant="icon" className="bg-fault/10 text-fault">
+          <Unplug />
+        </EmptyMedia>
+        <EmptyTitle>{error instanceof ApiFailure ? "This page couldn't load" : "Can't reach Fluxwren"}</EmptyTitle>
+        <EmptyDescription>{error instanceof ApiFailure ? `${sentence(error.message)}.` : "Check your connection, then try again."}</EmptyDescription>
+      </EmptyHeader>
+      <EmptyContent>
+        <Button variant="outline" onClick={retry}>
+          Try again
+        </Button>
+      </EmptyContent>
+    </Empty>
   );
 }
 

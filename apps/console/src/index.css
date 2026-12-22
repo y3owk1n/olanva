@@ -133,3 +133,16 @@
 @keyframes flow {
   to { stroke-dashoffset: -24; }
 }
+
+/* The event that runs off a cut line, on the pages for a dead link or an error. */
+.dead-end-dot {
+  offset-path: path("M0 75h60c70 0 70-48 130-48h70");
+  offset-rotate: 0deg;
+  animation: dead-end 2600ms var(--ease-in-out) 500ms 3 both;
+}
+@keyframes dead-end {
+  0% { offset-distance: 0%; opacity: 0; }
+  10% { opacity: 1; }
+  60% { offset-distance: 100%; opacity: 1; translate: 0 0; animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.5); }
+  85%, 100% { offset-distance: 100%; opacity: 0; translate: 10px 90px; }
+}
