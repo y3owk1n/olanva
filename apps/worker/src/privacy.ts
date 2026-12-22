@@ -115,9 +115,13 @@ async function erase(deps: PrivacyDeps, job: Request) {
   const id = asked(job);
   // One transaction holding the router's lock, so nothing links to the person meanwhile. The
   // collector checks suppressions as it queues, and the router drops what slipped in.
-  const { who, keys } = await inWorkspace(deps.db, ws, async (tx) => {
+  const once = () => inWorkspace(deps.db, ws, async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`route:${ws}`}, 0))`);
     const who = await person(tx, ws, id);
+    // Held, so none of theirs starts to be sent. One already on its way has to arrive first, or a
+    // tool would get it after it was asked to delete them.
+    const theirs = await tx.select({ leased: deliveries.leasedUntil }).from(deliveries).innerJoin(events, eq(events.id, deliveries.eventRow)).where(and(eq(events.workspaceId, ws), theirEvents(who))).for("update", { of: deliveries });
+    if (theirs.some((d) => d.leased && d.leased > deps.now())) return undefined;
     const hashes = who.ids.map((i) => idHash(i.type, i.value));
     await tx
       .insert(suppressions)
@@ -158,6 +162,12 @@ async function erase(deps: PrivacyDeps, job: Request) {
     }
     return { who, keys: gone.length };
   });
+  let done = await once();
+  while (!done) {
+    await new Promise((r) => setTimeout(r, 500));
+    done = await once();
+  }
+  const { who, keys } = done;
 
   const destinations = await askDestinations(deps, ws, who);
   // The profiles, by id only, so a warehouse whose erasure failed can be asked again.

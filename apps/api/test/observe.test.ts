@@ -51,7 +51,8 @@ beforeAll(async () => {
   good = await fakeVendor();
   missing = await fakeVendor();
   missing.respond(...Array.from({ length: 10 }, () => ({ status: 404 })));
-  good.respond({ status: 200, body: { received: 1 } });
+  // Two destinations send here, side by side.
+  good.respond({ status: 200, body: { received: 1 } }, { status: 200, body: { received: 1 } });
   s = await setup();
 });
 afterAll(async () => {

@@ -14,7 +14,7 @@ import { expireExports, pollErasures, runPrivacy } from "./privacy.js";
 import { pullSources } from "./sources.js";
 import { pruneRawLog, startRawLogWriter } from "./rawlog.js";
 import { systemClock } from "./routing/clock.js";
-import { deliverDue } from "./routing/deliver.js";
+import { startDelivery } from "./routing/deliver.js";
 import { applyReceipts } from "./routing/receipts.js";
 import { rateReader } from "./rates.js";
 import { runReplay } from "./routing/replay.js";
@@ -42,8 +42,8 @@ const loops = [
   startRawLogWriter({ db, s3, bucket, instance: hostname() }),
   // A publish routes within 10 seconds (B37 allows 60).
   every("config refresh", 10_000, () => versions.refresh()),
-  every("routing", 500, () => routeBatch(deps)),
-  every("delivery", 1000, () => deliverDue(deps)),
+  every("routing", 250, () => routeBatch(deps)),
+  startDelivery(deps),
   every("receipts", 5000, async () => void (await applyReceipts(db, systemClock()))),
   every("replay", 2000, () => runReplay({ ...deps, s3, bucket })),
   // Within B104's 15 minutes for a profile, sooner for events.

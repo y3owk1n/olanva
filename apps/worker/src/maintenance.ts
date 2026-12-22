@@ -1,21 +1,21 @@
 import { lt, sql } from "drizzle-orm";
-import { asSystem, events, ingestDedup, rollups, type Db } from "@olanva/db";
+import { asSystem, rollups, type Db } from "@olanva/db";
+
+const PART = 10_000;
 
 // Dedup only covers 24 hours (B7), so older ids can go.
 export async function pruneIngestDedup(db: Db): Promise<number> {
-  const gone = await asSystem(db, (tx) =>
-    tx
-      .delete(ingestDedup)
-      .where(lt(ingestDedup.receivedAt, sql`now() - interval '24 hours'`))
-      .returning({ id: ingestDedup.eventId }),
-  );
-  return gone.length;
+  let all = 0;
+  for (let gone = PART; gone === PART; all += gone)
+    gone = (await asSystem(db, (tx) => tx.execute(sql`delete from ingest_dedup where ctid = any(array(select ctid from ingest_dedup where received_at < now() - interval '24 hours' limit ${PART}))`))).rowCount ?? 0;
+  return all;
 }
 
 // Routed events and their deliveries older than the retention window (OLANVA_EVENT_RETENTION_DAYS).
 export async function pruneEvents(db: Db, days: number, now = new Date()): Promise<void> {
   const before = new Date(now.getTime() - days * 86_400_000);
-  await asSystem(db, (tx) => tx.delete(events).where(lt(events.receivedAt, before)));
+  // A few at a time, so a day of a busy site never holds the tables or fills the disk with one change.
+  for (let gone = PART; gone === PART; ) gone = (await asSystem(db, (tx) => tx.execute(sql`delete from events where id = any(array(select id from events where received_at < ${before} order by received_at limit ${PART}))`))).rowCount ?? 0;
 }
 
 // D25: rollups cover the lookback (OLANVA_ROLLUP_DAYS) and no further.

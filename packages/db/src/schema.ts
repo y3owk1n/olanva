@@ -161,7 +161,8 @@ export const ingestQueue = pgTable(
     ownOrigin: boolean(),
     lockedUntil: timestamp({ withTimezone: true }),
   },
-  (t) => [index().on(t.workspaceId, t.receivedAt)],
+  // The router takes a workspace's own, in order.
+  (t) => [index().on(t.workspaceId, t.id)],
 );
 
 // Raw log lines waiting to be written to the bucket. Filled in the same
@@ -250,6 +251,8 @@ export const events = pgTable(
     index().on(t.workspaceId, t.userId),
     index().on(t.workspaceId, t.name),
     index().on(t.workspaceId, t.receivedAt),
+    // Pruning, across workspaces.
+    index().on(t.receivedAt),
     // Search by order id (prd/architecture.md, Console).
     index().on(t.workspaceId, t.orderId),
   ],
@@ -273,6 +276,8 @@ export const deliveries = pgTable(
     skipReason: text(),
     attempts: integer().notNull().default(0),
     nextAt: timestamp({ withTimezone: true }),
+    // A worker is sending it, until then. Past it, the worker is gone and another may.
+    leasedUntil: timestamp({ withTimezone: true }),
     firstAttemptAt: timestamp({ withTimezone: true }),
     // Waiting for this source's copy of the event (routeFrom, B27).
     waitingFor: text(),
@@ -286,7 +291,10 @@ export const deliveries = pgTable(
   },
   (t) => [
     uniqueIndex("deliveries_one_active").on(t.workspaceId, t.eventId, t.destination, t.path).where(sql`${t.status} <> 'skipped'`),
-    index("deliveries_due").on(t.nextAt).where(sql`${t.status} in ('pending', 'retrying') and ${t.path} = 'server'`),
+    // What each destination has to send, so one with a long queue is never read through for another.
+    index("deliveries_to_send").on(t.workspaceId, t.destination, t.nextAt, t.id).where(sql`${t.status} in ('pending', 'retrying') and ${t.path} = 'server'`),
+    // Browser deliveries still without a receipt (B30).
+    index("deliveries_unconfirmed").on(t.createdAt).where(sql`${t.status} = 'pending' and ${t.path} = 'browser'`),
     index().on(t.workspaceId, t.destination, t.createdAt),
     index().on(t.eventRow),
   ],

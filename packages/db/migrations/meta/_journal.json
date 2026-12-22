@@ -337,6 +337,13 @@
       "when": 1797934232570,
       "tag": "0047_plugin_drop_switches",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1797939651543,
+      "tag": "0048_throughput",
+      "breakpoints": true
     }
   ]
 }
