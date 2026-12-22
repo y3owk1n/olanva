@@ -672,6 +672,13 @@ payload a destination module produces. The tag is the build order step in
 - B258 [12] A destination says what its tool gets from the events arriving now,
   in the tool's own names, and which it has no name for and so never gets.
   Consent says which tools each yes lets through.
+- B262 [5] An event can be off for one destination while every other still goes
+  there. One set to go by the server alone is never sent by the page too.
+- B263 [3] One page sets every event against every destination: how many came in
+  and, for each, how many got there, failed, are on the way or were held back
+  and why. It says first what needs a look, a destination that refuses events
+  or gets none of them, and events that go nowhere. Any square switches that
+  event on or off for that destination, and failed ones can be sent again.
 - B259 [12] Campaign links makes a link for a place it will be shared and a
   campaign, says the channel Performance will count it under, and warns when
   the page is on a site no source covers. A campaign already seen keeps its

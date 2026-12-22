@@ -27,7 +27,7 @@ export type ClientOptions = {
 // As @fluxwren/config's browserPlan gives it.
 // when: a mapping override's condition (D21), as @fluxwren/config checks it on the server.
 type Condition = { path: string; op: "equals" | "in" | "exists" | "missing"; value?: unknown; values?: unknown[] };
-export type BrowserDestination = { name: string; module: string; settings: unknown; purposes: string[]; all: boolean; events: Record<string, { as?: string; when?: Condition }>; hosts?: string[] };
+export type BrowserDestination = { name: string; module: string; settings: unknown; purposes: string[]; all: boolean; events: Record<string, { as?: string; when?: Condition } | false>; hosts?: string[] };
 
 function holds(c: Condition, event: Props): boolean {
   let v: unknown = event;

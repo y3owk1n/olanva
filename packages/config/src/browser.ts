@@ -10,7 +10,8 @@ export type BrowserDestination = {
   settings: unknown;
   purposes: string[];
   all: boolean;
-  events: Record<string, { as?: string; when?: Condition }>;
+  // false keeps "*" from sending one that is off or goes by the server alone.
+  events: Record<string, { as?: string; when?: Condition } | false>;
   // Hosts the part uses, so the SDK can report a CSP violation on them (B133).
   hosts: string[];
 };
@@ -22,9 +23,13 @@ export function browserPlan(config: Config, catalogue: Record<string, Destinatio
     if (!d.enabled || !module?.browser) continue;
     const onPage = (path: string | undefined) => (path ?? module.defaultPath) !== "server";
     const events: BrowserDestination["events"] = {};
-    for (const [key, rule] of Object.entries(d.events ?? {})) if (onPage(rule.path)) events[key] = { ...(rule.as && { as: rule.as }), ...(rule.when && { when: rule.when }) };
+    const rest = d.events?.["*"];
+    for (const [key, rule] of Object.entries(d.events ?? {}))
+      if (rule.off || !onPage(rule.path)) {
+        if (rest && !rest.off && onPage(rest.path)) events[key] = false;
+      } else events[key] = { ...(rule.as && { as: rule.as }), ...(rule.when && { when: rule.when }) };
     const all = !d.events && onPage(undefined);
-    if (!all && Object.keys(events).length === 0) continue;
+    if (!all && !Object.values(events).some(Boolean)) continue;
     const settings = publicSettings(module, d.settings);
     // Publish checks settings (B38), so a failure here is an older version. Leave it off the page.
     if (!settings.success) continue;

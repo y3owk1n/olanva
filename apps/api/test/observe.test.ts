@@ -69,6 +69,35 @@ test("B34 one event shows each destination's status, the payload sent and the ve
   expect(by.ads).toMatchObject({ status: "skipped", skipReason: "consent not granted for marketing" });
 });
 
+test("B263 for each event, how many reached each destination, and what became of the rest", async () => {
+  const r = await s.users.vic!.get(`${s.path}/reach?days=7`);
+  expect(r.status).toBe(200);
+  expect(r.body.events.map((e: any) => [e.name, e.count])).toEqual([["page", 2], ["Order Completed", 1]]);
+  const cell = (event: string, destination: string) => r.body.cells.find((x: any) => x.event === event && x.destination === destination);
+  expect(cell("Order Completed", "good")).toMatchObject({ sent: 1, failed: 0, held: [], problem: null });
+  expect(cell("Order Completed", "missing")).toMatchObject({ sent: 0, failed: 1, problem: { eventId: "o1", message: expect.any(String) } });
+  // One visitor said yes to marketing and one didn't.
+  expect(cell("page", "ads")).toMatchObject({ sent: 1, held: [{ purposes: ["marketing"], n: 1 }] });
+  const { users } = await h.workspace({ zed: { role: "viewer" } });
+  expect((await users.zed!.get(`${s.path}/reach`)).status).toBe(404);
+});
+
+test("B262 an event is off for one destination while every other still goes there", async () => {
+  const { ws, path, users } = await h.workspace({ mia: { role: "owner" } });
+  const web = await seedSource(h.t.db, "browser", ["https://shop.example"], ws, "web");
+  const config = { v: 1, destinations: { hook: { module: "webhook", settings: { url: good.url }, events: { "*": {}, "Order Completed": { off: true } } } } };
+  expect((await users.mia!.put(`${path}/draft`, { config })).status).toBe(200);
+  expect((await users.mia!.post(`${path}/publish`)).status).toBe(200);
+  const versions = new VersionCache(h.t.db);
+  await versions.refresh();
+  const batch = ["Order Completed", "Brand New"].map((event, i) => ({ type: "track", event, messageId: `off-${i}`, anonymousId: "a1" }));
+  await createIngest(h.t.db).request("/v1/batch", { method: "POST", headers: { origin: "https://shop.example" }, body: JSON.stringify({ writeKey: web.writeKey, batch }) });
+  await routeBatch({ db: h.t.db, versions, catalogue, now: () => new Date(), secretKey: h.secretKey } as Parameters<typeof routeBatch>[0]);
+  const { body } = await users.mia!.get(`${path}/reach`);
+  expect(body.events.map((e: any) => e.name).sort()).toEqual(["Brand New", "Order Completed"]);
+  expect(body.cells.map((x: any) => [x.event, x.destination])).toEqual([["Brand New", "hook"]]);
+});
+
 test("B234 one event lists each destination that took no copy, and why, by the version that routed it", async () => {
   const { ws, path, users } = await h.workspace({ mia: { role: "owner" } });
   const web = await seedSource(h.t.db, "browser", ["https://shop.example"], ws, "web");

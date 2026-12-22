@@ -48,3 +48,24 @@ test("B30 a browser part runs on the page and its receipt marks the browser deli
   };
   await expect.poll(statuses, { timeout: 15_000 }).toEqual({ ph: "fired", down: "failed" });
 });
+
+test("B262 with every other event sent from the page, one kept to the server or switched off isn't", async ({ page }) => {
+  const own = await fakeVendor();
+  try {
+    const ph = { module: "posthog", settings: { host: new URL(own.url).origin, apiKey: "phc_e2e" }, events: { "*": { path: "browser" }, "Order Completed": { path: "server" }, "Signed Up": { off: true } } };
+    await seedConfig(site.t.db, site.workspaceId, 2, { v: 1, destinations: { ph } }, new Date(Date.now() - 1000));
+    await page.goto(site.origin);
+    await loaded(page);
+    await page.evaluate(() => {
+      const f = (window as unknown as { fluxwren: { track: (e: string) => string } }).fluxwren;
+      f.track("Order Completed");
+      f.track("Signed Up");
+      f.track("Last One");
+    });
+    const names = () => own.requests.map((r) => r.body.event);
+    await expect.poll(names, { timeout: 10_000 }).toContain("Last One");
+    expect(names()).toEqual(["Last One"]);
+  } finally {
+    await own.close();
+  }
+});

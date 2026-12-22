@@ -12,7 +12,8 @@ export function eventKey(body: Body): string {
 // The rule routing an event to a destination, or undefined when it is not routed.
 // A destination with no events map takes every event on its default path.
 export function ruleFor(d: DestinationConfig, key: string): EventRule | undefined {
-  return d.events ? (d.events[key] ?? d.events["*"]) : {};
+  const rule = d.events ? (d.events[key] ?? d.events["*"]) : {};
+  return rule?.off ? undefined : rule;
 }
 
 // An event the platform made itself, such as an audience entry.
@@ -30,7 +31,7 @@ export function route(d: DestinationConfig, module: DestinationModule<any> | und
   const key = eventKey(body);
   // An event the platform made goes only where the destination names it (B77). So does any event
   // to an engagement tool, which takes only the events chosen for it (D29).
-  const rule = system(body) ? d.events?.[key] : module?.audience ? d.events && ruleFor(d, key) : ruleFor(d, key);
+  const rule = system(body) ? d.events?.[key] && ruleFor(d, key) : module?.audience ? d.events && ruleFor(d, key) : ruleFor(d, key);
   return rule ? { rule } : { skip: "not listed" };
 }
 

@@ -40,6 +40,8 @@ const fieldRule = z
   .refine((r) => (r.from === undefined) !== (r.value === undefined), { message: "either from or value", path: ["from"] });
 
 const eventRule = z.strictObject({
+  // Never sent here, while "*" sends the rest (B262).
+  off: z.literal(true).optional(),
   path: z.enum(["server", "browser", "both"]).optional(),
   as: z.string().min(1).max(200).optional(),
   // Sent only when this holds. Otherwise skipped with reason condition.

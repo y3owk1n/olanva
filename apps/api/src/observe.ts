@@ -2,7 +2,7 @@ import { and, asc, desc, eq, gte, lt, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
-import { cspReports, deliveries, drafts, events, replays, sources, violations, workspaces, type Tx } from "@fluxwren/db";
+import { cspReports, deliveries, drafts, events, replays, sources, violations, warehouseState, workspaces, type Tx } from "@fluxwren/db";
 import { configSchema, route, type Config, type Unrouted } from "@fluxwren/config";
 import { commerce, STANDARD_EVENTS } from "@fluxwren/spec";
 import type { DestinationModule } from "@fluxwren/destinations";
@@ -193,6 +193,50 @@ export function observe(deps: ApiDeps) {
         updatedAt: d.updatedAt,
       })),
     });
+  });
+
+  // B263: for each event that came in, how many reached each destination and what became of the
+  // rest. An event counts once however many copies or paths it had, by the best that happened.
+  w.get("/reach", async (c) => {
+    const ws = c.get("member").workspaceId;
+    const days = Number(z.enum(["1", "7", "30"]).catch("7").parse(c.req.query("days")));
+    const since = new Date(deps.now().getTime() - days * 86_400_000).toISOString();
+    // Not what Fluxwren made itself, such as an audience entry.
+    const mine = sql`e.type in ('track', 'page') and e.body->'context'->'library'->>'name' is distinct from 'fluxwren'`;
+    const [came, went, failed, batches] = await c.get("ws")((tx) =>
+      Promise.all([
+        tx.execute<{ event: string; n: number; at: string }>(sql`select coalesce(e.name, e.type) as event, count(distinct e.event_id)::int as n, max(e.received_at) as at from events e where e.workspace_id = ${ws} and e.received_at >= ${since}::timestamptz and ${mine} group by 1 order by 2 desc limit 200`),
+        tx.execute<{ event: string; destination: string; state: "sent" | "failed" | "waiting" | "unsure" | "held"; why: string | null; n: number; at: string }>(sql`
+          select event, destination, state, case when state = 'held' then why end as why, count(*)::int as n, max(at) as at from (
+            select coalesce(e.name, e.type) as event, d.destination, max(d.updated_at) as at,
+              case when bool_or(d.status in ('sent', 'fired')) then 'sent' when bool_or(d.status in ('dead', 'failed')) then 'failed' when bool_or(d.status in ('pending', 'retrying')) then 'waiting' when bool_or(d.status = 'unconfirmed') then 'unsure' else 'held' end as state,
+              min(d.skip_reason) filter (where d.skip_reason <> 'duplicate') as why
+            from events e join deliveries d on d.event_row = e.id and d.workspace_id = e.workspace_id
+            where e.workspace_id = ${ws} and e.received_at >= ${since}::timestamptz and ${mine} group by 1, 2, e.event_id
+          ) x group by 1, 2, 3, 4`),
+        tx.execute<{ event: string; destination: string; id: string; error: { message?: string; fix?: string } | null; at: string }>(sql`
+          select distinct on (coalesce(e.name, e.type), d.destination) coalesce(e.name, e.type) as event, d.destination, d.event_id as id, d.last_error as error, d.updated_at as at
+          from deliveries d join events e on e.id = d.event_row
+          where d.workspace_id = ${ws} and e.received_at >= ${since}::timestamptz and d.status in ('dead', 'failed', 'retrying') and ${mine} order by 1, 2, d.updated_at desc`),
+        tx.select({ destination: warehouseState.destination, through: warehouseState.scannedThrough, error: warehouseState.lastError }).from(warehouseState).where(eq(warehouseState.workspaceId, ws)),
+      ]),
+    );
+    type Cell = { event: string; destination: string; sent: number; failed: number; waiting: number; unsure: number; held: { purposes: string[] | null; why: string; n: number }[]; problem: { eventId: string; message: string | null; fix: string | null; at: string } | null };
+    const cells = new Map<string, Cell>();
+    const cell = (event: string, destination: string) => {
+      const k = JSON.stringify([event, destination]);
+      return cells.get(k) ?? cells.set(k, { event, destination, sent: 0, failed: 0, waiting: 0, unsure: 0, held: [], problem: null }).get(k)!;
+    };
+    for (const r of went.rows) {
+      const x = cell(r.event, r.destination);
+      if (r.state !== "held") x[r.state] += r.n;
+      else {
+        const asked = /^consent not granted for (.+)$/.exec(r.why ?? "")?.[1];
+        x.held.push({ purposes: asked ? asked.split(", ") : null, why: SKIP_WORDS[r.why ?? ""] ?? r.why ?? "another copy of this event was delivered", n: r.n });
+      }
+    }
+    for (const r of failed.rows) cell(r.event, r.destination).problem = { eventId: r.id, message: r.error?.message ?? null, fix: r.error?.fix ?? null, at: new Date(r.at).toISOString() };
+    return c.json({ days, events: came.rows.map((r) => ({ name: r.event, count: r.n, lastSeenAt: new Date(r.at).toISOString() })), cells: [...cells.values()], batches });
   });
 
   // B129: delivery counts per destination and path for 24 hours and 7 days.
