@@ -22,7 +22,12 @@ const queries = new QueryClient({
 // Each page is its own file, fetched when first opened, so signing in loads only what it shows.
 const page = <N extends string>(load: () => Promise<Record<N, ComponentType>>, name: N) => ({ lazy: async () => ({ Component: (await load())[name] }) });
 // A newer version went live since this tab was opened, and the page asked for has a new file name.
+// Leaving a page also stops its files, and a reload then would stop where they are going.
+let leaving = false;
+addEventListener("beforeunload", () => (leaving = true));
+addEventListener("pageshow", () => (leaving = false));
 addEventListener("vite:preloadError", (e) => {
+  if (leaving) return;
   const last = Number(sessionStorage.getItem("reloaded"));
   if (Date.now() - last < 10_000) return;
   sessionStorage.setItem("reloaded", String(Date.now()));
