@@ -47,7 +47,7 @@ test("B173 fluxwren doctor checks the checklist and exits non-zero naming each f
   const first = await doctor(env);
   expect(first.code).toBe(1);
   expect(first.stderr).toContain("failing: page, identity, consent, server, linked, standard, pair, published");
-  expect(first.stdout).toContain("FAIL  Page events arrive through the site's own path");
+  expect(first.stdout).toContain("FAIL  Your site sends its visits");
 
   const ingest = createIngest(t.db);
   // A consent banner's answer, then the page's events under the id it set.
