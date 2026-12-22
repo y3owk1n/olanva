@@ -235,7 +235,7 @@ test("B41 and B46 Meta gets the event id and visitor context as they are, and em
     event_id: "b41",
     user_data: { client_ip_address: "203.0.113.9", client_user_agent: "Mozilla/5.0", em: expect.stringMatching(/^[0-9a-f]{64}$/), ph: expect.stringMatching(/^[0-9a-f]{64}$/) },
   });
-  expect(r!.raw).not.toMatch(/ann@shop|Ann@Shop|415/i);
+  expect(r!.raw).not.toMatch(/ann@shop|555.?0123/i);
   expect((await s.deliveries())[0]).toMatchObject({ status: "sent" });
 });
 

@@ -218,7 +218,8 @@ test("B91 an erased person's events are dropped from the browser, connectors and
   // Only Kim is queued, and nothing new reaches the raw log for Jo.
   const queued = await asSystem(h.t.db, (tx) => tx.execute<{ body: any }>(sql`select body from ingest_queue where workspace_id = ${s.ws} order by id`));
   expect(queued.rows.map((r) => r.body.traits?.email ?? r.body.messageId)).toEqual(["jo-2", "kim@shop.example"]);
-  expect(JSON.stringify((await s.lines()).map((l) => l.id))).not.toMatch(/jo-3|f-1/);
+  // The two from before she asked, and Kim's.
+  expect((await s.lines()).map((l) => l.id).sort()).toEqual([expect.stringMatching(/^[0-9a-f-]{36}$/), "jo-1", "jo-2"]);
   await s.route();
   await s.deliver();
   expect(await s.count("events", "event_id = 'jo-2'")).toBe(0);
