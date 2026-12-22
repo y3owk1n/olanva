@@ -1,6 +1,6 @@
 import { gunzipSync } from "node:zlib";
 import { GetObjectCommand, ListObjectsV2Command, type S3Client } from "@aws-sdk/client-s3";
-import { and, asc, eq, gte, inArray, lt, ne } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lt, ne, sql } from "drizzle-orm";
 import { eventKey, ruleFor, type DestinationConfig } from "@olanva/config";
 import { maxAge, type DestinationModule } from "@olanva/destinations";
 import { asSystem, deliveries, events, inWorkspace, replays, type Db, type Tx } from "@olanva/db";
@@ -109,6 +109,9 @@ async function range(deps: ReplayDeps, job: Job): Promise<Report> {
     const text = gunzipSync(Buffer.from(await obj.Body!.transformToByteArray())).toString("utf8");
     const lines = text.split("\n").filter(Boolean).map((l) => JSON.parse(l) as RawLogLine);
     await inWorkspace(deps.db, job.workspaceId, async (tx) => {
+      // The lock an erasure and the router take, so nobody is erased between being checked here and
+      // their event being put back (B91).
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`route:${job.workspaceId}`}, 0))`);
       const inRange = lines.filter((line) => line.ws === job.workspaceId && new Date(line.rcv) >= from && new Date(line.rcv) < to);
       for (const g of await gate(tx, job.workspaceId, v!.config, inRange)) {
         // An erased person's event is never sent again, sealed or not (B91, B93). An event the
