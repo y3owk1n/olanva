@@ -1,11 +1,12 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import { ChartLine, CircleHelp } from "lucide-react";
+import { ChartLine, CircleHelp, Link2 } from "lucide-react";
 import { PageHeader } from "@/app/shell";
 import { Numbers, Ranked } from "@/components/numbers";
 import { Ads, ConnectAds } from "@/components/ads";
 import { AlsoSells, SidePicker } from "@/components/kind-picker";
 import { Pipeline } from "@/components/pipeline";
+import { ShareNumbers } from "@/components/share-numbers";
 import { WeeklySummary } from "@/components/weekly-summary";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
@@ -15,7 +16,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { count, plural } from "@/lib/format";
 import { money, percent, productName, RANGES, share, usePerformance, useRange, whatChanged, type Model, type Performance } from "@/lib/insights";
 import { cn } from "@/lib/utils";
-import { Failed } from "@/lib/workspace";
+import { Failed, useWorkspace } from "@/lib/workspace";
 
 // The time everything on a page is for.
 export function RangePicker({ days, onChange }: { days: string; onChange: (d: string) => void }) {
@@ -65,6 +66,7 @@ export function NothingYet({ title, children }: { title: string; children: React
 
 // B246, B247: how sales are doing and where they come from.
 export function PerformancePage() {
+  const { ws } = useWorkspace();
   const { days, model, view, set } = useRange();
   const q = usePerformance(days, model, view);
   if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
@@ -76,7 +78,13 @@ export function PerformancePage() {
         {p && <SidePicker views={p.views} side={view} onChange={(v) => set({ side: v === "leads" ? v : null })} />}
         <RangePicker days={days} onChange={(d) => set({ days: d })} />
         <WeeklySummary />
+        {p && (p.totals.visitors > 0 || p.totals.orders > 0) && <ShareNumbers p={p} />}
       </PageHeader>
+      {p && (
+        <p className="-mt-4 mb-6 hidden text-sm text-muted-foreground print:block">
+          {ws.name}, {p.kind === "leads" ? "leads and deals" : "online sales"}, the last {p.days} days to {new Date().toLocaleDateString("en", { dateStyle: "long" })}
+        </p>
+      )}
       {p && <AlsoSells also={p.also} />}
       {!p ? (
         <div className="grid gap-6">
@@ -95,11 +103,15 @@ export function PerformancePage() {
           ) : (
             p.channels.some((c) => /^(Paid|Display)/.test(c.channel)) && <ConnectAds />
           )}
-          <div className={cn("grid items-start gap-6 transition-opacity duration-200 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]", q.isPlaceholderData && "opacity-60")}>
-            <div className={cn("grid gap-6", p.kind === "leads" && "lg:col-span-2")}>
+          <div className={cn("grid items-start gap-6 transition-opacity duration-200 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] print:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]", q.isPlaceholderData && "opacity-60")}>
+            <div className={cn("grid gap-6", p.kind === "leads" && "lg:col-span-2 print:col-span-2")}>
               <Channels p={p} model={model} onModel={(m) => set({ credit: m === "first" ? m : null })} />
-              {campaigns.length > 0 && (
-                <Card title="Campaigns">
+              {campaigns.length === 0 ? (
+                <Card title="Campaigns" action={<MakeLink />}>
+                  <p className="text-muted-foreground">No campaign has brought {p.kind === "leads" ? "a lead" : "an order"} yet. Tag the links you share, and each one shows up here with what it brought.</p>
+                </Card>
+              ) : (
+                <Card title="Campaigns" action={<MakeLink />}>
                   <Ranked label="Campaigns" rows={campaigns.slice(0, 5).map((x) => ({ key: `${x.channel} ${x.campaign}`, name: x.campaign, size: x.sales || x.orders, value: worth(p, x), note: p.kind === "leads" ? `${x.channel}, ${plural(x.orders, "lead")}${x.won ? `, ${x.won} won` : ""}` : `${x.channel}, ${plural(x.visitors, "visitor")}` }))} />
                 </Card>
               )}
@@ -115,6 +127,14 @@ export function PerformancePage() {
     </>
   );
 }
+
+const MakeLink = () => (
+  <Button asChild variant="outline" size="sm" className="print:hidden">
+    <Link to="../links" relative="path">
+      <Link2 /> Make a link
+    </Link>
+  </Button>
+);
 
 // What a channel brought: money where there is some, else how many.
 const worth = (p: Performance, x: { sales: number; orders: number }) => (p.totals.sales ? money(x.sales, p.currency) : count(x.orders));

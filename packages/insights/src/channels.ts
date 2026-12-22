@@ -17,6 +17,7 @@ export function channelOf(t: Touch): string {
   if (MAIL.test(medium) || MAIL.test(source)) return "Email";
   if (medium === "sms" || medium === "whatsapp") return "SMS";
   if (/^affiliates?$/.test(medium)) return "Affiliates";
+  if (/^(qr|print)$/.test(medium)) return "Print and QR";
   // fbclid is on every link out of Facebook, paid or not, so it only says social.
   if (t.click && /^(gclid|gbraid|wbraid|msclkid)$/i.test(t.click)) return "Paid search";
   if (t.click && /^ttclid$/i.test(t.click)) return "Paid social";

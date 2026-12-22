@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { createHmac } from "node:crypto";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { fakeVendor, freshWarehouseDatabase, via, type FakeVendor } from "@fluxwren/testkit";
@@ -664,6 +665,50 @@ test("B258 a destination says what its tool gets in the tool's own names, and co
   await page.goto(`${app.url}/w/${ws}/consent`);
   await expect(page.getByRole("list", { name: "Marketing lets through" })).toContainText("Pinterest (pins)");
   await expect(page.getByRole("list", { name: "Analytics lets through" })).not.toContainText("Pinterest");
+});
+
+test("B259 a campaign link is counted where it said it would be, and B260 its numbers download as a spreadsheet no cell of which is a formula", async ({ page }) => {
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("Link shop", [[mia, "owner"]]);
+  const s = await app.sources(ws);
+  await signIn(page, mia);
+  const buys = async (url: string) => {
+    const v = await s.consent(["analytics", "marketing"]);
+    const base = { anonymousId: v.anonymousId, context: { ...v.context, page: { url } } };
+    await s.fromWeb(
+      [
+        { type: "page", messageId: crypto.randomUUID(), ...base },
+        { type: "track", event: "Order Completed", messageId: crypto.randomUUID(), ...base, properties: { order_id: crypto.randomUUID(), revenue: 20, currency: "USD" } },
+      ],
+      v.cookie,
+    );
+  };
+
+  await page.goto(`${app.url}/w/${ws}/links`);
+  const made = page.getByRole("region", { name: "Your link" });
+  await page.getByLabel("Which page should it open?").fill("elsewhere.example/sale?size=m&utm_source=old#top");
+  await expect(page.getByText("None of your sources cover elsewhere.example")).toBeVisible();
+  await page.getByRole("radio", { name: "Meta ad" }).click();
+  await page.getByLabel("What's the campaign called?").fill("Spring Sale!");
+  await expect(made).toContainText("Paid social");
+  const link = "https://elsewhere.example/sale?size=m&utm_source=facebook&utm_medium=paid_social&utm_campaign=spring-sale#top";
+  await expect(made.getByTestId("link")).toHaveText(link);
+  await expect(made.getByRole("img", { name: "QR code for the link" })).toBeVisible();
+
+  await buys(link);
+  await buys("https://shop.example/?utm_source=x&utm_medium=social&utm_campaign=%3DHYPERLINK(1)");
+  // A tag nothing can decode is shown as it was written, and breaks nothing.
+  await buys("https://shop.example/?utm_source=x&utm_medium=social&utm_campaign=100%");
+  await app.work();
+  await page.goto(`${app.url}/w/${ws}/performance`);
+  await expect(page.getByRole("list", { name: "Campaigns" })).toContainText("Paid social, 1 visitor");
+  await page.getByRole("button", { name: "Share", exact: true }).click();
+  const file = page.waitForEvent("download");
+  await page.getByRole("menuitem", { name: "Campaigns", exact: true }).click();
+  const rows = (await readFile(await (await file).path(), "utf8")).split("\r\n");
+  expect(rows).toContain("spring-sale,Paid social,1,1,20");
+  expect(rows).toContain("'=HYPERLINK(1),Social,1,1,20");
+  expect(rows).toContain("100%,Social,1,1,20");
 });
 
 test("B136 publishing a draft whose preview has issues asks first and shows their count, and B126 shows both payloads", async ({ page }) => {

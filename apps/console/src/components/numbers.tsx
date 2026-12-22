@@ -65,7 +65,7 @@ export function Numbers({ p, faded = false, footer, height = "h-64" }: { p: Perf
   const data = days.map((d) => ({ day: d.day, now: m.value(d), before: d.previous ? m.value(d.previous) : undefined }));
   return (
     <section aria-label="Your numbers" className={cn("overflow-hidden rounded-xl border bg-card transition-opacity duration-200", faded && "opacity-60")}>
-      <div role="tablist" aria-label="Number to draw" className={cn("grid grid-cols-2 border-b", metrics.length === 5 ? "lg:grid-cols-5" : metrics.length === 4 ? "lg:grid-cols-4" : "lg:grid-cols-3")}>
+      <div role="tablist" aria-label="Number to draw" className={cn("grid grid-cols-2 border-b", metrics.length === 5 ? "lg:grid-cols-5 print:grid-cols-5" : metrics.length === 4 ? "lg:grid-cols-4 print:grid-cols-4" : "lg:grid-cols-3 print:grid-cols-3")}>
         {metrics.map((x) => (
           <button
             key={x.key}
@@ -73,7 +73,7 @@ export function Numbers({ p, faded = false, footer, height = "h-64" }: { p: Perf
             role="tab"
             aria-selected={x.key === m.key}
             onClick={() => setPicked(x.key)}
-            className="group relative border-r px-5 py-4 text-left outline-none last:border-r-0 hover:bg-accent/40 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset max-lg:nth-[2n]:border-r-0 max-lg:nth-[n+3]:border-t aria-selected:bg-background/60"
+            className="group relative border-r px-5 py-4 text-left outline-none last:border-r-0 hover:bg-accent/40 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset max-lg:nth-[2n]:border-r-0 max-lg:nth-[n+3]:border-t print:border-t-0! print:not-last:border-r! aria-selected:bg-background/60"
           >
             <span aria-hidden className="absolute inset-x-0 bottom-0 h-0.5 origin-left scale-x-0 bg-flow transition-transform duration-200 ease-out group-aria-selected:scale-x-100" />
             <span className="block text-sm text-muted-foreground">{x.label}</span>

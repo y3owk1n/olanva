@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { Activity, Building2, Cable, ChartLine, Check, ChevronsUpDown, Fingerprint, HeartPulse, History, House, ListChecks, MousePointerClick, Send, Settings, ShieldCheck, UserRound, Users, Waypoints } from "lucide-react";
+import { Activity, Building2, Cable, ChartLine, Check, ChevronsUpDown, Fingerprint, HeartPulse, History, House, Link2, ListChecks, MousePointerClick, Send, Settings, ShieldCheck, UserRound, Users, Waypoints } from "lucide-react";
 import { Navigate, NavLink, Outlet, useMatch, useNavigate, useParams, useResolvedPath } from "react-router";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import {
@@ -50,6 +50,7 @@ const NAV: { label?: string; items: Item[] }[] = [
   {
     label: "What's tracked",
     items: [
+      { to: "links", label: "Campaign links", icon: Link2 },
       { to: "sources", label: "Sources", icon: Cable },
       { to: "plan", label: "Tracking plan", icon: ListChecks },
       { to: "codeless", label: "Codeless events", icon: MousePointerClick },
@@ -192,7 +193,7 @@ export function PageHeader({ title, lede, icon, meta, children }: { title: strin
           {lede && <p className="mt-1.5 max-w-[62ch] text-muted-foreground">{lede}</p>}
         </div>
       </div>
-      {children && <div className="flex flex-wrap gap-2">{children}</div>}
+      {children && <div className="flex flex-wrap gap-2 print:hidden">{children}</div>}
     </header>
   );
 }

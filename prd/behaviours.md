@@ -667,6 +667,13 @@ payload a destination module produces. The tag is the build order step in
 - B258 [12] A destination says what its tool gets from the events arriving now,
   in the tool's own names, and which it has no name for and so never gets.
   Consent says which tools each yes lets through.
+- B259 [12] Campaign links makes a link for a place it will be shared and a
+  campaign, says the channel Performance will count it under, and warns when
+  the page is on a site no source covers. A campaign already seen keeps its
+  spelling. The link comes as a QR code too.
+- B260 [12] What Performance shows can be copied as headlines, printed without
+  the console around it, or downloaded as a spreadsheet for each of its tables.
+  No cell of one can run as a formula.
 - B254 [12] A weekly summary goes to the emails and the Slack or Discord channel
   a marketer names, on the day and hour they pick where they are. It covers the
   last 7 whole days for each way the workspace sells: the numbers and how they

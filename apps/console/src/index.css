@@ -155,3 +155,42 @@
   from { clip-path: inset(0 100% 0 0); }
   to { clip-path: inset(0 0 0 0); }
 }
+
+/* B260: the page alone, without the console around it. */
+@media print {
+  [data-slot="sidebar"],
+  [data-slot="sidebar-inset"] > :not(main),
+  [data-sonner-toaster] {
+    display: none !important;
+  }
+  html,
+  body,
+  [data-slot="sidebar-wrapper"],
+  [data-slot="sidebar-inset"] {
+    background: white !important;
+  }
+  main {
+    max-width: none !important;
+    padding: 0 !important;
+    zoom: 0.66;
+  }
+  /* A chart keeps the width it had on screen, so it is scaled to the paper. */
+  [data-slot="chart"],
+  .recharts-responsive-container,
+  .recharts-responsive-container > div,
+  .recharts-wrapper {
+    width: 100% !important;
+    height: auto !important;
+  }
+  .recharts-surface {
+    width: 100% !important;
+    height: auto !important;
+  }
+  main section,
+  main li {
+    break-inside: avoid;
+  }
+  * {
+    print-color-adjust: exact;
+  }
+}
