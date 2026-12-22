@@ -198,7 +198,7 @@ export function SitePage({ action, onOpen, hint }: { action: string; onOpen: (ur
     <Field>
       <FieldLabel htmlFor="site-page">Page on your site</FieldLabel>
       <div className="flex flex-wrap gap-2">
-        <Input id="site-page" value={page} onChange={(e) => setUrl(e.target.value)} inputMode="url" className="min-w-0 flex-1 basis-64" />
+        <Input id="site-page" value={page} onFocus={() => setUrl(page)} onChange={(e) => setUrl(e.target.value)} inputMode="url" className="min-w-0 flex-1 basis-64" />
         <Button type="button" onClick={() => void onOpen(page)}>
           <MousePointerClick aria-hidden /> {action}
         </Button>
