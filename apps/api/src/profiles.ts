@@ -26,8 +26,8 @@ export async function labels(tx: Tx, ws: string, ids: string[]) {
 
 const SHOWN = 50;
 // What a person kept, from what they bought or signed less what went back (B269).
-const MONEY = sql`('Order Completed', 'Deal Won', 'Order Refunded')`;
-const kept = (ws: string, currency: string | null) => sql`ol_convert(${ws}, r.value_sum::numeric, nullif(r.currency, ''), ${currency}, r.day) * case when r.event = 'Order Refunded' then -1 else 1 end`;
+export const MONEY = sql`('Order Completed', 'Deal Won', 'Order Refunded')`;
+export const kept = (ws: string, currency: string | null) => sql`ol_convert(${ws}, r.value_sum::numeric, nullif(r.currency, ''), ${currency}, r.day) * case when r.event = 'Order Refunded' then -1 else 1 end`;
 
 const TYPE = /^[a-z][a-z0-9_]{0,39}$/;
 

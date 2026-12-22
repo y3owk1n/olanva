@@ -498,3 +498,110 @@ test("B226 the events to pick from are those that arrived, with how often, and t
   const fresh = await shop();
   expect((await fresh.users.mia!.get(`${fresh.path}/event-names`)).body.events.map((e: any) => e.name)).toContain("Order Completed");
 });
+
+// A shop's own tablet, where two customers left their emails one after the other.
+async function tablet() {
+  const s = await shop();
+  const t = await s.visitor(["analytics", "marketing"]);
+  const order = (id: string, value: number) => ({ type: "track", event: "Order Completed", properties: { order_id: id, value, currency: "USD" } });
+  await t.send({ type: "identify", traits: { email: "ana@shop.example", first_name: "Ana", city: "Penang" } }, { ...order("T-1", 40), context: { consent: { purposes: ["analytics", "marketing"] }, traits: { email: "ana@shop.example" } } });
+  await t.send({ type: "identify", traits: { email: "ben@shop.example", first_name: "Ben" } }, { ...order("T-2", 25), context: { consent: { purposes: ["analytics", "marketing"] }, traits: { email: "ben@shop.example" } } });
+  return { ...s, t, order };
+}
+const spent = (a: any) => a.counts.find((c: any) => c.event === "Order Completed");
+
+test("B279 a split gives each person their own events, orders and details, a dry one changes nothing, and nothing joins them again", async () => {
+  const s = await tablet();
+  const mia = s.users.mia!;
+  const one = (await s.by("email", "ana@shop.example"));
+  expect((await s.by("email", "ben@shop.example")).id).toBe(one.id);
+  const ben = { identifiers: [{ type: "email", value: "ben@shop.example" }] };
+  const url = `${s.path}/profiles/${one.id}`;
+
+  const dry = await mia.post(`${url}/split`, { ...ben, dry: true });
+  expect(dry.body).toEqual({ events: 2, orders: 1 });
+  expect((await s.by("email", "ben@shop.example")).id).toBe(one.id);
+
+  const r = await mia.post(`${url}/split`, ben);
+  expect(r.status).toBe(200);
+  const { other } = r.body;
+  const [ana, his] = [(await s.by("email", "ana@shop.example")), (await s.by("email", "ben@shop.example"))];
+  expect(ana.id).toBe(one.id);
+  expect(his.id).toBe(other);
+  // The name he left last on the tablet goes with him, and hers comes back.
+  expect(ana.traits.first_name.value).toBe("Ana");
+  expect(ana.traits.city.value).toBe("Penang");
+  expect(his.traits.first_name.value).toBe("Ben");
+  expect(his.traits.city).toBeUndefined();
+  expect(his.consent.marketing.granted).toBe(true);
+  const activity = async (id: string) => (await mia.get(`${s.path}/profiles/${id}/activity`)).body;
+  expect(spent(await activity(ana.id))).toMatchObject({ count: 1, value: 40 });
+  expect(spent(await activity(his.id))).toMatchObject({ count: 1, value: 25 });
+  expect((await activity(his.id)).recent).toHaveLength(2);
+
+  // He is back on the tablet, which is still hers.
+  await s.t.send({ type: "identify", traits: { email: "ben@shop.example" } }, { ...s.order("T-3", 10), context: { consent: { purposes: ["analytics", "marketing"] }, traits: { email: "ben@shop.example" } } });
+  expect((await s.by("email", "ben@shop.example")).id).toBe(other);
+  expect(spent(await activity(other))).toMatchObject({ count: 2, value: 35 });
+  expect(spent(await activity(ana.id))).toMatchObject({ count: 1, value: 40 });
+
+  // All of someone, or an identifier that isn't theirs, is no split.
+  for (const identifiers of [[{ type: "email", value: "ben@shop.example" }], [{ type: "email", value: "zoe@shop.example" }]])
+    expect((await mia.post(`${s.path}/profiles/${other}/split`, { identifiers })).status).toBe(422);
+});
+
+test("B279 joining them again undoes a split, and what each spent adds up", async () => {
+  const s = await tablet();
+  const mia = s.users.mia!;
+  const one = (await s.by("email", "ana@shop.example")).id;
+  const { other } = (await mia.post(`${s.path}/profiles/${one}/split`, { identifiers: [{ type: "email", value: "ben@shop.example" }] })).body;
+  const joined = (await mia.post(`${s.path}/matching/join`, { a: other, b: one })).body;
+  expect(joined).toEqual({ id: one, moved: [{ type: "email", value: "ben@shop.example" }] });
+  await route();
+  const a = (await mia.get(`${s.path}/profiles/${other}/activity`)).body;
+  expect(a.id).toBe(one);
+  expect(spent(a)).toMatchObject({ count: 2, value: 65 });
+  expect(a.recent.map((e: any) => e.name)).toContain("Profile Merged");
+});
+
+test("B280 people who may be one are listed with why, strongest first, until someone joins them or tells them apart", async () => {
+  const s = await shop();
+  const mia = s.users.mia!;
+  const matching = async () => (await mia.get(`${s.path}/matching`)).body;
+  await s.fromApi(
+    { type: "identify", userId: "cus_1", traits: { email: "zoe@shop.example", name: "Zoe Lind" } },
+    { type: "track", event: "Order Completed", userId: "cus_1", properties: { order_id: "Z-1", value: 30, currency: "USD" } },
+    // The same email on a second account.
+    { type: "identify", userId: "cus_2", traits: { email: "zoe@shop.example", name: "Zoe Lind" } },
+    // The same name on work and home addresses, and a namesake with another address.
+    { type: "identify", userId: "cus_3", traits: { email: "omar.haddad@work.example", name: "Omar Haddad" } },
+    { type: "identify", userId: "cus_4", traits: { email: "omar.haddad+news@home.example", name: "omar  haddad" } },
+    { type: "identify", userId: "cus_5", traits: { email: "liwei@a.example", name: "Li Wei" } },
+    { type: "identify", userId: "cus_6", traits: { email: "wei77@b.example", name: "Li Wei" } },
+  );
+  const m = await matching();
+  expect(m.known).toBe(6);
+  expect(m.alike.map((p: any) => p.why)).toEqual([
+    { kind: "email", value: "zoe@shop.example" },
+    { kind: "name", value: "omar haddad" },
+  ]);
+  const [zoe, omar] = m.alike;
+  expect([zoe.a.spent, zoe.b.spent].sort()).toEqual([0, 30]);
+
+  expect((await mia.post(`${s.path}/matching/join`, { a: zoe.a.id, b: zoe.b.id })).status).toBe(200);
+  expect((await s.by("user_id", "cus_1")).id).toBe((await s.by("user_id", "cus_2")).id);
+  expect((await mia.post(`${s.path}/matching/apart`, { a: omar.a.id, b: omar.b.id })).status).toBe(204);
+  expect(await matching()).toMatchObject({ known: 5, apart: 1, alike: [] });
+  // Even a shared account id later leaves them two.
+  await s.fromApi({ type: "identify", userId: "cus_3", traits: { email: "omar.haddad+news@home.example" } });
+  expect((await s.by("user_id", "cus_3")).id).not.toBe((await s.by("user_id", "cus_4")).id);
+});
+
+test("B278 each identifier names the event that first tied it to the person", async () => {
+  const s = await tablet();
+  const id = (await s.by("email", "ana@shop.example")).id;
+  const { ties } = (await s.users.mia!.get(`${s.path}/profiles/${id}/ties`)).body;
+  const of = (v: string) => ties.find((t: any) => t.value === v);
+  expect(of("ben@shop.example").by).toMatchObject({ type: "identify", source: "web" });
+  expect(ties.map((t: any) => t.type).sort()).toEqual(["anonymous_id", "email", "email"]);
+});

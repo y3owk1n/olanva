@@ -210,6 +210,14 @@ its highest priority identifier, which gets a profile of its own if the
 link was refused. Why: overmerging is the failure CDPs fear most and the
 hardest to undo. Refusing and recording keeps it visible.
 
+The rules only say what joins by itself. A likeness, such as the same name, is
+shown to a person and never acted on. A person can join two profiles past any
+limit and take one apart. A split goes through the kept events again: each goes
+to its highest priority identifier, as when it came, and moves what it counted
+and taught. What is older than the kept events can't be told apart and stays
+with the first. The two are then kept apart, or the next event on a shared
+device would join them again.
+
 ## D14. Hashing is done by the platform, per vendor rules
 
 Destinations receive personal fields normalised and SHA-256 hashed in the

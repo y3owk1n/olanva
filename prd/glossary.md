@@ -68,7 +68,9 @@
   Has a stable profile id.
 - **Trait**: a named value on a profile, from `identify`, `group` or a
   computation.
-- **Merge**: two profiles becoming one because an event linked them.
+- **Split**: a profile taken apart by a person into two, who are then kept apart.
+- **Merge**: two profiles becoming one because an event linked them, or a
+  person joined them.
 - **Audience**: a rule over traits and events whose members sync to a
   destination (build step 11).
 - **Suppression**: a profile that must receive no further processing,

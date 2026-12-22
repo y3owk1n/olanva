@@ -606,8 +606,23 @@ export const identifiers = pgTable(
     profileId: uuid().notNull(),
     firstSeen: timestamp({ withTimezone: true }).notNull(),
     lastSeen: timestamp({ withTimezone: true }).notNull(),
+    // The event that first carried it here, so people can see why it is theirs (B278).
+    eventId: text(),
   },
   (t) => [primaryKey({ columns: [t.workspaceId, t.type, t.value] }), index().on(t.workspaceId, t.profileId)],
+);
+
+// B279: two profiles someone said are different people, the lower id first. Nothing joins them but a person.
+export const keptApart = pgTable(
+  "kept_apart",
+  {
+    workspaceId: uuid().notNull().references(() => workspaces.id),
+    a: uuid().notNull(),
+    b: uuid().notNull(),
+    by: text().notNull(),
+    at: timestamp({ withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.a, t.b] })],
 );
 
 // B72: links refused by a limit, once per pair, with how often they came back.

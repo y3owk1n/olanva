@@ -257,6 +257,19 @@ payload a destination module produces. The tag is the build order step in
   adds the two profiles' counts.
 - B208 [7] Two routers working at once on events that share identifiers end
   with one profile and nothing parked.
+- B278 [12] A person's page says for each email, phone and account when it was
+  first tied to them and by which event, while that event is kept.
+- B279 [12] An editor can join two people into one, and take one apart by the
+  emails, phones, accounts and browsers that are someone else's. A split gives
+  each their own events, orders, details, consent and ad clicks, says first how
+  much would move, and leaves what is older than the kept events with the
+  first. Two people taken or told apart are never joined again but by a person.
+- B280 [12] Matching lists people who may be one, with why, strongest first:
+  those a limit kept from joining, and those with the same full name where one
+  has no email or both emails start alike. It never joins them by itself.
+- B281 [12] Matching sets how many emails one person can have, the emails and
+  phones that never join people, and which source to believe for a detail. They
+  wait in the draft and count from the next event once published.
 - B214 [7] The console's People page lists the known people seen most recently
   and finds a person from one search box by email, phone, user id or
   anonymous id, and shows their identifiers,

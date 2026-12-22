@@ -13,6 +13,7 @@ import {
   events,
   identifierKeys,
   identifiers,
+  keptApart,
   idHash,
   inWorkspace,
   privacyRequests,
@@ -138,6 +139,7 @@ async function erase(deps: PrivacyDeps, job: Request) {
       const plain = Object.entries(config(deps, ws).destinations).filter(([, d]) => deps.catalogue[d.module]?.audience?.plain).map(([n]) => n);
       if (plain.length) await tx.delete(audienceSent).where(and(eq(audienceSent.workspaceId, ws), inArray(audienceSent.profileId, p), inArray(audienceSent.destination, plain)));
       await tx.delete(identifiers).where(and(eq(identifiers.workspaceId, ws), inArray(identifiers.profileId, p)));
+      await tx.delete(keptApart).where(and(eq(keptApart.workspaceId, ws), or(inArray(keptApart.a, p), inArray(keptApart.b, p))));
       await tx.delete(profiles).where(and(eq(profiles.workspaceId, ws), inArray(profiles.id, p)));
     }
     // Wherever else an identifier is kept in the clear.

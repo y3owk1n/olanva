@@ -18,6 +18,7 @@ import { overviewRoutes } from "./overview.js";
 import { preview } from "./preview.js";
 import { testSchema, vendorCheck, vendorTest } from "./vendor-test.js";
 import { alertRoutes } from "./alerts.js";
+import { peopleRoutes } from "./people.js";
 import { profileRoutes } from "./profiles.js";
 import { summaryRoutes } from "./summary.js";
 import { taggerRoutes } from "./tagger.js";
@@ -521,6 +522,7 @@ export function routes(deps: ApiDeps) {
   w.route("/", checklistRoutes(deps));
   w.route("/", taggerRoutes(deps));
   w.route("/", profileRoutes(deps));
+  w.route("/", peopleRoutes(deps));
   w.route("/", sourceRoutes(deps));
   w.route("/", importRoutes(deps));
   w.route("/", offlineRoutes(deps));

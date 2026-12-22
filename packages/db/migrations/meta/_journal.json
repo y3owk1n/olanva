@@ -288,6 +288,13 @@
       "when": 1797914980425,
       "tag": "0040_currency",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797927487882,
+      "tag": "0041_people",
+      "breakpoints": true
     }
   ]
 }
