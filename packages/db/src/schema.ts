@@ -394,14 +394,36 @@ export const alertRules = pgTable(
     threshold: integer().notNull(),
     direction: text({ enum: ["above", "below"] }).notNull(),
     emails: text().array().notNull().default(sql`'{}'::text[]`),
-    // A Slack incoming webhook URL is a credential, so it is sealed like one (B124).
+    // A Slack or Discord webhook URL is a credential, so it is sealed like one (B124).
     slack: text(),
     slackHint: text(),
+    // Which it is. Older rules have none, and are Slack's.
+    chat: text({ enum: ["slack", "discord"] }),
     enabled: boolean().notNull().default(true),
     createdAt: timestamp({ withTimezone: true }).notNull(),
   },
   (t) => [index().on(t.workspaceId)],
 );
+
+// B254: a workspace's weekly summary: who gets it, and when. next_at is when the worker sends it.
+export const summaries = pgTable("summaries", {
+  workspaceId: uuid().primaryKey().references(() => workspaces.id),
+  emails: text().array().notNull().default(sql`'{}'::text[]`),
+  // Sealed, as an alert's is.
+  webhook: text(),
+  webhookHint: text(),
+  chat: text({ enum: ["slack", "discord"] }),
+  // 1 is Monday.
+  day: integer().notNull(),
+  hour: integer().notNull(),
+  tz: text().notNull(),
+  nextAt: timestamp({ withTimezone: true }).notNull(),
+  // Someone asked for one now.
+  asked: boolean().notNull().default(false),
+  lastSentAt: timestamp({ withTimezone: true }),
+  // How each way it went last time, such as { "chat": "sent" }.
+  lastResult: jsonb().$type<Record<string, string>>(),
+});
 
 export const alerts = pgTable(
   "alerts",

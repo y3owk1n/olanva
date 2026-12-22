@@ -1,8 +1,9 @@
 import { asSystem, events } from "@fluxwren/db";
+import { channelOf } from "@fluxwren/insights";
 import { seedSource } from "@fluxwren/testkit";
 import { and, eq } from "drizzle-orm";
+import { sendSummaries } from "@fluxwren/worker";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { channelOf } from "../src/channels.js";
 import { harness } from "./harness.js";
 import { ads, DAY, shop } from "./shop.js";
 
@@ -184,4 +185,61 @@ test("B251 a workspace that sells both ways switches between the two, and one si
   // The order's money is not the deals' (never added up).
   expect(await s.performance("days=7&view=leads")).toMatchObject({ kind: "leads", totals: { sales: 0, orders: 1, won: 0 } });
   expect((await s.journeys("days=7&view=leads")).steps).toEqual(["Lead Created"]);
+});
+
+test("B254 the weekly summary covers the last 7 whole days, in Slack's, Discord's and an email's own form, on its day and hour", async () => {
+  const s = await setup();
+  const mail = { campaign: { source: "newsletter", medium: "email", name: "weekly" } };
+  await s.visit("a", 2, mail, [{ event: "Product Viewed" }, { event: "Product Added" }, order(120, "w1", { products: [{ product_id: "fig", name: "<Fig> @everyone", price: 120 }] })]);
+  await s.visit("b", 3, {}, [{ event: "Product Viewed" }]);
+  await s.visit("c", 9, {}, [order(60, "w2")]);
+  // Today isn't over, so it waits for next week.
+  await s.visit("d", 0.1, {}, [order(999, "w3")]);
+  await s.visit("e", 14.6, {});
+
+  const preview = (await s.mia.get(`${s.path}/summary?tz=UTC`)).body;
+  expect(preview.summary).toBeNull();
+  expect(preview.preview.sections[0]).toMatchObject({ side: "shop", title: null, figures: [{ label: "Sales", value: "$120", moved: "up 100%" }, { label: "Orders", value: "1" }, { label: "Visitors", value: "2" }] });
+  expect(preview.preview.sections[0].notes).toEqual(["Email brought the most, $120.", "<Fig> @everyone sold best, 1 of them.", "1 person looked at a product but never added to cart."]);
+
+  expect((await s.mia.put(`${s.path}/summary`, { day: 1, hour: 9, tz: "Asia/Kuala_Lumpur" })).status).toBe(400);
+  const sent: { url: string; body: string }[] = [];
+  const mailed: { to: string[]; subject: string; html: string }[] = [];
+  const deps = (at: number) => ({
+    db: h.t.db,
+    now: () => new Date(at),
+    secretKey: h.secretKey,
+    publicUrl: "https://fluxwren.example",
+    fetch: (async (url: string, init: RequestInit) => (sent.push({ url: String(url), body: String(init.body) }), new Response(null, { status: 204 }))) as unknown as typeof fetch,
+    mail: async (to: string[], subject: string, _text: string, html?: string) => void mailed.push({ to, subject, html: html ?? "" }),
+  });
+  const set = async (webhook: string) => (await s.mia.put(`${s.path}/summary`, { emails: ["mia@shop.example"], webhook, day: 1, hour: 9, tz: "Asia/Kuala_Lumpur" })).body.summary;
+  const row = await set("https://discord.com/api/webhooks/1/secret-abcd");
+  expect(row).toMatchObject({ chat: "discord", webhookHint: "abcd" });
+  // Monday, 9 in the morning in Kuala Lumpur, which is 1 in the morning UTC.
+  const next = new Date(row.nextAt);
+  expect([next.getUTCDay(), next.getUTCHours()]).toEqual([1, 1]);
+  expect(next.getTime()).toBeGreaterThan(now);
+
+  // Not before its time, once when asked, and once when due.
+  await sendSummaries(deps(now));
+  expect(sent).toHaveLength(0);
+  expect((await s.mia.post(`${s.path}/summary/send`)).status).toBe(202);
+  await sendSummaries(deps(now));
+  await sendSummaries(deps(now));
+  expect(sent).toHaveLength(1);
+  const discord = JSON.parse(sent[0]!.body);
+  expect(discord).toMatchObject({ allowed_mentions: { parse: [] }, embeds: [{ url: `https://fluxwren.example/w/${s.ws}/performance?days=7`, fields: [{ name: "Sales", value: "**$120**\nup 100%" }, {}, {}, {}] }] });
+  expect(mailed[0]).toMatchObject({ to: ["mia@shop.example"], html: expect.stringContaining("&lt;Fig&gt; @everyone sold best") });
+  const after = (await s.mia.get(`${s.path}/summary`)).body.summary;
+  expect(after).toMatchObject({ asked: false, lastResult: { chat: "sent", email: "sent" }, nextAt: row.nextAt });
+
+  await set("https://hooks.slack.com/services/T/B/x");
+  await sendSummaries(deps(next.getTime() + 1000));
+  await sendSummaries(deps(next.getTime() + 2000));
+  expect(sent).toHaveLength(2);
+  expect(JSON.parse(sent[1]!.body).blocks.length).toBeGreaterThan(1);
+  expect(sent[1]!.body).not.toContain("<Fig>");
+  expect(new Date((await s.mia.get(`${s.path}/summary`)).body.summary.nextAt).getTime()).toBe(next.getTime() + 7 * DAY);
+  expect((await s.mia.del(`${s.path}/summary`)).status).toBe(204);
 });

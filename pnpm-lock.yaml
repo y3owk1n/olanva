@@ -224,6 +224,9 @@ importers:
       '@fluxwren/ingest':
         specifier: workspace:*
         version: link:../ingest
+      '@fluxwren/insights':
+        specifier: workspace:*
+        version: link:../../packages/insights
       '@fluxwren/plugins':
         specifier: workspace:*
         version: link:../../packages/plugins
@@ -276,6 +279,9 @@ importers:
       '@fluxwren/consent':
         specifier: workspace:*
         version: link:../../packages/consent
+      '@fluxwren/insights':
+        specifier: workspace:*
+        version: link:../../packages/insights
       '@fontsource-variable/jetbrains-mono':
         specifier: 5.3.1
         version: 5.3.1
@@ -451,6 +457,9 @@ importers:
       '@fluxwren/ingest':
         specifier: workspace:*
         version: link:../ingest
+      '@fluxwren/insights':
+        specifier: workspace:*
+        version: link:../../packages/insights
       '@fluxwren/plugins':
         specifier: workspace:*
         version: link:../../packages/plugins
@@ -1136,6 +1145,22 @@ importers:
         version: 26.6.12
 
   packages/ids: {}
+
+  packages/insights:
+    dependencies:
+      '@fluxwren/db':
+        specifier: workspace:*
+        version: link:../db
+      '@fluxwren/spec':
+        specifier: workspace:*
+        version: link:../spec
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@cloudflare/workers-types@5.20261216.1)(@types/pg@8.23.1)(kysely@0.29.10)(pg@8.23.1)
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
 
   packages/plugin-kit:
     dependencies:

@@ -407,7 +407,7 @@ payload a destination module produces. The tag is the build order step in
   when a share falls by half against the 7 days before.
 - B131 [3] When a destination's dead deliveries or a chosen event's volume
   crosses its threshold, the console raises an alert and posts it to the
-  configured email or Slack webhook.
+  configured email, or Slack or Discord webhook.
 - B132 [3] A vendor error shows the vendor's message, the field it names and
   the fix suggested by the module's error catalogue.
 - B133 [5] When the SDK reports a CSP violation from a destination's browser
@@ -653,6 +653,12 @@ payload a destination module produces. The tag is the build order step in
 - B252 [12] Companies lists the companies of known people by their work email
   or the company they gave: who came, when, what they opened, and how far the
   deal got. A visitor who gave no name is never matched to a company.
+- B254 [12] A weekly summary goes to the emails and the Slack or Discord channel
+  a marketer names, on the day and hour they pick where they are. It covers the
+  last 7 whole days for each way the workspace sells: the numbers and how they
+  moved, why, what brought the most, and where most people stop. It is shown
+  before it is set up, can be sent at once, and says how the last one went. A
+  week with nothing in it sends nothing.
 - B253 [12] Audiences offers ready-made ones for how the workspace sells, such
   as people who left a cart, whose events arrive and that nobody made yet.
   Each opens filled in and counted.

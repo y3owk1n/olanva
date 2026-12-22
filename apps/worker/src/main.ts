@@ -3,6 +3,7 @@ import { connect } from "@fluxwren/db";
 import { catalogue } from "@fluxwren/destinations";
 import { Plugins } from "@fluxwren/plugins";
 import { checkAlerts } from "./alerts.js";
+import { sendSummaries } from "./summaries.js";
 import { evaluateAudiences } from "./audiences/evaluate.js";
 import { syncAudiences } from "./audiences/sync.js";
 import { runTraitQueries } from "./audiences/traits.js";
@@ -51,6 +52,7 @@ const loops = [
   every("erasure status", 3_600_000, () => pollErasures(deps)),
   every("export expiry", 3_600_000, () => expireExports(db)),
   every("alerts", 60_000, () => checkAlerts({ db, now: systemClock, secretKey: key, ...(mail ? { mail } : {}) })),
+  every("weekly summaries", 5000, async () => void (await sendSummaries({ db, now: systemClock, secretKey: key, publicUrl: process.env["FW_PUBLIC_URL"] ?? "", ...(mail ? { mail } : {}) }))),
   every("dedup prune", 3_600_000, async () => void (await pruneIngestDedup(db))),
   every("event prune", 3_600_000, () => pruneEvents(db, retentionDays)),
   every("rollup prune", 3_600_000, () => pruneRollups(db, rollupDays)),

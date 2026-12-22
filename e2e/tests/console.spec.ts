@@ -130,6 +130,15 @@ test("B248 B251 a business that sells both ways follows its leads to won deals, 
   await expect(page.getByRole("tab", { name: /^Won revenue/ })).toContainText("$9,000");
   await expect(page.getByRole("list", { name: "Channels" }).getByRole("listitem").first()).toContainText("Paid social2 leads, 1 qualified, 1 won$9,000");
 
+  // B254: the weekly summary is seen before it is set up, and knows Discord from Slack.
+  await page.getByRole("button", { name: "Get this weekly" }).click();
+  await page.getByLabel("Slack or Discord channel").fill("https://discord.com/api/webhooks/1/secret-wxyz");
+  await expect(page.getByText("This one is Discord.")).toBeVisible();
+  await page.getByRole("button", { name: "Turn it on" }).click();
+  await expect(page.getByLabel("Slack or Discord channel")).toHaveAttribute("placeholder", /^Discord, ends in wxyz/);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Sent Mondays" })).toBeVisible();
+
   await page.getByRole("link", { name: "Companies" }).click();
   await expect(page.getByRole("list", { name: "Companies" }).getByRole("listitem").first()).toContainText("Acme2 people");
 

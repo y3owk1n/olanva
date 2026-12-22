@@ -296,7 +296,7 @@ export type AlertRule = {
   threshold: number;
   direction: "above" | "below";
   emails: string[];
-  slackHint: string | null;
+  slackHint: string | null; chat: "slack" | "discord" | null;
   enabled: boolean;
 };
 export type Alert = { id: number; ruleId: string; openedAt: string; closedAt: string | null; value: number; message: string };

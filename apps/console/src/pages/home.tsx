@@ -15,9 +15,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { PageHeader } from "@/app/shell";
 import { RouteMap } from "@/pages/route-map";
 import { useSources } from "@/pages/sources";
-import { Numbers, whatChanged } from "@/components/numbers";
+import { Numbers } from "@/components/numbers";
 import { AlsoSells, SidePicker } from "@/components/kind-picker";
-import { usePerformance, type Side } from "@/lib/insights";
+import { usePerformance, whatChanged, type Side } from "@/lib/insights";
 import { call, get, type Checklist, type ChecklistItem, type Health } from "@/lib/api";
 import { ago, count, when } from "@/lib/format";
 import { cn } from "@/lib/utils";

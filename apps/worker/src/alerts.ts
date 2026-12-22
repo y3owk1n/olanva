@@ -2,9 +2,10 @@ import { and, eq, gte, isNull, sql } from "drizzle-orm";
 import { decryptSecrets } from "@fluxwren/config";
 import { parseDuration } from "@fluxwren/destinations";
 import { alertRules, alerts, asSystem, deliveries, events, sources, sourceState, type Db } from "@fluxwren/db";
+import { postChat } from "@fluxwren/insights";
 import { connectors } from "@fluxwren/sources";
 
-export type Mailer = (to: string[], subject: string, text: string) => Promise<void>;
+export type Mailer = (to: string[], subject: string, text: string, html?: string) => Promise<void>;
 
 export type AlertDeps = { db: Db; now: () => Date; secretKey: Buffer; fetch?: typeof fetch; mail?: Mailer };
 
@@ -61,12 +62,13 @@ export async function checkAlerts(deps: AlertDeps): Promise<void> {
 async function notify(deps: AlertDeps, rule: typeof alertRules.$inferSelect, message: string): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
   if (rule.slack) {
+    const text = `Fluxwren alert. ${message}`;
+    // Mentions are off in Discord, so an event's name can't ping a channel.
+    const to = rule.chat ?? "slack";
     try {
-      const { url } = decryptSecrets(deps.secretKey, rule.slack);
-      const res = await (deps.fetch ?? fetch)(url!, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: `Fluxwren alert. ${message}` }), signal: AbortSignal.timeout(10_000) });
-      out["slack"] = res.ok ? "sent" : `Slack answered ${res.status}`;
+      out[to] = await postChat(decryptSecrets(deps.secretKey, rule.slack)["url"]!, { slack: { text }, discord: { content: text, allowed_mentions: { parse: [] } } }, deps.fetch);
     } catch (err) {
-      out["slack"] = `could not post to Slack: ${err instanceof Error ? err.message : String(err)}`;
+      out[to] = `could not read the saved webhook: ${err instanceof Error ? err.message : String(err)}`;
     }
   }
   if (rule.emails.length) {

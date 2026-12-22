@@ -1,13 +1,12 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router";
+import type { Side, Totals } from "@fluxwren/insights/words";
 import { get } from "@/lib/api";
 import { useWorkspace } from "@/lib/workspace";
 
-// orders are leads where the workspace sells to businesses, and qualified and won come from its CRM (B251).
-export type Totals = { sales: number; orders: number; visitors: number; buyers: number; qualified: number; won: number };
 type Brought = { visitors: number; orders: number; qualified: number; won: number; sales: number };
+export * from "@fluxwren/insights/words";
 export type Model = "last" | "first";
-export type Side = "shop" | "leads";
 export type Performance = {
   since: string | null;
   days: number;
@@ -95,18 +94,3 @@ export function useCompanies(days: string) {
   const { path } = useWorkspace();
   return useQuery({ queryKey: ["companies", path, days], queryFn: () => get<{ days: number; companies: Company[] }>(`${path}/companies?${new URLSearchParams({ days, tz })}`), placeholderData: keepPreviousData, staleTime: 60_000 });
 }
-
-// Money in the shop's currency. Whole units once it is large enough that cents are noise.
-export function money(n: number, currency: string | null): string {
-  const cents = Math.abs(n) < 1000 && !Number.isInteger(n) ? 2 : 0;
-  const digits = { minimumFractionDigits: cents, maximumFractionDigits: cents };
-  try {
-    return new Intl.NumberFormat("en", currency ? { style: "currency", currency, ...digits } : digits).format(n);
-  } catch {
-    return `${n.toLocaleString("en", digits)} ${currency}`;
-  }
-}
-export const share = (part: number, whole: number) => (whole ? part / whole : 0);
-export const percent = (x: number) => new Intl.NumberFormat("en", { style: "percent", maximumFractionDigits: x > 0 && x < 0.1 ? 1 : 0 }).format(x);
-// A product named only by its id, such as fiddle-fig, reads as words.
-export const productName = (p: { id: string; name: string | null }) => p.name ?? (/^[a-z][a-z0-9]*([-_][a-z0-9]+)*$/.test(p.id) ? p.id.replace(/[-_]/g, " ").replace(/^./, (c) => c.toUpperCase()) : p.id);

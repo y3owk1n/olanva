@@ -23,6 +23,7 @@
     "@fluxwren/db": "workspace:*",
     "@fluxwren/destinations": "workspace:*",
     "@fluxwren/ingest": "workspace:*",
+    "@fluxwren/insights": "workspace:*",
     "@fluxwren/plugins": "workspace:*",
     "@fluxwren/sources": "workspace:*",
     "@fluxwren/spec": "workspace:*",

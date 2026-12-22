@@ -3,6 +3,7 @@ import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { encryptSecrets, hint } from "@fluxwren/config";
 import { alertRules, alerts, sources } from "@fluxwren/db";
+import { chatOf } from "@fluxwren/insights";
 import { audit } from "./audit.js";
 import { body } from "./body.js";
 import { ApiError, need, type ApiDeps, type Env } from "./context.js";
@@ -20,14 +21,14 @@ const rule = z
     threshold: z.number().int().min(0).optional(),
     direction: z.enum(["above", "below"]).default("above"),
     emails: z.array(z.email()).default([]),
-    // Write only. Leave out to keep the saved one, null to remove it.
+    // Slack's or Discord's. Write only. Leave out to keep the saved one, null to remove it.
     slackWebhook: z.url().startsWith("https://").nullable().optional(),
     enabled: z.boolean().default(true),
   })
   .refine((r) => (r.kind === "dead" ? !!r.destination : r.kind === "silence" ? !!r.source : !!r.event), { message: "a dead rule names a destination, a volume rule an event, a silence rule a source" })
   .refine((r) => r.kind === "silence" || r.threshold !== undefined, { message: "a dead or volume rule needs a threshold", path: ["threshold"] });
 
-const shown = { id: alertRules.id, name: alertRules.name, kind: alertRules.kind, destination: alertRules.destination, source: alertRules.source, event: alertRules.event, window: alertRules.window, threshold: alertRules.threshold, direction: alertRules.direction, emails: alertRules.emails, slackHint: alertRules.slackHint, enabled: alertRules.enabled };
+const shown = { id: alertRules.id, name: alertRules.name, kind: alertRules.kind, destination: alertRules.destination, source: alertRules.source, event: alertRules.event, window: alertRules.window, threshold: alertRules.threshold, direction: alertRules.direction, emails: alertRules.emails, slackHint: alertRules.slackHint, chat: alertRules.chat, enabled: alertRules.enabled };
 
 // B131
 export function alertRoutes(deps: ApiDeps) {
@@ -50,7 +51,7 @@ export function alertRoutes(deps: ApiDeps) {
     const m = c.get("member");
     need(m, "edit");
     const { slackWebhook, ...b } = await body(c.req.raw, rule);
-    const slack = slackWebhook === undefined ? {} : slackWebhook === null ? { slack: null, slackHint: null } : { slack: encryptSecrets(deps.secretKey, { url: slackWebhook }), slackHint: hint(slackWebhook) };
+    const slack = slackWebhook === undefined ? {} : slackWebhook === null ? { slack: null, slackHint: null, chat: null } : { slack: encryptSecrets(deps.secretKey, { url: slackWebhook }), slackHint: hint(slackWebhook), chat: chatOf(slackWebhook) };
     const values = { ...b, threshold: b.threshold ?? 0, destination: b.destination ?? null, source: b.source ?? null, event: b.event ?? null, ...slack };
     const [saved] = await c.get("ws")(async (tx) => {
       // A silence rule naming no source would never fire.

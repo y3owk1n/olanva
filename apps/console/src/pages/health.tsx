@@ -213,7 +213,7 @@ function Alerts() {
           <h2 id="alerts" className="text-lg font-semibold">
             Alerts
           </h2>
-          <p className="mt-0.5 text-sm text-muted-foreground">Get an email or Slack message when something needs a look.</p>
+          <p className="mt-0.5 text-sm text-muted-foreground">Get an email, or a Slack or Discord message, when something needs a look.</p>
         </div>
         {can(ws, "edit") && <AlertForm />}
       </div>
@@ -254,7 +254,7 @@ function Alerts() {
                 <ItemContent>
                   <ItemTitle>{r.name}</ItemTitle>
                   <ItemDescription className="line-clamp-none">
-                    {r.kind === "silence" ? `Nothing from ${r.source} in ${r.window}` : `${r.kind === "dead" ? `Failed deliveries to ${r.destination}` : `${r.event} events`} ${r.direction} ${count(r.threshold)} in ${r.window}`}. Tells {[...r.emails, ...(r.slackHint ? [`Slack (…${r.slackHint})`] : [])].join(", ") || "no one yet"}
+                    {r.kind === "silence" ? `Nothing from ${r.source} in ${r.window}` : `${r.kind === "dead" ? `Failed deliveries to ${r.destination}` : `${r.event} events`} ${r.direction} ${count(r.threshold)} in ${r.window}`}. Tells {[...r.emails, ...(r.slackHint ? [`${r.chat === "discord" ? "Discord" : "Slack"} (…${r.slackHint})`] : [])].join(", ") || "no one yet"}
                   </ItemDescription>
                 </ItemContent>
                 {can(ws, "edit") && (
@@ -400,9 +400,9 @@ function AlertForm() {
           {me.mail ? (
             <TextField label="Email to" name="emails" placeholder="you@shop.example, team@shop.example" />
           ) : (
-            <TextField label="Email to" name="emails" disabled hint="Email is off on this server. An admin turns it on by setting FW_SMTP_URL and FW_MAIL_FROM. Slack still works." />
+            <TextField label="Email to" name="emails" disabled hint="Email is off on this server. An admin turns it on. Slack and Discord still work." />
           )}
-          <TextField label="Slack webhook URL" name="slack" type="url" placeholder="https://hooks.slack.com/services/…" hint="Stored sealed. Only its last four characters are shown again." />
+          <TextField label="Slack or Discord webhook" name="slack" type="url" placeholder="Paste a channel's webhook link" hint="Stored sealed. Only its last four characters are shown again." />
           <DialogFooter>
             <Button type="submit">Add alert rule</Button>
           </DialogFooter>

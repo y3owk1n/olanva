@@ -2,16 +2,17 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { ChartLine, CircleHelp } from "lucide-react";
 import { PageHeader } from "@/app/shell";
-import { Numbers, Ranked, whatChanged } from "@/components/numbers";
+import { Numbers, Ranked } from "@/components/numbers";
 import { AlsoSells, SidePicker } from "@/components/kind-picker";
 import { Pipeline } from "@/components/pipeline";
+import { WeeklySummary } from "@/components/weekly-summary";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { count, plural } from "@/lib/format";
-import { money, percent, productName, RANGES, share, usePerformance, useRange, type Model, type Performance } from "@/lib/insights";
+import { money, percent, productName, RANGES, share, usePerformance, useRange, whatChanged, type Model, type Performance } from "@/lib/insights";
 import { cn } from "@/lib/utils";
 import { Failed } from "@/lib/workspace";
 
@@ -73,6 +74,7 @@ export function PerformancePage() {
       <PageHeader title="Performance" lede={(p && whatChanged(p)) ?? "How it's going, and what brought it."}>
         {p && <SidePicker views={p.views} side={view} onChange={(v) => set({ side: v === "leads" ? v : null })} />}
         <RangePicker days={days} onChange={(d) => set({ days: d })} />
+        <WeeklySummary />
       </PageHeader>
       {p && <AlsoSells also={p.also} />}
       {!p ? (

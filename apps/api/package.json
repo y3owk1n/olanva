@@ -25,6 +25,7 @@
     "@fluxwren/destinations": "workspace:*",
     "@fluxwren/ids": "workspace:*",
     "@fluxwren/ingest": "workspace:*",
+    "@fluxwren/insights": "workspace:*",
     "@fluxwren/plugins": "workspace:*",
     "@fluxwren/recipes": "workspace:*",
     "@fluxwren/sources": "workspace:*",

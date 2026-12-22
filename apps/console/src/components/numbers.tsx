@@ -49,25 +49,6 @@ function weeks(series: Performance["series"]): Performance["series"] {
 
 const dayName = (d: string, long = false) => new Intl.DateTimeFormat("en", long ? { weekday: "short", day: "numeric", month: "short" } : { day: "numeric", month: "short" }).format(new Date(`${d}T12:00:00`));
 
-// What moved sales the most, in a sentence. Sales are visitors, times orders each, times what an
-// order is worth, so the biggest of the three changes is the reason.
-export function whatChanged(p: Performance): string | undefined {
-  const [now, was] = [p.totals, p.previous];
-  if (!was || !now.orders || !was.orders || !now.visitors || !was.visitors) return undefined;
-  const thing = p.kind === "leads" ? "leads" : "sales";
-  const money = p.kind === "shop" && now.sales > 0 && was.sales > 0;
-  const change = money ? now.sales / was.sales - 1 : now.orders / was.orders - 1;
-  if (Math.abs(change) < 0.02) return `${thing === "sales" ? "Sales are" : "Leads are"} about the same as the ${p.days} days before.`;
-  const up = change > 0;
-  const reasons = [
-    { by: Math.log(now.visitors / was.visitors), more: "more people visited", fewer: "fewer people visited" },
-    { by: Math.log(now.orders / now.visitors / (was.orders / was.visitors)), more: p.kind === "leads" ? "more visitors became leads" : "visitors bought more often", fewer: p.kind === "leads" ? "fewer visitors became leads" : "visitors bought less often" },
-    ...(money ? [{ by: Math.log(now.sales / now.orders / (was.sales / was.orders)), more: "each order was bigger", fewer: "each order was smaller" }] : []),
-  ].sort((a, b) => (up ? b.by - a.by : a.by - b.by));
-  const why = up ? reasons[0]!.more : reasons[0]!.fewer;
-  return `${thing === "sales" ? "Sales are" : "Leads are"} ${up ? "up" : "down"} ${percent(Math.abs(change))} on the ${p.days} days before, mostly because ${why}.`;
-}
-
 // B246: the headline numbers, each with how it moved. Picking one draws it below.
 // height is the drawing's, smaller where it is not the page's subject.
 export function Numbers({ p, faded = false, footer, height = "h-64" }: { p: Performance; faded?: boolean; footer?: ReactNode; height?: string }) {

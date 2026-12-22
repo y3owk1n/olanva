@@ -30,8 +30,8 @@ export function mailerFromEnv(): Mailer | undefined {
     process.exit(1);
   }
   const transport = createTransport(url);
-  return async (to, subject, text) => {
-    await transport.sendMail({ from, to, subject, text });
+  return async (to, subject, text, html) => {
+    await transport.sendMail({ from, to, subject, text, ...(html && { html }) });
   };
 }
 

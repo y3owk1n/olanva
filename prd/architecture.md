@@ -48,6 +48,7 @@ packages/plugin-kit/    the module contract, helpers, manifest and contract chec
 integrations/<vendor>/  one built-in plugin per vendor (D37)  @fluxwren/<vendor>
 packages/destinations/  the built-in destination catalogue    @fluxwren/destinations
 packages/sources/       the built-in source catalogue         @fluxwren/sources
+packages/insights/      sales, channels and journeys (D38)      @fluxwren/insights
 packages/plugins/       installs and loads plugins (D30)      @fluxwren/plugins
 index/                  the plugin index, one file per plugin (D37)
 packages/config/        defineConfig, config schema, build   @fluxwren/config
@@ -506,6 +507,7 @@ trait_query_state(query, last_run_at, rows, matched, last_error)       # B113
 checklist(item, satisfied_at, last_seen_at)                           # D26
 plugins(package, version, integrity, modules, browser, lock, workspaces, blocked, installed_by)  # D30, for the whole instance, so no workspace and no row policy. lock is npm's lockfile from install, workspaces the ids that may use it or null for all (B245), blocked the index's reason (D37)
 alerts(id, destination, rule, raised_at, cleared_at)
+summaries(workspace_id, emails, webhook, chat, day, hour, tz, next_at, asked, last_sent_at, last_result)  # B254, one per workspace. webhook is sealed
 ingest_queue(id, event_id, source_id, received_at, body, locked_until)    # until the router takes it
 events(id, event_id, source_id, received_at, type, name, anonymous_id, user_id, config_version, body)   # routed events
 deliveries(event_id, destination, path, status, attempts, next_at, last_error, skip_reason,

@@ -8,27 +8,10 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { count, plural } from "@/lib/format";
-import { percent, share, useJourneys, useRange, type Journeys } from "@/lib/insights";
+import { did, didInline, leak, leakLine, notYet, percent, share, useJourneys, useRange, type Journeys } from "@/lib/insights";
 import { cn } from "@/lib/utils";
 import { can, Failed, useWorkspace } from "@/lib/workspace";
 import { Card, CreditPicker, NothingYet, RangePicker } from "./performance";
-
-// A step in a few words, as something people did. It also reads after "never".
-const DID: Record<string, string> = {
-  "Product Viewed": "Looked at a product",
-  "Product Added": "Added to cart",
-  "Checkout Started": "Started checkout",
-  "Order Completed": "Bought",
-  "Lead Created": "Became a lead",
-  "Lead Qualified": "Were qualified",
-  "Lead Converted": "Were qualified",
-  "Deal Won": "Signed a deal",
-  "Signed Up": "Signed up",
-};
-// The same after "haven't", for leads, who are still open and not gone.
-const YET: Record<string, string> = { "Lead Qualified": "been qualified", "Lead Converted": "been qualified", "Deal Won": "signed a deal", "Lead Created": "become a lead" };
-const did = (step: string) => DID[step] ?? step;
-const inline = (step: string) => (DID[step] ? DID[step].charAt(0).toLowerCase() + DID[step].slice(1) : `did ${step}`);
 
 // B248: the way from arriving to buying, and where people leave it.
 export function JourneysPage() {
@@ -40,10 +23,7 @@ export function JourneysPage() {
   const j = q.data;
   const on = j?.channels.find((c) => c.channel === channel);
   const reached = on?.reached ?? j?.reached ?? [];
-  const leaks = reached.slice(1).map((n, i) => reached[i]! - n);
-  // Most visitors never become leads, which is no news. What stalls after that is.
-  const from = j?.kind === "leads" && leaks.length > 1 ? 1 : 0;
-  const worst = leaks.length ? leaks.indexOf(Math.max(...leaks.slice(from)), from) : -1;
+  const most = j && leak(j.kind, reached, j.views.length > 1);
   const buys = j?.took.reduce((n, t) => n + t.people, 0) ?? 0;
 
   return (
@@ -78,8 +58,8 @@ export function JourneysPage() {
                 <Steps steps={j.steps} usual={steps.length === 0} onChange={(s) => set({ step: s })} />
               </div>
             </div>
-            <Flow j={j} channel={on?.channel} worst={leaks[worst] ? worst : -1} onChannel={setChannel} />
-            {worst >= 0 && leaks[worst]! > 0 && <Leak from={worst ? j.steps[worst - 1]! : null} to={j.steps[worst]!} left={leaks[worst]!} of={reached[worst]!} channel={on?.channel} days={j.days} open={j.kind === "leads"} edit={can(ws, "edit")} />}
+            <Flow j={j} channel={on?.channel} worst={most?.step ?? -1} onChannel={setChannel} />
+            {j && most && <Leak j={j} at={most} of={reached[most.step]!} channel={on?.channel} edit={can(ws, "edit")} />}
           </section>
           {j.kind === "leads" && j.pace.some((d) => d !== null) && (
             <Card title="How long each stage takes" lede="The usual time for people who took both steps.">
@@ -106,17 +86,19 @@ function visitsLine(j: Journeys, total: number): string {
 }
 
 // The step most people stop at, in words, and something to do about it.
-function Leak({ from, to, left, of, channel, days, open, edit }: { from: string | null; to: string; left: number; of: number; channel: string | undefined; days: number; open: boolean; edit: boolean }) {
-  const name = open && from ? `${did(from)}, not ${(YET[to] ?? did(to)).replace("been ", "")} yet` : `${from ? did(from) : "Visited"}, didn't ${to === "Order Completed" ? "buy" : "go on"}`;
+function Leak({ j, at, of, channel, edit }: { j: Journeys; at: { step: number; left: number }; of: number; channel: string | undefined; edit: boolean }) {
+  const from = at.step ? j.steps[at.step - 1]! : null;
+  const to = j.steps[at.step]!;
+  const open = j.kind === "leads" && from;
+  const name = open ? `${did(from)}, not ${notYet(to).replace("been ", "")} yet` : `${from ? did(from) : "Visited"}, didn't ${to === "Order Completed" ? "buy" : "go on"}`;
   return (
     <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-lg bg-caution/10 px-4 py-3.5">
       <p className="min-w-0 flex-1 basis-72">
-        <span className="font-semibold">{open ? "Most wait here." : "Most leave here."}</span> {plural(left, "person", "people")}
-        {channel ? ` from ${channel}` : ""} {from ? inline(from) : "came"} but {open ? `haven't ${YET[to] ?? inline(to)} yet` : `never ${inline(to)}`}. That&apos;s {percent(share(left, of))} of {from ? "those who did" : "visitors"}.
+        <span className="font-semibold">{open ? "Most wait here." : "Most leave here."}</span> {leakLine(j.kind, j.steps, at, channel)} That&apos;s {percent(share(at.left, of))} of {from ? "those who did" : "visitors"}.
       </p>
       {from && edit && !channel && (
         <Button asChild variant="outline" className="bg-card">
-          <Link to={`../audiences?${new URLSearchParams({ did: from, not: to, days: String(Math.min(days, 90)), name })}`} relative="path">
+          <Link to={`../audiences?${new URLSearchParams({ did: from, not: to, days: String(Math.min(j.days, 90)), name })}`} relative="path">
             <UsersRound /> Make an audience of them
           </Link>
         </Button>
@@ -365,14 +347,14 @@ function Pace({ j }: { j: Journeys }) {
   return (
     <div>
       <p className="mb-5 text-3xl font-semibold tracking-[-0.02em]">
-        {span(all)} <span className="text-base font-normal tracking-normal text-muted-foreground">from {inline(legs[0]!.from).replace("became a ", "")} to {inline(legs.at(-1)!.to).replace("signed a ", "")}</span>
+        {span(all)} <span className="text-base font-normal tracking-normal text-muted-foreground">from {didInline(legs[0]!.from).replace("became a ", "")} to {didInline(legs.at(-1)!.to).replace("signed a ", "")}</span>
       </p>
       <ol className="flex flex-col gap-4 sm:flex-row sm:gap-0.5">
         {legs.map((l, i) => (
           <li key={l.to} style={{ flexGrow: Math.max(l.d, all * 0.18, 0.1) }} className="min-w-0 basis-0 max-sm:basis-auto">
             <span aria-hidden className={cn("mb-2 block h-3 rounded-xs", i === 0 ? "bg-flow/45" : i === 1 ? "bg-flow/75" : "bg-flow")} />
             <span className="block font-semibold">{span(l.d)}</span>
-            <span className="block text-sm text-muted-foreground">until they {inline(l.to)}</span>
+            <span className="block text-sm text-muted-foreground">until they {didInline(l.to)}</span>
           </li>
         ))}
       </ol>
