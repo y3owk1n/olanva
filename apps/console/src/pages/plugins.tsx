@@ -63,7 +63,7 @@ export function Plugins() {
     <Bare email={me.data.email} instanceAdmin title="Plugins" lede="Add tools Fluxwren doesn't include. A plugin is an npm package that adds destinations or sources to every workspace here.">
       <Alert className="mb-6">
         <ShieldAlert />
-        <AlertDescription>A plugin runs with Fluxwren&apos;s own access to your data. Install only ones you trust, such as your own team&apos;s.</AlertDescription>
+        <AlertDescription>A plugin runs with Fluxwren&apos;s own access to your data, and nothing holds it to what it says it does. Install only ones you trust, such as your own team&apos;s.</AlertDescription>
       </Alert>
       {list.data?.length ? (
         <ul className="divide-y rounded-xl border bg-card" aria-label="Plugins">
@@ -200,7 +200,7 @@ function Modules({ modules }: { modules: Declared[] }) {
           <dt className="font-medium">
             {m.title} <span className="font-normal text-muted-foreground">({m.kind === "destination" ? "destination" : "source"})</span>
           </dt>
-          <dd className="text-muted-foreground">{m.hosts.length ? `Sends data to ${m.hosts.join(", ")}` : "Sends data nowhere outside Fluxwren"}.</dd>
+          <dd className="text-muted-foreground">{m.hosts.length ? `Says it sends data to ${m.hosts.join(", ")}` : "Says it sends data nowhere outside Fluxwren"}.</dd>
           <dd className="text-muted-foreground">{m.purposes.length ? `Only for visitors who allow ${m.purposes.join(", ")}` : "Needs no consent"}.</dd>
           {m.browser && <dd className="text-muted-foreground">Can also run on your sites, once you switch that on.</dd>}
         </div>
