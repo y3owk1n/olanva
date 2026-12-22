@@ -123,6 +123,7 @@ For a real server, follow [Install](docs/install.md).
 | [Install](docs/install.md) | Put it on a server, behind HTTPS |
 | [Connect your site](docs/connect-your-site.md) | The tag, your own path, server events and consent |
 | [Configuration](docs/configuration.md) | Every setting |
+| [Accounts](docs/accounts.md) | Who gets in, two-step and company sign-in, and the security log |
 | [Operations](docs/operations.md) | Upgrades, backups, scaling, and what to do when something is wrong |
 | [Plugins](docs/plugins.md) | Add a tool, or write one |
 | [Setups](docs/setups.md) | Start one client from another |

@@ -55,7 +55,7 @@ packages/config/        defineConfig, config schema, build   @olanva/config
 packages/cli/           olanva init | workspace | source | pull | push | types | tail | replay | erase | export | doctor
 apps/ingest/            Hono: collector, receipts, source webhooks
 apps/api/               Hono: admin API, Better Auth, serves the console build
-apps/worker/            router, delivery workers, pg-boss jobs (pulls, audiences, syncs, alerts)
+apps/worker/            router, delivery workers, timed jobs (pulls, audiences, syncs, alerts)
 apps/console/           Vite SPA: editor, drafts, approvals, preview, test, health, setup checklist
 e2e/                    Playwright (Chromium, Firefox, WebKit) against a page and collector on one origin
 packages/recipes/       own-origin proxy snippets per platform, and the tag
@@ -507,6 +507,9 @@ checklist(item, satisfied_at, last_seen_at)                           # D26
 plugins(package, kind, version, integrity, modules, allowed, enabled, link, newer, checked_at, trouble, workspaces, blocked, installed_by)  # D30, for the whole instance, so no workspace and no row policy. allowed what an admin turned on for this version (D42), newer a version found where its updates are (D43), trouble why it was last stopped, workspaces the ids that may use it or null for all (B245), blocked the index's reason (D37)
 plugin_versions(package, integrity, version, modules, allowed, link, body, installed_by, installed_at, replaced_at)  # D43, the last three before
 alerts(id, destination, rule, raised_at, cleared_at)
+security_log(id, at, actor, action, target, ip, detail)                # B300, the whole instance's, so no workspace and no row policy
+sign_in_tries(key, count, started_at)                                # B297, by address and account, hashed
+instance_settings(key, value, updated_by, updated_at)                # B298, such as asking everyone for a second step
 ad_costs(workspace_id, source_id, day, campaign_id, campaign, platform, channel, spend, currency, clicks, impressions)  # B257
 fx_rates(currency, day, per_eur) # D39, the same for everyone, never changed once written
 workspace_rates(workspace_id, currency, since, worth, in_currency) # D39, wins over fx_rates
@@ -515,6 +518,7 @@ ingest_queue(id, event_id, source_id, received_at, body, locked_until)    # unti
 events(id, event_id, source_id, received_at, type, name, anonymous_id, user_id, config_version, body)   # routed events
 deliveries(event_id, destination, path, status, attempts, next_at, last_error, skip_reason,
            payload, response, config_version)   # one row per event id, destination and path (B27)
+visits(id, person, at, until, source, medium, campaign, click, host, landed, said, held)   # D47, written as events are routed
 profiles(id, created_at, seq, merged_into, updated_at)   # seq orders "older" within a batch. updated_at on any identifier, trait or merge (B104)
 identifiers(type, value, profile_id, first_seen, last_seen)
 refused_links(a_type, a_value, b_type, b_value, reason, first_event_id, count, last_seen_at)   # B72, once per pair
@@ -609,7 +613,8 @@ refused for its identifiers (B72, B74, B76).
 
 ## Accounts
 
-Better Auth signs users in (email and password, OIDC later) and marks
+Better Auth signs users in (email and password with an optional second step,
+or a company's own OpenID Connect, D46) and marks
 instance admins through its admin plugin. Its tables live in the `auth`
 schema, created by `setup`. Workspace roles are Olanva's own `members`
 table, with `approver` as a flag beside the role (D19): Better Auth's
@@ -624,7 +629,7 @@ docker compose run --rm setup cli admin create --email me@shop.example
 ```
 
 It prints a one-time password, which its user replaces under Change
-password. From then on an instance admin adds users from Settings, People,
+password. From then on an instance admin adds users from Accounts, or Settings, People,
 each with a one-time password shown once. API keys
 are made in the console by any member, carry that member's role, and are what
 `olanva pull`, `push`, `replay` and `doctor` use against the admin API
@@ -647,6 +652,13 @@ OLANVA_RAW_RETENTION_DAYS     default 90, the raw log's day partitions (B95)
 OLANVA_ROLLUP_DAYS            default 90, the audience lookback (D25)
 OLANVA_TRUSTED_PROXIES        proxies whose X-Forwarded-For the collector believes: CIDRs, comma separated, or "all"
                           behind a platform proxy (Vercel, Netlify). Default: loopback and private ranges
+OLANVA_SSO_ISSUER, OLANVA_SSO_CLIENT_ID, OLANVA_SSO_CLIENT_SECRET   optional, together. The company's OpenID Connect sign-in (D46)
+OLANVA_SSO_NAME, OLANVA_SSO_ONLY, OLANVA_SSO_SIGN_UP   its button's name, whether passwords are off, whether it makes accounts
+OLANVA_SESSION_HOURS          default 168
+OLANVA_METRICS_TOKEN          optional. Opens /metrics on the api (B304)
+OLANVA_SOURCE_LIMIT           optional. Events a second for one source on each collector (B303)
+OLANVA_DB_POOL                default 10, connections each process opens
+OLANVA_DRAIN_MS               default 0, how long a stopping process still takes requests (B295)
 OLANVA_PLUGIN_DIR             default ./plugins. Where each process keeps its plugins' scripts for the sites (D30)
 OLANVA_PLUGIN_INDEX           default unset, no index. The URL or file of the compiled plugin index (index/dist/index.json) the api lists and blocks from, read every 45 seconds (D37)
 ```
@@ -670,5 +682,5 @@ the long term record. Both index `anonymous_id` and `user_id` so erasure
 (step 9) can find a person's rows.
 
 Every table above carries `workspace_id` and has a row-level security
-policy (D22). Ingest, api and worker scale horizontally. Workers coordinate
-only through Postgres row locks and pg-boss.
+policy (D22), save those marked as the whole instance's. Ingest, api and worker scale horizontally. Workers coordinate
+only through Postgres locks and leases (D45).

@@ -26,6 +26,15 @@ run `docker compose up -d` to apply them.
 | `OLANVA_EVENT_RETENTION_DAYS` | `90` | How long the console keeps events and what was sent. Performance and Journeys go back this far. |
 | `OLANVA_RAW_RETENTION_DAYS` | `90` | How long the raw log is kept. It is what a replay past the console's events reads. |
 | `OLANVA_ROLLUP_DAYS` | `90` | How far back an audience can look. |
+| `OLANVA_SSO_ISSUER`, `OLANVA_SSO_CLIENT_ID`, `OLANVA_SSO_CLIENT_SECRET` | none | [Your company's sign-in](accounts.md#your-companys-sign-in). Set all three. |
+| `OLANVA_SSO_NAME` | `your company` | What its button says. |
+| `OLANVA_SSO_ONLY` | `false` | `true` turns passwords off. |
+| `OLANVA_SSO_SIGN_UP` | `false` | `true` makes an account for anyone your company lets in. |
+| `OLANVA_SESSION_HOURS` | `168` | How long someone stays signed in without coming back. |
+| `OLANVA_METRICS_TOKEN` | none | Opens `/metrics` on the console's address to your [monitoring](operations.md#watch-it). |
+| `OLANVA_SOURCE_LIMIT` | none | The most events a second one source may send each collector. |
+| `OLANVA_DB_CACHE` | `512MB` | The bundled Postgres' cache. About a quarter of the server's memory. |
+| `OLANVA_DB_POOL` | `10` | The most connections each process opens to Postgres. |
 | `OLANVA_PLUGIN_INDEX` | none | The URL of a [plugin index](plugins.md#the-plugin-index). |
 | `OLANVA_IMAGE` | `olanva:local` | The image to run. |
 
@@ -37,5 +46,6 @@ change these in that file:
 | Setting | What it is |
 | --- | --- |
 | `DATABASE_URL` | A user that can create tables and roles, as `setup` does both. Tested on Postgres 18. |
+| `OLANVA_DRAIN_MS` | How long a stopping process still takes requests, for a load balancer to notice. `0` by default. |
 | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET` | Any S3 compatible storage. |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Its keys. `setup` creates the bucket if it isn't there. |

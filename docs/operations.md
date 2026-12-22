@@ -67,6 +67,12 @@ erasures again.
 - **From outside.** Check that the console's address answers, and run
   [`olanva doctor`](cli.md) on a schedule. It exits with 1 and names what
   stopped working.
+- **Your own monitoring.** Set `OLANVA_METRICS_TOKEN`, and Prometheus or anything
+  that reads its format can fetch `/metrics` from the console's address with
+  that bearer token. Watch `olanva_events_oldest_seconds`. When it climbs, add a
+  worker.
+- **Health checks.** Each service answers `/healthz` when it runs and `/readyz` when
+  it can work. Compose uses them already.
 - **Logs.** `docker compose logs -f ingest api worker`
 - **Events, live.** `docker compose run --rm setup cli tail`
 
@@ -98,7 +104,10 @@ Compose file, so put them behind a load balancer on a platform of your own.
 - Keep the console's port off the internet except through HTTPS.
 - Saved keys are encrypted, and the console only ever shows their last four
   characters.
-- A plugin runs with full access to every workspace. Install only ones you
-  trust.
+- A plugin can only do what an admin allows it, and an update that wants more
+  asks again. Read [what it can still do](../SECURITY.md) before you allow one.
+- Ask everyone for [a second step](accounts.md#a-second-step).
 - Workspaces are kept apart in the database, not only in the console.
+- Set `OLANVA_SOURCE_LIMIT` if you collect for many clients, so one broken site
+  can't slow the rest.
 - Found a hole? [Report it in private](../SECURITY.md).

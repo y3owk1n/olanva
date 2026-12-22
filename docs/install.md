@@ -89,6 +89,6 @@ finds the console first can't claim it.
 ## 6. Make a workspace
 
 Choose **New workspace** on the first page. Use one for each brand or shop. Add
-people under Settings.
+people under Settings, or connect [your company's sign-in](accounts.md).
 
 Next, [connect your site](connect-your-site.md).
