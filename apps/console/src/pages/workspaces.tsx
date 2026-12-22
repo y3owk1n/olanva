@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { Building2, ChevronRight, Plus } from "lucide-react";
@@ -11,7 +11,10 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { CurrencyPicker } from "@/components/currency-picker";
 import { BuyersPicker, KindPicker } from "@/components/kind-picker";
 import { Bare } from "@/app/bare";
-import { ApiFailure, call, type Overview, type Workspace } from "@/lib/api";
+import { toast } from "sonner";
+import { PickSetup, saidOf, SetupParts, usualParts } from "@/components/setup";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { ApiFailure, call, get, type Overview, type Setup, type SetupLeft, type SetupPart, type Workspace } from "@/lib/api";
 import { ago, count, plural } from "@/lib/format";
 import { useOverview } from "@/lib/overview";
 import { cn } from "@/lib/utils";
@@ -162,12 +165,32 @@ function NewWorkspace() {
   const [kind, setKind] = useState<Workspace["kind"]>("shop");
   const [buyers, setBuyers] = useState<Workspace["buyers"]>("people");
   const [currency, setCurrency] = useState<string | null>(null);
+  // B292: started from nothing, from another client here, or from a file.
+  const list = useWorkspaces();
+  const [from, setFrom] = useState("");
+  const [setup, setSetup] = useState<Setup>();
+  const [parts, setParts] = useState<SetupPart[]>([]);
+  const [wrong, setWrong] = useState("");
+  const use = (s: Setup) => (setSetup(s), setParts(usualParts(s)), setKind(s.kind), setBuyers(s.buyers), setWrong(""));
+  const asked = useRef("");
+  function start(v: string) {
+    setFrom(v);
+    asked.current = v;
+    setSetup(undefined);
+    setWrong("");
+    if (v && v !== "file") get<{ setup: Setup }>(`/w/${v}/setup`).then(
+        // The last one picked is the one that counts.
+        (x) => asked.current === v && use(x.setup),
+        (err: Error) => asked.current === v && setWrong(err.message),
+      );
+  }
   async function create(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setBusy(true);
     try {
-      const r = await call<{ workspace: { id: string } }>("POST", "/workspaces", { name: new FormData(e.currentTarget).get("name"), kind, buyers, currency });
+      const r = await call<{ workspace: { id: string }; left: SetupLeft[] }>("POST", "/workspaces", { name: new FormData(e.currentTarget).get("name"), kind, buyers, currency, ...(setup && parts.length && { setup, parts }) });
       await qc.invalidateQueries({ queryKey: ["workspaces"] });
+      if (setup && parts.length) toast.success("The setup is in your draft", { description: saidOf(r.left) ?? "Fill in each tool's own account, then publish." });
       navigate(`/w/${r.workspace.id}`);
     } catch (err) {
       showError(err);
@@ -182,13 +205,38 @@ function NewWorkspace() {
           <Plus /> New workspace
         </Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto">
         <form onSubmit={create} className="grid gap-4">
           <DialogHeader>
             <DialogTitle>New workspace</DialogTitle>
             <DialogDescription>One for each brand or business. It keeps its own events, tools and people.</DialogDescription>
           </DialogHeader>
           <TextField label="Name" name="name" placeholder="Your brand or company" required maxLength={100} autoFocus />
+          <Field>
+            <FieldLabel htmlFor="from">Start from</FieldLabel>
+            <Select value={from || "nothing"} onValueChange={(v) => start(v === "nothing" ? "" : v)}>
+              <SelectTrigger id="from" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="nothing">Nothing</SelectItem>
+                {(list.data ?? []).map((w) => (
+                  <SelectItem key={w.id} value={w.id}>
+                    {w.name}
+                  </SelectItem>
+                ))}
+                <SelectItem value="file">A setup file</SelectItem>
+              </SelectContent>
+            </Select>
+            {from && <FieldDescription>Keys, account ids and people never come along.</FieldDescription>}
+          </Field>
+          {from === "file" && !setup && <PickSetup onPick={use} wrong={setWrong} />}
+          {setup && <SetupParts setup={setup} value={parts} onChange={setParts} />}
+          {wrong && (
+            <p role="alert" className="text-sm text-destructive">
+              {wrong}
+            </p>
+          )}
           <KindPicker kind={kind} onChange={setKind} />
           <BuyersPicker buyers={buyers} onChange={setBuyers} />
           <Field>
@@ -197,7 +245,7 @@ function NewWorkspace() {
             <FieldDescription>Customers can pay in any currency. Your totals are in this one.</FieldDescription>
           </Field>
           <DialogFooter>
-            <Button type="submit" disabled={busy || !currency}>
+            <Button type="submit" disabled={busy || !currency || (!!from && !setup)}>
               Create workspace
             </Button>
           </DialogFooter>

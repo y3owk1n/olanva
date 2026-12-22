@@ -1,4 +1,5 @@
 import { BuyersPicker, KindPicker } from "@/components/kind-picker";
+import { SetupSettings } from "@/components/setup";
 import { MoneySettings } from "@/components/money-settings";
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -41,6 +42,7 @@ export function Settings() {
         </TabsList>
         <TabsContent value="general">
           <WorkspaceSettings />
+          <SetupSettings />
         </TabsContent>
         <TabsContent value="money">
           <MoneySettings />

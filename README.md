@@ -125,6 +125,7 @@ For a real server, follow [Install](docs/install.md).
 | [Configuration](docs/configuration.md) | Every setting |
 | [Operations](docs/operations.md) | Upgrades, backups, scaling, and what to do when something is wrong |
 | [Plugins](docs/plugins.md) | Add a tool, or write one |
+| [Setups](docs/setups.md) | Start one client from another |
 | [Command line](docs/cli.md) | The `olanva` command |
 | [Brand](docs/brand.md) | How it looks and sounds, for anyone changing a screen |
 | [Contributing](CONTRIBUTING.md) | Run it from source, and how the code is laid out |

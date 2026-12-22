@@ -666,6 +666,13 @@ payload a destination module produces. The tag is the build order step in
   theirs at once. Each shows its events by the hour for the last day and the
   first thing wrong with it: an open alert, a stopped tool, failed deliveries,
   no events for a day. Those with something wrong come first (B142 holds).
+- B292 [5] A new workspace can start from another, or from a file saved from one, and
+  a workspace can bring one in. The person picks the parts. They land in the draft,
+  under what is there already, and alerts are added with nobody to tell. No key,
+  setting of a tool, source, member, typed in value, or rule that names an email or
+  a phone comes along, whoever made the file. What stayed behind is said, with why.
+- B293 [5] A change that still needs something, such as a copied tool with no account,
+  says what it needs, waits, and doesn't hold up publishing the rest.
 - B244 [12] The tools page shows everyone every destination and source, built
   in, installed or listed by the index, and which of their workspaces use it.
   Each opens straight into setting it up. An admin installs there, sees when it

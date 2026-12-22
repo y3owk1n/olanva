@@ -995,3 +995,24 @@ would stop a stolen release page, and are worth adding once plugins have makers.
 
 The kit isn't published anywhere. Each Olanva serves the one it runs at
 `/plugin-kit.tgz`, so an author builds against exactly what will run it.
+
+## D44. A client's setup can start the next one
+
+An agency does the same work for each client: the same events, the same tools, the
+same audiences. A setup is a workspace's published config and alerts without what is
+that client's own. It is taken from a workspace directly, or as a JSON file to keep and
+share.
+
+It is closed in what it takes. A tool comes as its name, purposes and event rules,
+with no settings at all, rather than with those known to be secret taken out. Why: a
+plugin's settings can be anything, and leaving one in by mistake hands one client's
+account to another. Anything that names an email or a phone stays behind. The same
+rules run on a file coming in, as it may come from anyone.
+
+It lands in the draft (D7), never over what is there. Why: someone has to look at
+it, and what a client has was set on purpose.
+
+Not chosen: a workspace that others follow, where a change reaches every client.
+That is what an agency asks for next, but one mistake there breaks everyone at once,
+and each client's own changes would have to be kept apart from it. A gallery of setups
+waits, like the plugin index, until there are some worth listing.

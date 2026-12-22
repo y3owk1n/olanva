@@ -18,6 +18,7 @@ import { overviewRoutes } from "./overview.js";
 import { preview } from "./preview.js";
 import { testSchema, vendorCheck, vendorTest } from "./vendor-test.js";
 import { alertRoutes } from "./alerts.js";
+import { partsIn, readSetup, setupRoutes, useSetup } from "./setups.js";
 import { peopleRoutes } from "./people.js";
 import { profileRoutes } from "./profiles.js";
 import { summaryRoutes } from "./summary.js";
@@ -142,13 +143,15 @@ export function routes(deps: ApiDeps) {
     const a = c.get("actor");
     if (!a.instanceAdmin) throw new ApiError(403, "only an instance admin creates workspaces");
     // How it sells decides the numbers and words it opens with (B251).
-    const { name, kind, buyers, currency } = await body(c.req.raw, z.object({ name: z.string().trim().min(1).max(100), kind: z.enum(["shop", "leads", "both"]).default("shop"), buyers: z.enum(["people", "companies", "both"]).default("people"), currency: CURRENCY.optional() }));
-    const ws = await asSystem(deps.db, async (tx) => {
+    const { name, kind, buyers, currency, ...b } = await body(c.req.raw, z.object({ setup: z.unknown().optional(), parts: partsIn, name: z.string().trim().min(1).max(100), kind: z.enum(["shop", "leads", "both"]).default("shop"), buyers: z.enum(["people", "companies", "both"]).default("people"), currency: CURRENCY.optional() }));
+    // B292: started from another client's setup. A file that can't be read makes nothing.
+    const setup = b.setup === undefined ? undefined : readSetup(b.setup);
+    const { left, ...ws } = await asSystem(deps.db, async (tx) => {
       const [w] = await tx.insert(workspaces).values({ name, kind, buyers, ...(currency && { currency }) }).returning();
       await tx.insert(members).values({ workspaceId: w!.id, userId: a.userId, role: "owner" });
-      return w!;
+      return { ...w!, left: setup ? await useSetup(deps, tx, w!.id, a, setup, b.parts) : [] };
     });
-    return c.json({ workspace: ws }, 201);
+    return c.json({ workspace: ws, left }, 201);
   });
 
   // Instance admins add users. The password is shown once.
@@ -519,6 +522,7 @@ export function routes(deps: ApiDeps) {
   w.route("/", insightRoutes(deps));
   w.route("/", summaryRoutes(deps));
   w.route("/", alertRoutes(deps));
+  w.route("/", setupRoutes(deps));
   w.route("/", checklistRoutes(deps));
   w.route("/", taggerRoutes(deps));
   w.route("/", profileRoutes(deps));
