@@ -92,12 +92,23 @@ curl -u "$WRITE_KEY:$SECRET" https://collector.shop.example/v1/batch \
   -d '{"batch":[{
     "type": "track",
     "event": "Order Completed",
-    "messageId": "order-1001",
+    "dedupKey": "1001",
     "userId": "user-1",
     "properties": { "order_id": "1001", "value": 70, "currency": "USD" },
-    "context": { "consent": { "purposes": ["analytics", "marketing"] } }
+    "context": {
+      "ip": "203.0.113.7",
+      "userAgent": "Mozilla/5.0 ...",
+      "consent": { "purposes": ["analytics", "marketing"] }
+    }
   }]}'
 ```
+
+- **`dedupKey`** makes your server's copy and the page's count once. Give the page
+  the same one: `olanva.track("Order Completed", {...}, { dedupKey: "1001" })`.
+- **`ip`** and **`userAgent`** are the visitor's, from the request that caused the
+  event, not your server's. Ad tools match people by them.
+- **`userId`**, or an email under `context.traits`, ties it to the visitor when it is
+  the one the site gives `olanva.identify`.
 
 An event with no consent of its own uses what the person last chose. With
 neither, only tools that need no consent get it.

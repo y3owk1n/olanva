@@ -79,7 +79,7 @@ const ITEMS: Item[] = [
     id: "server",
     half: "engineer",
     title: "Your server says which visitor each event is about",
-    missing: "Server events don't carry the visitor's IP address and browser yet, so ad platforms can't match them. Send them from inside the visitor's request with olanva.fromRequest(request).",
+    missing: "Server events don't carry the visitor's IP address and browser yet, so ad platforms can't match them. Send each with the visitor's own ip and userAgent in its context.",
     stale: "No server event in the last hour came with the visitor's IP address and browser.",
     freshMs: HOUR,
     evidence: (tx, ws, _, since) =>
@@ -119,7 +119,7 @@ const ITEMS: Item[] = [
     id: "pair",
     half: "engineer",
     title: "Each main conversion counts once, even when sent twice",
-    missing: "The main conversion hasn't arrived from both the site and the server as one event yet, so it may be counted twice. Give both copies the same id, such as the order id, with the dedupKey option.",
+    missing: "The main conversion hasn't arrived from both the site and the server as one event yet, so it may be counted twice. Give both copies the same dedupKey, such as the order id.",
     stale: "No conversion arrived from both the site and the server in the last day.",
     freshMs: 24 * HOUR,
     evidence: (tx, ws, conversion, since) =>
@@ -243,7 +243,24 @@ const INSTALL_STYLES = `*{box-sizing:border-box}body{font:16px/1.55 system-ui,sa
 section{margin-top:1.25rem;padding:1.5rem;background:#fff;border:1px solid #dae3ed;border-radius:22px}section>:last-child{margin-bottom:0}
 pre{background:#eef3f8;padding:1rem;overflow:auto;border-radius:12px;font-size:13px}code{overflow-wrap:anywhere}pre code{overflow-wrap:normal}
 ul{margin:0;padding:0;list-style:none}li{position:relative;padding:.7rem 0 .7rem 2.2rem}li+li{border-top:1px solid #dae3ed}li::before{content:"";position:absolute;left:0;top:.8rem;width:1.3rem;height:1.3rem;border:2px solid #c4d0dd;border-radius:50%}
-li.done::before{content:"\\2713";border-color:#1c7570;background:#1c7570;color:#fff;font:700 .8rem/1.3rem system-ui;text-align:center}li small{display:block;color:#6a5e64;font-size:.9rem}`;
+.plain{margin-top:1rem}.plain li{padding-left:0}.plain li::before{content:none}li.done::before{content:"\\2713";border-color:#1c7570;background:#1c7570;color:#fff;font:700 .8rem/1.3rem system-ui;text-align:center}li small{display:block;color:#6a5e64;font-size:.9rem}`;
+
+// An event as a plain request, as there is no package to install yet.
+const serverEvent = (collector: string, writeKey: string, conversion: string) => `curl ${collector.replace(/\/$/, "")}/v1/batch \\
+  -u "${writeKey}:$OLANVA_SECRET" \\
+  -H "content-type: application/json" \\
+  -d '{"batch": [{
+    "type": "track",
+    "event": "${conversion}",
+    "dedupKey": "1001",
+    "userId": "user-1",
+    "properties": ${conversion === "Order Completed" ? '{ "order_id": "1001", "value": 70, "currency": "USD" }' : '{ "form": "Contact" }'},
+    "context": {
+      "ip": "203.0.113.7",
+      "userAgent": "Mozilla/5.0 ...",
+      "traits": { "email": "ada@example.com" }
+    }
+  }]}'`;
 
 // B172: the install page, public, with write keys and never a secret.
 export function installPage(deps: ApiDeps) {
@@ -302,11 +319,9 @@ export function installPage(deps: ApiDeps) {
         ? `<h2>3. Send server events</h2>${server
             .map(
               (s) =>
-                `<p>For ${escape(s.name)}, with <code>@olanva/server</code>. The secret was shown once when the source was made. Keep it in your server's environment, never in a page.</p><pre>${escape(
-                  `import { createOlanva } from "@olanva/server";\n\nexport const olanva = createOlanva({\n  endpoint: "${deps.collectorUrl ?? "https://collector.internal"}",\n  writeKey: "${s.writeKey}",\n  secret: process.env.OLANVA_SECRET,\n  workspaceId: "${found.link.workspaceId}",\n});\n\n// In a request handler, so the event carries the visitor's context:\nawait olanva.fromRequest(request).track("${found.list.conversion}", { order_id }, { dedupKey: order_id });`,
-                )}</pre>`,
+                `<p>For ${escape(s.name)}, from any language. The secret was shown once when the source was made. Keep it in your server's environment, never in a page.</p><pre>${escape(serverEvent(deps.collectorUrl ?? "https://collector.internal", s.writeKey, found.list.conversion))}</pre>`,
             )
-            .join("")}`
+            .join("")}<ul class="plain"><li><code>dedupKey</code> makes your server's copy and the page's count once. Give the page the same one: <code>${escape(`olanva.track("${found.list.conversion}", {...}, { dedupKey: "1001" })`)}</code>.</li><li><code>ip</code> and <code>userAgent</code> are the visitor's, from the request that caused the event, not your server's. Ad tools match people by them.</li><li><code>userId</code> or the email ties it to the visitor, when it is the one the site gives <code>olanva.identify</code>.</li></ul>`
         : "",
       ...keyOnly.map((s) => `<p>${escape(s.name)} takes events with its write key alone, so the key is not shown here. Ask your Olanva admin for it.</p>`),
     ].join("\n");

@@ -133,7 +133,11 @@ async function accept(deps: Deps, c: Context, writeKey: unknown, raws: unknown[]
     if (Buffer.byteLength(JSON.stringify(raw)) > MAX_EVENT_BYTES) return c.json({ error: "event too large", index }, 400);
     const parsed = eventSchema.safeParse(raw);
     if (!parsed.success) return c.json({ error: "invalid event", index, issues: parsed.error.issues }, 400);
-    events.push(parsed.data);
+    // B286: the same id the browser SDK derives (D8), for a server that has no SDK to do it.
+    const { dedupKey, ...event } = parsed.data as Event & { dedupKey?: unknown };
+    if (dedupKey === undefined) events.push(parsed.data);
+    else if (typeof dedupKey !== "string" || !dedupKey || dedupKey.length > 200) return c.json({ error: "dedupKey is text of 1 to 200 characters", index }, 400);
+    else events.push({ ...event, messageId: event.messageId ?? deriveEventId(source.workspaceId, event.type === "track" ? String(event["event"]) : event.type, dedupKey) });
   }
   await enqueue(deps, c, source, events);
   return c.json({ ok: true });

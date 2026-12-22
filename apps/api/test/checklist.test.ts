@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, expect, test } from "vitest";
+import { deriveEventId } from "@olanva/ids";
 import { createIngest } from "@olanva/ingest";
 import { catalogue } from "@olanva/destinations";
 import { fakeVendor, seedSource, via, type FakeVendor } from "@olanva/testkit";
@@ -143,7 +144,7 @@ test("B171 an unticked item names what is missing, and the install link fills in
   await seedSource(h.t.db, "browser", [origin], w.ws, "web");
 
   const l = (await w.users.mia!.get(`${w.path}/checklist`)).body;
-  expect(l.items.find((i: any) => i.id === "server").missing).toMatch(/fromRequest/);
+  expect(l.items.find((i: any) => i.id === "server").missing).toMatch(/userAgent/);
   const link = await w.users.mia!.post(`${w.path}/install-links`, {});
   expect(link.status).toBe(201);
   expect(link.body.platform).toBe("nextjs");
@@ -151,6 +152,25 @@ test("B171 an unticked item names what is missing, and the install link fills in
   expect(page).toContain("next.config.ts");
   expect(page).not.toContain("nginx.conf");
   site.close();
+});
+
+test("B286 the request the install page prints works as it is, and with its page's copy counts one order", async () => {
+  const s = await shop();
+  const { body } = await s.users.mia!.post(`${s.path}/install-links`, { platform: "nginx" });
+  const html = (await (await h.app.request(new URL(body.url).pathname)).text()).replace(/&#34;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
+  expect(html).not.toContain("@olanva/server");
+  const curl = /curl \S+\/v1\/batch[\s\S]*?-d '([\s\S]*?)'<\/pre>/.exec(html)!;
+  expect(curl[0]).toContain(`-u "${s.api.writeKey}:$OLANVA_SECRET"`);
+  const { batch } = JSON.parse(curl[1]!);
+  expect((await s.fromApi(batch)).status).toBe(200);
+  let l = await s.list();
+  const done = (id: string) => l.items.find((i: any) => i.id === id).done;
+  expect([done("server"), done("pair")]).toEqual([true, false]);
+  // The page's copy, with the id the browser SDK derives from the same dedupKey (B22).
+  await s.fromWeb([{ type: "track", event: "Order Completed", messageId: deriveEventId(s.ws, "Order Completed", "1001"), anonymousId: "a1" }]);
+  l = await s.list();
+  expect(done("pair")).toBe(true);
+  expect((await s.fromApi([{ ...batch[0], dedupKey: "" }])).status).toBe(400);
 });
 
 test("B172 the install page works without an account, shows no secrets, and expires after 7 days", async () => {

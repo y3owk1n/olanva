@@ -72,6 +72,9 @@ payload a destination module produces. The tag is the build order step in
   headers and ignores those headers from an untrusted hop.
 - B22 [2] The browser and the server SDK, given the same event name and
   `dedupKey`, produce the same event id.
+- B286 [2] An event posted to the collector with a `dedupKey` and no `messageId`
+  gets that same id, so a backend in any language needs no SDK to count an
+  event once. The install page prints such a request.
 - B23 [2] A server event with an `x-ol-event-id` header passed through
   `fromRequest` and no `dedupKey` uses that id.
 - B24 [4] A server event with no request and no explicit consent is routed
