@@ -16,8 +16,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { count, plural } from "@/lib/format";
 import { examplePerformance } from "@/lib/example";
-import { money, percent, productName, share, spanOf, usePerformance, useRange, whatChanged, type Fact, type Model, type Performance } from "@/lib/insights";
+import { money, percent, productName, share, spanOf, useNotes, usePerformance, useRange, whatChanged, type Fact, type Model, type Note, type Performance } from "@/lib/insights";
+import { ClientLinks } from "@/components/client-links";
 import { Closer } from "@/components/closer";
+import { AddNote } from "@/components/notes";
 import { HereNow } from "@/components/here-now";
 import { Narrowed } from "@/components/narrowed";
 import { RangePicker } from "@/components/range-picker";
@@ -104,6 +106,7 @@ export function PerformancePage() {
   const { days, model, view, only, narrow, set } = useRange();
   const q = usePerformance(days, model, view, only);
   const narrowed = Object.keys(only).length > 0;
+  const notes = useNotes(q.data?.from).data ?? [];
   if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
   const p = q.data;
   return (
@@ -111,8 +114,9 @@ export function PerformancePage() {
       <PageHeader title="Performance" lede={(p && whatChanged(p)) ?? "How it's going, and what brought it."}>
         {p && <SidePicker views={p.views} side={view} onChange={(v) => set({ side: v === "leads" ? v : null })} />}
         <RangePicker days={days} onChange={(d) => set({ days: d })} />
-        <WeeklySummary />
+        {!ws.shared && <WeeklySummary />}
         {p && (p.totals.visitors > 0 || p.totals.orders > 0) && <ShareNumbers p={p} />}
+        {!ws.shared && can(ws, "edit") && <ClientLinks />}
       </PageHeader>
       {p && (
         <p className="-mt-4 mb-6 hidden text-sm text-muted-foreground print:block">
@@ -137,7 +141,7 @@ export function PerformancePage() {
           Sales and visitors show up here as soon as your site sends events.
         </NothingYet>
       ) : (
-        <Report p={p} model={model} faded={q.isPlaceholderData} onModel={(m) => set({ credit: m === "first" ? m : null })} narrow={narrow}>
+        <Report p={p} model={model} faded={q.isPlaceholderData} onModel={(m) => set({ credit: m === "first" ? m : null })} narrow={narrow} notes={notes}>
           <Closer days={days} model={model} view={view} only={only} narrow={narrow} />
         </Report>
       )}
@@ -146,17 +150,18 @@ export function PerformancePage() {
 }
 
 // The numbers as drawn, for real ones and for the example.
-function Report({ p, model, faded = false, onModel, narrow, children }: { p: Performance; model: Model; faded?: boolean; onModel: (m: Model) => void; narrow?: (f: Fact, v: string) => void; children?: ReactNode }) {
+function Report({ p, model, faded = false, onModel, narrow, notes, children }: { p: Performance; model: Model; faded?: boolean; onModel: (m: Model) => void; narrow?: (f: Fact, v: string) => void; notes?: Note[]; children?: ReactNode }) {
+  const { ws } = useWorkspace();
   const campaigns = p.campaigns.filter((x) => x.orders || x.won);
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
-      <Numbers p={p} faded={faded} footer={<HowCounted p={p} />} />
+      <Numbers p={p} faded={faded} notes={notes ?? []} footer={<>{notes && <AddNote />}<HowCounted p={p} /></>} />
       {p.spend ? (
         <Card title="What your ads gave back" action={<AdCosts />}>
           <Ads p={p} />
         </Card>
       ) : (
-        !p.only && p.channels.some((c) => /^(Paid|Display)/.test(c.channel)) && <ConnectAds />
+        !ws.shared && !p.only && p.channels.some((c) => /^(Paid|Display)/.test(c.channel)) && <ConnectAds />
       )}
       <div className={cn("grid items-start gap-6 transition-opacity duration-200 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] print:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]", faded && "opacity-60")}>
         <div className={cn("grid gap-6", p.kind === "leads" && "lg:col-span-2 print:col-span-2")}>
@@ -182,20 +187,26 @@ function Report({ p, model, faded = false, onModel, narrow, children }: { p: Per
   );
 }
 
+// Someone with a client's link has no other page to go to.
+const Inside = ({ children }: { children: ReactNode }) => (useWorkspace().ws.shared ? null : children);
 const AdCosts = () => (
+  <Inside>
   <Button asChild variant="outline" size="sm" className="print:hidden">
     <Link to="../spend" relative="path">
       <Megaphone /> Ad costs
     </Link>
   </Button>
+  </Inside>
 );
 
 const MakeLink = () => (
+  <Inside>
   <Button asChild variant="outline" size="sm" className="print:hidden">
     <Link to="../links" relative="path">
       <Link2 /> Make a link
     </Link>
   </Button>
+  </Inside>
 );
 
 // What a channel brought: money where there is some, else how many.

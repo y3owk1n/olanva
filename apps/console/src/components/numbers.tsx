@@ -1,9 +1,10 @@
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp } from "lucide-react";
-import { Area, CartesianGrid, ComposedChart, Line, XAxis, YAxis } from "recharts";
+import { Area, CartesianGrid, ComposedChart, Line, ReferenceLine, XAxis, YAxis } from "recharts";
 import { ChartContainer, ChartTooltip } from "@/components/ui/chart";
 import { count } from "@/lib/format";
-import { before, money, percent, share, type Performance, type Totals } from "@/lib/insights";
+import { before, money, percent, share, type Note, type Performance, type Totals } from "@/lib/insights";
+import { NoteList } from "@/components/notes";
 import { cn } from "@/lib/utils";
 
 type Metric = { key: string; label: string; value: (t: Totals) => number; show: (n: number) => string; axis?: (n: number) => string; plain?: true };
@@ -60,14 +61,19 @@ const Big = ({ text }: { text: string }) => (
 
 // B246: the headline numbers, each with how it moved. Picking one draws it below.
 // height is the drawing's, smaller where it is not the page's subject.
-export function Numbers({ p, faded = false, footer, height = "h-64" }: { p: Performance; faded?: boolean; footer?: ReactNode; height?: string }) {
+export function Numbers({ p, faded = false, footer, height = "h-64", notes = [] }: { p: Performance; faded?: boolean; footer?: ReactNode; height?: string; notes?: Note[] }) {
   const metrics = metricsOf(p);
   const [picked, setPicked] = useState(metrics[0]!.key);
   const m = metrics.find((x) => x.key === picked) ?? metrics[0]!;
   // Three months are drawn by the week, as a day is mostly noise at that length.
   const weekly = p.days > 30;
-  const days = weekly ? weeks(p.series) : p.series;
-  const data = days.map((d) => ({ day: d.day, now: m.value(d), before: d.previous ? m.value(d.previous) : undefined }));
+  const days = useMemo(() => (weekly ? weeks(p.series) : p.series), [p, weekly]);
+  // Kept the same between renders, as a new list makes the chart draw itself again.
+  const data = useMemo(() => days.map((d) => ({ day: d.day, now: m.value(d), before: d.previous ? m.value(d.previous) : undefined })), [days, m.key]);
+  // A note sits on its day, or on the week it falls in.
+  const at = (n: Note) => days.findLast((d) => d.day <= n.day)?.day;
+  const inside = notes.filter((n) => n.day <= p.to && at(n));
+  const noted = (day: string) => inside.filter((n) => at(n) === day).map((n) => n.text);
   return (
     <section aria-label="Your numbers" className={cn("overflow-hidden rounded-xl border bg-card transition-opacity duration-200", faded && "opacity-60")}>
       <div role="tablist" aria-label="Number to draw" className={cn("grid grid-cols-2 border-b", metrics.length === 5 ? "lg:grid-cols-5 print:grid-cols-5" : metrics.length === 4 ? "lg:grid-cols-4 print:grid-cols-4" : "lg:grid-cols-3 print:grid-cols-3")}>
@@ -98,9 +104,12 @@ export function Numbers({ p, faded = false, footer, height = "h-64" }: { p: Perf
               cursor={{ stroke: "var(--muted-foreground)", strokeWidth: 1 }}
               content={({ active, payload }) => {
                 const d = active ? (payload?.[0]?.payload as (typeof data)[number] | undefined) : undefined;
-                return d ? <Tip day={`${weekly ? "Week from " : ""}${dayName(d.day, true)}${d.day === data.at(-1)!.day ? ", so far" : ""}`} now={m.show(d.now)} before={d.before === undefined ? undefined : m.show(d.before)} label={m.label} days={p.days} /> : null;
+                return d ? <Tip day={`${weekly ? "Week from " : ""}${dayName(d.day, true)}${d.day === data.at(-1)!.day ? ", so far" : ""}`} now={m.show(d.now)} before={d.before === undefined ? undefined : m.show(d.before)} label={m.label} days={p.days} notes={noted(d.day)} /> : null;
               }}
             />
+            {data.filter((d) => noted(d.day).length).map((d) => (
+              <ReferenceLine key={d.day} x={d.day} stroke="var(--foreground)" strokeOpacity={0.35} strokeDasharray="3 3" label={({ viewBox }: { viewBox?: { x?: number; y?: number } }) => <circle cx={viewBox?.x} cy={viewBox?.y} r={4} fill="var(--foreground)" />} />
+            ))}
             {p.previous && <Line dataKey="before" type="monotone" stroke="var(--muted-foreground)" strokeOpacity={0.45} strokeWidth={1.5} dot={false} activeDot={false} animationDuration={400} />}
             <Area dataKey="now" type="monotone" stroke="var(--flow)" strokeWidth={2} fill="var(--flow)" fillOpacity={0.1} dot={false} activeDot={{ r: 5, stroke: "var(--card)", strokeWidth: 2 }} animationDuration={500} />
           </ComposedChart>
@@ -116,8 +125,9 @@ export function Numbers({ p, faded = false, footer, height = "h-64" }: { p: Perf
               </span>
             </>
           )}
-          <span className="ml-auto">{footer}</span>
+          <span className="ml-auto flex flex-wrap items-center gap-x-5 gap-y-1">{footer}</span>
         </div>
+        <NoteList notes={inside} />
       </div>
       <div className="sr-only"><table>
         <caption>{m.label} by {weekly ? "week" : "day"}</caption>
@@ -150,7 +160,7 @@ export function Moved({ now, before, plain = false }: { now: number; before: num
   );
 }
 
-function Tip({ day, now, before, label, days }: { day: string; now: string; before: string | undefined; label: string; days: number }) {
+function Tip({ day, now, before, label, days, notes }: { day: string; now: string; before: string | undefined; label: string; days: number; notes: string[] }) {
   return (
     <div className="grid gap-1.5 rounded-lg border bg-popover px-3 py-2 text-xs shadow-md">
       <span className="text-muted-foreground">{day}</span>
@@ -163,9 +173,12 @@ function Tip({ day, now, before, label, days }: { day: string; now: string; befo
         <span className="flex items-center gap-2">
           <span className="h-0.5 w-3 rounded-full bg-muted-foreground/45" aria-hidden />
           <span className="font-medium">{before}</span>
-          <span className="text-muted-foreground">{days} days earlier</span>
+          <span className="text-muted-foreground">{days} {days === 1 ? "day" : "days"} earlier</span>
         </span>
       )}
+      {notes.map((n) => (
+        <span key={n} className="max-w-56 border-t pt-1.5 font-medium">{n}</span>
+      ))}
     </div>
   );
 }

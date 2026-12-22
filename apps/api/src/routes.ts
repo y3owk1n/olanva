@@ -6,6 +6,7 @@ import { isRange } from "@olanva/cookies";
 import { decryptSecrets, encryptSecrets, hint } from "@olanva/config";
 import { access, apiKeys, asSystem, auditLog, configVersions, connections, hashSecret, members, newApiKey, newSecret, newWriteKey, plugins, ROLES, sourceRejections, sources, workspaceGroups, workspaces, type Tx } from "@olanva/db";
 import { manifestSchema } from "@olanva/plugins";
+import { shareRoutes } from "./shares.js";
 import { snippet } from "@olanva/recipes";
 import { workspace } from "./actor.js";
 import { audit } from "./audit.js";
@@ -576,6 +577,7 @@ export function routes(deps: ApiDeps) {
   w.route("/", privacyRoutes(deps));
   w.route("/", warehouseRoutes(deps));
   w.route("/", audienceRoutes(deps));
+  w.route("/", shareRoutes(deps));
   api.route("/w/:ws", w);
   return api;
 }

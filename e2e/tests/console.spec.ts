@@ -2240,6 +2240,45 @@ test("B318 B319 B320 a marketer narrows Performance to one country and other day
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
 
+test("B322 B323 a marketer notes what happened, and sends a client a link that needs no account", async ({ page, browser }) => {
+  const pip = await app.user("Pip");
+  const ws = await app.workspace("Pip's shop", [[pip, "owner"]]);
+  const { fromServer } = await app.sources(ws);
+  expect((await fromServer([{ type: "track", event: "Order Completed", messageId: "pip-1", userId: "pip-u", context: { consent: { purposes: ["analytics"] } }, properties: { order_id: "pip-1", value: 75, currency: "USD" } }])).status).toBe(200);
+  await app.work();
+  await signIn(page, pip);
+  await page.goto(`${app.url}/w/${ws}/performance`);
+  await page.getByRole("button", { name: "Add a note" }).click();
+  await page.getByLabel("What happened").fill("Sale started");
+  await page.getByRole("button", { name: "Add it" }).click();
+  await expect(page.getByRole("list", { name: "Notes" })).toContainText("Sale started");
+  await page.getByRole("button", { name: "Client link" }).click();
+  await page.getByLabel("Who is it for").fill("Acme");
+  await page.getByRole("button", { name: "Make a link" }).click();
+  const row = page.getByRole("list", { name: "Client links" }).getByRole("listitem");
+  await expect(row).toContainText("Not opened yet");
+  const { shares } = (await (await page.request.get(`${app.url}/api/v1/w/${ws}/shares`)).json()) as { shares: { url: string }[] };
+
+  // Someone else's browser, signed in nowhere.
+  const client = await browser.newContext();
+  const seen = await client.newPage();
+  const refused: string[] = [];
+  seen.on("response", (r) => r.status() >= 400 && refused.push(r.url()));
+  await seen.goto(shares[0]!.url);
+  await expect(seen.getByRole("region", { name: "Your numbers" })).toContainText("$75");
+  await expect(seen.getByRole("list", { name: "Notes" })).toContainText("Sale started");
+  for (const name of ["Client link", "Add a note", "Make a link", "Get this weekly"]) await expect(seen.getByRole("button", { name })).toHaveCount(0);
+  await expect(seen.getByRole("navigation")).toHaveCount(0);
+  if (process.env["SHOTS"]) await seen.screenshot({ path: `${process.env["SHOTS"]}/shared.png` });
+  expect(refused).toEqual([]);
+  await row.getByRole("button", { name: "Turn off" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Turn off" }).click();
+  await expect(row).toHaveCount(0);
+  await seen.reload();
+  await expect(seen.getByText("Nothing to see here now")).toBeVisible();
+  await client.close();
+});
+
 test("B277 an empty workspace shows an example of its numbers with the next step, until the first event", async ({ page }) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("New shop", [[mia, "owner"]]);

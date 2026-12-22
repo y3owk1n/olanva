@@ -771,6 +771,12 @@ payload a destination module produces. The tag is the build order step in
   Each split adds up to the sales whose visit is known.
 - B321 [12] Performance says how many people did something on the site in the last five minutes,
   what they look at, how they came and from which countries.
+- B322 [12] Someone who may edit notes what happened on a day, and it stands on Performance's
+  chart for everyone who sees it.
+- B323 [12] Someone who may edit makes a link that shows Performance, its splits and its notes to
+  whoever has it, live and without an account. It never says who anyone is, opens nothing
+  else, and leaves out ad spend unless asked to show it. It can be given a last day and
+  turned off, and says when it was last opened. No search engine lists it.
 - B309 [12] An admin downloads every person and each workspace they can open, with their role,
   where it comes from, when it ends, when they were last here and whether they have a
   second step.

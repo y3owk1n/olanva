@@ -58,6 +58,7 @@ const router = createBrowserRouter([
     hydrateFallbackElement: <></>,
     children: [
       { path: "/sign-in", element: <SignIn /> },
+      { path: "/s/:token", ...page(() => import("@/pages/shared"), "Shared") },
       {
         element: <Gate />,
         children: [

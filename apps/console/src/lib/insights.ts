@@ -142,11 +142,17 @@ export function useBreakdown(by: By, days: string, model: Model, view: Side, onl
   const { path } = useWorkspace();
   return useQuery({ queryKey: ["breakdown", path, by, days, model, view, only], queryFn: () => get<{ currency: string | null; rows: Broken[] }>(`${path}/breakdown?${new URLSearchParams({ by, ...asked(days), model, view, tz, ...only })}`), staleTime: 60_000 });
 }
+// B322
+export type Note = { id: string; day: string; text: string; by: string };
+export function useNotes(from: string | undefined) {
+  const { path } = useWorkspace();
+  return useQuery({ queryKey: ["notes", path, from], enabled: !!from, queryFn: () => get<{ notes: Note[] }>(`${path}/notes?from=${from}`).then((r) => r.notes) });
+}
 // B321
 export type Here = { people: number; pages: { name: string | null; people: number }[]; channels: { name: string | null; people: number }[]; countries: { name: string | null; people: number }[] };
 export function useHere() {
-  const { path } = useWorkspace();
-  return useQuery({ queryKey: ["here", path], queryFn: () => get<Here>(`${path}/here`), refetchInterval: 15_000 });
+  const { path, ws } = useWorkspace();
+  return useQuery({ queryKey: ["here", path], enabled: !ws.shared, queryFn: () => get<Here>(`${path}/here`), refetchInterval: 15_000 });
 }
 const countries = new Intl.DisplayNames("en", { type: "region" });
 export const countryName = (code: string) => {

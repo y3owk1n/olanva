@@ -13,6 +13,7 @@ import { installPage } from "./checklist.js";
 import { headers } from "./guard.js";
 import { metrics } from "./metrics.js";
 import { routes } from "./routes.js";
+import { openShare } from "./shares.js";
 
 export function createApi(deps: ApiDeps) {
   const app = new Hono<Env>();
@@ -31,6 +32,7 @@ export function createApi(deps: ApiDeps) {
   app.get("/api/sign-in", (c) => c.json({ password: !deps.sso?.only, company: deps.sso?.name ?? null }));
   if (deps.metricsToken) app.get("/metrics", metrics(deps.db, deps.metricsToken));
   app.route("/", installPage(deps));
+  app.route("/api/v1/share", openShare(deps));
   app.use("/api/v1/*", actor(deps));
   app.route("/api/v1", routes(deps));
   // B291: open to anyone, as it is this repo's own code.
@@ -44,6 +46,8 @@ export function createApi(deps: ApiDeps) {
     app.get("*", async (c) => {
       if (c.req.path.startsWith("/api/")) return c.json({ error: { message: "no such route" } }, 404);
       c.header("cache-control", "no-cache");
+      // A client's link is for whoever has it, and no search engine.
+      if (c.req.path.startsWith("/s/")) c.header("x-robots-tag", "noindex, nofollow");
       // B305: in the look they picked from the first moment, so it never flashes the other.
       const look = /(?:^|;\s*)ol_look=(light|dark)(?:;|$)/.exec(c.req.header("cookie") ?? "")?.[1] ?? "";
       return c.html((await readFile(join(dir, "index.html"), "utf8")).replace('<html lang="en" class="">', `<html lang="en" class="${look}">`));

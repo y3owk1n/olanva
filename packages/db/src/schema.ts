@@ -637,6 +637,40 @@ export const installLinks = pgTable(
   (t) => [uniqueIndex().on(t.hash)],
 );
 
+// B322: what happened on a day, in someone's words, to read the numbers by.
+export const notes = pgTable(
+  "notes",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    workspaceId: uuid().notNull().references(() => workspaces.id),
+    day: date({ mode: "string" }).notNull(),
+    text: text().notNull(),
+    by: text().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (t) => [index().on(t.workspaceId, t.day)],
+);
+
+// B323: a link that shows a workspace's Performance to someone with no account. Found by its hash, and
+// sealed beside it so it can be copied again.
+export const shares = pgTable(
+  "shares",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    workspaceId: uuid().notNull().references(() => workspaces.id),
+    name: text().notNull(),
+    hash: text().notNull(),
+    sealed: text().notNull(),
+    // Whether what the ads cost is shown.
+    spend: boolean().notNull(),
+    until: timestamp({ withTimezone: true }),
+    createdBy: text().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull(),
+    seenAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [uniqueIndex().on(t.hash), index().on(t.workspaceId)],
+);
+
 // B163, B167: a link that opens test on URL or the tagger on the live site, once, for 10 minutes.
 // The link's token is swapped for a session secret on first use. Both are stored hashed.
 export const taggerSessions = pgTable(

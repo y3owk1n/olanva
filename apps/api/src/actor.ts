@@ -7,7 +7,7 @@ import { lasts } from "./directory.js";
 import { ApiError, type ApiDeps, type Env } from "./context.js";
 
 const SAFE = new Set(["GET", "HEAD", "OPTIONS"]);
-const REPORTS = new Set(["performance", "breakdown", "here", "journeys", "spend", "event-names"]);
+const REPORTS = new Set(["performance", "breakdown", "here", "notes", "journeys", "spend", "event-names"]);
 
 // Who is asking: an API key (Bearer fwk_...) or a console session.
 async function who(deps: ApiDeps, headers: Headers) {
