@@ -653,6 +653,11 @@ payload a destination module produces. The tag is the build order step in
 - B252 [12] Companies lists the companies of known people by their work email
   or the company they gave: who came, when, what they opened, and how far the
   deal got. A visitor who gave no name is never matched to a company.
+- B255 [12] An audience's rule reads as a sentence and counts its people as it
+  changes. What is known about people is picked from what they have, with its
+  values where there are at most 12.
+- B256 [12] The events list names a known person and says what each event was
+  about: the page, the products or the money.
 - B254 [12] A weekly summary goes to the emails and the Slack or Discord channel
   a marketer names, on the day and hour they pick where they are. It covers the
   last 7 whole days for each way the workspace sells: the numbers and how they

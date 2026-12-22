@@ -155,6 +155,22 @@ test("B248 B251 a business that sells both ways follows its leads to won deals, 
   await page.getByRole("button", { name: /^Customers/ }).click();
   await expect(page.getByLabel("Name")).toHaveValue("Customers");
   await expect(page.getByText(/^1 person now/)).toBeVisible();
+  // B255: the rule in words, and a detail picked from what people have.
+  await expect(page.getByText("Signed a deal in the last 90 days")).toBeVisible();
+  await page.getByLabel("Condition 1 kind").click();
+  await page.getByRole("option", { name: "have a detail" }).click();
+  await page.getByLabel("Condition 1 detail").click();
+  await page.getByRole("option", { name: /^Company/ }).click();
+  await page.getByLabel("Condition 1 value").click();
+  await page.getByRole("option", { name: "Acme" }).click();
+  await expect(page.getByText("Company is Acme")).toBeVisible();
+  await expect(page.getByText(/^2 people now/)).toBeVisible();
+
+  // B256
+  await page.goto(`${app.url}/w/${ws}/events`);
+  const table = page.getByRole("table", { name: "Recent events" });
+  await expect(table.getByRole("row", { name: /Page view Pricing ann@acme\.example/ })).toBeVisible();
+  await expect(table.getByRole("row", { name: /Deal Won \$9,000/ })).toBeVisible();
 });
 
 test("B124 a saved vendor secret shows only that it is set and its last four characters, and reaches the vendor", async ({ page }) => {
@@ -1095,13 +1111,12 @@ test("B114 B118 B222 a marketer builds an audience, counts it before saving, and
   await page.getByRole("option", { name: "at least", exact: true }).click();
   await page.getByLabel("Condition 1 number").fill("2");
   await page.getByLabel("Condition 1 days").fill("30");
-  await page.getByRole("button", { name: "Count members" }).click();
   // B114: Jo and Max, and only Jo has an email.
   await expect(page.getByRole("status")).toHaveText("2 people now. 50% have an email or phone an ad platform can match.");
 
   await builder.getByRole("button", { name: "Add to draft" }).click();
   const list = page.getByRole("list", { name: "Audiences" });
-  await expect(list).toContainText("did Order Completed at least 2 times in the last 30 days");
+  await expect(list).toContainText("Bought twice or more in the last 30 days");
   // B118: a draft, with no members until it is published.
   await expect(list).toContainText("Not published yet.");
   await app.audiences();

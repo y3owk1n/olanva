@@ -4,12 +4,14 @@ import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import { cspReports, deliveries, drafts, events, replays, sources, violations, workspaces, type Tx } from "@fluxwren/db";
 import { configSchema, route, type Config, type Unrouted } from "@fluxwren/config";
-import { STANDARD_EVENTS } from "@fluxwren/spec";
+import { commerce, STANDARD_EVENTS } from "@fluxwren/spec";
 import type { DestinationModule } from "@fluxwren/destinations";
 import { audit } from "./audit.js";
 import { published, versionConfig } from "./drafts.js";
 import { ApiError, need, type ApiDeps, type Env } from "./context.js";
 import { body } from "./body.js";
+import { timeZone } from "./insights.js";
+import { labels } from "./profiles.js";
 
 const SKIP_WORDS: Record<string, string> = {
   duplicate: "another copy of this event was delivered",
@@ -47,7 +49,18 @@ export function observe(deps: ApiDeps) {
     const before = Number(q["before"]);
     const rows = await c.get("ws")((tx) =>
       tx
-        .select({ id: events.id, eventId: events.eventId, source: sources.name, receivedAt: events.receivedAt, type: events.type, name: events.name, anonymousId: events.anonymousId, userId: events.userId })
+        .select({
+          id: events.id,
+          eventId: events.eventId,
+          source: sources.name,
+          receivedAt: events.receivedAt,
+          type: events.type,
+          name: events.name,
+          anonymousId: events.anonymousId,
+          userId: events.userId,
+          properties: sql<Record<string, unknown> | null>`case when ${events.type} in ('page', 'track') then ${events.body}->'properties' end`,
+          profile: sql<string | null>`(select coalesce(p.merged_into, p.id) from profiles p where p.id = ${events.profileId} and p.workspace_id = ${ws})`,
+        })
         .from(events)
         .innerJoin(sources, eq(sources.id, events.sourceId))
         .where(
@@ -78,7 +91,24 @@ export function observe(deps: ApiDeps) {
         .limit(limit),
     );
     const next = rows.length === limit ? String(rows.at(-1)!.id) : null;
-    return c.json({ events: rows.map(({ id: _, ...e }) => e), next });
+    // What to call each person, and what each event was about, so a row reads without opening it.
+    const ids = [...new Set(rows.map((r) => r.profile).filter((x): x is string => !!x))];
+    const named = new Map((await c.get("ws")((tx) => labels(tx, ws, ids))).map((p) => [p.id, p.name ?? p.email]));
+    return c.json({
+      events: rows.map(({ id: _, properties, profile, ...e }) => {
+        const about = commerce(properties ?? {});
+        const page = e.type === "page" ? (properties?.["title"] ?? properties?.["path"]) : null;
+        return {
+          ...e,
+          person: (profile && named.get(profile)) || null,
+          page: typeof page === "string" && page ? page : null,
+          products: about.products.slice(0, 5).map((x) => ({ id: x.id, name: x.name ?? null })),
+          value: e.type === "track" ? (about.value ?? null) : null,
+          currency: about.currency ?? null,
+        };
+      }),
+      next,
+    });
   });
 
   // B226: the custom events a marketer picks from. What arrived in the last 30 days, with how often,
@@ -100,6 +130,17 @@ export function observe(deps: ApiDeps) {
       return [...names.values()].map((e) => ({ ...e, planned: planned.has(e.name), codeless: codeless.has(e.name), standard: (STANDARD_EVENTS as readonly string[]).includes(e.name) }));
     });
     return c.json({ events: out });
+  });
+
+  // B226: what is known about people, to pick from. Values only where there are few, such as a
+  // plan or a yes or no, so nobody's own details are listed.
+  w.get("/trait-names", async (c) => {
+    const rows = await c.get("ws")((tx) =>
+      tx.execute<{ name: string; people: number; values: string[] | null }>(sql`
+        select name, count(*)::int as people, case when count(distinct value) <= 12 and count(*) > count(distinct value) then array_agg(distinct value#>>'{}' order by value#>>'{}') end as values
+        from traits where workspace_id = ${c.get("member").workspaceId} and jsonb_typeof(value) in ('string', 'number', 'boolean') group by name order by people desc, name limit 300`),
+    );
+    return c.json({ traits: rows.rows });
   });
 
   // B34: one event, each copy received, and each destination's delivery with payload and answer.
@@ -199,6 +240,19 @@ export function observe(deps: ApiDeps) {
       );
       traffic[label] = t;
     }
+    // The week by day where the reader is, for each destination, today last.
+    const tz = timeZone(c.req.query("tz") ?? "UTC");
+    const daily = await c.get("ws")((tx) =>
+      tx.execute<{ destination: string; day: string; status: string; n: number }>(sql`
+        select destination, to_char(created_at at time zone ${tz}, 'YYYY-MM-DD') as day, status, count(*)::int as n from deliveries
+        where workspace_id = ${ws} and created_at >= ${new Date(now.getTime() - windows["7d"]).toISOString()}::timestamptz group by 1, 2, 3`),
+    );
+    const names = Array.from({ length: 7 }, (_, i) => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date(now.getTime() - (6 - i) * 86_400_000)));
+    const days: Record<string, { day: string; sent: number; failed: number; skipped: number; waiting: number }[]> = {};
+    for (const r of daily.rows) {
+      const d = (days[r.destination] ??= names.map((day) => ({ day, sent: 0, failed: 0, skipped: 0, waiting: 0 }))).find((x) => x.day === r.day);
+      if (d) d[r.status === "sent" || r.status === "fired" ? "sent" : r.status === "dead" || r.status === "failed" ? "failed" : r.status === "skipped" ? "skipped" : "waiting"] += r.n;
+    }
     const match = await c.get("ws")((tx) => matchCoverage(deps, tx, ws, config, now));
     // B133: hosts the site's CSP blocked in the last 7 days, to add to that directive.
     const csp = await c.get("ws")((tx) =>
@@ -209,7 +263,7 @@ export function observe(deps: ApiDeps) {
         .orderBy(asc(cspReports.destination), asc(cspReports.host)),
     );
     const rules = await c.get("ws")((tx) => ruleFires(tx, ws, config, now));
-    return c.json({ at: now, windows: out, traffic, match, csp, rules });
+    return c.json({ at: now, windows: out, days, traffic, match, csp, rules });
   });
 
   // B63: plan violations by rule over the last 7 days, a count per day and the latest payload.

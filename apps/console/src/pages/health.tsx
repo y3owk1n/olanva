@@ -16,9 +16,9 @@ import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageHeader } from "@/app/shell";
-import { call, get, type Alert as AlertRow, type AlertRule, type Health, type MatchShares, type PathCounts, type Source, type Traffic } from "@/lib/api";
+import { call, get, type Alert as AlertRow, type AlertRule, type Health, type HealthDay, type MatchShares, type PathCounts, type Source, type Traffic } from "@/lib/api";
 import { DayCounts } from "@/lib/day-counts";
-import { ago, count, plural, sentence, statusWord } from "@/lib/format";
+import { ago, count, deliveries, plural, sentence, statusWord } from "@/lib/format";
 import { can, Failed, showError, useDraft, useWorkspace } from "@/lib/workspace";
 
 // Labels come from the API as they are (B129). Only their colour is decided here.
@@ -30,15 +30,57 @@ function tone(status: string): string {
   return "bg-flow";
 }
 
+// How it went, in a sentence. What a visitor's consent held back is not a failure.
+function verdict(h: Health, win: "24h" | "7d"): string | undefined {
+  const rows = Object.values(h.windows[win]).map((d) => ({ title: d.title, ...deliveries(d.paths) }));
+  const sent = rows.reduce((n, r) => n + r.sent, 0);
+  const bad = rows.filter((r) => r.failed).sort((a, b) => b.failed - a.failed);
+  const when = win === "24h" ? "in the last 24 hours" : "in the last 7 days";
+  if (bad.length) return `${plural(bad[0]!.failed, "event")} didn't reach ${bad[0]!.title} ${when}${bad.length > 1 ? `, and ${plural(bad.length - 1, "other tool")} had trouble too` : ""}.`;
+  if (sent) return `All good. ${plural(sent, "event")} reached your tools ${when}, and none failed.`;
+  return undefined;
+}
+
+// A tool's week: what got there, what failed, and what was held back, a column a day.
+function Week({ days }: { days: HealthDay[] }) {
+  const top = Math.max(1, ...days.map((d) => d.sent + d.failed + d.skipped + d.waiting));
+  const name = (d: string) => new Intl.DateTimeFormat("en", { weekday: "short" }).format(new Date(`${d}T12:00:00`));
+  const part = (n: number, tone: string) => (n ? <span className={`block w-full ${tone}`} style={{ height: `${(n / top) * 100}%`, minHeight: 2 }} /> : null);
+  return (
+    <ol aria-label="The last 7 days" className="ml-auto flex items-end gap-1.5">
+      {days.map((d) => {
+        const says = [d.sent && `${count(d.sent)} sent`, d.failed && `${count(d.failed)} failed`, d.skipped && `${count(d.skipped)} skipped`, d.waiting && `${count(d.waiting)} waiting`].filter(Boolean).join(", ") || "nothing";
+        return (
+          <li key={d.day} className="grid w-7 justify-items-center gap-1" title={`${name(d.day)}: ${says}`}>
+            <span className="flex h-9 w-3.5 flex-col justify-end gap-px overflow-hidden rounded-t-xs">
+              {d.sent + d.failed + d.skipped + d.waiting === 0 && <span className="block h-px w-full bg-border" />}
+              {part(d.skipped, tone("skipped"))}
+              {part(d.waiting, "bg-caution")}
+              {part(d.failed, "bg-fault")}
+              {part(d.sent, "bg-flow")}
+            </span>
+            <span className="text-[11px] leading-none text-muted-foreground" aria-hidden>
+              {name(d.day).slice(0, 2)}
+            </span>
+            <span className="sr-only">
+              {name(d.day)}, {says}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 export function HealthPage() {
   const { path } = useWorkspace();
   const [win, setWin] = useState<"24h" | "7d">("24h");
-  const h = useQuery({ queryKey: ["health", path], queryFn: () => get<Health>(`${path}/health`), refetchInterval: 30_000 });
+  const h = useQuery({ queryKey: ["health", path], queryFn: () => get<Health>(`${path}/health?tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`), refetchInterval: 30_000 });
   const rows = Object.entries(h.data?.windows[win] ?? {}).sort(([a], [b]) => a.localeCompare(b));
 
   return (
     <>
-      <PageHeader title="Health" lede="What happened to every event sent to each destination.">
+      <PageHeader title="Health" lede={(h.data && verdict(h.data, win)) ?? "What happened to every event sent to each destination."}>
         <Tabs value={win} onValueChange={(v) => setWin(v as typeof win)}>
           <TabsList>
             <TabsTrigger value="24h">24 hours</TabsTrigger>
@@ -69,6 +111,7 @@ export function HealthPage() {
                 </Link>
                 {name !== d.title.toLowerCase() && <span className="text-sm font-normal text-muted-foreground">{name}</span>}
               </h2>
+              {h.data?.days[name] && <Week days={h.data.days[name]} />}
               <ReplayDead destination={name} dead={Object.values(d.paths).reduce((n, p) => n + (p.statuses["dead"] ?? 0), 0)} />
             </div>
             <div className="grid gap-5">

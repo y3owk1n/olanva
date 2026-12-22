@@ -11,7 +11,7 @@ import { Failed, useWorkspace } from "@/lib/workspace";
 
 type Line = { key: string; icon: LucideIcon; text: string; what?: string; paid?: string; eventId: string };
 
-const KNOWN: Record<string, { icon: LucideIcon; text: string }> = {
+export const KNOWN: Record<string, { icon: LucideIcon; text: string }> = {
   "Product Viewed": { icon: Eye, text: "Looked at" },
   "Product Added": { icon: ShoppingCart, text: "Added to cart" },
   "Product Removed": { icon: ShoppingCart, text: "Took out of the cart" },

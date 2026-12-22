@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { Activity, ArrowLeft, Radio, Search, X } from "lucide-react";
+import { Activity, ArrowLeft, FileText, MousePointer2, Radio, Search, UserRound, X } from "lucide-react";
+import { KNOWN } from "@/components/story";
 import { Badge } from "@/components/ui/badge";
 import { Json, Reveal } from "@/components/reveal";
 import { Button } from "@/components/ui/button";
@@ -14,6 +15,7 @@ import { cn } from "@/lib/utils";
 import { CopyButton } from "@/components/copy-button";
 import { ApiFailure, get, type Delivery, type EventDetail, type EventRow, type Module, type NotSent, type Source } from "@/lib/api";
 import { ago, eventLabel, sentence, statusWord, when } from "@/lib/format";
+import { money, productName } from "@/lib/insights";
 import { Failed, useDraft, useWorkspace } from "@/lib/workspace";
 import { useEventNames } from "@/components/event-picker";
 import { ShowMore } from "@/components/show-more";
@@ -26,6 +28,21 @@ const label = eventLabel;
 const who = (e: { userId?: string | null; anonymousId?: string | null }) => (e.userId ? e.userId : e.anonymousId ? `Visitor ${e.anonymousId.slice(-4)}` : "Unknown");
 
 const ALL = "__all";
+
+// What an event was about, in a few words: the page, the products, the money.
+function About({ e }: { e: EventRow }) {
+  const names = [...new Set(e.products.map(productName))];
+  const text = e.page ?? (names.length > 2 ? `${names[0]} and ${names.length - 1} more` : names.join(" and "));
+  const paid = e.value !== null && /^(Order Completed|Order Refunded|Checkout Started|Deal Won)$/.test(e.name ?? "") ? money(e.value, e.currency) : null;
+  if (!text && !paid) return null;
+  return (
+    <span className="truncate font-normal text-muted-foreground">
+      {text}
+      {paid && <span className={cn("text-foreground", text && "ml-2")}>{paid}</span>}
+    </span>
+  );
+}
+const called = (e: EventRow) => e.person ?? who(e);
 
 export function Events() {
   const { path } = useWorkspace();
@@ -166,17 +183,22 @@ export function Events() {
             </TableHeader>
             <TableBody>
               {rows.map((e, i) => {
-                const person = who(e);
-                const same = i > 0 && who(rows[i - 1]!) === person;
+                const person = called(e);
+                const same = i > 0 && called(rows[i - 1]!) === person;
+                const Icon = KNOWN[e.name ?? ""]?.icon ?? (e.type === "page" ? FileText : e.type === "identify" ? UserRound : MousePointer2);
                 return (
-                  <TableRow key={`${e.eventId}-${e.source}`} className={cn("relative", rows[i + 1] && who(rows[i + 1]!) === person && "border-b-0", fresh.has(`${e.eventId}-${e.source}`) && "animate-arrive")}>
-                    <TableCell className="pl-4 font-medium">
-                      <Link to={e.eventId} className="after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-ring">
-                        {label(e)}
-                      </Link>
+                  <TableRow key={`${e.eventId}-${e.source}`} className={cn("relative", rows[i + 1] && called(rows[i + 1]!) === person && "border-b-0", fresh.has(`${e.eventId}-${e.source}`) && "animate-arrive")}>
+                    <TableCell className="max-w-80 pl-4 font-medium">
+                      <span className="flex items-center gap-2.5">
+                        <Icon className={cn("size-4 shrink-0", e.name === "Order Completed" || e.name === "Deal Won" ? "text-flow" : "text-muted-foreground")} aria-hidden />
+                        <Link to={e.eventId} className="shrink-0 after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-ring">
+                          {label(e)}
+                        </Link>
+                        <About e={e} />
+                      </span>
                     </TableCell>
                     <TableCell className="max-w-48 max-sm:pr-4">
-                      <span className={cn("block truncate", same ? "text-muted-foreground/50" : e.userId ? "" : "text-muted-foreground")}>{person}</span>
+                      <span className={cn("block truncate", same ? "text-muted-foreground/50" : e.person || e.userId ? "" : "text-muted-foreground")}>{person}</span>
                       {/* On a phone the time sits under the person, as the When column is hidden. */}
                       <span className="block text-xs text-muted-foreground tabular-nums sm:hidden">{ago(e.receivedAt)}</span>
                     </TableCell>
@@ -315,7 +337,7 @@ export function EventView() {
                 {props.map(([k, v]) => (
                   <div key={k}>
                     <dt className="text-muted-foreground">{k}</dt>
-                    <dd className="break-all">{typeof v === "object" && v !== null ? JSON.stringify(v) : (money(k, v, body["properties"]) ?? String(v))}</dd>
+                    <dd className="break-all">{typeof v === "object" && v !== null ? JSON.stringify(v) : (amount(k, v, body["properties"]) ?? String(v))}</dd>
                   </div>
                 ))}
               </dl>
@@ -344,7 +366,7 @@ export function EventView() {
 
 // An amount in the event's currency, as a marketer reads it: value 70 with currency USD is $70.00.
 const AMOUNTS = new Set(["value", "revenue", "total", "subtotal", "price", "tax", "shipping", "discount"]);
-function money(key: string, v: unknown, props: unknown): string | undefined {
+function amount(key: string, v: unknown, props: unknown): string | undefined {
   const currency = (props as Record<string, unknown> | undefined)?.["currency"];
   const n = typeof v === "string" && v.trim() !== "" ? Number(v) : v;
   if (!AMOUNTS.has(key) || typeof currency !== "string" || typeof n !== "number" || !Number.isFinite(n)) return undefined;
