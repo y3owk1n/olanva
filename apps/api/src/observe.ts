@@ -6,7 +6,7 @@ import { cspReports, deliveries, drafts, events, replays, sources, violations, w
 import { configSchema, route, type Config, type Unrouted } from "@olanva/config";
 import { commerce, STANDARD_EVENTS } from "@olanva/spec";
 import type { DestinationModule } from "@olanva/destinations";
-import { cameBy } from "@olanva/insights";
+import { cameBy, roomy } from "@olanva/insights";
 import { audit } from "./audit.js";
 import { published, versionConfig } from "./drafts.js";
 import { ApiError, need, type ApiDeps, type Env } from "./context.js";
@@ -208,24 +208,29 @@ export function observe(deps: ApiDeps) {
     const since = new Date(deps.now().getTime() - days * 86_400_000).toISOString();
     // Not what Olanva made itself, such as an audience entry.
     const mine = sql`e.type in ('track', 'page') and e.body->'context'->'library'->>'name' is distinct from 'olanva'`;
-    const [came, went, failed, batches] = await c.get("ws")((tx) =>
-      Promise.all([
-        tx.execute<{ event: string; n: number; at: string }>(sql`select coalesce(e.name, e.type) as event, count(distinct e.event_id)::int as n, max(e.received_at) as at from events e where e.workspace_id = ${ws} and e.received_at >= ${since}::timestamptz and ${mine} group by 1 order by 2 desc limit 200`),
-        tx.execute<{ event: string; destination: string; state: "sent" | "failed" | "waiting" | "unsure" | "held"; why: string | null; n: number; at: string }>(sql`
+    const [came, went, failed, batches] = await c.get("ws")(async (tx) => {
+      await roomy(tx);
+      // What came in, once and narrow, as the counts below each need it. An id is a number here, which
+      // takes far less room to tell apart.
+      await tx.execute(sql`create temp table ol_came on commit drop as
+        select e.id as row, coalesce(e.name, e.type) as event, hashtextextended(e.event_id, 0) as id, e.received_at as at from events e where e.workspace_id = ${ws} and e.received_at >= ${since}::timestamptz and ${mine}`);
+      await tx.execute(sql`analyze ol_came`);
+      return [
+        await tx.execute<{ event: string; n: number; at: string }>(sql`select event, count(*)::int as n, max(at) as at from (select event, id, max(at) as at from ol_came group by 1, 2) x group by 1 order by 2 desc limit 200`),
+        await tx.execute<{ event: string; destination: string; state: "sent" | "failed" | "waiting" | "unsure" | "held"; why: string | null; n: number; at: string }>(sql`
           select event, destination, state, case when state = 'held' then why end as why, count(*)::int as n, max(at) as at from (
-            select coalesce(e.name, e.type) as event, d.destination, max(d.updated_at) as at,
+            select e.event, d.destination, max(d.updated_at) as at,
               case when bool_or(d.status in ('sent', 'fired')) then 'sent' when bool_or(d.status in ('dead', 'failed')) then 'failed' when bool_or(d.status in ('pending', 'retrying')) then 'waiting' when bool_or(d.status = 'unconfirmed') then 'unsure' else 'held' end as state,
               min(d.skip_reason) filter (where d.skip_reason <> 'duplicate') as why
-            from events e join deliveries d on d.event_row = e.id and d.workspace_id = e.workspace_id
-            where e.workspace_id = ${ws} and e.received_at >= ${since}::timestamptz and ${mine} group by 1, 2, e.event_id
+            from ol_came e join deliveries d on d.event_row = e.row where d.workspace_id = ${ws} group by e.event, d.destination, e.id
           ) x group by 1, 2, 3, 4`),
-        tx.execute<{ event: string; destination: string; id: string; error: { message?: string; fix?: string } | null; at: string }>(sql`
-          select distinct on (coalesce(e.name, e.type), d.destination) coalesce(e.name, e.type) as event, d.destination, d.event_id as id, d.last_error as error, d.updated_at as at
-          from deliveries d join events e on e.id = d.event_row
-          where d.workspace_id = ${ws} and e.received_at >= ${since}::timestamptz and d.status in ('dead', 'failed', 'retrying') and ${mine} order by 1, 2, d.updated_at desc`),
-        tx.select({ destination: warehouseState.destination, through: warehouseState.scannedThrough, error: warehouseState.lastError }).from(warehouseState).where(eq(warehouseState.workspaceId, ws)),
-      ]),
-    );
+        await tx.execute<{ event: string; destination: string; id: string; error: { message?: string; fix?: string } | null; at: string }>(sql`
+          select distinct on (e.event, d.destination) e.event, d.destination, d.event_id as id, d.last_error as error, d.updated_at as at
+          from deliveries d join ol_came e on e.row = d.event_row
+          where d.workspace_id = ${ws} and d.status in ('dead', 'failed', 'retrying') order by 1, 2, d.updated_at desc`),
+        await tx.select({ destination: warehouseState.destination, through: warehouseState.scannedThrough, error: warehouseState.lastError }).from(warehouseState).where(eq(warehouseState.workspaceId, ws)),
+      ] as const;
+    });
     type Cell = { event: string; destination: string; sent: number; failed: number; waiting: number; unsure: number; held: { purposes: string[] | null; why: string; n: number }[]; problem: { eventId: string; message: string | null; fix: string | null; at: string } | null };
     const cells = new Map<string, Cell>();
     const cell = (event: string, destination: string) => {
@@ -412,9 +417,11 @@ const DAY = 86_400_000;
 async function ruleFires(tx: Tx, ws: string, config: Config, now: Date) {
   const today = Math.floor(now.getTime() / DAY) * DAY;
   const day = (ago: number) => new Date(today - ago * DAY).toISOString().slice(0, 10);
+  const named = [...new Set(Object.values(config.rules).map((r) => r.event))];
+  if (!named.length) return [];
   const rows = await tx.execute<{ rule: string; day: string; n: number }>(
     sql`select body->'context'->>'rule' as rule, to_char(received_at at time zone 'UTC', 'YYYY-MM-DD') as day, count(*)::int as n
-        from events where workspace_id = ${ws} and received_at >= ${new Date(today - 30 * DAY)} and body->'context'->>'rule' is not null group by 1, 2`,
+        from events where workspace_id = ${ws} and name in (${sql.join(named.map((n) => sql`${n}`), sql`, `)}) and received_at >= ${new Date(today - 30 * DAY)} and body->'context'->>'rule' is not null group by 1, 2`,
   );
   const counts = new Map(rows.rows.map((r) => [`${r.rule}\n${r.day}`, r.n]));
   return Object.entries(config.rules).map(([id, r]) => {

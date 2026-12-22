@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { Building2, ChevronDown, Search } from "lucide-react";
 import { PageHeader } from "@/app/shell";
@@ -24,14 +24,22 @@ const STAGE: Record<NonNullable<Company["stage"]>, { label: string; tone: string
 // B252: the companies behind the people, and how warm each one is.
 export function CompaniesPage() {
   const { days, set } = useRange("90");
-  const q = useCompanies(days);
   // The command menu sends people here with a company named.
   const [text, setText] = useState(() => new URLSearchParams(location.search).get("q") ?? "");
   const [stage, setStage] = useState("all");
+  // Past the most that are listed, the server looks, once they stop typing.
+  const [asked, setAsked] = useState("");
+  const listed = useCompanies(days, "");
+  const wide = (listed.data?.total ?? 0) > (listed.data?.companies.length ?? 0);
+  useEffect(() => {
+    const t = setTimeout(() => setAsked(wide ? text.trim() : ""), 300);
+    return () => clearTimeout(t);
+  }, [text, wide]);
+  const q = useCompanies(days, asked);
   if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
   const all = q.data?.companies ?? [];
   const find = text.trim().toLowerCase();
-  const shown = all.filter((c) => (stage === "all" || c.stage === stage) && (!find || `${c.name} ${c.domain ?? ""} ${c.people.map((p) => `${p.name} ${p.email}`).join(" ")}`.toLowerCase().includes(find)));
+  const shown = all.filter((c) => (stage === "all" || c.stage === stage) && (!find || asked.toLowerCase() === find || `${c.name} ${c.domain ?? ""} ${c.people.map((p) => `${p.name} ${p.email}`).join(" ")}`.toLowerCase().includes(find)));
   return (
     <>
       <PageHeader title="Companies" lede="Who's looking at you, by where they work.">
@@ -75,6 +83,11 @@ export function CompaniesPage() {
               ))}
             </ul>
           )}
+          {q.data.total > all.length && (
+            <p className="mt-3 text-sm text-muted-foreground">
+              The {all.length} here most lately, of {q.data.total.toLocaleString("en")}. Search finds the rest.
+            </p>
+          )}
         </>
       )}
     </>
@@ -90,7 +103,7 @@ function Row({ c }: { c: Company }) {
             <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-lg bg-secondary font-semibold">{c.name.slice(0, 1).toUpperCase()}</span>
             <span className="min-w-0">
               <span className="block truncate font-semibold">{c.name}</span>
-              <span className="block truncate text-sm text-muted-foreground">{plural(c.people.length, "person", "people")}{c.lastSeenAt && `, last here ${ago(c.lastSeenAt)}`}</span>
+              <span className="block truncate text-sm text-muted-foreground">{plural(c.known, "person", "people")}{c.lastSeenAt && `, last here ${ago(c.lastSeenAt)}`}</span>
             </span>
           </span>
           <Line days={c.days} visits={c.visits} />
@@ -122,6 +135,7 @@ function Row({ c }: { c: Company }) {
               </li>
             ))}
           </ul>
+          {c.known > c.people.length && <p className="px-5 pb-4 text-sm text-muted-foreground md:pl-[4.75rem]">The {c.people.length} here most lately, of {c.known.toLocaleString("en")}.</p>}
         </CollapsibleContent>
       </Collapsible>
     </li>

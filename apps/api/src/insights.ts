@@ -39,7 +39,7 @@ export function insightRoutes(deps: ApiDeps) {
     });
     return c.json(out);
   });
-  w.get("/companies", async (c) => c.json(await c.get("ws")(async (tx) => companies(tx, await window(tx, c.get("member").workspaceId, c.req.query())))));
+  w.get("/companies", async (c) => c.json(await c.get("ws")(async (tx) => companies(tx, await window(tx, c.get("member").workspaceId, c.req.query()), (c.req.query("q") ?? "").slice(0, 100)))));
   w.get("/profiles/:id/story", async (c) => {
     const id = c.req.param("id");
     const found = /^[0-9a-f-]{36}$/.test(id) ? await c.get("ws")((tx) => story(tx, c.get("member").workspaceId, id)) : null;

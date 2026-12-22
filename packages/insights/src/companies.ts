@@ -1,15 +1,19 @@
 import { sql } from "drizzle-orm";
 import type { Tx } from "@olanva/db";
-import { happened, iso, known, paidIn, person, QUALIFIED, visits, WON, type Window } from "./insights.js";
+import { gather, iso, roomy, type Window } from "./insights.js";
 
 // Mailboxes anyone can open say nothing about where someone works.
-const FREE = /^(gmail|googlemail|yahoo|ymail|hotmail|outlook|live|msn|icloud|me|mac|aol|proton|protonmail|pm|gmx|web|mail|zoho|fastmail|hey|yandex|qq|163|126|naver|tutanota)\.|^example\.(com|org|net)$/;
+const FREE = "^(gmail|googlemail|yahoo|ymail|hotmail|outlook|live|msn|icloud|me|mac|aol|proton|protonmail|pm|gmx|web|mail|zoho|fastmail|hey|yandex|qq|163|126|naver|tutanota)[.]|^example[.](com|org|net)$";
 const MOST = 200;
+// People named for each company. The rest are only counted.
+const NAMED = 50;
 
 export type Company = {
   key: string;
   name: string;
   domain: string | null;
+  // How many people are known there, and the ones here most lately.
+  known: number;
   people: { id: string; name: string | null; email: string | null; lastSeenAt: string | null }[];
   visits: number;
   // Visits a day, oldest first, for its line.
@@ -22,79 +26,87 @@ export type Company = {
 };
 
 const word = (domain: string) => domain.split(".")[0]!.replace(/[-_]/g, " ").replace(/^./, (c) => c.toUpperCase());
+const time = (at: string | null) => (at ? new Date(at).toISOString() : null);
 
 // B252: known people gathered by the company they work at: their work email's domain, or the
-// company they gave.
-export async function companies(tx: Tx, w: Window): Promise<{ days: number; companies: Company[] }> {
+// company they gave. total is how many companies there are, of which the ones here most lately are
+// listed. find looks through them all, by company, name or email.
+export async function companies(tx: Tx, w: Window, find = ""): Promise<{ days: number; total: number; companies: Company[] }> {
   const { ws } = w;
-  const text = (name: string) => sql`max(case when t.name = ${name} then coalesce(t.value->>'name', t.value#>>'{}') end)`;
-  const people = (
-    await tx.execute<{ id: string; email: string | null; company: string | null; first: string | null; last: string | null; full: string | null }>(sql`
-      select p.id::text as id, (select value from identifiers i where i.workspace_id = p.workspace_id and i.profile_id = p.id and i.type = 'email' order by last_seen desc limit 1) as email,
-        coalesce(${text("company")}, ${text("company_name")}, ${text("group.name")}, ${text("organization")}) as company,
-        coalesce(${text("first_name")}, ${text("firstName")}) as first, coalesce(${text("last_name")}, ${text("lastName")}) as last, ${text("name")} as full
-      from profiles p left join traits t on t.workspace_id = p.workspace_id and t.profile_id = p.id
-      where p.workspace_id = ${ws} and p.merged_into is null
-        and (exists (select 1 from identifiers i where i.workspace_id = p.workspace_id and i.profile_id = p.id and i.type = 'email')
-          or exists (select 1 from traits x where x.workspace_id = p.workspace_id and x.profile_id = p.id and x.name in ('company', 'company_name', 'group.name', 'organization')))
-      group by p.id, p.workspace_id`)
+  await roomy(tx);
+  await gather(tx, ws, ["order", "lead", "qualified", "won"], 0, w.to, w.money.currency, false);
+  // Everyone known, with their company. Someone with a private mailbox who named the company joins
+  // the colleagues who used its own.
+  await tx.execute(sql`drop table if exists pg_temp.ol_staff`);
+  await tx.execute(sql`create temp table ol_staff on commit drop as
+    with mail as (select distinct on (profile_id) profile_id, value as email from identifiers where workspace_id = ${ws} and type = 'email' order by profile_id, last_seen desc),
+    gave as (
+      select profile_id, nullif(btrim((array_agg(coalesce(value->>'name', value#>>'{}') order by array_position(array['company', 'company_name', 'group.name', 'organization'], name)))[1]), '') as company
+      from traits where workspace_id = ${ws} and name in ('company', 'company_name', 'group.name', 'organization') group by 1
+    ),
+    staff as (select profile_id, email, company, case when lower(split_part(email, '@', 2)) !~ ${FREE} then nullif(lower(split_part(email, '@', 2)), '') end as domain from mail full join gave using (profile_id)),
+    named as (select lower(company) as company, max(domain) as domain from staff where company is not null and domain is not null group by 1)
+    select p.id, p.id::text as person, s.email, s.company, coalesce(s.domain, n.domain) as domain, coalesce(s.domain, n.domain, lower(s.company)) as key
+    from staff s join profiles p on p.workspace_id = ${ws} and p.id = s.profile_id and p.merged_into is null left join named n on n.company = lower(s.company)
+    where coalesce(s.domain, lower(s.company)) is not null`);
+  await tx.execute(sql`analyze ol_staff`);
+  const like = `%${find.trim().toLowerCase().replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  const found = find.trim()
+    ? sql`and c.key in (select key from ol_staff s where lower(concat_ws(' ', s.key, s.company, s.email)) like ${like}
+        or s.id in (select profile_id from traits where workspace_id = ${ws} and name in ('name', 'first_name', 'firstName', 'last_name', 'lastName') and lower(value#>>'{}') like ${like}))`
+    : sql``;
+  // When each of them was here, and how far they got.
+  await tx.execute(sql`drop table if exists pg_temp.ol_here`);
+  await tx.execute(sql`create temp table ol_here on commit drop as
+    with here as (select person, count(*)::int as visits, greatest(max(at), ${iso(w.from)}) as last from visits where workspace_id = ${ws} and until >= ${iso(w.from)} and at < ${iso(w.to)} group by 1),
+    got as (select person, max(case kind when 'lead' then 1 when 'qualified' then 2 else 3 end) as stage, sum(value) filter (where kind in ('won', 'order')) as value from ol_sold where person is not null group by 1)
+    select s.id, s.key, coalesce(h.visits, 0) as visits, h.last, g.stage, g.value from ol_staff s left join here h using (person) left join got g using (person) where h.person is not null or g.person is not null`);
+  await tx.execute(sql`analyze ol_here`);
+  const top = (
+    await tx.execute<{ key: string; name: string | null; domain: string | null; known: number; visits: number; last: string | null; stage: number | null; value: number; total: number }>(sql`
+      with c as (select key, sum(visits)::int as visits, max(last) as last, max(stage) as stage, coalesce(sum(value), 0)::float8 as value from ol_here group by 1),
+      top as (select c.*, count(*) over ()::int as total from c where true ${found} order by last desc nulls last, visits desc, key limit ${MOST})
+      select top.*, s.name, s.domain, s.known from top join (select key, max(company) as name, max(domain) as domain, count(*)::int as known from ol_staff where key in (select key from top) group by 1) s using (key)
+      order by last desc nulls last, visits desc, key`)
   ).rows;
-
-  const seen = new Map((await tx.execute<{ person: string; n: number; last: string; at: number[] }>(sql`with ${visits(ws, w.from, w.to)} select person, count(*)::int as n, max(at) as last, array_agg(floor(extract(epoch from (at - ${iso(w.from)})) / 86400)::int) as at from visits group by 1`)).rows.map((r) => [r.person, r]));
-  const opened = new Map<string, { page: string; n: number }[]>();
-  for (const r of (
-    await tx.execute<{ person: string; page: string; n: number }>(sql`
-      select ${person} as person, coalesce(nullif(e.body->'properties'->>'title', ''), nullif(e.body->'context'->'page'->>'title', ''), e.body->'properties'->>'path') as page, count(*)::int as n
-      from events e ${known} where e.workspace_id = ${ws} and e.type = 'page' and e.received_at >= ${iso(w.from)} and e.received_at < ${iso(w.to)} and e.profile_id is not null group by 1, 2`)
-  ).rows)
-    if (r.page) (opened.get(r.person) ?? opened.set(r.person, []).get(r.person)!).push(r);
-  const stages = new Map(
-    (
-      await tx.execute<{ person: string; lead: boolean; qualified: boolean; won: boolean; value: number | null }>(sql`
-        with once as (select distinct on (e.event_id) ${person} as person, e.name, e.body, ol_convert(${ws}, case when e.name in (${WON}, 'Order Completed') and e.body->'properties'->>'value' ~ '^[0-9]{1,15}([.][0-9]+)?$' then (e.body->'properties'->>'value')::numeric end, ${paidIn(w.money.currency)}, ${w.money.currency}, (${happened} at time zone 'UTC')::date) as value from events e join sources s on s.id = e.source_id ${known} where e.workspace_id = ${ws} and e.name in ('Lead Created', ${QUALIFIED[0]}, ${QUALIFIED[1]}, ${WON}, 'Order Completed') order by e.event_id, e.id)
-        select person, bool_or(name = 'Lead Created') as lead, bool_or(name in (${QUALIFIED[0]}, ${QUALIFIED[1]})) as qualified, bool_or(name in (${WON}, 'Order Completed')) as won,
-          sum(value)::float8 as value
-        from once where person is not null group by 1`)
-    ).rows.map((r) => [r.person, r]),
+  if (!top.length) return { days: w.days, total: 0, companies: [] };
+  const keys = sql`(select value from jsonb_array_elements_text(${JSON.stringify(top.map((c) => c.key))}::jsonb))`;
+  // The people to name, by who was here last.
+  await tx.execute(sql`drop table if exists pg_temp.ol_named`);
+  await tx.execute(sql`create temp table ol_named on commit drop as
+    select * from (select s.id, s.key, s.email, h.last, row_number() over (partition by s.key order by h.last desc nulls last, s.id) as nth from ol_staff s left join ol_here h using (id) where s.key in ${keys}) x where nth <= ${NAMED}`);
+  await tx.execute(sql`analyze ol_named`);
+  const text = (...names: string[]) => sql`coalesce(${sql.join(names.map((n) => sql`max(case when t.name = ${n} then t.value#>>'{}' end)`), sql`, `)})`;
+  const people = (
+    await tx.execute<{ key: string; id: string; email: string | null; last: string | null; full: string | null; given: string | null; family: string | null }>(sql`
+      select n.key, n.id::text as id, n.email, n.last, ${text("name")} as full, ${text("first_name", "firstName")} as given, ${text("last_name", "lastName")} as family
+      from ol_named n left join traits t on t.workspace_id = ${ws} and t.profile_id = n.id and t.name in ('name', 'first_name', 'firstName', 'last_name', 'lastName')
+      group by n.key, n.id, n.email, n.last, n.nth order by n.key, n.nth`)
+  ).rows;
+  const days = (
+    await tx.execute<{ key: string; day: number; n: number }>(sql`
+      select s.key, floor(extract(epoch from (greatest(v.at, ${iso(w.from)}) - ${iso(w.from)})) / 86400)::int as day, count(*)::int as n
+      from visits v join ol_staff s using (person) where v.workspace_id = ${ws} and v.until >= ${iso(w.from)} and v.at < ${iso(w.to)} and s.key in ${keys} group by 1, 2`)
+  ).rows;
+  const pages = (
+    await tx.execute<{ key: string; page: string }>(sql`
+      select key, page from (
+        select key, page, row_number() over (partition by key order by count(*) desc, page) as nth from (
+          select n.key, coalesce(nullif(e.body->'properties'->>'title', ''), nullif(e.body->'context'->'page'->>'title', ''), e.body->'properties'->>'path') as page
+          from ol_named n join profiles p on p.workspace_id = ${ws} and (p.id = n.id or p.merged_into = n.id) join events e on e.workspace_id = ${ws} and e.profile_id = p.id
+          where n.last is not null and e.type = 'page' and e.received_at >= ${iso(w.from)} and e.received_at < ${iso(w.to)}
+        ) x where page is not null group by 1, 2
+      ) y where nth <= 3 order by key, nth`)
+  ).rows;
+  const STAGES = [null, "lead", "qualified", "won"] as const;
+  const out = new Map(
+    top.map((c) => [
+      c.key,
+      { key: c.key, name: c.name ?? word(c.domain ?? c.key), domain: c.domain, known: c.known, people: [], visits: c.visits, days: Array(w.days).fill(0), lastSeenAt: time(c.last), pages: [], stage: STAGES[c.stage ?? 0]!, value: c.value, currency: w.money.currency } as Company,
+    ]),
   );
-
-  const domainOf = (email: string | null) => {
-    const d = email?.split("@")[1]?.toLowerCase();
-    return d && !FREE.test(d) ? d : null;
-  };
-  // Someone with a private mailbox who named the company joins the colleagues who used its own.
-  const byName = new Map<string, string>();
-  for (const p of people) if (p.company && domainOf(p.email)) byName.set(p.company.trim().toLowerCase(), domainOf(p.email)!);
-  const out = new Map<string, Company & { tally: Map<string, number> }>();
-  const RANK = { lead: 1, qualified: 2, won: 3 };
-  for (const p of people) {
-    const domain = domainOf(p.email) ?? byName.get(p.company?.trim().toLowerCase() ?? "") ?? null;
-    const key = domain ?? p.company?.trim().toLowerCase();
-    if (!key) continue;
-    const c = out.get(key) ?? out.set(key, { key, name: p.company ?? word(domain!), domain, people: [], visits: 0, days: Array(w.days).fill(0), lastSeenAt: null, pages: [], stage: null, value: 0, currency: w.money.currency, tally: new Map() }).get(key)!;
-    if (p.company) c.name = p.company;
-    const v = seen.get(p.id);
-    const last = v ? new Date(v.last).toISOString() : null;
-    c.people.push({ id: p.id, name: p.full ?? ([p.first, p.last].filter(Boolean).join(" ") || null), email: p.email, lastSeenAt: last });
-    if (v) {
-      c.visits += v.n;
-      for (const d of v.at) if (d >= 0 && d < w.days) c.days[d]! += 1;
-      if (!c.lastSeenAt || last! > c.lastSeenAt) c.lastSeenAt = last;
-    }
-    for (const o of opened.get(p.id) ?? []) c.tally.set(o.page, (c.tally.get(o.page) ?? 0) + o.n);
-    const s = stages.get(p.id);
-    const stage = s?.won ? "won" : s?.qualified ? "qualified" : s?.lead ? "lead" : null;
-    if (stage && (!c.stage || RANK[stage] > RANK[c.stage])) c.stage = stage;
-    c.value += s?.value ?? 0;
-  }
-  const list = [...out.values()]
-    .filter((c) => c.visits || c.stage)
-    .sort((a, b) => (b.lastSeenAt ?? "").localeCompare(a.lastSeenAt ?? "") || b.visits - a.visits)
-    .slice(0, MOST)
-    .map(({ tally, ...c }) => ({
-      ...c,
-      people: c.people.sort((a, b) => (b.lastSeenAt ?? "").localeCompare(a.lastSeenAt ?? "")),
-      pages: [...tally].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([page]) => page),
-    }));
-  return { days: w.days, companies: list };
+  for (const p of people) out.get(p.key)!.people.push({ id: p.id, name: p.full ?? ([p.given, p.family].filter(Boolean).join(" ") || null), email: p.email, lastSeenAt: time(p.last) });
+  for (const d of days) if (d.day >= 0 && d.day < w.days) out.get(d.key)!.days[d.day] = d.n;
+  for (const p of pages) out.get(p.key)!.pages.push(p.page);
+  return { days: w.days, total: top[0]!.total, companies: [...out.values()] };
 }

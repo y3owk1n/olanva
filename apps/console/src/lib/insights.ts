@@ -51,6 +51,8 @@ export type Company = {
   key: string;
   name: string;
   domain: string | null;
+  // Everyone known there. people has the 50 here most lately.
+  known: number;
   people: { id: string; name: string | null; email: string | null; lastSeenAt: string | null }[];
   visits: number;
   days: number[];
@@ -99,7 +101,8 @@ export function useJourneys(days: string, model: Model, steps: string[], view: S
   return useQuery({ queryKey: ["journeys", path, q.toString()], queryFn: () => get<Journeys>(`${path}/journeys?${q}`), placeholderData: keepPreviousData, staleTime: 60_000 });
 }
 
-export function useCompanies(days: string) {
+// find is asked of the server, which looks through every company and not only those listed.
+export function useCompanies(days: string, find: string) {
   const { path } = useWorkspace();
-  return useQuery({ queryKey: ["companies", path, days], queryFn: () => get<{ days: number; companies: Company[] }>(`${path}/companies?${new URLSearchParams({ days, tz })}`), placeholderData: keepPreviousData, staleTime: 60_000 });
+  return useQuery({ queryKey: ["companies", path, days, find], queryFn: () => get<{ days: number; total: number; companies: Company[] }>(`${path}/companies?${new URLSearchParams({ days, tz, ...(find && { q: find }) })}`), placeholderData: keepPreviousData, staleTime: 60_000 });
 }

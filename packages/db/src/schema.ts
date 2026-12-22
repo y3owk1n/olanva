@@ -249,7 +249,8 @@ export const events = pgTable(
     index().on(t.workspaceId, t.eventId),
     index().on(t.workspaceId, t.anonymousId),
     index().on(t.workspaceId, t.userId),
-    index().on(t.workspaceId, t.name),
+    // One event's over some days, as every chart reads.
+    index().on(t.workspaceId, t.name, t.receivedAt),
     index().on(t.workspaceId, t.receivedAt),
     // Pruning, across workspaces.
     index().on(t.receivedAt),
@@ -296,6 +297,8 @@ export const deliveries = pgTable(
     // Browser deliveries still without a receipt (B30).
     index("deliveries_unconfirmed").on(t.createdAt).where(sql`${t.status} = 'pending' and ${t.path} = 'browser'`),
     index().on(t.workspaceId, t.destination, t.createdAt),
+    // What went wrong, which is little beside what didn't.
+    index("deliveries_troubled").on(t.workspaceId, t.destination, t.updatedAt).where(sql`${t.status} in ('dead', 'failed', 'retrying')`),
     index().on(t.eventRow),
   ],
 );
