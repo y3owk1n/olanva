@@ -5,9 +5,12 @@
 
 # Olanva
 
-An open source, self-hosted customer data platform built for marketers.
-Collect an event once, on your own domain, and deliver it to every tool that
-needs it, from the browser, the server or both, with consent attached.
+**Know which marketing made the sale. Even weeks later.**
+
+Olanva is open source marketing attribution that also feeds your ad tools. It
+follows people from the first click to the money, online, by phone or at the
+front desk. Then it tells your ad tools, so they can look for more buyers like
+them. It runs on your own server.
 
 > [!WARNING]
 > **Olanva is in alpha.** Expect bugs and breaking changes, including to the
@@ -19,42 +22,64 @@ needs it, from the browser, the server or both, with consent attached.
 
 ## What it does
 
+### The ad that brought them gets the credit
+
+- **What your ads gave back.** Costs from Google, Meta, LinkedIn and TikTok by
+  themselves, from any other tool's export, or written down, next to the orders
+  or leads each campaign brought.
+- **Weeks later, too.** A lead that your team closes next month still counts for
+  the ad that brought them.
+- **Off your site, too.** Upload what a store or a phone sold, or write one down,
+  and see which ads came before it.
 - **Your numbers, in plain words.** Sales, visitors and what brought them, next to
   the week before, with the reason they moved. A summary comes to email, Slack or
   Discord each week.
-- **Where people leave.** See the way from each channel to a purchase, and turn
-  the people who stopped into an audience in one click.
-- **What your ads gave back.** Costs from Google, Meta, LinkedIn and TikTok by
-  themselves, from any other tool's export, or written down, next to the
-  orders, leads or deals each campaign brought.
-- **See that it got there.** Every event against every tool, with how many
-  arrived, why the rest didn't, and a switch for each.
-- **Sales made off your site.** Upload what a store or a phone sold, or write one
-  down, and see which ads started it. Ad tools learn of it as what it was.
 - **Links that count.** Tag a link for a post, an ad or a poster, with its QR
-  code, and see what it brought. Print or export any of it.
-- **Paid in any currency, reported in yours.** Each sale at its own day's rate,
-  and what has no rate is said, not hidden.
-- **However you sell.** Online, or through leads your team closes, or both. To
-  people, to companies, or both. A clinic, a course and a software company each
-  get the words and numbers that fit. A sale your team closes weeks later still
-  counts for the ad that started it.
-- **One event, every tool.** `Order Completed` becomes Meta's `Purchase`, GA4's
-  `purchase` and a row in your warehouse, with the same id on every copy so
-  nothing is counted twice.
-- **No ticket, no deploy.** A marketer connects a tool, previews it on real
-  events, sends a test and publishes. Every publish is a version you can roll
-  back.
-- **Consent on every event.** A tool only gets the visitors who allowed its
-  purposes.
-- **Counts that add up.** For each event and tool you see what was sent, what
-  the tool answered, and why anything was skipped.
-- **Profiles and audiences you own.** They are built in your own Postgres, and
-  synced to the ad and messaging tools you already use.
-- **Erasure that reaches everything.** One request covers your profiles, the
-  raw log and every tool that offers deletion.
+  code, and see what it brought.
 
 ![Journeys, from each channel to a purchase, with where most people leave](docs/images/journeys.png)
+
+### Your ad tools learn from real sales
+
+- **One sale, every tool.** `Order Completed` becomes Meta's `Purchase`, GA4's
+  `purchase` and a row in your warehouse, with the same id on every copy so
+  nothing is counted twice.
+- **Closed deals and store sales go back** to the ad tools that take them, as what
+  they were.
+- **See that it got there.** Every event against every tool, with how many
+  arrived, and why the rest didn't.
+- **Audiences that keep themselves up to date.** Turn the people who left a cart,
+  or your best customers, into a list your ad and email tools always have.
+- **No ticket, no deploy.** A marketer connects a tool, previews it on real
+  events, sends a test and publishes. Every publish can be rolled back.
+
+### Your customer data stays yours
+
+- **It lives in your own database**, not ours. There is no account to make with us.
+- **One person, once.** Visits, emails and accounts become one person when the
+  evidence is solid. You can join two, or take one apart.
+- **Yes means yes.** A tool only gets the visitors who allowed it.
+- **Gone means gone.** One request erases a person here, and asks every tool that
+  offers deletion.
+
+**It fits how you sell.** Online, or through leads your team closes, or both. To
+people, to companies, or both. A clinic, a course and a software company each get
+the words and numbers that fit, in their own currency.
+
+## Is it for you?
+
+It suits a team or an agency that runs ads, sells online or through leads, and has
+someone who can put a container on a server. One install holds many brands or
+clients, each apart.
+
+It isn't an email tool, a consent banner or a report builder, and it works beside
+the ones you have. Credit goes to the last visit that brought someone, or to
+the first if you choose. It has no modelled attribution.
+
+**Looking for a customer data platform?** That is what is underneath: event
+collection, identity, consent, audiences and delivery to every tool. If you want
+one to fill a warehouse with, look at [Jitsu](https://jitsu.com) or
+[RudderStack](https://www.rudderstack.com) too.
 
 ## Tools
 
@@ -65,7 +90,7 @@ needs it, from the browser, the server or both, with consent attached.
 | Messaging | Braze, Brevo, Customer.io, Dittofeed, Klaviyo, Mailchimp |
 | Warehouses | BigQuery, ClickHouse, Postgres, Snowflake |
 | CRM and other | HubSpot, any webhook |
-| Ad costs | Google Ads, Meta |
+| Ad costs | Google Ads, LinkedIn, Meta, TikTok, and any export |
 | Sources | Your site, your server, HubSpot, Pipedrive, Salesforce, Shopify, Stripe, WooCommerce, signed webhooks, CSV files |
 
 Missing one? [Make it yourself](docs/plugins.md) with no code, from the example in
@@ -125,6 +150,9 @@ serves the console. They share one image and scale on their own.
 
 ## What isn't there yet
 
+- **No connection has been tried on a live account.** Each is built from the
+  tool's own docs and tested against a stand-in. Use the test on a tool's page
+  first, and keep the pixel you have.
 - No published image. You build it from this repo.
 - Nothing on npm. That covers the server SDK, the command line and the plugin
   kit. [Plugins](docs/plugins.md#write-a-plugin) says what it means for
