@@ -22,7 +22,7 @@ export function metricsOf(p: Pick<Performance, "kind" | "currency" | "totals" | 
       ...(crm
         ? [
             { key: "qualified", label: "Qualified", value: (t: Totals) => t.qualified, show: count, axis: compact },
-            { key: "won", label: "Deals won", value: (t: Totals) => t.won, show: count, axis: compact },
+            { key: "won", label: "Sales closed", value: (t: Totals) => t.won, show: count, axis: compact },
             { ...sales, label: "Won revenue" },
           ]
         : [
@@ -53,6 +53,11 @@ function weeks(series: Performance["series"]): Performance["series"] {
 
 const dayName = (d: string, long = false) => new Intl.DateTimeFormat("en", long ? { weekday: "short", day: "numeric", month: "short" } : { day: "numeric", month: "short" }).format(new Date(`${d}T12:00:00`));
 
+// A long amount is drawn smaller, so five fit side by side whatever the currency.
+const Big = ({ text }: { text: string }) => (
+  <span className={cn("mt-1 flex h-[1.75rem] items-end font-display leading-none font-semibold tracking-[-0.02em] whitespace-nowrap", text.length > 12 ? "text-[1.15rem]" : text.length > 9 ? "text-[1.45rem]" : "text-[1.75rem]")}>{text}</span>
+);
+
 // B246: the headline numbers, each with how it moved. Picking one draws it below.
 // height is the drawing's, smaller where it is not the page's subject.
 export function Numbers({ p, faded = false, footer, height = "h-64" }: { p: Performance; faded?: boolean; footer?: ReactNode; height?: string }) {
@@ -77,7 +82,7 @@ export function Numbers({ p, faded = false, footer, height = "h-64" }: { p: Perf
           >
             <span aria-hidden className="absolute inset-x-0 bottom-0 h-0.5 origin-left scale-x-0 bg-flow transition-transform duration-200 ease-out group-aria-selected:scale-x-100" />
             <span className="block text-sm text-muted-foreground">{x.label}</span>
-            <span className="mt-1 block font-display text-[1.75rem] leading-none font-semibold tracking-[-0.02em]">{x.show(x.value(p.totals))}</span>
+            <Big text={x.show(x.value(p.totals))} />
             <Moved now={x.value(p.totals)} before={p.previous ? x.value(p.previous) : null} {...(x.plain && { plain: true })} />
             {x.key === "sales" && p.refunds.count > 0 && <span className="mt-1 block text-xs text-muted-foreground">after {money(p.refunds.amount, p.currency)} refunded</span>}
           </button>
