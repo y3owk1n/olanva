@@ -593,16 +593,20 @@ more from npm packages that export a module, and a marketer can then use
 them like any other. Self-hosted, an installed plugin is trusted code that
 runs in the worker, and a plugin with a browser part needs a separate admin
 switch because it lands on the site. Each plugin declares the hosts it calls
-and the purposes it needs, and the console shows both before install. Why:
+and the purposes it needs, and the console shows both before install. The
+hosts are the author's statement. Nothing holds server code to them until a
+sandbox exists, and the console says so. Why:
 nobody can build every integration, and a public module contract lets the
 community and the marketer's own engineers add the tool the team uses.
 Running untrusted plugins for many customers needs sandboxing, which comes
 with a hosted mode (D36).
 
 Distribution: an install records each plugin's package name, pinned version
-and integrity hash in Postgres. Every container installs the pinned set into
-its plugin directory, at start and whenever the set changes, and refuses a
-package whose hash differs, so all replicas run the same code. A change
+and integrity hash in Postgres, with the lockfile npm resolved for it then.
+Every container installs the pinned set from those lockfiles into its plugin
+directory, at start and whenever the set changes, and refuses a package
+whose hash differs, so all replicas run the same code down to every
+dependency. A change
 needs no restart: each process checks the set every few seconds (B235).
 Teams that build their own image can bake plugins in instead, and a team's
 own registry serves its private plugins (FW_NPM_REGISTRY).
@@ -740,3 +744,40 @@ compute and secrets, OAuth apps registered with each vendor (D19), and
 sandboxing for plugins that are trusted code self-hosted (D30). Transforms
 are a fixed list (D21), so they need no sandbox. Each waits for a team that
 wants Fluxwren run for them.
+
+## D37. Every integration is a plugin, and one index lists them
+
+Built-in and third-party integrations share one contract, published as
+`@fluxwren/plugin-kit`: the module types, the helpers the built-ins use, the
+manifest schema and a contract check. Each built-in is a package under
+`integrations/`, one per vendor, with the same `fluxwren` manifest a plugin
+has, and passes the same check. Built-ins stay in this repo, are released and
+tested with core, and ship in the image, so a fresh install has every one
+with no registry. Third-party plugins live in their authors' repos and on
+npm. Why: one contract makes each built-in a reference plugin. Projects keep
+first-party integrations in their main repo until they have hundreds and many
+maintainers, and a shared community repo puts every review on the core team
+(research/plugin-ecosystem.md).
+
+A plugin names the kit versions it works with (`fluxwren.kit`, a semver
+range). The host checks it at lookup and at load. One the running kit does
+not satisfy cannot be installed, and an installed one stops loading, with
+the reason on the plugins page, until it or the host is upgraded. Its
+destinations hold their events meanwhile (B129). Manifest fields the host
+does not know are ignored, so a newer plugin never breaks an older host on
+a field alone.
+
+An index lists plugins. It is one file per plugin in `index/`, compiled to
+one JSON file the API fetches from `FW_PLUGIN_INDEX` (unset, no index). An
+entry gives the package, title, category, description, owner, repo and tier:
+built-in, verified (reviewed by the Fluxwren team and published from CI with
+npm provenance) or community (listed, not reviewed). The tier comes only
+from the index, never from a package, so a lookalike can't claim one. The
+index also blocks versions. A blocked version cannot be installed, and an
+installed one stops loading on every process with the index's reason. An
+index that cannot be reached keeps the last copy and blocks nothing new.
+Why: a blocklist the host enforces is how Home Assistant, VS Code and
+Obsidian stop a bad version after its first review passed.
+
+Not yet: sandboxing (D36), paid plugins, and publishing each built-in to npm
+so one can be upgraded ahead of a release.

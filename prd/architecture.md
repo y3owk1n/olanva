@@ -44,8 +44,12 @@ packages/ids/           UUIDv7 and the derived event id (D8), no dependencies, a
 packages/testkit/       test helpers: a migrated database and a bucket per test file
 packages/browser/       browser SDK                          @fluxwren/browser
 packages/server/        server SDK, request context bridge   @fluxwren/server
-packages/destinations/  one folder per destination module    @fluxwren/destination-<name>
-packages/sources/       one folder per source connector      @fluxwren/sources
+packages/plugin-kit/    the module contract, helpers, manifest and contract check   @fluxwren/plugin-kit
+integrations/<vendor>/  one built-in plugin per vendor (D37)  @fluxwren/<vendor>
+packages/destinations/  the built-in destination catalogue    @fluxwren/destinations
+packages/sources/       the built-in source catalogue         @fluxwren/sources
+packages/plugins/       installs and loads plugins (D30)      @fluxwren/plugins
+index/                  the plugin index, one file per plugin (D37)
 packages/config/        defineConfig, config schema, build   @fluxwren/config
 packages/cli/           fluxwren init | workspace | source | pull | push | types | tail | replay | erase | export | doctor
 apps/ingest/            Hono: collector, receipts, source webhooks
@@ -413,14 +417,17 @@ field, read from the registry before install and shown to the admin
 (B201):
 
 ```ts
-fluxwren: { modules: [{ kind: "destination" | "source", name, title, hosts: ["api.acme.example"], purposes: ["analytics"], browser?: "dist/acme.js" }] }
+fluxwren: { kit: "^0.1.0", modules: [{ kind: "destination" | "source", name, title, hosts: ["api.acme.example"], purposes: ["analytics"], browser?: "dist/acme.js" }] }
 ```
 
 Its entry exports `fluxwren = { destinations?: [...], sources?: [...] }`,
 each a module of this contract or the source contract, and nothing it does
-not declare. The api, ingest and worker check the plugins table at start and
-every few seconds after. Each installs a pinned version it lacks into its
-own directory with `npm install --ignore-scripts`, refuses a package whose
+not declare. A built-in under `integrations/` has the same field and export,
+and the built-in catalogues are read from them (D37). At install the api
+resolves the plugin with npm and keeps the lockfile on its row. The api,
+ingest and worker check the plugins table at start and every few seconds
+after. Each installs a pinned version it lacks into its own directory from
+that lockfile with `npm ci --ignore-scripts`, refuses a package whose
 lockfile integrity differs from the pinned one, and swaps the catalogue in
 one step: new modules in with the declared purposes, removed ones out. A
 version gets its own directory because Node never imports a file path twice,
@@ -497,7 +504,7 @@ audience_syncs(audience, destination, list_id, last_sync_at, reconciled_at, vend
 audience_sent(audience, destination, profile_id, keys)                  # D25, the hashes the vendor holds
 trait_query_state(query, last_run_at, rows, matched, last_error)       # B113
 checklist(item, satisfied_at, last_seen_at)                           # D26
-plugins(package, version, integrity, modules, browser, installed_by)  # D30, for the whole instance, so no workspace and no row policy
+plugins(package, version, integrity, modules, browser, lock, blocked, installed_by)  # D30, for the whole instance, so no workspace and no row policy. lock is npm's lockfile from install, blocked the index's reason (D37)
 alerts(id, destination, rule, raised_at, cleared_at)
 ingest_queue(id, event_id, source_id, received_at, body, locked_until)    # until the router takes it
 events(id, event_id, source_id, received_at, type, name, anonymous_id, user_id, config_version, body)   # routed events
@@ -636,6 +643,7 @@ FW_ROLLUP_DAYS            default 90, the audience lookback (D25)
 FW_TRUSTED_PROXIES        proxies whose X-Forwarded-For the collector believes: CIDRs, comma separated, or "all"
 FW_PLUGIN_DIR             default ./plugins. Where each process installs the pinned plugins (D30)
 FW_NPM_REGISTRY           default npm's public registry. Where plugins are looked up and installed from, such as a team's private one (D30)
+FW_PLUGIN_INDEX           default unset, no index. The URL of the compiled plugin index the api lists and blocks from (D37)
                           behind a platform proxy (Vercel, Netlify). Default: loopback and private ranges
 ```
 
