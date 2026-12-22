@@ -39,6 +39,9 @@ every workspace in it, and in ones added later.
   removes the group's people.
 - Only an admin makes a group or changes what is in it.
 
+**Results** shows everyone the workspaces they are in side by side, and added up in
+one currency, by group if they like.
+
 **Accounts, Who can open what** downloads every person and each workspace they can
 open, for the yearly look at who still should.
 

@@ -1,4 +1,4 @@
-import { asSystem, events } from "@olanva/db";
+import { asSystem, events, fxRates } from "@olanva/db";
 import { channelOf, workOut } from "@olanva/insights";
 import { seedSource } from "@olanva/testkit";
 import { and, eq } from "drizzle-orm";
@@ -497,4 +497,15 @@ test("B248 B251 a time no clock shows, or a letter no database holds, breaks no 
   await s.collect([{ type: "page", messageId: "nul", anonymousId: "v2\u0000\ud83d", context: { ...ads, page: { url: "https://shop.example/?utm_source=a%00b&utm_medium=cpc" } }, properties: { ["k\u0000"]: "\ud83d" } }]);
   for (const page of ["performance", "journeys", "companies"]) expect((await s.mia.get(`${s.path}/${page}?days=7`)).status, page).toBe(200);
   expect(await asSystem(h.t.db, (tx) => tx.$count(events, and(eq(events.workspaceId, s.ws), eq(events.eventId, "nul"))))).toBe(1);
+});
+
+test("B311 a workspace's numbers can be asked for in another currency, at the rate of the day", async () => {
+  const s = await setup();
+  await s.visit("v1", 1, {}, [order(100, "c1")]);
+  const before = new Date(now - 4 * DAY).toISOString().slice(0, 10);
+  await asSystem(h.t.db, (tx) => tx.insert(fxRates).values([{ currency: "USD", day: before, perEur: "1" }, { currency: "MYR", day: before, perEur: "4" }]).onConflictDoNothing());
+  const p = await s.performance("days=7&currency=myr");
+  expect([p.currency, p.totals.sales]).toEqual(["MYR", 400]);
+  expect((await s.performance()).totals.sales).toBe(100);
+  expect((await s.mia.get(`${s.path}/performance?days=7&currency=nope`)).status).toBe(400);
 });

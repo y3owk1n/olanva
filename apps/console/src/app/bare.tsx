@@ -4,10 +4,12 @@ import { Account } from "@/app/account";
 import { Wordmark } from "@/app/brand";
 import { Badge } from "@/components/ui/badge";
 import { usePlugins } from "@/lib/plugin-file";
-import { useMe } from "@/lib/workspace";
+import { useMe, useWorkspaces } from "@/lib/workspace";
 
-const PLACES: { to: string; label: string; admin?: true }[] = [
+// several: only of use to someone with more than one workspace.
+const PLACES: { to: string; label: string; admin?: true; several?: true }[] = [
   { to: "/", label: "Workspaces" },
+  { to: "/results", label: "Results", several: true },
   { to: "/tools", label: "Tools" },
   { to: "/accounts", label: "Accounts", admin: true },
 ];
@@ -15,6 +17,7 @@ const PLACES: { to: string; label: string; admin?: true }[] = [
 // Pages outside a workspace: every workspace, and every tool.
 export function Bare({ email, title, lede, action, children }: { email: string; title: ReactNode; lede?: ReactNode; action?: ReactNode; children: ReactNode }) {
   const admin = useMe().data?.instanceAdmin ?? false;
+  const several = (useWorkspaces().data?.length ?? 0) > 1;
   // B289: newer versions waiting for an admin.
   const updates = usePlugins(admin).data?.plugins.filter((p) => p.newer).length ?? 0;
   return (
@@ -25,7 +28,7 @@ export function Bare({ email, title, lede, action, children }: { email: string; 
             <Wordmark className="text-xl" />
           </Link>
           <nav aria-label="Main" className="flex gap-1 self-stretch max-sm:order-last max-sm:-mx-3 max-sm:basis-full">
-            {PLACES.filter((p) => admin || !p.admin).map((p) => (
+            {PLACES.filter((p) => (admin || !p.admin) && (several || !p.several)).map((p) => (
               <NavLink
                 key={p.to}
                 to={p.to}

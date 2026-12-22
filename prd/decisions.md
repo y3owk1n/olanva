@@ -1116,3 +1116,14 @@ worth it when a customer needs minutes.
 
 Only the names of the groups are kept, not a role worked out from them, so `access` (D49) has
 no copy to go stale when a rule changes.
+
+## D51. Results asks each workspace, not all of them at once
+
+The page that adds up several brands could have had its own endpoint reading every workspace's
+events in one go. It would be a second place that works out sales, and a query no row policy
+holds to one workspace. Instead the page asks each workspace for its Performance in one
+currency and adds the answers up. Who may see what, the counting and the shared answers (B302)
+stay where they are, a slow brand holds up only its own row, and the two pages can't disagree.
+
+It costs one request a brand. At a hundred brands that is still less work than their
+Performance pages, and an endpoint can come when someone has a thousand.

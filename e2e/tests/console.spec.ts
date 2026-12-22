@@ -1,7 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { createHmac } from "node:crypto";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { asSystem, fxRates } from "@olanva/db";
+import { and, eq } from "drizzle-orm";
+import { asSystem, events, fxRates, workspaces } from "@olanva/db";
 import { fakeVendor, freshWarehouseDatabase, via, type FakeVendor } from "@olanva/testkit";
 import { startConsole, type ConsoleApp } from "../fixtures/console.js";
 
@@ -2057,6 +2058,47 @@ test("B310 an admin gives a group of the company's directory a role, and takes i
   } finally {
     await own.close();
   }
+});
+
+test("B311 someone with several brands sees them side by side and added up in one currency", async ({ page }) => {
+  const ann = await app.user("Ann");
+  const day = 86_400_000;
+  const brand = async (name: string, currency: string, sales: [number, number][]) => {
+    const ws = await app.workspace(name, [[ann, "owner"]]);
+    await asSystem(app.t.db, (tx) => tx.update(workspaces).set({ currency }).where(eq(workspaces.id, ws)));
+    const { fromServer } = await app.sources(ws);
+    const batch = sales.map(([, value], i) => ({ type: "track", event: "Order Completed", messageId: `${name}-${i}`, userId: `u${i}`, context: { consent: { purposes: ["analytics"] } }, properties: { order_id: `${name}-${i}`, value, currency } }));
+    expect((await fromServer(batch)).status).toBe(200);
+    await app.work();
+    for (const [i, [daysAgo]] of sales.entries()) await asSystem(app.t.db, (tx) => tx.update(events).set({ receivedAt: new Date(Date.now() - daysAgo * day) }).where(and(eq(events.workspaceId, ws), eq(events.eventId, `${name}-${i}`))));
+    return ws;
+  };
+  // Two euros to the pound here, whatever the day.
+  await asSystem(app.t.db, (tx) => tx.insert(fxRates).values([5, 25, 50, 75].map((n) => ({ currency: "GBP", day: new Date(Date.now() - n * day).toISOString().slice(0, 10), perEur: "0.5" }))).onConflictDoNothing());
+  const birch = await brand("Birch", "EUR", [[1, 100], [40, 50], [65, 1]]);
+  await brand("Cedar", "GBP", [[2, 200], [45, 100], [65, 1]]);
+  await brand("Dogwood", "EUR", [[1, 10]]);
+  await signIn(page, ann);
+  await page.goto(`${app.url}/`);
+  await page.getByRole("link", { name: "Results" }).click();
+  const table = page.getByRole("table", { name: "Brands" });
+  // In euros, as most of them are: 400, 100 and 10. The dearest first.
+  await expect(table.getByRole("row").nth(1)).toContainText(/Cedar.*400/);
+  await expect(table.getByRole("row").nth(2)).toContainText(/Birch.*100.*100% up/);
+  await expect(table.getByRole("row").nth(3)).toContainText(/Dogwood.*New/);
+  await expect(page.getByRole("region", { name: "Your numbers" })).toContainText("510");
+  // Dogwood is new, so the whole is compared only without it.
+  await expect(page.getByText("Dogwood wasn't measured the time before")).toBeVisible();
+  if (process.env["SHOTS"]) await page.screenshot({ path: `${process.env["SHOTS"]}/results.png`, fullPage: true });
+  await page.getByRole("button", { name: "Compare without them" }).click();
+  await expect(page.getByText(/^Sales across 2 brands are up 100% on the 30 days before/)).toBeVisible();
+  await expect(table).not.toContainText("Dogwood");
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download" }).click();
+  expect((await readFile((await (await download).path())!)).toString()).toMatch(/"Together",,2,2,500,/);
+  // Each opens its own page, on the same days.
+  await table.getByRole("link", { name: "Birch" }).click();
+  await expect(page).toHaveURL(new RegExp(`/w/${birch}/performance\\?days=30`));
 });
 
 test("B277 an empty workspace shows an example of its numbers with the next step, until the first event", async ({ page }) => {

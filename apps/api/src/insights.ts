@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import type { Tx } from "@olanva/db";
 import { companies, journeys, performance, story, usual, windowOf } from "@olanva/insights";
 import { ApiError, type ApiDeps, type Env } from "./context.js";
+import { CURRENCY } from "./money.js";
 
 const DAYS = [7, 30, 90];
 
@@ -17,10 +18,15 @@ export function timeZone(tz: string): string {
 // D38: the numbers for one workspace, over 7, 30 or 90 days where the viewer is.
 export function insightRoutes(deps: ApiDeps) {
   const w = new Hono<Env>();
-  const window = (tx: Tx, ws: string, q: Record<string, string | undefined>) => {
+  const window = async (tx: Tx, ws: string, q: Record<string, string | undefined>) => {
     const days = Number(q["days"] ?? 30);
     if (!DAYS.includes(days)) throw new ApiError(400, "days is 7, 30 or 90");
-    return windowOf(tx, ws, { days, tz: timeZone(q["tz"] ?? "UTC"), view: q["view"] }, deps.now().getTime());
+    const win = await windowOf(tx, ws, { days, tz: timeZone(q["tz"] ?? "UTC"), view: q["view"] }, deps.now().getTime());
+    // B311: in another currency than its own, to be added to other workspaces' numbers.
+    if (q["currency"] === undefined) return win;
+    const currency = CURRENCY.safeParse(q["currency"]);
+    if (!currency.success) throw new ApiError(400, "currency is a code such as USD");
+    return { ...win, money: { ...win.money, currency: currency.data } };
   };
   const model = (q: Record<string, string | undefined>) => (q["model"] === "first" ? "first" : "last");
   w.get("/performance", async (c) => {

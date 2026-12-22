@@ -731,6 +731,12 @@ payload a destination module produces. The tag is the build order step in
   lasts as long as that sign-in, which ends after `OLANVA_SESSION_HOURS` however often they come,
   so someone who left the company runs out by themselves, API keys included. A changed rule
   counts at once.
+- B311 [12] Someone in several workspaces sees them side by side under Results: sales or leads,
+  how each moved, its ad spend and what that gave back, and all of it added up in one
+  currency they pick, at each day's rate. The numbers are each workspace's own from
+  Performance. Online sales and leads are never added together. A brand with nothing measured
+  the time before stops the whole from being compared until it is left out, and a sale with
+  no known rate is named and left out. It downloads as a spreadsheet.
 - B309 [12] An admin downloads every person and each workspace they can open, with their role,
   where it comes from, when it ends, when they were last here and whether they have a
   second step.
