@@ -33,7 +33,8 @@ const CATEGORY: Record<Module["category"], string> = { ads: "Ad platforms", anal
 const NAME = /^[a-z][a-z0-9_-]{0,62}$/;
 
 export function useCatalogue() {
-  return useQuery({ queryKey: ["catalogue"], queryFn: () => get<{ modules: Module[] }>("/catalogue").then((r) => r.modules), staleTime: Infinity });
+  // A plugin can add a tool while the console is open (B235), so the list is looked at again after a minute.
+  return useQuery({ queryKey: ["catalogue"], queryFn: () => get<{ modules: Module[] }>("/catalogue").then((r) => r.modules), staleTime: 60_000 });
 }
 function useConnections() {
   const { path } = useWorkspace();
