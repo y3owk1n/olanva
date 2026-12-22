@@ -35,8 +35,10 @@ needs it, from the browser, the server or both, with consent attached.
   code, and see what it brought. Print or export any of it.
 - **Paid in any currency, reported in yours.** Each sale at its own day's rate,
   and what has no rate is said, not hidden.
-- **For shops, for B2B, and for both.** Follow orders, or leads through to the
-  deal your CRM closes weeks later, credited to the ad that started it.
+- **However you sell.** Online, or through leads your team closes, or both. To
+  people, to companies, or both. A clinic, a course and a software company each
+  get the words and numbers that fit. A sale your team closes weeks later still
+  counts for the ad that started it.
 - **One event, every tool.** `Order Completed` becomes Meta's `Purchase`, GA4's
   `purchase` and a row in your warehouse, with the same id on every copy so
   nothing is counted twice.
