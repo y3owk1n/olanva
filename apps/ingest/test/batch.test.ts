@@ -57,4 +57,7 @@ test("B303 a source that sends more than its share is told when to try again, an
   expect(over.status).toBe(429);
   expect(Number(over.headers.get("retry-after"))).toBeGreaterThanOrEqual(4);
   expect((await send(calm.writeKey, 10)).status).toBe(200);
+  // What a page says of its own deliveries counts too.
+  const receipts = Array.from({ length: 10 }, (_, i) => ({ eventId: `r${i}`, destination: "meta", outcome: "fired" }));
+  expect((await app.request("/v1/receipts", { method: "POST", headers: { origin: "https://shop.example" }, body: JSON.stringify({ writeKey: busy.writeKey, receipts }) })).status).toBe(429);
 });

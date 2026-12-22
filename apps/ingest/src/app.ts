@@ -171,6 +171,11 @@ async function fromBrowser(deps: Deps, c: Context, source: Source, events: (Even
   if (seen) c.header("set-cookie", idCookie(seen), { append: true });
 }
 
+function tooMany(deps: Deps, c: Context, source: Source, events: number): Response | undefined {
+  const wait = deps.pace?.wait(source.id, events) ?? 0;
+  return wait ? c.json({ error: "this source is sending too many events" }, 429, { "retry-after": String(wait) }) : undefined;
+}
+
 async function accept(deps: Deps, c: Context, writeKey: unknown, raws: unknown[]): Promise<Response> {
   const db = deps.db;
   const source = await authenticate(deps, c.req.raw, writeKey);
@@ -181,8 +186,8 @@ async function accept(deps: Deps, c: Context, writeKey: unknown, raws: unknown[]
     return c.json({ error: "origin not allowed for this source" }, 403);
   }
 
-  const wait = deps.pace?.wait(source.id, raws.length) ?? 0;
-  if (wait) return c.json({ error: "this source is sending too many events" }, 429, { "retry-after": String(wait) });
+  const over = tooMany(deps, c, source, raws.length);
+  if (over) return over;
 
   const events: Event[] = [];
   for (const [index, raw] of raws.entries()) {
@@ -197,6 +202,15 @@ async function accept(deps: Deps, c: Context, writeKey: unknown, raws: unknown[]
   }
   await enqueue(deps, c, source, events);
   return c.json({ ok: true });
+}
+
+// A zero character, or half of a character that takes two, as JSON.stringify writes them.
+const BROKEN = /\\u(0000|d[89a-f])/i;
+const fixed = (s: string) => s.replaceAll("\0", "").toWellFormed();
+function mended(v: unknown): unknown {
+  if (typeof v === "string") return fixed(v);
+  if (Array.isArray(v)) return v.map(mended);
+  return v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [fixed(k), mended(x)])) : v;
 }
 
 // Queues events from a source: dedup, the plan's verdict, the raw log and the tail (B1, B4, B7).
@@ -218,6 +232,8 @@ async function enqueue(deps: Deps, c: Context | undefined, source: Source, event
     if (!byId.has(event.messageId)) byId.set(event.messageId, event);
   }
   if (source.type === "browser" && c) await fromBrowser(deps, c, source, [...byId.values()]);
+  // Text Postgres can't hold would fail the write every time the site tried again.
+  for (const [id, e] of byId) if (BROKEN.test(JSON.stringify(e))) byId.set(id, mended(e) as Event & { messageId: string });
   // The plan's verdict on each event (D15). A violation never fails the request.
   const { config } = await published(deps, source.workspaceId);
   // Each event's identifiers, hashed, for suppression (B91) and its raw log key (D12).
@@ -424,6 +440,8 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
       // as when a denial clears ol_id. The router applies it and sends it nowhere.
       const signals: Record<string, any> = gpcOn(c) ? withGpc(policy, parsed.data.signals) : (parsed.data.signals ?? {});
       if (id && (signals["answered"] === true || signals["optedOut"]?.length > 0)) {
+        const over = tooMany(deps, c, source, 1);
+        if (over) return over;
         const eventId = uuidv7();
         await asSystem(db, (tx) =>
           tx.insert(ingestQueue).values({
@@ -455,6 +473,8 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
     const source = await authenticate(deps, c.req.raw, parsed.data.writeKey);
     if (!source || source.type !== "browser") return c.json({ error: "unknown write key" }, 401);
     if (!source.origins.includes(c.req.header("origin") ?? "")) return c.json({ error: "origin not allowed for this source" }, 403);
+    const over = tooMany(deps, c, source, parsed.data.receipts.length + (parsed.data.csp?.length ?? 0));
+    if (over) return over;
     if (parsed.data.receipts.length) {
       const now = deps.now();
       await inWorkspace(db, source.workspaceId, (tx) =>
