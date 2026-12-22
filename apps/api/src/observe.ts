@@ -6,6 +6,7 @@ import { cspReports, deliveries, drafts, events, replays, sources, violations, w
 import { configSchema, route, type Config, type Unrouted } from "@fluxwren/config";
 import { commerce, STANDARD_EVENTS } from "@fluxwren/spec";
 import type { DestinationModule } from "@fluxwren/destinations";
+import { cameBy } from "@fluxwren/insights";
 import { audit } from "./audit.js";
 import { published, versionConfig } from "./drafts.js";
 import { ApiError, need, type ApiDeps, type Env } from "./context.js";
@@ -58,6 +59,7 @@ export function observe(deps: ApiDeps) {
           name: events.name,
           anonymousId: events.anonymousId,
           userId: events.userId,
+          context: sql<Parameters<typeof cameBy>[0] | null>`case when ${events.type} = 'page' then jsonb_build_object('campaign', ${events.body}->'context'->'campaign', 'page', ${events.body}->'context'->'page') end`,
           properties: sql<Record<string, unknown> | null>`case when ${events.type} in ('page', 'track') then ${events.body}->'properties' end`,
           profile: sql<string | null>`(select coalesce(p.merged_into, p.id) from profiles p where p.id = ${events.profileId} and p.workspace_id = ${ws})`,
         })
@@ -95,13 +97,16 @@ export function observe(deps: ApiDeps) {
     const ids = [...new Set(rows.map((r) => r.profile).filter((x): x is string => !!x))];
     const named = new Map((await c.get("ws")((tx) => labels(tx, ws, ids))).map((p) => [p.id, p.name ?? p.email]));
     return c.json({
-      events: rows.map(({ id: _, properties, profile, ...e }) => {
+      events: rows.map(({ id: _, properties, profile, context, ...e }) => {
         const about = commerce(properties ?? {});
+        const came = context ? cameBy({ ...(context.campaign && { campaign: context.campaign }), ...(context.page && { page: context.page }) }) : null;
         const page = e.type === "page" ? (properties?.["title"] ?? properties?.["path"]) : null;
         return {
           ...e,
           person: (profile && named.get(profile)) || null,
           page: typeof page === "string" && page ? page : null,
+          // What the visit came by, when it says more than nothing.
+          came: came && came.channel !== "Direct" ? { channel: came.channel, campaign: came.campaign } : null,
           products: about.products.slice(0, 5).map((x) => ({ id: x.id, name: x.name ?? null })),
           value: e.type === "track" ? (about.value ?? null) : null,
           currency: about.currency ?? null,

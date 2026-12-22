@@ -44,6 +44,7 @@ a { color: inherit; text-underline-offset: .2em; }
 .from a { padding: .25rem .7rem; border: 1px solid #3a4968; border-radius: 99px; text-decoration: none; }
 .from a:hover { background: #22304c; }
 .from a[aria-current] { background: #eef1f6; color: #18233a; }
+.hint { margin: -.3rem 0 .9rem; color: #cfd8e8; }
 .line { color: #aeb8cc; margin-top: .3rem; }
 .line button { background: none; border: 0; padding: 0; color: #fff; text-decoration: underline; text-underline-offset: .2em; }
 

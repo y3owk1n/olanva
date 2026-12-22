@@ -128,8 +128,18 @@
   }
 
   function start(options) {
+    const from = new URLSearchParams(location.search).get("utm_campaign");
+    const label = options.from.find(([, tags]) => tags.utm_campaign === from)?.[0];
+    // How this page was reached goes with its first page view.
+    let landed = !!label;
     words = { page: () => `Opened ${document.title}`, identify: (_, t) => "Left an email", ...options.words };
     consoleUrl = options.console;
+    const opened = words.page;
+    words.page = (p) => {
+      const says = landed ? `Came from ${label[0].toLowerCase()}${label.slice(1)}` : opened(p);
+      landed = false;
+      return says;
+    };
     for (const method of ["track", "page", "identify"]) {
       const real = fluxwren[method].bind(fluxwren);
       fluxwren[method] = (...args) => {
@@ -138,7 +148,6 @@
         return id;
       };
     }
-    const from = new URLSearchParams(location.search).get("utm_campaign");
     panel = el("aside", { className: "panel", ariaLabel: "What Fluxwren hears" });
     panel.innerHTML = `
       <header><h2>What Fluxwren hears</h2><p data-summary></p></header>
@@ -146,6 +155,7 @@
       <div class="tools">
         <p>Arrive again as if from</p>
         <div class="from"></div>
+        <p class="hint" hidden></p>
         <p class="line"><span data-cookies></span> <button type="button" data-change>Change</button></p>
         <p class="line"><button type="button" data-forget>Be a new visitor</button></p>
         <p class="line"><a href="${consoleUrl}/events" target="fluxwren">Watch in the console</a></p>
@@ -154,6 +164,11 @@
       const a = el("a", { href: `${location.pathname}?${new URLSearchParams(tags)}`, textContent: label });
       if (tags.utm_campaign === from) a.setAttribute("aria-current", "true");
       panel.querySelector(".from").append(a);
+    }
+    if (label) {
+      const hint = panel.querySelector(".hint");
+      hint.hidden = false;
+      hint.append(`${options.wins}, and `, el("a", { href: `${consoleUrl}/performance?days=7`, target: "fluxwren", textContent: "Performance" }), ` credits ${label[0].toLowerCase()}${label.slice(1)}, under the campaign ${from}.`);
     }
     panel.querySelector("[data-change]").onclick = () => bar(true);
     panel.querySelector("[data-forget]").onclick = () => void forget();

@@ -47,3 +47,22 @@ export function platformOf(t: Touch): string | null {
   const paid = PAID.test((t.medium ?? "").toLowerCase());
   return PLATFORMS.find(([, s, c]) => (t.click && c.test(t.click)) || (paid && s.test(source)))?.[0] ?? null;
 }
+
+const hostOf = (url: string | undefined) => {
+  try {
+    return url ? new URL(url).hostname.replace(/^www\./, "") : null;
+  } catch {
+    return null;
+  }
+};
+// What a visit came by, read off one event's context: the channel, and the campaign its link names.
+type Came = { campaign?: Record<string, string>; page?: { url?: string; search?: string; referrer?: string } };
+export function cameBy(context: Came | undefined): { channel: string; campaign: string | null; site: string | null } {
+  const page = context?.page;
+  const at = `${page?.url ?? ""}${page?.search ?? ""}`;
+  const tags = new URLSearchParams(at.slice(at.indexOf("?") + 1).split("#")[0]);
+  const c = context?.campaign ?? { source: tags.get("utm_source") ?? "", medium: tags.get("utm_medium") ?? "", name: tags.get("utm_campaign") ?? "" };
+  const host = hostOf(page?.referrer);
+  const touch = { source: c["source"] || null, medium: c["medium"] || null, host: host === hostOf(page?.url) ? null : host, click: /[?&](gclid|gbraid|wbraid|msclkid|fbclid|ttclid|li_fat_id|ScCid|epik)=/.exec(at)?.[1] ?? null };
+  return { channel: channelOf(touch), campaign: c["name"] || null, site: platformOf(touch) ?? siteOf(touch) };
+}

@@ -3,7 +3,7 @@ import { and, desc, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { events, profiles, sources, workspaces, type Tx } from "@fluxwren/db";
 import { commerce } from "@fluxwren/spec";
-import { channelOf, platformOf, siteOf, type Touch } from "./channels.js";
+import { cameBy, channelOf, platformOf, siteOf, type Touch } from "./channels.js";
 import type { Spend, Totals } from "./words.js";
 
 const DAY = 86_400_000;
@@ -457,14 +457,6 @@ const pageOf = (b: Body): string | null => {
   const [title, path] = [b.properties?.["title"] ?? (b.context?.page as { title?: unknown } | undefined)?.title, b.properties?.["path"]];
   return typeof title === "string" && title ? title : typeof path === "string" && path ? path : null;
 };
-const hostOf = (url: string | undefined) => {
-  try {
-    return url ? new URL(url).hostname.replace(/^www\./, "") : null;
-  } catch {
-    return null;
-  }
-};
-
 // B249: a person's events as visits, newest first. An event from the shop's server joins the
 // visit it happened in, or stands alone.
 export async function story(tx: Tx, ws: string, id: string) {
@@ -505,13 +497,9 @@ export async function story(tx: Tx, ws: string, id: string) {
     const says = !!(body.context?.campaign ?? body.context?.page);
     if (r.from === "browser" && (visit.channel === null || (says && !landed.has(visit)))) {
       if (says) landed.add(visit);
-      const page = body.context?.page;
-      const host = hostOf(page?.referrer);
-      const at = `${page?.url ?? ""}${page?.search ?? ""}`;
-      const tags = new URLSearchParams(at.slice(at.indexOf("?") + 1).split("#")[0]);
-      const c = body.context?.campaign ?? { source: tags.get("utm_source") ?? "", medium: tags.get("utm_medium") ?? "", name: tags.get("utm_campaign") ?? "" };
-      visit.channel = channelOf({ source: c["source"] || null, medium: c["medium"] || null, host: host === hostOf(page?.url) ? null : host, click: /[?&](gclid|gbraid|wbraid|msclkid|fbclid|ttclid|li_fat_id|ScCid|epik)=/.exec(at)?.[1] ?? null });
-      visit.campaign = c["name"] || null;
+      const came = cameBy(body.context);
+      visit.channel = came.channel;
+      visit.campaign = came.campaign;
     }
     visit.until = r.at;
     const bought = commerce(body.properties);

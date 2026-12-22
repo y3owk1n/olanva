@@ -663,7 +663,8 @@ payload a destination module produces. The tag is the build order step in
   and where the rest left, by the channel that brought them. The steps are the
   shop's usual ones until a marketer picks their own from the events seen.
 - B249 [12] A person's page tells their story by visit: how they came, what they
-  did, and what they bought, newest first.
+  did, and what they bought, newest first. An event's page, and a page view in
+  the list, say what brought the visit in the same words.
 - B273 [12] People can be listed by who was here last, who spent the most, less
   what went back, or who is new this week, each with what they last did, what
   first brought them and what they spent. A part of a name or an email finds

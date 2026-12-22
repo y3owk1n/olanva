@@ -1556,6 +1556,7 @@ test("B214 a marketer finds a person by any identifier and sees what they did, a
   const visit = page.getByRole("list", { name: "Visits" }).getByRole("listitem").first();
   await expect(visit).toContainText("Came from Paid search, brand");
   await visit.getByRole("link", { name: /^Bought/ }).click();
+  await expect(page.getByRole("region", { name: "What brought them" })).toContainText("Paid searchCampaign brand");
   await page.getByRole("link", { name: /^Visitor / }).click();
   await expect(page.getByRole("heading", { name: "Ann Lee" })).toBeVisible();
 });

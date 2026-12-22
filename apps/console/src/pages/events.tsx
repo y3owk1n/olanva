@@ -4,6 +4,8 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Activity, ArrowLeft, FileText, MousePointer2, Radio, Search, UserRound, X } from "lucide-react";
 import { KNOWN } from "@/components/story";
 import { Badge } from "@/components/ui/badge";
+import { cameBy } from "@fluxwren/insights/channels";
+import { Mark } from "@/components/logo";
 import { Json, Reveal } from "@/components/reveal";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
@@ -34,10 +36,11 @@ function About({ e }: { e: EventRow }) {
   const names = [...new Set(e.products.map(productName))];
   const text = e.page ?? (names.length > 2 ? `${names[0]} and ${names.length - 1} more` : names.join(" and "));
   const paid = e.value !== null && /^(Order Completed|Order Refunded|Checkout Started|Deal Won)$/.test(e.name ?? "") ? money(e.value, e.currency) : null;
-  if (!text && !paid) return null;
+  if (!text && !paid && !e.came) return null;
   return (
     <span className="truncate font-normal text-muted-foreground">
       {text}
+      {e.came && `${text ? ", " : ""}from ${[e.came.channel, e.came.campaign].filter(Boolean).join(", ")}`}
       {paid && <span className={cn("text-foreground", text && "ml-2")}>{paid}</span>}
     </span>
   );
@@ -279,6 +282,9 @@ export function EventView() {
   const first = e.copies[0]!;
   const body = first.body;
   const props = Object.entries((body["properties"] ?? body["traits"] ?? {}) as Record<string, unknown>);
+  // How the visit came, for an event off a page.
+  const context = body["context"] as Parameters<typeof cameBy>[0];
+  const came = context?.page ? cameBy(context) : undefined;
   const module = (dest: string) => catalogue.data?.find((m) => m.name === draft.data?.config.destinations[dest]?.module);
 
   return (
@@ -326,6 +332,23 @@ export function EventView() {
           )}
         </section>
         <aside className="min-w-0 self-start divide-y rounded-xl border bg-card">
+          {came && (
+            <section aria-labelledby="came" className="px-5 py-4">
+              <h2 id="came" className="mb-2 font-semibold">
+                What brought them
+              </h2>
+              <p className="flex items-center gap-2">
+                {came.site && <Mark name={came.site} />}
+                {came.channel === "Direct" ? "Typed the address, or a link that doesn't say" : came.channel}
+              </p>
+              {came.campaign && <p className="mt-0.5 text-sm text-muted-foreground">Campaign {came.campaign}</p>}
+              {first.profileId && (
+                <Link to={`../../profiles/${first.profileId}`} relative="path" className="mt-2 inline-block text-sm font-medium underline underline-offset-4">
+                  See all they did
+                </Link>
+              )}
+            </section>
+          )}
           <section aria-labelledby="props" className="px-5 py-4">
             <h2 id="props" className="mb-2 font-semibold">
               {body["type"] === "identify" ? "Traits" : "Properties"}

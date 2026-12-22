@@ -235,7 +235,7 @@ export type ChecklistItem = { id: string; half: "engineer" | "marketer"; title: 
 export type Checklist = { conversion: string; complete: boolean; items: ChecklistItem[] };
 
 // person is their name or email, when known. page, products and value say what it was about.
-export type EventRow = { eventId: string; source: string; receivedAt: string; type: string; name: string | null; anonymousId: string | null; userId: string | null; person: string | null; page: string | null; products: { id: string; name: string | null }[]; value: number | null; currency: string | null };
+export type EventRow = { eventId: string; source: string; receivedAt: string; type: string; name: string | null; anonymousId: string | null; userId: string | null; person: string | null; page: string | null; came: { channel: string; campaign: string | null } | null; products: { id: string; name: string | null }[]; value: number | null; currency: string | null };
 export type Delivery = {
   destination: string;
   path: "server" | "browser";
