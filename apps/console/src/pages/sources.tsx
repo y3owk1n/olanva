@@ -13,6 +13,7 @@ import { PageHeader } from "@/app/shell";
 import { call, get, mayUse, type Connector, type Source } from "@/lib/api";
 import { ago, count } from "@/lib/format";
 import { money } from "@/lib/insights";
+import { useAsked } from "@/lib/asked";
 import { cn } from "@/lib/utils";
 import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
 import { AppForm, NAME, useConnectors } from "./source";
@@ -124,7 +125,7 @@ export function AddSource() {
   const all = useConnectors();
   const connectors = { data: all.data?.filter((c) => mayUse(c, ws.id)) };
   const navigate = useNavigate();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useAsked("add");
   const [picked, setPicked] = useState<Pick_>();
   const [search, setSearch] = useState("");
   const apps = (connectors.data ?? []).filter((c) => c.name !== "signed-webhook");

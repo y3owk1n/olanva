@@ -338,8 +338,10 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
           <div className="ml-auto flex shrink-0 items-center gap-2">
           <Button variant="ghost" size="sm" className="text-draft-foreground hover:bg-white/10 hover:text-draft-foreground" onClick={() => setOpen((o) => !o)}>
             {open ? <ChevronDown /> : <ChevronUp />}
-            {open ? "Hide" : "Review"}
-            <span className={cn(plain && "max-sm:sr-only")}> changes</span>
+            <span>
+              {open ? "Hide" : "Review"}
+              <span className={cn(plain && "max-sm:sr-only")}> changes</span>
+            </span>
           </Button>
           {stuck && ws.role === "owner" && (
             <Button asChild variant="ghost" size="sm" className="text-draft-foreground hover:bg-white/10 hover:text-draft-foreground">

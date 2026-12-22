@@ -13,6 +13,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { ApiFailure, call, type Connector, type InstalledPlugin, type Listed, type Module, type Overview, type Tier, type Workspace } from "@/lib/api";
 import { plural } from "@/lib/format";
 import { useOverview } from "@/lib/overview";
+import { does } from "@/pages/destinations";
 import { cn } from "@/lib/utils";
 import { Failed, useMe, useWorkspaces } from "@/lib/workspace";
 import { CATEGORY, useCatalogue, useListed, useStopped } from "./destinations";
@@ -46,22 +47,6 @@ const FOR: Record<string, string> = {
   sources: "Bring orders, people and deals in.",
 };
 
-// What someone gets from sending events to a tool.
-const takes = (m: Module) =>
-  m.category === "ads"
-    ? m.audience
-      ? "Audiences for its ads to reach or leave out"
-      : "Conversions, so its ads find more buyers"
-    : m.category === "analytics"
-      ? "Reports and funnels from your events"
-      : m.category === "warehouse"
-        ? "Every event, for your own queries"
-        : m.category === "messaging"
-          ? m.audience
-            ? "Audiences and events for your campaigns"
-            : "Messages when chosen events happen"
-          : "Chosen events, to any web address";
-
 export const usePlugins = (admin: boolean) =>
   useQuery({
     queryKey: ["plugins"],
@@ -79,7 +64,7 @@ function build(q: { modules: Module[]; connectors: Connector[]; listed: Listed[]
       return (hits ?? []).map((h) => ({ ws, to: `/w/${ws.id}/${kind}/${h}` }));
     });
   const tools = new Map<string, Tool>();
-  for (const m of q.modules) tools.set(m.title, { id: m.name, title: m.title, about: m.plugin?.description ?? takes(m), sends: m, categories: [m.category], state: "ready", tier: m.plugin ? m.plugin.tier : "built-in", uses: uses(m.name, "destinations"), ...(m.plugin && { package: m.plugin.package }) });
+  for (const m of q.modules) tools.set(m.title, { id: m.name, title: m.title, about: m.plugin?.description ?? does(m), sends: m, categories: [m.category], state: "ready", tier: m.plugin ? m.plugin.tier : "built-in", uses: uses(m.name, "destinations"), ...(m.plugin && { package: m.plugin.package }) });
   for (const c of q.connectors) {
     const plugin = q.plugins.find((p) => p.modules.modules.some((m) => m.kind === "source" && m.name === c.name));
     const both = tools.get(c.title);

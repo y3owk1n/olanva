@@ -27,6 +27,7 @@ import { CurrencyPicker } from "@/components/currency-picker";
 import { useMoney } from "@/lib/money";
 import { ruleInWords, traitValue } from "@/lib/rule-words";
 import { cn } from "@/lib/utils";
+import { useAsked } from "@/lib/asked";
 import { can, Failed, showError, useDraft, useWorkspace } from "@/lib/workspace";
 import { SyncLine, useCatalogue } from "./destinations";
 import { Face } from "./profiles";
@@ -118,7 +119,7 @@ export function AudiencesPage() {
   const catalogue = useCatalogue();
   const status = useQuery({ queryKey: ["audiences", path], queryFn: () => get<{ audiences: AudienceStatus[] }>(`${path}/audiences`).then((r) => r.audiences), refetchInterval: 30_000 });
   const [editing, setEditing] = useState<string | null>(null);
-  const [building, setBuilding] = useState(false);
+  const [building, setBuilding] = useAsked("new");
   // Journeys sends people here with the rule for those who left (B248).
   const [params, setParams] = useSearchParams();
   const [seed, setSeed] = useState<Seed>();

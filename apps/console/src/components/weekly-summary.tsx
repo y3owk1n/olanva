@@ -14,6 +14,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { call, get } from "@/lib/api";
 import { ago } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { useAsked } from "@/lib/asked";
 import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
 
 type Saved = { emails: string[]; webhookHint: string | null; chat: "slack" | "discord" | null; day: number; hour: number; tz: string; nextAt: string; asked: boolean; lastSentAt: string | null; lastResult: Record<string, string> | null };
@@ -40,9 +41,10 @@ export function WeeklySummary() {
   const { ws } = useWorkspace();
   const q = useSummary();
   const on = q.data?.summary;
+  const [open, setOpen] = useAsked("weekly");
   if (!can(ws, "edit")) return null;
   return (
-    <Dialog>
+    <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button variant="outline">
           <CalendarClock /> {on ? `Sent ${DAYS[on.day - 1]}s` : "Get this weekly"}

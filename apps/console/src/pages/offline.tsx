@@ -21,6 +21,7 @@ import { DayOrderAsk, type DayOrder } from "@/components/day-order";
 import { CurrencyPicker } from "@/components/currency-picker";
 import { money } from "@/lib/insights";
 import { useMoney } from "@/lib/money";
+import { useAsked } from "@/lib/asked";
 import { cn } from "@/lib/utils";
 import { can, Failed, showError, useDraft, useWorkspace } from "@/lib/workspace";
 
@@ -65,7 +66,10 @@ const day = (iso: string) => new Date(iso).toLocaleDateString("en", { month: "sh
 export function OfflinePage() {
   const { ws, path } = useWorkspace();
   const q = useQuery({ queryKey: ["offline", path], queryFn: () => get<Offline>(`${path}/offline`), refetchInterval: 15_000 });
-  const [way, setWay] = useState<"file" | "hand">();
+  const [file, setFile] = useAsked("file");
+  const [hand, setHand] = useAsked("hand");
+  const way = file ? "file" : hand ? "hand" : undefined;
+  const setWay = (w?: "file" | "hand") => (setFile(w === "file"), setHand(w === "hand"));
   const edit = can(ws, "edit");
   if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
   const o = q.data;

@@ -18,6 +18,7 @@ import { call, get } from "@/lib/api";
 import { ago, plural } from "@/lib/format";
 import { money, PLATFORM } from "@/lib/insights";
 import { useMoney } from "@/lib/money";
+import { useAsked } from "@/lib/asked";
 import { cn } from "@/lib/utils";
 import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
 
@@ -53,7 +54,7 @@ export function AdCostsPage() {
   const q = useQuery({ queryKey: ["ad-costs", path], queryFn: () => get<Costs>(`${path}/ad-costs`), refetchInterval: 30_000 });
   const [params, setParams] = useSearchParams();
   const upload = params.get("upload");
-  const [hand, setHand] = useState(false);
+  const [hand, setHand] = useAsked("hand");
   const open = (p: string | null) => setParams(p ? { upload: p } : {}, { replace: true });
   const edit = can(ws, "edit");
   if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;

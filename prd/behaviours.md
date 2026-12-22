@@ -675,6 +675,13 @@ payload a destination module produces. The tag is the build order step in
   ad costs that stopped days ago, sales left out for want of a rate or a
   currency, and ads that can't be followed. Each says what to do and leads
   there, is said once, and goes when it is put right.
+- B275 [12] Cmd K, or Ctrl K, opens one box from anywhere in a workspace. It
+  finds pages by the words marketers use for them, things to do, the
+  workspace's own tools, audiences, events and sources, other workspaces,
+  people by a part of their name or email, and an order by its number. It
+  forgives a slip, works by keys alone, offers only what the role may do, and
+  doesn't open over something half filled in. It remembers what was opened on
+  that browser, and never a person.
 - B251 [12] A workspace says how it sells: online, through leads and deals, or
   both. With both, Performance and Journeys switch between the two sides and
   never add them up. Events of a side it does not show are pointed out, with

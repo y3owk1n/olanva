@@ -8,6 +8,7 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { Badge } from "@/components/ui/badge";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemSeparator, ItemTitle } from "@/components/ui/item";
+import { useAsked } from "@/lib/asked";
 import { cn } from "@/lib/utils";
 import { Confirm } from "@/components/confirm";
 import { Json, Reveal } from "@/components/reveal";
@@ -25,7 +26,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { PageHeader } from "@/app/shell";
 import { EventPicker, useEventNames } from "@/components/event-picker";
 import { call, get, mayUse, type AudienceStatus, type Condition, type Connection, type Destination, type FieldRule, type Health, type JsonSchema, type Listed, type Module, type Path, type Rule, type Scalar, type Tier, type Transform } from "@/lib/api";
-import { ago, count, deliveries, keyLabel, purposeLabel } from "@/lib/format";
+import { ago, count, deliveries, keyLabel, purposeLabel, when } from "@/lib/format";
 import { SavedInput } from "@/lib/saved-input";
 import { Week } from "@/components/week";
 import { arrival, listed } from "@/lib/tracking";
@@ -65,9 +66,21 @@ export function KindIcon({ module, className }: { module: Module | undefined; cl
   );
 }
 
-// What a tool does with events, in a few words.
+// What someone gets from sending events to a tool.
 export const does = (m: Module) =>
-  m.category === "warehouse" ? "Every event, for your own queries" : m.events ? "Audiences, traits and chosen events" : m.audience ? "Audiences for ads" : m.browser ? "Site and server events" : "Server events";
+  m.category === "ads"
+    ? m.audience
+      ? "Audiences for its ads to reach or leave out"
+      : "Conversions, so its ads find more buyers"
+    : m.category === "analytics"
+      ? "Reports and funnels from your events"
+      : m.category === "warehouse"
+        ? "Every event, for your own queries"
+        : m.category === "messaging"
+          ? m.audience
+            ? "Audiences and events for your campaigns"
+            : "Messages when chosen events happen"
+          : "Chosen events, to any web address";
 
 export function Destinations() {
   const { ws, path } = useWorkspace();
@@ -179,7 +192,7 @@ function AddDestination() {
   ];
   const [module, setModule] = useState<Module>();
   const [wanted, setWanted] = useState<Wanted>();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useAsked("add");
   const [search, setSearch] = useState("");
   const webhook = catalogue.data?.find((m) => m.name === "webhook");
   // The tools page sends people here with the tool picked (B244).
@@ -328,13 +341,18 @@ function DestinationForm({ module, name, current, onDone, onBack }: { module: Mo
   const props = Object.entries(module.settings.properties ?? {});
   const required = new Set(module.settings.required ?? []);
   const conn = connections.data?.find((c) => c.name === (current?.connection ?? name));
+  // The tool's own name, or the next free one. Only a second of the same tool needs a better one.
+  const [typed, setTyped] = useState<string>();
+  const taken = draft.data?.config.destinations ?? {};
+  const free = [module.name, ...Array.from({ length: 50 }, (_, i) => `${module.name}-${i + 2}`)].find((n) => !taken[n]) ?? module.name;
+  const called = typed ?? free;
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    const key = name ?? String(f.get("__name") ?? "").trim();
-    if (!NAME.test(key)) return toast.error("A name is lowercase letters, digits, - and _, starting with a letter");
-    if (!name && draft.data?.config.destinations[key]) return toast.error(`There is already a destination named ${key}`);
+    const key = name ?? called.trim();
+    if (!NAME.test(key)) return toast.error("A name is small letters, digits, - and _, starting with a letter");
+    if (!name && draft.data?.config.destinations[key]) return toast.error(`There is already one named ${key}`);
     const settings: Record<string, unknown> = {};
     const secrets: Record<string, string> = {};
     for (const [k, s] of props) {
@@ -408,13 +426,6 @@ function DestinationForm({ module, name, current, onDone, onBack }: { module: Mo
           </ol>
         </section>
       )}
-      {!name && (
-        <div className="grid gap-2">
-          <Label htmlFor="d-name">Name</Label>
-          <Input id="d-name" name="__name" defaultValue={module.name} required pattern="[a-z][a-z0-9_\-]{0,62}" className="font-mono" />
-          <p className="text-sm text-muted-foreground">Lowercase, as shown in reports. Such as posthog-eu.</p>
-        </div>
-      )}
       {props.map(([k, s]) => {
         const secret = module.secrets.includes(k);
         const value = current?.settings[k];
@@ -472,6 +483,15 @@ function DestinationForm({ module, name, current, onDone, onBack }: { module: Mo
           </div>
         );
       })}
+      {!name && (
+        <Reveal label={`Called ${called}`}>
+          <div className="mt-2 grid gap-2">
+            <Label htmlFor="d-name">Name</Label>
+            <Input id="d-name" value={called} onChange={(e) => setTyped(e.target.value)} required autoComplete="off" />
+            <p className="text-sm text-muted-foreground">How you tell two of the same tool apart, such as {module.name}-eu. Small letters, digits and dashes.</p>
+          </div>
+        </Reveal>
+      )}
       <DialogFooter>
         <Button type="submit" disabled={busy}>
           {name ? "Save to draft" : "Add to draft"}
@@ -583,7 +603,7 @@ export function DestinationView() {
         icon={<KindIcon module={module} className="size-12" />}
         meta={
           <>
-            <span>Named {name}</span>
+            {name !== d.module && <span>Called {name}</span>}
             {change === "added" ? (
               <Badge className="bg-draft/10 text-draft">Not published yet</Badge>
             ) : (
@@ -739,9 +759,9 @@ function Rules({ d, module, edit, update }: { d: Destination; module: Module; ed
     <section aria-labelledby="rules">
       <Arrives d={d} module={module} />
       <h2 id="rules" className="text-xl font-semibold">
-        Events sent
+        Change what it gets
       </h2>
-      <p className="mt-1 mb-4 text-muted-foreground">Which events go to {module.title}, and as what.</p>
+      <p className="mt-1 mb-4 text-muted-foreground">Send one event another way, give it another name, or leave it out.</p>
       <Table>
         <TableHeader>
           <TableRow>
@@ -1365,36 +1385,29 @@ function WarehouseLoads({ name, edit }: { name: string; edit: boolean }) {
         <h2 id="wh-loading" className="mb-1 font-semibold">
           Loading
         </h2>
-        <p className="text-muted-foreground text-sm">Every event its purposes allow goes in, from the raw log, about a minute after it arrives. Profiles follow within 15 minutes of a change.</p>
+        <p className="text-muted-foreground text-sm">Every event a visitor allowed goes in about a minute after it arrives. People follow within 15 minutes of a change.</p>
       </div>
       {!h ? (
         <p className="text-sm">{health.isLoading ? "Loading." : "Nothing loaded yet. The first load starts within a minute of publishing."}</p>
       ) : (
         <dl className="grid grid-cols-2 gap-x-8 gap-y-3 text-sm sm:grid-cols-3">
-          <div>
-            <dt className="text-muted-foreground">Newest hour loaded</dt>
-            <dd>{h.newestHour ? new Date(h.newestHour).toLocaleString() : "None yet"}</dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Files waiting</dt>
-            <dd>{h.waiting}</dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Files that gave up</dt>
-            <dd>{h.failed}</dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Events loaded</dt>
-            <dd>{h.loaded.events}</dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Left out by the plan or consent</dt>
-            <dd>{h.loaded.blocked + h.loaded.noConsent}</dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Left out as erased people's</dt>
-            <dd>{h.loaded.erased}</dd>
-          </div>
+          {(
+            [
+              ["Events in it", count(h.loaded.events)],
+              ["Up to", h.newestHour ? when(h.newestHour) : "Nothing yet"],
+              ["Hours still to load", h.waiting],
+              ["Hours that failed", h.failed],
+              ["Held back by your list or consent", h.loaded.blocked + h.loaded.noConsent],
+              ["Left out, as the person was erased", h.loaded.erased],
+            ] as [string, string | number][]
+          )
+            .filter(([, v]) => v !== 0)
+            .map(([k, v]) => (
+              <div key={k}>
+                <dt className="text-muted-foreground">{k}</dt>
+                <dd className="font-medium">{typeof v === "number" ? count(v) : v}</dd>
+              </div>
+            ))}
           {h.lastError && (
             <div className="col-span-full">
               <dt className="text-muted-foreground">Last error</dt>
@@ -1406,7 +1419,7 @@ function WarehouseLoads({ name, edit }: { name: string; edit: boolean }) {
       {edit && (
         <form onSubmit={reload} className="grid gap-3">
           <h3 className="font-medium">Load hours again</h3>
-          <p className="text-muted-foreground text-sm">Rows already in the warehouse stay once. Erased people stay out.</p>
+          <p className="text-muted-foreground text-sm">For when something was missed. Nothing is ever in it twice, and erased people stay out.</p>
           <div className="flex flex-wrap items-end gap-3">
             <div className="grid gap-1">
               <Label htmlFor="wh-from">From</Label>

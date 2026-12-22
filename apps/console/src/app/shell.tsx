@@ -1,6 +1,5 @@
-import type { LucideIcon } from "lucide-react";
 import { useState } from "react";
-import { Activity, Building2, Cable, ChartLine, Check, ChevronDown, ChevronsUpDown, Fingerprint, HeartPulse, History, House, Link2, ListChecks, Megaphone, Send, Settings, ShieldCheck, Split, Store, UserRound, Users, Waypoints } from "lucide-react";
+import { Check, ChevronDown, ChevronsUpDown, Search } from "lucide-react";
 import { Navigate, NavLink, Outlet, useLocation, useMatch, useNavigate, useParams, useResolvedPath } from "react-router";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -25,58 +24,8 @@ import { Failed, useMe, useWorkspaces, WorkspaceProvider } from "@/lib/workspace
 import { Account } from "./account";
 import { Wordmark } from "./brand";
 import { DraftBar } from "./draft-bar";
-
-type Item = { to: string; label: string; icon: LucideIcon; end?: boolean; roles?: Workspace["role"][]; kind?: Workspace["kind"] };
-
-// The way a marketer thinks of it: how it's going, who the people are, what comes in and where it
-// goes. What is set up once, or looked at when something is off, is folded away.
-const NAV: { label?: string; folded?: true; items: Item[] }[] = [
-  { items: [{ to: "", label: "Home", icon: House, end: true }] },
-  {
-    label: "How it's going",
-    items: [
-      { to: "performance", label: "Performance", icon: ChartLine },
-      { to: "journeys", label: "Journeys", icon: Waypoints },
-    ],
-  },
-  {
-    label: "Who they are",
-    items: [
-      { to: "profiles", label: "People", icon: UserRound },
-      { to: "companies", label: "Companies", icon: Building2, kind: "leads" },
-      { to: "audiences", label: "Audiences", icon: Users },
-    ],
-  },
-  {
-    label: "What comes in",
-    items: [
-      { to: "tracking", label: "Tracking", icon: ListChecks },
-      { to: "links", label: "Campaign links", icon: Link2 },
-      { to: "offline", label: "Offline sales", icon: Store },
-      { to: "ad-costs", label: "Ad costs", icon: Megaphone },
-    ],
-  },
-  {
-    label: "Where it goes",
-    items: [
-      { to: "flow", label: "What goes where", icon: Split },
-      { to: "destinations", label: "Destinations", icon: Send },
-    ],
-  },
-  {
-    label: "Set up and check",
-    folded: true,
-    items: [
-      { to: "sources", label: "Sources", icon: Cable },
-      { to: "consent", label: "Consent", icon: ShieldCheck },
-      { to: "events", label: "Live events", icon: Activity },
-      { to: "health", label: "Health", icon: HeartPulse },
-      { to: "history", label: "History", icon: History },
-      { to: "privacy", label: "Privacy", icon: Fingerprint, roles: ["owner", "privacy"] },
-      { to: "settings", label: "Settings", icon: Settings },
-    ],
-  },
-];
+import { Find, FindButton } from "./find";
+import { NAV, pagesOf, type Item } from "./nav";
 
 const ROLE: Record<Workspace["role"], string> = { owner: "Owner", marketer: "Marketer", privacy: "Privacy", viewer: "Viewer" };
 
@@ -86,6 +35,7 @@ export function Shell() {
   const section = useLocation().pathname.split("/")[3] ?? "";
   const me = useMe();
   const list = useWorkspaces();
+  const [finding, setFinding] = useState(false);
 
   if (me.error instanceof ApiFailure && me.error.status === 401) return <Navigate to="/sign-in" replace />;
   const failed = me.error ?? list.error;
@@ -107,11 +57,12 @@ export function Shell() {
           <SidebarHeader className="gap-3 px-3 pt-4">
             <Wordmark className="px-2 text-xl" />
             <WorkspaceSwitcher current={ws} all={list.data} admin={me.data.instanceAdmin} />
+            <FindButton onOpen={() => setFinding(true)} />
           </SidebarHeader>
           <SidebarContent>
             <nav aria-label="Workspace">
               {NAV.map((g, i) => {
-                const items = g.items.filter((n) => (!n.roles || n.roles.includes(ws.role)) && (!n.kind || n.kind === ws.kind || ws.kind === "both"));
+                const items = pagesOf(ws, g.items);
                 if (!items.length) return null;
                 const menu = (
                   <SidebarGroupContent>
@@ -141,12 +92,16 @@ export function Shell() {
             <SidebarTrigger aria-label="Open menu" />
             <Wordmark className="text-lg" />
             <span className="ml-auto truncate text-sm text-muted-foreground">{ws.name}</span>
+            <button type="button" aria-label="Find anything" onClick={() => setFinding(true)} className="-mr-1 grid size-9 shrink-0 place-items-center rounded-md outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50">
+              <Search className="size-5" />
+            </button>
           </header>
           <main className="mx-auto w-full max-w-6xl min-w-0 flex-1 px-4 pt-6 pb-28 sm:px-6 md:px-10 md:pt-10">
             <Outlet />
           </main>
           <DraftBar />
         </SidebarInset>
+        <Find open={finding} onOpenChange={setFinding} all={list.data} />
       </SidebarProvider>
     </WorkspaceProvider>
   );

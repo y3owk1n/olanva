@@ -28,6 +28,7 @@ async function addWebhook(page: Page, ws: string, name: string, url: string, sec
   await page.goto(`${app.url}/w/${ws}/destinations`);
   await page.getByRole("button", { name: "Add destination" }).click();
   await page.getByRole("option", { name: /^Webhook/ }).click();
+  await page.getByRole("button", { name: /^Called / }).click();
   await page.getByLabel("Name").fill(name);
   await page.getByLabel("URL").fill(url);
   if (secrets.signing) await page.getByLabel(/Signing secret/).fill(secrets.signing);
@@ -101,6 +102,7 @@ test("B243 B244 someone with several workspaces sees which one needs them, and s
   await page.getByRole("button", { name: /^Webhook/ }).click();
   await page.getByRole("link", { name: "Set up" }).click();
   await page.waitForURL(new RegExp(`/w/${busy}/destinations`));
+  await page.getByRole("button", { name: /^Called / }).click();
   await page.getByLabel("Name").fill("orders");
   await page.getByLabel("URL").fill(vendor.url);
   await page.getByRole("button", { name: "Add to draft" }).click();
@@ -1347,6 +1349,7 @@ test("B106 an owner adds a warehouse, sees what it loaded, and loads the hours a
     await page.getByRole("button", { name: "Add destination" }).click();
     await expect(page.getByRole("group", { name: "Warehouses" })).toBeVisible();
     await page.getByRole("option", { name: /^Postgres/ }).click();
+    await page.getByRole("button", { name: /^Called / }).click();
     await page.getByLabel("Name").fill("dw");
     await page.getByLabel("Connection URL").fill(pg.url);
     await page.getByRole("button", { name: "Add to draft" }).click();
@@ -1359,8 +1362,8 @@ test("B106 an owner adds a warehouse, sees what it loaded, and loads the hours a
     await app.warehouses();
     await page.reload();
     const loading = page.getByRole("region", { name: "Loading" });
-    await expect(loading.getByText("Events loaded")).toBeVisible();
-    await expect(loading.locator("dd").nth(3)).toHaveText("1");
+    await expect(loading.getByText("Events in it")).toBeVisible();
+    await expect(loading.locator("dd").first()).toHaveText("1");
 
     await loading.getByRole("button", { name: "Load again" }).click();
     await expect(page.getByText("Loading 1 files again.")).toBeVisible();
@@ -1555,4 +1558,59 @@ test("B214 a marketer finds a person by any identifier and sees what they did, a
   await visit.getByRole("link", { name: /^Bought/ }).click();
   await page.getByRole("link", { name: /^Visitor / }).click();
   await expect(page.getByRole("heading", { name: "Ann Lee" })).toBeVisible();
+});
+
+test("B275 from anywhere, one box finds a page by another name, a person, an order and something to do, by keys alone", async ({ page }) => {
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("Find shop", [[mia, "owner"]]);
+  await app.workspace("Other shop", [[mia, "marketer"]]);
+  const s = await app.sources(ws);
+  await s.fromServer([
+    { type: "identify", messageId: crypto.randomUUID(), userId: "cus_7", traits: { email: "zoe@shop.example", first_name: "Zo\u00eb", last_name: "Lind" } },
+    { type: "track", event: "Order Completed", messageId: crypto.randomUUID(), userId: "cus_7", properties: { order_id: "SO-1042", value: 64, currency: "USD" } },
+  ]);
+  await app.work();
+  await signIn(page, mia);
+  await page.goto(`${app.url}/w/${ws}/performance`);
+  await expect(page.getByRole("heading", { name: "Performance", exact: true })).toBeVisible();
+  const mod = (await page.evaluate(() => /Mac/.test(navigator.platform))) ? "Meta" : "Control";
+  const box = page.getByRole("combobox", { name: "Find anything" });
+  const find = async (text: string, option: string | RegExp) => {
+    await page.keyboard.press(`${mod}+k`);
+    await box.fill(text);
+    await expect(page.getByRole("option", { selected: true })).toHaveAccessibleName(option);
+    await page.keyboard.press("Enter");
+    await expect(box).toHaveCount(0);
+  };
+
+  // A page by what a marketer calls it, and with a slip.
+  await find("roas", /^Performance/);
+  await find("audeinces", /^Audiences/);
+  await expect(page).toHaveURL(/\/audiences$/);
+  // Something to do opens where it is done, once.
+  await find("told when", /^Get told when something breaks/);
+  await expect(page.getByRole("dialog", { name: "Tell me when" })).toBeVisible();
+  await expect(page).toHaveURL(/\/health$/);
+  // What is half done is not left by accident.
+  await page.keyboard.press(`${mod}+k`);
+  await expect(box).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  // A person and an order.
+  await find("lind", /Lind.*zoe@shop\.example, \$64/);
+  await expect(page.getByRole("heading", { name: "Zo\u00eb Lind" })).toBeVisible();
+  await find("SO-1042", /^SO-1042, Order Completed.*\$64/);
+  await expect(page).toHaveURL(/\/events\//);
+  // Nothing says so, and Escape closes it.
+  await page.keyboard.press(`${mod}+k`);
+  await box.fill("qqzzxx");
+  await expect(page.getByText("Nothing called qqzzxx")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(box).toHaveCount(0);
+  // What was opened comes first next time, and a person's name isn't kept.
+  await page.getByRole("button", { name: "Find anything" }).first().click();
+  await expect(page.getByRole("group", { name: "Opened lately" }).getByRole("option").first()).toHaveAccessibleName(/^Get told when/);
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain("Lind");
+  await box.fill("other shop");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "Workspace" })).toContainText("Other shop");
 });

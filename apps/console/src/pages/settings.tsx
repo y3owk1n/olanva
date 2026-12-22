@@ -20,6 +20,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageHeader } from "@/app/shell";
 import { call, get, type ApiKey, type MemberRow, type Role, type Workspace } from "@/lib/api";
 import { ago } from "@/lib/format";
+import { useAsked } from "@/lib/asked";
 import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
 import { TextField } from "@/components/text-field";
 
@@ -187,7 +188,7 @@ function Members() {
 
 function AddMember({ save }: { save: (email: string, role: Role, approver: boolean) => Promise<boolean> }) {
   const { me } = useWorkspace();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useAsked("add");
   const [role, setRole] = useState<Role>("marketer");
   const [made, setMade] = useState<{ email: string; password: string; added: boolean }>();
   async function submit(e: FormEvent<HTMLFormElement>) {

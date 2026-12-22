@@ -25,7 +25,8 @@ const STAGE: Record<NonNullable<Company["stage"]>, { label: string; tone: string
 export function CompaniesPage() {
   const { days, set } = useRange("90");
   const q = useCompanies(days);
-  const [text, setText] = useState("");
+  // The command menu sends people here with a company named.
+  const [text, setText] = useState(() => new URLSearchParams(location.search).get("q") ?? "");
   const [stage, setStage] = useState("all");
   if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
   const all = q.data?.companies ?? [];

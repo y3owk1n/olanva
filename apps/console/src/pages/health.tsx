@@ -23,6 +23,7 @@ import { DayCounts } from "@/lib/day-counts";
 import { tone, Week } from "@/components/week";
 import { ago, count, deliveries, heldBecause, plural, sentence, sourceName, statusWord } from "@/lib/format";
 import { ruleName } from "@/lib/tracking";
+import { useAsked } from "@/lib/asked";
 import { can, Failed, showError, useDraft, useWorkspace } from "@/lib/workspace";
 
 // How it went, in a sentence. What a visitor's consent held back is not a failure.
@@ -325,7 +326,7 @@ function AlertForm() {
   const { path, me, ws } = useWorkspace();
   const qc = useQueryClient();
   const draft = useDraft();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useAsked("alert");
   const [kind, setKind] = useState<AlertRule["kind"]>("dead");
   const all = useQuery({ queryKey: ["sources", path], queryFn: () => get<{ sources: Source[] }>(`${path}/sources`).then((r) => r.sources) });
   const known = useEventNames();

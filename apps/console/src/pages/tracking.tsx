@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ago, count, plural } from "@/lib/format";
 import { means, ruleId, ruleName, track, type Stage, type Tracked } from "@/lib/tracking";
+import { useAsked } from "@/lib/asked";
 import { cn } from "@/lib/utils";
 import { can, Failed, useDraft, useWorkspace } from "@/lib/workspace";
 
@@ -31,7 +32,7 @@ export function TrackingPage() {
   const known = useEventNames(30_000);
   const problems = useProblems();
   const [params, setParams] = useSearchParams();
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useAsked("track");
   const edit = can(ws, "edit");
   if (draft.error) return <Failed error={draft.error} retry={() => draft.refetch()} />;
   if (known.error) return <Failed error={known.error} retry={() => known.refetch()} />;
