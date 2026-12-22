@@ -1,4 +1,4 @@
-import { ApiFailure, type Declared } from "@/lib/api";
+import { ApiFailure, call, type Declared } from "@/lib/api";
 
 // B284: a plugin given as a file. It goes as it is, first to be looked at and then to be added.
 // here: the version it would take the place of.
@@ -17,6 +17,9 @@ export async function addFile(file: Blob, seen?: Opened): Promise<Opened> {
   await send(`/plugins/file?integrity=${encodeURIComponent(opened.plugin.integrity)}`, file);
   return opened;
 }
+// The same from a link, which the server reads.
+export const openLink = (url: string) => call<Opened>("POST", "/plugins/link/inspect", { url });
+export const addLink = (url: string, seen: Opened) => call<unknown>("POST", "/plugins/link", { url, integrity: seen.plugin.integrity });
 export const fileUrl = (pkg: string) => `/api/v1/plugins/file?package=${encodeURIComponent(pkg)}`;
 export async function readFile(pkg: string): Promise<string> {
   const res = await fetch(fileUrl(pkg), { credentials: "same-origin" });

@@ -1744,6 +1744,19 @@ test("B284 B285 an admin makes a tool from the example in its docs, sets it up, 
   await expect(page.getByRole("dialog")).toContainText("There is no code in it");
   await page.getByRole("button", { name: "Replace it" }).click();
   await expect(sheet).toBeVisible();
+
+  // The same from a link, read by the server.
+  await sheet.getByRole("button", { name: "Close" }).click();
+  await expect(sheet).toHaveCount(0);
+  const linked = { ...JSON.parse(file.toString()), name: "acme-linked", title: "Acme Linked" };
+  vendor.respond({ status: 200, body: linked }, { status: 200, body: linked });
+  await page.getByRole("button", { name: "Add your own" }).click();
+  await page.getByRole("button", { name: "add one from a link" }).click();
+  await page.getByLabel("Link to its file").fill("https://github.example/acme/releases/acme-linked.json");
+  await page.getByRole("button", { name: "See what it does" }).click();
+  await expect(page.getByRole("dialog", { name: "Add Acme Linked?" })).toContainText("There is no code in it");
+  await page.getByRole("button", { name: "Add it" }).click();
+  await expect(page.getByRole("dialog", { name: /^Acme Linked/ }).getByRole("link", { name: "Set up" })).toBeVisible();
 });
 
 test("B277 an empty workspace shows an example of its numbers with the next step, until the first event", async ({ page }) => {

@@ -177,14 +177,18 @@ export type JsonSchema = {
 // D37: where a plugin stands in the plugin index. Built-ins come with Olanva.
 export type Tier = "built-in" | "verified" | "community";
 // A plugin the index lists that isn't installed here yet (B239).
-export type Listed = { package: string; kind: "destination" | "source"; name: string; title: string; category: Module["category"]; tier: Tier; description: string; owner: string; repo: string };
+export type Listed = { package: string; kind: "destination" | "source"; name: string; title: string; category: Module["category"]; tier: Tier; description: string; owner: string; repo: string; latest: Latest | null };
 export const mayUse = (t: { plugin: PluginOf | null }, workspace: string) => !t.plugin?.workspaces || t.plugin.workspaces.includes(workspace);
 // What a plugin says one of its tools does (B201).
 export type Declared = { kind: "destination" | "source"; name: string; title: string; hosts: string[]; purposes: string[]; browser?: string };
+// Where a listed plugin's file is.
+export type Latest = { version: string; url: string; integrity: string };
 export type InstalledPlugin = {
   package: string;
-  // From npm, a file someone gave, or a tool file with no code (B284).
-  kind: "npm" | "file" | "tool";
+  // A packed plugin, or a tool file with no code (B284).
+  kind: "file" | "tool";
+  // The newest the index lists, when it lists it.
+  latest: Latest | null;
   version: string;
   integrity: string;
   modules: { modules: Declared[] };

@@ -15,7 +15,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { ApiFailure, call, type Connector, type InstalledPlugin, type Listed, type Module, type Overview, type Tier, type Workspace } from "@/lib/api";
 import { plural } from "@/lib/format";
 import { useOverview } from "@/lib/overview";
-import { addFile, openFile, type Opened } from "@/lib/plugin-file";
+import { addFile, addLink, openFile, openLink, type Opened } from "@/lib/plugin-file";
 import { does } from "@/pages/destinations";
 import { cn } from "@/lib/utils";
 import { Failed, useMe, useWorkspaces } from "@/lib/workspace";
@@ -118,7 +118,8 @@ export function Tools() {
 
   const wanted = params.get("package");
   const open = tools?.find((t) => t.id === params.get("tool")) ?? tools?.find((t) => wanted && t.package === wanted);
-  const target = open ? { tool: open } : wanted && tools ? { package: wanted, version: params.get("version") ?? "" } : undefined;
+  // One just added has no tool until it loads.
+  const target = open ? { tool: open } : wanted && plugins.data?.plugins.some((p) => p.package === wanted) ? { package: wanted } : undefined;
   // Kept while the panel slides away.
   const last = useRef(target);
   if (target) last.current = target;
@@ -138,7 +139,7 @@ export function Tools() {
   ];
 
   return (
-    <Bare email={me.data.email} title="Tools" lede="Where your events can go, and the apps they can come from." action={admin && <AddYourOwn onPick={(pkg, version) => setParams({ package: pkg, ...(version && { version }) })} />}>
+    <Bare email={me.data.email} title="Tools" lede="Where your events can go, and the apps they can come from." action={admin && <AddYourOwn onPick={(pkg) => setParams({ package: pkg })} />}>
       {failed ? (
         <Failed error={failed} retry={() => void Promise.all([catalogue.refetch(), connectors.refetch(), workspaces.refetch()])} />
       ) : !tools ? null : (
@@ -175,7 +176,7 @@ export function Tools() {
               </section>
             ),
           )}
-          {shown.length === 0 && <NoMatch search={search.trim()} admin={admin} onLookUp={(pkg) => setParams({ package: pkg })} onClear={() => (setSearch(""), setFilter("all"))} />}
+          {shown.length === 0 && <NoMatch search={search.trim()} admin={admin} onClear={() => (setSearch(""), setFilter("all"))} />}
         </>
       )}
       <ToolSheet open={!!target} target={target ?? last.current} admin={admin} workspaces={workspaces.data ?? []} plugins={plugins.data?.plugins ?? []} everywhere={plugins.data?.workspaces ?? []} onClose={() => setParams({})} />
@@ -232,8 +233,7 @@ function Tile({ tool, brief, onOpen }: { tool: Tool; brief: boolean; onOpen: () 
 }
 
 // Nothing by that name still has a way in.
-function NoMatch({ search, admin, onLookUp, onClear }: { search: string; admin: boolean; onLookUp: (pkg: string) => void; onClear: () => void }) {
-  const pkg = /^(@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/.test(search);
+function NoMatch({ search, admin, onClear }: { search: string; admin: boolean; onClear: () => void }) {
   return (
     <Empty className="border">
       <EmptyHeader>
@@ -241,18 +241,12 @@ function NoMatch({ search, admin, onLookUp, onClear }: { search: string; admin: 
         <EmptyDescription>
           {admin ? "Make it yourself, with no code, if it takes events at a web address." : "If it takes a webhook, set up Webhook and shape each field to what it expects."}
           {search && !admin && " Or ask an admin to add it."}
-          {search && admin && pkg && " Or look for a plugin with that name on npm."}
         </EmptyDescription>
       </EmptyHeader>
       <EmptyContent className="flex-row flex-wrap justify-center">
         <Button variant="outline" onClick={onClear}>
           Show all tools
         </Button>
-        {search && admin && pkg && (
-          <Button variant="outline" onClick={() => onLookUp(search)}>
-            Look on npm
-          </Button>
-        )}
         {admin && (
           <Button asChild>
             <Link to="/tools/make">Make it</Link>
@@ -264,27 +258,28 @@ function NoMatch({ search, admin, onLookUp, onClear }: { search: string; admin: 
   );
 }
 
-// A tool the index doesn't list, made here, given as a file or found on npm (B284, B285).
-function AddYourOwn({ onPick }: { onPick: (pkg: string, version?: string) => void }) {
+// A tool the index doesn't list, made here, or given as a file or a link to one (B284, B285).
+function AddYourOwn({ onPick }: { onPick: (pkg: string) => void }) {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
-  const [npm, setNpm] = useState(false);
-  const [file, setFile] = useState<File>();
+  const [linking, setLinking] = useState(false);
+  // What was opened: a file, or the link it is read from.
+  const [from, setFrom] = useState<File | string>();
   const [seen, setSeen] = useState<Opened>();
   const [wrong, setWrong] = useState("");
   const [busy, setBusy] = useState(false);
   const [over, setOver] = useState(false);
   const show = (o: boolean) => {
     setOpen(o);
-    if (o) (setNpm(false), setFile(undefined), setSeen(undefined), setWrong(""));
+    if (o) (setLinking(false), setFrom(undefined), setSeen(undefined), setWrong(""));
   };
-  async function look(f: File | undefined) {
+  async function look(f: File | string | undefined) {
     if (!f) return;
     setWrong("");
     setBusy(true);
     try {
-      setSeen(await openFile(f));
-      setFile(f);
+      setSeen(await (typeof f === "string" ? openLink(f) : openFile(f)));
+      setFrom(f);
     } catch (err) {
       setWrong(err instanceof Error ? err.message : String(err));
     } finally {
@@ -294,7 +289,7 @@ function AddYourOwn({ onPick }: { onPick: (pkg: string, version?: string) => voi
   async function add() {
     setBusy(true);
     try {
-      await addFile(file!, seen);
+      await (typeof from === "string" ? addLink(from, seen!) : addFile(from!, seen));
       await qc.invalidateQueries({ queryKey: ["plugins"] });
       setOpen(false);
       onPick(seen!.plugin.package);
@@ -303,12 +298,6 @@ function AddYourOwn({ onPick }: { onPick: (pkg: string, version?: string) => voi
     } finally {
       setBusy(false);
     }
-  }
-  function submit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const f = new FormData(e.currentTarget);
-    setOpen(false);
-    onPick(String(f.get("package")).trim(), String(f.get("version")).trim());
   }
   const p = seen?.plugin;
   const title = p ? new Intl.ListFormat("en").format(p.manifest.modules.map((m) => m.title)) : "";
@@ -340,26 +329,38 @@ function AddYourOwn({ onPick }: { onPick: (pkg: string, version?: string) => voi
             )}
             <DialogFooter>
               <Button variant="ghost" onClick={() => (setSeen(undefined), setWrong(""))}>
-                Another file
+                {typeof from === "string" ? "Another link" : "Another file"}
               </Button>
               <Button disabled={busy || !!seen.taken} onClick={() => void add()}>
                 {busy && <Spinner />} {seen.here ? "Replace it" : "Add it"}
               </Button>
             </DialogFooter>
           </>
-        ) : npm ? (
-          <form onSubmit={submit} className="grid gap-4">
+        ) : linking ? (
+          <form
+            onSubmit={(e: FormEvent<HTMLFormElement>) => {
+              e.preventDefault();
+              void look(String(new FormData(e.currentTarget).get("link")).trim());
+            }}
+            className="grid gap-4"
+          >
             <DialogHeader>
-              <DialogTitle>Add from npm</DialogTitle>
-              <DialogDescription>For a plugin someone published. You see what it does before it installs.</DialogDescription>
+              <DialogTitle>Add from a link</DialogTitle>
+              <DialogDescription>For a plugin its maker shares, such as on its GitHub releases page. You see what it does before it is added.</DialogDescription>
             </DialogHeader>
-            <TextField label="npm package" name="package" placeholder="olanva-acme" required maxLength={214} autoFocus />
-            <TextField label="Version" name="version" placeholder="Latest" maxLength={64} />
+            <TextField label="Link to its file" name="link" type="url" placeholder="https://github.com/acme/plugin/releases/download/v1.0.0/plugin.tgz" hint="It ends in .tgz or .json." required maxLength={2000} autoFocus />
+            {wrong && (
+              <p role="alert" className="text-sm text-destructive">
+                {wrong}
+              </p>
+            )}
             <DialogFooter>
-              <Button type="button" variant="ghost" onClick={() => setNpm(false)}>
+              <Button type="button" variant="ghost" onClick={() => (setLinking(false), setWrong(""))}>
                 Back
               </Button>
-              <Button type="submit">See what it does</Button>
+              <Button type="submit" disabled={busy}>
+                {busy && <Spinner />} See what it does
+              </Button>
             </DialogFooter>
           </form>
         ) : (
@@ -407,8 +408,8 @@ function AddYourOwn({ onPick }: { onPick: (pkg: string, version?: string) => voi
             )}
             <p className="text-sm text-muted-foreground">
               Or{" "}
-              <button type="button" onClick={() => setNpm(true)} className="rounded-sm underline underline-offset-4 outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50">
-                add a plugin from npm
+              <button type="button" onClick={() => (setLinking(true), setWrong(""))} className="rounded-sm underline underline-offset-4 outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50">
+                add one from a link
               </button>
               .
             </p>

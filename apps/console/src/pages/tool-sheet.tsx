@@ -18,13 +18,12 @@ import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { call, mayUse, type Declared, type InstalledPlugin, type Workspace } from "@/lib/api";
 import { when } from "@/lib/format";
-import { fileUrl } from "@/lib/plugin-file";
+import { addLink, fileUrl, openLink } from "@/lib/plugin-file";
 import { can, showError } from "@/lib/workspace";
 import { Port, type Tool } from "./tools";
 
-type Target = { tool: Tool; package?: undefined } | { tool?: undefined; package: string; version: string };
+type Target = { tool: Tool; package?: undefined } | { tool?: undefined; package: string };
 type Shown = { target: Target; admin: boolean; workspaces: Workspace[]; plugins: InstalledPlugin[]; everywhere: { id: string; name: string }[]; onClose: () => void };
-type Inspected = { plugin: { package: string; version: string; integrity: string; manifest: { modules: Declared[] } }; taken?: string };
 
 const newer = (a: string, b: string) => a.localeCompare(b, "en", { numeric: true }) > 0;
 const names = (list: string[]) => new Intl.ListFormat("en").format(list);
@@ -49,9 +48,9 @@ function Body({ target, admin, workspaces, plugins, everywhere, onClose }: Shown
   const [busy, setBusy] = useState(false);
   // Installed or updated from this panel, so finishing gets its moment.
   const [fresh, setFresh] = useState(false);
-  // What the package on npm declares. For an installed one, whether there is a newer version.
-  const version = tool ? "" : target.version;
-  const seen = useQuery({ queryKey: ["inspect", pkg, version], queryFn: () => call<Inspected>("POST", "/plugins/inspect", { package: pkg, version }), enabled: admin && !!pkg && (!plugin || plugin.kind === "npm"), retry: false, staleTime: 60_000 });
+  // What the listed file does. For an installed one, only when the index has a newer version.
+  const link = plugin ? (plugin.latest && newer(plugin.latest.version, plugin.version) ? plugin.latest.url : undefined) : tool?.listed?.latest?.url;
+  const seen = useQuery({ queryKey: ["plugin-link", link], queryFn: () => openLink(link!), enabled: admin && !!link, retry: false, staleTime: 60_000 });
   const act = async (fn: () => Promise<unknown>) => {
     setBusy(true);
     try {
@@ -66,8 +65,7 @@ function Body({ target, admin, workspaces, plugins, everywhere, onClose }: Shown
   };
   const install = () =>
     act(async () => {
-      const { package: p, version: v, integrity } = seen.data!.plugin;
-      await call("POST", "/plugins", { package: p, version: v, integrity });
+      await addLink(link!, seen.data!);
       setFresh(true);
     });
 
@@ -75,7 +73,7 @@ function Body({ target, admin, workspaces, plugins, everywhere, onClose }: Shown
   const ready = tool?.state === "ready" && plugin?.status !== "loading";
   // The user's workspaces that may use it.
   const on = tool ? workspaces.filter((w) => [tool.sends, tool.brings].some((t) => t && mayUse(t, w.id))) : [];
-  const update = plugin && seen.data && newer(seen.data.plugin.version, plugin.version) ? seen.data.plugin : undefined;
+  const update = plugin && seen.data ? seen.data.plugin : undefined;
   const hosts = (ms: Declared[]) => [...new Set(ms.flatMap((m) => m.hosts))];
   const added = update && plugin ? hosts(update.manifest.modules).filter((h) => !hosts(plugin.modules.modules).includes(h)) : [];
 
@@ -86,7 +84,7 @@ function Body({ target, admin, workspaces, plugins, everywhere, onClose }: Shown
           {title}
           {pkg && <TierBadge tier={tool?.tier ?? null} />}
         </SheetTitle>
-        <SheetDescription className="text-base">{plugin?.kind === "tool" ? "A tool made here, with no code in it" : (tool?.about ?? (plugin?.kind === "file" ? "A plugin added from a file." : "A plugin from npm."))}</SheetDescription>
+        <SheetDescription className="text-base">{plugin?.kind === "tool" ? "A tool with no code in it" : (tool?.about ?? "A plugin added from a file.")}</SheetDescription>
       </SheetHeader>
 
       <div className="grid gap-7 px-6 pb-10">
