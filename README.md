@@ -24,17 +24,15 @@ needs it, from the browser, the server or both, with consent attached.
   Discord each week.
 - **Where people leave.** See the way from each channel to a purchase, and turn
   the people who stopped into an audience in one click.
-- **What your ads gave back.** Connect Meta Ads and Google Ads, and see each
-  campaign's cost next to the orders, leads or deals it brought.
+- **What your ads gave back.** Costs from Google, Meta, LinkedIn and TikTok by
+  themselves, from any other tool's export, or written down, next to the
+  orders, leads or deals each campaign brought.
 - **See that it got there.** Every event against every tool, with how many
   arrived, why the rest didn't, and a switch for each.
 - **Sales made off your site.** Upload what a store or a phone sold, or write one
   down, and see which ads started it. Ad tools learn of it as what it was.
 - **Links that count.** Tag a link for a post, an ad or a poster, with its QR
   code, and see what it brought. Print or export any of it.
-- **What your ads gave back.** Costs from Google, Meta, LinkedIn and TikTok by
-  themselves, from any other tool's export, or written down, next to the sales
-  each campaign brought.
 - **Paid in any currency, reported in yours.** Each sale at its own day's rate,
   and what has no rate is said, not hidden.
 - **For shops, for B2B, and for both.** Follow orders, or leads through to the
