@@ -39,6 +39,16 @@ every workspace in it, and in ones added later.
   removes the group's people.
 - Only an admin makes a group or changes what is in it.
 
+Under **Accounts, Rules**, or on a group, an admin can ask two things of the
+workspaces:
+
+- **A second person approves before publishing**, for ad platforms, conversion
+  events and consent, or for every change.
+- **Every tool waits for the visitor's yes.** A warehouse of your own is left out.
+
+A workspace can be stricter and never less. A rule stops the next publish that
+breaks it. What is live stays live, and you are told where that is.
+
 **Results** shows everyone the workspaces they are in side by side, and added up in
 one currency, by group if they like.
 

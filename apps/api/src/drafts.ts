@@ -4,6 +4,7 @@ import { applyItems, configSchema, credentialIssues, diff, EMPTY_CONFIG, isProte
 import { access, approvals, configVersions, connections, drafts, sources, workspaces, type Tx } from "@olanva/db";
 import { audit } from "./audit.js";
 import { keptFrom, notHere } from "./availability.js";
+import { asks, rulesFor, stricter, unasked } from "./rules.js";
 import { ApiError, type Actor, type ApiDeps } from "./context.js";
 
 type Published = { version: number; config: Config };
@@ -30,6 +31,7 @@ export async function draftView(deps: ApiDeps, tx: Tx, ws: string) {
   const pub = await published(tx, ws);
   const [d] = await tx.select().from(drafts).where(eq(drafts.workspaceId, ws));
   const [w] = await tx.select({ approvals: workspaces.approvals, draftRevision: workspaces.draftRevision }).from(workspaces).where(eq(workspaces.id, ws));
+  w!.approvals = stricter(w!.approvals, (await rulesFor(tx, ws)).get(ws)!.approvals);
   if (!d) return { revision: w!.draftRevision, baseVersion: pub.version, published: pub.version, rebaseNeeded: false, approvals: w!.approvals, config: pub.config, changes: [], unfinished: {}, warnings: warnings(deps, pub.config) };
   const config = configSchema.parse(d.body);
   const base = (await versionConfig(tx, ws, d.baseVersion)) ?? pub.config;
@@ -189,8 +191,14 @@ export async function publish(deps: ApiDeps, tx: Tx, ws: string, actor: Actor, r
   const problems = (await check(deps, tx, ws, next)).filter((p) => !(p.path.endsWith(".module") && !chosen.includes(p.path.slice(0, -".module".length))));
   if (problems.length) throw new ApiError(422, "the config has problems, so nothing was published", problems);
 
+  // B312: only what this publish changes, so a tool from before the rule doesn't stop the rest.
+  const rules = (await rulesFor(tx, ws)).get(ws)!;
+  const eager = rules.consent ? asks(unasked(deps, next, (i) => chosen.includes(i))) : [];
+  if (eager.length) throw new ApiError(422, "the config has problems, so nothing was published", eager);
+
   // B150, B154
-  const need = chosen.filter((i) => w!.approvals === "all" || (w!.approvals === "protected" && isProtected(i, [pub.config, draft], deps.catalogue)));
+  const level = stricter(w!.approvals, rules.approvals);
+  const need = chosen.filter((i) => level === "all" || (level === "protected" && isProtected(i, [pub.config, draft], deps.catalogue)));
   if (need.length) {
     const di = items(draft);
     const rows = await tx.select().from(approvals).where(eq(approvals.workspaceId, ws));
@@ -258,6 +266,8 @@ export async function rollback(deps: ApiDeps, tx: Tx, ws: string, actor: Actor, 
   // Its connections must still exist (D32), and so must a tool this brings back (B241, B245).
   const back = (i: ConfigIssue) => i.path.endsWith(".module") && !pub.config.destinations[i.path.slice("destinations.".length, -".module".length)];
   const missing = (await check(deps, tx, ws, target)).filter((i) => i.path.endsWith(".connection") || back(i));
+  const turned = new Set(diff(pub.config, target).map((c) => c.item));
+  if ((await rulesFor(tx, ws)).get(ws)!.consent) missing.push(...asks(unasked(deps, target, (i) => turned.has(i))));
   if (missing.length) throw new ApiError(409, `version ${req.version} cannot come back: ${missing.map((i) => i.message).join(", ")}`, missing);
   const now = deps.now();
   const version = pub.version + 1;

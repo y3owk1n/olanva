@@ -1088,8 +1088,7 @@ would need it are the ones with the most events, and they can send those to a wa
 ## D49. Who may see what is one view, and a group is only a shorter way to say it
 
 A company with thirty workspaces can't add people to each. A group holds workspaces, and a
-role on it stands for the same role in each. Nothing else hangs on a group: no settings, no
-data and no totals across it yet. A workspace is in one group at most and groups don't nest,
+role on it stands for the same role in each. Besides that a group only holds rules (D52). A workspace is in one group at most and groups don't nest,
 as then nobody could say why someone sees something.
 
 `access` in the database works out who is in which workspace now, from their own role, their
@@ -1127,3 +1126,13 @@ stay where they are, a slow brand holds up only its own row, and the two pages c
 
 It costs one request a brand. At a hundred brands that is still less work than their
 Performance pages, and an endpoint can come when someone has a thousand.
+
+## D52. A rule stops the next publish, and never turns off what is live
+
+A rule set at the top could have switched off every tool that breaks it. In a company with
+thirty shops, one tick would then stop sales reaching the ad platforms, with nobody at the
+shops knowing why. So a rule is checked when a workspace publishes, only on what that publish
+changes, and the admin sees what is still live from before.
+
+There are two rules, as each has to be something the software can hold to by itself. Asking
+that everyone uses two-step sign-in is a third, and was there already (B298).

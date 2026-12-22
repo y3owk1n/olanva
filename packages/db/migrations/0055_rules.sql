@@ -1,0 +1,1 @@
+ALTER TABLE "workspace_groups" ADD COLUMN "rules" jsonb DEFAULT '{}'::jsonb NOT NULL;

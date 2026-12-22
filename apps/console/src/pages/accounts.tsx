@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Bare } from "@/app/bare";
 import { Confirm } from "@/components/confirm";
 import { OneTime } from "@/components/one-time";
+import { RulesCard } from "@/components/rules";
 import { TextField } from "@/components/text-field";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -32,10 +33,15 @@ export function Accounts() {
       <Tabs defaultValue="people">
         <TabsList className="mb-6">
           <TabsTrigger value="people">People</TabsTrigger>
+          <TabsTrigger value="rules">Rules</TabsTrigger>
           <TabsTrigger value="log">Security log</TabsTrigger>
         </TabsList>
         <TabsContent value="people">
           <People me={me.data.email} />
+        </TabsContent>
+        <TabsContent value="rules">
+          <p className="mb-4 max-w-[62ch] text-sm text-muted-foreground">Asked of every workspace. A group can ask for more of its own.</p>
+          <RulesCard at="/rules" />
         </TabsContent>
         <TabsContent value="log">
           <Log />
@@ -228,6 +234,7 @@ const DID: Record<string, string> = {
   "group.no-workspace": "took a workspace out of",
   "group.person": "gave access to",
   "group.no-person": "took access from",
+  "rules.set": "changed the rules of",
   "group.directory": "gave a directory group access to",
   "group.no-directory": "took a directory group's access from",
   "directory.too-many": "is in too many directory groups to read",

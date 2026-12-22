@@ -23,6 +23,7 @@ import { call, get, type ApiKey, type MemberRow, type Role, type Workspace } fro
 import { ago } from "@/lib/format";
 import { useAsked } from "@/lib/asked";
 import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
+import { atLeast } from "@/components/rules";
 import { TextField } from "@/components/text-field";
 import { AccessList, AddPerson, type Given } from "@/components/access-list";
 
@@ -114,17 +115,17 @@ function WorkspaceSettings() {
         </UiField>
         <UiField>
           <FieldLabel htmlFor="approvals">Approval before publishing</FieldLabel>
-          <Select value={ws.approvals} disabled={!owner} onValueChange={(v) => set({ approvals: v as Workspace["approvals"] })}>
+          <Select value={atLeast(ws.rules.approvals)(ws.approvals) ? ws.approvals : ws.rules.approvals} disabled={!owner || ws.rules.approvals === "all"} onValueChange={(v) => set({ approvals: v as Workspace["approvals"] })}>
             <SelectTrigger id="approvals">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="off">Not needed</SelectItem>
-              <SelectItem value="protected">For ad platforms, conversion events and consent</SelectItem>
+              {ws.rules.approvals === "off" && <SelectItem value="off">Not needed</SelectItem>}
+              {ws.rules.approvals !== "all" && <SelectItem value="protected">For ad platforms, conversion events and consent</SelectItem>}
               <SelectItem value="all">For every change</SelectItem>
             </SelectContent>
           </Select>
-          <FieldDescription>Someone other than the author approves.</FieldDescription>
+          <FieldDescription>Someone other than the author approves.{ws.rules.approvals !== "off" && " Your company asks for this at the least."}</FieldDescription>
         </UiField>
       </FieldGroup>
     </Section>

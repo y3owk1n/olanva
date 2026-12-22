@@ -737,6 +737,14 @@ payload a destination module produces. The tag is the build order step in
   Performance. Online sales and leads are never added together. A brand with nothing measured
   the time before stops the whole from being compared until it is left out, and a sale with
   no known rate is named and left out. It downloads as a spreadsheet.
+- B312 [12] An admin sets rules for every workspace, and stricter ones for a group: that someone
+  other than the author approves before publishing, for the riskier changes or for all, and
+  that every tool waits for the visitor's yes. The stricter one counts, and a workspace can be
+  stricter still but never less. Nothing against a rule can be published or brought back by
+  going back a version, nor can a site without a banner say yes for its visitors. What was live
+  before stays, and the admin is told which workspaces it is, and where nobody can approve.
+- B313 [12] A tab left open while a new version goes live carries on: a page it can no longer
+  find is loaded afresh, where the person was going.
 - B309 [12] An admin downloads every person and each workspace they can open, with their role,
   where it comes from, when it ends, when they were last here and whether they have a
   second step.

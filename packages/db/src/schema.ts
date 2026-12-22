@@ -5,7 +5,12 @@ import { bigint, bigserial, boolean, customType, date, doublePrecision, index, i
 
 // B306: a brand, a region or a client with several workspaces. A role on it is a role in each of
 // them. For the whole instance, so no workspace and no row policy.
-export const workspaceGroups = pgTable("workspace_groups", { id: uuid().primaryKey().defaultRandom(), name: text().notNull(), createdAt: timestamp({ withTimezone: true }).notNull().defaultNow() });
+// rules is what every workspace in it has to keep to (B312).
+export const workspaceGroups = pgTable("workspace_groups", { id: uuid().primaryKey().defaultRandom(), name: text().notNull(), rules: jsonb().$type<Partial<Rules>>().notNull().default({}), createdAt: timestamp({ withTimezone: true }).notNull().defaultNow() });
+
+// approvals is the least a workspace may ask for before publishing. consent: every tool waits for a
+// yes from the visitor.
+export type Rules = { approvals: "off" | "protected" | "all"; consent: boolean };
 
 export const workspaces = pgTable(
   "workspaces",

@@ -2101,6 +2101,58 @@ test("B311 someone with several brands sees them side by side and added up in on
   await expect(page).toHaveURL(new RegExp(`/w/${birch}/performance\\?days=30`));
 });
 
+test("B312 an admin sets a rule for everyone, a group can only be stricter, and a workspace is told", async ({ page }) => {
+  // Of its own, as a rule here is for the whole install.
+  const own = await startConsole();
+  try {
+    const root = await own.user("Ola", { admin: true });
+    const ws = await own.workspace("Fern", [[root, "owner"]]);
+    await page.goto(`${own.url}/sign-in`);
+    await page.getByLabel("Email").fill(root.email);
+    await page.getByLabel("Password").fill(root.password);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await page.waitForURL((url) => url.pathname !== "/sign-in");
+    await page.goto(`${own.url}/accounts`);
+    await page.getByRole("tab", { name: "Rules" }).click();
+    await page.getByRole("combobox", { name: "A second person approves before publishing" }).click();
+    await page.getByRole("option", { name: /ad platforms/ }).click();
+    await expect(page.getByText("Nobody can approve at Fern yet.")).toBeVisible();
+    await page.getByRole("switch", { name: "Every tool waits for the visitor's yes" }).click();
+    await expect(page.getByRole("switch", { name: "Every tool waits for the visitor's yes" })).toBeChecked();
+    if (process.env["SHOTS"]) await page.screenshot({ path: `${process.env["SHOTS"]}/rules.png`, fullPage: true });
+
+    await page.goto(`${own.url}/`);
+    await page.getByRole("button", { name: "New group" }).click();
+    await page.getByRole("dialog").getByLabel("Name").fill("Woods");
+    await page.getByRole("dialog").getByRole("button", { name: "Make it" }).click();
+    await expect(page.getByRole("switch", { name: "Every tool waits for the visitor's yes" })).toBeDisabled();
+    await page.getByRole("combobox", { name: "A second person approves before publishing" }).click();
+    await expect(page.getByRole("option")).toHaveText(["For ad platforms, conversion events and consent", "For every change"]);
+    await page.keyboard.press("Escape");
+
+    await page.goto(`${own.url}/w/${ws}/settings`);
+    await expect(page.getByText("Your company asks for this at the least.")).toBeVisible();
+    await expect(page.getByRole("combobox", { name: "Approval before publishing" })).toHaveText(/ad platforms/);
+  } finally {
+    await own.close();
+  }
+});
+
+test("B313 a tab from before an upgrade opens a page whose file is gone", async ({ page }) => {
+  const hal = await app.user("Hal");
+  const ws = await app.workspace("Hal's shop", [[hal, "owner"]]);
+  await signIn(page, hal);
+  await page.goto(`${app.url}/w/${ws}`);
+  // As if the file had another name now, until the tab is loaded again.
+  let gone = 0;
+  await page.route("**/assets/ad-costs-*.js", (route) => (gone++ ? route.continue() : route.fulfill({ status: 404, body: "no such file" })));
+  await page.getByRole("navigation", { name: "Workspace" }).getByRole("link", { name: "Ad costs" }).click();
+  await expect(page.getByRole("heading", { name: "Ad costs", level: 1 })).toBeVisible();
+  await expect(page).toHaveURL(`${app.url}/w/${ws}/ad-costs`);
+  expect(gone).toBeGreaterThan(1);
+  expect((await page.request.get(`${app.url}/assets/old-1234.js`)).status()).toBe(404);
+});
+
 test("B277 an empty workspace shows an example of its numbers with the next step, until the first event", async ({ page }) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("New shop", [[mia, "owner"]]);

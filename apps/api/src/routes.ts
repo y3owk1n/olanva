@@ -15,6 +15,7 @@ import { ends, groupRoutes, hasOwner } from "./groups.js";
 import { approve, discard, draftView, publish, published, putDraft, rebase, rollback } from "./drafts.js";
 import { insightRoutes } from "./insights.js";
 import { observe } from "./observe.js";
+import { ruleRoutes, rulesFor, stricter } from "./rules.js";
 import { remember } from "./remember.js";
 import { overviewRoutes } from "./overview.js";
 import { preview } from "./preview.js";
@@ -131,21 +132,24 @@ export function routes(deps: ApiDeps) {
   // B142: only the workspaces the user belongs to.
   api.get("/workspaces", async (c) => {
     const a = c.get("actor");
-    const rows = await asSystem(deps.db, (tx) =>
-      tx
+    const [rows, rules] = await asSystem(deps.db, async (tx) => [
+      await tx
         .select({ id: workspaces.id, name: workspaces.name, kind: workspaces.kind, buyers: workspaces.buyers, currency: workspaces.currency, approvals: workspaces.approvals, role: access.role, approver: access.approver, group: workspaceGroups.name, groupId: workspaces.groupId })
         .from(access)
         .innerJoin(workspaces, eq(workspaces.id, access.workspaceId))
         .leftJoin(workspaceGroups, eq(workspaceGroups.id, workspaces.groupId))
         .where(eq(access.userId, a.userId))
         .orderBy(asc(workspaces.name)),
-    );
-    return c.json({ workspaces: rows.filter((w) => !a.keyWorkspace || w.id === a.keyWorkspace) });
+      await rulesFor(tx),
+    ] as const);
+    // rules: the least it may ask for, by its company (B312).
+    return c.json({ workspaces: rows.filter((w) => !a.keyWorkspace || w.id === a.keyWorkspace).map((w) => ({ ...w, rules: rules.get(w.id)! })) });
   });
 
   api.route("/", pluginRoutes(deps));
   api.route("/", overviewRoutes(deps));
   api.route("/", groupRoutes(deps));
+  api.route("/", ruleRoutes(deps));
 
   api.post("/workspaces", async (c) => {
     const a = c.get("actor");
@@ -256,6 +260,8 @@ export function routes(deps: ApiDeps) {
     );
     await c.get("ws")(async (tx) => {
       const { currency, ...rest } = b;
+      const least = (await rulesFor(tx, m.workspaceId)).get(m.workspaceId)!.approvals;
+      if (rest.approvals && stricter(rest.approvals, least) !== rest.approvals) throw new ApiError(409, `Your company asks for approval ${least === "all" ? "of every change" : "for ad platforms, conversion events and consent"}, so it can't ask for less here`);
       if (currency) await reportIn(tx, m.workspaceId, currency);
       if (Object.keys(rest).length) await tx.update(workspaces).set(rest).where(eq(workspaces.id, m.workspaceId));
       await audit(tx, m.workspaceId, c.get("actor"), deps.now(), "settings", null, b);

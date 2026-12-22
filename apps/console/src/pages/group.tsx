@@ -7,6 +7,7 @@ import { Bare } from "@/app/bare";
 import { AccessList, AddPerson, type Given } from "@/components/access-list";
 import { DirectoryRules } from "@/components/directory-rules";
 import { Confirm } from "@/components/confirm";
+import { RulesCard } from "@/components/rules";
 import { TextField } from "@/components/text-field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -103,6 +104,12 @@ export function GroupPage() {
         )}
       </section>
       {q.data.company && <DirectoryRules company={q.data.company} rules={g.directory} save={(b) => tell(() => call("PUT", `${at}/directory`, b))} remove={(name) => void tell(() => call("DELETE", `${at}/directory?${new URLSearchParams({ name })}`))} />}
+      {admin && (
+        <section aria-labelledby="rules" className="mt-10">
+          <h2 id="rules" className="mb-3 text-lg font-semibold">Rules</h2>
+          <RulesCard at={`${at}/rules`} />
+        </section>
+      )}
       <p className="mt-8 text-sm text-muted-foreground">
         A role given inside a workspace wins there, except over the group&apos;s owners. <Link to="/" className="font-medium text-foreground underline underline-offset-4">All workspaces</Link>
       </p>
