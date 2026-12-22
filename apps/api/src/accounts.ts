@@ -63,7 +63,8 @@ export function signIn(deps: ApiDeps) {
       const wait = await guard.wait(from, account);
       if (wait) return c.json({ message: `Too many tries. Wait ${wait} ${wait === 1 ? "minute" : "minutes"}, then try again` }, 429, { "retry-after": String(wait * 60) });
     }
-    const before = LOGGED[path] ? await emailOf(c.req.raw.headers) : null;
+    // Someone signed in already is proving their new second step, not signing in.
+    const before = LOGGED[path] || path === "/two-factor/verify-totp" ? await emailOf(c.req.raw.headers) : null;
     const res = await deps.auth.handler(c.req.raw);
     const say = (action: string, actor: string | null, detail?: unknown) => asSystem(deps.db, (tx) => logged(tx, { at: deps.now(), actor, action, ip: from, detail }));
     if (guessing && res.status >= 400 && res.status < 500) {
@@ -74,7 +75,7 @@ export function signIn(deps: ApiDeps) {
     }
     // A session begins: with a password, a code after one, or the company's sign-in.
     const made = res.headers.getSetCookie().find((x) => /session_token=[^;]+/.test(x) && !/max-age=0/i.test(x));
-    if (made && path !== "/get-session" && !LOGGED[path]) {
+    if (made && path !== "/get-session" && !before) {
       const email = await emailOf(new Headers({ cookie: made.split(";")[0]! }));
       if (email && path !== "/two-factor/enable") {
         await guard.right(from, account || email);
@@ -82,7 +83,7 @@ export function signIn(deps: ApiDeps) {
       }
     }
     if (LOGGED[path] && res.ok) await say(LOGGED[path], before);
-    if (path === "/two-factor/verify-totp" && res.ok && !made) await say("two-step.on", await emailOf(c.req.raw.headers));
+    if (path === "/two-factor/verify-totp" && res.ok && before) await say("two-step.on", before);
     return res;
   };
 }

@@ -241,7 +241,7 @@ function AddMember({ save }: { save: (email: string, role: Role, approver: boole
           <DialogHeader>
             <DialogTitle>Add a person</DialogTitle>
             <DialogDescription>
-              {me.instanceAdmin ? "Give a name to make a new account. Leave it empty to add someone who already has one." : "They need a Olanva account first. An instance admin makes accounts."}
+              {me.instanceAdmin ? "Give a name to make a new account. Leave it empty to add someone who already has one." : "They need an Olanva account first. An instance admin makes accounts."}
             </DialogDescription>
           </DialogHeader>
           <TextField label="Email" name="email" type="email" required />

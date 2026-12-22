@@ -42,7 +42,8 @@ export type Overview = {
   destinations: { name: string; module: string; title: string; enabled: boolean; stopped: boolean }[];
   sources: { id: string; name: string; module: string | null }[];
 };
-export type Me = { email: string; instanceAdmin: boolean; mail: boolean };
+// owesTwoStep: everyone here has a second step, and they still have to add theirs (B298).
+export type Me = { email: string; instanceAdmin: boolean; mail: boolean; twoStep: boolean; owesTwoStep: boolean };
 
 export type PrivacyRequest = {
   id: string;

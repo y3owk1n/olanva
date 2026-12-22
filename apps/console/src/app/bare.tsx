@@ -6,9 +6,10 @@ import { Badge } from "@/components/ui/badge";
 import { usePlugins } from "@/lib/plugin-file";
 import { useMe } from "@/lib/workspace";
 
-const PLACES = [
+const PLACES: { to: string; label: string; admin?: true }[] = [
   { to: "/", label: "Workspaces" },
   { to: "/tools", label: "Tools" },
+  { to: "/accounts", label: "Accounts", admin: true },
 ];
 
 // Pages outside a workspace: every workspace, and every tool.
@@ -24,7 +25,7 @@ export function Bare({ email, title, lede, action, children }: { email: string; 
             <Wordmark className="text-xl" />
           </Link>
           <nav aria-label="Main" className="flex gap-1 self-stretch max-sm:order-last max-sm:-mx-3 max-sm:basis-full">
-            {PLACES.map((p) => (
+            {PLACES.filter((p) => admin || !p.admin).map((p) => (
               <NavLink
                 key={p.to}
                 to={p.to}

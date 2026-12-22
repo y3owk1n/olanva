@@ -1,14 +1,15 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronsUpDown, Blocks, KeyRound, LayoutGrid, LogOut } from "lucide-react";
+import { ChevronsUpDown, Blocks, KeyRound, LayoutGrid, LogOut, ShieldCheck, UsersRound } from "lucide-react";
 import { toast } from "sonner";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { call } from "@/lib/api";
-import { showError } from "@/lib/workspace";
+import { showError, useMe } from "@/lib/workspace";
+import { TurnOffTwoStep, TurnOnTwoStep } from "@/components/two-step";
 import { TextField } from "@/components/text-field";
 
 const initials = (email: string) => email.slice(0, 2).toUpperCase();
@@ -18,6 +19,10 @@ export function Account({ email, compact = false }: { email: string; compact?: b
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [changing, setChanging] = useState(false);
+  const [step, setStep] = useState(false);
+  const me = useMe().data;
+  // Kept as it was when opened, so turning it on ends on the backup codes.
+  const [had, setHad] = useState(false);
   async function signOut() {
     await call("POST", "/api/auth/sign-out", {});
     qc.clear();
@@ -51,11 +56,22 @@ export function Account({ email, compact = false }: { email: string; compact?: b
                   <Blocks /> Tools
                 </Link>
               </DropdownMenuItem>
+              {me?.instanceAdmin && (
+                <DropdownMenuItem asChild>
+                  <Link to="/accounts">
+                    <UsersRound /> Accounts
+                  </Link>
+                </DropdownMenuItem>
+              )}
               <DropdownMenuSeparator />
             </>
           )}
           <DropdownMenuItem onSelect={() => setChanging(true)}>
             <KeyRound /> Change password
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => (setHad(me?.twoStep ?? false), setStep(true))}>
+            <ShieldCheck /> Two-step sign-in
+            <span className="ml-auto text-xs text-muted-foreground">{me?.twoStep ? "On" : "Off"}</span>
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => void signOut()}>
             <LogOut /> Sign out
@@ -63,6 +79,9 @@ export function Account({ email, compact = false }: { email: string; compact?: b
         </DropdownMenuContent>
       </DropdownMenu>
       <ChangePassword open={changing} onOpenChange={setChanging} />
+      <Dialog open={step} onOpenChange={setStep}>
+        <DialogContent>{had ? <TurnOffTwoStep onDone={() => setStep(false)} /> : <TurnOnTwoStep onDone={() => setStep(false)} />}</DialogContent>
+      </Dialog>
     </>
   );
 }

@@ -76,6 +76,7 @@ test("B298 a second step guards the password, and an admin can ask it of everyon
   const on = (await (await post(h.app, "/api/auth/two-factor/enable", { password: leo.password }, session)).json()) as { totpURI: string; backupCodes: string[] };
   expect((await post(h.app, "/api/auth/two-factor/verify-totp", { code: code(on.totpURI) }, session)).status).toBe(200);
 
+  expect((await log())[0]).toMatchObject({ actor: leo.email, action: "two-step.on" });
   // The password alone opens nothing now.
   const half = await signIn(leo);
   expect(await half.json()).toMatchObject({ twoFactorRedirect: true });

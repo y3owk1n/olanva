@@ -1876,6 +1876,70 @@ test("B292 B293 a new client starts from another one, and publishes what is read
   await expect(page.getByText(/already had stayed as they were/)).toBeVisible();
 });
 
+// What an authenticator app shows for a key now (RFC 6238).
+function codeFor(secret: string): string {
+  const bits = [...secret].map((c) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c).toString(2).padStart(5, "0")).join("");
+  const n = Buffer.alloc(8);
+  n.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
+  const d = createHmac("sha1", Buffer.from(bits.match(/.{8}/g)!.map((b) => parseInt(b, 2)))).update(n).digest();
+  return String((d.readUInt32BE(d[19]! & 15) & 0x7fffffff) % 1_000_000).padStart(6, "0");
+}
+
+test("B298 B299 someone turns on two-step sign-in and uses it, and an admin sees it, turns an account off, and reads what was done", async ({ page, browser }) => {
+  const [root, leo] = [await app.user("Gwen", { admin: true }), await app.user("Leo")];
+  await app.workspace("Leo's shop", [[leo, "owner"]]);
+  await signIn(page, leo);
+  await page.getByRole("button", { name: "Your account" }).click();
+  await page.getByRole("menuitem", { name: /Two-step sign-in/ }).click();
+  const box = page.getByRole("dialog");
+  await box.getByLabel("Your password").fill(leo.password);
+  await box.getByRole("button", { name: "Continue" }).click();
+  await expect(box.getByRole("img", { name: /QR code/ })).toBeVisible();
+  const key = (await box.locator("code").innerText()).replace(/\s/g, "");
+  await box.getByLabel("Code", { exact: true }).fill(codeFor(key));
+  await box.getByRole("button", { name: "Turn it on" }).click();
+  const backup = await box.getByRole("list", { name: "Backup codes" }).getByRole("listitem").first().innerText();
+  await box.getByRole("button", { name: "I've kept them" }).click();
+  await page.getByRole("button", { name: "Your account" }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
+
+  // The password, then a code. Lost the phone: a backup code, once.
+  await page.getByLabel("Email").fill(leo.email);
+  await page.getByLabel("Password").fill(leo.password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByLabel("Code from your authenticator app").fill("000000");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("alert")).toBeVisible();
+  await page.getByRole("button", { name: "Use a backup code" }).click();
+  await page.getByLabel("One of your backup codes").fill(backup);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page).not.toHaveURL(/sign-in/);
+
+  // An admin elsewhere.
+  const desk = await browser.newPage();
+  await signIn(desk, root);
+  await desk.goto(`${app.url}/accounts`);
+  const row = desk.getByRole("row").filter({ hasText: leo.email });
+  await expect(row).toContainText("Password and a code");
+  await expect(row).toContainText("Leo's shop");
+  await row.getByRole("button", { name: `Change ${leo.email}` }).click();
+  await desk.getByRole("menuitem", { name: "Turn off" }).click();
+  await desk.getByRole("alertdialog").getByRole("button", { name: "Turn off" }).click();
+  await expect(row).toContainText("Turned off");
+  await page.reload();
+  await expect(page).toHaveURL(/sign-in/);
+  await desk.getByRole("tab", { name: "Security log" }).click();
+  await expect(desk.getByRole("list", { name: "Security log" })).toContainText(new RegExp(`${root.email} turned off ${leo.email}.*${leo.email} turned on two-step sign-in`, "i"));
+  // Nobody else has any of it.
+  const mia = await app.user("Mia");
+  await app.workspace("Mia's shop", [[mia, "owner"]]);
+  await signIn(page, mia);
+  await page.goto(`${app.url}/accounts`);
+  await expect(page).not.toHaveURL(/accounts/);
+  await desk.close();
+});
+
 test("B277 an empty workspace shows an example of its numbers with the next step, until the first event", async ({ page }) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("New shop", [[mia, "owner"]]);

@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ShowMore } from "@/components/show-more";
 import { useSearchParams } from "react-router";
-import { History as HistoryIcon, RotateCcw, ScrollText } from "lucide-react";
+import { Download, History as HistoryIcon, RotateCcw, ScrollText } from "lucide-react";
 import { toast } from "sonner";
 import { Reveal } from "@/components/reveal";
 import { Badge } from "@/components/ui/badge";
@@ -190,7 +190,7 @@ const target = (e: AuditEntry, names: Record<string, string>) => {
 };
 
 function Audit() {
-  const { path } = useWorkspace();
+  const { path, ws } = useWorkspace();
   const names = useItemNames();
   const q = useInfiniteQuery({
     queryKey: ["audit", path],
@@ -211,6 +211,14 @@ function Audit() {
   if (!entries) return null;
   if (entries.length === 0) return <Nothing icon={<ScrollText />} title="Nothing logged yet" text="What each person changes shows here." />;
   return (
+    <div className="grid gap-4">
+      {can(ws, "manage") && (
+        <Button asChild variant="outline" className="justify-self-end">
+          <a href={`/api/v1${path}/audit.csv`} download>
+            <Download /> Download it all
+          </a>
+        </Button>
+      )}
     <div className="rounded-xl border bg-card">
     <Table>
       <TableHeader>
@@ -237,6 +245,7 @@ function Audit() {
       </TableBody>
     </Table>
     <ShowMore q={q} what="entries" />
+    </div>
     </div>
   );
 }

@@ -1041,3 +1041,33 @@ Why not Kafka or another queue: one database to run is a promise to those who ho
 
 The rules of who is who have two ways through them now. One test routes the same messy
 events both ways and expects the same people (B294).
+
+## D46. Sign-in is Better Auth's, and who may sign in is ours
+
+Two-step codes and OpenID Connect come from Better Auth, which was here already.
+Nothing about passwords, codes or tokens is written here. What Olanva adds is what
+a company asks of it: a limit on guessing that every process shares, one place to see
+and stop every account, and a log of it all.
+
+Better Auth answers on many more endpoints than the console uses. The api passes on
+only those it needs, so none of the rest is a way round what is checked and logged.
+
+An admin makes every account, which vouches for its email. So the company's sign-in
+joins the account with that email, and lets nobody new in unless `OLANVA_SSO_SIGN_UP`
+says to. Someone who only signs in through the company isn't asked for a second step
+here, as the company has its own.
+
+Not yet: SAML, for identity providers that speak only that, and SCIM, which turns accounts
+off here when a person leaves the company. Until then an admin does that by hand.
+
+## D47. Visits are written down as they happen
+
+Performance and Journeys used to work visits out from every event each time a page was
+opened. With five million events that took four and a half minutes. The router already
+sees each person's events in order, so it now writes each visit, with how it came, to
+`visits`. A chart reads those.
+
+The rules of a visit live in one place (`packages/insights/src/visits.ts`). They run as
+events are routed, again for one person when people are joined or taken apart, and once
+over everything when an install from before is upgraded. A test holds the first to the
+last (B247).

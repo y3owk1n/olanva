@@ -679,6 +679,25 @@ payload a destination module produces. The tag is the build order step in
   that is already being sent.
 - B295 [12] The collector and the api say they are alive at `/healthz` and ready for work
   at `/readyz`. Told to stop, they finish the requests they have before they end.
+- B296 [12] The console tells a browser to run only its own code, to send nothing
+  elsewhere, never to be framed by another site, and to keep nothing the api answers.
+  Only the sign-in endpoints the console uses exist.
+- B297 [12] After eight wrong tries from one address for one account in a quarter of an
+  hour, that address waits. One address is held at 40 for all accounts, and one account
+  at 100 from everywhere, so nobody can cheaply lock a person out. Every api process
+  counts together.
+- B298 [12] Anyone can add a second step to their password: a code from an app on their
+  phone, or a backup code that works once. An admin who has it can ask it of everyone,
+  and then a person without it adds it before anything else.
+- B299 [12] An admin sees every account: where it belongs, how it signs in and when it was
+  last here. One turned off is signed out at once and its API keys stop. One reset gets a
+  new password, shown once, and its second step is cleared. Nobody changes their own.
+- B300 [12] Every sign-in, failed one, account change, plugin change and new workspace is in
+  a security log, with who, when and from where. It and each workspace's history
+  download as a spreadsheet. What was typed at a failed sign-in is never kept.
+- B301 [12] People sign in through their company's own identity provider, over OpenID
+  Connect, into the account an admin made for that email. Someone without one is told so,
+  unless the install lets the company's people in. Passwords can be turned off.
 - B244 [12] The tools page shows everyone every destination and source, built
   in, installed or listed by the index, and which of their workspaces use it.
   Each opens straight into setting it up. An admin installs there, sees when it
