@@ -1,4 +1,5 @@
 import type { CodelessRule, Destination, Draft, Module, Rule } from "@/lib/api";
+import { CALLS } from "@/lib/format";
 import type { KnownEvent } from "@/components/event-picker";
 
 // What an event means, as something a person does.
@@ -48,14 +49,38 @@ export function track(name: string, d: Draft, known: KnownEvent[], now = Date.no
   return { name, planned: name in d.config.plan, stage, count: seen?.count ?? 0, lastSeenAt: seen?.lastSeenAt ?? null, sources: seen?.sources ?? [], rules };
 }
 
-// What a tool gets an event as (B258), or undefined when it is not sent. refused is a tool with a
-// closed list of names that this one isn't on.
-export function arrival(d: Destination, module: Module, event: string): { as?: string; own: boolean; some: boolean; refused: boolean } {
-  const rule: Rule | undefined = d.events ? (d.events[event] ?? d.events["*"]) : {};
-  const name = rule?.as ?? event;
+// What a tool gets an event as (B258), judged as the router does. why is what keeps it from going:
+// switched off, not one picked for a tool that takes only picked ones, a name the tool doesn't
+// know, or a tool that takes no events at all.
+export type Arrival = { as?: string; own: boolean; some: boolean; batch: boolean; why?: "off" | "unpicked" | "unknown" | "audiences" };
+export function arrival(d: Destination, module: Module, event: string): Arrival {
+  const none = { own: false, some: false, batch: false };
+  if (module.category === "warehouse") return { ...none, as: event, batch: true };
+  if (module.audience && !module.events) return { ...none, why: "audiences" };
+  const rule: Rule | undefined = d.events ? (d.events[event] ?? d.events["*"]) : module.events ? undefined : {};
+  if (!rule) return { ...none, why: "unpicked" };
+  if (rule.off) return { ...none, why: "off" };
+  const name = rule.as ?? event;
   const own = module.arrivesAs?.[name] ?? (module.names?.includes(name) ? name : undefined);
-  const as = rule && (own ?? (module.names ? undefined : name));
-  return { ...(as && { as }), own: !!own, some: !!rule?.when, refused: !!rule && !as };
+  // Page views and the like go by their own calls, which every tool knows.
+  if (!own && module.names && !(event in CALLS)) return { ...none, why: "unknown" };
+  return { as: own ?? name, own: !!own, some: !!rule.when, batch: false };
+}
+
+// Switches one event on or off for one tool, leaving the rest of what it gets alone (B262).
+export function send(d: Destination, module: Module, event: string, on: boolean): void {
+  if (on) {
+    const { off: _, ...rule } = d.events?.[event] ?? {};
+    d.events ??= {};
+    if ("*" in d.events && !Object.keys(rule).length) delete d.events[event];
+    else d.events[event] = rule;
+    return;
+  }
+  // No list means every event, except for a tool that takes only picked ones.
+  if (!module.events) d.events ??= { "*": {} };
+  if (d.events && "*" in d.events) d.events[event] = { ...d.events[event], off: true };
+  else delete d.events?.[event];
+  if (module.events && d.events && !Object.keys(d.events).length) delete d.events;
 }
 
 // A rule's id, made for the person so they never have to.

@@ -667,6 +667,45 @@ test("B258 a destination says what its tool gets in the tool's own names, and co
   await expect(page.getByRole("list", { name: "Analytics lets through" })).not.toContainText("Pinterest");
 });
 
+test("B262 B263 a marketer sees which tool didn't get an event and why, sends it again, and switches it off for one tool", async ({ page }) => {
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("Flow shop", [[mia, "owner"]]);
+  const s = await app.sources(ws);
+  const event = (name: string, i: number) => ({ type: "track", event: name, messageId: crypto.randomUUID(), userId: `u-${i}` });
+  await signIn(page, mia);
+  await addWebhook(page, ws, "crm", vendor.url);
+  await publish(page);
+  vendor.respond({ status: 400, body: { error: "no such field" } });
+  await s.fromServer([event("Order Completed", 1)]);
+  await app.work();
+  await s.fromServer([event("Order Completed", 2), event("Signed Up", 2)]);
+  await app.work();
+
+  await page.goto(`${app.url}/w/${ws}/flow`);
+  await expect(page.getByRole("list", { name: "Needs a look" })).toContainText("Webhook didn't take 1 of 2 Order Completed.");
+  const square = page.getByRole("button", { name: /^Order Completed to Webhook/ });
+  await expect(square).toHaveAccessibleName("Order Completed to Webhook, 1 got there, 1 failed");
+  await square.click();
+  const sheet = page.getByRole("dialog");
+  await expect(sheet.getByRole("region", { name: "What became of them" })).toContainText("1 of 2 got there");
+  await sheet.getByRole("button", { name: "Try Webhook's failed ones again" }).click();
+  await expect(page.getByText("Sending Webhook's failed ones again")).toBeVisible();
+  await app.replay();
+  // The page looks again by itself.
+  await expect(sheet.getByRole("region", { name: "What became of them" })).toContainText("2 of 2 got there", { timeout: 20_000 });
+
+  await sheet.getByRole("switch").click();
+  await expect(sheet.getByRole("switch")).not.toBeChecked();
+  await page.keyboard.press("Escape");
+  await expect(square).toHaveAccessibleName("Order Completed to Webhook, Not sent");
+  await expect(page.getByRole("button", { name: /^Signed Up to Webhook/ })).toHaveAccessibleName("Signed Up to Webhook, 1 got there");
+  await publish(page);
+  const before = vendor.requests.length;
+  await s.fromServer([event("Order Completed", 3), event("Signed Up", 3)]);
+  await app.work();
+  expect(vendor.requests.slice(before).flatMap((r) => r.body.batch.map((e: { event: string }) => e.event))).toEqual(["Signed Up"]);
+});
+
 test("B259 a campaign link is counted where it said it would be, and B260 its numbers download as a spreadsheet no cell of which is a formula", async ({ page }) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("Link shop", [[mia, "owner"]]);

@@ -76,7 +76,7 @@ export type Transform =
   | { op: "join"; separator: string }
   | { op: "pick"; field: string };
 export type FieldRule = { to: string; from?: string; value?: Scalar; transforms?: Transform[]; when?: Condition };
-export type Rule = { path?: Path; as?: string; when?: Condition; fields?: FieldRule[] };
+export type Rule = { off?: true; path?: Path; as?: string; when?: Condition; fields?: FieldRule[] };
 export type Destination = {
   module: string;
   connection?: string;

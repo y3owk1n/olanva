@@ -15,6 +15,7 @@ import { Switch } from "@/components/ui/switch";
 import type { Config, Draft, PlanEntry } from "@/lib/api";
 import { ago, count } from "@/lib/format";
 import { arrival, means, ruleName, track, type Tracked } from "@/lib/tracking";
+import { useReach } from "@/lib/reach";
 import { cn } from "@/lib/utils";
 import { can, Failed, useDraft, useWorkspace } from "@/lib/workspace";
 import { useCatalogue } from "./destinations";
@@ -173,11 +174,13 @@ export function TrackedEventPage() {
 // Three stops joined by a line that is drawn as far as the event has come.
 function Way({ t, d, edit, setUp }: { t: Tracked; d: Draft; edit: boolean; setUp: () => void }) {
   const modules = useCatalogue().data ?? [];
+  const reach = useReach().data;
   const tools = Object.entries(d.config.destinations).flatMap(([key, x]) => {
     const module = modules.find((m) => m.name === x.module);
     if (!module || !x.enabled) return [];
     const a = arrival(x, module, t.name);
-    return a.as ? [{ key, title: module.title, as: a.as, soon: d.changes.some((c) => c.item === `destinations.${key}` && c.change === "added") }] : [];
+    const got = reach?.cells.find((c) => c.event === t.name && c.destination === key);
+    return a.as ? [{ key, title: module.title, as: a.as, batch: a.batch, got, soon: d.changes.some((c) => c.item === `destinations.${key}` && c.change === "added") }] : [];
   });
   const caught = t.stage !== "missing";
   const live = tools.some((x) => !x.soon);
@@ -237,17 +240,18 @@ function Way({ t, d, edit, setUp }: { t: Tracked; d: Draft; edit: boolean; setUp
           <ul className="grid gap-1" aria-label="Tools that get it">
             {tools.slice(0, 6).map((x) => (
               <li key={x.key}>
-                <Link to={`../../destinations/${x.key}`} relative="path" className="font-medium underline-offset-4 hover:underline">
+                <Link to={`../../flow?${new URLSearchParams({ event: t.name, to: x.key })}`} relative="path" className="font-medium underline-offset-4 hover:underline">
                   {x.title}
                 </Link>
                 {(x.as !== t.name || x.soon) && <span className="text-muted-foreground">{x.as !== t.name && ` as ${x.as}`}{x.soon && ", once published"}</span>}
+                {x.got && !x.batch && <span className={cn("block text-xs", x.got.failed ? "text-fault" : "text-muted-foreground")}>{x.got.failed ? `${count(x.got.failed)} failed this week` : `${count(x.got.sent)} got there this week`}</span>}
               </li>
             ))}
           </ul>
         ) : (
           <>
             <p className="text-muted-foreground">No tool gets it yet. It still counts in your numbers.</p>
-            <Link to="../../destinations" relative="path" className="mt-1 inline-block font-medium underline underline-offset-4">
+            <Link to="../../flow" relative="path" className="mt-1 inline-block font-medium underline underline-offset-4">
               Send it to a tool
             </Link>
           </>

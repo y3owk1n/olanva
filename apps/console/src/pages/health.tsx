@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Link } from "react-router";
@@ -125,7 +125,7 @@ function RuleFires({ rules }: { rules: Health["rules"] }) {
               <Alert variant="destructive">
                 <TriangleAlert />
                 <AlertTitle>{r.id} stopped firing</AlertTitle>
-                <AlertDescription>It fired every day for a week and not once yesterday. The page may have changed. Test it on the live site from Codeless events.</AlertDescription>
+                <AlertDescription>It fired every day for a week and not once yesterday. The page may have changed. Try it on your site from Tracking.</AlertDescription>
               </Alert>
             )}
             <DayCounts days={r.days} label={`${r.id} per day`} />
@@ -206,6 +206,12 @@ function Alerts() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["alerts", path] }),
     onError: showError,
   });
+  // Sent here by a link to #alerts, which is only on the page once loaded.
+  const heading = useRef<HTMLHeadingElement>(null);
+  const loaded = !!q.data;
+  useEffect(() => {
+    if (loaded && window.location.hash === "#alerts") heading.current?.scrollIntoView({ block: "start" });
+  }, [loaded]);
   const rules = q.data?.rules ?? [];
   const byId = new Map(rules.map((r) => [r.id, r]));
   const open = (q.data?.alerts ?? []).filter((a) => !a.closedAt);
@@ -214,7 +220,7 @@ function Alerts() {
     <section aria-labelledby="alerts" className="mt-12">
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 id="alerts" className="text-lg font-semibold">
+          <h2 ref={heading} id="alerts" className="text-lg font-semibold">
             Alerts
           </h2>
           <p className="mt-0.5 text-sm text-muted-foreground">Get an email, or a Slack or Discord message, when something needs a look.</p>

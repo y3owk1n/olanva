@@ -8,7 +8,7 @@ import { asSystem, members, sourceState, workspaces, type Role } from "@fluxwren
 import { catalogue } from "@fluxwren/destinations";
 import { createIngest } from "@fluxwren/ingest";
 import { freshBucket, freshDatabase, seedSource, testS3 } from "@fluxwren/testkit";
-import { deliverDue, evaluateAudiences, flushRawLog, pullSources, routeBatch, runPrivacy, runWarehouses, VersionCache } from "@fluxwren/worker";
+import { deliverDue, evaluateAudiences, flushRawLog, pullSources, routeBatch, runPrivacy, runReplay, runWarehouses, VersionCache } from "@fluxwren/worker";
 
 const consoleDir = fileURLToPath(new URL("../../apps/console/dist", import.meta.url));
 
@@ -87,6 +87,14 @@ export async function startConsole(vendorFetch?: typeof fetch) {
     await deliverDue({ db: t.db, versions, catalogue, now: () => new Date(), secretKey, ...(vendorFetch && { fetch: vendorFetch }) });
   }
 
+  // The replays asked for, and the deliveries they queue.
+  async function replay() {
+    const versions = new VersionCache(t.db);
+    bucket ??= await freshBucket(s3);
+    while ((await runReplay({ db: t.db, versions, catalogue, now: () => new Date(), s3, bucket })) > 0);
+    await work();
+  }
+
   // One pass of the worker's pulls, against a stand-in for the app's API. The lease is cleared
   // first, so each call runs every pull source.
   async function pull(api: typeof fetch) {
@@ -129,7 +137,7 @@ export async function startConsole(vendorFetch?: typeof fetch) {
     batch,
     hook,
     work,
-    pull,
+    pull, replay,
     advance: (ms: number) => void (offset += ms),
     close: async () => {
       // Pages still polling would otherwise reach a dropped database.

@@ -685,10 +685,10 @@ function Arrives({ d, module }: { d: Destination; module: Module }) {
   return (
     <div className="mb-10">
       <h2 className="text-xl font-semibold">What {module.title} gets</h2>
-      <p className="mt-1 mb-4 text-muted-foreground">Your events from the last 30 days, and what {module.title} calls each one.</p>
+      <p className="mt-1 mb-4 text-muted-foreground">Your events from the last 30 days, and what {module.title} calls each one. <Link to="../../flow" relative="path" className="text-foreground underline underline-offset-4">See how many got there</Link></p>
       <ul aria-label={`What ${module.title} gets`} className="grid gap-px overflow-hidden rounded-xl border bg-border">
         {events.map((e) => {
-          const { as, own, some, refused } = arrival(d, module, e.name);
+          const { as, own, some, why } = arrival(d, module, e.name);
           return (
             <li key={e.name} className="grid grid-cols-[minmax(0,1fr)_3.5rem_minmax(0,1fr)] items-center gap-3 bg-card px-4 py-2.5">
               <span className="min-w-0">
@@ -710,7 +710,7 @@ function Arrives({ d, module }: { d: Destination; module: Module }) {
                 ) : (
                   <>
                     <span className="block text-muted-foreground">Not sent</span>
-                    {refused && <span className="block text-xs text-muted-foreground">{module.title} has no such event. Add it below and pick one.</span>}
+                    {why === "unknown" && <span className="block text-xs text-muted-foreground">{module.title} has no such event. Add it below and pick one.</span>}
                   </>
                 )}
               </span>
@@ -755,7 +755,14 @@ function Rules({ d, module, edit, update }: { d: Destination; module: Module; ed
             <TableRow key={k}>
               <TableCell className="font-mono text-[13px]">{keyLabel(k)}</TableCell>
               <TableCell>
-                <Select value={r.path ?? module.defaultPath} disabled={!edit || paths.length === 1} onValueChange={(v) => set(k, { ...r, path: v as Path })}>
+                <Select
+                  value={r.off ? "off" : (r.path ?? module.defaultPath)}
+                  disabled={!edit}
+                  onValueChange={(v) => {
+                    const { off: _off, ...rest } = r;
+                    set(k, v === "off" ? { ...rest, off: true } : { ...rest, ...(paths.length > 1 && { path: v as Path }) });
+                  }}
+                >
                   <SelectTrigger size="sm" aria-label={`Path for ${k}`}>
                     <SelectValue />
                   </SelectTrigger>
@@ -765,6 +772,7 @@ function Rules({ d, module, edit, update }: { d: Destination; module: Module; ed
                         {PATHS[p]}
                       </SelectItem>
                     ))}
+                    <SelectItem value="off">Not sent</SelectItem>
                   </SelectContent>
                 </Select>
               </TableCell>
