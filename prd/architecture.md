@@ -643,7 +643,7 @@ FW_ROLLUP_DAYS            default 90, the audience lookback (D25)
 FW_TRUSTED_PROXIES        proxies whose X-Forwarded-For the collector believes: CIDRs, comma separated, or "all"
 FW_PLUGIN_DIR             default ./plugins. Where each process installs the pinned plugins (D30)
 FW_NPM_REGISTRY           default npm's public registry. Where plugins are looked up and installed from, such as a team's private one (D30)
-FW_PLUGIN_INDEX           default unset, no index. The URL or file of the compiled plugin index (index/dist/index.json) the api lists and blocks from, read every minute (D37)
+FW_PLUGIN_INDEX           default unset, no index. The URL or file of the compiled plugin index (index/dist/index.json) the api lists and blocks from, read every 45 seconds (D37)
                           behind a platform proxy (Vercel, Netlify). Default: loopback and private ranges
 ```
 

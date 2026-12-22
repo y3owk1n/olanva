@@ -31,7 +31,7 @@ const registry = process.env["FW_NPM_REGISTRY"];
 const plugins = new Plugins(db, { dir: process.env["FW_PLUGIN_DIR"] ?? "plugins", ...(registry && { registry }) });
 await plugins.sync();
 plugins.watch();
-// The plugin index (D37), read every minute. Its blocks reach every process through the plugins
+// The plugin index (D37), read every 45 seconds so a block lands within a minute. Its blocks reach every process through the plugins
 // table (B240). A failed read keeps the last copy.
 const indexSource = process.env["FW_PLUGIN_INDEX"];
 const index = indexSource ? new PluginIndex(indexSource) : undefined;
@@ -43,7 +43,7 @@ if (index) {
       .then(() => plugins.sync())
       .catch((err) => process.stderr.write(`plugin index not read: ${err instanceof Error ? err.message : String(err)}\n`));
   await read();
-  setInterval(read, 60_000).unref();
+  setInterval(read, 45_000).unref();
 }
 const publicUrl = env("FW_PUBLIC_URL");
 const auth = createAuth({ pool: db.$client, secret: env("FW_AUTH_SECRET"), baseURL: publicUrl });
