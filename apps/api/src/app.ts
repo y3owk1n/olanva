@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { isAPIError } from "better-auth/api";
 import { Hono } from "hono";
+import { compress } from "hono/compress";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { signIn } from "./accounts.js";
 import { actor } from "./actor.js";
@@ -22,6 +23,8 @@ export function createApi(deps: ApiDeps) {
     return c.json({ error: { message: "something went wrong on the server" } }, 500);
   });
   app.use("*", headers(deps.publicUrl));
+  // Not the live view, which it knows to leave alone.
+  app.use("*", compress());
   app.on(["GET", "POST"], "/api/auth/*", signIn(deps));
   // What the sign-in page offers, before anyone has signed in.
   app.get("/api/sign-in", (c) => c.json({ password: !deps.sso?.only, company: deps.sso?.name ?? null }));

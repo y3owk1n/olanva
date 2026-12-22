@@ -1,41 +1,13 @@
-import { StrictMode } from "react";
+import { StrictMode, type ComponentType } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createBrowserRouter, RouterProvider } from "react-router";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ApiFailure } from "@/lib/api";
-import { Shell } from "@/app/shell";
 import { SignIn } from "@/pages/sign-in";
-import { Workspaces } from "@/pages/workspaces";
-import { ToolMaker } from "@/pages/tool-maker";
 import { Gate } from "@/app/gate";
-import { Accounts } from "./pages/accounts";
-import { Tools } from "@/pages/tools";
 import { Crashed, NotFound } from "@/pages/dead-end";
-import { Home } from "@/pages/home";
-import { Events, EventView } from "@/pages/events";
-import { MatchingPage } from "@/pages/matching";
-import { Profiles, ProfileView } from "@/pages/profiles";
-import { Destinations, DestinationView } from "@/pages/destinations";
-import { ConsentPage } from "@/pages/consent";
-import { TrackingPage } from "@/pages/tracking";
-import { TrackedEventPage } from "@/pages/tracked-event";
-import { AudiencesPage } from "@/pages/audiences";
-import { HealthPage } from "@/pages/health";
-import { History } from "@/pages/history";
-import { Settings } from "@/pages/settings";
-import { ImportPage } from "@/pages/import";
-import { CompaniesPage } from "@/pages/companies";
-import { JourneysPage } from "@/pages/journeys";
-import { FlowPage } from "@/pages/flow";
-import { LinksPage } from "@/pages/links";
-import { AdCostsPage } from "@/pages/ad-costs";
-import { OfflinePage } from "@/pages/offline";
-import { PerformancePage } from "@/pages/performance";
-import { PrivacyPage } from "@/pages/privacy";
-import { Sources } from "./pages/sources";
-import { SourcePage } from "@/pages/source";
 import "./index.css";
 
 const queries = new QueryClient({
@@ -47,52 +19,64 @@ const queries = new QueryClient({
   },
 });
 
+// Each page is its own file, fetched when first opened, so signing in loads only what it shows.
+const page = <N extends string>(load: () => Promise<Record<N, ComponentType>>, name: N) => ({ lazy: async () => ({ Component: (await load())[name] }) });
+// A newer version went live since this tab was opened, and the page asked for has a new file name.
+addEventListener("vite:preloadError", (e) => {
+  const last = Number(sessionStorage.getItem("reloaded"));
+  if (Date.now() - last < 10_000) return;
+  sessionStorage.setItem("reloaded", String(Date.now()));
+  e.preventDefault();
+  location.reload();
+});
+
 const router = createBrowserRouter([
   {
     errorElement: <Crashed alone />,
+    hydrateFallbackElement: <></>,
     children: [
       { path: "/sign-in", element: <SignIn /> },
       {
         element: <Gate />,
         children: [
-          { path: "/", element: <Workspaces /> },
-          { path: "/accounts", element: <Accounts /> },
-          { path: "/tools", element: <Tools /> },
-          { path: "/tools/make", element: <ToolMaker /> },
+          { path: "/", ...page(() => import("@/pages/workspaces"), "Workspaces") },
+          { path: "/accounts", ...page(() => import("@/pages/accounts"), "Accounts") },
+          { path: "/tools", ...page(() => import("@/pages/tools"), "Tools") },
+          { path: "/tools/make", ...page(() => import("@/pages/tool-maker"), "ToolMaker") },
           {
             path: "/w/:ws",
-            element: <Shell />,
+            ...page(() => import("@/app/shell"), "Shell"),
             children: [
               {
                 // Inside the shell, so the sidebar stays when a page breaks.
                 errorElement: <Crashed />,
                 children: [
-                  { index: true, element: <Home /> },
-                  { path: "performance", element: <PerformancePage /> },
-                  { path: "journeys", element: <JourneysPage /> },
-                  { path: "links", element: <LinksPage /> },
-                  { path: "offline", element: <OfflinePage /> },
-                  { path: "ad-costs", element: <AdCostsPage /> },
-                  { path: "flow", element: <FlowPage /> },
-                  { path: "companies", element: <CompaniesPage /> },
-                  { path: "events", element: <Events /> },
-                  { path: "events/:eventId", element: <EventView /> },
-                  { path: "profiles", element: <Profiles /> },
-                  { path: "matching", element: <MatchingPage /> },
-                  { path: "profiles/:profileId", element: <ProfileView /> },
-                  { path: "destinations", element: <Destinations /> },
-                  { path: "destinations/:name", element: <DestinationView /> },
-                  { path: "tracking", element: <TrackingPage /> },
-                  { path: "tracking/:event", element: <TrackedEventPage /> },
-                  { path: "audiences", element: <AudiencesPage /> },
-                  { path: "consent", element: <ConsentPage /> },
-                  { path: "health", element: <HealthPage /> },
-                  { path: "history", element: <History /> },
-                  { path: "settings", element: <Settings /> },
-                  { path: "sources", element: <Sources /> },
-                  { path: "sources/:id", element: <SourcePage /> },
-                  { path: "import", element: <ImportPage /> },
-                  { path: "privacy", element: <PrivacyPage /> },
+                  { index: true, ...page(() => import("@/pages/home"), "Home") },
+                  { path: "performance", ...page(() => import("@/pages/performance"), "PerformancePage") },
+                  { path: "journeys", ...page(() => import("@/pages/journeys"), "JourneysPage") },
+                  { path: "links", ...page(() => import("@/pages/links"), "LinksPage") },
+                  { path: "offline", ...page(() => import("@/pages/offline"), "OfflinePage") },
+                  { path: "ad-costs", ...page(() => import("@/pages/ad-costs"), "AdCostsPage") },
+                  { path: "flow", ...page(() => import("@/pages/flow"), "FlowPage") },
+                  { path: "companies", ...page(() => import("@/pages/companies"), "CompaniesPage") },
+                  { path: "events", ...page(() => import("@/pages/events"), "Events") },
+                  { path: "events/:eventId", ...page(() => import("@/pages/events"), "EventView") },
+                  { path: "profiles", ...page(() => import("@/pages/profiles"), "Profiles") },
+                  { path: "matching", ...page(() => import("@/pages/matching"), "MatchingPage") },
+                  { path: "profiles/:profileId", ...page(() => import("@/pages/profiles"), "ProfileView") },
+                  { path: "destinations", ...page(() => import("@/pages/destinations"), "Destinations") },
+                  { path: "destinations/:name", ...page(() => import("@/pages/destinations"), "DestinationView") },
+                  { path: "tracking", ...page(() => import("@/pages/tracking"), "TrackingPage") },
+                  { path: "tracking/:event", ...page(() => import("@/pages/tracked-event"), "TrackedEventPage") },
+                  { path: "audiences", ...page(() => import("@/pages/audiences"), "AudiencesPage") },
+                  { path: "consent", ...page(() => import("@/pages/consent"), "ConsentPage") },
+                  { path: "health", ...page(() => import("@/pages/health"), "HealthPage") },
+                  { path: "history", ...page(() => import("@/pages/history"), "History") },
+                  { path: "settings", ...page(() => import("@/pages/settings"), "Settings") },
+                  { path: "sources", ...page(() => import("@/pages/sources"), "Sources") },
+                  { path: "sources/:id", ...page(() => import("@/pages/source"), "SourcePage") },
+                  { path: "import", ...page(() => import("@/pages/import"), "ImportPage") },
+                  { path: "privacy", ...page(() => import("@/pages/privacy"), "PrivacyPage") },
                   { path: "*", element: <NotFound /> },
                 ],
               },

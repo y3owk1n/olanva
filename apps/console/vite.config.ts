@@ -9,6 +9,8 @@ const { hostname: host, protocol } = new URL(process.env["OLANVA_PUBLIC_URL"] ??
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  // The console allows no font written into a stylesheet (B296), so each stays a file.
+  build: { assetsInlineLimit: (file) => (/\.woff2?$/.test(file) ? false : undefined) },
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   server: {
     port: 5173,
