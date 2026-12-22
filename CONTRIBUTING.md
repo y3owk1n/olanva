@@ -75,4 +75,5 @@ a test.
 
 ## Commits
 
-Small ones, each doing one thing, written as `type(scope): what changed`.
+One change each, written as `type(scope): short command`, such as
+`fix(links): keep pasted url`. [AGENTS.md](AGENTS.md) has the full rule.

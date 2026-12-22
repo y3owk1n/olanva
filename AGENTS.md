@@ -1,0 +1,40 @@
+# Working on Olanva
+
+A self-hosted customer data platform for marketers. In alpha.
+
+- **What it is and why:** `prd/product.md`, then `prd/decisions.md`. Names come
+  from `prd/glossary.md`.
+- **What it promises:** `prd/behaviours.md`. Each has a number, such as B251. A
+  change in behaviour changes its line there, and its test names the number.
+- **How it looks and sounds:** `docs/brand.md`. Read it before touching anything
+  a person sees.
+- **Running it:** `CONTRIBUTING.md`.
+
+## Rules that aren't obvious
+
+- The marketer comes first. Correct, then easy, then more tools.
+- The console uses shadcn parts from `components/ui`. Don't hand-roll one.
+- A marketer picks an event from a list and never types its name.
+- Amounts are kept as paid and changed to another currency only when read (D39).
+- Never add amounts in two currencies.
+- A new workspace table needs row-level security, written by hand in its
+  migration. Copy `packages/db/migrations/0002_rls.sql`.
+- Run `pnpm test` in a package, not bare `vitest`, so types are checked too.
+
+## Commits
+
+`type(scope): short command`. A verb first, 3 to 6 words, lowercase.
+
+- `feat(performance): add refunds`
+- `fix(links): keep pasted url`
+- `docs(brand): add brand guide`
+
+Name the change and stop. No commas, no body, no behaviour numbers, no
+attribution lines. Types are `feat`, `fix`, `docs`, `test`, `refactor`, `chore`
+and `build`. The scope is the package, page or tool. One change per commit, on
+`main`.
+
+## Done means
+
+`pnpm turbo run typecheck build` passes, the package's tests pass, and for
+anything seen, the browser tests in `e2e` pass and you looked at it.
