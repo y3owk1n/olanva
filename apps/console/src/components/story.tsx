@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { BadgeCheck, Eye, Handshake, Heart, LogIn, Mail, MousePointer2, ShoppingBag, ShoppingCart, WalletCards, type LucideIcon } from "lucide-react";
+import { BadgeCheck, Undo2, Eye, Handshake, Heart, LogIn, Mail, MousePointer2, ShoppingBag, ShoppingCart, WalletCards, type LucideIcon } from "lucide-react";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { get } from "@/lib/api";
@@ -19,6 +19,7 @@ export const KNOWN: Record<string, { icon: LucideIcon; text: string }> = {
   "Product Added to Wishlist": { icon: Heart, text: "Saved" },
   "Checkout Started": { icon: WalletCards, text: "Started checkout" },
   "Order Completed": { icon: ShoppingBag, text: "Bought" },
+  "Order Refunded": { icon: Undo2, text: "Got money back" },
   "Signed Up": { icon: LogIn, text: "Signed up" },
   "Lead Created": { icon: Mail, text: "Became a lead" },
   "Lead Qualified": { icon: BadgeCheck, text: "Was qualified" },
@@ -27,7 +28,7 @@ export const KNOWN: Record<string, { icon: LucideIcon; text: string }> = {
 };
 // The events a sale is.
 const PAID = new Set(["Order Completed", "Deal Won"]);
-const sold = (l: Line) => l.paid !== undefined || l.text === "Bought" || l.text === "Signed a deal";
+const sold = (l: Line) => (l.paid !== undefined && !l.paid.startsWith("-")) || l.text === "Bought" || l.text === "Signed a deal";
 const list = (names: string[]) => {
   const once = [...new Set(names)];
   return new Intl.ListFormat("en").format(once.length > 4 ? [...once.slice(0, 3), `${once.length - 3} more`] : once);
@@ -48,7 +49,7 @@ function lines(did: Did[]): Line[] {
       continue;
     }
     const known = KNOWN[name];
-    out.push({ key: d.eventId, eventId: d.eventId, name, items, times: 1, icon: known?.icon ?? MousePointer2, text: known?.text ?? (d.type === "page" ? (d.page ? "Opened" : "Opened a page") : eventLabel(d)), ...(PAID.has(name) && d.value !== null && { paid: money(d.value, d.currency) }) });
+    out.push({ key: d.eventId, eventId: d.eventId, name, items, times: 1, icon: known?.icon ?? MousePointer2, text: known?.text ?? (d.type === "page" ? (d.page ? "Opened" : "Opened a page") : eventLabel(d)), ...(PAID.has(name) && d.value !== null && { paid: money(d.value, d.currency) }), ...(name === "Order Refunded" && d.value && { paid: money(-Math.abs(d.value), d.currency) }) });
   }
   return out.map((l) => ({ ...l, text: l.name === "page" && l.times > 1 && !l.items.length ? `Opened ${plural(l.times, "page")}` : l.text, ...(l.items.length ? { what: list(l.items) } : l.times > 1 && l.name !== "page" ? { what: `${l.times} times` } : {}) }));
 }
@@ -56,6 +57,8 @@ function lines(did: Did[]): Line[] {
 const day = (at: string) => new Intl.DateTimeFormat("en", { weekday: "long", day: "numeric", month: "long" }).format(new Date(at));
 const clock = (at: string) => new Intl.DateTimeFormat("en", { timeStyle: "short" }).format(new Date(at));
 
+// Where a visit was, or what told of it.
+const PLACE: Record<string, string> = { store: "In a store", phone: "By phone", other: "Off your site", file: "From a file" };
 // B249: how someone came, what they did and what they bought, a visit at a time.
 export function Story({ profileId }: { profileId: string }) {
   const { path } = useWorkspace();
@@ -88,7 +91,7 @@ export function Story({ profileId }: { profileId: string }) {
               <div className="min-w-0">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-4">
                   <h3 className="font-semibold">
-                    {v.channel === null ? `From ${v.source}` : v.channel === "Direct" ? (i === first && !q.data.more ? "Came for the first time" : "Came back") : `Came from ${v.channel}`}
+                    {v.place ? (PLACE[v.place] ?? `In ${v.place}`) : v.channel === null ? `From ${v.source}` : v.channel === "Direct" ? (i === first && !q.data.more ? "Came for the first time" : "Came back") : `Came from ${v.channel}`}
                     {v.campaign && <span className="font-normal text-muted-foreground">, {v.campaign}</span>}
                   </h3>
                   <span className="text-sm text-muted-foreground" title={when(v.at)}>

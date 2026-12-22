@@ -63,7 +63,7 @@ export type Company = {
 
 // B249: one person's visits, newest first.
 export type Did = { eventId: string; at: string; type: string; name: string | null; products: { id: string; name: string | null }[]; value: number | null; currency: string | null; page: string | null };
-export type Visit = { at: string; until: string; channel: string | null; campaign: string | null; source: string; did: Did[] };
+export type Visit = { at: string; until: string; channel: string | null; campaign: string | null; source: string; place: string | null; did: Did[] };
 
 export const RANGES = { "7": "7 days", "30": "30 days", "90": "90 days" };
 const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;

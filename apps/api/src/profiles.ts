@@ -1,10 +1,11 @@
 import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { Hono } from "hono";
+import { z } from "zod";
 import { e164, normalise } from "@fluxwren/destinations";
 import { audienceMembers, events, identifiers, profileClickIds, profileConsent, profiles, refusedLinks, rollups, sources, traits, type Tx } from "@fluxwren/db";
 import { ApiError, need, type ApiDeps, type Env } from "./context.js";
-import { reportingCurrency } from "@fluxwren/insights";
+import { channelOf, happened, reportingCurrency } from "@fluxwren/insights";
 import { published } from "./drafts.js";
 
 // What to call each profile: its name trait, email, phone and user id, in the order given.
@@ -23,11 +24,16 @@ export async function labels(tx: Tx, ws: string, ids: string[]) {
   });
 }
 
+const SHOWN = 50;
+// What a person kept, from what they bought or signed less what went back (B269).
+const MONEY = sql`('Order Completed', 'Deal Won', 'Order Refunded')`;
+const kept = (ws: string, currency: string | null) => sql`fw_convert(${ws}, r.value_sum::numeric, nullif(r.currency, ''), ${currency}, r.day) * case when r.event = 'Order Refunded' then -1 else 1 end`;
+
 const TYPE = /^[a-z][a-z0-9_]{0,39}$/;
 
 // B76: a profile by any identifier, with its identifiers, traits, consent and click ids.
 // B74: an absorbed profile's id answers with the profile it merged into.
-export function profileRoutes(_deps: ApiDeps) {
+export function profileRoutes(deps: ApiDeps) {
   const w = new Hono<Env>();
 
   w.get("/profiles", async (c) => {
@@ -48,22 +54,62 @@ export function profileRoutes(_deps: ApiDeps) {
     return c.json({ profile: found });
   });
 
-  // B214: the known people seen most recently, from the latest events, each under the profile
-  // it merged into, with what to call them. A visitor with no email, phone or user id is left out.
+  // B214, B273: known people, by who was here last, who spent the most or who is new, or whose name or
+  // identifier holds what was typed. Each with what they last did, what first brought them and what
+  // they kept. A visitor with no email, phone or user id is left out.
   w.get("/profiles/recent", async (c) => {
     need(c.get("member"), "read");
     const ws = c.get("member").workspaceId;
-    const people = await c.get("ws")(async (tx) => {
-      const seen = await tx.execute<{ id: string; at: string }>(sql`
-        select coalesce(p.merged_into, p.id) as id, max(e.received_at) as at
-        from (select profile_id, received_at from events where workspace_id = ${ws} and profile_id is not null order by received_at desc limit 2000) e
-        join profiles p on p.id = e.profile_id and p.workspace_id = ${ws}
-        where exists (select 1 from identifiers i where i.workspace_id = ${ws} and i.profile_id = coalesce(p.merged_into, p.id) and i.type in ('email', 'phone', 'user_id'))
-        group by 1 order by 2 desc limit 20`);
-      const named = await labels(tx, ws, seen.rows.map((r) => r.id));
-      return seen.rows.map((r, i) => ({ ...named[i]!, lastSeenAt: new Date(r.at).toISOString() }));
+    const show = z.enum(["seen", "spent", "new"]).catch("seen").parse(c.req.query("show"));
+    const typed = (c.req.query("q") ?? "").trim().slice(0, 100);
+    const out = await c.get("ws")(async (tx) => {
+      const { currency } = await reportingCurrency(tx, ws);
+      const like = `%${typed.replace(/[\\%_]/g, "\\$&")}%`;
+      const known = sql`exists (select 1 from identifiers i where i.workspace_id = ${ws} and i.profile_id = p.id and i.type in ('email', 'phone', 'user_id'))`;
+      // An old sale from a file says nothing of who was here lately.
+      const picked = typed
+        ? sql`select profile_id as id, null::numeric as rank from identifiers where workspace_id = ${ws} and type in ('email', 'phone', 'user_id') and value ilike ${like}
+            union select profile_id, null from traits where workspace_id = ${ws} and name in ('name', 'first_name', 'last_name', 'firstName', 'lastName') group by profile_id
+              having coalesce(max(value #>> '{}') filter (where name = 'name'), concat_ws(' ', max(value #>> '{}') filter (where name in ('first_name', 'firstName')), max(value #>> '{}') filter (where name in ('last_name', 'lastName')))) ilike ${like}
+            limit ${SHOWN}`
+        : show === "spent"
+          ? sql`select r.profile_id as id, sum(${kept(ws, currency)}) as rank from rollups r where r.workspace_id = ${ws} and r.event in ${MONEY} group by 1 having sum(${kept(ws, currency)}) > 0 order by 2 desc limit ${SHOWN}`
+          : show === "new"
+            ? sql`select p.id, extract(epoch from min(i.first_seen)) as rank from profiles p join identifiers i on i.workspace_id = p.workspace_id and i.profile_id = p.id
+                where p.workspace_id = ${ws} and p.merged_into is null and p.created_at > ${new Date(deps.now().getTime() - 7 * 86_400_000).toISOString()}::timestamptz and ${known}
+                group by 1 having min(i.first_seen) > ${new Date(deps.now().getTime() - 7 * 86_400_000).toISOString()}::timestamptz order by 2 desc limit ${SHOWN}`
+            : sql`select coalesce(p.merged_into, p.id) as id, extract(epoch from max(l.at)) as rank
+                from (select e.profile_id, ${happened} as at, e.received_at from events e where e.workspace_id = ${ws} and e.profile_id is not null order by e.received_at desc limit 2000) l
+                join profiles p on p.id = l.profile_id and p.workspace_id = ${ws}
+                where l.received_at - l.at < interval '1 day' and exists (select 1 from identifiers i where i.workspace_id = ${ws} and i.profile_id = coalesce(p.merged_into, p.id) and i.type in ('email', 'phone', 'user_id'))
+                group by 1 order by 2 desc limit ${SHOWN}`;
+      const rows = (
+        await tx.execute<{ id: string; at: string | null; type: string | null; name: string | null; spent: number; orders: number; source: string | null; medium: string | null; campaign: string | null }>(sql`
+          with picked as (${picked})
+          select k.id, l.at, l.type, l.name, coalesce(m.spent, 0)::float8 as spent, coalesce(m.orders, 0)::int as orders, u.source, u.medium, u.campaign
+          from picked k
+          left join lateral (select ${happened} as at, e.type, e.name from events e where e.workspace_id = ${ws} and e.type in ('track', 'page') and e.name is distinct from 'Profile Merged'
+            and e.profile_id in (select p.id from profiles p where p.workspace_id = ${ws} and (p.id = k.id or p.merged_into = k.id)) order by 1 desc, e.id desc limit 1) l on true
+          left join lateral (select sum(${kept(ws, currency)}) as spent, sum(r.count) filter (where r.event <> 'Order Refunded') as orders from rollups r where r.workspace_id = ${ws} and r.profile_id = k.id and r.event in ${MONEY}) m on true
+          left join lateral (select max(t.value #>> '{}') filter (where t.name = 'first_utm_source') as source, max(t.value #>> '{}') filter (where t.name = 'first_utm_medium') as medium, max(t.value #>> '{}') filter (where t.name = 'first_utm_campaign') as campaign
+            from traits t where t.workspace_id = ${ws} and t.profile_id = k.id and t.name like 'first\\_utm\\_%') u on true
+          order by k.rank desc nulls last, l.at desc nulls last`)
+      ).rows;
+      const named = await labels(tx, ws, rows.map((r) => r.id));
+      return {
+        currency,
+        people: rows.map((r, i) => ({
+          ...named[i]!,
+          lastSeenAt: r.at ? new Date(r.at).toISOString() : null,
+          did: r.type ? { type: r.type, name: r.name } : null,
+          spent: Math.max(0, r.spent),
+          orders: r.orders,
+          // What first brought them, when a link said.
+          came: r.source || r.campaign ? { channel: channelOf({ source: r.source, medium: r.medium, host: null, click: null }), campaign: r.campaign } : null,
+        })),
+      };
     });
-    return c.json({ people });
+    return c.json(out);
   });
 
   w.get("/profiles/:id", async (c) => {

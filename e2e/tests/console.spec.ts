@@ -1532,16 +1532,23 @@ test("B214 a marketer finds a person by any identifier and sees what they did, a
   await signIn(page, mia);
   await page.goto(`${app.url}/w/${ws}/profiles`);
   // The list opens on the people seen lately.
-  await expect(page.getByRole("list", { name: "People" }).getByRole("link", { name: /Ann Lee/ })).toBeVisible();
+  const ann = page.getByRole("list", { name: "People" }).getByRole("listitem").filter({ hasText: "Ann Lee" });
+  await expect(ann).toContainText("Paid search, brand");
+  await expect(ann).toContainText("$80");
+  await page.getByRole("tab", { name: "Spent the most" }).click();
+  await expect(ann).toContainText("$80");
   await page.getByLabel("Find a person").fill("nobody@shop.example");
-  await expect(page.getByText("No one recent matches")).toBeVisible();
   await page.getByLabel("Find a person").press("Enter");
-  await expect(page.getByRole("status")).toContainText("No one found for nobody@shop.example");
+  await expect(page.getByText("No one found for nobody@shop.example")).toBeVisible();
+  await page.getByLabel("Find a person").fill("ann l");
+  await page.getByLabel("Find a person").press("Enter");
+  await expect(page.getByText("1 person matching ann l")).toBeVisible();
+  await expect(ann).toBeVisible();
   await page.getByLabel("Find a person").fill("cus_41");
   await page.getByLabel("Find a person").press("Enter");
   await expect(page.getByRole("heading", { name: "Ann Lee" })).toBeVisible();
-  await expect(page.getByRole("list", { name: "Activity" })).toContainText("Order CompletedOnce");
-  await expect(page.getByText("Spent $80 over one order")).toBeVisible();
+  await expect(page.getByRole("list", { name: "Activity" })).toContainText("BoughtOnce");
+  await expect(page.getByLabel("What they're worth")).toContainText(/Spent\$80.*Order1.*First came byPaid search/);
   await expect(page.getByText("ann.lee@shop.example").first()).toBeVisible();
   await expect(page.getByText("First visit").locator("..")).toContainText("google, cpcCampaign brand");
 

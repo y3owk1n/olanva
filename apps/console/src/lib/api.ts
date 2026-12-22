@@ -264,7 +264,9 @@ export type Profile = {
   clickIds: Record<string, { value: string; capturedAt: string }>;
   refused: { type: string; value: string; reason: string; count: number; lastSeenAt: string }[];
 };
-export type RecentPerson = { id: string; lastSeenAt: string; name: string | null; email: string | null; phone: string | null; userId: string | null };
+export type Named = { id: string; name: string | null; email: string | null; phone: string | null; userId: string | null };
+// B273: what they last did, what they kept of what they spent, and what first brought them.
+export type RecentPerson = Named & { lastSeenAt: string | null; did: { type: string; name: string | null } | null; spent: number; orders: number; came: { channel: string; campaign: string | null } | null };
 
 export type ProfileActivity = {
   id: string;
@@ -273,7 +275,7 @@ export type ProfileActivity = {
   audiences: { audience: string; name: string; joinedAt: string }[];
 };
 
-export type AudienceMembers = { total: number; members: (Omit<RecentPerson, "lastSeenAt"> & { joinedAt: string })[]; next: string | null };
+export type AudienceMembers = { total: number; members: (Named & { joinedAt: string })[]; next: string | null };
 
 export type PathCounts = { total: number; statuses: Record<string, number>; skipped: Record<string, number> };
 export type Traffic = { events: number; beforeConsent: number; visitors: number };

@@ -6,5 +6,5 @@ export * from "./companies.js";
 export { journeys, performance, story, usual, windowOf, type Model, type Window } from "./insights.js";
 export * from "./summary.js";
 export * from "./words.js";
-export { paidIn } from "./insights.js";
+export { happened, paidIn } from "./insights.js";
 export { fromFile, reportingCurrency, type Reporting } from "./currency.js";

@@ -68,6 +68,10 @@ const DID: Record<string, string> = {
   "Lead Converted": "Were qualified",
   "Deal Won": "Signed a deal",
   "Signed Up": "Signed up",
+  "Product Removed": "Took something out of the cart",
+  "Wishlist Added": "Saved a product",
+  "Product Added to Wishlist": "Saved a product",
+  "Order Refunded": "Got money back",
 };
 // The same after "haven't", for leads, who are still open and not gone.
 const YET: Record<string, string> = { "Lead Qualified": "been qualified", "Lead Converted": "been qualified", "Deal Won": "signed a deal", "Lead Created": "become a lead" };

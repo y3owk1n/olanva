@@ -257,7 +257,7 @@ payload a destination module produces. The tag is the build order step in
   adds the two profiles' counts.
 - B208 [7] Two routers working at once on events that share identifiers end
   with one profile and nothing parked.
-- B214 [7] The console's Profiles page lists the known people seen most recently
+- B214 [7] The console's People page lists the known people seen most recently
   and finds a person from one search box by email, phone, user id or
   anonymous id, and shows their identifiers,
   traits, consent, click ids and the audiences they are in now. Their
@@ -663,6 +663,12 @@ payload a destination module produces. The tag is the build order step in
   shop's usual ones until a marketer picks their own from the events seen.
 - B249 [12] A person's page tells their story by visit: how they came, what they
   did, and what they bought, newest first.
+- B273 [12] People can be listed by who was here last, who spent the most, less
+  what went back, or who is new this week, each with what they last did, what
+  first brought them and what they spent. A part of a name or an email finds
+  them too. A sale from a file counts on the day it happened, here and in
+  their story, which says when it was in a store or by phone. A person's page
+  opens with what they are worth.
 - B251 [12] A workspace says how it sells: online, through leads and deals, or
   both. With both, Performance and Journeys switch between the two sides and
   never add them up. Events of a side it does not show are pointed out, with

@@ -348,11 +348,42 @@ test("B214 a profile's activity counts its events across a merge, lists recent e
   expect(theirs.map((e: any) => e.source).sort()).toEqual(["api", "web"]);
   expect(a.audiences).toEqual([{ audience: "buyers", name: "buyers", joinedAt: expect.any(String) }]);
   const people = (await s.users.mia!.get(`${s.path}/profiles/recent`)).body.people;
-  expect(people).toEqual([{ id: p.id, lastSeenAt: expect.any(String), name: null, email: "cy@shop.example", phone: null, userId: "c9" }]);
+  expect(people).toMatchObject([{ id: p.id, lastSeenAt: expect.any(String), name: null, email: "cy@shop.example", phone: null, userId: "c9" }]);
   // An event's page names the profile it resolved to.
   const order = a.recent.find((e: any) => e.source === "web" && e.name === "Order Completed");
   const detail = (await s.users.mia!.get(`${s.path}/events/${order.eventId}`)).body;
   expect(detail.copies[0].profileId).toEqual(expect.any(String));
+});
+
+test("B273 people come by who was here last, who kept the most of what they spent or who is new, and a part of a name finds them", async () => {
+  const s = await shop();
+  const at = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+  const file = (csv: string, spec: object) => s.users.mia!.post(`${s.path}/imports`, { csv, spec: { type: "track", basis: { kind: "contract", purposes: ["analytics"] }, ...spec }, confirmed: true });
+  await s.fromWeb({ type: "page", anonymousId: "a1", context: { page: { url: "https://shop.example/?utm_source=newsletter&utm_medium=email&utm_campaign=greens" } } }, { type: "identify", anonymousId: "a1", traits: { email: "ann@shop.example", first_name: "Ann", last_name: "O'Lee_1" } }, { type: "track", event: "Order Completed", anonymousId: "a1", properties: { order_id: "1", value: 80, currency: "USD" } });
+  // Bought more, long ago in a store, and gave some of it back.
+  expect((await file(`e,a,o,d\nbo@shop.example,200,2,${at(40)}\n`, { event: "Order Completed", offline: "store", currency: "USD", columns: { e: "email", a: "amount", o: "id", d: "timestamp" } })).status).toBe(200);
+  await route();
+  expect((await file(`o,a,d\n2,50,${at(20)}\n`, { event: "Order Refunded", currency: "USD", columns: { o: "property.order_id", a: "amount", d: "timestamp" } })).status).toBe(200);
+  await route();
+  const list = async (q: string) => (await s.users.mia!.get(`${s.path}/profiles/recent?${q}`)).body.people.map((p: any) => p.email);
+
+  // The file came in just now, and says nothing of who was here.
+  expect(await list("show=seen")).toEqual(["ann@shop.example"]);
+  expect(await list("show=new")).toEqual(["ann@shop.example"]);
+  expect(await list("show=spent")).toEqual(["bo@shop.example", "ann@shop.example"]);
+  const [bo, ann] = (await s.users.mia!.get(`${s.path}/profiles/recent?show=spent`)).body.people;
+  expect(bo).toMatchObject({ spent: 150, orders: 1, did: { name: "Order Refunded" }, came: null });
+  expect(bo.lastSeenAt.slice(0, 10)).toBe(at(20).slice(0, 10));
+  expect(ann).toMatchObject({ spent: 80, orders: 1, name: "Ann O'Lee_1", came: { channel: "Email", campaign: "greens" } });
+  expect(await list("q=n%20o%27l")).toEqual(["ann@shop.example"]);
+  expect(await list("q=O@SHOP")).toEqual(["bo@shop.example"]);
+  // What means anything in a search elsewhere is only itself here.
+  expect(await list("q=%25")).toEqual([]);
+  expect(await list("q=e_1")).toEqual(["ann@shop.example"]);
+
+  // Their story, on the days it happened and where.
+  const visits = (await s.users.mia!.get(`${s.path}/profiles/${bo.id}/story`)).body.visits;
+  expect(visits.map((v: any) => [v.at.slice(0, 10), v.place, v.did[0].name])).toEqual([[at(20).slice(0, 10), "file", "Order Refunded"], [at(40).slice(0, 10), "store", "Order Completed"]]);
 });
 
 test("B216 a profile keeps its first and latest campaign, each set whole, and a merge keeps the earlier first", async () => {

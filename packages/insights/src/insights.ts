@@ -1,5 +1,6 @@
 import { fromFile, reportingCurrency, type Reporting } from "./currency.js";
 import { and, desc, eq, inArray, or, sql, type SQL } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { events, profiles, sources, workspaces, type Tx } from "@fluxwren/db";
 import { commerce } from "@fluxwren/spec";
 import { channelOf, platformOf, siteOf, type Touch } from "./channels.js";
@@ -467,33 +468,39 @@ const hostOf = (url: string | undefined) => {
 // B249: a person's events as visits, newest first. An event from the shop's server joins the
 // visit it happened in, or stands alone.
 export async function story(tx: Tx, ws: string, id: string) {
+  const e = alias(events, "e");
   const [p] = await tx.select().from(profiles).where(and(eq(profiles.workspaceId, ws), eq(profiles.id, id)));
   if (!p) return null;
   const root = p.mergedInto ?? p.id;
   const all = await tx.select({ id: profiles.id }).from(profiles).where(and(eq(profiles.workspaceId, ws), or(eq(profiles.id, root), eq(profiles.mergedInto, root))));
   const rows = await tx
-    .select({ eventId: events.eventId, at: events.receivedAt, type: events.type, name: events.name, body: events.body, source: sources.name, from: sources.type })
-    .from(events)
-    .innerJoin(sources, eq(sources.id, events.sourceId))
-    .where(and(eq(events.workspaceId, ws), inArray(events.profileId, all.map((x) => x.id))))
-    .orderBy(desc(events.receivedAt), desc(events.id))
+    .select({ eventId: e.eventId, at: sql<string>`${happened}`, type: e.type, name: e.name, body: e.body, source: sources.name, from: sources.type, module: sources.module })
+    .from(e)
+    .innerJoin(sources, eq(sources.id, e.sourceId))
+    .where(and(eq(e.workspaceId, ws), inArray(e.profileId, all.map((x) => x.id))))
+    .orderBy(desc(sql`${happened}`), desc(e.id))
     .limit(KEPT);
   // A product seen once with its name keeps it wherever only its id is given.
   const names = new Map<string, string>();
   for (const r of rows) for (const x of commerce((r.body as Body).properties).products) if (x.name) names.set(x.id, x.name);
 
   type Did = { eventId: string; at: Date; type: string; name: string | null; products: { id: string; name: string | null }[]; value: number | null; currency: string | null; page: string | null };
-  type Visit = { at: Date; until: Date; channel: string | null; campaign: string | null; source: string; did: Did[] };
+  // place is where something off the site was, or the app that told of it.
+  type Visit = { at: Date; until: Date; channel: string | null; campaign: string | null; source: string; place: string | null; did: Did[] };
   const out: Visit[] = [];
   const seen = new Set<string>();
   let visit: Visit | undefined;
   const landed = new Set<Visit>();
-  for (const r of rows.reverse()) {
+  for (const row of rows.reverse()) {
+    const r = { ...row, at: new Date(row.at) };
     // The site's copy and the server's are one event.
     if (seen.has(r.eventId)) continue;
     seen.add(r.eventId);
     const body = r.body as Body;
-    if (!visit || r.at.getTime() - visit.until.getTime() > QUIET) out.push((visit = { at: r.at, until: r.at, channel: null, campaign: null, source: r.source, did: [] }));
+    const context = body.context as { offline?: string; connector?: { title?: string } } | undefined;
+    const place = context?.offline ?? (r.module === "csv" ? "file" : r.from === "connector" ? (context?.connector?.title ?? r.source) : null);
+    // What happened in a store is no part of a visit to the site.
+    if (!visit || r.at.getTime() - visit.until.getTime() > QUIET || (place !== visit.place && !!(context?.offline || r.module === "csv" || visit.place))) out.push((visit = { at: r.at, until: r.at, channel: null, campaign: null, source: r.source, place, did: [] }));
     // How they came is on the first event that says. An identify can arrive before the page.
     const says = !!(body.context?.campaign ?? body.context?.page);
     if (r.from === "browser" && (visit.channel === null || (says && !landed.has(visit)))) {

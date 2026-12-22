@@ -1,19 +1,20 @@
 import { useState, type FormEvent } from "react";
-import { Link, useNavigate, useParams } from "react-router";
-import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Check, ChevronRight, Search, UserRound, X } from "lucide-react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { ArrowLeft, Check, Search, UserRound, X } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
-import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemSeparator, ItemTitle } from "@/components/ui/item";
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageHeader } from "@/app/shell";
 import { Story } from "@/components/story";
 import { ApiFailure, get, type Profile, type ProfileActivity, type RecentPerson } from "@/lib/api";
-import { ago, count, when } from "@/lib/format";
-import { money } from "@/lib/insights";
+import { ago, count, plural, when } from "@/lib/format";
+import { channelOf } from "@fluxwren/insights/channels";
+import { did, money } from "@/lib/insights";
 import { cn } from "@/lib/utils";
 import { Failed, showError, useWorkspace } from "@/lib/workspace";
 
@@ -33,7 +34,7 @@ const CLICK_WORDS: Record<string, string> = {
 };
 const ANON = "Anonymous visitor";
 const words = (k: string) => k.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
-const shown = (v: unknown) => (v === null || v === undefined ? "none" : typeof v === "object" ? JSON.stringify(v) : String(v));
+const shown = (v: unknown) => (v === null || v === undefined ? "none" : typeof v === "boolean" ? (v ? "Yes" : "No") : typeof v === "object" ? JSON.stringify(v) : String(v));
 const initials = (name: string) =>
   name
     .replace(/@.*/, "")
@@ -66,34 +67,48 @@ export function Face({ name, className }: { name: string; className?: string }) 
   );
 }
 
-// B214: the people seen lately, and one box to find anyone.
+const SHOW = { seen: "Seen lately", spent: "Spent the most", new: "New this week" } as const;
+type Show = keyof typeof SHOW;
+const NONE_YET: Record<Show, [title: string, text: string]> = {
+  seen: ["No one known yet", "People show up here once an event carries their email, phone or user id. Anyone can still be found by visitor id above."],
+  spent: ["No one has bought yet", "Your best customers show up here with their first order."],
+  new: ["No one new this week", "People show up here the first time they leave an email or sign in."],
+};
+const nameOfRow = (r: RecentPerson) => r.name ?? r.email ?? r.phone ?? r.userId ?? ANON;
+const lastDid = (r: RecentPerson) => (!r.did ? "" : r.did.type === "page" ? "Visited" : did(r.did.name ?? "Did something"));
+
+// B214, B273: who they are at a glance, and one box to find anyone.
 export function Profiles() {
   const { path } = useWorkspace();
   const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const show = (params.get("show") ?? "seen") as Show;
+  const q = params.get("q") ?? "";
   const [busy, setBusy] = useState(false);
-  const [missed, setMissed] = useState<string>();
-  const [typed, setTyped] = useState("");
-  const recent = useQuery({ queryKey: ["people", path], queryFn: () => get<{ people: RecentPerson[] }>(`${path}/profiles/recent`).then((r) => r.people) });
+  const people = useQuery({
+    queryKey: ["people", path, show, q],
+    queryFn: () => get<{ currency: string | null; people: RecentPerson[] }>(`${path}/profiles/recent?${new URLSearchParams(q ? { q } : { show })}`),
+    placeholderData: keepPreviousData,
+  });
+  const list = people.data?.people;
+  const most = Math.max(1, ...(list?.map((r) => r.spent) ?? []));
 
-  // The recent people matching what is typed, as a first answer before Enter looks through everyone.
-  const shown = (recent.data ?? []).filter((r) => !typed || [r.name, r.email, r.phone, r.userId].some((v) => v?.toLowerCase().includes(typed)));
-
+  // An email, a phone or an id is one person, and opens them. A part of a name or an email is a list.
   async function find(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const q = String(new FormData(e.currentTarget).get("q") ?? "").trim();
-    if (!q) return;
+    const typed = String(new FormData(e.currentTarget).get("q") ?? "").trim();
+    if (!typed) return setParams({});
     setBusy(true);
-    setMissed(undefined);
     try {
-      for (const type of typesFor(q)) {
+      for (const type of typesFor(typed)) {
         try {
-          const r = await get<{ profile: Profile }>(`${path}/profiles?${type}=${encodeURIComponent(q)}`);
+          const r = await get<{ profile: Profile }>(`${path}/profiles?${type}=${encodeURIComponent(typed)}`);
           return navigate(r.profile.id);
         } catch (err) {
-          if (!(err instanceof ApiFailure && err.status === 404)) throw err;
+          if (!(err instanceof ApiFailure && (err.status === 404 || err.status === 400))) throw err;
         }
       }
-      setMissed(q);
+      setParams({ q: typed });
     } catch (err) {
       showError(err);
     } finally {
@@ -103,96 +118,110 @@ export function Profiles() {
 
   return (
     <>
-      <PageHeader title="People" lede="Each person behind your events, across every device and tool." />
-      <form onSubmit={(e) => void find(e)} role="search" className="mb-3">
-        <InputGroup className="bg-card">
-          <InputGroupAddon>
-            <Search />
-          </InputGroupAddon>
-          <InputGroupInput
-            name="q"
-            aria-label="Find a person"
-            placeholder="Email, phone, user id or visitor id"
-            onChange={(e) => {
-              setMissed(undefined);
-              setTyped(e.target.value.trim().toLowerCase());
-            }}
-          />
-          {busy && (
-            <InputGroupAddon align="inline-end">
-              <Spinner />
+      <PageHeader title="People" lede="Everyone who left an email or signed in, as one person across every device and tool." />
+      <div className="mb-5 flex flex-wrap items-center gap-3">
+        <form key={q} onSubmit={(e) => void find(e)} role="search" className="min-w-0 flex-1 basis-72">
+          <InputGroup className="bg-card">
+            <InputGroupAddon>
+              <Search />
             </InputGroupAddon>
+            <InputGroupInput name="q" aria-label="Find a person" placeholder="Name, email, phone or id" defaultValue={q} />
+            {(busy || q) && (
+              <InputGroupAddon align="inline-end">
+                {busy ? (
+                  <Spinner />
+                ) : (
+                  <InputGroupButton size="icon-xs" aria-label="Clear the search" onClick={() => setParams({})}>
+                    <X />
+                  </InputGroupButton>
+                )}
+              </InputGroupAddon>
+            )}
+          </InputGroup>
+        </form>
+        {!q && (
+          <Tabs value={show} onValueChange={(v) => setParams(v === "seen" ? {} : { show: v })}>
+            <TabsList aria-label="Who to show">
+              {Object.entries(SHOW).map(([k, label]) => (
+                <TabsTrigger key={k} value={k}>
+                  {label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+        )}
+      </div>
+      {people.error ? (
+        <Failed error={people.error} retry={() => people.refetch()} />
+      ) : !list ? (
+        <Skeleton className="h-96 rounded-xl" />
+      ) : list.length === 0 ? (
+        <Empty className="border">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <UserRound />
+            </EmptyMedia>
+            <EmptyTitle role={q ? "status" : undefined}>{q ? `No one found for ${q}` : NONE_YET[show][0]}</EmptyTitle>
+            <EmptyDescription>{q ? "Someone shows up here once they leave an email, a phone or sign in, and allow your site to remember them." : NONE_YET[show][1]}</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      ) : (
+        <>
+          {q && (
+            <p role="status" className="mb-3 text-sm text-muted-foreground">
+              {list.length === 50 ? "The first 50 people" : plural(list.length, "person", "people")} matching <span className="font-medium text-foreground">{q}</span>
+            </p>
           )}
-        </InputGroup>
-      </form>
-      {missed && (
-        <p role="status" className="mb-3 animate-in text-sm duration-200 fade-in">
-          No one found for <span className="font-medium">{missed}</span>. A person shows up once an event carries one of their ids with the identity purpose granted.
-        </p>
-      )}
-      <section aria-labelledby="seen" className="mt-8">
-        <h2 id="seen" className="mb-3 text-xl font-semibold">
-          Seen recently
-        </h2>
-        {recent.error ? (
-          <Failed error={recent.error} retry={() => recent.refetch()} />
-        ) : !recent.data ? (
-          <div className="grid gap-px overflow-hidden rounded-xl border bg-card">
-            {[0, 1, 2].map((i) => (
-              <div key={i} className="flex items-center gap-4 p-4">
-                <Skeleton className="size-10 rounded-full" />
-                <div className="grid gap-2">
-                  <Skeleton className="h-4 w-40" />
-                  <Skeleton className="h-3 w-56" />
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : typed && shown.length === 0 ? (
-          !missed && <p className="rounded-xl border bg-card px-4 py-6 text-center text-sm text-muted-foreground">
-            No one recent matches. Press Enter to look through everyone.
-          </p>
-        ) : recent.data.length === 0 ? (
-          <Empty className="border">
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <UserRound />
-              </EmptyMedia>
-              <EmptyTitle>No one known yet</EmptyTitle>
-              <EmptyDescription>People show up here once an event carries their email, phone or user id. Anyone can still be found by visitor id above.</EmptyDescription>
-            </EmptyHeader>
-          </Empty>
-        ) : (
-          <ItemGroup aria-label="People" className="rounded-xl border bg-card">
-            {shown.map((r, i) => {
-              const name = r.name ?? r.email ?? r.phone ?? r.userId!;
-              const also = [r.name && r.email, r.phone && r.phone !== name && r.phone].filter(Boolean).join(", ");
+          <ul aria-label="People" className={cn("divide-y rounded-xl border bg-card transition-opacity duration-200", people.isPlaceholderData && "opacity-60")}>
+            {list.map((r) => {
+              const name = nameOfRow(r);
+              const also = r.name ? (r.email ?? r.phone) : r.phone !== name ? r.phone : null;
               return (
-                <div role="listitem" key={r.id}>
-                  {i > 0 && <ItemSeparator />}
-                  <Item asChild className="rounded-none flex-nowrap">
-                    <Link to={r.id}>
-                      <ItemMedia>
-                        <Face name={name} />
-                      </ItemMedia>
-                      <ItemContent className="min-w-0 gap-0.5">
-                        <ItemTitle className="block w-full truncate text-base">{name}</ItemTitle>
-                        <ItemDescription className="truncate">{also || (r.userId && r.userId !== name ? `User id ${r.userId}` : "No other details")}</ItemDescription>
-                      </ItemContent>
-                      <ItemActions className="gap-3">
-                        <span className="text-sm text-muted-foreground tabular-nums" title={when(r.lastSeenAt)}>
-                          {ago(r.lastSeenAt)}
-                        </span>
-                        <ChevronRight className="size-4 text-muted-foreground max-sm:hidden" />
-                      </ItemActions>
+                <li key={r.id} className="relative grid grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-x-4 px-5 py-3 transition-colors duration-150 hover:bg-accent/40 md:grid-cols-[2.5rem_minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_8rem]">
+                  <Face name={name} />
+                  <div className="min-w-0">
+                    <Link to={r.id} className="block truncate font-medium outline-none after:absolute after:inset-0 focus-visible:after:rounded-lg focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50 focus-visible:after:ring-inset">
+                      {name}
                     </Link>
-                  </Item>
-                </div>
+                    {also && <p className="truncate text-sm text-muted-foreground">{also}</p>}
+                  </div>
+                  <div className="min-w-0 max-md:hidden">
+                    <p className="truncate">{lastDid(r)}</p>
+                    {r.lastSeenAt && (
+                      <p className="text-sm text-muted-foreground" title={when(r.lastSeenAt)}>
+                        {ago(r.lastSeenAt)}
+                      </p>
+                    )}
+                  </div>
+                  <div className="min-w-0 max-md:hidden">
+                    {r.came && (
+                      <>
+                        <p className="text-sm text-muted-foreground">First came by</p>
+                        <p className="truncate" title={r.came.campaign ?? undefined}>
+                          {r.came.channel}
+                          {r.came.campaign && <span className="text-muted-foreground">, {r.came.campaign}</span>}
+                        </p>
+                      </>
+                    )}
+                  </div>
+                  <div className="text-right">
+                    {r.orders > 0 && (
+                      <>
+                        <p className="font-semibold">{money(r.spent, people.data!.currency)}</p>
+                        {show === "spent" && !q ? (
+                          <span aria-hidden className="mt-1.5 ml-auto block h-1.5 rounded-full bg-flow transition-[width] duration-500 ease-out" style={{ width: `${Math.max(4, (r.spent / most) * 100)}%` }} />
+                        ) : (
+                          <p className="text-sm text-muted-foreground">{plural(r.orders, "order")}</p>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </li>
               );
             })}
-          </ItemGroup>
-        )}
-      </section>
+          </ul>
+        </>
+      )}
     </>
   );
 }
@@ -215,7 +244,7 @@ export function ProfileView() {
       <>
         <PageHeader title="Person not found" lede="They may have been erased, or the link is from another workspace." />
         <Link to=".." relative="path" className="underline underline-offset-4">
-          Back to profiles
+          Back to people
         </Link>
       </>
     );
@@ -242,10 +271,7 @@ export function ProfileView() {
   const consent = Object.entries(p.consent).sort(([x], [y]) => x.localeCompare(y));
   const clicks = Object.entries(p.clickIds);
   const lastSeen = a.data?.recent[0]?.receivedAt;
-  const bought = a.data?.counts.find((c) => c.event === "Order Completed");
-  // What they kept (B269).
-  const orders = bought && { ...bought, value: Math.max(0, bought.value - (a.data?.counts.find((c) => c.event === "Order Refunded")?.value ?? 0)) };
-  const today = new Date().toISOString().slice(0, 10);
+  const of = (event: string) => a.data?.counts.find((c) => c.event === event);
 
   return (
     <>
@@ -260,14 +286,10 @@ export function ProfileView() {
             {email && email !== name && <span>{email}</span>}
             <span title={when(p.createdAt)}>First seen {ago(p.createdAt)}</span>
             {lastSeen && <span title={when(lastSeen)}>Last seen {ago(lastSeen)}</span>}
-            {orders && orders.value > 0 && (
-              <span className="font-medium text-foreground">
-                Spent {money(orders.value, a.data!.currency)}{orders.unrated.length > 0 && ` and more in ${orders.unrated.join(", ")}`} over {orders.count === 1 ? "one order" : `${count(orders.count)} orders`}
-              </span>
-            )}
           </>
         }
       />
+      {a.data && <Worth currency={a.data.currency} bought={of("Order Completed")} back={of("Order Refunded")} won={of("Deal Won")} came={first} />}
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="grid min-w-0 content-start gap-8">
           <Story profileId={profileId} />
@@ -302,8 +324,10 @@ export function ProfileView() {
             <Side title="In all">
               <ul aria-label="Activity" className="grid gap-2 text-sm">
                 {a.data.counts.map((x) => (
-                  <li key={x.event} className="flex items-baseline justify-between gap-3" title={`Last ${x.lastDay === today ? "today" : ago(x.lastDay)}`}>
-                    <span className="min-w-0 truncate">{x.event}</span>
+                  <li key={x.event} className="flex items-baseline justify-between gap-3" title={`Last ${dayAgo(x.lastDay)}`}>
+                    <span className="min-w-0 truncate" title={x.event}>
+                      {did(x.event)}
+                    </span>
                     <span className="shrink-0 font-medium">{x.count === 1 ? "Once" : `${count(x.count)} times`}</span>
                   </li>
                 ))}
@@ -348,16 +372,16 @@ export function ProfileView() {
                       {c.granted ? <Check className="size-2.5" strokeWidth={3.5} /> : <X className="size-2.5" strokeWidth={3.5} />}
                     </span>
                     <span>
-                      {words(purpose)} <span className="text-muted-foreground">{c.granted ? "granted" : "refused"} {ago(c.at)}</span>
+                      {words(purpose)} <span className="text-muted-foreground">{c.granted ? "allowed" : "refused"} {ago(c.at)}</span>
                     </span>
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="text-sm text-muted-foreground">No answer stored. Their site events carry the banner&apos;s answer as they happen.</p>
+              <p className="text-sm text-muted-foreground">No answer kept yet. Your site&apos;s banner asks on their next visit.</p>
             )}
           </Side>
-          <Side title="Traits">
+          <Side title="Details">
             {traits.length ? (
               <dl className="grid gap-2 text-sm">
                 {traits.map(([k, t]) => (
@@ -374,6 +398,37 @@ export function ProfileView() {
         </aside>
       </div>
     </>
+  );
+}
+
+const dayAgo = (d: string) => (d === new Date().toISOString().slice(0, 10) ? "today" : ago(d));
+type Counted = ProfileActivity["counts"][number] | undefined;
+// B273: what they are worth and what brought them, before what they did.
+function Worth({ currency, bought, back, won, came }: { currency: string | null; bought: Counted; back: Counted; won: Counted; came: { source?: string | undefined; medium?: string | undefined; campaign?: string | undefined } | undefined }) {
+  const refunded = back?.value ?? 0;
+  const spent = Math.max(0, (bought?.value ?? 0) - refunded);
+  const unrated = [...new Set([bought, won].flatMap((x) => x?.unrated ?? []))];
+  const tiles: { label: string; value: string; note?: string }[] = [
+    ...(bought
+      ? [
+          { label: "Spent", value: money(spent, currency), note: [refunded > 0 && `after ${money(refunded, currency)} back`, unrated.length > 0 && `and more in ${unrated.join(", ")}`].filter(Boolean).join(", ") || (bought.count > 1 ? `${money(bought.value / bought.count, currency)} an order` : "") },
+          { label: bought.count === 1 ? "Order" : "Orders", value: count(bought.count), note: `last ${dayAgo(bought.lastDay)}` },
+        ]
+      : []),
+    ...(won ? [{ label: won.count === 1 ? "Deal signed" : "Deals signed", value: money(won.value, currency), note: `last ${dayAgo(won.lastDay)}` }] : []),
+    ...(came ? [{ label: "First came by", value: channelOf({ source: came.source ?? null, medium: came.medium ?? null, host: null, click: null }), note: came.campaign ?? "" }] : []),
+  ];
+  if (!tiles.length) return null;
+  return (
+    <dl aria-label="What they're worth" className="mb-8 flex flex-wrap divide-x overflow-hidden rounded-xl border bg-card">
+      {tiles.map((t) => (
+        <div key={t.label} className="min-w-40 flex-1 px-5 py-4">
+          <dt className="text-sm text-muted-foreground">{t.label}</dt>
+          <dd className="mt-0.5 truncate text-2xl leading-tight font-semibold">{t.value}</dd>
+          {t.note && <dd className="mt-0.5 truncate text-sm text-muted-foreground">{t.note}</dd>}
+        </div>
+      ))}
+    </dl>
   );
 }
 
