@@ -3,6 +3,7 @@ import type { IpOptions } from "@olanva/cookies";
 import { CAN, type Db, type Role, type Tx } from "@olanva/db";
 import type { DestinationModule } from "@olanva/destinations";
 import type { Loaded, PluginIndex } from "@olanva/plugins";
+import type { Remember } from "./remember.js";
 import type { Tail } from "./tail.js";
 
 export type ApiDeps = {
@@ -20,6 +21,8 @@ export type ApiDeps = {
   // The company's own sign-in, when there is one (D46).
   sso?: Pick<Sso, "name" | "only">;
   tail: Tail;
+  // How long a slow page's answer is kept (B302). Without it, none is.
+  remember?: Remember;
   // Whether alert email can be sent (OLANVA_SMTP_URL is set).
   mail?: boolean;
   // For test sends to vendors (B127). Tests replace it.

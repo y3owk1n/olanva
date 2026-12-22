@@ -14,6 +14,7 @@ import { body } from "./body.js";
 import { approve, discard, draftView, publish, published, putDraft, rebase, rollback } from "./drafts.js";
 import { insightRoutes } from "./insights.js";
 import { observe } from "./observe.js";
+import { remember } from "./remember.js";
 import { overviewRoutes } from "./overview.js";
 import { preview } from "./preview.js";
 import { testSchema, vendorCheck, vendorTest } from "./vendor-test.js";
@@ -172,6 +173,11 @@ export function routes(deps: ApiDeps) {
 
   const w = new Hono<Env>();
   w.use("*", workspace(deps));
+  if (deps.remember) {
+    const { answers, changes } = remember(deps.remember);
+    w.use("*", changes);
+    for (const page of ["performance", "journeys", "companies", "reach", "health", "matching", "event-names", "trait-names"]) w.use(`/${page}`, answers);
+  }
 
   w.get("/draft", async (c) => c.json(await c.get("ws")((tx) => draftView(deps, tx, c.get("member").workspaceId))));
   w.get("/preview", async (c) => c.json(await c.get("ws")((tx) => preview(deps, tx, c.get("member").workspaceId))));

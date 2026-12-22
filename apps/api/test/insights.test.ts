@@ -458,3 +458,25 @@ test("B272 a platform's exported file becomes its costs once, however it is laid
   expect((await s.performance()).spend.total).toBe(1017.5 + 10 + 7 + 20);
   expect((await look("meta", `Campaign,Day,Cost\nOld,${day(1)},500\n`)).covered).toBe(1);
 });
+
+test("B302 a slow page's answer is shared for a while, by its own workspace only, until something there changes", async () => {
+  // Every answer counts as slow here.
+  const slow = await harness(() => new Date(now), undefined, undefined, undefined, { over: 0, keep: 60_000 });
+  try {
+    const [a, b] = [await shop(slow, { destinations: {} }, {}), await shop(slow, { destinations: {} }, {})];
+    for (const s of [a, b]) expect((await s.publish({ plan: { "*": { unplanned: "allow" } } })).status).toBe(200);
+    const orders = async (s: typeof a) => (await s.mia.get(`${s.path}/performance?days=7`)).body.totals.orders;
+    const sell = (s: typeof a, id: string) => s.collect([{ type: "track", event: "Order Completed", messageId: id, anonymousId: "v1", context: ads, properties: { order_id: id, value: 10, currency: "USD" } }]);
+    await sell(a, "o1");
+    expect([await orders(a), await orders(b)]).toEqual([1, 0]);
+    await sell(a, "o2");
+    expect(await orders(a)).toBe(1);
+    // Another question isn't the same answer.
+    expect((await a.mia.get(`${a.path}/performance?days=30`)).body.totals.orders).toBe(2);
+    expect((await a.mia.put(`${a.path}/settings`, { currency: "EUR" })).status).toBe(200);
+    expect(await orders(a)).toBe(2);
+    expect(await orders(b)).toBe(0);
+  } finally {
+    await slow.close();
+  }
+});

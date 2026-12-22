@@ -31,6 +31,15 @@ services:
   postgres:
     image: postgres:18
     restart: unless-stopped
+    # Postgres comes set for a tiny machine. Give the cache about a quarter of the memory.
+    command:
+      - postgres
+      - -cshared_buffers=${OLANVA_DB_CACHE:-512MB}
+      - -crandom_page_cost=1.1
+      - -cmax_wal_size=4GB
+      - -cjit=off
+    # Room for its workers to share a big count. Docker gives 64 MB.
+    shm_size: 1gb
     environment:
       POSTGRES_USER: olanva
       POSTGRES_PASSWORD: ${OLANVA_DB_PASSWORD}

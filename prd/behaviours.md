@@ -698,6 +698,9 @@ payload a destination module produces. The tag is the build order step in
 - B301 [12] People sign in through their company's own identity provider, over OpenID
   Connect, into the account an admin made for that email. Someone without one is told so,
   unless the install lets the company's people in. Passwords can be turned off.
+- B302 [12] A page that takes over a second to count is worked out once for everyone in the
+  workspace who asks for it, and kept for five minutes or until something in the workspace is
+  changed. A quicker one is never kept, so most workspaces always see this moment.
 - B244 [12] The tools page shows everyone every destination and source, built
   in, installed or listed by the index, and which of their workspaces use it.
   Each opens straight into setting it up. An admin installs there, sees when it
@@ -781,7 +784,9 @@ payload a destination module produces. The tag is the build order step in
   it. Journeys shows the time between stages.
 - B252 [12] Companies lists the companies of known people by their work email
   or the company they gave: who came, when, what they opened, and how far they
-  got, from a lead to a customer who closed a sale or ordered online. A visitor who gave no name is never matched to a company.
+  got, from a lead to a customer who closed a sale or ordered online. A visitor who gave no name is never matched to a company. The 200 here
+  most lately are listed, each with its 50 most recent people, and a search
+  looks through them all.
 - B282 [12] A workspace says who buys: people, companies, or both, whichever way
   it sells. Companies is in the menu only with companies among them, and what
   is suggested to track fits who buys. The leads side reads the same for both.

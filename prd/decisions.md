@@ -1071,3 +1071,16 @@ The rules of a visit live in one place (`packages/insights/src/visits.ts`). They
 events are routed, again for one person when people are joined or taken apart, and once
 over everything when an install from before is upgraded. A test holds the first to the
 last (B247).
+
+## D48. Charts count in Postgres, once, and big answers are shared
+
+A chart's sales, leads and refunds are read from the events once into a table that lasts one
+request, and every number on the page comes from it. Before, each number read them again. Two
+habits matter there. Take the few fields needed out of an event before sorting or grouping, as
+its whole body travels along otherwise. And let Postgres know how many rows there are, which it
+does for a table and not for a common table expression.
+
+Counting a million visits still takes seconds, and no index changes that. So a slow answer is
+kept for five minutes in the api's memory (B302). A second store for charts, such as
+ClickHouse, would be faster and one more thing to run, back up and keep in step. The people who
+would need it are the ones with the most events, and they can send those to a warehouse now.
