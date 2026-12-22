@@ -128,7 +128,7 @@ test("B264 a store sale from a file is tied to the visit and ad click before it,
     expect(clicks.rows.map((r) => new Date(r.at).getTime())).toEqual([ago(20).getTime(), ago(20).getTime()]);
 
     const { body } = await mia.get(`${path}/offline`);
-    expect(body).toMatchObject({ sales: 3, known: 2, clicked: 2, money: { USD: 1310.5 }, places: [{ place: "store", n: 3 }], tools: [{ destination: "meta", sent: 2, failed: 1 }] });
+    expect(body).toMatchObject({ sales: 3, known: 2, clicked: 2, currency: "USD", value: 1310.5, unrated: [], places: [{ place: "store", n: 3 }], tools: [{ destination: "meta", sent: 2, failed: 1 }] });
     expect(body.files).toEqual([expect.objectContaining({ file: "till.csv", imported: 3, skipped: 1 })]);
 
     // A till's own server says the same, and gets the same.

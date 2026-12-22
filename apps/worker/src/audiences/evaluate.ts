@@ -1,5 +1,6 @@
 import { and, eq, notInArray, sql } from "drizzle-orm";
 import { audienceMembers, audienceState, inWorkspace, type Db } from "@fluxwren/db";
+import { reportingCurrency } from "@fluxwren/insights";
 import type { Clock } from "../routing/clock.js";
 import type { VersionCache } from "../routing/versions.js";
 import { membersSql } from "./rule.js";
@@ -22,9 +23,11 @@ export async function evaluateAudiences(deps: EvaluateDeps): Promise<number> {
       await tx.delete(audienceMembers).where(and(eq(audienceMembers.workspaceId, ws), gone));
       await tx.delete(audienceState).where(and(eq(audienceState.workspaceId, ws), keys.length ? notInArray(audienceState.audience, keys) : sql`true`));
     });
+    if (!keys.length) continue;
+    const { currency } = await inWorkspace(deps.db, ws, (tx) => reportingCurrency(tx, ws));
     for (const key of keys.sort()) {
       const now = deps.now();
-      const ctx = { ws, now, audiences: config.audiences };
+      const ctx = { ws, now, audiences: config.audiences, currency };
       try {
         const ran = await inWorkspace(deps.db, ws, async (tx) => {
           await tx.insert(audienceState).values({ workspaceId: ws, audience: key }).onConflictDoNothing();

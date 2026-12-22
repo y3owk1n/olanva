@@ -4,7 +4,8 @@ import type { Tx } from "@fluxwren/db";
 
 // D25: an audience rule as one SQL condition on the profile `p`. The worker and the builder's
 // preview (B114) both run it, so they agree. now is passed in, so a window ends by the clock.
-type Ctx = { ws: string; now: Date; audiences: Config["audiences"] };
+// currency: what the workspace reports in, for an amount with no currency of its own (D39).
+type Ctx = { ws: string; now: Date; audiences: Config["audiences"]; currency: string | null };
 
 const DAY = 86_400_000;
 const text = sql`(t.value #>> '{}')`;
@@ -34,7 +35,7 @@ export function condition(rule: AudienceRule, ctx: Ctx): SQL {
     const parts: SQL[] = [];
     if (rule.count && "atLeast" in rule.count) parts.push(sql`(select coalesce(sum(r.count), 0) ${from}) >= ${rule.count.atLeast}`);
     if (rule.count && "atMost" in rule.count) parts.push(sql`(select coalesce(sum(r.count), 0) ${from}) <= ${rule.count.atMost}`);
-    if (rule.valueSum) parts.push(sql`(select coalesce(sum(r.value_sum), 0) ${from}) > ${rule.valueSum.over}`);
+    if (rule.valueSum) parts.push(sql`(select coalesce(sum(fw_convert(${ctx.ws}, r.value_sum::numeric, nullif(r.currency, ''), ${rule.valueSum.currency ?? ctx.currency}, r.day)), 0) ${from}) > ${rule.valueSum.over}`);
     if (!parts.length) parts.push(sql`exists (select 1 ${from})`);
     return sql`(${sql.join(parts, sql` and `)})`;
   }

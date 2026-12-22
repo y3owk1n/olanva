@@ -7,7 +7,7 @@ import { commerce, deriveEventId } from "@fluxwren/spec";
 // profile under D13's rules, then keep what the profile learns from it.
 
 type Body = Record<string, any>;
-type Source = { id: string; name: string; type: string; country: string | null };
+type Source = { id: string; name: string; type: string; country: string | null; currency: string | null };
 
 const DEFAULT_PURPOSES = ["analytics", "marketing", "personalization"];
 
@@ -156,9 +156,9 @@ async function merge(c: Ctx, x: string, y: string): Promise<string> {
     where excluded.captured_at > profile_click_ids.captured_at`);
   await tx.delete(profileClickIds).where(of(profileClickIds));
 
-  await tx.execute(sql`insert into rollups (workspace_id, profile_id, event, day, dims, count, value_sum)
-    select workspace_id, ${kept}, event, day, dims, count, value_sum from rollups where workspace_id = ${ws} and profile_id = ${gone}
-    on conflict (workspace_id, profile_id, event, day, dims) do update set count = rollups.count + excluded.count, value_sum = rollups.value_sum + excluded.value_sum`);
+  await tx.execute(sql`insert into rollups (workspace_id, profile_id, event, day, dims, currency, count, value_sum)
+    select workspace_id, ${kept}, event, day, dims, currency, count, value_sum from rollups where workspace_id = ${ws} and profile_id = ${gone}
+    on conflict (workspace_id, profile_id, event, day, dims, currency) do update set count = rollups.count + excluded.count, value_sum = rollups.value_sum + excluded.value_sum`);
   await tx.delete(rollups).where(of(rollups));
 
   // One hop from any absorbed id to the survivor.
@@ -303,9 +303,11 @@ export async function profileStep(tx: Tx, ws: string, config: Config | undefined
     const props = (body["properties"] ?? {}) as Record<string, unknown>;
     const promoted = [...(config?.rollups?.[body["event"]] ?? [])].sort();
     const dims = promoted.length ? JSON.stringify(Object.fromEntries(promoted.map((p) => [p, props[p] === undefined || props[p] === null ? null : String(props[p]).slice(0, 500)]))) : "";
-    await tx.execute(sql`insert into rollups (workspace_id, profile_id, event, day, dims, count, value_sum)
-      values (${ws}, ${profile}, ${body["event"]}, ${at.toISOString().slice(0, 10)}, ${dims}, 1, ${value})
-      on conflict (workspace_id, profile_id, event, day, dims) do update set count = rollups.count + 1, value_sum = rollups.value_sum + excluded.value_sum`);
+    // Kept as it was paid, and changed to another currency only when it is read (D39).
+    const currency = (typeof props["currency"] === "string" && props["currency"].trim().slice(0, 10).toUpperCase()) || source.currency || "";
+    await tx.execute(sql`insert into rollups (workspace_id, profile_id, event, day, dims, currency, count, value_sum)
+      values (${ws}, ${profile}, ${body["event"]}, ${at.toISOString().slice(0, 10)}, ${dims}, ${currency}, 1, ${value})
+      on conflict (workspace_id, profile_id, event, day, dims, currency) do update set count = rollups.count + 1, value_sum = rollups.value_sum + excluded.value_sum`);
   }
   return profile;
 }

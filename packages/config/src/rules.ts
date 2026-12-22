@@ -1,4 +1,5 @@
 import { prepare, type DestinationModule, type Prepared, type RoutedEvent } from "@fluxwren/destinations";
+import { commerce } from "@fluxwren/spec/standard";
 import { applyFields, sendable } from "./overrides.js";
 import type { Config, DestinationConfig, EventRule } from "./schema.js";
 
@@ -51,18 +52,26 @@ export function renamed<T extends Body>(body: T, rule: { as?: string | undefined
   return rule?.as && body["type"] === "track" ? { ...body, event: rule.as } : body;
 }
 
+// The event with its source's currency, when it has an amount and names none.
+function priced<T extends Body>(body: T, currency: string | null | undefined): T {
+  const props = (body["properties"] ?? {}) as Body;
+  return currency && body["type"] === "track" && !props["currency"] && commerce(props).value !== undefined ? { ...body, properties: { ...props, currency } } : body;
+}
+
 // What a destination gets for a stored event: renamed by its rule, then the module's prepare
 // step (D14). The worker, preview (B126) and test sends (B127) all use it.
-// country: the event's source default (B45).
+// country: the event's source default (B45). currency: what its source charges in, for an amount
+// that comes with none, as ad tools refuse a sale without one (D39). An amount is never changed
+// into another currency on its way out.
 export function payloadFor(
   module: DestinationModule<any>,
   d: DestinationConfig,
   body: RoutedEvent,
   settings: unknown,
-  at: { receivedAt?: Date; country?: string | null } = {},
+  at: { receivedAt?: Date; country?: string | null; currency?: string | null } = {},
 ): Promise<Prepared> {
   const rule = ruleFor(d, eventKey(body));
-  const event = renamed({ ...body, ...(at.receivedAt ? { receivedAt: at.receivedAt.toISOString() } : {}) }, rule);
+  const event = renamed({ ...priced(body, at.currency), ...(at.receivedAt ? { receivedAt: at.receivedAt.toISOString() } : {}) }, rule);
   if (!sendable(rule, event)) return Promise.resolve({ skip: "condition" });
   return prepare(module, event, settings, {
     ...(at.country && { country: at.country }),

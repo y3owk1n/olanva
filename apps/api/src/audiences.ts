@@ -6,6 +6,7 @@ import { audienceMembers, audienceState, audienceSyncs, drafts, traitQueryState 
 import { audienceSize } from "@fluxwren/worker";
 import { body } from "./body.js";
 import { ApiError, need, type ApiDeps, type Env } from "./context.js";
+import { reportingCurrency } from "@fluxwren/insights";
 import { published } from "./drafts.js";
 import { labels } from "./profiles.js";
 
@@ -31,7 +32,7 @@ export function audienceRoutes(deps: ApiDeps) {
       await c.get("ws")(async (tx) => {
         const [d] = await tx.select().from(drafts).where(eq(drafts.workspaceId, ws));
         const config = d ? configSchema.parse(d.body) : (await published(tx, ws)).config;
-        return audienceSize(tx, rule, { ws, now: deps.now(), audiences: config.audiences });
+        return audienceSize(tx, rule, { ws, now: deps.now(), audiences: config.audiences, currency: (await reportingCurrency(tx, ws)).currency });
       }),
     );
   });

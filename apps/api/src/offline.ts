@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { identifiersOf, identityRules, route, type Config } from "@fluxwren/config";
 import { deliveries, identifiers, imports, profileClickIds, profiles, type Tx } from "@fluxwren/db";
 import { maxAge } from "@fluxwren/destinations";
+import { paidIn, reportingCurrency } from "@fluxwren/insights";
 import type { SourceEvent } from "@fluxwren/sources";
 import type { ApiDeps, Env } from "./context.js";
 import { published } from "./drafts.js";
@@ -73,18 +74,19 @@ export function offlineRoutes(deps: ApiDeps) {
     const types = Object.keys(CLICK_NAMES);
     // Marked as such, from a CRM, or an event from a file with no word on where.
     const off = sql`e.type = 'track' and (e.body->'context'->>'offline' is not null or e.body->'context'->'connector'->>'crm' = 'true' or e.body->'context'->'connector'->>'name' = 'csv')`;
+    const { currency } = await c.get("ws")((tx) => reportingCurrency(tx, ws));
     const [rows, sent, files] = await c.get("ws")((tx) =>
       Promise.all([
-        tx.execute<{ place: string; currency: string | null; n: number; value: number; known: number; clicked: number }>(sql`
+        tx.execute<{ place: string; currency: string | null; n: number; value: number; worth: number | null; known: number; clicked: number }>(sql`
           with sold as (
             select distinct on (e.event_id) e.event_id, coalesce(e.body->'context'->>'offline', 'other') as place, case when e.body->'context'->'connector'->>'crm' = 'true' then e.body->'context'->'connector'->>'title' end as crm,
               coalesce(p.merged_into, p.id) as profile, coalesce(case when e.body->>'timestamp' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+(Z|[+-][0-9]{2}:[0-9]{2})$' then (e.body->>'timestamp')::timestamptz end, e.received_at) as at,
-              case when e.body->'properties'->>'value' ~ '^-?[0-9]{1,15}([.][0-9]+)?$' then (e.body->'properties'->>'value')::numeric end as value, upper(e.body->'properties'->>'currency') as currency,
+              case when e.body->'properties'->>'value' ~ '^-?[0-9]{1,15}([.][0-9]+)?$' then (e.body->'properties'->>'value')::numeric end as value, ${paidIn(currency)} as currency,
               exists (select 1 from jsonb_object_keys(case when jsonb_typeof(e.body->'context'->'clickIds') = 'object' then e.body->'context'->'clickIds' else '{}'::jsonb end) k where k in (${sql.join(types.map((t) => sql`${t}`), sql`, `)})) as own
-            from events e left join profiles p on p.id = e.profile_id and p.workspace_id = e.workspace_id
+            from events e join sources s on s.id = e.source_id left join profiles p on p.id = e.profile_id and p.workspace_id = e.workspace_id
             where e.workspace_id = ${ws} and e.received_at >= ${since}::timestamptz and ${off} order by e.event_id, e.id
           )
-          select coalesce(crm, place) as place, currency, count(*)::int as n, coalesce(sum(value), 0)::float8 as value,
+          select coalesce(crm, place) as place, currency, count(*)::int as n, coalesce(sum(value), 0)::float8 as value, sum(fw_convert(${ws}, value, currency, ${currency}, (at at time zone 'UTC')::date))::float8 as worth,
             (count(*) filter (where exists (select 1 from events v join sources s on s.id = v.source_id and s.type = 'browser' join profiles vp on vp.id = v.profile_id where v.workspace_id = ${ws} and coalesce(vp.merged_into, vp.id) = sold.profile)))::int as known,
             (count(*) filter (where own or exists (select 1 from profile_click_ids k where k.workspace_id = ${ws} and k.profile_id = sold.profile and k.captured_at <= sold.at and k.captured_at > sold.at - make_interval(days => ${CLICK_DAYS}))))::int as clicked
           from sold group by 1, 2 order by n desc`),
@@ -109,7 +111,10 @@ export function offlineRoutes(deps: ApiDeps) {
       sales: sum("n"),
       known: sum("known"),
       clicked: sum("clicked"),
-      money: rows.rows.reduce<Record<string, number>>((all, r) => (r.currency && r.value ? { ...all, [r.currency]: (all[r.currency] ?? 0) + r.value } : all), {}),
+      // In what the workspace reports in, each at the rate of its day. unrated has none (D39).
+      currency,
+      value: rows.rows.reduce((n, r) => n + (r.worth ?? 0), 0),
+      unrated: rows.rows.filter((r) => r.value && r.worth === null).map((r) => ({ currency: r.currency, amount: r.value })),
       places: [...places].map(([place, n]) => ({ place, n })),
       tools,
       files,

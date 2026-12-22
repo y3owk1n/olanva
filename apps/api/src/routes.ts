@@ -23,6 +23,7 @@ import { summaryRoutes } from "./summary.js";
 import { taggerRoutes } from "./tagger.js";
 import { checklistRoutes } from "./checklist.js";
 import { importRoutes } from "./imports.js";
+import { chargesIn, CURRENCY, moneyRoutes, reportIn } from "./money.js";
 import { offlineRoutes } from "./offline.js";
 import { privacyRoutes } from "./privacy.js";
 import { warehouseRoutes } from "./warehouse.js";
@@ -120,7 +121,7 @@ export function routes(deps: ApiDeps) {
     const a = c.get("actor");
     const rows = await asSystem(deps.db, (tx) =>
       tx
-        .select({ id: workspaces.id, name: workspaces.name, kind: workspaces.kind, approvals: workspaces.approvals, role: members.role, approver: members.approver })
+        .select({ id: workspaces.id, name: workspaces.name, kind: workspaces.kind, currency: workspaces.currency, approvals: workspaces.approvals, role: members.role, approver: members.approver })
         .from(members)
         .innerJoin(workspaces, eq(workspaces.id, members.workspaceId))
         .where(eq(members.userId, a.userId))
@@ -136,9 +137,9 @@ export function routes(deps: ApiDeps) {
     const a = c.get("actor");
     if (!a.instanceAdmin) throw new ApiError(403, "only an instance admin creates workspaces");
     // How it sells decides the numbers and words it opens with (B251).
-    const { name, kind } = await body(c.req.raw, z.object({ name: z.string().trim().min(1).max(100), kind: z.enum(["shop", "leads", "both"]).default("shop") }));
+    const { name, kind, currency } = await body(c.req.raw, z.object({ name: z.string().trim().min(1).max(100), kind: z.enum(["shop", "leads", "both"]).default("shop"), currency: CURRENCY.optional() }));
     const ws = await asSystem(deps.db, async (tx) => {
-      const [w] = await tx.insert(workspaces).values({ name, kind }).returning();
+      const [w] = await tx.insert(workspaces).values({ name, kind, ...(currency && { currency }) }).returning();
       await tx.insert(members).values({ workspaceId: w!.id, userId: a.userId, role: "owner" });
       return w!;
     });
@@ -222,10 +223,12 @@ export function routes(deps: ApiDeps) {
     need(m, "manage");
     const b = await body(
       c.req.raw,
-      z.object({ approvals: z.enum(["off", "all", "protected"]).optional(), kind: z.enum(["shop", "leads", "both"]).optional() }).refine((s) => Object.keys(s).length > 0, { message: "nothing to change" }),
+      z.object({ approvals: z.enum(["off", "all", "protected"]).optional(), kind: z.enum(["shop", "leads", "both"]).optional(), currency: CURRENCY.optional() }).refine((s) => Object.keys(s).length > 0, { message: "nothing to change" }),
     );
     await c.get("ws")(async (tx) => {
-      await tx.update(workspaces).set(b).where(eq(workspaces.id, m.workspaceId));
+      const { currency, ...rest } = b;
+      if (currency) await reportIn(tx, m.workspaceId, currency);
+      if (Object.keys(rest).length) await tx.update(workspaces).set(rest).where(eq(workspaces.id, m.workspaceId));
       await audit(tx, m.workspaceId, c.get("actor"), deps.now(), "settings", null, b);
     });
     return c.json(b);
@@ -336,7 +339,7 @@ export function routes(deps: ApiDeps) {
   w.get("/sources", async (c) => {
     const rows = await c.get("ws")((tx) =>
       tx
-        .select({ id: sources.id, name: sources.name, type: sources.type, writeKey: sources.writeKey, origins: sources.origins, auth: sources.auth, country: sources.country, collectHost: sources.collectHost, module: sources.module, connection: sources.connection, settings: sources.settings })
+        .select({ id: sources.id, name: sources.name, type: sources.type, writeKey: sources.writeKey, origins: sources.origins, auth: sources.auth, country: sources.country, currency: sources.currency, collectHost: sources.collectHost, module: sources.module, connection: sources.connection, settings: sources.settings })
         .from(sources)
         .where(eq(sources.workspaceId, c.get("member").workspaceId))
         .orderBy(asc(sources.name)),
@@ -391,6 +394,7 @@ export function routes(deps: ApiDeps) {
         origins: z.array(z.url()).default([]),
         auth: z.enum(["secret", "writeKey"]).default("secret"),
         country: COUNTRY.optional(),
+        currency: CURRENCY.optional(),
         // A connector (D27): its module, the connection with its secrets, and its settings.
         module: z.string().optional(),
         connection: z.string().optional(),
@@ -415,6 +419,7 @@ export function routes(deps: ApiDeps) {
           origins: b.origins.map((o) => new URL(o).origin),
           auth: b.auth,
           country: b.country ?? null,
+          currency: b.currency ?? null,
           secretHash: secret ? hashSecret(secret) : null,
           ...(connector && { module: connector.name, connection: await connectionFor(tx, m.workspaceId, connector, b.connection), settings }),
         })
@@ -432,7 +437,7 @@ export function routes(deps: ApiDeps) {
     need(m, "manage");
     const b = await body(
       c.req.raw,
-      z.object({ country: COUNTRY.nullable().optional(), collectHost: z.string().trim().toLowerCase().max(253).nullable().optional(), connection: z.string().optional(), settings: z.record(z.string(), z.unknown()).optional() }),
+      z.object({ country: COUNTRY.nullable().optional(), currency: CURRENCY.nullable().optional(), collectHost: z.string().trim().toLowerCase().max(253).nullable().optional(), connection: z.string().optional(), settings: z.record(z.string(), z.unknown()).optional() }),
     );
     if (!z.uuid().safeParse(c.req.param("id")).success) throw new ApiError(404, "no such source");
     const [s] = await c.get("ws")(async (tx) => {
@@ -443,11 +448,13 @@ export function routes(deps: ApiDeps) {
       if (b.collectHost && cur.type !== "browser") throw new ApiError(400, "only a website source has a collect host");
       const set = {
         ...(b.country !== undefined && { country: b.country }),
+        ...(b.currency !== undefined && { currency: b.currency }),
         ...(b.collectHost !== undefined && { collectHost: b.collectHost && collectHost(b.collectHost, cur.origins) }),
         ...(connector && b.connection !== undefined && { connection: await connectionFor(tx, m.workspaceId, connector, b.connection) }),
         ...(connector && b.settings !== undefined && { settings: parseSettings(connector, b.settings) }),
       };
       if (Object.keys(set).length === 0) return [cur];
+      if (b.currency && !cur.currency) await chargesIn(tx, m.workspaceId, cur.id, b.currency);
       // Across workspaces, which this one's rows can't see.
       const taken = set.collectHost ? await asSystem(deps.db, (sys) => sys.execute(sql`select 1 from sources where collect_host = ${set.collectHost} and id <> ${cur.id}`)) : { rows: [] };
       if (taken.rows.length) throw new ApiError(409, `another source already collects on ${set.collectHost}`);
@@ -456,7 +463,7 @@ export function routes(deps: ApiDeps) {
       return r;
     });
     if (!s) throw new ApiError(404, "no such source");
-    return c.json({ country: s.country, collectHost: s.collectHost, connection: s.connection, settings: s.settings });
+    return c.json({ country: s.country, currency: s.currency, collectHost: s.collectHost, connection: s.connection, settings: s.settings });
   });
 
   // An API key acts as its user, with their role in this workspace.
@@ -508,6 +515,7 @@ export function routes(deps: ApiDeps) {
   w.route("/", sourceRoutes(deps));
   w.route("/", importRoutes(deps));
   w.route("/", offlineRoutes(deps));
+  w.route("/", moneyRoutes(deps));
   w.route("/", privacyRoutes(deps));
   w.route("/", warehouseRoutes(deps));
   w.route("/", audienceRoutes(deps));

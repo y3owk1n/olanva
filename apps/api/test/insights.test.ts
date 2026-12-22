@@ -43,10 +43,10 @@ test("B246 performance counts each order once, keeps other currencies apart, and
   await s.visit("c", 2, {}, [order(50, "o3", { currency: "EUR" })]);
   const first = await s.performance();
   expect(first.totals).toMatchObject({ sales: 100, orders: 3, visitors: 3, buyers: 2 });
-  expect(first).toMatchObject({ currency: "USD", other: [{ currency: "EUR", orders: 1 }], previous: null });
+  expect(first).toMatchObject({ currency: "USD", paid: [{ currency: "USD", orders: 2, amount: 100, value: 100 }, { currency: "EUR", orders: 1, amount: 50, value: null }], previous: null });
   expect(first.series).toHaveLength(7);
   expect(first.series.reduce((x: number, d: { sales: number }) => x + d.sales, 0)).toBe(100);
-  expect(first.products[0]).toEqual({ id: "fig", name: "Fig", units: 2, sales: 100 });
+  expect(first.products[0]).toEqual({ id: "fig", name: "Fig", units: 3, sales: 100 });
 
   // The server's copy of an order the page already sent is the same order (D8).
   const backend = await seedSource(h.t.db, "server", [], s.ws, "backend");
@@ -282,7 +282,7 @@ test("B257 what ads cost is read from Meta and Google, set against the sales the
   await read(now);
 
   const { spend, totals, series } = await s.performance();
-  expect(spend).toMatchObject({ total: 150, currency: "USD", comparable: true, orders: 2, sales: 350 });
+  expect(spend).toMatchObject({ total: 150, currency: "USD", left: [], orders: 2, sales: 350 });
   expect(totals.spend).toBe(150);
   expect(series.reduce((n: number, d: { spend: number }) => n + d.spend, 0)).toBe(150);
   expect(spend.campaigns).toMatchObject([

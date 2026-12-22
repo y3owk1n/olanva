@@ -13,7 +13,7 @@ const SCANNED = 2000;
 
 type Side = { skip: string } | { payload: unknown; issues: { field: string; message: string }[] } | null;
 
-async function side(deps: ApiDeps, tx: Tx, ws: string, d: DestinationConfig | undefined, body: Record<string, unknown>, at: { receivedAt: Date; country: string | null; profileId: string | null }): Promise<Side> {
+async function side(deps: ApiDeps, tx: Tx, ws: string, d: DestinationConfig | undefined, body: Record<string, unknown>, at: { receivedAt: Date; country: string | null; currency: string | null; profileId: string | null }): Promise<Side> {
   if (!d || !d.enabled || !ruleFor(d, eventKey(body))) return null;
   const module = deps.catalogue[d.module];
   // A warehouse sends no payload. It loads the raw log (D34).
@@ -35,7 +35,7 @@ export async function preview(deps: ApiDeps, tx: Tx, ws: string) {
   const names = [...new Set(diff(pub.config, draft).map((c) => c.item).filter((i) => i.startsWith("destinations.")).map((i) => i.slice("destinations.".length)))];
   const recent = names.length
     ? await tx
-        .select({ eventId: events.eventId, body: events.body, receivedAt: events.receivedAt, country: sources.country, profileId: events.profileId })
+        .select({ eventId: events.eventId, body: events.body, receivedAt: events.receivedAt, country: sources.country, currency: sources.currency, profileId: events.profileId })
         .from(events)
         .innerJoin(sources, eq(sources.id, events.sourceId))
         .where(eq(events.workspaceId, ws))

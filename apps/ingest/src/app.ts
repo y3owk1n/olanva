@@ -356,7 +356,7 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
     const parts = [...new Set(destinations.map((d) => d.module))].map(part);
     const rules = source.type === "browser" ? pageRules(published_) : [];
     const formFields = source.type === "browser" ? await visitorFields(db, source.workspaceId) : [];
-    const config = JSON.stringify(JSON.stringify({ workspaceId: source.workspaceId, destinations, consent: policy, rules, formFields }));
+    const config = JSON.stringify(JSON.stringify({ workspaceId: source.workspaceId, destinations, consent: policy, rules, formFields, ...(source.currency && { currency: source.currency }) }));
     const body = [...parts, sdk.replace(/(["'`])%%FW_CONFIG%%\1/, () => config)].join("\n");
     // Short enough that a publish reaches pages within B120's 60 seconds.
     const etag = `"${createHash("sha256").update(body).digest("base64url").slice(0, 22)}"`;

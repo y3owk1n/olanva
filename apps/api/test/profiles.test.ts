@@ -341,7 +341,7 @@ test("B214 a profile's activity counts its events across a merge, lists recent e
   await asSystem(h.t.db, (tx) => tx.execute(sql`insert into audience_members (workspace_id, audience, profile_id, joined_at) values (${s.ws}, 'buyers', ${p.id}, now())`));
 
   const a = (await s.users.mia!.get(`${s.path}/profiles/${p.id}/activity`)).body;
-  expect(a.counts).toEqual([{ event: "Order Completed", count: 2, value: 50, lastDay: expect.any(String) }]);
+  expect(a.counts).toEqual([{ event: "Order Completed", count: 2, value: 50, unrated: [], lastDay: expect.any(String) }]);
   expect(a.recent.filter((e: any) => e.name === "Order Completed").map((e: any) => e.source).sort()).toEqual(["api", "web"]);
   // B225: all of a person's events, on the events list, from every merged profile.
   const theirs = (await s.users.mia!.get(`${s.path}/events?profile=${p.id}&name=Order%20Completed`)).body.events;

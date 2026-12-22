@@ -16,6 +16,7 @@ export type ClientOptions = {
   flushInterval?: number;
   // Destinations whose browser parts run on this page, from the collector (D16).
   destinations?: BrowserDestination[];
+  currency?: string;
   // The published consent and identity items (D5, D11).
   consent?: Policy;
   // The published codeless rules (D24).
@@ -267,7 +268,10 @@ export function createClient(opts: ClientOptions) {
     for (const d of opts.destinations ?? []) {
       const rule = d.events[key] ?? d.events["*"] ?? (d.all ? {} : undefined);
       if (!rule || !allows(purposes, d.purposes)) continue;
-      const copy = rule.as && event["type"] === "track" ? { ...event, event: rule.as } : { ...event };
+      const copy: Props = rule.as && event["type"] === "track" ? { ...event, event: rule.as } : { ...event };
+      // What the site charges in, for an amount with no currency (D39). The event itself stays as it came.
+      const props = (copy["properties"] ?? {}) as Props;
+      if (opts.currency && !props["currency"] && ["value", "revenue", "total", "price"].some((k) => props[k] != null)) copy["properties"] = { ...props, currency: opts.currency };
       if (rule.when && !holds(rule.when, copy)) continue;
       ready(d)
         .then(() => parts()[d.module]!.send(copy, d.settings))

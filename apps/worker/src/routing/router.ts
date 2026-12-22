@@ -42,7 +42,7 @@ export async function routeBatch(deps: RouterDeps, limit = 500): Promise<number>
     // One router at a time per workspace, taken in order, so two batches whose events share
     // identifiers wait for each other instead of deadlocking on them.
     for (const ws of [...new Set(rows.map((r) => r.workspaceId))].sort()) await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`route:${ws}`}, 0))`);
-    const srcRows = await tx.select({ id: sources.id, name: sources.name, type: sources.type, country: sources.country }).from(sources).where(inArray(sources.id, [...new Set(rows.map((r) => r.sourceId))]));
+    const srcRows = await tx.select({ id: sources.id, name: sources.name, type: sources.type, country: sources.country, currency: sources.currency }).from(sources).where(inArray(sources.id, [...new Set(rows.map((r) => r.sourceId))]));
     const src = new Map(srcRows.map((s) => [s.id, s]));
     for (const row of rows) {
       try {
@@ -58,7 +58,7 @@ export async function routeBatch(deps: RouterDeps, limit = 500): Promise<number>
   });
 }
 
-async function routeOne(deps: RouterDeps, tx: Tx, row: Row, source: { id: string; name: string; type: string; country: string | null }, now: Date): Promise<void> {
+async function routeOne(deps: RouterDeps, tx: Tx, row: Row, source: { id: string; name: string; type: string; country: string | null; currency: string | null }, now: Date): Promise<void> {
   const body = row.body as Body;
   const v = deps.versions.at(row.workspaceId, row.receivedAt);
   // Queued before its person was erased: dropped and counted, as the collector does (B91).

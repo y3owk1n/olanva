@@ -281,6 +281,13 @@
       "when": 1797910674585,
       "tag": "0039_tagger_event",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797914980425,
+      "tag": "0040_currency",
+      "breakpoints": true
     }
   ]
 }

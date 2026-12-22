@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { bigint, bigserial, boolean, date, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { bigint, bigserial, boolean, date, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid, numeric } from "drizzle-orm/pg-core";
 
 // Every table carries workspace_id from the start (D22).
 
@@ -10,10 +10,30 @@ export const workspaces = pgTable("workspaces", {
   approvals: text({ enum: ["off", "all", "protected"] }).notNull().default("off"),
   // Decides the main conversion the checklist looks for (B170).
   kind: text({ enum: ["shop", "leads", "both"] }).notNull().default("shop"),
+  // What its reports are in, chosen by its people (D39). Null until they have.
+  currency: text(),
   // Bumped by every change to the draft. A save must name the one it started from.
   draftRevision: integer().notNull().default(0),
   createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
+
+// D39: the central bank's daily rates, how many of a currency one euro buys. The same for everyone.
+export const fxRates = pgTable("fx_rates", { currency: text().notNull(), day: date().notNull(), perEur: numeric().notNull() }, (t) => [primaryKey({ columns: [t.currency, t.day] })]);
+
+// A rate a workspace sets itself, which wins over the bank's. From since on, one of currency is
+// worth this many of inCurrency. A new one leaves the days before it alone.
+export const workspaceRates = pgTable(
+  "workspace_rates",
+  {
+    workspaceId: uuid().notNull().references(() => workspaces.id),
+    currency: text().notNull(),
+    since: date().notNull(),
+    worth: numeric().notNull(),
+    inCurrency: text().notNull(),
+    updatedAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.currency, t.since] })],
+);
 
 export const sources = pgTable("sources", {
   id: uuid().primaryKey().defaultRandom(),
@@ -26,6 +46,8 @@ export const sources = pgTable("sources", {
   // "writeKey" lets Segment's server libraries in without a secret (D3).
   auth: text({ enum: ["secret", "writeKey"] }).notNull().default("secret"),
   origins: text().array().notNull().default([]),
+  // What its amounts are in when an event names no currency (D39).
+  currency: text(),
   // ISO 3166 alpha-2, for phone numbers an event gives no country for (B45).
   country: text(),
   // A browser source's subdomain the collector is reached on, for a site that can't forward a path (D4, B229).
@@ -655,10 +677,12 @@ export const rollups = pgTable(
     event: text().notNull(),
     day: date().notNull(),
     dims: text().notNull().default(""),
+    // What value_sum is in, as it was paid (D39). Empty when neither the event nor its source says.
+    currency: text().notNull().default(""),
     count: integer().notNull(),
     valueSum: doublePrecision().notNull().default(0),
   },
-  (t) => [primaryKey({ columns: [t.workspaceId, t.profileId, t.event, t.day, t.dims] }), index().on(t.workspaceId, t.event, t.day)],
+  (t) => [primaryKey({ columns: [t.workspaceId, t.profileId, t.event, t.day, t.dims, t.currency] }), index().on(t.workspaceId, t.event, t.day)],
 );
 
 // D12: one key per identifier, for its raw log lines' personal fields. Deleted on erasure.

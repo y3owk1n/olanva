@@ -1,10 +1,11 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { check } from "@fluxwren/config";
-import { imports, newWriteKey, sources } from "@fluxwren/db";
+import { imports, newWriteKey, sources, type Tx } from "@fluxwren/db";
+import { reportingCurrency } from "@fluxwren/insights";
 import { connectorQueue } from "@fluxwren/ingest";
-import { importSpec, parseCsv, rowEvent, type ImportSpec, type RowIssue } from "@fluxwren/sources";
+import { importSpec, parseCsv, rowEvent, type ImportSpec, type RowIssue, type SourceEvent } from "@fluxwren/sources";
 import { audit } from "./audit.js";
 import { body } from "./body.js";
 import { ApiError, need, type ApiDeps, type Env } from "./context.js";
@@ -34,6 +35,23 @@ function read(csv: string, spec: ImportSpec, plan: Parameters<typeof check>[0]) 
       return { line: i + 2, ...out, issues: [...out.issues, ...planned], blocked: !out.event || verdict?.action === "block" };
     }),
   };
+}
+
+// What the rows are worth together in what the workspace reports in, and the currencies among them
+// nobody has a rate for (D39).
+async function worthOf(tx: Tx, ws: string, events: SourceEvent[], now: Date) {
+  const { currency } = await reportingCurrency(tx, ws);
+  const sums = new Map<string, { currency: string | null; day: string; amount: number }>();
+  for (const e of events) {
+    const amount = e.properties?.["value"];
+    if (typeof amount !== "number") continue;
+    const own = (e.properties?.["currency"] as string | undefined) ?? currency;
+    const day = (e.timestamp ?? now.toISOString()).slice(0, 10);
+    const x = sums.get(`${own} ${day}`) ?? sums.set(`${own} ${day}`, { currency: own, day, amount: 0 }).get(`${own} ${day}`)!;
+    x.amount += amount;
+  }
+  const rows = (await tx.execute<{ currency: string; value: number | null }>(sql`select x.currency, sum(fw_convert(${ws}, x.amount, x.currency, ${currency ?? null}::text, x.day))::float8 as value from jsonb_to_recordset(${JSON.stringify([...sums.values()])}::jsonb) as x(currency text, day date, amount numeric) group by x.currency, fw_convert(${ws}, 1, x.currency, ${currency ?? null}::text, x.day) is null`)).rows;
+  return { value: rows.reduce((n, r) => n + (r.value ?? 0), 0), currency: currency ?? (rows.length === 1 ? rows[0]!.currency : null), unrated: [...new Set(rows.filter((r) => r.value === null).map((r) => r.currency))] };
 }
 
 const tally = (list: string[]) => list.reduce<Record<string, number>>((all, x) => ({ ...all, [x]: (all[x] ?? 0) + 1 }), {});
@@ -72,7 +90,7 @@ export function importRoutes(deps: ApiDeps) {
       tools: adTools(deps, config, events, deps.now()),
       from: times[0] ?? null,
       to: times.at(-1) ?? null,
-      value: events.reduce((n, e) => n + (typeof e.properties?.["value"] === "number" ? e.properties["value"] : 0), 0),
+      ...(await c.get("ws")((tx) => worthOf(tx, m.workspaceId, events, deps.now()))),
       columns: header,
       total: rows.length,
       blocked: rows.filter((r) => r.blocked).length,

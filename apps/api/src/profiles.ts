@@ -4,6 +4,7 @@ import { Hono } from "hono";
 import { e164, normalise } from "@fluxwren/destinations";
 import { audienceMembers, events, identifiers, profileClickIds, profileConsent, profiles, refusedLinks, rollups, sources, traits, type Tx } from "@fluxwren/db";
 import { ApiError, need, type ApiDeps, type Env } from "./context.js";
+import { reportingCurrency } from "@fluxwren/insights";
 import { published } from "./drafts.js";
 
 // What to call each profile: its name trait, email, phone and user id, in the order given.
@@ -93,9 +94,12 @@ export function profileRoutes(_deps: ApiDeps) {
       const absorbed = await tx.select({ id: profiles.id }).from(profiles).where(and(eq(profiles.workspaceId, ws), eq(profiles.mergedInto, root)));
       const all = [root, ...absorbed.map((x) => x.id)];
       const { config } = await published(tx, ws);
+      // Each day's money in what the workspace reports in (D39).
+      const { currency } = await reportingCurrency(tx, ws);
+      const worth = sql`fw_convert(${ws}, ${rollups.valueSum}::numeric, nullif(${rollups.currency}, ''), ${currency}, ${rollups.day})`;
       const [counts, recent, member] = await Promise.all([
         tx
-          .select({ event: rollups.event, count: sql<number>`sum(${rollups.count})::int`, value: sql<number>`sum(${rollups.valueSum})::float`, lastDay: sql<string>`max(${rollups.day})::text` })
+          .select({ event: rollups.event, count: sql<number>`sum(${rollups.count})::int`, value: sql<number>`coalesce(sum(${worth}), 0)::float`, unrated: sql<string[]>`coalesce(array_agg(distinct ${rollups.currency}) filter (where ${rollups.valueSum} <> 0 and ${worth} is null), '{}')`, lastDay: sql<string>`max(${rollups.day})::text` })
           .from(rollups)
           .where(and(eq(rollups.workspaceId, ws), eq(rollups.profileId, root)))
           .groupBy(rollups.event)
@@ -113,7 +117,7 @@ export function profileRoutes(_deps: ApiDeps) {
           .where(and(eq(audienceMembers.workspaceId, ws), eq(audienceMembers.profileId, root), isNull(audienceMembers.leftAt)))
           .orderBy(audienceMembers.audience),
       ]);
-      return { id: root, counts, recent, audiences: member.map((m) => ({ ...m, name: config.audiences[m.audience]?.name ?? m.audience })) };
+      return { id: root, currency, counts, recent, audiences: member.map((m) => ({ ...m, name: config.audiences[m.audience]?.name ?? m.audience })) };
     });
     if (!found) throw new ApiError(404, "no such profile");
     return c.json(found);

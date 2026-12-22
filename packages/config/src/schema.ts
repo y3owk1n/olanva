@@ -242,7 +242,7 @@ export type AudienceRule =
   | { trait: string; op: "gt" | "gte" | "lt" | "lte"; value: number }
   | { trait: string; op: "before" | "after"; value: string }
   | { trait: string; op: "withinDays" | "olderThanDays"; days: number }
-  | { event: string; days: number; count?: { atLeast: number } | { atMost: number } | undefined; valueSum?: { over: number } | undefined; where?: Record<string, string> | undefined }
+  | { event: string; days: number; count?: { atLeast: number } | { atMost: number } | undefined; valueSum?: { over: number; currency?: string | undefined } | undefined; where?: Record<string, string> | undefined }
   | { audience: string };
 const isoDate = z.string().refine((s) => !Number.isNaN(Date.parse(s)), "a date, such as 2026-01-31");
 export const audienceRule: z.ZodType<AudienceRule> = z.lazy(() =>
@@ -261,7 +261,8 @@ export const audienceRule: z.ZodType<AudienceRule> = z.lazy(() =>
       event: z.string().min(1).max(200),
       days,
       count: z.union([z.strictObject({ atLeast: z.int().min(1).max(1_000_000) }), z.strictObject({ atMost: z.int().min(0).max(1_000_000) })]).optional(),
-      valueSum: z.strictObject({ over: z.number().finite() }).optional(),
+      // currency: what over is in, so it means the same when the workspace reports in another (D39).
+      valueSum: z.strictObject({ over: z.number().finite(), currency: z.string().regex(/^[A-Z]{3}$/, "a three letter currency, such as USD").optional() }).optional(),
       where: z.record(z.string().regex(/^[\w$-]{1,100}$/), z.string().max(500)).optional(),
     }),
     z.strictObject({ audience: z.string().min(1) }),

@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import type { Tx } from "@fluxwren/db";
-import { iso, known, person, QUALIFIED, visits, WON, type Window } from "./insights.js";
+import { happened, iso, known, paidIn, person, QUALIFIED, visits, WON, type Window } from "./insights.js";
 
 // Mailboxes anyone can open say nothing about where someone works.
 const FREE = /^(gmail|googlemail|yahoo|ymail|hotmail|outlook|live|msn|icloud|me|mac|aol|proton|protonmail|pm|gmx|web|mail|zoho|fastmail|hey|yandex|qq|163|126|naver|tutanota)\.|^example\.(com|org|net)$/;
@@ -50,11 +50,10 @@ export async function companies(tx: Tx, w: Window): Promise<{ days: number; comp
     if (r.page) (opened.get(r.person) ?? opened.set(r.person, []).get(r.person)!).push(r);
   const stages = new Map(
     (
-      await tx.execute<{ person: string; lead: boolean; qualified: boolean; won: boolean; value: number | null; currency: string | null }>(sql`
-        with once as (select distinct on (e.event_id) ${person} as person, e.name, e.body from events e ${known} where e.workspace_id = ${ws} and e.name in ('Lead Created', ${QUALIFIED[0]}, ${QUALIFIED[1]}, ${WON}) order by e.event_id, e.id)
+      await tx.execute<{ person: string; lead: boolean; qualified: boolean; won: boolean; value: number | null }>(sql`
+        with once as (select distinct on (e.event_id) ${person} as person, e.name, e.body, fw_convert(${ws}, case when e.name = ${WON} and e.body->'properties'->>'value' ~ '^[0-9]{1,15}([.][0-9]+)?$' then (e.body->'properties'->>'value')::numeric end, ${paidIn(w.money.currency)}, ${w.money.currency}, (${happened} at time zone 'UTC')::date) as value from events e join sources s on s.id = e.source_id ${known} where e.workspace_id = ${ws} and e.name in ('Lead Created', ${QUALIFIED[0]}, ${QUALIFIED[1]}, ${WON}) order by e.event_id, e.id)
         select person, bool_or(name = 'Lead Created') as lead, bool_or(name in (${QUALIFIED[0]}, ${QUALIFIED[1]})) as qualified, bool_or(name = ${WON}) as won,
-          sum(case when name = ${WON} and body->'properties'->>'value' ~ '^[0-9]{1,15}([.][0-9]+)?$' then (body->'properties'->>'value')::numeric end)::float8 as value,
-          max(case when name = ${WON} then upper(body->'properties'->>'currency') end) as currency
+          sum(value)::float8 as value
         from once where person is not null group by 1`)
     ).rows.map((r) => [r.person, r]),
   );
@@ -72,7 +71,7 @@ export async function companies(tx: Tx, w: Window): Promise<{ days: number; comp
     const domain = domainOf(p.email) ?? byName.get(p.company?.trim().toLowerCase() ?? "") ?? null;
     const key = domain ?? p.company?.trim().toLowerCase();
     if (!key) continue;
-    const c = out.get(key) ?? out.set(key, { key, name: p.company ?? word(domain!), domain, people: [], visits: 0, days: Array(w.days).fill(0), lastSeenAt: null, pages: [], stage: null, value: 0, currency: null, tally: new Map() }).get(key)!;
+    const c = out.get(key) ?? out.set(key, { key, name: p.company ?? word(domain!), domain, people: [], visits: 0, days: Array(w.days).fill(0), lastSeenAt: null, pages: [], stage: null, value: 0, currency: w.money.currency, tally: new Map() }).get(key)!;
     if (p.company) c.name = p.company;
     const v = seen.get(p.id);
     const last = v ? new Date(v.last).toISOString() : null;
@@ -86,10 +85,7 @@ export async function companies(tx: Tx, w: Window): Promise<{ days: number; comp
     const s = stages.get(p.id);
     const stage = s?.won ? "won" : s?.qualified ? "qualified" : s?.lead ? "lead" : null;
     if (stage && (!c.stage || RANK[stage] > RANK[c.stage])) c.stage = stage;
-    if (s?.value) {
-      c.value += s.value;
-      c.currency ??= s.currency;
-    }
+    c.value += s?.value ?? 0;
   }
   const list = [...out.values()]
     .filter((c) => c.visits || c.stage)

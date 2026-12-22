@@ -24,7 +24,7 @@ export type DeliverDeps = {
   random?: () => number;
 };
 
-type Due = typeof deliveries.$inferSelect & { body: unknown; receivedAt: Date; country: string | null; profileId: string | null };
+type Due = typeof deliveries.$inferSelect & { body: unknown; receivedAt: Date; country: string | null; currency: string | null; profileId: string | null };
 
 // Sends due server deliveries, a batch per destination (B30 to B35).
 export async function deliverDue(deps: DeliverDeps, limit = 1000): Promise<number> {
@@ -33,20 +33,20 @@ export async function deliverDue(deps: DeliverDeps, limit = 1000): Promise<numbe
     // A destination paused by Retry-After waits (B33).
     const blocked = sql`not exists (select 1 from ${destinationState} s where s.workspace_id = ${deliveries.workspaceId} and s.destination = ${deliveries.destination} and s.blocked_until > ${now})`;
     const due = (await tx
-      .select({ d: deliveries, body: events.body, receivedAt: events.receivedAt, country: sources.country, profileId: events.profileId })
+      .select({ d: deliveries, body: events.body, receivedAt: events.receivedAt, country: sources.country, currency: sources.currency, profileId: events.profileId })
       .from(deliveries)
       .innerJoin(events, eq(events.id, deliveries.eventRow))
       .innerJoin(sources, eq(sources.id, events.sourceId))
       .where(and(inArray(deliveries.status, ["pending", "retrying"]), eq(deliveries.path, "server"), lte(deliveries.nextAt, now), blocked))
       .orderBy(asc(deliveries.nextAt), asc(deliveries.id))
       .limit(limit)
-      .for("update", { of: deliveries, skipLocked: true })) as { d: typeof deliveries.$inferSelect; body: unknown; receivedAt: Date; country: string | null; profileId: string | null }[];
+      .for("update", { of: deliveries, skipLocked: true })) as { d: typeof deliveries.$inferSelect; body: unknown; receivedAt: Date; country: string | null; currency: string | null; profileId: string | null }[];
     if (due.length === 0) return 0;
 
     const groups = new Map<string, Due[]>();
-    for (const { d, body, receivedAt, country, profileId } of due) {
+    for (const { d, body, receivedAt, country, currency, profileId } of due) {
       const k = `${d.workspaceId}\u0000${d.destination}\u0000${d.configVersion}`;
-      groups.set(k, [...(groups.get(k) ?? []), { ...d, body, receivedAt, country, profileId }]);
+      groups.set(k, [...(groups.get(k) ?? []), { ...d, body, receivedAt, country, currency, profileId }]);
     }
     const paused = new Set<string>();
     for (const group of groups.values()) {

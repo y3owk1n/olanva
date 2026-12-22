@@ -4,14 +4,24 @@ export type Side = "shop" | "leads";
 // orders is what the workspace counts: orders, or leads (B251). qualified and won come from its CRM.
 export type Totals = { sales: number; orders: number; visitors: number; buyers: number; qualified: number; won: number; spend: number };
 
-// Money in the shop's currency. Whole units once it is large enough that cents are noise.
+// A currency by its own sign where that is only its own, such as RM. $ is many countries' and kr is
+// three, so those stay told apart, as A$ or SEK.
+const sign = (currency: string): "symbol" | "narrowSymbol" => {
+  const own = new Intl.NumberFormat("en", { style: "currency", currency, currencyDisplay: "narrowSymbol" }).formatToParts(1).find((p) => p.type === "currency")?.value ?? "";
+  return /[$£¥]|^kr\.?$/i.test(own) ? "symbol" : "narrowSymbol";
+};
+// Money in a currency. Whole units once it is large enough that cents are noise, and never cents in
+// a currency that has none.
 export function money(n: number, currency: string | null): string {
-  const cents = Math.abs(n) < 1000 && !Number.isInteger(n) ? 2 : 0;
-  const digits = { minimumFractionDigits: cents, maximumFractionDigits: cents };
+  let digits = { minimumFractionDigits: 0, maximumFractionDigits: 0 };
   try {
-    return new Intl.NumberFormat("en", currency ? { style: "currency", currency, ...digits } : digits).format(n);
+    const own = currency ? (new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2) : 2;
+    const cents = Math.abs(n) < 1000 && !Number.isInteger(n) ? own : 0;
+    digits = { minimumFractionDigits: cents, maximumFractionDigits: cents };
+    return new Intl.NumberFormat("en", currency ? { style: "currency", currency, currencyDisplay: sign(currency), ...digits } : digits).format(n);
   } catch {
-    return `${n.toLocaleString("en", digits)} ${currency}`;
+    // A word no one knows as a currency.
+    return `${n.toLocaleString("en", { maximumFractionDigits: 2 })} ${currency}`;
   }
 }
 // What ads cost (B257), next to the sales whose link or click says they came by those platforms.
@@ -19,8 +29,8 @@ export type Spend = {
   total: number;
   previous: number | null;
   currency: string;
-  // Whether sales are in the same money, so one can be set against the other.
-  comparable: boolean;
+  // Costs in a currency no rate is known for, which are in no total (D39).
+  left: { currency: string; amount: number }[];
   // What the platforms with costs brought: orders or leads, deals won, and their money.
   orders: number;
   won: number;
@@ -34,7 +44,7 @@ export type Spend = {
 export function spendLine(side: Side, s: Spend): string {
   const cost = money(s.total, s.currency);
   const things = side === "leads" ? "lead" : "order";
-  if (s.comparable && s.sales > 0) return `You spent ${cost} on ads, and they brought ${money(s.sales, s.currency)}. That's ${money(Math.round((s.sales / s.total) * 100) / 100, s.currency)} back for every ${money(1, s.currency)}.`;
+  if (s.sales > 0 && s.total > 0) return `You spent ${cost} on ads, and they brought ${money(s.sales, s.currency)}. That's ${money(Math.round((s.sales / s.total) * 100) / 100, s.currency)} back for every ${money(1, s.currency)}.`;
   if (s.orders > 0) return `You spent ${cost} on ads, and they brought ${s.orders.toLocaleString("en")} ${things}${s.orders === 1 ? "" : "s"}, at ${money(s.total / s.orders, s.currency)} each.`;
   return `You spent ${cost} on ads, and no ${things} has come from them yet.`;
 }

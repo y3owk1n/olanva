@@ -1,3 +1,4 @@
+import { reportingCurrency, type Reporting } from "./currency.js";
 import { and, desc, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import { events, profiles, sources, workspaces, type Tx } from "@fluxwren/db";
 import { commerce } from "@fluxwren/spec";
@@ -39,7 +40,7 @@ const plainly = <T extends { source: string | null; medium: string | null }>(r: 
 // A visit is what someone does on the site until they are quiet for 30 minutes. Its first event
 // that carries a page or a campaign says how it came, as an identify can be sent without either. The site's own address is not where someone came from.
 export const visits = (ws: string, from: number, to: number) => sql`
-  visits as (
+  visits as materialized (
     select person, at, source, medium, campaign, click, host, (source is null and click is null and host is null) as direct from (
       select person, at, ${utm("source", "source")} as source, ${utm("medium", "medium")} as medium, ${utm("name", "campaign")} as campaign,
         substring(${address} from '[?&](gclid|gbraid|wbraid|msclkid|fbclid|ttclid|li_fat_id|ScCid|epik)=') as click,
@@ -59,19 +60,31 @@ export const visits = (ws: string, from: number, to: number) => sql`
 
 // When something happened. What an app or a file brings, or a till sends, can come long after, so its own time counts
 // (B264). A site's or a server's counts when it arrives, as a clock out there may be wrong.
-const happened = sql`(case when (e.body->'context'->'connector' is not null or e.body->'context'->>'offline' in ('store', 'phone', 'other')) and e.body->>'timestamp' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+(Z|[+-][0-9]{2}:[0-9]{2})$' then least((e.body->>'timestamp')::timestamptz, e.received_at) else e.received_at end)`;
+export const happened = sql`(case when (e.body->'context'->'connector' is not null or e.body->'context'->>'offline' in ('store', 'phone', 'other')) and e.body->>'timestamp' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+(Z|[+-][0-9]{2}:[0-9]{2})$' then least((e.body->>'timestamp')::timestamptz, e.received_at) else e.received_at end)`;
 // Nothing happens after it arrives, so the first check lets the index leave out the rest.
 const within = (from: number, to: number) => sql`e.received_at >= ${iso(from)} and ${happened} >= ${iso(from)} and ${happened} < ${iso(to)}`;
 
-// The conversions, once each however many copies came (D8).
-const sales = (ws: string, name: string | string[], from: number, to: number, as = "sales") => sql`
-  ${sql.raw(as)} as (
-    select e.event_id as id, min(${happened}) as at, max(${person}) as person,
-      max(coalesce(${num(prop("value"))}, ${num(prop("revenue"))}, ${num(prop("total"))})) as value,
-      upper(max(${prop("currency")})) as currency
-    from events e ${known}
-    where e.workspace_id = ${ws} and e.name in (${sql.join([name].flat().map((n) => sql`${n}`), sql`, `)}) and ${within(from, to)}
-    group by e.event_id
+// What an event was paid in: its own word, else what its source charges in, else what the workspace
+// reports in (D39). A word no bank knows, such as RM, stays as it is, and is shown as having no rate.
+const said = sql`nullif(upper(left(btrim(${prop("currency")}), 10)), '')`;
+export const paidIn = (target: string | null) => sql`coalesce(${said}, s.currency, ${target}::text)`;
+const amount = sql`coalesce(${num(prop("value"))}, ${num(prop("revenue"))}, ${num(prop("total"))})`;
+
+// The conversions, once each however many copies came (D8). A copy's amount and currency are taken
+// together, as a page may show one currency and the server charge another. The best copy has both,
+// then comes from a server. value is in the target currency at the rate of the day, or null when
+// there is none. Both this and visits are worked out once each, as Postgres can't tell how many
+// there will be and would work them out again for every row it joins.
+const sales = (ws: string, name: string | string[], from: number, to: number, target: string | null, as = "sales") => sql`
+  ${sql.raw(as)} as materialized (
+    select c.*, fw_convert(${ws}, c.paid, c.currency, ${target}, (c.at at time zone 'UTC')::date) as value from (
+      select id, min(at) as at, max(person) as person, (array_agg(paid order by rank))[1] as paid, (array_agg(currency order by rank))[1] as currency, (array_agg(bare order by rank))[1] as bare from (
+        select e.event_id as id, ${happened} as at, ${person} as person, ${amount} as paid, ${paidIn(target)} as currency, ${said} is null and s.currency is null as bare,
+          row_number() over (partition by e.event_id order by ${amount} is null, ${said} is null, s.type = 'browser', e.id) as rank
+        from events e join sources s on s.id = e.source_id ${known}
+        where e.workspace_id = ${ws} and e.name in (${sql.join([name].flat().map((n) => sql`${n}`), sql`, `)}) and ${within(from, to)}
+      ) copy group by id
+    ) c
   )`;
 
 const pick = (model: Model) => (model === "last" ? sql`v.direct, v.at desc` : sql`v.at`);
@@ -79,7 +92,7 @@ const pick = (model: Model) => (model === "last" ? sql`v.direct, v.at desc` : sq
 // kind is the side shown. A workspace that sells both ways has two, and also is one it gets
 // events for but does not show (B251).
 export type Model = "last" | "first";
-export type Window = { ws: string; conversion: string; kind: "shop" | "leads"; views: ("shop" | "leads")[]; also: "shop" | "leads" | null; tz: string; days: number; from: number; to: number };
+export type Window = { ws: string; conversion: string; kind: "shop" | "leads"; money: Reporting; views: ("shop" | "leads")[]; also: "shop" | "leads" | null; tz: string; days: number; from: number; to: number };
 
 // view is the side asked for, taken only when the workspace has it.
 export async function windowOf(tx: Tx, ws: string, q: { days: number; tz: string; view?: string | undefined }, now: number): Promise<Window> {
@@ -91,7 +104,7 @@ export async function windowOf(tx: Tx, ws: string, q: { days: number; tz: string
   const kind = views.find((v) => v === q.view) ?? views[0]!;
   const hidden = w!.kind === "both" ? null : w!.kind === "shop" ? "leads" : "shop";
   const [seen] = hidden ? (await tx.execute(sql`select 1 from events where workspace_id = ${ws} and name in (${hidden === "leads" ? sql`'Lead Created', 'Deal Won'` : sql`'Order Completed'`}) and received_at > ${iso(now - 30 * DAY)} limit 1`)).rows : [];
-  return { ws, tz, days, kind, views, also: seen ? hidden : null, conversion: kind === "leads" ? "Lead Created" : "Order Completed", from: new Date(start!.at).getTime(), to: now };
+  return { ws, tz, days, kind, money: await reportingCurrency(tx, ws), views, also: seen ? hidden : null, conversion: kind === "leads" ? "Lead Created" : "Order Completed", from: new Date(start!.at).getTime(), to: now };
 }
 
 
@@ -107,17 +120,21 @@ export async function performance(tx: Tx, w: Window, model: Model) {
   const leads = w.kind === "leads";
   // Money comes with the order, or for leads with the deal the CRM closed.
   const paid = leads ? WON : w.conversion;
-  const rows = (await tx.execute<{ currency: string | null; n: number }>(sql`with ${sales(ws, paid, before, w.to)} select currency, count(*)::int as n from sales where value is not null group by 1 order by 2 desc, 1`)).rows;
-  const currency = rows.find((r) => r.currency)?.currency ?? null;
-  const other = rows.filter((r) => r.currency && r.currency !== currency).map((r) => ({ currency: r.currency!, orders: r.n }));
-  const money = sql`coalesce(sum(value) filter (where currency is null or currency = ${currency}), 0)::float8`;
+  const { currency } = w.money;
+  const money = sql`coalesce(sum(value), 0)::float8`;
+  // What was paid in each currency, and what of it no rate is known for (D39).
+  const paidRows = (
+    await tx.execute<{ currency: string | null; orders: number; amount: number; value: number | null; bare: number; blank: number }>(sql`with ${sales(ws, paid, w.from, w.to, currency)}
+      select currency, count(*) filter (where paid is not null)::int as orders, coalesce(sum(paid), 0)::float8 as amount, sum(value)::float8 as value, count(*) filter (where bare and paid is not null)::int as bare, count(*) filter (where paid is null)::int as blank
+      from sales group by 1 order by 2 desc, 1`)
+  ).rows;
 
   const none: Totals = { sales: 0, orders: 0, visitors: 0, buyers: 0, qualified: 0, won: 0, spend: 0 };
   const at_ = (days: Map<string, Totals>, d: string) => days.get(d) ?? days.set(d, { ...none }).get(d)!;
   const span = async (from: number, to: number, shift: number) => {
     const byDay = new Map<string, typeof none>();
     const at = (d: string) => at_(byDay, d);
-    const daily = async (name: string | string[]) => (await tx.execute<{ d: string; sales: number; n: number }>(sql`with ${sales(ws, name, from, to)} select ${day(sql`at`, shift)} as d, ${money} as sales, count(*)::int as n from sales group by 1`)).rows;
+    const daily = async (name: string | string[]) => (await tx.execute<{ d: string; sales: number; n: number }>(sql`with ${sales(ws, name, from, to, currency)} select ${day(sql`at`, shift)} as d, ${money} as sales, count(*)::int as n from sales group by 1`)).rows;
     for (const r of await daily(w.conversion)) Object.assign(at(r.d), { orders: r.n, ...(!leads && { sales: r.sales }) });
     if (leads) {
       for (const r of await daily(WON)) Object.assign(at(r.d), { won: r.n, sales: r.sales });
@@ -125,10 +142,10 @@ export async function performance(tx: Tx, w: Window, model: Model) {
     }
     for (const r of (await tx.execute<{ d: string; n: number }>(sql`with ${visits(ws, from, to)} select ${day(sql`at`, shift)} as d, count(distinct person)::int as n from visits group by 1`)).rows) at(r.d).visitors = r.n;
     // Who bought the day they came, for the share of a day's visitors who did.
-    for (const r of (await tx.execute<{ d: string; n: number }>(sql`with ${sales(ws, w.conversion, from, to)}, ${visits(ws, from, to)}, came as (select distinct person, ${day(sql`at`, shift)} as d from visits)
+    for (const r of (await tx.execute<{ d: string; n: number }>(sql`with ${sales(ws, w.conversion, from, to, currency)}, ${visits(ws, from, to)}, came as (select distinct person, ${day(sql`at`, shift)} as d from visits)
       select c.d, count(distinct s.person)::int as n from sales s join came c on c.person = s.person and c.d = ${day(sql`s.at`, shift)} group by 1`)).rows) at(r.d).buyers = r.n;
     const [t] = (
-      await tx.execute<Totals>(sql`with ${sales(ws, w.conversion, from, to)}, ${sales(ws, WON, from, to, "won")}, ${sales(ws, QUALIFIED, from, to, "qualified")}, ${visits(ws, from, to)}
+      await tx.execute<Totals>(sql`with ${sales(ws, w.conversion, from, to, currency)}, ${sales(ws, WON, from, to, currency, "won")}, ${sales(ws, QUALIFIED, from, to, currency, "qualified")}, ${visits(ws, from, to)}
         select (select ${money} from ${sql.raw(leads ? "won" : "sales")}) as sales, (select count(*)::int from won) as won, (select count(*)::int from qualified) as qualified, (select count(*)::int from sales) as orders, (select count(distinct person)::int from visits) as visitors,
           (select count(distinct s.person)::int from sales s where s.person in (select person from visits)) as buyers`)
     ).rows;
@@ -146,7 +163,7 @@ export async function performance(tx: Tx, w: Window, model: Model) {
   const earned = async (name: string | string[]) =>
     (
       await tx.execute<Earned>(sql`
-        with ${sales(ws, name, w.from, w.to)}, ${visits(ws, w.from - look * DAY, w.to)},
+        with ${sales(ws, name, w.from, w.to, currency)}, ${visits(ws, w.from - look * DAY, w.to)},
         firsts as (select ${person} as person, min(${happened}) as at from events e ${known} where e.workspace_id = ${ws} and e.name = ${w.conversion} and ${leads}::boolean group by 1),
         anchored as (select s.*, least(s.at, coalesce(f.at, s.at)) as anchor from sales s left join firsts f on f.person = s.person),
         earned as (
@@ -187,13 +204,13 @@ export async function performance(tx: Tx, w: Window, model: Model) {
   const products = leads ? [] : (
     await tx.execute<{ id: string; name: string | null; units: number; sales: number }>(sql`
       with bought as (
-        select distinct on (e.event_id) e.event_id, upper(${prop("currency")}) as currency,
+        select distinct on (e.event_id) e.event_id, ${paidIn(currency)} as currency, (${happened} at time zone 'UTC')::date as day,
           case when jsonb_typeof(e.body->'properties'->'products') = 'array' then e.body->'properties'->'products' else jsonb_build_array(e.body->'properties') end as items
-        from events e where e.workspace_id = ${ws} and e.name = ${w.conversion} and ${within(w.from, w.to)}
-        order by e.event_id, jsonb_typeof(e.body->'properties'->'products') nulls last
+        from events e join sources s on s.id = e.source_id where e.workspace_id = ${ws} and e.name = ${w.conversion} and ${within(w.from, w.to)}
+        order by e.event_id, jsonb_typeof(e.body->'properties'->'products') nulls last, s.type = 'browser', e.id
       ), items as (
-        select coalesce(i->>'product_id', i->>'sku', i->>'id') as id, i->>'name' as name, coalesce(${num(sql`(i->>'quantity')`)}, 1) as units, ${num(sql`(i->>'price')`)} as price
-        from bought, jsonb_array_elements(items) i where currency is null or currency = ${currency}
+        select coalesce(i->>'product_id', i->>'sku', i->>'id') as id, i->>'name' as name, coalesce(${num(sql`(i->>'quantity')`)}, 1) as units, fw_convert(${ws}, ${num(sql`(i->>'price')`)}, currency, ${currency}, day) as price
+        from bought, jsonb_array_elements(items) i
       )
       select id, max(name) as name, sum(units)::float8 as units, coalesce(sum(units * price), 0)::float8 as sales from items where id is not null group by id order by 4 desc, 3 desc, 1 limit 8`)
   ).rows;
@@ -201,8 +218,8 @@ export async function performance(tx: Tx, w: Window, model: Model) {
   // B257: what the ads cost on these days, by the ad accounts' own days.
   const local = (at: number) => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date(at));
   const costs = async (from: string, to: string) =>
-    (await tx.execute<{ day: string; id: string; platform: string; campaign: string; channel: string; currency: string; spend: number; clicks: number }>(sql`
-      select day::text as day, campaign_id as id, platform, (array_agg(campaign order by day desc))[1] as campaign, (array_agg(channel order by day desc))[1] as channel, currency, sum(spend)::float8 as spend, sum(clicks)::int as clicks
+    (await tx.execute<{ day: string; id: string; platform: string; campaign: string; channel: string; currency: string; amount: number; spend: number | null; clicks: number }>(sql`
+      select day::text as day, campaign_id as id, platform, (array_agg(campaign order by day desc))[1] as campaign, (array_agg(channel order by day desc))[1] as channel, currency, sum(spend)::float8 as amount, fw_convert(${ws}, sum(spend)::numeric, currency, ${currency}, day)::float8 as spend, sum(clicks)::int as clicks
       from ad_costs where workspace_id = ${ws} and day >= ${from}::date and day <= ${to}::date group by day, campaign_id, platform, currency`)).rows;
   const paidNow = await costs(list[0]!, list.at(-1)!);
   const paidThen = then ? await costs(local(before + DAY / 2), local(w.from - DAY / 2)) : [];
@@ -212,8 +229,8 @@ export async function performance(tx: Tx, w: Window, model: Model) {
   if (spend) {
     now.totals.spend = spend.total;
     if (then) then.totals.spend = spend.previous ?? 0;
-    for (const c of paidNow) if (mine(c)) at_(now.byDay, c.day).spend += c.spend;
-    for (const c of paidThen) if (then && mine(c)) at_(then.byDay, local(Date.parse(`${c.day}T12:00:00Z`) + w.days * DAY)).spend += c.spend;
+    for (const c of paidNow) if (mine(c)) at_(now.byDay, c.day).spend += c.spend!;
+    for (const c of paidThen) if (then && mine(c)) at_(then.byDay, local(Date.parse(`${c.day}T12:00:00Z`) + w.days * DAY)).spend += c.spend!;
   }
 
   return {
@@ -225,7 +242,14 @@ export async function performance(tx: Tx, w: Window, model: Model) {
     conversion: w.conversion,
     model,
     currency,
-    other,
+    // Whether its people chose the currency, or it is only the one they are paid in most.
+    chosen: w.money.chosen,
+    // What was paid in each currency, and its worth here. No worth means no rate is known, and
+    // those sales are in no total. bare came with no currency, from a source nobody has said it for,
+    // and blank with no amount.
+    paid: paidRows.filter((r) => r.orders && r.currency).map(({ currency: c, orders, amount, value }) => ({ currency: c!, orders, amount, value })),
+    bare: paidRows.reduce((n, r) => n + r.bare, 0),
+    blank: paidRows.reduce((n, r) => n + r.blank, 0),
     totals: now.totals,
     previous: then?.totals ?? null,
     series: list.map((d) => ({ day: d, ...(now.byDay.get(d) ?? none), previous: then ? (then.byDay.get(d) ?? none) : null })),
@@ -237,20 +261,19 @@ export async function performance(tx: Tx, w: Window, model: Model) {
 }
 
 type Brought = { orders: number; won: number; sales: number };
-type Cost = { id: string; platform: string; campaign: string; channel: string; currency: string; spend: number; clicks: number };
+type Cost = { id: string; platform: string; campaign: string; channel: string; currency: string; amount: number; spend: number | null; clicks: number };
 // A campaign's name as a link and an ad account might each write it.
 const plain = (n: string) => n.toLowerCase().replace(/[\s_+-]+/g, " ").trim();
 
-// Each ad campaign next to the sales that carry its name, or its id, on their link. A second
-// currency is left out rather than added up. mine says which costs the total holds.
-function spendOf(costs: Cost[], before: Cost[] | null, sales: string | null, platforms: Map<string, Brought>, campaigns: Map<string, Brought & { campaign: string }>, other: Set<string>): { spend: Spend | null; mine: (c: Cost) => boolean } {
-  const by = new Map<string, number>();
-  for (const c of costs) by.set(c.currency, (by.get(c.currency) ?? 0) + c.spend);
-  const currency = [...by].sort((a, b) => b[1] - a[1])[0]?.[0];
-  if (!currency || !by.get(currency)) return { spend: null, mine: () => false };
+// Each ad campaign next to the sales that carry its name, or its id, on their link. A cost no
+// rate is known for is named apart (D39). mine says which costs the total holds.
+function spendOf(costs: Cost[], before: Cost[] | null, currency: string | null, platforms: Map<string, Brought>, campaigns: Map<string, Brought & { campaign: string }>, other: Set<string>): { spend: Spend | null; mine: (c: Cost) => boolean } {
+  const left = new Map<string, number>();
+  for (const c of costs) if (c.spend === null) left.set(c.currency, (left.get(c.currency) ?? 0) + c.amount);
+  if (!currency || !costs.some((c) => c.amount)) return { spend: null, mine: () => false };
   const rows = new Map<string, Spend["campaigns"][number] & { names: Set<string> }>();
   for (const c of costs) {
-    if (c.currency !== currency) continue;
+    if (c.spend === null) continue;
     const x = rows.get(c.id) ?? rows.set(c.id, { campaign: c.campaign, channel: c.channel, spend: 0, clicks: 0, matched: false, orders: 0, won: 0, sales: 0, names: new Set([c.id]) }).get(c.id)!;
     x.spend += c.spend;
     x.clicks += c.clicks;
@@ -267,18 +290,18 @@ function spendOf(costs: Cost[], before: Cost[] | null, sales: string | null, pla
   }
   const away = new Map([...rows].filter(([, x]) => !x.orders && !x.won && [...other].some((c) => names(x, c))));
   for (const id of away.keys()) rows.delete(id);
-  const mine = (c: Cost) => c.currency === currency && !away.has(c.id);
+  const mine = (c: Cost) => c.spend !== null && !away.has(c.id);
   const paid = [...new Set(costs.filter(mine).map((c) => c.platform))].map((p) => platforms.get(p)).filter((c): c is Brought => !!c);
   const sum = (k: keyof Brought) => paid.reduce((n, c) => n + c[k], 0);
-  const add = (xs: { spend: number }[]) => xs.reduce((n, c) => n + c.spend, 0);
-  if (!rows.size) return { spend: null, mine: () => false };
+  const add = (xs: { spend: number | null }[]) => xs.reduce((n, c) => n + (c.spend ?? 0), 0);
+  if (!rows.size && !left.size) return { spend: null, mine: () => false };
   return {
     mine,
     spend: {
       total: add([...rows.values()]),
       previous: before && add(before.filter(mine)),
       currency,
-      comparable: !sales || sales === currency,
+      left: [...left].map(([c, amount]) => ({ currency: c, amount })),
       orders: sum("orders"),
       won: sum("won"),
       sales: sum("sales"),
@@ -327,7 +350,7 @@ export async function journeys(tx: Tx, w: Window, model: Model, steps: string[])
   const last = w.kind === "leads" ? steps[0]! : steps.at(-1)!;
   const took = (
     await tx.execute<{ visit: number; n: number; days: number }>(sql`
-      with ${visits(ws, w.from - LOOKBACK[w.kind] * DAY, w.to)}, ${sales(ws, last, w.from, w.to)},
+      with ${visits(ws, w.from - LOOKBACK[w.kind] * DAY, w.to)}, ${sales(ws, last, w.from, w.to, w.money.currency)},
       firsts as (select person, min(at) as at from sales where person is not null group by 1),
       counted as (select f.person, count(*)::int as visit, extract(epoch from (max(f.at) - min(v.at))) / 86400 as days from firsts f join visits v on v.person = f.person and v.at <= f.at + interval '1 minute' group by 1)
       select least(visit, 5) as visit, count(*)::int as n, percentile_cont(0.5) within group (order by days)::float8 as days from counted group by 1 order by 1`)
