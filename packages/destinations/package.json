@@ -7,29 +7,39 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
-    },
-    "./browser/*": "./dist/browser/*"
+    }
   },
   "scripts": {
-    "build": "tsdown && tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "pnpm run typecheck && vitest run",
     "watch": "tsc -p tsconfig.build.json --watch --preserveWatchOutput"
   },
   "dependencies": {
-    "@fluxwren/ids": "workspace:*",
+    "@fluxwren/amplitude": "workspace:*",
+    "@fluxwren/bigquery": "workspace:*",
+    "@fluxwren/braze": "workspace:*",
+    "@fluxwren/brevo": "workspace:*",
+    "@fluxwren/clickhouse": "workspace:*",
+    "@fluxwren/customerio": "workspace:*",
+    "@fluxwren/dittofeed": "workspace:*",
+    "@fluxwren/google": "workspace:*",
+    "@fluxwren/hubspot": "workspace:*",
+    "@fluxwren/klaviyo": "workspace:*",
     "@fluxwren/linkedin": "workspace:*",
+    "@fluxwren/mailchimp": "workspace:*",
+    "@fluxwren/meta": "workspace:*",
+    "@fluxwren/microsoft-ads": "workspace:*",
+    "@fluxwren/mixpanel": "workspace:*",
+    "@fluxwren/pinterest": "workspace:*",
     "@fluxwren/plugin-kit": "workspace:*",
+    "@fluxwren/postgres": "workspace:*",
     "@fluxwren/posthog": "workspace:*",
-    "@fluxwren/spec": "workspace:*",
-    "libphonenumber-js": "1.13.19",
-    "pg": "8.23.1",
-    "zod": "4.6.7"
+    "@fluxwren/snapchat": "workspace:*",
+    "@fluxwren/snowflake": "workspace:*",
+    "@fluxwren/tiktok": "workspace:*",
+    "@fluxwren/webhook": "workspace:*"
   },
   "devDependencies": {
-    "@types/node": "26.6.12",
-    "@types/pg": "8.23.1",
-    "tsdown": "0.23.11",
-    "vitest": "5.1.2"
+    "@types/node": "26.6.12"
   }
 }

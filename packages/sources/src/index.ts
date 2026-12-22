@@ -1,17 +1,17 @@
 import type { SourceModule } from "@fluxwren/plugin-kit";
-import { fluxwren as pipedrivePlugin } from "@fluxwren/pipedrive";
-import { hubspot } from "./hubspot/index.js";
-import { salesforce } from "./salesforce/index.js";
-import { shopify } from "./shopify/index.js";
-import { stripe } from "./stripe/index.js";
-import { signedWebhook } from "./webhook/index.js";
-import { woocommerce } from "./woocommerce/index.js";
+import { fluxwren as hubspot } from "@fluxwren/hubspot";
+import { fluxwren as pipedrive } from "@fluxwren/pipedrive";
+import { fluxwren as salesforce } from "@fluxwren/salesforce";
+import { fluxwren as shopify } from "@fluxwren/shopify";
+import { fluxwren as stripe } from "@fluxwren/stripe";
+import { fluxwren as webhook } from "@fluxwren/webhook";
+import { fluxwren as woocommerce } from "@fluxwren/woocommerce";
 
 export * from "@fluxwren/plugin-kit";
 
-// The built-in plugins with sources, each a package under integrations/ (D37).
-const pipedrive = pipedrivePlugin.sources![0]!;
-
-// Every source connector, by name (D27).
-export const connectors: Record<string, SourceModule<any>> = { "signed-webhook": signedWebhook, shopify, woocommerce, stripe, hubspot, salesforce, pipedrive };
+// Every source connector, by name (D27), from the built-in plugins that have sources (D37), in
+// the order the console lists them.
+export const connectors: Record<string, SourceModule<any>> = Object.fromEntries(
+  [webhook, shopify, woocommerce, stripe, hubspot, salesforce, pipedrive].flatMap((p) => (p.sources ?? []).map((s) => [s.name, s] as const)),
+);
 export { BASES, importSpec, parseCsv, rowEvent, type ImportSpec, type RowIssue } from "./csv.js";

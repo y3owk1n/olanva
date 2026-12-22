@@ -1,0 +1,43 @@
+{
+  "name": "@fluxwren/snapchat",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Snapchat Conversions API.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "pnpm run typecheck && vitest run"
+  },
+  "dependencies": {
+    "@fluxwren/plugin-kit": "workspace:*",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "vitest": "5.1.2"
+  },
+  "fluxwren": {
+    "kit": "^0.1.0",
+    "modules": [
+      {
+        "kind": "destination",
+        "name": "snapchat",
+        "title": "Snapchat",
+        "hosts": [
+          "tr.snapchat.com"
+        ],
+        "purposes": [
+          "marketing"
+        ]
+      }
+    ]
+  }
+}

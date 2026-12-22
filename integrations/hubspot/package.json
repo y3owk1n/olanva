@@ -1,0 +1,48 @@
+{
+  "name": "@fluxwren/hubspot",
+  "version": "0.0.0",
+  "private": true,
+  "description": "HubSpot: contacts and events in, and CRM records read on a schedule.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@fluxwren/plugin-kit": "workspace:*",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12"
+  },
+  "fluxwren": {
+    "kit": "^0.1.0",
+    "modules": [
+      {
+        "kind": "destination",
+        "name": "hubspot",
+        "title": "HubSpot",
+        "hosts": [
+          "api.hubapi.com"
+        ],
+        "purposes": []
+      },
+      {
+        "kind": "source",
+        "name": "hubspot",
+        "title": "HubSpot",
+        "hosts": [
+          "api.hubapi.com"
+        ],
+        "purposes": []
+      }
+    ]
+  }
+}

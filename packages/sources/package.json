@@ -15,8 +15,14 @@
     "watch": "tsc -p tsconfig.build.json --watch --preserveWatchOutput"
   },
   "dependencies": {
+    "@fluxwren/hubspot": "workspace:*",
     "@fluxwren/pipedrive": "workspace:*",
     "@fluxwren/plugin-kit": "workspace:*",
+    "@fluxwren/salesforce": "workspace:*",
+    "@fluxwren/shopify": "workspace:*",
+    "@fluxwren/stripe": "workspace:*",
+    "@fluxwren/webhook": "workspace:*",
+    "@fluxwren/woocommerce": "workspace:*",
     "zod": "4.6.7"
   },
   "devDependencies": {

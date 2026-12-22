@@ -19,7 +19,7 @@ async function builtIns() {
   );
 }
 
-test("B238 every built-in integration is a package with a plugin's manifest and passes the plugin contract check", async () => {
+test("B39 B238 every built-in integration is a package with a plugin's manifest and passes the plugin contract check", async () => {
   const all = await builtIns();
   expect(all.length).toBeGreaterThan(0);
   for (const b of all) {

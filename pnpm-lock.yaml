@@ -540,7 +540,223 @@ importers:
         specifier: 5.0.3
         version: 5.0.3
 
+  integrations/amplitude:
+    dependencies:
+      '@fluxwren/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16))
+
+  integrations/bigquery:
+    dependencies:
+      '@fluxwren/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+
+  integrations/braze:
+    dependencies:
+      '@fluxwren/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+
+  integrations/brevo:
+    dependencies:
+      '@fluxwren/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+
+  integrations/clickhouse:
+    dependencies:
+      '@fluxwren/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+
+  integrations/customerio:
+    dependencies:
+      '@fluxwren/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+
+  integrations/dittofeed:
+    dependencies:
+      '@fluxwren/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+
+  integrations/google:
+    dependencies:
+      '@fluxwren/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+      tsdown:
+        specifier: 0.23.11
+        version: 0.23.11(tsx@4.23.16)(typescript@7.1.2)
+
+  integrations/hubspot:
+    dependencies:
+      '@fluxwren/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+
+  integrations/klaviyo:
+    dependencies:
+      '@fluxwren/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+
   integrations/linkedin:
+    dependencies:
+      '@fluxwren/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16))
+
+  integrations/mailchimp:
+    dependencies:
+      '@fluxwren/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+
+  integrations/meta:
+    dependencies:
+      '@fluxwren/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+      tsdown:
+        specifier: 0.23.11
+        version: 0.23.11(tsx@4.23.16)(typescript@7.1.2)
+
+  integrations/microsoft-ads:
+    dependencies:
+      '@fluxwren/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16))
+
+  integrations/mixpanel:
+    dependencies:
+      '@fluxwren/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+      tsdown:
+        specifier: 0.23.11
+        version: 0.23.11(tsx@4.23.16)(typescript@7.1.2)
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16))
+
+  integrations/pinterest:
     dependencies:
       '@fluxwren/plugin-kit':
         specifier: workspace:*
@@ -569,6 +785,25 @@ importers:
         specifier: 26.6.12
         version: 26.6.12
 
+  integrations/postgres:
+    dependencies:
+      '@fluxwren/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
+
   integrations/posthog:
     dependencies:
       '@fluxwren/plugin-kit':
@@ -584,6 +819,119 @@ importers:
       tsdown:
         specifier: 0.23.11
         version: 0.23.11(tsx@4.23.16)(typescript@7.1.2)
+
+  integrations/salesforce:
+    dependencies:
+      '@fluxwren/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+
+  integrations/shopify:
+    dependencies:
+      '@fluxwren/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+
+  integrations/snapchat:
+    dependencies:
+      '@fluxwren/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16))
+
+  integrations/snowflake:
+    dependencies:
+      '@fluxwren/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+
+  integrations/stripe:
+    dependencies:
+      '@fluxwren/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+
+  integrations/tiktok:
+    dependencies:
+      '@fluxwren/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+      tsdown:
+        specifier: 0.23.11
+        version: 0.23.11(tsx@4.23.16)(typescript@7.1.2)
+
+  integrations/webhook:
+    dependencies:
+      '@fluxwren/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16))
+
+  integrations/woocommerce:
+    dependencies:
+      '@fluxwren/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
 
   packages/auth:
     dependencies:
@@ -707,43 +1055,79 @@ importers:
 
   packages/destinations:
     dependencies:
-      '@fluxwren/ids':
+      '@fluxwren/amplitude':
         specifier: workspace:*
-        version: link:../ids
+        version: link:../../integrations/amplitude
+      '@fluxwren/bigquery':
+        specifier: workspace:*
+        version: link:../../integrations/bigquery
+      '@fluxwren/braze':
+        specifier: workspace:*
+        version: link:../../integrations/braze
+      '@fluxwren/brevo':
+        specifier: workspace:*
+        version: link:../../integrations/brevo
+      '@fluxwren/clickhouse':
+        specifier: workspace:*
+        version: link:../../integrations/clickhouse
+      '@fluxwren/customerio':
+        specifier: workspace:*
+        version: link:../../integrations/customerio
+      '@fluxwren/dittofeed':
+        specifier: workspace:*
+        version: link:../../integrations/dittofeed
+      '@fluxwren/google':
+        specifier: workspace:*
+        version: link:../../integrations/google
+      '@fluxwren/hubspot':
+        specifier: workspace:*
+        version: link:../../integrations/hubspot
+      '@fluxwren/klaviyo':
+        specifier: workspace:*
+        version: link:../../integrations/klaviyo
       '@fluxwren/linkedin':
         specifier: workspace:*
         version: link:../../integrations/linkedin
+      '@fluxwren/mailchimp':
+        specifier: workspace:*
+        version: link:../../integrations/mailchimp
+      '@fluxwren/meta':
+        specifier: workspace:*
+        version: link:../../integrations/meta
+      '@fluxwren/microsoft-ads':
+        specifier: workspace:*
+        version: link:../../integrations/microsoft-ads
+      '@fluxwren/mixpanel':
+        specifier: workspace:*
+        version: link:../../integrations/mixpanel
+      '@fluxwren/pinterest':
+        specifier: workspace:*
+        version: link:../../integrations/pinterest
       '@fluxwren/plugin-kit':
         specifier: workspace:*
         version: link:../plugin-kit
+      '@fluxwren/postgres':
+        specifier: workspace:*
+        version: link:../../integrations/postgres
       '@fluxwren/posthog':
         specifier: workspace:*
         version: link:../../integrations/posthog
-      '@fluxwren/spec':
+      '@fluxwren/snapchat':
         specifier: workspace:*
-        version: link:../spec
-      libphonenumber-js:
-        specifier: 1.13.19
-        version: 1.13.19
-      pg:
-        specifier: 8.23.1
-        version: 8.23.1
-      zod:
-        specifier: 4.6.7
-        version: 4.6.7
+        version: link:../../integrations/snapchat
+      '@fluxwren/snowflake':
+        specifier: workspace:*
+        version: link:../../integrations/snowflake
+      '@fluxwren/tiktok':
+        specifier: workspace:*
+        version: link:../../integrations/tiktok
+      '@fluxwren/webhook':
+        specifier: workspace:*
+        version: link:../../integrations/webhook
     devDependencies:
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
-      '@types/pg':
-        specifier: 8.23.1
-        version: 8.23.1
-      tsdown:
-        specifier: 0.23.11
-        version: 0.23.11(tsx@4.23.16)(typescript@7.1.2)
-      vitest:
-        specifier: 5.1.2
-        version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16))
 
   packages/ids: {}
 
@@ -841,12 +1225,30 @@ importers:
 
   packages/sources:
     dependencies:
+      '@fluxwren/hubspot':
+        specifier: workspace:*
+        version: link:../../integrations/hubspot
       '@fluxwren/pipedrive':
         specifier: workspace:*
         version: link:../../integrations/pipedrive
       '@fluxwren/plugin-kit':
         specifier: workspace:*
         version: link:../plugin-kit
+      '@fluxwren/salesforce':
+        specifier: workspace:*
+        version: link:../../integrations/salesforce
+      '@fluxwren/shopify':
+        specifier: workspace:*
+        version: link:../../integrations/shopify
+      '@fluxwren/stripe':
+        specifier: workspace:*
+        version: link:../../integrations/stripe
+      '@fluxwren/webhook':
+        specifier: workspace:*
+        version: link:../../integrations/webhook
+      '@fluxwren/woocommerce':
+        specifier: workspace:*
+        version: link:../../integrations/woocommerce
       zod:
         specifier: 4.6.7
         version: 4.6.7

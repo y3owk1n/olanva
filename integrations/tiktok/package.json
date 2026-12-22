@@ -1,0 +1,55 @@
+{
+  "name": "@fluxwren/tiktok",
+  "version": "0.0.0",
+  "private": true,
+  "description": "TikTok: the Events API and Pixel, and custom audiences.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsdown && tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@fluxwren/plugin-kit": "workspace:*",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "tsdown": "0.23.11"
+  },
+  "fluxwren": {
+    "kit": "^0.1.0",
+    "modules": [
+      {
+        "kind": "destination",
+        "name": "tiktok",
+        "title": "TikTok",
+        "hosts": [
+          "business-api.tiktok.com",
+          "analytics.tiktok.com"
+        ],
+        "purposes": [
+          "marketing"
+        ],
+        "browser": "dist/browser/tiktok.iife.js"
+      },
+      {
+        "kind": "destination",
+        "name": "tiktok-audiences",
+        "title": "TikTok custom audiences",
+        "hosts": [
+          "business-api.tiktok.com"
+        ],
+        "purposes": [
+          "marketing"
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,71 @@
+{
+  "name": "@fluxwren/google",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Google: Analytics 4, Ads conversions and Customer Match.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsdown && tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@fluxwren/plugin-kit": "workspace:*",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "tsdown": "0.23.11"
+  },
+  "fluxwren": {
+    "kit": "^0.1.0",
+    "modules": [
+      {
+        "kind": "destination",
+        "name": "ga4",
+        "title": "Google Analytics 4",
+        "hosts": [
+          "www.google-analytics.com",
+          "region1.google-analytics.com",
+          "www.googletagmanager.com"
+        ],
+        "purposes": [
+          "analytics"
+        ],
+        "browser": "dist/browser/ga4.iife.js"
+      },
+      {
+        "kind": "destination",
+        "name": "google-ads",
+        "title": "Google Ads",
+        "hosts": [
+          "datamanager.googleapis.com",
+          "oauth2.googleapis.com",
+          "www.googletagmanager.com"
+        ],
+        "purposes": [
+          "marketing"
+        ],
+        "browser": "dist/browser/google-ads.iife.js"
+      },
+      {
+        "kind": "destination",
+        "name": "google-audiences",
+        "title": "Google Ads Customer Match",
+        "hosts": [
+          "datamanager.googleapis.com",
+          "oauth2.googleapis.com"
+        ],
+        "purposes": [
+          "marketing"
+        ]
+      }
+    ]
+  }
+}

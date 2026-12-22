@@ -1,0 +1,45 @@
+{
+  "name": "@fluxwren/mixpanel",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Mixpanel product analytics, from the server or the page.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsdown && tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "pnpm run typecheck && vitest run"
+  },
+  "dependencies": {
+    "@fluxwren/plugin-kit": "workspace:*",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "tsdown": "0.23.11",
+    "vitest": "5.1.2"
+  },
+  "fluxwren": {
+    "kit": "^0.1.0",
+    "modules": [
+      {
+        "kind": "destination",
+        "name": "mixpanel",
+        "title": "Mixpanel",
+        "hosts": [
+          "api.mixpanel.com",
+          "api-eu.mixpanel.com",
+          "api-in.mixpanel.com"
+        ],
+        "purposes": [],
+        "browser": "dist/browser/mixpanel.iife.js"
+      }
+    ]
+  }
+}

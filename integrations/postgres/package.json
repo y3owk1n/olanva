@@ -1,0 +1,41 @@
+{
+  "name": "@fluxwren/postgres",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Postgres as a warehouse.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@fluxwren/plugin-kit": "workspace:*",
+    "pg": "8.23.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "@types/pg": "8.23.1"
+  },
+  "fluxwren": {
+    "kit": "^0.1.0",
+    "modules": [
+      {
+        "kind": "destination",
+        "name": "postgres",
+        "title": "Postgres",
+        "hosts": [],
+        "purposes": [
+          "analytics"
+        ]
+      }
+    ]
+  }
+}
