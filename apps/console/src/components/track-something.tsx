@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import type { CodelessRule, PlanEntry } from "@/lib/api";
-import { count } from "@/lib/format";
+import { count, homeOf } from "@/lib/format";
 import { COMMON, FROM_BACKEND, means, ruleId } from "@/lib/tracking";
 import { useDraft, useWorkspace } from "@/lib/workspace";
 import { useSources } from "@/pages/sources";
@@ -193,7 +193,7 @@ export function SitePage({ action, onOpen, hint }: { action: string; onOpen: (ur
         .
       </p>
     );
-  const page = url ?? (origins[0] ? `${origins[0]}/` : "");
+  const page = url ?? (origins.length ? `${homeOf(origins)}/` : "");
   return (
     <Field>
       <FieldLabel htmlFor="site-page">Page on your site</FieldLabel>

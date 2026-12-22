@@ -36,6 +36,9 @@ export function deliveries(paths: Record<string, { statuses: Record<string, numb
 }
 export const plural = (n: number, one: string, many = `${one}s`) => `${count(n)} ${n === 1 ? one : many}`;
 
+// The address to start from: a site visitors can reach before one only its makers can.
+export const homeOf = (origins: string[]) => origins.find((o) => o.startsWith("https://")) ?? origins[0];
+
 // "destinations.meta" reads as "Destination meta".
 // names are what people called things, by the same path, such as audiences.vip: VIPs.
 export function itemLabel(item: string, names: Record<string, string> = {}): string {

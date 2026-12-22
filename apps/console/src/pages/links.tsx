@@ -11,6 +11,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { usePerformance } from "@/lib/insights";
 import { Mark, markOf } from "@/components/logo";
 import { useWorkspace } from "@/lib/workspace";
+import { homeOf } from "@/lib/format";
 import { useSources } from "./sources";
 
 type Place = { id: string; label: string; icon: LucideIcon; source: string; medium: string; ad?: true };
@@ -67,7 +68,7 @@ export function LinksPage() {
   const [site, setSite] = useState("");
   const [name, setName] = useState("");
 
-  const page = typed ?? (origins[0] ? `${origins[0]}/` : "");
+  const page = typed ?? (origins.length ? `${homeOf(origins)}/` : "");
   const place = [...POSTS, ...ADS].find((p) => p.id === placeId)!;
   const u = pageOf(page);
   // A name that differs only in its spelling would split one campaign in two.
