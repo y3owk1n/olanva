@@ -10,10 +10,17 @@ needs it, from the browser, the server or both, with consent attached.
 > build it from source. Back up before every upgrade, and don't make it the
 > only place a conversion is recorded.
 
-![The setup checklist, which ticks itself as real events arrive](docs/images/home.png)
+![Performance, with sales, what moved them and what brought them](docs/images/performance.png)
 
 ## What it does
 
+- **Your numbers, in plain words.** Sales, visitors and what brought them, next to
+  the week before, with the reason they moved. A summary comes to email, Slack or
+  Discord each week.
+- **Where people leave.** See the way from each channel to a purchase, and turn
+  the people who stopped into an audience in one click.
+- **For shops, for B2B, and for both.** Follow orders, or leads through to the
+  deal your CRM closes weeks later, credited to the ad that started it.
 - **One event, every tool.** `Order Completed` becomes Meta's `Purchase`, GA4's
   `purchase` and a row in your warehouse, with the same id on every copy so
   nothing is counted twice.
@@ -28,6 +35,8 @@ needs it, from the browser, the server or both, with consent attached.
   synced to the ad and messaging tools you already use.
 - **Erasure that reaches everything.** One request covers your profiles, the
   raw log and every tool that offers deletion.
+
+![Journeys, from each channel to a purchase, with where most people leave](docs/images/journeys.png)
 
 ## Tools
 
