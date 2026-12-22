@@ -13,12 +13,18 @@ export class ApiFailure extends Error {
   }
 }
 
+// An ad blocker stops any address with "ad" or "ads" as a word in it, and people name their tools
+// google-ads. Written with its first letter as a code the word is the same to the server.
+const quiet = (path: string) => path.replace(/(?<=[/_-])a(?=ds?(?:[/_?-]|$))/gi, "%61");
+
 export async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const res = await fetch(path.startsWith("/api/") ? path : `/api/v1${path}`, {
+  const res = await fetch(quiet(path.startsWith("/api/") ? path : `/api/v1${path}`), {
     method,
     credentials: "same-origin",
     headers: body === undefined ? {} : { "content-type": "application/json" },
     body: body === undefined ? null : JSON.stringify(body),
+  }).catch(() => {
+    throw new ApiFailure(0, navigator.onLine ? "The request never left your browser, or Olanva didn't answer. If you use an ad blocker, allow this address in it and try again" : "You're offline. Try again once you're back");
   });
   if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => ({}));

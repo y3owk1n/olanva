@@ -65,10 +65,10 @@ test("B306 a role on a group is a role in each of its workspaces, now and later,
 test("B307 someone with the reports role sees the numbers, and nothing that says who anyone is", async () => {
   const w = await h.workspace({ own: { role: "owner" }, fin: { role: "reports" } });
   const fin = w.users.fin!;
-  for (const p of ["performance?days=7", "journeys?days=7", "ad-costs"]) expect((await fin.get(`${w.path}/${p}`)).status, p).toBe(200);
+  for (const p of ["performance?days=7", "journeys?days=7", "spend"]) expect((await fin.get(`${w.path}/${p}`)).status, p).toBe(200);
   for (const p of ["profiles/recent", "profiles?email=a@b.example", "companies?days=7", "events", "events/x", "tail", "matching", "audiences", "draft", "members", "connections", "sources", "offline", "trait-names", "privacy/requests", "keys", "audit", "setup", "preview", "performance/x"]) expect((await fin.get(`${w.path}/${p}`)).status, p).toBe(403);
   expect((await fin.post(`${w.path}/keys`, { name: "k" })).status).toBe(403);
-  expect((await fin.post(`${w.path}/ad-costs`, {})).status).toBe(403);
+  expect((await fin.post(`${w.path}/spend`, {})).status).toBe(403);
 });
 
 test("B308 access given until a day ends by itself, and no workspace is left to an owner who will be gone", async () => {

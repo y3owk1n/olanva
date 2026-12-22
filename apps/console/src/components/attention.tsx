@@ -38,7 +38,7 @@ function line(i: Item): Line {
       to: i.source ? `sources/${i.source}` : `destinations/${i.destination}`,
       action: "Renew it",
     };
-  return { key: `costs ${i.platform}`, title: `${PLATFORM[i.platform] ?? i.platform}'s ad costs stop on ${day(i.day)}.`, text: "Until the days since are added, its ads look better than they are.", to: `ad-costs?upload=${i.platform}`, action: "Add them" };
+  return { key: `costs ${i.platform}`, title: `${PLATFORM[i.platform] ?? i.platform}'s ad costs stop on ${day(i.day)}.`, text: "Until the days since are added, its ads look better than they are.", to: `spend?upload=${i.platform}`, action: "Add them" };
 }
 
 // What the numbers themselves are missing.

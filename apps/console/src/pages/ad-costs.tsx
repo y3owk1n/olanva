@@ -52,7 +52,7 @@ const named = (p: string) => (p === "other" ? "Everything else" : `${PLATFORM[p]
 // B272: what each platform's ads cost and how that comes in, connected, by file or written down.
 export function AdCostsPage() {
   const { ws, path } = useWorkspace();
-  const q = useQuery({ queryKey: ["ad-costs", path], queryFn: () => get<Costs>(`${path}/ad-costs`), refetchInterval: 30_000 });
+  const q = useQuery({ queryKey: ["ad-costs", path], queryFn: () => get<Costs>(`${path}/spend`), refetchInterval: 30_000 });
   const [params, setParams] = useSearchParams();
   const upload = params.get("upload");
   const [hand, setHand] = useAsked("hand");
@@ -175,7 +175,7 @@ function Added({ list, edit }: { list: Costs["added"]; edit: boolean }) {
   const qc = useQueryClient();
   const remove = async (x: Costs["added"][number]) => {
     try {
-      await call("POST", `${path}/ad-costs/remove`, { source: x.source, campaign: x.id });
+      await call("POST", `${path}/spend/remove`, { source: x.source, campaign: x.id });
       toast.success(`Removed ${x.campaign}`);
       void qc.invalidateQueries({ queryKey: ["ad-costs", path] });
     } catch (err) {
@@ -269,7 +269,7 @@ function FromFile({ platform, close }: { platform: string; close: () => void }) 
     setBusy(true);
     setProblem("");
     try {
-      const seen = await call<Preview>("POST", `${path}/ad-costs/preview`, { csv: f!.text, file: f!.name, spec: { platform, ...next } });
+      const seen = await call<Preview>("POST", `${path}/spend/preview`, { csv: f!.text, file: f!.name, spec: { platform, ...next } });
       if (turn !== latest.current) return;
       setPreview(seen);
       setAsked((a) => ({ ...a, ...(seen.ask && { dates: seen.ask }), ...(seen.needs.includes("period") && { period: true as const }) }));
@@ -293,7 +293,7 @@ function FromFile({ platform, close }: { platform: string; close: () => void }) 
   async function add() {
     setBusy(true);
     try {
-      setDone(await call("POST", `${path}/ad-costs`, { csv: file!.text, file: file!.name, spec: { platform, ...spec, ...(p!.currency && { currency: spec.currency ?? p!.currency }) } }));
+      setDone(await call("POST", `${path}/spend`, { csv: file!.text, file: file!.name, spec: { platform, ...spec, ...(p!.currency && { currency: spec.currency ?? p!.currency }) } }));
       void qc.invalidateQueries({ queryKey: ["ad-costs", path] });
       void qc.invalidateQueries({ queryKey: ["performance"] });
     } catch (err) {
@@ -518,7 +518,7 @@ function ByHand({ close }: { close: () => void }) {
     if (!period.from || !period.to || period.from > period.to) return setProblem("Pick a first day and a last day after it.");
     setBusy(true);
     try {
-      await call("POST", `${path}/ad-costs/one`, { platform: "other", campaign, amount, currency: currency ?? usual, period });
+      await call("POST", `${path}/spend/one`, { platform: "other", campaign, amount, currency: currency ?? usual, period });
       toast.success(`Saved what ${campaign.trim()} cost`);
       void qc.invalidateQueries({ queryKey: ["ad-costs", path] });
       void qc.invalidateQueries({ queryKey: ["performance"] });

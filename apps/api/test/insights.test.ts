@@ -409,8 +409,8 @@ test("B272 a platform's exported file becomes its costs once, however it is laid
   expect((await s.mia.put(`${s.path}/settings`, { currency: "USD" })).status).toBe(200);
   await s.visit("a", 2, { campaign: { source: "bing", medium: "cpc", name: "Autumn, boots" } }, [order(300, "f1")]);
   await s.visit("b", 2, { campaign: { source: "podcast", medium: "audio", name: "Anna's show" } }, [order(90, "f2")]);
-  const look = async (platform: string, csv: string, more = {}) => (await s.mia.post(`${s.path}/ad-costs/preview`, { csv, spec: { platform, ...more } })).body;
-  const add = (platform: string, csv: string, more = {}) => s.mia.post(`${s.path}/ad-costs`, { csv, spec: { platform, ...more } });
+  const look = async (platform: string, csv: string, more = {}) => (await s.mia.post(`${s.path}/spend/preview`, { csv, spec: { platform, ...more } })).body;
+  const add = (platform: string, csv: string, more = {}) => s.mia.post(`${s.path}/spend`, { csv, spec: { platform, ...more } });
 
   // Lines above, a total and a copyright below, two ad groups a campaign, and a cost a click beside the cost.
   const microsoft = ['"Report Name: Campaigns"', `"Report Time: ${day(3)}"`, "", '"Day","Campaign","Ad group","Currency code","Clicks","CPC","Spend"', `"${day(3)}","Autumn, boots","A","USD","10","1.00","1,010.00"`, `"${day(3)}","Autumn, boots","B","USD","5","1.00","5.50"`, `"${day(2)}","Brand","A","USD","1","2.00","2.00"`, '"Total","","","","16","","1,017.50"', '"\u00a92026 Microsoft Corporation. All rights reserved."'].join("\r\n");
@@ -433,16 +433,16 @@ test("B272 a platform's exported file becomes its costs once, however it is laid
   expect((await look("meta", `Campaign name,Reporting starts,Reporting ends,Amount spent (USD)\nLong,${day(3)},${day(0)},40\n`)).series.map((d: any) => d.amount)).toEqual([10, 10, 10, 10]);
 
   // A podcast has no platform. The campaign's name ties its cost to the sale, which joins the total.
-  expect((await s.mia.post(`${s.path}/ad-costs/one`, { platform: "other", campaign: "Anna's show", amount: "60", currency: "USD", period: { from: day(2), to: day(-3) } })).body).toEqual({ days: 6 });
+  expect((await s.mia.post(`${s.path}/spend/one`, { platform: "other", campaign: "Anna's show", amount: "60", currency: "USD", period: { from: day(2), to: day(-3) } })).body).toEqual({ days: 6 });
   const both = (await s.performance()).spend;
   // Three of its six days have come.
   expect(both).toMatchObject({ total: 1047.5, orders: 2, sales: 390 });
   expect(both.campaigns.find((x: any) => x.platform === "other")).toMatchObject({ campaign: "Anna's show", spend: 30, orders: 1, sales: 90, matched: true });
-  const page = (await s.mia.get(`${s.path}/ad-costs`)).body;
+  const page = (await s.mia.get(`${s.path}/spend`)).body;
   expect(page.platforms.find((p: any) => p.platform === "microsoft")).toMatchObject({ spend: 1017.5, added: day(2), accounts: [] });
   const show = page.added.find((x: any) => x.campaign === "Anna's show");
   expect(show).toMatchObject({ amount: 60, from: day(2), to: day(-3) });
-  expect((await s.mia.post(`${s.path}/ad-costs/remove`, { source: show.source, campaign: show.id })).status).toBe(204);
+  expect((await s.mia.post(`${s.path}/spend/remove`, { source: show.source, campaign: show.id })).status).toBe(204);
   expect((await s.performance()).spend.total).toBe(1017.5);
 
   // Files that stop days ago are named, as sales go on without them.

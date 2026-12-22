@@ -117,14 +117,14 @@ test("B274 home is told what broke and what is missing, each once, and no more o
   const made = await mia.post(`${path}/sources`, { name: "meta-ads", type: "connector", module: "meta-ads-spend", connection: "meta-ads", settings: { accountId: "1234567" } });
   await asSystem(h.t.db, (tx) => tx.execute(sql`insert into source_state (source_id, workspace_id, last_error) values (${made.body.source.id}, ${ws}, 'Meta no longer accepts this access token')`));
   const day = (ago: number) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
-  for (const [platform, ago] of [["microsoft", 6], ["pinterest", 50]] as const) expect((await mia.post(`${path}/ad-costs`, { csv: `Campaign,Day,Cost\nA,${day(ago)},5\n`, spec: { platform, currency: "USD" } })).status).toBe(200);
+  for (const [platform, ago] of [["microsoft", 6], ["pinterest", 50]] as const) expect((await mia.post(`${path}/spend`, { csv: `Campaign,Day,Cost\nA,${day(ago)},5\n`, spec: { platform, currency: "USD" } })).status).toBe(200);
   expect((await items()).slice(1)).toEqual([
     { kind: "source", id: made.body.source.id, name: "meta-ads", title: "Meta Ads spend", costs: true, error: "Meta no longer accepts this access token" },
     { kind: "costs", platform: "microsoft", day: day(6) },
   ]);
   // Put right.
   await asSystem(h.t.db, (tx) => tx.execute(sql`update source_state set last_error = null where workspace_id = ${ws}`));
-  expect((await mia.post(`${path}/ad-costs`, { csv: `Campaign,Day,Cost\nA,${day(1)},5\n`, spec: { platform: "microsoft", currency: "USD" } })).status).toBe(200);
+  expect((await mia.post(`${path}/spend`, { csv: `Campaign,Day,Cost\nA,${day(1)},5\n`, spec: { platform: "microsoft", currency: "USD" } })).status).toBe(200);
   expect((await items()).map((i: any) => i.kind)).toEqual(["alert"]);
 });
 

@@ -50,7 +50,7 @@ export function adCostRoutes(deps: ApiDeps) {
     await audit(tx, ws, actor, deps.now(), "costs.add", name, { platform, campaigns: names.length, from: days.sort()[0], to: days.at(-1) });
   }
 
-  w.get("/ad-costs", async (c) => {
+  w.get("/spend", async (c) => {
     const ws = c.get("member").workspaceId;
     const now = deps.now().getTime();
     const since = iso(now - 29 * DAY);
@@ -90,7 +90,7 @@ export function adCostRoutes(deps: ApiDeps) {
     });
   });
 
-  w.post("/ad-costs/preview", async (c) => {
+  w.post("/spend/preview", async (c) => {
     const m = c.get("member");
     need(m, "edit");
     const b = await body(c.req.raw, request);
@@ -132,7 +132,7 @@ export function adCostRoutes(deps: ApiDeps) {
     );
   });
 
-  w.post("/ad-costs", async (c) => {
+  w.post("/spend", async (c) => {
     const m = c.get("member");
     need(m, "edit");
     const b = await body(c.req.raw, request);
@@ -144,7 +144,7 @@ export function adCostRoutes(deps: ApiDeps) {
   });
 
   // One cost, such as what an influencer was paid, over the days it was for.
-  w.post("/ad-costs/one", async (c) => {
+  w.post("/spend/one", async (c) => {
     const m = c.get("member");
     need(m, "edit");
     const b = await body(c.req.raw, z.object({ campaign: z.string().trim().min(1).max(200), amount: z.string().max(40), currency: z.string().regex(/^[A-Z]{3}$/), period: costSpec.shape.period.unwrap(), platform: z.enum(PLATFORMS) }));
@@ -155,7 +155,7 @@ export function adCostRoutes(deps: ApiDeps) {
     return c.json({ days: rows.length }, 201);
   });
 
-  w.post("/ad-costs/remove", async (c) => {
+  w.post("/spend/remove", async (c) => {
     const m = c.get("member");
     need(m, "edit");
     const b = await body(c.req.raw, z.object({ source: z.uuid(), campaign: z.string().min(1) }));

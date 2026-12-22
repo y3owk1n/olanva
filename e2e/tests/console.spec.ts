@@ -2149,11 +2149,30 @@ test("B313 a tab from before an upgrade opens a page whose file is gone", async 
   await page.route("**/assets/*.js", (route) => (asked.push(route.request().url()) === 1 ? route.fulfill({ status: 404, body: "no such file" }) : route.continue()));
   await page.getByRole("navigation", { name: "Workspace" }).getByRole("link", { name: "Ad costs" }).click();
   await expect(page.getByRole("heading", { name: "Ad costs", level: 1 })).toBeVisible();
-  await expect(page).toHaveURL(`${app.url}/w/${ws}/ad-costs`);
+  await expect(page).toHaveURL(`${app.url}/w/${ws}/spend`);
   expect(asked.length).toBeGreaterThan(1);
   // No file says what it holds, as an ad blocker stops one called ad-costs or tracking.
   for (const url of asked) expect(url).toMatch(/\/assets\/[\w-]{8,12}\.js$/);
   expect((await page.request.get(`${app.url}/assets/old-1234.js`)).status()).toBe(404);
+});
+
+test("B313 an ad blocker stops none of the console's pages, and a request it does stop is explained", async ({ page }) => {
+  const ada = await app.user("Ada");
+  const ws = await app.workspace("Ada's ads", [[ada, "owner"]]);
+  await signIn(page, ada);
+  // As a blocker does it: anything with "ad" or "ads" as a word in its address.
+  const stopped: string[] = [];
+  await page.route(/[/_-]ads?([/_?-]|$)/i, (route) => (route.request().isNavigationRequest() ? route.continue() : (stopped.push(route.request().url()), route.abort("blockedbyclient"))));
+  await page.goto(`${app.url}/w/${ws}/ad-costs`);
+  await expect(page).toHaveURL(`${app.url}/w/${ws}/spend`);
+  await expect(page.getByText("Google Ads", { exact: true })).toBeVisible();
+  // The api takes the word however it is written.
+  expect(await page.evaluate((w) => fetch(`/api/v1/w/${w}/destinations/google-%61ds/check`, { method: "POST" }).then((r) => r.status), ws)).not.toBe(0);
+  expect(stopped).toEqual([]);
+
+  await page.route("**/api/v1/w/*/spend", (route) => route.abort("blockedbyclient"));
+  await page.reload();
+  await expect(page.getByText(/If you use an ad blocker/)).toBeVisible({ timeout: 15_000 });
 });
 
 test("B277 an empty workspace shows an example of its numbers with the next step, until the first event", async ({ page }) => {

@@ -82,7 +82,7 @@ export function Ads({ p }: { p: Performance }) {
       {s.ended.length > 0 && (
         <p className="mt-5 text-sm text-muted-foreground">
           {s.ended.map((e) => `${PLATFORM[e.platform]}'s costs stop on ${new Date(`${e.day}T12:00:00`).toLocaleDateString("en", { month: "short", day: "numeric" })}`).join(", and ")}. If its ads ran on, what they gave back looks better than it is.{" "}
-          <Link to={`../ad-costs?upload=${s.ended[0]!.platform}`} relative="path" className="font-medium text-foreground underline underline-offset-4 print:hidden">
+          <Link to={`../spend?upload=${s.ended[0]!.platform}`} relative="path" className="font-medium text-foreground underline underline-offset-4 print:hidden">
             Add the days since
           </Link>
         </p>
@@ -136,7 +136,7 @@ export function ConnectAds() {
         <span className="font-semibold">See what your ads give back.</span> Add what they cost, from a connected account or a file, and each campaign shows what it brought for it.
       </p>
       <Button asChild variant="outline">
-        <Link to="../ad-costs" relative="path">
+        <Link to="../spend" relative="path">
           Add ad costs
         </Link>
       </Button>

@@ -32,7 +32,7 @@ export const NAV: { label?: string; folded?: true; items: Item[] }[] = [
       { to: "tracking", words: "events plan tag codeless pixel gtm conversions setup", label: "Tracking", icon: ListChecks },
       { to: "links", words: "utm qr code url tag", label: "Campaign links", icon: Link2 },
       { to: "offline", words: "store phone pos till import upload refunds", label: "Offline sales", icon: Store },
-      { to: "ad-costs", words: "spend budget roas facebook meta google linkedin tiktok bing", label: "Ad costs", icon: Megaphone },
+      { to: "spend", words: "spend budget roas facebook meta google linkedin tiktok bing", label: "Ad costs", icon: Megaphone },
     ],
   },
   {

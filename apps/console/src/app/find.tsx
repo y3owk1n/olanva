@@ -54,14 +54,14 @@ function actions(ws: Workspace): Entry[] {
     { id: "do track", icon: ListChecks, label: "Track something new", words: "event conversion button form page add tag", to: "tracking?do=track" },
     { id: "do audience", icon: Users, label: "Build an audience", words: "new segment list retargeting create", to: "audiences?do=new" },
     { id: "do tool", icon: Send, label: "Add a tool to send to", words: "destination connect integration pixel meta google ads ga4 klaviyo new", to: "destinations?do=add" },
-    { id: "do cost", icon: PencilLine, label: "Write down what an ad cost", words: "spend budget influencer podcast billboard add", to: "ad-costs?do=hand" },
+    { id: "do cost", icon: PencilLine, label: "Write down what an ad cost", words: "spend budget influencer podcast billboard add", to: "spend?do=hand" },
     { id: "do sales", icon: FileSpreadsheet, label: "Upload offline sales or refunds", words: "import csv spreadsheet store pos till returns", to: "offline?do=file" },
     { id: "do sale", icon: ShoppingBag, label: "Write down a sale", words: "offline phone order add", to: "offline?do=hand" },
     { id: "do alert", icon: Bell, label: "Get told when something breaks", words: "alert notify slack discord email warn add", to: "health?do=alert" },
     { id: "do weekly", icon: CalendarClock, label: "Get the numbers every week", words: "report summary schedule email slack discord", to: "performance?do=weekly" },
     ...Object.keys(PLATFORM)
       .filter((p) => p !== "other")
-      .map((p) => ({ id: `do upload ${p}`, icon: Megaphone, mark: p, label: `Upload ${PLATFORM[p]} ad costs`, words: "spend csv file import budget", to: `ad-costs?upload=${p}` })),
+      .map((p) => ({ id: `do upload ${p}`, icon: Megaphone, mark: p, label: `Upload ${PLATFORM[p]} ad costs`, words: "spend csv file import budget", to: `spend?upload=${p}` })),
     { id: "do people", icon: FileSpreadsheet, label: "Import customers from a file", words: "csv spreadsheet contacts upload", to: "import" },
     ...(manage
       ? [

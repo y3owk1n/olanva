@@ -183,7 +183,7 @@ function Report({ p, model, faded = false, onModel }: { p: Performance; model: M
 
 const AdCosts = () => (
   <Button asChild variant="outline" size="sm" className="print:hidden">
-    <Link to="../ad-costs" relative="path">
+    <Link to="../spend" relative="path">
       <Megaphone /> Ad costs
     </Link>
   </Button>

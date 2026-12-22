@@ -1,7 +1,7 @@
 import { StrictMode, type ComponentType } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createBrowserRouter, RouterProvider } from "react-router";
+import { createBrowserRouter, Navigate, RouterProvider } from "react-router";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ApiFailure } from "@/lib/api";
@@ -80,7 +80,9 @@ const router = createBrowserRouter([
                   { path: "journeys", ...page(() => import("@/pages/journeys"), "JourneysPage") },
                   { path: "links", ...page(() => import("@/pages/links"), "LinksPage") },
                   { path: "offline", ...page(() => import("@/pages/offline"), "OfflinePage") },
-                  { path: "ad-costs", ...page(() => import("@/pages/ad-costs"), "AdCostsPage") },
+                  { path: "spend", ...page(() => import("@/pages/ad-costs"), "AdCostsPage") },
+                  // Where it was, before ad blockers were seen to stop it.
+                  { path: "ad-costs", element: <Navigate to="../spend" relative="path" replace /> },
                   { path: "flow", ...page(() => import("@/pages/flow"), "FlowPage") },
                   { path: "companies", ...page(() => import("@/pages/companies"), "CompaniesPage") },
                   { path: "events", ...page(() => import("@/pages/events"), "Events") },
