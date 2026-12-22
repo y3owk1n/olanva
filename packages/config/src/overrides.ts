@@ -9,11 +9,13 @@ export function at(root: unknown, path: string): unknown {
   return v;
 }
 
+// Own fields only. A path that named an object's prototype would change every object here.
 function put(root: Node, path: string, value: unknown): void {
   const keys = path.split(".");
+  if (keys.includes("__proto__")) return;
   let node = root;
   keys.slice(0, -1).forEach((k, i) => {
-    if (node[k] === null || typeof node[k] !== "object") node[k] = /^\d+$/.test(keys[i + 1]!) ? [] : {};
+    if (!Object.hasOwn(node, k) || node[k] === null || typeof node[k] !== "object") node[k] = /^\d+$/.test(keys[i + 1]!) ? [] : {};
     node = node[k] as Node;
   });
   node[keys.at(-1)!] = value;

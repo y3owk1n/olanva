@@ -111,6 +111,8 @@ test("B138 a mapping override takes only D21's fields, sources, transforms and c
   const at = "destinations.hook.events.Order Completed";
   expect(await refused({ fields: [{ to: "value", from: "properties.total", transforms: [{ op: "eval", code: "x" }] }] })).toContain(`${at}.fields.0.transforms.0.op`);
   expect(await refused({ fields: [{ to: "value", from: "window.secret" }] })).toContain(`${at}.fields.0.from`);
+  // A field that names an object's own machinery would change every object here.
+  for (const to of ["__proto__.polluted", "a.constructor.prototype.x"]) expect(await refused({ fields: [{ to, value: "yes" }] })).toContain(`${at}.fields.0.to`);
   expect(await refused({ fields: [{ to: "value", from: "properties.total", value: 1 }] })).toContain(`${at}.fields.0.from`);
   expect(await refused({ when: { path: "properties.total", op: "matches", value: ".*" } })).toContain(`${at}.when.op`);
   expect(await refused({ fields: [{ to: "value", value: 1, script: "x" }] })).toContain(`${at}.fields.0`);

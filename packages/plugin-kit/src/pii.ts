@@ -68,9 +68,9 @@ export async function rewrite(payload: unknown, hashed: readonly Hashed[], fn: (
   for (const { path, kind } of hashed) {
     const keys = path.split(".");
     let node = payload as Node | undefined;
-    for (const k of keys.slice(0, -1)) node = node && typeof node[k] === "object" ? (node[k] as Node) : undefined;
+    for (const k of keys.slice(0, -1)) node = node && Object.hasOwn(node, k) && typeof node[k] === "object" ? (node[k] as Node) : undefined;
     const last = keys.at(-1)!;
-    if (!node || node[last] === undefined || node[last] === null) continue;
+    if (!node || !Object.hasOwn(node, last) || node[last] === undefined || node[last] === null) continue;
     const raw = node[last];
     const list = (Array.isArray(raw) ? raw : [raw]).filter((x): x is string | number => typeof x === "string" || typeof x === "number").map(String);
     const out: string[] = [];

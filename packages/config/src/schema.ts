@@ -9,7 +9,7 @@ const scalar = z.union([z.string().max(500), z.number(), z.boolean()]);
 // An event path: a field of the event, such as properties.total or context.page.url.
 const eventPath = z.string().regex(/^(properties|traits|context|userId|anonymousId|event|name|timestamp|messageId)(\.[\w$-]{1,100}){0,6}$/, "an event field, such as properties.total or traits.email");
 // A vendor payload field, such as custom_data.value. Digits index a list.
-const vendorPath = z.string().regex(/^[\w$-]{1,100}(\.[\w$-]{1,100}){0,6}$/, "a vendor field, such as custom_data.value");
+const vendorPath = z.string().regex(/^[\w$-]{1,100}(\.[\w$-]{1,100}){0,6}$/, "a vendor field, such as custom_data.value").refine((p) => !p.split(".").some((k) => k === "__proto__" || k === "constructor" || k === "prototype"), "a vendor field, such as custom_data.value");
 
 const condition = z.discriminatedUnion("op", [
   z.strictObject({ path: eventPath, op: z.literal("equals"), value: scalar }),
