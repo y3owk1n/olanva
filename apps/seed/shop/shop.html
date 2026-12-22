@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fernhollow</title>
+<link rel="stylesheet" href="/demo.css">
+<script src="/demo.js"></script>
+<script src="/_e/v1/sdk.js?k={{writeKey}}"></script>
+<style>
+  :root { --ink: #17362b; --ground: #eef4ec; --accent: #f2b33d; --on-accent: #17362b; --line: #b9cbb8; --round: 99px; --display: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; --body: "Avenir Next", Avenir, "Segoe UI", system-ui, sans-serif; }
+  .top { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.5rem; }
+  .top strong { font: 600 1.5rem var(--display); margin-right: auto; }
+  .hero { margin: 3.2rem 0 2.6rem; max-width: 34rem; }
+  .hero h1 { font-size: clamp(2.3rem, 5vw, 3.6rem); letter-spacing: -.02em; }
+  .hero p { margin-top: .8rem; font-size: 1.1rem; }
+  .shelf { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(13.5rem, 1fr)); gap: 1.75rem 1.5rem; }
+  .shelf > li { display: grid; gap: .6rem; }
+  .pic { width: 100%; aspect-ratio: 1; border: 0; padding: 0; border-radius: 1.2rem; background: var(--tone); overflow: hidden; transition: scale .2s cubic-bezier(.23, 1, .32, 1); }
+  @media (hover: hover) { .pic:hover { scale: 1.015; } }
+  .pic svg { display: block; width: 100%; height: 100%; }
+  .row { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+  .row b { font: 600 1.15rem var(--display); }
+  dialog { width: min(27rem, calc(100vw - 2rem)); border: 0; border-radius: 1.2rem; padding: 1.5rem; color: var(--ink); background: #fff; }
+  dialog::backdrop { background: rgb(15 35 28 / .45); }
+  /* The panel stays lit, as it is what says what a click did. */
+  @media (min-width: 62.01rem) { dialog { inset-inline-end: 23rem; } dialog::backdrop { inset-inline-end: 23rem; } }
+  dialog h2 { font-size: 1.7rem; }
+  dialog .pic { aspect-ratio: 1.6; margin-bottom: 1rem; }
+  dialog p { margin: .5rem 0 1.1rem; }
+  dialog form, dialog .acts { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+  dialog input { flex: 1 1 12rem; padding: .6rem .9rem; border: 1.5px solid var(--line); border-radius: var(--round); }
+  .lines { list-style: none; margin: 1rem 0; padding: 0; }
+  .lines li { display: flex; justify-content: space-between; padding: .5rem 0; border-top: 1px solid var(--line); }
+  .count { display: inline-grid; place-items: center; min-width: 1.5rem; height: 1.5rem; margin-left: .35rem; border-radius: 99px; background: var(--accent); color: var(--on-accent); font-size: .85rem; }
+  .count.pop { animation: pop .3s cubic-bezier(.23, 1, .32, 1); }
+  @keyframes pop { from { transform: scale(1.5); } }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="site">
+    <header class="top">
+      <strong>Fernhollow</strong>
+      <a class="other" href="/company">See the business demo</a>
+      <button class="btn quiet" type="button" id="who">Sign in</button>
+      <button class="btn" type="button" id="cart">Cart<span class="count" id="count">0</span></button>
+    </header>
+    <section class="hero">
+      <h1>Plants that forgive you</h1>
+      <p>A demo shop. Look around, fill a cart and buy. The panel shows what your marketing tools would learn.</p>
+    </section>
+    <main><ul class="shelf" id="shelf"></ul></main>
+  </div>
+</div>
+<dialog id="product" aria-labelledby="p-name"><div class="pic" id="p-pic"></div><h2 id="p-name"></h2><p id="p-text"></p><div class="acts"><button class="btn" type="button" id="p-add">Add to cart</button><button class="btn quiet" type="button" id="p-save">Save for later</button><button class="btn quiet" type="button" data-close>Close</button></div></dialog>
+<dialog id="basket" aria-labelledby="b-title"><h2 id="b-title">Your cart</h2><div id="b-body"></div></dialog>
+<dialog id="account" aria-labelledby="a-title"><h2 id="a-title">Sign in</h2><p>Any email works. From then on, you're a person in Fluxwren and not only a visit.</p><form method="dialog" id="a-form"><input type="email" id="email" required placeholder="you@example.com" aria-label="Email"><button class="btn">Sign in</button></form></dialog>
+<script>
+  // Each drawn from a few shapes: a pot, and what grows in it.
+  const pot = (c) => `<path d="M70 128h60l-8 46H78z" fill="${c}"/><rect x="65" y="120" width="70" height="13" rx="3" fill="${c}"/><rect x="65" y="129" width="70" height="4" fill="#0002"/>`;
+  const leaf = (x, y, r, s, c) => `<path transform="translate(${x} ${y}) rotate(${r}) scale(${s})" d="M0 0C-16-14-16-40 0-56 16-40 16-14 0 0z" fill="${c}"/>`;
+  const fan = (n, spread, s, colours, y = 122) => Array.from({ length: n }, (_, i) => leaf(100, y, -spread + (2 * spread * i) / (n - 1), s * (1 - Math.abs(i - (n - 1) / 2) * .06), colours[i % colours.length])).join("");
+  const ART = {
+    monstera: ["#cfe3cd", fan(7, 78, 1.35, ["#1f6b49", "#2f8a5e"]) + pot("#e8dcc4")],
+    "snake-plant": ["#e6e2c8", [-22, -9, 3, 15, 27].map((r, i) => `<path transform="translate(${88 + i * 6} 124) rotate(${r})" d="M-6 0C-8-40-4-76 0-${84 + (i % 2) * 14} 4-76 8-40 6 0z" fill="${i % 2 ? "#3d7d52" : "#28603f"}" stroke="#d9d98a" stroke-width="1.6"/>`).join("") + pot("#2f4858")],
+    "fiddle-fig": ["#d6e6e0", `<path d="M100 124V40" stroke="#7a5b3c" stroke-width="4"/>` + [[100, 112, -58], [100, 104, 56], [100, 86, -52], [100, 80, 50], [100, 62, -40], [100, 58, 38], [100, 48, 0]].map(([x, y, r], i) => leaf(x, y, r, .85, i % 2 ? "#4c9a5f" : "#2f7d4d")).join("") + pot("#d9825b")],
+    pothos: ["#f3e3c3", [[-70, 1], [-40, .95], [-12, 1], [18, .95], [44, 1], [72, .9]].map(([r, s], i) => leaf(100, 122, r, s, i % 2 ? "#a9c94f" : "#6fae4c")).join("") + `<path d="M72 126C52 138 52 160 44 176M128 126c20 10 18 30 28 44" fill="none" stroke="#6fae4c" stroke-width="3"/>` + leaf(46, 176, 200, .4, "#a9c94f") + leaf(154, 170, 160, .4, "#6fae4c") + pot("#f7f7f2")],
+    "ceramic-pot": ["#dfe3f0", `<path d="M58 78h84l-12 84H70z" fill="#5b79b8"/><rect x="50" y="66" width="100" height="16" rx="4" fill="#6e8bc7"/><path d="M62 104c13-9 25 9 38 0s25 9 38 0" fill="none" stroke="#eef1f6" stroke-width="5"/>`],
+    "terracotta-set": ["#f4d9c6", [[42, 96, 1], [96, 78, 1.25], [146, 108, .8]].map(([x, y, s]) => `<g transform="translate(${x} ${y}) scale(${s})"><path d="M-22 10h44l-6 52h-32z" fill="#c8683f"/><rect x="-27" y="0" width="54" height="13" rx="3" fill="#da7a4e"/></g>`).join("")],
+    "watering-can": ["#d7e8ee", `<path d="M66 92h66v66H66z" fill="#d6a03a"/><path d="M132 112l40-34 7 9-47 48z" fill="#c48f2c"/><path d="M165 70l20 24" stroke="#c48f2c" stroke-width="9" stroke-linecap="round"/><path d="M68 104C30 96 30 150 68 146" fill="none" stroke="#d6a03a" stroke-width="8"/><path d="M78 92c0-34 42-34 42 0" fill="none" stroke="#c48f2c" stroke-width="7"/>`],
+    shears: ["#e9ddeb", `<g stroke-linecap="round" fill="none"><path d="M100 102L66 34M100 102l34-68" stroke="#8b97a8" stroke-width="13"/><path d="M100 102c-34 12-44 40-34 64M100 102c34 12 44 40 34 64" stroke="#c43f4e" stroke-width="13"/></g><circle cx="100" cy="102" r="7" fill="#39424f"/>`],
+  };
+  const products = [
+    ["monstera", "Monstera", "plants", 42, "Big split leaves, and content in a dim corner."],
+    ["snake-plant", "Snake plant", "plants", 28, "Water it monthly. It will not notice if you forget."],
+    ["fiddle-fig", "Fiddle leaf fig", "plants", 65, "A small tree for a bright room."],
+    ["pothos", "Golden pothos", "plants", 18, "Trails off a shelf and grows from a cutting."],
+    ["ceramic-pot", "Ceramic pot", "pots", 24, "Glazed by hand, with a hole that drains."],
+    ["terracotta-set", "Terracotta set", "pots", 36, "Three sizes that age well outside."],
+    ["watering-can", "Brass watering can", "tools", 31, "A long spout, for the back of the shelf."],
+    ["shears", "Pruning shears", "tools", 22, "Sharp, light, and easy to clean."],
+  ].map(([product_id, name, category, price, text]) => ({ product_id, name, category, price, text }));
+  const byId = Object.fromEntries(products.map((p) => [p.product_id, p]));
+  const facts = (p, quantity) => ({ product_id: p.product_id, name: p.name, category: p.category, price: p.price, currency: "USD", ...(quantity && { quantity }) });
+  const $ = (id) => document.getElementById(id);
+  const art = (box, p) => { box.style.setProperty("--tone", ART[p.product_id][0]); box.innerHTML = `<svg viewBox="0 0 200 200" aria-hidden="true">${ART[p.product_id][1]}</svg>`; };
+  const cart = [];
+  let open;
+
+  function add(p, button) {
+    cart.push(p);
+    fluxwren.track("Product Added", facts(p, 1));
+    $("count").textContent = cart.length;
+    $("count").classList.remove("pop"); void $("count").offsetWidth; $("count").classList.add("pop");
+    demo.said(button, "In your cart");
+  }
+  function look(p) {
+    open = p;
+    art($("p-pic"), p); $("p-name").textContent = p.name; $("p-text").textContent = `${p.text} $${p.price}.`;
+    $("product").showModal();
+    fluxwren.track("Product Viewed", facts(p));
+  }
+  for (const p of products) {
+    const li = document.createElement("li");
+    const pic = Object.assign(document.createElement("button"), { type: "button", className: "pic", ariaLabel: `Look at ${p.name}`, onclick: () => look(p) });
+    art(pic, p);
+    const row = Object.assign(document.createElement("div"), { className: "row" });
+    row.append(Object.assign(document.createElement("b"), { textContent: p.name }), `$${p.price}`);
+    const button = Object.assign(document.createElement("button"), { type: "button", className: "btn quiet", textContent: "Add to cart" });
+    button.onclick = () => add(p, button);
+    li.append(pic, row, button);
+    $("shelf").append(li);
+  }
+  $("p-add").onclick = (e) => add(open, e.currentTarget);
+  $("p-save").onclick = (e) => { fluxwren.track("Wishlist Added", facts(open)); demo.said(e.currentTarget, "Saved"); };
+  document.querySelectorAll("[data-close]").forEach((b) => (b.onclick = () => b.closest("dialog").close()));
+  document.querySelectorAll("dialog").forEach((d) => d.addEventListener("click", (e) => e.target === d && d.close()));
+
+  const worth = () => cart.reduce((n, p) => n + p.price, 0);
+  function basket() {
+    const body = $("b-body");
+    if (!cart.length) {
+      body.innerHTML = `<p>Nothing in it yet.</p><div class="acts"><button class="btn" type="button">Keep looking</button></div>`;
+      body.querySelector("button").onclick = () => $("basket").close();
+    } else {
+      body.innerHTML = `<ul class="lines">${cart.map((p) => `<li><span>${p.name}</span><span>$${p.price}</span></li>`).join("")}<li><b>In all</b><b>$${worth()}</b></li></ul><div class="acts"><button class="btn" type="button" id="buy">Buy it</button><button class="btn quiet" type="button" id="later">Not yet</button></div>`;
+      fluxwren.track("Checkout Started", { value: worth(), currency: "USD", products: cart.map((p) => facts(p, 1)) });
+      $("later").onclick = () => $("basket").close();
+      $("buy").onclick = () => {
+        const order_id = `FH-${Date.now().toString(36).toUpperCase()}`;
+        fluxwren.track("Order Completed", { order_id, value: worth(), currency: "USD", products: cart.map((p) => facts(p, 1)) });
+        body.innerHTML = `<p>Thank you. Order ${order_id} for $${worth()} is placed, and no card was charged.</p><div class="acts"><button class="btn" type="button">Keep looking</button></div>`;
+        body.querySelector("button").onclick = () => $("basket").close();
+        cart.length = 0; $("count").textContent = 0;
+      };
+    }
+    $("basket").showModal();
+  }
+  $("cart").onclick = basket;
+
+  const known = () => { const e = localStorage.getItem("demo-email"); $("who").textContent = e ? `Hi, ${e.split("@")[0]}` : "Sign in"; };
+  $("who").onclick = () => $("account").showModal();
+  $("a-form").onsubmit = () => {
+    const email = $("email").value.trim().toLowerCase();
+    localStorage.setItem("demo-email", email); known();
+    fluxwren.identify(`web-${email}`, { email });
+  };
+  known();
+  demo.start({
+    console: "{{console}}",
+    words: {
+      "Product Viewed": (p) => `Looked at ${byId[p.product_id].name}`,
+      "Product Added": (p) => `Put ${byId[p.product_id].name} in the cart`,
+      "Wishlist Added": (p) => `Saved ${byId[p.product_id].name}`,
+      "Checkout Started": (p) => `Opened the cart, $${p.value}`,
+      "Order Completed": (p) => `Bought for $${p.value}`,
+    },
+    from: [
+      ["A Google ad", { utm_source: "google", utm_medium: "cpc", utm_campaign: "houseplants" }],
+      ["Instagram", { utm_source: "instagram", utm_medium: "social", utm_campaign: "spring-repot" }],
+      ["The newsletter", { utm_source: "newsletter", utm_medium: "email", utm_campaign: "weekly-greens" }],
+    ],
+  });
+</script>
+</body>
+</html>

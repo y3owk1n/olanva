@@ -22,7 +22,8 @@ workspace with two months of a small shop's traffic.
 | | |
 | --- | --- |
 | http://localhost:5173 | The console |
-| http://localhost:8070 | A demo shop that sends its clicks to it |
+| http://localhost:8070 | A demo shop, showing what each click sends |
+| http://localhost:8070/company | The same for a business that sells through a form |
 | http://localhost:8081 | The API |
 | http://localhost:8082 | The collector |
 

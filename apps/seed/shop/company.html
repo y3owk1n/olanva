@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Relaywork</title>
+<link rel="stylesheet" href="/demo.css">
+<script src="/demo.js"></script>
+<script src="/_e/v1/sdk.js?k={{writeKey}}"></script>
+<style>
+  :root { --ink: #10204a; --ground: #f3f5fb; --accent: #ff6b4a; --on-accent: #fff; --line: #c3cbe2; --round: 9px; --display: "Helvetica Neue", "Arial Nova", Arial, sans-serif; --body: "Helvetica Neue", "Arial Nova", Arial, sans-serif; }
+  .top { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.4rem; }
+  .top strong { font: 700 1.3rem var(--display); letter-spacing: -.02em; margin-right: auto; }
+  .top nav { display: flex; flex-wrap: wrap; gap: .25rem; }
+  .top nav button { border: 0; background: none; padding: .4rem .7rem; border-radius: 7px; }
+  .top nav button:hover { background: #e3e8f6; }
+  .top nav button[aria-current] { background: var(--ink); color: #fff; }
+  main { margin-top: 3.4rem; }
+  h1 { font-size: clamp(2.2rem, 5vw, 3.8rem); font-weight: 700; letter-spacing: -.035em; max-width: 15ch; }
+  .lede { margin: 1rem 0 1.6rem; font-size: 1.15rem; max-width: 52ch; }
+  .board { margin-top: 2.8rem; padding: 1.4rem; display: grid; gap: .6rem; background: var(--ink); border-radius: 14px; color: #fff; }
+  .board div { display: grid; grid-template-columns: 8.5rem 1fr; align-items: center; gap: 1rem; font-size: .92rem; }
+  .board i { height: 1.7rem; border-radius: 5px; background: #6d8cff; width: var(--w); margin-left: var(--x); }
+  .board div:nth-child(2) i { background: var(--accent); } .board div:nth-child(4) i { background: #ffd166; }
+  .plans, .stories { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 1rem; margin-top: 1.6rem; }
+  .plans > div { padding: 1.3rem; background: #fff; border-radius: 12px; display: grid; gap: .4rem; }
+  .plans b { font-size: 1.9rem; letter-spacing: -.03em; }
+  .stories blockquote { margin: 0; padding: 0 0 0 1rem; border-left: 4px solid var(--accent); }
+  form { display: grid; gap: .9rem; max-width: 25rem; margin-top: 1.4rem; }
+  label { display: grid; gap: .3rem; font-weight: 600; }
+  input { padding: .65rem .8rem; border: 1.5px solid var(--line); border-radius: 8px; background: #fff; font-weight: 400; }
+  form .btn { justify-self: start; }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="site">
+    <header class="top">
+      <strong>Relaywork</strong>
+      <nav aria-label="Relaywork" id="nav"></nav>
+      <a class="other" href="/">See the shop demo</a>
+      <button class="btn" type="button" data-go="demo">Book a demo</button>
+    </header>
+    <main id="main"></main>
+  </div>
+</div>
+<script>
+  const PAGES = {
+    home: ["Home", `<h1>Work moves on without the meeting</h1><p class="lede">A demo company that sells to other companies. Read a few pages, then book a demo. The panel shows how a visit becomes a lead.</p><button class="btn" type="button" data-go="demo">Book a demo</button> <button class="btn quiet" type="button" data-go="tour">Take the tour</button>${board()}`],
+    tour: ["Product tour", `<h1>One list from request to done</h1><p class="lede">Each step hands itself to the next person, with what they need already in it.</p>${board()}`],
+    stories: ["Customer stories", `<h1>Teams that got their afternoons back</h1><div class="stories"><blockquote>We closed the month in four days and nobody stayed late.<p>Head of operations, Alder Freight</p></blockquote><blockquote>New people know what to do on their first morning.<p>Practice lead, Granite Insurance</p></blockquote></div>`],
+    pricing: ["Pricing", `<h1>Priced by team, not by seat</h1><div class="plans"><div>Starter<b>$400</b>a month, for one team<button class="btn quiet" type="button" data-go="demo">Talk to us</button></div><div>Company<b>$2,400</b>a month, for every team<button class="btn" type="button" data-go="demo">Talk to us</button></div></div>`],
+    demo: ["Book a demo", `<h1>See it with your own work</h1><p class="lede">Twenty minutes, with someone who has run operations.</p><form id="form"><label>Your name<input id="name" required autocomplete="off" placeholder="Ana Silva"></label><label>Work email<input id="email" type="email" required autocomplete="off" placeholder="ana@alderfreight.example"></label><label>Company<input id="company" required autocomplete="off" placeholder="Alder Freight"></label><button class="btn">Book a demo</button></form>`],
+  };
+  function board() {
+    return `<div class="board" aria-hidden="true">${[["Request", 0, 32], ["Approval", 24, 26], ["Purchase", 44, 30], ["Delivery", 66, 34]].map(([n, x, w]) => `<div>${n}<i style="--x:${x}%;--w:${w}%"></i></div>`).join("")}</div>`;
+  }
+  const main = document.getElementById("main");
+  const nav = document.getElementById("nav");
+  for (const [id, [title]] of Object.entries(PAGES)) if (id !== "demo") nav.append(Object.assign(document.createElement("button"), { type: "button", textContent: title, onclick: () => go(id) }));
+  function show(id) {
+    const [title, html] = PAGES[id];
+    document.title = `${title}, Relaywork`;
+    main.innerHTML = html;
+    [...nav.children].forEach((b) => (b.textContent === title ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")));
+    const form = document.getElementById("form");
+    if (form) form.onsubmit = (e) => { e.preventDefault(); lead(); };
+  }
+  function go(id) { show(id); history.pushState({ id }, "", `/company${id === "home" ? "" : `#${id}`}`); fluxwren.page(PAGES[id][0], { title: PAGES[id][0] }); }
+  document.addEventListener("click", (e) => { const b = e.target.closest("[data-go]"); if (b) go(b.dataset.go); });
+  addEventListener("popstate", () => show(at()));
+  const at = () => (PAGES[location.hash.slice(1)] ? location.hash.slice(1) : "home");
+
+  // Who they are first, so the lead is theirs and their company's.
+  function lead() {
+    const v = (id) => document.getElementById(id).value.trim();
+    const email = v("email").toLowerCase();
+    const [first_name, ...rest] = v("name").split(/\s+/);
+    fluxwren.identify(`lead-${email}`, { email, first_name, ...(rest.length && { last_name: rest.join(" ") }), company: v("company") });
+    fluxwren.track("Lead Created", { form: "Book a demo" });
+    main.innerHTML = `<h1>Thanks, ${first_name.replace(/[<&]/g, "")}. We'll be in touch</h1><p class="lede">You're a lead now. In a real company, the CRM says next that the lead is qualified, and later that the deal is won. Fluxwren credits both to what brought you here.</p><button class="btn quiet" type="button" data-go="home">Back to the start</button>`;
+  }
+  show(at());
+  demo.start({
+    console: "{{console}}",
+    words: {
+      page: () => `Read ${document.title.split(",")[0]}`,
+      "Lead Created": () => "Became a lead",
+    },
+    from: [
+      ["A LinkedIn ad", { utm_source: "linkedin", utm_medium: "paid_social", utm_campaign: "ops-leaders" }],
+      ["A Google ad", { utm_source: "google", utm_medium: "cpc", utm_campaign: "workflow-software" }],
+      ["A webinar email", { utm_source: "webinar", utm_medium: "email", utm_campaign: "audit-ready" }],
+    ],
+  });
+</script>
+</body>
+</html>

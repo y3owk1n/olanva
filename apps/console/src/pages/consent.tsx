@@ -224,7 +224,7 @@ function Mapping({ consent, edit, change }: { consent: ConsentItem; edit: boolea
   if (a.adapter === "api")
     return (
       <Reveal label="The line for your developer">
-        <p className="mt-2 mb-2 text-sm text-muted-foreground">Call it with the purposes the visitor chose, on every page and on every change.</p>
+        <p className="mt-2 mb-2 text-sm text-muted-foreground">Call it with the purposes the visitor chose, on every page and on every change. Events wait until it is called.</p>
         <pre className="overflow-x-auto rounded-md bg-secondary px-4 py-3 font-mono text-[13px]">{`fluxwren.consent(["${consent.purposes[0] ?? "analytics"}"]);`}</pre>
       </Reveal>
     );

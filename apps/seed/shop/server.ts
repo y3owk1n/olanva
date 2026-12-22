@@ -1,6 +1,6 @@
-// The demo shop on :8070, as pnpm dev runs it. It serves the page with the first browser
-// source's write key, passes /_e/ to the collector as a site's own path would, and answers
-// /hook for the seeded webhook destination.
+// The two demo sites on :8070, as pnpm dev runs them: a plant shop, and a company that sells
+// through a form. Both use the first browser source's write key and pass /_e/ to the collector, as a
+// site's own path would. /hook answers for the seeded webhook destination.
 import { readFileSync } from "node:fs";
 import { createServer, request } from "node:http";
 import { asSystem, connect, sources } from "@fluxwren/db";
@@ -8,28 +8,46 @@ import { asc, eq } from "drizzle-orm";
 
 const db = connect(process.env["DATABASE_URL"]!);
 const collector = new URL(process.env["FW_COLLECTOR_URL"] ?? "http://localhost:8082");
-const page = readFileSync(new URL("index.html", import.meta.url), "utf8");
+const publicUrl = new URL(process.env["FW_PUBLIC_URL"] ?? "http://localhost:5173");
+const HTML = "text/html; charset=utf-8";
+const FILES: Record<string, [file: string, type: string]> = {
+  "/": ["shop.html", HTML],
+  "/company": ["company.html", HTML],
+  "/demo.js": ["demo.js", "text/javascript; charset=utf-8"],
+  "/demo.css": ["demo.css", "text/css; charset=utf-8"],
+};
 // Open to other machines only when the console is.
-const host = new URL(process.env["FW_PUBLIC_URL"] ?? "http://localhost").hostname;
-const local = host === "localhost" || host === "127.0.0.1";
+const local = ["localhost", "127.0.0.1"].includes(publicUrl.hostname);
 
 createServer(async (req, res) => {
-  if (req.url === "/hook") {
+  const { pathname } = new URL(req.url ?? "/", "http://demo");
+  if (pathname === "/hook") {
     req.resume();
     req.on("end", () => res.writeHead(200).end());
     return;
   }
-  if (req.url?.startsWith("/_e/")) {
+  if (pathname.startsWith("/_e/")) {
     const headers = { ...req.headers, host: collector.host, "x-forwarded-for": req.socket.remoteAddress ?? "" };
-    const up = request({ host: collector.hostname, port: collector.port, path: req.url.slice(3), method: req.method, headers }, (r) => {
+    const up = request({ host: collector.hostname, port: collector.port, path: req.url!.slice(3), method: req.method, headers }, (r) => {
       res.writeHead(r.statusCode ?? 502, r.headers);
       r.pipe(res);
     });
-    up.on("error", () => res.writeHead(502).end());
+    up.on("error", () => (res.headersSent ? res.destroy() : res.writeHead(502).end()));
     req.pipe(up);
     return;
   }
-  const [web] = await asSystem(db, (tx) => tx.select({ key: sources.writeKey }).from(sources).where(eq(sources.type, "browser")).orderBy(asc(sources.createdAt)).limit(1));
+  // The id cookie is out of a page's reach, so forgetting a visitor happens here. The console's own
+  // cookies share this host, and stay.
+  if (pathname === "/forget") {
+    res.writeHead(204, { "set-cookie": ["fw_id", "fw_consent"].map((c) => `${c}=; Path=/; Max-Age=0`) }).end();
+    return;
+  }
+  const file = FILES[pathname];
+  if (!file) return res.writeHead(404, { "content-type": "text/plain" }).end("No such page. The shop is at / and the company at /company.");
+  // Read each time, so an edit shows on reload.
+  const text = readFileSync(new URL(file[0], import.meta.url), "utf8");
+  if (file[1] !== HTML) return res.writeHead(200, { "content-type": file[1], "cache-control": "no-store" }).end(text);
+  const [web] = await asSystem(db, (tx) => tx.select({ key: sources.writeKey, ws: sources.workspaceId }).from(sources).where(eq(sources.type, "browser")).orderBy(asc(sources.createdAt)).limit(1));
   if (!web) return res.writeHead(503, { "content-type": "text/plain" }).end("No browser source yet. Run pnpm dev once to seed one.");
-  res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(page.replace("{{writeKey}}", web.key));
+  res.writeHead(200, { "content-type": HTML, "cache-control": "no-store" }).end(text.replaceAll("{{writeKey}}", web.key).replaceAll("{{console}}", `${publicUrl.origin}/w/${web.ws}`));
 }).listen(8070, local ? "127.0.0.1" : "0.0.0.0");

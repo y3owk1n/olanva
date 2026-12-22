@@ -78,6 +78,10 @@ allowed:
 fluxwren.consent(["analytics", "marketing"]);
 ```
 
+Call it **on every page**: as the visitor answers, and again from the answer your
+banner remembers on each page after that. Events wait until it is called, so a
+page that never does looks as if it sends nothing.
+
 ## Events from your server
 
 Add a server source. You get a write key and a secret, shown once.

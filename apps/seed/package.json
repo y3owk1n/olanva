@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "seed": "node src/seed.ts",
-    "dev": "node shop/server.ts",
+    "dev": "node --watch shop/server.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {
