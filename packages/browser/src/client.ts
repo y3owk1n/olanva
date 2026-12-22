@@ -307,7 +307,6 @@ export function createClient(opts: ClientOptions) {
     for (const e of queue.slice(0, beaconAll(queue))) e.beaconAt = now;
     save();
   };
-  addEventListener("pagehide", beacon);
   addEventListener("online", () => {
     backoff = 0;
     clearTimeout(timer);
@@ -423,6 +422,9 @@ export function createClient(opts: ClientOptions) {
     identityGranted: () => answer?.purposes.includes(rules.identity.purpose) ?? false,
   });
   fillVisitorFields(opts.formFields ?? [], () => (!who.ephemeral && answer?.purposes.includes(rules.identity.purpose) ? who.anonymousId : undefined));
+
+  // Last, as a page left early is counted by listeners above and Chrome calls them in this order.
+  addEventListener("pagehide", beacon);
 
   // Each call returns the event id, to pass to a backend as x-ol-event-id (D8).
   return {

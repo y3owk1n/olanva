@@ -111,12 +111,12 @@ test("B160 a page rule reads the page once it has loaded: with the tag in the he
 test("B160 a page rule still counts the view when the visitor leaves a page that never settles", async ({ page }) => {
   await publish({ ...granted, rules: { busy: { event: "Product Viewed", trigger: { on: "page", url: { path: { op: "equals", value: "/busy" } } }, properties: { name: { from: "text", selector: "h1" } } } } });
   page_("/busy", `<h1>Busy Mug</h1><p id="tick"></p><script>setInterval(() => { document.getElementById("tick").textContent = String(Date.now()); }, 50);</script>`);
-  page_("/after", "<h1>After</h1>");
+  // Without the tag, so nothing there can send what this page left behind.
+  site.files.set("/after", { type: "text/html", body: "<!doctype html><h1>After</h1>" });
   await page.goto(`${site.origin}/busy`);
   await page.waitForFunction(() => !Array.isArray((window as unknown as { olanva: unknown }).olanva));
   await page.waitForTimeout(300);
   await page.goto(`${site.origin}/after`);
-  // What the collector kept: a beacon on leaving, or the stored queue on the next page, deduplicated.
   const stored = () => asSystem(site.t.db, (tx) => tx.execute<{ body: any }>(sql`select body from ingest_queue where body->'context'->>'rule' = 'busy'`)).then((r) => r.rows.map((x) => x.body));
   await expect.poll(async () => (await stored()).length, { timeout: 10_000 }).toBe(1);
   expect((await stored())[0].properties).toEqual({ name: "Busy Mug" });

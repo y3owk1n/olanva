@@ -248,8 +248,8 @@ export function startCodeless(rules: CodelessRule[], emit: Emit): void {
       if (page(location.href) !== last) pending?.();
       visit();
     });
-    // Leaving before the page settles still counts the view. Capture runs ahead of the client's flush.
-    addEventListener("pagehide", () => pending?.(), { capture: true });
+    // Leaving before the page settles still counts the view.
+    addEventListener("pagehide", () => pending?.());
   }
 
   const clicks = of("click");
