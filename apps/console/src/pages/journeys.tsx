@@ -90,11 +90,13 @@ function Leak({ j, at, of, channel, edit }: { j: Journeys; at: { step: number; l
   const from = at.step ? j.steps[at.step - 1]! : null;
   const to = j.steps[at.step]!;
   const open = j.kind === "leads" && from;
+  // Where a business sells both ways, more may leave at the first step, having come for its other side.
+  const skipped = at.step > 0 && j.reached[0]! - j.reached[1]! > at.left;
   const name = open ? `${did(from)}, not ${notYet(to).replace("been ", "")} yet` : `${from ? did(from) : "Visited"}, didn't ${to === "Order Completed" ? "buy" : "go on"}`;
   return (
     <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-lg bg-caution/10 px-4 py-3.5">
       <p className="min-w-0 flex-1 basis-72">
-        <span className="font-semibold">{open ? "Most wait here." : "Most leave here."}</span> {leakLine(j.kind, j.steps, at, channel)} That&apos;s {percent(share(at.left, of))} of {from ? "those who did" : "visitors"}.
+        <span className="font-semibold">{open ? "Most wait here." : skipped ? "Once they're looking, most leave here." : "Most leave here."}</span> {leakLine(j.kind, j.steps, at, channel)} That&apos;s {percent(share(at.left, of))} of {from ? "those who did" : "visitors"}.
       </p>
       {from && edit && !channel && (
         <Button asChild variant="outline" className="bg-card">
