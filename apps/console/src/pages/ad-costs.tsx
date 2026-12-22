@@ -106,7 +106,7 @@ export function AdCostsPage() {
                   )}
                   <div className="flex flex-wrap gap-2 md:justify-end">
                     {p.module && !p.accounts.length && can(ws, "manage") && (
-                      <Button asChild size="sm" variant={using(p) ? "outline" : "default"}>
+                      <Button asChild size="sm" variant="outline">
                         <Link to={`../sources?add=${p.module}`} relative="path" aria-label={`Connect ${named(p.platform)}`}>
                           <Plug /> Connect
                         </Link>
