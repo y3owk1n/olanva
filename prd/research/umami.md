@@ -21,6 +21,7 @@ compare the two on how easily a question gets answered.
 | Share links | a client's link, with ad spend hidden unless asked for | B323 |
 | Retention | do buyers come back | B324 |
 | Links | short links on the site's own address | B325 |
+| Traffic by weekday and hour | the same, for orders too | B327 |
 | MCP | the same, with a key that only reads the reports | B326 |
 
 ## Left out
@@ -28,11 +29,15 @@ compare the two on how easily a question gets answered.
 - **Session replay and heatmaps.** They record what people do on a page. That is
   heavy to keep, hard to square with consent, and other tools do it well.
 - **Page speed and errors.** For whoever builds the site.
+- **Pixels.** An image that counts an email being opened. Mail apps open them by
+  themselves, and the email tool already says who clicked.
 - **Dashboards and boards people build.** Not a BI tool (`prd/product.md`).
 - **Counting with no cookies and no consent.** Credit weeks later needs an id a
   person allowed.
 
 ## Later, maybe
 
+- **The same days last year.** Worth it for a shop with seasons, once installs are
+  a year old.
 - **Google Search Console.** What people searched before they came. It needs a
   Google account to build against.

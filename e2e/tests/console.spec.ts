@@ -2210,7 +2210,7 @@ test("B314 an admin has the log sent to their own address, which has to take a t
   }
 });
 
-test("B318 B319 B320 a marketer narrows Performance to one country and other days, and the link keeps it", async ({ page }) => {
+test("B318 B319 B320 B327 a marketer narrows Performance to one country and other days, and the link keeps it", async ({ page }) => {
   const kit = await app.user("Kit");
   const ws = await app.workspace("Kit's shop", [[kit, "owner"]]);
   const { fromWeb, consent } = await app.sources(ws);
@@ -2235,6 +2235,8 @@ test("B318 B319 B320 a marketer narrows Performance to one country and other day
   await page.goto(`${app.url}/w/${ws}/performance?days=1&only.country=SG`);
   await expect(numbers).toContainText("$40");
   await page.getByRole("button", { name: "Stop showing only Singapore" }).click();
+  await page.getByRole("tab", { name: "Times" }).click();
+  await expect(page.getByText(/^Most orders come on \w+days, and most in a day around/)).toBeVisible();
   await expect(numbers).toContainText("$140");
   await page.setViewportSize({ width: 390, height: 800 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);

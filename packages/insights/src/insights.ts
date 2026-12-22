@@ -412,6 +412,26 @@ export async function breakdown(tx: Tx, w: Window, model: Model, by: By): Promis
   return { days: w.days, kind: w.kind, currency, rows };
 }
 
+// B327: visits begun and what sold, by the day of the week and the hour where the viewer is. day is 1
+// for Monday to 7. A refund has no hour worth knowing, so sales here are before them.
+export type Hour = { day: number; hour: number; visits: number; orders: number; sales: number };
+export async function times(tx: Tx, w: Window, model: Model): Promise<{ days: number; kind: Window["kind"]; currency: string | null; hours: Hour[] }> {
+  const leads = w.kind === "leads";
+  await roomy(tx);
+  const keep = await kept(tx, w, w.from);
+  await gather(tx, w.ws, [leads ? "lead" : "order"], w.from, w.to, w.money.currency, false);
+  if (w.only) await credit(tx, w, model, keep);
+  const slot = (at: SQL) => sql`extract(isodow from ${at} at time zone ${w.tz})::int as day, extract(hour from ${at} at time zone ${w.tz})::int as hour`;
+  const hours = (
+    await tx.execute<Hour>(sql`
+      select day, hour, sum(visits)::int as visits, sum(orders)::int as orders, sum(sales)::float8 as sales from (
+        select ${slot(sql`at`)}, count(*) as visits, 0 as orders, 0 as sales from visits v where workspace_id = ${w.ws} and at >= ${iso(w.from)} and at < ${iso(w.to)} and ${keep} group by 1, 2
+        union all select ${slot(sql`at`)}, 0, sum(n), coalesce(sum(value), 0) from ol_sold group by 1, 2
+      ) x group by 1, 2 order by 1, 2`)
+  ).rows;
+  return { days: w.days, kind: w.kind, currency: w.money.currency, hours };
+}
+
 // B324: the period's orders by whether it was the buyer's first, and how many first-time buyers buy
 // again. A first order is the first one Olanva knows of, so orders are read from the start. Money
 // given back counts with the order it was for.

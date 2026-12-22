@@ -569,3 +569,23 @@ test("B324 first orders are told from later ones, and who comes back is counted 
   expect([mail.first.sales, mail.again.sales]).toEqual([7, 5]);
   expect((await get("days=7&channel=Direct")).again.sales).toBe(30);
 });
+
+test("B327 visits and orders fall on the day and hour it was where the viewer is", async () => {
+  const s = await setup();
+  await s.visit("t1", 2, { campaign: { source: "news", medium: "email", name: "may" } }, [order(100, "t1")]);
+  await s.visit("t2", 2, {});
+  const slot = (tz: string) => {
+    const at = new Date(now - 2 * DAY);
+    const hour = Number(new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hourCycle: "h23", timeZone: tz }).format(at));
+    return { day: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(new Intl.DateTimeFormat("en", { weekday: "short", timeZone: tz }).format(at)) + 1, hour };
+  };
+  const get = async (q: string) => (await s.mia.get(`${s.path}/times?days=7&${q}`)).body.hours;
+  const total = (hs: any[]) => hs.reduce((n, h) => [n[0] + h.visits, n[1] + h.orders, n[2] + h.sales], [0, 0, 0]);
+  for (const tz of ["UTC", "Asia/Kuala_Lumpur"]) {
+    const hs = await get(`tz=${tz}`);
+    expect(total(hs)).toEqual([2, 1, 100]);
+    expect(hs.find((h: any) => h.visits)).toMatchObject(slot(tz));
+  }
+  expect(total(await get("channel=Email"))).toEqual([1, 1, 100]);
+  expect(total(await get("channel=Direct"))).toEqual([1, 0, 0]);
+});

@@ -149,6 +149,12 @@ export function useReturning(days: string, model: Model, only: Only) {
   const { path } = useWorkspace();
   return useQuery({ queryKey: ["returning", path, days, model, only], queryFn: () => get<Returning>(`${path}/returning?${new URLSearchParams({ ...asked(days), model, view: "shop", tz, ...only })}`), staleTime: 60_000 });
 }
+// B327
+export type Hour = { day: number; hour: number; visits: number; orders: number; sales: number };
+export function useTimes(days: string, model: Model, view: Side, only: Only, enabled: boolean) {
+  const { path } = useWorkspace();
+  return useQuery({ queryKey: ["times", path, days, model, view, only], enabled, queryFn: () => get<{ currency: string | null; hours: Hour[] }>(`${path}/times?${new URLSearchParams({ ...asked(days), model, view, tz, ...only })}`), staleTime: 60_000 });
+}
 // B322
 export type Note = { id: string; day: string; text: string; by: string };
 export function useNotes(from: string | undefined) {
