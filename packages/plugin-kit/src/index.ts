@@ -9,4 +9,5 @@ export * from "./manifest.js";
 export * from "./check.js";
 export * from "./plugin-index.js";
 export * from "./version.js";
+export { toolFileSchema, toolManifest, toolModule, type ToolFile } from "./tool-file.js";
 export { uuidv5 } from "./ids.js";

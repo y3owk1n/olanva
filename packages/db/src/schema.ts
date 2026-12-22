@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { bigint, bigserial, boolean, date, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid, numeric } from "drizzle-orm/pg-core";
+import { bigint, bigserial, boolean, customType, date, doublePrecision, index, integer, jsonb, numeric, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 // Every table carries workspace_id from the start (D22).
 
@@ -865,6 +865,8 @@ export const traitQueryState = pgTable(
 // shown before install (B201). A browser part stays off the site until browser is set.
 export const plugins = pgTable("plugins", {
   package: text().primaryKey(),
+  // Where its code is: npm, or a file an admin gave, kept in plugin_files. A tool file has no code (D40).
+  kind: text({ enum: ["npm", "file", "tool"] }).notNull().default("npm"),
   version: text().notNull(),
   integrity: text().notNull(),
   modules: jsonb().notNull(),
@@ -878,3 +880,11 @@ export const plugins = pgTable("plugins", {
   installedBy: text().notNull(),
   installedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
+
+const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
+// The file itself, apart from plugins as every process reads those every few seconds.
+export const pluginFiles = pgTable("plugin_files", {
+  package: text().primaryKey().references(() => plugins.package, { onDelete: "cascade" }),
+  body: bytea().notNull(),
+});
+

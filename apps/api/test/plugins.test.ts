@@ -125,7 +125,7 @@ test("B201 installing a plugin shows the hosts it calls and the purposes it need
   await installed(INTEGRITY);
   release();
   await running.sync();
-  expect(await running.sync()).toEqual([{ package: "olanva-acme", version: "1.0.0", browser: false, status: "loaded" }]);
+  expect(await running.sync()).toEqual([{ package: "olanva-acme", version: "1.0.0", integrity: INTEGRITY, browser: false, status: "loaded" }]);
   expect(catalogue["acme"]).toMatchObject({ defaultPath: "server", purposes: ["analytics"] });
   expect(catalogue["acme"]).not.toHaveProperty("browser");
 

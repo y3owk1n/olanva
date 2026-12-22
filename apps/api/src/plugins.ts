@@ -2,8 +2,8 @@ import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { encryptSecrets } from "@olanva/config";
-import { asSystem, connections, plugins, workspaces } from "@olanva/db";
-import { coreName, inspect, manifestSchema, PluginError, type Manifest } from "@olanva/plugins";
+import { asSystem, connections, pluginFiles, plugins, workspaces } from "@olanva/db";
+import { coreName, inspect, inspectFile, manifestSchema, MOST_BYTES, PluginError, type InspectedFile, type Manifest } from "@olanva/plugins";
 import { audit } from "./audit.js";
 import { body } from "./body.js";
 import { ApiError, type ApiDeps, type Env } from "./context.js";
@@ -44,7 +44,7 @@ export function pluginRoutes(deps: ApiDeps) {
       plugins: rows.map(({ lock: _, ...r }) => {
         const loaded = deps.plugins?.loaded.find((p) => p.package === r.package);
         // Loaded as another version or switch, or not yet: the next sync loads this (B235).
-        const status = loaded && loaded.version === r.version && loaded.browser === r.browser ? loaded.status : "loading";
+        const status = loaded && loaded.integrity === r.integrity && loaded.browser === r.browser ? loaded.status : "loading";
         return { ...r, usedBy: users.get(r.package), tier: deps.index?.entry(r.package)?.tier ?? null, status, ...(status === "refused" && loaded?.reason && { reason: loaded.reason }) };
       }),
       // B245: every workspace here, for the admin to choose from.
@@ -77,16 +77,54 @@ export function pluginRoutes(deps: ApiDeps) {
     } catch (err) {
       throw new Error(`npm could not resolve ${plugin.package}@${plugin.version}: ${err instanceof Error ? err.message : String(err)}`);
     }
-    const values = { version: plugin.version, integrity: plugin.integrity, modules: plugin.manifest, lock, blocked: null, installedBy: c.get("actor").email, installedAt: deps.now() };
+    const values = { kind: "npm" as const, version: plugin.version, integrity: plugin.integrity, modules: plugin.manifest, lock, blocked: null, installedBy: c.get("actor").email, installedAt: deps.now() };
     // A new version's browser part is off until enabled again, as its code is new.
-    await asSystem(deps.db, (tx) =>
-      tx
+    await asSystem(deps.db, async (tx) => {
+      await tx
         .insert(plugins)
         .values({ package: plugin.package, ...values })
-        .onConflictDoUpdate({ target: plugins.package, set: { ...values, browser: sql`${plugins.browser} and ${plugins.version} = ${plugin.version}` } }),
-    );
+        .onConflictDoUpdate({ target: plugins.package, set: { ...values, browser: sql`${plugins.browser} and ${plugins.integrity} = ${plugin.integrity}` } });
+      await tx.delete(pluginFiles).where(eq(pluginFiles.package, plugin.package));
+    });
     loadSoon();
     return c.json({ plugin: { package: plugin.package, version: plugin.version }, message: "Installed. It loads in a few seconds." }, 201);
+  });
+
+  // B284: the same from a file, with no registry. A tool file holds no code.
+  api.post("/plugins/file/inspect", async (c) => {
+    admin(c);
+    const { plugin, taken } = await opened(await fileIn(c));
+    return c.json({ plugin, ...(taken && { taken }) });
+  });
+
+  // integrity: the file the admin was shown. The page sends the same one again.
+  api.post("/plugins/file", async (c) => {
+    admin(c);
+    const file = await fileIn(c);
+    const { plugin, taken } = await opened(file);
+    if (plugin.integrity !== c.req.query("integrity")) throw new ApiError(409, "the file is not the one you looked at. Choose it again");
+    if (taken) throw new ApiError(409, taken);
+    const values = { kind: plugin.kind, version: plugin.version, integrity: plugin.integrity, modules: plugin.manifest, lock: null, blocked: null, installedBy: c.get("actor").email, installedAt: deps.now() };
+    await asSystem(deps.db, async (tx) => {
+      await tx
+        .insert(plugins)
+        .values({ package: plugin.package, ...values })
+        .onConflictDoUpdate({ target: plugins.package, set: { ...values, browser: sql`${plugins.browser} and ${plugins.integrity} = ${plugin.integrity}` } });
+      await tx.insert(pluginFiles).values({ package: plugin.package, body: file }).onConflictDoUpdate({ target: pluginFiles.package, set: { body: file } });
+    });
+    loadSoon();
+    return c.json({ plugin: { package: plugin.package, version: plugin.version }, message: "Added. It loads in a few seconds." }, 201);
+  });
+
+  // The file back, to change it, share it or keep it.
+  api.get("/plugins/file", async (c) => {
+    admin(c);
+    const pkg = c.req.query("package") ?? "";
+    const [row] = await asSystem(deps.db, (tx) => tx.select({ kind: plugins.kind, version: plugins.version, body: pluginFiles.body }).from(plugins).innerJoin(pluginFiles, eq(pluginFiles.package, plugins.package)).where(eq(plugins.package, pkg)));
+    if (!row) throw new ApiError(404, `${pkg} was not added as a file`);
+    const tool = row.kind === "tool";
+    const name = `${pkg.replace(/^@/, "").replace("/", "-")}-${row.version}.${tool ? "json" : "tgz"}`;
+    return c.body(new Uint8Array(row.body), 200, { "content-type": tool ? "application/json" : "application/gzip", "content-disposition": `attachment; filename="${name}"`, "x-content-type-options": "nosniff" });
   });
 
   // B245: which workspaces may use it. One that still uses it can't be left out.
@@ -150,6 +188,37 @@ export function pluginRoutes(deps: ApiDeps) {
     loadSoon();
     return c.json({ package: pkg, message: ended ? `Removed. ${ended} waiting ${ended === 1 ? "event" : "events"} won't be sent.` : "Removed." });
   });
+
+  async function fileIn(c: Context<Env>): Promise<Buffer> {
+    const tooBig = new ApiError(400, "A plugin file is at most 5 MB");
+    if (Number(c.req.header("content-length") ?? 0) > MOST_BYTES) throw tooBig;
+    // Read as it comes, as a length can be left out.
+    const parts: Uint8Array[] = [];
+    let size = 0;
+    for await (const part of c.req.raw.body ?? []) {
+      size += part.length;
+      if (size > MOST_BYTES) throw tooBig;
+      parts.push(part);
+    }
+    if (!size) throw new ApiError(400, "send the file as the body");
+    return Buffer.concat(parts);
+  }
+
+  async function opened(file: Buffer): Promise<{ plugin: InspectedFile; taken: string | undefined }> {
+    let plugin: InspectedFile;
+    try {
+      plugin = inspectFile(file);
+    } catch (err) {
+      if (err instanceof PluginError) throw new ApiError(400, err.message);
+      throw err;
+    }
+    const blocked = deps.index?.blocked(plugin.package, plugin.version);
+    if (blocked) throw new ApiError(409, `The plugin index blocks ${plugin.package}@${plugin.version}: ${blocked}`);
+    // A tool file never takes the place of a plugin with code, nor the other way round.
+    const [here] = await asSystem(deps.db, (tx) => tx.select({ kind: plugins.kind }).from(plugins).where(eq(plugins.package, plugin.package)));
+    const other = here && (here.kind === "tool") !== (plugin.kind === "tool");
+    return { plugin, taken: other ? `There is already another plugin named ${plugin.package}` : await takenBy(plugin.package, plugin.manifest) };
+  }
 
   // This process picks a change up now, without holding the request on npm. The others do on their next sync.
   function loadSoon() {

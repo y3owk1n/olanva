@@ -302,6 +302,13 @@
       "when": 1797928455076,
       "tag": "0042_buyers",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1797929893325,
+      "tag": "0043_plugin_files",
+      "breakpoints": true
     }
   ]
 }

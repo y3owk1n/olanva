@@ -11,6 +11,7 @@
     "./engagement": { "types": "./dist/engagement.d.mts", "default": "./dist/engagement.mjs" },
     "./warehouse": { "types": "./dist/warehouse.d.mts", "default": "./dist/warehouse.mjs" },
     "./standard": { "types": "./dist/standard.d.mts", "default": "./dist/standard.mjs" },
+    "./tool-file": { "types": "./dist/tool-file.d.mts", "default": "./dist/tool-file.mjs" },
     "./ids": { "types": "./dist/ids.d.mts", "default": "./dist/ids.mjs" }
   },
   "scripts": {
