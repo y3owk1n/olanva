@@ -60,6 +60,7 @@ export function LinksPage() {
   const sources = useSources();
   const seen = usePerformance("90", "last", ws.kind === "leads" ? "leads" : "shop").data?.campaigns.map((c) => c.campaign) ?? [];
   const origins = (sources.data ?? []).filter((s) => s.type === "browser").flatMap((s) => s.origins);
+  // Theirs from the moment they are in the field, so their own site's address never lands on top.
   const [typed, setTyped] = useState<string>();
   const [placeId, setPlace] = useState("email");
   const [site, setSite] = useState("");
@@ -82,7 +83,7 @@ export function LinksPage() {
         <div className="grid gap-8 rounded-xl border bg-card p-5 md:p-6">
           <Field data-invalid={page.trim() !== "" && !u ? true : undefined}>
             <FieldLabel htmlFor="page">Which page should it open?</FieldLabel>
-            <Input id="page" value={page} onChange={(e) => setTyped(e.target.value)} placeholder="shop.example/sale" inputMode="url" autoCapitalize="off" spellCheck={false} />
+            <Input id="page" value={page} onFocus={() => setTyped(page)} onChange={(e) => setTyped(e.target.value)} placeholder="shop.example/sale" inputMode="url" autoCapitalize="off" spellCheck={false} />
             {page.trim() !== "" && !u && <FieldError>That isn&apos;t a web address yet.</FieldError>}
             {uncovered && (
               <p className="flex gap-2 text-sm">
