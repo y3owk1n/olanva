@@ -22,7 +22,7 @@ export async function checkAlerts(deps: AlertDeps): Promise<void> {
       if (rule.kind === "silence") {
         const [s] = await tx.select({ id: sources.id, module: sources.module }).from(sources).where(and(eq(sources.workspaceId, rule.workspaceId), eq(sources.name, rule.source ?? "")));
         if (!s) return 1;
-        pulled = connectors[s.module ?? ""]?.kind === "pull";
+        pulled = ["pull", "costs"].includes(connectors[s.module ?? ""]?.kind ?? "");
         const [ok] = await tx.select({ at: sourceState.lastOkAt }).from(sourceState).where(and(eq(sourceState.sourceId, s.id), gte(sourceState.lastOkAt, since)));
         const [ev] = ok ? [ok] : await tx.select({ at: events.receivedAt }).from(events).where(and(eq(events.workspaceId, rule.workspaceId), eq(events.sourceId, s.id), gte(events.receivedAt, since))).limit(1);
         return ev ? 1 : 0;

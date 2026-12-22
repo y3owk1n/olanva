@@ -1,6 +1,6 @@
-import { and, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { decryptSecrets } from "@fluxwren/config";
-import { asSystem, connections, sourceDays, sourceRecords, sourceRejections, sources, sourceState, type Db, type Tx } from "@fluxwren/db";
+import { adCosts, asSystem, connections, sourceDays, sourceRecords, sourceRejections, sources, sourceState, type Db, type Tx } from "@fluxwren/db";
 import { connectorQueue } from "@fluxwren/ingest";
 import { connectors, type SourceEvent, type SourceModule } from "@fluxwren/sources";
 
@@ -9,9 +9,13 @@ export type PullDeps = { db: Db; now: () => Date; secretKey: Buffer; fetch?: typ
 // Each pull source runs at most this often, and one worker at a time holds it for at most LEASE.
 const EVERY = 5 * 60_000;
 const LEASE = 15 * 60_000;
+// Ad costs change slowly, and a read asks for a month of them.
+const COSTS_EVERY = 60 * 60_000;
+const DAY = 86_400_000;
 
 type Source = typeof sources.$inferSelect;
 type Pull = Extract<SourceModule<any>, { kind: "pull" }>;
+type Costs = Extract<SourceModule<any>, { kind: "costs" }>;
 
 // D27: pulls what changed in each pull source since its cursor. Returns how many sources ran.
 export async function pullSources(deps: PullDeps): Promise<number> {
@@ -20,7 +24,8 @@ export async function pullSources(deps: PullDeps): Promise<number> {
   let ran = 0;
   for (const source of all) {
     const module = connectors[source.module ?? ""];
-    if (module?.kind !== "pull") continue;
+    if (module?.kind !== "pull" && module?.kind !== "costs") continue;
+    const every = module.kind === "costs" ? COSTS_EVERY : EVERY;
     const [claimed] = await asSystem(deps.db, async (tx) => {
       await tx.insert(sourceState).values({ sourceId: source.id, workspaceId: source.workspaceId }).onConflictDoNothing();
       return tx
@@ -30,26 +35,55 @@ export async function pullSources(deps: PullDeps): Promise<number> {
           and(
             eq(sourceState.sourceId, source.id),
             or(isNull(sourceState.runningUntil), lt(sourceState.runningUntil, now)),
-            or(isNull(sourceState.lastRunAt), lt(sourceState.lastRunAt, new Date(now.getTime() - EVERY))),
+            or(isNull(sourceState.lastRunAt), lt(sourceState.lastRunAt, new Date(now.getTime() - every))),
           ),
         )
         .returning();
     });
     if (!claimed) continue;
     ran++;
-    await run(deps, source, module, claimed.cursor);
+    if (module.kind === "costs") await readCosts(deps, source, module);
+    else await run(deps, source, module, claimed.cursor);
   }
   return ran;
+}
+
+// B257: reads the last 30 days again each time, as platforms correct them, and 90 the first time.
+async function readCosts(deps: PullDeps, source: Source, module: Costs): Promise<void> {
+  const now = deps.now();
+  const state = eq(sourceState.sourceId, source.id);
+  const day = (ago: number) => new Date(now.getTime() - ago * DAY).toISOString().slice(0, 10);
+  try {
+    const conn = await connectionOf(deps, source);
+    const [had] = await asSystem(deps.db, (tx) => tx.select({ day: adCosts.day }).from(adCosts).where(eq(adCosts.sourceId, source.id)).limit(1));
+    const from = day(had ? 29 : 89);
+    const rows = await module.costs({ from, to: day(0), settings: module.settings.parse(source.settings), secrets: decryptSecrets(deps.secretKey, conn.secrets), now, fetch: deps.fetch ?? fetch });
+    await asSystem(deps.db, async (tx) => {
+      // What the platform no longer lists for these days is gone, so the days are written whole.
+      await tx.delete(adCosts).where(and(eq(adCosts.sourceId, source.id), gte(adCosts.day, from)));
+      const kept = rows.filter((r) => r.day >= from && Number.isFinite(r.spend)).map((r) => ({ workspaceId: source.workspaceId, sourceId: source.id, platform: module.platform, ...r }));
+      for (let i = 0; i < kept.length; i += 1000) await tx.insert(adCosts).values(kept.slice(i, i + 1000)).onConflictDoNothing();
+      await tx.update(sourceState).set({ runningUntil: null, lastOkAt: now, lastError: null, lastErrorAt: null }).where(state);
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    await asSystem(deps.db, (tx) => tx.update(sourceState).set({ runningUntil: null, lastError: message.slice(0, 1000), lastErrorAt: now }).where(state));
+  }
+}
+
+async function connectionOf(deps: PullDeps, source: Source) {
+  const [conn] = source.connection
+    ? await asSystem(deps.db, (tx) => tx.select().from(connections).where(and(eq(connections.workspaceId, source.workspaceId), eq(connections.name, source.connection!), isNull(connections.deletedAt))))
+    : [];
+  if (!conn) throw new Error(`the connection ${source.connection ?? ""} is gone. Connect the app again`);
+  return conn;
 }
 
 async function run(deps: PullDeps, source: Source, module: Pull, cursor: unknown): Promise<void> {
   const now = deps.now();
   const state = eq(sourceState.sourceId, source.id);
   try {
-    const [conn] = source.connection
-      ? await asSystem(deps.db, (tx) => tx.select().from(connections).where(and(eq(connections.workspaceId, source.workspaceId), eq(connections.name, source.connection!), isNull(connections.deletedAt))))
-      : [];
-    if (!conn) throw new Error(`the connection ${source.connection ?? ""} is gone. Connect the app again`);
+    const conn = await connectionOf(deps, source);
     const queue = connectorQueue(deps.db, { now: deps.now });
     const pages = module.pull({ cursor, start: source.createdAt, settings: module.settings.parse(source.settings), secrets: decryptSecrets(deps.secretKey, conn.secrets), now, fetch: deps.fetch ?? fetch });
     for await (const page of pages) {

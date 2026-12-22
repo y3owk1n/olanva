@@ -65,6 +65,16 @@
         "purposes": [
           "marketing"
         ]
+      },
+      {
+        "kind": "source",
+        "name": "google-ads-spend",
+        "title": "Google Ads spend",
+        "hosts": [
+          "googleads.googleapis.com",
+          "oauth2.googleapis.com"
+        ],
+        "purposes": []
       }
     ]
   }

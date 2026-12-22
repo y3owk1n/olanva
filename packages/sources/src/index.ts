@@ -1,5 +1,7 @@
 import type { SourceModule } from "@fluxwren/plugin-kit";
+import { fluxwren as google } from "@fluxwren/google";
 import { fluxwren as hubspot } from "@fluxwren/hubspot";
+import { fluxwren as meta } from "@fluxwren/meta";
 import { fluxwren as pipedrive } from "@fluxwren/pipedrive";
 import { fluxwren as salesforce } from "@fluxwren/salesforce";
 import { fluxwren as shopify } from "@fluxwren/shopify";
@@ -12,6 +14,6 @@ export * from "@fluxwren/plugin-kit";
 // Every source connector, by name (D27), from the built-in plugins that have sources (D37), in
 // the order the console lists them.
 export const connectors: Record<string, SourceModule<any>> = Object.fromEntries(
-  [webhook, shopify, woocommerce, stripe, hubspot, salesforce, pipedrive].flatMap((p) => (p.sources ?? []).map((s) => [s.name, s] as const)),
+  [webhook, shopify, woocommerce, stripe, hubspot, salesforce, pipedrive, meta, google].flatMap((p) => (p.sources ?? []).map((s) => [s.name, s] as const)),
 );
 export { BASES, importSpec, parseCsv, rowEvent, type ImportSpec, type RowIssue } from "./csv.js";

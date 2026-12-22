@@ -1259,9 +1259,15 @@ importers:
 
   packages/sources:
     dependencies:
+      '@fluxwren/google':
+        specifier: workspace:*
+        version: link:../../integrations/google
       '@fluxwren/hubspot':
         specifier: workspace:*
         version: link:../../integrations/hubspot
+      '@fluxwren/meta':
+        specifier: workspace:*
+        version: link:../../integrations/meta
       '@fluxwren/pipedrive':
         specifier: workspace:*
         version: link:../../integrations/pipedrive

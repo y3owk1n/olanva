@@ -15,7 +15,9 @@
     "watch": "tsc -p tsconfig.build.json --watch --preserveWatchOutput"
   },
   "dependencies": {
+    "@fluxwren/google": "workspace:*",
     "@fluxwren/hubspot": "workspace:*",
+    "@fluxwren/meta": "workspace:*",
     "@fluxwren/pipedrive": "workspace:*",
     "@fluxwren/plugin-kit": "workspace:*",
     "@fluxwren/salesforce": "workspace:*",

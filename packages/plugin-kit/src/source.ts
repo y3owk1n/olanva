@@ -40,6 +40,12 @@ export type Page = { events: SourceEvent[]; rejected: { reason: string; sample: 
 // start: when the source was connected. A first pull reads only what changed since then.
 export type PullInput<S> = { cursor: unknown; start: Date; settings: S; secrets: Record<string, string>; now: Date; fetch: typeof fetch };
 
+// What one campaign cost on one day, in the ad account's own time zone and currency (B257). channel is
+// where its clicks show in Performance.
+export type Cost = { day: string; campaignId: string; campaign: string; channel: "Paid search" | "Paid social" | "Display ads"; spend: number; currency: string; clicks?: number; impressions?: number };
+// from and to are days, both included.
+export type CostInput<S> = { from: string; to: string; settings: S; secrets: Record<string, string>; now: Date; fetch: typeof fetch };
+
 type Common<S> = {
   name: string;
   title: string;
@@ -66,6 +72,13 @@ export type SourceModule<S = Record<string, unknown>> = Common<S> &
         // Pages of what changed since the cursor, oldest first. Each page is kept with its cursor,
         // so a restart resumes after the last page kept (B183).
         pull(input: PullInput<S>): AsyncGenerator<Page>;
+      }
+    | {
+        kind: "costs";
+        // Whose ads they are, such as "meta". A sale counts for them when its link or click says so.
+        platform: string;
+        // Every campaign's cost for each day asked. Read again hourly, as platforms correct past days.
+        costs(input: CostInput<S>): Promise<Cost[]>;
       }
   );
 

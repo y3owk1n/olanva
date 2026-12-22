@@ -50,6 +50,25 @@ export const sourceState = pgTable("source_state", {
   lastErrorAt: timestamp({ withTimezone: true }),
 });
 
+// B257: what each ad campaign cost each day, as its platform last said.
+export const adCosts = pgTable(
+  "ad_costs",
+  {
+    workspaceId: uuid().notNull().references(() => workspaces.id),
+    sourceId: uuid().notNull().references(() => sources.id, { onDelete: "cascade" }),
+    day: date().notNull(),
+    campaignId: text().notNull(),
+    campaign: text().notNull(),
+    platform: text().notNull(),
+    channel: text().notNull(),
+    spend: doublePrecision().notNull(),
+    currency: text().notNull(),
+    clicks: bigint({ mode: "number" }).notNull().default(0),
+    impressions: bigint({ mode: "number" }).notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.sourceId, t.day, t.campaignId] }), index().on(t.workspaceId, t.day)],
+);
+
 // A CSV import, with the consent it declared (B188, B59).
 export const imports = pgTable("imports", {
   id: uuid().primaryKey().defaultRandom(),
