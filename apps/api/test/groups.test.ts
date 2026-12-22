@@ -40,7 +40,7 @@ test("B306 a role on a group is a role in each of its workspaces, now and later,
   expect((await put(max, ivy.email, "viewer")).status).toBe(404);
   expect((await lea.put(`/api/v1/groups/${g}/workspaces/${other.ws}`)).status).toBe(403);
   expect((await lea.get("/api/v1/groups")).body.groups.map((x: any) => [x.name, x.people.length])).toEqual([["Acme", 2]]);
-  expect((await max.get("/api/v1/groups")).body).toEqual({ groups: [] });
+  expect((await max.get("/api/v1/groups")).body).toEqual({ groups: [], company: null });
   // Nor a key of its owner's, which is for one workspace.
   const key = (await lea.post(`${north.path}/keys`, { name: "ci" })).body.key;
   expect((await h.app.request(`/api/v1/groups/${g}/people`, { method: "PUT", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify({ email: ivy.email, role: "owner" }) })).status).toBe(404);

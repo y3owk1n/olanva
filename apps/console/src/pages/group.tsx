@@ -5,6 +5,7 @@ import { Building2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Bare } from "@/app/bare";
 import { AccessList, AddPerson, type Given } from "@/components/access-list";
+import { DirectoryRules } from "@/components/directory-rules";
 import { Confirm } from "@/components/confirm";
 import { TextField } from "@/components/text-field";
 import { Button } from "@/components/ui/button";
@@ -14,7 +15,7 @@ import { call, get, type Group } from "@/lib/api";
 import { plural } from "@/lib/format";
 import { Failed, showError, useMe } from "@/lib/workspace";
 
-export const useGroups = () => useQuery({ queryKey: ["groups"], queryFn: () => get<{ groups: Group[]; loose?: { id: string; name: string }[] }>("/groups") });
+export const useGroups = () => useQuery({ queryKey: ["groups"], queryFn: () => get<{ groups: Group[]; company: string | null; loose?: { id: string; name: string }[] }>("/groups") });
 
 // B306: one group: what is in it, and who is in all of it.
 export function GroupPage() {
@@ -101,6 +102,7 @@ export function GroupPage() {
           <p className="rounded-xl border border-dashed px-5 py-8 text-center text-muted-foreground">Nobody yet. Add someone once, and they are in every workspace here.</p>
         )}
       </section>
+      {q.data.company && <DirectoryRules company={q.data.company} rules={g.directory} save={(b) => tell(() => call("PUT", `${at}/directory`, b))} remove={(name) => void tell(() => call("DELETE", `${at}/directory?${new URLSearchParams({ name })}`))} />}
       <p className="mt-8 text-sm text-muted-foreground">
         A role given inside a workspace wins there, except over the group&apos;s owners. <Link to="/" className="font-medium text-foreground underline underline-offset-4">All workspaces</Link>
       </p>

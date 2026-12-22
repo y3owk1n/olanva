@@ -228,6 +228,9 @@ const DID: Record<string, string> = {
   "group.no-workspace": "took a workspace out of",
   "group.person": "gave access to",
   "group.no-person": "took access from",
+  "group.directory": "gave a directory group access to",
+  "group.no-directory": "took a directory group's access from",
+  "directory.too-many": "is in too many directory groups to read",
   "access.download": "downloaded who can open what",
   "plugin.add": "added the tool",
   "plugin.replace": "put in a new version of",
@@ -263,6 +266,7 @@ function Log() {
               {e.actor && <span className="font-medium">{e.actor} </span>}
               {DID[e.action] ?? e.action}
               {e.target && <span className="font-medium"> {e.target}</span>}
+              {typeof e.detail?.["directory"] === "string" && `, ${e.detail["directory"]}`}
               {typeof e.detail?.["workspace"] === "string" && `, ${e.detail["workspace"]}`}
               {typeof e.detail?.["email"] === "string" && <> for {e.detail["email"]}</>}
               {e.detail?.["by"] === "company" && " through your company"}

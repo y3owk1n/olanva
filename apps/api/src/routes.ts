@@ -265,11 +265,11 @@ export function routes(deps: ApiDeps) {
 
   w.get("/members", async (c) => {
     const rows = await c.get("ws")((tx) =>
-      tx.execute<{ user_id: string; email: string; name: string; role: string; approver: boolean; until: string | null; group: string | null }>(
-        sql`select m.user_id, u.email, u.name, m.role, m.approver, m.until, g.name as "group" from access m join auth."user" u on u.id = m.user_id left join workspace_groups g on g.id = m.group_id where m.workspace_id = ${c.get("member").workspaceId} order by u.email`,
+      tx.execute<{ user_id: string; email: string; name: string; role: string; approver: boolean; until: string | null; group: string | null; directory: boolean }>(
+        sql`select m.user_id, u.email, u.name, m.role, m.approver, case when not m.by_directory then m.until end as until, m.by_directory as directory, g.name as "group" from access m join auth."user" u on u.id = m.user_id left join workspace_groups g on g.id = m.group_id where m.workspace_id = ${c.get("member").workspaceId} order by u.email`,
       ),
     );
-    return c.json({ members: rows.rows.map((r) => ({ userId: r.user_id, email: r.email, name: r.name, role: r.role, approver: r.approver, until: r.until && new Date(r.until).toISOString(), group: r.group })) });
+    return c.json({ members: rows.rows.map((r) => ({ userId: r.user_id, email: r.email, name: r.name, role: r.role, approver: r.approver, until: r.until && new Date(r.until).toISOString(), group: r.group, directory: r.directory })) });
   });
   w.put("/members", async (c) => {
     const m = c.get("member");

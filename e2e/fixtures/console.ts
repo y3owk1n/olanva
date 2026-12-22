@@ -26,7 +26,8 @@ async function freePort(): Promise<number> {
 
 // The api serving the built console on one origin, as in production, with an in-process collector and worker.
 // vendorFetch: how the api and worker reach vendors, so a test can stand one in.
-export async function startConsole(vendorFetch?: typeof fetch) {
+// company: the name of a company people sign in through, only as far as the pages show.
+export async function startConsole(vendorFetch?: typeof fetch, company?: string) {
   const port = await freePort();
   const url = `http://127.0.0.1:${port}`;
   const t = await freshDatabase();
@@ -41,7 +42,7 @@ export async function startConsole(vendorFetch?: typeof fetch) {
   // The worker here shares this process, so what the api loads it sends with.
   const pluginDir = await mkdtemp(join(tmpdir(), "olanva-e2e-plugins-"));
   const plugins = new Plugins(t.db, { dir: pluginDir });
-  const app = createApi({ db: t.db, plugins, auth, catalogue, secretKey, publicUrl: url, now, tail, consoleDir, collectorUrl, ...(vendorFetch && { fetch: vendorFetch }) });
+  const app = createApi({ db: t.db, plugins, auth, catalogue, secretKey, publicUrl: url, now, tail, consoleDir, collectorUrl, ...(vendorFetch && { fetch: vendorFetch }), ...(company && { sso: { name: company, only: false, groups: "groups" } }) });
   const server = serve({ fetch: app.fetch, port, hostname: "127.0.0.1" });
   await new Promise((r) => server.once("listening", r));
   const ingest = createIngest(t.db, { secretKey });

@@ -84,8 +84,24 @@ Once everyone can get in that way, `OLANVA_SSO_ONLY=true` turns passwords off.
 Someone who signs in through your company isn't asked for a second step
 here, so ask for it there.
 
-SAML isn't there yet, nor is turning people off here when they leave the
-company there. Do that under Accounts.
+### Let the directory say who is in what
+
+A group of workspaces can take its people from your directory. Open the group and
+add the directory group's name, or its id with Microsoft, and the role it gives.
+
+Your provider has to put the groups in the token it sends:
+
+| Provider | What to do there |
+| --- | --- |
+| Okta | Add a `groups` claim to the ID token. Some setups also need `OLANVA_SSO_SCOPES=groups`. |
+| Microsoft Entra | Add the groups claim, for groups assigned to the application. It sends ids, not names. |
+| Others | Any claim holding a list of names. Set `OLANVA_SSO_GROUPS_CLAIM` if it isn't called `groups`. |
+
+It is read when someone signs in and holds as long as they stay signed in, a week
+at most. Set `OLANVA_SESSION_HOURS` shorter for people moved or let go to lose
+access sooner, or turn them off under Accounts to do it at once.
+
+SAML and SCIM aren't there yet.
 
 ## What is kept
 
@@ -93,6 +109,6 @@ company there. Do that under Accounts.
 account or a tool, with who, when and from where. Each workspace's own changes
 are under its History. Both download as a spreadsheet, for your own archive.
 
-A person is signed in for 7 days since they were last here. Set
-`OLANVA_SESSION_HOURS` for less. After eight wrong passwords the person waits up
+A person is signed in for 7 days since they were last here, or 7 days in all
+when they came through your company. Set `OLANVA_SESSION_HOURS` for less. After eight wrong passwords the person waits up
 to 15 minutes.

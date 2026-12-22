@@ -394,9 +394,26 @@ export const groupMembers = pgTable(
   (t) => [primaryKey({ columns: [t.groupId, t.userId] }), index().on(t.userId)],
 );
 
+// B310: a role in a group for everyone in one of the company directory's groups.
+export const groupDirectory = pgTable(
+  "group_directory",
+  {
+    groupId: uuid().notNull().references(() => workspaceGroups.id, { onDelete: "cascade" }),
+    // As the identity provider writes it, a name or an id.
+    name: text().notNull(),
+    role: text({ enum: ROLES }).notNull(),
+    approver: boolean().notNull().default(false),
+  },
+  (t) => [primaryKey({ columns: [t.groupId, t.name] })],
+);
+
+// The directory groups someone was in when they last signed in through the company, and until when
+// that is believed, which is as long as that sign-in lasts.
+export const directoryPeople = pgTable("directory_people", { userId: text().primaryKey(), groups: text().array().notNull(), until: timestamp({ withTimezone: true }).notNull() });
+
 // D49: who may be in which workspace now, and as what: their own role there, else their group's.
 // A group's owner is one whatever the workspace says.
-// One that has ended isn't in it. Made by hand in 0053_groups.
+// One that has ended isn't in it. Made by hand in 0053_groups and 0054_directory.
 export const access = pgView("access", {
   workspaceId: uuid().notNull(),
   userId: text().notNull(),
@@ -405,6 +422,8 @@ export const access = pgView("access", {
   until: timestamp({ withTimezone: true }),
   // The group it comes from, or null when it is their own.
   groupId: uuid(),
+  // Given by the company's directory and not by a person here.
+  byDirectory: boolean().notNull(),
 }).existing();
 
 // Acts as its user in one workspace, with that member's role.

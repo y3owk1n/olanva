@@ -30,6 +30,8 @@ run `docker compose up -d` to apply them.
 | `OLANVA_SSO_NAME` | `your company` | What its button says. |
 | `OLANVA_SSO_ONLY` | `false` | `true` turns passwords off. |
 | `OLANVA_SSO_SIGN_UP` | `false` | `true` makes an account for anyone your company lets in. |
+| `OLANVA_SSO_GROUPS_CLAIM` | `groups` | Where the token lists someone's [directory groups](accounts.md#let-the-directory-say-who-is-in-what). |
+| `OLANVA_SSO_SCOPES` | none | More scopes to ask for, with spaces between. |
 | `OLANVA_SESSION_HOURS` | `168` | How long someone stays signed in without coming back. |
 | `OLANVA_METRICS_TOKEN` | none | Opens `/metrics` on the console's address to your [monitoring](operations.md#watch-it). |
 | `OLANVA_SOURCE_LIMIT` | none | The most events a second one source may send each collector. |

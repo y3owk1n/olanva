@@ -725,6 +725,12 @@ payload a destination module produces. The tag is the build order step in
   else, so it never learns who anyone is.
 - B308 [12] Access to a workspace or a group can be given a last day. It ends by itself after it,
   API keys included. The only owner can't be given one.
+- B310 [12] Where people sign in through their company, a group here can name groups of the
+  company's directory and the role each gives. Someone in them is in the group from when they
+  next sign in, with the most any of them gives, unless they were added here by hand. It
+  lasts as long as that sign-in, which ends after `OLANVA_SESSION_HOURS` however often they come,
+  so someone who left the company runs out by themselves, API keys included. A changed rule
+  counts at once.
 - B309 [12] An admin downloads every person and each workspace they can open, with their role,
   where it comes from, when it ends, when they were last here and whether they have a
   second step.

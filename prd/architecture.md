@@ -482,7 +482,9 @@ config_versions(workspace_id, version, body, kind, author, published_at, changes
 auth.*                                                                 # Better Auth: user, session, account, verification
 members(workspace_id, user_id, role, approver, until)                  # D19, role per workspace. Written here, read from access
 workspace_groups(id, name), group_members(group_id, user_id, role, approver, until)   # B306, the whole instance's, no row policy. workspaces.group_id names one
-access(workspace_id, user_id, role, approver, until, group_id)         # D49, a view: who may be in which workspace now
+group_directory(group_id, name, role, approver)                       # B310, the company directory's groups in a group
+directory_people(user_id, groups, until)                              # B310, as last signed in
+access(workspace_id, user_id, role, approver, until, group_id, by_directory)   # D49, a view: who may be in which workspace now
 api_keys(id, workspace_id, user_id, name, hash, last4, created_at, last_used_at)   # acts as its user
 connections(workspace_id, name, module, secrets, hints)                # sealed with OLANVA_SECRET_KEY
 audit_log(id, workspace_id, actor, action, target, at, detail)
@@ -656,6 +658,7 @@ OLANVA_TRUSTED_PROXIES        proxies whose X-Forwarded-For the collector believ
                           behind a platform proxy (Vercel, Netlify). Default: loopback and private ranges
 OLANVA_SSO_ISSUER, OLANVA_SSO_CLIENT_ID, OLANVA_SSO_CLIENT_SECRET   optional, together. The company's OpenID Connect sign-in (D46)
 OLANVA_SSO_NAME, OLANVA_SSO_ONLY, OLANVA_SSO_SIGN_UP   its button's name, whether passwords are off, whether it makes accounts
+OLANVA_SSO_GROUPS_CLAIM, OLANVA_SSO_SCOPES   default groups, and none. Where the token lists directory groups (D50)
 OLANVA_SESSION_HOURS          default 168
 OLANVA_METRICS_TOKEN          optional. Opens /metrics on the api (B304)
 OLANVA_SOURCE_LIMIT           optional. Events a second for one source on each collector (B303)

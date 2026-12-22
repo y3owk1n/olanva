@@ -1102,3 +1102,17 @@ group's owner is the exception, or the people of one workspace could shut the co
 
 The reports role (B307) is a list of what it may read, not of what it may not. A page added
 later is closed to it until someone opens it.
+
+## D50. The company's directory is asked at sign-in, and forgotten when that ends
+
+The usual way to keep accounts in step with a company is SCIM, where its identity provider
+calls us with every change. It is a second interface to build, secure and set up, and each
+provider speaks its own dialect of it. The token someone signs in with already lists their
+groups, so that is read, and believed for as long as the sign-in lasts.
+
+What it can't do is act the moment someone is let go. It acts when their sign-in ends, a week
+by default and as short as a company sets. An admin can turn someone off at once. SCIM is
+worth it when a customer needs minutes.
+
+Only the names of the groups are kept, not a role worked out from them, so `access` (D49) has
+no copy to go stale when a rule changes.

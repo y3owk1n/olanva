@@ -46,7 +46,7 @@ export function AccessList({ people, edit, place, save, remove }: { people: Memb
               </ItemMedia>
               <ItemContent className="min-w-0 basis-40">
                 <ItemTitle>{m.name}</ItemTitle>
-                <ItemDescription className="truncate">{m.email}{m.group && `, through ${m.group}`}</ItemDescription>
+                <ItemDescription className="truncate">{m.email}{m.group && `, through ${m.group}${m.directory ? ", by the directory" : ""}`}</ItemDescription>
               </ItemContent>
               <ItemActions className="flex-wrap gap-3">
                 <Ends m={m} disabled={fixed} onChange={(until) => void save({ ...given, until })} />

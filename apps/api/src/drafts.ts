@@ -63,7 +63,7 @@ export async function draftView(deps: ApiDeps, tx: Tx, ws: string) {
     };
   });
   // B227: who may approve, so an author waiting on no one is told.
-  const may = (await tx.select({ userId: access.userId }).from(access).where(and(eq(access.workspaceId, ws), eq(access.approver, true), inArray(access.role, ["owner", "marketer"])))).map((m) => m.userId);
+  const may = w!.approvals === "off" ? [] : (await tx.select({ userId: access.userId }).from(access).where(and(eq(access.workspaceId, ws), eq(access.approver, true), inArray(access.role, ["owner", "marketer"])))).map((m) => m.userId);
   const who = await emails(tx, [...new Set([...changes.flatMap((c) => [...c.editors, ...c.approvedBy]), ...may])]);
   return {
     approvers: may.map((a) => who.get(a) ?? a),

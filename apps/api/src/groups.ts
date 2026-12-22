@@ -1,7 +1,7 @@
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import { asSystem, groupMembers, ROLES, workspaceGroups, workspaces, type Tx } from "@olanva/db";
+import { asSystem, groupDirectory, groupMembers, ROLES, workspaceGroups, workspaces, type Tx } from "@olanva/db";
 import { csv, logged } from "./accounts.js";
 import { body } from "./body.js";
 import { ApiError, type ApiDeps, type Env } from "./context.js";
@@ -14,10 +14,11 @@ export function ends(until: string | null, now: Date): Date | null {
   return at;
 }
 
-// Every workspace keeps an owner whose access doesn't end, their own or through its group.
+// Every workspace keeps an owner whose access doesn't end, their own or through its group. One the
+// company's directory gives doesn't count, as it can take them away without asking.
 export async function hasOwner(tx: Tx, ids: string[]): Promise<void> {
   if (!ids.length) return;
-  const left = await tx.select({ name: workspaces.name }).from(workspaces).where(and(inArray(workspaces.id, ids), sql`not exists (select 1 from access a where a.workspace_id = ${workspaces.id} and a.role = 'owner' and a.until is null)`)).orderBy(asc(workspaces.name));
+  const left = await tx.select({ name: workspaces.name }).from(workspaces).where(and(inArray(workspaces.id, ids), sql`not exists (select 1 from access a where a.workspace_id = ${workspaces.id} and a.role = 'owner' and a.until is null and not a.by_directory)`)).orderBy(asc(workspaces.name));
   if (left.length) throw new ApiError(409, ids.length === 1 ? "a workspace needs at least one owner, with no end date" : `${left.map((w) => w.name).join(", ")} would have no owner. Give ${left.length === 1 ? "it" : "each"} one first`);
 }
 
@@ -49,9 +50,12 @@ export function groupRoutes(deps: ApiDeps) {
       const groups = await tx.select({ id: workspaceGroups.id, name: workspaceGroups.name }).from(workspaceGroups).where(mine).orderBy(asc(workspaceGroups.name));
       const all = groups.length || a.instanceAdmin ? await tx.select({ id: workspaces.id, name: workspaces.name, groupId: workspaces.groupId }).from(workspaces).orderBy(asc(workspaces.name)) : [];
       const people = groups.length ? (await tx.execute<{ groupId: string; userId: string; email: string; name: string; role: string; approver: boolean; until: string | null }>(sql`select m.group_id as "groupId", m.user_id as "userId", u.email, u.name, m.role, m.approver, m.until from group_members m join auth."user" u on u.id = m.user_id order by u.email`)).rows : [];
+      const rules = groups.length ? await tx.select().from(groupDirectory).orderBy(asc(groupDirectory.name)) : [];
       const bare = (w: { id: string; name: string }) => ({ id: w.id, name: w.name });
       return {
-        groups: groups.map((g) => ({ ...g, workspaces: all.filter((w) => w.groupId === g.id).map(bare), people: people.filter((p) => p.groupId === g.id).map(({ groupId: _, ...p }) => ({ ...p, until: p.until && new Date(p.until).toISOString() })) })),
+        groups: groups.map((g) => ({ ...g, workspaces: all.filter((w) => w.groupId === g.id).map(bare), people: people.filter((p) => p.groupId === g.id).map(({ groupId: _, ...p }) => ({ ...p, until: p.until && new Date(p.until).toISOString() })), directory: rules.filter((x) => x.groupId === g.id).map(({ groupId: _, ...x }) => x) })),
+        // Whether people sign in through a company, so its directory can say who is in what.
+        company: deps.sso?.name ?? null,
         ...(a.instanceAdmin && { loose: all.filter((w) => !w.groupId).map(bare) }),
       };
     });
@@ -134,6 +138,28 @@ export function groupRoutes(deps: ApiDeps) {
     return c.body(null, 204);
   });
 
+  // B310: everyone in one of the company directory's groups, by its name there.
+  api.put("/groups/:id/directory", async (c) => {
+    const b = await body(c.req.raw, z.object({ name: z.string().trim().min(1).max(300), role: z.enum(ROLES), approver: z.boolean().default(false) }));
+    const set = { role: b.role, approver: b.approver && (b.role === "owner" || b.role === "marketer") };
+    await asSystem(deps.db, async (tx) => {
+      const g = await find(c, tx);
+      await tx.insert(groupDirectory).values({ groupId: g.id, name: b.name, ...set }).onConflictDoUpdate({ target: [groupDirectory.groupId, groupDirectory.name], set });
+      await note(c, tx, "group.directory", g.name, { directory: b.name, role: b.role });
+    });
+    return c.json({ name: b.name, ...set });
+  });
+  // The name can hold a slash, so it isn't in the path.
+  api.delete("/groups/:id/directory", async (c) => {
+    const name = c.req.query("name") ?? "";
+    await asSystem(deps.db, async (tx) => {
+      const g = await find(c, tx);
+      await tx.delete(groupDirectory).where(and(eq(groupDirectory.groupId, g.id), eq(groupDirectory.name, name)));
+      await note(c, tx, "group.no-directory", g.name, { directory: name });
+    });
+    return c.body(null, 204);
+  });
+
   // B309: everyone and everything they can open, for a company's yearly look at who still should.
   api.get("/accounts/access.csv", async (c) => {
     if (!c.get("actor").instanceAdmin) throw new ApiError(403, "only an instance admin sees everyone's access");
@@ -141,7 +167,7 @@ export function groupRoutes(deps: ApiDeps) {
       tx.execute<{ email: string; name: string; admin: boolean; enabled: boolean; two: boolean; last: string | null; workspace: string | null; role: string | null; approver: boolean | null; through: string | null; until: string | null }>(sql`
         select u.email, u.name, 'admin' = any(string_to_array(coalesce(u.role, ''), ',')) as admin, not coalesce(u.banned, false) as enabled, coalesce(u."twoFactorEnabled", false) as two,
           greatest((select max(s."updatedAt") from auth.session s where s."userId" = u.id), (select max(l.at) from security_log l where l.actor = u.email and l.action = 'sign-in')) as last,
-          w.name as workspace, a.role, a.approver, g.name as through, a.until
+          w.name as workspace, a.role, a.approver, g.name || case when a.by_directory then ', by the directory' else '' end as through, a.until
         from auth."user" u left join access a on a.user_id = u.id left join workspaces w on w.id = a.workspace_id left join workspace_groups g on g.id = a.group_id order by u.email, w.name`),
     );
     const yes = (b: boolean | null) => (b === null ? "" : b ? "yes" : "no");

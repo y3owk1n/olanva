@@ -1,7 +1,9 @@
 import { and, eq, sql } from "drizzle-orm";
 import { createMiddleware } from "hono/factory";
 import { access, apiKeys, asSystem, hashSecret, inWorkspace } from "@olanva/db";
+import { COMPANY } from "@olanva/auth";
 import { owesTwoStep } from "./accounts.js";
+import { lasts } from "./directory.js";
 import { ApiError, type ApiDeps, type Env } from "./context.js";
 
 const SAFE = new Set(["GET", "HEAD", "OPTIONS"]);
@@ -24,6 +26,7 @@ async function who(deps: ApiDeps, headers: Headers) {
   }
   const session = await deps.auth.api.getSession({ headers });
   if (!session) throw new ApiError(401, "sign in first");
+  if (session.session.via === COMPANY && deps.now().getTime() - session.session.createdAt.getTime() > lasts(deps)) throw new ApiError(401, "sign in through your company again");
   return { actor: { userId: session.user.id, email: session.user.email, instanceAdmin: isAdmin(session.user.role) }, session };
 }
 

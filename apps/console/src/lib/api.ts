@@ -375,6 +375,7 @@ export type SourceHealth = {
   rejections: { reason: string; count: number; lastSeenAt: string; sample: string | null }[];
 };
 // until: when it ends by itself. group: the one it comes from, when it isn't their own.
-export type MemberRow = { userId: string; email: string; name: string; role: Role; approver: boolean; until: string | null; group?: string | null };
-export type Group = { id: string; name: string; workspaces: { id: string; name: string }[]; people: MemberRow[] };
+export type MemberRow = { userId: string; email: string; name: string; role: Role; approver: boolean; until: string | null; group?: string | null; directory?: boolean };
+export type Group = { id: string; name: string; workspaces: { id: string; name: string }[]; people: MemberRow[]; directory: DirectoryRule[] };
+export type DirectoryRule = { name: string; role: Role; approver: boolean };
 export type ApiKey = { id: string; name: string; last4: string; createdAt: string; lastUsedAt: string | null };

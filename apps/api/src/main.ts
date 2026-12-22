@@ -70,7 +70,7 @@ const ip = { trusted: !proxies || proxies === "all" ? PRIVATE_RANGES : proxies.s
 const collectorUrl = process.env["OLANVA_COLLECTOR_URL"];
 const consoleDir = join(dirname(createRequire(import.meta.url).resolve("@olanva/console/package.json")), "dist");
 const metricsToken = process.env["OLANVA_METRICS_TOKEN"];
-const app = createApi({ db, auth, ip, ...(metricsToken && { metricsToken }), ...(sso && { sso }), catalogue, plugins, ...(index && { index }), secretKey: key, publicUrl, now: () => new Date(), tail: new Tail(db), remember: { over: 1_000, keep: 5 * 60_000 }, consoleDir, mail: !!process.env["OLANVA_SMTP_URL"], rollupDays: Number(process.env["OLANVA_ROLLUP_DAYS"] ?? 90), ...(collectorUrl ? { collectorUrl } : {}) });
+const app = createApi({ db, auth, ip, sessionHours, ...(metricsToken && { metricsToken }), ...(sso && { sso }), catalogue, plugins, ...(index && { index }), secretKey: key, publicUrl, now: () => new Date(), tail: new Tail(db), remember: { over: 1_000, keep: 5 * 60_000 }, consoleDir, mail: !!process.env["OLANVA_SMTP_URL"], rollupDays: Number(process.env["OLANVA_ROLLUP_DAYS"] ?? 90), ...(collectorUrl ? { collectorUrl } : {}) });
 const port = Number(process.env["PORT"] ?? 8080);
 const healthy = health(db);
 const server = serve({ fetch: async (req, env) => (await healthy(new URL(req.url).pathname)) ?? app.fetch(req, env), port }, (info) => process.stdout.write(`api listening on ${info.port}\n`));

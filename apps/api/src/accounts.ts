@@ -7,6 +7,7 @@ import { COMPANY } from "@olanva/auth";
 import { apiKeys, asSystem, instanceSettings, securityLog, type Db, type Tx } from "@olanva/db";
 import { body } from "./body.js";
 import { ApiError, type ApiDeps, type Env } from "./context.js";
+import { fromDirectory } from "./directory.js";
 import { counted, ipOf, tries, type Counted } from "./guard.js";
 
 // Who may use this install, and what was done to it (B296 to B300).
@@ -87,7 +88,9 @@ export function signIn(deps: ApiDeps) {
     if (made && path !== "/get-session" && !before) {
       const email = await emailOf(new Headers({ cookie: made.split(";")[0]! }));
       if (email && path !== "/two-factor/enable") {
-        await say("sign-in", email, path.includes("callback") ? { by: "company" } : undefined);
+        const company = path.includes("callback");
+        if (company) await fromDirectory(deps, email);
+        await say("sign-in", email, company ? { by: "company" } : undefined);
       }
     }
     if (LOGGED[path] && res.ok) await say(LOGGED[path], before);

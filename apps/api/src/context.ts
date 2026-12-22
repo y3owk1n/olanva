@@ -19,7 +19,10 @@ export type ApiDeps = {
   // Which proxies to believe about who is asking (OLANVA_TRUSTED_PROXIES).
   ip?: IpOptions;
   // The company's own sign-in, when there is one (D46).
-  sso?: Pick<Sso, "name" | "only">;
+  sso?: Pick<Sso, "name" | "only" | "groups">;
+  // How long a sign-in lasts (OLANVA_SESSION_HOURS). One through the company never lasts longer,
+  // however often they are here, so the company is asked again. A week by default.
+  sessionHours?: number;
   tail: Tail;
   // How long a slow page's answer is kept (B302). Without it, none is.
   remember?: Remember;

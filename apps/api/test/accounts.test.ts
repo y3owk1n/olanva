@@ -1,6 +1,7 @@
 import { createHmac, createSign, generateKeyPairSync, randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { createAuth, ssoFromEnv } from "@olanva/auth";
 import { asSystem, instanceSettings } from "@olanva/db";
@@ -192,8 +193,8 @@ test("B299 an open live view ends when its viewer is taken out", async () => {
   while (!(await reader.read()).done);
 });
 
-test("B301 people sign in through their company, only into an account they have, and passwords can be turned off", async () => {
-  // A pretend identity provider: discovery, keys, and a token for whoever is set.
+// A pretend identity provider: discovery, keys, and a token for whoever comes through.
+async function provider() {
   const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
   let claims: Record<string, unknown> = {};
   let nonce: string | null = null;
@@ -209,22 +210,29 @@ test("B301 people sign in through their company, only into an account they have,
     return json({ access_token: "a", token_type: "Bearer", expires_in: 300, id_token: `${head}.${createSign("RSA-SHA256").update(head).sign(privateKey, "base64url")}` });
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const env = { OLANVA_SSO_ISSUER: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, OLANVA_SSO_CLIENT_ID: "olanva", OLANVA_SSO_CLIENT_SECRET: "s", OLANVA_SSO_NAME: "Acme" };
+  const through = async (app: App, who: Record<string, unknown>) => {
+    claims = who;
+    const start = await post(app, "/api/auth/sign-in/social", { provider: "sso", callbackURL: "/" });
+    const to = new URL(((await start.json()) as { url: string }).url);
+    expect(to.searchParams.get("code_challenge_method")).toBe("S256");
+    nonce = to.searchParams.get("nonce");
+    return app.request(`/api/auth/callback/sso?code=c&state=${encodeURIComponent(to.searchParams.get("state")!)}`, { headers: { cookie: cookies(start) } });
+  };
+  return { env, through, close: () => server.close() };
+}
+
+test("B301 people sign in through their company, only into an account they have, and passwords can be turned off", async () => {
+  const idp = await provider();
   try {
-    const sso = ssoFromEnv({ OLANVA_SSO_ISSUER: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, OLANVA_SSO_CLIENT_ID: "olanva", OLANVA_SSO_CLIENT_SECRET: "s", OLANVA_SSO_NAME: "Acme", OLANVA_SSO_ONLY: "true" })!;
+    const sso = ssoFromEnv({ ...idp.env, OLANVA_SSO_ONLY: "true" })!;
     const auth = createAuth({ pool: h.t.db.$client, secret: randomBytes(32).toString("hex"), baseURL: ORIGIN, sso });
     const app = createApi({ db: h.t.db, auth, catalogue, secretKey: randomBytes(32), publicUrl: ORIGIN, now: () => new Date(), tail: new Tail(h.t.db), sso });
     expect(await (await app.request("/api/sign-in")).json()).toEqual({ password: false, company: "Acme" });
     const zoe = await add("zoe");
     expect((await post(app, "/api/auth/sign-in/email", { email: zoe.email, password: zoe.password })).status).toBeGreaterThanOrEqual(400);
 
-    const through = async (who: Record<string, unknown>) => {
-      claims = who;
-      const start = await post(app, "/api/auth/sign-in/social", { provider: "sso", callbackURL: "/" });
-      const to = new URL(((await start.json()) as { url: string }).url);
-      expect(to.searchParams.get("code_challenge_method")).toBe("S256");
-      nonce = to.searchParams.get("nonce");
-      return app.request(`/api/auth/callback/sso?code=c&state=${encodeURIComponent(to.searchParams.get("state")!)}`, { headers: { cookie: cookies(start) } });
-    };
+    const through = (who: Record<string, unknown>) => idp.through(app, who);
     // An email the provider hasn't checked could be anyone's, so it opens nobody's account.
     const unsure = await through({ sub: "z0", email: zoe.email, email_verified: false, name: "Not Zoe" });
     expect((await app.request("/api/v1/me", { headers: { cookie: cookies(unsure) } })).status).toBe(401);
@@ -238,11 +246,51 @@ test("B301 people sign in through their company, only into an account they have,
     const stranger = await through({ sub: "z2", email: "stranger@acme.example", email_verified: true, name: "S" });
     expect((await app.request("/api/v1/me", { headers: { cookie: cookies(stranger) } })).status).toBe(401);
   } finally {
-    server.close();
+    idp.close();
   }
   expect(() => ssoFromEnv({ OLANVA_SSO_ONLY: "true" })).toThrow(/nobody could sign in/);
   expect(() => ssoFromEnv({ OLANVA_SSO_ISSUER: "https://login.microsoftonline.com/common/v2.0", OLANVA_SSO_CLIENT_ID: "a", OLANVA_SSO_CLIENT_SECRET: "b" })).toThrow(/tenant/);
   expect(() => ssoFromEnv({ OLANVA_SSO_ISSUER: "http://login.acme.example", OLANVA_SSO_CLIENT_ID: "a", OLANVA_SSO_CLIENT_SECRET: "b" })).toThrow(/https/);
+});
+
+test("B310 the company's directory says who is in a group, as long as the sign-in lasts", async () => {
+  const idp = await provider();
+  try {
+    const sso = ssoFromEnv({ ...idp.env, OLANVA_SSO_GROUPS_CLAIM: "teams" })!;
+    const auth = createAuth({ pool: h.t.db.$client, secret: randomBytes(32).toString("hex"), baseURL: ORIGIN, sso });
+    let at = Date.now();
+    const app = createApi({ db: h.t.db, auth, catalogue, secretKey: randomBytes(32), publicUrl: ORIGIN, now: () => new Date(at), tail: new Tail(h.t.db), sso, sessionHours: 12 });
+    const [w, ned] = [await h.workspace(), await add("ned")];
+    const g = (await root.post("/api/v1/groups", { name: "EU" })).body.group.id;
+    await root.put(`/api/v1/groups/${g}/workspaces/${w.ws}`);
+    for (const [name, role] of [["Marketing/EU", "marketer"], ["Everyone", "reports"]]) expect((await root.put(`/api/v1/groups/${g}/directory`, { name, role })).status).toBe(200);
+    const come = async (teams: unknown) => ({ cookie: cookies(await idp.through(app, { sub: "n1", email: ned.email, email_verified: true, name: "Ned", ...(teams !== undefined && { teams }) })) });
+    const role = async (headers: Record<string, string>) => ((await (await app.request("/api/v1/workspaces", { headers })).json()) as { workspaces: { role: string }[] }).workspaces?.map((x) => x.role);
+
+    // In both, they have the most either gives. Moved, they have what is left at the next sign-in.
+    const first = await come(["Everyone", "Marketing/EU"]);
+    expect(await role(first)).toEqual(["marketer"]);
+    expect((await root.get(`${w.path}/members`)).status).toBe(404);
+    expect((await w.users.owner!.get(`${w.path}/members`)).body.members.find((m: any) => m.email === ned.email)).toMatchObject({ role: "marketer", group: "EU", directory: true });
+    expect(await role(await come(["Everyone"]))).toEqual(["reports"]);
+    expect(await role(await come(undefined))).toEqual([]);
+    // A rule changed here counts at once.
+    const back = await come("Everyone");
+    expect((await root.del(`/api/v1/groups/${g}/directory?name=Everyone`)).status).toBe(204);
+    expect(await role(back)).toEqual([]);
+    // The provider's tokens aren't kept once read.
+    expect((await asSystem(h.t.db, (tx) => tx.execute(sql`select 1 from auth.account where "providerId" = 'sso' and "idToken" is not null and "userId" = ${ned.id}`))).rows).toHaveLength(0);
+
+    // After it, the company is asked again, and nobody the directory named can be the only owner.
+    at += 13 * 3_600_000;
+    expect((await app.request("/api/v1/me", { headers: back })).status).toBe(401);
+    await root.put(`/api/v1/groups/${g}/directory`, { name: "Everyone", role: "owner" });
+    await come(["Everyone"]);
+    const only = (await w.users.owner!.get(`${w.path}/members`)).body.members.find((m: any) => m.email === w.users.owner!.email);
+    expect((await w.users.owner!.del(`${w.path}/members/${only.userId}`)).status).toBe(409);
+  } finally {
+    idp.close();
+  }
 });
 
 test("B304 monitoring reads what is waiting with its own token, and nothing else opens it", async () => {

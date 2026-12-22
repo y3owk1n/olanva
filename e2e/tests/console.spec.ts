@@ -2030,6 +2030,35 @@ test("B306 B307 B308 an admin groups workspaces and gives one person all of them
   await hers.close();
 });
 
+test("B310 an admin gives a group of the company's directory a role, and takes it back", async ({ page }) => {
+  const own = await startConsole(undefined, "Northwind");
+  try {
+    const root = await own.user("Uma", { admin: true });
+    await page.goto(`${own.url}/sign-in`);
+    await expect(page.getByRole("button", { name: "Sign in with Northwind" })).toBeVisible();
+    await page.getByLabel("Email").fill(root.email);
+    await page.getByLabel("Password").fill(root.password);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await page.waitForURL((url) => url.pathname !== "/sign-in");
+    await own.workspace("Harbour", [[root, "owner"]]);
+    await page.goto(`${own.url}/`);
+    await page.getByRole("button", { name: "New group" }).click();
+    await page.getByRole("dialog").getByLabel("Name").fill("Europe");
+    await page.getByRole("dialog").getByRole("button", { name: "Make it" }).click();
+    await page.getByLabel("Group in your directory").fill("Marketing/EU");
+    await page.getByRole("combobox", { name: "Role for them" }).click();
+    await page.getByRole("option", { name: "Marketer" }).click();
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+    const rules = page.getByRole("list", { name: "Directory groups" });
+    await expect(rules.getByRole("combobox", { name: "Role of Marketing/EU" })).toHaveText("Marketer");
+    if (process.env["SHOTS"]) await page.screenshot({ path: `${process.env["SHOTS"]}/directory.png`, fullPage: true });
+    await rules.getByRole("button", { name: "Remove Marketing/EU" }).click();
+    await expect(rules.getByRole("listitem")).toHaveCount(0);
+  } finally {
+    await own.close();
+  }
+});
+
 test("B277 an empty workspace shows an example of its numbers with the next step, until the first event", async ({ page }) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("New shop", [[mia, "owner"]]);
