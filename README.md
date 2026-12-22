@@ -1,6 +1,6 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.svg">
-  <img src="docs/images/logo.svg" alt="Olanva, a wren whose tail is three streams" width="72">
+  <img src="docs/images/logo.svg" alt="Olanva" width="72">
 </picture>
 
 # Olanva
@@ -98,6 +98,7 @@ For a real server, follow [Install](docs/install.md).
 | [Operations](docs/operations.md) | Upgrades, backups, scaling, and what to do when something is wrong |
 | [Plugins](docs/plugins.md) | Add a tool, or write one |
 | [Command line](docs/cli.md) | The `olanva` command |
+| [Brand](docs/brand.md) | How it looks and sounds, for anyone changing a screen |
 | [Contributing](CONTRIBUTING.md) | Run it from source, and how the code is laid out |
 | [Security](SECURITY.md) | Report a problem in private |
 
