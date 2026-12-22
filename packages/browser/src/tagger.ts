@@ -118,8 +118,9 @@ function overlay(root: ShadowRoot) {
   let items: { el: Element; label: string; hover?: boolean }[] = [];
   const draw = () => {
     layer.replaceChildren(
-      ...items.map(({ el, label, hover }) => {
+      ...items.flatMap(({ el, label, hover }) => {
         const r = el.getBoundingClientRect();
+        if (!r.width) return [];
         const box = h("div", { class: hover ? "box hover" : "box" }, label ? h("span", { textContent: label }) : null);
         Object.assign(box.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
         return box;
@@ -251,10 +252,38 @@ function selectorFor(el: Element): string {
     if (v && v.length <= 60 && !generated(v)) return `${tag}[${a}="${v.replace(/["\\]/g, "\\$&")}"]`;
   }
   const classes = [...el.classList];
-  const stable = classes.filter((c) => !generated(c)).slice(0, 2);
-  if (stable.length) return `${tag}.${stable.map(esc).join(".")}`;
-  if (classes.length) return `${tag}.${classes.slice(0, 2).map(esc).join(".")}`;
-  // Its place on the page, from the nearest ancestor with an id.
+  const stable = classes.filter((c) => !generated(c));
+  const named = stable.length ? stable : classes;
+  if (named.length) {
+    const short = `${tag}.${named.slice(0, 2).map(esc).join(".")}`;
+    return sameWords(el, short, `${tag}.${named.map(esc).join(".")}`);
+  }
+  return place(el);
+}
+
+// One class often styles every button on a site, so Sign in would count as Add to cart. This adds
+// what is around the button until only those with its words are left. A link's words are often a
+// product's name, so links are narrowed only when others say the same.
+function sameWords(el: Element, short: string, full: string): string {
+  const words = text(el);
+  const all = [...document.querySelectorAll(short)];
+  const same = all.filter((x) => text(x) === words);
+  if (same.length === all.length || (el.tagName !== "BUTTON" && same.length < 2)) return short;
+  const fits = (sel: string) => {
+    const found = [...document.querySelectorAll(sel)];
+    return found.length === same.length && found.every((x) => text(x) === words);
+  };
+  if (fits(full)) return full;
+  for (let up = el.parentElement; up && up !== document.body; up = up.parentElement) {
+    const names = [...(up.id && !generated(up.id) ? [`#${esc(up.id)}`] : []), ...[...up.classList].filter((c) => !generated(c)).map((c) => `.${esc(c)}`), up.tagName.toLowerCase()];
+    for (const n of names) if (fits(`${n} ${short}`)) return `${n} ${short}`;
+  }
+  // Nothing sets them apart. A lone button goes by its place, and several stay, as the panel names the rest.
+  return el.tagName === "BUTTON" && same.length === 1 ? place(el) : short;
+}
+
+// Its place on the page, from the nearest ancestor with an id.
+function place(el: Element): string {
   const path: string[] = [];
   let cur: Element | null = el;
   while (cur && cur !== document.documentElement && path.length < 4) {
@@ -395,7 +424,8 @@ function tag(root: ShadowRoot, host: HTMLElement, s: Session): void {
       const n = count(selector.value);
       also = n ? [...document.querySelectorAll(selector.value)].slice(0, 200) : [];
       redraw();
-      matched.textContent = n === 1 ? "Matches only this one on the page." : `Matches ${n} on this page. Each of them counts.`;
+      const others = [...new Set(also.map((x) => text(x)).filter((t) => t && t !== text(p.el)))];
+      matched.textContent = n === 1 ? "Matches only this one on the page." : `Matches ${n} on this page. Each of them counts${others.length ? `, such as ${others.slice(0, 2).join(" and ")}` : ""}.`;
       unstable.textContent = shaky(selector.value)
         ? "This may stop working when the site is rebuilt, as it has no lasting name on the page. Your developer can add a data-track attribute to it."
         : "";

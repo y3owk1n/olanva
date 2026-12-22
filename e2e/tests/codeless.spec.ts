@@ -333,7 +333,7 @@ test("B167 the tagger picks elements on a strict CSP page, refuses form fields, 
     body: `<!doctype html><title>Shop</title><script src="/_e/v1/sdk.js?k=${encodeURIComponent(site.writeKey)}"></script>
 <main><h1 class="product-name">Blue Mug</h1><span class="price">$12.50</span>
 <button class="css-1x2y3z" data-track="add">Add to cart</button><button class="Button_root__3xYz1">Wishlist</button>
-<button class="buy">Buy</button><button class="buy">Buy</button>
+<div class="card"><button class="btn">Buy</button></div><div class="card"><button class="btn">Buy</button></div><button class="btn">Sign in</button>
 <a href="/elsewhere" class="go">Leave</a>
 <form id="lead"><input name="email" type="email"><button>Join</button></form></main>`,
   });
@@ -358,8 +358,9 @@ test("B167 the tagger picks elements on a strict CSP page, refuses form fields, 
   await expect(panel.getByText("Matches only this one on the page.")).toBeVisible();
   await expect(panel.getByText(/may stop working when the site is rebuilt/)).toHaveCount(0);
 
-  // Everything that would count with it is outlined, not only the one picked.
-  await pick(".buy >> nth=0");
+  // A look shared with another button doesn't count that one, and all that would count are outlined.
+  await pick(".btn >> nth=0");
+  await expect(panel.getByLabel("Element")).toHaveValue(".card button.btn");
   await expect(panel.getByText("Matches 2 on this page. Each of them counts.")).toBeVisible();
   await expect(page.locator("olanva-tagger .box")).toHaveCount(2);
 
