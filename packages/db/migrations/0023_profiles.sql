@@ -83,28 +83,28 @@ CREATE INDEX "rollups_workspace_id_event_day_index" ON "rollups" USING btree ("w
 CREATE INDEX "events_workspace_id_profile_id_index" ON "events" USING btree ("workspace_id","profile_id");--> statement-breakpoint
 ALTER TABLE "profiles" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "profiles" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
-CREATE POLICY workspace_isolation ON "profiles" USING (fw_visible(workspace_id)) WITH CHECK (fw_visible(workspace_id));
+CREATE POLICY workspace_isolation ON "profiles" USING (ol_visible(workspace_id)) WITH CHECK (ol_visible(workspace_id));
 --> statement-breakpoint
 ALTER TABLE "identifiers" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "identifiers" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
-CREATE POLICY workspace_isolation ON "identifiers" USING (fw_visible(workspace_id)) WITH CHECK (fw_visible(workspace_id));
+CREATE POLICY workspace_isolation ON "identifiers" USING (ol_visible(workspace_id)) WITH CHECK (ol_visible(workspace_id));
 --> statement-breakpoint
 ALTER TABLE "refused_links" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "refused_links" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
-CREATE POLICY workspace_isolation ON "refused_links" USING (fw_visible(workspace_id)) WITH CHECK (fw_visible(workspace_id));
+CREATE POLICY workspace_isolation ON "refused_links" USING (ol_visible(workspace_id)) WITH CHECK (ol_visible(workspace_id));
 --> statement-breakpoint
 ALTER TABLE "traits" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "traits" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
-CREATE POLICY workspace_isolation ON "traits" USING (fw_visible(workspace_id)) WITH CHECK (fw_visible(workspace_id));
+CREATE POLICY workspace_isolation ON "traits" USING (ol_visible(workspace_id)) WITH CHECK (ol_visible(workspace_id));
 --> statement-breakpoint
 ALTER TABLE "profile_consent" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "profile_consent" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
-CREATE POLICY workspace_isolation ON "profile_consent" USING (fw_visible(workspace_id)) WITH CHECK (fw_visible(workspace_id));
+CREATE POLICY workspace_isolation ON "profile_consent" USING (ol_visible(workspace_id)) WITH CHECK (ol_visible(workspace_id));
 --> statement-breakpoint
 ALTER TABLE "profile_click_ids" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "profile_click_ids" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
-CREATE POLICY workspace_isolation ON "profile_click_ids" USING (fw_visible(workspace_id)) WITH CHECK (fw_visible(workspace_id));
+CREATE POLICY workspace_isolation ON "profile_click_ids" USING (ol_visible(workspace_id)) WITH CHECK (ol_visible(workspace_id));
 --> statement-breakpoint
 ALTER TABLE "rollups" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "rollups" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
-CREATE POLICY workspace_isolation ON "rollups" USING (fw_visible(workspace_id)) WITH CHECK (fw_visible(workspace_id));
+CREATE POLICY workspace_isolation ON "rollups" USING (ol_visible(workspace_id)) WITH CHECK (ol_visible(workspace_id));

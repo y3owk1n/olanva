@@ -12,4 +12,4 @@ ALTER TABLE "source_records" ADD CONSTRAINT "source_records_workspace_id_workspa
 ALTER TABLE "source_records" ADD CONSTRAINT "source_records_source_id_sources_id_fk" FOREIGN KEY ("source_id") REFERENCES "public"."sources"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "source_records" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "source_records" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
-CREATE POLICY workspace_isolation ON "source_records" USING (fw_visible(workspace_id)) WITH CHECK (fw_visible(workspace_id));
+CREATE POLICY workspace_isolation ON "source_records" USING (ol_visible(workspace_id)) WITH CHECK (ol_visible(workspace_id));

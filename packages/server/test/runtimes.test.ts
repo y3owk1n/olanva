@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { deriveEventId } from "@fluxwren/ids";
+import { deriveEventId } from "@olanva/ids";
 import { Miniflare } from "miniflare";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { startCollector } from "./collector.js";
@@ -22,20 +22,20 @@ afterAll(async () => {
 
 // The same probe in every runtime: one plain event and one from a request.
 function probe(runtime: string, importFrom: string): string {
-  return `import { createFluxwren } from ${JSON.stringify(importFrom)};
+  return `import { createOlanva } from ${JSON.stringify(importFrom)};
 export async function main() {
-  const fw = createFluxwren({ endpoint: ${JSON.stringify(c.endpoint)}, writeKey: ${JSON.stringify(c.writeKey)}, secret: ${JSON.stringify(c.secret)}, workspaceId: ${JSON.stringify(c.workspaceId)} });
-  const a = fw.track("Runtime Checked", { runtime: ${JSON.stringify(runtime)} }, { userId: "u1", dedupKey: ${JSON.stringify(runtime)} });
+  const ol = createOlanva({ endpoint: ${JSON.stringify(c.endpoint)}, writeKey: ${JSON.stringify(c.writeKey)}, secret: ${JSON.stringify(c.secret)}, workspaceId: ${JSON.stringify(c.workspaceId)} });
+  const a = ol.track("Runtime Checked", { runtime: ${JSON.stringify(runtime)} }, { userId: "u1", dedupKey: ${JSON.stringify(runtime)} });
   const req = new Request("https://shop.example/", { headers: { cookie: "_fbp=fb.1.2.3" } });
-  const b = fw.fromRequest(req).track("Runtime Request", { runtime: ${JSON.stringify(runtime)} });
-  await fw.flush();
+  const b = ol.fromRequest(req).track("Runtime Request", { runtime: ${JSON.stringify(runtime)} });
+  await ol.flush();
   return [a, b];
 }
 `;
 }
 
 test("B26 the server SDK runs unchanged in Node, Bun, Deno and Cloudflare Workers", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "fw-runtimes-"));
+  const dir = await mkdtemp(join(tmpdir(), "ol-runtimes-"));
   const ids: Record<string, string[]> = {};
 
   for (const [runtime, cmd] of [

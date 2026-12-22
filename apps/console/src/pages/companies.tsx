@@ -46,7 +46,7 @@ export function CompaniesPage() {
               <Building2 />
             </EmptyMedia>
             <EmptyTitle>No companies yet</EmptyTitle>
-            <EmptyDescription>A company shows up when someone gives a work email or names it, on a form or in your CRM. Fluxwren never guesses from an address.</EmptyDescription>
+            <EmptyDescription>A company shows up when someone gives a work email or names it, on a form or in your CRM. Olanva never guesses from an address.</EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : (

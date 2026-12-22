@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test";
-import { catalogue } from "@fluxwren/destinations";
-import { asSystem, events } from "@fluxwren/db";
-import { seedConfig } from "@fluxwren/testkit";
-import { routeBatch, VersionCache } from "@fluxwren/worker";
+import { catalogue } from "@olanva/destinations";
+import { asSystem, events } from "@olanva/db";
+import { seedConfig } from "@olanva/testkit";
+import { routeBatch, VersionCache } from "@olanva/worker";
 import { snippet } from "../fixtures/snippet.js";
 import { startSite, type Site } from "../fixtures/site.js";
 
@@ -86,7 +86,7 @@ for (const [name, c] of Object.entries(CMPS)) {
     const granted = page.waitForResponse((r) => r.url().endsWith("/v1/consent") && JSON.parse(r.request().postData() ?? "{}").purposes?.includes("analytics"));
     await page.goto(site.origin);
     await granted;
-    const id = await page.evaluate(() => (window as unknown as { fluxwren: { track(e: string): string } }).fluxwren.track("Signed Up"));
+    const id = await page.evaluate(() => (window as unknown as { olanva: { track(e: string): string } }).olanva.track("Signed Up"));
     const versions = new VersionCache(site.t.db);
     await versions.refresh();
     const row = async () => {

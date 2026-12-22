@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { defineSource, text, type SourceEvent } from "@fluxwren/plugin-kit";
-import { hmac, same } from "@fluxwren/plugin-kit";
+import { defineSource, text, type SourceEvent } from "@olanva/plugin-kit";
+import { hmac, same } from "@olanva/plugin-kit";
 
 // WooCommerce order webhooks (B220), from class-wc-webhook.php on trunk, read 2026-12-21. Signed
 // with HMAC-SHA256 of the raw body, base64, in X-WC-Webhook-Signature. The order fields follow the

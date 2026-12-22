@@ -1,6 +1,6 @@
 # Contributing
 
-Fluxwren is in alpha, and its shape still changes. Open an issue before a large
+Olanva is in alpha, and its shape still changes. Open an issue before a large
 change. Report a security problem [in private](SECURITY.md) instead.
 
 ## Run it from source
@@ -28,14 +28,14 @@ workspace with two months of a small shop's traffic.
 | http://localhost:8082 | The collector |
 
 To open the console from another machine, start it with
-`FW_PUBLIC_URL=http://<that name>:5173 pnpm dev`. With Tailscale it can be https:
+`OLANVA_PUBLIC_URL=http://<that name>:5173 pnpm dev`. With Tailscale it can be https:
 
 ```sh
 tailscale serve --bg --https=443 http://localhost:5173
 tailscale serve --bg --https=8443 http://localhost:8070
 tailscale serve --bg --https=8444 http://localhost:8082
 H=https://<machine>.<tailnet>.ts.net
-FW_PUBLIC_URL=$H FW_COLLECTOR_URL=$H:8444 pnpm dev
+OLANVA_PUBLIC_URL=$H OLANVA_COLLECTOR_URL=$H:8444 pnpm dev
 ```
 
 Then add `$H:8443` to the website's addresses under Sources, so the demo's visits
@@ -50,7 +50,7 @@ A change in `integrations/` needs a restart to show.
 
 ```sh
 docker compose up -d --wait
-pnpm --filter @fluxwren/e2e exec playwright install chromium firefox webkit
+pnpm --filter @olanva/e2e exec playwright install chromium firefox webkit
 pnpm test
 ```
 

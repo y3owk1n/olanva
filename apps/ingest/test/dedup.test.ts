@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { asSystem, ingestQueue } from "@fluxwren/db";
-import { freshDatabase, seedSource, type TestDatabase } from "@fluxwren/testkit";
+import { asSystem, ingestQueue } from "@olanva/db";
+import { freshDatabase, seedSource, type TestDatabase } from "@olanva/testkit";
 import { createIngest } from "../src/app.js";
 
 let t: TestDatabase;

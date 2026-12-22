@@ -1,5 +1,5 @@
 import { lt, sql } from "drizzle-orm";
-import { asSystem, fxRates, type Db } from "@fluxwren/db";
+import { asSystem, fxRates, type Db } from "@olanva/db";
 
 // D39: the European Central Bank's reference rates, free and with no key. One file has the last 90
 // days, the other every day since 1999, read once.

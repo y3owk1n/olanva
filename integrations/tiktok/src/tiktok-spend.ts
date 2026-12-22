@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { defineSource, type Cost, type CostInput } from "@fluxwren/plugin-kit";
+import { defineSource, type Cost, type CostInput } from "@olanva/plugin-kit";
 
 // What TikTok ads cost, a campaign a day, from its Business API. TikTok's docs need a browser, so
 // the names here are the ones Airbyte's and Singer's TikTok connectors agree on (read 2026-12-22).

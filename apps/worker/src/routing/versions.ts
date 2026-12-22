@@ -1,6 +1,6 @@
 import { asc } from "drizzle-orm";
-import { configSchema, type Config } from "@fluxwren/config";
-import { asSystem, configVersions, type Db } from "@fluxwren/db";
+import { configSchema, type Config } from "@olanva/config";
+import { asSystem, configVersions, type Db } from "@olanva/db";
 
 type Version = { version: number; publishedAt: Date; config: Config };
 

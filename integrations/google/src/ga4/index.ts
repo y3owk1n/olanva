@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { defineDestination, resultFromResponse, type Issue, type Result } from "@fluxwren/plugin-kit";
+import { defineDestination, resultFromResponse, type Issue, type Result } from "@olanva/plugin-kit";
 import { hasGaCookies, mapGa4, type Ga4Request, type Ga4Settings } from "./map.js";
 
 const HOST = { global: "https://www.google-analytics.com", eu: "https://region1.google-analytics.com" };

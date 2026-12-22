@@ -39,20 +39,20 @@ A pnpm workspace.
 
 ```
 packages/spec/          wire format types, zod schemas, consent and identifier types
-packages/db/            Drizzle schema, migrations, connection   @fluxwren/db
+packages/db/            Drizzle schema, migrations, connection   @olanva/db
 packages/ids/           UUIDv7 and the derived event id (D8), no dependencies, any runtime
 packages/testkit/       test helpers: a migrated database and a bucket per test file
-packages/browser/       browser SDK                          @fluxwren/browser
-packages/server/        server SDK, request context bridge   @fluxwren/server
-packages/plugin-kit/    the module contract, helpers, manifest and contract check   @fluxwren/plugin-kit
-integrations/<vendor>/  one built-in plugin per vendor (D37)  @fluxwren/<vendor>
-packages/destinations/  the built-in destination catalogue    @fluxwren/destinations
-packages/sources/       the built-in source catalogue         @fluxwren/sources
-packages/insights/      sales, channels and journeys (D38)      @fluxwren/insights
-packages/plugins/       installs and loads plugins (D30)      @fluxwren/plugins
+packages/browser/       browser SDK                          @olanva/browser
+packages/server/        server SDK, request context bridge   @olanva/server
+packages/plugin-kit/    the module contract, helpers, manifest and contract check   @olanva/plugin-kit
+integrations/<vendor>/  one built-in plugin per vendor (D37)  @olanva/<vendor>
+packages/destinations/  the built-in destination catalogue    @olanva/destinations
+packages/sources/       the built-in source catalogue         @olanva/sources
+packages/insights/      sales, channels and journeys (D38)      @olanva/insights
+packages/plugins/       installs and loads plugins (D30)      @olanva/plugins
 index/                  the plugin index, one file per plugin (D37)
-packages/config/        defineConfig, config schema, build   @fluxwren/config
-packages/cli/           fluxwren init | workspace | source | pull | push | types | tail | replay | erase | export | doctor
+packages/config/        defineConfig, config schema, build   @olanva/config
+packages/cli/           olanva init | workspace | source | pull | push | types | tail | replay | erase | export | doctor
 apps/ingest/            Hono: collector, receipts, source webhooks
 apps/api/               Hono: admin API, Better Auth, serves the console build
 apps/worker/            router, delivery workers, pg-boss jobs (pulls, audiences, syncs, alerts)
@@ -82,7 +82,7 @@ POST /v1/hooks/:source  source connector webhooks, signature checked over the ra
                         401 unsigned or badly signed, 200 for a signed request it ignores or
                         cannot read (counted as rejected, B189)
 GET  /v1/sdk.js         browser bundle for this source
-POST /v1/consent        the page's consent answer. Sets fw_consent, and fw_id once identity is granted (D5)
+POST /v1/consent        the page's consent answer. Sets ol_consent, and ol_id once identity is granted (D5)
 POST /v1/tagger/session { token } from a console link, swapped once for a session secret (B167)
 POST /v1/tagger/rules   with the secret: the draft's rules and planned event names (B163)
 GET  /v1/tagger.js      test on URL and the tagger, loaded in place of the client during a session
@@ -104,7 +104,7 @@ context.rule      the codeless rule that emitted the event (B164)
 The collector fills `ip`, `userAgent`, `cookies`, `clickIds` and
 `clickSeen` on browser events from the request, as `fromRequest` does for a
 backend (B20). The IP comes from `X-Forwarded-For` past the hops
-`FW_TRUSTED_PROXIES` names, since the collector always sits behind the
+`OLANVA_TRUSTED_PROXIES` names, since the collector always sits behind the
 site's own path (D4).
 
 ```
@@ -121,18 +121,18 @@ and are bound to the origins the config allows.
 - Holds a queue in memory and in `localStorage`. Flushes on 10 events, 2
   seconds, or `pagehide` (via `sendBeacon` or `fetch` with `keepalive`).
 - Sends the CMP's answer to `/v1/consent` as soon as it arrives on each
-  page, and again on every change. The response sets `fw_consent`, sets or
-  refreshes `fw_id` once identity is granted, and returns the anonymous id
+  page, and again on every change. The response sets `ol_consent`, sets or
+  refreshes `ol_id` once identity is granted, and returns the anonymous id
   and session the page then uses (D5).
 - Sends click ids from the landing URL to the collector, which keeps them in
-  `fw_id`. Reads `gclid` and a fallback param the user configures, since
+  `ol_id`. Reads `gclid` and a fallback param the user configures, since
   Safari strips the first.
 - Waits for consent. Events before the answer wait in page memory and leave
   once it arrives, with the answer attached. They all reach the collector,
   and the router gates them per destination (D11).
 - Runs the browser part of each destination the event's path includes, with
   the same `map` output and event id.
-- Opened from a console link with `#fw-tagger=<token>`, it moves the token
+- Opened from a console link with `#ol-tagger=<token>`, it moves the token
   to `sessionStorage`, strips the fragment, and loads `tagger.js` in place
   of the client. Nothing is sent from that tab until the session ends.
   Test on URL runs the draft's rules through the same engine with a
@@ -142,15 +142,15 @@ and are bound to the origins the config allows.
 ## Server SDK
 
 ```ts
-import { createFluxwren } from "@fluxwren/server";
+import { createOlanva } from "@olanva/server";
 
-const fluxwren = createFluxwren({
+const olanva = createOlanva({
   endpoint: "https://collector.internal", writeKey, secret, workspaceId,
   ip: { header: "x-forwarded-for", trusted: ["10.0.0.0/8"] },  // or trusted: "all" behind a platform proxy
 });
-const ctx = fluxwren.fromRequest(req);  // anonymous id, session, consent, click ids, vendor cookies, ip, ua
+const ctx = olanva.fromRequest(req);  // anonymous id, session, consent, click ids, vendor cookies, ip, ua
 await ctx.track("Order Completed", { orderId, revenue }, { dedupKey: orderId });  // same id as the browser's (D8)
-await fluxwren.flush();  // before a serverless handler returns
+await olanva.flush();  // before a serverless handler returns
 ```
 
 `fromRequest` takes a Fetch `Request` or a Node `IncomingMessage`. The client
@@ -158,7 +158,7 @@ IP comes from the configured header only when the peer is trusted, walking
 `X-Forwarded-For` from the right past trusted hops (B21). A Fetch `Request`
 has no peer address, so pass `{ remoteAddress }` or use `trusted: "all"`.
 
-- `fromRequest` reads `fw_id`, `fw_consent` and the vendor cookies from
+- `fromRequest` reads `ol_id`, `ol_consent` and the vendor cookies from
   the request, and the client IP from a trusted proxy header list.
 - With no request, events need an explicit `userId` or `anonymousId` and an
   explicit consent state, or the router treats them as `necessary` only.
@@ -175,15 +175,15 @@ shape. They hold identifiers and choices, not credentials, so they are not
 signed.
 
 ```
-fw_id       { a: anonymousId, s: { id, st: startedAtMs, at: lastSeenMs }, c: { gclid: { v, t: capturedAtMs }, ... } }
-fw_consent  { p: [granted purposes], t: decidedAtMs, cv: configVersion }
+ol_id       { a: anonymousId, s: { id, st: startedAtMs, at: lastSeenMs }, c: { gclid: { v, t: capturedAtMs }, ... } }
+ol_consent  { p: [granted purposes], t: decidedAtMs, cv: configVersion }
 ```
 
 ## Config
 
 The console edits config as a draft and publishes versions (D7). This is the
-same config as a file, as `fluxwren pull` writes it and `fluxwren push` reads it.
-Credentials appear only as connection names. `fluxwren pull` never writes a
+same config as a file, as `olanva pull` writes it and `olanva push` reads it.
+Credentials appear only as connection names. `olanva pull` never writes a
 secret (B124).
 
 ```ts
@@ -205,7 +205,7 @@ export default defineConfig({
 ```
 
 Stored form: `config_versions.body` is canonical JSON (keys sorted, no
-functions), the same document `fluxwren pull` prints as JSON. Helpers in the
+functions), the same document `olanva pull` prints as JSON. Helpers in the
 TS file compile to it: `z.object(...)` becomes JSON Schema, `tcf({...})`
 becomes `{ "adapter": "tcf", "map": {...} }`, `metaCapi({...})` becomes
 `{ "module": "meta", ... }`.
@@ -238,7 +238,7 @@ An audience rule (D25) is one of:
 ```
 
 An event condition with neither `count` nor `valueSum` means at least once.
-`days` is at most the lookback (`FW_ROLLUP_DAYS`, 90 by default). `where`
+`days` is at most the lookback (`OLANVA_ROLLUP_DAYS`, 90 by default). `where`
 names only properties under `rollups` for that event, and counts events from
 the publish that promoted them. An audience may name another only without a
 cycle. A trait value that is not a number or date fails that comparison
@@ -291,7 +291,7 @@ only purposes in `consent.purposes`. With no `consent` item the purposes are
 { "adapter": "gcm",       "map": { "<purpose>": ["analytics_storage", ...] } }   all listed signals granted
 { "adapter": "onetrust",  "map": { "<purpose>": ["C0002", ...] } }              all listed groups active
 { "adapter": "cookiebot", "map": { "<purpose>": ["statistics", ...] } }         all listed categories given
-{ "adapter": "api" }                       the site calls fluxwren.consent([...purposes])
+{ "adapter": "api" }                       the site calls olanva.consent([...purposes])
 { "adapter": "none", "granted": [...] }    no banner, these purposes always granted
 ```
 
@@ -306,8 +306,8 @@ the hash is SHA-256 of the item's canonical JSON with its key.
 
 Sources are not versioned. Their keys, secrets, auth mode and origins live
 in the `sources` table and change at once, by an owner (B123). Config refers
-to a source by name (`routeFrom`). `fluxwren pull` lists sources for
-reference and `fluxwren push` ignores them.
+to a source by name (`routeFrom`). `olanva pull` lists sources for
+reference and `olanva push` ignores them.
 
 On publish the collector stores the version, assembles each browser
 source's bundle from catalogue modules (D16) and serves it at `/v1/sdk.js`.
@@ -413,15 +413,15 @@ platform, the values for an engagement tool, and a digest of the traits
 sent, so a changed trait is a delta. An erasure deletes an engagement
 tool's ledger rows as it asks the tool to delete the person.
 
-A plugin (D30) is an npm package whose `package.json` has a `fluxwren`
+A plugin (D30) is an npm package whose `package.json` has a `olanva`
 field, read from the registry before install and shown to the admin
 (B201):
 
 ```ts
-fluxwren: { kit: "^0.1.0", modules: [{ kind: "destination" | "source", name, title, hosts: ["api.acme.example"], purposes: ["analytics"], browser?: "dist/acme.js" }] }
+olanva: { kit: "^0.1.0", modules: [{ kind: "destination" | "source", name, title, hosts: ["api.acme.example"], purposes: ["analytics"], browser?: "dist/acme.js" }] }
 ```
 
-Its entry exports `fluxwren = { destinations?: [...], sources?: [...] }`,
+Its entry exports `olanva = { destinations?: [...], sources?: [...] }`,
 each a module of this contract or the source contract, and nothing it does
 not declare. A built-in under `integrations/` has the same field and export,
 and the built-in catalogues are read from them (D37). At install the api
@@ -483,7 +483,7 @@ config_versions(workspace_id, version, body, kind, author, published_at, changes
 auth.*                                                                 # Better Auth: user, session, account, verification
 members(workspace_id, user_id, role, approver)                         # D19, role per workspace
 api_keys(id, workspace_id, user_id, name, hash, last4, created_at, last_used_at)   # acts as its user
-connections(workspace_id, name, module, secrets, hints)                # sealed with FW_SECRET_KEY
+connections(workspace_id, name, module, secrets, hints)                # sealed with OLANVA_SECRET_KEY
 audit_log(id, workspace_id, actor, action, target, at, detail)
 workspaces(id, name, approvals)                                        # off | all | protected
 approvals(id, workspace_id, approver, items, at)                       # D23, item hashes seen
@@ -557,7 +557,7 @@ The anchor is the identifier the router resolves the event by, the first
 in D13's order, else the day (type `day`) for an event with only a
 page-scoped id. Its value is a hash, so the line names nobody. A reader merges the fields back when the key exists and
 leaves the paths out when erasure deleted it. Blocked events are kept too.
-Day partitions older than `FW_RAW_RETENTION_DAYS` (90) are deleted by
+Day partitions older than `OLANVA_RAW_RETENTION_DAYS` (90) are deleted by
 their `dt=`, the day received (B95).
 
 ## Router order
@@ -599,7 +599,7 @@ name it, and never to the raw log. A rollup counts an event id once
 
 When a known visitor's banner answer changes, `/v1/consent` queues a
 `consent` record for their old anonymous id before a denial clears
-`fw_id`. The router applies it to the profile the id already has and sends
+`ol_id`. The router applies it to the profile the id already has and sends
 it nowhere (D31).
 
 Admin API: `GET /api/v1/w/:ws/profiles?<type>=<value>` and
@@ -611,7 +611,7 @@ refused for its identifiers (B72, B74, B76).
 
 Better Auth signs users in (email and password, OIDC later) and marks
 instance admins through its admin plugin. Its tables live in the `auth`
-schema, created by `setup`. Workspace roles are Fluxwren's own `members`
+schema, created by `setup`. Workspace roles are Olanva's own `members`
 table, with `approver` as a flag beside the role (D19): Better Auth's
 organization roles do not combine, so "marketer and approver" could not pass
 one check. Workspace ids stay UUIDs for D8.
@@ -627,8 +627,8 @@ It prints a one-time password, which its user replaces under Change
 password. From then on an instance admin adds users from Settings, People,
 each with a one-time password shown once. API keys
 are made in the console by any member, carry that member's role, and are what
-`fluxwren pull`, `push`, `replay` and `doctor` use against the admin API
-(`FLUXWREN_API_URL`, `FLUXWREN_API_KEY`). `workspace create`, `source create`
+`olanva pull`, `push`, `replay` and `doctor` use against the admin API
+(`OLANVA_API_URL`, `OLANVA_API_KEY`). `workspace create`, `source create`
 and `tail` stay operator commands over `DATABASE_URL`.
 
 ## Environment
@@ -636,23 +636,23 @@ and `tail` stay operator commands over `DATABASE_URL`.
 ```
 DATABASE_URL              Postgres, as a user that can create tables and roles (setup)
 S3_ENDPOINT, S3_BUCKET, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY
-FW_SECRET_KEY             32 random bytes, base64. Encrypts vendor credentials (D19). setup, api and worker refuse to start without it.
+OLANVA_SECRET_KEY             32 random bytes, base64. Encrypts vendor credentials (D19). setup, api and worker refuse to start without it.
                           ingest reads connector signing secrets with it, and refuses connector webhooks without it
-FW_AUTH_SECRET            signs console sessions
-FW_PUBLIC_URL             where the console is reached, for links in emails and install pages
-FW_COLLECTOR_URL          optional. The collector's address, filled into the install page's recipes
-FW_SMTP_URL, FW_MAIL_FROM optional. Alerts and invites by email. Without them the console says email is off
-FW_EVENT_RETENTION_DAYS   default 90. Performance and Journeys go back this far (D38)
-FW_RAW_RETENTION_DAYS     default 90, the raw log's day partitions (B95)
-FW_ROLLUP_DAYS            default 90, the audience lookback (D25)
-FW_TRUSTED_PROXIES        proxies whose X-Forwarded-For the collector believes: CIDRs, comma separated, or "all"
+OLANVA_AUTH_SECRET            signs console sessions
+OLANVA_PUBLIC_URL             where the console is reached, for links in emails and install pages
+OLANVA_COLLECTOR_URL          optional. The collector's address, filled into the install page's recipes
+OLANVA_SMTP_URL, OLANVA_MAIL_FROM optional. Alerts and invites by email. Without them the console says email is off
+OLANVA_EVENT_RETENTION_DAYS   default 90. Performance and Journeys go back this far (D38)
+OLANVA_RAW_RETENTION_DAYS     default 90, the raw log's day partitions (B95)
+OLANVA_ROLLUP_DAYS            default 90, the audience lookback (D25)
+OLANVA_TRUSTED_PROXIES        proxies whose X-Forwarded-For the collector believes: CIDRs, comma separated, or "all"
                           behind a platform proxy (Vercel, Netlify). Default: loopback and private ranges
-FW_PLUGIN_DIR             default ./plugins. Where each process installs the pinned plugins (D30)
-FW_NPM_REGISTRY           default npm's public registry. Where plugins are looked up and installed from, such as a team's private one (D30)
-FW_PLUGIN_INDEX           default unset, no index. The URL or file of the compiled plugin index (index/dist/index.json) the api lists and blocks from, read every 45 seconds (D37)
+OLANVA_PLUGIN_DIR             default ./plugins. Where each process installs the pinned plugins (D30)
+OLANVA_NPM_REGISTRY           default npm's public registry. Where plugins are looked up and installed from, such as a team's private one (D30)
+OLANVA_PLUGIN_INDEX           default unset, no index. The URL or file of the compiled plugin index (index/dist/index.json) the api lists and blocks from, read every 45 seconds (D37)
 ```
 
-Losing `FW_SECRET_KEY` makes saved vendor credentials unreadable. They must
+Losing `OLANVA_SECRET_KEY` makes saved vendor credentials unreadable. They must
 then be pasted again. Nothing else depends on it.
 
 ## Deployment
@@ -666,7 +666,7 @@ the bucket, then exit), `ingest`, `api`, `worker`, or `cli <args>`. Upgrades
 run `setup` before the new roles start.
 
 `events` and `deliveries` (with the payload sent and the vendor's response,
-B34) are kept for `FW_EVENT_RETENTION_DAYS`, 90 by default. The raw log is
+B34) are kept for `OLANVA_EVENT_RETENTION_DAYS`, 90 by default. The raw log is
 the long term record. Both index `anonymous_id` and `user_id` so erasure
 (step 9) can find a person's rows.
 

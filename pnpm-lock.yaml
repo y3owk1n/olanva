@@ -203,43 +203,43 @@ importers:
 
   apps/api:
     dependencies:
-      '@fluxwren/auth':
+      '@olanva/auth':
         specifier: workspace:*
         version: link:../../packages/auth
-      '@fluxwren/config':
+      '@olanva/config':
         specifier: workspace:*
         version: link:../../packages/config
-      '@fluxwren/console':
+      '@olanva/console':
         specifier: workspace:*
         version: link:../console
-      '@fluxwren/db':
+      '@olanva/db':
         specifier: workspace:*
         version: link:../../packages/db
-      '@fluxwren/destinations':
+      '@olanva/destinations':
         specifier: workspace:*
         version: link:../../packages/destinations
-      '@fluxwren/ids':
+      '@olanva/ids':
         specifier: workspace:*
         version: link:../../packages/ids
-      '@fluxwren/ingest':
+      '@olanva/ingest':
         specifier: workspace:*
         version: link:../ingest
-      '@fluxwren/insights':
+      '@olanva/insights':
         specifier: workspace:*
         version: link:../../packages/insights
-      '@fluxwren/plugins':
+      '@olanva/plugins':
         specifier: workspace:*
         version: link:../../packages/plugins
-      '@fluxwren/recipes':
+      '@olanva/recipes':
         specifier: workspace:*
         version: link:../../packages/recipes
-      '@fluxwren/sources':
+      '@olanva/sources':
         specifier: workspace:*
         version: link:../../packages/sources
-      '@fluxwren/spec':
+      '@olanva/spec':
         specifier: workspace:*
         version: link:../../packages/spec
-      '@fluxwren/worker':
+      '@olanva/worker':
         specifier: workspace:*
         version: link:../worker
       '@hono/node-server':
@@ -261,7 +261,7 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
     devDependencies:
-      '@fluxwren/testkit':
+      '@olanva/testkit':
         specifier: workspace:*
         version: link:../../packages/testkit
       '@types/node':
@@ -276,10 +276,10 @@ importers:
 
   apps/console:
     devDependencies:
-      '@fluxwren/consent':
+      '@olanva/consent':
         specifier: workspace:*
         version: link:../../packages/consent
-      '@fluxwren/insights':
+      '@olanva/insights':
         specifier: workspace:*
         version: link:../../packages/insights
       '@fontsource-variable/jetbrains-mono':
@@ -351,34 +351,34 @@ importers:
 
   apps/ingest:
     dependencies:
-      '@fluxwren/browser':
+      '@olanva/browser':
         specifier: workspace:*
         version: link:../../packages/browser
-      '@fluxwren/config':
+      '@olanva/config':
         specifier: workspace:*
         version: link:../../packages/config
-      '@fluxwren/consent':
+      '@olanva/consent':
         specifier: workspace:*
         version: link:../../packages/consent
-      '@fluxwren/cookies':
+      '@olanva/cookies':
         specifier: workspace:*
         version: link:../../packages/cookies
-      '@fluxwren/db':
+      '@olanva/db':
         specifier: workspace:*
         version: link:../../packages/db
-      '@fluxwren/destinations':
+      '@olanva/destinations':
         specifier: workspace:*
         version: link:../../packages/destinations
-      '@fluxwren/ids':
+      '@olanva/ids':
         specifier: workspace:*
         version: link:../../packages/ids
-      '@fluxwren/plugins':
+      '@olanva/plugins':
         specifier: workspace:*
         version: link:../../packages/plugins
-      '@fluxwren/sources':
+      '@olanva/sources':
         specifier: workspace:*
         version: link:../../packages/sources
-      '@fluxwren/spec':
+      '@olanva/spec':
         specifier: workspace:*
         version: link:../../packages/spec
       '@hono/node-server':
@@ -394,7 +394,7 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
     devDependencies:
-      '@fluxwren/testkit':
+      '@olanva/testkit':
         specifier: workspace:*
         version: link:../../packages/testkit
       '@types/node':
@@ -409,25 +409,25 @@ importers:
       '@aws-sdk/client-s3':
         specifier: 3.1194.0
         version: 3.1194.0
-      '@fluxwren/api':
+      '@olanva/api':
         specifier: workspace:*
         version: link:../api
-      '@fluxwren/auth':
+      '@olanva/auth':
         specifier: workspace:*
         version: link:../../packages/auth
-      '@fluxwren/config':
+      '@olanva/config':
         specifier: workspace:*
         version: link:../../packages/config
-      '@fluxwren/db':
+      '@olanva/db':
         specifier: workspace:*
         version: link:../../packages/db
-      '@fluxwren/destinations':
+      '@olanva/destinations':
         specifier: workspace:*
         version: link:../../packages/destinations
-      '@fluxwren/ingest':
+      '@olanva/ingest':
         specifier: workspace:*
         version: link:../ingest
-      '@fluxwren/worker':
+      '@olanva/worker':
         specifier: workspace:*
         version: link:../worker
       '@types/node':
@@ -448,28 +448,28 @@ importers:
       '@aws-sdk/client-s3':
         specifier: 3.1194.0
         version: 3.1194.0
-      '@fluxwren/config':
+      '@olanva/config':
         specifier: workspace:*
         version: link:../../packages/config
-      '@fluxwren/db':
+      '@olanva/db':
         specifier: workspace:*
         version: link:../../packages/db
-      '@fluxwren/destinations':
+      '@olanva/destinations':
         specifier: workspace:*
         version: link:../../packages/destinations
-      '@fluxwren/ingest':
+      '@olanva/ingest':
         specifier: workspace:*
         version: link:../ingest
-      '@fluxwren/insights':
+      '@olanva/insights':
         specifier: workspace:*
         version: link:../../packages/insights
-      '@fluxwren/plugins':
+      '@olanva/plugins':
         specifier: workspace:*
         version: link:../../packages/plugins
-      '@fluxwren/sources':
+      '@olanva/sources':
         specifier: workspace:*
         version: link:../../packages/sources
-      '@fluxwren/spec':
+      '@olanva/spec':
         specifier: workspace:*
         version: link:../../packages/spec
       drizzle-orm:
@@ -479,7 +479,7 @@ importers:
         specifier: 10.6.8
         version: 10.6.8
     devDependencies:
-      '@fluxwren/testkit':
+      '@olanva/testkit':
         specifier: workspace:*
         version: link:../../packages/testkit
       '@types/node':
@@ -494,40 +494,40 @@ importers:
       '@aws-sdk/client-s3':
         specifier: 3.1194.0
         version: 3.1194.0
-      '@fluxwren/api':
+      '@olanva/api':
         specifier: workspace:*
         version: link:../apps/api
-      '@fluxwren/auth':
+      '@olanva/auth':
         specifier: workspace:*
         version: link:../packages/auth
-      '@fluxwren/console':
+      '@olanva/console':
         specifier: workspace:*
         version: link:../apps/console
-      '@fluxwren/db':
+      '@olanva/db':
         specifier: workspace:*
         version: link:../packages/db
-      '@fluxwren/destinations':
+      '@olanva/destinations':
         specifier: workspace:*
         version: link:../packages/destinations
-      '@fluxwren/ids':
+      '@olanva/ids':
         specifier: workspace:*
         version: link:../packages/ids
-      '@fluxwren/ingest':
+      '@olanva/ingest':
         specifier: workspace:*
         version: link:../apps/ingest
-      '@fluxwren/recipes':
+      '@olanva/recipes':
         specifier: workspace:*
         version: link:../packages/recipes
-      '@fluxwren/server':
+      '@olanva/server':
         specifier: workspace:*
         version: link:../packages/server
-      '@fluxwren/spec':
+      '@olanva/spec':
         specifier: workspace:*
         version: link:../packages/spec
-      '@fluxwren/testkit':
+      '@olanva/testkit':
         specifier: workspace:*
         version: link:../packages/testkit
-      '@fluxwren/worker':
+      '@olanva/worker':
         specifier: workspace:*
         version: link:../apps/worker
       '@hono/node-server':
@@ -554,13 +554,13 @@ importers:
 
   index:
     dependencies:
-      '@fluxwren/plugin-kit':
+      '@olanva/plugin-kit':
         specifier: workspace:*
         version: link:../packages/plugin-kit
 
   integrations/amplitude:
     dependencies:
-      '@fluxwren/plugin-kit':
+      '@olanva/plugin-kit':
         specifier: workspace:*
         version: link:../../packages/plugin-kit
       zod:
@@ -576,7 +576,7 @@ importers:
 
   integrations/bigquery:
     dependencies:
-      '@fluxwren/plugin-kit':
+      '@olanva/plugin-kit':
         specifier: workspace:*
         version: link:../../packages/plugin-kit
       zod:
@@ -589,7 +589,7 @@ importers:
 
   integrations/braze:
     dependencies:
-      '@fluxwren/plugin-kit':
+      '@olanva/plugin-kit':
         specifier: workspace:*
         version: link:../../packages/plugin-kit
       zod:
@@ -602,7 +602,7 @@ importers:
 
   integrations/brevo:
     dependencies:
-      '@fluxwren/plugin-kit':
+      '@olanva/plugin-kit':
         specifier: workspace:*
         version: link:../../packages/plugin-kit
       zod:
@@ -615,7 +615,7 @@ importers:
 
   integrations/clickhouse:
     dependencies:
-      '@fluxwren/plugin-kit':
+      '@olanva/plugin-kit':
         specifier: workspace:*
         version: link:../../packages/plugin-kit
       zod:
@@ -628,7 +628,7 @@ importers:
 
   integrations/customerio:
     dependencies:
-      '@fluxwren/plugin-kit':
+      '@olanva/plugin-kit':
         specifier: workspace:*
         version: link:../../packages/plugin-kit
       zod:
@@ -641,7 +641,7 @@ importers:
 
   integrations/dittofeed:
     dependencies:
-      '@fluxwren/plugin-kit':
+      '@olanva/plugin-kit':
         specifier: workspace:*
         version: link:../../packages/plugin-kit
       zod:
@@ -654,7 +654,7 @@ importers:
 
   integrations/google:
     dependencies:
-      '@fluxwren/plugin-kit':
+      '@olanva/plugin-kit':
         specifier: workspace:*
         version: link:../../packages/plugin-kit
       zod:
@@ -670,7 +670,7 @@ importers:
 
   integrations/hubspot:
     dependencies:
-      '@fluxwren/plugin-kit':
+      '@olanva/plugin-kit':
         specifier: workspace:*
         version: link:../../packages/plugin-kit
       zod:
@@ -683,7 +683,7 @@ importers:
 
   integrations/klaviyo:
     dependencies:
-      '@fluxwren/plugin-kit':
+      '@olanva/plugin-kit':
         specifier: workspace:*
         version: link:../../packages/plugin-kit
       zod:
@@ -696,7 +696,7 @@ importers:
 
   integrations/linkedin:
     dependencies:
-      '@fluxwren/plugin-kit':
+      '@olanva/plugin-kit':
         specifier: workspace:*
         version: link:../../packages/plugin-kit
       zod:
@@ -712,7 +712,7 @@ importers:
 
   integrations/mailchimp:
     dependencies:
-      '@fluxwren/plugin-kit':
+      '@olanva/plugin-kit':
         specifier: workspace:*
         version: link:../../packages/plugin-kit
       zod:
@@ -725,7 +725,7 @@ importers:
 
   integrations/meta:
     dependencies:
-      '@fluxwren/plugin-kit':
+      '@olanva/plugin-kit':
         specifier: workspace:*
         version: link:../../packages/plugin-kit
       zod:
@@ -741,7 +741,7 @@ importers:
 
   integrations/microsoft-ads:
     dependencies:
-      '@fluxwren/plugin-kit':
+      '@olanva/plugin-kit':
         specifier: workspace:*
         version: link:../../packages/plugin-kit
       zod:
@@ -757,7 +757,7 @@ importers:
 
   integrations/mixpanel:
     dependencies:
-      '@fluxwren/plugin-kit':
+      '@olanva/plugin-kit':
         specifier: workspace:*
         version: link:../../packages/plugin-kit
       zod:
@@ -776,7 +776,7 @@ importers:
 
   integrations/pinterest:
     dependencies:
-      '@fluxwren/plugin-kit':
+      '@olanva/plugin-kit':
         specifier: workspace:*
         version: link:../../packages/plugin-kit
       zod:
@@ -792,7 +792,7 @@ importers:
 
   integrations/pipedrive:
     dependencies:
-      '@fluxwren/plugin-kit':
+      '@olanva/plugin-kit':
         specifier: workspace:*
         version: link:../../packages/plugin-kit
       zod:
@@ -805,7 +805,7 @@ importers:
 
   integrations/postgres:
     dependencies:
-      '@fluxwren/plugin-kit':
+      '@olanva/plugin-kit':
         specifier: workspace:*
         version: link:../../packages/plugin-kit
       pg:
@@ -824,7 +824,7 @@ importers:
 
   integrations/posthog:
     dependencies:
-      '@fluxwren/plugin-kit':
+      '@olanva/plugin-kit':
         specifier: workspace:*
         version: link:../../packages/plugin-kit
       zod:
@@ -840,7 +840,7 @@ importers:
 
   integrations/salesforce:
     dependencies:
-      '@fluxwren/plugin-kit':
+      '@olanva/plugin-kit':
         specifier: workspace:*
         version: link:../../packages/plugin-kit
       zod:
@@ -853,7 +853,7 @@ importers:
 
   integrations/shopify:
     dependencies:
-      '@fluxwren/plugin-kit':
+      '@olanva/plugin-kit':
         specifier: workspace:*
         version: link:../../packages/plugin-kit
       zod:
@@ -866,7 +866,7 @@ importers:
 
   integrations/snapchat:
     dependencies:
-      '@fluxwren/plugin-kit':
+      '@olanva/plugin-kit':
         specifier: workspace:*
         version: link:../../packages/plugin-kit
       zod:
@@ -882,7 +882,7 @@ importers:
 
   integrations/snowflake:
     dependencies:
-      '@fluxwren/plugin-kit':
+      '@olanva/plugin-kit':
         specifier: workspace:*
         version: link:../../packages/plugin-kit
       zod:
@@ -895,7 +895,7 @@ importers:
 
   integrations/stripe:
     dependencies:
-      '@fluxwren/plugin-kit':
+      '@olanva/plugin-kit':
         specifier: workspace:*
         version: link:../../packages/plugin-kit
       zod:
@@ -908,7 +908,7 @@ importers:
 
   integrations/tiktok:
     dependencies:
-      '@fluxwren/plugin-kit':
+      '@olanva/plugin-kit':
         specifier: workspace:*
         version: link:../../packages/plugin-kit
       zod:
@@ -924,7 +924,7 @@ importers:
 
   integrations/webhook:
     dependencies:
-      '@fluxwren/plugin-kit':
+      '@olanva/plugin-kit':
         specifier: workspace:*
         version: link:../../packages/plugin-kit
       zod:
@@ -940,7 +940,7 @@ importers:
 
   integrations/woocommerce:
     dependencies:
-      '@fluxwren/plugin-kit':
+      '@olanva/plugin-kit':
         specifier: workspace:*
         version: link:../../packages/plugin-kit
       zod:
@@ -975,10 +975,10 @@ importers:
 
   packages/browser:
     devDependencies:
-      '@fluxwren/consent':
+      '@olanva/consent':
         specifier: workspace:*
         version: link:../consent
-      '@fluxwren/ids':
+      '@olanva/ids':
         specifier: workspace:*
         version: link:../ids
       tsdown:
@@ -987,32 +987,32 @@ importers:
 
   packages/cli:
     dependencies:
-      '@fluxwren/auth':
+      '@olanva/auth':
         specifier: workspace:*
         version: link:../auth
-      '@fluxwren/db':
+      '@olanva/db':
         specifier: workspace:*
         version: link:../db
-      '@fluxwren/spec':
+      '@olanva/spec':
         specifier: workspace:*
         version: link:../spec
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@cloudflare/workers-types@5.20261216.1)(@types/pg@8.23.1)(kysely@0.29.10)(pg@8.23.1)
     devDependencies:
-      '@fluxwren/api':
+      '@olanva/api':
         specifier: workspace:*
         version: link:../../apps/api
-      '@fluxwren/destinations':
+      '@olanva/destinations':
         specifier: workspace:*
         version: link:../destinations
-      '@fluxwren/ingest':
+      '@olanva/ingest':
         specifier: workspace:*
         version: link:../../apps/ingest
-      '@fluxwren/testkit':
+      '@olanva/testkit':
         specifier: workspace:*
         version: link:../testkit
-      '@fluxwren/worker':
+      '@olanva/worker':
         specifier: workspace:*
         version: link:../../apps/worker
       '@hono/node-server':
@@ -1027,13 +1027,13 @@ importers:
 
   packages/config:
     dependencies:
-      '@fluxwren/consent':
+      '@olanva/consent':
         specifier: workspace:*
         version: link:../consent
-      '@fluxwren/destinations':
+      '@olanva/destinations':
         specifier: workspace:*
         version: link:../destinations
-      '@fluxwren/spec':
+      '@olanva/spec':
         specifier: workspace:*
         version: link:../spec
       zod:
@@ -1073,73 +1073,73 @@ importers:
 
   packages/destinations:
     dependencies:
-      '@fluxwren/amplitude':
+      '@olanva/amplitude':
         specifier: workspace:*
         version: link:../../integrations/amplitude
-      '@fluxwren/bigquery':
+      '@olanva/bigquery':
         specifier: workspace:*
         version: link:../../integrations/bigquery
-      '@fluxwren/braze':
+      '@olanva/braze':
         specifier: workspace:*
         version: link:../../integrations/braze
-      '@fluxwren/brevo':
+      '@olanva/brevo':
         specifier: workspace:*
         version: link:../../integrations/brevo
-      '@fluxwren/clickhouse':
+      '@olanva/clickhouse':
         specifier: workspace:*
         version: link:../../integrations/clickhouse
-      '@fluxwren/customerio':
+      '@olanva/customerio':
         specifier: workspace:*
         version: link:../../integrations/customerio
-      '@fluxwren/dittofeed':
+      '@olanva/dittofeed':
         specifier: workspace:*
         version: link:../../integrations/dittofeed
-      '@fluxwren/google':
+      '@olanva/google':
         specifier: workspace:*
         version: link:../../integrations/google
-      '@fluxwren/hubspot':
+      '@olanva/hubspot':
         specifier: workspace:*
         version: link:../../integrations/hubspot
-      '@fluxwren/klaviyo':
+      '@olanva/klaviyo':
         specifier: workspace:*
         version: link:../../integrations/klaviyo
-      '@fluxwren/linkedin':
+      '@olanva/linkedin':
         specifier: workspace:*
         version: link:../../integrations/linkedin
-      '@fluxwren/mailchimp':
+      '@olanva/mailchimp':
         specifier: workspace:*
         version: link:../../integrations/mailchimp
-      '@fluxwren/meta':
+      '@olanva/meta':
         specifier: workspace:*
         version: link:../../integrations/meta
-      '@fluxwren/microsoft-ads':
+      '@olanva/microsoft-ads':
         specifier: workspace:*
         version: link:../../integrations/microsoft-ads
-      '@fluxwren/mixpanel':
+      '@olanva/mixpanel':
         specifier: workspace:*
         version: link:../../integrations/mixpanel
-      '@fluxwren/pinterest':
+      '@olanva/pinterest':
         specifier: workspace:*
         version: link:../../integrations/pinterest
-      '@fluxwren/plugin-kit':
+      '@olanva/plugin-kit':
         specifier: workspace:*
         version: link:../plugin-kit
-      '@fluxwren/postgres':
+      '@olanva/postgres':
         specifier: workspace:*
         version: link:../../integrations/postgres
-      '@fluxwren/posthog':
+      '@olanva/posthog':
         specifier: workspace:*
         version: link:../../integrations/posthog
-      '@fluxwren/snapchat':
+      '@olanva/snapchat':
         specifier: workspace:*
         version: link:../../integrations/snapchat
-      '@fluxwren/snowflake':
+      '@olanva/snowflake':
         specifier: workspace:*
         version: link:../../integrations/snowflake
-      '@fluxwren/tiktok':
+      '@olanva/tiktok':
         specifier: workspace:*
         version: link:../../integrations/tiktok
-      '@fluxwren/webhook':
+      '@olanva/webhook':
         specifier: workspace:*
         version: link:../../integrations/webhook
     devDependencies:
@@ -1151,10 +1151,10 @@ importers:
 
   packages/insights:
     dependencies:
-      '@fluxwren/db':
+      '@olanva/db':
         specifier: workspace:*
         version: link:../db
-      '@fluxwren/spec':
+      '@olanva/spec':
         specifier: workspace:*
         version: link:../spec
       drizzle-orm:
@@ -1177,10 +1177,10 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
     devDependencies:
-      '@fluxwren/ids':
+      '@olanva/ids':
         specifier: workspace:*
         version: link:../ids
-      '@fluxwren/spec':
+      '@olanva/spec':
         specifier: workspace:*
         version: link:../spec
       '@types/node':
@@ -1195,16 +1195,16 @@ importers:
 
   packages/plugins:
     dependencies:
-      '@fluxwren/db':
+      '@olanva/db':
         specifier: workspace:*
         version: link:../db
-      '@fluxwren/destinations':
+      '@olanva/destinations':
         specifier: workspace:*
         version: link:../destinations
-      '@fluxwren/plugin-kit':
+      '@olanva/plugin-kit':
         specifier: workspace:*
         version: link:../plugin-kit
-      '@fluxwren/sources':
+      '@olanva/sources':
         specifier: workspace:*
         version: link:../sources
       drizzle-orm:
@@ -1226,19 +1226,19 @@ importers:
 
   packages/server:
     devDependencies:
-      '@fluxwren/cookies':
+      '@olanva/cookies':
         specifier: workspace:*
         version: link:../cookies
-      '@fluxwren/db':
+      '@olanva/db':
         specifier: workspace:*
         version: link:../db
-      '@fluxwren/ids':
+      '@olanva/ids':
         specifier: workspace:*
         version: link:../ids
-      '@fluxwren/ingest':
+      '@olanva/ingest':
         specifier: workspace:*
         version: link:../../apps/ingest
-      '@fluxwren/testkit':
+      '@olanva/testkit':
         specifier: workspace:*
         version: link:../testkit
       '@hono/node-server':
@@ -1262,40 +1262,40 @@ importers:
 
   packages/sources:
     dependencies:
-      '@fluxwren/google':
+      '@olanva/google':
         specifier: workspace:*
         version: link:../../integrations/google
-      '@fluxwren/hubspot':
+      '@olanva/hubspot':
         specifier: workspace:*
         version: link:../../integrations/hubspot
-      '@fluxwren/linkedin':
+      '@olanva/linkedin':
         specifier: workspace:*
         version: link:../../integrations/linkedin
-      '@fluxwren/meta':
+      '@olanva/meta':
         specifier: workspace:*
         version: link:../../integrations/meta
-      '@fluxwren/pipedrive':
+      '@olanva/pipedrive':
         specifier: workspace:*
         version: link:../../integrations/pipedrive
-      '@fluxwren/plugin-kit':
+      '@olanva/plugin-kit':
         specifier: workspace:*
         version: link:../plugin-kit
-      '@fluxwren/salesforce':
+      '@olanva/salesforce':
         specifier: workspace:*
         version: link:../../integrations/salesforce
-      '@fluxwren/shopify':
+      '@olanva/shopify':
         specifier: workspace:*
         version: link:../../integrations/shopify
-      '@fluxwren/stripe':
+      '@olanva/stripe':
         specifier: workspace:*
         version: link:../../integrations/stripe
-      '@fluxwren/tiktok':
+      '@olanva/tiktok':
         specifier: workspace:*
         version: link:../../integrations/tiktok
-      '@fluxwren/webhook':
+      '@olanva/webhook':
         specifier: workspace:*
         version: link:../../integrations/webhook
-      '@fluxwren/woocommerce':
+      '@olanva/woocommerce':
         specifier: workspace:*
         version: link:../../integrations/woocommerce
       zod:
@@ -1308,7 +1308,7 @@ importers:
 
   packages/spec:
     dependencies:
-      '@fluxwren/ids':
+      '@olanva/ids':
         specifier: workspace:*
         version: link:../ids
       zod:
@@ -1320,7 +1320,7 @@ importers:
       '@aws-sdk/client-s3':
         specifier: 3.1194.0
         version: 3.1194.0
-      '@fluxwren/db':
+      '@olanva/db':
         specifier: workspace:*
         version: link:../db
       pg:

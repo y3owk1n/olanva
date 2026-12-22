@@ -2,11 +2,11 @@ import { and, asc, desc, eq, gte, lt, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
-import { cspReports, deliveries, drafts, events, replays, sources, violations, warehouseState, workspaces, type Tx } from "@fluxwren/db";
-import { configSchema, route, type Config, type Unrouted } from "@fluxwren/config";
-import { commerce, STANDARD_EVENTS } from "@fluxwren/spec";
-import type { DestinationModule } from "@fluxwren/destinations";
-import { cameBy } from "@fluxwren/insights";
+import { cspReports, deliveries, drafts, events, replays, sources, violations, warehouseState, workspaces, type Tx } from "@olanva/db";
+import { configSchema, route, type Config, type Unrouted } from "@olanva/config";
+import { commerce, STANDARD_EVENTS } from "@olanva/spec";
+import type { DestinationModule } from "@olanva/destinations";
+import { cameBy } from "@olanva/insights";
 import { audit } from "./audit.js";
 import { published, versionConfig } from "./drafts.js";
 import { ApiError, need, type ApiDeps, type Env } from "./context.js";
@@ -206,8 +206,8 @@ export function observe(deps: ApiDeps) {
     const ws = c.get("member").workspaceId;
     const days = Number(z.enum(["1", "7", "30"]).catch("7").parse(c.req.query("days")));
     const since = new Date(deps.now().getTime() - days * 86_400_000).toISOString();
-    // Not what Fluxwren made itself, such as an audience entry.
-    const mine = sql`e.type in ('track', 'page') and e.body->'context'->'library'->>'name' is distinct from 'fluxwren'`;
+    // Not what Olanva made itself, such as an audience entry.
+    const mine = sql`e.type in ('track', 'page') and e.body->'context'->'library'->>'name' is distinct from 'olanva'`;
     const [came, went, failed, batches] = await c.get("ws")((tx) =>
       Promise.all([
         tx.execute<{ event: string; n: number; at: string }>(sql`select coalesce(e.name, e.type) as event, count(distinct e.event_id)::int as n, max(e.received_at) as at from events e where e.workspace_id = ${ws} and e.received_at >= ${since}::timestamptz and ${mine} group by 1 order by 2 desc limit 200`),
@@ -333,7 +333,7 @@ export function observe(deps: ApiDeps) {
     return c.json({ since, rules: [...rules.values()].sort((a, b) => b.total - a.total) });
   });
 
-  // The live event tail, as `fluxwren tail` shows it (B12), for this workspace only.
+  // The live event tail, as `olanva tail` shows it (B12), for this workspace only.
   w.get("/tail", (c) => {
     const ws = c.get("member").workspaceId;
     const f = c.req.query();

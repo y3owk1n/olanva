@@ -1,17 +1,17 @@
-import type { SourceModule } from "@fluxwren/plugin-kit";
-import { fluxwren as google } from "@fluxwren/google";
-import { fluxwren as hubspot } from "@fluxwren/hubspot";
-import { fluxwren as linkedin } from "@fluxwren/linkedin";
-import { fluxwren as meta } from "@fluxwren/meta";
-import { fluxwren as pipedrive } from "@fluxwren/pipedrive";
-import { fluxwren as salesforce } from "@fluxwren/salesforce";
-import { fluxwren as shopify } from "@fluxwren/shopify";
-import { fluxwren as stripe } from "@fluxwren/stripe";
-import { fluxwren as tiktok } from "@fluxwren/tiktok";
-import { fluxwren as webhook } from "@fluxwren/webhook";
-import { fluxwren as woocommerce } from "@fluxwren/woocommerce";
+import type { SourceModule } from "@olanva/plugin-kit";
+import { olanva as google } from "@olanva/google";
+import { olanva as hubspot } from "@olanva/hubspot";
+import { olanva as linkedin } from "@olanva/linkedin";
+import { olanva as meta } from "@olanva/meta";
+import { olanva as pipedrive } from "@olanva/pipedrive";
+import { olanva as salesforce } from "@olanva/salesforce";
+import { olanva as shopify } from "@olanva/shopify";
+import { olanva as stripe } from "@olanva/stripe";
+import { olanva as tiktok } from "@olanva/tiktok";
+import { olanva as webhook } from "@olanva/webhook";
+import { olanva as woocommerce } from "@olanva/woocommerce";
 
-export * from "@fluxwren/plugin-kit";
+export * from "@olanva/plugin-kit";
 
 // Every source connector, by name (D27), from the built-in plugins that have sources (D37), in
 // the order the console lists them.

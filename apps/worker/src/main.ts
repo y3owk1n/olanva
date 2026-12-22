@@ -1,7 +1,7 @@
 import { hostname } from "node:os";
-import { connect } from "@fluxwren/db";
-import { catalogue } from "@fluxwren/destinations";
-import { Plugins } from "@fluxwren/plugins";
+import { connect } from "@olanva/db";
+import { catalogue } from "@olanva/destinations";
+import { Plugins } from "@olanva/plugins";
 import { checkAlerts } from "./alerts.js";
 import { sendSummaries } from "./summaries.js";
 import { evaluateAudiences } from "./audiences/evaluate.js";
@@ -23,13 +23,13 @@ import { VersionCache } from "./routing/versions.js";
 import { runWarehouses } from "./warehouse.js";
 
 const key = secretKeyFromEnv();
-const retentionDays = Number(process.env["FW_EVENT_RETENTION_DAYS"] ?? 90);
-const rollupDays = Number(process.env["FW_ROLLUP_DAYS"] ?? 90);
-const rawDays = Number(process.env["FW_RAW_RETENTION_DAYS"] ?? 90);
+const retentionDays = Number(process.env["OLANVA_EVENT_RETENTION_DAYS"] ?? 90);
+const rollupDays = Number(process.env["OLANVA_ROLLUP_DAYS"] ?? 90);
+const rawDays = Number(process.env["OLANVA_RAW_RETENTION_DAYS"] ?? 90);
 const db = connect(env("DATABASE_URL"));
 // The admin's plugins (D30), before anything routes or syncs, then kept in step (B235).
-const registry = process.env["FW_NPM_REGISTRY"];
-const plugins = new Plugins(db, { dir: process.env["FW_PLUGIN_DIR"] ?? "plugins", ...(registry && { registry }) });
+const registry = process.env["OLANVA_NPM_REGISTRY"];
+const plugins = new Plugins(db, { dir: process.env["OLANVA_PLUGIN_DIR"] ?? "plugins", ...(registry && { registry }) });
 await plugins.sync();
 plugins.watch();
 const versions = new VersionCache(db);
@@ -52,9 +52,9 @@ const loops = [
   every("privacy requests", 2000, () => runPrivacy({ ...deps, s3, bucket })),
   every("erasure status", 3_600_000, () => pollErasures(deps)),
   every("export expiry", 3_600_000, () => expireExports(db)),
-  every("alerts", 60_000, () => checkAlerts({ db, now: systemClock, secretKey: key, publicUrl: process.env["FW_PUBLIC_URL"] ?? "", ...(mail ? { mail } : {}) })),
-  every("exchange rates", 5 * 60_000, rateReader({ db, now: systemClock, url: process.env["FW_RATES_URL"] || undefined })),
-  every("weekly summaries", 5000, async () => void (await sendSummaries({ db, now: systemClock, secretKey: key, publicUrl: process.env["FW_PUBLIC_URL"] ?? "", ...(mail ? { mail } : {}) }))),
+  every("alerts", 60_000, () => checkAlerts({ db, now: systemClock, secretKey: key, publicUrl: process.env["OLANVA_PUBLIC_URL"] ?? "", ...(mail ? { mail } : {}) })),
+  every("exchange rates", 5 * 60_000, rateReader({ db, now: systemClock, url: process.env["OLANVA_RATES_URL"] || undefined })),
+  every("weekly summaries", 5000, async () => void (await sendSummaries({ db, now: systemClock, secretKey: key, publicUrl: process.env["OLANVA_PUBLIC_URL"] ?? "", ...(mail ? { mail } : {}) }))),
   every("dedup prune", 3_600_000, async () => void (await pruneIngestDedup(db))),
   every("event prune", 3_600_000, () => pruneEvents(db, retentionDays)),
   every("rollup prune", 3_600_000, () => pruneRollups(db, rollupDays)),

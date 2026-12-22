@@ -1,6 +1,6 @@
 import type { PoolClient } from "pg";
-import type { Db } from "@fluxwren/db";
-import { TAIL_CHANNEL, type TailSummary } from "@fluxwren/spec";
+import type { Db } from "@olanva/db";
+import { TAIL_CHANNEL, type TailSummary } from "@olanva/spec";
 
 type Listener = { ws: string; send: (e: TailSummary) => void };
 

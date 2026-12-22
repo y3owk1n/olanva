@@ -1,8 +1,8 @@
-import type { BrowserPart } from "@fluxwren/plugin-kit/browser";
+import type { BrowserPart } from "@olanva/plugin-kit/browser";
 import { gtag, loadGtag } from "../google/gtag.js";
 import { ga4Event, type Ga4Settings } from "./map.js";
 
-// GA4 through the Google tag, with its automatic page view off, so it sends only what Fluxwren
+// GA4 through the Google tag, with its automatic page view off, so it sends only what Olanva
 // routes to it.
 export const part: BrowserPart<Ga4Settings> = {
   async load(s) {

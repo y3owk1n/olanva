@@ -1,5 +1,5 @@
 {
-  "name": "@fluxwren/browser",
+  "name": "@olanva/browser",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -16,8 +16,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {
-    "@fluxwren/consent": "workspace:*",
-    "@fluxwren/ids": "workspace:*",
+    "@olanva/consent": "workspace:*",
+    "@olanva/ids": "workspace:*",
     "tsdown": "0.23.11"
   }
 }

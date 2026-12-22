@@ -1,5 +1,5 @@
 {
-  "name": "@fluxwren/seed",
+  "name": "@olanva/seed",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -9,13 +9,13 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {
-    "@fluxwren/api": "workspace:*",
-    "@fluxwren/auth": "workspace:*",
-    "@fluxwren/config": "workspace:*",
-    "@fluxwren/db": "workspace:*",
-    "@fluxwren/destinations": "workspace:*",
-    "@fluxwren/ingest": "workspace:*",
-    "@fluxwren/worker": "workspace:*",
+    "@olanva/api": "workspace:*",
+    "@olanva/auth": "workspace:*",
+    "@olanva/config": "workspace:*",
+    "@olanva/db": "workspace:*",
+    "@olanva/destinations": "workspace:*",
+    "@olanva/ingest": "workspace:*",
+    "@olanva/worker": "workspace:*",
     "@aws-sdk/client-s3": "3.1194.0",
     "@types/node": "26.6.12",
     "@types/pg": "8.23.1",

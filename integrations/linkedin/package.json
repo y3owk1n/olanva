@@ -1,5 +1,5 @@
 {
-  "name": "@fluxwren/linkedin",
+  "name": "@olanva/linkedin",
   "version": "0.0.0",
   "private": true,
   "description": "LinkedIn Conversions API, and what the ads cost.",
@@ -17,14 +17,14 @@
     "test": "pnpm run typecheck && vitest run"
   },
   "dependencies": {
-    "@fluxwren/plugin-kit": "workspace:*",
+    "@olanva/plugin-kit": "workspace:*",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "26.6.12",
     "vitest": "5.1.2"
   },
-  "fluxwren": {
+  "olanva": {
     "kit": "^0.1.0",
     "modules": [
       {

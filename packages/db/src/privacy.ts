@@ -4,7 +4,7 @@ import { identifierKeys, suppressions } from "./schema.js";
 import type { Tx } from "./index.js";
 
 // An identifier as suppressions and raw log keys know it (D12, B90). type and value as the
-// graph keeps them (normaliseId in @fluxwren/config).
+// graph keeps them (normaliseId in @olanva/config).
 export const idHash = (type: string, value: string) => createHash("sha256").update(`${type}\n${value}`).digest("hex");
 
 export type Key = { id: string; key: Buffer };

@@ -1,6 +1,6 @@
 import { z } from "zod";
-import type { Member } from "@fluxwren/plugin-kit";
-import { body, defineAudience, oneByOne, traitsSetting } from "@fluxwren/plugin-kit/engagement";
+import type { Member } from "@olanva/plugin-kit";
+import { body, defineAudience, oneByOne, traitsSetting } from "@olanva/plugin-kit/engagement";
 
 // Klaviyo lists, with traits as profile properties (D29). From Klaviyo's docs, read 2026-12-21
 // (prd/research/engagement-klaviyo-customerio-braze.md). Not verified against a live account.

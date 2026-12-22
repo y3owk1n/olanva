@@ -81,7 +81,7 @@ function build(q: { modules: Module[]; connectors: Connector[]; listed: Listed[]
   return [...tools.values()].sort((a, b) => a.title.localeCompare(b.title));
 }
 
-// D37, B244: every tool in one place, whether it comes with Fluxwren or is a plugin.
+// D37, B244: every tool in one place, whether it comes with Olanva or is a plugin.
 export function Tools() {
   const me = useMe();
   const admin = me.data?.instanceAdmin ?? false;
@@ -247,7 +247,7 @@ function NoMatch({ search, admin, onLookUp, onClear }: { search: string; admin: 
           Show all tools
         </Button>
         {search && admin && pkg && <Button onClick={() => onLookUp(search)}>Look on npm</Button>}
-        {search && !admin && <CopyButton value={`Could you add ${search} to Fluxwren? We'd like to send our events to it. Tools are added at ${location.origin}/tools`} label="Copy a request for an admin" text="Copy request" />}
+        {search && !admin && <CopyButton value={`Could you add ${search} to Olanva? We'd like to send our events to it. Tools are added at ${location.origin}/tools`} label="Copy a request for an admin" text="Copy request" />}
       </EmptyContent>
     </Empty>
   );
@@ -275,7 +275,7 @@ function AddByName({ onPick }: { onPick: (pkg: string, version: string) => void 
             <DialogTitle>Add your own tool</DialogTitle>
             <DialogDescription>For a plugin your team or an agency made. You see what it does before it installs.</DialogDescription>
           </DialogHeader>
-          <TextField label="npm package" name="package" placeholder="fluxwren-acme" required maxLength={214} autoFocus />
+          <TextField label="npm package" name="package" placeholder="olanva-acme" required maxLength={214} autoFocus />
           <TextField label="Version" name="version" placeholder="Latest" maxLength={64} />
           <DialogFooter>
             <Button type="submit">See what it does</Button>

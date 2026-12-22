@@ -1,4 +1,4 @@
-// What both demo sites share: the cookie bar, and a panel that shows each thing sent to Fluxwren and
+// What both demo sites share: the cookie bar, and a panel that shows each thing sent to Olanva and
 // whether it arrived. It watches the tag from outside, so the tag runs as it does on any site.
 (() => {
   const COOKIES = "demo-cookies";
@@ -23,7 +23,7 @@
   };
   const seen = (body) => {
     const batch = JSON.parse(body).batch ?? [];
-    // Something the page itself never called, such as a click Fluxwren was told to catch.
+    // Something the page itself never called, such as a click Olanva was told to catch.
     for (const e of batch) if (!rows.some((r) => r.id === e.messageId)) add(e.messageId, e.event ?? e.type, e.properties ?? {}, "sending", true);
     return batch.map((e) => e.messageId);
   };
@@ -82,7 +82,7 @@
         const li = el("li", { className: `${r.state}${shown.has(r.id) ? "" : " new"}` });
         const state = el("span", { className: "state", textContent: STATE[r.state] });
         li.append(el("span", { className: "dot", ariaHidden: "true" }), el("span", { className: "says" }, el("b", { textContent: r.says }), el("code", { textContent: r.name }), state));
-        if (r.state === "arrived") state.append(" ", el("a", { href: `${consoleUrl}/events/${r.id}`, target: "fluxwren", textContent: "See it" }));
+        if (r.state === "arrived") state.append(" ", el("a", { href: `${consoleUrl}/events/${r.id}`, target: "olanva", textContent: "See it" }));
         return li;
       }),
     );
@@ -94,7 +94,7 @@
     answer = purposes;
     localStorage.setItem(COOKIES, JSON.stringify(purposes));
     for (const r of rows) if (r.state === "waiting") r.state = "sending";
-    void fluxwren.consent(purposes);
+    void olanva.consent(purposes);
     bar();
     draw();
   }
@@ -112,7 +112,7 @@
   async function forget() {
     await realFetch("/forget", { method: "POST" });
     localStorage.removeItem(COOKIES);
-    for (const k of Object.keys(localStorage)) if (k.startsWith("fw_")) localStorage.removeItem(k);
+    for (const k of Object.keys(localStorage)) if (k.startsWith("ol_")) localStorage.removeItem(k);
     sessionStorage.clear();
     rows = [];
     location.href = location.pathname;
@@ -141,16 +141,16 @@
       return says;
     };
     for (const method of ["track", "page", "identify"]) {
-      const real = fluxwren[method].bind(fluxwren);
-      fluxwren[method] = (...args) => {
+      const real = olanva[method].bind(olanva);
+      olanva[method] = (...args) => {
         const id = real(...args);
         add(id, method === "track" ? args[0] : method, args[1] ?? {}, answer ? "sending" : "waiting");
         return id;
       };
     }
-    panel = el("aside", { className: "panel", ariaLabel: "What Fluxwren hears" });
+    panel = el("aside", { className: "panel", ariaLabel: "What Olanva hears" });
     panel.innerHTML = `
-      <header><h2>What Fluxwren hears</h2><p data-summary></p></header>
+      <header><h2>What Olanva hears</h2><p data-summary></p></header>
       <ol data-rows aria-live="polite"></ol>
       <div class="tools">
         <p>Arrive again as if from</p>
@@ -158,7 +158,7 @@
         <p class="hint" hidden></p>
         <p class="line"><span data-cookies></span> <button type="button" data-change>Change</button></p>
         <p class="line"><button type="button" data-forget>Be a new visitor</button></p>
-        <p class="line"><a href="${consoleUrl}/events" target="fluxwren">Watch in the console</a></p>
+        <p class="line"><a href="${consoleUrl}/events" target="olanva">Watch in the console</a></p>
       </div>`;
     for (const [label, tags] of options.from) {
       const a = el("a", { href: `${location.pathname}?${new URLSearchParams(tags)}`, textContent: label });
@@ -168,7 +168,7 @@
     if (label) {
       const hint = panel.querySelector(".hint");
       hint.hidden = false;
-      hint.append(`${options.wins}, and `, el("a", { href: `${consoleUrl}/performance?days=7`, target: "fluxwren", textContent: "Performance" }), ` credits ${label[0].toLowerCase()}${label.slice(1)}, under the campaign ${from}.`);
+      hint.append(`${options.wins}, and `, el("a", { href: `${consoleUrl}/performance?days=7`, target: "olanva", textContent: "Performance" }), ` credits ${label[0].toLowerCase()}${label.slice(1)}, under the campaign ${from}.`);
     }
     panel.querySelector("[data-change]").onclick = () => bar(true);
     panel.querySelector("[data-forget]").onclick = () => void forget();
@@ -176,10 +176,10 @@
     cookies.append(el("p", { textContent: "May we count your visit, and show you ads that fit?" }), el("div", {}, ...ANSWERS.map(([label, purposes]) => el("button", { type: "button", textContent: label, onclick: () => choose(purposes) }))));
     document.querySelector(".stage").append(panel);
     document.body.append(cookies);
-    if (answer) void fluxwren.consent(answer);
+    if (answer) void olanva.consent(answer);
     bar();
     draw();
-    fluxwren.page();
+    olanva.page();
   }
 
   window.demo = { start, said };

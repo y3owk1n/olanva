@@ -1,1 +1,1 @@
-export { snippet } from "@fluxwren/recipes";
+export { snippet } from "@olanva/recipes";

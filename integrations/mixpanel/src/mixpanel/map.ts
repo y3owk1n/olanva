@@ -1,5 +1,5 @@
-import { uuidv5 } from "@fluxwren/plugin-kit/ids";
-import type { RoutedEvent } from "@fluxwren/plugin-kit";
+import { uuidv5 } from "@olanva/plugin-kit/ids";
+import type { RoutedEvent } from "@olanva/plugin-kit";
 
 // Pure, so the browser part shares it. From docs.mixpanel.com/reference/import-events and
 // the Simplified ID Merge page (read 2026-12-21).
@@ -45,7 +45,7 @@ export function mapMixpanel(e: RoutedEvent, s: MixpanelSettings): MixpanelPayloa
       ...(anonymousId ? { $device_id: anonymousId } : {}),
       ...(userId ? { $user_id: userId } : {}),
       ...(ctx["ip"] ? { ip: ctx["ip"] } : {}),
-      mp_lib: "fluxwren",
+      mp_lib: "olanva",
     },
   };
 }

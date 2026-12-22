@@ -13,7 +13,7 @@ import { PageHeader } from "@/app/shell";
 import { Story } from "@/components/story";
 import { ApiFailure, get, type Profile, type ProfileActivity, type RecentPerson } from "@/lib/api";
 import { ago, count, plural, when } from "@/lib/format";
-import { channelOf } from "@fluxwren/insights/channels";
+import { channelOf } from "@olanva/insights/channels";
 import { did, money } from "@/lib/insights";
 import { cn } from "@/lib/utils";
 import { Failed, showError, useWorkspace } from "@/lib/workspace";

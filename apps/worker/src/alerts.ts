@@ -1,9 +1,9 @@
 import { and, eq, gte, isNull, sql } from "drizzle-orm";
-import { decryptSecrets } from "@fluxwren/config";
-import { parseDuration } from "@fluxwren/destinations";
-import { alertRules, alerts, asSystem, deliveries, events, sources, sourceState, type Db } from "@fluxwren/db";
-import { postChat } from "@fluxwren/insights";
-import { connectors } from "@fluxwren/sources";
+import { decryptSecrets } from "@olanva/config";
+import { parseDuration } from "@olanva/destinations";
+import { alertRules, alerts, asSystem, deliveries, events, sources, sourceState, type Db } from "@olanva/db";
+import { postChat } from "@olanva/insights";
+import { connectors } from "@olanva/sources";
 
 export type Mailer = (to: string[], subject: string, text: string, html?: string) => Promise<void>;
 
@@ -82,7 +82,7 @@ async function notify(deps: AlertDeps, rule: typeof alertRules.$inferSelect, mes
   const out: Record<string, string> = {};
   const look = deps.publicUrl ? ` ${deps.publicUrl}/w/${rule.workspaceId}/health` : "";
   if (rule.slack) {
-    const text = `Fluxwren alert. ${message}.${look}`;
+    const text = `Olanva alert. ${message}.${look}`;
     // Mentions are off in Discord, so an event's name can't ping a channel.
     const to = rule.chat ?? "slack";
     try {
@@ -92,10 +92,10 @@ async function notify(deps: AlertDeps, rule: typeof alertRules.$inferSelect, mes
     }
   }
   if (rule.emails.length) {
-    if (!deps.mail) out["email"] = "email is off. Set FW_SMTP_URL and FW_MAIL_FROM";
+    if (!deps.mail) out["email"] = "email is off. Set OLANVA_SMTP_URL and OLANVA_MAIL_FROM";
     else {
       try {
-        await deps.mail(rule.emails, `Fluxwren alert: ${message}`, `${message}.${look}`);
+        await deps.mail(rule.emails, `Olanva alert: ${message}`, `${message}.${look}`);
         out["email"] = "sent";
       } catch (err) {
         out["email"] = `could not send email: ${err instanceof Error ? err.message : String(err)}`;

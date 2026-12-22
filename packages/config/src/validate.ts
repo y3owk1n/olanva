@@ -1,6 +1,6 @@
 import { z } from "zod";
-import type { DestinationModule } from "@fluxwren/destinations";
-import { policy, type Policy } from "@fluxwren/consent";
+import type { DestinationModule } from "@olanva/destinations";
+import { policy, type Policy } from "@olanva/consent";
 import { schemaIssue } from "./plan.js";
 import { configSchema, type AudienceRule, type Config } from "./schema.js";
 
@@ -95,7 +95,7 @@ function audienceIssues(config: Config, catalogue: Record<string, DestinationMod
 }
 
 // Everything publish checks (B38): the shape, each module's settings, and names that must exist.
-// rollupDays is the lookback (FW_ROLLUP_DAYS), 90 by default.
+// rollupDays is the lookback (OLANVA_ROLLUP_DAYS), 90 by default.
 export function validateConfig(
   body: unknown,
   ctx: { catalogue: Record<string, DestinationModule<any>>; sourceNames: readonly string[]; rollupDays?: number },

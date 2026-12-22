@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
-import { DEFAULT_CONSENT, DEFAULT_IDENTITY, startAdapter, type Adapter, type ConsentItem, type IdentityItem } from "@fluxwren/consent";
+import { DEFAULT_CONSENT, DEFAULT_IDENTITY, startAdapter, type Adapter, type ConsentItem, type IdentityItem } from "@olanva/consent";
 import { Check, X } from "lucide-react";
 import { Reveal } from "@/components/reveal";
 import { Badge } from "@/components/ui/badge";
@@ -21,7 +21,7 @@ type Kind = Adapter["adapter"];
 
 const TOOLS: Record<Kind, { label: string; help: string; ids?: string }> = {
   none: { label: "No consent banner", help: "Every visitor gets the purposes ticked here as the page loads. Only for sites where no law asks for consent." },
-  api: { label: "Our own banner", help: "Your site's own banner tells Fluxwren what each visitor chose. It takes one line from your developer." },
+  api: { label: "Our own banner", help: "Your site's own banner tells Olanva what each visitor chose. It takes one line from your developer." },
   tcf: { label: "An IAB TCF banner", help: "Read from the banner's __tcfapi. A purpose here is granted when the visitor consents to every TCF purpose listed for it.", ids: "TCF purpose numbers, such as 1, 8" },
   gpp: { label: "An IAB GPP banner", help: "Read from the banner's __gpp. European visitors use the TCF numbers. A US visitor's opt-out of sale, sharing or targeted ads withdraws the purposes ticked below.", ids: "TCF purpose numbers, such as 1, 8" },
   gcm: { label: "Google consent mode", help: "Read from the consent calls your banner makes with gtag. A purpose here is granted when every signal listed for it is granted.", ids: "analytics_storage, ad_storage, ad_user_data, ad_personalization, functionality_storage, personalization_storage, security_storage" },
@@ -225,7 +225,7 @@ function Mapping({ consent, edit, change }: { consent: ConsentItem; edit: boolea
     return (
       <Reveal label="The line for your developer">
         <p className="mt-2 mb-2 text-sm text-muted-foreground">Call it with the purposes the visitor chose, on every page and on every change. Events wait until it is called.</p>
-        <pre className="overflow-x-auto rounded-md bg-secondary px-4 py-3 font-mono text-[13px]">{`fluxwren.consent(["${consent.purposes[0] ?? "analytics"}"]);`}</pre>
+        <pre className="overflow-x-auto rounded-md bg-secondary px-4 py-3 font-mono text-[13px]">{`olanva.consent(["${consent.purposes[0] ?? "analytics"}"]);`}</pre>
       </Reveal>
     );
   if (a.adapter === "none")

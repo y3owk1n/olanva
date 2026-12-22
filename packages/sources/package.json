@@ -1,5 +1,5 @@
 {
-  "name": "@fluxwren/sources",
+  "name": "@olanva/sources",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -15,18 +15,18 @@
     "watch": "tsc -p tsconfig.build.json --watch --preserveWatchOutput"
   },
   "dependencies": {
-    "@fluxwren/google": "workspace:*",
-    "@fluxwren/hubspot": "workspace:*",
-    "@fluxwren/linkedin": "workspace:*",
-    "@fluxwren/meta": "workspace:*",
-    "@fluxwren/pipedrive": "workspace:*",
-    "@fluxwren/plugin-kit": "workspace:*",
-    "@fluxwren/salesforce": "workspace:*",
-    "@fluxwren/shopify": "workspace:*",
-    "@fluxwren/stripe": "workspace:*",
-    "@fluxwren/tiktok": "workspace:*",
-    "@fluxwren/webhook": "workspace:*",
-    "@fluxwren/woocommerce": "workspace:*",
+    "@olanva/google": "workspace:*",
+    "@olanva/hubspot": "workspace:*",
+    "@olanva/linkedin": "workspace:*",
+    "@olanva/meta": "workspace:*",
+    "@olanva/pipedrive": "workspace:*",
+    "@olanva/plugin-kit": "workspace:*",
+    "@olanva/salesforce": "workspace:*",
+    "@olanva/shopify": "workspace:*",
+    "@olanva/stripe": "workspace:*",
+    "@olanva/tiktok": "workspace:*",
+    "@olanva/webhook": "workspace:*",
+    "@olanva/woocommerce": "workspace:*",
     "zod": "4.6.7"
   },
   "devDependencies": {

@@ -21,12 +21,12 @@ payload a destination module produces. The tag is the build order step in
 - B4 [1] Every accepted event appears in the raw log within 60 seconds,
   under the partition for its source and receive hour.
 - B5 [4] The first response that carries the identity purpose as granted
-  sets `fw_id`, `HttpOnly`, `Secure`, `SameSite=Lax`, on the request's host
+  sets `ol_id`, `HttpOnly`, `Secure`, `SameSite=Lax`, on the request's host
   with a 400 day max age. Every later response refreshes its expiry. Before
-  that purpose is granted, or after it is denied, no `fw_id` is set and
+  that purpose is granted, or after it is denied, no `ol_id` is set and
   events carry a page-scoped anonymous id marked `ephemeral`.
 - B13 [4] A response to a consent answer that changes consent sets
-  `fw_consent` with the granted purposes, the time and the config version.
+  `ol_consent` with the granted purposes, the time and the config version.
   The page sends each answer on its own, so a withdrawal reaches the cookie
   even when no event follows. Responses that set or carry identity are
   `private, no-store`.
@@ -49,12 +49,12 @@ payload a destination module produces. The tag is the build order step in
   none.
 - B11 [3] `/v1/sdk.js` for a source whose published destinations are all
   `server` path contains no destination browser code.
-- B12 [1] `fluxwren tail` prints events as the collector accepts them, filtered by
+- B12 [1] `olanva tail` prints events as the collector accepts them, filtered by
   source, event name or identifier.
 - B15 [1] When the collector rejects a batch for one invalid event, the
   browser SDK drops that event and sends the others in its queue.
-- B14 [1] `fluxwren workspace create <name>` prints the new workspace id, and
-  `fluxwren source create` prints the source's write key, plus a secret for
+- B14 [1] `olanva workspace create <name>` prints the new workspace id, and
+  `olanva source create` prints the source's write key, plus a secret for
   a server source. The secret is shown once and stored only as a hash.
 - B215 [1] An event from a page whose address carries `utm_` parameters has
   `context.campaign`, with `name` from `utm_campaign` and `source`,
@@ -65,14 +65,14 @@ payload a destination module produces. The tag is the build order step in
 
 ## Browser and server as one stream
 
-- B20 [2] An event sent with `fluxwren.fromRequest(req)` carries the anonymous
+- B20 [2] An event sent with `olanva.fromRequest(req)` carries the anonymous
   id, session, consent state, click ids and vendor cookies of the browser that
   made the request.
 - B21 [2] `fromRequest` takes the client IP from the configured trusted proxy
   headers and ignores those headers from an untrusted hop.
 - B22 [2] The browser and the server SDK, given the same event name and
   `dedupKey`, produce the same event id.
-- B23 [2] A server event with an `x-fw-event-id` header passed through
+- B23 [2] A server event with an `x-ol-event-id` header passed through
   `fromRequest` and no `dedupKey` uses that id.
 - B24 [4] A server event with no request and no explicit consent is routed
   under `necessary` only. From step 7 it uses its profile's consent
@@ -110,7 +110,7 @@ payload a destination module produces. The tag is the build order step in
   event arrived says so. A consent record, which goes nowhere, lists none.
 - B35 [3] A destination receives events in batches no larger than its
   module's `batchSize`.
-- B36 [3] Replay, from the console or `fluxwren replay`, resends dead deliveries,
+- B36 [3] Replay, from the console or `olanva replay`, resends dead deliveries,
   or raw log events for a time range, to the named destinations with their
   original event ids. It skips deliveries already `sent` unless forced, and
   reports, without sending, events that happened longer ago than the
@@ -207,7 +207,7 @@ payload a destination module produces. The tag is the build order step in
 - B204 [4] A browser event's consent signals (the TC string, the GPP string,
   consent mode state, GPC and the CMP read) reach destinations unchanged
   under `context.consent.signals`. A server event built with `fromRequest`
-  carries the purposes from `fw_consent` and the GPC signal only (D11).
+  carries the purposes from `ol_consent` and the GPC signal only (D11).
 - B205 [4] In the console a marketer lists the workspace's purposes, picks
   the consent banner and maps its ids to purposes, and ticks a destination's
   purposes from that list. Once published the page reads that banner with
@@ -221,11 +221,11 @@ payload a destination module produces. The tag is the build order step in
 
 - B60 [6] An event that breaks its plan schema with `onViolation: "flag"` is
   routed and recorded as a violation. With `"block"` it is recorded, written
-  to the raw log and not routed. `fluxwren replay` routes it once it passes the
+  to the raw log and not routed. `olanva replay` routes it once it passes the
   current plan.
 - B61 [6] An event name not in the plan follows the plan's `unplanned` rule:
   `allow`, `flag` or `block`.
-- B62 [6] `fluxwren types` emits types from the published tracking plan that make
+- B62 [6] `olanva types` emits types from the published tracking plan that make
   `track` reject an unknown event name or a wrong property type at compile
   time.
 - B63 [6] The console lists violations by rule with a sample payload and a
@@ -304,7 +304,7 @@ payload a destination module produces. The tag is the build order step in
 
 ## Privacy operations
 
-- B90 [9] `fluxwren erase` with any identifier suppresses the profile and
+- B90 [9] `olanva erase` with any identifier suppresses the profile and
   deletes its traits, identifiers, click ids, rollups and audience
   memberships, deletes the raw log keys
   of all its identifiers, removes it from synced audiences, and calls
@@ -316,12 +316,12 @@ payload a destination module produces. The tag is the build order step in
   events, source connector records and CSV rows, so a pull source cannot
   bring an erased person back. An event that resolves to a suppressed
   profile through the graph is dropped at the router.
-- B92 [9] `fluxwren erase` prints a report naming each destination as requested,
+- B92 [9] `olanva erase` prints a report naming each destination as requested,
   confirmed, failed or not offered. A requested one becomes confirmed or
   failed when the vendor says so, checked hourly.
 - B93 [9] After erasure, raw log lines for that profile return personal
   fields as undecryptable on read and in replay.
-- B94 [9] `fluxwren export` with any identifier writes the profile, traits,
+- B94 [9] `olanva export` with any identifier writes the profile, traits,
   click ids, consent and subscriptions, audience memberships, sends, and
   every raw log event for it to one JSON file.
 - B95 [9] Raw log partitions older than the configured retention are
@@ -400,7 +400,7 @@ payload a destination module produces. The tag is the build order step in
   facility (`test_event_code` for Meta and TikTok, `/debug/mp/collect` for
   GA4, `validateOnly` for Google Data Manager) and shows the vendor's answer.
   A webhook destination posts them to its URL, marked as a test with
-  `"test": true` in the body and an `X-Fluxwren-Test` header. A destination
+  `"test": true` in the body and an `X-Olanva-Test` header. A destination
   with no test facility shows that test is not available.
 - B128 [5] A standard event with no user mapping reaches each ad destination
   as that vendor's standard event, with value, currency and item ids mapped by
@@ -498,7 +498,7 @@ payload a destination module produces. The tag is the build order step in
 
 - B170 [3] A new workspace shows a setup checklist whose items tick
   themselves from observed traffic: a page event through the own-origin
-  path or the source's collect host, which needs https because browsers report the origin only there [3], `fw_id` set after consent [4], a consent answer read (with no banner,
+  path or the source's collect host, which needs https because browsers report the origin only there [3], `ol_id` set after consent [4], a consent answer read (with no banner,
   the page's own grant counts) [4], a
   server event carrying request context [3], a standard event seen [5], a
   browser and server pair with one event id for the workspace's main
@@ -513,7 +513,7 @@ payload a destination module produces. The tag is the build order step in
   snippet for the detected platform filled in.
 - B172 [3] The install page link works without a console account, shows no
   secrets, and expires after 7 days.
-- B173 [3] `fluxwren doctor` checks the same items from the CLI and exits
+- B173 [3] `olanva doctor` checks the same items from the CLI and exits
   non-zero naming each failing item.
 - B174 [3] Once complete, the checklist leaves the home screen. An item that
   later stops being true (no events for an hour, consent signal gone) shows
@@ -605,9 +605,9 @@ payload a destination module produces. The tag is the build order step in
 - B228 [12] An admin looks a plugin up by its name alone and is shown its
   latest version, which is the one that installs and stays pinned.
 - B236 [12] A plugin names the plugin kit versions it works with. One the
-  running Fluxwren does not satisfy cannot be installed, and an installed
+  running Olanva does not satisfy cannot be installed, and an installed
   one that stops matching stops loading, with the reason on the tools
-  page. Manifest fields Fluxwren does not know are ignored.
+  page. Manifest fields Olanva does not know are ignored.
 - B237 [12] Every process runs the dependencies resolved when the admin
   installed or upgraded a plugin, not only the same version of the plugin.
 - B238 [12] Every built-in integration is a package with the same manifest

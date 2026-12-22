@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { eq } from "drizzle-orm";
-import { asSystem, sources } from "@fluxwren/db";
-import { freshDatabase, seedConfig, seedSource, type TestDatabase } from "@fluxwren/testkit";
+import { asSystem, sources } from "@olanva/db";
+import { freshDatabase, seedConfig, seedSource, type TestDatabase } from "@olanva/testkit";
 import { createIngest } from "../src/app.js";
 
 let t: TestDatabase;
@@ -41,7 +41,7 @@ test("B229 on a source's collect host its own sites get CORS and cookies for the
   expect(there.headers.get("access-control-allow-origin")).toBe("https://www.shop.example");
   expect(there.headers.get("access-control-allow-credentials")).toBe("true");
   const set = there.headers.getSetCookie();
-  expect(set.map((c) => c.split("=")[0])).toEqual(["fw_consent", "fw_id"]);
+  expect(set.map((c) => c.split("=")[0])).toEqual(["ol_consent", "ol_id"]);
   for (const c of set) expect(c).toMatch(/; Domain=shop\.example$/);
 
   // The tagger sends JSON with a secret, so the browser asks first.

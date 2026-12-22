@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { defineSource, text, type Page, type SourceEvent } from "@fluxwren/plugin-kit";
+import { defineSource, text, type Page, type SourceEvent } from "@olanva/plugin-kit";
 
 // Salesforce leads, contacts and opportunities, pulled (D27, B183, B184). Facts from the REST
 // guide v68.0 (prd/research.md). SystemModstamp is the cursor: it is indexed and moves for changes

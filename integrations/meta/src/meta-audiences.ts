@@ -1,6 +1,6 @@
 import { z } from "zod";
-import type { Member } from "@fluxwren/plugin-kit";
-import { body, defineAudience } from "@fluxwren/plugin-kit/engagement";
+import type { Member } from "@olanva/plugin-kit";
+import { body, defineAudience } from "@olanva/plugin-kit/engagement";
 
 // Meta custom audiences from a customer list (prd/research.md, Audience sync). Built from Meta's
 // docs read 2026-12-21. Not verified against a live ad account.
@@ -83,7 +83,7 @@ export const metaAudiences = defineAudience<Settings>({
         if (hit) return String(hit.id);
         url = page?.paging?.next;
       }
-      const made = await graph(`${GRAPH}/act_${s.adAccountId}/customaudiences`, { method: "POST", body: form(s, { name, subtype: "CUSTOM", customer_file_source: "USER_PROVIDED_ONLY", description: "Synced by Fluxwren" }) }, s, ctx.fetch);
+      const made = await graph(`${GRAPH}/act_${s.adAccountId}/customaudiences`, { method: "POST", body: form(s, { name, subtype: "CUSTOM", customer_file_source: "USER_PROVIDED_ONLY", description: "Synced by Olanva" }) }, s, ctx.fetch);
       return String(made.id);
     },
     async add(list, members, s, ctx) {

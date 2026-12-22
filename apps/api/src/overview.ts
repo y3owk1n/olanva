@@ -1,7 +1,7 @@
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
-import { alerts, asSystem, members, plugins, sources } from "@fluxwren/db";
-import { manifestSchema } from "@fluxwren/plugins";
+import { alerts, asSystem, members, plugins, sources } from "@olanva/db";
+import { manifestSchema } from "@olanva/plugins";
 import type { ApiDeps, Env } from "./context.js";
 import { draftView, published } from "./drafts.js";
 

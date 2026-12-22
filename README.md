@@ -1,16 +1,16 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.svg">
-  <img src="docs/images/logo.svg" alt="Fluxwren, a wren whose tail is three streams" width="72">
+  <img src="docs/images/logo.svg" alt="Olanva, a wren whose tail is three streams" width="72">
 </picture>
 
-# Fluxwren
+# Olanva
 
 An open source, self-hosted customer data platform built for marketers.
 Collect an event once, on your own domain, and deliver it to every tool that
 needs it, from the browser, the server or both, with consent attached.
 
 > [!WARNING]
-> **Fluxwren is in alpha.** Expect bugs and breaking changes, including to the
+> **Olanva is in alpha.** Expect bugs and breaking changes, including to the
 > API, the config and the plugin contract. There are no releases yet, so you
 > build it from source. Back up before every upgrade, and don't make it the
 > only place a conversion is recorded.
@@ -75,14 +75,14 @@ Anything else can be a [plugin](docs/plugins.md).
 You need Docker with Compose. This starts a local copy.
 
 ```sh
-git clone git@github.com:y3owk1n/fluxwren.git
-cd fluxwren/deploy
+git clone git@github.com:y3owk1n/olanva.git
+cd olanva/deploy
 cp .env.example .env    # set every value that isn't commented out
 docker compose up -d --build
 docker compose run --rm setup cli admin create --email you@example.com
 ```
 
-For `FW_PUBLIC_URL`, use `http://localhost:8081`. Sign in there with the
+For `OLANVA_PUBLIC_URL`, use `http://localhost:8081`. Sign in there with the
 password the last command prints, and create a workspace. The checklist on its
 home page takes you from there.
 
@@ -97,7 +97,7 @@ For a real server, follow [Install](docs/install.md).
 | [Configuration](docs/configuration.md) | Every setting |
 | [Operations](docs/operations.md) | Upgrades, backups, scaling, and what to do when something is wrong |
 | [Plugins](docs/plugins.md) | Add a tool, or write one |
-| [Command line](docs/cli.md) | The `fluxwren` command |
+| [Command line](docs/cli.md) | The `olanva` command |
 | [Contributing](CONTRIBUTING.md) | Run it from source, and how the code is laid out |
 | [Security](SECURITY.md) | Report a problem in private |
 

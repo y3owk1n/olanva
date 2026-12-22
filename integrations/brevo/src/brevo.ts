@@ -1,13 +1,13 @@
 import { z } from "zod";
-import type { Member } from "@fluxwren/plugin-kit";
-import { body, defineAudience, oneByOne, slug } from "@fluxwren/plugin-kit/engagement";
-import { resultFromResponse } from "@fluxwren/plugin-kit";
+import type { Member } from "@olanva/plugin-kit";
+import { body, defineAudience, oneByOne, slug } from "@olanva/plugin-kit/engagement";
+import { resultFromResponse } from "@olanva/plugin-kit";
 
 // Brevo lists, with traits as contact attributes (D29). From Brevo's docs, read 2026-12-21
 // (prd/research/engagement-mailchimp-brevo-dittofeed.md). Not verified against a live account.
 // Every call takes existing contacts only, so the sync never adds anyone Brevo could message.
 const API = "https://api.brevo.com/v3";
-const FOLDER = "Fluxwren";
+const FOLDER = "Olanva";
 
 type Settings = { apiKey: string; attributes: Record<string, string> };
 const settings: z.ZodType<Settings> = z.object({
@@ -50,7 +50,7 @@ export const brevo = defineAudience<Settings>({
   secrets: ["apiKey"],
   guide: [
     "In Brevo, under SMTP and API, API keys, create a key. If Brevo blocks unknown IP addresses, allow this server's.",
-    "Each audience becomes a Brevo list of its name, in a folder called Fluxwren. Only contacts already in Brevo join it.",
+    "Each audience becomes a Brevo list of its name, in a folder called Olanva. Only contacts already in Brevo join it.",
     "Events you choose go to contacts Brevo already has, named in lower case with underscores, such as order_completed.",
   ],
   async check(s, ctx) {

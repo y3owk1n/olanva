@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
-import { asSystem } from "@fluxwren/db";
-import { deliverDue } from "@fluxwren/worker";
+import { asSystem } from "@olanva/db";
+import { deliverDue } from "@olanva/worker";
 import { harness } from "./harness.js";
 import { ads, shop } from "./shop.js";
 

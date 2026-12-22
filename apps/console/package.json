@@ -1,5 +1,5 @@
 {
-  "name": "@fluxwren/console",
+  "name": "@olanva/console",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -12,8 +12,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {
-    "@fluxwren/consent": "workspace:*",
-    "@fluxwren/insights": "workspace:*",
+    "@olanva/consent": "workspace:*",
+    "@olanva/insights": "workspace:*",
     "@fontsource-variable/jetbrains-mono": "5.3.1",
     "@fontsource-variable/schibsted-grotesk": "5.3.1",
     "@tailwindcss/vite": "4.3.5",

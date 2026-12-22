@@ -15,4 +15,4 @@ ALTER TABLE "imports" ADD CONSTRAINT "imports_workspace_id_workspaces_id_fk" FOR
 ALTER TABLE "imports" ADD CONSTRAINT "imports_source_id_sources_id_fk" FOREIGN KEY ("source_id") REFERENCES "public"."sources"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "imports" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "imports" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
-CREATE POLICY workspace_isolation ON "imports" USING (fw_visible(workspace_id)) WITH CHECK (fw_visible(workspace_id));
+CREATE POLICY workspace_isolation ON "imports" USING (ol_visible(workspace_id)) WITH CHECK (ol_visible(workspace_id));

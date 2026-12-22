@@ -1,4 +1,4 @@
-import { e164, eventCountry, normalise } from "@fluxwren/destinations";
+import { e164, eventCountry, normalise } from "@olanva/destinations";
 import type { Config } from "./schema.js";
 
 // D13 defaults. A CRM's own id type (hubspot_id) is one per person, like a user id.

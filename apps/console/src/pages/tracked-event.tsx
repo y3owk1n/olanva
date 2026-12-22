@@ -146,7 +146,7 @@ export function TrackedEventPage() {
           </Panel>
         )}
         {entry && (
-          <Panel id="details" title="What it should carry" lede="Details worth having each time, such as the price. Fluxwren tells you when one is missing or wrong.">
+          <Panel id="details" title="What it should carry" lede="Details worth having each time, such as the price. Olanva tells you when one is missing or wrong.">
             <Details name={event} entry={entry} edit={edit} change={plan} />
             <div className="mt-5 grid max-w-sm gap-2 border-t pt-5">
               <Label htmlFor="broken">When something is missing or wrong</Label>

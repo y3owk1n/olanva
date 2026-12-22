@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { defineSource, text, type Page, type SourceEvent } from "@fluxwren/plugin-kit";
+import { defineSource, text, type Page, type SourceEvent } from "@olanva/plugin-kit";
 
 // HubSpot contacts and deals, pulled (D27, B183, B184). Search is sorted by last modified time,
 // oldest first. It pages through at most 10,000 results, so a long backlog restarts from the last

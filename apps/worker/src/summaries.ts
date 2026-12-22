@@ -1,7 +1,7 @@
 import { and, eq, lte, or } from "drizzle-orm";
-import { decryptSecrets } from "@fluxwren/config";
-import { asSystem, summaries, type Db } from "@fluxwren/db";
-import { nextWeekly, postChat, summaryDiscord, summaryHtml, summaryOf, summarySlack, summaryText } from "@fluxwren/insights";
+import { decryptSecrets } from "@olanva/config";
+import { asSystem, summaries, type Db } from "@olanva/db";
+import { nextWeekly, postChat, summaryDiscord, summaryHtml, summaryOf, summarySlack, summaryText } from "@olanva/insights";
 import type { Mailer } from "./alerts.js";
 
 export type SummaryDeps = { db: Db; now: () => Date; secretKey: Buffer; publicUrl: string; fetch?: typeof fetch; mail?: Mailer };
@@ -41,7 +41,7 @@ async function send(deps: SummaryDeps, row: typeof summaries.$inferSelect, now: 
     if (!s.sections.length) return { note: "Nothing happened last week, so nothing was sent" };
     if (row.webhook) out["chat"] = await postChat(decryptSecrets(deps.secretKey, row.webhook)["url"]!, { slack: summarySlack(s), discord: summaryDiscord(s) }, deps.fetch);
     if (row.emails.length) {
-      if (!deps.mail) out["email"] = "email is off. Set FW_SMTP_URL and FW_MAIL_FROM";
+      if (!deps.mail) out["email"] = "email is off. Set OLANVA_SMTP_URL and OLANVA_MAIL_FROM";
       else
         out["email"] = await deps.mail(row.emails, `${s.workspace}, ${s.period}`, summaryText(s), summaryHtml(s)).then(
           () => "sent",

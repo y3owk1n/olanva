@@ -1,10 +1,10 @@
-import { clientIp, decodeFwConsent, decodeFwId, parseCookies, vendorCookies, type IpOptions } from "@fluxwren/cookies";
-import { deriveEventId, uuidv7 } from "@fluxwren/ids";
+import { clientIp, decodeOlConsent, decodeOlId, parseCookies, vendorCookies, type IpOptions } from "@olanva/cookies";
+import { deriveEventId, uuidv7 } from "@olanva/ids";
 
 
 export const VERSION = "0.0.0";
 
-export type FluxwrenOptions = {
+export type OlanvaOptions = {
   // The collector's base URL.
   endpoint: string;
   writeKey: string;
@@ -32,10 +32,10 @@ export type EventOptions = Who & {
 };
 
 declare global {
-  // The tracking plan's events, filled in by the file `fluxwren types` writes (B62). Empty, any event goes.
-  interface FluxwrenTrackingPlan {}
+  // The tracking plan's events, filled in by the file `olanva types` writes (B62). Empty, any event goes.
+  interface OlanvaTrackingPlan {}
 }
-type Plan = FluxwrenTrackingPlan;
+type Plan = OlanvaTrackingPlan;
 // track's arguments: once the plan is typed, a planned name and its properties.
 export type TrackArgs<O> = keyof Plan extends never
   ? [event: string, properties?: Props, opts?: O]
@@ -63,7 +63,7 @@ function headerGetter(req: AnyRequest): (name: string) => string | undefined {
   };
 }
 
-export function createFluxwren(opts: FluxwrenOptions) {
+export function createOlanva(opts: OlanvaOptions) {
   const flushAt = opts.flushAt ?? 20;
   const interval = opts.flushInterval ?? 1000;
   const maxRetries = opts.maxRetries ?? 5;
@@ -74,7 +74,7 @@ export function createFluxwren(opts: FluxwrenOptions) {
   let running: Promise<void> | undefined;
 
   const fail = (message: string, events: unknown[]) => {
-    const err = new Error(`fluxwren: ${message}`);
+    const err = new Error(`olanva: ${message}`);
     if (opts.onError) opts.onError(err, events);
     else console.error(err.message, `(${events.length} events dropped)`);
   };
@@ -125,14 +125,14 @@ export function createFluxwren(opts: FluxwrenOptions) {
   }
 
   function enqueue(type: string, fields: Props, o: EventOptions, eventName?: string, fallbackId?: string): string {
-    if (o.userId === undefined && o.anonymousId === undefined) throw new Error("fluxwren: an event needs a userId or anonymousId");
+    if (o.userId === undefined && o.anonymousId === undefined) throw new Error("olanva: an event needs a userId or anonymousId");
     let messageId: string;
     if (o.dedupKey !== undefined) {
-      if (!opts.workspaceId) throw new Error("fluxwren: a dedupKey needs the workspaceId option");
+      if (!opts.workspaceId) throw new Error("olanva: a dedupKey needs the workspaceId option");
       messageId = deriveEventId(opts.workspaceId, eventName ?? type, o.dedupKey);
     } else messageId = fallbackId ?? uuidv7();
     const ts = o.timestamp === undefined ? new Date() : new Date(o.timestamp);
-    const context: Props = { ...o.context, library: { name: "@fluxwren/server", version: VERSION } };
+    const context: Props = { ...o.context, library: { name: "@olanva/server", version: VERSION } };
     if (o.consent) context["consent"] = { purposes: o.consent.purposes, signals: o.consent.answered ? { answered: true } : {} };
     queue.push({
       type,
@@ -155,8 +155,8 @@ export function createFluxwren(opts: FluxwrenOptions) {
   function fromRequest(req: AnyRequest, ro: { remoteAddress?: string } = {}) {
     const get = headerGetter(req);
     const cookies = parseCookies(get("cookie"));
-    const fwId = decodeFwId(cookies["fw_id"]);
-    const fwConsent = decodeFwConsent(cookies["fw_consent"]);
+    const olId = decodeOlId(cookies["ol_id"]);
+    const olConsent = decodeOlConsent(cookies["ol_consent"]);
     const peer = ro.remoteAddress ?? (req as { socket?: { remoteAddress?: string } }).socket?.remoteAddress;
     const ip = clientIp(get, peer, opts.ip);
     const ua = get("user-agent");
@@ -165,7 +165,7 @@ export function createFluxwren(opts: FluxwrenOptions) {
     const clickIds: Props = {};
     const clickSeen: Props = {};
     // B10: 90 days from the landing page. When each was first seen, for Meta's fbc (B47).
-    for (const [k, v] of Object.entries(fwId?.c ?? {})) {
+    for (const [k, v] of Object.entries(olId?.c ?? {})) {
       if (v && Date.now() - v.t <= 90 * 864e5) {
         clickIds[k] = v.v;
         clickSeen[k] = v.t;
@@ -173,9 +173,9 @@ export function createFluxwren(opts: FluxwrenOptions) {
     }
 
     const context: Props = {};
-    if (fwId?.s) context["session"] = { id: fwId.s.id, startedAt: new Date(fwId.s.st).toISOString() };
+    if (olId?.s) context["session"] = { id: olId.s.id, startedAt: new Date(olId.s.st).toISOString() };
     // The cookie's purposes already have GPC applied. The signal goes on for vendors that take it.
-    if (fwConsent) context["consent"] = { purposes: fwConsent.p, signals: get("sec-gpc") === "1" ? { gpc: true } : {} };
+    if (olConsent) context["consent"] = { purposes: olConsent.p, signals: get("sec-gpc") === "1" ? { gpc: true } : {} };
     if (Object.keys(clickIds).length) Object.assign(context, { clickIds, clickSeen });
     if (Object.keys(vendor).length) context["cookies"] = vendor;
     if (ip) context["ip"] = ip;
@@ -183,14 +183,14 @@ export function createFluxwren(opts: FluxwrenOptions) {
 
     // The identity cookie's id. Without it, an event with no id of its own gets one shared
     // by this request's events and marked ephemeral, as the browser does (B5).
-    const ephemeralId = fwId ? undefined : uuidv7();
-    const anonymousId = fwId?.a ?? ephemeralId!;
-    const headerId = get("x-fw-event-id");
+    const ephemeralId = olId ? undefined : uuidv7();
+    const anonymousId = olId?.a ?? ephemeralId!;
+    const headerId = get("x-ol-event-id");
     let pageEventId = headerId && UUID.test(headerId) ? headerId.toLowerCase() : undefined;
     const withRequest = (o: EventOptions): EventOptions => {
-      const bare = !fwId && o.userId === undefined && o.anonymousId === undefined;
+      const bare = !olId && o.userId === undefined && o.anonymousId === undefined;
       return {
-        ...(fwId || bare ? { anonymousId } : {}),
+        ...(olId || bare ? { anonymousId } : {}),
         ...o,
         context: { ...context, ...(bare ? { ephemeral: true } : {}), ...o.context },
       };
@@ -199,7 +199,7 @@ export function createFluxwren(opts: FluxwrenOptions) {
     return {
       anonymousId,
       context,
-      // The first track without a dedupKey reuses the page's x-fw-event-id (B23).
+      // The first track without a dedupKey reuses the page's x-ol-event-id (B23).
       track: (...[event, properties = {}, o = {}]: TrackArgs<EventOptions>) => {
         const id = o.dedupKey === undefined ? pageEventId : undefined;
         if (id) pageEventId = undefined;
@@ -224,4 +224,4 @@ export function createFluxwren(opts: FluxwrenOptions) {
   };
 }
 
-export type Fluxwren = ReturnType<typeof createFluxwren>;
+export type Olanva = ReturnType<typeof createOlanva>;

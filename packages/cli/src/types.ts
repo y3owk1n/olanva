@@ -38,10 +38,10 @@ export function planTypes(plan: Record<string, PlanEntry>, version: number): str
     .filter(([name]) => name !== "*")
     .sort(([a], [b]) => (a < b ? -1 : 1))
     .map(([name, e]) => `    ${JSON.stringify(name)}: ${e.properties ? typeOf(e.properties, "    ") : "Record<string, unknown>"};`);
-  return `// Made by \`fluxwren types\` from published version ${version}. Run it again after a publish rather than editing.
+  return `// Made by \`olanva types\` from published version ${version}. Run it again after a publish rather than editing.
 export {};
 declare global {
-  interface FluxwrenTrackingPlan {
+  interface OlanvaTrackingPlan {
 ${events.join("\n")}
   }
 }

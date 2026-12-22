@@ -1,10 +1,10 @@
 import pg from "pg";
 import { z } from "zod";
-import { defineWarehouse, readOnly, type ColType } from "@fluxwren/plugin-kit/warehouse";
+import { defineWarehouse, readOnly, type ColType } from "@olanva/plugin-kit/warehouse";
 
 const settings = z.object({
   url: z.string().regex(/^postgres(ql)?:\/\//, "A postgres:// connection URL").meta({ title: "Connection URL", description: "postgres://user:password@host:5432/database" }),
-  schema: z.string().regex(/^[a-z_][a-z0-9_]{0,62}$/, "Lowercase letters, digits and _").default("fluxwren").meta({ title: "Schema", description: "Made when missing." }),
+  schema: z.string().regex(/^[a-z_][a-z0-9_]{0,62}$/, "Lowercase letters, digits and _").default("olanva").meta({ title: "Schema", description: "Made when missing." }),
 });
 type S = z.infer<typeof settings>;
 

@@ -2,19 +2,19 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { expect, test } from "vitest";
-import { check, checkFixtures, kitMismatch, type Plugin } from "@fluxwren/plugin-kit";
-import { catalogue } from "@fluxwren/destinations";
-import { connectors } from "@fluxwren/sources";
+import { check, checkFixtures, kitMismatch, type Plugin } from "@olanva/plugin-kit";
+import { catalogue } from "@olanva/destinations";
+import { connectors } from "@olanva/sources";
 
 const root = fileURLToPath(new URL("../../../integrations/", import.meta.url));
 
-// Each built-in as a plugin is: its package.json and the fluxwren its entry exports.
+// Each built-in as a plugin is: its package.json and the olanva its entry exports.
 async function builtIns() {
   return Promise.all(
     readdirSync(root).map(async (dir) => {
-      const pj = JSON.parse(readFileSync(join(root, dir, "package.json"), "utf8")) as { name: string; fluxwren: unknown };
-      const { fluxwren } = (await import(pathToFileURL(join(root, dir, "dist/index.js")).href)) as { fluxwren: Plugin };
-      return { name: pj.name, manifest: pj.fluxwren, plugin: fluxwren };
+      const pj = JSON.parse(readFileSync(join(root, dir, "package.json"), "utf8")) as { name: string; olanva: unknown };
+      const { olanva } = (await import(pathToFileURL(join(root, dir, "dist/index.js")).href)) as { olanva: Plugin };
+      return { name: pj.name, manifest: pj.olanva, plugin: olanva };
     }),
   );
 }

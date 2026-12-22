@@ -236,7 +236,7 @@ function AddMember({ save }: { save: (email: string, role: Role, approver: boole
           <DialogHeader>
             <DialogTitle>Add a person</DialogTitle>
             <DialogDescription>
-              {me.instanceAdmin ? "Give a name to make a new account. Leave it empty to add someone who already has one." : "They need a Fluxwren account first. An instance admin makes accounts."}
+              {me.instanceAdmin ? "Give a name to make a new account. Leave it empty to add someone who already has one." : "They need a Olanva account first. An instance admin makes accounts."}
             </DialogDescription>
           </DialogHeader>
           <TextField label="Email" name="email" type="email" required />
@@ -313,10 +313,10 @@ function Keys() {
   }
 
   return (
-    <Section id="keys" title="Your API keys" lede="For the fluxwren command line. A key acts as you, with your role here.">
+    <Section id="keys" title="Your API keys" lede="For the olanva command line. A key acts as you, with your role here.">
       {made && (
         <div className="mb-6 max-w-xl">
-          <Shown title="New key" value={made} note="Shown this once. Set it as FLUXWREN_API_KEY." />
+          <Shown title="New key" value={made} note="Shown this once. Set it as OLANVA_API_KEY." />
         </div>
       )}
       <form onSubmit={submit} className="mb-4 flex max-w-xl gap-2">

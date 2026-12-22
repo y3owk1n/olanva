@@ -66,7 +66,7 @@
     const form = document.getElementById("form");
     if (form) form.onsubmit = (e) => { e.preventDefault(); lead(); };
   }
-  function go(id) { show(id); history.pushState({ id }, "", `/company${id === "home" ? "" : `#${id}`}`); fluxwren.page(PAGES[id][0], { title: PAGES[id][0] }); }
+  function go(id) { show(id); history.pushState({ id }, "", `/company${id === "home" ? "" : `#${id}`}`); olanva.page(PAGES[id][0], { title: PAGES[id][0] }); }
   document.addEventListener("click", (e) => { const b = e.target.closest("[data-go]"); if (b) go(b.dataset.go); });
   addEventListener("popstate", () => show(at()));
   const at = () => (PAGES[location.hash.slice(1)] ? location.hash.slice(1) : "home");
@@ -76,9 +76,9 @@
     const v = (id) => document.getElementById(id).value.trim();
     const email = v("email").toLowerCase();
     const [first_name, ...rest] = v("name").split(/\s+/);
-    fluxwren.identify(`lead-${email}`, { email, first_name, ...(rest.length && { last_name: rest.join(" ") }), company: v("company") });
-    fluxwren.track("Lead Created", { form: "Book a demo" });
-    main.innerHTML = `<h1>Thanks, ${first_name.replace(/[<&]/g, "")}. We'll be in touch</h1><p class="lede">You're a lead now. In a real company, the CRM says next that the lead is qualified, and later that the deal is won. Fluxwren credits both to what brought you here.</p><button class="btn quiet" type="button" data-go="home">Back to the start</button>`;
+    olanva.identify(`lead-${email}`, { email, first_name, ...(rest.length && { last_name: rest.join(" ") }), company: v("company") });
+    olanva.track("Lead Created", { form: "Book a demo" });
+    main.innerHTML = `<h1>Thanks, ${first_name.replace(/[<&]/g, "")}. We'll be in touch</h1><p class="lede">You're a lead now. In a real company, the CRM says next that the lead is qualified, and later that the deal is won. Olanva credits both to what brought you here.</p><button class="btn quiet" type="button" data-go="home">Back to the start</button>`;
   }
   show(at());
   demo.start({

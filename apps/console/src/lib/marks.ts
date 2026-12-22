@@ -1,4 +1,4 @@
-// Marks of the tools Fluxwren works with, shown only to name them. Each belongs to its owner.
+// Marks of the tools Olanva works with, shown only to name them. Each belongs to its owner.
 // Paths and colours are from simple-icons 16.41.0 (CC0), on a 24 by 24 grid. Some owners ask icon sets
 // not to carry theirs, such as LinkedIn and Microsoft, so those tools show their initials.
 export const MARKS: Record<string, { color: string; path: string }> = {

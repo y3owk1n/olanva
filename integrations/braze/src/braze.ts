@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { allowed, body, defineAudience, flag, traitsSetting } from "@fluxwren/plugin-kit/engagement";
-import { resultFromResponse, type Result } from "@fluxwren/plugin-kit";
+import { allowed, body, defineAudience, flag, traitsSetting } from "@olanva/plugin-kit/engagement";
+import { resultFromResponse, type Result } from "@olanva/plugin-kit";
 
 // Braze has no list API a self-hosted tool may use, so each audience is a boolean custom
 // attribute, which a Braze segment filters on (D29). From Braze's docs, read 2026-12-21
@@ -64,13 +64,13 @@ export const braze = defineAudience<Settings>({
   secrets: ["apiKey"],
   guide: [
     "In Braze, under Settings, APIs and identifiers, create a REST API key with users.track, users.delete and users.export.ids.",
-    "Each audience sets a true or false attribute named after it, such as fw_repeat_buyers. Build a Braze segment on that attribute to use it.",
+    "Each audience sets a true or false attribute named after it, such as ol_repeat_buyers. Build a Braze segment on that attribute to use it.",
     "Only people already in Braze are updated, so the sync never adds anyone Braze could message. Someone who reaches Braze later is updated within a day.",
     "Events you choose go to users Braze already has, by your user id or else email, as custom events of the same name. Braze drops one for a user it lacks without saying so, so the log shows it as sent.",
   ],
   // Braze has no key check, so this asks for one made-up user: a good key gets an empty answer (B4).
   async check(s, ctx) {
-    await call("/users/export/ids", { external_ids: ["fluxwren-check"], fields_to_export: ["external_id"] }, s, ctx.fetch);
+    await call("/users/export/ids", { external_ids: ["olanva-check"], fields_to_export: ["external_id"] }, s, ctx.fetch);
     return { ok: true, message: `Connected to Braze at ${new URL(s.instance).host}` };
   },
   audience: {

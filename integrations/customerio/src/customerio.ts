@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import type { Member } from "@fluxwren/plugin-kit";
-import { allowed, body, defineAudience, oneByOne, traitsSetting } from "@fluxwren/plugin-kit/engagement";
+import type { Member } from "@olanva/plugin-kit";
+import { allowed, body, defineAudience, oneByOne, traitsSetting } from "@olanva/plugin-kit/engagement";
 
 // Customer.io manual segments (D29). From Customer.io's docs, read 2026-12-21
 // (prd/research/engagement-klaviyo-customerio-braze.md). Not verified against a live account.
@@ -76,7 +76,7 @@ export const customerio = defineAudience<Settings>({
       const all = await call(`${hosts(s).app}/v1/segments`, {}, s, ctx.fetch);
       const found = (all?.segments ?? []).find((x: any) => x.type === "manual" && x.name === name);
       if (found) return String(found.id);
-      const made = await call(`${hosts(s).app}/v1/segments`, { method: "POST", json: { segment: { name, description: "Synced by Fluxwren" } } }, s, ctx.fetch);
+      const made = await call(`${hosts(s).app}/v1/segments`, { method: "POST", json: { segment: { name, description: "Synced by Olanva" } } }, s, ctx.fetch);
       return String(made.segment.id);
     },
     async add(list, members, s, ctx) {

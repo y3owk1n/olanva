@@ -4,12 +4,12 @@
 import { readFileSync } from "node:fs";
 import { createServer, request as plain } from "node:http";
 import { request as secure } from "node:https";
-import { asSystem, connect, sources } from "@fluxwren/db";
+import { asSystem, connect, sources } from "@olanva/db";
 import { asc, eq } from "drizzle-orm";
 
 const db = connect(process.env["DATABASE_URL"]!);
-const collector = new URL(process.env["FW_COLLECTOR_URL"] ?? "http://localhost:8082");
-const publicUrl = new URL(process.env["FW_PUBLIC_URL"] ?? "http://localhost:5173");
+const collector = new URL(process.env["OLANVA_COLLECTOR_URL"] ?? "http://localhost:8082");
+const publicUrl = new URL(process.env["OLANVA_PUBLIC_URL"] ?? "http://localhost:5173");
 const HTML = "text/html; charset=utf-8";
 const FILES: Record<string, [file: string, type: string]> = {
   "/": ["shop.html", HTML],
@@ -44,7 +44,7 @@ createServer(async (req, res) => {
   // The id cookie is out of a page's reach, so forgetting a visitor happens here. The console's own
   // cookies share this host, and stay.
   if (pathname === "/forget") {
-    res.writeHead(204, { "set-cookie": ["fw_id", "fw_consent"].map((c) => `${c}=; Path=/; Max-Age=0`) }).end();
+    res.writeHead(204, { "set-cookie": ["ol_id", "ol_consent"].map((c) => `${c}=; Path=/; Max-Age=0`) }).end();
     return;
   }
   const file = FILES[pathname];

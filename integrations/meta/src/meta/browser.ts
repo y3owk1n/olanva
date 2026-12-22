@@ -1,4 +1,4 @@
-import { loadScript, type BrowserPart } from "@fluxwren/plugin-kit/browser";
+import { loadScript, type BrowserPart } from "@olanva/plugin-kit/browser";
 import { mapMeta, META_STANDARD, type MetaSettings } from "./map.js";
 
 type Fbq = ((...args: unknown[]) => void) & { callMethod?: (...a: unknown[]) => void; queue: unknown[][]; push: unknown; loaded: boolean; version: string };
@@ -21,7 +21,7 @@ function fbq(...args: unknown[]): void {
   w.fbq(...args);
 }
 
-// The Meta pixel. Its automatic events are off, so it sends only what Fluxwren routes to it,
+// The Meta pixel. Its automatic events are off, so it sends only what Olanva routes to it,
 // each with the event id the Conversions API also sends (B40).
 export const part: BrowserPart<MetaSettings> = {
   async load(s) {

@@ -25,7 +25,7 @@ If your platform can't forward a path, a subdomain of your site works too. The
 source's page shows the DNS record to add.
 
 Behind Vercel, Netlify or another platform's proxy, set
-`FW_TRUSTED_PROXIES=all`, or every visitor appears to share the platform's
+`OLANVA_TRUSTED_PROXIES=all`, or every visitor appears to share the platform's
 address.
 
 ## 3. Add the tag
@@ -34,7 +34,7 @@ Put this on every page, with your source's write key:
 
 ```html
 <script>
-window.fluxwren=window.fluxwren||[];["track","page","identify","group","consent"].forEach(function(m){fluxwren[m]=fluxwren[m]||function(){fluxwren.push([new Date().toISOString(),m].concat([].slice.call(arguments)))}});
+window.olanva=window.olanva||[];["track","page","identify","group","consent"].forEach(function(m){olanva[m]=olanva[m]||function(){olanva.push([new Date().toISOString(),m].concat([].slice.call(arguments)))}});
 </script>
 <script async src="/_e/v1/sdk.js?k=YOUR_WRITE_KEY"></script>
 ```
@@ -42,8 +42,8 @@ window.fluxwren=window.fluxwren||[];["track","page","identify","group","consent"
 ## 4. Track what matters
 
 ```js
-fluxwren.identify("user-1", { email: "ada@example.com" });
-fluxwren.track("Order Completed", { order_id: "1001", value: 70, currency: "USD" });
+olanva.identify("user-1", { email: "ada@example.com" });
+olanva.track("Order Completed", { order_id: "1001", value: 70, currency: "USD" });
 ```
 
 Always send `currency` with an amount, as what the customer was charged in. Ad
@@ -60,7 +60,7 @@ A marketer brings these in under **Offline sales**. A till or a phone system can
 send them itself, from a server. Say where the sale happened, and when.
 
 ```js
-fluxwren.track(
+olanva.track(
   "Order Completed",
   { order_id: "S-1001", value: 84, currency: "USD" },
   // offline is store, phone or other.
@@ -75,7 +75,7 @@ banner you use. If yours isn't listed, call this with the purposes the visitor
 allowed:
 
 ```js
-fluxwren.consent(["analytics", "marketing"]);
+olanva.consent(["analytics", "marketing"]);
 ```
 
 Call it **on every page**: as the visitor answers, and again from the answer your
@@ -111,4 +111,4 @@ isn't on npm yet.
 ## Check it
 
 The checklist on the home page ticks each step when real traffic proves it. The
-same list is in the terminal as [`fluxwren doctor`](cli.md).
+same list is in the terminal as [`olanva doctor`](cli.md).

@@ -5,8 +5,8 @@ import type { Tier } from "@/lib/api";
 // D37: what the plugin index says about a plugin, in a word. One it doesn't list is a plugin
 // nobody has listed, which is worth saying too.
 export const TIER: Record<Tier | "unlisted", { label: string; says: string }> = {
-  "built-in": { label: "Built-in", says: "Comes with Fluxwren." },
-  verified: { label: "Verified", says: "Reviewed by the Fluxwren team." },
+  "built-in": { label: "Built-in", says: "Comes with Olanva." },
+  verified: { label: "Verified", says: "Reviewed by the Olanva team." },
   community: { label: "Community", says: "Listed by its author. Not reviewed." },
   unlisted: { label: "Plugin", says: "Not in the plugin index." },
 };

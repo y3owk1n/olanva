@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { defineSource, type Cost, type CostInput } from "@fluxwren/plugin-kit";
+import { defineSource, type Cost, type CostInput } from "@olanva/plugin-kit";
 
 // What LinkedIn ads cost, a campaign a day, from its Ads Reporting API. The answer has no pages and
 // stops at 15,000 rows, so a full one is asked for again in halves (ads-reporting on

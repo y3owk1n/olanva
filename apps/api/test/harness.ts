@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
-import { createAuth } from "@fluxwren/auth";
-import { catalogue } from "@fluxwren/destinations";
-import { freshDatabase, type TestDatabase } from "@fluxwren/testkit";
+import { createAuth } from "@olanva/auth";
+import { catalogue } from "@olanva/destinations";
+import { freshDatabase, type TestDatabase } from "@olanva/testkit";
 import { createApi, Tail } from "../src/index.js";
 import type { ApiDeps } from "../src/context.js";
 
@@ -49,7 +49,7 @@ export async function harness(now: () => Date = () => new Date(), vendorFetch?: 
     return { email, headers, get: (p) => c("GET", p), post: (p, b) => c("POST", p, b ?? {}), put, patch: (p, b) => c("PATCH", p, b ?? {}), del: (p) => c("DELETE", p) };
   };
 
-  // A user created server-side, as `fluxwren admin create` does, then signed in over HTTP.
+  // A user created server-side, as `olanva admin create` does, then signed in over HTTP.
   async function user(name: string, opts: { admin?: boolean } = {}): Promise<Client> {
     const email = `${name}-${randomBytes(3).toString("hex")}@shop.example`;
     const password = randomBytes(16).toString("hex");

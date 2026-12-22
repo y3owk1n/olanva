@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { defineDestination, resultFromResponse, type Issue, type Result, type SendContext } from "@fluxwren/plugin-kit";
+import { defineDestination, resultFromResponse, type Issue, type Result, type SendContext } from "@olanva/plugin-kit";
 import { mapMixpanel, type MixpanelEvent, type MixpanelPayload, type MixpanelProfile, type MixpanelSettings } from "./map.js";
 
 const settings: z.ZodType<MixpanelSettings> = z.object({
@@ -142,7 +142,7 @@ export const fixtures = [
     name: "a track event carries time in ms, the insert id and both ids",
     settings: { token: "tok" },
     event: { type: "track", event: "Order Completed", messageId: "0192f0c4-7d3e-7b1a-9c2d-3e4f5a6b7c8d", anonymousId: "a1", userId: "u1", timestamp: "2026-12-01T10:00:00.000Z", properties: { total: 42 } },
-    expected: { event: "Order Completed", properties: { total: 42, time: 1796119200000, distinct_id: "u1", $insert_id: "0192f0c4-7d3e-7b1a-9c2d-3e4f5a6b7c8d", $device_id: "a1", $user_id: "u1", mp_lib: "fluxwren" } },
+    expected: { event: "Order Completed", properties: { total: 42, time: 1796119200000, distinct_id: "u1", $insert_id: "0192f0c4-7d3e-7b1a-9c2d-3e4f5a6b7c8d", $device_id: "a1", $user_id: "u1", mp_lib: "olanva" } },
   },
   {
     name: "an anonymous page view uses the device id and the received time",
@@ -150,7 +150,7 @@ export const fixtures = [
     event: { type: "page", messageId: "not/an_insert id", anonymousId: "a1", receivedAt: "2026-12-01T10:00:01.000Z", properties: { url: "https://shop.example/", title: "Home" } },
     expected: {
       event: "$mp_web_page_view",
-      properties: { url: "https://shop.example/", title: "Home", current_url: "https://shop.example/", current_page_title: "Home", time: 1796119201000, distinct_id: "$device:a1", $insert_id: "cfa55ac3-5585-51d3-bf73-8c4b79e9c361", $device_id: "a1", mp_lib: "fluxwren" },
+      properties: { url: "https://shop.example/", title: "Home", current_url: "https://shop.example/", current_page_title: "Home", time: 1796119201000, distinct_id: "$device:a1", $insert_id: "cfa55ac3-5585-51d3-bf73-8c4b79e9c361", $device_id: "a1", mp_lib: "olanva" },
     },
   },
   {

@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { commerce } from "@fluxwren/plugin-kit/standard";
-import { defineDestination, dropBlamed, resultFromResponse, type Issue, type Result, type RoutedEvent, type SendContext } from "@fluxwren/plugin-kit";
+import { commerce } from "@olanva/plugin-kit/standard";
+import { defineDestination, dropBlamed, resultFromResponse, type Issue, type Result, type RoutedEvent, type SendContext } from "@olanva/plugin-kit";
 
 // Field names from Amplitude's HTTP V2 API docs, read 2026-12-21 (last updated 2026-11-04).
 // Not verified against a live Amplitude project.

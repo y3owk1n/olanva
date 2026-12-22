@@ -67,7 +67,7 @@ the case preview and `validate` exist to prevent (D20, D21).
 
 1. `docker compose up` from the repo's `compose.yaml` starts Postgres,
    RustFS for object storage, the collector, the worker and the console.
-2. `fluxwren init` creates the first admin and two sources, `web` and `api`, and
+2. `olanva init` creates the first admin and two sources, `web` and `api`, and
    prints their write keys.
 3. They add the Next.js recipe, a rewrite from `/_e/:path*` to the
    collector (D4), and one script tag:
@@ -76,7 +76,7 @@ the case preview and `validate` exist to prevent (D20, D21).
    <script src="/_e/v1/sdk.js" data-key="wk_web_123" async></script>
    ```
 
-4. `fluxwren tail` shows page events arriving with an ephemeral anonymous id and
+4. `olanva tail` shows page events arriving with an ephemeral anonymous id and
    `consent: pending` until the CMP answers (B5, B52).
 5. They add `track` calls with standard event names, and the server SDK in
    the order handler. From here on the marketer runs the console.
@@ -88,7 +88,7 @@ tracks the purchase in the browser. Both pass the order id as the dedup key,
 so both derive the same event id without talking to each other (D8).
 
 ```ts
-await fluxwren.fromRequest(req).track("Order Completed", order, { dedupKey: order.id });
+await olanva.fromRequest(req).track("Order Completed", order, { dedupKey: order.id });
 ```
 
 The event carries the browser's anonymous id, session, consent, `_fbp`,
@@ -104,7 +104,7 @@ A payment provider calls the backend with no cookies. The handler looks up
 the user and sends:
 
 ```ts
-await fluxwren.track("Subscription Renewed", props, { userId, consent: storedConsent });
+await olanva.track("Subscription Renewed", props, { userId, consent: storedConsent });
 ```
 
 Without `consent` the router treats the event as `necessary` only, and the
@@ -118,7 +118,7 @@ returned 400 for a new field, and those went to the dead letter queue. After
 the module fix ships:
 
 ```
-$ fluxwren replay --destination tiktok --from dead
+$ olanva replay --destination tiktok --from dead
 replaying 4,212 deliveries to tiktok ... 4,212 sent
 ```
 
@@ -128,7 +128,7 @@ had landed (B36).
 ## Privacy owner: an erasure request
 
 ```
-$ fluxwren erase --email jane@example.com
+$ olanva erase --email jane@example.com
 profile p_8f2c (3 identifiers) suppressed
 raw log key deleted (crypto-shredded)
 meta: deletion not offered by vendor, listed in report
@@ -171,7 +171,7 @@ moves the HubSpot deal to Closed Won. The HubSpot pull source sees the change
 on its next run, maps it to `Deal Won` with the deal amount, and resolves it
 to the profile by email (B183, B184). Google Ads gets an offline conversion
 with that `gclid` and the value. Meta gets it with `action_source`
-`system_generated` (B185, B186). Fluxwren also writes "Last page viewed" to
+`system_generated` (B185, B186). Olanva also writes "Last page viewed" to
 the HubSpot contact, and HubSpot's resulting change does not come back as a
 new event (B187).
 

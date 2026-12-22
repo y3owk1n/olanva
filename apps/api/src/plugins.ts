@@ -1,9 +1,9 @@
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import { encryptSecrets } from "@fluxwren/config";
-import { asSystem, connections, plugins, workspaces } from "@fluxwren/db";
-import { coreName, inspect, manifestSchema, PluginError, type Manifest } from "@fluxwren/plugins";
+import { encryptSecrets } from "@olanva/config";
+import { asSystem, connections, plugins, workspaces } from "@olanva/db";
+import { coreName, inspect, manifestSchema, PluginError, type Manifest } from "@olanva/plugins";
 import { audit } from "./audit.js";
 import { body } from "./body.js";
 import { ApiError, type ApiDeps, type Env } from "./context.js";

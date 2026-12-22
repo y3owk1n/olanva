@@ -1,7 +1,7 @@
 import { and, asc, eq, inArray, like, or, sql } from "drizzle-orm";
-import { ID_TYPE as TYPE, identifiersOf, identityRules, system, type Config, type Id, type IdentityRules } from "@fluxwren/config";
-import { events, identifiers, ingestQueue, profileClickIds, profileConsent, profiles, refusedLinks, rollups, traits, type Tx } from "@fluxwren/db";
-import { commerce, deriveEventId } from "@fluxwren/spec";
+import { ID_TYPE as TYPE, identifiersOf, identityRules, system, type Config, type Id, type IdentityRules } from "@olanva/config";
+import { events, identifiers, ingestQueue, profileClickIds, profileConsent, profiles, refusedLinks, rollups, traits, type Tx } from "@olanva/db";
+import { commerce, deriveEventId } from "@olanva/spec";
 
 // Router steps 3 and 4 (prd/architecture.md, Router order): resolve an event's identifiers to a
 // profile under D13's rules, then keep what the profile learns from it.
@@ -185,7 +185,7 @@ async function merge(c: Ctx, x: string, y: string): Promise<string> {
       ...(anonymousId && { anonymousId }),
       ...(!userId && !anonymousId && { anonymousId: kept }),
       properties: { profileId: kept, mergedProfileId: gone },
-      context: { library: { name: "fluxwren" } },
+      context: { library: { name: "olanva" } },
     },
     ownOrigin: null,
   });

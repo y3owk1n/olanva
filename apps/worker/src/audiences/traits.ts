@@ -1,7 +1,7 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { identityRules, normaliseId, type Config } from "@fluxwren/config";
-import { identifiers, inWorkspace, profiles, traitQueryState, traits } from "@fluxwren/db";
-import { parseDuration } from "@fluxwren/destinations";
+import { identityRules, normaliseId, type Config } from "@olanva/config";
+import { identifiers, inWorkspace, profiles, traitQueryState, traits } from "@olanva/db";
+import { parseDuration } from "@olanva/destinations";
 import { destinationSettings } from "../settings.js";
 import type { SyncDeps } from "./sync.js";
 

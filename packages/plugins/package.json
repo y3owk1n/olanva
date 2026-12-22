@@ -1,5 +1,5 @@
 {
-  "name": "@fluxwren/plugins",
+  "name": "@olanva/plugins",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -16,10 +16,10 @@
     "watch": "tsc -p tsconfig.build.json --watch --preserveWatchOutput"
   },
   "dependencies": {
-    "@fluxwren/db": "workspace:*",
-    "@fluxwren/destinations": "workspace:*",
-    "@fluxwren/plugin-kit": "workspace:*",
-    "@fluxwren/sources": "workspace:*",
+    "@olanva/db": "workspace:*",
+    "@olanva/destinations": "workspace:*",
+    "@olanva/plugin-kit": "workspace:*",
+    "@olanva/sources": "workspace:*",
     "drizzle-orm": "0.45.4"
   },
   "devDependencies": {

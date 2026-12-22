@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
-import { allowed, body, defineAudience, flag, oneByOne, traitsSetting } from "@fluxwren/plugin-kit/engagement";
+import { allowed, body, defineAudience, flag, oneByOne, traitsSetting } from "@olanva/plugin-kit/engagement";
 
 // Dittofeed (self-hosted), keyed by user id, with each audience as a true or false trait that a
 // Dittofeed trait segment uses (D29). Manual segments only append or replace, so they are not
@@ -51,7 +51,7 @@ export const dittofeed = defineAudience<Settings>({
   secrets: ["writeKey", "adminKey"],
   guide: [
     "In Dittofeed, under Settings, copy the write key, create an admin API key, and note the workspace ID.",
-    "Each audience sets a true or false trait named after it, such as fw_repeat_buyers, on the user with the same user ID. Build a Dittofeed segment on that trait to use it.",
+    "Each audience sets a true or false trait named after it, such as ol_repeat_buyers, on the user with the same user ID. Build a Dittofeed segment on that trait to use it.",
     "Events you choose go to users by your user id, as track events of the same name.",
   ],
   // The write key on an empty batch, then the admin key on the segment list.

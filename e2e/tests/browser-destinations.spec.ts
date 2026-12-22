@@ -1,9 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import { and, eq } from "drizzle-orm";
-import { catalogue } from "@fluxwren/destinations";
-import { asSystem, deliveries } from "@fluxwren/db";
-import { fakeVendor, seedConfig, type FakeVendor } from "@fluxwren/testkit";
-import { applyReceipts, routeBatch, VersionCache } from "@fluxwren/worker";
+import { catalogue } from "@olanva/destinations";
+import { asSystem, deliveries } from "@olanva/db";
+import { fakeVendor, seedConfig, type FakeVendor } from "@olanva/testkit";
+import { applyReceipts, routeBatch, VersionCache } from "@olanva/worker";
 import { snippet } from "../fixtures/snippet.js";
 import { startSite, type Site } from "../fixtures/site.js";
 
@@ -27,12 +27,12 @@ test.afterAll(async () => {
   await site.close();
 });
 
-const loaded = (page: Page) => page.waitForFunction(() => !Array.isArray((window as unknown as { fluxwren: unknown }).fluxwren));
+const loaded = (page: Page) => page.waitForFunction(() => !Array.isArray((window as unknown as { olanva: unknown }).olanva));
 
 test("B30 a browser part runs on the page and its receipt marks the browser delivery fired or failed", async ({ page }) => {
   await page.goto(site.origin);
   await loaded(page);
-  const id = await page.evaluate(() => (window as unknown as { fluxwren: { track: (e: string, p: object) => string } }).fluxwren.track("Order Completed", { total: 42 }));
+  const id = await page.evaluate(() => (window as unknown as { olanva: { track: (e: string, p: object) => string } }).olanva.track("Order Completed", { total: 42 }));
 
   await expect.poll(() => up.requests.length, { timeout: 10_000 }).toBe(1);
   expect(up.requests[0]!.body).toMatchObject({ api_key: "phc_e2e", event: "Order Completed", uuid: id, properties: { total: 42 } });
@@ -57,7 +57,7 @@ test("B262 with every other event sent from the page, one kept to the server or 
     await page.goto(site.origin);
     await loaded(page);
     await page.evaluate(() => {
-      const f = (window as unknown as { fluxwren: { track: (e: string) => string } }).fluxwren;
+      const f = (window as unknown as { olanva: { track: (e: string) => string } }).olanva;
       f.track("Order Completed");
       f.track("Signed Up");
       f.track("Last One");

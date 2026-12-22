@@ -1,5 +1,5 @@
-import { prepare, type DestinationModule, type Prepared, type RoutedEvent } from "@fluxwren/destinations";
-import { commerce } from "@fluxwren/spec/standard";
+import { prepare, type DestinationModule, type Prepared, type RoutedEvent } from "@olanva/destinations";
+import { commerce } from "@olanva/spec/standard";
 import { applyFields, sendable } from "./overrides.js";
 import type { Config, DestinationConfig, EventRule } from "./schema.js";
 
@@ -25,7 +25,7 @@ export function eventsOf(d: DestinationConfig, module: Pick<DestinationModule<an
 }
 
 // An event the platform made itself, such as an audience entry.
-export const system = (body: Body) => (body["context"] as { library?: { name?: string } } | undefined)?.library?.name === "fluxwren";
+export const system = (body: Body) => (body["context"] as { library?: { name?: string } } | undefined)?.library?.name === "olanva";
 
 // Why a destination takes no copy of an event (B234).
 export type Unrouted = "off" | "warehouse" | "audiences" | "not listed";

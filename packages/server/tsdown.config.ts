@@ -6,5 +6,5 @@ export default defineConfig({
   format: "esm",
   platform: "neutral",
   dts: true,
-  deps: { alwaysBundle: [/^@fluxwren\//] },
+  deps: { alwaysBundle: [/^@olanva\//] },
 });

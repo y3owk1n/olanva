@@ -1,5 +1,5 @@
 {
-  "name": "@fluxwren/spec",
+  "name": "@olanva/spec",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -19,7 +19,7 @@
     "watch": "tsc -p tsconfig.json --watch --preserveWatchOutput"
   },
   "dependencies": {
-    "@fluxwren/ids": "workspace:*",
+    "@olanva/ids": "workspace:*",
     "zod": "4.6.7"
   }
 }

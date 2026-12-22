@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { commerce, contact, offlineOf } from "@fluxwren/plugin-kit/standard";
-import { defineDestination, retryAfter, type Issue, type Result, type RoutedEvent } from "@fluxwren/plugin-kit";
+import { commerce, contact, offlineOf } from "@olanva/plugin-kit/standard";
+import { defineDestination, retryAfter, type Issue, type Result, type RoutedEvent } from "@olanva/plugin-kit";
 
 // Field names from Snap's Conversions API v3 pages (prd/research.md, read 2026-12-22).
 const BASE = "https://tr.snapchat.com/v3";

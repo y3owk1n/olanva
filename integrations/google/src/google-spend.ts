@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { defineSource, type Cost } from "@fluxwren/plugin-kit";
+import { defineSource, type Cost } from "@olanva/plugin-kit";
 import { accessToken } from "./google/token.js";
 
 // What Google ads cost, a campaign a day, from the Google Ads API. A service account added as a user

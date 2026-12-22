@@ -2,9 +2,9 @@ FROM node:26.15.1-trixie-slim AS build
 RUN npm install -g pnpm@12.30.1
 WORKDIR /src
 COPY . .
-RUN pnpm install --frozen-lockfile --filter "@fluxwren/ingest..." --filter "@fluxwren/api..." --filter "@fluxwren/worker..." --filter "@fluxwren/cli..."
-RUN pnpm exec turbo run build --filter "@fluxwren/ingest" --filter "@fluxwren/api" --filter "@fluxwren/worker" --filter "@fluxwren/cli"
-RUN for app in ingest api worker cli; do pnpm --filter "@fluxwren/$app" deploy --prod "/out/$app"; done
+RUN pnpm install --frozen-lockfile --filter "@olanva/ingest..." --filter "@olanva/api..." --filter "@olanva/worker..." --filter "@olanva/cli..."
+RUN pnpm exec turbo run build --filter "@olanva/ingest" --filter "@olanva/api" --filter "@olanva/worker" --filter "@olanva/cli"
+RUN for app in ingest api worker cli; do pnpm --filter "@olanva/$app" deploy --prod "/out/$app"; done
 
 FROM node:26.15.1-trixie-slim
 WORKDIR /app

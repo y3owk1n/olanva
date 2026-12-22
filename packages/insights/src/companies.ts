@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import type { Tx } from "@fluxwren/db";
+import type { Tx } from "@olanva/db";
 import { happened, iso, known, paidIn, person, QUALIFIED, visits, WON, type Window } from "./insights.js";
 
 // Mailboxes anyone can open say nothing about where someone works.
@@ -51,7 +51,7 @@ export async function companies(tx: Tx, w: Window): Promise<{ days: number; comp
   const stages = new Map(
     (
       await tx.execute<{ person: string; lead: boolean; qualified: boolean; won: boolean; value: number | null }>(sql`
-        with once as (select distinct on (e.event_id) ${person} as person, e.name, e.body, fw_convert(${ws}, case when e.name = ${WON} and e.body->'properties'->>'value' ~ '^[0-9]{1,15}([.][0-9]+)?$' then (e.body->'properties'->>'value')::numeric end, ${paidIn(w.money.currency)}, ${w.money.currency}, (${happened} at time zone 'UTC')::date) as value from events e join sources s on s.id = e.source_id ${known} where e.workspace_id = ${ws} and e.name in ('Lead Created', ${QUALIFIED[0]}, ${QUALIFIED[1]}, ${WON}) order by e.event_id, e.id)
+        with once as (select distinct on (e.event_id) ${person} as person, e.name, e.body, ol_convert(${ws}, case when e.name = ${WON} and e.body->'properties'->>'value' ~ '^[0-9]{1,15}([.][0-9]+)?$' then (e.body->'properties'->>'value')::numeric end, ${paidIn(w.money.currency)}, ${w.money.currency}, (${happened} at time zone 'UTC')::date) as value from events e join sources s on s.id = e.source_id ${known} where e.workspace_id = ${ws} and e.name in ('Lead Created', ${QUALIFIED[0]}, ${QUALIFIED[1]}, ${WON}) order by e.event_id, e.id)
         select person, bool_or(name = 'Lead Created') as lead, bool_or(name in (${QUALIFIED[0]}, ${QUALIFIED[1]})) as qualified, bool_or(name = ${WON}) as won,
           sum(value)::float8 as value
         from once where person is not null group by 1`)

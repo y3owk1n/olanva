@@ -7,7 +7,7 @@ import type { SourceModule } from "./source.js";
 // Input events and the exact payloads expected, per module (B39).
 export type Fixture = { name: string; settings: unknown; event: Record<string, unknown>; expected: unknown; country?: string };
 
-// What a plugin's entry exports as fluxwren. A built-in exports the same (D37).
+// What a plugin's entry exports as olanva. A built-in exports the same (D37).
 export type Plugin = { destinations?: DestinationModule<any>[]; sources?: SourceModule<any>[]; fixtures?: Record<string, Fixture[]> };
 
 export type Checked = { manifest: Manifest; problems: string[] };
@@ -15,11 +15,11 @@ export type Checked = { manifest: Manifest; problems: string[] };
 // B238: what every plugin must be, built-in or not. The manifest parses, every module it
 // exports is declared and every declared one exported, so the hosts and purposes shown cover
 // all of it, and its settings are zod 4, which the console and publish read.
-export function check(fluxwrenField: unknown, plugin: Plugin): Checked {
-  const parsed = manifestSchema.safeParse(fluxwrenField);
+export function check(olanvaField: unknown, plugin: Plugin): Checked {
+  const parsed = manifestSchema.safeParse(olanvaField);
   if (!parsed.success) {
     const i = parsed.error.issues[0]!;
-    return { manifest: { modules: [] }, problems: [`its package.json needs a fluxwren field naming its modules (fluxwren.${i.path.join(".")}: ${i.message})`] };
+    return { manifest: { modules: [] }, problems: [`its package.json needs a olanva field naming its modules (olanva.${i.path.join(".")}: ${i.message})`] };
   }
   const manifest = parsed.data;
   const problems: string[] = [];

@@ -1,12 +1,12 @@
 import { createHash, createHmac, generateKeyPairSync } from "node:crypto";
 import { sql } from "drizzle-orm";
-import { asSystem } from "@fluxwren/db";
+import { asSystem } from "@olanva/db";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { catalogue } from "@fluxwren/destinations";
-import { createIngest } from "@fluxwren/ingest";
-import { deriveEventId } from "@fluxwren/ids";
-import { fakeVendor, seedSource, via, type FakeVendor } from "@fluxwren/testkit";
-import { checkAlerts, deliverDue, pullSources, routeBatch, VersionCache } from "@fluxwren/worker";
+import { catalogue } from "@olanva/destinations";
+import { createIngest } from "@olanva/ingest";
+import { deriveEventId } from "@olanva/ids";
+import { fakeVendor, seedSource, via, type FakeVendor } from "@olanva/testkit";
+import { checkAlerts, deliverDue, pullSources, routeBatch, VersionCache } from "@olanva/worker";
 import { harness } from "./harness.js";
 
 let h: Awaited<ReturnType<typeof harness>>;
@@ -430,7 +430,7 @@ test("B59 a CRM consent property counts when it changes, and one seen for the fi
 
 test("B202 a CRM record carrying the visitor id from a form's hidden field links to that visitor's web profile", async () => {
   clock = new Date();
-  const s = await hubspotSource({ deals: false, visitorProperty: "fw_visitor" });
+  const s = await hubspotSource({ deals: false, visitorProperty: "ol_visitor" });
   const hs = fakeHubspot();
   const t0 = clock.getTime();
   const at = (minutes: number) => new Date(t0 + minutes * 60_000).toISOString();
@@ -441,7 +441,7 @@ test("B202 a CRM record carrying the visitor id from a form's hidden field links
   expect((await ingest.request("/v1/batch", { method: "POST", headers: { authorization: `Basic ${btoa(`${web.writeKey}:${web.secret}`)}` }, body: JSON.stringify({ batch: [viewed] }) })).status).toBe(200);
   await route();
 
-  hs.contacts.push({ id: "301", properties: { email: "kit@shop.example", createdate: at(1), lastmodifieddate: at(1), fw_visitor: "anon-7" } });
+  hs.contacts.push({ id: "301", properties: { email: "kit@shop.example", createdate: at(1), lastmodifieddate: at(1), ol_visitor: "anon-7" } });
   clock = new Date(t0 + 3 * 60_000);
   await pullSources({ db: h.t.db, now: () => clock, secretKey: h.secretKey, fetch: hs.fetch });
   await route();
@@ -477,7 +477,7 @@ const sha = (v: string) => createHash("sha256").update(v).digest("hex");
 
 test("B185 a CRM conversion to Google Ads carries the click id the person was last seen with inside the click window before it, else their hashed email", async () => {
   const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
-  const key = JSON.stringify({ client_email: "fw@p.iam.gserviceaccount.com", private_key: privateKey.export({ type: "pkcs8", format: "pem" }) });
+  const key = JSON.stringify({ client_email: "ol@p.iam.gserviceaccount.com", private_key: privateKey.export({ type: "pkcs8", format: "pem" }) });
   const s = await crmShop({ name: "ads", module: "google-ads", settings: { conversionId: "AW-123456789", conversionLabel: "AbC-dEf", customerId: "123-456-7890", conversionActionId: "987654321" }, events: { "Deal Won": {} }, secrets: { serviceAccountKey: key } });
   // Fay clicked 95 days ago and won 10 days ago, inside 90 days of her click. Gus clicked after his.
   const click = (who: string, gclid: string, at: Date) => ({ type: "identify", messageId: `id-${who}`, anonymousId: `anon-${who}`, timestamp: at.toISOString(), traits: { email: `${who}@shop.example` }, context: { clickIds: { gclid }, clickSeen: { gclid: at.getTime() } } });
@@ -651,12 +651,12 @@ test("B202 the browser bundle names each CRM's hidden visitor field, by its form
   const mia = w.users.mia!;
   await mia.put(`${w.path}/connections/hs`, { module: "hubspot", secrets: { accessToken: "pat-1" } });
   await mia.put(`${w.path}/connections/sf`, { module: "salesforce", secrets: { clientId: "ck-1", clientSecret: "cs-1" } });
-  expect((await mia.post(`${w.path}/sources`, { name: "hs", type: "connector", module: "hubspot", connection: "hs", settings: { visitorProperty: "fw_visitor" } })).status).toBe(201);
+  expect((await mia.post(`${w.path}/sources`, { name: "hs", type: "connector", module: "hubspot", connection: "hs", settings: { visitorProperty: "ol_visitor" } })).status).toBe(201);
   expect((await mia.post(`${w.path}/sources`, { name: "sf", type: "connector", module: "salesforce", connection: "sf", settings: { domain: "acme.my.salesforce.com", visitorField: "Visitor_Id__c", formField: "00N5e00000AbCdE" } })).status).toBe(201);
   const web = await seedSource(h.t.db, "browser", ["https://shop.example"], w.ws, "web");
   const sdk = await (await createIngest(h.t.db).request(`/v1/sdk.js?k=${web.writeKey}`)).text();
   const config = JSON.parse(JSON.parse(sdk.match(/"(\{\\"workspaceId.*?\})"/)![0]));
-  expect(config.formFields.sort()).toEqual(["00N5e00000AbCdE", "fw_visitor"]);
+  expect(config.formFields.sort()).toEqual(["00N5e00000AbCdE", "ol_visitor"]);
 });
 
 test("B183 a stage reached once is delivered and counted once, however often the record changes after", async () => {
@@ -849,7 +849,7 @@ test("B221 a Pipedrive pull makes an identify per changed person and one Deal Wo
 test("B224 a source shows when it last sent, and a website's check says whether each address loads, has the tag and forwards /_e/ here", async () => {
   clock = new Date();
   const { createServer } = await import("node:http");
-  const { snippet } = await import("@fluxwren/recipes");
+  const { snippet } = await import("@olanva/recipes");
   const ingest = createIngest(h.t.db, { now: () => clock });
   const site = { tagged: false, forwarded: false, key: "" };
   const server = createServer(async (req, res) => {

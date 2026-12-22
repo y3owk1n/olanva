@@ -5,16 +5,16 @@ import type { Pool } from "pg";
 
 export type AuthSettings = {
   pool: Pool;
-  // FW_AUTH_SECRET
+  // OLANVA_AUTH_SECRET
   secret: string;
-  // FW_PUBLIC_URL
+  // OLANVA_PUBLIC_URL
   baseURL: string;
 };
 
 // The one Better Auth setup, shared by setup, api and the CLI.
 export function authOptions(s: AuthSettings) {
   return {
-    appName: "Fluxwren",
+    appName: "Olanva",
     secret: s.secret,
     baseURL: s.baseURL,
     basePath: "/api/auth",

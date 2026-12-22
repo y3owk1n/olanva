@@ -1,4 +1,4 @@
-import { loadScript, type BrowserPart } from "@fluxwren/plugin-kit/browser";
+import { loadScript, type BrowserPart } from "@olanva/plugin-kit/browser";
 import { mapTikTok, tiktokProperties, type TikTokSettings } from "./map.js";
 
 type Ttq = unknown[] & Record<string, any>;
@@ -24,7 +24,7 @@ function ttq(): Ttq {
   return q;
 }
 
-// The TikTok pixel, sending only what Fluxwren routes to it, each event with the id the
+// The TikTok pixel, sending only what Olanva routes to it, each event with the id the
 // Events API also sends (B40). Page views on address changes are off.
 export const part: BrowserPart<TikTokSettings> = {
   async load(s) {

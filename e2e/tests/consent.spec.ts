@@ -1,18 +1,18 @@
 import { randomBytes } from "node:crypto";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { and, eq } from "drizzle-orm";
-import { catalogue } from "@fluxwren/destinations";
-import { asSystem, deliveries, events } from "@fluxwren/db";
-import { createFluxwren } from "@fluxwren/server";
-import { fakeVendor, seedConfig, seedSource, type FakeVendor } from "@fluxwren/testkit";
-import { deliverDue, routeBatch, VersionCache } from "@fluxwren/worker";
+import { catalogue } from "@olanva/destinations";
+import { asSystem, deliveries, events } from "@olanva/db";
+import { createOlanva } from "@olanva/server";
+import { fakeVendor, seedConfig, seedSource, type FakeVendor } from "@olanva/testkit";
+import { deliverDue, routeBatch, VersionCache } from "@olanva/worker";
 import { snippet } from "../fixtures/snippet.js";
 import { startSite, type Site } from "../fixtures/site.js";
 
 let site: Site;
 let hook: FakeVendor;
 let ph: FakeVendor;
-let server: ReturnType<typeof createFluxwren>;
+let server: ReturnType<typeof createOlanva>;
 // The collector's clock, moved forward by tests.
 let skew = 0;
 
@@ -31,7 +31,7 @@ test.beforeAll(async () => {
   };
   await seedConfig(site.t.db, site.workspaceId, 1, config, new Date(Date.now() - 1000));
   const api = await seedSource(site.t.db, "server", [], site.workspaceId, "api");
-  server = createFluxwren({ endpoint: `${site.origin}/_e`, writeKey: api.writeKey, secret: api.secret, flushInterval: 50 });
+  server = createOlanva({ endpoint: `${site.origin}/_e`, writeKey: api.writeKey, secret: api.secret, flushInterval: 50 });
   // The site's backend tracks with the browser's identity (B20).
   site.backend.set("/api/order", async (req) => {
     server.fromRequest(req).track("Order Paid", { total: 42 });
@@ -50,13 +50,13 @@ test.afterAll(async () => {
 });
 
 type Fw = { consent(p: string[]): Promise<void>; track(e: string, p?: object): string };
-const fw = (page: Page) => ({
-  consent: (p: string[]) => page.evaluate((p) => (window as unknown as { fluxwren: Fw }).fluxwren.consent(p), p),
-  track: (e: string) => page.evaluate((e) => (window as unknown as { fluxwren: Fw }).fluxwren.track(e), e),
+const ol = (page: Page) => ({
+  consent: (p: string[]) => page.evaluate((p) => (window as unknown as { olanva: Fw }).olanva.consent(p), p),
+  track: (e: string) => page.evaluate((e) => (window as unknown as { olanva: Fw }).olanva.track(e), e),
 });
 const open = async (page: Page, path: string) => {
   await page.goto(`${site.origin}${path}`);
-  await page.waitForFunction(() => !Array.isArray((window as unknown as { fluxwren: unknown }).fluxwren));
+  await page.waitForFunction(() => !Array.isArray((window as unknown as { olanva: unknown }).olanva));
 };
 const route = async () => {
   const versions = new VersionCache(site.t.db);
@@ -76,21 +76,21 @@ const decoded = (value: string) => JSON.parse(Buffer.from(value.slice(2), "base6
 const delivery = async (eventId: string, destination: string) =>
   (await asSystem(site.t.db, (tx) => tx.select().from(deliveries).where(and(eq(deliveries.eventId, eventId), eq(deliveries.destination, destination)))))[0];
 
-test("B5 a granted identity purpose sets fw_id, the next page and the backend use its id, and the destinations that need it get the events", async ({ page, context }) => {
+test("B5 a granted identity purpose sets ol_id, the next page and the backend use its id, and the destinations that need it get the events", async ({ page, context }) => {
   const answers: string[] = [];
   page.on("response", (r) => r.url().endsWith("/v1/consent") && answers.push(r.headers()["cache-control"] ?? ""));
   await open(page, "/");
-  await fw(page).consent(["analytics"]);
-  const first = await fw(page).track("Order Completed");
+  await ol(page).consent(["analytics"]);
+  const first = await ol(page).track("Order Completed");
   const c = await cookies(context);
-  expect(c["fw_id"]).toMatchObject({ httpOnly: true, secure: true, sameSite: "Lax", path: "/" });
-  expect(c["fw_id"]!.expires - Date.now() / 1000).toBeGreaterThan(399 * 24 * 3600);
-  expect(c["fw_consent"]).toMatchObject({ httpOnly: true, secure: true, sameSite: "Lax" });
+  expect(c["ol_id"]).toMatchObject({ httpOnly: true, secure: true, sameSite: "Lax", path: "/" });
+  expect(c["ol_id"]!.expires - Date.now() / 1000).toBeGreaterThan(399 * 24 * 3600);
+  expect(c["ol_consent"]).toMatchObject({ httpOnly: true, secure: true, sameSite: "Lax" });
   expect(answers).toEqual(["private, no-store"]);
 
   await open(page, "/next");
-  await fw(page).consent(["analytics"]);
-  const second = await fw(page).track("Product Viewed");
+  await ol(page).consent(["analytics"]);
+  const second = await ol(page).track("Product Viewed");
   await page.evaluate(() => fetch("/api/order", { method: "POST" }));
   await expect.poll(async () => (await stored([first, second])).length, { timeout: 10_000 }).toBe(2);
   const rows = await asSystem(site.t.db, (tx) => tx.select().from(events));
@@ -106,11 +106,11 @@ test("B5 a granted identity purpose sets fw_id, the next page and the backend us
   expect(sent.map((e) => [e.event ?? "page", e.anonymousId])).toEqual(expect.arrayContaining([["Order Completed", id], ["Order Paid", id]]));
 });
 
-test("B5 a denial sets no fw_id, events carry an ephemeral id, and a destination that needs the purpose skips them", async ({ page, context }) => {
+test("B5 a denial sets no ol_id, events carry an ephemeral id, and a destination that needs the purpose skips them", async ({ page, context }) => {
   await open(page, "/");
-  await fw(page).consent([]);
-  const id = await fw(page).track("Signed Up");
-  expect((await cookies(context))["fw_id"]).toBeUndefined();
+  await ol(page).consent([]);
+  const id = await ol(page).track("Signed Up");
+  expect((await cookies(context))["ol_id"]).toBeUndefined();
   await expect.poll(async () => (await stored([id])).length, { timeout: 10_000 }).toBe(1);
   expect((await stored([id]))[0]).toMatchObject({ ephemeral: true });
   await route();
@@ -118,23 +118,23 @@ test("B5 a denial sets no fw_id, events carry an ephemeral id, and a destination
   expect(d).toMatchObject({ status: "skipped", skipReason: "consent not granted for analytics" });
 });
 
-test("B13 a consent answer that changes consent sets fw_consent, and a withdrawal reaches it with no event to send", async ({ page, context }) => {
+test("B13 a consent answer that changes consent sets ol_consent, and a withdrawal reaches it with no event to send", async ({ page, context }) => {
   await open(page, "/");
-  await fw(page).consent(["analytics"]);
+  await ol(page).consent(["analytics"]);
   const before = await cookies(context);
-  expect(decoded(before["fw_consent"]!.value)).toMatchObject({ p: ["necessary", "analytics"], cv: "1" });
-  await fw(page).consent([]);
+  expect(decoded(before["ol_consent"]!.value)).toMatchObject({ p: ["necessary", "analytics"], cv: "1" });
+  await ol(page).consent([]);
   const after = await cookies(context);
-  expect(decoded(after["fw_consent"]!.value).p).toEqual(["necessary"]);
-  expect(after["fw_id"]).toBeUndefined();
+  expect(decoded(after["ol_consent"]!.value).p).toEqual(["necessary"]);
+  expect(after["ol_id"]).toBeUndefined();
 });
 
 test("B55 a withdrawal applies to every event after it on both paths, and to none before it", async ({ page }) => {
   await open(page, "/");
-  await fw(page).consent(["analytics"]);
-  const kept = await fw(page).track("Signed Up");
-  await fw(page).consent([]);
-  const after = await fw(page).track("Signed Up");
+  await ol(page).consent(["analytics"]);
+  const kept = await ol(page).track("Signed Up");
+  await ol(page).consent([]);
+  const after = await ol(page).track("Signed Up");
   await page.evaluate(() => fetch("/api/order", { method: "POST" }));
   await expect.poll(async () => (await stored([kept, after])).length, { timeout: 10_000 }).toBe(2);
   expect(await delivery(kept, "hook")).toMatchObject({ status: "sent" });
@@ -151,20 +151,20 @@ test("B55 a withdrawal applies to every event after it on both paths, and to non
 test("B51 a browser part does not run until its purposes are granted", async ({ page }) => {
   const before = ph.requests.length;
   await open(page, "/");
-  await fw(page).consent(["marketing"]);
-  await fw(page).track("Order Completed");
+  await ol(page).consent(["marketing"]);
+  await ol(page).track("Order Completed");
   await page.waitForTimeout(1500);
   expect(ph.requests.length).toBe(before);
-  await fw(page).consent(["analytics"]);
-  const id = await fw(page).track("Order Completed");
+  await ol(page).consent(["analytics"]);
+  const id = await ol(page).track("Order Completed");
   await expect.poll(() => ph.requests.length, { timeout: 10_000 }).toBe(before + 1);
   expect((ph.requests.at(-1)!.body as { uuid: string }).uuid).toBe(id);
 });
 
 test("B52 events tracked before the CMP answers wait in page memory and leave as pending when the page closes", async ({ page }) => {
   await open(page, "/");
-  const id = await fw(page).track("Product Viewed");
-  expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("fw_q:")))).toEqual([]);
+  const id = await ol(page).track("Product Viewed");
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("ol_q:")))).toEqual([]);
   await page.goto(`${site.origin}/next`);
   await expect.poll(async () => (await stored([id])).length, { timeout: 10_000 }).toBe(1);
   const [row] = await stored([id]);
@@ -177,9 +177,9 @@ test.describe("with GPC", () => {
   test.use({ extraHTTPHeaders: { "sec-gpc": "1" } });
   test("B54 a browser sending Sec-GPC: 1 has the purposes in gpc.deny removed from its consent", async ({ page, context }) => {
     await open(page, "/");
-    await fw(page).consent(["analytics", "marketing"]);
-    const id = await fw(page).track("Signed Up");
-    expect(decoded((await cookies(context))["fw_consent"]!.value).p).toEqual(["necessary", "analytics"]);
+    await ol(page).consent(["analytics", "marketing"]);
+    const id = await ol(page).track("Signed Up");
+    expect(decoded((await cookies(context))["ol_consent"]!.value).p).toEqual(["necessary", "analytics"]);
     await expect.poll(async () => (await stored([id])).length, { timeout: 10_000 }).toBe(1);
     expect(((await stored([id]))[0]!.body as { context: { consent: unknown } }).context.consent).toEqual({ purposes: ["necessary", "analytics"], signals: { cmp: "api", answered: true, gpc: true, optedOut: ["marketing"] }, at: expect.any(String) });
   });
@@ -187,7 +187,7 @@ test.describe("with GPC", () => {
 
 // Tracks and waits until the collector has it, so a clock move comes after.
 const sent = async (page: Page, e = "Signed Up") => {
-  const id = await fw(page).track(e);
+  const id = await ol(page).track(e);
   await expect.poll(async () => (await stored([id])).length, { timeout: 10_000 }).toBe(1);
   return id;
 };
@@ -195,7 +195,7 @@ const ctxOf = async (id: string) => ((await stored([id]))[0]!.body as { context:
 
 test("B6 an event more than 30 minutes after the last gets a new session, and within 30 minutes keeps it", async ({ page }) => {
   await open(page, "/");
-  await fw(page).consent(["analytics"]);
+  await ol(page).consent(["analytics"]);
   const first = await sent(page);
   skew = 29 * 60_000;
   const near = await sent(page);
@@ -210,10 +210,10 @@ test("B6 an event more than 30 minutes after the last gets a new session, and wi
 
 test("B10 landing click ids reach every later event for 90 days when granted on the landing page", async ({ page }) => {
   await open(page, "/?gclid=G1&fbclid=F1&ScCid=S1&epik=P1");
-  await fw(page).consent(["analytics", "marketing"]);
+  await ol(page).consent(["analytics", "marketing"]);
   const landing = await sent(page);
   await open(page, "/next");
-  await fw(page).consent(["analytics", "marketing"]);
+  await ol(page).consent(["analytics", "marketing"]);
   const later = await sent(page);
   await page.evaluate(() => fetch("/api/order", { method: "POST" }));
   skew = 91 * 864e5;
@@ -229,32 +229,32 @@ test("B10 landing click ids reach every later event for 90 days when granted on 
 
 test("B215 a page's utm_ parameters ride on its events as context.campaign, later pages of a granted visit keep them, and a denial forgets them", async ({ page }) => {
   await open(page, "/?utm_source=facebook&utm_medium=paid&utm_campaign=spring&utm_id=7");
-  await fw(page).consent(["analytics"]);
+  await ol(page).consent(["analytics"]);
   expect(((await ctxOf(await sent(page))) as { campaign?: unknown }).campaign).toEqual({ source: "facebook", medium: "paid", name: "spring" });
   // A later page of the visit carries the landing campaign.
   await open(page, "/next");
-  await fw(page).consent(["analytics"]);
+  await ol(page).consent(["analytics"]);
   expect(((await ctxOf(await sent(page))) as { campaign?: unknown }).campaign).toEqual({ source: "facebook", medium: "paid", name: "spring" });
   // A denial forgets it, and a visit that never granted carries none.
-  await fw(page).consent([]);
+  await ol(page).consent([]);
   await open(page, "/next");
-  await fw(page).consent(["analytics"]);
+  await ol(page).consent(["analytics"]);
   expect(((await ctxOf(await sent(page))) as { campaign?: unknown }).campaign).toBeUndefined();
 });
 
 test("B10 the configured param stands in for gclid, and click ids granted only on a later page are gone", async ({ page }) => {
   await open(page, "/?gc=S1");
-  await fw(page).consent(["analytics", "marketing"]);
-  const fallback = await fw(page).track("Signed Up");
+  await ol(page).consent(["analytics", "marketing"]);
+  const fallback = await ol(page).track("Signed Up");
   await expect.poll(async () => (await stored([fallback])).length, { timeout: 10_000 }).toBe(1);
   expect((await ctxOf(fallback)).clickIds).toEqual({ gclid: "S1" });
 
   await page.context().clearCookies();
   await open(page, "/?gclid=G2");
-  await fw(page).consent(["analytics"]);
+  await ol(page).consent(["analytics"]);
   await open(page, "/next");
-  await fw(page).consent(["analytics", "marketing"]);
-  const later = await fw(page).track("Signed Up");
+  await ol(page).consent(["analytics", "marketing"]);
+  const later = await ol(page).track("Signed Up");
   await expect.poll(async () => (await stored([later])).length, { timeout: 10_000 }).toBe(1);
   expect((await ctxOf(later)).clickIds).toBeUndefined();
 });

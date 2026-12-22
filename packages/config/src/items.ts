@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { DestinationModule } from "@fluxwren/destinations";
+import type { DestinationModule } from "@olanva/destinations";
 import type { Config } from "./schema.js";
 
 // Keys sorted at every level, so equal configs are equal strings (D23 hashes).
@@ -31,7 +31,7 @@ export function itemHash(key: string, value: unknown): string {
 
 // D23: ad destinations, conversion events and the consent map, in either config.
 export function isProtected(item: string, configs: Config[], catalogue: Record<string, DestinationModule<any>>): boolean {
-  // Identity says which purpose sets fw_id, so it is consent too.
+  // Identity says which purpose sets ol_id, so it is consent too.
   if (item === "consent" || item === "identity") return true;
   const [section, ...rest] = item.split(".");
   const key = rest.join(".");

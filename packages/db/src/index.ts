@@ -17,11 +17,11 @@ function open(pool: pg.Pool) {
 export type Db = ReturnType<typeof open>;
 export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
-// App connections run as fluxwren_app, so row-level security applies (B140).
+// App connections run as olanva_app, so row-level security applies (B140).
 // A startup option, so a missing role fails the connection instead of
 // quietly running as the owner.
 export function connect(url: string): Db {
-  return open(new pg.Pool({ connectionString: url, options: "-c role=fluxwren_app" }));
+  return open(new pg.Pool({ connectionString: url, options: "-c role=olanva_app" }));
 }
 
 // Runs as the connecting user, which must be able to create tables and roles.
@@ -37,7 +37,7 @@ export async function migrate(url: string): Promise<void> {
 // Everything a request does happens inside its workspace.
 export function inWorkspace<T>(db: Db, workspaceId: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
   return db.transaction(async (tx) => {
-    await tx.execute(sql`select set_config('fw.workspace_id', ${workspaceId}, true)`);
+    await tx.execute(sql`select set_config('ol.workspace_id', ${workspaceId}, true)`);
     return fn(tx);
   });
 }
@@ -45,7 +45,7 @@ export function inWorkspace<T>(db: Db, workspaceId: string, fn: (tx: Tx) => Prom
 // For jobs that span workspaces by design: write key lookup, raw log flush, pruning.
 export function asSystem<T>(db: Db, fn: (tx: Tx) => Promise<T>): Promise<T> {
   return db.transaction(async (tx) => {
-    await tx.execute(sql`select set_config('fw.scope', 'system', true)`);
+    await tx.execute(sql`select set_config('ol.scope', 'system', true)`);
     return fn(tx);
   });
 }

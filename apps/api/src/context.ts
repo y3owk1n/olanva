@@ -1,7 +1,7 @@
-import type { Auth } from "@fluxwren/auth";
-import { CAN, type Db, type Role, type Tx } from "@fluxwren/db";
-import type { DestinationModule } from "@fluxwren/destinations";
-import type { Loaded, PluginIndex } from "@fluxwren/plugins";
+import type { Auth } from "@olanva/auth";
+import { CAN, type Db, type Role, type Tx } from "@olanva/db";
+import type { DestinationModule } from "@olanva/destinations";
+import type { Loaded, PluginIndex } from "@olanva/plugins";
 import type { Tail } from "./tail.js";
 
 export type ApiDeps = {
@@ -9,22 +9,22 @@ export type ApiDeps = {
   auth: Auth;
   catalogue: Record<string, DestinationModule<any>>;
   secretKey: Buffer;
-  // FW_PUBLIC_URL, the console's origin.
+  // OLANVA_PUBLIC_URL, the console's origin.
   publicUrl: string;
-  // FW_COLLECTOR_URL, for the install page's recipes. Optional.
+  // OLANVA_COLLECTOR_URL, for the install page's recipes. Optional.
   collectorUrl?: string;
   now: () => Date;
   tail: Tail;
-  // Whether alert email can be sent (FW_SMTP_URL is set).
+  // Whether alert email can be sent (OLANVA_SMTP_URL is set).
   mail?: boolean;
   // For test sends to vendors (B127). Tests replace it.
   fetch?: typeof fetch;
-  // FW_ROLLUP_DAYS, the longest window an audience rule may use (B117). 90 by default.
+  // OLANVA_ROLLUP_DAYS, the longest window an audience rule may use (B117). 90 by default.
   rollupDays?: number;
   // The plugins this process has loaded (D30), kept in step (B235), and the npm registry to inspect them in.
   plugins?: { loaded: Loaded[]; sync: () => Promise<Loaded[]>; lockFor: (pkg: string, version: string, integrity: string) => Promise<unknown> };
   registry?: string;
-  // The plugin index (D37), when FW_PLUGIN_INDEX names one.
+  // The plugin index (D37), when OLANVA_PLUGIN_INDEX names one.
   index?: PluginIndex;
   // The console's built files. Served with index.html for every path the API does not own.
   consoleDir?: string;

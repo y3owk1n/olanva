@@ -1,5 +1,5 @@
 {
-  "name": "@fluxwren/ingest",
+  "name": "@olanva/ingest",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -18,23 +18,23 @@
     "dev": "PORT=8082 node --watch dist/main.js"
   },
   "dependencies": {
-    "@fluxwren/browser": "workspace:*",
-    "@fluxwren/config": "workspace:*",
-    "@fluxwren/consent": "workspace:*",
-    "@fluxwren/cookies": "workspace:*",
-    "@fluxwren/db": "workspace:*",
-    "@fluxwren/destinations": "workspace:*",
-    "@fluxwren/ids": "workspace:*",
-    "@fluxwren/plugins": "workspace:*",
-    "@fluxwren/sources": "workspace:*",
-    "@fluxwren/spec": "workspace:*",
+    "@olanva/browser": "workspace:*",
+    "@olanva/config": "workspace:*",
+    "@olanva/consent": "workspace:*",
+    "@olanva/cookies": "workspace:*",
+    "@olanva/db": "workspace:*",
+    "@olanva/destinations": "workspace:*",
+    "@olanva/ids": "workspace:*",
+    "@olanva/plugins": "workspace:*",
+    "@olanva/sources": "workspace:*",
+    "@olanva/spec": "workspace:*",
     "@hono/node-server": "2.1.13",
     "drizzle-orm": "0.45.4",
     "hono": "5.0.3",
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@fluxwren/testkit": "workspace:*",
+    "@olanva/testkit": "workspace:*",
     "@types/node": "26.6.12",
     "vitest": "5.1.2"
   }

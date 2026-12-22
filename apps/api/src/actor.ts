@@ -1,6 +1,6 @@
 import { and, eq, sql } from "drizzle-orm";
 import { createMiddleware } from "hono/factory";
-import { apiKeys, asSystem, hashSecret, inWorkspace, members } from "@fluxwren/db";
+import { apiKeys, asSystem, hashSecret, inWorkspace, members } from "@olanva/db";
 import { ApiError, type ApiDeps, type Env } from "./context.js";
 
 const SAFE = new Set(["GET", "HEAD", "OPTIONS"]);

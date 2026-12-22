@@ -2,10 +2,10 @@ import { randomBytes } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
-import { configSchema } from "@fluxwren/config";
-import { asSystem, checklist, drafts, hashSecret, installLinks, sources, workspaces, type Tx } from "@fluxwren/db";
-import { detectPlatform, PLATFORMS, recipe, snippet, type Platform } from "@fluxwren/recipes";
-import { STANDARD_EVENTS } from "@fluxwren/spec";
+import { configSchema } from "@olanva/config";
+import { asSystem, checklist, drafts, hashSecret, installLinks, sources, workspaces, type Tx } from "@olanva/db";
+import { detectPlatform, PLATFORMS, recipe, snippet, type Platform } from "@olanva/recipes";
+import { STANDARD_EVENTS } from "@olanva/spec";
 import { audit } from "./audit.js";
 import { body } from "./body.js";
 import { need, type ApiDeps, type Env } from "./context.js";
@@ -55,10 +55,10 @@ const ITEMS: Item[] = [
     id: "identity",
     half: "engineer",
     title: "Returning visitors are recognised, once they say yes",
-    missing: "No browser event carries the fw_id visitor id yet. It is set when a visitor grants the identity purpose, and needs the /_e/ path to pass cookies both ways.",
+    missing: "No browser event carries the ol_id visitor id yet. It is set when a visitor grants the identity purpose, and needs the /_e/ path to pass cookies both ways.",
     stale: "No browser events with a kept visitor id in the last day.",
     freshMs: 24 * HOUR,
-    // The collector adds a session only from the fw_id cookie.
+    // The collector adds a session only from the ol_id cookie.
     evidence: (tx, ws, _, since) =>
       latest(tx, sql`select max(e.received_at) as at from events e join sources s on s.id = e.source_id where e.workspace_id = ${ws} and e.received_at > ${since} and s.type = 'browser' and not e.ephemeral and e.body->'context'->'session'->>'id' is not null`),
   },
@@ -79,7 +79,7 @@ const ITEMS: Item[] = [
     id: "server",
     half: "engineer",
     title: "Your server says which visitor each event is about",
-    missing: "Server events don't carry the visitor's IP address and browser yet, so ad platforms can't match them. Send them from inside the visitor's request with fluxwren.fromRequest(request).",
+    missing: "Server events don't carry the visitor's IP address and browser yet, so ad platforms can't match them. Send them from inside the visitor's request with olanva.fromRequest(request).",
     stale: "No server event in the last hour came with the visitor's IP address and browser.",
     freshMs: HOUR,
     evidence: (tx, ws, _, since) =>
@@ -92,7 +92,7 @@ const ITEMS: Item[] = [
     id: "linked",
     half: "engineer",
     title: "Visitors who leave their email become people you know",
-    missing: "No identify has linked a site visitor to an email yet. Call fluxwren.identify with the email when a visitor signs up or sends a form, or name the email field when you track a form under Tracking.",
+    missing: "No identify has linked a site visitor to an email yet. Call olanva.identify with the email when a visitor signs up or sends a form, or name the email field when you track a form under Tracking.",
     stale: "No identify linked a visitor to an email in the last week.",
     freshMs: 7 * 24 * HOUR,
     // The identify's profile, or the one it later merged into, has both.
@@ -255,8 +255,8 @@ export function installPage(deps: ApiDeps) {
         status,
         { "cache-control": "no-store", "referrer-policy": "no-referrer" },
       );
-    if (!found) return page(404, "Link not found", "<h1>This link does not exist</h1><p>Ask for a new install link in Fluxwren.</p>");
-    if (found.link.expiresAt.getTime() < now.getTime()) return page(410, "Link expired", "<h1>This link has expired</h1><p>Install links last 7 days. Ask for a new one in Fluxwren.</p>");
+    if (!found) return page(404, "Link not found", "<h1>This link does not exist</h1><p>Ask for a new install link in Olanva.</p>");
+    if (found.link.expiresAt.getTime() < now.getTime()) return page(410, "Link expired", "<h1>This link has expired</h1><p>Install links last 7 days. Ask for a new one in Olanva.</p>");
     const platform = found.link.platform as Platform | null;
     const browser = found.srcs.filter((s) => s.type === "browser");
     // A server source that takes the write key alone has no secret, so its key is one and stays off the page.
@@ -265,7 +265,7 @@ export function installPage(deps: ApiDeps) {
     const hosted = browser.filter((s) => s.collectHost);
     const recipeHtml = (p: Platform) => `<h3>${escape(PLATFORMS[p].title)}: <code>${escape(PLATFORMS[p].file)}</code></h3><pre>${escape(recipe(p, deps.collectorUrl))}</pre>`;
     const html = [
-      `<h1>Install Fluxwren on ${escape(found.name)}</h1>`,
+      `<h1>Install Olanva on ${escape(found.name)}</h1>`,
       `<p>Your marketing team sent this page. It has everything needed to install tracking and holds no secrets. It works until ${found.link.expiresAt.toUTCString()}.</p>`,
       `<h2>What is still missing</h2><ul>${found.list.items
         .filter((i) => i.half === "engineer")
@@ -290,15 +290,15 @@ export function installPage(deps: ApiDeps) {
         ? `<h2>3. Send server events</h2>${server
             .map(
               (s) =>
-                `<p>For ${escape(s.name)}, with <code>@fluxwren/server</code>. The secret was shown once when the source was made. Keep it in your server's environment, never in a page.</p><pre>${escape(
-                  `import { createFluxwren } from "@fluxwren/server";\n\nexport const fluxwren = createFluxwren({\n  endpoint: "${deps.collectorUrl ?? "https://collector.internal"}",\n  writeKey: "${s.writeKey}",\n  secret: process.env.FLUXWREN_SECRET,\n  workspaceId: "${found.link.workspaceId}",\n});\n\n// In a request handler, so the event carries the visitor's context:\nawait fluxwren.fromRequest(request).track("${found.list.conversion}", { order_id }, { dedupKey: order_id });`,
+                `<p>For ${escape(s.name)}, with <code>@olanva/server</code>. The secret was shown once when the source was made. Keep it in your server's environment, never in a page.</p><pre>${escape(
+                  `import { createOlanva } from "@olanva/server";\n\nexport const olanva = createOlanva({\n  endpoint: "${deps.collectorUrl ?? "https://collector.internal"}",\n  writeKey: "${s.writeKey}",\n  secret: process.env.OLANVA_SECRET,\n  workspaceId: "${found.link.workspaceId}",\n});\n\n// In a request handler, so the event carries the visitor's context:\nawait olanva.fromRequest(request).track("${found.list.conversion}", { order_id }, { dedupKey: order_id });`,
                 )}</pre>`,
             )
             .join("")}`
         : "",
-      ...keyOnly.map((s) => `<p>${escape(s.name)} takes events with its write key alone, so the key is not shown here. Ask your Fluxwren admin for it.</p>`),
+      ...keyOnly.map((s) => `<p>${escape(s.name)} takes events with its write key alone, so the key is not shown here. Ask your Olanva admin for it.</p>`),
     ].join("\n");
-    return page(200, `Install Fluxwren on ${found.name}`, html);
+    return page(200, `Install Olanva on ${found.name}`, html);
   });
   return app;
 }

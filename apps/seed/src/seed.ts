@@ -12,18 +12,18 @@
 // --add spend gives it what its Google and Meta ads would have cost, and nothing else.
 //
 // Reads dev.env's settings from the environment. Sends nothing to a real vendor: the webhook
-// goes to FW_SEED_WEBHOOK (the demo shop's /hook by default, shop/server.ts) and the warehouse is a
+// goes to OLANVA_SEED_WEBHOOK (the demo shop's /hook by default, shop/server.ts) and the warehouse is a
 // local database.
 import { createHash, randomUUID } from "node:crypto";
 import { parseArgs } from "node:util";
 import { S3Client } from "@aws-sdk/client-s3";
-import { createApi, Tail } from "@fluxwren/api";
-import { createAuth } from "@fluxwren/auth";
-import { secretKey as readKey, type Config } from "@fluxwren/config";
-import { adCosts, apiKeys, asSystem, configVersions, connect, hashSecret, members, newApiKey, sources, workspaces } from "@fluxwren/db";
-import { catalogue } from "@fluxwren/destinations";
-import { createIngest } from "@fluxwren/ingest";
-import { deliverDue, evaluateAudiences, flushRawLog, routeBatch, runTraitQueries, runWarehouses, VersionCache } from "@fluxwren/worker";
+import { createApi, Tail } from "@olanva/api";
+import { createAuth } from "@olanva/auth";
+import { secretKey as readKey, type Config } from "@olanva/config";
+import { adCosts, apiKeys, asSystem, configVersions, connect, hashSecret, members, newApiKey, sources, workspaces } from "@olanva/db";
+import { catalogue } from "@olanva/destinations";
+import { createIngest } from "@olanva/ingest";
+import { deliverDue, evaluateAudiences, flushRawLog, routeBatch, runTraitQueries, runWarehouses, VersionCache } from "@olanva/worker";
 import { and, eq, sql } from "drizzle-orm";
 import pg from "pg";
 
@@ -63,10 +63,10 @@ const chance = (p: number) => rand() < p;
 
 const databaseUrl = env("DATABASE_URL");
 const db = connect(databaseUrl);
-const secretKey = readKey(env("FW_SECRET_KEY"));
-const publicUrl = env("FW_PUBLIC_URL");
-const webhookUrl = process.env["FW_SEED_WEBHOOK"] ?? "http://localhost:8070/hook";
-const warehouseUrl = Object.assign(new URL(databaseUrl), { pathname: "/fluxwren_wh" }).toString();
+const secretKey = readKey(env("OLANVA_SECRET_KEY"));
+const publicUrl = env("OLANVA_PUBLIC_URL");
+const webhookUrl = process.env["OLANVA_SEED_WEBHOOK"] ?? "http://localhost:8070/hook";
+const warehouseUrl = Object.assign(new URL(databaseUrl), { pathname: "/olanva_wh" }).toString();
 const s3 = new S3Client({ endpoint: env("S3_ENDPOINT"), forcePathStyle: true, region: process.env["S3_REGION"] ?? "us-east-1" });
 const bucket = env("S3_BUCKET");
 
@@ -82,7 +82,7 @@ if (args.add === "leads" && space!.kind === "shop") await asSystem(db, (tx) => t
 
 const admin = new pg.Client({ connectionString: databaseUrl });
 await admin.connect();
-if (!(await admin.query("select 1 from pg_database where datname = 'fluxwren_wh'")).rowCount) await admin.query("create database fluxwren_wh");
+if (!(await admin.query("select 1 from pg_database where datname = 'olanva_wh'")).rowCount) await admin.query("create database olanva_wh");
 await admin.end();
 
 // The webhook's stand-in while seeding. On two days, one of them this week, it is down (503, retried
@@ -96,7 +96,7 @@ const vendor: typeof fetch = async (input, init) => {
   return new Response(null, { status: 503 });
 };
 
-const auth = createAuth({ pool: db.$client, secret: env("FW_AUTH_SECRET"), baseURL: publicUrl });
+const auth = createAuth({ pool: db.$client, secret: env("OLANVA_AUTH_SECRET"), baseURL: publicUrl });
 const api = createApi({ db, auth, catalogue, secretKey, publicUrl, now, tail: new Tail(db), rollupDays: 90, fetch: vendor });
 const ingest = createIngest(db, { secretKey, now });
 const versions = new VersionCache(db);
@@ -183,7 +183,7 @@ function makeShoppers(days: number) {
       };
       if (v === 0) {
         steps.push(async (c) => {
-          // As the SDK's fluxwren.consent() sends it.
+          // As the SDK's olanva.consent() sends it.
           const r = await ingest.request("/v1/consent", { method: "POST", headers: c.site, body: JSON.stringify({ writeKey: c.web, purposes, signals: { cmp: "api", answered: true } }) });
           await expectOk(r.clone());
           const cookie = r.headers.getSetCookie().map((x) => x.split(";")[0]).join("; ");
@@ -404,7 +404,7 @@ try {
     };
     c.destinations = {
       events: { module: "webhook", settings: { url: webhookUrl, headers: {} }, purposes: ["analytics"], enabled: true },
-      warehouse: { module: "postgres", connection: "warehouse", settings: { schema: "fluxwren" }, purposes: [], enabled: true },
+      warehouse: { module: "postgres", connection: "warehouse", settings: { schema: "olanva" }, purposes: [], enabled: true },
     };
     c.consent = { purposes: ["analytics", "marketing", "personalization"], adapter: { adapter: "api" }, gpc: { deny: ["marketing"] } };
     c.rollups = { "Order Completed": ["category"] };
@@ -435,7 +435,7 @@ try {
         at = day + 9 * 3_600_000;
         await publish((c) => {
           c.traitQueries = {
-            ltv: { warehouse: "warehouse", sql: "select user_id, sum(value) as lifetime_value, count(*) as orders from fluxwren.order_completed group by user_id", match: "user_id", every: "1d" },
+            ltv: { warehouse: "warehouse", sql: "select user_id, sum(value) as lifetime_value, count(*) as orders from olanva.order_completed group by user_id", match: "user_id", every: "1d" },
           };
           c.audiences["big-spenders"] = { name: "Spent over $150", rule: { event: "Order Completed", days: 60, valueSum: { over: 150 } }, destinations: [] };
           c.audiences["vip"] = { name: "VIPs", rule: { any: [{ trait: "lifetime_value", op: "gte", value: 200 }, { audience: "repeat-buyers" }] }, destinations: [] };

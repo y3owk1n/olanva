@@ -12,7 +12,7 @@ export function Wordmark({ className }: { className?: string }) {
   return (
     <span className={`inline-flex items-center gap-[0.32em] font-extrabold tracking-[-0.03em] ${className ?? ""}`}>
       <Wren className="h-[1.25em] w-auto text-draft" />
-      fluxwren
+      olanva
     </span>
   );
 }

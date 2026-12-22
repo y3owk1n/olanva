@@ -1,10 +1,10 @@
 import { gunzipSync } from "node:zlib";
 import { GetObjectCommand, ListObjectsV2Command, PutObjectCommand } from "@aws-sdk/client-s3";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { createIngest } from "@fluxwren/ingest";
-import type { RawLogLine } from "@fluxwren/spec";
-import { freshBucket, freshDatabase, seedSource, testS3, type TestDatabase } from "@fluxwren/testkit";
-import { asSystem, idHash } from "@fluxwren/db";
+import { createIngest } from "@olanva/ingest";
+import type { RawLogLine } from "@olanva/spec";
+import { freshBucket, freshDatabase, seedSource, testS3, type TestDatabase } from "@olanva/testkit";
+import { asSystem, idHash } from "@olanva/db";
 import { openLines, pruneRawLog, startRawLogWriter } from "../src/rawlog.js";
 
 const s3 = testS3();

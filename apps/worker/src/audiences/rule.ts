@@ -1,6 +1,6 @@
 import { sql, type SQL } from "drizzle-orm";
-import type { AudienceRule, Config } from "@fluxwren/config";
-import type { Tx } from "@fluxwren/db";
+import type { AudienceRule, Config } from "@olanva/config";
+import type { Tx } from "@olanva/db";
 
 // D25: an audience rule as one SQL condition on the profile `p`. The worker and the builder's
 // preview (B114) both run it, so they agree. now is passed in, so a window ends by the clock.
@@ -11,7 +11,7 @@ const DAY = 86_400_000;
 const text = sql`(t.value #>> '{}')`;
 // A trait as a number or a date, or null when it is not one, so one bad value fails only its comparison.
 const num = sql`(case when jsonb_typeof(t.value) = 'number' then (t.value)::numeric when ${text} ~ '^\\s*-?[0-9]+(\\.[0-9]+)?\\s*$' then ${text}::numeric end)`;
-const date = sql`fw_try_timestamptz(${text})`;
+const date = sql`ol_try_timestamptz(${text})`;
 const CMP = { gt: sql`>`, gte: sql`>=`, lt: sql`<`, lte: sql`<=` } as const;
 
 function trait(ctx: Ctx, name: string, cond: SQL): SQL {
@@ -36,7 +36,7 @@ export function condition(rule: AudienceRule, ctx: Ctx): SQL {
     if (rule.count && "atLeast" in rule.count) parts.push(sql`(select coalesce(sum(r.count), 0) ${from}) >= ${rule.count.atLeast}`);
     if (rule.count && "atMost" in rule.count) parts.push(sql`(select coalesce(sum(r.count), 0) ${from}) <= ${rule.count.atMost}`);
     if (rule.valueSum) {
-      const sum = (rows: SQL) => sql`(select coalesce(sum(fw_convert(${ctx.ws}, abs(r.value_sum)::numeric, nullif(r.currency, ''), ${rule.valueSum!.currency ?? ctx.currency}, r.day)), 0) ${rows})`;
+      const sum = (rows: SQL) => sql`(select coalesce(sum(ol_convert(${ctx.ws}, abs(r.value_sum)::numeric, nullif(r.currency, ''), ${rule.valueSum!.currency ?? ctx.currency}, r.day)), 0) ${rows})`;
       // What they spent is what they kept (B269).
       const back = sql`from rollups r where r.workspace_id = ${ctx.ws} and r.profile_id = p.id and r.event = 'Order Refunded' and r.day >= ${since}::date`;
       parts.push(sql`${sum(from)}${rule.event === "Order Completed" && !where.length ? sql` - ${sum(back)}` : sql``} > ${rule.valueSum.over}`);

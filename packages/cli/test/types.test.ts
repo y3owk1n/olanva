@@ -5,11 +5,11 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { createApi, Tail } from "@fluxwren/api";
-import { createAuth } from "@fluxwren/auth";
-import { apiKeys, asSystem, hashSecret, members, newApiKey, workspaces } from "@fluxwren/db";
-import { catalogue } from "@fluxwren/destinations";
-import { freshDatabase, type TestDatabase } from "@fluxwren/testkit";
+import { createApi, Tail } from "@olanva/api";
+import { createAuth } from "@olanva/auth";
+import { apiKeys, asSystem, hashSecret, members, newApiKey, workspaces } from "@olanva/db";
+import { catalogue } from "@olanva/destinations";
+import { freshDatabase, type TestDatabase } from "@olanva/testkit";
 
 const repo = fileURLToPath(new URL("../../../", import.meta.url));
 const bin = join(repo, "packages/cli/dist/main.js");
@@ -28,10 +28,10 @@ const run = (cmd: string, args: string[], env: Record<string, string> = {}) =>
   );
 
 // A site's code against both SDKs. Every @ts-expect-error must hold, and nothing else may fail.
-const SITE = `import type { Client } from "@fluxwren/browser";
-import type { Fluxwren } from "@fluxwren/server";
+const SITE = `import type { Client } from "@olanva/browser";
+import type { Olanva } from "@olanva/server";
 declare const browser: Client;
-declare const server: Fluxwren;
+declare const server: Olanva;
 declare const req: Request;
 
 browser.track("Order Completed", { revenue: 10, orderId: "o1", coupon: "any extra property" });
@@ -55,7 +55,7 @@ server.fromRequest(req).track("Lead Created");
 server.fromRequest(req).track("Order Completed", { revenue: false });
 `;
 
-test("B62 fluxwren types emits types from the published plan that make track reject an unknown name or a wrong property type", async () => {
+test("B62 olanva types emits types from the published plan that make track reject an unknown name or a wrong property type", async () => {
   const auth = createAuth({ pool: t.db.$client, secret: "s".repeat(32), baseURL: "http://console.test" });
   const tail = new Tail(t.db);
   const app = createApi({ db: t.db, auth, catalogue, secretKey: Buffer.alloc(32), publicUrl: "http://console.test", now: () => new Date(), tail });
@@ -72,7 +72,7 @@ test("B62 fluxwren types emits types from the published plan that make track rej
       await tx.insert(apiKeys).values({ workspaceId: w!.id, userId: user.id, name: "cli", hash: hashSecret(key), last4: key.slice(-4), createdAt: new Date() });
       return w!.id;
     });
-    const env = { FLUXWREN_API_URL: base, FLUXWREN_API_KEY: key };
+    const env = { OLANVA_API_URL: base, OLANVA_API_KEY: key };
     const call = (method: string, path: string, body: unknown) =>
       fetch(`${base}/api/v1/w/${ws}${path}`, { method, headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify(body) });
 
@@ -93,13 +93,13 @@ test("B62 fluxwren types emits types from the published plan that make track rej
     expect((await call("POST", "/publish", {})).status).toBe(200);
 
     dir = mkdtempSync(join(repo, "packages/cli/.types-test-"));
-    const out = join(dir, "fluxwren-plan.d.ts");
+    const out = join(dir, "olanva-plan.d.ts");
     const made = await run("node", [bin, "types", "--out", out], env);
     expect(made.code).toBe(0);
     expect(readFileSync(out, "utf8")).toContain('"Order Completed"');
     writeFileSync(join(dir, "site.ts"), SITE);
-    const paths = { "@fluxwren/browser": [join(repo, "packages/browser/dist/index.d.ts")], "@fluxwren/server": [join(repo, "packages/server/dist/index.d.ts")] };
-    writeFileSync(join(dir, "tsconfig.json"), JSON.stringify({ compilerOptions: { strict: true, noEmit: true, module: "esnext", moduleResolution: "bundler", target: "es2022", lib: ["es2022", "dom"], types: [], skipLibCheck: true, paths }, files: ["site.ts", "fluxwren-plan.d.ts"] }));
+    const paths = { "@olanva/browser": [join(repo, "packages/browser/dist/index.d.ts")], "@olanva/server": [join(repo, "packages/server/dist/index.d.ts")] };
+    writeFileSync(join(dir, "tsconfig.json"), JSON.stringify({ compilerOptions: { strict: true, noEmit: true, module: "esnext", moduleResolution: "bundler", target: "es2022", lib: ["es2022", "dom"], types: [], skipLibCheck: true, paths }, files: ["site.ts", "olanva-plan.d.ts"] }));
     const checked = await run(tsc, ["-p", join(dir, "tsconfig.json")]);
     expect(checked.stdout + checked.stderr).toBe("");
     expect(checked.code).toBe(0);

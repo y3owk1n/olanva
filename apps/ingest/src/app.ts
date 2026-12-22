@@ -3,27 +3,27 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
-import { browserPlan, check, decryptSecrets, identifiersOf, identityRules, pageRules, personalPaths, configSchema, consentPolicy, EMPTY_CONFIG, type Config, type Verdict } from "@fluxwren/config";
-import { granted, type Policy } from "@fluxwren/consent";
-import { clientIp, encodeFwConsent, parseCookies, vendorCookies, type IpOptions } from "@fluxwren/cookies";
-import { deriveEventId, uuidv7 } from "@fluxwren/ids";
-import { connectors, type SourceEvent } from "@fluxwren/sources";
-import { browserParts, catalogue } from "@fluxwren/destinations";
+import { browserPlan, check, decryptSecrets, identifiersOf, identityRules, pageRules, personalPaths, configSchema, consentPolicy, EMPTY_CONFIG, type Config, type Verdict } from "@olanva/config";
+import { granted, type Policy } from "@olanva/consent";
+import { clientIp, encodeOlConsent, parseCookies, vendorCookies, type IpOptions } from "@olanva/cookies";
+import { deriveEventId, uuidv7 } from "@olanva/ids";
+import { connectors, type SourceEvent } from "@olanva/sources";
+import { browserParts, catalogue } from "@olanva/destinations";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { auth as basicAuth } from "hono/utils/basic-auth";
-import { anchorKeys, asSystem, CAN, configVersions, idHash, seal, suppressed, connections, cspReports, sourceDays, sourceRejections, sourceState, drafts, hashSecret, inWorkspace, ingestDedup, ingestQueue, members, rawOutbox, receipts, sources, taggerSessions, violations, type Db, type Tx } from "@fluxwren/db";
-import { batchSchema, connectorEventSchema, eventSchema, lineAad, newEventId, pathTypes, TAIL_CHANNEL, toRawLogLine, type Event, type TailSummary } from "@fluxwren/spec";
+import { anchorKeys, asSystem, CAN, configVersions, idHash, seal, suppressed, connections, cspReports, sourceDays, sourceRejections, sourceState, drafts, hashSecret, inWorkspace, ingestDedup, ingestQueue, members, rawOutbox, receipts, sources, taggerSessions, violations, type Db, type Tx } from "@olanva/db";
+import { batchSchema, connectorEventSchema, eventSchema, lineAad, newEventId, pathTypes, TAIL_CHANNEL, toRawLogLine, type Event, type TailSummary } from "@olanva/spec";
 import { clicksOf, cookie, idCookie, readCookies, sessionOf, touch, withClicks } from "./identity.js";
 
-// ip: which proxies' X-Forwarded-For to believe (FW_TRUSTED_PROXIES).
-// secretKey: FW_SECRET_KEY, to read a connector's signing secret (D19).
+// ip: which proxies' X-Forwarded-For to believe (OLANVA_TRUSTED_PROXIES).
+// secretKey: OLANVA_SECRET_KEY, to read a connector's signing secret (D19).
 export type IngestOptions = { now?: () => Date; ip?: IpOptions; secretKey?: Buffer };
 type Published = { config: Config; version: number; policy: Policy };
 // configs: the published config per workspace, parsed once a version so plan schemas compile once (D15).
 type Deps = { db: Db; now: () => Date; ip: IpOptions; configs: Map<string, Published>; secretKey?: Buffer };
 
-// The site's own proxy and private networks, unless FW_TRUSTED_PROXIES says otherwise.
+// The site's own proxy and private networks, unless OLANVA_TRUSTED_PROXIES says otherwise.
 export const PRIVATE_RANGES = ["127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "::1/128", "fc00::/7"];
 
 // The TCP peer under @hono/node-server. Absent in app.request tests.
@@ -104,13 +104,13 @@ async function fromBrowser(deps: Deps, c: Context, source: Source, events: (Even
     if (Array.isArray(ctx?.["consent"]?.purposes)) {
       const { at: _, ...c } = ctx!["consent"];
       const purposes = granted(policy, c.purposes, gpc);
-      // When the visitor gave this answer, from fw_consent, so a CMP replaying a stored answer on
+      // When the visitor gave this answer, from ol_consent, so a CMP replaying a stored answer on
       // a later page does not outdate a newer choice made elsewhere (D31).
       const at = consent && consent.p.join() === purposes.join() ? new Date(consent.t).toISOString() : undefined;
       ctx!["consent"] = { ...c, purposes, ...(gpc && { signals: withGpc(policy, c.signals) }), ...(at && { at }) };
     }
     if (seen && e.anonymousId === seen.a && !ctx?.["ephemeral"]) e.context = { ...ctx, session: sessionOf(seen), ...clicks };
-    // From the SDK (it always sends consent), an id the browser did not send back as fw_id was
+    // From the SDK (it always sends consent), an id the browser did not send back as ol_id was
     // never kept (cookies blocked, or a proxy that drops them). It is the page's own and not a
     // visitor (B5, B134). Other clients keep their own ids.
     else if (ctx?.["consent"] && e.anonymousId && !ctx["ephemeral"]) e.context = { ...ctx, ephemeral: true };
@@ -225,7 +225,7 @@ async function enqueue(deps: Deps, c: Context | undefined, source: Source, event
       rows.map(({ line }) => ({ workspaceId: source.workspaceId, sourceId: source.id, receivedAt, line })),
     );
     await record(tx, source.workspaceId, rcv, receivedAt, rows.map(({ event, line }) => ({ event: event.type === "track" ? event.event : "", sample: line.event, verdict: verdicts.get(event.messageId)! })));
-    // Sent on commit, for `fluxwren tail` (B12).
+    // Sent on commit, for `olanva tail` (B12).
     const summaries = rows.map(({ event }): string => {
       const s: TailSummary = { ws: source.workspaceId, src: source.id, rcv, id: event.messageId, type: event.type };
       if (event.type === "track") s.event = event.event;
@@ -272,8 +272,8 @@ async function readJson(c: Context): Promise<unknown> {
 }
 
 // The SDK core. The script reads its write key and path from its own src (B8).
-const sdk = readFileSync(fileURLToPath(import.meta.resolve("@fluxwren/browser/sdk.js")), "utf8");
-const tagger = readFileSync(fileURLToPath(import.meta.resolve("@fluxwren/browser/tagger.js")), "utf8");
+const sdk = readFileSync(fileURLToPath(import.meta.resolve("@olanva/browser/sdk.js")), "utf8");
+const tagger = readFileSync(fileURLToPath(import.meta.resolve("@olanva/browser/tagger.js")), "utf8");
 
 // Prebuilt browser parts by file, read once (D16). Each is in its own package, a plugin's at a
 // path of its version, so an upgrade reads the new file (D30).
@@ -350,7 +350,7 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
     const key = c.req.query("k") ?? "";
     const [source] = await asSystem(db, (tx) => tx.select().from(sources).where(eq(sources.writeKey, key)));
     const type = { "content-type": "text/javascript; charset=utf-8" };
-    if (!source) return c.body(`/* fluxwren: unknown write key ${JSON.stringify(key)} */\n`, 404, type);
+    if (!source) return c.body(`/* olanva: unknown write key ${JSON.stringify(key)} */\n`, 404, type);
     // The parts this source's published destinations run on the page, then the core (B11, B120).
     const { config: published_, policy } = await published(deps, source.workspaceId);
     const destinations = source.type === "browser" ? browserPlan(published_, catalogue) : [];
@@ -358,7 +358,7 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
     const rules = source.type === "browser" ? pageRules(published_) : [];
     const formFields = source.type === "browser" ? await visitorFields(db, source.workspaceId) : [];
     const config = JSON.stringify(JSON.stringify({ workspaceId: source.workspaceId, destinations, consent: policy, rules, formFields, ...(source.currency && { currency: source.currency }) }));
-    const body = [...parts, sdk.replace(/(["'`])%%FW_CONFIG%%\1/, () => config)].join("\n");
+    const body = [...parts, sdk.replace(/(["'`])%%OLANVA_CONFIG%%\1/, () => config)].join("\n");
     // Short enough that a publish reaches pages within B120's 60 seconds.
     const etag = `"${createHash("sha256").update(body).digest("base64url").slice(0, 22)}"`;
     const headers = { ...type, "cache-control": "public, max-age=30", etag };
@@ -417,7 +417,7 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
     return c.json({ ok: true });
   });
 
-  // The page's consent answer (D5). Sets fw_consent on a change (B13), and fw_id while
+  // The page's consent answer (D5). Sets ol_consent on a change (B13), and ol_id while
   // identity is granted (B5), which it clears on a denial.
   app.post("/v1/consent", async (c) => {
     const parsed = consentSchema.safeParse(await readJson(c));
@@ -433,9 +433,9 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
     const purposes = granted(policy, parsed.data.purposes, gpcOn(c));
     const { id, consent } = readCookies(c.req.header("cookie"));
     if (consent?.p.join() !== purposes.join()) {
-      c.header("set-cookie", cookie("fw_consent", encodeFwConsent({ p: purposes, t: now, cv: String(version) })), { append: true });
+      c.header("set-cookie", cookie("ol_consent", encodeOlConsent({ p: purposes, t: now, cv: String(version) })), { append: true });
       // D31: a known visitor's changed answer reaches their profile even if no event follows,
-      // as when a denial clears fw_id. The router applies it and sends it nowhere.
+      // as when a denial clears ol_id. The router applies it and sends it nowhere.
       const signals: Record<string, any> = gpcOn(c) ? withGpc(policy, parsed.data.signals) : (parsed.data.signals ?? {});
       if (id && (signals["answered"] === true || signals["optedOut"]?.length > 0)) {
         const eventId = uuidv7();
@@ -452,7 +452,7 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
       }
     }
     if (!purposes.includes(policy.identity.purpose)) {
-      if (id) c.header("set-cookie", cookie("fw_id", "", 0), { append: true });
+      if (id) c.header("set-cookie", cookie("ol_id", "", 0), { append: true });
       return c.json({ purposes, anonymousId: null, session: null });
     }
     // Minted here, never the page's ephemeral id (D5).
@@ -491,7 +491,7 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
   // swapped here once for a session secret. Every call is checked on this clock, against the
   // page's origin, and against the member's role now.
   type Tagger = typeof taggerSessions.$inferSelect;
-  const EXPIRED = "This tagger link has expired or was already used. Open it again from Fluxwren.";
+  const EXPIRED = "This tagger link has expired or was already used. Open it again from Olanva.";
   async function refuse(c: Context, row: Tagger | undefined): Promise<Response | null> {
     if (!row || row.expiresAt.getTime() <= deps.now().getTime()) return c.json({ error: EXPIRED }, 401);
     if (c.req.header("origin") !== row.origin) return c.json({ error: "this tagger session belongs to another site" }, 403);

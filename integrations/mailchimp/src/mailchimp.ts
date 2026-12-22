@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import type { Member } from "@fluxwren/plugin-kit";
-import { body, defineAudience, oneByOne, slug } from "@fluxwren/plugin-kit/engagement";
+import type { Member } from "@olanva/plugin-kit";
+import { body, defineAudience, oneByOne, slug } from "@olanva/plugin-kit/engagement";
 
 // Mailchimp tags in one audience, with traits as merge fields (D29). From Mailchimp's docs, read
 // 2026-12-21 (prd/research/engagement-mailchimp-brevo-dittofeed.md). Not verified against a live
@@ -47,7 +47,7 @@ export const mailchimp = defineAudience<Settings>({
   secrets: ["apiKey"],
   guide: [
     "In Mailchimp, under Profile, Extras, API keys, create a key.",
-    "Each Fluxwren audience becomes a tag of its name in the Mailchimp audience you choose. People new to Mailchimp are added as transactional, so no campaign reaches them until they subscribe.",
+    "Each Olanva audience becomes a tag of its name in the Mailchimp audience you choose. People new to Mailchimp are added as transactional, so no campaign reaches them until they subscribe.",
     "Events you choose go to people already in the audience, named in lower case with underscores, such as order_completed.",
   ],
   async check(s, ctx) {

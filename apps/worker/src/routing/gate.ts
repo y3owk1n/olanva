@@ -1,6 +1,6 @@
-import { check, identifiersOf, identityRules, type Config } from "@fluxwren/config";
-import { idHash, suppressed, type Tx } from "@fluxwren/db";
-import type { RawLogLine } from "@fluxwren/spec";
+import { check, identifiersOf, identityRules, type Config } from "@olanva/config";
+import { idHash, suppressed, type Tx } from "@olanva/db";
+import type { RawLogLine } from "@olanva/spec";
 import { openLines } from "../rawlog.js";
 import { noBrowserConsent, profileOf, profilePurposes } from "./profile.js";
 

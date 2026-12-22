@@ -38,12 +38,12 @@ ALTER TABLE "suppressions" ADD CONSTRAINT "suppressions_workspace_id_workspaces_
 CREATE INDEX "privacy_requests_status_index" ON "privacy_requests" USING btree ("status");--> statement-breakpoint
 ALTER TABLE "identifier_keys" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "identifier_keys" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
-CREATE POLICY workspace_isolation ON "identifier_keys" USING (fw_visible(workspace_id)) WITH CHECK (fw_visible(workspace_id));
+CREATE POLICY workspace_isolation ON "identifier_keys" USING (ol_visible(workspace_id)) WITH CHECK (ol_visible(workspace_id));
 --> statement-breakpoint
 ALTER TABLE "suppressions" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "suppressions" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
-CREATE POLICY workspace_isolation ON "suppressions" USING (fw_visible(workspace_id)) WITH CHECK (fw_visible(workspace_id));
+CREATE POLICY workspace_isolation ON "suppressions" USING (ol_visible(workspace_id)) WITH CHECK (ol_visible(workspace_id));
 --> statement-breakpoint
 ALTER TABLE "privacy_requests" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "privacy_requests" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
-CREATE POLICY workspace_isolation ON "privacy_requests" USING (fw_visible(workspace_id)) WITH CHECK (fw_visible(workspace_id));
+CREATE POLICY workspace_isolation ON "privacy_requests" USING (ol_visible(workspace_id)) WITH CHECK (ol_visible(workspace_id));

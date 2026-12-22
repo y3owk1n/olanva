@@ -1,4 +1,4 @@
-// The Fluxwren plugin kit: the contract every integration is built on, built-in or not (D37).
+// The Olanva plugin kit: the contract every integration is built on, built-in or not (D37).
 export * from "./destination.js";
 export * from "./source.js";
 export * from "./pii.js";

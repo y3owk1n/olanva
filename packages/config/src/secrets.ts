@@ -1,11 +1,11 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 
-// Vendor credentials at rest, AES-256-GCM under FW_SECRET_KEY (D19).
+// Vendor credentials at rest, AES-256-GCM under OLANVA_SECRET_KEY (D19).
 
 export function secretKey(base64: string | undefined): Buffer {
-  if (!base64) throw new Error("FW_SECRET_KEY is not set. Generate one with: openssl rand -base64 32");
+  if (!base64) throw new Error("OLANVA_SECRET_KEY is not set. Generate one with: openssl rand -base64 32");
   const key = Buffer.from(base64, "base64");
-  if (key.length !== 32) throw new Error(`FW_SECRET_KEY must be 32 bytes, base64. It is ${key.length} bytes`);
+  if (key.length !== 32) throw new Error(`OLANVA_SECRET_KEY must be 32 bytes, base64. It is ${key.length} bytes`);
   return key;
 }
 

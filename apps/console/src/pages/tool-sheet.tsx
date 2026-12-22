@@ -183,7 +183,7 @@ function Body({ target, admin, workspaces, plugins, everywhere, onClose }: Shown
             <div className="grid gap-4">
               <p>An admin installs it once, for every workspace. Send them a request with everything they need.</p>
               <div className="-ml-2">
-                <CopyButton value={`Could you add ${title} to Fluxwren? We'd like to use it. You can see what it does and install it here: ${location.origin}/tools?package=${encodeURIComponent(pkg)}`} label="Copy a request for an admin" text="Copy request" />
+                <CopyButton value={`Could you add ${title} to Olanva? We'd like to use it. You can see what it does and install it here: ${location.origin}/tools?package=${encodeURIComponent(pkg)}`} label="Copy a request for an admin" text="Copy request" />
               </div>
             </div>
           )
@@ -399,7 +399,7 @@ function Does({ modules }: { modules: Declared[] }) {
         <div key={`${m.kind}:${m.name}`}>
           {modules.length > 1 && <p className="mb-1.5 font-medium">{m.title}</p>}
           <ul className="grid gap-2 text-sm">
-            {row(Send, m.hosts.length ? <>Sends data to {names(m.hosts)}</> : "Sends data nowhere outside Fluxwren")}
+            {row(Send, m.hosts.length ? <>Sends data to {names(m.hosts)}</> : "Sends data nowhere outside Olanva")}
             {row(ShieldCheck, m.purposes.length ? <>Only for visitors who allow {names(m.purposes)}</> : "Needs no consent")}
             {m.browser && row(Globe, "Can also run on your sites, once you switch that on")}
           </ul>

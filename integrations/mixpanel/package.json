@@ -1,5 +1,5 @@
 {
-  "name": "@fluxwren/mixpanel",
+  "name": "@olanva/mixpanel",
   "version": "0.0.0",
   "private": true,
   "description": "Mixpanel product analytics, from the server or the page.",
@@ -17,7 +17,7 @@
     "test": "pnpm run typecheck && vitest run"
   },
   "dependencies": {
-    "@fluxwren/plugin-kit": "workspace:*",
+    "@olanva/plugin-kit": "workspace:*",
     "zod": "4.6.7"
   },
   "devDependencies": {
@@ -25,7 +25,7 @@
     "tsdown": "0.23.11",
     "vitest": "5.1.2"
   },
-  "fluxwren": {
+  "olanva": {
     "kit": "^0.1.0",
     "modules": [
       {

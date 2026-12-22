@@ -55,7 +55,7 @@ export function SignIn() {
             {busy ? "Signing in" : "Sign in"}
           </Button>
         </form>
-        <p className="mt-8 text-sm text-muted-foreground">No account? Ask whoever runs Fluxwren to add you.</p>
+        <p className="mt-8 text-sm text-muted-foreground">No account? Ask whoever runs Olanva to add you.</p>
       </div>
     </main>
   );

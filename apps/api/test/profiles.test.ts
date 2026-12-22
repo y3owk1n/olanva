@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { sql } from "drizzle-orm";
-import { catalogue } from "@fluxwren/destinations";
-import { asSystem } from "@fluxwren/db";
-import { createIngest } from "@fluxwren/ingest";
-import { seedSource } from "@fluxwren/testkit";
-import { routeBatch, VersionCache } from "@fluxwren/worker";
+import { catalogue } from "@olanva/destinations";
+import { asSystem } from "@olanva/db";
+import { createIngest } from "@olanva/ingest";
+import { seedSource } from "@olanva/testkit";
+import { routeBatch, VersionCache } from "@olanva/worker";
 import { harness } from "./harness.js";
 
 let h: Awaited<ReturnType<typeof harness>>;
@@ -278,7 +278,7 @@ test("B206 a page-scoped id or a visitor who denied the identity purpose makes n
   const count = async () => (await asSystem(h.t.db, (tx) => tx.execute<{ n: number }>(sql`select count(*)::int as n from profiles where workspace_id = ${s.ws}`))).rows[0]!.n;
   await s.fromWeb({ type: "page", anonymousId: "e1", context: { ephemeral: true, ...granted() } });
   await s.fromWeb({ type: "identify", anonymousId: "e2", traits: { email: "eve@shop.example" }, context: granted("marketing") });
-  // Identity granted, but the id never came back as the fw_id cookie: the page's own (B5).
+  // Identity granted, but the id never came back as the ol_id cookie: the page's own (B5).
   await s.fromWeb({ type: "page", anonymousId: "e4", context: granted("analytics", "marketing") });
   expect(await count()).toBe(0);
 

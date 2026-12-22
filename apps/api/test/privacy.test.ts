@@ -1,12 +1,12 @@
 import { createHmac } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { asSystem } from "@fluxwren/db";
-import { catalogue } from "@fluxwren/destinations";
-import { createIngest } from "@fluxwren/ingest";
-import type { RawLogLine } from "@fluxwren/spec";
-import { bucketLines, fakeVendor, freshBucket, seedSource, testS3, via, type FakeVendor } from "@fluxwren/testkit";
-import { deliverDue, flushRawLog, openLines, pollErasures, routeBatch, runPrivacy, runReplay, VersionCache } from "@fluxwren/worker";
+import { asSystem } from "@olanva/db";
+import { catalogue } from "@olanva/destinations";
+import { createIngest } from "@olanva/ingest";
+import type { RawLogLine } from "@olanva/spec";
+import { bucketLines, fakeVendor, freshBucket, seedSource, testS3, via, type FakeVendor } from "@olanva/testkit";
+import { deliverDue, flushRawLog, openLines, pollErasures, routeBatch, runPrivacy, runReplay, VersionCache } from "@olanva/worker";
 import { harness } from "./harness.js";
 
 let h: Awaited<ReturnType<typeof harness>>;
@@ -233,7 +233,7 @@ test("B91 an erased person's events are dropped from the browser, connectors and
 
 test("B94 an export by any identifier holds the person's profile, consent, sends and every raw log event, handed over once", async () => {
   const s = await shop();
-  // From the SDK with no fw_id cookie, so the anonymous id is the page's own and never links (B5).
+  // From the SDK with no ol_id cookie, so the anonymous id is the page's own and never links (B5).
   const consent = { purposes: ["analytics", "marketing"], signals: { answered: true } };
   const withConsent = (e: any) => ({ ...e, context: { ...e.context, consent } });
   expect((await s.collect([...jo.map(withConsent), ...ann])).status).toBe(200);

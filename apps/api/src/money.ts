@@ -1,9 +1,9 @@
 import { and, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
-import type { AudienceRule } from "@fluxwren/config";
-import { rollups, sources, workspaceRates, workspaces, type Tx } from "@fluxwren/db";
-import { reportingCurrency } from "@fluxwren/insights";
+import type { AudienceRule } from "@olanva/config";
+import { rollups, sources, workspaceRates, workspaces, type Tx } from "@olanva/db";
+import { reportingCurrency } from "@olanva/insights";
 import { audit } from "./audit.js";
 import { body } from "./body.js";
 import { ApiError, need, type ApiDeps, type Env } from "./context.js";
@@ -77,7 +77,7 @@ export function moneyRoutes(deps: ApiDeps) {
                   union all select currency, 0, false from workspace_rates where workspace_id = ${ws} group by 1
                 ) x group by 1
               )
-              select currency, orders, ads, (fw_per_eur(${currency}, ${today}::date) / fw_per_eur(currency, ${today}::date))::float8 as bank, fw_convert(${ws}, 1, currency, ${currency}, ${today}::date)::float8 as now
+              select currency, orders, ads, (ol_per_eur(${currency}, ${today}::date) / ol_per_eur(currency, ${today}::date))::float8 as bank, ol_convert(${ws}, 1, currency, ${currency}, ${today}::date)::float8 as now
               from used where currency is distinct from ${currency} order by orders desc, currency`)
           ).rows,
           await tx.select({ id: sources.id, name: sources.name, type: sources.type, module: sources.module, currency: sources.currency }).from(sources).where(eq(sources.workspaceId, ws)).orderBy(sources.name),

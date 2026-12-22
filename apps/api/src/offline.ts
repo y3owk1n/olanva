@@ -1,10 +1,10 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
-import { identifiersOf, identityRules, route, type Config } from "@fluxwren/config";
-import { deliveries, identifiers, imports, profileClickIds, profiles, type Tx } from "@fluxwren/db";
-import { maxAge } from "@fluxwren/destinations";
-import { paidIn, reportingCurrency } from "@fluxwren/insights";
-import type { SourceEvent } from "@fluxwren/sources";
+import { identifiersOf, identityRules, route, type Config } from "@olanva/config";
+import { deliveries, identifiers, imports, profileClickIds, profiles, type Tx } from "@olanva/db";
+import { maxAge } from "@olanva/destinations";
+import { paidIn, reportingCurrency } from "@olanva/insights";
+import type { SourceEvent } from "@olanva/sources";
 import type { ApiDeps, Env } from "./context.js";
 import { published } from "./drafts.js";
 
@@ -86,7 +86,7 @@ export function offlineRoutes(deps: ApiDeps) {
             from events e join sources s on s.id = e.source_id left join profiles p on p.id = e.profile_id and p.workspace_id = e.workspace_id
             where e.workspace_id = ${ws} and e.received_at >= ${since}::timestamptz and ${off} order by e.event_id, e.id
           )
-          select coalesce(crm, place) as place, currency, count(*)::int as n, coalesce(sum(value), 0)::float8 as value, sum(fw_convert(${ws}, value, currency, ${currency}, (at at time zone 'UTC')::date))::float8 as worth,
+          select coalesce(crm, place) as place, currency, count(*)::int as n, coalesce(sum(value), 0)::float8 as value, sum(ol_convert(${ws}, value, currency, ${currency}, (at at time zone 'UTC')::date))::float8 as worth,
             (count(*) filter (where exists (select 1 from events v join sources s on s.id = v.source_id and s.type = 'browser' join profiles vp on vp.id = v.profile_id where v.workspace_id = ${ws} and coalesce(vp.merged_into, vp.id) = sold.profile)))::int as known,
             (count(*) filter (where own or exists (select 1 from profile_click_ids k where k.workspace_id = ${ws} and k.profile_id = sold.profile and k.captured_at <= sold.at and k.captured_at > sold.at - make_interval(days => ${CLICK_DAYS}))))::int as clicked
           from sold group by 1, 2 order by n desc`),

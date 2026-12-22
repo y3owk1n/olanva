@@ -673,7 +673,7 @@ TikTok: `analytics.tiktok.com` (script, img, connect). Google: `www.googletagman
 - Google Data Manager `eventSource`: `WEB`, `APP`, `IN_STORE`, `PHONE`, `MESSAGE`, `OTHER`.
   Required for offline conversions, any valid value. Store sales as such (`STORE_SALES` actions)
   are for accounts on an allowlist and need `eventLocation.storeId`. Call conversions
-  (`UPLOAD_CALLS`) need the call's start time. Fluxwren sends to an action imported from clicks.
+  (`UPLOAD_CALLS`) need the call's start time. Olanva sends to an action imported from clicks.
 - Meta `action_source`: `email`, `website`, `app`, `phone_call`, `chat`, `physical_store`,
   `system_generated`, `business_messaging`, `other`. `event_time` up to 7 days old, else the
   whole request is refused. The offline events page adds that store sales go within 62 days of the

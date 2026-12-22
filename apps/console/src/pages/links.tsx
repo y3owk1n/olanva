@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { BookOpen, Download, Handshake, Mail, Megaphone, MessageCircle, MessageSquareText, MonitorPlay, QrCode, Search, TriangleAlert, type LucideIcon } from "lucide-react";
-import { channelOf } from "@fluxwren/insights/channels";
+import { channelOf } from "@olanva/insights/channels";
 import { encode } from "uqr";
 import { PageHeader } from "@/app/shell";
 import { CopyButton } from "@/components/copy-button";

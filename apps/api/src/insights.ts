@@ -1,6 +1,6 @@
 import { Hono } from "hono";
-import type { Tx } from "@fluxwren/db";
-import { companies, journeys, performance, story, usual, windowOf } from "@fluxwren/insights";
+import type { Tx } from "@olanva/db";
+import { companies, journeys, performance, story, usual, windowOf } from "@olanva/insights";
 import { ApiError, type ApiDeps, type Env } from "./context.js";
 
 const DAYS = [7, 30, 90];

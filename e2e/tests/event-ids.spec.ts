@@ -1,9 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { eq } from "drizzle-orm";
-import { asSystem, ingestQueue } from "@fluxwren/db";
-import { createFluxwren } from "@fluxwren/server";
-import { deriveEventId } from "@fluxwren/ids";
-import { seedSource } from "@fluxwren/testkit";
+import { asSystem, ingestQueue } from "@olanva/db";
+import { createOlanva } from "@olanva/server";
+import { deriveEventId } from "@olanva/ids";
+import { seedSource } from "@olanva/testkit";
 import { snippet } from "../fixtures/snippet.js";
 import { startSite, type Site } from "../fixtures/site.js";
 
@@ -23,9 +23,9 @@ test("B143 the same dedupKey in two workspaces gives two ids", async ({ page }) 
 
   const idOn = async (path: string) => {
     await page.goto(site.origin + path);
-    await page.waitForFunction(() => !Array.isArray((window as unknown as { fluxwren: unknown }).fluxwren));
+    await page.waitForFunction(() => !Array.isArray((window as unknown as { olanva: unknown }).olanva));
     return page.evaluate(() =>
-      (window as unknown as { fluxwren: { track: (...a: unknown[]) => string } }).fluxwren.track("Order Completed", { total: 10 }, { dedupKey: "ord-1" }),
+      (window as unknown as { olanva: { track: (...a: unknown[]) => string } }).olanva.track("Order Completed", { total: 10 }, { dedupKey: "ord-1" }),
     );
   };
   const a = await idOn("/a");
@@ -40,14 +40,14 @@ test("B22 the browser and server SDKs give the same id for the same event and de
   const backend = await seedSource(site.t.db, "server", [], site.workspaceId);
   site.files.set("/checkout", { type: "text/html", body: `<!doctype html>${snippet(site.writeKey)}` });
   await page.goto(`${site.origin}/checkout`);
-  await page.waitForFunction(() => !Array.isArray((window as unknown as { fluxwren: unknown }).fluxwren));
+  await page.waitForFunction(() => !Array.isArray((window as unknown as { olanva: unknown }).olanva));
   const fromBrowser = await page.evaluate(() =>
-    (window as unknown as { fluxwren: { track: (...a: unknown[]) => string } }).fluxwren.track("Order Completed", { total: 10 }, { dedupKey: "ord-42" }),
+    (window as unknown as { olanva: { track: (...a: unknown[]) => string } }).olanva.track("Order Completed", { total: 10 }, { dedupKey: "ord-42" }),
   );
 
-  const fw = createFluxwren({ endpoint: `${site.origin}/_e`, writeKey: backend.writeKey, secret: backend.secret, workspaceId: site.workspaceId });
-  const fromServer = fw.track("Order Completed", { total: 10 }, { userId: "u1", dedupKey: "ord-42" });
-  await fw.flush();
+  const ol = createOlanva({ endpoint: `${site.origin}/_e`, writeKey: backend.writeKey, secret: backend.secret, workspaceId: site.workspaceId });
+  const fromServer = ol.track("Order Completed", { total: 10 }, { userId: "u1", dedupKey: "ord-42" });
+  await ol.flush();
 
   expect(fromServer).toBe(fromBrowser);
   await expect

@@ -4,7 +4,7 @@ Run these in `deploy/`.
 
 ## Upgrade
 
-Fluxwren is in alpha, so any upgrade can break something, and a database can't
+Olanva is in alpha, so any upgrade can break something, and a database can't
 go back to an older version. [Back up](#back-up) first, and read what changed.
 
 ```sh
@@ -21,15 +21,15 @@ out the commit you were on and restore the backup you took before upgrading.
 
 Three things matter:
 
-1. **`.env`.** Without `FW_SECRET_KEY`, the saved keys in a backup can't be read.
+1. **`.env`.** Without `OLANVA_SECRET_KEY`, the saved keys in a backup can't be read.
 2. **Postgres**, which holds everything the console shows.
 3. **The raw log**, which holds every event for as long as you keep it.
 
 ```sh
-docker compose exec -T postgres pg_dump -U fluxwren -Fc fluxwren > fluxwren.dump
+docker compose exec -T postgres pg_dump -U olanva -Fc olanva > olanva.dump
 
 docker compose stop rustfs
-docker run --rm -v fluxwren_rustfs:/data -v "$PWD":/backup alpine \
+docker run --rm -v olanva_rustfs:/data -v "$PWD":/backup alpine \
   tar czf /backup/rawlog.tar.gz -C /data .
 docker compose start rustfs
 ```
@@ -47,10 +47,10 @@ docker compose up -d --build --wait postgres rustfs
 docker compose run --rm setup
 
 docker compose stop rustfs
-docker run --rm -v fluxwren_rustfs:/data -v "$PWD":/backup alpine \
+docker run --rm -v olanva_rustfs:/data -v "$PWD":/backup alpine \
   sh -c 'find /data -mindepth 1 -delete && tar xzf /backup/rawlog.tar.gz -C /data'
 
-docker compose exec -T postgres pg_restore -U fluxwren -d fluxwren --clean --if-exists < fluxwren.dump
+docker compose exec -T postgres pg_restore -U olanva -d olanva --clean --if-exists < olanva.dump
 docker compose up -d
 ```
 
@@ -65,7 +65,7 @@ erasures again.
 - **Alerts.** Under Health, set one for failed deliveries and one for the volume
   of your main conversion. They go to Slack or email.
 - **From outside.** Check that the console's address answers, and run
-  [`fluxwren doctor`](cli.md) on a schedule. It exits with 1 and names what
+  [`olanva doctor`](cli.md) on a schedule. It exits with 1 and names what
   stopped working.
 - **Logs.** `docker compose logs -f ingest api worker`
 - **Events, live.** `docker compose run --rm setup cli tail`
@@ -87,11 +87,11 @@ Compose file, so put them behind a load balancer on a platform of your own.
 | What you see | What to do |
 | --- | --- |
 | No events arrive | Open the site and look for a request to `/_e/v1/batch`. No request means the tag is missing, or the visitor hasn't answered the consent banner. A 404 means the path isn't forwarded. |
-| Signing in fails with the right password | Open the console at exactly `FW_PUBLIC_URL`. |
-| Every visitor has the same address | Set `FW_TRUSTED_PROXIES`. |
+| Signing in fails with the right password | Open the console at exactly `OLANVA_PUBLIC_URL`. |
+| Every visitor has the same address | Set `OLANVA_TRUSTED_PROXIES`. |
 | A tool shows as stopped | Open it under Tools for the reason. Its events wait for up to a day. |
 | Deliveries failed while a tool was down | They retry for a day. After that, send them again with `replay --destination <name> --dead` ([command line](cli.md)). |
-| Saved keys can't be read | `FW_SECRET_KEY` changed. Put the old one back, or paste each key again. |
+| Saved keys can't be read | `OLANVA_SECRET_KEY` changed. Put the old one back, or paste each key again. |
 
 ## Security
 

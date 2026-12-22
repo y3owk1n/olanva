@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { inWorkspace, ingestDedup, ingestQueue, rawOutbox, sources, workspaces } from "@fluxwren/db";
-import { freshDatabase, seedSource, type TestDatabase } from "@fluxwren/testkit";
+import { inWorkspace, ingestDedup, ingestQueue, rawOutbox, sources, workspaces } from "@olanva/db";
+import { freshDatabase, seedSource, type TestDatabase } from "@olanva/testkit";
 import { createIngest } from "../src/app.js";
 
 let t: TestDatabase;

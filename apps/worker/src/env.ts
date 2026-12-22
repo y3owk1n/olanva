@@ -1,6 +1,6 @@
 import { S3Client } from "@aws-sdk/client-s3";
 import { createTransport } from "nodemailer";
-import { secretKey } from "@fluxwren/config";
+import { secretKey } from "@olanva/config";
 import type { Mailer } from "./alerts.js";
 
 export function env(name: string): string {
@@ -20,13 +20,13 @@ export function s3FromEnv(): S3Client {
   });
 }
 
-// Alerts by email when FW_SMTP_URL is set.
+// Alerts by email when OLANVA_SMTP_URL is set.
 export function mailerFromEnv(): Mailer | undefined {
-  const url = process.env["FW_SMTP_URL"];
+  const url = process.env["OLANVA_SMTP_URL"];
   if (!url) return undefined;
-  const from = process.env["FW_MAIL_FROM"];
+  const from = process.env["OLANVA_MAIL_FROM"];
   if (!from) {
-    process.stderr.write("FW_SMTP_URL is set but FW_MAIL_FROM is not\n");
+    process.stderr.write("OLANVA_SMTP_URL is set but OLANVA_MAIL_FROM is not\n");
     process.exit(1);
   }
   const transport = createTransport(url);
@@ -37,7 +37,7 @@ export function mailerFromEnv(): Mailer | undefined {
 
 export function secretKeyFromEnv(): Buffer {
   try {
-    return secretKey(process.env["FW_SECRET_KEY"]);
+    return secretKey(process.env["OLANVA_SECRET_KEY"]);
   } catch (err) {
     process.stderr.write(`${(err as Error).message}\n`);
     process.exit(1);

@@ -1,11 +1,11 @@
 import { createHash, createVerify, generateKeyPairSync } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
-import { asSystem } from "@fluxwren/db";
-import { catalogue } from "@fluxwren/destinations";
-import { createIngest } from "@fluxwren/ingest";
-import { freshBucket, freshClickhouse, freshWarehouseDatabase, seedSource, testS3, CLICKHOUSE_TEST } from "@fluxwren/testkit";
-import { flushRawLog, pollErasures as pollErasuresNow, routeBatch, runPrivacy, runWarehouses, VersionCache } from "@fluxwren/worker";
+import { asSystem } from "@olanva/db";
+import { catalogue } from "@olanva/destinations";
+import { createIngest } from "@olanva/ingest";
+import { freshBucket, freshClickhouse, freshWarehouseDatabase, seedSource, testS3, CLICKHOUSE_TEST } from "@olanva/testkit";
+import { flushRawLog, pollErasures as pollErasuresNow, routeBatch, runPrivacy, runWarehouses, VersionCache } from "@olanva/worker";
 import { harness } from "./harness.js";
 
 // Each test loads a warehouse several times over, slower under the whole suite.
@@ -62,7 +62,7 @@ async function shop(dw: { module: string; settings: object; secrets: object }, v
     expect((await w.users.pia!.post(`${w.path}/privacy/requests`, { kind: "erase", type, value })).status).toBe(202);
     await runPrivacy({ ...(await deps()), secretKey: h.secretKey });
   };
-  // A browser whose banner answered, so its anonymous id is kept in fw_id and links.
+  // A browser whose banner answered, so its anonymous id is kept in ol_id and links.
   const browser = async () => {
     const signals = { answered: true };
     const r = await ingest.request("/v1/consent", { method: "POST", headers: { origin: "https://shop.example" }, body: JSON.stringify({ writeKey: web.writeKey, purposes: ["analytics"], signals }) });
@@ -78,7 +78,7 @@ async function shop(dw: { module: string; settings: object; secrets: object }, v
 const events = [
   { type: "identify", messageId: "jo-1", anonymousId: "a-jo", userId: "u-jo", traits: { email: "jo@shop.example", plan: "pro", address: { city: "Leeds" } }, context: all },
   { type: "track", event: "Order Completed", messageId: "jo-2", anonymousId: "a-jo", userId: "u-jo", properties: { order_id: "o1", total: 30, items: [{ sku: "mug" }] }, context: all },
-  // Signed in. With no fw_id cookie the anonymous id alone is page-scoped and names nobody.
+  // Signed in. With no ol_id cookie the anonymous id alone is page-scoped and names nobody.
   { type: "page", messageId: "jo-3", anonymousId: "a-jo", userId: "u-jo", name: "Pricing", properties: { path: "/pricing" }, context: all },
   // The same property, now text (B101).
   { type: "track", event: "Order Completed", messageId: "ann-1", anonymousId: "a-ann", properties: { order_id: "o2", total: "thirty" }, context: all },
@@ -164,14 +164,14 @@ test("B105 erasing one person of a shared device leaves the other's rows", async
     await laptop.send({ type: "identify", messageId: "bo-1", userId: "u-bo", traits: { email: "bo@shop.example" } }, { type: "page", messageId: "bo-2", name: "Home" });
     await laptop.send({ type: "identify", messageId: "jo-1", userId: "u-jo", traits: { email: "jo@shop.example" } }, { type: "track", event: "Order Completed", messageId: "jo-2", userId: "u-jo", properties: { total: 30 } });
     await s.load();
-    expect((await pg.query("select id from fluxwren.identifies order by id")).map((r) => r["id"])).toEqual(["bo-1", "jo-1"]);
+    expect((await pg.query("select id from olanva.identifies order by id")).map((r) => r["id"])).toEqual(["bo-1", "jo-1"]);
 
     await s.erase("user_id", "u-jo");
     await s.load();
-    expect((await pg.query("select id from fluxwren.identifies")).map((r) => r["id"])).toEqual(["bo-1"]);
-    expect((await pg.query("select id, anonymous_id from fluxwren.pages")).map((r) => [r["id"], r["anonymous_id"]])).toEqual([["bo-2", laptop.anonymousId]]);
-    expect(await pg.query("select id from fluxwren.tracks")).toEqual([]);
-    expect((await pg.query("select user_id from fluxwren.profiles where user_id is not null order by 1")).map((r) => r["user_id"])).toEqual(["u-bo"]);
+    expect((await pg.query("select id from olanva.identifies")).map((r) => r["id"])).toEqual(["bo-1"]);
+    expect((await pg.query("select id, anonymous_id from olanva.pages")).map((r) => [r["id"], r["anonymous_id"]])).toEqual([["bo-2", laptop.anonymousId]]);
+    expect(await pg.query("select id from olanva.tracks")).toEqual([]);
+    expect((await pg.query("select user_id from olanva.profiles where user_id is not null order by 1")).map((r) => r["user_id"])).toEqual(["u-bo"]);
   } finally {
     drops.push(pg.drop);
   }
@@ -266,7 +266,7 @@ function cloudWarehouses() {
       // The first statement is still running when first asked about (202).
       if (url.endsWith("/statements/h1")) return Response.json({ resultSetMetaData: {}, data: [] });
       const b = JSON.parse(String(init!.body));
-      expect(b).toMatchObject({ database: "SHOP", schema: "FLUXWREN", warehouse: "LOADING" });
+      expect(b).toMatchObject({ database: "SHOP", schema: "OLANVA", warehouse: "LOADING" });
       const binding = b.bindings?.["1"]?.value;
       statements.push({ vendor: "snowflake", sql: b.statement, ...(b.statement.startsWith("MERGE") && { rows: JSON.parse(binding) }) });
       schema("snowflake", b.statement);
@@ -324,7 +324,7 @@ test("B104 thousands of profiles changed in one instant all reach the table, and
     });
     const granted = (await asSystem(h.t.db, (tx) => tx.execute<{ n: number }>(sql`select count(*)::int as n from profile_consent where workspace_id = ${s.ws} and granted`))).rows[0]!.n;
     await s.load();
-    expect((await pg.query("select count(*)::int as n from fluxwren.profiles"))[0]!["n"]).toBe(granted);
+    expect((await pg.query("select count(*)::int as n from olanva.profiles"))[0]!["n"]).toBe(granted);
   } finally {
     drops.push(pg.drop);
   }

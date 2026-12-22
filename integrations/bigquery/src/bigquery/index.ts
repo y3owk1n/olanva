@@ -1,6 +1,6 @@
 import { z } from "zod";
-import type { SendContext } from "@fluxwren/plugin-kit";
-import { chunks, defineWarehouse, failure, readOnly, signJwt, type ColType } from "@fluxwren/plugin-kit/warehouse";
+import type { SendContext } from "@olanva/plugin-kit";
+import { chunks, defineWarehouse, failure, readOnly, signJwt, type ColType } from "@olanva/plugin-kit/warehouse";
 
 const API = "https://bigquery.googleapis.com/bigquery/v2";
 const SCOPE = "https://www.googleapis.com/auth/bigquery";

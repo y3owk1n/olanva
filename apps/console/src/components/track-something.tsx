@@ -269,14 +269,14 @@ function Ask({ event, entry, done }: { event: string; entry: PlanEntry | undefin
   const own = Object.keys(entry?.properties?.properties ?? {});
   const carries = own.length ? `{ ${own.map((k) => `${k}: ...`).join(", ")} }` : CARRIES.find(([re]) => re.test(event))?.[1];
   const args = [JSON.stringify(event), ...(carries ? [carries] : [])].join(", ");
-  const message = `Hi! Could you send an event to Fluxwren ${means(event) ? `when ${means(event)!.toLowerCase()}` : `for "${event}"`}?
+  const message = `Hi! Could you send an event to Olanva ${means(event) ? `when ${means(event)!.toLowerCase()}` : `for "${event}"`}?
 
 The name has to be exactly: ${event}
 
 On the site:
-fluxwren.track(${args});
-${FROM_BACKEND.has(event) ? `\nFrom the server is better if you can, as a browser can miss it:\nfluxwren.track(${JSON.stringify(event)}, ${carries ?? "{}"}, { userId: "user-1" });\n` : ""}
-I'll see it in Fluxwren as soon as the first one arrives. Thank you!`;
+olanva.track(${args});
+${FROM_BACKEND.has(event) ? `\nFrom the server is better if you can, as a browser can miss it:\nolanva.track(${JSON.stringify(event)}, ${carries ?? "{}"}, { userId: "user-1" });\n` : ""}
+I'll see it in Olanva as soon as the first one arrives. Thank you!`;
   return (
     <div className="grid gap-4">
       <div className="rounded-lg border bg-secondary/60">

@@ -1,5 +1,5 @@
 {
-  "name": "@fluxwren/server",
+  "name": "@olanva/server",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -15,11 +15,11 @@
     "test": "pnpm run typecheck && vitest run"
   },
   "devDependencies": {
-    "@fluxwren/cookies": "workspace:*",
-    "@fluxwren/db": "workspace:*",
-    "@fluxwren/ids": "workspace:*",
-    "@fluxwren/ingest": "workspace:*",
-    "@fluxwren/testkit": "workspace:*",
+    "@olanva/cookies": "workspace:*",
+    "@olanva/db": "workspace:*",
+    "@olanva/ids": "workspace:*",
+    "@olanva/ingest": "workspace:*",
+    "@olanva/testkit": "workspace:*",
     "@hono/node-server": "2.1.13",
     "@types/node": "26.6.12",
     "drizzle-orm": "0.45.4",

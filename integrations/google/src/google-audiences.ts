@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { accessToken } from "./google/token.js";
-import type { Member } from "@fluxwren/plugin-kit";
-import { body, defineAudience } from "@fluxwren/plugin-kit/engagement";
+import type { Member } from "@olanva/plugin-kit";
+import { body, defineAudience } from "@olanva/plugin-kit/engagement";
 
 // Google Ads Customer Match through the Data Manager API (prd/research.md, Audience sync). Built
 // from Google's docs read 2026-12-21. Not verified against a live account.
@@ -82,7 +82,7 @@ export const googleAudiences = defineAudience<Settings>({
         `${ACCOUNT(s)}/userLists`,
         {
           method: "POST",
-          json: { displayName: name, description: "Synced by Fluxwren", ingestedUserListInfo: { uploadKeyTypes: ["CONTACT_ID"], contactIdInfo: { dataSourceType: "DATA_SOURCE_TYPE_FIRST_PARTY" } } },
+          json: { displayName: name, description: "Synced by Olanva", ingestedUserListInfo: { uploadKeyTypes: ["CONTACT_ID"], contactIdInfo: { dataSourceType: "DATA_SOURCE_TYPE_FIRST_PARTY" } } },
         },
         s,
         ctx.fetch,

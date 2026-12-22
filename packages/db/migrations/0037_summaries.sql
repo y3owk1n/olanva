@@ -17,4 +17,4 @@ ALTER TABLE "alert_rules" ADD COLUMN "chat" text;--> statement-breakpoint
 ALTER TABLE "summaries" ADD CONSTRAINT "summaries_workspace_id_workspaces_id_fk" FOREIGN KEY ("workspace_id") REFERENCES "public"."workspaces"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "summaries" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "summaries" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
-CREATE POLICY workspace_isolation ON "summaries" USING (fw_visible(workspace_id)) WITH CHECK (fw_visible(workspace_id));
+CREATE POLICY workspace_isolation ON "summaries" USING (ol_visible(workspace_id)) WITH CHECK (ol_visible(workspace_id));

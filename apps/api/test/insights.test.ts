@@ -1,9 +1,9 @@
-import { asSystem, events } from "@fluxwren/db";
-import { channelOf } from "@fluxwren/insights";
-import { seedSource } from "@fluxwren/testkit";
+import { asSystem, events } from "@olanva/db";
+import { channelOf } from "@olanva/insights";
+import { seedSource } from "@olanva/testkit";
 import { and, eq } from "drizzle-orm";
 import { generateKeyPairSync } from "node:crypto";
-import { pullSources, sendSummaries } from "@fluxwren/worker";
+import { pullSources, sendSummaries } from "@olanva/worker";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { harness } from "./harness.js";
 import { ads, DAY, shop } from "./shop.js";
@@ -236,7 +236,7 @@ test("B254 the weekly summary covers the last 7 whole days, in Slack's, Discord'
     db: h.t.db,
     now: () => new Date(at),
     secretKey: h.secretKey,
-    publicUrl: "https://fluxwren.example",
+    publicUrl: "https://olanva.example",
     fetch: (async (url: string, init: RequestInit) => (sent.push({ url: String(url), body: String(init.body) }), new Response(null, { status: 204 }))) as unknown as typeof fetch,
     mail: async (to: string[], subject: string, _text: string, html?: string) => void mailed.push({ to, subject, html: html ?? "" }),
   });
@@ -256,7 +256,7 @@ test("B254 the weekly summary covers the last 7 whole days, in Slack's, Discord'
   await sendSummaries(deps(now));
   expect(sent).toHaveLength(1);
   const discord = JSON.parse(sent[0]!.body);
-  expect(discord).toMatchObject({ allowed_mentions: { parse: [] }, embeds: [{ url: `https://fluxwren.example/w/${s.ws}/performance?days=7`, fields: [{ name: "Sales", value: "**$120**\nup 100%" }, {}, {}, {}] }] });
+  expect(discord).toMatchObject({ allowed_mentions: { parse: [] }, embeds: [{ url: `https://olanva.example/w/${s.ws}/performance?days=7`, fields: [{ name: "Sales", value: "**$120**\nup 100%" }, {}, {}, {}] }] });
   expect(mailed[0]).toMatchObject({ to: ["mia@shop.example"], html: expect.stringContaining("&lt;Fig&gt; @everyone sold best") });
   const after = (await s.mia.get(`${s.path}/summary`)).body.summary;
   expect(after).toMatchObject({ asked: false, lastResult: { chat: "sent", email: "sent" }, nextAt: row.nextAt });

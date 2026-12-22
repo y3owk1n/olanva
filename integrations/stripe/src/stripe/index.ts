@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { defineSource, text, type SourceEvent } from "@fluxwren/plugin-kit";
-import { hmac, same } from "@fluxwren/plugin-kit";
+import { defineSource, text, type SourceEvent } from "@olanva/plugin-kit";
+import { hmac, same } from "@olanva/plugin-kit";
 
 // Stripe webhooks (B182). Stripe-Signature is t=<seconds>,v1=<hex HMAC-SHA256 of "t.body">, with
 // one v1 per active secret. Stripe's libraries refuse a signature older than 5 minutes.

@@ -1,9 +1,9 @@
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
-import { encryptSecrets, hint } from "@fluxwren/config";
-import { summaries } from "@fluxwren/db";
-import { chatOf, nextWeekly, summaryOf } from "@fluxwren/insights";
+import { encryptSecrets, hint } from "@olanva/config";
+import { summaries } from "@olanva/db";
+import { chatOf, nextWeekly, summaryOf } from "@olanva/insights";
 import { audit } from "./audit.js";
 import { body } from "./body.js";
 import { ApiError, need, type ApiDeps, type Env } from "./context.js";

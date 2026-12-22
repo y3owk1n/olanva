@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { z } from "zod";
-import { defineDestination, resultFromResponse, type Result } from "@fluxwren/plugin-kit";
+import { defineDestination, resultFromResponse, type Result } from "@olanva/plugin-kit";
 
 const settings = z.object({
   url: z.url().meta({ title: "URL", description: "Where to POST events." }),
@@ -15,7 +15,7 @@ const settings = z.object({
   // A credential, so it lives in the connection, not the config (B124).
   authorization: z.string().min(1).optional().meta({ title: "Authorization", description: "Optional. Sent as the Authorization header, such as Bearer and a token." }),
   // Signs each request body with HMAC-SHA256 when set.
-  signingSecret: z.string().min(16).optional().meta({ title: "Signing secret", description: "Optional. Signs each body with HMAC-SHA256 in the X-Fluxwren-Signature header." }),
+  signingSecret: z.string().min(16).optional().meta({ title: "Signing secret", description: "Optional. Signs each body with HMAC-SHA256 in the X-Olanva-Signature header." }),
   // B230: for receivers such as Zapier that take one event at a time.
   each: z.boolean().default(false).meta({ title: "One event per request", description: "For tools like Zapier, Make or n8n that read one event at a time. Events can arrive out of order. Off sends up to 100 at once as { batch: [...] }." }),
 });
@@ -47,8 +47,8 @@ export const webhook = defineDestination<z.infer<typeof settings>>({
         const body = JSON.stringify(data);
         const headers: Record<string, string> = { ...s.headers, "content-type": "application/json" };
         if (s.authorization) headers["authorization"] = s.authorization;
-        if (s.signingSecret) headers["x-fluxwren-signature"] = `sha256=${createHmac("sha256", s.signingSecret).update(body).digest("hex")}`;
-        if (ctx.test) headers["x-fluxwren-test"] = "true";
+        if (s.signingSecret) headers["x-olanva-signature"] = `sha256=${createHmac("sha256", s.signingSecret).update(body).digest("hex")}`;
+        if (ctx.test) headers["x-olanva-test"] = "true";
         try {
           return await resultFromResponse(await ctx.fetch(s.url, { method: "POST", headers, body, ...(ctx.signal ? { signal: ctx.signal } : {}) }), ctx.now);
         } catch (err) {
@@ -74,7 +74,7 @@ export const webhook = defineDestination<z.infer<typeof settings>>({
 export const fixtures = [
   {
     name: "a track event goes out unchanged",
-    settings: { url: "https://hooks.example/fw", headers: {} },
+    settings: { url: "https://hooks.example/ol", headers: {} },
     event: { type: "track", event: "Order Completed", messageId: "m1", anonymousId: "a1", properties: { total: 10 } },
     expected: { type: "track", event: "Order Completed", messageId: "m1", anonymousId: "a1", properties: { total: 10 } },
   },

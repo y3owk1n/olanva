@@ -1,5 +1,5 @@
 {
-  "name": "@fluxwren/woocommerce",
+  "name": "@olanva/woocommerce",
   "version": "0.0.0",
   "private": true,
   "description": "WooCommerce orders and customers, by webhook.",
@@ -16,13 +16,13 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@fluxwren/plugin-kit": "workspace:*",
+    "@olanva/plugin-kit": "workspace:*",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "26.6.12"
   },
-  "fluxwren": {
+  "olanva": {
     "kit": "^0.1.0",
     "modules": [
       {

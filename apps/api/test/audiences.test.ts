@@ -1,9 +1,9 @@
 import { createHash, createVerify, generateKeyPairSync } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
-import { asSystem } from "@fluxwren/db";
-import { freshWarehouseDatabase } from "@fluxwren/testkit";
-import { pollErasures, runPrivacy, runTraitQueries } from "@fluxwren/worker";
+import { asSystem } from "@olanva/db";
+import { freshWarehouseDatabase } from "@olanva/testkit";
+import { pollErasures, runPrivacy, runTraitQueries } from "@olanva/worker";
 import { harness } from "./harness.js";
 import { ads, consent, DAY, lapsed, sha, shop } from "./shop.js";
 

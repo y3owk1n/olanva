@@ -1,15 +1,15 @@
-// fw_id and fw_consent (prd/architecture.md, Cookies). Dependency free so the
+// ol_id and ol_consent (prd/architecture.md, Cookies). Dependency free so the
 // collector and the server SDK share it in any runtime.
 
 export type ClickIds = Partial<Record<"gclid" | "gbraid" | "wbraid" | "fbclid" | "ttclid" | "msclkid" | "li_fat_id" | "ScCid" | "epik", string>>;
 
-export type FwId = {
+export type OlId = {
   a: string;
   s?: { id: string; st: number; at: number };
   c?: Partial<Record<keyof ClickIds, { v: string; t: number }>>;
 };
 
-export type FwConsent = { p: string[]; t: number; cv: string };
+export type OlConsent = { p: string[]; t: number; cv: string };
 
 function toBase64Url(s: string): string {
   let bin = "";
@@ -36,16 +36,16 @@ function decode(raw: string | undefined): unknown {
   }
 }
 
-export const encodeFwId = (v: FwId): string => encode(v);
-export const encodeFwConsent = (v: FwConsent): string => encode(v);
+export const encodeOlId = (v: OlId): string => encode(v);
+export const encodeOlConsent = (v: OlConsent): string => encode(v);
 
-export function decodeFwId(raw: string | undefined): FwId | undefined {
-  const v = decode(raw) as FwId | undefined;
+export function decodeOlId(raw: string | undefined): OlId | undefined {
+  const v = decode(raw) as OlId | undefined;
   return v && typeof v.a === "string" ? v : undefined;
 }
 
-export function decodeFwConsent(raw: string | undefined): FwConsent | undefined {
-  const v = decode(raw) as FwConsent | undefined;
+export function decodeOlConsent(raw: string | undefined): OlConsent | undefined {
+  const v = decode(raw) as OlConsent | undefined;
   return v && Array.isArray(v.p) && v.p.every((p) => typeof p === "string") ? v : undefined;
 }
 

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { createIngest } from "@fluxwren/ingest";
-import { seedSource } from "@fluxwren/testkit";
+import { createIngest } from "@olanva/ingest";
+import { seedSource } from "@olanva/testkit";
 import { harness } from "./harness.js";
 
 let h: Awaited<ReturnType<typeof harness>>;

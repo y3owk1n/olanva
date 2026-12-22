@@ -6,6 +6,6 @@ coverage
 .env
 test-results
 playwright-report
-# Where a dev process installs plugins (FW_PLUGIN_DIR)
+# Where a dev process installs plugins (OLANVA_PLUGIN_DIR)
 /plugins/
 apps/*/plugins/

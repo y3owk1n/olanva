@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { defineDestination, retryAfter, type Issue, type Result } from "@fluxwren/plugin-kit";
-import { offlineOf } from "@fluxwren/plugin-kit/standard";
+import { defineDestination, retryAfter, type Issue, type Result } from "@olanva/plugin-kit";
+import { offlineOf } from "@olanva/plugin-kit/standard";
 import { mapTikTok, TIKTOK_EVENTS, type TikTokEvent, type TikTokSettings } from "./map.js";
 
 const TRACK = "https://business-api.tiktok.com/open_api/v1.3/event/track/";
@@ -27,7 +27,7 @@ export const tiktok = defineDestination<TikTokSettings>({
   filter: (e, s) => !(e["context"] as { connector?: { crm?: boolean } } | undefined)?.connector?.crm || !!s.crmEventSetId,
   // TikTok takes a sale made off the site through an offline event set, which its docs describe
   // where they could not be read. Never sent as a web event, which it is not (B264).
-  skip: (e) => (offlineOf(e) ? "Fluxwren can't send TikTok sales made off your site yet" : undefined),
+  skip: (e) => (offlineOf(e) ? "Olanva can't send TikTok sales made off your site yet" : undefined),
   map: mapTikTok,
   hashed: [
     { path: "user.email", kind: "email" },

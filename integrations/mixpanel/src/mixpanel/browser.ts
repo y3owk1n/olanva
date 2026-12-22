@@ -1,4 +1,4 @@
-import type { BrowserPart } from "@fluxwren/plugin-kit/browser";
+import type { BrowserPart } from "@olanva/plugin-kit/browser";
 import { mapMixpanel, type MixpanelSettings } from "./map.js";
 
 // /track and /engage with the token in the body, as a form post so the browser needs no preflight.

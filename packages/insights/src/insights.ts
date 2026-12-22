@@ -1,8 +1,8 @@
 import { fromFile, reportingCurrency, type Reporting } from "./currency.js";
 import { and, desc, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { events, profiles, sources, workspaces, type Tx } from "@fluxwren/db";
-import { commerce } from "@fluxwren/spec";
+import { events, profiles, sources, workspaces, type Tx } from "@olanva/db";
+import { commerce } from "@olanva/spec";
 import { cameBy, channelOf, platformOf, siteOf, type Touch } from "./channels.js";
 import type { Spend, Totals } from "./words.js";
 
@@ -92,7 +92,7 @@ const amount = sql`coalesce(${num(prop("value"))}, ${num(prop("revenue"))}, ${nu
 // there will be and would work them out again for every row it joins.
 const sales = (ws: string, name: string | string[], from: number, to: number, target: string | null, as = "sales") => sql`
   ${sql.raw(as)} as materialized (
-    select c.*, fw_convert(${ws}, c.paid, c.currency, ${target}, (c.at at time zone 'UTC')::date) as value from (
+    select c.*, ol_convert(${ws}, c.paid, c.currency, ${target}, (c.at at time zone 'UTC')::date) as value from (
       select id, min(at) as at, max(person) as person, (array_agg(paid order by rank))[1] as paid, (array_agg(currency order by rank))[1] as currency, (array_agg(bare order by rank))[1] as bare from (
         select e.event_id as id, ${happened} as at, ${person} as person, ${amount} as paid, ${paidIn(target)} as currency, ${said} is null and s.currency is null as bare,
           row_number() over (partition by e.event_id order by ${amount} is null, ${said} is null, s.type = 'browser', e.id) as rank
@@ -121,8 +121,8 @@ const refunded = (ws: string, from: number, to: number, target: string | null) =
     select id, at, bought, person, case when worth is null or full_ is null then worth else greatest(0, least(worth, full_ - coalesce(before, 0))) end as worth from (
       select x.*, sum(worth) over (partition by coalesce(order_id, id) order by at, id rows between unbounded preceding and 1 preceding) as before from (
         select r.id, r.order_id, r.at, coalesce(o.at, r.at) as bought, coalesce(o.person, r.person) as person,
-          fw_convert(${ws}, coalesce(r.amount, o.paid), case when r.amount is null then o.currency else r.currency end, ${target}, (coalesce(o.at, r.at) at time zone 'UTC')::date) as worth,
-          fw_convert(${ws}, o.paid, o.currency, ${target}, (o.at at time zone 'UTC')::date) as full_
+          ol_convert(${ws}, coalesce(r.amount, o.paid), case when r.amount is null then o.currency else r.currency end, ${target}, (coalesce(o.at, r.at) at time zone 'UTC')::date) as worth,
+          ol_convert(${ws}, o.paid, o.currency, ${target}, (o.at at time zone 'UTC')::date) as full_
         from refunds r left join ordered o on o.order_id = r.order_id
       ) x
     ) y where at >= ${iso(from)} and at < ${iso(to)}
@@ -276,7 +276,7 @@ export async function performance(tx: Tx, w: Window, model: Model) {
         from events e join sources s on s.id = e.source_id where e.workspace_id = ${ws} and e.name = ${w.conversion} and ${within(w.from, w.to)}
         order by e.event_id, jsonb_typeof(e.body->'properties'->'products') nulls last, s.type = 'browser', e.id
       ), items as (
-        select coalesce(i->>'product_id', i->>'sku', i->>'id') as id, i->>'name' as name, coalesce(${num(sql`(i->>'quantity')`)}, 1) as units, fw_convert(${ws}, ${num(sql`(i->>'price')`)}, currency, ${currency}, day) as price
+        select coalesce(i->>'product_id', i->>'sku', i->>'id') as id, i->>'name' as name, coalesce(${num(sql`(i->>'quantity')`)}, 1) as units, ol_convert(${ws}, ${num(sql`(i->>'price')`)}, currency, ${currency}, day) as price
         from bought, jsonb_array_elements(items) i
       )
       select id, max(name) as name, sum(units)::float8 as units, coalesce(sum(units * price), 0)::float8 as sales from items where id is not null group by id order by 4 desc, 3 desc, 1 limit 8`)
@@ -286,7 +286,7 @@ export async function performance(tx: Tx, w: Window, model: Model) {
   const local = (at: number) => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date(at));
   const costs = async (from: string, to: string) =>
     (await tx.execute<{ day: string; id: string; platform: string; campaign: string; channel: string; currency: string; amount: number; spend: number | null; clicks: number }>(sql`
-      select a.day::text as day, a.campaign_id as id, a.platform, (array_agg(a.campaign order by a.day desc))[1] as campaign, (array_agg(a.channel order by a.day desc))[1] as channel, a.currency, sum(a.spend)::float8 as amount, fw_convert(${ws}, sum(a.spend)::numeric, a.currency, ${currency}, a.day)::float8 as spend, sum(a.clicks)::int as clicks
+      select a.day::text as day, a.campaign_id as id, a.platform, (array_agg(a.campaign order by a.day desc))[1] as campaign, (array_agg(a.channel order by a.day desc))[1] as channel, a.currency, sum(a.spend)::float8 as amount, ol_convert(${ws}, sum(a.spend)::numeric, a.currency, ${currency}, a.day)::float8 as spend, sum(a.clicks)::int as clicks
       from ad_costs a join sources s on s.id = a.source_id where a.workspace_id = ${ws} and a.day >= ${from}::date and a.day <= ${to}::date
         and not (${fromFile} and exists (select 1 from ad_costs b join sources t on t.id = b.source_id where b.workspace_id = a.workspace_id and b.platform = a.platform and b.day = a.day and t.module <> 'csv'))
       group by a.day, a.campaign_id, a.platform, a.currency`)).rows;

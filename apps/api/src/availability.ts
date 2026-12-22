@@ -1,6 +1,6 @@
 import { isNotNull } from "drizzle-orm";
-import { plugins, type Tx } from "@fluxwren/db";
-import { manifestSchema } from "@fluxwren/plugins";
+import { plugins, type Tx } from "@olanva/db";
+import { manifestSchema } from "@olanva/plugins";
 import { ApiError } from "./context.js";
 
 // B245: the tools of plugins an admin keeps from this workspace, with their titles.

@@ -1,5 +1,5 @@
-import { commerce, contact } from "@fluxwren/plugin-kit/standard";
-import type { RoutedEvent } from "@fluxwren/plugin-kit";
+import { commerce, contact } from "@olanva/plugin-kit/standard";
+import type { RoutedEvent } from "@olanva/plugin-kit";
 
 // Field names from the GA4 Measurement Protocol reference (prd/research.md, read 2026-12-21).
 export type Ga4Settings = { measurementId: string; apiSecret: string; region: "global" | "eu" };
@@ -40,7 +40,7 @@ const ga4Name = (name: string) =>
     .toLowerCase()
     .slice(0, 40);
 
-// The GA4 event for a Fluxwren event, shared by the page and the server.
+// The GA4 event for a Olanva event, shared by the page and the server.
 export function ga4Event(e: RoutedEvent): Ga4Event | null {
   const ev = e as Record<string, any>;
   const props = (ev["properties"] ?? {}) as Record<string, unknown>;

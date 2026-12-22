@@ -1,17 +1,17 @@
 # Local services for development and tests.
-name: fluxwren
+name: olanva
 
 services:
   postgres:
     image: postgres:18
     environment:
-      POSTGRES_USER: fluxwren
-      POSTGRES_PASSWORD: fluxwren
-      POSTGRES_DB: fluxwren
+      POSTGRES_USER: olanva
+      POSTGRES_PASSWORD: olanva
+      POSTGRES_DB: olanva
     ports: ["5433:5432"]
     volumes: [postgres:/var/lib/postgresql]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U fluxwren"]
+      test: ["CMD-SHELL", "pg_isready -U olanva"]
       interval: 2s
       retries: 30
 
@@ -19,8 +19,8 @@ services:
     image: rustfs/rustfs:1.1.0
     environment:
       RUSTFS_ADDRESS: 0.0.0.0:9000
-      RUSTFS_ACCESS_KEY: fluxwren
-      RUSTFS_SECRET_KEY: fluxwren-secret
+      RUSTFS_ACCESS_KEY: olanva
+      RUSTFS_SECRET_KEY: olanva-secret
     ports: ["9010:9000"]
     volumes: [rustfs:/data]
     healthcheck:
@@ -32,8 +32,8 @@ services:
   clickhouse:
     image: clickhouse/clickhouse-server:26.11
     environment:
-      CLICKHOUSE_USER: fluxwren
-      CLICKHOUSE_PASSWORD: fluxwren
+      CLICKHOUSE_USER: olanva
+      CLICKHOUSE_PASSWORD: olanva
       CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
     ports: ["8124:8123"]
     ulimits:

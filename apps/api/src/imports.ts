@@ -1,11 +1,11 @@
 import { and, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
-import { check } from "@fluxwren/config";
-import { imports, newWriteKey, sources, type Tx } from "@fluxwren/db";
-import { reportingCurrency } from "@fluxwren/insights";
-import { connectorQueue } from "@fluxwren/ingest";
-import { importSpec, parseCsv, readingOf, rowEvent, type ImportSpec, type RowIssue, type SourceEvent } from "@fluxwren/sources";
+import { check } from "@olanva/config";
+import { imports, newWriteKey, sources, type Tx } from "@olanva/db";
+import { reportingCurrency } from "@olanva/insights";
+import { connectorQueue } from "@olanva/ingest";
+import { importSpec, parseCsv, readingOf, rowEvent, type ImportSpec, type RowIssue, type SourceEvent } from "@olanva/sources";
 import { audit } from "./audit.js";
 import { body } from "./body.js";
 import { ApiError, need, type ApiDeps, type Env } from "./context.js";
@@ -52,7 +52,7 @@ async function worthOf(tx: Tx, ws: string, events: SourceEvent[], now: Date) {
     const x = sums.get(`${own} ${day}`) ?? sums.set(`${own} ${day}`, { currency: own, day, amount: 0 }).get(`${own} ${day}`)!;
     x.amount += amount;
   }
-  const rows = (await tx.execute<{ currency: string; value: number | null }>(sql`select x.currency, sum(fw_convert(${ws}, x.amount, x.currency, ${currency ?? null}::text, x.day))::float8 as value from jsonb_to_recordset(${JSON.stringify([...sums.values()])}::jsonb) as x(currency text, day date, amount numeric) group by x.currency, fw_convert(${ws}, 1, x.currency, ${currency ?? null}::text, x.day) is null`)).rows;
+  const rows = (await tx.execute<{ currency: string; value: number | null }>(sql`select x.currency, sum(ol_convert(${ws}, x.amount, x.currency, ${currency ?? null}::text, x.day))::float8 as value from jsonb_to_recordset(${JSON.stringify([...sums.values()])}::jsonb) as x(currency text, day date, amount numeric) group by x.currency, ol_convert(${ws}, 1, x.currency, ${currency ?? null}::text, x.day) is null`)).rows;
   return { value: rows.reduce((n, r) => n + (r.value ?? 0), 0), currency: currency ?? (rows.length === 1 ? rows[0]!.currency : null), unrated: [...new Set(rows.filter((r) => r.value === null).map((r) => r.currency))] };
 }
 

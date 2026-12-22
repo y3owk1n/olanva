@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { contact } from "@fluxwren/plugin-kit/standard";
-import { defineDestination, resultFromResponse, type Issue, type Result } from "@fluxwren/plugin-kit";
+import { contact } from "@olanva/plugin-kit/standard";
+import { defineDestination, resultFromResponse, type Issue, type Result } from "@olanva/plugin-kit";
 
 // HubSpot contacts, upserted by email (prd/research.md, read 2026-12-21). Up to 100 a request.
 const API = "https://api.hubapi.com";

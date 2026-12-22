@@ -51,7 +51,7 @@ path, so a browser source may instead name a collect host, a subdomain of
 its own site such as `collect.shop.com`, whose DNS points at the collector.
 The SDK loads from it and posts there with cookies. The collector answers
 CORS only on that host and only for the source's own origins, and sets
-`fw_id` and `fw_consent` for the parent domain, so the site's own server
+`ol_id` and `ol_consent` for the parent domain, so the site's own server
 still reads them. The cost is the one above: Safari keeps cookies set by a
 subdomain that resolves elsewhere for 7 days, so a visitor who returns after
 a week is new, and blocklists can learn the host. The console offers it only
@@ -62,7 +62,7 @@ as the way in for a site that cannot forward a path.
 The collector sets two cookies on the site's origin, both `HttpOnly`,
 `Secure`, `SameSite=Lax`.
 
-- `fw_id` holds the anonymous id, the session and captured click ids. 400
+- `ol_id` holds the anonymous id, the session and captured click ids. 400
   day max age (Chrome's ceiling), refreshed on every response. Set only once
   the identity purpose (`identity.purpose`, default `analytics`) is granted.
   Until then, and when it is denied, events carry a page-scoped anonymous id
@@ -70,19 +70,19 @@ The collector sets two cookies on the site's origin, both `HttpOnly`,
   only when the click id purpose (default `marketing`) is granted too. Before
   that the SDK holds them in page memory, attaches them if consent arrives on
   the same page, and loses them on navigation.
-- `fw_consent` holds the granted purposes, when they were granted and the
+- `ol_consent` holds the granted purposes, when they were granted and the
   config version. Written on every response that carries a consent change.
   Storing the choice itself is strictly necessary.
 
 The SDK learns the values from the collector's responses, not from
 `document.cookie`. The server SDK reads both cookies from the request.
 
-The collector mints the id in `fw_id` when identity is first granted. It is
+The collector mints the id in `ol_id` when identity is first granted. It is
 never the page-scoped id that events used before, so events sent while
 denied cannot be joined to it. Events tracked before the CMP answers wait in
 page memory, not `localStorage`, since writing them to the device first
 would be storage the visitor has not agreed to. The page sends every answer
-on its own request (`/v1/consent`), so a withdrawal reaches `fw_consent`,
+on its own request (`/v1/consent`), so a withdrawal reaches `ol_consent`,
 and so `fromRequest`, even when no event follows.
 
 Why: Safari deletes script-written storage after 7 days without interaction
@@ -105,8 +105,8 @@ Sources, destinations, mappings, delivery paths, the consent map, the
 tracking plan and audiences are edited in the console as a draft. Publishing
 makes the draft a new config version with an author, a time and a diff, and
 the collector and workers pick it up within 60 seconds. Rollback publishes
-an earlier version again. Engineers who want git review use `fluxwren pull` to
-write the published config to a file and `fluxwren push` to turn a file into a
+an earlier version again. Engineers who want git review use `olanva pull` to
+write the published config to a file and `olanva push` to turn a file into a
 draft, which still needs a publish. Why: the marketer is the primary user
 and a change must not wait on a deploy. Versions, diffs and rollback give the
 safety git gave, inside the tool the marketer already uses.
@@ -123,7 +123,7 @@ say) and each SDK derives the event id as a UUIDv5 of the workspace id,
 the event name and the key, with no coordination. The UUIDv5 name is the
 UTF-8 bytes of the event name, a NUL byte, then the key, so every SDK in
 every language derives the same id. Or the page passes its
-event id to the backend in the `x-fw-event-id` header and the backend
+event id to the backend in the `x-ol-event-id` header and the backend
 reuses it.
 
 Both copies then reach the collector. Deliveries are unique per event id and
@@ -172,7 +172,7 @@ and no cookie. Why: the page knows only its browser destinations, and the
 raw log, the setup checklist and replay need every event with its consent.
 
 The CMP's own signals (the TC string, the GPP string, consent mode state)
-ride on browser events only. `fw_consent` keeps the purposes and nothing
+ride on browser events only. `ol_consent` keeps the purposes and nothing
 else, so server events built with `fromRequest` carry purposes and GPC.
 Server modules that need a vendor consent field derive it from purposes
 (B56). Why: a TC or GPP string can run to kilobytes, and a cookie sent on
@@ -251,7 +251,7 @@ page is a reviewed module, and the CSP stays short and known.
 
 Assembly needs no bundler at runtime. Each module's browser part is built
 with the package into one script that registers itself on a global
-(`__fw_parts[name]`). The collector serves the prebuilt parts the source's
+(`__ol_parts[name]`). The collector serves the prebuilt parts the source's
 published destinations use, then the SDK core with the source's settings and
 browser destinations filled in, as one response with a content hash ETag.
 
@@ -441,7 +441,7 @@ halves. Items tick themselves from what the collector and router observe,
 never by hand (B170). Engineer items come with a share link to an install
 page that fills in the workspace's keys and the snippet for the detected
 platform, so the marketer can hand the install over without copying
-anything. `fluxwren doctor` runs the same checks from the CLI. Why: a
+anything. `olanva doctor` runs the same checks from the CLI. Why: a
 checklist ticked by hand lies. One that reads traffic tells the marketer the
 install is actually working, which is the first correctness promise they
 meet.
@@ -509,7 +509,7 @@ CRM. It is not Segment's `context.app`, which any SDK may send. A destination th
 an app reads the account its own credentials reach (HubSpot's portal id)
 and skips an event from that same account with reason `own account`, so two
 HubSpot portals can still feed each other. A write to an app's record sends
-only the values that differ from what Fluxwren last wrote there, and one
+only the values that differ from what Olanva last wrote there, and one
 that changes nothing is skipped with reason `unchanged`. Vendors are judged
 by when an event happened, not when it arrived, as Meta refuses a whole
 request for one event older than 7 days.
@@ -532,7 +532,7 @@ CDP pays for itself.
   with custom roles, and API keys for the CLI scoped to a workspace.
 - **Database**: Postgres with Drizzle for schema, queries and migrations,
   and row-level security per D22.
-- **Jobs**: delivery and ingest queues are Fluxwren's own tables with
+- **Jobs**: delivery and ingest queues are Olanva's own tables with
   `SKIP LOCKED` (D9), because per-destination batching needs them. Scheduled
   work (pulls, audience evaluation, syncs, alerts, retention) runs on
   pg-boss.
@@ -557,7 +557,7 @@ self-hosting simple. Next.js fits a public website and docs later.
 Marketers act on segments through their engagement tool. Audiences, traits
 and chosen events go to it as a destination (Klaviyo, Customer.io, Braze,
 Mailchimp, Brevo, or Dittofeed, which is MIT and self-hostable). The tool
-owns templates, journeys, deliverability and opt-outs. Fluxwren sends no
+owns templates, journeys, deliverability and opt-outs. Olanva sends no
 message itself.
 
 An audience synced to an engagement tool is that tool's own idea of a group
@@ -584,7 +584,7 @@ segments and events is the cheapest win. Sending email, SMS and WhatsApp
 well (deliverability, opt-out law, quiet hours, templates, provider
 webhooks) is a product of its own. Built-in flows and channels were
 specified and cut for that reason. A team with no tool can self-host
-Dittofeed beside Fluxwren.
+Dittofeed beside Olanva.
 
 ## D30. Plugins are catalogue modules an admin installs
 
@@ -609,7 +609,7 @@ whose hash differs, so all replicas run the same code down to every
 dependency. A change
 needs no restart: each process checks the set every few seconds (B235).
 Teams that build their own image can bake plugins in instead, and a team's
-own registry serves its private plugins (FW_NPM_REGISTRY).
+own registry serves its private plugins (OLANVA_NPM_REGISTRY).
 
 A plugin installs for the whole instance, as its code runs in processes every
 workspace shares, and an admin then chooses which workspaces may use it
@@ -626,10 +626,10 @@ the CRM applies everywhere from then on. A choice is explicit when the
 event's consent has `signals.answered: true`. The SDK's CMP adapters set it
 only for an answer the visitor gave (a TCF string, a Consent Mode update, a
 closed OneTrust banner, a Cookiebot response, the site's own banner through
-`fluxwren.consent`), never for a default. A server or API caller sets it to
+`olanva.consent`), never for a default. A server or API caller sets it to
 say the choice is the person's. It records the purposes it denies as well
 as those it grants, at the time the choice was made: for a browser event
-the collector sets `consent.at` from `fw_consent`, so a CMP replaying a
+the collector sets `consent.at` from `ol_consent`, so a CMP replaying a
 stored answer on a later page never outdates a newer choice made elsewhere.
 Giving the same answer again does not move that time, so a withdrawal made
 elsewhere stands until the visitor changes their answer. A server or API
@@ -720,7 +720,7 @@ gate keeps the warehouse from holding what no other destination may.
 
 ## D35. No SDKs beyond the browser and JavaScript server SDKs
 
-Fluxwren ships the browser SDK and one JavaScript server SDK, and no Python,
+Olanva ships the browser SDK and one JavaScript server SDK, and no Python,
 Go, iOS, Android or React Native SDK. A backend in another language uses
 Segment's server library for it against a source set to `auth: "writeKey"`
 (D3), or posts to `/v1/batch` with the write key and secret as Basic auth.
@@ -749,14 +749,14 @@ A hosted mode is a business of its own: sign-up, isolating each customer's
 compute and secrets, OAuth apps registered with each vendor (D19), and
 sandboxing for plugins that are trusted code self-hosted (D30). Transforms
 are a fixed list (D21), so they need no sandbox. Each waits for a team that
-wants Fluxwren run for them.
+wants Olanva run for them.
 
 ## D37. Every integration is a plugin, and one index lists them
 
 Built-in and third-party integrations share one contract, published as
-`@fluxwren/plugin-kit`: the module types, the helpers the built-ins use, the
+`@olanva/plugin-kit`: the module types, the helpers the built-ins use, the
 manifest schema and a contract check. Each built-in is a package under
-`integrations/`, one per vendor, with the same `fluxwren` manifest a plugin
+`integrations/`, one per vendor, with the same `olanva` manifest a plugin
 has, and passes the same check. Built-ins stay in this repo, are released and
 tested with core, and ship in the image, so a fresh install has every one
 with no registry. Third-party plugins live in their authors' repos and on
@@ -765,7 +765,7 @@ first-party integrations in their main repo until they have hundreds and many
 maintainers, and a shared community repo puts every review on the core team
 (research/plugin-ecosystem.md).
 
-A plugin names the kit versions it works with (`fluxwren.kit`, a semver
+A plugin names the kit versions it works with (`olanva.kit`, a semver
 range). The host checks it at lookup and at load. One the running kit does
 not satisfy cannot be installed, and an installed one stops loading, with
 the reason on the tools page, until it or the host is upgraded. Its
@@ -774,9 +774,9 @@ does not know are ignored, so a newer plugin never breaks an older host on
 a field alone.
 
 An index lists plugins. It is one file per plugin in `index/`, compiled to
-one JSON file the API fetches from `FW_PLUGIN_INDEX` (unset, no index). An
+one JSON file the API fetches from `OLANVA_PLUGIN_INDEX` (unset, no index). An
 entry gives the package, title, category, description, owner, repo and tier:
-built-in, verified (reviewed by the Fluxwren team and published from CI with
+built-in, verified (reviewed by the Olanva team and published from CI with
 npm provenance) or community (listed, not reviewed). The tier comes only
 from the index, never from a package, so a lookalike can't claim one. The
 index also blocks versions. A blocked version cannot be installed, and an
@@ -788,12 +788,12 @@ Obsidian stop a bad version after its first review passed.
 Not yet: sandboxing (D36), paid plugins, and publishing each built-in to npm
 so one can be upgraded ahead of a release.
 
-## D38. Fluxwren shows marketers their own numbers
+## D38. Olanva shows marketers their own numbers
 
 Earlier versions of this spec said no charts and no funnels, and left them to
-the tools Fluxwren feeds. A marketer who opens the console then sees plumbing:
+the tools Olanva feeds. A marketer who opens the console then sees plumbing:
 events, deliveries, violations. The questions they open a tool for are how
-sales are doing, where buyers come from and where they are lost. Fluxwren
+sales are doing, where buyers come from and where they are lost. Olanva
 already holds the answer, and holds it better than each vendor: every order,
 from the server too, tied to one person and to the visits before it.
 
@@ -826,7 +826,7 @@ These will not match an ad platform's own report, which counts its views and
 its own window. The console says how it counts, next to the number.
 
 It reads the events table, so it goes back as far as
-`FW_EVENT_RETENTION_DAYS`, now 90 by default so a month can be compared with
+`OLANVA_EVENT_RETENTION_DAYS`, now 90 by default so a month can be compared with
 the one before.
 
 What ads cost comes from the ad platforms themselves, as a third kind of
@@ -843,7 +843,7 @@ Not here: a report builder, and modelled attribution.
 Three currencies meet in a sale, and each has one owner:
 
 - **What was paid**, said by the event. It is stored as it came, for good, and
-  it is what every destination gets. Fluxwren never converts on the way out.
+  it is what every destination gets. Olanva never converts on the way out.
   Ad platforms do that themselves, by their own rates.
 - **What a source charges in**, said by the workspace, for events that come with
   an amount and no currency. It is also filled in on the way to a destination,

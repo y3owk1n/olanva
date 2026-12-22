@@ -1,5 +1,5 @@
-import { allows, granted, policy, type Policy } from "@fluxwren/consent";
-import { deriveEventId, uuidv7 } from "@fluxwren/ids";
+import { allows, granted, policy, type Policy } from "@olanva/consent";
+import { deriveEventId, uuidv7 } from "@olanva/ids";
 import { watchCmp } from "./cmp.js";
 import { startCodeless, type CodelessRule } from "./codeless.js";
 import { fillVisitorFields } from "./visitor-field.js";
@@ -25,8 +25,8 @@ export type ClientOptions = {
   formFields?: string[];
 };
 
-// As @fluxwren/config's browserPlan gives it.
-// when: a mapping override's condition (D21), as @fluxwren/config checks it on the server.
+// As @olanva/config's browserPlan gives it.
+// when: a mapping override's condition (D21), as @olanva/config checks it on the server.
 type Condition = { path: string; op: "equals" | "in" | "exists" | "missing"; value?: unknown; values?: unknown[] };
 export type BrowserDestination = { name: string; module: string; settings: unknown; purposes: string[]; all: boolean; events: Record<string, { as?: string; when?: Condition } | false>; hosts?: string[] };
 
@@ -40,21 +40,21 @@ type CspReport = { destination: string; host: string; directive: string };
 
 // A declared host matches itself, and *.x matches any subdomain of x.
 const hostMatches = (declared: string, host: string) => (declared.startsWith("*.") ? host.endsWith(declared.slice(1)) : declared === host);
-// As @fluxwren/destinations' BrowserPart defines it.
+// As @olanva/destinations' BrowserPart defines it.
 type Part = { load?(settings: unknown): void | Promise<void>; consent?(allowed: boolean, settings: unknown): void; send(event: Props, settings: unknown): Promise<void> };
 type Receipt = { eventId: string; destination: string; outcome: "fired" | "failed"; error?: string };
 
 function parts(): Record<string, Part> {
-  return (globalThis as { __fw_parts?: Record<string, Part> }).__fw_parts ?? {};
+  return (globalThis as { __ol_parts?: Record<string, Part> }).__ol_parts ?? {};
 }
 
 type Props = Record<string, unknown>;
 export type TrackOptions = { dedupKey?: string };
 declare global {
-  // The tracking plan's events, filled in by the file `fluxwren types` writes (B62). Empty, any event goes.
-  interface FluxwrenTrackingPlan {}
+  // The tracking plan's events, filled in by the file `olanva types` writes (B62). Empty, any event goes.
+  interface OlanvaTrackingPlan {}
 }
-type Plan = FluxwrenTrackingPlan;
+type Plan = OlanvaTrackingPlan;
 // track's arguments: once the plan is typed, a planned name and its properties.
 export type TrackArgs<O> = keyof Plan extends never
   ? [event: string, properties?: Props, opts?: O]
@@ -62,7 +62,7 @@ export type TrackArgs<O> = keyof Plan extends never
 
 type Queued = Props & { messageId: string; timestamp: string; beaconAt?: number };
 
-const KEY_PREFIX = "fw_q:";
+const KEY_PREFIX = "ol_q:";
 // The collector drops repeats for 24 hours (B7). A beaconed event older than
 // this may have landed and is not sent again.
 const BEACON_TRUST_MS = 23 * 60 * 60 * 1000;
@@ -71,7 +71,7 @@ const MAX_REQUEST_BYTES = 400 * 1024;
 // sendBeacon queues at most 64 KB at a time.
 const MAX_BEACON_BYTES = 60 * 1024;
 
-const CAMPAIGN_KEY = "fw_campaign";
+const CAMPAIGN_KEY = "ol_campaign";
 
 // This tab's visit, for the landing campaign (B215).
 function visit(): Storage | undefined {
@@ -186,7 +186,7 @@ export function createClient(opts: ClientOptions) {
     const batch = nextBatch(queue);
     let drop: Queued[] = [];
     try {
-      // With cookies on a collect host too, so fw_id comes back (B229).
+      // With cookies on a collect host too, so ol_id comes back (B229).
       const req = fetch(url, { method: "POST", credentials: "include", headers: { "content-type": "text/plain" }, body: body(batch) });
       sending = req.catch(() => undefined);
       const res = await req;
@@ -327,7 +327,7 @@ export function createClient(opts: ClientOptions) {
   };
   const landing = campaign().campaign;
   const context = () => ({
-    library: { name: "@fluxwren/browser", version: VERSION },
+    library: { name: "@olanva/browser", version: VERSION },
     ...campaign(),
     page: {
       path: location.pathname,
@@ -342,7 +342,7 @@ export function createClient(opts: ClientOptions) {
 
   function eventId(name: string, opts?: TrackOptions): string {
     if (opts?.dedupKey === undefined) return uuidv7();
-    if (!opts_.workspaceId) throw new Error("fluxwren: a dedupKey needs the workspaceId option");
+    if (!opts_.workspaceId) throw new Error("olanva: a dedupKey needs the workspaceId option");
     return deriveEventId(opts_.workspaceId, name, opts.dedupKey);
   }
 
@@ -424,7 +424,7 @@ export function createClient(opts: ClientOptions) {
   });
   fillVisitorFields(opts.formFields ?? [], () => (!who.ephemeral && answer?.purposes.includes(rules.identity.purpose) ? who.anonymousId : undefined));
 
-  // Each call returns the event id, to pass to a backend as x-fw-event-id (D8).
+  // Each call returns the event id, to pass to a backend as x-ol-event-id (D8).
   return {
     // Pass the same dedupKey (an order id, say) on the server to share the id (D8).
     track: (...[event, properties = {}, opts]: TrackArgs<TrackOptions>) =>

@@ -43,7 +43,7 @@ async function call<T>(path: string, secret: string): Promise<T> {
 // sdk.js swapped the link's token for this session before loading this script.
 async function connect(): Promise<Session> {
   const s = stored();
-  if (!s) throw new Error("This tab has no tagger session. Open it again from Fluxwren.");
+  if (!s) throw new Error("This tab has no tagger session. Open it again from Olanva.");
   return call<Session>("rules", s.secret);
 }
 
@@ -98,7 +98,7 @@ label.check input { width: auto; }
 `;
 
 function mount(): { root: ShadowRoot; host: HTMLElement } {
-  const host = document.createElement("fluxwren-tagger");
+  const host = document.createElement("olanva-tagger");
   const root = host.attachShadow({ mode: "open" });
   try {
     const sheet = new CSSStyleSheet();
@@ -150,7 +150,7 @@ function shell(root: ShadowRoot, title: string, exp?: string) {
       location.reload();
     },
   });
-  const panel = h("section", { class: "panel", "aria-label": `Fluxwren ${title.toLowerCase()}` }, h("header", {}, h("h2", { textContent: title }), time, close), body);
+  const panel = h("section", { class: "panel", "aria-label": `Olanva ${title.toLowerCase()}` }, h("header", {}, h("h2", { textContent: title }), time, close), body);
   root.append(panel);
   if (exp) {
     const tick = setInterval(() => {
@@ -158,7 +158,7 @@ function shell(root: ShadowRoot, title: string, exp?: string) {
       if (Date.parse(exp) > Date.now()) return;
       clearInterval(tick);
       end();
-      body.replaceChildren(h("p", { role: "alert", textContent: "This session has ended. Open it again from Fluxwren to carry on." }));
+      body.replaceChildren(h("p", { role: "alert", textContent: "This session has ended. Open it again from Olanva to carry on." }));
     }, 1000);
   }
   return body;
@@ -378,14 +378,14 @@ function tag(root: ShadowRoot, host: HTMLElement, s: Session): void {
     redraw();
     if (!picked) {
       body.replaceChildren(
-        h("p", { class: "muted", textContent: "Click what visitors click, then finish in Fluxwren. Go to another page first if it isn't on this one. Nothing is sent from this tab." }),
+        h("p", { class: "muted", textContent: "Click what visitors click, then finish in Olanva. Go to another page first if it isn't on this one. Nothing is sent from this tab." }),
         h("div", { class: "row" }, h("button", { type: "button", class: "primary", textContent: "Start picking", onclick: pickTarget })),
       );
       return;
     }
     const p = picked;
     const inForm = p.el.matches("form");
-    const selector = h("input", { id: "fw-sel", value: p.selector, spellcheck: false, oninput: () => update() });
+    const selector = h("input", { id: "ol-sel", value: p.selector, spellcheck: false, oninput: () => update() });
     const matched = h("p", { class: "muted" });
     const unstable = h("p", { class: "warn" });
     const update = () => {
@@ -397,17 +397,17 @@ function tag(root: ShadowRoot, host: HTMLElement, s: Session): void {
     };
     const when = h(
       "select",
-      { id: "fw-on" },
+      { id: "ol-on" },
       ...(inForm ? [h("option", { value: "submit", textContent: "They send the form" })] : [h("option", { value: "click", textContent: "They click it" })]),
       h("option", { value: "visible", textContent: "They see it" }),
     );
-    const event = h("select", { id: "fw-event" }, ...s.events.map((e) => h("option", { value: e, textContent: e, selected: e === s.event })));
-    const name = h("input", { id: "fw-name", value: slug(text(p.el) || s.events[0] || "rule") });
-    const here = h("input", { type: "checkbox", id: "fw-here" });
+    const event = h("select", { id: "ol-event" }, ...s.events.map((e) => h("option", { value: e, textContent: e, selected: e === s.event })));
+    const name = h("input", { id: "ol-name", value: slug(text(p.el) || s.events[0] || "rule") });
+    const here = h("input", { type: "checkbox", id: "ol-here" });
     const props = Object.entries(properties);
     // A form's email field can say who the visitor is (B161). Only its name leaves the page.
     const mail = inForm ? [...(p.el as HTMLFormElement).elements].find((x): x is HTMLInputElement => x instanceof HTMLInputElement && /^[\w\-[\].]{1,100}$/.test(x.name) && (x.type === "email" || /e-?mail/i.test(x.name))) : undefined;
-    const who = h("input", { type: "checkbox", id: "fw-who" });
+    const who = h("input", { type: "checkbox", id: "ol-who" });
     for (const f of [selector, when, event, name, here, who]) {
       const box = f instanceof HTMLInputElement && f.type === "checkbox" ? f : null;
       const was = chosen[f.id];
@@ -421,10 +421,10 @@ function tag(root: ShadowRoot, host: HTMLElement, s: Session): void {
       h("p", {}, "You picked ", h("strong", { textContent: inForm ? "a form" : what || "this" }), "."),
       matched,
       unstable,
-      h("label", { for: "fw-on" }, "Count it when", when),
-      s.events.length ? h("label", { for: "fw-event" }, "Track it as", event) : h("p", { class: "fault", textContent: "Add an event to your list in Fluxwren first." }),
-      h("label", { class: "check", for: "fw-here" }, here, `Only on ${location.pathname}`),
-      ...(mail ? [h("label", { class: "check", for: "fw-who" }, who, "Remember them by the email they enter"), h("p", { class: "muted", textContent: "Read only when they send the form and allow it." })] : []),
+      h("label", { for: "ol-on" }, "Count it when", when),
+      s.events.length ? h("label", { for: "ol-event" }, "Track it as", event) : h("p", { class: "fault", textContent: "Add an event to your list in Olanva first." }),
+      h("label", { class: "check", for: "ol-here" }, here, `Only on ${location.pathname}`),
+      ...(mail ? [h("label", { class: "check", for: "ol-who" }, who, "Remember them by the email they enter"), h("p", { class: "muted", textContent: "Read only when they send the form and allow it." })] : []),
       h("h3", { textContent: "Details to send with it" }),
       props.length
         ? h("ul", { "aria-label": "Details" }, ...props.map(([k, x]) => h("li", {}, h("code", { textContent: `${k} from the text of ${"selector" in x ? x.selector : ""}` }))))
@@ -442,14 +442,14 @@ function tag(root: ShadowRoot, host: HTMLElement, s: Session): void {
           },
         }),
       ),
-      h("details", {}, h("summary", { textContent: "For developers" }), h("label", { for: "fw-sel" }, "Element", selector), h("label", { for: "fw-name" }, "Rule name", name)),
+      h("details", {}, h("summary", { textContent: "For developers" }), h("label", { for: "ol-sel" }, "Element", selector), h("label", { for: "ol-name" }, "Rule name", name)),
       h(
         "div",
         { class: "row" },
         h("button", {
           type: "button",
           class: "primary",
-          textContent: "Finish in Fluxwren",
+          textContent: "Finish in Olanva",
           disabled: s.events.length === 0,
           onclick: () => {
             const url = here.checked ? { url: { path: { op: "equals", value: location.pathname } } } : {};
@@ -460,7 +460,7 @@ function tag(root: ShadowRoot, host: HTMLElement, s: Session): void {
           },
         }),
       ),
-      h("p", { class: "muted", textContent: "Fluxwren opens so you can check it and add it." }),
+      h("p", { class: "muted", textContent: "Olanva opens so you can check it and add it." }),
     );
   }
   render();
@@ -475,7 +475,7 @@ async function main(): Promise<void> {
     else tag(root, host, s);
   } catch (e) {
     end();
-    shell(root, "Fluxwren").append(h("p", { role: "alert", class: "fault", textContent: (e as Error).message }));
+    shell(root, "Olanva").append(h("p", { role: "alert", class: "fault", textContent: (e as Error).message }));
   }
 }
 

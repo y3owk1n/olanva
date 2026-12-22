@@ -15,6 +15,6 @@ create index "account_userId_idx" on "auth"."account" ("userId");
 --> statement-breakpoint
 create index "verification_identifier_idx" on "auth"."verification" ("identifier");
 --> statement-breakpoint
-GRANT USAGE ON SCHEMA auth TO fluxwren_app;
+GRANT USAGE ON SCHEMA auth TO olanva_app;
 --> statement-breakpoint
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA auth TO fluxwren_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA auth TO olanva_app;

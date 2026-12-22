@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { accessToken, parseKey } from "../google/token.js";
-import { defineDestination, retryAfter, type Issue, type Result } from "@fluxwren/plugin-kit";
+import { defineDestination, retryAfter, type Issue, type Result } from "@olanva/plugin-kit";
 import { mapGoogleAds, type DmEvent, type GoogleAdsSettings } from "./map.js";
 
 const INGEST = "https://datamanager.googleapis.com/v1/events:ingest";
@@ -50,7 +50,7 @@ export const googleAds = defineDestination<GoogleAdsSettings>({
   guide: [
     "In Google Ads, open Goals, then Conversions, and pick the action. Under Tag setup, send_to reads AW-<conversion id>/<label>.",
     "The action's address in your browser shows ctId=<conversion action id>. Your account id is top right, as 123-456-7890.",
-    "Whoever installed Fluxwren makes a Google Cloud service account with the Data Manager API turned on, and downloads a JSON key for it.",
+    "Whoever installed Olanva makes a Google Cloud service account with the Data Manager API turned on, and downloads a JSON key for it.",
     "Add the service account's email as a user of the Google Ads account, then paste the whole JSON key here.",
   ],
   // Signs in with the key. Access to the account itself shows on the first test send.
@@ -142,7 +142,7 @@ async function dmResult(res: Response, now: Date): Promise<Result> {
   return { ok: false, retryable, ...(after && { retryAfter: after }), error: { message, ...(violation?.field && { field: violation.field }), status: res.status, body } };
 }
 
-const key = JSON.stringify({ client_email: "fw@project.iam.gserviceaccount.com", private_key: "-----BEGIN PRIVATE KEY-----\\nMIIB\\n-----END PRIVATE KEY-----\\n" });
+const key = JSON.stringify({ client_email: "ol@project.iam.gserviceaccount.com", private_key: "-----BEGIN PRIVATE KEY-----\\nMIIB\\n-----END PRIVATE KEY-----\\n" });
 const s = { conversionId: "AW-123456789", conversionLabel: "AbC-dEfGh", customerId: "123-456-7890", conversionActionId: "987654321", serviceAccountKey: key };
 
 export const fixtures = [

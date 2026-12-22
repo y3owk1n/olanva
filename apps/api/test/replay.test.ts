@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { catalogue } from "@fluxwren/destinations";
-import { createIngest } from "@fluxwren/ingest";
-import { fakeVendor, freshBucket, seedSource, testS3, type FakeVendor } from "@fluxwren/testkit";
-import { deliverDue, flushRawLog, routeBatch, runReplay, VersionCache } from "@fluxwren/worker";
+import { catalogue } from "@olanva/destinations";
+import { createIngest } from "@olanva/ingest";
+import { fakeVendor, freshBucket, seedSource, testS3, type FakeVendor } from "@olanva/testkit";
+import { deliverDue, flushRawLog, routeBatch, runReplay, VersionCache } from "@olanva/worker";
 import { harness } from "./harness.js";
 
 let h: Awaited<ReturnType<typeof harness>>;

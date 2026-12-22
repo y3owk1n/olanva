@@ -1,7 +1,7 @@
 import { and, eq, isNull } from "drizzle-orm";
-import { decryptSecrets, type Config } from "@fluxwren/config";
-import type { DestinationModule } from "@fluxwren/destinations";
-import { connections, inWorkspace, type Db } from "@fluxwren/db";
+import { decryptSecrets, type Config } from "@olanva/config";
+import type { DestinationModule } from "@olanva/destinations";
+import { connections, inWorkspace, type Db } from "@olanva/db";
 
 // A destination's settings with its connection's secrets.
 export async function destinationSettings(deps: { db: Db; secretKey: Buffer }, ws: string, module: DestinationModule<any>, d: Config["destinations"][string]): Promise<unknown> {

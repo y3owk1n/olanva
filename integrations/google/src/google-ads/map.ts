@@ -1,5 +1,5 @@
-import { commerce, contact, offlineOf } from "@fluxwren/plugin-kit/standard";
-import type { RoutedEvent } from "@fluxwren/plugin-kit";
+import { commerce, contact, offlineOf } from "@olanva/plugin-kit/standard";
+import type { RoutedEvent } from "@olanva/plugin-kit";
 
 // Field names from the Data Manager API ingest reference (prd/research.md, read 2026-12-21).
 export type GoogleAdsSettings = {

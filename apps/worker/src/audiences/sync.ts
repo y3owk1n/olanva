@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { e164, normalise, type Audience, type DestinationModule, type Member, type MemberKey, type SendContext } from "@fluxwren/destinations";
-import { audienceSent, audienceSyncs, inWorkspace, traits, type Db } from "@fluxwren/db";
+import { e164, normalise, type Audience, type DestinationModule, type Member, type MemberKey, type SendContext } from "@olanva/destinations";
+import { audienceSent, audienceSyncs, inWorkspace, traits, type Db } from "@olanva/db";
 import type { Clock } from "../routing/clock.js";
 import type { VersionCache } from "../routing/versions.js";
 import { destinationSettings } from "../settings.js";

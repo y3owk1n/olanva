@@ -10,4 +10,4 @@ CREATE TABLE "destination_values" (
 ALTER TABLE "destination_values" ADD CONSTRAINT "destination_values_workspace_id_workspaces_id_fk" FOREIGN KEY ("workspace_id") REFERENCES "public"."workspaces"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "destination_values" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "destination_values" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
-CREATE POLICY workspace_isolation ON "destination_values" USING (fw_visible(workspace_id)) WITH CHECK (fw_visible(workspace_id));
+CREATE POLICY workspace_isolation ON "destination_values" USING (ol_visible(workspace_id)) WITH CHECK (ol_visible(workspace_id));

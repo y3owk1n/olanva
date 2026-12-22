@@ -14,4 +14,4 @@ ALTER TABLE receipts ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
 ALTER TABLE receipts FORCE ROW LEVEL SECURITY;
 --> statement-breakpoint
-CREATE POLICY workspace_isolation ON receipts USING (fw_visible(workspace_id)) WITH CHECK (fw_visible(workspace_id));
+CREATE POLICY workspace_isolation ON receipts USING (ol_visible(workspace_id)) WITH CHECK (ol_visible(workspace_id));

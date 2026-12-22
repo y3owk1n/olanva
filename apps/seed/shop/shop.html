@@ -55,7 +55,7 @@
 </div>
 <dialog id="product" aria-labelledby="p-name"><div class="pic" id="p-pic"></div><h2 id="p-name"></h2><p id="p-text"></p><div class="acts"><button class="btn" type="button" id="p-add">Add to cart</button><button class="btn quiet" type="button" id="p-save">Save for later</button><button class="btn quiet" type="button" data-close>Close</button></div></dialog>
 <dialog id="basket" aria-labelledby="b-title"><h2 id="b-title">Your cart</h2><div id="b-body"></div></dialog>
-<dialog id="account" aria-labelledby="a-title"><h2 id="a-title">Sign in</h2><p>Any email works. From then on, you're a person in Fluxwren and not only a visit.</p><form method="dialog" id="a-form"><input type="email" id="email" required placeholder="you@example.com" aria-label="Email"><button class="btn">Sign in</button></form></dialog>
+<dialog id="account" aria-labelledby="a-title"><h2 id="a-title">Sign in</h2><p>Any email works. From then on, you're a person in Olanva and not only a visit.</p><form method="dialog" id="a-form"><input type="email" id="email" required placeholder="you@example.com" aria-label="Email"><button class="btn">Sign in</button></form></dialog>
 <script>
   // Each drawn from a few shapes: a pot, and what grows in it.
   const pot = (c) => `<path d="M70 128h60l-8 46H78z" fill="${c}"/><rect x="65" y="120" width="70" height="13" rx="3" fill="${c}"/><rect x="65" y="129" width="70" height="4" fill="#0002"/>`;
@@ -90,7 +90,7 @@
 
   function add(p, button) {
     cart.push(p);
-    fluxwren.track("Product Added", facts(p, 1));
+    olanva.track("Product Added", facts(p, 1));
     $("count").textContent = cart.length;
     $("count").classList.remove("pop"); void $("count").offsetWidth; $("count").classList.add("pop");
     demo.said(button, "In your cart");
@@ -99,7 +99,7 @@
     open = p;
     art($("p-pic"), p); $("p-name").textContent = p.name; $("p-text").textContent = `${p.text} $${p.price}.`;
     $("product").showModal();
-    fluxwren.track("Product Viewed", facts(p));
+    olanva.track("Product Viewed", facts(p));
   }
   for (const p of products) {
     const li = document.createElement("li");
@@ -113,7 +113,7 @@
     $("shelf").append(li);
   }
   $("p-add").onclick = (e) => add(open, e.currentTarget);
-  $("p-save").onclick = (e) => { fluxwren.track("Wishlist Added", facts(open)); demo.said(e.currentTarget, "Saved"); };
+  $("p-save").onclick = (e) => { olanva.track("Wishlist Added", facts(open)); demo.said(e.currentTarget, "Saved"); };
   document.querySelectorAll("[data-close]").forEach((b) => (b.onclick = () => b.closest("dialog").close()));
   document.querySelectorAll("dialog").forEach((d) => d.addEventListener("click", (e) => e.target === d && d.close()));
 
@@ -125,11 +125,11 @@
       body.querySelector("button").onclick = () => $("basket").close();
     } else {
       body.innerHTML = `<ul class="lines">${cart.map((p) => `<li><span>${p.name}</span><span>$${p.price}</span></li>`).join("")}<li><b>In all</b><b>$${worth()}</b></li></ul><div class="acts"><button class="btn" type="button" id="buy">Buy it</button><button class="btn quiet" type="button" id="later">Not yet</button></div>`;
-      fluxwren.track("Checkout Started", { value: worth(), currency: "USD", products: cart.map((p) => facts(p, 1)) });
+      olanva.track("Checkout Started", { value: worth(), currency: "USD", products: cart.map((p) => facts(p, 1)) });
       $("later").onclick = () => $("basket").close();
       $("buy").onclick = () => {
         const order_id = `FH-${Date.now().toString(36).toUpperCase()}`;
-        fluxwren.track("Order Completed", { order_id, value: worth(), currency: "USD", products: cart.map((p) => facts(p, 1)) });
+        olanva.track("Order Completed", { order_id, value: worth(), currency: "USD", products: cart.map((p) => facts(p, 1)) });
         body.innerHTML = `<p>Thank you. Order ${order_id} for $${worth()} is placed, and no card was charged.</p><div class="acts"><button class="btn" type="button">Keep looking</button></div>`;
         body.querySelector("button").onclick = () => $("basket").close();
         cart.length = 0; $("count").textContent = 0;
@@ -144,7 +144,7 @@
   $("a-form").onsubmit = () => {
     const email = $("email").value.trim().toLowerCase();
     localStorage.setItem("demo-email", email); known();
-    fluxwren.identify(`web-${email}`, { email });
+    olanva.identify(`web-${email}`, { email });
   };
   known();
   demo.start({

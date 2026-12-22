@@ -1,16 +1,16 @@
 # Plugin ecosystem
 
 How 24 projects package, list and trust their integrations, and what that
-means for Fluxwren. Gathered 2026-12-22 by four research passes over each
+means for Olanva. Gathered 2026-12-22 by four research passes over each
 project's own docs, repos and blog posts. Quotes were checked against page
 text by those passes, not again here. Anything a pass could not confirm is
 left out.
 
-## Where Fluxwren stands
+## Where Olanva stands
 
 - 27 destinations and 8 sources, compiled into two private packages
-  (`@fluxwren/destinations`, `@fluxwren/sources`).
-- Plugins (D30, B235) are npm packages with a `fluxwren` field. An admin
+  (`@olanva/destinations`, `@olanva/sources`).
+- Plugins (D30, B235) are npm packages with a `olanva` field. An admin
   installs one by name. It is pinned by version and integrity, installed
   with `--ignore-scripts`, and loaded in the api, ingest and worker with no
   restart. Its hosts and purposes are shown before install.
@@ -18,10 +18,10 @@ left out.
 Gaps found while checking:
 
 1. No public kit. A plugin can't import the module types or the helpers
-   built-ins use (`pii`, `prepare`, `e164`, `@fluxwren/spec` standard
+   built-ins use (`pii`, `prepare`, `e164`, `@olanva/spec` standard
    events, fixtures). The trial plugin was plain JavaScript for this reason.
 2. No host-version field. The manifest is a strict object, so a field added
-   later makes a new plugin fail on an older Fluxwren.
+   later makes a new plugin fail on an older Olanva.
 3. The pinned hash covers the plugin package only. Its dependencies resolve
    at install, per process.
 4. Declared hosts are shown and feed the browser's CSP. Server code is not
@@ -85,7 +85,7 @@ Gaps found while checking:
    within 24 hours. All rely on pinned versions.
 7. **Almost nobody sandboxes.** Trust comes from who publishes, checksums,
    provenance and an admin's choice. Directus and Zed are the exceptions.
-   n8n and Directus also install and update with no restart, as Fluxwren
+   n8n and Directus also install and update with no restart, as Olanva
    does.
 8. **Lookalike names are the live attack.** Reported 2026 incidents in n8n
    (OAuth tokens stolen through fake Google Ads nodes) and Strapi
@@ -94,14 +94,14 @@ Gaps found while checking:
    kind. Neither is stopped by review of the first version only.
 
 Two CDPs moved away from in-process third-party code. Jitsu Classic loaded
-npm destination plugins much like Fluxwren does, and 2.0 dropped them.
+npm destination plugins much like Olanva does, and 2.0 dropped them.
 PostHog's GitHub-downloaded apps gave way to a bytecode VM. Neither project
 gives its reason, so this is an observation, not a lesson.
 
 ## Recommendation
 
 **One contract for every integration.** Each built-in becomes a package with
-the same `fluxwren` manifest, built on a published `@fluxwren/plugin-kit`
+the same `olanva` manifest, built on a published `@olanva/plugin-kit`
 (module types, `defineDestination`, hashing, phone and standard event
 helpers, a contract test runner). Built-ins pass the same contract tests as
 anyone's. This is the "everything is a plugin" part.
@@ -109,19 +109,19 @@ anyone's. This is the "everything is a plugin" part.
 **Built-ins stay in this repo and ship in the image.** One folder of
 packages, released and tested with core. A fresh install has every built-in
 with no registry. Splitting repos pays off at hundreds of integrations and
-many maintainers. Fluxwren has 35 and one team. Revisit when an outside
+many maintainers. Olanva has 35 and one team. Revisit when an outside
 team owns a built-in, or when integration fixes wait on core releases.
 
 **Third-party plugins live in their own repos and npm packages.** No single
 community repo, because review would fall on the core team.
 
-**One index repo lists everything.** `fluxwren/plugins` holds one small file
-per plugin: package, title, category, logo, owner, repo, the Fluxwren
+**One index repo lists everything.** `olanva/plugins` holds one small file
+per plugin: package, title, category, logo, owner, repo, the Olanva
 versions it works with, and its tier. CI checks each entry against the kit
 and npm provenance. It compiles to a JSON file the console reads. Tiers:
 
-- **Built-in**: made and shipped by Fluxwren.
-- **Verified**: reviewed by Fluxwren, published from CI with provenance.
+- **Built-in**: made and shipped by Olanva.
+- **Verified**: reviewed by Olanva, published from CI with provenance.
 - **Community**: listed, not reviewed.
 
 The index also carries a blocklist of bad versions. A self-hoster can point

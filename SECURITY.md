@@ -10,7 +10,7 @@ tested. Leave out real people's data and working keys.
 
 ## What is covered
 
-Fluxwren is in alpha and has no releases, so fixes go to `main` only. Run the
+Olanva is in alpha and has no releases, so fixes go to `main` only. Run the
 latest commit.
 
 Known limits, so not a report on their own:
@@ -28,5 +28,5 @@ Private reporting is a GitHub setting that only a public repo has. Turn it on
 the moment this one is public, or the button above isn't there:
 
 ```sh
-gh api -X PUT repos/y3owk1n/fluxwren/private-vulnerability-reporting
+gh api -X PUT repos/y3owk1n/olanva/private-vulnerability-reporting
 ```

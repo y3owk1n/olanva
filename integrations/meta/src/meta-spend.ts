@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { defineSource, type Cost } from "@fluxwren/plugin-kit";
+import { defineSource, type Cost } from "@olanva/plugin-kit";
 
 // What Meta ads cost, a campaign a day, from the Insights API. Meta counts days in the ad account's
 // time zone and can correct one for 28 days (marketing-api/insights/best-practices).

@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { DEFAULT_CONSENT } from "@fluxwren/consent";
+import { DEFAULT_CONSENT } from "@olanva/consent";
 import { ArrowLeft, Check, ChevronRight, CirclePause, Minus, Plus, Send, Trash2, Webhook, X } from "lucide-react";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Badge } from "@/components/ui/badge";
@@ -235,7 +235,7 @@ function AddDestination() {
                 <CommandEmpty className="grid justify-items-center gap-3 px-6 py-8 text-center text-sm">
                   <p>
                     <span className="font-medium">{search.trim() || "That tool"} isn&apos;t listed yet.</span>
-                    <span className="mt-1 block text-muted-foreground">If it takes a webhook, send events there and shape each field to what it expects. Or ask whoever runs Fluxwren to add it as a plugin.</span>
+                    <span className="mt-1 block text-muted-foreground">If it takes a webhook, send events there and shape each field to what it expects. Or ask whoever runs Olanva to add it as a plugin.</span>
                   </p>
                   <div className="flex flex-wrap justify-center gap-2">
                     {webhook && (
@@ -243,7 +243,7 @@ function AddDestination() {
                         Send by webhook
                       </Button>
                     )}
-                    <CopyButton value={`Could you add ${search.trim() || "this tool"} to Fluxwren as a plugin? We'd like to send our events to it. Tools are added at ${location.origin}/tools`} label="Copy a request for a plugin" text="Copy request" />
+                    <CopyButton value={`Could you add ${search.trim() || "this tool"} to Olanva as a plugin? We'd like to send our events to it. Tools are added at ${location.origin}/tools`} label="Copy a request for a plugin" text="Copy request" />
                   </div>
                 </CommandEmpty>
                 {Object.entries(CATEGORY).map(([k, title]) => {
@@ -303,7 +303,7 @@ function NotInstalled({ plugin, onBack }: { plugin: Wanted; onBack: () => void }
           ? admin
             ? "It's installed, but not turned on for this workspace."
             : "An admin turns it on for this workspace first. Then you can set it up here."
-          : `${TIER[plugin.tier ?? "unlisted"].says} ${admin ? "See what it does, then install it." : "An admin adds it to Fluxwren first. Then it shows up here."}`}
+          : `${TIER[plugin.tier ?? "unlisted"].says} ${admin ? "See what it does, then install it." : "An admin adds it to Olanva first. Then it shows up here."}`}
       </p>
       <DialogFooter className="items-center">
         <Button variant="ghost" onClick={onBack}>
@@ -315,7 +315,7 @@ function NotInstalled({ plugin, onBack }: { plugin: Wanted; onBack: () => void }
           </Button>
         ) : (
           <CopyButton
-            value={`Could you ${plugin.installed ? `turn on ${plugin.title} for ${ws.name}` : `add ${plugin.title} to Fluxwren`}? We'd like to send our events to it: ${location.origin}/tools?package=${encodeURIComponent(plugin.package)}`}
+            value={`Could you ${plugin.installed ? `turn on ${plugin.title} for ${ws.name}` : `add ${plugin.title} to Olanva`}? We'd like to send our events to it: ${location.origin}/tools?package=${encodeURIComponent(plugin.package)}`}
             label="Copy a request for an admin"
             text="Copy request"
           />

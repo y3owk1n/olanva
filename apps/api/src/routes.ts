@@ -2,10 +2,10 @@ import { randomBytes } from "node:crypto";
 import { and, asc, desc, eq, isNull, lt, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
-import { decryptSecrets, encryptSecrets, hint } from "@fluxwren/config";
-import { apiKeys, asSystem, auditLog, configVersions, connections, hashSecret, members, newApiKey, newSecret, newWriteKey, plugins, ROLES, sourceRejections, sources, workspaces, type Tx } from "@fluxwren/db";
-import { manifestSchema } from "@fluxwren/plugins";
-import { snippet } from "@fluxwren/recipes";
+import { decryptSecrets, encryptSecrets, hint } from "@olanva/config";
+import { apiKeys, asSystem, auditLog, configVersions, connections, hashSecret, members, newApiKey, newSecret, newWriteKey, plugins, ROLES, sourceRejections, sources, workspaces, type Tx } from "@olanva/db";
+import { manifestSchema } from "@olanva/plugins";
+import { snippet } from "@olanva/recipes";
 import { workspace } from "./actor.js";
 import { audit } from "./audit.js";
 import { needTool } from "./availability.js";
@@ -32,7 +32,7 @@ import { warehouseRoutes } from "./warehouse.js";
 import { audienceRoutes } from "./audiences.js";
 import { pluginRoutes } from "./plugins.js";
 import { connectionFor, parseSettings, sourceRoutes } from "./sources.js";
-import { connectors } from "@fluxwren/sources";
+import { connectors } from "@olanva/sources";
 
 
 const COUNTRY = z.string().regex(/^[A-Za-z]{2}$/, "a two letter country code, such as US or GB").transform((c) => c.toUpperCase());

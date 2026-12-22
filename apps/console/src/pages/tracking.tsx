@@ -80,7 +80,7 @@ export function TrackingPage() {
           {list.length === 0 && edit && extra.length === 0 && (
             <div className="grid justify-items-center gap-3 rounded-xl border border-dashed px-6 py-12 text-center">
               <p className="text-lg font-semibold">What would you like to know?</p>
-              <p className="max-w-[48ch] text-muted-foreground">Who looks at a product, who gets in touch, who buys. Pick one and Fluxwren walks you through catching it.</p>
+              <p className="max-w-[48ch] text-muted-foreground">Who looks at a product, who gets in touch, who buys. Pick one and Olanva walks you through catching it.</p>
               <Button onClick={() => setAdding(true)}>
                 <Plus /> Track something
               </Button>
@@ -93,7 +93,7 @@ export function TrackingPage() {
               <h2 id="extra" className="text-lg font-semibold">
                 Also coming in
               </h2>
-              <p className="mt-0.5 mb-3 text-sm text-muted-foreground">Something already sends these. Add the ones you care about, and Fluxwren checks them for you.</p>
+              <p className="mt-0.5 mb-3 text-sm text-muted-foreground">Something already sends these. Add the ones you care about, and Olanva checks them for you.</p>
               <ul className="flex flex-wrap gap-2" aria-label="Also coming in">
                 {extra.slice(0, 20).map((e) => (
                   <li key={e.name}>

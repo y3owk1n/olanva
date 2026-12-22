@@ -98,11 +98,11 @@ export function Home() {
           <Attention numbers={p} />
           {numbers}
           <h2 className="mt-12 text-xl font-semibold">Set up tracking</h2>
-          <p className="mt-1 mb-5 text-muted-foreground">Each step ticks itself when Fluxwren sees it happen.</p>
+          <p className="mt-1 mb-5 text-muted-foreground">Each step ticks itself when Olanva sees it happen.</p>
         </>
       ) : (
         <>
-          <PageHeader title="Set up tracking" lede="Each step ticks itself when Fluxwren sees it happen." />
+          <PageHeader title="Set up tracking" lede="Each step ticks itself when Olanva sees it happen." />
           <Attention />
         </>
       )}
@@ -112,7 +112,7 @@ export function Home() {
           <h2 id="mkt" className="text-lg font-semibold">
             Your part
           </h2>
-          <p className="mt-0.5 mb-5 text-sm text-muted-foreground">Done here in Fluxwren.</p>
+          <p className="mt-0.5 mb-5 text-sm text-muted-foreground">Done here in Olanva.</p>
           <Steps items={half("marketer")} edit={can(ws, "edit")} />
         </section>
         <section aria-labelledby="eng" className="rounded-xl border bg-card p-5">
@@ -143,7 +143,7 @@ export function Home() {
 type Next = { title: string; why: string; action?: string; to?: string };
 const SITE: Next = { title: "Add your website", why: "Everything starts with your site's visits. Add it, then put its tag on your pages.", action: "Add your website", to: "sources" };
 const TAG: Next = { title: "Put the tag on your site", why: "One line on every page, and visits start to show. Paste it yourself, or send your developer the link below.", action: "Get the tag", to: "sources" };
-const TRACK: Next = { title: "Track what matters", why: "Pick what you want to know, such as who adds to their cart or gets in touch. Fluxwren walks you through catching it.", action: "Track something", to: "tracking" };
+const TRACK: Next = { title: "Track what matters", why: "Pick what you want to know, such as who adds to their cart or gets in touch. Olanva walks you through catching it.", action: "Track something", to: "tracking" };
 const ADD: Next = { title: "Add your first tool", why: "Pick where your events should go, such as Meta or Google Analytics.", action: "Add a destination", to: "destinations" };
 const NEXT: Record<string, Next> = {
   tested: { title: "Send a test", why: "Open your destination and send a test. You see the tool's answer before anything goes live.", action: "Open destinations", to: "destinations" },

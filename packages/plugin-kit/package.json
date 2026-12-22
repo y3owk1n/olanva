@@ -1,7 +1,7 @@
 {
-  "name": "@fluxwren/plugin-kit",
+  "name": "@olanva/plugin-kit",
   "version": "0.1.0",
-  "description": "Build Fluxwren integrations: the module contract, helpers and a contract check.",
+  "description": "Build Olanva integrations: the module contract, helpers and a contract check.",
   "license": "Apache-2.0",
   "type": "module",
   "files": ["dist"],
@@ -24,8 +24,8 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@fluxwren/ids": "workspace:*",
-    "@fluxwren/spec": "workspace:*",
+    "@olanva/ids": "workspace:*",
+    "@olanva/spec": "workspace:*",
     "@types/node": "26.6.12",
     "@types/semver": "7.8.0",
     "tsdown": "0.23.11"

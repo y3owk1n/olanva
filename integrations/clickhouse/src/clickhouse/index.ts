@@ -1,6 +1,6 @@
 import { z } from "zod";
-import type { SendContext } from "@fluxwren/plugin-kit";
-import { chunks, defineWarehouse, failure, readOnly, type ColType } from "@fluxwren/plugin-kit/warehouse";
+import type { SendContext } from "@olanva/plugin-kit";
+import { chunks, defineWarehouse, failure, readOnly, type ColType } from "@olanva/plugin-kit/warehouse";
 
 const settings = z.object({
   url: z.url().meta({ title: "URL", description: "The HTTP interface, such as https://abc.clickhouse.cloud:8443" }),

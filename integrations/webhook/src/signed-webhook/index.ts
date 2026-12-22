@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { at, defineSource, type SourceEvent } from "@fluxwren/plugin-kit";
-import { hmac, same } from "@fluxwren/plugin-kit";
+import { at, defineSource, type SourceEvent } from "@olanva/plugin-kit";
+import { hmac, same } from "@olanva/plugin-kit";
 
 // Any vendor that signs its webhook body with HMAC-SHA256: the header, an optional prefix such as
 // "sha256=", and hex or base64. Fields are read by dotted path.

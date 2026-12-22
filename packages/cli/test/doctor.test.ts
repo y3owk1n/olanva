@@ -3,13 +3,13 @@ import { fileURLToPath } from "node:url";
 import type { AddressInfo } from "node:net";
 import { serve } from "@hono/node-server";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { createApi, Tail } from "@fluxwren/api";
-import { createAuth } from "@fluxwren/auth";
-import { apiKeys, asSystem, hashSecret, members, newApiKey } from "@fluxwren/db";
-import { catalogue } from "@fluxwren/destinations";
-import { createIngest } from "@fluxwren/ingest";
-import { freshDatabase, seedSource, type TestDatabase } from "@fluxwren/testkit";
-import { routeBatch, VersionCache } from "@fluxwren/worker";
+import { createApi, Tail } from "@olanva/api";
+import { createAuth } from "@olanva/auth";
+import { apiKeys, asSystem, hashSecret, members, newApiKey } from "@olanva/db";
+import { catalogue } from "@olanva/destinations";
+import { createIngest } from "@olanva/ingest";
+import { freshDatabase, seedSource, type TestDatabase } from "@olanva/testkit";
+import { routeBatch, VersionCache } from "@olanva/worker";
 
 const bin = fileURLToPath(new URL("../dist/main.js", import.meta.url));
 let t: TestDatabase;
@@ -26,7 +26,7 @@ function doctor(env: Record<string, string>) {
   );
 }
 
-test("B173 fluxwren doctor checks the checklist and exits non-zero naming each failing item", async () => {
+test("B173 olanva doctor checks the checklist and exits non-zero naming each failing item", async () => {
   const auth = createAuth({ pool: t.db.$client, secret: "s".repeat(32), baseURL: "http://console.test" });
   const tail = new Tail(t.db);
   const app = createApi({ db: t.db, auth, catalogue, secretKey: Buffer.alloc(32), publicUrl: "http://console.test", now: () => new Date(), tail });
@@ -42,7 +42,7 @@ test("B173 fluxwren doctor checks the checklist and exits non-zero naming each f
     await tx.insert(members).values({ workspaceId: web.workspaceId, userId: user.id, role: "marketer" });
     await tx.insert(apiKeys).values({ workspaceId: web.workspaceId, userId: user.id, name: "cli", hash: hashSecret(key), last4: key.slice(-4), createdAt: new Date() });
   });
-  const env = { FLUXWREN_API_URL: base, FLUXWREN_API_KEY: key };
+  const env = { OLANVA_API_URL: base, OLANVA_API_KEY: key };
 
   const first = await doctor(env);
   expect(first.code).toBe(1);

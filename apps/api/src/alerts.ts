@@ -1,9 +1,9 @@
 import { and, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import { encryptSecrets, hint } from "@fluxwren/config";
-import { alertRules, alerts, sources } from "@fluxwren/db";
-import { chatOf } from "@fluxwren/insights";
+import { encryptSecrets, hint } from "@olanva/config";
+import { alertRules, alerts, sources } from "@olanva/db";
+import { chatOf } from "@olanva/insights";
 import { audit } from "./audit.js";
 import { body } from "./body.js";
 import { ApiError, need, type ApiDeps, type Env } from "./context.js";

@@ -28,7 +28,7 @@ const KEPT = 5;
 
 // What was opened from here lately, on this browser. Names of people stay out of it.
 type Kept = Pick<Entry, "id">;
-const keptAt = (ws: string) => `fw-found-${ws}`;
+const keptAt = (ws: string) => `ol-found-${ws}`;
 function lately(ws: string): Kept[] {
   try {
     const v = JSON.parse(localStorage.getItem(keptAt(ws)) ?? "[]") as unknown;

@@ -4,16 +4,16 @@ import { CreateBucketCommand, GetObjectCommand, ListObjectsV2Command, S3Client }
 import pg from "pg";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { asSystem, configVersions, connect, inWorkspace, migrate, sources, workspaces, type Db } from "@fluxwren/db";
+import { asSystem, configVersions, connect, inWorkspace, migrate, sources, workspaces, type Db } from "@olanva/db";
 
 // Tests run against the compose services (compose.yaml).
-export const ADMIN_URL = process.env["TEST_DATABASE_URL"] ?? "postgres://fluxwren:fluxwren@localhost:5433/fluxwren";
+export const ADMIN_URL = process.env["TEST_DATABASE_URL"] ?? "postgres://olanva:olanva@localhost:5433/olanva";
 
 export const S3_TEST = {
   endpoint: process.env["TEST_S3_ENDPOINT"] ?? "http://localhost:9010",
   region: "us-east-1",
-  accessKeyId: "fluxwren",
-  secretAccessKey: "fluxwren-secret",
+  accessKeyId: "olanva",
+  secretAccessKey: "olanva-secret",
 };
 
 export type TestDatabase = { url: string; db: Db; drop: () => Promise<void> };
@@ -66,7 +66,7 @@ export async function freshWarehouseDatabase(): Promise<{ url: string; query: (s
   };
 }
 
-export const CLICKHOUSE_TEST = { url: process.env["TEST_CLICKHOUSE_URL"] ?? "http://localhost:8124", user: "fluxwren", password: "fluxwren" };
+export const CLICKHOUSE_TEST = { url: process.env["TEST_CLICKHOUSE_URL"] ?? "http://localhost:8124", user: "olanva", password: "olanva" };
 
 // A new ClickHouse database, and a query on it that returns rows.
 export async function freshClickhouse(): Promise<{ database: string; query: (sql: string) => Promise<Record<string, any>[]>; drop: () => Promise<void> }> {

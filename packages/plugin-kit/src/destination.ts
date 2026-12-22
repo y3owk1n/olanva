@@ -1,7 +1,7 @@
 import type { z } from "zod";
 import type { Hashed, HashKind } from "./pii.js";
 import type { ColType, Columns, Row } from "./rows.js";
-import { offlineOf, type Offline } from "@fluxwren/spec/standard";
+import { offlineOf, type Offline } from "@olanva/spec/standard";
 
 // The destination module contract (D6, prd/architecture.md, Destination module).
 

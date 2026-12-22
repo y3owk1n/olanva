@@ -35,7 +35,7 @@ function DeadEnd({ title, fault, alone, children, actions }: { title: string; fa
   if (!alone) return <div className="py-8 md:py-16">{body}</div>;
   return (
     <div className="mx-auto flex min-h-svh max-w-5xl flex-col px-6 py-6">
-      <Link to="/" aria-label="Fluxwren home" className="w-fit">
+      <Link to="/" aria-label="Olanva home" className="w-fit">
         <Wordmark className="text-xl" />
       </Link>
       <main className="grid flex-1 content-center py-12">{body}</main>
@@ -82,11 +82,11 @@ export function Crashed({ alone = false }: { alone?: boolean }) {
       actions={
         <>
           <Button onClick={() => location.reload()}>Reload the page</Button>
-          <CopyButton value={`${pathname}\n${text}`} label="Copy the error for whoever runs Fluxwren" text="Copy the error" />
+          <CopyButton value={`${pathname}\n${text}`} label="Copy the error for whoever runs Olanva" text="Copy the error" />
         </>
       }
     >
-      That&apos;s on us, not you. It&apos;s only this screen: your events keep flowing. If a reload doesn&apos;t fix it, send the error to whoever runs Fluxwren.
+      That&apos;s on us, not you. It&apos;s only this screen: your events keep flowing. If a reload doesn&apos;t fix it, send the error to whoever runs Olanva.
     </DeadEnd>
   );
 }

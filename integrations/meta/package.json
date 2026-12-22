@@ -1,5 +1,5 @@
 {
-  "name": "@fluxwren/meta",
+  "name": "@olanva/meta",
   "version": "0.0.0",
   "private": true,
   "description": "Meta: the Conversions API and Pixel, and custom audiences.",
@@ -16,14 +16,14 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@fluxwren/plugin-kit": "workspace:*",
+    "@olanva/plugin-kit": "workspace:*",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "26.6.12",
     "tsdown": "0.23.11"
   },
-  "fluxwren": {
+  "olanva": {
     "kit": "^0.1.0",
     "modules": [
       {

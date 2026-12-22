@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { defineSource, lossless, text, type Mapped, type SourceEvent } from "@fluxwren/plugin-kit";
-import { hmac, same } from "@fluxwren/plugin-kit";
+import { defineSource, lossless, text, type Mapped, type SourceEvent } from "@olanva/plugin-kit";
+import { hmac, same } from "@olanva/plugin-kit";
 
 // Shopify order webhooks (B181). Signed with HMAC-SHA256 of the raw body, base64, in
 // X-Shopify-Hmac-Sha256. The order id is the dedupKey the storefront's own event uses (B22).

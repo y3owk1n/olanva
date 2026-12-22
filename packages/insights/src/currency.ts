@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import type { Tx } from "@fluxwren/db";
+import type { Tx } from "@olanva/db";
 
 // Costs a person added, by file or by hand, with ad_costs' source as s. A connected account's own
 // count over them on any day both have (B272).

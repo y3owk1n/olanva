@@ -1,8 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { createHmac } from "node:crypto";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { asSystem, fxRates } from "@fluxwren/db";
-import { fakeVendor, freshWarehouseDatabase, via, type FakeVendor } from "@fluxwren/testkit";
+import { asSystem, fxRates } from "@olanva/db";
+import { fakeVendor, freshWarehouseDatabase, via, type FakeVendor } from "@olanva/testkit";
 import { startConsole, type ConsoleApp } from "../fixtures/console.js";
 
 let app: ConsoleApp;
@@ -212,7 +212,7 @@ test("B127 B230 a marketer sends a test to a webhook, then it posts one event pe
   await page.getByRole("button", { name: "Send test" }).click();
   await expect(page.getByText("Your URL took the test event")).toBeVisible();
   const test = vendor.requests.at(-1)!;
-  expect(test.headers["x-fluxwren-test"]).toBe("true");
+  expect(test.headers["x-olanva-test"]).toBe("true");
   expect(test.body).toMatchObject({ test: true, event: "Lead Created" });
 
   await publish(page);
@@ -1151,7 +1151,7 @@ test("B167 test on URL opens the site in a new tab with a one-time link, and a r
   const popup = page.waitForEvent("popup");
   await site.getByRole("button", { name: "Try it there" }).click();
   const tab = await popup;
-  await expect.poll(() => tab.url()).toMatch(/^https:\/\/shop\.example\/p\/mug#fw-tagger=[\w-]{20,}$/);
+  await expect.poll(() => tab.url()).toMatch(/^https:\/\/shop\.example\/p\/mug#ol-tagger=[\w-]{20,}$/);
   await tab.close();
 
   // What the tagger hands over: the rule only, in the fragment.
@@ -1368,7 +1368,7 @@ test("B106 an owner adds a warehouse, sees what it loaded, and loads the hours a
     await loading.getByRole("button", { name: "Load again" }).click();
     await expect(page.getByText("Loading 1 files again.")).toBeVisible();
     await app.warehouses();
-    expect(await pg.query("select total from fluxwren.order_completed")).toEqual([{ total: 30 }]);
+    expect(await pg.query("select total from olanva.order_completed")).toEqual([{ total: 30 }]);
   } finally {
     await pg.drop();
   }
@@ -1444,7 +1444,7 @@ test("B224 B229 a marketer adds their website, gets the tag, and sees the first 
   await page.getByRole("button", { name: "My site can't do this" }).click();
   await expect(page.getByLabel("Subdomain", { exact: true })).toHaveValue("collect.shop.example");
   await page.getByRole("button", { name: "Use this subdomain" }).click();
-  await expect(page.getByText("collect.shop.example points to Fluxwren")).toBeVisible();
+  await expect(page.getByText("collect.shop.example points to Olanva")).toBeVisible();
   await expect(page.getByText("CNAME", { exact: true })).toBeVisible();
   await expect(page.getByLabel("Tag", { exact: true })).toContainText("https://collect.shop.example/v1/sdk.js?k=wk_");
   await page.getByRole("button", { name: "Switch back to /_e/" }).click();

@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
-import { applyItems, configSchema, credentialIssues, diff, EMPTY_CONFIG, isProtected, itemHash, items, purchasesFor, validateConfig, type Config, type ConfigIssue } from "@fluxwren/config";
-import { approvals, configVersions, connections, drafts, members, sources, workspaces, type Tx } from "@fluxwren/db";
+import { applyItems, configSchema, credentialIssues, diff, EMPTY_CONFIG, isProtected, itemHash, items, purchasesFor, validateConfig, type Config, type ConfigIssue } from "@olanva/config";
+import { approvals, configVersions, connections, drafts, members, sources, workspaces, type Tx } from "@olanva/db";
 import { audit } from "./audit.js";
 import { keptFrom, notHere } from "./availability.js";
 import { ApiError, type Actor, type ApiDeps } from "./context.js";

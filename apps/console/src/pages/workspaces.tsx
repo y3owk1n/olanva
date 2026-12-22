@@ -56,7 +56,7 @@ export function Workspaces() {
 
   if (list.data.length === 0)
     return (
-      <Bare email={me.data.email} title="Welcome to Fluxwren">
+      <Bare email={me.data.email} title="Welcome to Olanva">
         <Empty className="border">
           <EmptyHeader>
             <EmptyMedia variant="icon">

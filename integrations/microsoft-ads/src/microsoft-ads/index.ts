@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { commerce, contact } from "@fluxwren/plugin-kit/standard";
-import { defineDestination, resultFromResponse, type Issue, type Result, type RoutedEvent } from "@fluxwren/plugin-kit";
+import { commerce, contact } from "@olanva/plugin-kit/standard";
+import { defineDestination, resultFromResponse, type Issue, type Result, type RoutedEvent } from "@olanva/plugin-kit";
 
 // Field names from Microsoft Advertising's Conversions API guide on learn.microsoft.com, read
 // 2026-12-21 (updated 2026-12-04). Not verified against a live UET tag.
@@ -141,7 +141,7 @@ export const microsoftAds = defineDestination<MicrosoftSettings>({
         const res = await ctx.fetch(`https://capi.uet.microsoft.com/v1/${s.tagId}/events`, {
           method: "POST",
           headers: { authorization: `Bearer ${s.apiToken}`, "content-type": "application/json" },
-          body: JSON.stringify({ data: payloads, continueOnValidationError: true, dataProvider: "fluxwren" }),
+          body: JSON.stringify({ data: payloads, continueOnValidationError: true, dataProvider: "olanva" }),
           ...(ctx.signal ? { signal: ctx.signal } : {}),
         });
         r = await resultFromResponse(res, ctx.now);

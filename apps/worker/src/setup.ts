@@ -1,5 +1,5 @@
 import { CreateBucketCommand, HeadBucketCommand } from "@aws-sdk/client-s3";
-import { migrate } from "@fluxwren/db";
+import { migrate } from "@olanva/db";
 import { env, s3FromEnv, secretKeyFromEnv } from "./env.js";
 
 // Run once before the other roles start, and again after each upgrade.

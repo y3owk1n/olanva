@@ -1,4 +1,4 @@
-import { fromCmp, optedOut, type CmpState, type Policy } from "@fluxwren/consent";
+import { fromCmp, optedOut, type CmpState, type Policy } from "@olanva/consent";
 
 // Reads the site's CMP through its own API and reports each answer as purposes
 // (prd/research.md, Consent and law). Each CMP's state counts as its answer once it

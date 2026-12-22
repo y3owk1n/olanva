@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { asc, eq } from "drizzle-orm";
-import { asSystem, ingestQueue, sources } from "@fluxwren/db";
+import { asSystem, ingestQueue, sources } from "@olanva/db";
 import { snippet } from "../fixtures/snippet.js";
 import { startSite, type Site } from "../fixtures/site.js";
 
@@ -16,9 +16,9 @@ test.afterAll(async () => {
 });
 
 type Call = (...args: unknown[]) => string;
-const loaded = (page: Page) => page.waitForFunction(() => !Array.isArray((window as unknown as { fluxwren: unknown }).fluxwren));
+const loaded = (page: Page) => page.waitForFunction(() => !Array.isArray((window as unknown as { olanva: unknown }).olanva));
 const track = (page: Page, name: string) =>
-  page.evaluate((n) => (window as unknown as { fluxwren: { track: Call } }).fluxwren.track(n), name);
+  page.evaluate((n) => (window as unknown as { olanva: { track: Call } }).olanva.track(n), name);
 
 async function queued(ids: string[]) {
   const rows = await asSystem(site.t.db, (tx) => tx.select().from(ingestQueue).orderBy(asc(ingestQueue.id)));
@@ -57,7 +57,7 @@ test("B15 one invalid event is dropped and the rest of the queue is sent", async
   await page.goto(site.origin);
   await loaded(page);
   const ids = await page.evaluate(() => {
-    const f = (window as unknown as { fluxwren: { track: Call; flush: () => Promise<void> } }).fluxwren;
+    const f = (window as unknown as { olanva: { track: Call; flush: () => Promise<void> } }).olanva;
     return [f.track("B15 Before"), f.track(""), f.track("B15 After")];
   });
   await expect.poll(async () => (await queued(ids)).map((r) => r.eventId), { timeout: 10_000 }).toEqual([ids[0], ids[2]]);

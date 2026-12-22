@@ -1,10 +1,10 @@
 {
-  "name": "@fluxwren/cli",
+  "name": "@olanva/cli",
   "version": "0.0.0",
   "private": true,
   "type": "module",
   "bin": {
-    "fluxwren": "./dist/main.js"
+    "olanva": "./dist/main.js"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
@@ -13,17 +13,17 @@
     "watch": "tsc -p tsconfig.json --watch --preserveWatchOutput"
   },
   "dependencies": {
-    "@fluxwren/auth": "workspace:*",
-    "@fluxwren/db": "workspace:*",
-    "@fluxwren/spec": "workspace:*",
+    "@olanva/auth": "workspace:*",
+    "@olanva/db": "workspace:*",
+    "@olanva/spec": "workspace:*",
     "drizzle-orm": "0.45.4"
   },
   "devDependencies": {
-    "@fluxwren/api": "workspace:*",
-    "@fluxwren/destinations": "workspace:*",
-    "@fluxwren/ingest": "workspace:*",
-    "@fluxwren/testkit": "workspace:*",
-    "@fluxwren/worker": "workspace:*",
+    "@olanva/api": "workspace:*",
+    "@olanva/destinations": "workspace:*",
+    "@olanva/ingest": "workspace:*",
+    "@olanva/testkit": "workspace:*",
+    "@olanva/worker": "workspace:*",
     "@hono/node-server": "2.1.13",
     "@types/node": "26.6.12",
     "vitest": "5.1.2"

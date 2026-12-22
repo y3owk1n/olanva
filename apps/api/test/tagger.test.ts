@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { createIngest } from "@fluxwren/ingest";
-import { seedSource } from "@fluxwren/testkit";
+import { createIngest } from "@olanva/ingest";
+import { seedSource } from "@olanva/testkit";
 import { harness, ORIGIN } from "./harness.js";
 
 let h: Awaited<ReturnType<typeof harness>>;
@@ -26,7 +26,7 @@ async function shop() {
 const collector = () => createIngest(h.t.db, { now: () => clock });
 const post = (path: string, body: object, origin = SITE, secret?: string) =>
   collector().request(path, { method: "POST", headers: { origin, "content-type": "application/json", ...(secret && { authorization: `Bearer ${secret}` }) }, body: JSON.stringify(body) });
-const tokenOf = (url: string) => new URL(url).hash.replace("#fw-tagger=", "");
+const tokenOf = (url: string) => new URL(url).hash.replace("#ol-tagger=", "");
 
 test("B167 the tagger link is for editors, on the site's own addresses, and works once within 10 minutes", async () => {
   clock = new Date();

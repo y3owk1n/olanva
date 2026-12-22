@@ -1,9 +1,9 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
-import { adCosts, newWriteKey, sources, type Tx } from "@fluxwren/db";
-import { fromFile, reportingCurrency } from "@fluxwren/insights";
-import { amountOf, CHANNEL, connectors, costSpec, PLATFORMS, readCosts, spread, type CostRow } from "@fluxwren/sources";
+import { adCosts, newWriteKey, sources, type Tx } from "@olanva/db";
+import { fromFile, reportingCurrency } from "@olanva/insights";
+import { amountOf, CHANNEL, connectors, costSpec, PLATFORMS, readCosts, spread, type CostRow } from "@olanva/sources";
 import { audit } from "./audit.js";
 import { body } from "./body.js";
 import { ApiError, need, type ApiDeps, type Env } from "./context.js";
@@ -20,7 +20,7 @@ async function worth(tx: Tx, ws: string, rows: CostRow[], currency: string | nul
     const k = `${r.day} ${r.currency}`;
     (sums.get(k) ?? sums.set(k, { day: r.day, currency: r.currency, amount: 0 }).get(k)!).amount += r.spend;
   }
-  return (await tx.execute<{ day: string; currency: string; amount: number; value: number | null }>(sql`select x.day::text as day, x.currency, x.amount::float8 as amount, fw_convert(${ws}, x.amount, x.currency, ${currency}::text, x.day)::float8 as value from jsonb_to_recordset(${JSON.stringify([...sums.values()])}::jsonb) as x(day date, currency text, amount numeric) order by x.day`)).rows;
+  return (await tx.execute<{ day: string; currency: string; amount: number; value: number | null }>(sql`select x.day::text as day, x.currency, x.amount::float8 as amount, ol_convert(${ws}, x.amount, x.currency, ${currency}::text, x.day)::float8 as value from jsonb_to_recordset(${JSON.stringify([...sums.values()])}::jsonb) as x(day date, currency text, amount numeric) order by x.day`)).rows;
 }
 
 // Days a connected account already has costs for. Its own numbers count there, not a file's.
@@ -59,7 +59,7 @@ export function adCostRoutes(deps: ApiDeps) {
       const { currency } = await reportingCurrency(tx, ws);
       const spent = (await tx.execute<{ platform: string; source: string; file: boolean; currency: string; amount: number; value: number | null; to: string }>(sql`
         select a.platform, a.source_id as source, ${fromFile} as file, a.currency, (sum(a.spend) filter (where a.day >= ${since}::date and a.day <= ${today}::date))::float8 as amount,
-          (sum(fw_convert(${ws}, a.spend::numeric, a.currency, ${currency}, a.day)) filter (where a.day >= ${since}::date and a.day <= ${today}::date))::float8 as value, max(a.day)::text as to
+          (sum(ol_convert(${ws}, a.spend::numeric, a.currency, ${currency}, a.day)) filter (where a.day >= ${since}::date and a.day <= ${today}::date))::float8 as value, max(a.day)::text as to
         from ad_costs a join sources s on s.id = a.source_id where a.workspace_id = ${ws}
           and not (${fromFile} and exists (select 1 from ad_costs b join sources t on t.id = b.source_id where b.workspace_id = a.workspace_id and b.platform = a.platform and b.day = a.day and t.module <> 'csv'))
         group by 1, 2, 3, 4`)).rows;

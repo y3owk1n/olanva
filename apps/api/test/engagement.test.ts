@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
-import { runPrivacy } from "@fluxwren/worker";
+import { runPrivacy } from "@olanva/worker";
 import { harness } from "./harness.js";
 import { ads, consent, shop } from "./shop.js";
 
@@ -208,7 +208,7 @@ function fakeBraze(refuse = new Set<string>()): Tool {
     }
     return Response.json({ message: `unexpected ${url.pathname}` }, { status: 404 });
   };
-  return { fetch, people, members: () => [...people].filter(([, p]) => p.fw_recent_buyers === true).map(([e]) => e).sort() };
+  return { fetch, people, members: () => [...people].filter(([, p]) => p.ol_recent_buyers === true).map(([e]) => e).sort() };
 }
 
 // Brevo's contacts API as its docs describe it: lists in folders, updates and list adds that take
@@ -446,13 +446,13 @@ test("B190 an audience synced to Dittofeed sets a trait per audience on the same
     ...s.shopper("bo", null, ads, [2]),
   ]);
   await s.run();
-  expect(users.get("u-jo")).toEqual({ first_name: "Jo", fw_recent_buyers: true });
-  expect(users.get("u-bo")).toEqual({ first_name: "Bo", fw_recent_buyers: true });
+  expect(users.get("u-jo")).toEqual({ first_name: "Jo", ol_recent_buyers: true });
+  expect(users.get("u-bo")).toEqual({ first_name: "Bo", ol_recent_buyers: true });
 
   await s.collect([person("bo", {}, consent("analytics"))]);
   s.clock.now += 20 * 60_000;
   await s.run();
-  expect(users.get("u-bo")).toEqual({ first_name: "Bo", fw_recent_buyers: false });
+  expect(users.get("u-bo")).toEqual({ first_name: "Bo", ol_recent_buyers: false });
 
   const asked = await s.users.pia!.post(`${s.path}/privacy/requests`, { kind: "erase", type: "email", value: "jo@shop.example" });
   await runPrivacy({ ...(await s.deps()), now: () => new Date() });

@@ -1,8 +1,8 @@
 import { desc, eq } from "drizzle-orm";
-import { configSchema, diff, eventKey, eventsOf, payloadFor, publicSettings, ruleFor, type Config, type DestinationConfig } from "@fluxwren/config";
-import type { Prepared } from "@fluxwren/destinations";
-import { drafts, events, sources, type Tx } from "@fluxwren/db";
-import { fromProfile } from "@fluxwren/worker";
+import { configSchema, diff, eventKey, eventsOf, payloadFor, publicSettings, ruleFor, type Config, type DestinationConfig } from "@olanva/config";
+import type { Prepared } from "@olanva/destinations";
+import { drafts, events, sources, type Tx } from "@olanva/db";
+import { fromProfile } from "@olanva/worker";
 import type { ApiDeps } from "./context.js";
 import { published } from "./drafts.js";
 

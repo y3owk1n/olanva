@@ -6,13 +6,13 @@ import { fileURLToPath } from "node:url";
 import type { AddressInfo } from "node:net";
 import { serve } from "@hono/node-server";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { createApi, Tail } from "@fluxwren/api";
-import { createAuth } from "@fluxwren/auth";
-import { apiKeys, asSystem, hashSecret, members, newApiKey } from "@fluxwren/db";
-import { catalogue } from "@fluxwren/destinations";
-import { createIngest } from "@fluxwren/ingest";
-import { freshBucket, freshDatabase, seedSource, testS3, type TestDatabase } from "@fluxwren/testkit";
-import { flushRawLog, routeBatch, runPrivacy, VersionCache } from "@fluxwren/worker";
+import { createApi, Tail } from "@olanva/api";
+import { createAuth } from "@olanva/auth";
+import { apiKeys, asSystem, hashSecret, members, newApiKey } from "@olanva/db";
+import { catalogue } from "@olanva/destinations";
+import { createIngest } from "@olanva/ingest";
+import { freshBucket, freshDatabase, seedSource, testS3, type TestDatabase } from "@olanva/testkit";
+import { flushRawLog, routeBatch, runPrivacy, VersionCache } from "@olanva/worker";
 
 const bin = fileURLToPath(new URL("../dist/main.js", import.meta.url));
 let t: TestDatabase;
@@ -23,7 +23,7 @@ afterAll(async () => {
   await t.drop();
 });
 
-test("B92 B94 fluxwren erase prints each destination's answer, and fluxwren export writes the person's file", async () => {
+test("B92 B94 olanva erase prints each destination's answer, and olanva export writes the person's file", async () => {
   const auth = createAuth({ pool: t.db.$client, secret: "s".repeat(32), baseURL: "http://console.test" });
   const app = createApi({ db: t.db, auth, catalogue, secretKey: Buffer.alloc(32), publicUrl: "http://console.test", now: () => new Date(), tail: new Tail(t.db) });
   const server = serve({ fetch: app.fetch, port: 0 });
@@ -57,7 +57,7 @@ test("B92 B94 fluxwren erase prints each destination's answer, and fluxwren expo
 
   const run = (...args: string[]) => {
     const out = new Promise<string>((resolve, reject) =>
-      execFile("node", [bin, ...args], { env: { ...process.env, FLUXWREN_API_URL: base, FLUXWREN_API_KEY: key } }, (err, stdout, stderr) => (err ? reject(new Error(`${err.message}\n${stderr}`)) : resolve(stdout))),
+      execFile("node", [bin, ...args], { env: { ...process.env, OLANVA_API_URL: base, OLANVA_API_KEY: key } }, (err, stdout, stderr) => (err ? reject(new Error(`${err.message}\n${stderr}`)) : resolve(stdout))),
     );
     let done = false;
     void out.finally(() => (done = true));

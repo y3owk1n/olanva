@@ -1,8 +1,8 @@
 import { randomBytes } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { sql } from "drizzle-orm";
-import { asSystem, drafts, hashSecret, members, sources, taggerSessions } from "@fluxwren/db";
-import { seedConfig } from "@fluxwren/testkit";
+import { asSystem, drafts, hashSecret, members, sources, taggerSessions } from "@olanva/db";
+import { seedConfig } from "@olanva/testkit";
 import { snippet } from "../fixtures/snippet.js";
 import { startSite, type Site } from "../fixtures/site.js";
 
@@ -99,7 +99,7 @@ test("B160 a page rule reads the page once it has loaded: with the tag in the he
   expect(w.byRule("head")[0].properties).toEqual({ name: "Head Mug" });
 
   await page.goto(`${site.origin}/spa/1`);
-  await page.waitForFunction(() => !Array.isArray((window as unknown as { fluxwren: unknown }).fluxwren));
+  await page.waitForFunction(() => !Array.isArray((window as unknown as { olanva: unknown }).olanva));
   await page.locator("#next").click();
   await expect.poll(() => w.byRule("spa").length, { timeout: 10_000 }).toBe(2);
   expect(w.byRule("spa").map((e) => e.properties)).toEqual([
@@ -113,7 +113,7 @@ test("B160 a page rule still counts the view when the visitor leaves a page that
   page_("/busy", `<h1>Busy Mug</h1><p id="tick"></p><script>setInterval(() => { document.getElementById("tick").textContent = String(Date.now()); }, 50);</script>`);
   page_("/after", "<h1>After</h1>");
   await page.goto(`${site.origin}/busy`);
-  await page.waitForFunction(() => !Array.isArray((window as unknown as { fluxwren: unknown }).fluxwren));
+  await page.waitForFunction(() => !Array.isArray((window as unknown as { olanva: unknown }).olanva));
   await page.waitForTimeout(300);
   await page.goto(`${site.origin}/after`);
   // What the collector kept: a beacon on leaving, or the stored queue on the next page, deduplicated.
@@ -204,7 +204,7 @@ test("B165 a dataLayer push whose event matches a rule emits the mapped event, f
   page_("/thanks", `<script>window.dataLayer = [{ event: "purchase", ecommerce: { value: 42, currency: "USD" } }, { event: "gtm.js" }];</script>`);
   const w = watch(page);
   await page.goto(`${site.origin}/thanks`);
-  await page.waitForFunction(() => !Array.isArray((window as unknown as { fluxwren: unknown }).fluxwren));
+  await page.waitForFunction(() => !Array.isArray((window as unknown as { olanva: unknown }).olanva));
   const length = await page.evaluate(() => {
     const dl = (window as unknown as { dataLayer: unknown[] }).dataLayer;
     // gtag's arguments objects are not events.
@@ -244,7 +244,7 @@ async function taggerLink(mode: "test" | "tag", path: string, draft: object, exp
       expiresAt: new Date(Date.now() + expiresIn),
     });
   });
-  return `${site.origin}${path}#fw-tagger=${token}`;
+  return `${site.origin}${path}#ol-tagger=${token}`;
 }
 // Calls that send something: events, consent, receipts.
 const sending = (page: Page) => {
@@ -258,7 +258,7 @@ const sending = (page: Page) => {
 const shopPage = `<h1 class="product-name">Blue Mug</h1><span class="price">$12.50</span>
 <button class="add" data-sku="MUG-1">Add to cart</button><div id="mount"></div>`;
 // The site's own call, on the snippet's stub or the client.
-const siteTracks = (page: Page) => page.evaluate(() => (window as unknown as { fluxwren: { track(e: string): void } }).fluxwren.track("Site Own Event"));
+const siteTracks = (page: Page) => page.evaluate(() => (window as unknown as { olanva: { track(e: string): void } }).olanva.track("Site Own Event"));
 
 test("B163 test on URL shows which draft rules match which elements and what they would send, and sends nothing", async ({ page }) => {
   await publish({ ...granted, rules: { live: { event: "Product Added", trigger: { on: "click", selector: ".add" } } } });
@@ -277,7 +277,7 @@ test("B163 test on URL shows which draft rules match which elements and what the
   await page.goto(url);
   // The token leaves the address bar at once.
   await expect.poll(() => page.url()).toBe(`${site.origin}/tagger-shop`);
-  const panel = page.getByRole("region", { name: "Fluxwren try it here" });
+  const panel = page.getByRole("region", { name: "Olanva try it here" });
   const rule = (id: string) => panel.getByRole("list", { name: "Rules" }).getByRole("listitem").filter({ hasText: `${id} sends` });
   await expect(rule("added")).toContainText("Matches 1 element");
   await expect(rule("viewed")).toContainText("Matches this page");
@@ -304,8 +304,8 @@ test("B163 test on URL shows which draft rules match which elements and what the
 
   // Closed, the site's script runs as it does for visitors, published rules included.
   await panel.getByRole("button", { name: "Close" }).click();
-  await page.waitForFunction(() => !Array.isArray((window as unknown as { fluxwren: unknown }).fluxwren));
-  await expect(page.getByRole("region", { name: "Fluxwren try it here" })).toHaveCount(0);
+  await page.waitForFunction(() => !Array.isArray((window as unknown as { olanva: unknown }).olanva));
+  await expect(page.getByRole("region", { name: "Olanva try it here" })).toHaveCount(0);
   await page.locator(".add").click();
   await expect.poll(() => sent.some((u) => u.endsWith("/v1/batch")), { timeout: 10_000 }).toBe(true);
 });
@@ -314,13 +314,13 @@ test("B167 an expired or made-up tagger link opens nothing, and the visit is tra
   await publish(granted);
   page_("/tagger-late", shopPage);
   const expired = await taggerLink("tag", "/tagger-late", { ...granted, plan: { "Product Added": {} } }, -1000);
-  for (const url of [expired, `${site.origin}/tagger-late#fw-tagger=made-up-by-anyone`]) {
+  for (const url of [expired, `${site.origin}/tagger-late#ol-tagger=made-up-by-anyone`]) {
     await page.goto("about:blank");
     const sent = sending(page);
     await page.goto(url);
     await siteTracks(page);
     await expect.poll(() => sent.some((u) => u.endsWith("/v1/batch")), { timeout: 10_000 }).toBe(true);
-    await expect(page.locator("fluxwren-tagger")).toHaveCount(0);
+    await expect(page.locator("olanva-tagger")).toHaveCount(0);
     expect(page.url()).toBe(`${site.origin}/tagger-late`);
   }
 });
@@ -342,7 +342,7 @@ test("B167 the tagger picks elements on a strict CSP page, refuses form fields, 
   page.on("console", (m) => /Content.Security.Policy|CSP/i.test(m.text()) && csp.push(m.text()));
   const sent = sending(page);
   await page.goto(url);
-  const panel = page.getByRole("region", { name: "Fluxwren track product added" });
+  const panel = page.getByRole("region", { name: "Olanva track product added" });
   const pick = async (target: string) => {
     await panel.getByRole("button", { name: /Start picking|Pick again/ }).click();
     await page.locator(target).click();
@@ -377,7 +377,7 @@ test("B167 the tagger picks elements on a strict CSP page, refuses form fields, 
   await panel.getByLabel("Rule name").fill("lead-form");
 
   const popup = page.waitForEvent("popup");
-  await panel.getByRole("button", { name: "Finish in Fluxwren" }).click();
+  await panel.getByRole("button", { name: "Finish in Olanva" }).click();
   const tab = await popup;
   await tab.waitForLoadState();
   const handed = new URL(tab.url());
@@ -394,7 +394,7 @@ test("B167 the tagger picks elements on a strict CSP page, refuses form fields, 
 
 test("B202 a form's hidden field named in a CRM source's settings carries the visitor's id on submit, only with the identity purpose granted", async ({ browser }) => {
   await asSystem(site.t.db, (tx) =>
-    tx.insert(sources).values({ workspaceId: site.workspaceId, name: "crm", type: "connector", module: "hubspot", connection: "hubspot", settings: { visitorProperty: "fw_visitor" }, writeKey: `wk_${randomBytes(9).toString("hex")}`, origins: [] }),
+    tx.insert(sources).values({ workspaceId: site.workspaceId, name: "crm", type: "connector", module: "hubspot", connection: "hubspot", settings: { visitorProperty: "ol_visitor" }, writeKey: `wk_${randomBytes(9).toString("hex")}`, origins: [] }),
   );
   const sent: string[] = [];
   site.backend.set("/contact", async (req) => {
@@ -403,7 +403,7 @@ test("B202 a form's hidden field named in a CRM source's settings carries the vi
   });
   page_(
     "/contact",
-    `<form method="post" action="/contact"><input type="hidden" name="fw_visitor"><input type="text" name="fw_visitor" value="typed"><label>Email <input name="email"></label><button>Send</button></form>`,
+    `<form method="post" action="/contact"><input type="hidden" name="ol_visitor"><input type="text" name="ol_visitor" value="typed"><label>Email <input name="email"></label><button>Send</button></form>`,
   );
   const submit = async (purposes: string[]) => {
     await publish({ consent: { purposes: ["analytics", "ads"], adapter: { adapter: "none", granted: purposes } }, identity: { purpose: "ads", clickIds: { purpose: "ads" } } });
@@ -411,7 +411,7 @@ test("B202 a form's hidden field named in a CRM source's settings carries the vi
     const page = await ctx.newPage();
     const w = watch(page);
     await page.goto(`${site.origin}/contact`);
-    await page.evaluate(() => (window as any).fluxwren.track("Contact Viewed"));
+    await page.evaluate(() => (window as any).olanva.track("Contact Viewed"));
     await expect.poll(() => w.events.length, { timeout: 10_000 }).toBeGreaterThan(0);
     await page.getByLabel("Email").fill("ann@shop.example");
     await page.getByRole("button", { name: "Send" }).click();
@@ -423,7 +423,7 @@ test("B202 a form's hidden field named in a CRM source's settings carries the vi
   };
 
   const granted = await submit(["analytics", "ads"]);
-  expect(granted.form.getAll("fw_visitor")).toEqual([granted.anonymousId, "typed"]);
+  expect(granted.form.getAll("ol_visitor")).toEqual([granted.anonymousId, "typed"]);
   const refused = await submit(["analytics"]);
-  expect(refused.form.getAll("fw_visitor")).toEqual(["", "typed"]);
+  expect(refused.form.getAll("ol_visitor")).toEqual(["", "typed"]);
 });

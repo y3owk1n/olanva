@@ -390,7 +390,7 @@ function About({ leg: l, days, edit }: { leg: Leg; days: string; edit: boolean }
               )}
               {x && x.waiting > 0 && (
                 <Became n={x.waiting} tone="bg-caution" title="On the way">
-                  <p>{x.problem && !x.failed ? `${title} didn't answer the first time${x.problem.message ? `, ${x.problem.message}` : ""}. Fluxwren keeps trying.` : "Usually there within seconds."}</p>
+                  <p>{x.problem && !x.failed ? `${title} didn't answer the first time${x.problem.message ? `, ${x.problem.message}` : ""}. Olanva keeps trying.` : "Usually there within seconds."}</p>
                 </Became>
               )}
               {x?.held.map((h) => (

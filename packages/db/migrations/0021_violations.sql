@@ -16,4 +16,4 @@ ALTER TABLE violations ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
 ALTER TABLE violations FORCE ROW LEVEL SECURITY;
 --> statement-breakpoint
-CREATE POLICY workspace_isolation ON violations USING (fw_visible(workspace_id)) WITH CHECK (fw_visible(workspace_id));
+CREATE POLICY workspace_isolation ON violations USING (ol_visible(workspace_id)) WITH CHECK (ol_visible(workspace_id));

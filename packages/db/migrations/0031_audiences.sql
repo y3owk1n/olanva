@@ -59,21 +59,21 @@ ALTER TABLE "trait_query_state" ADD CONSTRAINT "trait_query_state_workspace_id_w
 CREATE INDEX "audience_members_workspace_id_profile_id_index" ON "audience_members" USING btree ("workspace_id","profile_id");--> statement-breakpoint
 ALTER TABLE "audience_state" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "audience_state" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
-CREATE POLICY workspace_isolation ON "audience_state" USING (fw_visible(workspace_id)) WITH CHECK (fw_visible(workspace_id));--> statement-breakpoint
+CREATE POLICY workspace_isolation ON "audience_state" USING (ol_visible(workspace_id)) WITH CHECK (ol_visible(workspace_id));--> statement-breakpoint
 ALTER TABLE "audience_members" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "audience_members" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
-CREATE POLICY workspace_isolation ON "audience_members" USING (fw_visible(workspace_id)) WITH CHECK (fw_visible(workspace_id));--> statement-breakpoint
+CREATE POLICY workspace_isolation ON "audience_members" USING (ol_visible(workspace_id)) WITH CHECK (ol_visible(workspace_id));--> statement-breakpoint
 ALTER TABLE "audience_syncs" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "audience_syncs" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
-CREATE POLICY workspace_isolation ON "audience_syncs" USING (fw_visible(workspace_id)) WITH CHECK (fw_visible(workspace_id));--> statement-breakpoint
+CREATE POLICY workspace_isolation ON "audience_syncs" USING (ol_visible(workspace_id)) WITH CHECK (ol_visible(workspace_id));--> statement-breakpoint
 ALTER TABLE "audience_sent" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "audience_sent" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
-CREATE POLICY workspace_isolation ON "audience_sent" USING (fw_visible(workspace_id)) WITH CHECK (fw_visible(workspace_id));--> statement-breakpoint
+CREATE POLICY workspace_isolation ON "audience_sent" USING (ol_visible(workspace_id)) WITH CHECK (ol_visible(workspace_id));--> statement-breakpoint
 ALTER TABLE "trait_query_state" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "trait_query_state" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
-CREATE POLICY workspace_isolation ON "trait_query_state" USING (fw_visible(workspace_id)) WITH CHECK (fw_visible(workspace_id));
+CREATE POLICY workspace_isolation ON "trait_query_state" USING (ol_visible(workspace_id)) WITH CHECK (ol_visible(workspace_id));
 --> statement-breakpoint
-CREATE FUNCTION fw_try_timestamptz(v text) RETURNS timestamptz LANGUAGE plpgsql IMMUTABLE AS $$
+CREATE FUNCTION ol_try_timestamptz(v text) RETURNS timestamptz LANGUAGE plpgsql IMMUTABLE AS $$
 BEGIN
   RETURN v::timestamptz;
 EXCEPTION WHEN others THEN

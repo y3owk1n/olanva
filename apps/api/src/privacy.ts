@@ -1,8 +1,8 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
-import { ID_TYPE } from "@fluxwren/config";
-import { privacyRequests } from "@fluxwren/db";
+import { ID_TYPE } from "@olanva/config";
+import { privacyRequests } from "@olanva/db";
 import { audit } from "./audit.js";
 import { body } from "./body.js";
 import { ApiError, need, type ApiDeps, type Env } from "./context.js";

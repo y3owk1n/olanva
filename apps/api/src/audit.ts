@@ -1,4 +1,4 @@
-import { auditLog, type Tx } from "@fluxwren/db";
+import { auditLog, type Tx } from "@olanva/db";
 import type { Actor } from "./context.js";
 
 // B125: every edit, publish, rollback, replay and erasure.

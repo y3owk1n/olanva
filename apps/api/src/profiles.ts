@@ -2,10 +2,10 @@ import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { Hono } from "hono";
 import { z } from "zod";
-import { e164, normalise } from "@fluxwren/destinations";
-import { audienceMembers, events, identifiers, profileClickIds, profileConsent, profiles, refusedLinks, rollups, sources, traits, type Tx } from "@fluxwren/db";
+import { e164, normalise } from "@olanva/destinations";
+import { audienceMembers, events, identifiers, profileClickIds, profileConsent, profiles, refusedLinks, rollups, sources, traits, type Tx } from "@olanva/db";
 import { ApiError, need, type ApiDeps, type Env } from "./context.js";
-import { channelOf, happened, reportingCurrency } from "@fluxwren/insights";
+import { channelOf, happened, reportingCurrency } from "@olanva/insights";
 import { published } from "./drafts.js";
 
 // What to call each profile: its name trait, email, phone and user id, in the order given.
@@ -27,7 +27,7 @@ export async function labels(tx: Tx, ws: string, ids: string[]) {
 const SHOWN = 50;
 // What a person kept, from what they bought or signed less what went back (B269).
 const MONEY = sql`('Order Completed', 'Deal Won', 'Order Refunded')`;
-const kept = (ws: string, currency: string | null) => sql`fw_convert(${ws}, r.value_sum::numeric, nullif(r.currency, ''), ${currency}, r.day) * case when r.event = 'Order Refunded' then -1 else 1 end`;
+const kept = (ws: string, currency: string | null) => sql`ol_convert(${ws}, r.value_sum::numeric, nullif(r.currency, ''), ${currency}, r.day) * case when r.event = 'Order Refunded' then -1 else 1 end`;
 
 const TYPE = /^[a-z][a-z0-9_]{0,39}$/;
 
@@ -142,7 +142,7 @@ export function profileRoutes(deps: ApiDeps) {
       const { config } = await published(tx, ws);
       // Each day's money in what the workspace reports in (D39).
       const { currency } = await reportingCurrency(tx, ws);
-      const worth = sql`fw_convert(${ws}, ${rollups.valueSum}::numeric, nullif(${rollups.currency}, ''), ${currency}, ${rollups.day})`;
+      const worth = sql`ol_convert(${ws}, ${rollups.valueSum}::numeric, nullif(${rollups.currency}, ''), ${currency}, ${rollups.day})`;
       const [counts, recent, member] = await Promise.all([
         tx
           .select({ event: rollups.event, count: sql<number>`sum(${rollups.count})::int`, value: sql<number>`coalesce(sum(${worth}), 0)::float`, unrated: sql<string[]>`coalesce(array_agg(distinct ${rollups.currency}) filter (where ${rollups.valueSum} <> 0 and ${worth} is null), '{}')`, lastDay: sql<string>`max(${rollups.day})::text` })

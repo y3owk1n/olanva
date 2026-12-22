@@ -3,8 +3,8 @@ import { once } from "node:events";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { createIngest } from "@fluxwren/ingest";
-import { freshDatabase, seedSource, type TestDatabase } from "@fluxwren/testkit";
+import { createIngest } from "@olanva/ingest";
+import { freshDatabase, seedSource, type TestDatabase } from "@olanva/testkit";
 
 const bin = fileURLToPath(new URL("../dist/main.js", import.meta.url));
 let t: TestDatabase;

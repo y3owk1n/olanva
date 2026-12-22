@@ -4,7 +4,7 @@
   `identify`, `track`, `page`, `screen`, `group`, `alias`.
 - **Event id**: the event's `messageId`, a UUIDv7 set by the SDK that
   created it. The dedup key for every destination (D8).
-- **Anonymous id**: the device's id, held in the server-set `fw_id` cookie
+- **Anonymous id**: the device's id, held in the server-set `ol_id` cookie
   (D5). Every event carries one. Before consent it is page-scoped and marked
   `ephemeral`.
 - **User id**: the id the user's own system gives a known person. Set by
@@ -15,7 +15,7 @@
   IP, locale, campaign, click ids, vendor cookies, consent, session.
 - **Click id**: an ad platform's id on the landing URL (`gclid`, `gbraid`,
   `wbraid`, `fbclid`, `ttclid`, `msclkid`, `li_fat_id`, `ScCid`, `epik`). The SDK sends it to
-  the collector, which stores it in `fw_id` so later events carry it.
+  the collector, which stores it in `ol_id` so later events carry it.
 - **Vendor cookie**: a cookie a vendor's tag sets that its server API wants
   back (`_fbp`, `_fbc`, `_ttp`, `_scid`, `_epik`, `_ga`, `_ga_<id>`, `_gcl_aw`).
 - **Source**: a place events come from, with its own write key. A site, a
@@ -26,7 +26,7 @@
   receives events, forwarded to the collector by the site's server (D4).
 - **Request context bridge**: what lets the server SDK read the anonymous
   id, session, consent, click ids and vendor cookies from an incoming request,
-  out of `fw_id`, `fw_consent` and the vendors' own cookies (B20).
+  out of `ol_id`, `ol_consent` and the vendors' own cookies (B20).
 - **Anchor identifier**: the identifier whose key encrypts an event's
   personal fields in the raw log (D12).
 - **Collector**: the HTTP service that accepts events, validates them, writes

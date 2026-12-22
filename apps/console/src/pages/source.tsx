@@ -149,7 +149,7 @@ export function AppForm({ module, onBack, onDone }: { module: Connector; onBack:
     <form onSubmit={submit} className="grid gap-5">
       <DialogHeader>
         <DialogTitle>{module.name === "signed-webhook" ? "Connect an app by webhook" : `Connect ${module.title}`}</DialogTitle>
-        <DialogDescription>{module.kind === "costs" ? "What each campaign costs, next to what it brought. Fluxwren only reads, and changes nothing there." : "Its records arrive as events, like any other source."}</DialogDescription>
+        <DialogDescription>{module.kind === "costs" ? "What each campaign costs, next to what it brought. Olanva only reads, and changes nothing there." : "Its records arrive as events, like any other source."}</DialogDescription>
       </DialogHeader>
       <FieldGroup>
         {module.guide.length > 0 && (
@@ -276,10 +276,10 @@ function AppBody({ source, module }: { source: Source; module: Connector | undef
                   </InputGroup>
                 ) : (
                   <div className="text-sm text-muted-foreground">
-                    <p>Fluxwren doesn&apos;t know its public address yet, so it can&apos;t show this one. Ask whoever runs Fluxwren to set it.</p>
-                    <Reveal label="For whoever runs Fluxwren" className="mt-2">
+                    <p>Olanva doesn&apos;t know its public address yet, so it can&apos;t show this one. Ask whoever runs Olanva to set it.</p>
+                    <Reveal label="For whoever runs Olanva" className="mt-2">
                       <p className="mt-1">
-                        Set FW_COLLECTOR_URL to the collector&apos;s public address. This source&apos;s address is that followed by /v1/hooks/{source.id}.
+                        Set OLANVA_COLLECTOR_URL to the collector&apos;s public address. This source&apos;s address is that followed by /v1/hooks/{source.id}.
                       </p>
                     </Reveal>
                   </div>
@@ -487,7 +487,7 @@ function Addresses({ source }: { source: Source }) {
 type SiteCheck = { origins: { origin: string; loads: boolean; tag: boolean; forward: boolean }[] };
 const hostOf = (o: string) => o.replace(/^https?:\/\//, "");
 
-// B224: the website's three steps, each ticking from what Fluxwren sees, and a check of the site on request.
+// B224: the website's three steps, each ticking from what Olanva sees, and a check of the site on request.
 // Addresses a site builder owns, where no one else can add a subdomain.
 const BUILDERS = [
   { suffix: "myshopify.com", name: "Shopify" },
@@ -605,17 +605,17 @@ function WebsiteSetup({ source }: { source: Source }) {
       ? {
           id: "forward",
           done: arrived || every("forward"),
-          title: `${host} points to Fluxwren`,
+          title: `${host} points to Olanva`,
           body: (
             <>
-              <p>Add this record where your domain is managed. Whoever runs Fluxwren also adds a certificate for {host}.</p>
+              <p>Add this record where your domain is managed. Whoever runs Olanva also adds a certificate for {host}.</p>
               <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 rounded-lg bg-muted/60 px-3 py-2.5 text-xs">
                 <dt className="text-muted-foreground">Type</dt>
                 <dd className="col-span-2 font-mono">{record}</dd>
                 <dt className="text-muted-foreground">Name</dt>
                 <dd className="col-span-2 font-mono">{host.split(".")[0]}</dd>
                 <dt className="text-muted-foreground">Points to</dt>
-                <dd className="font-mono break-all">{source.collector ?? "your Fluxwren collector's address"}</dd>
+                <dd className="font-mono break-all">{source.collector ?? "your Olanva collector's address"}</dd>
                 <dd>{source.collector && <CopyButton value={source.collector} label="Copy where it points" text="Copy" />}</dd>
               </dl>
               <p className="mt-2 text-xs text-muted-foreground">Safari forgets returning visitors after 7 days this way. A site with a Content-Security-Policy also allows {host} in it.</p>
@@ -626,7 +626,7 @@ function WebsiteSetup({ source }: { source: Source }) {
       : {
           id: "forward",
           done: arrived || every("forward"),
-          title: "Your site passes /_e/ on to Fluxwren",
+          title: "Your site passes /_e/ on to Olanva",
           body: (
             <>
               <p>A one-time change on your site&apos;s server, made by your developer. Tracking then runs as part of your own site, so Safari and ad blockers don&apos;t cut it short.</p>
@@ -684,7 +684,7 @@ function WebsiteSetup({ source }: { source: Source }) {
     <Panel
       id="setup"
       title={arrived ? "On your site" : "Get it on your site"}
-      lede={arrived ? "Everything works. Check again after a site change." : "Three steps. Each ticks itself when Fluxwren sees it."}
+      lede={arrived ? "Everything works. Check again after a site change." : "Three steps. Each ticks itself when Olanva sees it."}
       action={
         can(ws, "edit") && (
           <Button variant="outline" size="sm" onClick={run} disabled={checking}>
@@ -702,7 +702,7 @@ function WebsiteSetup({ source }: { source: Source }) {
               <li className="font-medium">{hostOf(o.origin)}</li>
               <Result ok={o.loads} yes="The page opens" no="The page didn't open. Is the address right, and is the site up?" />
               {o.loads && <Result ok={o.tag} yes="The tag is in the page" no={arrived ? "The tag isn't in the page's code. Fine, your tag manager adds it." : "The tag isn't in the page's code. Fine if your tag manager adds it."} soft={arrived} />}
-              {o.loads && <Result ok={o.forward} yes="/_e/ reaches Fluxwren" no="/_e/ doesn't reach Fluxwren yet. That's your developer's part." />}
+              {o.loads && <Result ok={o.forward} yes="/_e/ reaches Olanva" no="/_e/ doesn't reach Olanva yet. That's your developer's part." />}
             </ul>
           ))}
         </div>

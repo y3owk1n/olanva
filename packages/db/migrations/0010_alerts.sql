@@ -36,10 +36,10 @@ ALTER TABLE alert_rules ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
 ALTER TABLE alert_rules FORCE ROW LEVEL SECURITY;
 --> statement-breakpoint
-CREATE POLICY workspace_isolation ON alert_rules USING (fw_visible(workspace_id)) WITH CHECK (fw_visible(workspace_id));
+CREATE POLICY workspace_isolation ON alert_rules USING (ol_visible(workspace_id)) WITH CHECK (ol_visible(workspace_id));
 --> statement-breakpoint
 ALTER TABLE alerts ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
 ALTER TABLE alerts FORCE ROW LEVEL SECURITY;
 --> statement-breakpoint
-CREATE POLICY workspace_isolation ON alerts USING (fw_visible(workspace_id)) WITH CHECK (fw_visible(workspace_id));
+CREATE POLICY workspace_isolation ON alerts USING (ol_visible(workspace_id)) WITH CHECK (ol_visible(workspace_id));

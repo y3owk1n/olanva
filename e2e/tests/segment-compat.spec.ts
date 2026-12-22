@@ -10,7 +10,7 @@ test.beforeAll(async () => {
   site.files.set("/ajs.js", { type: "text/javascript", body: await bundle(fileURLToPath(new URL("../fixtures/ajs-entry.ts", import.meta.url))) });
   site.files.set("/", {
     type: "text/html",
-    body: `<!doctype html><script>window.fw = { writeKey: ${JSON.stringify(site.writeKey)} }</script><script src="/ajs.js"></script>`,
+    body: `<!doctype html><script>window.ol = { writeKey: ${JSON.stringify(site.writeKey)} }</script><script src="/ajs.js"></script>`,
   });
 });
 test.afterAll(async () => {

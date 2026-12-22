@@ -1,5 +1,5 @@
-import { commerce, contact } from "@fluxwren/plugin-kit/standard";
-import type { RoutedEvent } from "@fluxwren/plugin-kit";
+import { commerce, contact } from "@olanva/plugin-kit/standard";
+import type { RoutedEvent } from "@olanva/plugin-kit";
 
 // Field names from TikTok's Events API 2.0 reference (prd/research.md, read 2026-12-21).
 export type TikTokSettings = { pixelCode: string; accessToken: string; crmEventSetId?: string | undefined };

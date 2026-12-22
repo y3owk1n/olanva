@@ -1,12 +1,12 @@
 import { z } from "zod";
-import type { SendContext } from "@fluxwren/plugin-kit";
-import { chunks, defineWarehouse, failure, keyFingerprint, readOnly, signJwt, type ColType } from "@fluxwren/plugin-kit/warehouse";
+import type { SendContext } from "@olanva/plugin-kit";
+import { chunks, defineWarehouse, failure, keyFingerprint, readOnly, signJwt, type ColType } from "@olanva/plugin-kit/warehouse";
 
 const settings = z.object({
   account: z.string().regex(/^[A-Za-z0-9._-]+$/).meta({ title: "Account", description: "The account identifier, such as myorg-myaccount." }),
   user: z.string().min(1).meta({ title: "User" }),
   database: z.string().min(1).meta({ title: "Database", description: "As Snowflake stores it, usually uppercase." }),
-  schema: z.string().min(1).default("FLUXWREN").meta({ title: "Schema" }),
+  schema: z.string().min(1).default("OLANVA").meta({ title: "Schema" }),
   warehouse: z.string().min(1).meta({ title: "Warehouse", description: "The compute warehouse that runs the loads." }),
   role: z.string().min(1).optional().meta({ title: "Role", description: "Optional. The user's default role otherwise." }),
   privateKey: z.string().includes("PRIVATE KEY").optional().meta({ title: "Private key", description: "PEM of the key pair whose public key is set on the user." }),
@@ -30,7 +30,7 @@ function auth(s: S, ctx: SendContext): Record<string, string> {
 // Runs one statement and waits for it. Rows come back as arrays of strings.
 async function run(s: S, ctx: SendContext, statement: string, bindings: string[] = []): Promise<(string | null)[][]> {
   const base = `https://${s.account.toLowerCase()}.snowflakecomputing.com`;
-  const headers = { ...auth(s, ctx), "content-type": "application/json", accept: "application/json", "user-agent": "fluxwren/1" };
+  const headers = { ...auth(s, ctx), "content-type": "application/json", accept: "application/json", "user-agent": "olanva/1" };
   const body = {
     statement,
     timeout: 300,
@@ -54,7 +54,7 @@ async function run(s: S, ctx: SendContext, statement: string, bindings: string[]
 // is Snowflake's default.
 async function select(s: S, ctx: SendContext, statement: string): Promise<Record<string, unknown>[]> {
   const base = `https://${s.account.toLowerCase()}.snowflakecomputing.com`;
-  const headers = { ...auth(s, ctx), "content-type": "application/json", accept: "application/json", "user-agent": "fluxwren/1" };
+  const headers = { ...auth(s, ctx), "content-type": "application/json", accept: "application/json", "user-agent": "olanva/1" };
   let res = await ctx.fetch(`${base}/api/v2/statements`, {
     method: "POST",
     headers,

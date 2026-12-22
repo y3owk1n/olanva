@@ -1,8 +1,8 @@
 import { and, desc, eq, gte, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
-import { connections, sourceDays, sourceRejections, sources, sourceState, type Tx } from "@fluxwren/db";
-import { connectors, type SourceModule } from "@fluxwren/sources";
+import { connections, sourceDays, sourceRejections, sources, sourceState, type Tx } from "@olanva/db";
+import { connectors, type SourceModule } from "@olanva/sources";
 import { ApiError, need, type ApiDeps, type Env } from "./context.js";
 
 // A connector's settings, with the first problem in words.

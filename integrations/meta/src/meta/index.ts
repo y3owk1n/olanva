@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { defineDestination, retryAfter, type Issue, type KnownError, type Result } from "@fluxwren/plugin-kit";
+import { defineDestination, retryAfter, type Issue, type KnownError, type Result } from "@olanva/plugin-kit";
 import { mapMeta, META_EVENTS, type MetaEvent, type MetaSettings } from "./map.js";
 
 const GRAPH = "https://graph.facebook.com/v27.0";

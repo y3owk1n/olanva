@@ -35,7 +35,7 @@ const list = (names: string[]) => {
 };
 
 // A visit's events as sentences. The same thing done in a row reads as one, and an identify is
-// Fluxwren's news, not theirs.
+// Olanva's news, not theirs.
 function lines(did: Did[]): Line[] {
   const out: (Line & { name: string; items: string[]; times: number })[] = [];
   for (const d of did) {

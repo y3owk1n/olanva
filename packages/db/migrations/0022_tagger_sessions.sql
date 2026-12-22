@@ -18,4 +18,4 @@ CREATE UNIQUE INDEX "tagger_sessions_token_hash_index" ON "tagger_sessions" USIN
 CREATE UNIQUE INDEX "tagger_sessions_secret_hash_index" ON "tagger_sessions" USING btree ("secret_hash");--> statement-breakpoint
 ALTER TABLE "tagger_sessions" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "tagger_sessions" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
-CREATE POLICY workspace_isolation ON "tagger_sessions" USING (fw_visible(workspace_id)) WITH CHECK (fw_visible(workspace_id));
+CREATE POLICY workspace_isolation ON "tagger_sessions" USING (ol_visible(workspace_id)) WITH CHECK (ol_visible(workspace_id));

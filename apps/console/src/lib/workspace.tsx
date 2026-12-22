@@ -69,7 +69,7 @@ export function Failed({ error, retry }: { error: unknown; retry: () => void }) 
         <EmptyMedia variant="icon" className="bg-fault/10 text-fault">
           <Unplug />
         </EmptyMedia>
-        <EmptyTitle>{error instanceof ApiFailure ? "This page couldn't load" : "Can't reach Fluxwren"}</EmptyTitle>
+        <EmptyTitle>{error instanceof ApiFailure ? "This page couldn't load" : "Can't reach Olanva"}</EmptyTitle>
         <EmptyDescription>{error instanceof ApiFailure ? `${sentence(error.message)}.` : "Check your connection, then try again."}</EmptyDescription>
       </EmptyHeader>
       <EmptyContent>

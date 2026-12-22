@@ -1,8 +1,8 @@
 import { gzipSync } from "node:zlib";
 import { DeleteObjectsCommand, ListObjectsV2Command, PutObjectCommand, type S3Client } from "@aws-sdk/client-s3";
 import { inArray } from "drizzle-orm";
-import { asSystem, keysById, rawOutbox, unseal, type Db, type Tx } from "@fluxwren/db";
-import { fromRawLogLine, lineAad, type RawLogLine } from "@fluxwren/spec";
+import { asSystem, keysById, rawOutbox, unseal, type Db, type Tx } from "@olanva/db";
+import { fromRawLogLine, lineAad, type RawLogLine } from "@olanva/spec";
 
 const BATCH = 5000;
 

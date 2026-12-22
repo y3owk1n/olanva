@@ -1,44 +1,44 @@
-# Self-hosted Fluxwren. Copy .env.example to .env, set every value, then:
+# Self-hosted Olanva. Copy .env.example to .env, set every value, then:
 #   docker compose up -d
 #   docker compose run --rm setup cli admin create --email you@example.com
-# then sign in at FW_PUBLIC_URL.
-name: fluxwren
+# then sign in at OLANVA_PUBLIC_URL.
+name: olanva
 
 x-app: &app
-  image: ${FW_IMAGE:-fluxwren:local}
+  image: ${OLANVA_IMAGE:-olanva:local}
   build: ..
   restart: unless-stopped
   environment:
-    DATABASE_URL: postgres://fluxwren:${FW_DB_PASSWORD:?set FW_DB_PASSWORD}@postgres:5432/fluxwren
+    DATABASE_URL: postgres://olanva:${OLANVA_DB_PASSWORD:?set OLANVA_DB_PASSWORD}@postgres:5432/olanva
     S3_ENDPOINT: http://rustfs:9000
-    S3_BUCKET: fluxwren
-    AWS_ACCESS_KEY_ID: ${FW_S3_ACCESS_KEY:?set FW_S3_ACCESS_KEY}
-    AWS_SECRET_ACCESS_KEY: ${FW_S3_SECRET_KEY:?set FW_S3_SECRET_KEY}
-    FW_SECRET_KEY: ${FW_SECRET_KEY:?set FW_SECRET_KEY}
-    FW_AUTH_SECRET: ${FW_AUTH_SECRET:?set FW_AUTH_SECRET}
-    FW_PUBLIC_URL: ${FW_PUBLIC_URL:?set FW_PUBLIC_URL}
-    FW_EVENT_RETENTION_DAYS: ${FW_EVENT_RETENTION_DAYS:-90}
-    FW_RATES_URL: ${FW_RATES_URL:-}
-    FW_RAW_RETENTION_DAYS: ${FW_RAW_RETENTION_DAYS:-90}
-    FW_ROLLUP_DAYS: ${FW_ROLLUP_DAYS:-90}
-    FW_COLLECTOR_URL: ${FW_COLLECTOR_URL:-}
-    FW_TRUSTED_PROXIES: ${FW_TRUSTED_PROXIES:-}
-    FW_SMTP_URL: ${FW_SMTP_URL:-}
-    FW_MAIL_FROM: ${FW_MAIL_FROM:-}
-    FW_NPM_REGISTRY: ${FW_NPM_REGISTRY:-}
-    FW_PLUGIN_INDEX: ${FW_PLUGIN_INDEX:-}
+    S3_BUCKET: olanva
+    AWS_ACCESS_KEY_ID: ${OLANVA_S3_ACCESS_KEY:?set OLANVA_S3_ACCESS_KEY}
+    AWS_SECRET_ACCESS_KEY: ${OLANVA_S3_SECRET_KEY:?set OLANVA_S3_SECRET_KEY}
+    OLANVA_SECRET_KEY: ${OLANVA_SECRET_KEY:?set OLANVA_SECRET_KEY}
+    OLANVA_AUTH_SECRET: ${OLANVA_AUTH_SECRET:?set OLANVA_AUTH_SECRET}
+    OLANVA_PUBLIC_URL: ${OLANVA_PUBLIC_URL:?set OLANVA_PUBLIC_URL}
+    OLANVA_EVENT_RETENTION_DAYS: ${OLANVA_EVENT_RETENTION_DAYS:-90}
+    OLANVA_RATES_URL: ${OLANVA_RATES_URL:-}
+    OLANVA_RAW_RETENTION_DAYS: ${OLANVA_RAW_RETENTION_DAYS:-90}
+    OLANVA_ROLLUP_DAYS: ${OLANVA_ROLLUP_DAYS:-90}
+    OLANVA_COLLECTOR_URL: ${OLANVA_COLLECTOR_URL:-}
+    OLANVA_TRUSTED_PROXIES: ${OLANVA_TRUSTED_PROXIES:-}
+    OLANVA_SMTP_URL: ${OLANVA_SMTP_URL:-}
+    OLANVA_MAIL_FROM: ${OLANVA_MAIL_FROM:-}
+    OLANVA_NPM_REGISTRY: ${OLANVA_NPM_REGISTRY:-}
+    OLANVA_PLUGIN_INDEX: ${OLANVA_PLUGIN_INDEX:-}
 
 services:
   postgres:
     image: postgres:18
     restart: unless-stopped
     environment:
-      POSTGRES_USER: fluxwren
-      POSTGRES_PASSWORD: ${FW_DB_PASSWORD}
-      POSTGRES_DB: fluxwren
+      POSTGRES_USER: olanva
+      POSTGRES_PASSWORD: ${OLANVA_DB_PASSWORD}
+      POSTGRES_DB: olanva
     volumes: [postgres:/var/lib/postgresql]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U fluxwren"]
+      test: ["CMD-SHELL", "pg_isready -U olanva"]
       interval: 2s
       retries: 30
 
@@ -47,8 +47,8 @@ services:
     restart: unless-stopped
     environment:
       RUSTFS_ADDRESS: 0.0.0.0:9000
-      RUSTFS_ACCESS_KEY: ${FW_S3_ACCESS_KEY}
-      RUSTFS_SECRET_KEY: ${FW_S3_SECRET_KEY}
+      RUSTFS_ACCESS_KEY: ${OLANVA_S3_ACCESS_KEY}
+      RUSTFS_SECRET_KEY: ${OLANVA_S3_SECRET_KEY}
     volumes: [rustfs:/data]
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health"]
@@ -66,14 +66,14 @@ services:
   ingest:
     <<: *app
     command: ["ingest"]
-    ports: ["${FW_INGEST_PORT:-8080}:8080"]
+    ports: ["${OLANVA_INGEST_PORT:-8080}:8080"]
     depends_on:
       setup: { condition: service_completed_successfully }
 
   api:
     <<: *app
     command: ["api"]
-    ports: ["${FW_API_PORT:-8081}:8080"]
+    ports: ["${OLANVA_API_PORT:-8081}:8080"]
     depends_on:
       setup: { condition: service_completed_successfully }
 

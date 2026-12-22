@@ -5,10 +5,10 @@ import { dirname, join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { eq } from "drizzle-orm";
-import { asSystem, plugins, type Db } from "@fluxwren/db";
-import { browserParts, catalogue, type DestinationModule } from "@fluxwren/destinations";
-import { blockedBecause, check, kitMismatch, manifestSchema, pluginIndexSchema, type IndexEntry, type Manifest, type Plugin } from "@fluxwren/plugin-kit";
-import { connectors, type SourceModule } from "@fluxwren/sources";
+import { asSystem, plugins, type Db } from "@olanva/db";
+import { browserParts, catalogue, type DestinationModule } from "@olanva/destinations";
+import { blockedBecause, check, kitMismatch, manifestSchema, pluginIndexSchema, type IndexEntry, type Manifest, type Plugin } from "@olanva/plugin-kit";
+import { connectors, type SourceModule } from "@olanva/sources";
 
 // D30: plugins are npm packages that export catalogue modules. Self-hosted, a plugin is trusted
 // code an instance admin chose. Its package.json declares its modules, the hosts they call and
@@ -17,7 +17,7 @@ import { connectors, type SourceModule } from "@fluxwren/sources";
 const NAME = /^(@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/;
 const VERSION = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
 
-export { manifestSchema, type Manifest } from "@fluxwren/plugin-kit";
+export { manifestSchema, type Manifest } from "@olanva/plugin-kit";
 export type Inspected = { package: string; version: string; integrity: string; manifest: Manifest };
 
 // A refusal the admin can act on, as opposed to npm being down.
@@ -36,21 +36,21 @@ export async function inspect(pkg: string, version: string | undefined, fetcher:
   const res = await fetcher(`${registry}/${pkg.replace("/", "%2F")}/${at}`, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(15_000) });
   if (res.status === 404) throw new PluginError(version ? `npm has no ${pkg}@${version}` : `npm has no package named ${pkg}`);
   if (!res.ok) throw new Error(`npm answered HTTP ${res.status} for ${pkg}@${at}`);
-  const meta = (await res.json()) as { version?: unknown; dist?: { integrity?: unknown }; fluxwren?: unknown };
+  const meta = (await res.json()) as { version?: unknown; dist?: { integrity?: unknown }; olanva?: unknown };
   if (version === undefined) {
     if (typeof meta.version !== "string" || !VERSION.test(meta.version)) throw new PluginError(`npm gives no exact latest version for ${pkg}`);
     version = meta.version;
   }
   const integrity = meta.dist?.integrity;
   if (typeof integrity !== "string" || !integrity.startsWith("sha512-")) throw new PluginError(`npm gives no sha512 integrity for ${pkg}@${version}`);
-  if (meta.fluxwren === undefined) throw new PluginError(`${pkg} is not a Fluxwren plugin: its package.json has no fluxwren field naming its modules`);
-  const parsed = manifestSchema.safeParse(meta.fluxwren);
+  if (meta.olanva === undefined) throw new PluginError(`${pkg} is not a Olanva plugin: its package.json has no olanva field naming its modules`);
+  const parsed = manifestSchema.safeParse(meta.olanva);
   if (!parsed.success) {
     const i = parsed.error.issues[0]!;
-    throw new PluginError(`${pkg} is not a Fluxwren plugin: its package.json needs a fluxwren field naming its modules (fluxwren.${i.path.join(".")}: ${i.message})`);
+    throw new PluginError(`${pkg} is not a Olanva plugin: its package.json needs a olanva field naming its modules (olanva.${i.path.join(".")}: ${i.message})`);
   }
-  // B236: it says which kit it was built for, and this Fluxwren has one in that range.
-  if (!parsed.data.kit) throw new PluginError(`${pkg}@${version} names no plugin kit versions (fluxwren.kit), so it may not run on this Fluxwren`);
+  // B236: it says which kit it was built for, and this Olanva has one in that range.
+  if (!parsed.data.kit) throw new PluginError(`${pkg}@${version} names no plugin kit versions (olanva.kit), so it may not run on this Olanva`);
   const mismatch = kitMismatch(parsed.data.kit);
   if (mismatch) throw new PluginError(`${pkg}@${version} can't run here: ${mismatch}`);
   for (const m of parsed.data.modules) if (coreName(m.name)) throw new PluginError(`${pkg} has a module named ${m.name}, which is a built-in module's name`);
@@ -64,7 +64,7 @@ export type Installer = (dir: string) => Promise<void>;
 export type Resolver = (dir: string) => Promise<void>;
 
 // npm as shipped beside this node binary, so it runs without npm on PATH. A team's own registry
-// (FW_NPM_REGISTRY) serves its private plugins.
+// (OLANVA_NPM_REGISTRY) serves its private plugins.
 async function npm(dir: string, args: string[], registry?: string): Promise<void> {
   const cli = resolve(dirname(process.execPath), "../lib/node_modules/npm/bin/npm-cli.js");
   await promisify(execFile)(process.execPath, [cli, ...args, "--ignore-scripts", "--no-audit", "--no-fund", ...(registry ? ["--registry", registry] : [])], { cwd: dir, timeout: 300_000 });
@@ -87,7 +87,7 @@ type Lockfile = { packages?: Record<string, { version?: string; integrity?: stri
 // B237: the whole tree npm resolves for a pinned version, kept with the install so every process
 // installs the same dependencies, not only the same package.
 export async function resolveLock(pkg: string, version: string, integrity: string, opts: { resolve?: Resolver; registry?: string } = {}): Promise<Lockfile> {
-  const dir = await mkdtemp(join(tmpdir(), "fluxwren-lock-"));
+  const dir = await mkdtemp(join(tmpdir(), "olanva-lock-"));
   try {
     await writeFile(join(dir, "package.json"), rootOf(pkg, version));
     await (opts.resolve ?? npmResolve(opts.registry))(dir);
@@ -243,7 +243,7 @@ async function prepare(r: Row, opts: { dir: string; install?: Installer; registr
   }
   const pj = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
   const mod = await import(pathToFileURL(inside(root, entryOf(pj))).href);
-  const exported = (mod.fluxwren ?? mod.default?.fluxwren ?? mod.default ?? {}) as Plugin;
+  const exported = (mod.olanva ?? mod.default?.olanva ?? mod.default ?? {}) as Plugin;
   // B238: the same contract check a built-in passes, against the manifest the admin was shown.
   const { manifest, problems } = check(r.modules, exported);
   if (problems.length) throw new Error(problems.join(". "));
@@ -293,7 +293,7 @@ function inside(root: string, path: string): string {
   return full;
 }
 
-// D37: the plugin index the api lists from and blocks by, read from FW_PLUGIN_INDEX, a URL or
+// D37: the plugin index the api lists from and blocks by, read from OLANVA_PLUGIN_INDEX, a URL or
 // a file. A refresh that fails keeps the last copy, so an unreachable index changes nothing.
 export class PluginIndex {
   entries: IndexEntry[] = [];

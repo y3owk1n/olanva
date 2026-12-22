@@ -109,14 +109,14 @@ export function Shell() {
 
 // Open while one of its pages is, or once opened, which this browser remembers.
 function Folded({ label, here, children }: { label: string; here: boolean; children: React.ReactNode }) {
-  const [kept, setKept] = useState(() => localStorage.getItem("fw-setup-open") === "1");
+  const [kept, setKept] = useState(() => localStorage.getItem("ol-setup-open") === "1");
   const open = kept || here;
   return (
     <Collapsible
       open={open}
       onOpenChange={(o) => {
         setKept(o);
-        localStorage.setItem("fw-setup-open", o ? "1" : "0");
+        localStorage.setItem("ol-setup-open", o ? "1" : "0");
       }}
     >
       <SidebarGroup className="py-1">

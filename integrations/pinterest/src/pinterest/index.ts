@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { commerce, contact } from "@fluxwren/plugin-kit/standard";
-import { defineDestination, retryAfter, type Issue, type Result, type RoutedEvent } from "@fluxwren/plugin-kit";
+import { commerce, contact } from "@olanva/plugin-kit/standard";
+import { defineDestination, retryAfter, type Issue, type Result, type RoutedEvent } from "@olanva/plugin-kit";
 
 // Field names from Pinterest's v5 OpenAPI, events/create (prd/research.md, read 2026-12-22).
 const API = "https://api.pinterest.com/v5";

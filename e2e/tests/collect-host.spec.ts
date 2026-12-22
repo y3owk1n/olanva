@@ -2,12 +2,12 @@ import type { AddressInfo } from "node:net";
 import { serve } from "@hono/node-server";
 import { expect, test, type Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
-import { asSystem, events, sources } from "@fluxwren/db";
-import { catalogue } from "@fluxwren/destinations";
-import { createIngest } from "@fluxwren/ingest";
-import { createFluxwren } from "@fluxwren/server";
-import { seedConfig, seedSource } from "@fluxwren/testkit";
-import { routeBatch, VersionCache } from "@fluxwren/worker";
+import { asSystem, events, sources } from "@olanva/db";
+import { catalogue } from "@olanva/destinations";
+import { createIngest } from "@olanva/ingest";
+import { createOlanva } from "@olanva/server";
+import { seedConfig, seedSource } from "@olanva/testkit";
+import { routeBatch, VersionCache } from "@olanva/worker";
 import { snippet } from "../fixtures/snippet.js";
 import { startSite, type Site } from "../fixtures/site.js";
 
@@ -26,7 +26,7 @@ test.beforeAll(async () => {
   const config = { v: 1, consent: { purposes: ["analytics"], adapter: { adapter: "api" } }, identity: { purpose: "analytics" } };
   await seedConfig(site.t.db, site.workspaceId, 1, config, new Date(Date.now() - 1000));
   const api = await seedSource(site.t.db, "server", [], site.workspaceId, "api");
-  const server = createFluxwren({ endpoint: collect, writeKey: api.writeKey, secret: api.secret, flushInterval: 50 });
+  const server = createOlanva({ endpoint: collect, writeKey: api.writeKey, secret: api.secret, flushInterval: 50 });
   // The site's own backend, reading the visitor's cookies (B20).
   site.backend.set("/api/order", async (req) => {
     server.fromRequest(req).track("Order Paid", { total: 42 });
@@ -43,9 +43,9 @@ test.afterAll(async () => {
 type Fw = { consent(p: string[]): Promise<void>; track(e: string): string };
 const open = async (page: Page, path: string) => {
   await page.goto(`${site.origin}${path}`);
-  await page.waitForFunction(() => !Array.isArray((window as unknown as { fluxwren: unknown }).fluxwren));
+  await page.waitForFunction(() => !Array.isArray((window as unknown as { olanva: unknown }).olanva));
 };
-const track = (page: Page, e: string) => page.evaluate((e) => (window as unknown as { fluxwren: Fw }).fluxwren.track(e), e);
+const track = (page: Page, e: string) => page.evaluate((e) => (window as unknown as { olanva: Fw }).olanva.track(e), e);
 const stored = async () => {
   const versions = new VersionCache(site.t.db);
   await versions.refresh();
@@ -55,10 +55,10 @@ const stored = async () => {
 
 test("B229 through a collect host the visitor stays one across pages, the site's server reads their cookies, and another site is refused", async ({ page }) => {
   await open(page, "/");
-  await page.evaluate(() => (window as unknown as { fluxwren: Fw }).fluxwren.consent(["analytics"]));
+  await page.evaluate(() => (window as unknown as { olanva: Fw }).olanva.consent(["analytics"]));
   const first = await track(page, "Order Completed");
   await open(page, "/next");
-  await page.evaluate(() => (window as unknown as { fluxwren: Fw }).fluxwren.consent(["analytics"]));
+  await page.evaluate(() => (window as unknown as { olanva: Fw }).olanva.consent(["analytics"]));
   const second = await track(page, "Product Viewed");
   await page.evaluate(() => fetch("/api/order", { method: "POST" }));
 

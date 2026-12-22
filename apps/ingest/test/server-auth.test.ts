@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { asSystem, sources } from "@fluxwren/db";
-import { freshDatabase, seedSource, type TestDatabase } from "@fluxwren/testkit";
+import { asSystem, sources } from "@olanva/db";
+import { freshDatabase, seedSource, type TestDatabase } from "@olanva/testkit";
 import { eq } from "drizzle-orm";
 import { createIngest } from "../src/app.js";
 

@@ -5,11 +5,11 @@ same way, so [`integrations/`](../integrations) is 27 working examples.
 
 ## Where this stands
 
-Fluxwren is in alpha, and two things a plugin author needs aren't public yet:
+Olanva is in alpha, and two things a plugin author needs aren't public yet:
 
-- **The plugin kit, `@fluxwren/plugin-kit`, is not on npm.** To build a plugin
+- **The plugin kit, `@olanva/plugin-kit`, is not on npm.** To build a plugin
   today, pack the kit from this repo and publish it with your plugin to a
-  private registry that your Fluxwren reads.
+  private registry that your Olanva reads.
 - **There is no public plugin index.** An install lists only the index you point
   it at, and none by default.
 
@@ -41,24 +41,24 @@ Pack the kit, and publish it to your registry:
 
 ```sh
 pnpm install
-pnpm turbo run build --filter @fluxwren/plugin-kit
+pnpm turbo run build --filter @olanva/plugin-kit
 cd packages/plugin-kit
 pnpm pack
-npm publish fluxwren-plugin-kit-0.1.0.tgz --registry https://npm.shop.example
+npm publish olanva-plugin-kit-0.1.0.tgz --registry https://npm.shop.example
 ```
 
-`package.json` says what the plugin adds. Fluxwren shows this before it installs,
+`package.json` says what the plugin adds. Olanva shows this before it installs,
 and refuses a plugin whose code doesn't match it:
 
 ```json
 {
-  "name": "fluxwren-order-alerts",
+  "name": "olanva-order-alerts",
   "version": "1.0.0",
   "type": "module",
   "exports": "./dist/index.js",
   "files": ["dist"],
-  "dependencies": { "@fluxwren/plugin-kit": "0.1.0", "zod": "4.6.7" },
-  "fluxwren": {
+  "dependencies": { "@olanva/plugin-kit": "0.1.0", "zod": "4.6.7" },
+  "olanva": {
     "kit": "^0.1.0",
     "modules": [
       {
@@ -73,11 +73,11 @@ and refuses a plugin whose code doesn't match it:
 }
 ```
 
-`src/index.ts` exports it as `fluxwren`:
+`src/index.ts` exports it as `olanva`:
 
 ```ts
-import { defineDestination, resultFromResponse, type Plugin } from "@fluxwren/plugin-kit";
-import { commerce } from "@fluxwren/plugin-kit/standard";
+import { defineDestination, resultFromResponse, type Plugin } from "@olanva/plugin-kit";
+import { commerce } from "@olanva/plugin-kit/standard";
 import { z } from "zod";
 
 const orderAlerts = defineDestination<{ url: string }>({
@@ -109,7 +109,7 @@ const orderAlerts = defineDestination<{ url: string }>({
   },
 });
 
-export const fluxwren: Plugin = {
+export const olanva: Plugin = {
   destinations: [orderAlerts],
   fixtures: {
     "order-alerts": [
@@ -127,15 +127,15 @@ export const fluxwren: Plugin = {
 Test it with the checks every built-in passes:
 
 ```ts
-import { check, checkFixtures } from "@fluxwren/plugin-kit";
+import { check, checkFixtures } from "@olanva/plugin-kit";
 import pkg from "./package.json" with { type: "json" };
-import { fluxwren } from "./dist/index.js";
+import { olanva } from "./dist/index.js";
 
-console.log(check(pkg.fluxwren, fluxwren).problems, await checkFixtures(fluxwren));
+console.log(check(pkg.olanva, olanva).problems, await checkFixtures(olanva));
 ```
 
 Two empty lists mean it's ready. Publish it to your registry, set
-`FW_NPM_REGISTRY`, and add it under Tools.
+`OLANVA_NPM_REGISTRY`, and add it under Tools.
 
 For more, read the contract in
 [`destination.ts`](../packages/plugin-kit/src/destination.ts) and
@@ -146,7 +146,7 @@ For more, read the contract in
 ## The plugin index
 
 An index is a JSON file that lists plugins under Tools and blocks bad versions.
-Set `FW_PLUGIN_INDEX` to its URL. A blocked version stops everywhere within a
+Set `OLANVA_PLUGIN_INDEX` to its URL. A blocked version stops everywhere within a
 minute, with the reason shown. If the index can't be reached, nothing changes.
 
 [`index/`](../index/README.md) has the format and the command that builds one.

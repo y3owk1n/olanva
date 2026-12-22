@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router";
-import { DEFAULT_CONSENT, type ConsentItem } from "@fluxwren/consent";
+import { DEFAULT_CONSENT, type ConsentItem } from "@olanva/consent";
 import { ArrowLeft, CircleCheck, TriangleAlert, Upload } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";

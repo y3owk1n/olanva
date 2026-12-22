@@ -62,7 +62,7 @@ export type PrivacyRequest = {
 };
 
 export type Path = "server" | "browser" | "both";
-// Mapping overrides (D21), as @fluxwren/config's schema has them.
+// Mapping overrides (D21), as @olanva/config's schema has them.
 export type Scalar = string | number | boolean;
 export type Condition =
   | { path: string; op: "equals"; value: Scalar }
@@ -174,7 +174,7 @@ export type JsonSchema = {
   properties?: Record<string, JsonSchema>;
   required?: string[];
 };
-// D37: where a plugin stands in the plugin index. Built-ins come with Fluxwren.
+// D37: where a plugin stands in the plugin index. Built-ins come with Olanva.
 export type Tier = "built-in" | "verified" | "community";
 // A plugin the index lists that isn't installed here yet (B239).
 export type Listed = { package: string; kind: "destination" | "source"; name: string; title: string; category: Module["category"]; tier: Tier; description: string; owner: string; repo: string };
@@ -200,7 +200,7 @@ export type InstalledPlugin = {
 // workspaces: the user's own that may use it, or null for every one (B245).
 export type PluginOf = { package: string; tier: Tier | null; description: string | null; workspaces: string[] | null };
 export type Module = {
-  // The plugin that adds it, unless it comes with Fluxwren.
+  // The plugin that adds it, unless it comes with Olanva.
   plugin: PluginOf | null;
   name: string;
   title: string;

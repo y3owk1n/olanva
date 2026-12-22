@@ -1,10 +1,10 @@
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { catalogue } from "@fluxwren/destinations";
-import { asSystem } from "@fluxwren/db";
-import { createIngest } from "@fluxwren/ingest";
-import { fakeVendor, seedSource, type FakeVendor } from "@fluxwren/testkit";
-import { checkAlerts, deliverDue, routeBatch, VersionCache } from "@fluxwren/worker";
+import { catalogue } from "@olanva/destinations";
+import { asSystem } from "@olanva/db";
+import { createIngest } from "@olanva/ingest";
+import { fakeVendor, seedSource, type FakeVendor } from "@olanva/testkit";
+import { checkAlerts, deliverDue, routeBatch, VersionCache } from "@olanva/worker";
 import { harness } from "./harness.js";
 
 let h: Awaited<ReturnType<typeof harness>>;
@@ -60,8 +60,8 @@ test("B131 dead deliveries or an event's volume crossing a threshold raise an al
   const of = (name: string) => listed.alerts.find((a: any) => a.ruleId === listed.rules.find((r: any) => r.name === name).id);
   expect(of("No orders").closedAt).not.toBeNull();
   expect(of("Hook failing")).toMatchObject({ closedAt: null, value: 1, notified: { slack: "sent", email: "sent" } });
-  expect(slack.requests.map((r) => r.body.text)).toEqual(["Fluxwren alert. 1 event didn't reach hook in the last hour."]);
-  expect(mails).toEqual([{ to: ["ops@shop.example"], subject: "Fluxwren alert: 1 event didn't reach hook in the last hour", text: expect.any(String) }]);
+  expect(slack.requests.map((r) => r.body.text)).toEqual(["Olanva alert. 1 event didn't reach hook in the last hour."]);
+  expect(mails).toEqual([{ to: ["ops@shop.example"], subject: "Olanva alert: 1 event didn't reach hook in the last hour", text: expect.any(String) }]);
   expect(JSON.stringify(listed)).not.toContain("XXXXXXXXsecret");
   expect(listed.rules.find((r: any) => r.name === "Hook failing").slackHint).toBe("cret");
 });

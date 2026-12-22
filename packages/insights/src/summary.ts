@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { workspaces, type Tx } from "@fluxwren/db";
+import { workspaces, type Tx } from "@olanva/db";
 import { journeys, performance, usual, windowOf } from "./insights.js";
 import { leak, leakLine, money, percent, productName, spendLine, whatChanged, type Side } from "./words.js";
 
@@ -122,7 +122,7 @@ ${bars(x)}
 ${x.notes.map((n) => `<div style="font-size:15px;line-height:1.5;margin-top:10px">${html(n)}</div>`).join("")}
 <div style="margin-top:20px"><a href="${html(x.link)}" style="display:inline-block;background:${ink};color:#f2f4f1;text-decoration:none;font-size:15px;padding:10px 16px;border-radius:7px">See what brought them</a></div>
 </td></tr><tr><td style="height:16px;font-size:0">&nbsp;</td></tr>`;
-  return `<!doctype html><html><body style="margin:0;background:#f2f4f1;color:${ink};font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px"><tr><td style="padding-bottom:20px"><div style="font-size:24px;font-weight:600">${html(s.workspace)}</div><div style="font-size:15px;color:${quiet}">${html(s.period)}</div></td></tr>${s.sections.map(section).join("")}<tr><td style="font-size:12px;color:${quiet}">You get this every week from Fluxwren. Change it under Performance.</td></tr></table></td></tr></table></body></html>`;
+  return `<!doctype html><html><body style="margin:0;background:#f2f4f1;color:${ink};font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px"><tr><td style="padding-bottom:20px"><div style="font-size:24px;font-weight:600">${html(s.workspace)}</div><div style="font-size:15px;color:${quiet}">${html(s.period)}</div></td></tr>${s.sections.map(section).join("")}<tr><td style="font-size:12px;color:${quiet}">You get this every week from Olanva. Change it under Performance.</td></tr></table></td></tr></table></body></html>`;
 }
 
 // The moment a wall clock shows this day and hour in a time zone.

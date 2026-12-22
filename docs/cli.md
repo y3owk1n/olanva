@@ -1,6 +1,6 @@
 # Command line
 
-`fluxwren` isn't on npm yet. The image has it. Run it from `deploy/`:
+`olanva` isn't on npm yet. The image has it. Run it from `deploy/`:
 
 ```sh
 docker compose run --rm setup cli <command>
@@ -26,8 +26,8 @@ it with the console's address:
 
 ```sh
 docker compose run --rm \
-  -e FLUXWREN_API_URL=https://fluxwren.shop.example \
-  -e FLUXWREN_API_KEY=... \
+  -e OLANVA_API_URL=https://olanva.shop.example \
+  -e OLANVA_API_KEY=... \
   setup cli doctor
 ```
 

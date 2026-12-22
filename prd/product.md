@@ -1,4 +1,4 @@
-# Fluxwren
+# Olanva
 
 A self-hosted customer data platform. One event is collected once, on the
 site's own origin, and delivered to every tool that needs it, from the browser,
@@ -10,8 +10,8 @@ marketer connects tools, maps events, tests them against each vendor and
 publishes, with no deploy and no ticket. Priorities, in order:
 **correctness**, then **UX**, then breadth of catalogue.
 
-Packages are `@fluxwren/*`, the CLI is `fluxwren`, and cookies use the
-`fw_` prefix. The default own-origin path is a neutral `/_e/`, kept free of
+Packages are `@olanva/*`, the CLI is `olanva`, and cookies use the
+`ol_` prefix. The default own-origin path is a neutral `/_e/`, kept free of
 the brand so blocklists have nothing to match, and each site can change it.
 Language: TypeScript everywhere (D2).
 
@@ -88,7 +88,7 @@ graph, no profiles, no durable delivery log with replay and no erasure. See
   purposes are granted (B50).
 - **Nothing is dropped silently**: every event is in the raw log, every
   delivery has a status, failures retry, and the rest go to a dead letter
-  queue the console shows and `fluxwren replay` resends (B30).
+  queue the console shows and `olanva replay` resends (B30).
 - **Change without a deploy**: a marketer drafts a change, previews it on
   real recent events, checks it with the vendor's own test tool and
   publishes. Every publish is a version with a diff and a one-click rollback
@@ -206,7 +206,7 @@ These are permanent edges of the product, not deferrals.
   plugin, and codeless events only as declarative rules (D16, D24, D30).
 - **Not a sender.** It sends no email, SMS or WhatsApp itself. Journeys,
   templates, deliverability and opt-outs stay in engagement tools, which
-  Fluxwren feeds (D29).
+  Olanva feeds (D29).
 - **Not a warehouse.** It writes to one and, from step 11, reads traits from
   one. Its own history is the raw log plus per-profile daily rollups for
   audiences (D25), not a queryable event store.
@@ -288,7 +288,7 @@ Everything below is in scope. The order is dependency order, not priority.
 Each step ends with its behaviours passing.
 
 1. Event spec, collector, browser SDK core, own-origin proxy recipes, raw log,
-   `fluxwren tail`. Workspace ids in every table from the start, and
+   `olanva tail`. Workspace ids in every table from the start, and
    workspaces and sources created from the CLI.
 2. Server SDK and the request context bridge. One event id across browser and
    server.
@@ -296,7 +296,7 @@ Each step ends with its behaviours passing.
    queue, replay. Console as the editor: accounts, workspaces, roles, drafts,
    approvals, publish, rollback, audit log, live event tail, destination
    health, alerts,
-   setup checklist and `fluxwren doctor`. Destinations: webhook, PostHog,
+   setup checklist and `olanva doctor`. Destinations: webhook, PostHog,
    Mixpanel.
 4. Consent: purposes, CMP adapters (TCF v2.3, GPP, Google consent mode,
    OneTrust, Cookiebot), GPC, per destination gating, consent forwarding.

@@ -1,5 +1,5 @@
 {
-  "name": "@fluxwren/api",
+  "name": "@olanva/api",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -18,19 +18,19 @@
     "dev": "PORT=8081 node --watch dist/main.js"
   },
   "dependencies": {
-    "@fluxwren/auth": "workspace:*",
-    "@fluxwren/config": "workspace:*",
-    "@fluxwren/console": "workspace:*",
-    "@fluxwren/db": "workspace:*",
-    "@fluxwren/destinations": "workspace:*",
-    "@fluxwren/ids": "workspace:*",
-    "@fluxwren/ingest": "workspace:*",
-    "@fluxwren/insights": "workspace:*",
-    "@fluxwren/plugins": "workspace:*",
-    "@fluxwren/recipes": "workspace:*",
-    "@fluxwren/sources": "workspace:*",
-    "@fluxwren/spec": "workspace:*",
-    "@fluxwren/worker": "workspace:*",
+    "@olanva/auth": "workspace:*",
+    "@olanva/config": "workspace:*",
+    "@olanva/console": "workspace:*",
+    "@olanva/db": "workspace:*",
+    "@olanva/destinations": "workspace:*",
+    "@olanva/ids": "workspace:*",
+    "@olanva/ingest": "workspace:*",
+    "@olanva/insights": "workspace:*",
+    "@olanva/plugins": "workspace:*",
+    "@olanva/recipes": "workspace:*",
+    "@olanva/sources": "workspace:*",
+    "@olanva/spec": "workspace:*",
+    "@olanva/worker": "workspace:*",
     "@hono/node-server": "2.1.13",
     "better-auth": "1.7.31",
     "drizzle-orm": "0.45.4",
@@ -39,7 +39,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@fluxwren/testkit": "workspace:*",
+    "@olanva/testkit": "workspace:*",
     "@types/node": "26.6.12",
     "@types/pg": "8.23.1",
     "vitest": "5.1.2"

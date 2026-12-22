@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
-import { hashSecret, sources, taggerSessions } from "@fluxwren/db";
+import { hashSecret, sources, taggerSessions } from "@olanva/db";
 import { audit } from "./audit.js";
 import { body } from "./body.js";
 import { ApiError, need, type ApiDeps, type Env } from "./context.js";
@@ -40,7 +40,7 @@ export function taggerRoutes(deps: ApiDeps) {
       await audit(tx, m.workspaceId, c.get("actor"), now, b.mode === "test" ? "tagger.test" : "tagger.open", page.origin);
     });
     // In the fragment, so it never reaches a server or a log line.
-    page.hash = `fw-tagger=${token}`;
+    page.hash = `ol-tagger=${token}`;
     return c.json({ url: page.href, expiresAt }, 201);
   });
   return w;

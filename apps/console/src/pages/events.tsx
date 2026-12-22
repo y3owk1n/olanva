@@ -4,7 +4,7 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Activity, ArrowLeft, FileText, MousePointer2, Radio, Search, UserRound, X } from "lucide-react";
 import { KNOWN } from "@/components/story";
 import { Badge } from "@/components/ui/badge";
-import { cameBy } from "@fluxwren/insights/channels";
+import { cameBy } from "@olanva/insights/channels";
 import { Mark } from "@/components/logo";
 import { Json, Reveal } from "@/components/reveal";
 import { Button } from "@/components/ui/button";

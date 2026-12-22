@@ -2,12 +2,12 @@ import { createClient, type ClientOptions } from "./client.js";
 import { TAGGER_KEY, type Stored } from "./tagger-session.js";
 
 // Script tag entry, loaded as <path>/v1/sdk.js?k=<write key> (B8). Calls the
-// page made before load wait in window.fluxwren as [time, method, ...args].
+// page made before load wait in window.olanva as [time, method, ...args].
 type Stub = [string, string, ...unknown[]][];
-const w = window as unknown as { fluxwren?: Stub | ReturnType<typeof createClient> };
+const w = window as unknown as { olanva?: Stub | ReturnType<typeof createClient> };
 const script = document.currentScript as HTMLScriptElement | null;
 // The collector puts the source's settings here when it serves the script.
-const injected = "%%FW_CONFIG%%";
+const injected = "%%OLANVA_CONFIG%%";
 const config = (/^%%/.test(injected) ? {} : JSON.parse(injected)) as Pick<ClientOptions, "workspaceId" | "destinations" | "consent" | "rules" | "formFields">;
 
 // B163, B167: this tab's tagger session, if it holds one that has not expired.
@@ -36,15 +36,15 @@ async function swap(endpoint: string, token: string): Promise<boolean> {
   }
 }
 
-if (script && !(w.fluxwren && !Array.isArray(w.fluxwren))) {
+if (script && !(w.olanva && !Array.isArray(w.olanva))) {
   const src = new URL(script.src);
   // The site's own path, or the source's collect host when the script came from there (D4, B229).
   const endpoint = (src.origin === location.origin ? "" : src.origin) + src.pathname.replace(/\/v1\/sdk\.js$/, "");
   const start = () => {
     const writeKey = src.searchParams.get("k") ?? "";
     const client = createClient({ ...config, writeKey, endpoint });
-    const pending = Array.isArray(w.fluxwren) ? w.fluxwren : [];
-    w.fluxwren = client;
+    const pending = Array.isArray(w.olanva) ? w.olanva : [];
+    w.olanva = client;
     for (const [time, method, ...args] of pending) client.replay(time, method, args);
   };
   // A dry run: no client, so nothing is sent from this tab. The stub keeps the site's calls harmless.
@@ -54,7 +54,7 @@ if (script && !(w.fluxwren && !Array.isArray(w.fluxwren))) {
     t.nonce = script.nonce ?? "";
     document.head.append(t);
   };
-  const token = /[#&]fw-tagger=([\w-]+)/.exec(location.hash)?.[1];
+  const token = /[#&]ol-tagger=([\w-]+)/.exec(location.hash)?.[1];
   if (token) {
     history.replaceState(history.state, "", location.href.split("#")[0]);
     void swap(endpoint, token).then((ok) => (ok ? tagger() : start()));

@@ -3,13 +3,13 @@ import { fileURLToPath } from "node:url";
 import type { AddressInfo } from "node:net";
 import { serve } from "@hono/node-server";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { createApi, Tail } from "@fluxwren/api";
-import { createAuth } from "@fluxwren/auth";
-import { apiKeys, asSystem, hashSecret, members, newApiKey } from "@fluxwren/db";
-import { catalogue } from "@fluxwren/destinations";
-import { createIngest } from "@fluxwren/ingest";
-import { fakeVendor, freshDatabase, seedSource, type FakeVendor, type TestDatabase } from "@fluxwren/testkit";
-import { deliverDue, routeBatch, runReplay, VersionCache } from "@fluxwren/worker";
+import { createApi, Tail } from "@olanva/api";
+import { createAuth } from "@olanva/auth";
+import { apiKeys, asSystem, hashSecret, members, newApiKey } from "@olanva/db";
+import { catalogue } from "@olanva/destinations";
+import { createIngest } from "@olanva/ingest";
+import { fakeVendor, freshDatabase, seedSource, type FakeVendor, type TestDatabase } from "@olanva/testkit";
+import { deliverDue, routeBatch, runReplay, VersionCache } from "@olanva/worker";
 
 const bin = fileURLToPath(new URL("../dist/main.js", import.meta.url));
 let t: TestDatabase;
@@ -23,7 +23,7 @@ afterAll(async () => {
   await t.drop();
 });
 
-test("B36 fluxwren replay resends dead deliveries through the admin API and prints the report", async () => {
+test("B36 olanva replay resends dead deliveries through the admin API and prints the report", async () => {
   const auth = createAuth({ pool: t.db.$client, secret: "s".repeat(32), baseURL: "http://console.test" });
   const app = createApi({ db: t.db, auth, catalogue, secretKey: Buffer.alloc(32), publicUrl: "http://console.test", now: () => new Date(), tail: new Tail(t.db) });
   const server = serve({ fetch: app.fetch, port: 0 });
@@ -55,7 +55,7 @@ test("B36 fluxwren replay resends dead deliveries through the admin API and prin
   await deliverDue(deps);
 
   const out = new Promise<string>((resolve, reject) =>
-    execFile("node", [bin, "replay", "--destination", "hook", "--dead", "--json"], { env: { ...process.env, FLUXWREN_API_URL: base, FLUXWREN_API_KEY: key } }, (err, stdout, stderr) =>
+    execFile("node", [bin, "replay", "--destination", "hook", "--dead", "--json"], { env: { ...process.env, OLANVA_API_URL: base, OLANVA_API_KEY: key } }, (err, stdout, stderr) =>
       err ? reject(new Error(`${err.message}\n${stderr}`)) : resolve(stdout),
     ),
   );

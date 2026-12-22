@@ -38,12 +38,12 @@ ALTER TABLE "source_state" ADD CONSTRAINT "source_state_source_id_sources_id_fk"
 ALTER TABLE "source_state" ADD CONSTRAINT "source_state_workspace_id_workspaces_id_fk" FOREIGN KEY ("workspace_id") REFERENCES "public"."workspaces"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "source_state" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "source_state" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
-CREATE POLICY workspace_isolation ON "source_state" USING (fw_visible(workspace_id)) WITH CHECK (fw_visible(workspace_id));
+CREATE POLICY workspace_isolation ON "source_state" USING (ol_visible(workspace_id)) WITH CHECK (ol_visible(workspace_id));
 --> statement-breakpoint
 ALTER TABLE "source_days" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "source_days" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
-CREATE POLICY workspace_isolation ON "source_days" USING (fw_visible(workspace_id)) WITH CHECK (fw_visible(workspace_id));
+CREATE POLICY workspace_isolation ON "source_days" USING (ol_visible(workspace_id)) WITH CHECK (ol_visible(workspace_id));
 --> statement-breakpoint
 ALTER TABLE "source_rejections" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "source_rejections" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
-CREATE POLICY workspace_isolation ON "source_rejections" USING (fw_visible(workspace_id)) WITH CHECK (fw_visible(workspace_id));
+CREATE POLICY workspace_isolation ON "source_rejections" USING (ol_visible(workspace_id)) WITH CHECK (ol_visible(workspace_id));

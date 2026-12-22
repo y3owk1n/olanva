@@ -215,7 +215,7 @@ export const configVersions = pgTable(
   (t) => [primaryKey({ columns: [t.workspaceId, t.version] })],
 );
 
-// Events as routed, kept for FW_EVENT_RETENTION_DAYS (B34, B37).
+// Events as routed, kept for OLANVA_EVENT_RETENTION_DAYS (B34, B37).
 export const events = pgTable(
   "events",
   {
@@ -301,7 +301,7 @@ export const destinationState = pgTable(
   (t) => [primaryKey({ columns: [t.workspaceId, t.destination] })],
 );
 
-// What Fluxwren last wrote to an app's record, so a write that changes nothing is skipped (B187).
+// What Olanva last wrote to an app's record, so a write that changes nothing is skipped (B187).
 export const destinationValues = pgTable(
   "destination_values",
   {
@@ -314,7 +314,7 @@ export const destinationValues = pgTable(
   (t) => [primaryKey({ columns: [t.workspaceId, t.destination, t.key] })],
 );
 
-// Vendor credentials, encrypted with FW_SECRET_KEY, never returned (B124).
+// Vendor credentials, encrypted with OLANVA_SECRET_KEY, never returned (B124).
 export const connections = pgTable(
   "connections",
   {
@@ -398,7 +398,7 @@ export const auditLog = pgTable(
   (t) => [index().on(t.workspaceId, t.at)],
 );
 
-// A replay asked for in the console or by `fluxwren replay`, run by the worker (B36).
+// A replay asked for in the console or by `olanva replay`, run by the worker (B36).
 export const replays = pgTable(
   "replays",
   {

@@ -14,7 +14,7 @@ export function Bare({ email, title, lede, action, children }: { email: string; 
     <div className="min-h-svh">
       <header className="border-b bg-sidebar">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-8 px-6">
-          <Link to="/" aria-label="Fluxwren home" className="py-4">
+          <Link to="/" aria-label="Olanva home" className="py-4">
             <Wordmark className="text-xl" />
           </Link>
           <nav aria-label="Main" className="flex gap-1 self-stretch max-sm:order-last max-sm:-mx-3 max-sm:basis-full">

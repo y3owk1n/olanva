@@ -2,7 +2,7 @@ import semver from "semver";
 import { z } from "zod";
 import { kitVersion } from "./version.js";
 
-// What a package.json's fluxwren field declares, read from the registry before anything runs
+// What a package.json's olanva field declares, read from the registry before anything runs
 // (B201). Fields a newer kit adds are dropped here, so a newer plugin never breaks an older host
 // on a field alone (B236).
 export const manifestSchema = z.object({
@@ -31,5 +31,5 @@ export type Manifest = z.infer<typeof manifestSchema>;
 // Why this kit can't run a plugin that names the range, or nothing when it can (B236).
 export function kitMismatch(range: string | undefined): string | undefined {
   if (range === undefined || semver.satisfies(kitVersion, range)) return undefined;
-  return `it works with plugin kit ${range}, and this Fluxwren has ${kitVersion}`;
+  return `it works with plugin kit ${range}, and this Olanva has ${kitVersion}`;
 }

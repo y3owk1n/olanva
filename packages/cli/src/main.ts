@@ -3,24 +3,24 @@ import { randomBytes } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { sql } from "drizzle-orm";
-import { createAuth } from "@fluxwren/auth";
-import { asSystem, connect, hashSecret, inWorkspace, members, newSecret, newWriteKey, sources, workspaces } from "@fluxwren/db";
-import { TAIL_CHANNEL, type TailSummary } from "@fluxwren/spec";
+import { createAuth } from "@olanva/auth";
+import { asSystem, connect, hashSecret, inWorkspace, members, newSecret, newWriteKey, sources, workspaces } from "@olanva/db";
+import { TAIL_CHANNEL, type TailSummary } from "@olanva/spec";
 import { planTypes } from "./types.js";
 
 const USAGE = `usage:
-  fluxwren admin create --email <email> [--name <name>] [--json]
-  fluxwren workspace create <name> [--owner <email>] [--kind shop|leads|both] [--currency USD] [--json]
-  fluxwren source create --workspace <id> --name <name> --type browser|server [--origin <url>]... [--auth writeKey] [--json]
-  fluxwren tail [--workspace <id>] [--source <id>] [--event <name>] [--id <anonymous or user id>] [--json]
-  fluxwren replay --destination <name>... (--dead | --from <time> --to <time>) [--force] [--json]
-  fluxwren erase (--email <e> | --phone <p> | --user-id <id> | --anonymous-id <id> | --id <type>:<value>) [--json]
-  fluxwren export (--email <e> | --phone <p> | --user-id <id> | --anonymous-id <id> | --id <type>:<value>) --out <file>
-  fluxwren doctor [--json]
-  fluxwren types [--out <file>]
+  olanva admin create --email <email> [--name <name>] [--json]
+  olanva workspace create <name> [--owner <email>] [--kind shop|leads|both] [--currency USD] [--json]
+  olanva source create --workspace <id> --name <name> --type browser|server [--origin <url>]... [--auth writeKey] [--json]
+  olanva tail [--workspace <id>] [--source <id>] [--event <name>] [--id <anonymous or user id>] [--json]
+  olanva replay --destination <name>... (--dead | --from <time> --to <time>) [--force] [--json]
+  olanva erase (--email <e> | --phone <p> | --user-id <id> | --anonymous-id <id> | --id <type>:<value>) [--json]
+  olanva export (--email <e> | --phone <p> | --user-id <id> | --anonymous-id <id> | --id <type>:<value>) --out <file>
+  olanva doctor [--json]
+  olanva types [--out <file>]
 
 admin, workspace, source and tail are operator commands over DATABASE_URL.
-replay, erase, export, doctor and types use the admin API: FLUXWREN_API_URL and FLUXWREN_API_KEY (made in the console).`;
+replay, erase, export, doctor and types use the admin API: OLANVA_API_URL and OLANVA_API_KEY (made in the console).`;
 
 function fail(message: string): never {
   process.stderr.write(`${message}\n`);
@@ -54,8 +54,8 @@ async function tail(db: ReturnType<typeof connect>, f: TailFilter): Promise<void
 
 // A client for the admin API, as the key's user in the key's workspace.
 async function api() {
-  const base = (process.env["FLUXWREN_API_URL"] ?? fail("FLUXWREN_API_URL is not set")).replace(/\/$/, "");
-  const key = process.env["FLUXWREN_API_KEY"] ?? fail("FLUXWREN_API_KEY is not set. Make one in the console under API keys");
+  const base = (process.env["OLANVA_API_URL"] ?? fail("OLANVA_API_URL is not set")).replace(/\/$/, "");
+  const key = process.env["OLANVA_API_KEY"] ?? fail("OLANVA_API_KEY is not set. Make one in the console under API keys");
   const call = async (method: string, path: string, body?: unknown) => {
     const res = await fetch(`${base}/api/v1${path}`, {
       method,
@@ -226,8 +226,8 @@ async function main(argv: string[]): Promise<void> {
       const email = values.email ?? fail("--email is required");
       const auth = createAuth({
         pool: db.$client,
-        secret: process.env["FW_AUTH_SECRET"] ?? fail("FW_AUTH_SECRET is not set"),
-        baseURL: process.env["FW_PUBLIC_URL"] ?? "http://localhost",
+        secret: process.env["OLANVA_AUTH_SECRET"] ?? fail("OLANVA_AUTH_SECRET is not set"),
+        baseURL: process.env["OLANVA_PUBLIC_URL"] ?? "http://localhost",
       });
       const existing = await db.$client.query<{ id: string }>(`update auth."user" set role = 'admin' where lower(email) = lower($1) returning id`, [email]);
       if (existing.rows[0]) {
@@ -249,7 +249,7 @@ async function main(argv: string[]): Promise<void> {
         const [w] = await tx.insert(workspaces).values({ name, kind, ...(currency && { currency }) }).returning();
         if (owner) {
           const u = await tx.execute<{ id: string }>(sql`select id from auth."user" where lower(email) = lower(${owner})`);
-          if (!u.rows[0]) fail(`no user with the email ${owner}. Create one with: fluxwren admin create --email ${owner}`);
+          if (!u.rows[0]) fail(`no user with the email ${owner}. Create one with: olanva admin create --email ${owner}`);
           await tx.insert(members).values({ workspaceId: w!.id, userId: u.rows[0].id, role: "owner" });
         }
         return w!;
@@ -304,5 +304,5 @@ async function main(argv: string[]): Promise<void> {
 try {
   await main(process.argv.slice(2));
 } catch (err) {
-  fail(`fluxwren: ${err instanceof Error ? err.message : String(err)}`);
+  fail(`olanva: ${err instanceof Error ? err.message : String(err)}`);
 }

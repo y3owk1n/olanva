@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DEFAULT_PII_PATHS } from "@fluxwren/spec";
+import { DEFAULT_PII_PATHS } from "@olanva/spec";
 import type { Config, PlanEntry } from "./schema.js";
 
 // One broken rule. rule is stable across events (array indexes folded), so violations count by it (B63).

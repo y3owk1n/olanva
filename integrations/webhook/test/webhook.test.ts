@@ -8,7 +8,7 @@ test("B230 one event per request posts each event as the body and answers each o
     bodies.push(body);
     return new Response("{}", { status: body.messageId === "m2" ? 500 : 200 });
   }) as unknown as typeof fetch;
-  const settings = webhook.settings.parse({ url: "https://hooks.example/fw", each: true });
+  const settings = webhook.settings.parse({ url: "https://hooks.example/ol", each: true });
   const events = ["m1", "m2", "m3"].map((messageId) => ({ type: "track", event: "Order Completed", messageId }));
   const results = await webhook.server!.send(events, settings, { fetch: fakeFetch, now: () => new Date() });
   expect(bodies).toHaveLength(3);

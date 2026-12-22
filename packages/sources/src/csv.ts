@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import type { SourceEvent } from "@fluxwren/plugin-kit";
+import type { SourceEvent } from "@olanva/plugin-kit";
 import { amountOf, dayOrderOf, decimalOf, momentOf, type DayOrder } from "./reading.js";
 
 // B188: a CSV file mapped to people or events. Every row becomes one event, as a connector's would.

@@ -1,10 +1,10 @@
 import { createHash, randomBytes } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { and, eq, inArray } from "drizzle-orm";
-import { catalogue } from "@fluxwren/destinations";
-import { asSystem, cspReports, deliveries } from "@fluxwren/db";
-import { fakeVendor, seedConfig, via, type FakeVendor } from "@fluxwren/testkit";
-import { applyReceipts, deliverDue, routeBatch, VersionCache } from "@fluxwren/worker";
+import { catalogue } from "@olanva/destinations";
+import { asSystem, cspReports, deliveries } from "@olanva/db";
+import { fakeVendor, seedConfig, via, type FakeVendor } from "@olanva/testkit";
+import { applyReceipts, deliverDue, routeBatch, VersionCache } from "@olanva/worker";
 import { snippet } from "../fixtures/snippet.js";
 import { startSite, type Site } from "../fixtures/site.js";
 
@@ -40,7 +40,7 @@ test.afterAll(async () => {
   await site.close();
 });
 
-const loaded = (page: Page) => page.waitForFunction(() => !Array.isArray((window as unknown as { fluxwren: unknown }).fluxwren));
+const loaded = (page: Page) => page.waitForFunction(() => !Array.isArray((window as unknown as { olanva: unknown }).olanva));
 
 test("B40 a both-path event goes through the pixel and the Conversions API under the same event id, and both deliveries are kept", async ({ page }) => {
   await page.route("https://connect.facebook.net/**", (r) => r.fulfill({ contentType: "application/javascript", body: FBEVENTS }));
@@ -55,7 +55,7 @@ test("B40 a both-path event goes through the pixel and the Conversions API under
   page.on("response", (r) => void served.push(r.text().catch(() => "")));
   await page.goto(site.origin);
   await loaded(page);
-  const id = await page.evaluate(() => (window as unknown as { fluxwren: { track: (e: string, p: object) => string } }).fluxwren.track("Order Completed", { order_id: "o-1", revenue: 30, currency: "USD", email: " Ann@Shop.Example" }));
+  const id = await page.evaluate(() => (window as unknown as { olanva: { track: (e: string, p: object) => string } }).olanva.track("Order Completed", { order_id: "o-1", revenue: 30, currency: "USD", email: " Ann@Shop.Example" }));
 
   const calls = () => page.evaluate(() => (window as unknown as { __fbq?: unknown[][] }).__fbq ?? []);
   await expect.poll(calls, { timeout: 10_000 }).toContainEqual(["trackSingle", "1234567890", "Purchase", { value: 30, currency: "USD", order_id: "o-1" }, { eventID: id }]);
@@ -64,7 +64,7 @@ test("B40 a both-path event goes through the pixel and the Conversions API under
   const tt = () => page.evaluate(() => (window as unknown as { ttq: { _i: Record<string, unknown[]> } }).ttq._i["C9ABCDEF1234567890"]!.slice());
   await expect.poll(tt).toContainEqual(["track", "Purchase", { value: 30, currency: "USD", order_id: "o-1" }, { event_id: id }]);
   // GA4 is on the page only, by default, in a data layer of its own.
-  const gtag = () => page.evaluate(() => ((window as unknown as { fwDataLayer?: IArguments[] }).fwDataLayer ?? []).map((a) => Array.from(a)));
+  const gtag = () => page.evaluate(() => ((window as unknown as { olDataLayer?: IArguments[] }).olDataLayer ?? []).map((a) => Array.from(a)));
   await expect.poll(gtag).toContainEqual(["event", "purchase", { currency: "USD", value: 30, transaction_id: "o-1", send_to: "G-ABC123" }]);
   expect(await gtag()).toContainEqual(["config", "G-ABC123", { send_page_view: false }]);
   expect(await page.evaluate(() => (window as unknown as { dataLayer?: unknown[] }).dataLayer?.length ?? 0)).toBe(0);
@@ -104,7 +104,7 @@ test("B133 a host a part needs that the site's CSP blocks is reported, named wit
   });
   await page.goto(`${site.origin}/strict`);
   await loaded(page);
-  await page.evaluate(() => (window as unknown as { fluxwren: { track: (e: string, p: object) => string } }).fluxwren.track("Order Completed", { order_id: "o-2", revenue: 1, currency: "USD" }));
+  await page.evaluate(() => (window as unknown as { olanva: { track: (e: string, p: object) => string } }).olanva.track("Order Completed", { order_id: "o-2", revenue: 1, currency: "USD" }));
   const reports = () => asSystem(site.t.db, (tx) => tx.select({ destination: cspReports.destination, host: cspReports.host, directive: cspReports.directive }).from(cspReports).where(eq(cspReports.workspaceId, site.workspaceId)));
   await expect.poll(reports, { timeout: 10_000 }).toContainEqual({ destination: "meta", host: "connect.facebook.net", directive: "script-src" });
   expect(await reports()).toContainEqual({ destination: "ga4", host: "www.googletagmanager.com", directive: "script-src" });
@@ -115,8 +115,8 @@ test("B138 an override's condition holds on the page too: a tag fires only for e
   await page.goto(site.origin);
   await loaded(page);
   const [free, paid] = await page.evaluate(() => {
-    const fw = (window as unknown as { fluxwren: { track: (e: string, p: object) => string } }).fluxwren;
-    return [fw.track("Signed Up", { plan: "free" }), fw.track("Signed Up", { plan: "pro" })];
+    const ol = (window as unknown as { olanva: { track: (e: string, p: object) => string } }).olanva;
+    return [ol.track("Signed Up", { plan: "free" }), ol.track("Signed Up", { plan: "pro" })];
   });
   const calls = () => page.evaluate(() => ((window as unknown as { __fbq?: unknown[][] }).__fbq ?? []).filter((c) => String(c[0]).startsWith("track") && c[1] === "9999999999"));
   await expect.poll(calls, { timeout: 10_000 }).toEqual([["trackSingle", "9999999999", "CompleteRegistration", {}, { eventID: paid }]]);

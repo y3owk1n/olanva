@@ -18,4 +18,4 @@ ALTER TABLE "ad_costs" ADD CONSTRAINT "ad_costs_source_id_sources_id_fk" FOREIGN
 CREATE INDEX "ad_costs_workspace_id_day_index" ON "ad_costs" USING btree ("workspace_id","day");--> statement-breakpoint
 ALTER TABLE "ad_costs" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "ad_costs" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
-CREATE POLICY workspace_isolation ON "ad_costs" USING (fw_visible(workspace_id)) WITH CHECK (fw_visible(workspace_id));
+CREATE POLICY workspace_isolation ON "ad_costs" USING (ol_visible(workspace_id)) WITH CHECK (ol_visible(workspace_id));

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { browserParts } from "@fluxwren/destinations";
-import { freshDatabase, seedConfig, seedSource, type TestDatabase } from "@fluxwren/testkit";
+import { browserParts } from "@olanva/destinations";
+import { freshDatabase, seedConfig, seedSource, type TestDatabase } from "@olanva/testkit";
 import { createIngest } from "../src/app.js";
 
 let t: TestDatabase;

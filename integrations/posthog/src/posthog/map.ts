@@ -1,4 +1,4 @@
-import type { RoutedEvent } from "@fluxwren/plugin-kit";
+import type { RoutedEvent } from "@olanva/plugin-kit";
 
 // Pure, so the browser part shares it. Field names from posthog.com/docs/api/capture (read 2026-12-21).
 export type PostHogSettings = { host: string; apiKey: string; groupType: string; projectId?: string | undefined; personalApiKey?: string | undefined };
@@ -12,7 +12,7 @@ export function mapPostHog(e: RoutedEvent, s: PostHogSettings): PostHogEvent | n
   const props = (ev["properties"] ?? {}) as Record<string, unknown>;
   const ctx = (ev["context"] ?? {}) as Record<string, any>;
   const page = (ctx["page"] ?? {}) as Record<string, unknown>;
-  const common: Record<string, unknown> = { $lib: "fluxwren", ...(ctx["ip"] ? { $ip: ctx["ip"] } : {}) };
+  const common: Record<string, unknown> = { $lib: "olanva", ...(ctx["ip"] ? { $ip: ctx["ip"] } : {}) };
   const userId = ev["userId"] as string | undefined;
   const anonymousId = ev["anonymousId"] as string | undefined;
   const timestamp = (ev["timestamp"] ?? ev["receivedAt"]) as string | undefined;

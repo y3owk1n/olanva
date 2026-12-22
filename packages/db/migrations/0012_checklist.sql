@@ -24,10 +24,10 @@ ALTER TABLE checklist ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
 ALTER TABLE checklist FORCE ROW LEVEL SECURITY;
 --> statement-breakpoint
-CREATE POLICY workspace_isolation ON checklist USING (fw_visible(workspace_id)) WITH CHECK (fw_visible(workspace_id));
+CREATE POLICY workspace_isolation ON checklist USING (ol_visible(workspace_id)) WITH CHECK (ol_visible(workspace_id));
 --> statement-breakpoint
 ALTER TABLE install_links ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
 ALTER TABLE install_links FORCE ROW LEVEL SECURITY;
 --> statement-breakpoint
-CREATE POLICY workspace_isolation ON install_links USING (fw_visible(workspace_id)) WITH CHECK (fw_visible(workspace_id));
+CREATE POLICY workspace_isolation ON install_links USING (ol_visible(workspace_id)) WITH CHECK (ol_visible(workspace_id));

@@ -1,4 +1,4 @@
-import { register } from "@fluxwren/plugin-kit/browser";
+import { register } from "@olanva/plugin-kit/browser";
 import { part } from "./browser.js";
 
 register("tiktok", part);

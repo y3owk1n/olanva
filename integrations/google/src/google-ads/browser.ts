@@ -1,6 +1,6 @@
-import { hashOnPage, type BrowserPart } from "@fluxwren/plugin-kit/browser";
+import { hashOnPage, type BrowserPart } from "@olanva/plugin-kit/browser";
 import { gtag, loadGtag } from "../google/gtag.js";
-import { commerce, contact } from "@fluxwren/plugin-kit/standard";
+import { commerce, contact } from "@olanva/plugin-kit/standard";
 import { transactionOf, type GoogleAdsSettings } from "./map.js";
 
 const GRANTED = { ad_storage: "granted", ad_user_data: "granted", ad_personalization: "granted" } as const;
