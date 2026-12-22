@@ -598,19 +598,14 @@ Dittofeed beside Olanva.
 
 Sources and destinations share one module contract and one catalogue. The catalogue ships with the core modules. An admin can install
 more from files that hold a module, and a marketer can then use
-them like any other. Self-hosted, an installed plugin is trusted code that
-runs in the worker, and a plugin with a browser part needs a separate admin
-switch because it lands on the site. Each plugin declares the hosts it calls
-and the purposes it needs, and the console shows both before install. The
-hosts are the author's statement. Nothing holds server code to them until a
-sandbox exists, and the console says so. Why:
-nobody can build every integration, and a public module contract lets the
-community and the marketer's own engineers add the tool the team uses.
-Running untrusted plugins for many customers needs sandboxing, which comes
-with a hosted mode (D36).
+them like any other. Its code runs sealed, with the
+permissions it asked for and an admin allowed (D42), and a script for the site needs
+a separate admin switch. Why: nobody can build every integration, and a public
+module contract lets the community and the marketer's own engineers add the tool the
+team uses.
 
 Distribution: Postgres keeps each plugin's file with its hash (D40). Every
-container unpacks it into its plugin directory, at start and whenever the set
+container reads it at start and whenever the set
 changes, and refuses a file whose hash differs, so all replicas run the same
 code. A change needs no restart: each process checks the set every few
 seconds (B235).
@@ -750,8 +745,7 @@ multi-tenant mode.
 Why: an edge collector would add only validation and buffering at the edge
 while the collector is down, which the browser's queue already covers (B9).
 A hosted mode is a business of its own: sign-up, isolating each customer's
-compute and secrets, OAuth apps registered with each vendor (D19), and
-sandboxing for plugins that are trusted code self-hosted (D30). Transforms
+compute and secrets, and OAuth apps registered with each vendor (D19). Transforms
 are a fixed list (D21), so they need no sandbox. Each waits for a team that
 wants Olanva run for them.
 
@@ -789,8 +783,7 @@ index that cannot be reached keeps the last copy and blocks nothing new.
 Why: a blocklist the host enforces is how Home Assistant, VS Code and
 Obsidian stop a bad version after its first review passed.
 
-Not yet: sandboxing (D36), paid plugins, and a way to upgrade one built-in
-ahead of a release.
+Not yet: paid plugins, and a way to upgrade one built-in ahead of a release.
 
 ## D38. Olanva shows marketers their own numbers
 
@@ -937,3 +930,34 @@ the problem with every client.
 This is a judgement. No customer has been asked. It holds if marketers shown the
 pitch compare it to an attribution tool or to GA4, and is wrong if they don't.
 The message itself is in `.agents/product-marketing.md`.
+
+## D42. A plugin asks, an admin allows, and a seal holds it to that
+
+A plugin's manifest asks for what it needs: the hosts it sends to, settings that
+hold an address of the person's own, personal details, bringing data in, and a
+script on the site. An admin sees these in plain words and allows them by adding it.
+Personal details and the script can be switched off later.
+
+Its code runs in QuickJS, a JavaScript engine compiled to WebAssembly, one per
+plugin in each process. Nothing of the machine is in there. It can ask Olanva
+for a few things: a request, held to its hosts at every redirect, a hash, the time
+and random bytes. It has 64 MB, and a second to think at a stretch. Past that it
+is stopped and started again, and one stopped three times in ten minutes is left
+alone until they are over.
+
+Why: Olanva holds every customer's details, and a permission that nothing enforces
+is only a promise. WordPress plugins are attacked through updates to ones people
+already trust (research/plugin-ecosystem.md), so what a plugin can do has to hold
+after the day it was added. Our own tools run sealed with the same results, all
+but the warehouses.
+
+Not chosen: Node's permission flags, whose own docs say they don't stop malicious
+code. A container per plugin, which asks too much of a small server. `node:vm`, which
+isn't a security boundary.
+
+What it doesn't do: a script on a page can't be sealed, so it is off by default and
+the switch warns. Personal details are found by the field's name, and emails
+by their shape, so one typed into a note under another name isn't, unless it is an email.
+What a tool does with the data it was allowed is its own business.
+
+A plugin can't be a warehouse. Built-ins ship with Olanva and aren't sealed.

@@ -35,6 +35,7 @@
           "eu.i.posthog.com"
         ],
         "purposes": [],
+        "personal": true,
         "browser": "dist/browser/posthog.iife.js"
       }
     ]

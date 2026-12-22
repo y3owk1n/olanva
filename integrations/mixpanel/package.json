@@ -38,6 +38,7 @@
           "api-in.mixpanel.com"
         ],
         "purposes": [],
+        "personal": true,
         "browser": "dist/browser/mixpanel.iife.js"
       }
     ]

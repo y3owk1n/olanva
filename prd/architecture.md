@@ -418,7 +418,7 @@ field, read from the file before it is kept and shown to the admin
 (B201):
 
 ```ts
-olanva: { kit: "^0.1.0", modules: [{ kind: "destination" | "source", name, title, hosts: ["api.acme.example"], purposes: ["analytics"], browser?: "dist/acme.js" }] }
+olanva: { kit: "^0.1.0", modules: [{ kind: "destination" | "source", name, title, hosts: ["api.acme.example"], purposes: ["analytics"], hostSettings?: ["url"], personal?: true, browser?: "dist/acme.js" }] }
 ```
 
 Its entry exports `olanva = { destinations?: [...], sources?: [...] }`,
@@ -427,12 +427,11 @@ not declare. A built-in under `integrations/` has the same field and export,
 and the built-in catalogues are read from them (D37). The api keeps
 the file in `plugin_files` with its hash on the plugin's row. The api,
 ingest and worker check the plugins table at start and every few seconds
-after. Each unpacks a file it lacks into its own directory, with Olanva's own
-kit and zod beside it, refuses one whose hash differs from the row's, and
-swaps the catalogue in one step: new modules in with the declared purposes, removed ones out. A
-version gets its own directory because Node never imports a file path twice,
-so an upgrade must reach new paths. Old versions stay in memory until a
-restart. A plugin never takes a built-in module's name. Until the admin
+after. Each opens the file in a sealed engine with Olanva's own kit and zod (D42,
+`packages/plugins/src/sealed`), refuses one whose hash differs from the row's, and
+swaps the catalogue in one step: new modules in with the declared purposes, removed
+ones out, and their engines closed. In the catalogue is a stand-in for each module,
+whose functions ask the engine and whose requests go out through Olanva. A plugin never takes a built-in module's name. Until the admin
 enables its browser part, a destination with a server part runs server only,
 and one without is not loaded.
 
@@ -504,7 +503,7 @@ audience_syncs(audience, destination, list_id, last_sync_at, reconciled_at, vend
 audience_sent(audience, destination, profile_id, keys)                  # D25, the hashes the vendor holds
 trait_query_state(query, last_run_at, rows, matched, last_error)       # B113
 checklist(item, satisfied_at, last_seen_at)                           # D26
-plugins(package, kind, version, integrity, modules, browser, workspaces, blocked, installed_by)  # D30, for the whole instance, so no workspace and no row policy. workspaces the ids that may use it or null for all (B245), blocked the index's reason (D37)
+plugins(package, kind, version, integrity, modules, browser, personal, workspaces, blocked, installed_by)  # D30, for the whole instance, so no workspace and no row policy. personal whether it may see personal details (D42), workspaces the ids that may use it or null for all (B245), blocked the index's reason (D37)
 alerts(id, destination, rule, raised_at, cleared_at)
 ad_costs(workspace_id, source_id, day, campaign_id, campaign, platform, channel, spend, currency, clicks, impressions)  # B257
 fx_rates(currency, day, per_eur) # D39, the same for everyone, never changed once written
@@ -646,7 +645,7 @@ OLANVA_RAW_RETENTION_DAYS     default 90, the raw log's day partitions (B95)
 OLANVA_ROLLUP_DAYS            default 90, the audience lookback (D25)
 OLANVA_TRUSTED_PROXIES        proxies whose X-Forwarded-For the collector believes: CIDRs, comma separated, or "all"
                           behind a platform proxy (Vercel, Netlify). Default: loopback and private ranges
-OLANVA_PLUGIN_DIR             default ./plugins. Where each process unpacks its plugins (D30)
+OLANVA_PLUGIN_DIR             default ./plugins. Where each process keeps its plugins' scripts for the sites (D30)
 OLANVA_PLUGIN_INDEX           default unset, no index. The URL or file of the compiled plugin index (index/dist/index.json) the api lists and blocks from, read every 45 seconds (D37)
 ```
 

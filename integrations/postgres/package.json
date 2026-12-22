@@ -34,7 +34,8 @@
         "hosts": [],
         "purposes": [
           "analytics"
-        ]
+        ],
+        "personal": true
       }
     ]
   }

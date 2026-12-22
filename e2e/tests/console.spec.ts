@@ -1743,7 +1743,7 @@ test("B284 B285 an admin makes a tool from the example in its docs, sets it up, 
   await page.getByLabel(/^Use a file/).setInputFiles({ name: "acme-rewards.json", mimeType: "application/json", buffer: file });
   await expect(page.getByRole("dialog")).toContainText("Version 1.0.0, in place of 1.0.1");
   await expect(page.getByRole("dialog")).toContainText("There is no code in it");
-  await page.getByRole("button", { name: "Replace it" }).click();
+  await page.getByRole("button", { name: "Allow and replace" }).click();
   await expect(sheet).toBeVisible();
 
   // The same from a link, read by the server.
@@ -1756,7 +1756,7 @@ test("B284 B285 an admin makes a tool from the example in its docs, sets it up, 
   await page.getByLabel("Link to its file").fill("https://github.example/acme/releases/acme-linked.json");
   await page.getByRole("button", { name: "See what it does" }).click();
   await expect(page.getByRole("dialog", { name: "Add Acme Linked?" })).toContainText("There is no code in it");
-  await page.getByRole("button", { name: "Add it" }).click();
+  await page.getByRole("button", { name: "Allow and add" }).click();
   await expect(page.getByRole("dialog", { name: /^Acme Linked/ }).getByRole("link", { name: "Set up" })).toBeVisible();
 });
 

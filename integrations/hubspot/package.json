@@ -32,7 +32,8 @@
         "hosts": [
           "api.hubapi.com"
         ],
-        "purposes": []
+        "purposes": [],
+        "personal": true
       },
       {
         "kind": "source",

@@ -394,7 +394,7 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
     const body = raw.toString("utf8");
     const tally = (rejected?: string) => inWorkspace(db, source.workspaceId, (tx) => tallySource(tx, source, now, rejected, body));
     const [conn] = deps.secretKey && source.connection ? await inWorkspace(db, source.workspaceId, (tx) => tx.select().from(connections).where(and(eq(connections.workspaceId, source.workspaceId), eq(connections.name, source.connection!), isNull(connections.deletedAt)))) : [];
-    const hook = { header: (n: string) => c.req.header(n), raw, body };
+    const hook = { header: (n: string) => c.req.header(n), headers: c.req.header(), raw, body };
     const settings = module.settings.parse(source.settings);
     const refused = module.verify(hook, settings, conn ? decryptSecrets(deps.secretKey!, conn.secrets) : {}, now);
     if (refused) {

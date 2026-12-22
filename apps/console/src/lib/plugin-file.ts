@@ -1,8 +1,8 @@
 import { ApiFailure, call, type Declared } from "@/lib/api";
 
 // B284: a plugin given as a file. It goes as it is, first to be looked at and then to be added.
-// here: the version it would take the place of.
-export type Opened = { plugin: { kind: "file" | "tool"; package: string; version: string; integrity: string; manifest: { modules: Declared[] } }; taken?: string; here?: string };
+// here: the version it would take the place of, and before what that one asked for.
+export type Opened = { plugin: { kind: "file" | "tool"; package: string; version: string; integrity: string; manifest: { modules: Declared[] } }; taken?: string; here?: string; before?: { modules: Declared[] } };
 
 async function send<T>(path: string, file: Blob): Promise<T> {
   const res = await fetch(`/api/v1${path}`, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/octet-stream" }, body: file });

@@ -1,18 +1,19 @@
-import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readFile, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
-import { createRequire } from "node:module";
-import { dirname, join, resolve, sep } from "node:path";
-import { pathToFileURL } from "node:url";
+import { createHash, randomUUID } from "node:crypto";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { dirname, posix, resolve } from "node:path";
 import { eq } from "drizzle-orm";
 import { asSystem, pluginFiles, plugins, type Db } from "@olanva/db";
 import { browserParts, catalogue, type DestinationModule } from "@olanva/destinations";
 import { blockedBecause, check, kitMismatch, manifestSchema, pluginIndexSchema, toolFileSchema, toolManifest, toolModule, type IndexEntry, type Manifest, type Plugin, type ToolFile } from "@olanva/plugin-kit";
 import { connectors, type SourceModule } from "@olanva/sources";
+import { unseeing } from "./personal.js";
+import { Box } from "./sealed/box.js";
+import { remotePlugin } from "./sealed/remote.js";
 import { unpack } from "./tar.js";
 
-// D30, D40: a plugin is a file an admin gave, or a link to one. A packed package is trusted code, and
-// its package.json declares its modules, the hosts they call and the purposes they need, so the
-// console shows them before any of it runs (B201). A tool file has no code. No registry is asked.
+// D30, D40, D42: a plugin is a file an admin gave, or a link to one. A packed package is code, run
+// sealed. Its package.json declares its modules and asks for what they need, so the console shows
+// that before any of it runs (B201), and it gets no more. A tool file has no code.
 
 const NAME = /^(@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/;
 const VERSION = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
@@ -110,7 +111,7 @@ function unpacked(file: Buffer): Map<string, Buffer> {
     throw new PluginError(`The file can't be opened: ${err instanceof Error ? err.message : String(err)}`);
   }
 }
-type PackageJson = { name: string; version: string; dependencies?: Record<string, string>; peerDependencies?: Record<string, string>; olanva?: unknown };
+type PackageJson = { name: string; version: string; exports?: unknown; module?: string; main?: string; dependencies?: Record<string, string>; peerDependencies?: Record<string, string>; olanva?: unknown };
 function packageOf(files: Map<string, Buffer>): PackageJson {
   const text = files.get("package.json")?.toString("utf8");
   if (!text) throw new PluginError("This file isn't a packed plugin, as it has no package.json inside");
@@ -126,15 +127,14 @@ function packageOf(files: Map<string, Buffer>): PackageJson {
 }
 
 // What a process has loaded, by the version and browser switch it last saw.
-export type Loaded = { package: string; version: string; integrity: string; browser: boolean; status: "loaded" | "refused"; reason?: string };
+export type Loaded = { package: string; version: string; integrity: string; browser: boolean; personal: boolean; status: "loaded" | "refused"; reason?: string };
 
 type Row = typeof plugins.$inferSelect;
 // What a loaded plugin put in the catalogue, so it can be taken out again.
-type Added = { destinations: Map<string, DestinationModule<any>>; sources: Map<string, SourceModule<any>>; parts: Map<string, string> };
+type Added = { destinations: Map<string, DestinationModule<any>>; sources: Map<string, SourceModule<any>>; parts: Map<string, string>; box?: Box };
 
-// D30: the admin's plugins, kept in step with the plugins table while the process runs. Each file
-// unpacks into its own directory, so an upgrade imports new files rather than the copy Node
-// already holds. One whose hash differs from the one the admin saw is refused, so every replica
+// D30: the admin's plugins, kept in step with the plugins table while the process runs. Each runs in
+// a box of its own. One whose hash differs from the one the admin saw is refused, so every replica
 // runs the same code. A browser part is left out until an admin enables it (B201).
 export class Plugins {
   loaded: Loaded[] = [];
@@ -165,19 +165,19 @@ export class Plugins {
   private async run(): Promise<Loaded[]> {
     const now = (this.opts.now ?? Date.now)();
     const rows = await asSystem(this.db, (tx) => tx.select().from(plugins));
-    const seen = JSON.stringify(rows.map((r) => [r.package, r.kind, r.version, r.integrity, r.browser, r.blocked]).sort());
+    const seen = JSON.stringify(rows.map((r) => [r.package, r.kind, r.version, r.integrity, r.browser, r.personal, r.blocked]).sort());
     // A refused plugin is tried again now and then, as a full disk may have room.
     const retry = this.loaded.some((l) => l.status === "refused") && now - this.at >= (this.opts.retryMs ?? 60_000);
     if (seen === this.seen && !retry) return this.loaded;
 
     // Everything that waits happens first. The catalogue then changes in one step, as routing reads it.
-    const same = (r: Row) => this.loaded.find((l) => l.package === r.package && l.version === r.version && l.integrity === r.integrity && l.browser === r.browser && l.status === "loaded");
+    const same = (r: Row) => this.loaded.find((l) => l.package === r.package && l.version === r.version && l.integrity === r.integrity && l.browser === r.browser && l.personal === r.personal && l.status === "loaded");
     const next: Loaded[] = [];
     const adds = new Map<string, Added>();
     for (const r of rows) {
       // B240: a version the index blocks stops on every process, and says why.
       if (r.blocked) {
-        next.push({ package: r.package, version: r.version, integrity: r.integrity, browser: r.browser, status: "refused", reason: `The plugin index blocks this version: ${r.blocked}` });
+        next.push({ package: r.package, version: r.version, integrity: r.integrity, browser: r.browser, personal: r.personal, status: "refused", reason: `The plugin index blocks this version: ${r.blocked}` });
         continue;
       }
       const kept = same(r);
@@ -187,13 +187,13 @@ export class Plugins {
         continue;
       }
       try {
-        adds.set(r.package, r.kind === "tool" ? await described(this.db, r) : await prepare(this.db, r, this.opts));
-        next.push({ package: r.package, version: r.version, integrity: r.integrity, browser: r.browser, status: "loaded" });
+        adds.set(r.package, r.kind === "tool" ? await described(this.db, r) : await sealed(this.db, r, this.opts.dir));
+        next.push({ package: r.package, version: r.version, integrity: r.integrity, browser: r.browser, personal: r.personal, status: "loaded" });
       } catch (err) {
         // The process runs on, and events for these modules wait until it loads (B129).
         const reason = err instanceof Error ? err.message : String(err);
         process.stderr.write(`plugin ${r.package}@${r.version} not loaded: ${reason}\n`);
-        next.push({ package: r.package, version: r.version, integrity: r.integrity, browser: r.browser, status: "refused", reason });
+        next.push({ package: r.package, version: r.version, integrity: r.integrity, browser: r.browser, personal: r.personal, status: "refused", reason });
       }
     }
     for (const a of this.added.values()) {
@@ -206,6 +206,7 @@ export class Plugins {
       for (const [name, m] of a.sources) connectors[name] = m;
       for (const [name, path] of a.parts) browserParts.set(name, path);
     }
+    for (const a of this.added.values()) if (![...adds.values()].includes(a)) a.box?.close();
     this.added = adds;
     this.loaded = next;
     this.seen = seen;
@@ -222,74 +223,34 @@ async function fileOf(db: Db, r: Row): Promise<Buffer> {
   return kept.body;
 }
 async function described(db: Db, r: Row): Promise<Added> {
-  const module = toolModule(readTool(await fileOf(db, r)));
+  const file = readTool(await fileOf(db, r));
+  const module = held(r, toolManifest(file).modules[0]!, toolModule(file));
   if (coreName(module.name)) throw new Error(`${module.name} is a built-in module's name`);
   return { destinations: new Map([[module.name, module]]), sources: new Map(), parts: new Map() };
 }
 
-// Where a package this process runs is, for a plugin's own import of it to find.
-function given(name: string): string {
-  const here = createRequire(import.meta.url);
-  const kit = here.resolve("@olanva/plugin-kit");
-  // The kit's zod is the plugin's too, so settings made with it are read as made (B238).
-  const entry = name === "zod" ? createRequire(kit).resolve("zod") : kit;
-  const end = join("node_modules", name);
-  let dir = dirname(entry);
-  // A workspace package has no node_modules in its real path, and its code is one folder down.
-  if (!entry.includes(end)) return dirname(dir);
-  while (!dir.endsWith(end)) dir = dirname(dir);
-  return dir;
-}
-
-// A plugin's file, unpacked into its own directory beside the kit and zod it can import. Made
-// aside and moved into place, so a half written one is never loaded.
-async function laid(db: Db, r: Row, dir: string): Promise<string> {
-  const own = join(dir, "versions", `${r.package.replace("/", "+")}@${r.version}-${createHash("sha256").update(r.integrity).digest("hex").slice(0, 12)}`);
-  const root = resolve(own, "node_modules", r.package);
-  if (await stat(root).then(() => true, () => false)) return root;
-  await mkdir(join(dir, "versions"), { recursive: true });
-  const aside = await mkdtemp(join(dir, "versions", ".new-"));
-  try {
-    const to = resolve(aside, "node_modules", r.package);
-    for (const [path, body] of unpacked(await fileOf(db, r))) {
-      const full = inside(to, path);
-      await mkdir(dirname(full), { recursive: true });
-      await writeFile(full, body);
-    }
-    for (const name of GIVEN) {
-      const link = resolve(aside, "node_modules", name);
-      await mkdir(dirname(link), { recursive: true });
-      await symlink(given(name), link, "dir").catch((err: NodeJS.ErrnoException) => {
-        if (err.code !== "EEXIST") throw err;
-      });
-    }
-    await rename(aside, own).catch(async (err: NodeJS.ErrnoException) => {
-      // Another process sharing the directory was first.
-      if (err.code !== "ENOTEMPTY" && err.code !== "EEXIST") throw err;
-    });
-  } finally {
-    await rm(aside, { recursive: true, force: true });
-  }
-  return root;
-}
-
-async function prepare(db: Db, r: Row, opts: { dir: string }): Promise<Added> {
+async function sealed(db: Db, r: Row, dir: string): Promise<Added> {
   // B236: a host upgrade can leave an installed plugin outside the kit range it names.
   const mismatch = kitMismatch(manifestSchema.parse(r.modules).kit);
   if (mismatch) throw new Error(mismatch);
-  return load(r, await laid(db, r, opts.dir));
+  const files = unpacked(await fileOf(db, r));
+  const approved = manifestSchema.parse(r.modules);
+  const box = await Box.open(r.package, entryOf(packageOf(files)), files, [...new Set(approved.modules.flatMap((m) => m.hosts))]);
+  try {
+    return { ...(await modules(r, remotePlugin(box, approved), files, dir)), box };
+  } catch (err) {
+    box.close();
+    throw err;
+  }
 }
 
-// The module code at root, held to the manifest the admin was shown.
-async function load(r: Row, root: string): Promise<Added> {
-  const pj = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
-  const mod = await import(pathToFileURL(inside(root, entryOf(pj))).href);
-  const exported = (mod.olanva ?? mod.default?.olanva ?? mod.default ?? {}) as Plugin;
-  // B238: the same contract check a built-in passes, against the manifest the admin was shown.
-  const { manifest, problems } = check(r.modules, exported);
+// The plugin's modules, held to the manifest the admin was shown.
+async function modules(r: Row, plugin: Plugin, files: Map<string, Buffer>, dir: string): Promise<Added> {
+  // B238: the same contract check a built-in passes.
+  const { manifest, problems } = check(r.modules, plugin);
   if (problems.length) throw new Error(problems.join(". "));
-  const dest = new Map((exported.destinations ?? []).map((m) => [m.name, m]));
-  const src = new Map((exported.sources ?? []).map((m) => [m.name, m]));
+  const dest = new Map((plugin.destinations ?? []).map((m) => [m.name, m]));
+  const src = new Map((plugin.sources ?? []).map((m) => [m.name, m]));
 
   const added: Added = { destinations: new Map(), sources: new Map(), parts: new Map() };
   for (const spec of manifest.modules) {
@@ -298,12 +259,9 @@ async function load(r: Row, root: string): Promise<Added> {
       added.sources.set(spec.name, src.get(spec.name)!);
       continue;
     }
-    const m = dest.get(spec.name)!;
-    const module = { ...m, purposes: spec.purposes };
+    const module = held(r, spec, { ...dest.get(spec.name)!, purposes: spec.purposes });
     if (spec.browser && r.browser) {
-      const part = inside(root, spec.browser);
-      await stat(part);
-      added.parts.set(spec.name, part);
+      added.parts.set(spec.name, await partOf(r, spec.browser, files, dir));
       added.destinations.set(spec.name, module);
     } else if (module.server) {
       // Off the site until an admin enables the browser part, so server only meanwhile.
@@ -314,8 +272,23 @@ async function load(r: Row, root: string): Promise<Added> {
   return added;
 }
 
+// D42: personal details go to a tool that asked for them and that an admin allows.
+const held = (r: Row, spec: Manifest["modules"][number], m: DestinationModule<any>) => (spec.personal && r.personal ? m : unseeing(m));
+
+// Its browser part, as a file the collector can put on a site.
+async function partOf(r: Row, path: string, files: Map<string, Buffer>, dir: string): Promise<string> {
+  const body = files.get(posix.normalize(path));
+  if (!body) throw new Error(`its browser part ${path} isn't inside its file`);
+  const to = resolve(dir, "parts", `${createHash("sha256").update(body).digest("hex")}.js`);
+  await mkdir(dirname(to), { recursive: true });
+  const aside = `${to}.${randomUUID()}`;
+  await writeFile(aside, body);
+  await rename(aside, to);
+  return to;
+}
+
 // The file its package exports, as Node would import it.
-function entryOf(pj: { exports?: unknown; module?: string; main?: string }): string {
+function entryOf(pj: PackageJson): string {
   const pick = (v: unknown): string | undefined => {
     if (typeof v === "string") return v;
     if (v && typeof v === "object") {
@@ -325,13 +298,6 @@ function entryOf(pj: { exports?: unknown; module?: string; main?: string }): str
     return undefined;
   };
   return pick(pj.exports) ?? pj.module ?? pj.main ?? "index.js";
-}
-
-// A path the package names, refused if it leads outside the package.
-function inside(root: string, path: string): string {
-  const full = resolve(root, path);
-  if (!full.startsWith(root + sep)) throw new Error(`${path} is outside the package`);
-  return full;
 }
 
 // D37: the plugin index the api lists from and blocks by, read from OLANVA_PLUGIN_INDEX, a URL or

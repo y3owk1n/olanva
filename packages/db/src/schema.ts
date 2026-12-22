@@ -871,6 +871,8 @@ export const plugins = pgTable("plugins", {
   integrity: text().notNull(),
   modules: jsonb().notNull(),
   browser: boolean().notNull().default(false),
+  // Off, and personal details are kept from it though it asks for them (D42).
+  personal: boolean().notNull().default(true),
   // The ids of the workspaces that may use it, or null for every one (B245).
   workspaces: jsonb().$type<string[]>(),
   // Why the plugin index blocks this version, kept so every process stops it (B240).

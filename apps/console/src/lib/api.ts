@@ -180,7 +180,7 @@ export type Tier = "built-in" | "verified" | "community";
 export type Listed = { package: string; kind: "destination" | "source"; name: string; title: string; category: Module["category"]; tier: Tier; description: string; owner: string; repo: string; latest: Latest | null };
 export const mayUse = (t: { plugin: PluginOf | null }, workspace: string) => !t.plugin?.workspaces || t.plugin.workspaces.includes(workspace);
 // What a plugin says one of its tools does (B201).
-export type Declared = { kind: "destination" | "source"; name: string; title: string; hosts: string[]; purposes: string[]; browser?: string };
+export type Declared = { kind: "destination" | "source"; name: string; title: string; hosts: string[]; purposes: string[]; personal?: boolean; hostSettings?: string[]; browser?: string };
 // Where a listed plugin's file is.
 export type Latest = { version: string; url: string; integrity: string };
 export type InstalledPlugin = {
@@ -192,6 +192,7 @@ export type InstalledPlugin = {
   version: string;
   integrity: string;
   modules: { modules: Declared[] };
+  personal: boolean;
   browser: boolean;
   installedBy: string;
   installedAt: string;

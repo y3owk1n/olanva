@@ -35,7 +35,8 @@
           "api2.amplitude.com",
           "api.eu.amplitude.com"
         ],
-        "purposes": []
+        "purposes": [],
+        "personal": true
       }
     ]
   }

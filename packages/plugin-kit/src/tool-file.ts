@@ -104,7 +104,11 @@ export function hostOf(url: string): string {
   const host = URL_SHAPE.exec(url)?.[1] ?? "";
   return host.replace(/^\{\{[^{}]*\}\}\./, "*.").toLowerCase();
 }
-export const toolManifest = (f: ToolFile): Manifest => ({ modules: [{ kind: "destination", name: f.name, title: f.title, hosts: [hostOf(f.request.url)], purposes: f.purposes }] });
+// What says who someone is, so an admin is asked for it (D42).
+const PERSONAL = /^(person\.(email|phone|firstName|lastName)|(traits|properties)\.(e-?mail|phone|mobile|name|first_?name|last_?name|address|birthday)\b)/i;
+export const toolManifest = (f: ToolFile): Manifest => ({
+  modules: [{ kind: "destination", name: f.name, title: f.title, hosts: [hostOf(f.request.url)], purposes: f.purposes, ...(strings(f.request.body as Json).some(([, t]) => holes(t).some((h) => PERSONAL.test(h))) && { personal: true }) }],
+});
 
 const at = (v: unknown, path: string): unknown => path.split(".").reduce<unknown>((x, k) => (x && typeof x === "object" ? (x as Record<string, unknown>)[k] : undefined), v);
 

@@ -32,7 +32,8 @@
         "name": "webhook",
         "title": "Webhook",
         "hosts": [],
-        "purposes": []
+        "purposes": [],
+        "personal": true
       },
       {
         "kind": "source",

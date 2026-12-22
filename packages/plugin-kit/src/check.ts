@@ -39,6 +39,9 @@ export function check(olanvaField: unknown, plugin: Plugin): Checked {
     // A module that names its purposes names the ones its manifest shows the admin.
     const own = (m as DestinationModule<any>).purposes;
     if (own && own.join() !== spec.purposes.join()) problems.push(`${spec.name} needs ${own.join(", ") || "no purposes"}, and its manifest says ${spec.purposes.join(", ") || "none"}`);
+    // D42: it would get none, so its audience or its matching would never work.
+    const d = m as DestinationModule<any>;
+    if (spec.kind === "destination" && !spec.personal && (d.audience || d.hashed?.some((h) => h.kind !== "id"))) problems.push(`${spec.name} uses personal details, and its manifest does not ask for them (personal)`);
     if (spec.kind === "destination" && (m as DestinationModule<any>).browser && !spec.browser) problems.push(`${spec.name} has a browser part its manifest does not declare`);
   }
   return { manifest, problems };

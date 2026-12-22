@@ -39,6 +39,7 @@
         "purposes": [
           "marketing"
         ],
+        "personal": true,
         "browser": "dist/browser/tiktok.iife.js"
       },
       {
@@ -50,7 +51,8 @@
         ],
         "purposes": [
           "marketing"
-        ]
+        ],
+        "personal": true
       },
       {
         "kind": "source",

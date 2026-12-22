@@ -615,9 +615,17 @@ payload a destination module produces. The tag is the build order step in
   event with its properties, keyed by its event id where the tool dedupes
   by one. It never makes anyone the tool can message who was not there
   already, and an event that cannot go is skipped with the reason.
-- B201 [12] Installing a plugin shows the hosts it says it calls and the
-  purposes it needs, and a plugin with a browser part stays off the site
-  until an admin enables that part.
+- B201 [12] Adding a plugin shows what it asks to do: the hosts it sends to, the
+  personal details it sees, the data it brings in and the purposes it needs. Its
+  script stays off the site until an admin turns it on, past a warning that a
+  script on a page can't be sealed off. A new version turns it off again.
+- B287 [5] A plugin's code runs sealed. It reaches only the hosts it asked for and
+  the addresses given in the settings it named, over https, and no file, process
+  or key of the machine. One that never stops is stopped, and the rest goes on.
+  Replacing a version marks what the new one asks for on top.
+- B288 [5] A tool gets a person's email, phone, name, address and IP only when it
+  asked for them and an admin allows it. Without, they are taken out of each event
+  first, and an address inside other text goes too. Ids and click ids stay.
 - B235 [12] Installing, upgrading or removing a plugin, or switching its
   browser part, takes effect in the api, ingest and worker within a minute,
   with no restart. Until a process has it, the tools page says it is

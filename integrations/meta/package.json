@@ -37,6 +37,7 @@
         "purposes": [
           "marketing"
         ],
+        "personal": true,
         "browser": "dist/browser/meta.iife.js"
       },
       {
@@ -48,7 +49,8 @@
         ],
         "purposes": [
           "marketing"
-        ]
+        ],
+        "personal": true
       },
       {
         "kind": "source",

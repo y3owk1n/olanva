@@ -17,7 +17,6 @@ vi.setConfig({ testTimeout: 30_000 });
 
 // What the plugin sent, by the settings and secret it was given.
 const sent: unknown[] = [];
-(globalThis as { acmeSent?: unknown[] }).acmeSent = sent;
 
 const packageOf = (name: string, version: string, olanva: unknown) => JSON.stringify({ name, version, type: "module", exports: "./index.js", ...(olanva !== undefined && { olanva }) });
 const ACME = pack({
@@ -29,7 +28,7 @@ const ACME = pack({
 export const olanva = { destinations: [{
   name: "acme", title: "Acme Analytics", category: "analytics", settings: z.object({ siteId: z.string(), apiKey: z.string() }), secrets: ["apiKey"],
   defaultPath: "browser", browser: true, map: (e) => e, validate: () => [], maxEventAgeMs: 86400000,
-  server: { batchSize: 10, send: async (p, s) => p.map((e) => (globalThis.acmeSent.push({ event: e.messageId, siteId: s.siteId, apiKey: s.apiKey }), { ok: true })) },
+  server: { batchSize: 10, send: (p, s, ctx) => Promise.all(p.map((e) => ctx.fetch("https://api.acme.example/in", { method: "POST", body: JSON.stringify({ event: e.messageId, siteId: s.siteId, apiKey: s.apiKey }) }).then((r) => ({ ok: r.ok })))) },
 }] };`,
   "browser/acme.js": "/* the acme browser part */\n",
 });
@@ -41,7 +40,7 @@ const bolt = (version: string) =>
 export const olanva = { destinations: [{
   name: "bolt", title: "Bolt", category: "analytics", settings: z.object({}), secrets: [],
   defaultPath: "server", browser: true, map: (e) => e, validate: () => [], maxEventAgeMs: 86400000,
-  server: { batchSize: 10, send: async (p) => p.map((e) => (globalThis.acmeSent.push({ event: e.messageId, bolt: "${version}" }), { ok: true })) },
+  server: { batchSize: 10, send: (p, s, ctx) => Promise.all(p.map((e) => ctx.fetch("https://api.bolt.example/in", { method: "POST", body: JSON.stringify({ event: e.messageId, bolt: "${version}" }) }).then((r) => ({ ok: r.ok })))) },
 }] };`,
     "part.js": `/* bolt ${version} part */\n`,
   });
@@ -50,6 +49,8 @@ const plain = (name: string, olanva: unknown) => pack({ "package.json": packageO
 // Where plugin authors keep their files.
 const files = new Map<string, Response>();
 const web: typeof fetch = async (input) => files.get(String(input))?.clone() ?? new Response("Not Found", { status: 404 });
+// The tools the plugins send to.
+const tools: typeof fetch = async (_, init) => (sent.push(JSON.parse(String(init?.body))), new Response("ok"));
 
 let h: Awaited<ReturnType<typeof harness>>;
 // The plugin index the api reads (D37), a file this test writes.
@@ -106,7 +107,7 @@ test("B201 installing a plugin shows the hosts it calls and the purposes it need
 
   // The plugin loads, server only.
   expect((await add(admin, ACME)).status).toBe(201);
-  expect(running.loaded).toEqual([{ package: "olanva-acme", version: "1.0.0", integrity: integrityOf(ACME), browser: false, status: "loaded" }]);
+  expect(running.loaded).toEqual([{ package: "olanva-acme", version: "1.0.0", integrity: integrityOf(ACME), browser: false, personal: true, status: "loaded" }]);
   expect(catalogue["acme"]).toMatchObject({ defaultPath: "server", purposes: ["analytics"] });
   expect(catalogue["acme"]).not.toHaveProperty("browser");
 
@@ -170,7 +171,7 @@ test("B237 a process runs the file the admin saw or nothing, and says why", asyn
 test("B129 a plugin's events go with its own settings and secret, and wait with the reason while it is not loaded", async () => {
   await keepAs(ACME);
   await start();
-  const s = await shop(h, { destinations: { acme: { module: "acme", connection: "acme", settings: { siteId: "s2" }, purposes: ["analytics"], events: { "Order Completed": { path: "server" } } } } }, { acme: { module: "acme", secrets: { apiKey: "k-456" } } });
+  const s = await shop(h, { destinations: { acme: { module: "acme", connection: "acme", settings: { siteId: "s2" }, purposes: ["analytics"], events: { "Order Completed": { path: "server" } } } } }, { acme: { module: "acme", secrets: { apiKey: "k-456" } } }, tools);
   expect((await s.publish()).status).toBe(200);
   const deliver = async () => {
     while ((await deliverDue(await s.deps())) > 0);
@@ -201,7 +202,7 @@ test("B129 a plugin's events go with its own settings and secret, and wait with 
 });
 
 test("B235 a plugin installs, upgrades, reaches the site and is removed while the process runs", async () => {
-  const s = await shop(h, { destinations: { bolt: { module: "bolt", settings: {}, purposes: ["analytics"], events: { "Order Completed": { path: "server" } } } } }, {});
+  const s = await shop(h, { destinations: { bolt: { module: "bolt", settings: {}, purposes: ["analytics"], events: { "Order Completed": { path: "server" } } } } }, {}, tools);
   const admin = s.users.owner!;
   const install = async (version: string) => expect((await add(admin, bolt(version))).status).toBe(201);
   const listed = async () => (await admin.get("/api/v1/plugins")).body.plugins.find((p: { package: string }) => p.package === "olanva-bolt");

@@ -3,7 +3,8 @@ import type { z } from "zod";
 // The source connector contract (D27), the mirror of a destination module.
 
 // A webhook request as the vendor sent it. raw is the bytes signatures cover, body their text.
-export type Hook = { header(name: string): string | undefined; raw: Buffer; body: string };
+// headers: every one it came with, by lowercase name.
+export type Hook = { header(name: string): string | undefined; headers?: Readonly<Record<string, string>>; raw: Buffer; body: string };
 
 // An event a connector makes. dedupKey gives its id, so a vendor's retry or a second read of the
 // same change is the same event (D8). A key is the source's own unless shared says the site's own

@@ -38,6 +38,7 @@
         "purposes": [
           "analytics"
         ],
+        "personal": true,
         "browser": "dist/browser/ga4.iife.js"
       },
       {
@@ -52,6 +53,7 @@
         "purposes": [
           "marketing"
         ],
+        "personal": true,
         "browser": "dist/browser/google-ads.iife.js"
       },
       {
@@ -64,7 +66,8 @@
         ],
         "purposes": [
           "marketing"
-        ]
+        ],
+        "personal": true
       },
       {
         "kind": "source",

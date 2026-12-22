@@ -98,6 +98,23 @@ npm destination plugins much like Olanva does, and 2.0 dropped them.
 PostHog's GitHub-downloaded apps gave way to a bytecode VM. Neither project
 gives its reason, so this is an observation, not a lesson.
 
+## What WordPress shows
+
+Read 2026-12-22. It has the most plugins of anyone, and the most trouble with them.
+
+- A plugin can name its own update host with
+  [`Update URI`](https://make.wordpress.org/core/2021/06/29/introducing-update-uri-plugin-header-in-wordpress-5-8/),
+  so a private one is never replaced by a public one of the same name.
+- Automatic updates are
+  [opt-in, plugin by plugin](https://wordpress.org/documentation/article/plugins-themes-auto-updates/).
+- The [rollback proposal](https://make.wordpress.org/core/2024/04/19/merge-proposal-rollback-auto-update/)
+  puts the old version back when an automatic update breaks the site.
+- Trust carries over to every later version, and that is what gets attacked. In 2026
+  [a buyer of 25 plugins put backdoors in them](https://www.patchstack.com/articles/critical-supply-chain-compromise-on-20-plugins-by-essentialplugin/),
+  and [a vendor's own update channel shipped some](https://www.wordfence.com/blog/2026/06/psa-supply-chain-compromise-targets-shapedplugin-backdoored-pro-plugins-distributed-via-official-channels/).
+
+So what a plugin may do has to be asked for and enforced, version by version (D42).
+
 ## Recommendation
 
 **One contract for every integration.** Each built-in becomes a package with

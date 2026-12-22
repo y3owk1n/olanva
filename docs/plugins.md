@@ -31,23 +31,40 @@ the page can do.
 Drop in a tool file, or a plugin a developer packed (`.tgz`). You see what
 it does, and the version it would replace, before it is added.
 
-A packed plugin is code. Where it says it sends data and the consent it needs are
-the author's word. **Nothing holds a plugin to it, and it runs with full access to
-every workspace's data.** Add only ones you trust.
+## What it may do
+
+A plugin asks before it is added, and you allow it or you don't:
+
+| It asks to | What holds it to that |
+| --- | --- |
+| Send data to named places | Every other place is refused |
+| See personal details (email, phone, name, address) | Without this they are taken out before it gets an event |
+| Bring data in, such as orders | Without this it can't add any |
+| Get only visitors who allow a purpose | Olanva checks consent before it sends |
+| Run a script on your sites | Off until you turn it on. **Nothing can hold a script on a page** |
+
+Its code runs sealed off from your server, so it can't read files, keys or other
+tools' data. When you replace a version, anything the new one asks for on top is
+marked **New**.
+
+**What this can't do:** a tool can still misuse the data you allowed it, and personal
+details are found by the name of the field, or by looking like an email. A script on
+your site can read everything on the page, so turn that on only for makers you trust.
 
 ## From a link
 
 Paste the link to the file itself, ending in `.tgz` or `.json`, such as one under
 Assets on a GitHub release. Olanva reads it once and keeps it, so it doesn't matter
-if the link goes later. The same warning goes for these.
+if the link goes later.
 
 ## Once it is added
 
 It loads in a few seconds with no restart. From its panel you can then:
 
 - **choose which workspaces can use it.** Every one can by default.
-- **let it run on your sites**, if it has a part for the page. That is off until
+- **let it run on your sites**, if it has a script for the page. That is off until
   you turn it on.
+- **stop it seeing personal details**, if it asked for them.
 - **update it**, by adding its newer file. Versions never change on their own.
 - **remove it**, once no workspace uses it. Its saved keys are deleted, and events
   still waiting for it are not sent. What it already sent stays in the tool.
@@ -138,7 +155,8 @@ and refuses a plugin whose code doesn't match it:
         "kind": "destination",
         "name": "order-alerts",
         "title": "Order alerts",
-        "hosts": ["hooks.slack.com"],
+        "hosts": [],
+        "hostSettings": ["url"],
         "purposes": ["analytics"]
       }
     ]
@@ -216,6 +234,32 @@ npm pack
 Olanva puts its own `@olanva/plugin-kit` and `zod` beside it, and fetches nothing
 else, so bundle anything more your code needs. To share it, attach the file to a
 release in your repo and give people its link.
+
+### What a plugin asks for
+
+In `package.json`, for each module:
+
+| Field | Asks for |
+| --- | --- |
+| `hosts` | The places it sends to, such as `api.acme.com` or `*.acme.com` |
+| `hostSettings` | Settings that hold an address of the user's own, as `url` does above |
+| `personal` | `true` to see email, phone, name and address |
+| `purposes` | The consent a visitor has to give |
+| `browser` | Its script for the page, as a path in the file |
+
+### What it runs in
+
+Your code runs in a sealed JavaScript engine, not in Node:
+
+- **It is ES modules**, with everything it needs inside the file but the kit and zod.
+- **`ctx.fetch` is the only way out**, over https, to what you asked for. It sends
+  text, form fields or bytes, and answers of up to 10 MB come back as text.
+- **From Node there is** `createHash`, `createHmac`, `timingSafeEqual`, `randomBytes`
+  and `randomUUID` in `node:crypto`, and a small `Buffer`. There are no files and
+  no other Node modules.
+- **It gets a second to think at a stretch**, 64 MB, and two minutes an answer.
+  Waiting on a request doesn't count as thinking.
+- **`settings` is a `z.object`**. A plugin can't be a warehouse.
 
 For more, read the contract in
 [`destination.ts`](../packages/plugin-kit/src/destination.ts) and

@@ -15,12 +15,16 @@ latest commit.
 
 Known limits, so not a report on their own:
 
-- A plugin runs with full access to every workspace's data, and nothing holds it
-  to the hosts it names.
+- A plugin's script on a site, which an admin has to switch on, can read
+  everything on the page. Nothing can seal it off there.
+- A plugin can do what it likes with the data it was allowed, at the places it
+  was allowed to send it.
 - An instance admin can install plugins, so they can reach everything.
 
 A way for a workspace's member to read another workspace, for a visitor to reach
-the console's data, or for a saved key to be read back is always worth a report.
+the console's data, or for a saved key to be read back is
+always worth a report. So is a plugin that reaches a host, a file or personal
+details it wasn't allowed.
 
 ## For maintainers
 

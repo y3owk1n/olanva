@@ -35,7 +35,8 @@
         ],
         "purposes": [
           "analytics"
-        ]
+        ],
+        "personal": true
       }
     ]
   }

@@ -19,6 +19,10 @@ export const manifestSchema = z.object({
         title: z.string().min(1).max(100),
         hosts: z.array(z.string().regex(/^(\*\.)?[a-z0-9.-]+$/i, "a host name such as api.example.com").max(253)).max(50),
         purposes: z.array(z.string().min(1).max(40)).max(10),
+        // Setting keys that hold an address of the person's own, such as their server. It may send there too (D42).
+        hostSettings: z.array(z.string().min(1).max(60)).max(5).optional(),
+        // It asks to see who a person is: their email, phone, name and address (D42).
+        personal: z.boolean().optional(),
         // Where its browser part is in the package, when it has one.
         browser: z.string().min(1).max(200).optional(),
       }),

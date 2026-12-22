@@ -36,7 +36,8 @@
         ],
         "purposes": [
           "marketing"
-        ]
+        ],
+        "personal": true
       },
       {
         "kind": "source",

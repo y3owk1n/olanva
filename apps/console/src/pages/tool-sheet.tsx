@@ -1,12 +1,13 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, Globe, Download, Send, ShieldCheck, SquarePen, TriangleAlert, type LucideIcon } from "lucide-react";
+import { ChevronDown, ChevronRight, Globe, Download, Inbox, Send, ShieldCheck, SquarePen, TriangleAlert, UserRound, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Confirm } from "@/components/confirm";
 import { CopyButton } from "@/components/copy-button";
 import { TIER, TierBadge } from "@/components/tier-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -48,6 +49,8 @@ function Body({ target, admin, workspaces, plugins, everywhere, onClose }: Shown
   const [busy, setBusy] = useState(false);
   // Installed or updated from this panel, so finishing gets its moment.
   const [fresh, setFresh] = useState(false);
+  // Asked before its script goes on the sites (B201).
+  const [warning, setWarning] = useState(false);
   // What the listed file does. For an installed one, only when the index has a newer version.
   const link = plugin ? (plugin.latest && newer(plugin.latest.version, plugin.version) ? plugin.latest.url : undefined) : tool?.listed?.latest?.url;
   const seen = useQuery({ queryKey: ["plugin-link", link], queryFn: () => openLink(link!), enabled: admin && !!link, retry: false, staleTime: 60_000 });
@@ -74,8 +77,7 @@ function Body({ target, admin, workspaces, plugins, everywhere, onClose }: Shown
   // The user's workspaces that may use it.
   const on = tool ? workspaces.filter((w) => [tool.sends, tool.brings].some((t) => t && mayUse(t, w.id))) : [];
   const update = plugin && seen.data ? seen.data.plugin : undefined;
-  const hosts = (ms: Declared[]) => [...new Set(ms.flatMap((m) => m.hosts))];
-  const added = update && plugin ? hosts(update.manifest.modules).filter((h) => !hosts(plugin.modules.modules).includes(h)) : [];
+  const allow = (what: { browser: boolean } | { personal: boolean }) => void act(async () => toast.success((await call<{ message: string }>("PATCH", "/plugins", { package: plugin!.package, ...what })).message));
 
   return (
     <>
@@ -155,7 +157,7 @@ function Body({ target, admin, workspaces, plugins, everywhere, onClose }: Shown
               </div>
             ) : (
               <>
-                <Section title="What it says it does">
+                <Section title="It asks to">
                   <Does modules={seen.data.plugin.manifest.modules} />
                 </Section>
                 {seen.data.taken ? (
@@ -166,12 +168,12 @@ function Body({ target, admin, workspaces, plugins, everywhere, onClose }: Shown
                 ) : (
                   <div className="grid gap-4">
                     <p className="text-sm">
-                      <span className="font-medium">{TIER[tool?.tier ?? "unlisted"].says}</span> It runs with full access to your data, and nothing holds it to what it says above.
-                      {tool?.listed ? ` Install it if you trust ${tool.listed.owner}.` : " Install it only if you trust who made it."}
+                      <span className="font-medium">{TIER[tool?.tier ?? "unlisted"].says}</span> It runs sealed off, so on your server it can do only this.
+                      {tool?.listed ? ` What it does with the data it gets is up to ${tool.listed.owner}.` : " What it does with the data it gets is up to who made it."}
                     </p>
                     <div>
                       <Button disabled={busy} onClick={() => void install()}>
-                        {busy && <Spinner />} Install
+                        {busy && <Spinner />} Allow and install
                       </Button>
                     </div>
                   </div>
@@ -211,11 +213,14 @@ function Body({ target, admin, workspaces, plugins, everywhere, onClose }: Shown
           <>
             {update && (
               <Section title={`Version ${update.version} is out`}>
-                <p className="mb-3 text-sm text-muted-foreground">
-                  You have {plugin.version}.{added.length > 0 && <span className="text-foreground"> The new one also says it sends data to {names(added)}.</span>}
-                </p>
+                <p className="mb-3 text-sm text-muted-foreground">You have {plugin.version}. {more(update.manifest.modules, plugin.modules.modules) ? "The new one asks for more:" : "The new one asks for nothing more."}</p>
+                {more(update.manifest.modules, plugin.modules.modules) && (
+                  <div className="mb-4">
+                    <Does modules={update.manifest.modules} before={plugin.modules.modules} />
+                  </div>
+                )}
                 <Button variant="outline" disabled={busy} onClick={() => void install()}>
-                  {busy && <Spinner />} Update
+                  {busy && <Spinner />} {more(update.manifest.modules, plugin.modules.modules) ? "Allow and update" : "Update"}
                 </Button>
               </Section>
             )}
@@ -233,15 +238,32 @@ function Body({ target, admin, workspaces, plugins, everywhere, onClose }: Shown
                 </Button>
               </div>
             )}
-            <Section title={plugin.kind === "tool" ? "What it does" : "What it says it does"}>
-              <Does modules={plugin.modules.modules} />
+            <Section title="What it may do">
+              <Does modules={plugin.modules.modules} without={["personal", "browser"]} />
+              {plugin.modules.modules.some((m) => m.personal) && (
+                <div className="mt-4 flex items-start justify-between gap-4 rounded-lg border bg-card px-4 py-3">
+                  <div>
+                    <Label htmlFor="personal">See personal details</Label>
+                    <p className="mt-1 text-sm text-muted-foreground">Email, phone, name and address. Off, they are taken out of what it gets.</p>
+                  </div>
+                  <Switch id="personal" checked={plugin.personal} disabled={busy} onCheckedChange={(on) => allow({ personal: on })} />
+                </div>
+              )}
               {plugin.modules.modules.some((m) => m.browser) && (
                 <div className="mt-4 flex items-start justify-between gap-4 rounded-lg border bg-card px-4 py-3">
                   <div>
                     <Label htmlFor="on-sites">Run on your sites</Label>
-                    <p className="mt-1 text-sm text-muted-foreground">Its code loads for your visitors. Off, it works from the server only.</p>
+                    <p className="mt-1 text-sm text-muted-foreground">Its script loads for your visitors. Off, it works from the server only.</p>
                   </div>
-                  <Switch id="on-sites" checked={plugin.browser} disabled={busy} onCheckedChange={(on) => void act(async () => toast.success((await call<{ message: string }>("PATCH", "/plugins", { package: plugin.package, browser: on })).message))} />
+                  <Switch id="on-sites" checked={plugin.browser} disabled={busy} onCheckedChange={(on) => (on ? setWarning(true) : allow({ browser: false }))} />
+                  <Confirm
+                    open={warning}
+                    onOpenChange={setWarning}
+                    title={`Run ${title} on your sites?`}
+                    description="Olanva can't seal off a script on a page. It can read everything there, including what visitors type, and send it anywhere. Turn it on only if you trust who made it. A new version turns it off again."
+                    action="Run it"
+                    onConfirm={() => allow({ browser: true })}
+                  />
                 </div>
               )}
             </Section>
@@ -398,26 +420,59 @@ function SetUp({ label, options, to, secondary = false }: { label: string; optio
   );
 }
 
-// B201: what a plugin declares, in words. It is the author's statement, so it reads as one.
-export function Does({ modules }: { modules: Declared[] }) {
-  const row = (Icon: LucideIcon, children: ReactNode) => (
-    <li className="flex items-start gap-3">
-      <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
-      <span>{children}</span>
-    </li>
+// B201, B287: what a tool asks to do, in words. key tells one version's asks from the next one's.
+type Ask = { key: string; icon: LucideIcon; says: string };
+function asks(m: Declared): Ask[] {
+  const source = m.kind === "source";
+  const where = [...m.hosts, ...(m.hostSettings?.length ? ["the address you give it"] : [])];
+  return [
+    ...(source ? [{ key: "source", icon: Inbox, says: "Bring data into Olanva" }] : []),
+    ...(where.length ? [{ key: `hosts ${[...where].sort().join()}`, icon: Send, says: `${source ? "Read from" : "Send data to"} ${names(where)}` }] : source ? [] : [{ key: "hosts", icon: Send, says: "Send data nowhere outside Olanva" }]),
+    ...(source ? [] : [m.personal ? { key: "personal", icon: UserRound, says: "See personal details, such as email, phone and name" } : { key: "impersonal", icon: UserRound, says: "Get no personal details" }]),
+    ...(source ? [] : [{ key: `purposes ${m.purposes.join()}`, icon: ShieldCheck, says: m.purposes.length ? `Get only visitors who allow ${names(m.purposes)}` : "Get every visitor, whatever they allowed" }]),
+    ...(m.browser ? [{ key: "browser", icon: Globe, says: "Run a script on your sites, once you turn that on" }] : []),
+  ];
+}
+// What it asks for that the version before didn't.
+function fresher(m: Declared, before: Declared[] | undefined): Set<string> {
+  const had = before?.find((b) => b.kind === m.kind && b.name === m.name);
+  if (!before) return new Set();
+  if (!had) return new Set(asks(m).map((a) => a.key));
+  const now = asks(m);
+  const was = new Set(asks(had).map((a) => a.key));
+  return new Set(
+    now
+      .filter((a) => !was.has(a.key) && a.key !== "impersonal")
+      // Fewer places, or more consent, is not more to allow.
+      .filter((a) => !a.key.startsWith("hosts") || m.hosts.some((h) => !had.hosts.includes(h)) || (m.hostSettings?.length ?? 0) > (had.hostSettings?.length ?? 0))
+      .filter((a) => !a.key.startsWith("purposes") || had.purposes.some((x) => !m.purposes.includes(x)))
+      .map((a) => a.key),
   );
+}
+const more = (now: Declared[], before: Declared[]) => now.some((m) => fresher(m, before).size > 0);
+
+export function Does({ modules, before, without = [] }: { modules: Declared[]; before?: Declared[] | undefined; without?: string[] }) {
   return (
     <div className="grid gap-4">
-      {modules.map((m) => (
-        <div key={`${m.kind}:${m.name}`}>
-          {modules.length > 1 && <p className="mb-1.5 font-medium">{m.title}</p>}
-          <ul className="grid gap-2 text-sm">
-            {row(Send, m.hosts.length ? <>Sends data to {names(m.hosts)}</> : "Sends data nowhere outside Olanva")}
-            {row(ShieldCheck, m.purposes.length ? <>Only for visitors who allow {names(m.purposes)}</> : "Needs no consent")}
-            {m.browser && row(Globe, "Can also run on your sites, once you switch that on")}
-          </ul>
-        </div>
-      ))}
+      {modules.map((m) => {
+        const fresh = fresher(m, before);
+        return (
+          <div key={`${m.kind}:${m.name}`}>
+            {modules.length > 1 && <p className="mb-1.5 font-medium">{m.title}</p>}
+            <ul className="grid gap-2 text-sm">
+              {asks(m)
+                .filter((a) => !without.includes(a.key))
+                .map(({ key, icon: Icon, says }) => (
+                  <li key={key} className="flex items-start gap-3">
+                    <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+                    <span>{says}</span>
+                    {fresh.has(key) && <Badge>New</Badge>}
+                  </li>
+                ))}
+            </ul>
+          </div>
+        );
+      })}
     </div>
   );
 }

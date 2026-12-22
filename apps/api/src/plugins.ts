@@ -27,7 +27,7 @@ export function pluginRoutes(deps: ApiDeps) {
       plugins: rows.map((r) => {
         const loaded = deps.plugins?.loaded.find((p) => p.package === r.package);
         // Loaded as another version or switch, or not yet: the next sync loads this (B235).
-        const status = loaded && loaded.integrity === r.integrity && loaded.browser === r.browser ? loaded.status : "loading";
+        const status = loaded && loaded.integrity === r.integrity && loaded.browser === r.browser && loaded.personal === r.personal ? loaded.status : "loading";
         return { ...r, usedBy: users.get(r.package), tier: deps.index?.entry(r.package)?.tier ?? null, latest: deps.index?.entry(r.package)?.latest ?? null, status, ...(status === "refused" && loaded?.reason && { reason: loaded.reason }) };
       }),
       // B245: every workspace here, for the admin to choose from.
@@ -87,16 +87,20 @@ export function pluginRoutes(deps: ApiDeps) {
     return c.json({ package: b.package, workspaces: chosen });
   });
 
-  // B201: a browser part runs on the sites, so it is enabled on its own.
+  // B201, B288: a script on the sites and personal details are each allowed on their own.
   api.patch("/plugins", async (c) => {
     admin(c);
-    const b = await body(c.req.raw, z.object({ package: z.string().min(1).max(214), browser: z.boolean() }));
+    const b = await body(c.req.raw, z.object({ package: z.string().min(1).max(214), browser: z.boolean().optional(), personal: z.boolean().optional() }).refine((x) => (x.browser === undefined) !== (x.personal === undefined), "say what to allow, browser or personal"));
     const [row] = await asSystem(deps.db, (tx) => tx.select().from(plugins).where(eq(plugins.package, b.package)));
     if (!row) throw new ApiError(404, `${b.package} is not installed`);
-    if (b.browser && !manifestSchema.parse(row.modules).modules.some((m) => m.browser)) throw new ApiError(400, `${b.package} has no browser part`);
-    await asSystem(deps.db, (tx) => tx.update(plugins).set({ browser: b.browser }).where(eq(plugins.package, b.package)));
+    const asks = manifestSchema.parse(row.modules).modules;
+    if (b.browser && !asks.some((m) => m.browser)) throw new ApiError(400, `${b.package} has no browser part`);
+    if (b.personal && !asks.some((m) => m.personal)) throw new ApiError(400, `${b.package} doesn't ask for personal details`);
+    const set = b.browser !== undefined ? { browser: b.browser } : { personal: b.personal! };
+    await asSystem(deps.db, (tx) => tx.update(plugins).set(set).where(eq(plugins.package, b.package)));
     loadSoon();
-    return c.json({ package: b.package, browser: b.browser, message: b.browser ? "Its browser part reaches the sites in a minute or so." : "Its browser part leaves the sites in a minute or so." });
+    const message = b.browser !== undefined ? (b.browser ? "Its script reaches your sites in a minute or so." : "Its script leaves your sites in a minute or so.") : b.personal ? "It gets personal details from now on." : "It gets no more personal details.";
+    return c.json({ package: b.package, ...set, message });
   });
 
   // Refused while a workspace's draft or published config, or a source, uses one of its modules.
@@ -141,8 +145,8 @@ export function pluginRoutes(deps: ApiDeps) {
     }
   }
   const shown = async (file: Buffer, url?: string) => {
-    const { plugin, taken, here } = await opened(file, url);
-    return { plugin, ...(taken && { taken }), ...(here && { here }) };
+    const { plugin, taken, here, before } = await opened(file, url);
+    return { plugin, ...(taken && { taken }), ...(here && { here }), ...(before && { before }) };
   };
 
   async function keep(c: Context<Env>, file: Buffer, integrity: string | undefined, url?: string) {
@@ -177,7 +181,7 @@ export function pluginRoutes(deps: ApiDeps) {
     return Buffer.concat(parts);
   }
 
-  async function opened(file: Buffer, url?: string): Promise<{ plugin: Inspected; taken: string | undefined; here: string | undefined }> {
+  async function opened(file: Buffer, url?: string): Promise<{ plugin: Inspected; taken: string | undefined; here: string | undefined; before: Manifest | undefined }> {
     let plugin: Inspected;
     try {
       plugin = inspectFile(file);
@@ -191,9 +195,10 @@ export function pluginRoutes(deps: ApiDeps) {
     const listed = deps.index?.entry(plugin.package)?.latest;
     if (url && listed?.url === url && listed.integrity !== plugin.integrity) throw new ApiError(409, "The file at this link is not the one the index lists. Don't add it, and tell its author");
     // A tool file never takes the place of a plugin with code, nor the other way round.
-    const [here] = await asSystem(deps.db, (tx) => tx.select({ kind: plugins.kind, version: plugins.version }).from(plugins).where(eq(plugins.package, plugin.package)));
+    const [here] = await asSystem(deps.db, (tx) => tx.select({ kind: plugins.kind, version: plugins.version, modules: plugins.modules }).from(plugins).where(eq(plugins.package, plugin.package)));
     const other = here && (here.kind === "tool") !== (plugin.kind === "tool");
-    return { plugin, here: here?.version, taken: other ? `There is already another plugin named ${plugin.package}` : await takenBy(plugin.package, plugin.manifest) };
+    // What the version here was allowed, so the console can say what this one asks for on top (B287).
+    return { plugin, here: here?.version, before: here && manifestSchema.parse(here.modules), taken: other ? `There is already another plugin named ${plugin.package}` : await takenBy(plugin.package, plugin.manifest) };
   }
 
   // This process picks a change up now, without holding the request. The others do on their next sync.

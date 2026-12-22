@@ -318,9 +318,9 @@ function AddYourOwn({ onPick }: { onPick: (pkg: string) => void }) {
                 {seen.here && `, in place of ${seen.here}`}
               </DialogDescription>
             </DialogHeader>
-            <Does modules={p.manifest.modules} />
+            <Does modules={p.manifest.modules} before={seen.before?.modules} />
             <p className="text-sm">
-              {p.kind === "tool" ? "There is no code in it, so it can send only what it lists, only there." : "Olanva hasn't checked it. It runs with full access to your data, and nothing holds it to what it says above. Add it only if you trust who made it."}
+              {p.kind === "tool" ? "There is no code in it. It can do only this." : "It runs sealed off, so on your server it can do only this. Olanva hasn't checked what it does with the data it gets."}
             </p>
             {(seen.taken ?? wrong) && (
               <p role="alert" className="text-sm text-destructive">
@@ -332,7 +332,7 @@ function AddYourOwn({ onPick }: { onPick: (pkg: string) => void }) {
                 {typeof from === "string" ? "Another link" : "Another file"}
               </Button>
               <Button disabled={busy || !!seen.taken} onClick={() => void add()}>
-                {busy && <Spinner />} {seen.here ? "Replace it" : "Add it"}
+                {busy && <Spinner />} {seen.here ? "Allow and replace" : "Allow and add"}
               </Button>
             </DialogFooter>
           </>
