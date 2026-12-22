@@ -173,7 +173,7 @@ test("B248 B251 a business that sells both ways follows its leads to won deals, 
   // B256
   await page.goto(`${app.url}/w/${ws}/events`);
   const table = page.getByRole("table", { name: "Recent events" });
-  await expect(table.getByRole("row", { name: /Page view Pricing ann@acme\.example/ })).toBeVisible();
+  await expect(table.getByRole("row", { name: /Page view Pricing, from .* ann@acme\.example/ })).toBeVisible();
   await expect(table.getByRole("row", { name: /Deal Won \$9,000/ })).toBeVisible();
 });
 

@@ -29,7 +29,10 @@ createServer(async (req, res) => {
   if (pathname.startsWith("/_e/")) {
     const headers = { ...req.headers, host: collector.host, "x-forwarded-for": req.socket.remoteAddress ?? "" };
     const up = request({ host: collector.hostname, port: collector.port, path: req.url!.slice(3), method: req.method, headers }, (r) => {
-      res.writeHead(r.statusCode ?? 502, r.headers);
+      // A browser drops a Secure cookie on plain http, unless the host is localhost. A real site is on
+      // https, so only the demo takes the word out, or each page would be a new visitor.
+      const cookies = r.headers["set-cookie"]?.map((v) => v.replace(/;\s*Secure/i, ""));
+      res.writeHead(r.statusCode ?? 502, { ...r.headers, ...(cookies && { "set-cookie": cookies }) });
       r.pipe(res);
     });
     up.on("error", () => (res.headersSent ? res.destroy() : res.writeHead(502).end()));

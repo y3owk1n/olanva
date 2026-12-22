@@ -38,7 +38,11 @@ const decoded = (v: string | null) => {
 };
 const plainly = <T extends { source: string | null; medium: string | null }>(r: T): T => ({ ...r, source: decoded(r.source), medium: decoded(r.medium), ...("campaign" in r && { campaign: decoded(r.campaign as string | null) }) });
 
-// A visit is what someone does on the site until they are quiet for 30 minutes. Its first event
+// The campaign or ad click an event's link came by, or null. A campaign is enough on its own, as the
+// click id is only on the page the ad opened.
+const arrival = sql`coalesce(nullif(concat_ws('|', ${utm("source", "source")}, ${utm("medium", "medium")}, ${utm("name", "campaign")}), ''), 'click ' || substring(${address} from '[?&](gclid|gbraid|wbraid|msclkid|fbclid|ttclid|li_fat_id|ScCid|epik)='))`;
+// A visit is what someone does on the site until they are quiet for 30 minutes, or come again by
+// another campaign, as someone does who leaves and is won back by an ad. Its first event
 // that carries a page or a campaign says how it came, as an identify can be sent without either. The site's own address is not where someone came from.
 export const visits = (ws: string, from: number, to: number) => sql`
   visits as materialized (
@@ -48,12 +52,22 @@ export const visits = (ws: string, from: number, to: number) => sql`
         nullif(${host(sql`(body->'context'->'page'->>'referrer')`)}, coalesce(${host(sql`(body->'context'->'page'->>'url')`)}, '')) as host
       from (
         select distinct on (person, visit) person, min(at) over (partition by person, visit) as at, body from (
-          select *, count(*) filter (where before is null or at - before > interval '30 minutes') over (partition by person order by at, id) as visit from (
-            select ${person} as person, e.received_at as at, e.id, e.body, lag(e.received_at) over (partition by ${person} order by e.received_at, e.id) as before
-            from events e ${known}
-            join sources s on s.id = e.source_id and s.type = 'browser'
-            where e.workspace_id = ${ws} and e.received_at >= ${iso(from)} and e.received_at < ${iso(to)} and not e.ephemeral
-          ) y where person is not null
+          select *, count(*) filter (where starts or (arrives is not null and said and arrives is distinct from held)) over (partition by person order by at, id) as visit from (
+            select *, lag(latest) over (partition by person, spell order by at, id) as held from (
+              select *, first_value(arrives) over (partition by person, spell, nth order by at, id) as latest from (
+                select *, count(arrives) over (partition by person, spell order by at, id) as nth from (
+                  select *, count(*) filter (where starts) over (partition by person order by at, id) as spell from (
+                    select *, coalesce(at - lag(at) over w > interval '30 minutes', true) as starts, lag(says) over w as said from (
+                      select ${person} as person, e.received_at as at, e.id, e.body, ${arrival} as arrives, (e.body->'context'->'page' is not null or e.body->'context'->'campaign' is not null) as says
+                      from events e ${known}
+                      join sources s on s.id = e.source_id and s.type = 'browser'
+                      where e.workspace_id = ${ws} and e.received_at >= ${iso(from)} and e.received_at < ${iso(to)} and not e.ephemeral
+                    ) a where person is not null window w as (partition by person order by at, id)
+                  ) b
+                ) c
+              ) d
+            ) f
+          ) y
         ) z order by person, visit, (body->'context'->'page' is not null or body->'context'->'campaign' is not null) desc, z.at, id
       ) x
     ) v
@@ -483,6 +497,8 @@ export async function story(tx: Tx, ws: string, id: string) {
   const seen = new Set<string>();
   let visit: Visit | undefined;
   const landed = new Set<Visit>();
+  // The campaign or ad click the visit last came by.
+  let by: string | null = null;
   for (const row of rows.reverse()) {
     const r = { ...row, at: new Date(row.at) };
     // The site's copy and the server's are one event.
@@ -491,13 +507,16 @@ export async function story(tx: Tx, ws: string, id: string) {
     const body = r.body as Body;
     const context = body.context as { offline?: string; connector?: { title?: string } } | undefined;
     const place = context?.offline ?? (r.module === "csv" ? "file" : r.from === "connector" ? (context?.connector?.title ?? r.source) : null);
+    const came = r.from === "browser" ? cameBy(body.context) : undefined;
+    // Won back by another campaign, it is another visit, as Performance counts it.
+    const back = !!visit && !!came?.by && landed.has(visit) && came.by !== by;
     // What happened in a store is no part of a visit to the site.
-    if (!visit || r.at.getTime() - visit.until.getTime() > QUIET || (place !== visit.place && !!(context?.offline || r.module === "csv" || visit.place))) out.push((visit = { at: r.at, until: r.at, channel: null, campaign: null, source: r.source, place, did: [] }));
+    if (!visit || back || r.at.getTime() - visit.until.getTime() > QUIET || (place !== visit.place && !!(context?.offline || r.module === "csv" || visit.place))) out.push((visit = { at: r.at, until: r.at, channel: null, campaign: null, source: r.source, place, did: [] })), (by = null);
+    if (came?.by) by = came.by;
     // How they came is on the first event that says. An identify can arrive before the page.
     const says = !!(body.context?.campaign ?? body.context?.page);
-    if (r.from === "browser" && (visit.channel === null || (says && !landed.has(visit)))) {
+    if (came && (visit.channel === null || (says && !landed.has(visit)))) {
       if (says) landed.add(visit);
-      const came = cameBy(body.context);
       visit.channel = came.channel;
       visit.campaign = came.campaign;
     }

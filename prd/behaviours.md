@@ -659,6 +659,8 @@ payload a destination module produces. The tag is the build order step in
 - B247 [12] Each sale belongs to the channel and campaign of the last visit
   before it that was not direct, within 30 days, or of the first visit when
   the marketer chooses. A sale with no visit behind it is shown as not known.
+  A visit ends after 30 quiet minutes, or when the same person comes again by
+  another campaign or ad click.
 - B248 [12] Journeys shows, for people who visited, how many reached each step
   and where the rest left, by the channel that brought them. The steps are the
   shop's usual ones until a marketer picks their own from the events seen.

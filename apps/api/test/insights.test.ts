@@ -65,6 +65,32 @@ test("B246 performance counts each order once, keeps other currencies apart, and
   expect((await s.mia.get(`${s.path}/performance?tz=Mars/Base`)).status).toBe(400);
 });
 
+test("B247 someone who comes back by an ad minutes after leaving is a new visit, credited to the ad, and moving through the site is not", async () => {
+  const s = await setup();
+  const minutes = (n: number) => 1 + n / 1440;
+  const ad = { campaign: { source: "google", medium: "cpc", name: "boots" } };
+  // Looked around, left, and an ad won them back.
+  await s.visit("a", minutes(20), {});
+  await s.visit("a", minutes(12), ad, [order(80, "r1")]);
+  // The same campaign on every page after it is the one visit, though only the first has the click id.
+  await s.visit("b", minutes(20), { ...ad, url: "https://shop.example/?gclid=1" });
+  await s.visit("b", minutes(15), ad);
+  await s.visit("b", minutes(10), {}, [order(20, "r2")]);
+  // The newsletter last week, then on their own today, then the newsletter again.
+  const mail = { campaign: { source: "newsletter", medium: "email", name: "weekly" } };
+  await s.visit("c", 6, mail);
+  await s.visit("c", minutes(20), {});
+  await s.visit("c", minutes(10), mail, [order(5, "r3")]);
+  const p = await s.performance();
+  expect(p.campaigns.map((x: any) => [x.campaign, x.orders, x.sales])).toEqual([["boots", 2, 100], ["weekly", 1, 5]]);
+  // How many visits each took, a and c by coming back.
+  const took = (await s.journeys()).took.map((t: any) => t.people);
+  expect(took).toEqual([1, 1, 1, 0, 0]);
+  const [who] = (await s.mia.get(`${s.path}/events?name=Order%20Completed&q=a`)).body.events;
+  const id = (await s.mia.get(`${s.path}/events/${who.eventId}`)).body.copies[0].profileId;
+  if (id) expect((await s.mia.get(`${s.path}/profiles/${id}/story`)).body.visits.map((v: any) => v.channel)).toEqual(["Paid search", "Direct"]);
+});
+
 test("B247 a sale belongs to the last visit before it that was not direct, or the first, and one with no visit is not known", async () => {
   const s = await setup();
   await s.visit("a", 6, { url: "https://shop.example/?gclid=x1" });
