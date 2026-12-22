@@ -51,7 +51,6 @@ export function AddNote() {
 export function NoteList({ notes }: { notes: Note[] }) {
   const { ws, path } = useWorkspace();
   const qc = useQueryClient();
-  if (!notes.length) return null;
   return (
     <ul aria-label="Notes" className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 border-t px-1 pt-3 text-sm">
       {notes.map((n) => (

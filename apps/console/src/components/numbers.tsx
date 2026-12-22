@@ -127,7 +127,8 @@ export function Numbers({ p, faded = false, footer, height = "h-64", notes = [] 
           )}
           <span className="ml-auto flex flex-wrap items-center gap-x-5 gap-y-1">{footer}</span>
         </div>
-        <NoteList notes={inside} />
+        {/* Results draws this with no workspace around it, and has no notes. */}
+        {inside.length > 0 && <NoteList notes={inside} />}
       </div>
       <div className="sr-only"><table>
         <caption>{m.label} by {weekly ? "week" : "day"}</caption>
