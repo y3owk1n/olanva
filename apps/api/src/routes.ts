@@ -23,6 +23,7 @@ import { summaryRoutes } from "./summary.js";
 import { taggerRoutes } from "./tagger.js";
 import { checklistRoutes } from "./checklist.js";
 import { importRoutes } from "./imports.js";
+import { offlineRoutes } from "./offline.js";
 import { privacyRoutes } from "./privacy.js";
 import { warehouseRoutes } from "./warehouse.js";
 import { audienceRoutes } from "./audiences.js";
@@ -506,6 +507,7 @@ export function routes(deps: ApiDeps) {
   w.route("/", profileRoutes(deps));
   w.route("/", sourceRoutes(deps));
   w.route("/", importRoutes(deps));
+  w.route("/", offlineRoutes(deps));
   w.route("/", privacyRoutes(deps));
   w.route("/", warehouseRoutes(deps));
   w.route("/", audienceRoutes(deps));

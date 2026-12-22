@@ -146,6 +146,12 @@ const s = { conversionId: "AW-123456789", conversionLabel: "AbC-dEfGh", customer
 
 export const fixtures = [
   {
+    name: "B264 a sale by phone says so, with the click before it",
+    settings: s,
+    event: { type: "track", event: "Order Completed", messageId: "off-1", timestamp: "2026-12-01T10:00:00.000Z", properties: { order_id: "S-1", value: 80, currency: "USD" }, context: { offline: "phone", clickIds: { gclid: "Cj0KCQ" } } },
+    expected: { eventTimestamp: "2026-12-01T10:00:00.000Z", transactionId: "S-1", eventSource: "PHONE", conversionValue: 80, currency: "USD", adIdentifiers: { gclid: "Cj0KCQ" } },
+  },
+  {
     name: "B44 a conversion carries the click ids it has and hashed user data for enhanced conversions",
     settings: s,
     event: {

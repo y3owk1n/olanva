@@ -282,6 +282,8 @@ export async function profileStep(tx: Tx, ws: string, config: Config | undefined
   if (clicks && typeof clicks === "object") {
     for (const [type, value] of Object.entries(clicks as Body)) {
       if (typeof value !== "string" || !TYPE.test(type)) continue;
+      // A file or an app names a click it kept, not when it was made, and never the sale's time (B264).
+      if (body["context"]?.["connector"] && !Number.isFinite(seen[type])) continue;
       const captured = Number.isFinite(seen[type]) && seen[type] <= receivedAt.getTime() ? new Date(seen[type]) : at;
       await tx.execute(sql`insert into profile_click_ids (workspace_id, profile_id, type, value, captured_at)
         values (${ws}, ${profile}, ${type}, ${value.slice(0, 500)}, ${captured})

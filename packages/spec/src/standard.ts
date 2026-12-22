@@ -70,3 +70,10 @@ export function contact(e: Record<string, any>): { email?: string; phone?: strin
   if (lastName) out.lastName = lastName;
   return out;
 }
+
+// Where a sale made off the site happened, as context.offline says (B264).
+export type Offline = "store" | "phone" | "other";
+export function offlineOf(body: Record<string, unknown>): Offline | undefined {
+  const v = (body["context"] as { offline?: unknown } | undefined)?.offline;
+  return v === "store" || v === "phone" || v === "other" ? v : undefined;
+}

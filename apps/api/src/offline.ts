@@ -1,0 +1,119 @@
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { Hono } from "hono";
+import { identifiersOf, identityRules, route, type Config } from "@fluxwren/config";
+import { deliveries, identifiers, imports, profileClickIds, profiles, type Tx } from "@fluxwren/db";
+import { maxAge } from "@fluxwren/destinations";
+import type { SourceEvent } from "@fluxwren/sources";
+import type { ApiDeps, Env } from "./context.js";
+import { published } from "./drafts.js";
+
+const DAY = 86_400_000;
+// How long ad platforms remember a click.
+const CLICK_DAYS = 90;
+export const CLICK_NAMES: Record<string, string> = { gclid: "Google", gbraid: "Google", wbraid: "Google", fbclid: "Meta", msclkid: "Microsoft", ttclid: "TikTok", li_fat_id: "LinkedIn", ScCid: "Snapchat", epik: "Pinterest" };
+
+export type Known = { profile: string | null; clicks: string[] };
+const pairs = <T,>(list: T[], size: number) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
+
+// Whom each event is about, and which platforms' ads they clicked in the 90 days before it. An
+// event that names its person by a click alone is given the visitor who made that click (B264).
+export async function knownPeople(tx: Tx, ws: string, config: Config, events: SourceEvent[], now: Date): Promise<Known[]> {
+  const rules = identityRules(config);
+  const named = events.map((e) => identifiersOf(e as never, rules, undefined));
+  const own = events.map((e) => Object.entries((e.context?.["clickIds"] ?? {}) as Record<string, string>));
+  const key = (type: string, value: string) => `${type}\n${value}`;
+  const by = new Map<string, string>();
+  for (const [table, list] of [
+    [identifiers, named.flat().map((i) => [i.type, i.value])],
+    [profileClickIds, own.flat()],
+  ] as [typeof identifiers | typeof profileClickIds, [string, string][]][])
+    for (const chunk of pairs([...new Map(list.map((x) => [key(...x), x])).values()], 5000)) {
+      const rows = await tx
+        .select({ type: table.type, value: table.value, profile: sql<string>`coalesce(${profiles.mergedInto}, ${profiles.id})` })
+        .from(table)
+        .innerJoin(profiles, and(eq(profiles.id, table.profileId), eq(profiles.workspaceId, table.workspaceId)))
+        .where(and(eq(table.workspaceId, ws), inArray(table.type, [...new Set(chunk.map((x) => x[0]))]), inArray(table.value, chunk.map((x) => x[1]))));
+      for (const r of rows) by.set(key(r.type, r.value), r.profile);
+    }
+  const who = events.map((_, i) => [...named[i]!.map((x) => by.get(key(x.type, x.value))), ...own[i]!.map((x) => by.get(key(...x)))].find((p) => p) ?? null);
+  const ids = [...new Set(who.filter((p) => p !== null))];
+  const clicks = new Map<string, { type: string; at: number }[]>();
+  const visitor = new Map<string, string>();
+  for (const chunk of pairs(ids, 5000)) {
+    for (const r of await tx.select().from(profileClickIds).where(and(eq(profileClickIds.workspaceId, ws), inArray(profileClickIds.profileId, chunk)))) clicks.set(r.profileId, [...(clicks.get(r.profileId) ?? []), { type: r.type, at: r.capturedAt.getTime() }]);
+    for (const r of await tx.select().from(identifiers).where(and(eq(identifiers.workspaceId, ws), eq(identifiers.type, "anonymous_id"), inArray(identifiers.profileId, chunk))).orderBy(identifiers.lastSeen)) visitor.set(r.profileId, r.value);
+  }
+  return events.map((e, i) => {
+    const profile = who[i]!;
+    const at = e.timestamp ? Date.parse(e.timestamp) : now.getTime();
+    const seen = (profile ? (clicks.get(profile) ?? []) : []).filter((c) => c.at <= at && at - c.at <= CLICK_DAYS * DAY).map((c) => c.type);
+    if (!named[i]!.length && profile && visitor.has(profile)) e.anonymousId = visitor.get(profile)!;
+    return { profile, clicks: [...new Set([...own[i]!.map(([t]) => t), ...seen].map((t) => CLICK_NAMES[t] ?? t))] };
+  });
+}
+
+// The ad tools that get an event like these, and how many are too old for each.
+export function adTools(deps: ApiDeps, config: Config, events: SourceEvent[], now: Date) {
+  return Object.entries(config.destinations).flatMap(([name, d]) => {
+    const module = deps.catalogue[d.module];
+    if (module?.category !== "ads" || !module.server) return [];
+    const going = events.filter((e) => "rule" in route(d, module, e));
+    const old = going.filter((e) => e.timestamp && now.getTime() - Date.parse(e.timestamp) > maxAge(module, { ...e, context: { ...e.context } })).length;
+    return going.length ? [{ destination: name, title: module.title, going: going.length, tooOld: old, needs: d.purposes }] : [];
+  });
+}
+
+// B264: what was sold off the site, how much of it traces back to a visit and an ad, and which ad
+// tools were told.
+export function offlineRoutes(deps: ApiDeps) {
+  const w = new Hono<Env>();
+  w.get("/offline", async (c) => {
+    const ws = c.get("member").workspaceId;
+    const since = new Date(deps.now().getTime() - CLICK_DAYS * DAY).toISOString();
+    const types = Object.keys(CLICK_NAMES);
+    // Marked as such, from a CRM, or an event from a file with no word on where.
+    const off = sql`e.type = 'track' and (e.body->'context'->>'offline' is not null or e.body->'context'->'connector'->>'crm' = 'true' or e.body->'context'->'connector'->>'name' = 'csv')`;
+    const [rows, sent, files] = await c.get("ws")((tx) =>
+      Promise.all([
+        tx.execute<{ place: string; currency: string | null; n: number; value: number; known: number; clicked: number }>(sql`
+          with sold as (
+            select distinct on (e.event_id) e.event_id, coalesce(e.body->'context'->>'offline', 'other') as place, case when e.body->'context'->'connector'->>'crm' = 'true' then e.body->'context'->'connector'->>'title' end as crm,
+              coalesce(p.merged_into, p.id) as profile, coalesce(case when e.body->>'timestamp' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+(Z|[+-][0-9]{2}:[0-9]{2})$' then (e.body->>'timestamp')::timestamptz end, e.received_at) as at,
+              case when e.body->'properties'->>'value' ~ '^-?[0-9]{1,15}([.][0-9]+)?$' then (e.body->'properties'->>'value')::numeric end as value, upper(e.body->'properties'->>'currency') as currency,
+              exists (select 1 from jsonb_object_keys(case when jsonb_typeof(e.body->'context'->'clickIds') = 'object' then e.body->'context'->'clickIds' else '{}'::jsonb end) k where k in (${sql.join(types.map((t) => sql`${t}`), sql`, `)})) as own
+            from events e left join profiles p on p.id = e.profile_id and p.workspace_id = e.workspace_id
+            where e.workspace_id = ${ws} and e.received_at >= ${since}::timestamptz and ${off} order by e.event_id, e.id
+          )
+          select coalesce(crm, place) as place, currency, count(*)::int as n, coalesce(sum(value), 0)::float8 as value,
+            (count(*) filter (where exists (select 1 from events v join sources s on s.id = v.source_id and s.type = 'browser' join profiles vp on vp.id = v.profile_id where v.workspace_id = ${ws} and coalesce(vp.merged_into, vp.id) = sold.profile)))::int as known,
+            (count(*) filter (where own or exists (select 1 from profile_click_ids k where k.workspace_id = ${ws} and k.profile_id = sold.profile and k.captured_at <= sold.at and k.captured_at > sold.at - make_interval(days => ${CLICK_DAYS}))))::int as clicked
+          from sold group by 1, 2 order by n desc`),
+        tx.execute<{ destination: string; status: string; n: number }>(sql`
+          select d.destination, case when bool_or(d.status in ('sent', 'fired')) then 'sent' when bool_or(d.status in ('dead', 'failed')) then 'failed' when bool_or(d.status in ('pending', 'retrying')) then 'waiting' else 'held' end as status, d.event_id
+          from events e join ${deliveries} d on d.event_row = e.id where e.workspace_id = ${ws} and e.received_at >= ${since}::timestamptz and ${off} group by d.destination, d.event_id`),
+        tx.select({ id: imports.id, file: imports.file, actor: imports.actor, rows: imports.rows, imported: imports.imported, skipped: imports.skipped, createdAt: imports.createdAt }).from(imports).where(and(eq(imports.workspaceId, ws), sql`${imports.spec}->>'type' = 'track'`)).orderBy(sql`${imports.createdAt} desc`).limit(10),
+      ]),
+    );
+    const { config } = await c.get("ws")((tx) => published(tx, ws));
+    const tools = Object.entries(config.destinations)
+      .filter(([, d]) => d.enabled && deps.catalogue[d.module]?.category === "ads" && deps.catalogue[d.module]?.server)
+      .map(([name, d]) => {
+        const of = (s: string) => sent.rows.filter((r) => r.destination === name && r.status === s).length;
+        return { destination: name, title: deps.catalogue[d.module]!.title, sent: of("sent"), failed: of("failed"), waiting: of("waiting"), held: of("held") };
+      });
+    const sum = (k: "n" | "known" | "clicked") => rows.rows.reduce((n, r) => n + r[k], 0);
+    const places = new Map<string, number>();
+    for (const r of rows.rows) places.set(r.place, (places.get(r.place) ?? 0) + r.n);
+    return c.json({
+      days: CLICK_DAYS,
+      sales: sum("n"),
+      known: sum("known"),
+      clicked: sum("clicked"),
+      money: rows.rows.reduce<Record<string, number>>((all, r) => (r.currency && r.value ? { ...all, [r.currency]: (all[r.currency] ?? 0) + r.value } : all), {}),
+      places: [...places].map(([place, n]) => ({ place, n })),
+      tools,
+      files,
+    });
+  });
+  return w;
+}

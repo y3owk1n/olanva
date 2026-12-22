@@ -57,14 +57,20 @@ export const visits = (ws: string, from: number, to: number) => sql`
     ) v
   )`;
 
+// When something happened. What an app or a file brings can come long after, so its own time counts
+// (B264). A site's or a server's counts when it arrives, as a clock out there may be wrong.
+const happened = sql`(case when e.body->'context'->'connector' is not null and e.body->>'timestamp' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+(Z|[+-][0-9]{2}:[0-9]{2})$' then least((e.body->>'timestamp')::timestamptz, e.received_at) else e.received_at end)`;
+// Nothing happens after it arrives, so the first check lets the index leave out the rest.
+const within = (from: number, to: number) => sql`e.received_at >= ${iso(from)} and ${happened} >= ${iso(from)} and ${happened} < ${iso(to)}`;
+
 // The conversions, once each however many copies came (D8).
 const sales = (ws: string, name: string | string[], from: number, to: number, as = "sales") => sql`
   ${sql.raw(as)} as (
-    select e.event_id as id, min(e.received_at) as at, max(${person}) as person,
+    select e.event_id as id, min(${happened}) as at, max(${person}) as person,
       max(coalesce(${num(prop("value"))}, ${num(prop("revenue"))}, ${num(prop("total"))})) as value,
       upper(max(${prop("currency")})) as currency
     from events e ${known}
-    where e.workspace_id = ${ws} and e.name in (${sql.join([name].flat().map((n) => sql`${n}`), sql`, `)}) and e.received_at >= ${iso(from)} and e.received_at < ${iso(to)}
+    where e.workspace_id = ${ws} and e.name in (${sql.join([name].flat().map((n) => sql`${n}`), sql`, `)}) and ${within(from, to)}
     group by e.event_id
   )`;
 
@@ -141,7 +147,7 @@ export async function performance(tx: Tx, w: Window, model: Model) {
     (
       await tx.execute<Earned>(sql`
         with ${sales(ws, name, w.from, w.to)}, ${visits(ws, w.from - look * DAY, w.to)},
-        firsts as (select ${person} as person, min(e.received_at) as at from events e ${known} where e.workspace_id = ${ws} and e.name = ${w.conversion} and ${leads}::boolean group by 1),
+        firsts as (select ${person} as person, min(${happened}) as at from events e ${known} where e.workspace_id = ${ws} and e.name = ${w.conversion} and ${leads}::boolean group by 1),
         anchored as (select s.*, least(s.at, coalesce(f.at, s.at)) as anchor from sales s left join firsts f on f.person = s.person),
         earned as (
           select distinct on (s.id) s.id, s.value, s.currency, v.person is not null as found, v.source, v.medium, v.campaign, v.click, v.host
@@ -183,7 +189,7 @@ export async function performance(tx: Tx, w: Window, model: Model) {
       with bought as (
         select distinct on (e.event_id) e.event_id, upper(${prop("currency")}) as currency,
           case when jsonb_typeof(e.body->'properties'->'products') = 'array' then e.body->'properties'->'products' else jsonb_build_array(e.body->'properties') end as items
-        from events e where e.workspace_id = ${ws} and e.name = ${w.conversion} and e.received_at >= ${iso(w.from)} and e.received_at < ${iso(w.to)}
+        from events e where e.workspace_id = ${ws} and e.name = ${w.conversion} and ${within(w.from, w.to)}
         order by e.event_id, jsonb_typeof(e.body->'properties'->'products') nulls last
       ), items as (
         select coalesce(i->>'product_id', i->>'sku', i->>'id') as id, i->>'name' as name, coalesce(${num(sql`(i->>'quantity')`)}, 1) as units, ${num(sql`(i->>'price')`)} as price
@@ -302,7 +308,7 @@ export async function journeys(tx: Tx, w: Window, model: Model, steps: string[])
       did as (
         select ${person} as person, max(case e.name ${at} end) as reached
         from events e ${known}
-        where e.workspace_id = ${ws} and e.name in (${names}) and e.received_at >= ${iso(w.from)} and e.received_at < ${iso(w.to)} and not e.ephemeral
+        where e.workspace_id = ${ws} and e.name in (${names}) and ${within(w.from, w.to)} and not e.ephemeral
         group by 1
       )
       select source, medium, click, host, coalesce(reached, 0) as reached, count(*)::int as n from came left join did using (person) group by 1, 2, 3, 4, 5`)
@@ -327,7 +333,7 @@ export async function journeys(tx: Tx, w: Window, model: Model, steps: string[])
       select least(visit, 5) as visit, count(*)::int as n, percentile_cont(0.5) within group (order by days)::float8 as days from counted group by 1 order by 1`)
   ).rows;
   // The usual days from one step to the next, for those who took both (B251).
-  const firsts = sql.join(steps.map((s, i) => sql`min(e.received_at) filter (where e.name = ${s}) as ${sql.raw(`s${i}`)}`), sql`, `);
+  const firsts = sql.join(steps.map((s, i) => sql`min(${happened}) filter (where e.name = ${s}) as ${sql.raw(`s${i}`)}`), sql`, `);
   const waits = steps.slice(1).map((_, i) => `percentile_cont(0.5) within group (order by extract(epoch from (s${i + 1} - s${i})) / 86400) filter (where s${i + 1} >= s${i})::float8 as w${i}`).join(", ");
   const [pace] = waits
     ? (await tx.execute<Record<string, number | null>>(sql`with t as (select ${person} as person, ${firsts} from events e ${known} where e.workspace_id = ${ws} and e.name in (${names}) and e.received_at < ${iso(w.to)} group by 1 having max(e.received_at) >= ${iso(w.from)}) select ${sql.raw(waits)} from t where person is not null`)).rows

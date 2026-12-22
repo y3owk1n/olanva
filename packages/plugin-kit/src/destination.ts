@@ -1,6 +1,7 @@
 import type { z } from "zod";
 import type { Hashed, HashKind } from "./pii.js";
 import type { ColType, Columns, Row } from "./rows.js";
+import { offlineOf, type Offline } from "@fluxwren/spec/standard";
 
 // The destination module contract (D6, prd/architecture.md, Destination module).
 
@@ -124,6 +125,8 @@ export type DestinationModule<S = Record<string, unknown>> = {
   maxEventAgeMs: number;
   // Where a CRM's events have a limit of their own (B211).
   crmMaxEventAgeMs?: number;
+  // Where a sale made off the site has one, by where it happened (B264).
+  offlineMaxEventAgeMs?: { [K in Offline]?: number };
   errors?: readonly KnownError[];
   // What a server `sent` means for this vendor, for health (B129). Defaults to "sent".
   sentLabel?: string;
@@ -206,8 +209,11 @@ export function parseDuration(s: string): number {
   return Number(m[1]) * { s: 1e3, m: 6e4, h: 3.6e6, d: 8.64e7 }[m[2] as "s" | "m" | "h" | "d"];
 }
 
-// The oldest an event may be for a module, a CRM's own limit where it has one.
-export function maxAge(module: Pick<DestinationModule<any>, "maxEventAgeMs" | "crmMaxEventAgeMs">, body: Record<string, unknown>): number {
+// The oldest an event may be for a module, a CRM's or an offline sale's own limit where it has one.
+export function maxAge(module: Pick<DestinationModule<any>, "maxEventAgeMs" | "crmMaxEventAgeMs" | "offlineMaxEventAgeMs">, body: Record<string, unknown>): number {
+  const off = offlineOf(body);
+  const own = off && module.offlineMaxEventAgeMs?.[off];
+  if (own !== undefined) return own;
   const crm = (body["context"] as { connector?: { crm?: boolean } } | undefined)?.connector?.crm;
   return crm && module.crmMaxEventAgeMs !== undefined ? module.crmMaxEventAgeMs : module.maxEventAgeMs;
 }

@@ -1,8 +1,11 @@
+import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { catalogue } from "@fluxwren/destinations";
 import { asSystem } from "@fluxwren/db";
-import { routeBatch, VersionCache } from "@fluxwren/worker";
+import { createIngest } from "@fluxwren/ingest";
+import { fakeVendor, seedSource, via } from "@fluxwren/testkit";
+import { deliverDue, routeBatch, VersionCache } from "@fluxwren/worker";
 import { harness } from "./harness.js";
 
 let h: Awaited<ReturnType<typeof harness>>;
@@ -71,4 +74,63 @@ test("B59 a CSV import must name a consent column or a declared basis, and its c
   expect(await consent("bo@shop.example")).toMatchObject({ granted: false });
   const [audit] = (await asSystem(h.t.db, (tx) => tx.execute<{ detail: any }>(sql`select detail from audit_log where workspace_id = ${ws} and action = 'import.run'`))).rows;
   expect(audit!.detail).toMatchObject({ rows: 2, skipped: 0 });
+});
+
+test("B264 a store sale from a file is tied to the visit and ad click before it, counts on the day it happened, and goes to ad tools as a store sale", async () => {
+  const vendor = await fakeVendor();
+  try {
+    const { ws, path, users } = await h.workspace({ mia: { role: "owner" } });
+    const mia = users.mia!;
+    const ago = (days: number) => new Date(clock.getTime() - days * 86_400_000);
+    await mia.put(`${path}/connections/meta`, { module: "meta", secrets: { accessToken: "EAAB".padEnd(30, "x") } });
+    const config = { v: 1, consent: { purposes: ["analytics", "marketing"], adapter: { adapter: "api" } }, destinations: { meta: { module: "meta", connection: "meta", settings: { pixelId: "1234567890" }, purposes: ["marketing"] } } };
+    expect((await mia.put(`${path}/draft`, { config })).status).toBe(200);
+    expect((await mia.post(`${path}/publish`)).status).toBe(200);
+    // Fay clicked a Google ad 20 days ago and left her email.
+    const web = await seedSource(h.t.db, "browser", ["https://shop.example"], ws, "web");
+    const ingest = createIngest(h.t.db, { now: () => ago(20) });
+    const headers = { origin: "https://shop.example" };
+    const signals = { cmp: "api" };
+    const answer = await ingest.request("/v1/consent", { method: "POST", headers, body: JSON.stringify({ writeKey: web.writeKey, purposes: ["analytics", "marketing"], signals }) });
+    const cookie = answer.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+    const { anonymousId } = (await answer.json()) as { anonymousId: string };
+    const context = { consent: { purposes: ["analytics", "marketing"], signals }, clickIds: { gclid: "G-FAY" }, campaign: { source: "google", medium: "cpc", name: "autumn" }, page: { url: "https://shop.example/" } };
+    const batch = [{ type: "page" }, { type: "identify", traits: { email: "fay@shop.example" } }].map((e) => ({ ...e, messageId: randomUUID(), anonymousId, context }));
+    expect((await ingest.request("/v1/batch", { method: "POST", headers: { ...headers, cookie }, body: JSON.stringify({ writeKey: web.writeKey, batch }) })).status).toBe(200);
+    await route();
+
+    // She bought in the shop 10 days ago. Gus is new, and his sale was 70 days ago. The third row
+    // has only the click id someone kept, and the fourth a click nobody made.
+    const csv = `Order,Email,Amount,Date,GCLID\nS-1,Fay@Shop.example,"$1,200.50",${ago(10).toISOString()},\nS-2,gus@shop.example,80,${ago(70).toISOString()},\nS-3,,30,${ago(9).toISOString()},G-FAY\nS-4,,30,${ago(9).toISOString()},G-NOBODY\n`;
+    const spec = { type: "track", event: "Order Completed", offline: "store", currency: "USD", columns: { Order: "id", Email: "email", Amount: "amount", Date: "timestamp", GCLID: "click.gclid" }, basis: { kind: "consent_elsewhere", purposes: ["marketing"] } };
+    const preview = (await mia.post(`${path}/imports/preview`, { csv, spec })).body;
+    expect(preview).toMatchObject({ total: 4, blocked: 1, value: 1310.5, match: { known: 2, clicked: 2, clicks: { Google: 2 } }, tools: [{ destination: "meta", title: "Meta", going: 3, tooOld: 1 }] });
+    expect(preview.rows[3].issues).toEqual([{ message: "nobody who visited your site made this ad click" }]);
+    expect((await mia.post(`${path}/imports`, { csv, spec, confirmed: true, file: "till.csv" })).body).toMatchObject({ imported: 3, skipped: 1 });
+    await route();
+    vendor.respond({ status: 200, body: { events_received: 2 } });
+    const versions = new VersionCache(h.t.db);
+    await versions.refresh();
+    await deliverDue({ db: h.t.db, versions, catalogue, now: () => clock, secretKey: h.secretKey, fetch: via(vendor) });
+    const sent = vendor.requests.flatMap((r) => r.body.data);
+    expect(sent).toHaveLength(2);
+    expect(sent.find((e) => e.custom_data.order_id === "S-1")).toMatchObject({ event_name: "Purchase", action_source: "physical_store", event_time: Math.floor(ago(10).getTime() / 1000), custom_data: { value: 1200.5, currency: "USD" } });
+
+    // On its own day, credited to the visit before it.
+    const month = (await mia.get(`${path}/performance?days=30`)).body;
+    expect(month.totals).toMatchObject({ orders: 2, sales: 1230.5 });
+    expect(month.series.filter((d: { orders: number }) => d.orders).map((d: { sales: number }) => d.sales)).toEqual([1200.5, 30]);
+    expect(month.campaigns).toEqual([expect.objectContaining({ campaign: "autumn", channel: "Paid search", orders: 2 })]);
+    expect((await mia.get(`${path}/performance?days=7`)).body.totals.orders).toBe(0);
+
+    // The click she made keeps its own time, whatever a file says later.
+    const clicks = await asSystem(h.t.db, (tx) => tx.execute<{ at: string }>(sql`select captured_at as at from profile_click_ids where workspace_id = ${ws}`));
+    expect(clicks.rows.map((r) => new Date(r.at).getTime())).toEqual([ago(20).getTime()]);
+
+    const { body } = await mia.get(`${path}/offline`);
+    expect(body).toMatchObject({ sales: 3, known: 2, clicked: 2, money: { USD: 1310.5 }, places: [{ place: "store", n: 3 }], tools: [{ destination: "meta", sent: 2, failed: 1 }] });
+    expect(body.files).toEqual([expect.objectContaining({ file: "till.csv", imported: 3, skipped: 1 })]);
+  } finally {
+    await vendor.close();
+  }
 });

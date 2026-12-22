@@ -68,6 +68,9 @@ export const meta = defineDestination<MetaSettings>({
   },
   // An event older than 7 days fails the whole request.
   maxEventAgeMs: 7 * 86_400_000,
+  // Its offline events page asks for store sales within 62 days. Not tried on a live dataset. A
+  // request it refuses is sent again one event at a time, so an old sale never takes others with it.
+  offlineMaxEventAgeMs: { store: 62 * 86_400_000 },
   sentLabel: "received by Meta",
   errors: ERRORS,
   browser: true,
@@ -124,6 +127,12 @@ const visitor = { client_ip_address: "203.0.113.9", client_user_agent: "Mozilla/
 const at = { timestamp: "2026-12-01T10:00:00.000Z" };
 
 export const fixtures = [
+  {
+    name: "B264 a sale in a store is a physical store one, with no page",
+    settings: s,
+    event: { type: "track", event: "Order Completed", messageId: "off-1", timestamp: "2026-12-01T10:00:00.000Z", properties: { order_id: "S-1", value: 80, currency: "USD" }, context: { offline: "store", ip: "203.0.113.9", page: { url: "https://shop.example/" } } },
+    expected: { event_name: "Purchase", event_time: 1796119200, event_id: "off-1", action_source: "physical_store", user_data: { client_ip_address: "203.0.113.9" }, custom_data: { value: 80, currency: "USD", order_id: "S-1" } },
+  },
   {
     name: "B41 a purchase carries the event id, unhashed fbp and fbc, hashed email and phone, and the visitor's ip and user agent",
     settings: s,

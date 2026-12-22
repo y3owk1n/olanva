@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { defineDestination, retryAfter, type Issue, type Result } from "@fluxwren/plugin-kit";
+import { offlineOf } from "@fluxwren/plugin-kit/standard";
 import { mapTikTok, TIKTOK_EVENTS, type TikTokEvent, type TikTokSettings } from "./map.js";
 
 const TRACK = "https://business-api.tiktok.com/open_api/v1.3/event/track/";
@@ -24,6 +25,9 @@ export const tiktok = defineDestination<TikTokSettings>({
   purposes: ["marketing"],
   // A CRM's event needs the CRM event set to go to (B211).
   filter: (e, s) => !(e["context"] as { connector?: { crm?: boolean } } | undefined)?.connector?.crm || !!s.crmEventSetId,
+  // TikTok takes a sale made off the site through an offline event set, which its docs describe
+  // where they could not be read. Never sent as a web event, which it is not (B264).
+  skip: (e) => (offlineOf(e) ? "Fluxwren can't send TikTok sales made off your site yet" : undefined),
   map: mapTikTok,
   hashed: [
     { path: "user.email", kind: "email" },
@@ -113,6 +117,12 @@ const s = { pixelCode: "C9ABCDEF1234567890", accessToken: "tt".padEnd(30, "x") }
 const at = { timestamp: "2026-12-01T10:00:00.000Z" };
 
 export const fixtures = [
+  {
+    name: "B264 a sale made off the site is never sent as a web event",
+    settings: s,
+    event: { type: "track", event: "Order Completed", messageId: "off-1", timestamp: "2026-12-01T10:00:00.000Z", properties: { order_id: "S-1", value: 80, currency: "USD" }, context: { offline: "store" } },
+    expected: null,
+  },
   {
     name: "B42 a purchase carries the event id, _ttp and ttclid as they are, and email and phone hashed",
     settings: s,

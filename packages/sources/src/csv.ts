@@ -29,9 +29,12 @@ export function parseCsv(text: string): string[][] {
 }
 
 const NAME = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
+export const CLICKS = ["gclid", "gbraid", "wbraid", "msclkid", "ttclid", "li_fat_id"] as const;
 // What a column becomes. Names after a dot: trait.plan, property.total, externalId.crm_id, consent.marketing.
 export const target = z.union([
-  z.enum(["skip", "id", "email", "phone", "userId", "anonymousId", "timestamp", "event", "consentAt"]),
+  z.enum(["skip", "id", "email", "phone", "userId", "anonymousId", "timestamp", "event", "consentAt", "amount", "currency"]),
+  // The ad click a team kept next to its lead (B264).
+  z.enum(CLICKS.map((c) => `click.${c}` as const)),
   z.string().regex(/^(trait|property|externalId|consent)\.[A-Za-z][A-Za-z0-9_]{0,63}$/),
 ]);
 
@@ -43,16 +46,29 @@ export const importSpec = z
     type: z.enum(["identify", "track"]),
     event: z.string().min(1).max(200).optional(),
     columns: z.record(z.string(), target),
+    // Where sales made off the site happened, and the money they were in when no column says (B264).
+    offline: z.enum(["store", "phone", "other"]).optional(),
+    currency: z.string().regex(/^[A-Z]{3}$/, "a three letter currency, such as USD").optional(),
     // A declared basis, for files with no consent column (B59).
     basis: z.object({ kind: z.enum(BASES), purposes: z.array(z.string().regex(NAME)).min(1) }).optional(),
   })
   .superRefine((s, ctx) => {
     const t = Object.values(s.columns);
     if (!t.some((x) => x.startsWith("consent.")) && !s.basis) ctx.addIssue({ code: "custom", path: ["basis"], message: "Name a consent column or declare the basis these people are contacted on" });
-    if (!t.some((x) => ["email", "phone", "userId", "anonymousId"].includes(x) || x.startsWith("externalId."))) ctx.addIssue({ code: "custom", path: ["columns"], message: "Map a column to an email, phone, user id, anonymous id or external id, so each row names a person" });
+    if (!t.some((x) => ["email", "phone", "userId", "anonymousId"].includes(x) || x.startsWith("externalId.") || x.startsWith("click."))) ctx.addIssue({ code: "custom", path: ["columns"], message: "Map a column to an email, phone, user id, anonymous id or external id, so each row names a person" });
     if (s.type === "track" && !s.event && !t.includes("event")) ctx.addIssue({ code: "custom", path: ["event"], message: "Name the event, or map a column to the event name" });
   });
 export type ImportSpec = z.infer<typeof importSpec>;
+
+// An amount as people write it: $1,200.50, 1.200,50 EUR or 1200. The last separator with one or
+// two digits after it is the decimal one.
+export function amountOf(v: string): number | undefined {
+  const s = v.replace(/[^\d.,()-]/g, "");
+  const m = /^(\(|-)?(\d[\d.,]*?)(?:[.,](\d{1,2}))?\)?$/.exec(s);
+  if (!m) return undefined;
+  const n = Number(`${m[2]!.replace(/[.,]/g, "")}.${m[3] ?? 0}`);
+  return Number.isFinite(n) ? (m[1] ? -n : n) : undefined;
+}
 
 // Consent with no date of its own never outdates a choice made elsewhere (D31).
 const UNDATED = new Date(0).toISOString();
@@ -67,6 +83,7 @@ export function rowEvent(header: string[], row: string[], spec: ImportSpec): { e
   const properties: Record<string, string | number> = {};
   const externalIds: { type: string; id: string }[] = [];
   const consent: { purpose: string; granted: boolean }[] = [];
+  const clickIds: Record<string, string> = {};
   const e: Partial<SourceEvent> = {};
   let id: string | undefined;
   let consentAt: string | undefined;
@@ -89,6 +106,14 @@ export function rowEvent(header: string[], row: string[], spec: ImportSpec): { e
       if (at) e.timestamp = at;
     }
     else if (to === "event") e.event = v;
+    else if (to === "amount") {
+      const n = amountOf(v);
+      if (n === undefined) issues.push({ column, message: `${JSON.stringify(v)} is not an amount` });
+      else properties["value"] = n;
+    } else if (to === "currency") {
+      if (/^[A-Za-z]{3}$/.test(v)) properties["currency"] = v.toUpperCase();
+      else issues.push({ column, message: `${JSON.stringify(v)} is not a currency, such as USD` });
+    } else if (kind === "click") clickIds[name!] = v;
     else if (to === "consentAt") consentAt = time(column, v);
     else if (kind === "trait") traits[name!] = v;
     // A plain number is a number. Leading zeros stay text, as in a postcode.
@@ -103,11 +128,13 @@ export function rowEvent(header: string[], row: string[], spec: ImportSpec): { e
   if (traits["email"] && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(traits["email"])) issues.push({ column: Object.keys(spec.columns).find((c) => spec.columns[c] === "email")!, message: `${JSON.stringify(traits["email"])} is not an email address` });
   const at = consentAt ?? UNDATED;
   const choices = spec.basis ? spec.basis.purposes.map((purpose) => ({ purpose, granted: true, at })) : consent.map((c) => ({ ...c, at }));
-  const named = traits["email"] || traits["phone"] || e.userId || e.anonymousId || externalIds.length;
+  const named = traits["email"] || traits["phone"] || e.userId || e.anonymousId || externalIds.length || Object.keys(clickIds).length;
+  if (properties["value"] !== undefined && spec.currency) properties["currency"] ??= spec.currency;
+  if (spec.offline && id) properties["order_id"] ??= id;
   if (!named) issues.push({ message: "this row names no person" });
   if (issues.length) return { issues };
   const dedupKey = id ?? createHash("sha256").update(JSON.stringify(row)).digest("hex").slice(0, 32);
-  const context = { ...(externalIds.length && { externalIds }) };
+  const context = { ...(externalIds.length && { externalIds }), ...(Object.keys(clickIds).length && { clickIds }), ...(spec.offline && { offline: spec.offline }) };
   const event: SourceEvent =
     spec.type === "identify"
       ? { type: "identify", dedupKey, ...e, traits, ...(Object.keys(context).length && { context }) }

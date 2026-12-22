@@ -668,3 +668,18 @@ TikTok: `analytics.tiktok.com` (script, img, connect). Google: `www.googletagman
 - https://learn.microsoft.com/en-us/advertising/guides/uet-conversion-api-integration
 - https://amplitude.com/docs/apis/analytics/http-v2
 - https://amplitude.com/docs/apis/analytics/identify
+
+**Offline conversions** (read 2026-12-22).
+- Google Data Manager `eventSource`: `WEB`, `APP`, `IN_STORE`, `PHONE`, `MESSAGE`, `OTHER`.
+  Required for offline conversions, any valid value. Store sales as such (`STORE_SALES` actions)
+  are for accounts on an allowlist and need `eventLocation.storeId`. Call conversions
+  (`UPLOAD_CALLS`) need the call's start time. Fluxwren sends to an action imported from clicks.
+- Meta `action_source`: `email`, `website`, `app`, `phone_call`, `chat`, `physical_store`,
+  `system_generated`, `business_messaging`, `other`. `event_time` up to 7 days old, else the
+  whole request is refused. The offline events page adds that store sales go within 62 days of the
+  sale, without saying that the 7 days do not apply. Offline events are deduplicated only with each
+  other, by `order_id`, within 7 days.
+- Snapchat `action_source` `OFFLINE`, needing `em`, `ph` or `madid`. The 7 days are for web and app
+  events. An offline one over 62 days old gets a warning and is still processed.
+- LinkedIn and Microsoft's UET Conversions API have no offline marker. Both take 90 days.
+- TikTok's and Pinterest's pages render in a browser only and were not read this time.

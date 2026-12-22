@@ -1,4 +1,4 @@
-import { commerce, contact } from "@fluxwren/plugin-kit/standard";
+import { commerce, contact, offlineOf } from "@fluxwren/plugin-kit/standard";
 import type { RoutedEvent } from "@fluxwren/plugin-kit";
 
 // Field names from Meta's Conversions API parameter pages (prd/research.md, read 2026-12-21).
@@ -8,7 +8,7 @@ export type MetaEvent = {
   event_name: string;
   event_time: number;
   event_id: string;
-  action_source: "website" | "system_generated" | "other";
+  action_source: "website" | "system_generated" | "physical_store" | "phone_call" | "other";
   event_source_url?: string;
   user_data: Record<string, unknown>;
   custom_data?: Record<string, unknown>;
@@ -76,6 +76,7 @@ export function mapMeta(e: RoutedEvent, _s: MetaSettings): MetaEvent | null {
   const lead = (ctx["externalIds"] as { type: string; id: string }[] | undefined)?.find((x) => x.type === "meta_lead_id")?.id;
   if (crm && lead && /^\d{1,20}$/.test(lead)) user_data["lead_id"] = lead;
 
+  const offline = offlineOf(ev);
   const c = commerce(props);
   const products = c.products.filter((p) => p.id);
   const custom_data: Record<string, unknown> = {
@@ -97,8 +98,8 @@ export function mapMeta(e: RoutedEvent, _s: MetaSettings): MetaEvent | null {
     event_name: name,
     event_time: Math.floor((Number.isNaN(at) ? Date.now() : at) / 1000),
     event_id: e.messageId,
-    action_source: crm ? "system_generated" : url ? "website" : "other",
-    ...(url && !crm && { event_source_url: url }),
+    action_source: offline ? { store: "physical_store" as const, phone: "phone_call" as const, other: "other" as const }[offline] : crm ? "system_generated" : url ? "website" : "other",
+    ...(url && !crm && !offline && { event_source_url: url }),
     user_data,
     ...(Object.keys(custom_data).length && { custom_data }),
     ...(ldu && { data_processing_options: ["LDU"], data_processing_options_country: 0, data_processing_options_state: 0 }),

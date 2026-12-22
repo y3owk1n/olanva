@@ -557,6 +557,15 @@ payload a destination module produces. The tag is the build order step in
 - B187 [8] An event that came from a connected app is never delivered back
   to the same app account, and a trait write that would not change the
   destination's value is skipped with reason `unchanged`.
+- B264 [8] A sale made off the site, by phone, in a store or elsewhere, is
+  marked with where it happened (`context.offline`), from a file, by hand or
+  by a server. It counts on the day it happened, is credited to the visit
+  before it, and goes to each ad tool as what it was. Meta takes store sales
+  up to 62 days old, and Snapchat any of them. TikTok gets none, until its
+  offline event sets are supported. A row may name its person by an ad click
+  alone. The preview says how many are about someone known, how many clicked
+  an ad in the 90 days before, and how many are too old for each ad tool.
+  One page shows the same of all offline sales, and what each ad tool took.
 - B188 [8] A CSV import maps columns to identifiers, traits or event fields,
   previews the first 100 rows with `validate` issues, and imports only after
   the marketer confirms.

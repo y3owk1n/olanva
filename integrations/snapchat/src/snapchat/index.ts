@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { commerce, contact } from "@fluxwren/plugin-kit/standard";
+import { commerce, contact, offlineOf } from "@fluxwren/plugin-kit/standard";
 import { defineDestination, retryAfter, type Issue, type Result, type RoutedEvent } from "@fluxwren/plugin-kit";
 
 // Field names from Snap's Conversions API v3 pages (prd/research.md, read 2026-12-22).
@@ -65,6 +65,7 @@ function mapSnap(e: RoutedEvent): SnapEvent | null {
     // Only the pixel's own cookie, never one made up here.
     ...(ctx["cookies"]?.["_scid"] && { sc_cookie1: ctx["cookies"]["_scid"] }),
   };
+  const offline = offlineOf(ev);
   const c = commerce(props);
   const products = c.products.filter((p) => p.id);
   const custom_data: Record<string, unknown> = {
@@ -84,8 +85,8 @@ function mapSnap(e: RoutedEvent): SnapEvent | null {
     event_name: name,
     event_time: Number.isNaN(at) ? Date.now() : at,
     event_id: e.messageId,
-    action_source: url ? "WEB" : "OFFLINE",
-    ...(url && { event_source_url: url }),
+    action_source: url && !offline ? "WEB" : "OFFLINE",
+    ...(url && !offline && { event_source_url: url }),
     user_data,
     ...(Object.keys(custom_data).length && { custom_data }),
     ...(lmu && { data_processing_options: ["LMU"] }),
@@ -136,6 +137,8 @@ export const snapchat = defineDestination<SnapSettings>({
   },
   // event_time cannot be more than 7 days in the past.
   maxEventAgeMs: 7 * 86_400_000,
+  // Web and app events only. Snap warns past 62 days for offline ones, and still takes them.
+  offlineMaxEventAgeMs: { store: 62 * 86_400_000, phone: 62 * 86_400_000, other: 62 * 86_400_000 },
   sentLabel: "received by Snapchat",
   errors: [
     { match: /token|unauthori[sz]ed|HTTP 401|HTTP 403/i, field: "accessToken", fix: "Generate a new token in Snap Ads Manager, Business Details, under Conversions API Tokens." },
@@ -191,6 +194,12 @@ const web = { ip: "203.0.113.9", userAgent: "Mozilla/5.0 (Macintosh)", page: { u
 const at = { timestamp: "2026-12-01T10:00:00.000Z" };
 
 export const fixtures = [
+  {
+    name: "B264 a sale in a store is an offline one, with no page",
+    settings: s,
+    event: { type: "track", event: "Order Completed", messageId: "off-1", timestamp: "2026-12-01T10:00:00.000Z", properties: { order_id: "S-1", value: 80, currency: "USD" }, context: { ...web, offline: "store" } },
+    expected: { event_name: "PURCHASE", event_time: 1796119200000, event_id: "off-1", action_source: "OFFLINE", user_data: visitor, custom_data: { value: 80, currency: "USD", order_id: "S-1" } },
+  },
   {
     name: "B232 a purchase carries the event id, time in ms, the Snap click id and cookie, and hashed email, phone and user id",
     settings: s,

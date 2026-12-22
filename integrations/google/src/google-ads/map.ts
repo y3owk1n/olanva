@@ -1,4 +1,4 @@
-import { commerce, contact } from "@fluxwren/plugin-kit/standard";
+import { commerce, contact, offlineOf } from "@fluxwren/plugin-kit/standard";
 import type { RoutedEvent } from "@fluxwren/plugin-kit";
 
 // Field names from the Data Manager API ingest reference (prd/research.md, read 2026-12-21).
@@ -14,7 +14,7 @@ export type GoogleAdsSettings = {
 export type DmEvent = {
   eventTimestamp: string;
   transactionId: string;
-  eventSource: "WEB";
+  eventSource: "WEB" | "IN_STORE" | "PHONE" | "OTHER";
   conversionValue?: number;
   currency?: string;
   adIdentifiers?: { gclid?: string; gbraid?: string; wbraid?: string };
@@ -40,6 +40,7 @@ export function mapGoogleAds(e: RoutedEvent, _s: GoogleAdsSettings): DmEvent | n
     if (typeof v === "string" && v) clicks[k] = v;
   }
   const who = contact(ev);
+  const offline = offlineOf(ev);
   // Each identifier holds one value. Hashed in place by the platform (hashed paths below).
   const ids: Record<string, string>[] = [];
   if (who.email) ids.push({ emailAddress: who.email });
@@ -49,7 +50,7 @@ export function mapGoogleAds(e: RoutedEvent, _s: GoogleAdsSettings): DmEvent | n
   return {
     eventTimestamp: new Date(Number.isNaN(at) ? Date.now() : at).toISOString(),
     transactionId: transactionOf(e),
-    eventSource: "WEB",
+    eventSource: offline ? { store: "IN_STORE" as const, phone: "PHONE" as const, other: "OTHER" as const }[offline] : ev["context"]?.["connector"]?.["crm"] ? "OTHER" : "WEB",
     ...(c.value !== undefined && { conversionValue: c.value }),
     ...(c.currency && { currency: c.currency }),
     ...(Object.keys(clicks).length && { adIdentifiers: clicks }),
