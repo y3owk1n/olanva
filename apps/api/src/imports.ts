@@ -5,7 +5,7 @@ import { check } from "@fluxwren/config";
 import { imports, newWriteKey, sources, type Tx } from "@fluxwren/db";
 import { reportingCurrency } from "@fluxwren/insights";
 import { connectorQueue } from "@fluxwren/ingest";
-import { importSpec, parseCsv, rowEvent, type ImportSpec, type RowIssue, type SourceEvent } from "@fluxwren/sources";
+import { importSpec, parseCsv, readingOf, rowEvent, type ImportSpec, type RowIssue, type SourceEvent } from "@fluxwren/sources";
 import { audit } from "./audit.js";
 import { body } from "./body.js";
 import { ApiError, need, type ApiDeps, type Env } from "./context.js";
@@ -25,10 +25,12 @@ function read(csv: string, spec: ImportSpec, plan: Parameters<typeof check>[0]) 
   if (rows.length > MAX_ROWS) throw new ApiError(400, `the file has ${rows.length} rows. Split it into files of at most ${MAX_ROWS}`);
   const unknown = Object.keys(spec.columns).filter((c) => !header.includes(c));
   if (unknown.length) throw new ApiError(400, `the file has no column named ${unknown.join(", ")}`);
+  const reading = readingOf(header, rows, spec.columns, spec.dates);
   return {
     header,
+    ask: reading.ask ?? null,
     rows: rows.map((r, i) => {
-      const out = rowEvent(header, r, spec);
+      const out = rowEvent(header, r, spec, reading);
       const verdict = out.event ? check(plan, { type: out.event.type, event: out.event.event, properties: out.event.properties } as never) : undefined;
       const planned: RowIssue[] = verdict?.violations.map((v) => ({ message: v.message })) ?? [];
       // A row is a file line, counting the header as line 1.
@@ -80,7 +82,7 @@ export function importRoutes(deps: ApiDeps) {
     need(m, "edit");
     const b = await body(c.req.raw, request);
     const { config } = await c.get("ws")((tx) => published(tx, m.workspaceId));
-    const { header, rows } = read(b.csv, b.spec, config.plan);
+    const { header, rows, ask } = read(b.csv, b.spec, config.plan);
     const match = await matched(c.get("ws"), m.workspaceId, config, rows, deps.now());
     const events = rows.flatMap((r) => (r.blocked ? [] : [r.event!]));
     const times = events.flatMap((e) => (e.timestamp ? [e.timestamp] : [])).sort();
@@ -93,6 +95,8 @@ export function importRoutes(deps: ApiDeps) {
       to: times.at(-1) ?? null,
       ...(await c.get("ws")((tx) => worthOf(tx, m.workspaceId, events, deps.now()))),
       columns: header,
+      // A date that reads two ways, for a person to settle before it goes in (B270).
+      ask,
       total: rows.length,
       blocked: rows.filter((r) => r.blocked).length,
       rows: rows.slice(0, SHOWN).map((r) => ({ line: r.line, event: r.event ?? null, issues: r.issues })),
@@ -104,7 +108,8 @@ export function importRoutes(deps: ApiDeps) {
     need(m, "edit");
     const b = await body(c.req.raw, request.extend({ confirmed: z.literal(true, { error: "Preview the file and confirm before importing" }) }));
     const { config } = await c.get("ws")((tx) => published(tx, m.workspaceId));
-    const { rows } = read(b.csv, b.spec, config.plan);
+    const { rows, ask } = read(b.csv, b.spec, config.plan);
+    if (ask) throw new ApiError(400, `${ask} could be two days. Say whether the day or the month comes first`);
     await matched(c.get("ws"), m.workspaceId, config, rows, deps.now());
     const source = await c.get("ws")(async (tx) => {
       const [s] = await tx.select().from(sources).where(and(eq(sources.workspaceId, m.workspaceId), eq(sources.name, b.spec.source)));

@@ -756,6 +756,25 @@ test("B264 a marketer uploads store sales, sees whom they match before bringing 
   await expect(page.getByRole("list", { name: "Brought in before" })).toContainText("till.csv");
 });
 
+test("B270 a file whose dates read two ways asks which day it is before anything goes in", async ({ page }) => {
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("Date shop", [[mia, "owner"]]);
+  await signIn(page, mia);
+  await page.goto(`${app.url}/w/${ws}/offline`);
+  await page.getByRole("button", { name: /^Upload a spreadsheet/ }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("CSV file").setInputFiles({ name: "till.csv", mimeType: "text/csv", buffer: Buffer.from("Email,Date,Amount\nann@shop.example,03/04/2026,20\n") });
+  await dialog.getByRole("radio", { name: "In a store" }).click();
+  await dialog.getByLabel("No, or I haven't asked").click();
+  await dialog.getByRole("button", { name: "Check it" }).click();
+  await expect(dialog.getByText("Which day is 03/04/2026?")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Bring in 1 sale" })).toBeDisabled();
+  await dialog.getByRole("radio", { name: "3 April 2026" }).click();
+  await expect(dialog.getByText("all on Apr 3, 2026")).toBeVisible();
+  await dialog.getByRole("button", { name: "Bring in 1 sale" }).click();
+  await expect(dialog.getByText("1 sale brought in")).toBeVisible();
+});
+
 test("B265 a marketer says what they report in, gives a rate the bank lacks, and says what a silent source charges in", async ({ page }) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("World shop", [[mia, "owner"]]);
@@ -781,10 +800,11 @@ test("B265 a marketer says what they report in, gives a rate the bank lacks, and
     await page.getByRole("option", { name: new RegExp(name) }).first().click();
     await expect(page.getByLabel("Search currencies")).toHaveCount(0);
   };
+  // WebKit's own list of currencies has no plural for it.
   await choose("What api charges in", "Malaysian Ringgit");
-  await expect(page.getByText("api charges in Malaysian ringgits when an order doesn't say")).toBeVisible();
+  await expect(page.getByText(/^api charges in Malaysian ringgits? when an order doesn't say/)).toBeVisible();
   await choose("What you report in", "Malaysian Ringgit");
-  await expect(page.getByText("You report in Malaysian ringgits")).toBeVisible();
+  await expect(page.getByText(/^You report in Malaysian ringgits?/)).toBeVisible();
   await page.getByRole("button", { name: "Set a rate for VND" }).click();
   await page.getByLabel("What is one worth?").fill("0.0002");
   await page.getByRole("button", { name: "Save", exact: true }).click();

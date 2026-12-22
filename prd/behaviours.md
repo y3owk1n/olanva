@@ -573,6 +573,10 @@ payload a destination module produces. The tag is the build order step in
 - B188 [8] A CSV import maps columns to identifiers, traits or event fields,
   previews the first 100 rows with `validate` issues, and imports only after
   the marketer confirms.
+- B270 [8] An amount in a file is read as the file writes it, with a point or a
+  comma for cents and any number of decimals. A date such as 03/04/2026 is
+  read the way the rest of its column shows. When nothing there settles it,
+  the marketer is asked which day it is, and nothing is imported until then.
 - B189 [8] Each source shows its last successful run or webhook, records
   received, records rejected with reasons, and alerts after a configured
   silence.

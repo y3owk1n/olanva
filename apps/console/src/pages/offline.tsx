@@ -17,6 +17,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { call, get } from "@/lib/api";
 import { ago, count, plural } from "@/lib/format";
+import { DayOrderAsk, type DayOrder } from "@/components/day-order";
 import { CurrencyPicker } from "@/components/currency-picker";
 import { money } from "@/lib/insights";
 import { useMoney } from "@/lib/money";
@@ -37,6 +38,8 @@ type Offline = {
   files: { id: string; file: string | null; event: string | null; actor: string; imported: number; skipped: number; createdAt: string }[];
 };
 type Preview = {
+  // A date that reads two ways.
+  ask: string | null;
   total: number;
   blocked: number;
   value: number;
@@ -321,6 +324,8 @@ function FromFile({ close }: { close: () => void }) {
   const [yes, setYes] = useState<Yes>();
   const [yesColumn, setYesColumn] = useState<string>();
   const [preview, setPreview] = useState<Preview>();
+  const [dates, setDates] = useState<DayOrder>();
+  const [asked, setAsked] = useState("");
   const [done, setDone] = useState<Done>();
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
@@ -341,12 +346,15 @@ function FromFile({ close }: { close: () => void }) {
     setClick(CLICKS.find((k) => guess.click?.toLowerCase().includes(k)) ?? "gclid");
     setFile({ name: f.name, text, columns });
     setRoles(guess);
+    setDates(undefined);
+    setAsked("");
     setProblem("");
   }
-  const spec = () => ({
+  const spec = (order = dates) => ({
     type: "track",
     event,
     offline: place,
+    ...(order && { dates: order }),
     ...(!roles.currency && { currency: currency ?? usual.currency }),
     columns: {
       ...Object.fromEntries(ROLES.flatMap((r) => (roles[r.id] ? [[roles[r.id]!, r.id === "click" ? `click.${click}` : r.id === "order" && back ? "property.order_id" : r.target]] : []))),
@@ -354,10 +362,10 @@ function FromFile({ close }: { close: () => void }) {
     },
     ...basisOf(yes!, purposes),
   });
-  async function run<T>(route: string, extra: object, then: (r: T) => void) {
+  async function run<T>(route: string, extra: object, then: (r: T) => void, order = dates) {
     setBusy(true);
     try {
-      then(await call<T>("POST", `${path}${route}`, { csv: file!.text, file: file!.name, spec: spec(), ...extra }));
+      then(await call<T>("POST", `${path}${route}`, { csv: file!.text, file: file!.name, spec: spec(order), ...extra }));
     } catch (err) {
       showError(err);
     } finally {
@@ -370,7 +378,11 @@ function FromFile({ close }: { close: () => void }) {
     if (!back && !roles.email && !roles.phone && !roles.click) return setProblem("Pick a column with an email, a phone or an ad click id, so each sale can be tied to someone.");
     if (!yes || (yes === "column" && !yesColumn)) return setProblem("Say whether your ad tools may learn of these people.");
     setProblem("");
-    void run<Preview>("/imports/preview", {}, setPreview);
+    look();
+  }
+  function look(order = dates) {
+    setDates(order);
+    void run<Preview>("/imports/preview", {}, (p) => (setPreview(p), p.ask && setAsked(p.ask)), order);
   }
 
   if (done)
@@ -385,7 +397,7 @@ function FromFile({ close }: { close: () => void }) {
         </Button>
       </div>
     );
-  if (preview) return <Check p={preview} thing={back ? "refund" : "sale"} told={yes !== "own"} busy={busy} back={() => setPreview(undefined)} go={() => void run<Done>("/imports", { confirmed: true }, (d) => (setDone(d), void qc.invalidateQueries({ queryKey: ["offline", path] })))} />;
+  if (preview) return <Check p={preview} thing={back ? "refund" : "sale"} told={yes !== "own"} order={asked ? <DayOrderAsk sample={asked} value={dates} onChange={look} /> : null} busy={busy} back={() => setPreview(undefined)} go={() => void run<Done>("/imports", { confirmed: true }, (d) => (setDone(d), void qc.invalidateQueries({ queryKey: ["offline", path] })))} />;
 
   return (
     <div className="grid gap-6">
@@ -501,7 +513,7 @@ function FromFile({ close }: { close: () => void }) {
 }
 
 // What the file would do, before it does it.
-function Check({ p, thing, told, busy, back, go }: { p: Preview; thing: "sale" | "refund"; told: boolean; busy: boolean; back: () => void; go: () => void }) {
+function Check({ p, thing, told, order, busy, back, go }: { p: Preview; thing: "sale" | "refund"; told: boolean; order: ReactNode; busy: boolean; back: () => void; go: () => void }) {
   const good = p.total - p.blocked;
   const bad = p.rows.filter((r) => r.issues.length);
   const old = told ? p.tools.filter((t) => t.tooOld) : [];
@@ -510,11 +522,12 @@ function Check({ p, thing, told, busy, back, go }: { p: Preview; thing: "sale" |
       <DialogHeader>
         <DialogTitle className="text-xl">{good ? `${plural(good, thing)} ready to bring in` : "No row can be brought in"}</DialogTitle>
         <DialogDescription>
-          {p.value > 0 && `${money(p.value, p.currency)}${p.unrated.length ? ` and more in ${p.unrated.join(", ")}` : ""}${p.from ? ", " : ""}`}
-          {p.from && (day(p.from) === day(p.to!) ? `all on ${day(p.from)}` : `from ${day(p.from)} to ${day(p.to!)}`)}. Nothing has been brought in yet.
+          {p.value > 0 && `${money(p.value, p.currency)}${p.unrated.length ? ` and more in ${p.unrated.join(", ")}` : ""}${p.from && !p.ask ? ", " : ""}`}
+          {!p.ask && p.from && (day(p.from) === day(p.to!) ? `all on ${day(p.from)}` : `from ${day(p.from)} to ${day(p.to!)}`)}. Nothing has been brought in yet.
         </DialogDescription>
       </DialogHeader>
-      {good > 0 && thing === "sale" && (
+      {order}
+      {good > 0 && !p.ask && thing === "sale" && (
         <ul aria-label="What we found" className="grid gap-3 sm:grid-cols-2">
           <Found n={p.match.known} of={good} title="are people we know" text={p.match.known ? "Matched by email, phone or ad click." : "New to you, so there is no visit to tie them to."} />
           <Found n={p.match.clicked} of={good} title="clicked an ad first" text={p.match.clicked ? Object.entries(p.match.clicks).map(([k, n]) => `${count(n)} from ${k}`).join(", ") : "None in the 90 days before they bought."} />
@@ -555,7 +568,7 @@ function Check({ p, thing, told, busy, back, go }: { p: Preview; thing: "sale" |
         <Button variant="ghost" onClick={back}>
           Change something
         </Button>
-        <Button disabled={busy || !good} onClick={go}>
+        <Button disabled={busy || !good || !!p.ask} onClick={go}>
           Bring in {plural(good, thing)}
         </Button>
       </DialogFooter>

@@ -12,6 +12,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PageHeader } from "@/app/shell";
+import { DayOrderAsk, type DayOrder } from "@/components/day-order";
 import { call } from "@/lib/api";
 import { Failed, showError, useDraft, useWorkspace } from "@/lib/workspace";
 
@@ -39,7 +40,7 @@ const BASES: [string, string][] = [
   ["consent_elsewhere", "Consent given elsewhere"],
 ];
 
-type Preview = { columns: string[]; total: number; blocked: number; rows: { line: number; event: Record<string, any> | null; issues: { column?: string; message: string }[] }[] };
+type Preview = { ask: string | null; columns: string[]; total: number; blocked: number; rows: { line: number; event: Record<string, any> | null; issues: { column?: string; message: string }[] }[] };
 type Done = { imported: number; skipped: number; problems: { line: number; issues: { message: string }[] }[] };
 
 // The header line only, quotes and all, to offer a choice per column. The server reads the rest.
@@ -83,6 +84,8 @@ export function ImportPage() {
   const [purposes, setPurposes] = useState<string[]>([]);
   const [preview, setPreview] = useState<Preview>();
   const [done, setDone] = useState<Done>();
+  const [dates, setDates] = useState<DayOrder>();
+  const [asked, setAsked] = useState("");
   const [busy, setBusy] = useState(false);
 
   if (draft.error) return <Failed error={draft.error} retry={() => draft.refetch()} />;
@@ -94,8 +97,9 @@ export function ImportPage() {
     setPreview(undefined);
     setDone(undefined);
   };
-  const spec = () => ({
+  const spec = (order = dates) => ({
     type,
+    ...(order && { dates: order }),
     ...(type === "track" && event && { event }),
     columns: Object.fromEntries(Object.entries(map).map(([c, t]) => [c, NAMED.has(t.kind) ? `${t.kind}.${t.name}` : t.kind])),
     ...(basis && { basis: { kind: basis, purposes } }),
@@ -109,11 +113,17 @@ export function ImportPage() {
     setMap(Object.fromEntries(columns.map((c) => [c, guess(c, type)])));
     setPreview(undefined);
     setDone(undefined);
+    setDates(undefined);
+    setAsked("");
   }
-  async function run<T>(route: string, extra: object, then: (r: T) => void) {
+  function look(order = dates) {
+    setDates(order);
+    void run<Preview>("/imports/preview", {}, (p) => (setPreview(p), setAsked(p.ask ?? (order ? asked : ""))), order);
+  }
+  async function run<T>(route: string, extra: object, then: (r: T) => void, order = dates) {
     setBusy(true);
     try {
-      then(await call<T>("POST", `${path}${route}`, { csv: file!.text, file: file!.name, spec: spec(), ...extra }));
+      then(await call<T>("POST", `${path}${route}`, { csv: file!.text, file: file!.name, spec: spec(order), ...extra }));
     } catch (err) {
       showError(err);
     } finally {
@@ -258,7 +268,7 @@ export function ImportPage() {
               )}
             </FieldGroup>
             <div className="mt-5">
-              <Button disabled={busy} onClick={() => void run<Preview>("/imports/preview", {}, setPreview)}>
+              <Button disabled={busy} onClick={() => look()}>
                 Preview
               </Button>
             </div>
@@ -267,6 +277,11 @@ export function ImportPage() {
 
         {preview && (
           <Step n={3} id="preview" title={`Check the first ${Math.min(100, preview.total)} of ${preview.total} rows`}>
+            {asked && !done && (
+              <div className="mb-4">
+                <DayOrderAsk sample={asked} value={dates} onChange={look} />
+              </div>
+            )}
             {preview.blocked > 0 && (
               <Alert className="mb-4 border-caution/40 bg-caution/8">
                 <TriangleAlert className="text-caution" />
@@ -305,7 +320,7 @@ export function ImportPage() {
               </Alert>
             ) : (
               <div className="mt-4">
-                <Button disabled={busy || preview.total === preview.blocked} onClick={() => void run<Done>("/imports", { confirmed: true }, setDone)}>
+                <Button disabled={busy || !!preview.ask || preview.total === preview.blocked} onClick={() => void run<Done>("/imports", { confirmed: true }, setDone)}>
                   Import {preview.total - preview.blocked} rows
                 </Button>
               </div>

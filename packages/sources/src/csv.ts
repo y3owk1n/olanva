@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { SourceEvent } from "@fluxwren/plugin-kit";
+import { amountOf, dayOrderOf, decimalOf, momentOf, type DayOrder } from "./reading.js";
 
 // B188: a CSV file mapped to people or events. Every row becomes one event, as a connector's would.
 
@@ -49,6 +50,8 @@ export const importSpec = z
     // Where sales made off the site happened, and the money they were in when no column says (B264).
     offline: z.enum(["store", "phone", "other"]).optional(),
     currency: z.string().regex(/^[A-Z]{3}$/, "a three letter currency, such as USD").optional(),
+    // Whether 03/04/2026 is 3 April or March 4, when the file itself can't say (B270).
+    dates: z.enum(["dmy", "mdy"]).optional(),
     // A declared basis, for files with no consent column (B59).
     basis: z.object({ kind: z.enum(BASES), purposes: z.array(z.string().regex(NAME)).min(1) }).optional(),
   })
@@ -60,16 +63,6 @@ export const importSpec = z
   });
 export type ImportSpec = z.infer<typeof importSpec>;
 
-// An amount as people write it: $1,200.50, 1.200,50 EUR or 1200. The last separator with one or
-// two digits after it is the decimal one.
-export function amountOf(v: string): number | undefined {
-  const s = v.replace(/[^\d.,()-]/g, "");
-  const m = /^(\(|-)?(\d[\d.,]*?)(?:[.,](\d{1,2}))?\)?$/.exec(s);
-  if (!m) return undefined;
-  const n = Number(`${m[2]!.replace(/[.,]/g, "")}.${m[3] ?? 0}`);
-  return Number.isFinite(n) ? (m[1] ? -n : n) : undefined;
-}
-
 // Consent with no date of its own never outdates a choice made elsewhere (D31).
 const UNDATED = new Date(0).toISOString();
 const YES = new Set(["yes", "y", "true", "1", "granted", "opted in"]);
@@ -77,7 +70,23 @@ const NO = new Set(["no", "n", "false", "0", "denied", "opted out"]);
 
 export type RowIssue = { column?: string; message: string };
 
-export function rowEvent(header: string[], row: string[], spec: ImportSpec): { event?: SourceEvent; issues: RowIssue[] } {
+// How this file writes amounts and dates, by column, and a date only a person can settle.
+export type Reading = { decimal: Record<string, "." | ",">; order: Record<string, DayOrder | undefined>; ask?: string };
+export function readingOf(header: string[], rows: string[][], columns: Record<string, string>, dates?: DayOrder): Reading {
+  const out: Reading = { decimal: {}, order: {} };
+  header.forEach((c, i) => {
+    const values = () => rows.map((r) => r[i] ?? "");
+    if (columns[c] === "amount") out.decimal[c] = decimalOf(values());
+    if (["timestamp", "consentAt"].includes(columns[c] ?? "")) {
+      const { order, ask } = dayOrderOf(values());
+      out.order[c] = order ?? dates;
+      if (ask && !out.order[c]) out.ask ??= ask;
+    }
+  });
+  return out;
+}
+
+export function rowEvent(header: string[], row: string[], spec: ImportSpec, reading: Reading = readingOf(header, [row], spec.columns, spec.dates)): { event?: SourceEvent; issues: RowIssue[] } {
   const issues: RowIssue[] = [];
   const traits: Record<string, string> = {};
   const properties: Record<string, string | number> = {};
@@ -88,9 +97,9 @@ export function rowEvent(header: string[], row: string[], spec: ImportSpec): { e
   let id: string | undefined;
   let consentAt: string | undefined;
   const time = (column: string, v: string) => {
-    const at = Date.parse(v);
-    if (Number.isNaN(at)) issues.push({ column, message: `${JSON.stringify(v)} is not a date and time` });
-    return Number.isNaN(at) ? undefined : new Date(at).toISOString();
+    const at = momentOf(v, reading.order[column]);
+    if (!at) issues.push({ column, message: `${JSON.stringify(v)} is not a date and time` });
+    return at?.toISOString();
   };
   header.forEach((column, i) => {
     const to = spec.columns[column] ?? "skip";
@@ -107,7 +116,7 @@ export function rowEvent(header: string[], row: string[], spec: ImportSpec): { e
     }
     else if (to === "event") e.event = v;
     else if (to === "amount") {
-      const n = amountOf(v);
+      const n = amountOf(v, reading.decimal[column]);
       if (n === undefined) issues.push({ column, message: `${JSON.stringify(v)} is not an amount` });
       else properties["value"] = n;
     } else if (to === "currency") {

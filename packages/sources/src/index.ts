@@ -16,4 +16,5 @@ export * from "@fluxwren/plugin-kit";
 export const connectors: Record<string, SourceModule<any>> = Object.fromEntries(
   [webhook, shopify, woocommerce, stripe, hubspot, salesforce, pipedrive, meta, google].flatMap((p) => (p.sources ?? []).map((s) => [s.name, s] as const)),
 );
-export { BASES, importSpec, parseCsv, rowEvent, type ImportSpec, type RowIssue } from "./csv.js";
+export { BASES, importSpec, parseCsv, readingOf, rowEvent, type ImportSpec, type RowIssue } from "./csv.js";
+export { amountOf, dayOrderOf, decimalOf, momentOf, type DayOrder } from "./reading.js";

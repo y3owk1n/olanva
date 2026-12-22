@@ -57,6 +57,32 @@ test("B188 a CSV import previews its first 100 rows with their issues and import
   expect(await queued(ws)).toBe(149);
 });
 
+test("B270 a file's amounts and dates are read as its whole column writes them, and a day that could be two is asked about", async () => {
+  const { path, users } = await h.workspace({ mia: { role: "marketer" } });
+  const mia = users.mia!;
+  const spec = (more: object = {}) => ({ type: "track", event: "Order Completed", columns: { E: "email", A: "amount", D: "timestamp" }, basis: { kind: "contract", purposes: ["analytics"] }, ...more });
+  const file = (rows: [amount: string, date: string][]) => ["E,A,D", ...rows.map(([a, d], i) => `p${i}@shop.example,"${a}","${d}"`)].join("\n");
+  const see = async (rows: [string, string][], more = {}) => (await mia.post(`${path}/imports/preview`, { csv: file(rows), spec: spec(more) })).body;
+  const got = (p: any) => p.rows.map((r: any) => (r.event ? [r.event.properties.value, r.event.timestamp.slice(0, 16)] : r.issues[0].message));
+
+  // Written the American way, with more decimals than cents, a minus and a time.
+  const us = await see([["120.0000", "12/31/2026 1:05 PM"], ["$1,200", "03/04/2026"], ["1,234,567.5", "Dec 1, 2026"], ["(12.3456)", "2026-12-01"], ["19.918", "2026-12-01 09:30"], ["twelve", "2026-12-01"], ["5", "02/30/2026"]]);
+  expect(us.ask).toBeNull();
+  expect(got(us)).toEqual([[120, "2026-12-31T13:05"], [1200, "2026-03-04T00:00"], [1234567.5, "2026-12-01T00:00"], [-12.3456, "2026-12-01T00:00"], [19.918, "2026-12-01T09:30"], '"twelve" is not an amount', '"02/30/2026" is not a date and time']);
+  // The European way. The second amount and the second date read right only because of the first.
+  const eu = await see([["12,50", "31/12/2026"], ["1.200", "03/04/2026"], ["1.234,56 EUR", "3.4.2026"], ["1 200,5", "1/2/26"]]);
+  expect(got(eu)).toEqual([[12.5, "2026-12-31T00:00"], [1200, "2026-04-03T00:00"], [1234.56, "2026-04-03T00:00"], [1200.5, "2026-02-01T00:00"]]);
+
+  // Nothing settles this one, so it waits for a person.
+  const either: [string, string][] = [["10", "03/04/2026"], ["10", "05/05/2026"]];
+  expect((await see(either)).ask).toBe("03/04/2026");
+  const refused = await mia.post(`${path}/imports`, { csv: file(either), spec: spec(), confirmed: true });
+  expect([refused.status, refused.body.error.message]).toEqual([400, "03/04/2026 could be two days. Say whether the day or the month comes first"]);
+  const said = await see(either, { dates: "dmy" });
+  expect([said.ask, got(said)[0]]).toEqual([null, [10, "2026-04-03T00:00"]]);
+  expect((await mia.post(`${path}/imports`, { csv: file(either), spec: spec({ dates: "dmy" }), confirmed: true })).body).toMatchObject({ imported: 2 });
+});
+
 test("B59 a CSV import must name a consent column or a declared basis, and its consent fills only where nothing newer is known", async () => {
   const { ws, path, users } = await h.workspace({ mia: { role: "marketer" } });
   const mia = users.mia!;
