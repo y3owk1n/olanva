@@ -346,7 +346,7 @@ function campaignOf(body: Body): Record<string, string> | undefined {
   } else {
     const page = body["context"]?.["page"] ?? {};
     const search = typeof page["search"] === "string" ? page["search"] : typeof page["url"] === "string" ? (URL.parse(page["url"])?.search ?? "") : "";
-    for (const [k, v] of new URLSearchParams(search)) if (UTM[k] && v) out[UTM[k]] = v.slice(0, 500);
+    for (const [k, v] of new URLSearchParams(search)) if (UTM[k] && v) out[UTM[k]] = v.replaceAll("\0", "").slice(0, 500);
   }
   return Object.keys(out).length ? out : undefined;
 }

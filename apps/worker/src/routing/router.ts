@@ -82,9 +82,11 @@ async function routeWorkspace(deps: RouterDeps, ws: string, now: Date, limit: nu
         try {
           await tx.transaction((sp) => routeOne(deps, sp, row, src.get(row.sourceId)!, now));
         } catch (err) {
-          // Park a poison event for an hour instead of blocking the queue.
+          // Park a poison event for an hour instead of blocking the queue. After a day it goes. The raw
+          // log has it, for a replay once whatever stopped it is mended.
           process.stderr.write(`routing event ${row.eventId} failed: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}\n`);
-          parked.push(row.id);
+          if (now.getTime() - row.receivedAt.getTime() < 86_400_000) parked.push(row.id);
+          else process.stderr.write(`routing event ${row.eventId} given up after a day\n`);
         }
       }
     };
