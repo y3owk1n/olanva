@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Activity, ArrowRight, Bell, Building2, CalendarClock, Clock, Coins, FileSpreadsheet, Fingerprint, Layers, Link2, ListChecks, Megaphone, PencilLine, Plus, Search, Send, ShoppingBag, UserPlus, UserRound, Users, type LucideIcon } from "lucide-react";
+import { Activity, Bell, Building2, CalendarClock, Coins, FileSpreadsheet, Fingerprint, Layers, Link2, ListChecks, Megaphone, PencilLine, Plus, Search, Send, ShoppingBag, UserPlus, UserRound, Users, type LucideIcon } from "lucide-react";
 import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useSidebar } from "@/components/ui/sidebar";
@@ -9,8 +9,9 @@ import { Spinner } from "@/components/ui/spinner";
 import { useEventNames } from "@/components/event-picker";
 import { get, type RecentPerson, type Workspace } from "@/lib/api";
 import { ago, plural, sourceName } from "@/lib/format";
-import { money, PLATFORM, useCompanies } from "@/lib/insights";
+import { money, PLATFORM } from "@/lib/insights";
 import { fit, SLIP } from "@/lib/match";
+import { Mark, markOf } from "@/components/logo";
 import { can, useDraft, useWorkspace } from "@/lib/workspace";
 import { useCatalogue } from "@/pages/destinations";
 import { useSources } from "@/pages/sources";
@@ -18,7 +19,7 @@ import { NAV, pagesOf } from "./nav";
 
 // B275. Something to go to or do. to is a place in the workspace, or from the start with a slash.
 // words are what else someone might call it.
-type Entry = { id: string; icon: LucideIcon; label: string; note?: string | undefined; words?: string; to: string };
+type Entry = { id: string; icon: LucideIcon; mark?: string | undefined; label: string; note?: string | undefined; words?: string; to: string };
 type Order = { eventId: string; type: string; name: string | null; person: string | null; value: number | null; currency: string | null; receivedAt: string };
 
 const mac = /Mac|iPhone|iPad/.test(navigator.platform);
@@ -59,7 +60,7 @@ function actions(ws: Workspace): Entry[] {
     { id: "do weekly", icon: CalendarClock, label: "Get the numbers every week", words: "report summary schedule email slack discord", to: "performance?do=weekly" },
     ...Object.keys(PLATFORM)
       .filter((p) => p !== "other")
-      .map((p) => ({ id: `do upload ${p}`, icon: Megaphone, label: `Upload ${PLATFORM[p]} ad costs`, words: "spend csv file import budget", to: `ad-costs?upload=${p}` })),
+      .map((p) => ({ id: `do upload ${p}`, icon: Megaphone, mark: p, label: `Upload ${PLATFORM[p]} ad costs`, words: "spend csv file import budget", to: `ad-costs?upload=${p}` })),
     { id: "do people", icon: FileSpreadsheet, label: "Import customers from a file", words: "csv spreadsheet contacts upload", to: "import" },
     ...(manage
       ? [
@@ -160,9 +161,9 @@ function Menu({ all, close }: { all: Workspace[]; close: () => void }) {
   const pages: Entry[] = NAV.flatMap((g) => pagesOf(ws, g.items).map((n) => ({ id: `page ${n.to}`, icon: n.icon, label: n.label, note: g.label, words: n.words, to: n.to })));
   const things: Entry[] = [
     ...Object.entries(config?.audiences ?? {}).map(([k, a]) => ({ id: `audience ${k}`, icon: Users, label: a.name, note: "Audience", to: "audiences" })),
-    ...Object.entries(config?.destinations ?? {}).map(([k, d]) => ({ id: `tool ${k}`, icon: Send, label: modules.get(d.module) ?? k, note: k === d.module ? "Tool you send to" : `Tool you send to, called ${k}`, words: k, to: `destinations/${k}` })),
+    ...Object.entries(config?.destinations ?? {}).map(([k, d]) => ({ id: `tool ${k}`, icon: Send, mark: d.module, label: modules.get(d.module) ?? k, note: k === d.module ? "Tool you send to" : `Tool you send to, called ${k}`, words: k, to: `destinations/${k}` })),
     ...(events.data ?? []).filter((e) => e.planned || e.count > 0).map((e) => ({ id: `event ${e.name}`, icon: Activity, label: e.name, note: e.count ? `Event, ${plural(e.count, "time")} in 30 days` : "Event, none yet", to: e.planned ? `tracking/${encodeURIComponent(e.name)}` : `events?${new URLSearchParams({ name: e.name })}` })),
-    ...(sources.data ?? []).filter((s) => s.module !== "csv").map((s) => ({ id: `source ${s.id}`, icon: Layers, label: sourceName(s.name), note: "Source", words: (s.origins ?? []).join(" "), to: `sources/${s.id}` })),
+    ...(sources.data ?? []).filter((s) => s.module !== "csv").map((s) => ({ id: `source ${s.id}`, icon: Layers, mark: s.module ?? undefined, label: sourceName(s.name), note: "Source", words: (s.origins ?? []).join(" "), to: `sources/${s.id}` })),
   ];
   const spaces: Entry[] = all.filter((w) => w.id !== ws.id).map((w) => ({ id: `space ${w.id}`, icon: Building2, label: w.name, note: "Switch workspace", words: "workspace switch", to: `/w/${w.id}` }));
   const doing = actions(ws);
@@ -306,7 +307,7 @@ const Key = ({ children }: { children: ReactNode }) => <kbd className="rounded b
 function Row({ e, onSelect, children }: { e: Entry; onSelect: () => void; children: ReactNode }) {
   return (
     <CommandItem value={e.id} onSelect={onSelect} className="gap-3 px-3 py-2.5">
-      <e.icon className="size-4 text-muted-foreground" aria-hidden />
+      {e.mark && markOf(e.mark) ? <Mark name={e.mark} /> : <e.icon className="size-4 text-muted-foreground" aria-hidden />}
       <span className="min-w-0 flex-1 truncate">{children}</span>
       {e.note && <span className="max-w-[45%] shrink-0 truncate text-xs text-muted-foreground">{e.note}</span>}
     </CommandItem>

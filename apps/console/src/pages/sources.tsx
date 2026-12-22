@@ -1,19 +1,20 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { ChevronRight, FileSpreadsheet, Globe, Megaphone, Plug, Plus, Server, Webhook, type LucideIcon } from "lucide-react";
+import { ChevronRight, FileSpreadsheet, Globe, Plus, Server, Webhook, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { FieldGroup } from "@/components/ui/field";
-import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemSeparator, ItemTitle } from "@/components/ui/item";
+import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemSeparator, ItemTitle } from "@/components/ui/item";
 import { TextField } from "@/components/text-field";
 import { PageHeader } from "@/app/shell";
 import { call, get, mayUse, type Connector, type Source } from "@/lib/api";
-import { ago, count } from "@/lib/format";
+import { ago, count, sourceName } from "@/lib/format";
 import { money } from "@/lib/insights";
 import { useAsked } from "@/lib/asked";
+import { Logo } from "@/components/logo";
 import { cn } from "@/lib/utils";
 import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
 import { AppForm, NAME, useConnectors } from "./source";
@@ -23,13 +24,18 @@ export const useSources = (refetchInterval?: number) => {
   return useQuery({ queryKey: ["sources", path], queryFn: () => get<{ sources: Source[] }>(`${path}/sources`).then((r) => r.sources), ...(refetchInterval && { refetchInterval }) });
 };
 
-export const sourceIcon = (s: Pick<Source, "type" | "module" | "cost">): LucideIcon => (s.type === "browser" ? Globe : s.type === "server" ? Server : s.module === "signed-webhook" ? Webhook : s.cost ? Megaphone : Plug);
+const ownIcon = (s: Pick<Source, "type" | "module">): LucideIcon | undefined => (s.type === "browser" ? Globe : s.type === "server" ? Server : s.module === "signed-webhook" ? Webhook : s.module === "csv" ? FileSpreadsheet : undefined);
+// Where events come from: an app by its logo, anything of their own by what it is.
+export function SourceLogo({ s, title, className }: { s: Pick<Source, "type" | "module">; title?: string | undefined; className?: string }) {
+  return <Logo name={s.module ?? undefined} title={title} icon={ownIcon(s)} className={className ?? ""} />;
+}
 const host = (o: string) => o.replace(/^https?:\/\//, "");
 
 // What a source is, in a few words.
 export function sourceKind(s: Source, connectors: Connector[] | undefined): string {
   if (s.type === "browser") return s.origins.map(host).join(", ");
   if (s.type === "server") return "Your server";
+  if (s.module === "csv") return s.cost ? "Ad costs you added" : "From a file";
   return connectors?.find((c) => c.name === s.module)?.title ?? "Connected app";
 }
 
@@ -63,17 +69,14 @@ export function Sources() {
       ) : (
         <ItemGroup aria-label="Sources" className="rounded-xl border bg-card">
           {list.map((s, i) => {
-            const Icon = sourceIcon(s);
             return (
               <div role="listitem" key={s.id}>
                 {i > 0 && <ItemSeparator />}
                 <Item asChild className="flex-nowrap rounded-none max-sm:flex-wrap">
                   <Link to={s.id}>
-                    <ItemMedia variant="icon" aria-hidden className="size-9 rounded-lg text-muted-foreground">
-                      <Icon />
-                    </ItemMedia>
+                    <SourceLogo s={s} title={connectors.data?.find((x) => x.name === s.module)?.title} />
                     <ItemContent className="min-w-0 gap-0.5">
-                      <ItemTitle className="text-base">{s.name}</ItemTitle>
+                      <ItemTitle className="text-base">{sourceName(s.name)}</ItemTitle>
                       <ItemDescription className="truncate">{sourceKind(s, connectors.data)}</ItemDescription>
                     </ItemContent>
                     <ItemActions className="gap-3 max-sm:basis-full max-sm:pl-13">
@@ -140,9 +143,9 @@ export function AddSource() {
     setOpen(true);
     setParams({}, { replace: true });
   }, [asked, setParams]);
-  const row = (Icon: LucideIcon, title: string, what: string, value: string, onSelect: () => void) => (
+  const row = (Icon: LucideIcon | string, title: string, what: string, value: string, onSelect: () => void) => (
     <CommandItem key={value} value={value} onSelect={onSelect} className="gap-3 py-2">
-      <Icon className="size-4 text-muted-foreground" />
+      {typeof Icon === "string" ? <Logo name={Icon} title={title} className="size-8" /> : <Logo name={undefined} icon={Icon} className="size-8" />}
       <span className="min-w-0">
         <span className="block truncate font-medium">{title}</span>
         <span className="block truncate text-xs text-muted-foreground">{what}</span>
@@ -192,7 +195,7 @@ export function AddSource() {
                   {row(FileSpreadsheet, "A CSV file", "Customers from a spreadsheet, once", "csv file import spreadsheet", () => navigate("../import", { relative: "path" }))}
                 </CommandGroup>
                 {manage && apps.length > 0 && (
-                  <CommandGroup heading="Apps">{apps.map((c) => row(Plug, c.title, c.kind === "pull" ? "Read every five minutes" : c.kind === "costs" ? "What each campaign costs, hourly" : "Sends as things happen", `${c.title} app`, () => setPicked({ kind: "app", module: c })))}</CommandGroup>
+                  <CommandGroup heading="Apps">{apps.map((c) => row(c.name, c.title, c.kind === "pull" ? "Read every five minutes" : c.kind === "costs" ? "What each campaign costs, hourly" : "Sends as things happen", `${c.title} app`, () => setPicked({ kind: "app", module: c })))}</CommandGroup>
                 )}
                 {manage && hook && <CommandGroup heading="Anything else">{row(Webhook, "Any app that sends webhooks", "Forms, payments, anything with a webhook", "webhook any other app custom", () => setPicked({ kind: "app", module: hook }))}</CommandGroup>}
               </CommandList>

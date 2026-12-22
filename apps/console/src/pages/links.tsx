@@ -9,6 +9,7 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui
 import { Input } from "@/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { usePerformance } from "@/lib/insights";
+import { Mark, markOf } from "@/components/logo";
 import { useWorkspace } from "@/lib/workspace";
 import { useSources } from "./sources";
 
@@ -171,7 +172,7 @@ function Places({ label, places, value, onPick }: { label: string; places: Place
       <ToggleGroup type="single" variant="outline" spacing={2} value={value} onValueChange={(v) => v && onPick(v)} aria-label={label} className="flex w-full flex-wrap">
         {places.map((p) => (
           <ToggleGroupItem key={p.id} value={p.id} className="px-3 data-[state=on]:border-primary data-[state=on]:bg-primary data-[state=on]:text-primary-foreground">
-            <p.icon aria-hidden /> {p.label}
+            {markOf(p.id) ? <Mark name={p.id} plain={p.id === value} /> : <p.icon aria-hidden />} {p.label}
           </ToggleGroupItem>
         ))}
       </ToggleGroup>

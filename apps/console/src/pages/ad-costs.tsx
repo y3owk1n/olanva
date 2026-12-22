@@ -1,12 +1,13 @@
 import { useRef, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, CircleCheck, FileSpreadsheet, PencilLine, Plug, TriangleAlert, Upload, X } from "lucide-react";
+import { ArrowRight, CircleCheck, FileSpreadsheet, Megaphone, PencilLine, Plug, TriangleAlert, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/app/shell";
 import { Confirm } from "@/components/confirm";
 import { CurrencyPicker } from "@/components/currency-picker";
 import { DayOrderAsk, type DayOrder } from "@/components/day-order";
+import { Logo } from "@/components/logo";
 import { Reveal } from "@/components/reveal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -84,10 +85,13 @@ export function AdCostsPage() {
             </div>
             <ul className="divide-y rounded-xl border bg-card" aria-label="Ad platforms">
               {mine.map((p) => (
-                <li key={p.platform} className="grid items-center gap-x-6 gap-y-3 px-5 py-4 md:grid-cols-[13rem_minmax(0,1fr)_auto]">
-                  <div>
-                    <p className={cn("font-semibold", !using(p) && "font-medium text-muted-foreground")}>{named(p.platform)}</p>
-                    <How p={p} />
+                <li key={p.platform} className="grid items-center gap-x-6 gap-y-3 px-5 py-4 md:grid-cols-[14rem_minmax(0,1fr)_auto]">
+                  <div className="flex items-center gap-3">
+                    <Logo name={p.platform} title={named(p.platform)} icon={p.platform === "other" ? Megaphone : undefined} className={cn(!using(p) && "opacity-55 grayscale")} />
+                    <div>
+                      <p className={cn("font-semibold", !using(p) && "font-medium text-muted-foreground")}>{named(p.platform)}</p>
+                      <How p={p} />
+                    </div>
                   </div>
                   {using(p) ? (
                     <div className="flex min-w-0 items-center gap-3">

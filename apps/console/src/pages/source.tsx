@@ -25,7 +25,7 @@ import { ago, count } from "@/lib/format";
 import { money } from "@/lib/insights";
 import { cn } from "@/lib/utils";
 import { SendToEngineer } from "./home";
-import { Activity, sourceIcon } from "./sources";
+import { Activity, SourceLogo } from "./sources";
 import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
 import { TextField } from "@/components/text-field";
 
@@ -199,7 +199,6 @@ export function SourcePage() {
   if (sources.error) return <Failed error={sources.error} retry={() => sources.refetch()} />;
   if (!sources.data) return null;
   if (!source) return <p className="text-muted-foreground">No such source.</p>;
-  const Icon = sourceIcon(source);
   const lede = source.type === "browser" ? `Your website, ${source.origins.map((o) => o.replace(/^https?:\/\//, "")).join(", ")}` : source.type === "server" ? "Your server" : module && (module.kind === "pull" ? `${module.title}, read every five minutes` : module.kind === "costs" ? `${module.title}, read every hour` : `${module.title}, sending to its own address`);
   return (
     <>
@@ -209,9 +208,7 @@ export function SourcePage() {
       <PageHeader
         title={source.name}
         icon={
-          <span className="flex size-12 items-center justify-center rounded-lg bg-secondary text-muted-foreground">
-            <Icon className="size-5" />
-          </span>
+          <SourceLogo s={source} title={module?.title} className="size-12" />
         }
         {...(lede && { lede })}
       >

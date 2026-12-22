@@ -1,6 +1,7 @@
 import { Link } from "react-router";
 import { Megaphone } from "lucide-react";
 import { CopyButton } from "@/components/copy-button";
+import { Mark } from "@/components/logo";
 import { Reveal } from "@/components/reveal";
 import { Button } from "@/components/ui/button";
 import { count, plural } from "@/lib/format";
@@ -48,7 +49,8 @@ export function Ads({ p }: { p: Performance }) {
                 <span className="block truncate font-medium" title={r.campaign}>
                   {r.campaign}
                 </span>
-                <span className="block text-xs text-muted-foreground">
+                <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <Mark name={r.platform} className="size-3" />
                   {[r.platform === "other" ? "" : PLATFORM[r.platform], r.clicks > 0 && plural(r.clicks, "click")].filter(Boolean).join(", ")}
                 </span>
               </span>

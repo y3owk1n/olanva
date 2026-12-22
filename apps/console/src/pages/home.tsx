@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Check, Circle, Send } from "lucide-react";
-import { toast } from "sonner";
 import { Reveal } from "@/components/reveal";
 import { Attention } from "@/components/attention";
 import { CopyButton } from "@/components/copy-button";
@@ -18,8 +17,8 @@ import { useSources } from "@/pages/sources";
 import { Numbers } from "@/components/numbers";
 import { AlsoSells, SidePicker } from "@/components/kind-picker";
 import { usePerformance, whatChanged, type Side } from "@/lib/insights";
-import { call, get, type Checklist, type ChecklistItem, type Health } from "@/lib/api";
-import { ago, count, when } from "@/lib/format";
+import { call, get, type Checklist, type ChecklistItem } from "@/lib/api";
+import { ago, when } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { can, Failed, showError, useDraft, useWorkspace } from "@/lib/workspace";
 

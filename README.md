@@ -132,3 +132,6 @@ serves the console. They share one image and scale on their own.
 ## Licence
 
 Apache-2.0. See [LICENSE](LICENSE).
+
+Names and logos of other products belong to their owners, and are shown only to
+say which tool is which.

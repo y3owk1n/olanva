@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Navigate, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { PackagePlus, Search } from "lucide-react";
+import { PackagePlus, Search, Webhook } from "lucide-react";
 import { Bare } from "@/app/bare";
 import { CopyButton } from "@/components/copy-button";
 import { TextField } from "@/components/text-field";
+import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
@@ -219,6 +220,7 @@ function Tile({ tool, brief, onOpen }: { tool: Tool; brief: boolean; onOpen: () 
       )}
     >
       <Port tool={tool} className={brief ? "max-sm:w-7" : "mt-1.5"} />
+      <Logo name={tool.id} title={tool.title} icon={/webhook/.test(tool.id) ? Webhook : undefined} className={brief ? "size-8 max-sm:hidden" : "mt-0.5"} />
       <span className="min-w-0 flex-1">
         <span className={cn("block", brief ? "leading-snug font-medium" : "font-semibold")}>{tool.title}</span>
         {!brief && <span className="mt-0.5 line-clamp-2 block text-sm text-muted-foreground">{tool.state === "ready" && tool.uses.length ? `Used by ${usedBy(tool.uses)}` : tool.about}</span>}

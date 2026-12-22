@@ -3,17 +3,18 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { DEFAULT_CONSENT } from "@fluxwren/consent";
-import { ArrowLeft, ChartLine, Check, ChevronRight, CirclePause, Database, Mail, Megaphone, Minus, Plus, Send, Trash2, Webhook, X, type LucideIcon } from "lucide-react";
+import { ArrowLeft, Check, ChevronRight, CirclePause, Minus, Plus, Send, Trash2, Webhook, X } from "lucide-react";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Badge } from "@/components/ui/badge";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
-import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemSeparator, ItemTitle } from "@/components/ui/item";
+import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemSeparator, ItemTitle } from "@/components/ui/item";
 import { useAsked } from "@/lib/asked";
 import { cn } from "@/lib/utils";
 import { Confirm } from "@/components/confirm";
 import { Json, Reveal } from "@/components/reveal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Logo } from "@/components/logo";
 import { CopyButton } from "@/components/copy-button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -54,16 +55,9 @@ function useConnections() {
   return useQuery({ queryKey: ["connections", path], queryFn: () => get<{ connections: Connection[] }>(`${path}/connections`).then((r) => r.connections) });
 }
 
-const KIND_ICON: Record<Module["category"], LucideIcon> = { ads: Megaphone, analytics: ChartLine, messaging: Mail, warehouse: Database, other: Webhook };
-
-// The kind of tool, as a glyph. Vendor logos are not ours to ship.
+// A tool as people know it, by its logo. A webhook has none.
 export function KindIcon({ module, className }: { module: Module | undefined; className?: string }) {
-  const Icon = KIND_ICON[module?.category ?? "other"];
-  return (
-    <ItemMedia variant="icon" aria-hidden className={cn("size-9 rounded-lg text-muted-foreground", className)}>
-      <Icon />
-    </ItemMedia>
-  );
+  return <Logo name={module?.name} title={module?.title} icon={!module || module.name === "webhook" ? Webhook : undefined} className={className ?? ""} />;
 }
 
 // What someone gets from sending events to a tool.
@@ -257,8 +251,9 @@ function AddDestination() {
                   return ms.length === 0 ? null : (
                     <CommandGroup key={k} heading={title}>
                       {ms.map((m) => (
-                        <CommandItem key={m.name} value={`${m.title} ${title}`} onSelect={() => setModule(m)} className="py-2">
-                          <span className="min-w-0 flex-1 px-1">
+                        <CommandItem key={m.name} value={`${m.title} ${title}`} onSelect={() => setModule(m)} className="gap-3 py-2">
+                          <KindIcon module={m} className="ml-1 size-8" />
+                          <span className="min-w-0 flex-1">
                             <span className="block truncate font-medium">{m.title}</span>
                             <span className="block truncate text-xs text-muted-foreground">{does(m)}</span>
                           </span>

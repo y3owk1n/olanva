@@ -1,16 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { FileSpreadsheet, Globe, Plug, Server, type LucideIcon } from "lucide-react";
 import { Item, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { get, type Health, type Source } from "@/lib/api";
 import { count, deliveries, sourceName } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useDraft, useWorkspace } from "@/lib/workspace";
 import { KindIcon, useCatalogue } from "@/pages/destinations";
+import { SourceLogo } from "@/pages/sources";
 
 const ROW = 64;
-const SOURCE_ICON: Record<Source["type"], LucideIcon> = { browser: Globe, server: Server, connector: Plug };
 const SOURCE_KIND: Record<Source["type"], string> = { browser: "Website", server: "Server", connector: "Connected app" };
 
 type Route = { name: string; title: string; state: "ok" | "failing" | "draft" | "idle"; sent: number; failed: number; lit: boolean };
@@ -57,10 +56,9 @@ export function RouteMap() {
       <div className="grid items-center gap-y-3 md:grid-cols-[minmax(0,14rem)_minmax(3rem,1fr)_auto_minmax(4rem,1.2fr)_minmax(0,16rem)]">
         <ul aria-label="Sources" className="grid">
           {feeds.map((s) => {
-            const Icon = s.module === "csv" ? FileSpreadsheet : SOURCE_ICON[s.type];
             return (
               <li key={s.id} className="flex items-center gap-3 md:h-16 md:flex-row-reverse md:text-right">
-                <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                <SourceLogo s={s} className="size-7" />
                 <span className="min-w-0">
                   <span className="block truncate font-medium">{sourceName(s.name)}</span>
                   <span className="block text-xs text-muted-foreground">{s.module === "csv" ? "Uploaded" : SOURCE_KIND[s.type]}</span>
