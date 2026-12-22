@@ -36,9 +36,10 @@ export function deliveries(paths: Record<string, { statuses: Record<string, numb
 export const plural = (n: number, one: string, many = `${one}s`) => `${count(n)} ${n === 1 ? one : many}`;
 
 // "destinations.meta" reads as "Destination meta".
-export function itemLabel(item: string): string {
+// names are what people called things, by the same path, such as audiences.vip: VIPs.
+export function itemLabel(item: string, names: Record<string, string> = {}): string {
   const [section, ...rest] = item.split(".");
-  const name = rest.join(".");
+  const name = names[item] ?? rest.join(".");
   if (section === "destinations") return `Destination ${name}`;
   if (section === "plan") return name === "*" ? "Events not in the plan" : `Event ${name}`;
   if (section === "rules") return `Codeless rule ${name}`;
@@ -52,3 +53,9 @@ export function itemLabel(item: string): string {
 export const statusWord = (label: string) => (label === "dead" ? "failed" : label);
 // A status as it heads a badge or a legend: Sent, Failed.
 export const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+// A consent purpose as people read it, such as support_chat: Support chat.
+export function purposeLabel(p: string): string {
+  const words = p.replaceAll("_", " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}

@@ -15,6 +15,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { PageHeader } from "@/app/shell";
 import { call, get, type AuditEntry, type Replay, type Version } from "@/lib/api";
 import { ago, itemLabel, when } from "@/lib/format";
+import { useItemNames } from "@/lib/item-names";
 import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
 
 // What a person did, in words. An action this list does not know reads from its name.
@@ -39,7 +40,7 @@ const DID: Record<string, string> = {
   "privacy.erased": "Erased a person",
   "source.create": "Added a source",
   "source.update": "Changed a source",
-  "tagger.open": "Opened the tagger",
+  "tagger.open": "Picked on the site",
   "tagger.test": "Tested a codeless rule",
   "warehouse.reload": "Reloaded a warehouse",
 };
@@ -72,6 +73,7 @@ export function History() {
 
 function Versions() {
   const { path, ws } = useWorkspace();
+  const names = useItemNames();
   const q = useQuery({ queryKey: ["versions", path], queryFn: () => get<{ versions: Version[] }>(`${path}/versions`).then((r) => r.versions) });
   if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
   if (!q.data) return null;
@@ -82,7 +84,7 @@ function Versions() {
     <ul className="grid gap-0.5 text-sm">
       {list.map((c) => (
         <li key={c.item}>
-          {itemLabel(c.item)} <span className="text-muted-foreground">{c.change}</span>
+          {itemLabel(c.item, names)} <span className="text-muted-foreground">{c.change}</span>
         </li>
       ))}
     </ul>

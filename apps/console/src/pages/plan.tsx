@@ -28,8 +28,8 @@ import { can, Failed, useDraft, useWorkspace } from "@/lib/workspace";
 type Plan = Record<string, PlanEntry>;
 
 const TYPES: Record<string, string> = { string: "Text", number: "Number", integer: "Whole number", boolean: "Yes or no", array: "List", object: "Group of fields" };
-const ON_VIOLATION = { flag: "Send it on and list it as a violation", block: "Hold it back, kept in the raw log for replay" };
-const UNPLANNED = { allow: "Send them on", flag: "Send them on and list them as violations", block: "Hold them back, kept in the raw log for replay" };
+const ON_VIOLATION = { flag: "Send it on, and list it under Problems", block: "Hold it back, kept in the raw log for replay" };
+const UNPLANNED = { allow: "Send them on", flag: "Send them on, and list them under Problems", block: "Hold them back, kept in the raw log for replay" };
 const NAME = /^\S(.{0,198}\S)?$/;
 
 export function PlanPage() {
@@ -72,7 +72,7 @@ export function PlanPage() {
         <TabsList className="mb-4">
           <TabsTrigger value="events">Events</TabsTrigger>
           <TabsTrigger value="violations">
-            Violations
+            Problems
             {broken > 0 && <Badge className="ml-1 h-5 min-w-5 rounded-full bg-caution/15 px-1.5 text-caution tabular-nums">{broken}</Badge>}
           </TabsTrigger>
           <TabsTrigger value="rules">Rules</TabsTrigger>
@@ -451,13 +451,13 @@ function Violations({ v }: { v: UseQueryResult<{ since: string; rules: Violation
     return (
       <Empty className="border">
         <EmptyHeader>
-          <EmptyTitle>No violations in 7 days</EmptyTitle>
+          <EmptyTitle>No problems in 7 days</EmptyTitle>
           <EmptyDescription>Every event matched the published plan.</EmptyDescription>
         </EmptyHeader>
       </Empty>
     );
   return (
-    <ItemGroup aria-label="Violations" className="rounded-xl border bg-card">
+    <ItemGroup aria-label="Problems" className="rounded-xl border bg-card">
       {v.data.rules.map((r, i) => (
         <div role="listitem" key={`${r.event}\n${r.rule}`}>
           {i > 0 && <ItemSeparator />}

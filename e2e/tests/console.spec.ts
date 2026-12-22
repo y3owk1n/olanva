@@ -772,8 +772,8 @@ test("B63 the tracking plan page plans an event, and lists what broke it by rule
     { type: "track", event: "Order Completed", messageId: ids[1], userId: "u-1", properties: {} },
   ]);
   await page.reload();
-  await page.getByRole("tab", { name: /^Violations/ }).click();
-  const list = page.getByRole("list", { name: "Violations" });
+  await page.getByRole("tab", { name: /^Problems/ }).click();
+  const list = page.getByRole("list", { name: "Problems" });
   const item = list.getByRole("listitem").filter({ hasText: "revenue" });
   await expect(item).toContainText("Order Completed: revenue should be a number");
   await expect(item).toContainText("Held back");
@@ -856,7 +856,7 @@ test("B167 test on URL opens the site in a new tab with a one-time link, and a r
   const site = page.getByRole("region", { name: "On your site" });
   await site.getByLabel("Page on your site").fill("https://shop.example/p/mug");
   const popup = page.waitForEvent("popup");
-  await site.getByRole("button", { name: "Test on URL" }).click();
+  await site.getByRole("button", { name: "Try your rules there" }).click();
   const tab = await popup;
   await expect.poll(() => tab.url()).toMatch(/^https:\/\/shop\.example\/p\/mug#fw-tagger=[\w-]{20,}$/);
   await tab.close();
@@ -865,7 +865,7 @@ test("B167 test on URL opens the site in a new tab with a one-time link, and a r
   const rule = { event: "Lead Created", trigger: { on: "submit", selector: "#lead" }, properties: { price: { from: "text", selector: "span.price", number: true } }, enabled: true };
   const hash = Buffer.from(JSON.stringify({ id: "lead-form", rule })).toString("base64url");
   await page.goto(`${app.url}/w/${ws}/codeless#rule=${hash}`);
-  const handed = page.getByRole("region", { name: "From the tagger" });
+  const handed = page.getByRole("region", { name: "From your site" });
   await expect(handed).toContainText("Sends Lead Created. When a visitor sends the form #lead.");
   await expect(handed).toContainText("price from the text of span.price, as a number");
   expect(new URL(page.url()).hash).toBe("");

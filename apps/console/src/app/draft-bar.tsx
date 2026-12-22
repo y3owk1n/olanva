@@ -12,6 +12,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Input } from "@/components/ui/input";
 import { call, get, type Change, type Draft, type Module } from "@/lib/api";
 import { itemLabel, plural } from "@/lib/format";
+import { useItemNames } from "@/lib/item-names";
 import { cn } from "@/lib/utils";
 import { can, showError, useDraft, useWorkspace } from "@/lib/workspace";
 import { useCatalogue } from "@/pages/destinations";
@@ -128,6 +129,7 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
   const { ws, path, me } = useWorkspace();
   const draft = useDraft();
   const catalogue = useCatalogue();
+  const called = useItemNames();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [left, setLeft] = useState<Set<string>>(new Set());
@@ -215,7 +217,7 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
       () => call<{ conflicts: string[] }>("POST", `${path}/draft/rebase`),
       (r) =>
         r.conflicts.length
-          ? toast.warning("Your draft now has the live version. Your edits were kept where both changed", { description: r.conflicts.map(itemLabel).join(", ") })
+          ? toast.warning("Your draft now has the live version. Your edits were kept where both changed", { description: r.conflicts.map((i) => itemLabel(i, called)).join(", ") })
           : toast.success("Your draft now has the live version"),
     );
 
@@ -226,7 +228,7 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
   };
   const title = (c: Change) => {
     const m = moduleOf(c);
-    return m ? `${m.title} (${c.item.slice("destinations.".length)})` : itemLabel(c.item);
+    return m ? `${m.title} (${c.item.slice("destinations.".length)})` : itemLabel(c.item, called);
   };
   // B227: who could approve each waiting change. None means the author is stuck, and says how to get unstuck.
   const others = (c: Change) => (d.approvers ?? []).filter((a) => !c.editedBy.includes(a));
@@ -272,7 +274,7 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
                       })
                     }
                     className="mt-0.5"
-                    aria-label={`Publish ${itemLabel(c.item)}`}
+                    aria-label={`Publish ${itemLabel(c.item, called)}`}
                   />
                   <div className="min-w-0 flex-1">
                     <label htmlFor={`pick-${c.item}`} className="flex flex-wrap items-center gap-2">
@@ -301,7 +303,7 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
                   <li key={w.item} className="flex gap-2 rounded-md border border-caution/40 bg-caution/10 px-3 py-2 text-sm">
                     <AlertTriangle className="mt-0.5 size-4 shrink-0 text-caution" />
                     <span>
-                      <span className="font-medium">{itemLabel(w.item)}.</span> {w.message}
+                      <span className="font-medium">{itemLabel(w.item, called)}.</span> {w.message}
                     </span>
                   </li>
                 ))}
@@ -397,7 +399,7 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
                       })
                     }
                     className="mt-0.5"
-                    aria-label={`Publish ${itemLabel(c.item)}`}
+                    aria-label={`Publish ${itemLabel(c.item, called)}`}
                   />
                   <div className="min-w-0 flex-1">
                     <label htmlFor={`pick-${c.item}`} className="flex flex-wrap items-center gap-2">
@@ -426,7 +428,7 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
                   <li key={w.item} className="flex gap-2 rounded-md border border-caution/40 bg-caution/10 px-3 py-2 text-sm">
                     <AlertTriangle className="mt-0.5 size-4 shrink-0 text-caution" />
                     <span>
-                      <span className="font-medium">{itemLabel(w.item)}.</span> {w.message}
+                      <span className="font-medium">{itemLabel(w.item, called)}.</span> {w.message}
                     </span>
                   </li>
                 ))}

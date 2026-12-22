@@ -76,7 +76,7 @@ export function CodelessPage() {
                   <MousePointerClick />
                 </EmptyMedia>
                 <EmptyTitle>No rules yet</EmptyTitle>
-                <EmptyDescription>Pick an element with the tagger, or add a rule by hand.</EmptyDescription>
+                <EmptyDescription>Pick something on your site, such as a button, or add a rule by hand.</EmptyDescription>
               </EmptyHeader>
             </Empty>
           ) : (
@@ -304,7 +304,7 @@ function NewRule({ planned, taken, add }: { planned: string[]; taken: string[]; 
         <Field>
           <FieldLabel htmlFor="rule-selector">{on === "submit" ? "The form, as a CSS selector" : "The element, as a CSS selector"}</FieldLabel>
           <Input id="rule-selector" value={selector} onChange={(e) => setSelector(e.target.value)} placeholder={on === "submit" ? "#signup" : ".add-to-cart"} className="font-mono" />
-          <FieldDescription>The tagger picks this for you on your site.</FieldDescription>
+          <FieldDescription>Pick on your site fills this in for you.</FieldDescription>
         </Field>
       )}
       {on === "submit" && (
@@ -482,7 +482,7 @@ function OnYourSite() {
       <h2 id="on-your-site" className="text-lg font-semibold">
         On your site
       </h2>
-      <p className="mt-0.5 text-sm text-muted-foreground">Pick an element to make a rule, or see what the draft&apos;s rules would send on a page. Nothing is sent from the tab.</p>
+      <p className="mt-0.5 text-sm text-muted-foreground">Click a button or link to track it, or see what your rules would send. Nothing is sent from that tab.</p>
       {origins.length === 0 ? (
         <p className="mt-4 text-sm text-muted-foreground">
           Add your site&apos;s address to a website source first, in{" "}
@@ -498,10 +498,10 @@ function OnYourSite() {
             <Input id="site-page" value={page} onChange={(e) => setUrl(e.target.value)} className="min-w-0 flex-1 basis-64" />
             <Button type="button" onClick={() => void open("tag")}>
               <MousePointerClick aria-hidden />
-              Open the tagger
+              Pick on your site
             </Button>
             <Button type="button" variant="outline" onClick={() => void open("test")}>
-              Test on URL
+              Try your rules there
             </Button>
           </div>
           <FieldDescription>Opens in a new tab. The link works once, for 10 minutes.</FieldDescription>
@@ -546,8 +546,8 @@ function FromTagger({ taken, add }: { taken: string[]; add: (id: string, rule: C
   if (!handed) return null;
   const problem = !ID.test(id) ? "Name the rule with lowercase letters, digits, - and _." : taken.includes(id) ? `${id} is already a rule. Give this one another name.` : "";
   return (
-    <section aria-label="From the tagger" className="rounded-xl border-2 border-draft/50 bg-card p-5">
-      <h2 className="text-lg font-semibold">From the tagger</h2>
+    <section aria-label="From your site" className="rounded-xl border-2 border-draft/50 bg-card p-5">
+      <h2 className="text-lg font-semibold">From your site</h2>
       <p className="mt-1">
         Sends <strong>{handed.rule.event}</strong>. {describe(handed.rule.trigger)}
       </p>

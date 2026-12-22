@@ -35,7 +35,7 @@ export function SignIn() {
     <main className="grid min-h-dvh place-items-center px-6">
       <div className="w-full max-w-sm">
         <Wordmark className="text-4xl" />
-        <p className="mt-3 text-muted-foreground">Sign in to manage where your site's events go.</p>
+        <p className="mt-3 text-muted-foreground">See how you're selling, and what brings it.</p>
         <form onSubmit={submit} className="mt-10 grid gap-5">
           <Field>
             <FieldLabel htmlFor="email">Email</FieldLabel>
