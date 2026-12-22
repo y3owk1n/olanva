@@ -1,6 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
 import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { browserPlan, check, decryptSecrets, identifiersOf, identityRules, pageRules, personalPaths, configSchema, consentPolicy, EMPTY_CONFIG, type Config, type Verdict } from "@olanva/config";
@@ -20,12 +21,31 @@ import { clicksOf, cookie, idCookie, readCookies, sessionOf, touch, withClicks }
 // ip: which proxies' X-Forwarded-For to believe (OLANVA_TRUSTED_PROXIES).
 // secretKey: OLANVA_SECRET_KEY, to read a connector's signing secret (D19).
 // cacheMs: how long a source and the published config are taken as unchanged.
-export type IngestOptions = { now?: () => Date; ip?: IpOptions; secretKey?: Buffer; cacheMs?: number };
+// perSource: the most events a second one source may send this process, over any ten seconds. None by default.
+export type IngestOptions = { now?: () => Date; ip?: IpOptions; secretKey?: Buffer; cacheMs?: number; perSource?: number };
 type Published = { config: Config; version: number; policy: Policy; at: number };
 // configs: the published config per workspace, parsed once a version so plan schemas compile once (D15).
-type Deps = { db: Db; now: () => Date; ip: IpOptions; configs: Map<string, Published>; sources: Map<string, { source: Source | undefined; at: number }>; cacheMs: number; reading: Map<string, Promise<unknown>>; writer: Writer; secretKey?: Buffer };
+type Deps = { db: Db; now: () => Date; ip: IpOptions; configs: Map<string, Published>; sources: Map<string, { source: Source | undefined; at: number }>; cacheMs: number; reading: Map<string, Promise<unknown>>; writer: Writer; pace?: Pace; secretKey?: Buffer };
 
 export { PRIVATE_RANGES };
+
+// B303: each source gets so many events a second, and what it doesn't use is saved up for ten seconds,
+// so a burst is fine and a runaway loop on one site can't fill the queue for the rest.
+class Pace {
+  readonly #left = new Map<string, { n: number; at: number }>();
+  constructor(readonly perSecond: number) {}
+  // Seconds to wait, or 0 when these may come in.
+  wait(source: string, events: number): number {
+    const at = performance.now();
+    const most = this.perSecond * 10;
+    const had = this.#left.get(source) ?? { n: most, at };
+    const n = Math.min(most, had.n + ((at - had.at) / 1000) * this.perSecond);
+    // A batch larger than could ever be saved up comes in once all of it has been.
+    const ok = n >= Math.min(events, most);
+    this.#left.set(source, { n: ok ? n - events : n, at });
+    return ok ? 0 : Math.max(1, Math.ceil((Math.min(events, most) - n) / this.perSecond));
+  }
+}
 
 // The TCP peer under @hono/node-server. Absent in app.request tests.
 const peerOf = (c: Context): string | undefined => {
@@ -161,6 +181,9 @@ async function accept(deps: Deps, c: Context, writeKey: unknown, raws: unknown[]
     return c.json({ error: "origin not allowed for this source" }, 403);
   }
 
+  const wait = deps.pace?.wait(source.id, raws.length) ?? 0;
+  if (wait) return c.json({ error: "this source is sending too many events" }, 429, { "retry-after": String(wait) });
+
   const events: Event[] = [];
   for (const [index, raw] of raws.entries()) {
     if (Buffer.byteLength(JSON.stringify(raw)) > MAX_EVENT_BYTES) return c.json({ error: "event too large", index }, 400);
@@ -263,7 +286,7 @@ function parentDomain(host: string): string | undefined {
 }
 
 export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
-  const deps: Deps = { db, now: opts.now ?? (() => new Date()), ip: opts.ip ?? { trusted: PRIVATE_RANGES }, configs: new Map(), sources: new Map(), reading: new Map(), cacheMs: opts.cacheMs ?? 0, writer: new Writer(db, opts.cacheMs ?? 0), ...(opts.secretKey && { secretKey: opts.secretKey }) };
+  const deps: Deps = { db, now: opts.now ?? (() => new Date()), ip: opts.ip ?? { trusted: PRIVATE_RANGES }, configs: new Map(), sources: new Map(), reading: new Map(), cacheMs: opts.cacheMs ?? 0, writer: new Writer(db, opts.cacheMs ?? 0), ...(opts.perSource && { pace: new Pace(opts.perSource) }), ...(opts.secretKey && { secretKey: opts.secretKey }) };
   const app = new Hono();
 
   // D4, B229: a browser source's own subdomain, for a site that can't forward a path. Only there
@@ -294,11 +317,15 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
     }
   });
 
-  app.get("/v1/sdk.js", async (c) => {
-    const key = c.req.query("k") ?? "";
-    const [source] = await asSystem(db, (tx) => tx.select().from(sources).where(eq(sources.writeKey, key)));
-    const type = { "content-type": "text/javascript; charset=utf-8" };
-    if (!source) return c.body(`/* olanva: unknown write key ${JSON.stringify(key)} */\n`, 404, type);
+  // The script for a write key, or nothing for one nobody has. Every page of a site asks for it, so it
+  // is put together and compressed once for all who ask within a moment.
+  type Script = { body: string; zipped: Buffer; etag: string; at: number };
+  const scripts = new Map<string, Script>();
+  const scriptOf = async (key: string): Promise<Script | undefined> => {
+    const had = scripts.get(key);
+    if (had && performance.now() - had.at < deps.cacheMs) return had;
+    const source = await sourceOf(deps, key);
+    if (!source) return undefined;
     // The parts this source's published destinations run on the page, then the core (B11, B120).
     const { config: published_, policy } = await published(deps, source.workspaceId);
     const destinations = source.type === "browser" ? browserPlan(published_, catalogue) : [];
@@ -307,11 +334,22 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
     const formFields = source.type === "browser" ? await visitorFields(db, source.workspaceId) : [];
     const config = JSON.stringify(JSON.stringify({ workspaceId: source.workspaceId, destinations, consent: policy, rules, formFields, ...(source.currency && { currency: source.currency }) }));
     const body = [...parts, sdk.replace(/(["'`])%%OLANVA_CONFIG%%\1/, () => config)].join("\n");
-    // Short enough that a publish reaches pages within B120's 60 seconds.
     const etag = `"${createHash("sha256").update(body).digest("base64url").slice(0, 22)}"`;
-    const headers = { ...type, "cache-control": "public, max-age=30", etag };
-    if (c.req.header("if-none-match") === etag) return c.body(null, 304, headers);
-    return c.body(body, 200, headers);
+    const at = performance.now();
+    const made = had?.etag === etag ? { ...had, at } : { body, zipped: gzipSync(body), etag, at };
+    scripts.set(key, made);
+    return made;
+  };
+  app.get("/v1/sdk.js", async (c) => {
+    const key = c.req.query("k") ?? "";
+    const type = { "content-type": "text/javascript; charset=utf-8" };
+    const script = await shared(deps, `script ${key}`, () => scriptOf(key));
+    if (!script) return c.body(`/* olanva: unknown write key ${JSON.stringify(key)} */\n`, 404, type);
+    // Short enough that a publish reaches pages within B120's 60 seconds.
+    const headers = { ...type, "cache-control": "public, max-age=30", etag: script.etag, vary: "accept-encoding" };
+    if (c.req.header("if-none-match") === script.etag) return c.body(null, 304, headers);
+    if (/\bgzip\b/.test(c.req.header("accept-encoding") ?? "")) return c.body(new Uint8Array(script.zipped), 200, { ...headers, "content-encoding": "gzip" });
+    return c.body(script.body, 200, headers);
   });
 
   // B163, B167: loaded by sdk.js in place of the client while a tab holds a tagger session.

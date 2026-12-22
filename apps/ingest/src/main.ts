@@ -20,7 +20,12 @@ const db = connect(url);
 const plugins = new Plugins(db, { dir: process.env["OLANVA_PLUGIN_DIR"] ?? "plugins" });
 await plugins.sync();
 plugins.watch();
-const app = createIngest(db, { cacheMs: 3_000, ip: { trusted }, ...(key && { secretKey: key }) });
+const perSource = Number(process.env["OLANVA_SOURCE_LIMIT"] || 0);
+if (!(perSource >= 0)) {
+  process.stderr.write("OLANVA_SOURCE_LIMIT is a number of events a second\n");
+  process.exit(1);
+}
+const app = createIngest(db, { cacheMs: 3_000, perSource, ip: { trusted }, ...(key && { secretKey: key }) });
 const healthy = health(db);
 const server = serve({ fetch: async (req, env) => (await healthy(new URL(req.url).pathname)) ?? app.fetch(req, env), port }, (info) => {
   process.stdout.write(`ingest listening on ${info.port}\n`);

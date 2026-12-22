@@ -46,3 +46,15 @@ test("B1 a valid batch is queued before 200, a batch with an invalid event is re
   expect(await bad.json()).toMatchObject({ index: 1 });
   expect(await asSystem(t.db, (tx) => tx.$count(ingestQueue))).toBe(2);
 });
+
+test("B303 a source that sends more than its share is told when to try again, and others aren't held up", async () => {
+  const [busy, calm] = [await seedSource(t.db, "browser", ["https://shop.example"]), await seedSource(t.db, "browser", ["https://shop.example"])];
+  // Two a second, so twenty saved up.
+  const app = createIngest(t.db, { perSource: 2 });
+  const send = (writeKey: string, n: number) => post(app, { writeKey, batch: Array.from({ length: n }, () => ({ type: "track", event: "Product Viewed", anonymousId: "a1" })) });
+  expect((await send(busy.writeKey, 20)).status).toBe(200);
+  const over = await send(busy.writeKey, 10);
+  expect(over.status).toBe(429);
+  expect(Number(over.headers.get("retry-after"))).toBeGreaterThanOrEqual(4);
+  expect((await send(calm.writeKey, 10)).status).toBe(200);
+});
