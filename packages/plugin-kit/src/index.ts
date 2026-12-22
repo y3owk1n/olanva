@@ -6,6 +6,7 @@ export * from "./prepare.js";
 export * from "./rows.js";
 export * from "./sign.js";
 export * from "./manifest.js";
+export * from "./permissions.js";
 export * from "./check.js";
 export * from "./plugin-index.js";
 export * from "./version.js";

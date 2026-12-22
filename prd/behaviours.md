@@ -615,19 +615,27 @@ payload a destination module produces. The tag is the build order step in
   event with its properties, keyed by its event id where the tool dedupes
   by one. It never makes anyone the tool can message who was not there
   already, and an event that cannot go is skipped with the reason.
-- B201 [12] Adding a plugin shows what it asks to do: the hosts it sends to, the
-  personal details it sees, the data it brings in and the purposes it needs. Its
-  script stays off the site until an admin turns it on, past a warning that a
-  script on a page can't be sealed off. A new version turns it off again.
-- B287 [5] A plugin's code runs sealed. It reaches only the hosts it asked for and
-  the addresses given in the settings it named, over https, and no file, process
-  or key of the machine. One that never stops is stopped, and the rest goes on.
-  Replacing a version marks what the new one asks for on top.
+- B201 [12] Adding a plugin shows what it asks to do: the hosts it sends to and the
+  purposes it needs, the data it brings in, the personal details it sees and a script
+  on the sites, which says that a script on a page can't be sealed off.
+- B287 [5] An admin turns on each thing a plugin asks for. All of them start off, and
+  one with nothing to do can't be added. Every version is asked for again, whether an
+  update or an earlier one, with what it asks for on top marked. A plugin's code
+  runs sealed. It reaches only the hosts it asked for and the addresses given in
+  the settings it named, over https, and no file, process or key of the machine. One
+  that never stops is stopped, the rest goes on, and its panel says so.
 - B288 [5] A tool gets a person's email, phone, name, address and IP only when it
   asked for them and an admin allows it. Without, they are taken out of each event
-  first, and an address inside other text goes too. Ids and click ids stay.
-- B235 [12] Installing, upgrading or removing a plugin, or switching its
-  browser part, takes effect in the api, ingest and worker within a minute,
+  first, and an email inside other text goes too. Ids and click ids stay.
+- B289 [5] Once a day, or when an admin asks, Olanva looks where a plugin says its
+  updates are, or at the link it was added from. A newer version of the same plugin
+  is shown to admins, and never added by itself.
+- B290 [5] A version that doesn't start is refused, and the one before keeps running.
+  An admin can go back to any of the last three. A plugin turned off runs nowhere and
+  keeps its keys, its settings and what it was allowed.
+- B291 [5] Each Olanva gives out the plugin kit it runs, at `/plugin-kit.tgz`.
+- B235 [12] Installing, upgrading, turning off or removing a plugin, or
+  changing what it is allowed, takes effect in the api, ingest and worker within a minute,
   with no restart. Until a process has it, the tools page says it is
   loading, and its events wait (B129).
 - B236 [12] A plugin names the plugin kit versions it works with. One the
@@ -666,8 +674,8 @@ payload a destination module produces. The tag is the build order step in
   default. Elsewhere its tools cannot be set up, published or rolled back to,
   and the console says an admin turns it on. A workspace that still uses it
   cannot be left out.
-- B284 [5] An admin adds a plugin from a file, or a link to one: one packed by
-  npm pack, or a tool file. A link is read once, and never needed again. It shows what it does, and the version it would
+- B284 [5] An admin adds a plugin from a file, or a link to one: one a
+  developer packed, or a tool file. A link is read once, and never needed again. It shows what it does, and the version it would
   replace, before it is added. A packed plugin runs with Olanva's own kit and
   zod, and one that needs anything else not inside it is refused. A tool file
   has no code. It sends only what it names, only to the host it shows, one

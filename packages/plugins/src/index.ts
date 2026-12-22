@@ -1,10 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { isIP } from "node:net";
 import { dirname, posix, resolve } from "node:path";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { asSystem, pluginFiles, plugins, type Db } from "@olanva/db";
 import { browserParts, catalogue, type DestinationModule } from "@olanva/destinations";
-import { blockedBecause, check, kitMismatch, manifestSchema, pluginIndexSchema, toolFileSchema, toolManifest, toolModule, type IndexEntry, type Manifest, type Plugin, type ToolFile } from "@olanva/plugin-kit";
+import { blockedBecause, check, kitMismatch, manifestSchema, pluginIndexSchema, toolFileSchema, toolManifest, toolModule, type IndexEntry, type Manifest, type Permission, type Plugin, type ToolFile } from "@olanva/plugin-kit";
 import { connectors, type SourceModule } from "@olanva/sources";
 import { unseeing } from "./personal.js";
 import { Box } from "./sealed/box.js";
@@ -18,7 +19,9 @@ import { unpack } from "./tar.js";
 const NAME = /^(@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/;
 const VERSION = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
 
-export { manifestSchema, type Manifest } from "@olanva/plugin-kit";
+export { asksFor, manifestSchema, PERMISSIONS, type Manifest, type Permission } from "@olanva/plugin-kit";
+export { packedKit } from "./kit.js";
+export { checkUpdates } from "./updates.js";
 
 // A refusal the admin can act on.
 export class PluginError extends Error {}
@@ -39,6 +42,8 @@ function declared(pkg: string, version: string, field: unknown): Manifest {
   if (!parsed.data.kit) throw new PluginError(`${pkg}@${version} names no plugin kit versions (olanva.kit), so it may not run on this Olanva`);
   const mismatch = kitMismatch(parsed.data.kit);
   if (mismatch) throw new PluginError(`${pkg}@${version} can't run here: ${mismatch}`);
+  // A host is a name an admin can judge. "*.com" or an address inside the network isn't.
+  for (const h of parsed.data.modules.flatMap((m) => m.hosts)) if (!isPublic(h.replace(/^\*\./, ""))) throw new PluginError(`${pkg} asks to reach ${h}, which is too wide or inside a network`);
   notCore(pkg, parsed.data);
   return parsed.data;
 }
@@ -81,16 +86,32 @@ export function inspectFile(file: Buffer): Inspected {
   if (needs.length) throw new PluginError(`${pj.name} needs ${needs.join(", ")}, which isn't inside the file. Bundle it into the plugin's own code, then pack it again`);
   return { kind: "file", package: pj.name, version: pj.version, integrity, manifest: declared(pj.name, pj.version, pj.olanva) };
 }
+// A name others can reach, not this machine or one beside it. A public name can still lead inside,
+// but what answers there would need a certificate for that name, as only https is used.
+const isPublic = (name: string, host = name.replace(/\.$/, "")) => !isIP(host.replace(/^\[|\]$/g, "")) && host.includes(".") && !/\.(local|localhost|internal|lan|home|corp|svc|arpa)$/i.test(host);
+
 // B284: a plugin where its author keeps it, such as a release on GitHub. It is read once, and what
 // was read is what is kept.
 export async function fetchFile(url: string, fetcher: typeof fetch = fetch): Promise<Buffer> {
-  if (!/^https:\/\//i.test(url) || !URL.canParse(url)) throw new PluginError("Give a link that starts with https");
-  const host = new URL(url).host;
-  let res: Response;
-  try {
-    res = await fetcher(url, { signal: AbortSignal.timeout(30_000) });
-  } catch (err) {
-    throw new PluginError(`${host} can't be reached: ${err instanceof Error ? err.message : String(err)}`);
+  const signal = AbortSignal.timeout(30_000);
+  let host = "";
+  let res: Response | undefined;
+  // Each step of a redirect is held to the same rule, as a release on GitHub takes one.
+  for (let at = url, hop = 0; !res; hop++) {
+    if (!/^https:\/\//i.test(at) || !URL.canParse(at)) throw new PluginError(hop ? `${host} sends to an address that isn't https` : "Give a link that starts with https");
+    const u = new URL(at);
+    host = u.host;
+    if (!isPublic(u.hostname)) throw new PluginError(`${host} is an address inside a network, not where a plugin is shared`);
+    let got: Response;
+    try {
+      got = await fetcher(at, { signal, redirect: "manual" });
+    } catch (err) {
+      throw new PluginError(`${host} can't be reached: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    const next = got.status >= 300 && got.status < 400 ? got.headers.get("location") : null;
+    if (next === null) res = got;
+    else if (hop === 5 || !URL.canParse(next, u)) throw new PluginError(`${host} sends elsewhere too many times`);
+    else at = new URL(next, u).href;
   }
   if (!res.ok) throw new PluginError(`${host} answered ${res.status}, so there is no file at that link`);
   // A page about the file, not the file.
@@ -126,19 +147,22 @@ function packageOf(files: Map<string, Buffer>): PackageJson {
   return pj as PackageJson;
 }
 
-// What a process has loaded, by the version and browser switch it last saw.
-export type Loaded = { package: string; version: string; integrity: string; browser: boolean; personal: boolean; status: "loaded" | "refused"; reason?: string };
+// What a process has loaded, by the version and permissions it last saw.
+export type Loaded = { package: string; version: string; integrity: string; allowed: string; status: "loaded" | "refused" | "off"; reason?: string };
+export const allowedKey = (r: { allowed: readonly string[] }) => [...r.allowed].sort().join();
 
 type Row = typeof plugins.$inferSelect;
 // What a loaded plugin put in the catalogue, so it can be taken out again.
-type Added = { destinations: Map<string, DestinationModule<any>>; sources: Map<string, SourceModule<any>>; parts: Map<string, string>; box?: Box };
+type Added = { destinations: Map<string, DestinationModule<any>>; sources: Map<string, SourceModule<any>>; parts: Map<string, Buffer>; box?: Box };
 
 // D30: the admin's plugins, kept in step with the plugins table while the process runs. Each runs in
 // a box of its own. One whose hash differs from the one the admin saw is refused, so every replica
-// runs the same code. A browser part is left out until an admin enables it (B201).
+// runs the same code.
 export class Plugins {
   loaded: Loaded[] = [];
   private added = new Map<string, Added>();
+  // Where each script a site can load is.
+  private paths = new Map<string, string>();
   private seen = "";
   private at = 0;
   private running: Promise<Loaded[]> | undefined;
@@ -162,22 +186,33 @@ export class Plugins {
     return () => clearInterval(t);
   }
 
+  // Kept on its row, as the process it happened in isn't the one the tools page asks.
+  private troubled(r: Row, reason: string): void {
+    const trouble = { reason, at: new Date((this.opts.now ?? Date.now)()).toISOString() };
+    asSystem(this.db, (tx) => tx.update(plugins).set({ trouble }).where(and(eq(plugins.package, r.package), eq(plugins.integrity, r.integrity)))).catch(() => undefined);
+  }
+
   private async run(): Promise<Loaded[]> {
     const now = (this.opts.now ?? Date.now)();
     const rows = await asSystem(this.db, (tx) => tx.select().from(plugins));
-    const seen = JSON.stringify(rows.map((r) => [r.package, r.kind, r.version, r.integrity, r.browser, r.personal, r.blocked]).sort());
+    const seen = JSON.stringify(rows.map((r) => [r.package, r.kind, r.version, r.integrity, allowedKey(r), r.enabled, r.blocked]).sort());
     // A refused plugin is tried again now and then, as a full disk may have room.
     const retry = this.loaded.some((l) => l.status === "refused") && now - this.at >= (this.opts.retryMs ?? 60_000);
     if (seen === this.seen && !retry) return this.loaded;
 
     // Everything that waits happens first. The catalogue then changes in one step, as routing reads it.
-    const same = (r: Row) => this.loaded.find((l) => l.package === r.package && l.version === r.version && l.integrity === r.integrity && l.browser === r.browser && l.personal === r.personal && l.status === "loaded");
+    const same = (r: Row) => this.loaded.find((l) => l.package === r.package && l.version === r.version && l.integrity === r.integrity && l.allowed === allowedKey(r) && l.status === "loaded");
     const next: Loaded[] = [];
     const adds = new Map<string, Added>();
+    const paths = new Map(this.paths);
     for (const r of rows) {
+      if (!r.enabled) {
+        next.push({ package: r.package, version: r.version, integrity: r.integrity, allowed: allowedKey(r), status: "off" });
+        continue;
+      }
       // B240: a version the index blocks stops on every process, and says why.
       if (r.blocked) {
-        next.push({ package: r.package, version: r.version, integrity: r.integrity, browser: r.browser, personal: r.personal, status: "refused", reason: `The plugin index blocks this version: ${r.blocked}` });
+        next.push({ package: r.package, version: r.version, integrity: r.integrity, allowed: allowedKey(r), status: "refused", reason: `The plugin index blocks this version: ${r.blocked}` });
         continue;
       }
       const kept = same(r);
@@ -187,27 +222,33 @@ export class Plugins {
         continue;
       }
       try {
-        adds.set(r.package, r.kind === "tool" ? await described(this.db, r) : await sealed(this.db, r, this.opts.dir));
-        next.push({ package: r.package, version: r.version, integrity: r.integrity, browser: r.browser, personal: r.personal, status: "loaded" });
+        // B236: a host upgrade can leave an installed plugin outside the kit range it names.
+        const mismatch = kitMismatch(manifestSchema.parse(r.modules).kit);
+        if (mismatch) throw new Error(mismatch);
+        const added = await opened(r, await fileOf(this.db, r), (reason) => this.troubled(r, reason));
+        for (const [name, body] of added.parts) paths.set(name, await partOf(body, this.opts.dir));
+        adds.set(r.package, added);
+        next.push({ package: r.package, version: r.version, integrity: r.integrity, allowed: allowedKey(r), status: "loaded" });
       } catch (err) {
         // The process runs on, and events for these modules wait until it loads (B129).
         const reason = err instanceof Error ? err.message : String(err);
         process.stderr.write(`plugin ${r.package}@${r.version} not loaded: ${reason}\n`);
-        next.push({ package: r.package, version: r.version, integrity: r.integrity, browser: r.browser, personal: r.personal, status: "refused", reason });
+        next.push({ package: r.package, version: r.version, integrity: r.integrity, allowed: allowedKey(r), status: "refused", reason });
       }
     }
     for (const a of this.added.values()) {
       for (const [name, m] of a.destinations) if (catalogue[name] === m) delete catalogue[name];
       for (const [name, m] of a.sources) if (connectors[name] === m) delete connectors[name];
-      for (const [name, path] of a.parts) if (browserParts.get(name) === path) browserParts.delete(name);
+      for (const name of a.parts.keys()) if (browserParts.get(name) === this.paths.get(name)) browserParts.delete(name);
     }
     for (const a of adds.values()) {
       for (const [name, m] of a.destinations) catalogue[name] = m;
       for (const [name, m] of a.sources) connectors[name] = m;
-      for (const [name, path] of a.parts) browserParts.set(name, path);
+      for (const name of a.parts.keys()) browserParts.set(name, paths.get(name)!);
     }
     for (const a of this.added.values()) if (![...adds.values()].includes(a)) a.box?.close();
     this.added = adds;
+    this.paths = paths;
     this.loaded = next;
     this.seen = seen;
     this.at = now;
@@ -222,49 +263,52 @@ async function fileOf(db: Db, r: Row): Promise<Buffer> {
   if (integrityOf(kept.body) !== r.integrity) throw new Error("its integrity hash differs from the one pinned at install");
   return kept.body;
 }
-async function described(db: Db, r: Row): Promise<Added> {
-  const file = readTool(await fileOf(db, r));
-  const module = held(r, toolManifest(file).modules[0]!, toolModule(file));
-  if (coreName(module.name)) throw new Error(`${module.name} is a built-in module's name`);
-  return { destinations: new Map([[module.name, module]]), sources: new Map(), parts: new Map() };
-}
+// What opening a plugin needs to know: what it asks for, and what of that an admin turned on.
+type Given = { package: string; kind: "file" | "tool"; modules: unknown; allowed: readonly Permission[] };
 
-async function sealed(db: Db, r: Row, dir: string): Promise<Added> {
-  // B236: a host upgrade can leave an installed plugin outside the kit range it names.
-  const mismatch = kitMismatch(manifestSchema.parse(r.modules).kit);
-  if (mismatch) throw new Error(mismatch);
-  const files = unpacked(await fileOf(db, r));
-  const approved = manifestSchema.parse(r.modules);
-  const box = await Box.open(r.package, entryOf(packageOf(files)), files, [...new Set(approved.modules.flatMap((m) => m.hosts))]);
+// A plugin's modules, ready for the catalogue. Whatever was not turned on isn't in them (D42).
+async function opened(p: Given, file: Buffer, onStopped?: (reason: string) => void): Promise<Added> {
+  const approved = manifestSchema.parse(p.modules);
+  if (p.kind === "tool") {
+    const module = toolModule(readTool(file));
+    if (coreName(module.name)) throw new Error(`${module.name} is a built-in module's name`);
+    return modules(p, { destinations: [module] }, toolManifest(readTool(file)), new Map());
+  }
+  const files = unpacked(file);
+  const box = await Box.open(p.package, entryOf(packageOf(files)), files, [...new Set(approved.modules.flatMap((m) => m.hosts))], onStopped);
   try {
-    return { ...(await modules(r, remotePlugin(box, approved), files, dir)), box };
+    const plugin = remotePlugin(box, approved);
+    // B238: the same contract check a built-in passes, held to the manifest the admin was shown.
+    const { manifest, problems } = check(p.modules, plugin);
+    if (problems.length) throw new Error(problems.join(". "));
+    return { ...modules(p, plugin, manifest, files), box };
   } catch (err) {
     box.close();
     throw err;
   }
 }
 
-// The plugin's modules, held to the manifest the admin was shown.
-async function modules(r: Row, plugin: Plugin, files: Map<string, Buffer>, dir: string): Promise<Added> {
-  // B238: the same contract check a built-in passes.
-  const { manifest, problems } = check(r.modules, plugin);
-  if (problems.length) throw new Error(problems.join(". "));
+function modules(p: Given, plugin: Plugin, manifest: Manifest, files: Map<string, Buffer>): Added {
+  const may = (x: Permission) => p.allowed.includes(x);
   const dest = new Map((plugin.destinations ?? []).map((m) => [m.name, m]));
   const src = new Map((plugin.sources ?? []).map((m) => [m.name, m]));
-
   const added: Added = { destinations: new Map(), sources: new Map(), parts: new Map() };
   for (const spec of manifest.modules) {
     if (coreName(spec.name)) throw new Error(`${spec.name} is a built-in module's name`);
     if (spec.kind === "source") {
-      added.sources.set(spec.name, src.get(spec.name)!);
+      if (may("bring")) added.sources.set(spec.name, src.get(spec.name)!);
       continue;
     }
-    const module = held(r, spec, { ...dest.get(spec.name)!, purposes: spec.purposes });
-    if (spec.browser && r.browser) {
-      added.parts.set(spec.name, await partOf(r, spec.browser, files, dir));
+    const script = spec.browser && files.get(posix.normalize(spec.browser));
+    if (spec.browser && !script) throw new Error(`its script ${spec.browser} isn't inside its file`);
+    if (!may("send")) continue;
+    const whole = { ...dest.get(spec.name)!, purposes: spec.purposes };
+    const module = spec.personal && may("personal") ? whole : unseeing(whole);
+    if (script && may("script")) {
+      added.parts.set(spec.name, script);
       added.destinations.set(spec.name, module);
     } else if (module.server) {
-      // Off the site until an admin enables the browser part, so server only meanwhile.
+      // Its script stays off the site, so it works from the server only.
       const { browser: _, ...server } = module;
       added.destinations.set(spec.name, { ...server, defaultPath: "server" });
     }
@@ -272,13 +316,17 @@ async function modules(r: Row, plugin: Plugin, files: Map<string, Buffer>, dir: 
   return added;
 }
 
-// D42: personal details go to a tool that asked for them and that an admin allows.
-const held = (r: Row, spec: Manifest["modules"][number], m: DestinationModule<any>) => (spec.personal && r.personal ? m : unseeing(m));
+// B290: whether a file opens here, before it takes the place of one that works.
+export async function tryFile(p: Inspected, file: Buffer, allowed: readonly Permission[]): Promise<void> {
+  try {
+    (await opened({ package: p.package, kind: p.kind, modules: p.manifest, allowed }, file)).box?.close();
+  } catch (err) {
+    throw new PluginError(`${p.package}@${p.version} doesn't start, so nothing was changed: ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
 
-// Its browser part, as a file the collector can put on a site.
-async function partOf(r: Row, path: string, files: Map<string, Buffer>, dir: string): Promise<string> {
-  const body = files.get(posix.normalize(path));
-  if (!body) throw new Error(`its browser part ${path} isn't inside its file`);
+// Its script, as a file the collector can put on a site.
+async function partOf(body: Buffer, dir: string): Promise<string> {
   const to = resolve(dir, "parts", `${createHash("sha256").update(body).digest("hex")}.js`);
   await mkdir(dirname(to), { recursive: true });
   const aside = `${to}.${randomUUID()}`;

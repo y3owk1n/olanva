@@ -12,16 +12,18 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Spinner } from "@/components/ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { ApiFailure, call, type Connector, type InstalledPlugin, type Listed, type Module, type Overview, type Tier, type Workspace } from "@/lib/api";
+import type { Permission } from "@olanva/plugin-kit/permissions";
+import { AllowTool } from "@/components/allow-tool";
+import { ApiFailure, type Connector, type InstalledPlugin, type Listed, type Module, type Overview, type StoppedTool, type Tier, type Workspace } from "@/lib/api";
 import { plural } from "@/lib/format";
 import { useOverview } from "@/lib/overview";
-import { addFile, addLink, openFile, openLink, type Opened } from "@/lib/plugin-file";
+import { addFile, addLink, openFile, openLink, usePlugins, type Opened } from "@/lib/plugin-file";
 import { does } from "@/pages/destinations";
 import { cn } from "@/lib/utils";
 import { Failed, useMe, useWorkspaces } from "@/lib/workspace";
 import { CATEGORY, useCatalogue, useListed, useStopped } from "./destinations";
 import { useConnectors } from "./source";
-import { Does, ToolSheet } from "./tool-sheet";
+import { ToolSheet } from "./tool-sheet";
 
 export type Use = { ws: Workspace; to: string };
 // One tool as people think of it, whether it takes events, gives them, or both.
@@ -32,7 +34,10 @@ export type Tool = {
   sends?: Module;
   brings?: Connector;
   categories: string[];
-  state: "ready" | "stopped" | "missing";
+  // off: an admin turned it off. stopped: it can't run.
+  state: "ready" | "stopped" | "off" | "missing";
+  // The newer version that is out, for an admin.
+  newer?: string;
   // The plugin it comes from. A built-in has none.
   package?: string;
   tier: Tier | null;
@@ -50,16 +55,7 @@ const FOR: Record<string, string> = {
   sources: "Bring orders, people and closed sales in.",
 };
 
-export const usePlugins = (admin: boolean) =>
-  useQuery({
-    queryKey: ["plugins"],
-    queryFn: () => call<{ plugins: InstalledPlugin[]; workspaces: { id: string; name: string }[] }>("GET", "/plugins"),
-    enabled: admin,
-    // B235: a change loads in seconds, so it looks again until nothing is loading.
-    refetchInterval: (q) => (q.state.data?.plugins.some((p) => p.status === "loading") ? 1_500 : false),
-  });
-
-function build(q: { modules: Module[]; connectors: Connector[]; listed: Listed[]; stopped: { name: string; title: string; package: string }[]; plugins: InstalledPlugin[]; overview: Overview[]; workspaces: Workspace[] }): Tool[] {
+function build(q: { modules: Module[]; connectors: Connector[]; listed: Listed[]; stopped: StoppedTool[]; plugins: InstalledPlugin[]; overview: Overview[]; workspaces: Workspace[] }): Tool[] {
   const uses = (name: string, kind: "destinations" | "sources"): Use[] =>
     q.workspaces.flatMap((ws) => {
       const o = q.overview.find((x) => x.id === ws.id);
@@ -67,7 +63,7 @@ function build(q: { modules: Module[]; connectors: Connector[]; listed: Listed[]
       return (hits ?? []).map((h) => ({ ws, to: `/w/${ws.id}/${kind}/${h}` }));
     });
   const tools = new Map<string, Tool>();
-  for (const m of q.modules) tools.set(m.title, { id: m.name, title: m.title, about: m.plugin?.description ?? does(m), sends: m, categories: [m.category], state: "ready", tier: m.plugin ? m.plugin.tier : "built-in", uses: uses(m.name, "destinations"), ...(m.plugin && { package: m.plugin.package }) });
+  for (const m of q.modules) tools.set(m.title, { id: m.name, title: m.title, about: m.plugin ? (m.plugin.description ?? "Added by an admin") : does(m), sends: m, categories: [m.category], state: "ready", tier: m.plugin ? m.plugin.tier : "built-in", uses: uses(m.name, "destinations"), ...(m.plugin && { package: m.plugin.package }) });
   for (const c of q.connectors) {
     const plugin = q.plugins.find((p) => p.modules.modules.some((m) => m.kind === "source" && m.name === c.name));
     const both = tools.get(c.title);
@@ -78,8 +74,12 @@ function build(q: { modules: Module[]; connectors: Connector[]; listed: Listed[]
     }
     tools.set(`source:${c.title}`, { id: c.name, title: c.title, about: c.kind === "pull" ? "Brings its records in, every five minutes" : c.kind === "costs" ? "Brings in what your ads cost, to set against what they sold" : "Brings its events in, as they happen", brings: c, categories: ["sources"], state: "ready", tier: plugin ? plugin.tier : "built-in", uses: uses(c.name, "sources"), ...(plugin && { package: plugin.package }) });
   }
-  for (const s of q.stopped) tools.set(`stopped:${s.name}`, { id: s.name, title: s.title, about: "Its events wait for up to a day", categories: ["other"], state: "stopped", package: s.package, tier: q.plugins.find((p) => p.package === s.package)?.tier ?? null, uses: uses(s.name, "destinations") });
+  for (const s of q.stopped) tools.set(`stopped:${s.name}`, { id: s.name, title: s.title, about: s.off ? "Turned off" : s.kind === "source" ? "It brings nothing in" : "Its events wait for up to a day", categories: [s.kind === "source" ? "sources" : "other"], state: s.off ? "off" : "stopped", package: s.package, tier: q.plugins.find((p) => p.package === s.package)?.tier ?? null, uses: uses(s.name, s.kind === "source" ? "sources" : "destinations") });
   for (const l of q.listed) tools.set(`listed:${l.package}:${l.name}`, { id: l.name, title: l.title, about: l.description, categories: [l.kind === "source" ? "sources" : l.category], state: "missing", package: l.package, tier: l.tier, listed: l, uses: [] });
+  for (const t of tools.values()) {
+    const newer = q.plugins.find((p) => p.package === t.package)?.newer;
+    if (newer) t.newer = newer.version;
+  }
   return [...tools.values()].sort((a, b) => a.title.localeCompare(b.title));
 }
 
@@ -132,9 +132,11 @@ export function Tools() {
   const shown = (tools ?? []).filter((t) => (filter === "all" || t.categories.includes(filter)) && (!text || `${t.title} ${t.about} ${t.package ?? ""}`.toLowerCase().includes(text)));
   const groups: { title: string; lede?: string | undefined; tools: Tool[] }[] = [
     { title: "Needs a look", tools: shown.filter((t) => t.state === "stopped") },
-    { title: "In use", tools: shown.filter((t) => t.state === "ready" && t.uses.length) },
+    { title: "Updates", lede: "Nothing changes until you allow it.", tools: shown.filter((t) => t.newer && t.state !== "stopped") },
+    { title: "In use", tools: shown.filter((t) => t.state === "ready" && t.uses.length && !t.newer) },
     // The rest by the job they do.
-    ...Object.entries(FILTERS).map(([k, title]) => ({ title, lede: FOR[k], tools: shown.filter((t) => t.state === "ready" && !t.uses.length && (filter === "all" ? t.categories[0] : filter) === k) })),
+    ...Object.entries(FILTERS).map(([k, title]) => ({ title, lede: FOR[k], tools: shown.filter((t) => t.state === "ready" && !t.uses.length && !t.newer && (filter === "all" ? t.categories[0] : filter) === k) })),
+    { title: "Turned off", tools: shown.filter((t) => t.state === "off" && !t.newer) },
     { title: admin ? "Install to use" : "An admin can add these", tools: shown.filter((t) => t.state === "missing") },
   ];
 
@@ -187,7 +189,7 @@ export function Tools() {
 // A tool's port: wired when a workspace uses it, open when it is ready, dashed when it needs
 // installing. Pointing at an open one brings the wire to it.
 export function Port({ tool, className }: { tool: Pick<Tool, "state"> & { uses: unknown[] }; className?: string }) {
-  const wired = tool.uses.length > 0;
+  const wired = tool.uses.length > 0 && tool.state !== "off";
   const fault = tool.state === "stopped";
   return (
     <span aria-hidden className={cn("flex w-9 shrink-0 items-center", className)}>
@@ -199,7 +201,7 @@ export function Port({ tool, className }: { tool: Pick<Tool, "state"> & { uses: 
           !wired && tool.state === "ready" && "[@media(hover:hover)]:group-hover:scale-x-100",
         )}
       />
-      <span className={cn("size-3 rounded-full border-2", fault ? "border-fault bg-card" : wired ? "border-flow bg-flow" : tool.state === "missing" ? "border-dashed border-muted-foreground/60" : "border-muted-foreground/60")} />
+      <span className={cn("size-3 rounded-full border-2", fault ? "border-fault bg-card" : wired ? "border-flow bg-flow" : tool.state === "missing" || tool.state === "off" ? "border-dashed border-muted-foreground/60" : "border-muted-foreground/60")} />
     </span>
   );
 }
@@ -226,7 +228,8 @@ function Tile({ tool, brief, onOpen }: { tool: Tool; brief: boolean; onOpen: () 
       <Logo name={tool.id} title={tool.title} icon={/webhook/.test(tool.id) ? Webhook : undefined} className={brief ? "size-8 max-sm:hidden" : "mt-0.5"} />
       <span className="min-w-0 flex-1">
         <span className={cn("block", brief ? "leading-snug font-medium" : "font-semibold")}>{tool.title}</span>
-        {!brief && <span className="mt-0.5 line-clamp-2 block text-sm text-muted-foreground">{tool.state === "ready" && tool.uses.length ? `Used by ${usedBy(tool.uses)}` : tool.about}</span>}
+        {tool.newer && <span className="mt-0.5 block text-sm text-muted-foreground">Version {tool.newer} is out</span>}
+        {!brief && !tool.newer && <span className="mt-0.5 line-clamp-2 block text-sm text-muted-foreground">{tool.state === "ready" && tool.uses.length ? `Used by ${usedBy(tool.uses)}` : tool.about}</span>}
       </span>
     </button>
   );
@@ -286,10 +289,10 @@ function AddYourOwn({ onPick }: { onPick: (pkg: string) => void }) {
       setBusy(false);
     }
   }
-  async function add() {
+  async function add(allow: Permission[]) {
     setBusy(true);
     try {
-      await (typeof from === "string" ? addLink(from, seen!) : addFile(from!, seen));
+      await (typeof from === "string" ? addLink(from, seen!, allow) : addFile(from!, seen!, allow));
       await qc.invalidateQueries({ queryKey: ["plugins"] });
       setOpen(false);
       onPick(seen!.plugin.package);
@@ -299,8 +302,6 @@ function AddYourOwn({ onPick }: { onPick: (pkg: string) => void }) {
       setBusy(false);
     }
   }
-  const p = seen?.plugin;
-  const title = p ? new Intl.ListFormat("en").format(p.manifest.modules.map((m) => m.title)) : "";
   return (
     <Dialog open={open} onOpenChange={show}>
       <DialogTrigger asChild>
@@ -309,33 +310,19 @@ function AddYourOwn({ onPick }: { onPick: (pkg: string) => void }) {
         </Button>
       </DialogTrigger>
       <DialogContent>
-        {p ? (
-          <>
-            <DialogHeader>
-              <DialogTitle>{seen.here ? `Replace ${title}?` : `Add ${title}?`}</DialogTitle>
-              <DialogDescription>
-                Version {p.version}
-                {seen.here && `, in place of ${seen.here}`}
-              </DialogDescription>
-            </DialogHeader>
-            <Does modules={p.manifest.modules} before={seen.before?.modules} />
-            <p className="text-sm">
-              {p.kind === "tool" ? "There is no code in it. It can do only this." : "It runs sealed off, so on your server it can do only this. Olanva hasn't checked what it does with the data it gets."}
-            </p>
-            {(seen.taken ?? wrong) && (
-              <p role="alert" className="text-sm text-destructive">
-                {seen.taken ?? wrong}
-              </p>
-            )}
-            <DialogFooter>
+        {seen ? (
+          <AllowTool
+            key={seen.plugin.integrity}
+            seen={seen}
+            busy={busy}
+            wrong={wrong}
+            onAllow={(allow) => void add(allow)}
+            back={
               <Button variant="ghost" onClick={() => (setSeen(undefined), setWrong(""))}>
                 {typeof from === "string" ? "Another link" : "Another file"}
               </Button>
-              <Button disabled={busy || !!seen.taken} onClick={() => void add()}>
-                {busy && <Spinner />} {seen.here ? "Allow and replace" : "Allow and add"}
-              </Button>
-            </DialogFooter>
-          </>
+            }
+          />
         ) : linking ? (
           <form
             onSubmit={(e: FormEvent<HTMLFormElement>) => {

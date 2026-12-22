@@ -79,7 +79,8 @@ export function payloadFor(
   at: { receivedAt?: Date; country?: string | null; currency?: string | null } = {},
 ): Promise<Prepared> {
   const rule = ruleFor(d, eventKey(body));
-  const event = renamed({ ...priced(body, at.currency), ...(at.receivedAt ? { receivedAt: at.receivedAt.toISOString() } : {}) }, rule);
+  // A field rule reads what the tool may see and no more.
+  const event = (module.sees ?? ((e) => e))(renamed({ ...priced(body, at.currency), ...(at.receivedAt ? { receivedAt: at.receivedAt.toISOString() } : {}) }, rule) as RoutedEvent);
   if (!sendable(rule, event)) return Promise.resolve({ skip: "condition" });
   return prepare(module, event, settings, {
     ...(at.country && { country: at.country }),

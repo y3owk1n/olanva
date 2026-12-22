@@ -11,6 +11,8 @@ export const manifestSchema = z.object({
     .string()
     .refine((r) => semver.validRange(r) !== null, "a semver range, such as ^0.1.0")
     .optional(),
+  // Where its newest file always is, such as the latest release on GitHub. Looked at daily (B289).
+  updates: z.url({ protocol: /^https$/ }).max(2000).optional(),
   modules: z
     .array(
       z.object({

@@ -862,7 +862,7 @@ export const traitQueryState = pgTable(
 
 // D30, D40: a plugin an instance admin added, pinned by version and hash. For the whole
 // instance, so it has no workspace and no row policy. modules is the manifest it declares,
-// shown before it is added (B201). A browser part stays off the site until browser is set.
+// shown before it is added (B201).
 export const plugins = pgTable("plugins", {
   package: text().primaryKey(),
   // A packed plugin, or a tool file with no code (D40). Both are kept in plugin_files.
@@ -870,9 +870,17 @@ export const plugins = pgTable("plugins", {
   version: text().notNull(),
   integrity: text().notNull(),
   modules: jsonb().notNull(),
-  browser: boolean().notNull().default(false),
-  // Off, and personal details are kept from it though it asks for them (D42).
-  personal: boolean().notNull().default(true),
+  // What an admin turned on for this very version, of what it asks for (D42).
+  allowed: jsonb().$type<("send" | "bring" | "personal" | "script")[]>().notNull().default([]),
+  // Off, and none of it runs, though everything about it is kept (B290).
+  enabled: boolean().notNull().default(true),
+  // The link it was added from, when it was.
+  link: text(),
+  // A newer version found where its updates are, waiting for an admin (B289).
+  newer: jsonb().$type<{ version: string; url: string; integrity: string } | null>(),
+  checkedAt: timestamp({ withTimezone: true }),
+  // The last time its code was stopped for running too long or using too much.
+  trouble: jsonb().$type<{ reason: string; at: string } | null>(),
   // The ids of the workspaces that may use it, or null for every one (B245).
   workspaces: jsonb().$type<string[]>(),
   // Why the plugin index blocks this version, kept so every process stops it (B240).
@@ -887,4 +895,21 @@ export const pluginFiles = pgTable("plugin_files", {
   package: text().primaryKey().references(() => plugins.package, { onDelete: "cascade" }),
   body: bytea().notNull(),
 });
+// The versions a plugin had before, whole, so an admin can go back to one (B290). The last three.
+export const pluginVersions = pgTable(
+  "plugin_versions",
+  {
+    package: text().notNull().references(() => plugins.package, { onDelete: "cascade" }),
+    integrity: text().notNull(),
+    version: text().notNull(),
+    modules: jsonb().notNull(),
+    allowed: jsonb().$type<string[]>().notNull(),
+    link: text(),
+    body: bytea().notNull(),
+    installedBy: text().notNull(),
+    installedAt: timestamp({ withTimezone: true }).notNull(),
+    replacedAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.package, t.integrity] })],
+);
 

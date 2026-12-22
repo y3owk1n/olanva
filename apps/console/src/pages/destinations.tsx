@@ -27,7 +27,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { PageHeader } from "@/app/shell";
 import { EventPicker, useEventNames } from "@/components/event-picker";
 import { TestEvents } from "@/components/test-events";
-import { call, get, mayUse, type AudienceStatus, type Condition, type Connection, type Destination, type FieldRule, type Health, type JsonSchema, type Listed, type Module, type Path, type Rule, type Scalar, type Tier, type Transform } from "@/lib/api";
+import { call, get, mayUse, type AudienceStatus, type Condition, type Connection, type Destination, type FieldRule, type Health, type JsonSchema, type Listed, type Module, type StoppedTool, type Path, type Rule, type Scalar, type Tier, type Transform } from "@/lib/api";
 import { ago, count, deliveries, keyLabel, purposeLabel, when } from "@/lib/format";
 import { SavedInput } from "@/lib/saved-input";
 import { Week } from "@/components/week";
@@ -39,7 +39,7 @@ export const CATEGORY: Record<Module["category"], string> = { ads: "Ad platforms
 const NAME = /^[a-z][a-z0-9_-]{0,62}$/;
 
 // A plugin can add a tool while the console is open (B235), so the list is looked at again after a minute.
-const catalogueQuery = { queryKey: ["catalogue"], queryFn: () => get<{ modules: Module[]; listed: Listed[]; stopped: { name: string; title: string; package: string }[] }>("/catalogue"), staleTime: 60_000 };
+const catalogueQuery = { queryKey: ["catalogue"], queryFn: () => get<{ modules: Module[]; listed: Listed[]; stopped: StoppedTool[] }>("/catalogue"), staleTime: 60_000 };
 export function useCatalogue() {
   return useQuery({ ...catalogueQuery, select: (r) => r.modules });
 }
@@ -83,7 +83,7 @@ export function Destinations() {
   const catalogue = useCatalogue();
   const health = useQuery({ queryKey: ["health", path], queryFn: () => get<Health>(`${path}/health?tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`), refetchInterval: 30_000 });
   const modules = new Map((catalogue.data ?? []).map((m) => [m.name, m]));
-  const stopped = new Map((useStopped().data ?? []).map((m) => [m.name, m.title]));
+  const stopped = new Map((useStopped().data ?? []).filter((m) => m.kind === "destination").map((m) => [m.name, m.title]));
   const pending = new Map((draft.data?.changes ?? []).map((c) => [c.item, c.change]));
   const entries = Object.entries(draft.data?.config.destinations ?? {}).sort(([a], [b]) => a.localeCompare(b));
   const removed = [...pending].filter(([i, c]) => i.startsWith("destinations.") && c === "removed").map(([i]) => i.slice("destinations.".length));
@@ -519,7 +519,7 @@ export function DestinationView() {
   const [editing, setEditing] = useState(false);
   const d = draft.data?.config.destinations[name];
   const module = catalogue.data?.find((m) => m.name === d?.module);
-  const stopped = useStopped().data?.find((m) => m.name === d?.module);
+  const stopped = useStopped().data?.find((m) => m.kind === "destination" && m.name === d?.module);
   const admin = useMe().data?.instanceAdmin ?? false;
   if (draft.error) return <Failed error={draft.error} retry={() => draft.refetch()} />;
   if (!draft.data || !catalogue.data) return null;

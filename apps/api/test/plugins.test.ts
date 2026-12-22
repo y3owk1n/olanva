@@ -10,7 +10,7 @@ import { applyBlocks, PluginIndex, Plugins } from "@olanva/plugins";
 import { seedSource } from "@olanva/testkit";
 import { deliverDue } from "@olanva/worker";
 import { harness, type Client } from "./harness.js";
-import { integrityOf, pack } from "./pack.js";
+import { adding, integrityOf, pack } from "./pack.js";
 import { consent, shop } from "./shop.js";
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -74,8 +74,8 @@ const look = async (who: Client, file: Buffer) => {
   const res = await h.app.request("/api/v1/plugins/file/inspect", { method: "POST", headers: who.headers, body: new Uint8Array(file) });
   return { status: res.status, body: (await res.json()) as any };
 };
-async function add(who: Client, file: Buffer) {
-  const res = await h.app.request(`/api/v1/plugins/file?integrity=${encodeURIComponent(integrityOf(file))}`, { method: "POST", headers: who.headers, body: new Uint8Array(file) });
+async function add(who: Client, file: Buffer, allow = ["send"]) {
+  const res = await h.app.request(`/api/v1${adding(file, allow)}`, { method: "POST", headers: who.headers, body: new Uint8Array(file) });
   await running.sync();
   return { status: res.status, body: (await res.json()) as any };
 }
@@ -102,12 +102,12 @@ test("B201 installing a plugin shows the hosts it calls and the purposes it need
   // A package that declares no modules is not a plugin.
   expect((await look(admin, plain("left-pad", undefined))).body.error.message).toMatch(/not an Olanva plugin/);
   // What is kept is what the admin was shown.
-  const other = await h.app.request("/api/v1/plugins/file?integrity=sha512-other", { method: "POST", headers: admin.headers, body: new Uint8Array(ACME) });
+  const other = await h.app.request("/api/v1/plugins/file?integrity=sha512-other&allow=send", { method: "POST", headers: admin.headers, body: new Uint8Array(ACME) });
   expect(other.status).toBe(409);
 
   // The plugin loads, server only.
   expect((await add(admin, ACME)).status).toBe(201);
-  expect(running.loaded).toEqual([{ package: "olanva-acme", version: "1.0.0", integrity: integrityOf(ACME), browser: false, personal: true, status: "loaded" }]);
+  expect(running.loaded).toEqual([{ package: "olanva-acme", version: "1.0.0", integrity: integrityOf(ACME), allowed: "send", status: "loaded" }]);
   expect(catalogue["acme"]).toMatchObject({ defaultPath: "server", purposes: ["analytics"] });
   expect(catalogue["acme"]).not.toHaveProperty("browser");
 
@@ -123,8 +123,8 @@ test("B201 installing a plugin shows the hosts it calls and the purposes it need
   expect(await sdk()).not.toContain("the acme browser part");
 
   // The admin enables the browser part, and it reaches the site.
-  expect((await mia.patch("/api/v1/plugins", { package: "olanva-acme", browser: true })).status).toBe(403);
-  expect((await admin.patch("/api/v1/plugins", { package: "olanva-acme", browser: true })).status).toBe(200);
+  expect((await mia.patch("/api/v1/plugins", { package: "olanva-acme", allow: ["send", "script"] })).status).toBe(403);
+  expect((await admin.patch("/api/v1/plugins", { package: "olanva-acme", allow: ["send", "script"] })).status).toBe(200);
   await running.sync();
   expect(await sdk()).toContain("the acme browser part");
 
@@ -146,9 +146,9 @@ test("B284 a plugin is added from a link to its file, read once, and refused whe
   const { plugin } = (await seen()).body;
   expect(plugin).toMatchObject({ kind: "file", package: "olanva-bolt", version: "1.0.0" });
   files.set(url, new Response(new Uint8Array(bolt("1.0.1"))));
-  expect((await admin.post("/api/v1/plugins/link", { url, integrity: plugin.integrity })).status).toBe(409);
+  expect((await admin.post("/api/v1/plugins/link", { url, integrity: plugin.integrity, allow: ["send"] })).status).toBe(409);
   files.set(url, new Response(new Uint8Array(bolt("1.0.0"))));
-  expect((await admin.post("/api/v1/plugins/link", { url, integrity: plugin.integrity })).status).toBe(201);
+  expect((await admin.post("/api/v1/plugins/link", { url, integrity: plugin.integrity, allow: ["send"] })).status).toBe(201);
   // Kept here, so the link can go.
   files.clear();
   await running.sync();
@@ -228,7 +228,7 @@ test("B235 a plugin installs, upgrades, reaches the site and is removed while th
   // Its browser part reaches the site, as the new version's.
   const web = await seedSource(h.t.db, "browser", ["https://shop.example"], s.ws, "web2");
   const sdk = async () => (await createIngest(h.t.db).request(`/v1/sdk.js?k=${web.writeKey}`)).text();
-  expect((await admin.patch("/api/v1/plugins", { package: "olanva-bolt", browser: true })).status).toBe(200);
+  expect((await admin.patch("/api/v1/plugins", { package: "olanva-bolt", allow: ["send", "script"] })).status).toBe(200);
   await running.sync();
   expect((await s.publish({ destinations: { bolt: { module: "bolt", settings: {}, purposes: ["analytics"], events: { "*": { path: "browser" } } } } })).status).toBe(200);
   expect(await sdk()).toContain("bolt 1.1.0 part");
@@ -386,7 +386,7 @@ test("B241 B242 a stopped plugin's destination says so and holds nothing else up
   // Stopped: named as such, its event waits, and another change still publishes.
   await keepAs(bolt("1.0.0"));
   await start();
-  expect((await s.users.owner!.get("/api/v1/catalogue")).body.stopped).toContainEqual({ name: "acme", title: "Acme Analytics", package: "olanva-acme" });
+  expect((await s.users.owner!.get("/api/v1/catalogue")).body.stopped).toContainEqual({ kind: "destination", name: "acme", title: "Acme Analytics", package: "olanva-acme", off: false });
   await s.collect([order("r1")]);
   await deliver();
   expect(await row("r1")).toEqual([{ status: "retrying", skip_reason: null }]);
@@ -405,4 +405,40 @@ test("B241 B242 a stopped plugin's destination says so and holds nothing else up
   expect(await row("r1")).toEqual([{ status: "skipped", skip_reason: "plugin removed" }]);
   expect((await admin.get(`${s.path}/connections`)).body.connections).toEqual([]);
   await running.sync();
+});
+
+test("B287 a stopped plugin leaves the site's tag working for everything else", async () => {
+  const admin = (await h.workspace({})).users.owner!;
+  expect((await add(admin, ACME, ["send", "script"])).status).toBe(201);
+  const s = await shop(h, { destinations: { acme: { module: "acme", connection: "acme", settings: { siteId: "s1" }, purposes: ["analytics"], events: { "*": { path: "browser" } } } } }, { acme: { module: "acme", secrets: { apiKey: "k-1" } } });
+  expect((await s.publish()).status).toBe(200);
+  const web = await seedSource(h.t.db, "browser", ["https://shop.example"], s.ws, "web3");
+  const sdk = async () => createIngest(h.t.db).request(`/v1/sdk.js?k=${web.writeKey}`);
+  expect(await (await sdk()).text()).toContain("the acme browser part");
+  const real = catalogue["acme"]!;
+  catalogue["acme"] = { ...real, get settings(): never { throw new Error("olanva-acme is starting again"); } };
+  const page = await sdk();
+  expect(page.status).toBe(200);
+  expect(await page.text()).not.toContain('"siteId"');
+  catalogue["acme"] = real;
+});
+
+test("B287 what one plugin breaks as it sends is undone alone, and other destinations still get theirs", async () => {
+  // Its answer can't be kept by Postgres, and its record has no name.
+  const breaker = pack({
+    "package.json": packageOf("olanva-breaker", "1.0.0", { kit: ">=0.1.0", modules: [{ kind: "destination", name: "breaker", title: "Breaker", hosts: [], purposes: ["analytics"] }] }),
+    "index.js": `import { z } from "zod";
+export const olanva = { destinations: [{ name: "breaker", title: "Breaker", category: "other", settings: z.object({}), secrets: [], defaultPath: "server", map: (e) => ({ ...e, nul: "a\\u0000b" }), validate: () => [], maxEventAgeMs: 86400000,
+  app: { account: async () => "a", write: () => { throw new Error("no record"); }, only: (p) => p }, server: { batchSize: 10, send: async (p) => p.map(() => ({ ok: true, response: "x\\u0000y" })) } }] };`,
+  });
+  const s = await shop(h, { destinations: { breaker: { module: "breaker", settings: {}, purposes: ["analytics"], events: { "*": { path: "server" } } }, bolt: { module: "bolt", settings: {}, purposes: ["analytics"], events: { "*": { path: "server" } } } } }, {}, tools);
+  const admin = s.users.owner!;
+  expect((await add(admin, breaker)).status).toBe(201);
+  expect((await add(admin, bolt("2.0.0"))).status).toBe(201);
+  expect((await s.publish()).status).toBe(200);
+  await s.collect([{ type: "track", event: "Order Completed", messageId: "z1", anonymousId: "a-1", context: consent("analytics") }]);
+  while ((await deliverDue(await s.deps())) > 0);
+  const rows = (await asSystem(h.t.db, (tx) => tx.execute<{ destination: string; status: string }>(sql`select destination, status from deliveries where workspace_id = ${s.ws} and event_id = 'z1' order by destination`))).rows;
+  expect(rows).toEqual([{ destination: "bolt", status: "sent" }, { destination: "breaker", status: "retrying" }]);
+  expect(sent.filter((x) => (x as { event: string }).event === "z1")).toHaveLength(1);
 });

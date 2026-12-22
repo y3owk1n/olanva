@@ -17,7 +17,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { purposeLabel } from "@/lib/format";
-import { addFile, openFile, readFile } from "@/lib/plugin-file";
+import { addFile, openFile, ownWork, readFile } from "@/lib/plugin-file";
 import { BLANK, fromExample, fromFile, nameOf, toFile, type Draft, type FieldRow, type Holds } from "@/lib/tool-maker";
 import { cn } from "@/lib/utils";
 import { showError, useMe } from "@/lib/workspace";
@@ -85,7 +85,7 @@ function Maker({ was }: { was: ToolFile | undefined }) {
       const seen = await openFile(blob);
       // A new one never quietly takes another's place.
       if (!was && seen.here) throw new Error(`You already have a tool called ${file.title}. Change that one, or give this another name`);
-      await addFile(blob, seen);
+      await addFile(blob, seen, ownWork(seen));
       await qc.invalidateQueries({ queryKey: ["plugins"] });
       toast.success(was ? `${file.title} is changed` : `${file.title} is ready to set up`);
       void navigate(`/tools?package=${encodeURIComponent(file.name)}`);

@@ -32,13 +32,32 @@ export function browserPlan(config: Config, catalogue: Record<string, Destinatio
       } else events[key] = { ...(rule.as && { as: rule.as }), ...(rule.when && { when: rule.when }) };
     const all = !chosen && onPage(undefined);
     if (!all && !Object.values(events).some(Boolean)) continue;
-    const settings = publicSettings(module, d.settings);
+    const settings = readable(module, d.settings);
+    // One that can't be asked right now is left out, and the rest of the page goes on (B287).
+    if (!settings) continue;
     // Publish checks settings (B38), so a failure here is an older version. Leave it off the page.
     if (!settings.success) continue;
-    const hosts = [...new Set(Object.values(module.csp?.(settings.data) ?? {}).flat())];
+    const hosts = [...new Set(Object.values(cspOf(module, settings.data)).flat())];
     out.push({ name, module: d.module, settings: settings.data, purposes: d.purposes, all, events, hosts });
   }
   return out;
+}
+
+function readable(module: DestinationModule<any>, settings: Record<string, unknown>) {
+  try {
+    return publicSettings(module, settings);
+  } catch {
+    return undefined;
+  }
+}
+
+function cspOf(module: DestinationModule<any>, settings: unknown): Record<string, readonly string[]> {
+  try {
+    return (module.csp?.(settings) ?? {}) as Record<string, readonly string[]>;
+  } catch {
+    // A plugin that can't say leaves the page as it was.
+    return {};
+  }
 }
 
 // A destination's settings checked without its secrets, which never go on a page or into a

@@ -13,4 +13,6 @@ export function entry(name: string, body: string, kind = "0"): Buffer {
 }
 // A plugin's packed file, by hand, for tests that need many.
 export const pack = (files: Record<string, string>): Buffer => gzipSync(Buffer.concat([...Object.entries(files).map(([name, body]) => entry(`package/${name}`, body)), Buffer.alloc(1024)]));
+// The query that adds a file, allowing what is given.
+export const adding = (file: Buffer, allow: string[]) => `/plugins/file?integrity=${encodeURIComponent(integrityOf(file))}&allow=${allow.join()}`;
 export const integrityOf = (file: Buffer) => `sha512-${createHash("sha512").update(file).digest("base64")}`;

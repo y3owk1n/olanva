@@ -2,6 +2,9 @@ import type { ReactNode } from "react";
 import { Link, NavLink } from "react-router";
 import { Account } from "@/app/account";
 import { Wordmark } from "@/app/brand";
+import { Badge } from "@/components/ui/badge";
+import { usePlugins } from "@/lib/plugin-file";
+import { useMe } from "@/lib/workspace";
 
 const PLACES = [
   { to: "/", label: "Workspaces" },
@@ -10,6 +13,9 @@ const PLACES = [
 
 // Pages outside a workspace: every workspace, and every tool.
 export function Bare({ email, title, lede, action, children }: { email: string; title: ReactNode; lede?: ReactNode; action?: ReactNode; children: ReactNode }) {
+  const admin = useMe().data?.instanceAdmin ?? false;
+  // B289: newer versions waiting for an admin.
+  const updates = usePlugins(admin).data?.plugins.filter((p) => p.newer).length ?? 0;
   return (
     <div className="min-h-svh">
       <header>
@@ -26,6 +32,11 @@ export function Bare({ email, title, lede, action, children }: { email: string; 
                 className="relative flex items-center rounded-sm px-3 text-sm text-muted-foreground outline-none after:absolute after:inset-x-3 after:-bottom-px after:h-0.5 after:origin-left after:scale-x-0 after:bg-foreground after:transition-transform after:duration-200 after:ease-out hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-[current=page]:font-medium aria-[current=page]:text-foreground aria-[current=page]:after:scale-x-100 max-sm:py-2.5"
               >
                 {p.label}
+                {p.to === "/tools" && updates > 0 && (
+                  <Badge className="ml-1.5 px-1.5" aria-label={`${updates} ${updates === 1 ? "update" : "updates"}`}>
+                    {updates}
+                  </Badge>
+                )}
               </NavLink>
             ))}
           </nav>

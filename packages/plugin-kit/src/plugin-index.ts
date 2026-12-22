@@ -37,6 +37,9 @@ export type IndexEntry = z.infer<typeof indexEntrySchema>;
 export const pluginIndexSchema = z.object({ plugins: z.array(indexEntrySchema) });
 export type PluginIndexFile = z.infer<typeof pluginIndexSchema>;
 
+// Whether a version comes after another.
+export const isNewer = (a: string, b: string): boolean => semver.gt(a, b);
+
 // Why the index blocks this version, or nothing when it doesn't.
 export function blockedBecause(entry: IndexEntry | undefined, version: string): string | undefined {
   return entry?.blocked.find((b) => semver.satisfies(version, b.versions, { includePrerelease: true }))?.reason;

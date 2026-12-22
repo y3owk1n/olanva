@@ -5,7 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import { gzipSync } from "node:zlib";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { catalogue } from "@olanva/destinations";
-import { Plugins } from "@olanva/plugins";
+import { asksFor, Plugins } from "@olanva/plugins";
 import { deliverDue } from "@olanva/worker";
 import { harness, type Client } from "./harness.js";
 import { entry } from "./pack.js";
@@ -34,7 +34,7 @@ const look = (who: Client, file: Buffer | string) => send(who, "/plugins/file/in
 async function add(who: Client, file: Buffer | string) {
   const seen = await look(who, file);
   expect(seen.status, JSON.stringify(seen.body)).toBe(200);
-  const r = await send(who, `/plugins/file?integrity=${encodeURIComponent(seen.body.plugin.integrity)}`, file);
+  const r = await send(who, `/plugins/file?integrity=${encodeURIComponent(seen.body.plugin.integrity)}&allow=${asksFor(seen.body.plugin.manifest.modules).join()}`, file);
   expect(r.status, JSON.stringify(r.body)).toBe(201);
   await running.sync();
   return seen.body.plugin;

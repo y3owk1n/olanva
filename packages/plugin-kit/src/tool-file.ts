@@ -33,8 +33,9 @@ export const VALUES = [
 export type ValueId = (typeof VALUES)[number]["id"];
 
 const KEY = /^[a-zA-Z][a-zA-Z0-9_]{0,39}$/;
-const HOLE = /\{\{\s*([^{}]+?)\s*\}\}/g;
-const holes = (s: string) => [...s.matchAll(HOLE)].map((m) => m[1]!);
+// Read in one pass, as a file can come from anyone. The spaces are trimmed after.
+const HOLE = /\{\{([^{}]*)\}\}/g;
+const holes = (s: string) => [...s.matchAll(HOLE)].map((m) => m[1]!.trim());
 const HASHED: Record<string, { from: string; kind: Hashed["kind"] }> = { "person.emailHashed": { from: "person.email", kind: "email" }, "person.phoneHashed": { from: "person.phone", kind: "phone" } };
 const known = (h: string) => VALUES.some((v) => v.id === h) || /^(properties|traits)\.[^\s{}]{1,200}$/.test(h);
 
@@ -58,6 +59,8 @@ export const toolFileSchema = z
     version: z.string().regex(/^\d+\.\d+\.\d+$/, "a version such as 1.0.0"),
     name: z.string().regex(/^[a-z][a-z0-9-]{1,62}$/, "lowercase letters, digits and -"),
     title: z.string().trim().min(1).max(100),
+    // Where its newest version always is (B289).
+    updates: z.url({ protocol: /^https$/ }).max(2000).optional(),
     category: z.enum(["ads", "analytics", "messaging", "other"]).default("other"),
     // What a visitor has to agree to before the tool gets anything about them.
     purposes: z.array(z.string().min(1).max(40)).min(1).max(10).default(["marketing"]),
@@ -107,6 +110,7 @@ export function hostOf(url: string): string {
 // What says who someone is, so an admin is asked for it (D42).
 const PERSONAL = /^(person\.(email|phone|firstName|lastName)|(traits|properties)\.(e-?mail|phone|mobile|name|first_?name|last_?name|address|birthday)\b)/i;
 export const toolManifest = (f: ToolFile): Manifest => ({
+  ...(f.updates && { updates: f.updates }),
   modules: [{ kind: "destination", name: f.name, title: f.title, hosts: [hostOf(f.request.url)], purposes: f.purposes, ...(strings(f.request.body as Json).some(([, t]) => holes(t).some((h) => PERSONAL.test(h))) && { personal: true }) }],
 });
 
@@ -232,7 +236,7 @@ export function toolModule(f: ToolFile): DestinationModule<Settings> {
       batchSize: 50,
       // One event a request, ten at a time.
       async send(payloads, s, ctx) {
-        const put = (text: string, safe: (v: string) => string) => text.replace(HOLE, (_, h: string) => safe(s[h.slice(9)] ?? ""));
+        const put = (text: string, safe: (v: string) => string) => text.replace(HOLE, (_, h: string) => safe(s[h.trim().slice(9)] ?? ""));
         const [, origin = "", rest = ""] = /^(https?:\/\/[^/?]*)(.*)$/i.exec(f.request.url)!;
         let bad: string | undefined;
         const url =

@@ -60,7 +60,7 @@ export function routes(deps: ApiDeps) {
   // The plugin a module comes from, and which of the user's workspaces may use it (B245, B142).
   async function installedPlugins(a: Actor) {
     const [rows, mine] = await asSystem(deps.db, async (tx) => [
-      await tx.select({ package: plugins.package, modules: plugins.modules, workspaces: plugins.workspaces }).from(plugins),
+      await tx.select({ package: plugins.package, modules: plugins.modules, workspaces: plugins.workspaces, enabled: plugins.enabled, allowed: plugins.allowed }).from(plugins),
       (await tx.select({ id: members.workspaceId }).from(members).where(eq(members.userId, a.userId))).map((m) => m.id),
     ] as const);
     const from = new Map(rows.flatMap((r) => manifestSchema.parse(r.modules).modules.map((m) => [`${m.kind}:${m.name}`, r] as const)));
@@ -80,7 +80,7 @@ export function routes(deps: ApiDeps) {
     const installed = new Set(rows.map((r) => r.package));
     return c.json({
       // B242: tools of an installed plugin that isn't running.
-      stopped: rows.flatMap((r) => manifestSchema.parse(r.modules).modules.filter((m) => m.kind === "destination" && !deps.catalogue[m.name]).map((m) => ({ name: m.name, title: m.title, package: r.package }))),
+      stopped: rows.flatMap((r) => manifestSchema.parse(r.modules).modules.filter((m) => !(m.kind === "destination" ? deps.catalogue : connectors)[m.name]).map((m) => ({ kind: m.kind, name: m.name, title: m.title, package: r.package, off: !r.enabled || !r.allowed.includes(m.kind === "destination" ? "send" : "bring") }))),
       listed: (deps.index?.entries ?? [])
         .filter((e) => e.tier !== "built-in" && e.latest && !installed.has(e.package))
         .flatMap((e) => e.modules.map((m) => ({ package: e.package, kind: m.kind, name: m.name, title: m.title, category: m.category ?? "other", tier: e.tier, description: e.description, owner: e.owner, repo: e.repo, latest: e.latest ?? null }))),

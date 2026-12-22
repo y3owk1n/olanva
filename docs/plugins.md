@@ -31,41 +31,47 @@ the page can do.
 Drop in a tool file, or a plugin a developer packed (`.tgz`). You see what
 it does, and the version it would replace, before it is added.
 
-## What it may do
-
-A plugin asks before it is added, and you allow it or you don't:
-
-| It asks to | What holds it to that |
-| --- | --- |
-| Send data to named places | Every other place is refused |
-| See personal details (email, phone, name, address) | Without this they are taken out before it gets an event |
-| Bring data in, such as orders | Without this it can't add any |
-| Get only visitors who allow a purpose | Olanva checks consent before it sends |
-| Run a script on your sites | Off until you turn it on. **Nothing can hold a script on a page** |
-
-Its code runs sealed off from your server, so it can't read files, keys or other
-tools' data. When you replace a version, anything the new one asks for on top is
-marked **New**.
-
-**What this can't do:** a tool can still misuse the data you allowed it, and personal
-details are found by the name of the field, or by looking like an email. A script on
-your site can read everything on the page, so turn that on only for makers you trust.
-
 ## From a link
 
 Paste the link to the file itself, ending in `.tgz` or `.json`, such as one under
 Assets on a GitHub release. Olanva reads it once and keeps it, so it doesn't matter
 if the link goes later.
 
+## What it may do
+
+A plugin asks, and you turn on what you allow. **Everything starts off**, each time:
+
+| It asks to | Off, or not asked for |
+| --- | --- |
+| Send data to named places | It gets no events. Every place it didn't name is refused either way |
+| Bring data in, such as orders | It can't add any |
+| See personal details (email, phone, name, address) | They are taken out before it gets an event |
+| Run a script on your sites | It works from the server only. **Nothing can hold a script on a page** |
+
+It also says which visitors it needs a yes from, and Olanva checks that before it
+sends.
+
+Its code runs sealed off from your server, so it can't read files, keys or other
+tools' data. Every new version asks again, with anything it wants on top marked
+**New** and what you had allowed marked **Was on**.
+
+**What this can't do:** a tool can still misuse the data you allowed it. It serves every
+workspace that may use it, so it can know of all of them. Personal
+details are found by the name of the field, or by looking like an email. A script on
+your site can read everything on the page, so turn that on only for makers you trust.
+
 ## Once it is added
 
 It loads in a few seconds with no restart. From its panel you can then:
 
 - **choose which workspaces can use it.** Every one can by default.
-- **let it run on your sites**, if it has a script for the page. That is off until
-  you turn it on.
-- **stop it seeing personal details**, if it asked for them.
-- **update it**, by adding its newer file. Versions never change on their own.
+- **change what it may do**, at any time.
+- **update it.** Olanva looks for a newer version once a day, where the plugin says or at
+  the link it came from, and shows it under **Tools**. It changes nothing until you
+  allow it. One added from a file with no such link is updated by adding its newer file.
+- **go back** to any of its last three versions. One that doesn't start is never put
+  in place at all, so what works keeps working.
+- **turn it off**, which keeps its keys, its settings and what you allowed.
 - **remove it**, once no workspace uses it. Its saved keys are deleted, and events
   still waiting for it are not sent. What it already sent stays in the tool.
 
@@ -127,14 +133,10 @@ Olanva is in alpha and the kit's contract can still change. Until 1.0, a new min
 version may break a plugin, and the version range a plugin names is what keeps a
 broken one from loading.
 
-To build against the kit, pack it from this repo and install the file in your
-plugin:
+Your Olanva gives out the kit it runs, so you build against exactly that:
 
 ```sh
-pnpm install
-pnpm turbo run build --filter @olanva/plugin-kit
-cd packages/plugin-kit
-pnpm pack
+pnpm add https://olanva.example.com/plugin-kit.tgz zod
 ```
 
 `package.json` says what the plugin adds. Olanva shows this before it installs,
@@ -147,7 +149,7 @@ and refuses a plugin whose code doesn't match it:
   "type": "module",
   "exports": "./dist/index.js",
   "files": ["dist"],
-  "dependencies": { "@olanva/plugin-kit": "0.1.0", "zod": "4.6.7" },
+  "dependencies": { "@olanva/plugin-kit": "https://olanva.example.com/plugin-kit.tgz", "zod": "4.6.7" },
   "olanva": {
     "kit": "^0.1.0",
     "modules": [
@@ -237,7 +239,9 @@ release in your repo and give people its link.
 
 ### What a plugin asks for
 
-In `package.json`, for each module:
+Beside `modules`, `updates` is a link where its newest file always is, such as
+`https://github.com/acme/order-alerts/releases/latest/download/order-alerts.tgz`. A
+tool file can have it too. For each module:
 
 | Field | Asks for |
 | --- | --- |
@@ -257,8 +261,11 @@ Your code runs in a sealed JavaScript engine, not in Node:
 - **From Node there is** `createHash`, `createHmac`, `timingSafeEqual`, `randomBytes`
   and `randomUUID` in `node:crypto`, and a small `Buffer`. There are no files and
   no other Node modules.
-- **It gets a second to think at a stretch**, 64 MB, and two minutes an answer.
-  Waiting on a request doesn't count as thinking.
+- **It gets a second to think at a stretch**, half of each minute, 64 MB, and two
+  minutes an answer. Waiting on a request doesn't count as thinking.
+- **Up to 20 requests go at once**, and the rest wait their turn. Nothing goes on once
+  your function has answered.
+- **What you answer has to fit the contract**, or it is refused with the reason.
 - **`settings` is a `z.object`**. A plugin can't be a warehouse.
 
 For more, read the contract in

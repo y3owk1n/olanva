@@ -935,15 +935,22 @@ The message itself is in `.agents/product-marketing.md`.
 
 A plugin's manifest asks for what it needs: the hosts it sends to, settings that
 hold an address of the person's own, personal details, bringing data in, and a
-script on the site. An admin sees these in plain words and allows them by adding it.
-Personal details and the script can be switched off later.
+script on the site. An admin sees these in plain words and turns on each one. They
+all start off, for every version, and none carries over from the one before. Why:
+the attack on WordPress plugins is an update to one that was trusted, so an update is
+where asking matters most. What it costs is a few clicks an update.
 
-Its code runs in QuickJS, a JavaScript engine compiled to WebAssembly, one per
-plugin in each process. Nothing of the machine is in there. It can ask Olanva
-for a few things: a request, held to its hosts at every redirect, a hash, the time
-and random bytes. It has 64 MB, and a second to think at a stretch. Past that it
-is stopped and started again, and one stopped three times in ten minutes is left
-alone until they are over.
+Its code runs in QuickJS, a JavaScript engine compiled to WebAssembly, on a thread of
+its own. Nothing of the machine is in there. It can ask Olanva for a few things: a
+request, held to its hosts at every redirect, a hash, the time and random bytes.
+Only text goes between the two. What it says of itself and every answer it gives is
+checked against a shape before anything uses it, and its patterns run on its side.
+
+The thread is there because an engine can't always stop itself. It has 64 MB, a second
+to think at a stretch and half of each minute. Past that Olanva ends the thread and
+starts another. After three times in ten minutes it is left alone until they are over.
+Mapping an event is done at once, so the process can stand still for a few seconds
+before a frozen plugin is ended.
 
 Why: Olanva holds every customer's details, and a permission that nothing enforces
 is only a promise. WordPress plugins are attacked through updates to ones people
@@ -956,8 +963,35 @@ code. A container per plugin, which asks too much of a small server. `node:vm`, 
 isn't a security boundary.
 
 What it doesn't do: a script on a page can't be sealed, so it is off by default and
-the switch warns. Personal details are found by the field's name, and emails
-by their shape, so one typed into a note under another name isn't, unless it is an email.
+the switch warns. Personal details are found by a field's name, and emails by their
+shape, so a phone number typed into a note stays in it.
 What a tool does with the data it was allowed is its own business.
 
+A plugin has one thread for all the workspaces that may use it, so it could carry what
+it learns in one to another. Each is only told what was allowed, but where two clients
+must never meet in one tool, keep it to one workspace (B245) or give each its own Olanva.
+
 A plugin can't be a warehouse. Built-ins ship with Olanva and aren't sealed.
+
+## D43. Updates are found, never added by themselves
+
+A plugin can say where its newest file always is (`olanva.updates`), such as the
+latest release on GitHub. Without it, Olanva looks at the link it was added from.
+It looks once a day and tells admins, and an admin allows the new version like a new
+plugin (D42). It has to be the same plugin with a higher version. Where updates come
+from is shown, and marked when a version changes it.
+
+Before a version takes another's place it is opened in the seal. One that
+doesn't start is refused, so the one that works is never lost to it. The last
+three stay whole, to go back to. A plugin can be turned off without removing it.
+
+Why: WordPress has all of this but the asking (research/plugin-ecosystem.md). It
+goes back after an update breaks a site, and trying it first is simpler
+and leaves nothing broken in between.
+
+Not chosen: automatic updates, even for a tool file with no code, as one can start
+sending to somewhere new. Signed updates, where each has to carry its maker's key. They
+would stop a stolen release page, and are worth adding once plugins have makers.
+
+The kit isn't published anywhere. Each Olanva serves the one it runs at
+`/plugin-kit.tgz`, so an author builds against exactly what will run it.

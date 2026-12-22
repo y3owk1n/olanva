@@ -418,7 +418,7 @@ field, read from the file before it is kept and shown to the admin
 (B201):
 
 ```ts
-olanva: { kit: "^0.1.0", modules: [{ kind: "destination" | "source", name, title, hosts: ["api.acme.example"], purposes: ["analytics"], hostSettings?: ["url"], personal?: true, browser?: "dist/acme.js" }] }
+olanva: { kit: "^0.1.0", updates?: "https://github.com/acme/x/releases/latest/download/x.tgz", modules: [{ kind: "destination" | "source", name, title, hosts: ["api.acme.example"], purposes: ["analytics"], hostSettings?: ["url"], personal?: true, browser?: "dist/acme.js" }] }
 ```
 
 Its entry exports `olanva = { destinations?: [...], sources?: [...] }`,
@@ -431,9 +431,10 @@ after. Each opens the file in a sealed engine with Olanva's own kit and zod (D42
 `packages/plugins/src/sealed`), refuses one whose hash differs from the row's, and
 swaps the catalogue in one step: new modules in with the declared purposes, removed
 ones out, and their engines closed. In the catalogue is a stand-in for each module,
-whose functions ask the engine and whose requests go out through Olanva. A plugin never takes a built-in module's name. Until the admin
-enables its browser part, a destination with a server part runs server only,
-and one without is not loaded.
+whose functions ask the engine and whose requests go out through Olanva. A plugin never takes a built-in module's name. Only what the
+admin turned on is loaded: destinations with `send`, sources with `bring`. Without
+`script` a destination runs from the server only, and one with no server part isn't
+loaded.
 
 An engagement tool also takes the events its destination's `events` names,
 and no others (B213). Its module has a `server` part fed by `map` like any
@@ -503,7 +504,8 @@ audience_syncs(audience, destination, list_id, last_sync_at, reconciled_at, vend
 audience_sent(audience, destination, profile_id, keys)                  # D25, the hashes the vendor holds
 trait_query_state(query, last_run_at, rows, matched, last_error)       # B113
 checklist(item, satisfied_at, last_seen_at)                           # D26
-plugins(package, kind, version, integrity, modules, browser, personal, workspaces, blocked, installed_by)  # D30, for the whole instance, so no workspace and no row policy. personal whether it may see personal details (D42), workspaces the ids that may use it or null for all (B245), blocked the index's reason (D37)
+plugins(package, kind, version, integrity, modules, allowed, enabled, link, newer, checked_at, trouble, workspaces, blocked, installed_by)  # D30, for the whole instance, so no workspace and no row policy. allowed what an admin turned on for this version (D42), newer a version found where its updates are (D43), trouble why it was last stopped, workspaces the ids that may use it or null for all (B245), blocked the index's reason (D37)
+plugin_versions(package, integrity, version, modules, allowed, link, body, installed_by, installed_at, replaced_at)  # D43, the last three before
 alerts(id, destination, rule, raised_at, cleared_at)
 ad_costs(workspace_id, source_id, day, campaign_id, campaign, platform, channel, spend, currency, clicks, impressions)  # B257
 fx_rates(currency, day, per_eur) # D39, the same for everyone, never changed once written

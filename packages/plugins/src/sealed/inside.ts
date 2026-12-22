@@ -6,11 +6,11 @@
 export const CODEC = `
 const pack = (v) => JSON.stringify(v, function (k, x) {
   const raw = this[k];
-  if (raw instanceof Date) return { $date: raw.getTime() };
-  if (raw instanceof Uint8Array) return { $bytes: toBase64(raw) };
+  if (raw instanceof Date) return { "$olanva:date": raw.getTime() };
+  if (raw instanceof Uint8Array) return { "$olanva:bytes": toBase64(raw) };
   return x;
 }) ?? "null";
-const open = (s) => JSON.parse(s, (_, x) => (x && typeof x === "object" ? ("$date" in x ? new Date(x.$date) : "$bytes" in x ? Buffer.from(x.$bytes, "base64") : x) : x));
+const open = (s) => JSON.parse(s, (_, x) => (x && typeof x === "object" ? ("$olanva:date" in x ? new Date(x["$olanva:date"]) : "$olanva:bytes" in x ? Buffer.from(x["$olanva:bytes"], "base64") : x) : x));
 `;
 
 export const PRELUDE = `
@@ -154,6 +154,8 @@ ${CODEC}
 const waits = new Map();
 let nth = 0;
 const wait = (go) => new Promise((ok, no) => { const id = ++nth; waits.set(id, [ok, no]); go(id); });
+// Nothing is asked of it any more, so nothing it waits for will come.
+globalThis.__forget = () => waits.clear();
 globalThis.__settle = (id, text, bad) => { const w = waits.get(id); waits.delete(id); if (w) bad ? w[1](new Error(text)) : w[0](text); };
 
 class Response {
@@ -172,7 +174,7 @@ const fetcher = (call) => async (input, init = {}) => {
   const text = await wait((id) => __fetch(call, id, String(input?.url ?? input), pack({ method: init.method ?? "GET", headers: Object.fromEntries(headers), redirect: init.redirect, ...(body !== undefined && body !== null && { body }) })));
   return new Response(JSON.parse(text));
 };
-const context = (call, c) => ({ ...c, fetch: fetcher(call), now: () => new Date(__now(call)) });
+const context = (call, { at, ...c }) => { const from = Date.now(); return { ...c, fetch: fetcher(call), now: () => new Date(at + Date.now() - from) }; };
 // A timer counts only while something is asked of the plugin.
 globalThis.setTimeout = (f, ms = 0, ...a) => { const id = ++nth; waits.set(id, [() => f(...a), () => {}]); __sleep(id, ms); return id; };
 globalThis.clearTimeout = (id) => void waits.delete(id);
@@ -203,7 +205,7 @@ globalThis.__describe = () => {
         ...parts(rest, []),
         fields: fields(m),
         refined: refined(m),
-        errors: (errors ?? []).map((e) => ({ ...e, match: { source: e.match.source, flags: e.match.flags } })),
+        errors: (errors ?? []).map(({ match: _, ...e }) => e),
         server: parts(server, []),
         audience: parts(audience, []),
         app: parts(app, []),
@@ -213,6 +215,9 @@ globalThis.__describe = () => {
     sources: (modules.sources ?? []).map(({ settings: _, ...m }) => ({ ...parts(m, []), fields: fields(find("sources", m.name)), refined: refined(find("sources", m.name)) })),
   });
 };
+
+// Whether a vendor's message is one it knows. Its pattern runs in here, as it can be made never to end.
+globalThis.__error = (name, i, text) => String(find("destinations", name).errors[i].match.test(text));
 
 const settingsOf = (kind, name) => find(kind, name).settings;
 const issues = (r) => (r.success ? { ok: true, data: r.data } : { ok: false, issues: r.error.issues.map((i) => ({ path: i.path, message: i.message })) });

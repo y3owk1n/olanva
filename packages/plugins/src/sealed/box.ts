@@ -1,304 +1,381 @@
-import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
-import variant from "@jitl/quickjs-wasmfile-release-sync";
-import { newQuickJSWASMModuleFromVariant, type QuickJSContext, type QuickJSHandle, type QuickJSSyncVariant, type QuickJSWASMModule } from "quickjs-emscripten-core";
-import { modulesOf } from "./files.js";
-import { PRELUDE } from "./inside.js";
+import { MessageChannel, receiveMessageOnPort, Worker, type MessagePort } from "node:worker_threads";
+import { ANSWERED, BUSY, FINISHED, MOST_TEXT, THINK_MS, type Answer, type ToHost, type ToThread } from "./talk.js";
 
-// A plugin's code, run where it can reach nothing but the doors here (D42). It is another
-// JavaScript engine, compiled to WebAssembly, so what the code does stays in that engine's memory.
+// The host's side of a sealed plugin (D42). It holds the one way out, a request to the hosts an
+// admin allowed, and ends the plugin's thread when it won't stop by itself.
 
-const MEMORY = 64 * 1024 * 1024;
-const STACK = 512 * 1024;
 const LOAD_MS = 10_000;
-// How long it may think at a stretch. It holds up everything else in the process meanwhile.
-const THINK_MS = 1_000;
+// The thread stops itself after a second of thinking. Past this it is ended from here.
+const HARD_MS = 2_500;
+// How long the host stands still for one answer at most, with others before it.
+const WAIT_MS = 5_000;
 // How long one answer may take, with its requests.
 const ANSWER_MS = 120_000;
-const MOST_ANSWER = 10 * 1024 * 1024;
+// How much of a minute it may work, and how much the host may stand still for its slow answers.
+const WORK_MS = 30_000;
+const HELD_MS = 3_000;
+const SLOW_MS = 20;
 const REDIRECTS = 5;
-const REFUSED = "refused:";
+const AT_ONCE = 20;
+const MOST_WAITING = 2_000;
+// Text that waiting requests may hold here, in all.
+const MOST_HELD = 40 * 1024 * 1024;
 // Stopped this often within the time, it is left alone until the time is over.
 const STRIKES = 3;
 const STRIKE_MS = 10 * 60_000;
 
 export type Kind = "destinations" | "sources";
-export type Outside = { fetch: typeof fetch; now: () => Date; signal?: AbortSignal; hosts?: readonly string[] };
-type Call = Outside & { ok(v: unknown): void; no(e: Error): void };
+export type Outside = { fetch: typeof fetch; now: () => Date; signal?: AbortSignal; hosts?: readonly string[]; stream?: AbortController };
+type Call = Outside & { over: AbortController; ok(v: unknown): void; no(e: Error): void };
+type Asked = { method: string; headers: Record<string, string>; redirect?: string; body?: string | Buffer };
 
-const HEX: Record<string, true> = { sha1: true, sha256: true, sha384: true, sha512: true, md5: true };
-
-// Dates and bytes as the box writes them.
+// Dates and bytes, which JSON has no word for, as the box writes them (inside.ts).
+const DATE = "$olanva:date";
+const BYTES = "$olanva:bytes";
 export const pack = (v: unknown): string =>
   JSON.stringify(v, function (this: Record<string, unknown>, k, x: unknown) {
     const raw = this[k];
-    if (raw instanceof Date) return { $date: raw.getTime() };
-    if (raw instanceof Uint8Array) return { $bytes: Buffer.from(raw).toString("base64") };
+    if (raw instanceof Date) return { [DATE]: raw.getTime() };
+    if (raw instanceof Uint8Array) return { [BYTES]: Buffer.from(raw).toString("base64") };
     return x;
   }) ?? "null";
+// Read as plain data. A key that would reach an object's prototype is dropped, and so is the one
+// character Postgres can't keep.
 export const open = (s: string): unknown =>
-  JSON.parse(s, (_, x: unknown) => {
+  JSON.parse(s, function (this: unknown, k, x: unknown) {
+    if (k === "__proto__") return undefined;
+    if (typeof x === "string") return x.includes("\0") ? x.replaceAll("\0", "") : x;
     if (!x || typeof x !== "object") return x;
-    if ("$date" in x) return new Date(x.$date as number);
-    if ("$bytes" in x) return Buffer.from(x.$bytes as string, "base64");
+    const o = x as Record<string, unknown>;
+    if (typeof o[DATE] === "number") return new Date(o[DATE]);
+    if (typeof o[BYTES] === "string") return Buffer.from(o[BYTES], "base64");
+    if (!Array.isArray(x)) for (const key of Object.keys(o)) if (key.includes("\0")) delete o[key];
     return x;
   });
 
 export const allowedHost = (host: string, hosts: readonly string[]): boolean => hosts.some((h) => (h.startsWith("*.") ? host.endsWith(h.slice(1).toLowerCase()) && host.length > h.length - 1 : host === h.toLowerCase()));
 
 export class Box {
-  private vm!: QuickJSContext;
-  private deadline = 0;
+  private worker: Worker | undefined;
+  private port!: MessagePort;
+  private answers!: MessagePort;
+  private state!: Int32Array;
+  private up = false;
+  private starting: Promise<void> | undefined;
+  private closed = false;
+  private seq = 0;
   private calls = new Map<number, Call>();
   private nth = 0;
+  private timers = new Set<NodeJS.Timeout>();
+  private active = 0;
+  private waiting: (() => void)[] = [];
+  private heldText = 0;
+  // Pulls between two pages, whose requests go on.
+  private streams = 0;
   private strikes: number[] = [];
-  // Counts restarts, so an answer meant for the engine before is dropped.
-  private life = 0;
-  // Why it has to start again, when its own code caught the reason.
-  private spent: string | undefined;
+  private watching: NodeJS.Timeout | undefined;
+  private minute = { from: 0, busy: 0, held: 0 };
 
   private constructor(
-    private engine: QuickJSWASMModule,
     private name: string,
     private entry: string,
     private files: ReadonlyMap<string, Buffer>,
     private hosts: readonly string[],
+    private onStopped: (reason: string) => void,
   ) {}
 
-  static async open(name: string, entry: string, files: ReadonlyMap<string, Buffer>, hosts: readonly string[]): Promise<Box> {
-    // An engine of its own, so one plugin's trouble is never another's.
-    const box = new Box(await newQuickJSWASMModuleFromVariant(variant as unknown as QuickJSSyncVariant), name, entry, files, hosts);
-    box.start();
+  static async open(name: string, entry: string, files: ReadonlyMap<string, Buffer>, hosts: readonly string[], onStopped: (reason: string) => void = () => {}): Promise<Box> {
+    const box = new Box(name, entry, files, hosts, onStopped);
+    await box.start();
     return box;
   }
 
-  // An answer given at once, such as an event mapped.
+  // An answer given at once, such as an event mapped. The host stands still for it.
   sync(fn: string, ...args: string[]): unknown {
-    return this.run(THINK_MS, () => open(this.call(fn, args)));
+    this.ready();
+    const n = this.post({ fn, args, wait: true });
+    const from = Date.now();
+    for (let last = Atomics.load(this.state, ANSWERED); last !== n; last = Atomics.load(this.state, ANSWERED)) {
+      const before = Atomics.load(this.state, FINISHED);
+      const r = Atomics.wait(this.state, ANSWERED, last, HARD_MS);
+      if (r === "timed-out" && (Atomics.load(this.state, FINISHED) === before || Date.now() - from > WAIT_MS)) throw this.stop("ran too long and was stopped");
+    }
+    const took = Date.now() - from;
+    if (took > SLOW_MS) this.minute.held += took;
+    let got: Answer | undefined;
+    for (let m = receiveMessageOnPort(this.answers); m; m = receiveMessageOnPort(this.answers)) if ((m.message as Answer).n === n) got = m.message as Answer;
+    if (!got) throw new Error(`${this.name} gave no answer`);
+    if ("error" in got) throw got.spent ? this.stop(why(got.error)) : new Error(got.error);
+    return open(got.text);
   }
 
   // An answer that waits on requests, each held to the hosts it lists.
-  async(kind: Kind, module: string, path: string, args: unknown[], out: Outside): Promise<unknown> {
+  async async(kind: Kind, module: string, path: string, args: unknown[], out: Outside): Promise<unknown> {
+    // One being started afresh is worth the moment.
+    await this.starting;
     const id = ++this.nth;
     return new Promise<unknown>((resolve, reject) => {
+      const over = out.stream ?? new AbortController();
       const late = setTimeout(() => end(() => reject(new Error(`${this.name} gave no answer in ${ANSWER_MS / 1000} seconds`))), ANSWER_MS);
       const aborted = () => end(() => reject(out.signal?.reason instanceof Error ? out.signal.reason : new Error("stopped")));
       const end = (then: () => void) => {
         clearTimeout(late);
         out.signal?.removeEventListener("abort", aborted);
-        // Nothing it left running can ask for more.
         this.calls.delete(id);
+        if (!out.stream) over.abort();
+        this.quiet();
         then();
       };
-      this.calls.set(id, { ...out, ok: (v) => end(() => resolve(v)), no: (e) => end(() => reject(e)) });
+      try {
+        this.ready();
+      } catch (err) {
+        clearTimeout(late);
+        return reject(err as Error);
+      }
+      this.calls.set(id, { ...out, over, ok: (v) => end(() => resolve(v)), no: (e) => end(() => reject(e)) });
       if (out.signal?.aborted) return aborted();
       out.signal?.addEventListener("abort", aborted, { once: true });
-      try {
-        this.run(THINK_MS, () => this.call("__async", [id, kind, module, path, pack(args)]));
-      } catch (err) {
-        this.calls.get(id)?.no(err as Error);
-      }
+      this.post({ fn: "__async", args: [id, kind, module, path, pack(args)], wait: false, call: id });
     });
+  }
+
+  // A pull is one piece of work over many answers, so what it waits for goes on in between.
+  stream(): { signal: AbortController; end(): void } {
+    const signal = new AbortController();
+    this.streams++;
+    return { signal, end: () => (this.streams--, signal.abort(), this.quiet()) };
   }
 
   close(): void {
-    this.life++;
-    for (const c of [...this.calls.values()]) c.no(new Error(`${this.name} was changed or removed`));
-    this.drop();
+    this.closed = true;
+    this.end(new Error(`${this.name} was changed or removed`));
   }
 
-  private start(): void {
-    const life = ++this.life;
-    const vm = this.engine.newContext();
-    this.vm = vm;
-    vm.runtime.setMemoryLimit(MEMORY);
-    vm.runtime.setMaxStackSize(STACK);
-    vm.runtime.setInterruptHandler(() => Date.now() > this.deadline);
-    const { entry, normalize, load } = modulesOf(this.files);
-    vm.runtime.setModuleLoader(
-      (n) => {
-        try {
-          if (n.startsWith(REFUSED)) throw new Error(n.slice(REFUSED.length));
-          return load(n);
-        } catch (err) {
-          return { error: err as Error };
+  private async start(): Promise<void> {
+    const main = new MessageChannel();
+    const side = new MessageChannel();
+    const shared = new SharedArrayBuffer(12);
+    // Nothing of this process goes along: no environment, no arguments.
+    const worker = new Worker(new URL("./thread.js", import.meta.url), {
+      workerData: { port: main.port2, answers: side.port2, shared, entry: this.entry, files: this.files },
+      transferList: [main.port2, side.port2],
+      env: {},
+      argv: [],
+      execArgv: [],
+      resourceLimits: { maxOldGenerationSizeMb: 192 },
+    });
+    this.worker = worker;
+    [this.port, this.answers, this.state, this.seq] = [main.port1, side.port1, new Int32Array(shared), 0];
+    this.minute = { from: Date.now(), busy: 0, held: 0 };
+    await new Promise<void>((resolve, reject) => {
+      const no = (reason: string) => {
+        clearTimeout(late);
+        void worker.terminate();
+        main.port1.close();
+        side.port1.close();
+        if (this.worker === worker) this.worker = undefined;
+        reject(new Error(reason));
+      };
+      const late = setTimeout(() => no("it takes too long to start"), LOAD_MS);
+      main.port1.on("message", (m: ToHost) => {
+        if (this.worker !== worker) return;
+        if (m.say === "ready") {
+          clearTimeout(late);
+          this.up = true;
+          return resolve();
         }
-      },
-      // The engine drops the reason given here, so it goes along as the name.
-      (from, spec) => {
-        try {
-          return normalize(from, spec);
-        } catch (err) {
-          return REFUSED + (err as Error).message;
-        }
-      },
-    );
-    this.doors(life);
-    this.deadline = Date.now() + LOAD_MS;
-    this.done(vm.evalCode(PRELUDE, "olanva.js"));
-    const main = `import * as p from ${JSON.stringify(entry(this.entry))}; import { z } from "zod"; __use(p.olanva ?? p.default?.olanva ?? p.default ?? {}, z.toJSONSchema);`;
-    const r = vm.evalCode(main, "plugin:/", { type: "module" });
-    if (r.error) this.done(r);
-    else {
-      this.jobs();
-      const state = vm.getPromiseState(r.value);
-      r.value.dispose();
-      if (state.type === "rejected") this.fail(state.error);
-      if (state.type === "pending") throw new Error("it waits for something as it loads, which a sealed plugin can't");
-      if (state.type === "fulfilled" && !state.notAPromise) state.value.dispose();
+        if (m.say === "broken") return no(m.error);
+        this.hear(m);
+      });
+      // A thread that dies by itself, such as for want of memory.
+      const died = (err?: Error) => {
+        if (this.worker !== worker) return;
+        if (this.up) this.stop("failed and was stopped");
+        else no(err?.message ?? "it ended as it started");
+      };
+      worker.on("error", died);
+      worker.on("exit", () => died());
+    });
+    // Waiting for its next question is no reason for the process to stay.
+    worker.unref();
+    main.port1.unref();
+    if (this.closed) this.end(new Error(`${this.name} was changed or removed`));
+  }
+
+  private hear(m: ToHost): void {
+    if (m.say === "log") return void process.stderr.write(`${this.name}: ${m.line.replace(/[\x00-\x1f\x7f]+/g, " ")}\n`);
+    if (m.say === "failed") {
+      if (m.spent) return void this.stop(why(m.error));
+      return m.call === undefined ? undefined : this.calls.get(m.call)?.no(new Error(m.error));
+    }
+    if (m.say === "done") {
+      const c = this.calls.get(m.call);
+      if (!c) return;
+      try {
+        const r = open(m.text) as { v?: unknown; e?: unknown };
+        return r.e !== undefined ? c.no(new Error(String(r.e).slice(0, 2_000))) : c.ok(r.v);
+      } catch {
+        return c.no(new Error(`${this.name} gave an answer that can't be read`));
+      }
+    }
+    if (m.say === "sleep") {
+      // Time passes only while something is asked of it.
+      if (!(this.calls.size || this.streams) || this.timers.size >= MOST_WAITING) return;
+      const t = setTimeout(() => (this.timers.delete(t), this.settle(m.id, "", false)), Math.min(Math.max(m.ms, 1), ANSWER_MS));
+      this.timers.add(t);
+      return;
+    }
+    if (m.say === "fetch") {
+      this.request(m.call, m.url, m.init).then(
+        (r) => this.settle(m.id, JSON.stringify(r), false),
+        (err: unknown) => this.settle(m.id, err instanceof Error ? err.message : String(err), true),
+      );
     }
   }
 
-  private doors(life: number): void {
-    const vm = this.vm;
-    const door = (name: string, fn: (...a: any[]) => string | number | void) =>
-      vm
-        .newFunction(name, (...hs) => {
-          const v = fn(...hs.map((h) => vm.dump(h)));
-          return typeof v === "string" ? vm.newString(v) : typeof v === "number" ? vm.newNumber(v) : vm.undefined;
-        })
-        .consume((h) => vm.setProp(vm.global, name, h));
-    door("__text", (b: string) => Buffer.from(b, "base64").toString("utf8"));
-    door("__url", (u: string, base: string) => {
-      if (!URL.canParse(u, base || undefined)) return "null";
-      const { protocol, host, hostname, port, origin, pathname, search, hash, username, password } = new URL(u, base || undefined);
-      return JSON.stringify({ protocol, host, hostname, port, origin, pathname, search, hash, username, password });
-    });
-    door("__random", (n: number, uuid: boolean) => (uuid ? randomUUID() : randomBytes(Math.min(Math.max(n, 0), 65_536)).toString("base64")));
-    door("__hash", (alg: string, data: string, key: string, keyed: boolean) => {
-      const a = alg.toLowerCase().replace("-", "");
-      if (!HEX[a]) throw new Error(`no hash named ${alg}`);
-      return (keyed ? createHmac(a, Buffer.from(key, "base64")) : createHash(a)).update(Buffer.from(data, "base64")).digest("base64");
-    });
-    door("__log", (line: string) => void process.stderr.write(`${this.name}: ${String(line).slice(0, 500)}\n`));
-    door("__now", (call: number) => (this.calls.get(call)?.now() ?? new Date()).getTime());
-    door("__done", (call: number, text: string) => {
-      const c = this.calls.get(call);
-      const r = open(text) as { v?: unknown; e?: string };
-      if (r.e === "interrupted" || r.e === "out of memory") this.spent = r.e;
-      else if (r.e !== undefined) c?.no(new Error(r.e));
-      else c?.ok(r.v);
-    });
-    const settle = (id: number, text: string, bad: boolean) => {
-      if (life !== this.life) return;
-      try {
-        this.run(THINK_MS, () => this.call("__settle", [id, text, bad]));
-      } catch {
-        // Its own trouble, already told to whoever asked.
-      }
-    };
-    door("__sleep", (id: number, ms: number) => {
-      setTimeout(() => settle(id, "", false), Math.min(Math.max(Number(ms) || 0, 0), ANSWER_MS)).unref();
-    });
-    door("__fetch", (call: number, id: number, url: string, init: string) => {
-      this.request(call, url, open(init) as Asked).then(
-        (r) => settle(id, JSON.stringify(r), false),
-        (err: unknown) => settle(id, err instanceof Error ? err.message : String(err), true),
-      );
-    });
+  private settle(id: number, text: string, bad: boolean): void {
+    if (!this.up || !(this.calls.size || this.streams)) return;
+    if (this.overworked()) return void this.stop("worked too much of a minute and was stopped");
+    this.post({ fn: "__settle", args: [id, text, bad], wait: false });
+  }
+
+  // Nothing is asked of it, so nothing it left waiting goes on.
+  private quiet(): void {
+    if (this.calls.size || this.streams) return;
+    const left = this.timers.size + this.active + this.waiting.length;
+    for (const t of this.timers) clearTimeout(t);
+    this.timers.clear();
+    if (left && this.up) this.post({ fn: "__forget", args: [], wait: false });
   }
 
   // The one way out. Every step of a redirect is held to the same hosts.
-  private async request(call: number, url: string, init: Asked): Promise<{ status: number; headers: Record<string, string>; body: string }> {
+  private async request(call: number, url: string, asked: string): Promise<{ status: number; headers: Record<string, string>; body: string }> {
     const c = this.calls.get(call);
     if (!c) throw new Error("it asked for a page while nothing was asked of it");
-    let { method, body, headers } = init;
-    for (let hop = 0, at = url; ; hop++) {
-      if (!URL.canParse(at)) throw new Error(`${at.slice(0, 200)} is not an address`);
-      const u = new URL(at);
-      if (u.protocol !== "https:" || u.port !== "") throw new Error(`${u.host} is not reached over plain https`);
-      if (!allowedHost(u.hostname, this.hosts) && !allowedHost(u.hostname, c.hosts ?? [])) throw new Error(`${this.name} may not send to ${u.hostname}`);
-      const res = await c.fetch(u.href, { method, headers, redirect: "manual", ...(body !== undefined && { body: body as BodyInit }), ...(c.signal && { signal: c.signal }) });
-      const next = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
-      if (next === null || init.redirect === "manual") return { status: res.status, headers: Object.fromEntries(res.headers), body: await limited(res) };
-      if (init.redirect === "error" || hop === REDIRECTS || !URL.canParse(next, u)) throw new Error(`${u.hostname} sent it elsewhere`);
-      const to = new URL(next, u);
-      // As a browser does: a key for one site never goes along to another.
-      if (to.origin !== u.origin) headers = Object.fromEntries(Object.entries(headers).filter(([k]) => !["authorization", "cookie", "proxy-authorization"].includes(k.toLowerCase())));
-      if (res.status === 303 || (res.status < 303 && method.toUpperCase() === "POST")) [method, body] = ["GET", undefined];
-      at = to.href;
+    if (this.active >= AT_ONCE) {
+      if (this.waiting.length >= MOST_WAITING || this.heldText + asked.length > MOST_HELD) throw new Error("it asks for too much at once");
+      this.heldText += asked.length;
+      await new Promise<void>((go) => this.waiting.push(go));
+      this.heldText -= asked.length;
     }
-  }
-
-  // Runs it for a while at most. One that never stops is thrown away and started again.
-  private run<T>(ms: number, f: () => T): T {
-    const now = Date.now();
-    this.strikes = this.strikes.filter((t) => now - t < STRIKE_MS);
-    if (this.strikes.length >= STRIKES) throw new Error(`${this.name} kept running too long, so it is stopped for a while`);
-    this.deadline = now + ms;
-    this.spent = undefined;
+    this.active++;
     try {
-      const v = f();
-      this.jobs();
-      if (this.spent) throw stopped(this.name, this.spent);
-      return v;
-    } catch (err) {
-      if (err instanceof Stopped) {
-        this.strikes.push(now);
-        for (const c of [...this.calls.values()]) c.no(err);
-        this.drop();
-        this.start();
+      if (c.over.signal.aborted) throw new Error("no longer asked for");
+      const init = open(asked) as Asked;
+      let { method, body, headers } = init;
+      if (typeof method !== "string" || !headers || typeof headers !== "object" || (body !== undefined && typeof body !== "string" && !Buffer.isBuffer(body))) throw new Error("not a request");
+      const signal = c.signal ? AbortSignal.any([c.signal, c.over.signal]) : c.over.signal;
+      for (let hop = 0, at = url; ; hop++) {
+        if (!URL.canParse(at)) throw new Error(`${at.slice(0, 200)} is not an address`);
+        const u = new URL(at);
+        if (u.protocol !== "https:" || u.port !== "") throw new Error(`${u.host} is not reached over plain https`);
+        if (!allowedHost(u.hostname, this.hosts) && !allowedHost(u.hostname, c.hosts ?? [])) throw new Error(`${this.name} may not send to ${u.hostname}`);
+        const res = await c.fetch(u.href, { method, headers, redirect: "manual", signal, ...(body !== undefined && { body: body as BodyInit }) });
+        const next = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
+        if (next === null || init.redirect === "manual") return { status: res.status, headers: Object.fromEntries(res.headers), body: await limited(res) };
+        if (init.redirect === "error" || hop === REDIRECTS || !URL.canParse(next, u)) throw new Error(`${u.hostname} sent it elsewhere`);
+        const to = new URL(next, u);
+        // As a browser does: a key for one site never goes along to another.
+        if (to.origin !== u.origin) headers = Object.fromEntries(Object.entries(headers).filter(([k]) => !["authorization", "cookie", "proxy-authorization"].includes(k.toLowerCase())));
+        if (res.status === 303 || (res.status < 303 && method.toUpperCase() === "POST")) [method, body] = ["GET", undefined];
+        at = to.href;
       }
-      throw err;
-    }
-  }
-
-  private jobs(): void {
-    // A few at a time, as many short steps never meet the interrupt.
-    while (this.vm.runtime.hasPendingJob()) {
-      if (Date.now() > this.deadline) throw stopped(this.name, "interrupted");
-      const r = this.vm.runtime.executePendingJobs(200);
-      if (r.error) this.fail(r.error);
-      r.dispose();
-    }
-  }
-
-  private call(fn: string, args: (string | number | boolean)[]): string {
-    const vm = this.vm;
-    const hs = args.map((a) => (typeof a === "string" ? vm.newString(a) : typeof a === "number" ? vm.newNumber(a) : a ? vm.true : vm.false));
-    const f = vm.getProp(vm.global, fn);
-    try {
-      return String(this.done(vm.callFunction(f, vm.undefined, ...hs)));
     } finally {
-      f.dispose();
-      for (const h of hs) h.dispose();
+      this.active--;
+      this.waiting.shift()?.();
     }
   }
 
-  private done(r: ReturnType<QuickJSContext["evalCode"]>): unknown {
-    if (r.error) this.fail(r.error);
-    const v: unknown = this.vm.dump(r.value);
-    r.value.dispose();
-    return v;
+  private ready(): void {
+    if (this.closed) throw new Error(`${this.name} was changed or removed`);
+    if (!this.up) throw new Error(this.recent().length >= STRIKES ? `${this.name} kept running too long, so it is stopped for a while` : `${this.name} is starting again`);
+    if (this.overworked()) throw this.stop("worked too much of a minute and was stopped");
   }
 
-  private fail(h: QuickJSHandle): never {
-    const e: unknown = this.vm.dump(h);
-    h.dispose();
-    const message = e && typeof e === "object" && "message" in e ? String(e.message) : String(e);
-    if (message === "interrupted" || message === "out of memory") throw stopped(this.name, message);
-    throw new Error(message);
+  private overworked(): boolean {
+    const busy = Atomics.load(this.state, BUSY);
+    if (Date.now() - this.minute.from > 60_000) this.minute = { from: Date.now(), busy, held: 0 };
+    return busy - this.minute.busy > WORK_MS || this.minute.held > HELD_MS;
   }
 
-  private drop(): void {
-    try {
-      this.vm.dispose();
-    } catch {
-      // One stopped halfway can hold on to things. Its memory goes with the engine.
+  private post(m: Omit<ToThread, "n">): number {
+    const n = ++this.seq;
+    this.port.postMessage({ ...m, n } satisfies ToThread);
+    if (!m.wait) this.watch();
+    return n;
+  }
+
+  // Ended when a message has been with it for too long. Its own clock can't see inside every step.
+  private watch(): void {
+    if (this.watching) return;
+    const before = Atomics.load(this.state, FINISHED);
+    this.watching = setTimeout(() => {
+      this.watching = undefined;
+      if (!this.up) return;
+      const now = Atomics.load(this.state, FINISHED);
+      if (now === this.seq) return;
+      if (now === before) this.stop("ran too long and was stopped");
+      else this.watch();
+    }, HARD_MS);
+    this.watching.unref();
+  }
+
+  private recent = () => (this.strikes = this.strikes.filter((t) => Date.now() - t < STRIKE_MS));
+
+  // Ended and started afresh, without what it held. Often enough, it stays down for a while.
+  private stop(reason: string): Error {
+    const err = new Error(`${this.name} ${reason}`);
+    if (!this.up) return err;
+    this.end(err);
+    this.struck(err.message);
+    return err;
+  }
+
+  // One that won't start again counts the same, and is tried once more when the time is over.
+  private struck(reason: string): void {
+    this.strikes.push(Date.now());
+    this.onStopped(reason);
+    const again = () => {
+      if (this.closed) return;
+      const mine: Promise<void> = this.start()
+        .catch((e: unknown) => {
+          if (!this.closed) this.struck(`${this.name} didn't start again, as ${e instanceof Error ? e.message : String(e)}`);
+        })
+        .then(() => {
+          if (this.starting === mine) this.starting = undefined;
+        });
+      this.starting = mine;
+    };
+    if (this.recent().length < STRIKES) again();
+    else setTimeout(again, STRIKE_MS).unref();
+  }
+
+  private end(err: Error): void {
+    this.up = false;
+    const worker = this.worker;
+    this.worker = undefined;
+    clearTimeout(this.watching);
+    this.watching = undefined;
+    if (worker) {
+      void worker.terminate();
+      this.port.close();
+      this.answers.close();
     }
+    for (const c of [...this.calls.values()]) c.no(err);
+    for (const go of this.waiting.splice(0)) go();
   }
 }
 
-class Stopped extends Error {}
-const stopped = (name: string, why: string) => new Stopped(why === "interrupted" ? `${name} ran too long and was stopped` : `${name} used too much memory and was stopped`);
-type Asked = { method: string; headers: Record<string, string>; redirect?: string; body?: string | Buffer };
+const why = (error: string) => (error === "out of memory" ? "used too much memory and was stopped" : "ran too long and was stopped");
 
 async function limited(res: Response): Promise<string> {
   const parts: Uint8Array[] = [];
   let size = 0;
   for await (const part of res.body ?? []) {
     size += part.length;
-    if (size > MOST_ANSWER) throw new Error("the answer is over 10 MB");
+    if (size > MOST_TEXT) throw new Error("the answer is over 10 MB");
     parts.push(part);
   }
   return Buffer.concat(parts).toString("utf8");
 }
+export { THINK_MS };

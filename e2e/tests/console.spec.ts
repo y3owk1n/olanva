@@ -1743,7 +1743,11 @@ test("B284 B285 an admin makes a tool from the example in its docs, sets it up, 
   await page.getByLabel(/^Use a file/).setInputFiles({ name: "acme-rewards.json", mimeType: "application/json", buffer: file });
   await expect(page.getByRole("dialog")).toContainText("Version 1.0.0, in place of 1.0.1");
   await expect(page.getByRole("dialog")).toContainText("There is no code in it");
-  await page.getByRole("button", { name: "Allow and replace" }).click();
+  // Asked again for each version, with nothing on to start.
+  await expect(page.getByRole("button", { name: "Replace it" })).toBeDisabled();
+  await page.getByLabel(/^Send data to/).click();
+  await page.getByLabel("See personal details").click();
+  await page.getByRole("button", { name: "Replace it" }).click();
   await expect(sheet).toBeVisible();
 
   // The same from a link, read by the server.
@@ -1756,8 +1760,55 @@ test("B284 B285 an admin makes a tool from the example in its docs, sets it up, 
   await page.getByLabel("Link to its file").fill("https://github.example/acme/releases/acme-linked.json");
   await page.getByRole("button", { name: "See what it does" }).click();
   await expect(page.getByRole("dialog", { name: "Add Acme Linked?" })).toContainText("There is no code in it");
-  await page.getByRole("button", { name: "Allow and add" }).click();
+  await page.getByLabel(/^Send data to/).click();
+  await page.getByRole("button", { name: "Add it", exact: true }).click();
   await expect(page.getByRole("dialog", { name: /^Acme Linked/ }).getByRole("link", { name: "Set up" })).toBeVisible();
+});
+
+test("B287 B289 B290 an admin allows each thing a tool asks for, is asked again for an update, and can go back or turn it off", async ({ page }) => {
+  const root = await app.user("Root", { admin: true });
+  await app.workspace("Points shop", [[root, "owner"]]);
+  await signIn(page, root);
+  const url = "https://github.example/points/releases/latest/points.json";
+  const tool = (version: string, host: string) => ({ olanva: "tool", version, name: "points-club", title: "Points Club", updates: url, request: { url: `https://${host}/in`, body: { who: "{{person.email}}", what: "{{event.name}}" } } });
+  const sheet = page.getByRole("dialog", { name: /^Points Club/ });
+
+  await page.goto(`${app.url}/tools`);
+  await page.getByRole("button", { name: "Add your own" }).click();
+  await page.getByLabel(/^Use a file/).setInputFiles({ name: "points.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(tool("1.0.0", "api.points.example"))) });
+  const add = page.getByRole("button", { name: "Add it", exact: true });
+  await expect(add).toBeDisabled();
+  await page.getByLabel("Send data to api.points.example").click();
+  await add.click();
+  await expect(sheet.getByRole("link", { name: "Set up" })).toBeVisible();
+  await expect(sheet.getByLabel("See personal details")).not.toBeChecked();
+
+  // A newer version is out. It waits, and says what it asks for on top.
+  const next = { status: 200, body: tool("1.1.0", "eu.points.example") };
+  vendor.respond(next, next, next);
+  await sheet.getByRole("button", { name: "Details" }).click();
+  await sheet.getByRole("button", { name: "Look now" }).click();
+  await expect(sheet.getByRole("heading", { name: "Version 1.1.0 is out" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Updates", includeHidden: true })).toContainText("Points Club");
+  await sheet.getByRole("button", { name: "See what it asks for" }).click();
+  const ask = page.getByRole("dialog", { name: "Update Points Club?" });
+  await expect(ask.getByRole("listitem").filter({ hasText: "eu.points.example" })).toContainText("New");
+  await expect(ask.getByRole("button", { name: "Update" })).toBeDisabled();
+  await ask.getByLabel("Send data to eu.points.example").click();
+  await ask.getByRole("button", { name: "Update" }).click();
+  await expect(ask).toHaveCount(0);
+
+  await sheet.getByRole("button", { name: "Go back to 1.0.0" }).click();
+  const back = page.getByRole("dialog", { name: "Go back to 1.0.0?" });
+  await back.getByLabel("Send data to api.points.example").click();
+  await back.getByRole("button", { name: "Go back" }).click();
+  await expect(sheet.getByRole("button", { name: "Go back to 1.1.0" })).toBeVisible();
+
+  await sheet.getByRole("button", { name: "Turn it off" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Turn it off" }).click();
+  await expect(sheet).toContainText("Nothing of it runs");
+  await sheet.getByRole("button", { name: "Turn it on" }).click();
+  await expect(sheet.getByRole("link", { name: "Set up" })).toBeVisible();
 });
 
 test("B277 an empty workspace shows an example of its numbers with the next step, until the first event", async ({ page }) => {

@@ -81,7 +81,7 @@ export type Audience<S> = {
 };
 
 // A known vendor error, matched on its message, with the fix in plain words (B132).
-export type KnownError = { match: RegExp; field?: string; fix: string };
+export type KnownError = { match: Pick<RegExp, "test">; field?: string; fix: string };
 
 export type DestinationModule<S = Record<string, unknown>> = {
   name: string;
@@ -96,6 +96,8 @@ export type DestinationModule<S = Record<string, unknown>> = {
   defaultPath: Path;
   // What a new destination of this kind needs by default (ads need marketing).
   purposes?: readonly string[];
+  // The event as this tool may see it, when not all of it (D42). Set by the host, never by a module.
+  sees?(event: RoutedEvent): RoutedEvent;
   // False skips the event with reason `filter`, as GA4 does without its cookies (B43).
   filter?(event: RoutedEvent, settings: S): boolean;
   // Why this event is skipped, in plain words, or nothing to send it.

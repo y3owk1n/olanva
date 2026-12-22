@@ -1,3 +1,4 @@
+import type { Permission } from "@olanva/plugin-kit/permissions";
 // The admin API, same origin. Sessions ride on the cookie Better Auth sets.
 
 export type Issue = { path: string; message: string };
@@ -181,29 +182,40 @@ export type Listed = { package: string; kind: "destination" | "source"; name: st
 export const mayUse = (t: { plugin: PluginOf | null }, workspace: string) => !t.plugin?.workspaces || t.plugin.workspaces.includes(workspace);
 // What a plugin says one of its tools does (B201).
 export type Declared = { kind: "destination" | "source"; name: string; title: string; hosts: string[]; purposes: string[]; personal?: boolean; hostSettings?: string[]; browser?: string };
+// What one asks for, and where its updates are.
+export type Asked = { modules: Declared[]; updates?: string };
 // Where a listed plugin's file is.
 export type Latest = { version: string; url: string; integrity: string };
 export type InstalledPlugin = {
   package: string;
   // A packed plugin, or a tool file with no code (B284).
   kind: "file" | "tool";
-  // The newest the index lists, when it lists it.
-  latest: Latest | null;
+  // A newer version found where its updates are (B289).
+  newer: Latest | null;
+  checkedAt: string | null;
+  // The link it was added from.
+  link: string | null;
   version: string;
   integrity: string;
-  modules: { modules: Declared[] };
-  personal: boolean;
-  browser: boolean;
+  modules: Asked;
+  // What an admin turned on for this version (B287).
+  allowed: Permission[];
   installedBy: string;
   installedAt: string;
+  // The versions it had before, newest first, to go back to (B290).
+  earlier: { version: string; integrity: string; modules: Asked; allowed: Permission[]; installedAt: string; replacedAt: string }[];
+  // The last time its code was stopped for running too long.
+  trouble: { reason: string; at: string } | null;
   tier: Tier | null;
   // Every workspace that uses it, which removing it waits on.
   usedBy: { id: string; name: string }[];
   // The ids that may use it, or null for every workspace.
   workspaces: string[] | null;
-  status: "loaded" | "refused" | "loading";
+  status: "loaded" | "refused" | "loading" | "off";
   reason?: string;
 };
+// A tool of an installed plugin that isn't running. off: an admin turned it off.
+export type StoppedTool = { kind: "destination" | "source"; name: string; title: string; package: string; off: boolean };
 // workspaces: the user's own that may use it, or null for every one (B245).
 export type PluginOf = { package: string; tier: Tier | null; description: string | null; workspaces: string[] | null };
 export type Module = {

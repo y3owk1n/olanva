@@ -5,7 +5,7 @@ import { createAuth } from "@olanva/auth";
 import { secretKey } from "@olanva/config";
 import { connect } from "@olanva/db";
 import { catalogue } from "@olanva/destinations";
-import { applyBlocks, PluginIndex, Plugins } from "@olanva/plugins";
+import { applyBlocks, checkUpdates, PluginIndex, Plugins } from "@olanva/plugins";
 import { createApi } from "./app.js";
 import { Tail } from "./tail.js";
 
@@ -44,6 +44,10 @@ if (index) {
   await read();
   setInterval(read, 45_000).unref();
 }
+// B289: newer versions, looked for now and once a day.
+const lookForUpdates = () => checkUpdates(db, { now: () => new Date(), ...(index && { index }) }).catch((err) => process.stderr.write(`plugin updates not read: ${err instanceof Error ? err.message : String(err)}\n`));
+void lookForUpdates();
+setInterval(lookForUpdates, 86_400_000).unref();
 const publicUrl = env("OLANVA_PUBLIC_URL");
 const auth = createAuth({ pool: db.$client, secret: env("OLANVA_AUTH_SECRET"), baseURL: publicUrl });
 const collectorUrl = process.env["OLANVA_COLLECTOR_URL"];

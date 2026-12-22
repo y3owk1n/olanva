@@ -1,3 +1,4 @@
+import { packedKit } from "@olanva/plugins";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { serveStatic } from "@hono/node-server/serve-static";
@@ -22,6 +23,8 @@ export function createApi(deps: ApiDeps) {
   app.route("/", installPage(deps));
   app.use("/api/v1/*", actor(deps));
   app.route("/api/v1", routes(deps));
+  // B291: open to anyone, as it is this repo's own code.
+  app.get("/plugin-kit.tgz", async (c) => c.body(new Uint8Array(await packedKit()), 200, { "content-type": "application/gzip", "cache-control": "no-cache" }));
   if (deps.consoleDir) {
     const dir = deps.consoleDir;
     app.use("/assets/*", serveStatic({ root: dir, onFound: (_, c) => c.header("cache-control", "public, max-age=31536000, immutable") }));
