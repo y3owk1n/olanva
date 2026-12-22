@@ -251,7 +251,7 @@ export function installPage(deps: ApiDeps) {
     });
     const page = (status: 200 | 404 | 410, title: string, html: string) =>
       c.html(
-        `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${escape(title)}</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:46rem;margin:3rem auto;padding:0 1rem;color:#1c1917}pre{background:#f5f5f4;padding:1rem;overflow:auto;border-radius:6px;font-size:13px}h2{margin-top:2rem}li.done{color:#15803d}</style></head><body>${html}</body></html>`,
+        `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${escape(title)}</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:46rem;margin:3rem auto;padding:0 1rem;color:#2f2428}pre{background:#e4ebf3;padding:1rem;overflow:auto;border-radius:6px;font-size:13px}h2{margin-top:2rem}li.done{color:#1c7570}</style></head><body>${html}</body></html>`,
         status,
         { "cache-control": "no-store", "referrer-policy": "no-referrer" },
       );
