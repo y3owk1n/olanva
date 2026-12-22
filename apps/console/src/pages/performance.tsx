@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import { ChartLine, CircleHelp, Link2 } from "lucide-react";
+import { ChartLine, CircleHelp, Link2, Megaphone } from "lucide-react";
 import { PageHeader } from "@/app/shell";
 import { Numbers, Ranked } from "@/components/numbers";
 import { Ads, ConnectAds } from "@/components/ads";
@@ -99,7 +99,7 @@ export function PerformancePage() {
         <div className="grid gap-6">
           <Numbers p={p} faded={q.isPlaceholderData} footer={<HowCounted p={p} />} />
           {p.spend ? (
-            <Card title="What your ads gave back">
+            <Card title="What your ads gave back" action={<AdCosts />}>
               <Ads p={p} />
             </Card>
           ) : (
@@ -129,6 +129,14 @@ export function PerformancePage() {
     </>
   );
 }
+
+const AdCosts = () => (
+  <Button asChild variant="outline" size="sm" className="print:hidden">
+    <Link to="../ad-costs" relative="path">
+      <Megaphone /> Ad costs
+    </Link>
+  </Button>
+);
 
 const MakeLink = () => (
   <Button asChild variant="outline" size="sm" className="print:hidden">

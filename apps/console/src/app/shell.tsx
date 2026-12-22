@@ -1,6 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import { useState } from "react";
-import { Activity, Building2, Cable, ChartLine, Check, ChevronDown, ChevronsUpDown, Fingerprint, HeartPulse, History, House, Link2, ListChecks, Send, Settings, ShieldCheck, Split, Store, UserRound, Users, Waypoints } from "lucide-react";
+import { Activity, Building2, Cable, ChartLine, Check, ChevronDown, ChevronsUpDown, Fingerprint, HeartPulse, History, House, Link2, ListChecks, Megaphone, Send, Settings, ShieldCheck, Split, Store, UserRound, Users, Waypoints } from "lucide-react";
 import { Navigate, NavLink, Outlet, useLocation, useMatch, useNavigate, useParams, useResolvedPath } from "react-router";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -53,6 +53,7 @@ const NAV: { label?: string; folded?: true; items: Item[] }[] = [
       { to: "tracking", label: "Tracking", icon: ListChecks },
       { to: "links", label: "Campaign links", icon: Link2 },
       { to: "offline", label: "Offline sales", icon: Store },
+      { to: "ad-costs", label: "Ad costs", icon: Megaphone },
     ],
   },
   {

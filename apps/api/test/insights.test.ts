@@ -371,3 +371,59 @@ test("B271 LinkedIn's and TikTok's costs are read too, and a name two platforms 
   const tiktok = (await s.mia.get(`${s.path}/sources`)).body.sources.find((x: { name: string }) => x.name === "tiktok-ads-spend");
   expect(tiktok.cost).toMatchObject({ spend: 50, error: expect.stringContaining("Make a new one and connect again") });
 });
+
+test("B272 a platform's exported file becomes its costs once, however it is laid out, and gives way to a connected account", async () => {
+  const s = await setup();
+  const day = (ago: number) => new Date(now - ago * DAY).toISOString().slice(0, 10);
+  expect((await s.mia.put(`${s.path}/settings`, { currency: "USD" })).status).toBe(200);
+  await s.visit("a", 2, { campaign: { source: "bing", medium: "cpc", name: "Autumn, boots" } }, [order(300, "f1")]);
+  await s.visit("b", 2, { campaign: { source: "podcast", medium: "audio", name: "Anna's show" } }, [order(90, "f2")]);
+  const look = async (platform: string, csv: string, more = {}) => (await s.mia.post(`${s.path}/ad-costs/preview`, { csv, spec: { platform, ...more } })).body;
+  const add = (platform: string, csv: string, more = {}) => s.mia.post(`${s.path}/ad-costs`, { csv, spec: { platform, ...more } });
+
+  // Lines above, a total and a copyright below, two ad groups a campaign, and a cost a click beside the cost.
+  const microsoft = ['"Report Name: Campaigns"', `"Report Time: ${day(3)}"`, "", '"Day","Campaign","Ad group","Currency code","Clicks","CPC","Spend"', `"${day(3)}","Autumn, boots","A","USD","10","1.00","1,010.00"`, `"${day(3)}","Autumn, boots","B","USD","5","1.00","5.50"`, `"${day(2)}","Brand","A","USD","1","2.00","2.00"`, '"Total","","","","16","","1,017.50"', '"\u00a92026 Microsoft Corporation. All rights reserved."'].join("\r\n");
+  const seen = await look("microsoft", microsoft);
+  expect(seen).toMatchObject({ needs: [], said: true, columns: { campaign: "Campaign", cost: "Spend", day: "Day", clicks: "Clicks", currency: "Currency code" }, total: [{ currency: "USD", amount: 1017.5 }], campaignCount: 2, skippedCount: 1, skipped: [{ line: 7, why: "a total of the other rows" }], covered: 0 });
+  // Looking adds nothing. Adding it twice counts once.
+  expect((await s.performance()).spend).toBeNull();
+  for (let i = 0; i < 2; i++) expect((await add("microsoft", microsoft)).body).toEqual({ days: 2, campaigns: 2, skipped: 1 });
+  const { spend } = await s.performance();
+  expect(spend).toMatchObject({ total: 1017.5, orders: 1, sales: 300 });
+  expect(spend.campaigns[0]).toMatchObject({ campaign: "Autumn, boots", platform: "microsoft", channel: "Paid search", spend: 1015.5, clicks: 15, orders: 1 });
+
+  // Tabs, the currency only in a column's name, and no days, so it asks which and shares them out.
+  const totals = "Campaign name\tAmount spent (EUR)\tCost per result (EUR)\tEnds\nTeaser\t70,00\t1,20\tOngoing\n\t70,00\t\t\n";
+  expect(await look("snapchat", totals)).toMatchObject({ needs: ["period"], currency: "EUR", said: true, total: [{ currency: "EUR", amount: 70 }] });
+  expect((await add("snapchat", totals)).status).toBe(400);
+  const week = { period: { from: day(6), to: day(0) } };
+  expect((await look("snapchat", totals, week)).series).toHaveLength(7);
+  // A row over several days, as Meta exports them.
+  expect((await look("meta", `Campaign name,Reporting starts,Reporting ends,Amount spent (USD)\nLong,${day(3)},${day(0)},40\n`)).series.map((d: any) => d.amount)).toEqual([10, 10, 10, 10]);
+
+  // A podcast has no platform. The campaign's name ties its cost to the sale, which joins the total.
+  expect((await s.mia.post(`${s.path}/ad-costs/one`, { platform: "other", campaign: "Anna's show", amount: "60", currency: "USD", period: { from: day(2), to: day(-3) } })).body).toEqual({ days: 6 });
+  const both = (await s.performance()).spend;
+  // Three of its six days have come.
+  expect(both).toMatchObject({ total: 1047.5, orders: 2, sales: 390 });
+  expect(both.campaigns.find((x: any) => x.platform === "other")).toMatchObject({ campaign: "Anna's show", spend: 30, orders: 1, sales: 90, matched: true });
+  const page = (await s.mia.get(`${s.path}/ad-costs`)).body;
+  expect(page.platforms.find((p: any) => p.platform === "microsoft")).toMatchObject({ spend: 1017.5, added: day(2), accounts: [] });
+  const show = page.added.find((x: any) => x.campaign === "Anna's show");
+  expect(show).toMatchObject({ amount: 60, from: day(2), to: day(-3) });
+  expect((await s.mia.post(`${s.path}/ad-costs/remove`, { source: show.source, campaign: show.id })).status).toBe(204);
+  expect((await s.performance()).spend.total).toBe(1017.5);
+
+  // Files that stop days ago are named, as sales go on without them.
+  expect((await add("pinterest", `Campaign,Date,Spend\nPins,${day(5)},10\n`, { currency: "USD" })).status).toBe(200);
+  expect((await s.performance()).spend.ended).toEqual([{ platform: "pinterest", day: day(5) }]);
+
+  // Once the account is connected, its own days count and the file's others stay.
+  expect((await add("meta", `Campaign,Day,Cost\nOld,${day(4)},7\nOld,${day(1)},500\n`, { currency: "USD" })).status).toBe(200);
+  expect((await s.mia.put(`${s.path}/connections/meta-ads`, { module: "meta-ads-spend", secrets: { accessToken: "t".repeat(30) } })).status).toBe(200);
+  expect((await s.mia.post(`${s.path}/sources`, { name: "meta-ads", type: "connector", module: "meta-ads-spend", connection: "meta-ads", settings: { accountId: "1234567" } })).status).toBe(201);
+  const vendor = (async () => Response.json({ data: [{ campaign_id: "m1", campaign_name: "Old", spend: "20", account_currency: "USD", date_start: day(1) }] })) as unknown as typeof fetch;
+  await pullSources({ db: h.t.db, now: () => new Date(now), secretKey: h.secretKey, fetch: vendor });
+  expect((await s.performance()).spend.total).toBe(1017.5 + 10 + 7 + 20);
+  expect((await look("meta", `Campaign,Day,Cost\nOld,${day(1)},500\n`)).covered).toBe(1);
+});

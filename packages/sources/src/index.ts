@@ -19,4 +19,5 @@ export const connectors: Record<string, SourceModule<any>> = Object.fromEntries(
   [webhook, shopify, woocommerce, stripe, hubspot, salesforce, pipedrive, meta, google, linkedin, tiktok].flatMap((p) => (p.sources ?? []).map((s) => [s.name, s] as const)),
 );
 export { BASES, importSpec, parseCsv, readingOf, rowEvent, type ImportSpec, type RowIssue } from "./csv.js";
+export { CHANNEL, costSpec, PLATFORMS, readCosts, spread, type CostFile, type CostRole, type CostRow, type CostSpec } from "./costs.js";
 export { amountOf, dayOrderOf, decimalOf, momentOf, type DayOrder } from "./reading.js";

@@ -4,13 +4,17 @@ import { CopyButton } from "@/components/copy-button";
 import { Reveal } from "@/components/reveal";
 import { Button } from "@/components/ui/button";
 import { count, plural } from "@/lib/format";
-import { money, spendLine, type Performance, type Spend } from "@/lib/insights";
+import { money, PLATFORM, spendLine, type Performance, type Spend } from "@/lib/insights";
 import { cn } from "@/lib/utils";
 
 // The tag that lets a sale name the ad that brought it, for each platform's own link settings.
 const TAGS = [
-  { name: "Meta", where: "In each ad, under Tracking, URL parameters", tag: "utm_source=facebook&utm_medium=paid_social&utm_campaign={{campaign.name}}" },
-  { name: "Google Ads", where: "In Account settings, under Tracking, Final URL suffix", tag: "utm_source=google&utm_medium=cpc&utm_campaign={campaignid}" },
+  { platform: "meta", name: "Meta", where: "In each ad, under Tracking, URL parameters", tag: "utm_source=facebook&utm_medium=paid_social&utm_campaign={{campaign.name}}" },
+  { platform: "google", name: "Google Ads", where: "In Account settings, under Tracking, Final URL suffix", tag: "utm_source=google&utm_medium=cpc&utm_campaign={campaignid}" },
+  { platform: "linkedin", name: "LinkedIn", where: "In each campaign, under URL parameters", tag: "utm_source=linkedin&utm_medium=paid_social&utm_campaign={{CAMPAIGN_NAME}}" },
+  { platform: "tiktok", name: "TikTok", where: "In each ad, under URL, Build URL parameters", tag: "utm_source=tiktok&utm_medium=paid_social&utm_campaign=__CAMPAIGN_NAME__" },
+  // It writes its own.
+  { platform: "microsoft", name: "Microsoft Ads", where: "In Account settings, turn on auto-tagging with UTM tags", tag: null },
 ];
 
 type Row = Spend["campaigns"][number];
@@ -22,6 +26,7 @@ export function Ads({ p }: { p: Performance }) {
   const s = p.spend!;
   const top = Math.max(...s.campaigns.flatMap((r) => [r.spend, r.sales]), 1);
   const lost = s.campaigns.filter((r) => !r.matched && r.clicks > 0);
+  const tags = TAGS.filter((t) => lost.some((r) => r.platform === t.platform));
   const thing = p.kind === "leads" ? "lead" : "order";
   return (
     <>
@@ -38,13 +43,13 @@ export function Ads({ p }: { p: Performance }) {
         {s.campaigns.map((r) => {
           const back = gave(r, s);
           return (
-            <li key={`${r.channel} ${r.campaign}`} className="grid items-start gap-x-6 gap-y-2 sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)_8.5rem]">
+            <li key={`${r.platform} ${r.campaign}`} className="grid items-start gap-x-6 gap-y-2 sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)_8.5rem]">
               <span className="min-w-0">
                 <span className="block truncate font-medium" title={r.campaign}>
                   {r.campaign}
                 </span>
                 <span className="block text-xs text-muted-foreground">
-                  {r.channel}, {plural(r.clicks, "click")}
+                  {[r.platform === "other" ? "" : PLATFORM[r.platform], r.clicks > 0 && plural(r.clicks, "click")].filter(Boolean).join(", ")}
                 </span>
               </span>
               <span className="grid gap-1 pt-1.5">
@@ -72,6 +77,14 @@ export function Ads({ p }: { p: Performance }) {
           );
         })}
       </ol>
+      {s.ended.length > 0 && (
+        <p className="mt-5 text-sm text-muted-foreground">
+          {s.ended.map((e) => `${PLATFORM[e.platform]}'s costs stop on ${new Date(`${e.day}T12:00:00`).toLocaleDateString("en", { month: "short", day: "numeric" })}`).join(", and ")}. If its ads ran on, what they gave back looks better than it is.{" "}
+          <Link to={`../ad-costs?upload=${s.ended[0]!.platform}`} relative="path" className="font-medium text-foreground underline underline-offset-4 print:hidden">
+            Add the days since
+          </Link>
+        </p>
+      )}
       {s.elsewhere && (
         <p className="mt-5 text-sm text-muted-foreground">
           {s.elsewhere.campaigns.length === 1 ? s.elsewhere.campaigns[0] : plural(s.elsewhere.campaigns.length, "campaign")}, {money(s.elsewhere.spend, s.currency)}, only {s.elsewhere.campaigns.length === 1 ? "brings" : "bring"} {p.kind === "leads" ? "orders" : "leads"}, so {s.elsewhere.campaigns.length === 1 ? "it counts" : "they count"} under {p.kind === "leads" ? "Sales" : "Leads and deals"}.
@@ -82,21 +95,21 @@ export function Ads({ p }: { p: Performance }) {
           <p>
             <span className="font-semibold">{lost.length === 1 ? `${lost[0]!.campaign} can't be followed.` : `${plural(lost.length, "campaign")} can't be followed.`}</span> No visit carries {lost.length === 1 ? "its" : "their"} name, so its {thing}s don&apos;t show here. A tag on the ad&apos;s link fixes that from the next click on.
           </p>
-          <Reveal label="The tag to add" className="mt-2">
+          {tags.length > 0 && <Reveal label="The tag to add" className="mt-2">
             <ul className="mt-3 grid gap-4 text-sm">
-              {TAGS.map((t) => (
+              {tags.map((t) => (
                 <li key={t.name}>
                   <p>
                     <span className="font-medium">{t.name}.</span> {t.where}.
                   </p>
-                  <div className="mt-1.5 flex items-center gap-2 rounded-md border bg-card py-1 pr-1 pl-3">
+                  {t.tag && <div className="mt-1.5 flex items-center gap-2 rounded-md border bg-card py-1 pr-1 pl-3">
                     <code className="min-w-0 flex-1 truncate text-xs">{t.tag}</code>
                     <CopyButton value={t.tag} label={`Copy the ${t.name} tag`} />
-                  </div>
+                  </div>}
                 </li>
               ))}
             </ul>
-          </Reveal>
+          </Reveal>}
         </div>
       )}
     </>
@@ -115,23 +128,16 @@ function Bar({ size, tone, label }: { size: number; tone: string; label: string 
 // For someone whose ads bring visitors, but whose costs aren't here.
 export function ConnectAds() {
   return (
-    <div className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl border border-dashed px-5 py-4">
+    <div className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl border border-dashed px-5 py-4 print:hidden">
       <Megaphone className="size-5 shrink-0 text-muted-foreground" aria-hidden />
       <p className="min-w-0 flex-1 basis-72">
-        <span className="font-semibold">See what your ads give back.</span> Connect an ad account to set each campaign&apos;s cost against what it brought.
+        <span className="font-semibold">See what your ads give back.</span> Add what they cost, from a connected account or a file, and each campaign shows what it brought for it.
       </p>
-      <div className="flex flex-wrap gap-2">
-        <Button asChild variant="outline">
-          <Link to="../sources?add=meta-ads-spend" relative="path">
-            Connect Meta Ads
-          </Link>
-        </Button>
-        <Button asChild variant="outline">
-          <Link to="../sources?add=google-ads-spend" relative="path">
-            Connect Google Ads
-          </Link>
-        </Button>
-      </div>
+      <Button asChild variant="outline">
+        <Link to="../ad-costs" relative="path">
+          Add ad costs
+        </Link>
+      </Button>
     </div>
   );
 }

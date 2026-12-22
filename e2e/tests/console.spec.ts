@@ -756,6 +756,55 @@ test("B264 a marketer uploads store sales, sees whom they match before bringing 
   await expect(page.getByRole("list", { name: "Brought in before" })).toContainText("till.csv");
 });
 
+test("B272 a marketer adds a platform's costs from its export, writes a podcast's down, and sees both on Performance", async ({ page }) => {
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("Cost shop", [[mia, "owner"]]);
+  const s = await app.sources(ws);
+  const v = await s.consent(["analytics", "marketing"]);
+  const context = { ...v.context, page: { url: "https://shop.example/?utm_source=bing&utm_medium=cpc&utm_campaign=Boots" } };
+  const mine = { anonymousId: v.anonymousId, context };
+  await s.fromWeb([{ type: "page", messageId: crypto.randomUUID(), ...mine }, { type: "track", event: "Order Completed", messageId: crypto.randomUUID(), ...mine, properties: { order_id: "c1", value: 120, currency: "USD" } }], v.cookie);
+  await app.work();
+  const day = (ago: number) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
+  await signIn(page, mia);
+  await page.goto(`${app.url}/w/${ws}/performance`);
+  await page.getByRole("link", { name: "Add ad costs" }).click();
+  await page.getByRole("button", { name: "Upload a file from Microsoft Ads" }).click();
+  const dialog = page.getByRole("dialog");
+  // Written as UTF-16 with tabs, and its own total, with no day.
+  const text = "Report\r\nCampaign\tSpend\tClicks\r\nBoots\t30.00\t12\r\nTotal\t30.00\t12\r\n";
+  await dialog.getByLabel("CSV file").setInputFiles({ name: "bing.csv", mimeType: "text/csv", buffer: Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, "utf16le")]) });
+  await expect(dialog.getByText("Which days does it cover?")).toBeVisible();
+  await dialog.getByLabel("First day").fill(day(2));
+  await dialog.getByLabel("Last day").fill(day(0));
+  await expect(dialog.getByText("$30 on 1 campaign")).toBeVisible();
+  await expect(dialog.getByRole("combobox", { name: "Currency of the file" })).toHaveText("USD");
+  await dialog.getByRole("button", { name: "See why" }).click();
+  await expect(dialog.getByRole("list", { name: "Rows left out" })).toContainText("Row 4, a total of the other rows");
+  await dialog.getByRole("button", { name: "Add these costs" }).click();
+  await expect(dialog.getByText("1 campaign over 3 days added")).toBeVisible();
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(page.getByRole("list", { name: "Ad platforms" }).getByRole("listitem").first()).toContainText(/Microsoft Ads.*\$30/);
+
+  await page.getByRole("button", { name: "Write one down" }).click();
+  await dialog.getByLabel("What was it for?").fill("anna-podcast");
+  await dialog.getByLabel("What did it cost?").fill("50");
+  await dialog.getByLabel("First day").fill(day(1));
+  await dialog.getByLabel("Last day").fill(day(1));
+  await dialog.getByRole("button", { name: "Save the cost" }).click();
+  await expect(page.getByRole("list", { name: "Costs you added" })).toContainText("anna-podcast");
+
+  await page.getByRole("link", { name: "See what they gave back" }).click();
+  const ads = page.getByRole("list", { name: "Ad campaigns" });
+  await expect(ads.getByRole("listitem").filter({ hasText: "Boots" })).toContainText("4.0x");
+  await expect(ads).toContainText("anna-podcast");
+  await expect(page.getByText("You spent $80 on ads, and they brought $120.")).toBeVisible();
+  await page.getByRole("link", { name: "Ad costs" }).last().click();
+  await page.getByRole("button", { name: "Remove anna-podcast" }).click();
+  await page.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(page.getByRole("list", { name: "Costs you added" })).not.toContainText("anna-podcast");
+});
+
 test("B270 a file whose dates read two ways asks which day it is before anything goes in", async ({ page }) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("Date shop", [[mia, "owner"]]);

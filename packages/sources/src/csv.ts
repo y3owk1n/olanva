@@ -6,7 +6,7 @@ import { amountOf, dayOrderOf, decimalOf, momentOf, type DayOrder } from "./read
 // B188: a CSV file mapped to people or events. Every row becomes one event, as a connector's would.
 
 // RFC 4180: commas, quoted fields with doubled quotes, CRLF or LF. A BOM is dropped.
-export function parseCsv(text: string): string[][] {
+export function parseCsv(text: string, comma = ","): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let field = "";
@@ -19,7 +19,7 @@ export function parseCsv(text: string): string[][] {
       else if (c === '"') quoted = false;
       else field += c;
     } else if (c === '"' && field === "") quoted = true;
-    else if (c === ",") row.push(field), (field = "");
+    else if (c === comma) row.push(field), (field = "");
     else if (c === "\n" || c === "\r") {
       if (c === "\r" && s[i + 1] === "\n") i++;
       row.push(field), rows.push(row), (row = []), (field = "");

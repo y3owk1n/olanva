@@ -35,6 +35,8 @@ export type Spend = {
   orders: number;
   won: number;
   sales: number;
+  // Platforms whose costs came by file and stop before these days do (B272).
+  ended: { platform: string; day: string }[];
   // Campaigns that only bring the other side of a business that sells both ways, and their cost,
   // which is left out here.
   elsewhere: { campaigns: string[]; spend: number } | null;

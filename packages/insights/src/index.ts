@@ -7,4 +7,4 @@ export { journeys, performance, story, usual, windowOf, type Model, type Window 
 export * from "./summary.js";
 export * from "./words.js";
 export { paidIn } from "./insights.js";
-export { reportingCurrency, type Reporting } from "./currency.js";
+export { fromFile, reportingCurrency, type Reporting } from "./currency.js";

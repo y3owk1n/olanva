@@ -1,4 +1,4 @@
-import { reportingCurrency, type Reporting } from "./currency.js";
+import { fromFile, reportingCurrency, type Reporting } from "./currency.js";
 import { and, desc, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import { events, profiles, sources, workspaces, type Tx } from "@fluxwren/db";
 import { commerce } from "@fluxwren/spec";
@@ -271,14 +271,22 @@ export async function performance(tx: Tx, w: Window, model: Model) {
   const local = (at: number) => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date(at));
   const costs = async (from: string, to: string) =>
     (await tx.execute<{ day: string; id: string; platform: string; campaign: string; channel: string; currency: string; amount: number; spend: number | null; clicks: number }>(sql`
-      select day::text as day, campaign_id as id, platform, (array_agg(campaign order by day desc))[1] as campaign, (array_agg(channel order by day desc))[1] as channel, currency, sum(spend)::float8 as amount, fw_convert(${ws}, sum(spend)::numeric, currency, ${currency}, day)::float8 as spend, sum(clicks)::int as clicks
-      from ad_costs where workspace_id = ${ws} and day >= ${from}::date and day <= ${to}::date group by day, campaign_id, platform, currency`)).rows;
+      select a.day::text as day, a.campaign_id as id, a.platform, (array_agg(a.campaign order by a.day desc))[1] as campaign, (array_agg(a.channel order by a.day desc))[1] as channel, a.currency, sum(a.spend)::float8 as amount, fw_convert(${ws}, sum(a.spend)::numeric, a.currency, ${currency}, a.day)::float8 as spend, sum(a.clicks)::int as clicks
+      from ad_costs a join sources s on s.id = a.source_id where a.workspace_id = ${ws} and a.day >= ${from}::date and a.day <= ${to}::date
+        and not (${fromFile} and exists (select 1 from ad_costs b join sources t on t.id = b.source_id where b.workspace_id = a.workspace_id and b.platform = a.platform and b.day = a.day and t.module <> 'csv'))
+      group by a.day, a.campaign_id, a.platform, a.currency`)).rows;
+  // A platform only files tell of, whose last cost is days before the period's end. Its sales go on
+  // counting, so what it gave back would look better than it is (B272).
+  const ended = (await tx.execute<{ platform: string; day: string }>(sql`
+    select a.platform, max(a.day)::text as day from ad_costs a join sources s on s.id = a.source_id where a.workspace_id = ${ws} and a.platform <> 'other' group by 1
+    having bool_and(${fromFile}) and max(a.day) >= ${list[0]!}::date and max(a.day) < ${list.at(-1)!}::date - 2 order by 1`)).rows;
   const paidNow = await costs(list[0]!, list.at(-1)!);
   const paidThen = then ? await costs(local(before + DAY / 2), local(w.from - DAY / 2)) : [];
   // What the other side of the business got from each campaign, by name.
   const other_ = new Set(w.views.length > 1 && paidNow.length ? (await earned(leads ? "Order Completed" : ["Lead Created", WON])).flatMap((r) => (r.campaign ? [r.campaign] : [])) : []);
   const { spend, mine } = spendOf(paidNow, then ? paidThen : null, currency, platforms, [...tagged.values()], other_);
   if (spend) {
+    spend.ended = ended;
     now.totals.spend = spend.total;
     if (then) then.totals.spend = spend.previous ?? 0;
     for (const c of paidNow) if (mine(c)) at_(now.byDay, c.day).spend += c.spend!;
@@ -370,6 +378,7 @@ function spendOf(costs: Cost[], before: Cost[] | null, currency: string | null, 
       orders: sum("orders"),
       won: sum("won"),
       sales: sum("sales"),
+      ended: [],
       elsewhere: away.size ? { campaigns: [...away.values()].map((x) => x.campaign), spend: add([...away.values()]) } : null,
       campaigns: [...rows.values()].sort((a, b) => b.spend - a.spend).slice(0, 12).map(({ names: _, ...x }) => x),
     },

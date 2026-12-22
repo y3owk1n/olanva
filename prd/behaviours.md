@@ -712,6 +712,15 @@ payload a destination module produces. The tag is the build order step in
 - B271 [12] LinkedIn's and TikTok's costs are read the same way as Meta's and
   Google's. When campaigns on two platforms share a name, a sale goes to the
   one its link says it came by, and to neither when the link can't say.
+- B272 [12] One page shows what each ad platform cost in 30 days and how that
+  comes in, by a connected account, a file or by hand. An ad tool's export is
+  read as it is, with lines above the column names, a total below, tabs, and a
+  currency only in a column's name. It says what it found and left out before
+  anything is added. A cost with no days is shared evenly over the ones the
+  marketer gives. The same campaign and day again replaces what was there. A
+  connected account's own days count over a file's. A cost from anywhere else,
+  such as an influencer, is tied to sales by its campaign's name. Performance
+  says when a platform's file stops before the days shown.
 - B258 [12] A destination says what its tool gets from the events arriving now,
   in the tool's own names, and which it has no name for and so never gets.
   Consent says which tools each yes lets through.
