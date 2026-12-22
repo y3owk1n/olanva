@@ -118,7 +118,7 @@ export function accountRoutes(deps: ApiDeps) {
           exists (select 1 from auth.account a where a."userId" = u.id and a."providerId" = 'credential') as password, exists (select 1 from auth.account a where a."userId" = u.id and a."providerId" = 'sso') as company,
           u."createdAt", greatest((select max(s."updatedAt") from auth.session s where s."userId" = u.id), (select max(l.at) from security_log l where l.actor = u.email and l.action = 'sign-in')) as "lastSeenAt",
           (select count(*)::int from auth.session s where s."userId" = u.id and s."expiresAt" > now()) as sessions,
-          coalesce((select jsonb_agg(jsonb_build_object('id', w.id, 'name', w.name, 'role', m.role) order by w.name) from members m join workspaces w on w.id = m.workspace_id where m.user_id = u.id), '[]') as workspaces
+          coalesce((select jsonb_agg(jsonb_build_object('id', w.id, 'name', w.name, 'role', m.role) order by w.name) from access m join workspaces w on w.id = m.workspace_id where m.user_id = u.id), '[]') as workspaces
         from auth."user" u order by u.email`),
     );
     return c.json({ accounts: rows.rows, requireTwoStep: await twoStepRequired(deps.db) });

@@ -1,10 +1,11 @@
 import { and, eq, sql } from "drizzle-orm";
 import { createMiddleware } from "hono/factory";
-import { apiKeys, asSystem, hashSecret, inWorkspace, members } from "@olanva/db";
+import { access, apiKeys, asSystem, hashSecret, inWorkspace } from "@olanva/db";
 import { owesTwoStep } from "./accounts.js";
 import { ApiError, type ApiDeps, type Env } from "./context.js";
 
 const SAFE = new Set(["GET", "HEAD", "OPTIONS"]);
+const REPORTS = new Set(["performance", "journeys", "ad-costs", "event-names"]);
 
 // Who is asking: an API key (Bearer fwk_...) or a console session.
 async function who(deps: ApiDeps, headers: Headers) {
@@ -52,7 +53,7 @@ export async function stillIn(deps: ApiDeps, headers: Headers, ws: string): Prom
     throw err;
   });
   if (!found || (found.actor.keyWorkspace && found.actor.keyWorkspace !== ws)) return false;
-  return (await asSystem(deps.db, (tx) => tx.select({ id: members.userId }).from(members).where(and(eq(members.workspaceId, ws), eq(members.userId, found.actor.userId))))).length > 0;
+  return (await asSystem(deps.db, (tx) => tx.select({ id: access.userId }).from(access).where(and(eq(access.workspaceId, ws), eq(access.userId, found.actor.userId))))).length > 0;
 }
 
 // Resolves :ws to the actor's membership. Not a member reads as not found.
@@ -61,8 +62,10 @@ export function workspace(deps: ApiDeps) {
     const ws = c.req.param("ws") ?? "";
     const a = c.get("actor");
     if (!/^[0-9a-f-]{36}$/.test(ws) || (a.keyWorkspace && a.keyWorkspace !== ws)) throw new ApiError(404, "no such workspace");
-    const [m] = await asSystem(deps.db, (tx) => tx.select().from(members).where(and(eq(members.workspaceId, ws), eq(members.userId, a.userId))));
+    const [m] = await asSystem(deps.db, (tx) => tx.select().from(access).where(and(eq(access.workspaceId, ws), eq(access.userId, a.userId))));
     if (!m) throw new ApiError(404, "no such workspace");
+    // B307: refused all but the reports here, so a page added later shows nobody by mistake.
+    if (m.role === "reports" && !(SAFE.has(c.req.method) && REPORTS.has(c.req.path.split("/").slice(5).join("/")))) throw new ApiError(403, "Your role here sees the reports only");
     c.set("member", { workspaceId: ws, role: m.role, approver: m.approver });
     c.set("ws", (fn) => inWorkspace(deps.db, ws, fn));
     return next();

@@ -716,6 +716,18 @@ payload a destination module produces. The tag is the build order step in
 - B305 [12] The console is light or dark, as the person's computer is set until they pick one in
   the account menu or the command menu. Their pick is kept on that browser, and a page comes
   in it from the first moment. A printed page is always light.
+- B306 [12] An admin puts workspaces in a group, such as a brand, a region or a client. A
+  role on the group is that role in each of its workspaces, and in one added later. A role
+  given in a workspace itself wins there, save that a group's owner is an owner in all of it
+  and looks after its people. No change leaves a workspace without an owner. Workspaces are
+  listed by group, and an owner can rename one.
+- B307 [12] The reports role reads Performance, Journeys and Ad costs, and is refused everything
+  else, so it never learns who anyone is.
+- B308 [12] Access to a workspace or a group can be given a last day. It ends by itself after it,
+  API keys included. The only owner can't be given one.
+- B309 [12] An admin downloads every person and each workspace they can open, with their role,
+  where it comes from, when it ends, when they were last here and whether they have a
+  second step.
 - B244 [12] The tools page shows everyone every destination and source, built
   in, installed or listed by the index, and which of their workspaces use it.
   Each opens straight into setting it up. An admin installs there, sees when it

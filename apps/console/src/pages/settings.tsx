@@ -24,8 +24,7 @@ import { ago } from "@/lib/format";
 import { useAsked } from "@/lib/asked";
 import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
 import { TextField } from "@/components/text-field";
-
-const ROLES: Record<Role, string> = { owner: "Owner: everything, including people and sources", marketer: "Marketer: edits and publishes", privacy: "Privacy: reads, and erases people", viewer: "Viewer: reads only" };
+import { AccessList, AddPerson, type Given } from "@/components/access-list";
 
 export function Settings() {
   const [params, setParams] = useSearchParams();
@@ -80,7 +79,7 @@ function WorkspaceSettings() {
   const { ws } = useWorkspace();
   const qc = useQueryClient();
   const owner = can(ws, "manage");
-  async function set(change: Partial<Pick<Workspace, "kind" | "buyers" | "approvals">>) {
+  async function set(change: Partial<Pick<Workspace, "name" | "kind" | "buyers" | "approvals">>) {
     try {
       await call("PUT", `/w/${ws.id}/settings`, change);
       await Promise.all([qc.invalidateQueries({ queryKey: ["workspaces"] }), qc.invalidateQueries({ queryKey: ["draft"] }), qc.invalidateQueries({ queryKey: ["checklist"] })]);
@@ -92,6 +91,21 @@ function WorkspaceSettings() {
   return (
     <Section id="ws" title="Workspace" lede={owner ? undefined : "Only an owner changes these."}>
       <FieldGroup className="max-w-xl rounded-xl border bg-card p-5">
+        <form
+          key={ws.name}
+          className="flex items-end gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void set({ name: String(new FormData(e.currentTarget).get("name")).trim() });
+          }}
+        >
+          <TextField label="Name" name="name" defaultValue={ws.name} disabled={!owner} required maxLength={100} />
+          {owner && (
+            <Button type="submit" variant="outline">
+              Rename
+            </Button>
+          )}
+        </form>
         <UiField>
           <KindPicker kind={ws.kind} disabled={!owner} onChange={(kind) => set({ kind })} />
         </UiField>
@@ -122,160 +136,22 @@ function Members() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["members", path], queryFn: () => get<{ members: MemberRow[] }>(`${path}/members`).then((r) => r.members) });
   const owner = can(ws, "manage");
-  const save = async (email: string, role: Role, approver: boolean) => {
+  const tell = async (fn: () => Promise<unknown>) => {
     try {
-      await call("PUT", `${path}/members`, { email, role, approver });
-      await qc.invalidateQueries({ queryKey: ["members", path] });
+      await fn();
+      await Promise.all([qc.invalidateQueries({ queryKey: ["members", path] }), qc.invalidateQueries({ queryKey: ["workspaces"] })]);
       return true;
     } catch (err) {
       showError(err);
       return false;
     }
   };
-  const remove = async (m: MemberRow) => {
-    try {
-      await call("DELETE", `${path}/members/${m.userId}`);
-      await qc.invalidateQueries({ queryKey: ["members", path] });
-    } catch (err) {
-      showError(err);
-    }
-  };
-
+  const save = (g: Given) => tell(() => call("PUT", `${path}/members`, g));
   return (
-    <Section id="people" title="People" action={owner && <AddMember save={save} />}>
+    <Section id="people" title="People" action={owner && <AddPerson place="this workspace" save={save} />}>
       {q.error && <Failed error={q.error} retry={() => q.refetch()} />}
-      <ItemGroup aria-label="People" className="rounded-xl border bg-card">
-        {(q.data ?? []).map((m, i) => (
-          <div role="listitem" key={m.userId}>
-          {i > 0 && <ItemSeparator />}
-          <Item className="rounded-none">
-            <ItemMedia>
-              <Avatar className="size-9">
-                <AvatarFallback className="bg-secondary text-xs font-medium">{(m.name || m.email).slice(0, 2).toUpperCase()}</AvatarFallback>
-              </Avatar>
-            </ItemMedia>
-            <ItemContent className="min-w-0 basis-40">
-              <ItemTitle>{m.name}</ItemTitle>
-              <ItemDescription className="truncate">{m.email}</ItemDescription>
-            </ItemContent>
-            <ItemActions className="flex-wrap gap-3">
-            <Select value={m.role} disabled={!owner} onValueChange={(r) => save(m.email, r as Role, m.approver)}>
-              <SelectTrigger size="sm" className="w-36" aria-label={`Role of ${m.email}`}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {Object.entries(ROLES).map(([r, text]) => (
-                  <SelectItem key={r} value={r}>
-                    {text.split(":")[0]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <label className="flex items-center gap-2 text-sm">
-              <Checkbox checked={m.approver} disabled={!owner || !(m.role === "owner" || m.role === "marketer")} onCheckedChange={(on) => save(m.email, m.role, on === true)} />
-              Approver
-            </label>
-            {owner && (
-              <Confirm title={`Remove ${m.email} from ${ws.name}?`} action="Remove" onConfirm={() => void remove(m)}>
-                <Button variant="ghost" size="sm">
-                  Remove
-                </Button>
-              </Confirm>
-            )}
-            </ItemActions>
-          </Item>
-          </div>
-        ))}
-      </ItemGroup>
+      <AccessList people={q.data ?? []} edit={owner} place={ws.name} save={save} remove={(m) => void tell(() => call("DELETE", `${path}/members/${m.userId}`))} />
     </Section>
-  );
-}
-
-function AddMember({ save }: { save: (email: string, role: Role, approver: boolean) => Promise<boolean> }) {
-  const { me } = useWorkspace();
-  const [open, setOpen] = useAsked("add");
-  const [role, setRole] = useState<Role>("marketer");
-  const [made, setMade] = useState<{ email: string; password: string; added: boolean }>();
-  async function submit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const f = new FormData(e.currentTarget);
-    const email = String(f.get("email")).trim();
-    const name = String(f.get("name") ?? "").trim();
-    const create = me.instanceAdmin && name !== "";
-    // An instance admin makes the account first when there is none. Its password is shown once.
-    let password: string | undefined;
-    if (create) {
-      try {
-        password = (await call<{ password: string }>("POST", "/users", { email, name })).password;
-      } catch (err) {
-        return showError(err);
-      }
-    }
-    const added = await save(email, role, f.get("approver") === "on");
-    // The account exists now, so its password is shown even when adding it here failed.
-    if (password) setMade({ email, password, added });
-    else if (added) setOpen(false);
-  }
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(o) => {
-        setOpen(o);
-        if (!o) setMade(undefined);
-      }}
-    >
-      <DialogTrigger asChild>
-        <Button variant="outline">Add person</Button>
-      </DialogTrigger>
-      <DialogContent>
-        {made ? (
-          <div className="grid gap-4">
-            <DialogHeader>
-              <DialogTitle>{made.added ? `${made.email} can sign in` : `${made.email} has an account but is not in this workspace`}</DialogTitle>
-              {!made.added && <DialogDescription>Add them again with the name left empty.</DialogDescription>}
-            </DialogHeader>
-            <Shown title="One-time password" value={made.password} note="Shown this once. Send it to them privately. They change it under Change password after signing in." />
-          </div>
-        ) : (
-        <form onSubmit={submit} className="grid gap-4">
-          <DialogHeader>
-            <DialogTitle>Add a person</DialogTitle>
-            <DialogDescription>
-              {me.instanceAdmin ? "Give a name to make a new account. Leave it empty to add someone who already has one." : "They need an Olanva account first. An instance admin makes accounts."}
-            </DialogDescription>
-          </DialogHeader>
-          <TextField label="Email" name="email" type="email" required />
-          {me.instanceAdmin && <TextField label="Name for a new account" name="name" maxLength={100} />}
-          <UiField>
-            <FieldLabel htmlFor="member-role">Role</FieldLabel>
-            <Select value={role} onValueChange={(r) => setRole(r as Role)}>
-              <SelectTrigger id="member-role" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {Object.entries(ROLES).map(([r, text]) => (
-                  <SelectItem key={r} value={r}>
-                    {text}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </UiField>
-          {(role === "owner" || role === "marketer") && (
-            <UiField orientation="horizontal">
-              <Checkbox id="member-approver" name="approver" />
-              <FieldLabel htmlFor="member-approver" className="font-normal">
-                Can approve other people&apos;s changes
-              </FieldLabel>
-            </UiField>
-          )}
-          <DialogFooter>
-            <Button type="submit">Add person</Button>
-          </DialogFooter>
-        </form>
-        )}
-      </DialogContent>
-    </Dialog>
   );
 }
 

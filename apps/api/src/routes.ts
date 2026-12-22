@@ -3,7 +3,7 @@ import { and, asc, desc, eq, isNull, lt, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { decryptSecrets, encryptSecrets, hint } from "@olanva/config";
-import { apiKeys, asSystem, auditLog, configVersions, connections, hashSecret, members, newApiKey, newSecret, newWriteKey, plugins, ROLES, sourceRejections, sources, workspaces, type Tx } from "@olanva/db";
+import { access, apiKeys, asSystem, auditLog, configVersions, connections, hashSecret, members, newApiKey, newSecret, newWriteKey, plugins, ROLES, sourceRejections, sources, workspaceGroups, workspaces, type Tx } from "@olanva/db";
 import { manifestSchema } from "@olanva/plugins";
 import { snippet } from "@olanva/recipes";
 import { workspace } from "./actor.js";
@@ -11,6 +11,7 @@ import { audit } from "./audit.js";
 import { needTool } from "./availability.js";
 import { ApiError, need, type Actor, type ApiDeps, type Env } from "./context.js";
 import { body } from "./body.js";
+import { ends, groupRoutes, hasOwner } from "./groups.js";
 import { approve, discard, draftView, publish, published, putDraft, rebase, rollback } from "./drafts.js";
 import { insightRoutes } from "./insights.js";
 import { observe } from "./observe.js";
@@ -67,7 +68,7 @@ export function routes(deps: ApiDeps) {
   async function installedPlugins(a: Actor) {
     const [rows, mine] = await asSystem(deps.db, async (tx) => [
       await tx.select({ package: plugins.package, modules: plugins.modules, workspaces: plugins.workspaces, enabled: plugins.enabled, allowed: plugins.allowed }).from(plugins),
-      (await tx.select({ id: members.workspaceId }).from(members).where(eq(members.userId, a.userId))).map((m) => m.id),
+      (await tx.select({ id: access.workspaceId }).from(access).where(eq(access.userId, a.userId))).map((m) => m.id),
     ] as const);
     const from = new Map(rows.flatMap((r) => manifestSchema.parse(r.modules).modules.map((m) => [`${m.kind}:${m.name}`, r] as const)));
     const pluginOf = (kind: "destination" | "source", name: string) => {
@@ -132,10 +133,11 @@ export function routes(deps: ApiDeps) {
     const a = c.get("actor");
     const rows = await asSystem(deps.db, (tx) =>
       tx
-        .select({ id: workspaces.id, name: workspaces.name, kind: workspaces.kind, buyers: workspaces.buyers, currency: workspaces.currency, approvals: workspaces.approvals, role: members.role, approver: members.approver })
-        .from(members)
-        .innerJoin(workspaces, eq(workspaces.id, members.workspaceId))
-        .where(eq(members.userId, a.userId))
+        .select({ id: workspaces.id, name: workspaces.name, kind: workspaces.kind, buyers: workspaces.buyers, currency: workspaces.currency, approvals: workspaces.approvals, role: access.role, approver: access.approver, group: workspaceGroups.name, groupId: workspaces.groupId })
+        .from(access)
+        .innerJoin(workspaces, eq(workspaces.id, access.workspaceId))
+        .leftJoin(workspaceGroups, eq(workspaceGroups.id, workspaces.groupId))
+        .where(eq(access.userId, a.userId))
         .orderBy(asc(workspaces.name)),
     );
     return c.json({ workspaces: rows.filter((w) => !a.keyWorkspace || w.id === a.keyWorkspace) });
@@ -143,16 +145,18 @@ export function routes(deps: ApiDeps) {
 
   api.route("/", pluginRoutes(deps));
   api.route("/", overviewRoutes(deps));
+  api.route("/", groupRoutes(deps));
 
   api.post("/workspaces", async (c) => {
     const a = c.get("actor");
     if (!a.instanceAdmin) throw new ApiError(403, "only an instance admin creates workspaces");
     // How it sells decides the numbers and words it opens with (B251).
-    const { name, kind, buyers, currency, ...b } = await body(c.req.raw, z.object({ setup: z.unknown().optional(), parts: partsIn, name: z.string().trim().min(1).max(100), kind: z.enum(["shop", "leads", "both"]).default("shop"), buyers: z.enum(["people", "companies", "both"]).default("people"), currency: CURRENCY.optional() }));
+    const { name, kind, buyers, currency, group, ...b } = await body(c.req.raw, z.object({ setup: z.unknown().optional(), parts: partsIn, name: z.string().trim().min(1).max(100), kind: z.enum(["shop", "leads", "both"]).default("shop"), buyers: z.enum(["people", "companies", "both"]).default("people"), currency: CURRENCY.optional(), group: z.uuid().optional() }));
     // B292: started from another client's setup. A file that can't be read makes nothing.
     const setup = b.setup === undefined ? undefined : readSetup(b.setup);
     const { left, ...ws } = await asSystem(deps.db, async (tx) => {
-      const [w] = await tx.insert(workspaces).values({ name, kind, buyers, ...(currency && { currency }) }).returning();
+      if (group && !(await tx.$count(workspaceGroups, eq(workspaceGroups.id, group)))) throw new ApiError(404, "no such group");
+      const [w] = await tx.insert(workspaces).values({ name, kind, buyers, ...(currency && { currency }), ...(group && { groupId: group }) }).returning();
       await tx.insert(members).values({ workspaceId: w!.id, userId: a.userId, role: "owner" });
       await logged(tx, { at: deps.now(), actor: a.email, action: "workspace.add", target: name });
       return { ...w!, left: setup ? await useSetup(deps, tx, w!.id, a, setup, b.parts) : [] };
@@ -248,7 +252,7 @@ export function routes(deps: ApiDeps) {
     need(m, "manage");
     const b = await body(
       c.req.raw,
-      z.object({ approvals: z.enum(["off", "all", "protected"]).optional(), kind: z.enum(["shop", "leads", "both"]).optional(), buyers: z.enum(["people", "companies", "both"]).optional(), currency: CURRENCY.optional() }).refine((s) => Object.keys(s).length > 0, { message: "nothing to change" }),
+      z.object({ name: z.string().trim().min(1).max(100).optional(), approvals: z.enum(["off", "all", "protected"]).optional(), kind: z.enum(["shop", "leads", "both"]).optional(), buyers: z.enum(["people", "companies", "both"]).optional(), currency: CURRENCY.optional() }).refine((s) => Object.keys(s).length > 0, { message: "nothing to change" }),
     );
     await c.get("ws")(async (tx) => {
       const { currency, ...rest } = b;
@@ -261,36 +265,40 @@ export function routes(deps: ApiDeps) {
 
   w.get("/members", async (c) => {
     const rows = await c.get("ws")((tx) =>
-      tx.execute<{ user_id: string; email: string; name: string; role: string; approver: boolean }>(
-        sql`select m.user_id, u.email, u.name, m.role, m.approver from members m join auth."user" u on u.id = m.user_id where m.workspace_id = ${c.get("member").workspaceId} order by u.email`,
+      tx.execute<{ user_id: string; email: string; name: string; role: string; approver: boolean; until: string | null; group: string | null }>(
+        sql`select m.user_id, u.email, u.name, m.role, m.approver, m.until, g.name as "group" from access m join auth."user" u on u.id = m.user_id left join workspace_groups g on g.id = m.group_id where m.workspace_id = ${c.get("member").workspaceId} order by u.email`,
       ),
     );
-    return c.json({ members: rows.rows.map((r) => ({ userId: r.user_id, email: r.email, name: r.name, role: r.role, approver: r.approver })) });
+    return c.json({ members: rows.rows.map((r) => ({ userId: r.user_id, email: r.email, name: r.name, role: r.role, approver: r.approver, until: r.until && new Date(r.until).toISOString(), group: r.group })) });
   });
   w.put("/members", async (c) => {
     const m = c.get("member");
     need(m, "manage");
-    const b = await body(c.req.raw, z.object({ email: z.email(), role: z.enum(ROLES), approver: z.boolean().default(false) }));
+    const b = await body(c.req.raw, z.object({ email: z.email(), role: z.enum(ROLES), approver: z.boolean().default(false), until: z.iso.datetime({ offset: true }).nullable().default(null) }));
+    const until = ends(b.until, deps.now());
     const found = await c.get("ws")((tx) => tx.execute<{ id: string }>(sql`select id from auth."user" where lower(email) = lower(${b.email})`));
     const userId = found.rows[0]?.id;
     if (!userId) throw new ApiError(404, `no user with the email ${b.email}. An instance admin adds users first`);
     const approver = b.approver && (b.role === "owner" || b.role === "marketer");
     await c.get("ws")(async (tx) => {
+      // A group's owner is one in all of it, so a role here would do nothing.
+      const [through] = await tx.select({ name: workspaceGroups.name }).from(access).innerJoin(workspaceGroups, eq(workspaceGroups.id, access.groupId)).where(and(eq(access.workspaceId, m.workspaceId), eq(access.userId, userId), eq(access.role, "owner")));
+      if (through) throw new ApiError(409, `${b.email} is an owner through ${through.name}. Change it there`);
       await tx
         .insert(members)
-        .values({ workspaceId: m.workspaceId, userId, role: b.role, approver })
-        .onConflictDoUpdate({ target: [members.workspaceId, members.userId], set: { role: b.role, approver } });
-      await lastOwnerGuard(tx, m.workspaceId);
-      await audit(tx, m.workspaceId, c.get("actor"), deps.now(), "member.set", b.email, { role: b.role, approver });
+        .values({ workspaceId: m.workspaceId, userId, role: b.role, approver, until })
+        .onConflictDoUpdate({ target: [members.workspaceId, members.userId], set: { role: b.role, approver, until } });
+      await hasOwner(tx, [m.workspaceId]);
+      await audit(tx, m.workspaceId, c.get("actor"), deps.now(), "member.set", b.email, { role: b.role, approver, ...(until && { until }) });
     });
-    return c.json({ userId, role: b.role, approver });
+    return c.json({ userId, role: b.role, approver, until });
   });
   w.delete("/members/:userId", async (c) => {
     const m = c.get("member");
     need(m, "manage");
     await c.get("ws")(async (tx) => {
       await tx.delete(members).where(and(eq(members.workspaceId, m.workspaceId), eq(members.userId, c.req.param("userId"))));
-      await lastOwnerGuard(tx, m.workspaceId);
+      await hasOwner(tx, [m.workspaceId]);
       await audit(tx, m.workspaceId, c.get("actor"), deps.now(), "member.remove", c.req.param("userId"));
     });
     return c.body(null, 204);
@@ -563,7 +571,3 @@ export function routes(deps: ApiDeps) {
   return api;
 }
 
-async function lastOwnerGuard(tx: Tx, ws: string) {
-  const [r] = await tx.select({ n: sql<number>`count(*)::int` }).from(members).where(and(eq(members.workspaceId, ws), eq(members.role, "owner")));
-  if (!r || r.n === 0) throw new ApiError(409, "a workspace needs at least one owner");
-}

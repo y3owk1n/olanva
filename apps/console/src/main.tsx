@@ -46,6 +46,7 @@ const router = createBrowserRouter([
         element: <Gate />,
         children: [
           { path: "/", ...page(() => import("@/pages/workspaces"), "Workspaces") },
+          { path: "/groups/:id", ...page(() => import("@/pages/group"), "GroupPage") },
           { path: "/accounts", ...page(() => import("@/pages/accounts"), "Accounts") },
           { path: "/tools", ...page(() => import("@/pages/tools"), "Tools") },
           { path: "/tools/make", ...page(() => import("@/pages/tool-maker"), "ToolMaker") },

@@ -1084,3 +1084,21 @@ Counting a million visits still takes seconds, and no index changes that. So a s
 kept for five minutes in the api's memory (B302). A second store for charts, such as
 ClickHouse, would be faster and one more thing to run, back up and keep in step. The people who
 would need it are the ones with the most events, and they can send those to a warehouse now.
+
+## D49. Who may see what is one view, and a group is only a shorter way to say it
+
+A company with thirty workspaces can't add people to each. A group holds workspaces, and a
+role on it stands for the same role in each. Nothing else hangs on a group: no settings, no
+data and no totals across it yet. A workspace is in one group at most and groups don't nest,
+as then nobody could say why someone sees something.
+
+`access` in the database works out who is in which workspace now, from their own role, their
+group's and the dates either ends. Everything that asks reads it: the api, the collector's
+tagger and the seed. `members` and `group_members` are only written to. So a rule changes in
+one place, and access that ended is gone everywhere at the same moment.
+
+The nearer role wins, so a group's marketer can be a viewer in one sensitive workspace. The
+group's owner is the exception, or the people of one workspace could shut the company out.
+
+The reports role (B307) is a list of what it may read, not of what it may not. A page added
+later is closed to it until someone opens it.

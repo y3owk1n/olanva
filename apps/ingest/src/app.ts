@@ -13,7 +13,7 @@ import { browserParts, catalogue } from "@olanva/destinations";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { auth as basicAuth } from "hono/utils/basic-auth";
-import { anchorKeys, asSystem, CAN, configVersions, idHash, seal, suppressed, connections, cspReports, sourceDays, sourceRejections, sourceState, drafts, hashSecret, inWorkspace, ingestDedup, ingestQueue, members, rawOutbox, receipts, sources, taggerSessions, violations, type Db, type Tx } from "@olanva/db";
+import { access, anchorKeys, asSystem, CAN, configVersions, idHash, seal, suppressed, connections, cspReports, sourceDays, sourceRejections, sourceState, drafts, hashSecret, inWorkspace, ingestDedup, ingestQueue, rawOutbox, receipts, sources, taggerSessions, violations, type Db, type Tx } from "@olanva/db";
 import { batchSchema, connectorEventSchema, eventSchema, lineAad, newEventId, pathTypes, TAIL_CHANNEL, toRawLogLine, type Event, type TailSummary } from "@olanva/spec";
 import { Writer } from "./writer.js";
 import { clicksOf, cookie, idCookie, readCookies, sessionOf, touch, withClicks } from "./identity.js";
@@ -504,7 +504,7 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
     const [source, member] = await asSystem(db, (tx) =>
       Promise.all([
         tx.select({ origins: sources.origins }).from(sources).where(eq(sources.id, row.sourceId)),
-        tx.select({ role: members.role }).from(members).where(and(eq(members.workspaceId, row.workspaceId), eq(members.userId, row.userId))),
+        tx.select({ role: access.role }).from(access).where(and(eq(access.workspaceId, row.workspaceId), eq(access.userId, row.userId))),
       ]),
     );
     if (!source[0]?.origins.includes(row.origin)) return c.json({ error: "this site is no longer one of the workspace's addresses" }, 403);

@@ -4,8 +4,17 @@
 
 An admin makes every account, under **Accounts**. Nobody can sign up. Each new
 person gets a password shown once, which they change from the account menu.
-Then a workspace's owner adds them under Settings, as an owner, marketer,
-privacy or viewer.
+Then a workspace's owner adds them under Settings, with a role:
+
+| Role | What they can do |
+| --- | --- |
+| Owner | Everything, including people and sources |
+| Marketer | Edits and publishes |
+| Privacy | Reads, and erases people |
+| Viewer | Reads everything, people's details too |
+| Reports | Performance, Journeys and Ad costs, and never who anyone is |
+
+Give a contractor a last day, and their access ends by itself after it.
 
 From Accounts an admin can also make someone an admin, sign them out
 everywhere, reset how they sign in, or turn them off. Turning someone off signs
@@ -17,6 +26,21 @@ first:
 ```sh
 docker compose run --rm setup cli admin create --email someone@shop.example
 ```
+
+## Many workspaces
+
+Put them in groups, such as a brand, a region or a client: **New group**, on the
+page of all workspaces. Add someone to the group once, and they have that role in
+every workspace in it, and in ones added later.
+
+- A role given inside a workspace wins there. So a group's marketer can be a
+  viewer in one of them.
+- A group's owner is an owner in all of it, whatever a workspace says, and adds and
+  removes the group's people.
+- Only an admin makes a group or changes what is in it.
+
+**Accounts, Who can open what** downloads every person and each workspace they can
+open, for the yearly look at who still should.
 
 ## A second step
 

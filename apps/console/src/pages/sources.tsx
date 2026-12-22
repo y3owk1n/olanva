@@ -20,8 +20,8 @@ import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
 import { AppForm, NAME, useConnectors } from "./source";
 
 export const useSources = (refetchInterval?: number) => {
-  const { path } = useWorkspace();
-  return useQuery({ queryKey: ["sources", path], queryFn: () => get<{ sources: Source[] }>(`${path}/sources`).then((r) => r.sources), ...(refetchInterval && { refetchInterval }) });
+  const { path, ws } = useWorkspace();
+  return useQuery({ queryKey: ["sources", path], enabled: ws.role !== "reports", queryFn: () => get<{ sources: Source[] }>(`${path}/sources`).then((r) => r.sources), ...(refetchInterval && { refetchInterval }) });
 };
 
 const ownIcon = (s: Pick<Source, "type" | "module">): LucideIcon | undefined => (s.type === "browser" ? Globe : s.type === "server" ? Server : s.module === "signed-webhook" ? Webhook : s.module === "csv" ? FileSpreadsheet : undefined);

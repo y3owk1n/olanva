@@ -99,6 +99,8 @@
   in the closed shape of D21.
 - **Workspace**: one site, brand or client. Owns its sources, destinations,
   config, profiles and data (D22).
+- **Group**: workspaces that belong together, such as a brand, a region or a
+  client. A role on it is that role in each of them (D49).
 - **Approval**: a second user's sign-off on the exact content of a draft
   (D23).
 - **Codeless event**: an event defined by a rule in the console (URL, click,

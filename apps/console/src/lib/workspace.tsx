@@ -32,12 +32,13 @@ export function useWorkspaces() {
 
 // The workspace's one shared draft (B152). Every save names the revision it started from.
 export function useDraft() {
-  const { path } = useWorkspace();
+  const { path, ws } = useWorkspace();
   const qc = useQueryClient();
   const key = ["draft", path];
   // A read that started before a save can land after it. It never replaces a newer revision.
   const query = useQuery({
     queryKey: key,
+    enabled: ws.role !== "reports",
     queryFn: async () => {
       const d = await get<Draft>(`${path}/draft`);
       const cur = qc.getQueryData<Draft>(key);

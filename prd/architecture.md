@@ -480,7 +480,9 @@ vendor in tests.
 drafts(workspace_id, base_version, body, authors)                     # one per workspace, authors per item
 config_versions(workspace_id, version, body, kind, author, published_at, changes)
 auth.*                                                                 # Better Auth: user, session, account, verification
-members(workspace_id, user_id, role, approver)                         # D19, role per workspace
+members(workspace_id, user_id, role, approver, until)                  # D19, role per workspace. Written here, read from access
+workspace_groups(id, name), group_members(group_id, user_id, role, approver, until)   # B306, the whole instance's, no row policy. workspaces.group_id names one
+access(workspace_id, user_id, role, approver, until, group_id)         # D49, a view: who may be in which workspace now
 api_keys(id, workspace_id, user_id, name, hash, last4, created_at, last_used_at)   # acts as its user
 connections(workspace_id, name, module, secrets, hints)                # sealed with OLANVA_SECRET_KEY
 audit_log(id, workspace_id, actor, action, target, at, detail)

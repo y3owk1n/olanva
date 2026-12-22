@@ -5,7 +5,7 @@ import { Download, Ellipsis, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Bare } from "@/app/bare";
 import { Confirm } from "@/components/confirm";
-import { CopyButton } from "@/components/copy-button";
+import { OneTime } from "@/components/one-time";
 import { TextField } from "@/components/text-field";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -75,6 +75,14 @@ function People({ me }: { me: string }) {
           </p>
         </div>
         <Switch id="require" checked={q.data.requireTwoStep} onCheckedChange={(on) => void act(() => call("PUT", "/accounts/require-two-step", { on }), on ? "Everyone is asked for a second step" : "The second step is up to each person")} />
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-muted-foreground">{plural(q.data.accounts.length, "person", "people")} can be given access here.</p>
+        <Button asChild variant="outline">
+          <a href="/api/v1/accounts/access.csv" download>
+            <Download /> Who can open what
+          </a>
+        </Button>
       </div>
       <div className="overflow-x-auto rounded-xl border bg-card">
         <Table>
@@ -151,21 +159,6 @@ function People({ me }: { me: string }) {
   );
 }
 
-function OneTime({ email, password }: { email: string; password: string }) {
-  return (
-    <div className="grid gap-4">
-      <DialogHeader>
-        <DialogTitle>{email} can sign in</DialogTitle>
-        <DialogDescription>Shown this once. Send it to them privately. They change it under Change password after signing in.</DialogDescription>
-      </DialogHeader>
-      <div className="flex items-center justify-between gap-3 rounded-lg border bg-card px-4 py-3">
-        <code className="font-mono text-sm break-all">{password}</code>
-        <CopyButton value={password} label="Copy the password" />
-      </div>
-    </div>
-  );
-}
-
 function AddAccount() {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -228,6 +221,14 @@ const DID: Record<string, string> = {
   "account.sign-out": "signed out",
   "account.reset": "reset the password of",
   "workspace.add": "made the workspace",
+  "group.add": "made the group",
+  "group.rename": "renamed a group to",
+  "group.remove": "removed the group",
+  "group.workspace": "put a workspace in",
+  "group.no-workspace": "took a workspace out of",
+  "group.person": "gave access to",
+  "group.no-person": "took access from",
+  "access.download": "downloaded who can open what",
   "plugin.add": "added the tool",
   "plugin.replace": "put in a new version of",
   "plugin.allow": "changed what it may do:",
@@ -262,6 +263,7 @@ function Log() {
               {e.actor && <span className="font-medium">{e.actor} </span>}
               {DID[e.action] ?? e.action}
               {e.target && <span className="font-medium"> {e.target}</span>}
+              {typeof e.detail?.["workspace"] === "string" && `, ${e.detail["workspace"]}`}
               {typeof e.detail?.["email"] === "string" && <> for {e.detail["email"]}</>}
               {e.detail?.["by"] === "company" && " through your company"}
               {typeof e.detail?.["version"] === "string" && ` ${e.detail["version"]}`}

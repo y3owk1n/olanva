@@ -1,23 +1,32 @@
 import { sql } from "drizzle-orm";
-import { bigint, bigserial, boolean, customType, date, doublePrecision, index, integer, jsonb, numeric, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { bigint, bigserial, boolean, customType, date, doublePrecision, index, integer, jsonb, numeric, pgTable, pgView, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 // Every table carries workspace_id from the start (D22).
 
-export const workspaces = pgTable("workspaces", {
-  id: uuid().primaryKey().defaultRandom(),
-  name: text().notNull(),
-  // D23: off, every draft, or drafts touching protected items.
-  approvals: text({ enum: ["off", "all", "protected"] }).notNull().default("off"),
-  // Decides the main conversion the checklist looks for (B170).
-  kind: text({ enum: ["shop", "leads", "both"] }).notNull().default("shop"),
-  // Who buys, for themselves or for where they work (B282). Either can be online or through leads.
-  buyers: text({ enum: ["people", "companies", "both"] }).notNull().default("people"),
-  // What its reports are in, chosen by its people (D39). Null until they have.
-  currency: text(),
-  // Bumped by every change to the draft. A save must name the one it started from.
-  draftRevision: integer().notNull().default(0),
-  createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-});
+// B306: a brand, a region or a client with several workspaces. A role on it is a role in each of
+// them. For the whole instance, so no workspace and no row policy.
+export const workspaceGroups = pgTable("workspace_groups", { id: uuid().primaryKey().defaultRandom(), name: text().notNull(), createdAt: timestamp({ withTimezone: true }).notNull().defaultNow() });
+
+export const workspaces = pgTable(
+  "workspaces",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    name: text().notNull(),
+    // D23: off, every draft, or drafts touching protected items.
+    approvals: text({ enum: ["off", "all", "protected"] }).notNull().default("off"),
+    // Decides the main conversion the checklist looks for (B170).
+    kind: text({ enum: ["shop", "leads", "both"] }).notNull().default("shop"),
+    // Who buys, for themselves or for where they work (B282). Either can be online or through leads.
+    buyers: text({ enum: ["people", "companies", "both"] }).notNull().default("people"),
+    // What its reports are in, chosen by its people (D39). Null until they have.
+    currency: text(),
+    // Bumped by every change to the draft. A save must name the one it started from.
+    draftRevision: integer().notNull().default(0),
+    groupId: uuid().references(() => workspaceGroups.id, { onDelete: "set null" }),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index().on(t.groupId)],
+);
 
 // D39: the central bank's daily rates, how many of a currency one euro buys. The same for everyone.
 export const fxRates = pgTable("fx_rates", { currency: text().notNull(), day: date().notNull(), perEur: numeric().notNull() }, (t) => [primaryKey({ columns: [t.currency, t.day] })]);
@@ -345,7 +354,8 @@ export const connections = pgTable(
   (t) => [primaryKey({ columns: [t.workspaceId, t.name] })],
 );
 
-export const ROLES = ["owner", "marketer", "privacy", "viewer"] as const;
+// reports sees what was sold and what brought it, and never who anyone is (B307).
+export const ROLES = ["owner", "marketer", "privacy", "viewer", "reports"] as const;
 export type Role = (typeof ROLES)[number];
 // What each role may do. The api and the collector (B167) both check it.
 export const CAN = {
@@ -355,7 +365,8 @@ export const CAN = {
   erase: ["owner", "privacy"],
 } as const satisfies Record<string, readonly Role[]>;
 
-// A user's role in one workspace (D19). user_id is Better Auth's auth.user id.
+// A user's role in one workspace (D19). user_id is Better Auth's auth.user id. Who may see what is
+// read from access below, never from here.
 export const members = pgTable(
   "members",
   {
@@ -363,10 +374,38 @@ export const members = pgTable(
     userId: text().notNull(),
     role: text({ enum: ROLES }).notNull(),
     approver: boolean().notNull().default(false),
+    // When it ends by itself (B308). Null for never.
+    until: timestamp({ withTimezone: true }),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.workspaceId, t.userId] }), index().on(t.userId)],
 );
+
+export const groupMembers = pgTable(
+  "group_members",
+  {
+    groupId: uuid().notNull().references(() => workspaceGroups.id, { onDelete: "cascade" }),
+    userId: text().notNull(),
+    role: text({ enum: ROLES }).notNull(),
+    approver: boolean().notNull().default(false),
+    until: timestamp({ withTimezone: true }),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.groupId, t.userId] }), index().on(t.userId)],
+);
+
+// D49: who may be in which workspace now, and as what: their own role there, else their group's.
+// A group's owner is one whatever the workspace says.
+// One that has ended isn't in it. Made by hand in 0053_groups.
+export const access = pgView("access", {
+  workspaceId: uuid().notNull(),
+  userId: text().notNull(),
+  role: text({ enum: ROLES }).notNull(),
+  approver: boolean().notNull(),
+  until: timestamp({ withTimezone: true }),
+  // The group it comes from, or null when it is their own.
+  groupId: uuid(),
+}).existing();
 
 // Acts as its user in one workspace, with that member's role.
 export const apiKeys = pgTable(

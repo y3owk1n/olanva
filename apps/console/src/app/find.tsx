@@ -148,7 +148,7 @@ function Menu({ all, close }: { all: Workspace[]; close: () => void }) {
   const [text, setText] = useState("");
   const typed = text.trim();
   const settled = useSettled(typed);
-  const asking = settled.length > 1;
+  const asking = ws.role !== "reports" && settled.length > 1;
   const elsewhere = useRef(false);
 
   const config = useDraft().data?.config;

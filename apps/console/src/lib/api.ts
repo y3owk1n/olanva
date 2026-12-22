@@ -28,8 +28,8 @@ export async function call<T>(method: string, path: string, body?: unknown): Pro
 
 export const get = <T>(path: string) => call<T>("GET", path);
 
-export type Role = "owner" | "marketer" | "privacy" | "viewer";
-export type Workspace = { id: string; name: string; kind: "shop" | "leads" | "both"; buyers: "people" | "companies" | "both"; currency: string | null; approvals: "off" | "all" | "protected"; role: Role; approver: boolean };
+export type Role = "owner" | "marketer" | "privacy" | "viewer" | "reports";
+export type Workspace = { id: string; name: string; kind: "shop" | "leads" | "both"; buyers: "people" | "companies" | "both"; currency: string | null; approvals: "off" | "all" | "protected"; role: Role; approver: boolean; group: string | null; groupId: string | null };
 // B243: one workspace at a glance. Hours run oldest to newest.
 export type Overview = {
   id: string;
@@ -374,5 +374,7 @@ export type SourceHealth = {
   days: { day: string; received: number; rejected: number; suppressed: number }[];
   rejections: { reason: string; count: number; lastSeenAt: string; sample: string | null }[];
 };
-export type MemberRow = { userId: string; email: string; name: string; role: Role; approver: boolean };
+// until: when it ends by itself. group: the one it comes from, when it isn't their own.
+export type MemberRow = { userId: string; email: string; name: string; role: Role; approver: boolean; until: string | null; group?: string | null };
+export type Group = { id: string; name: string; workspaces: { id: string; name: string }[]; people: MemberRow[] };
 export type ApiKey = { id: string; name: string; last4: string; createdAt: string; lastUsedAt: string | null };

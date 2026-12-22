@@ -20,7 +20,7 @@ import { S3Client } from "@aws-sdk/client-s3";
 import { createApi, Tail } from "@olanva/api";
 import { createAuth } from "@olanva/auth";
 import { secretKey as readKey, type Config } from "@olanva/config";
-import { adCosts, apiKeys, asSystem, configVersions, connect, hashSecret, members, newApiKey, sources, workspaces } from "@olanva/db";
+import { access, adCosts, apiKeys, asSystem, configVersions, connect, hashSecret, newApiKey, sources, workspaces } from "@olanva/db";
 import { catalogue } from "@olanva/destinations";
 import { createIngest } from "@olanva/ingest";
 import { deliverDue, evaluateAudiences, flushRawLog, routeBatch, runTraitQueries, runWarehouses, VersionCache } from "@olanva/worker";
@@ -72,7 +72,7 @@ const bucket = env("S3_BUCKET");
 
 const published = await asSystem(db, (tx) => tx.select({ v: configVersions.version }).from(configVersions).where(eq(configVersions.workspaceId, ws)).limit(1));
 if (published.length && !adding) fail(`workspace ${ws} already has a published config. Seed a new workspace, or give it a leads side with --add leads`);
-const [owner] = await asSystem(db, (tx) => tx.select({ userId: members.userId }).from(members).where(and(eq(members.workspaceId, ws), eq(members.role, "owner"))).limit(1));
+const [owner] = await asSystem(db, (tx) => tx.select({ userId: access.userId }).from(access).where(and(eq(access.workspaceId, ws), eq(access.role, "owner"))).limit(1));
 if (!owner) fail(`workspace ${ws} has no owner to act as`);
 
 // A shop, a company that sells through leads, or both (B251). Each has its own visitors.

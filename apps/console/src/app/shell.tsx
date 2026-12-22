@@ -20,14 +20,13 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { ApiFailure, type Workspace } from "@/lib/api";
+import { REPORT_PAGES, ROLE } from "@/lib/roles";
 import { Failed, useMe, useWorkspaces, WorkspaceProvider } from "@/lib/workspace";
 import { Account } from "./account";
 import { Wordmark } from "./brand";
 import { DraftBar } from "./draft-bar";
 import { Find, FindButton } from "./find";
 import { NAV, pagesOf, type Item } from "./nav";
-
-const ROLE: Record<Workspace["role"], string> = { owner: "Owner", marketer: "Marketer", privacy: "Privacy", viewer: "Viewer" };
 
 export function Shell() {
   const { ws: id } = useParams();
@@ -49,6 +48,7 @@ export function Shell() {
   // B142: a workspace the user is not in is not shown, as if it did not exist.
   const ws = list.data.find((w) => w.id === id);
   if (!ws) return <Navigate to="/" replace />;
+  if (ws.role === "reports" && !REPORT_PAGES.includes(section)) return <Navigate to={`/w/${ws.id}/performance`} replace />;
 
   return (
     <WorkspaceProvider value={{ me: me.data, ws, path: `/w/${ws.id}` }}>
@@ -99,7 +99,7 @@ export function Shell() {
           <main className="mx-auto w-full max-w-6xl min-w-0 flex-1 px-4 pt-6 pb-28 sm:px-6 md:px-10 md:pt-10">
             <Outlet />
           </main>
-          <DraftBar />
+          {ws.role !== "reports" && <DraftBar />}
         </SidebarInset>
         <Find open={finding} onOpenChange={setFinding} all={list.data} />
       </SidebarProvider>

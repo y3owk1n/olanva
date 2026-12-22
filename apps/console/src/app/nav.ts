@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import { Activity, Building2, Cable, ChartLine, Fingerprint, HeartPulse, History, House, Link2, ListChecks, Megaphone, Merge, Send, Settings, ShieldCheck, Split, Store, UserRound, Users, Waypoints } from "lucide-react";
 import type { Workspace } from "@/lib/api";
+import { REPORT_PAGES } from "@/lib/roles";
 
 // words are what else someone might call the page, for finding it.
 export type Item = { to: string; words: string; label: string; icon: LucideIcon; end?: boolean; roles?: Workspace["role"][]; companies?: true };
@@ -57,4 +58,4 @@ export const NAV: { label?: string; folded?: true; items: Item[] }[] = [
 ];
 
 // The pages this person has in this workspace.
-export const pagesOf = (ws: Workspace, items: Item[]) => items.filter((n) => (!n.roles || n.roles.includes(ws.role)) && (!n.companies || ws.buyers !== "people"));
+export const pagesOf = (ws: Workspace, items: Item[]) => items.filter((n) => (ws.role !== "reports" || REPORT_PAGES.includes(n.to)) && (!n.roles || n.roles.includes(ws.role)) && (!n.companies || ws.buyers !== "people"));

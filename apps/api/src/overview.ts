@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
-import { alerts, asSystem, members, plugins, sources } from "@olanva/db";
+import { access, alerts, asSystem, plugins, sources } from "@olanva/db";
 import { manifestSchema } from "@olanva/plugins";
 import type { ApiDeps, Env } from "./context.js";
 import { draftView, published } from "./drafts.js";
@@ -17,7 +17,7 @@ export function overviewRoutes(deps: ApiDeps) {
     const since = new Date(now.getTime() - 24 * HOUR).toISOString();
     const out = await asSystem(deps.db, async (tx) => {
       // B142: only the ones they belong to, and with an API key only its own.
-      const ids = (await tx.select({ id: members.workspaceId }).from(members).where(eq(members.userId, a.userId))).map((m) => m.id).filter((id) => !a.keyWorkspace || id === a.keyWorkspace);
+      const ids = (await tx.select({ id: access.workspaceId }).from(access).where(eq(access.userId, a.userId))).map((m) => m.id).filter((id) => !a.keyWorkspace || id === a.keyWorkspace);
       if (ids.length === 0) return [];
       const mine = sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `);
       const hours = (

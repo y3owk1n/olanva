@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { applyItems, configSchema, credentialIssues, diff, EMPTY_CONFIG, isProtected, itemHash, items, purchasesFor, unfinished, validateConfig, type Config, type ConfigIssue } from "@olanva/config";
-import { approvals, configVersions, connections, drafts, members, sources, workspaces, type Tx } from "@olanva/db";
+import { access, approvals, configVersions, connections, drafts, sources, workspaces, type Tx } from "@olanva/db";
 import { audit } from "./audit.js";
 import { keptFrom, notHere } from "./availability.js";
 import { ApiError, type Actor, type ApiDeps } from "./context.js";
@@ -63,7 +63,7 @@ export async function draftView(deps: ApiDeps, tx: Tx, ws: string) {
     };
   });
   // B227: who may approve, so an author waiting on no one is told.
-  const may = (await tx.select({ userId: members.userId }).from(members).where(and(eq(members.workspaceId, ws), eq(members.approver, true), inArray(members.role, ["owner", "marketer"])))).map((m) => m.userId);
+  const may = (await tx.select({ userId: access.userId }).from(access).where(and(eq(access.workspaceId, ws), eq(access.approver, true), inArray(access.role, ["owner", "marketer"])))).map((m) => m.userId);
   const who = await emails(tx, [...new Set([...changes.flatMap((c) => [...c.editors, ...c.approvedBy]), ...may])]);
   return {
     approvers: may.map((a) => who.get(a) ?? a),

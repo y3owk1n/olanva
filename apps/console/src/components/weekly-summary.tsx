@@ -32,8 +32,9 @@ const chatOf = (url: string): keyof typeof CHAT | undefined => (/^https:\/\/(\w+
 const onItsWay = (s: Saved | null | undefined) => !!s && (s.asked || (s.lastResult !== null && !Object.keys(s.lastResult).length));
 
 export function useSummary() {
-  const { path } = useWorkspace();
-  return useQuery({ queryKey: ["summary", path], queryFn: () => get<Answer>(`${path}/summary?tz=${encodeURIComponent(tz)}`), refetchInterval: (q) => (onItsWay(q.state.data?.summary) ? 1500 : false) });
+  const { path, ws } = useWorkspace();
+  // Only shown to someone who may change it.
+  return useQuery({ queryKey: ["summary", path], enabled: can(ws, "edit"), queryFn: () => get<Answer>(`${path}/summary?tz=${encodeURIComponent(tz)}`), refetchInterval: (q) => (onItsWay(q.state.data?.summary) ? 1500 : false) });
 }
 
 // B254: last week in a message, seen before it is set up, sent on a day they pick.

@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { Building2, ChevronRight, Plus } from "lucide-react";
+import { Building2, ChevronRight, Plus, Search } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -10,19 +10,20 @@ import { TextField } from "@/components/text-field";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { CurrencyPicker } from "@/components/currency-picker";
 import { BuyersPicker, KindPicker } from "@/components/kind-picker";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Bare } from "@/app/bare";
+import { NameGroup, useGroups } from "./group";
 import { toast } from "sonner";
 import { PickSetup, saidOf, SetupParts, usualParts } from "@/components/setup";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ApiFailure, call, get, type Overview, type Setup, type SetupLeft, type SetupPart, type Workspace } from "@/lib/api";
 import { ago, count, plural } from "@/lib/format";
 import { useOverview } from "@/lib/overview";
+import { ROLE } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 import { Failed, showError, useMe, useWorkspaces } from "@/lib/workspace";
 
 type State = { tone: "fault" | "quiet" | "new" | "flow"; says: string; fix?: { label: string; to: string } };
-
-const ROLE: Record<Workspace["role"], string> = { owner: "Owner", marketer: "Marketer", privacy: "Privacy", viewer: "Viewer" };
 
 // The first thing wrong with a workspace, else how it is doing.
 function stateOf(o: Overview): State {
@@ -51,6 +52,8 @@ export function Workspaces() {
   const me = useMe();
   const list = useWorkspaces();
   const overview = useOverview();
+  const mine = useGroups();
+  const [find, setFind] = useState("");
 
   if (me.error instanceof ApiFailure && me.error.status === 401) return <Navigate to="/sign-in" replace />;
   if (!me.data || !list.data) return null;
@@ -90,15 +93,63 @@ export function Workspaces() {
       return o ? [{ w, o, s: stateOf(o) }] : [];
     })
     .sort((a, b) => RANK[a.s.tone] - RANK[b.s.tone] || b.o.events - a.o.events || a.w.name.localeCompare(b.w.name));
+  const groups = new Map<string | null, { id: string | null; name: string | null; rows: typeof rows }>();
+  const words = find.trim().toLowerCase();
+  // A new group has nothing in it yet, and still has to be found.
+  if (!words) for (const g of mine.data?.groups ?? []) groups.set(g.id, { id: g.id, name: g.name, rows: [] });
+  for (const r of rows) {
+    if (words && !`${r.w.name} ${r.w.group ?? ""}`.toLowerCase().includes(words)) continue;
+    const g = groups.get(r.w.groupId) ?? groups.set(r.w.groupId, { id: r.w.groupId, name: r.w.group, rows: [] }).get(r.w.groupId)!;
+    g.rows.push(r);
+  }
+  const sections = [...groups.values()].sort((a, b) => Number(!a.id) - Number(!b.id) || (a.name ?? "").localeCompare(b.name ?? "")).map((g) => (g.id || groups.size === 1 ? g : { ...g, name: "In no group" }));
+  const looksAfter = new Set((mine.data?.groups ?? []).map((g) => g.id));
   const events = rows.reduce((n, r) => n + r.o.events, 0);
 
   return (
-    <Bare email={me.data.email} title={verdict(rows)} lede={`${plural(events, "event")} across ${plural(rows.length, "workspace")} in the last day.`} action={admin && <NewWorkspace />}>
-      <ul aria-label="Workspaces" className="grid gap-3">
-        {rows.map((r) => (
-          <Row key={r.w.id} {...r} />
+    <Bare email={me.data.email} title={verdict(rows)} lede={`${plural(events, "event")} across ${plural(rows.length, "workspace")} in the last day.`} action={
+      admin && (
+        <div className="flex flex-wrap gap-2">
+          <NewGroup />
+          <NewWorkspace />
+        </div>
+      )
+    }>
+      {rows.length > 8 && (
+        <InputGroup className="mb-6 bg-card sm:max-w-80">
+          <InputGroupAddon>
+            <Search />
+          </InputGroupAddon>
+          <InputGroupInput aria-label="Find a workspace" placeholder={`Find one of ${rows.length}`} value={find} onChange={(e) => setFind(e.target.value)} />
+        </InputGroup>
+      )}
+      {/* B306: by group, once there are any. Each keeps what needs a look on top. */}
+      <div className="grid gap-9">
+        {sections.map((g) => (
+          <section key={g.id ?? ""} aria-label={g.name ?? "Workspaces"}>
+            {g.name && (
+              <div className="mb-3 flex items-baseline justify-between gap-4">
+                <h2 className="text-lg font-semibold">{g.name}</h2>
+                {g.id && looksAfter.has(g.id) && (
+                  <Link to={`/groups/${g.id}`} className="text-sm font-medium underline underline-offset-4">
+                    People and workspaces
+                  </Link>
+                )}
+              </div>
+            )}
+            {g.rows.length ? (
+              <ul aria-label={g.id ? `Workspaces in ${g.name}` : "Workspaces"} className="grid gap-3">
+                {g.rows.map((r) => (
+                  <Row key={r.w.id} {...r} />
+                ))}
+              </ul>
+            ) : (
+              <p className="rounded-xl border border-dashed px-5 py-6 text-sm text-muted-foreground">No workspace you are in. Open the group to put some in.</p>
+            )}
+          </section>
         ))}
-      </ul>
+        {!sections.length && <p className="text-muted-foreground">No workspace is called that.</p>}
+      </div>
     </Bare>
   );
 }
@@ -119,7 +170,7 @@ function Row({ w, o, s }: { w: Workspace; o: Overview; s: State }) {
           <span className={cn("size-2 shrink-0 rounded-full", DOT[s.tone])} aria-hidden />
           <span className={s.tone === "fault" ? "" : "text-muted-foreground"}>
             {s.says}
-            {s.fix && (
+            {s.fix && w.role !== "reports" && (
               <>
                 {". "}
                 <Link to={`/w/${w.id}${s.fix.to ? `/${s.fix.to}` : ""}`} className="relative z-10 font-medium whitespace-nowrap text-foreground underline underline-offset-4">
@@ -158,6 +209,30 @@ function Pulse({ hours }: { hours: number[] }) {
   );
 }
 
+function NewGroup() {
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  return (
+    <NameGroup
+      title="New group"
+      action="Make it"
+      save={async (name) => {
+        try {
+          const { group } = await call<{ group: { id: string } }>("POST", "/groups", { name });
+          await qc.invalidateQueries({ queryKey: ["groups"] });
+          navigate(`/groups/${group.id}`);
+          return true;
+        } catch (err) {
+          showError(err);
+          return false;
+        }
+      }}
+    >
+      <Button variant="outline">New group</Button>
+    </NameGroup>
+  );
+}
+
 function NewWorkspace() {
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -167,6 +242,8 @@ function NewWorkspace() {
   const [currency, setCurrency] = useState<string | null>(null);
   // B292: started from nothing, from another client here, or from a file.
   const list = useWorkspaces();
+  const groups = useGroups().data?.groups ?? [];
+  const [group, setGroup] = useState("");
   const [from, setFrom] = useState("");
   const [setup, setSetup] = useState<Setup>();
   const [parts, setParts] = useState<SetupPart[]>([]);
@@ -188,7 +265,7 @@ function NewWorkspace() {
     e.preventDefault();
     setBusy(true);
     try {
-      const r = await call<{ workspace: { id: string }; left: SetupLeft[] }>("POST", "/workspaces", { name: new FormData(e.currentTarget).get("name"), kind, buyers, currency, ...(setup && parts.length && { setup, parts }) });
+      const r = await call<{ workspace: { id: string }; left: SetupLeft[] }>("POST", "/workspaces", { name: new FormData(e.currentTarget).get("name"), kind, buyers, currency, ...(group && { group }), ...(setup && parts.length && { setup, parts }) });
       await qc.invalidateQueries({ queryKey: ["workspaces"] });
       if (setup && parts.length) toast.success("The setup is in your draft", { description: saidOf(r.left) ?? "Fill in each tool's own account, then publish." });
       navigate(`/w/${r.workspace.id}`);
@@ -212,6 +289,25 @@ function NewWorkspace() {
             <DialogDescription>One for each brand or business. It keeps its own events, tools and people.</DialogDescription>
           </DialogHeader>
           <TextField label="Name" name="name" placeholder="Your brand or company" required maxLength={100} autoFocus />
+          {groups.length > 0 && (
+            <Field>
+              <FieldLabel htmlFor="group">Group</FieldLabel>
+              <Select value={group || "none"} onValueChange={(v) => setGroup(v === "none" ? "" : v)}>
+                <SelectTrigger id="group" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">None</SelectItem>
+                  {groups.map((g) => (
+                    <SelectItem key={g.id} value={g.id}>
+                      {g.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {group && <FieldDescription>The group&apos;s people are in it from the start.</FieldDescription>}
+            </Field>
+          )}
           <Field>
             <FieldLabel htmlFor="from">Start from</FieldLabel>
             <Select value={from || "nothing"} onValueChange={(v) => start(v === "nothing" ? "" : v)}>

@@ -65,7 +65,7 @@ export async function harness(now: () => Date = () => new Date(), vendorFetch?: 
   }
 
   // A workspace whose owner is a fresh user, with the other members given.
-  async function workspace(roles: Record<string, { role: "owner" | "marketer" | "privacy" | "viewer"; approver?: boolean }> = {}) {
+  async function workspace(roles: Record<string, { role: "owner" | "marketer" | "privacy" | "viewer" | "reports"; approver?: boolean }> = {}) {
     const admin = await user("admin", { admin: true });
     const created = await admin.post("/api/v1/workspaces", { name: `Shop ${randomBytes(3).toString("hex")}` });
     const ws = created.body.workspace.id as string;

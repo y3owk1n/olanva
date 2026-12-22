@@ -1859,7 +1859,7 @@ test("B292 B293 a new client starts from another one, and publishes what is read
   // Saved as a file, with nothing of the client in it.
   await page.goto(`${page.url().replace(/(\/w\/[^/]+).*/, "$1")}/settings`);
   await page.getByRole("button", { name: "Save this setup" }).click();
-  await page.getByLabel("Name").fill("Clinic setup");
+  await page.getByRole("dialog").getByLabel("Name").fill("Clinic setup");
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Save the file" }).click();
   const got = await download;
@@ -1962,6 +1962,72 @@ test("B305 the console is dark or light as the computer is, until someone picks,
   expect(await ground()).toBe(night);
   await page.emulateMedia({ media: "print" });
   expect(await ground()).not.toBe(night);
+});
+
+test("B306 B307 B308 an admin groups workspaces and gives one person all of them, and a reports role sees numbers only", async ({ page, browser }) => {
+  const shot = (p: Page, name: string) => (process.env["SHOTS"] ? p.screenshot({ path: `${process.env["SHOTS"]}/${name}.png`, fullPage: true }) : undefined);
+  const [root, sam, fay] = [await app.user("Rae", { admin: true }), await app.user("Sam"), await app.user("Fay")];
+  for (const name of ["Acme North", "Acme South", "Birch"]) await app.workspace(name, [[root, "owner"]]);
+  await signIn(page, root);
+  await page.goto(`${app.url}/`);
+  await page.getByRole("button", { name: "New group" }).click();
+  await page.getByRole("dialog").getByLabel("Name").fill("Acme");
+  await page.getByRole("dialog").getByRole("button", { name: "Make it" }).click();
+  await expect(page.getByRole("heading", { name: "Acme", level: 1 })).toBeVisible();
+  for (const name of ["Acme North", "Acme South"]) {
+    await page.getByRole("combobox", { name: "Put a workspace in" }).click();
+    await page.getByRole("option", { name, exact: true }).click();
+    await expect(page.getByRole("button", { name: `Take ${name} out` })).toBeVisible();
+  }
+  const add = async (email: string, role: string, until?: string) => {
+    await page.getByRole("button", { name: "Add person" }).click();
+    const box = page.getByRole("dialog");
+    await box.getByLabel("Email").fill(email);
+    await box.getByRole("combobox", { name: "Role" }).click();
+    await page.getByRole("option", { name: new RegExp(`^${role}`) }).click();
+    if (until) await box.getByLabel("Last day, if it ends").fill(until);
+    await box.getByRole("button", { name: "Add person" }).click();
+    await expect(page.getByRole("list", { name: "People" })).toContainText(email.toLowerCase());
+  };
+  await add(sam.email, "Marketer", "2099-03-14");
+  await add(fay.email, "Reports");
+  await expect(page.getByRole("button", { name: `When access ends for ${sam.email.toLowerCase()}` })).toHaveText("Until Mar 14, 2099");
+  await shot(page, "group");
+  await page.goto(`${app.url}/`);
+  await expect(page.getByRole("list", { name: "Workspaces in Acme" }).getByRole("listitem")).toHaveCount(2);
+  await shot(page, "groups");
+
+  // Sam is in both, and not in the third. The workspace says how they got there.
+  const his = await browser.newPage();
+  await signIn(his, sam);
+  await his.goto(`${app.url}/`);
+  await expect(his.getByRole("list", { name: "Workspaces in Acme" }).getByRole("listitem")).toHaveCount(2);
+  await expect(his.getByText("Birch")).toHaveCount(0);
+  await his.getByRole("link", { name: "Acme North" }).first().click();
+  await his.waitForURL(/\/w\/[^/]+$/);
+  await his.goto(`${his.url()}/settings?tab=people`);
+  await expect(his.getByRole("list", { name: "People" })).toContainText("through Acme");
+  await shot(his, "people");
+  await his.close();
+
+  // Fay has the reports and nothing else, wherever she goes.
+  const hers = await browser.newPage();
+  const asked: string[] = [];
+  hers.on("response", (r) => r.status() === 403 && asked.push(r.url()));
+  await signIn(hers, fay);
+  await hers.goto(`${app.url}/`);
+  await hers.getByRole("link", { name: "Acme North" }).first().click();
+  await expect(hers.getByRole("heading", { name: "Performance", level: 1 })).toBeVisible();
+  await expect(hers.getByRole("navigation", { name: "Workspace" }).getByRole("link")).toHaveText(["Performance", "Journeys", "Ad costs"]);
+  await hers.goto(hers.url().replace("performance", "profiles"));
+  await expect(hers).toHaveURL(/performance/);
+  await hers.getByRole("link", { name: "Journeys" }).click();
+  await expect(hers.getByRole("heading", { name: "Journeys", level: 1 })).toBeVisible();
+  await hers.getByRole("link", { name: "Ad costs" }).click();
+  await expect(hers.getByRole("heading", { name: "Ad costs", level: 1 })).toBeVisible();
+  await shot(hers, "reports");
+  expect(asked).toEqual([]);
+  await hers.close();
 });
 
 test("B277 an empty workspace shows an example of its numbers with the next step, until the first event", async ({ page }) => {

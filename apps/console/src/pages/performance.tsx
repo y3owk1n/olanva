@@ -49,7 +49,17 @@ export function CreditPicker({ model, onChange }: { model: Model; onChange: (m: 
 // Nothing to draw. Before anything has ever come in, an example shows what will be here (B277).
 export function NothingYet({ title, page, example, children }: { title: string; page: string; example: ReactNode; children: ReactNode }) {
   const { ws } = useWorkspace();
+  const reports = ws.role === "reports";
   const sources = useSources().data;
+  if (reports)
+    return (
+      <Empty className="border">
+        <EmptyHeader>
+          <EmptyTitle>{title}</EmptyTitle>
+          <EmptyDescription>{children}</EmptyDescription>
+        </EmptyHeader>
+      </Empty>
+    );
   if (!sources) return null;
   if (sources.some((s) => s.everSent))
     return (
