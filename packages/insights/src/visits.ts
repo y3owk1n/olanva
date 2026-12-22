@@ -20,7 +20,8 @@ type Body = Record<string, any>;
 export function cameWith(body: Body): Came & { says: boolean; by: string | null } {
   const ctx = (body["context"] ?? {}) as Body;
   const page = (ctx["page"] ?? {}) as Body;
-  const text = (v: unknown) => (typeof v === "string" && v !== "" ? v : null);
+  // An address can spell a character no text in Postgres may hold.
+  const text = (v: unknown) => (typeof v === "string" ? v.replaceAll("\0", "") || null : null);
   // Some libraries send the address's query apart, and leave its utm_ tags in it.
   const address = `${text(page["url"]) ?? ""}${text(page["search"]) ?? ""}`;
   const tags = new URLSearchParams(address.includes("?") ? address.slice(address.indexOf("?") + 1).split("#")[0]!.replaceAll("?", "&") : "");

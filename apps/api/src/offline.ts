@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import { identifiersOf, identityRules, route, type Config } from "@olanva/config";
 import { deliveries, identifiers, imports, profileClickIds, profiles, type Tx } from "@olanva/db";
 import { maxAge } from "@olanva/destinations";
-import { paidIn, reportingCurrency } from "@olanva/insights";
+import { paidIn, reportingCurrency, WHEN } from "@olanva/insights";
 import type { SourceEvent } from "@olanva/sources";
 import type { ApiDeps, Env } from "./context.js";
 import { published } from "./drafts.js";
@@ -80,8 +80,8 @@ export function offlineRoutes(deps: ApiDeps) {
         tx.execute<{ place: string; currency: string | null; n: number; value: number; worth: number | null; known: number; clicked: number }>(sql`
           with sold as (
             select distinct on (e.event_id) e.event_id, coalesce(e.body->'context'->>'offline', 'other') as place, case when e.body->'context'->'connector'->>'crm' = 'true' then e.body->'context'->'connector'->>'title' end as crm,
-              coalesce(p.merged_into, p.id) as profile, coalesce(case when e.body->>'timestamp' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+(Z|[+-][0-9]{2}:[0-9]{2})$' then (e.body->>'timestamp')::timestamptz end, e.received_at) as at,
-              case when e.body->'properties'->>'value' ~ '^-?[0-9]{1,15}([.][0-9]+)?$' then (e.body->'properties'->>'value')::numeric end as value, ${paidIn(currency)} as currency,
+              coalesce(p.merged_into, p.id) as profile, coalesce(case when e.body->>'timestamp' ~ ${WHEN} then (e.body->>'timestamp')::timestamptz end, e.received_at) as at,
+              case when e.body->'properties'->>'value' ~ '^-?[0-9]{1,15}([.][0-9]{1,30})?$' then (e.body->'properties'->>'value')::numeric end as value, ${paidIn(currency)} as currency,
               exists (select 1 from jsonb_object_keys(case when jsonb_typeof(e.body->'context'->'clickIds') = 'object' then e.body->'context'->'clickIds' else '{}'::jsonb end) k where k in (${sql.join(types.map((t) => sql`${t}`), sql`, `)})) as own
             from events e join sources s on s.id = e.source_id left join profiles p on p.id = e.profile_id and p.workspace_id = e.workspace_id
             where e.workspace_id = ${ws} and e.received_at >= ${since}::timestamptz and ${off} order by e.event_id, e.id

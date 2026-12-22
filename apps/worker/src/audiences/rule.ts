@@ -10,7 +10,7 @@ type Ctx = { ws: string; now: Date; audiences: Config["audiences"]; currency: st
 const DAY = 86_400_000;
 const text = sql`(t.value #>> '{}')`;
 // A trait as a number or a date, or null when it is not one, so one bad value fails only its comparison.
-const num = sql`(case when jsonb_typeof(t.value) = 'number' then (t.value)::numeric when ${text} ~ '^\\s*-?[0-9]+(\\.[0-9]+)?\\s*$' then ${text}::numeric end)`;
+const num = sql`(case when jsonb_typeof(t.value) = 'number' then (t.value)::numeric when ${text} ~ '^\\s*-?[0-9]{1,100}(\\.[0-9]{1,100})?\\s*$' then ${text}::numeric end)`;
 const date = sql`ol_try_timestamptz(${text})`;
 const CMP = { gt: sql`>`, gte: sql`>=`, lt: sql`<`, lte: sql`<=` } as const;
 

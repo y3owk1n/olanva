@@ -17,7 +17,7 @@ const NOT_KNOWN = "Not known";
 
 export const iso = (ms: number) => sql`${new Date(ms).toISOString()}::timestamptz`;
 // A number sent as a number or as text. Anything else is no value.
-const num = (e: SQL) => sql`(case when ${e} ~ '^-?[0-9]{1,15}([.][0-9]+)?$' then (${e})::numeric end)`;
+const num = (e: SQL) => sql`(case when ${e} ~ '^-?[0-9]{1,15}([.][0-9]{1,30})?$' then (${e})::numeric end)`;
 const prop = (k: string) => sql`(e.body->'properties'->>${sql.raw(`'${k}'`)})`;
 // One person whichever device or id the event had, or null for someone who allowed no id.
 export const person = sql`coalesce(p.merged_into::text, p.id::text, case when not e.ephemeral then e.anonymous_id end)`;
@@ -30,9 +30,12 @@ export const visits = (ws: string, from: number, to: number) => sql`
     from visits where workspace_id = ${ws} and until >= ${iso(from)} and at < ${iso(to)}
   )`;
 
+// A time Postgres can read. It knows no year 0 and no place 16 hours from London, and JavaScript does,
+// so one event with either would break every page that reads it.
+export const WHEN = sql.raw("'^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}([.][0-9]{1,9})?)?(Z|[+-](0[0-9]|1[0-4]):[0-5][0-9])$'");
 // When something happened. What an app or a file brings, or a till sends, can come long after, so its own time counts
 // (B264). A site's or a server's counts when it arrives, as a clock out there may be wrong.
-export const happened = sql`(case when (e.body->'context'->'connector' is not null or e.body->'context'->>'offline' in ('store', 'phone', 'other')) and e.body->>'timestamp' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+(Z|[+-][0-9]{2}:[0-9]{2})$' then least((e.body->>'timestamp')::timestamptz, e.received_at) else e.received_at end)`;
+export const happened = sql`(case when (e.body->'context'->'connector' is not null or e.body->'context'->>'offline' in ('store', 'phone', 'other')) and e.body->>'timestamp' ~ ${WHEN} then least((e.body->>'timestamp')::timestamptz, e.received_at) else e.received_at end)`;
 // Nothing happens after it arrives, so the first check lets the index leave out the rest.
 const within = (from: number, to: number) => sql`e.received_at >= ${iso(from)} and ${happened} >= ${iso(from)} and ${happened} < ${iso(to)}`;
 
