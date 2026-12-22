@@ -7,6 +7,8 @@ export default defineConfig({
   format: "esm",
   platform: "node",
   dts: true,
+  // Never emptied first: a build while pnpm dev runs would pull the kit from under what uses it.
+  clean: false,
   sourcemap: true,
   deps: { alwaysBundle: [/^@fluxwren\//], dts: { alwaysBundle: [/^@fluxwren\//] } },
 });
