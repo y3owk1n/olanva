@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { ChevronRight, FileSpreadsheet, Globe, Plug, Plus, Server, Webhook, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
@@ -119,6 +119,16 @@ export function AddSource() {
   const [search, setSearch] = useState("");
   const apps = (connectors.data ?? []).filter((c) => c.name !== "signed-webhook");
   const hook = connectors.data?.find((c) => c.name === "signed-webhook");
+  // The tools page sends an owner here with the app picked (B244).
+  const [params, setParams] = useSearchParams();
+  const add = params.get("add");
+  const asked = manage ? connectors.data?.find((c) => c.name === add) : undefined;
+  useEffect(() => {
+    if (!asked) return;
+    setPicked({ kind: "app", module: asked });
+    setOpen(true);
+    setParams({}, { replace: true });
+  }, [asked, setParams]);
   const row = (Icon: LucideIcon, title: string, what: string, value: string, onSelect: () => void) => (
     <CommandItem key={value} value={value} onSelect={onSelect} className="gap-3 py-2">
       <Icon className="size-4 text-muted-foreground" />

@@ -29,6 +29,18 @@ export const get = <T>(path: string) => call<T>("GET", path);
 
 export type Role = "owner" | "marketer" | "privacy" | "viewer";
 export type Workspace = { id: string; name: string; kind: "shop" | "leads"; approvals: "off" | "all" | "protected"; role: Role; approver: boolean };
+// B243: one workspace at a glance. Hours run oldest to newest.
+export type Overview = {
+  id: string;
+  hours: number[];
+  events: number;
+  lastEventAt: string | null;
+  alerts: string[];
+  failed: { name: string; title: string; count: number }[];
+  changes: number;
+  destinations: { name: string; module: string; title: string; enabled: boolean; stopped: boolean }[];
+  sources: { id: string; name: string; module: string | null }[];
+};
 export type Me = { email: string; instanceAdmin: boolean; mail: boolean };
 
 export type PrivacyRequest = {
@@ -165,10 +177,26 @@ export type JsonSchema = {
 // D37: where a plugin stands in the plugin index. Built-ins come with Fluxwren.
 export type Tier = "built-in" | "verified" | "community";
 // A plugin the index lists that isn't installed here yet (B239).
-export type Listed = { package: string; name: string; title: string; category: Module["category"]; tier: Tier; description: string };
+export type Listed = { package: string; kind: "destination" | "source"; name: string; title: string; category: Module["category"]; tier: Tier; description: string; owner: string; repo: string };
+// What a plugin says one of its tools does (B201).
+export type Declared = { kind: "destination" | "source"; name: string; title: string; hosts: string[]; purposes: string[]; browser?: string };
+export type InstalledPlugin = {
+  package: string;
+  version: string;
+  integrity: string;
+  modules: { modules: Declared[] };
+  browser: boolean;
+  installedBy: string;
+  installedAt: string;
+  tier: Tier | null;
+  // Every workspace that uses it, which removing it waits on.
+  usedBy: string[];
+  status: "loaded" | "refused" | "loading";
+  reason?: string;
+};
 export type Module = {
   // The plugin that adds it, unless it comes with Fluxwren.
-  plugin: { package: string; tier: Tier | null } | null;
+  plugin: { package: string; tier: Tier | null; description: string | null } | null;
   name: string;
   title: string;
   category: "ads" | "analytics" | "messaging" | "warehouse" | "other";

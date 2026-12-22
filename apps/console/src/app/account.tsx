@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronsUpDown, KeyRound, LayoutGrid, LogOut, Puzzle } from "lucide-react";
+import { ChevronsUpDown, Blocks, KeyRound, LayoutGrid, LogOut } from "lucide-react";
 import { toast } from "sonner";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -13,8 +13,8 @@ import { TextField } from "@/components/text-field";
 
 const initials = (email: string) => email.slice(0, 2).toUpperCase();
 
-// The signed-in user: change password, sign out, and for an instance admin the instance pages.
-export function Account({ email, instanceAdmin = false, compact = false }: { email: string; instanceAdmin?: boolean; compact?: boolean }) {
+// The signed-in user: change password, sign out, and the pages outside a workspace.
+export function Account({ email, compact = false }: { email: string; compact?: boolean }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [changing, setChanging] = useState(false);
@@ -38,7 +38,8 @@ export function Account({ email, instanceAdmin = false, compact = false }: { ema
         <DropdownMenuContent align="end" side={compact ? "bottom" : "top"} className="w-60">
           <DropdownMenuLabel className="truncate font-normal text-muted-foreground">{email}</DropdownMenuLabel>
           <DropdownMenuSeparator />
-          {instanceAdmin && (
+          {/* The pages outside a workspace carry these in their header. */}
+          {!compact && (
             <>
               <DropdownMenuItem asChild>
                 <Link to="/">
@@ -46,8 +47,8 @@ export function Account({ email, instanceAdmin = false, compact = false }: { ema
                 </Link>
               </DropdownMenuItem>
               <DropdownMenuItem asChild>
-                <Link to="/plugins">
-                  <Puzzle /> Plugins
+                <Link to="/tools">
+                  <Blocks /> Tools
                 </Link>
               </DropdownMenuItem>
               <DropdownMenuSeparator />

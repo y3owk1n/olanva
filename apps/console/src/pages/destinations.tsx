@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { useEffect, useState, type FormEvent } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { DEFAULT_CONSENT } from "@fluxwren/consent";
@@ -30,20 +30,20 @@ import { SavedInput } from "@/lib/saved-input";
 import { TIER, TierBadge } from "@/components/tier-badge";
 import { can, Failed, showError, useDraft, useMe, useWorkspace } from "@/lib/workspace";
 
-const CATEGORY: Record<Module["category"], string> = { ads: "Ad platforms", analytics: "Analytics", messaging: "Messaging", warehouse: "Warehouses", other: "Other" };
+export const CATEGORY: Record<Module["category"], string> = { ads: "Ad platforms", analytics: "Analytics", messaging: "Messaging", warehouse: "Warehouses", other: "CRM and other" };
 const NAME = /^[a-z][a-z0-9_-]{0,62}$/;
 
 // A plugin can add a tool while the console is open (B235), so the list is looked at again after a minute.
-const catalogueQuery = { queryKey: ["catalogue"], queryFn: () => get<{ modules: Module[]; listed: Listed[]; stopped: { name: string; title: string }[] }>("/catalogue"), staleTime: 60_000 };
+const catalogueQuery = { queryKey: ["catalogue"], queryFn: () => get<{ modules: Module[]; listed: Listed[]; stopped: { name: string; title: string; package: string }[] }>("/catalogue"), staleTime: 60_000 };
 export function useCatalogue() {
   return useQuery({ ...catalogueQuery, select: (r) => r.modules });
 }
 // B239: the plugins the index lists that aren't installed here.
-function useListed() {
+export function useListed() {
   return useQuery({ ...catalogueQuery, select: (r) => r.listed });
 }
 // B242: tools whose plugin is installed but not running.
-function useStopped() {
+export function useStopped() {
   return useQuery({ ...catalogueQuery, select: (r) => r.stopped });
 }
 function useConnections() {
@@ -64,7 +64,7 @@ export function KindIcon({ module, className }: { module: Module | undefined; cl
 }
 
 // What a tool does with events, in a few words.
-const does = (m: Module) =>
+export const does = (m: Module) =>
   m.category === "warehouse" ? "Every event, for your own queries" : m.events ? "Audiences, traits and chosen events" : m.audience ? "Audiences for ads" : m.browser ? "Site and server events" : "Server events";
 
 export function Destinations() {
@@ -164,12 +164,22 @@ export function Destinations() {
 
 function AddDestination() {
   const catalogue = useCatalogue();
-  const listed = useListed();
+  const listed = useListed().data?.filter((l) => l.kind === "destination");
   const [module, setModule] = useState<Module>();
   const [wanted, setWanted] = useState<Listed>();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const webhook = catalogue.data?.find((m) => m.name === "webhook");
+  // The tools page sends people here with the tool picked (B244).
+  const [params, setParams] = useSearchParams();
+  const add = params.get("add");
+  const asked = catalogue.data?.find((m) => m.name === add);
+  useEffect(() => {
+    if (!asked) return;
+    setModule(asked);
+    setOpen(true);
+    setParams({}, { replace: true });
+  }, [asked, setParams]);
 
   return (
     <Dialog
@@ -214,7 +224,7 @@ function AddDestination() {
                         Send by webhook
                       </Button>
                     )}
-                    <CopyButton value={`Could you add ${search.trim() || "this tool"} to Fluxwren as a plugin? We'd like to send our events to it. Plugins are added under Plugins in the account menu.`} label="Copy a request for a plugin" text="Copy request" />
+                    <CopyButton value={`Could you add ${search.trim() || "this tool"} to Fluxwren as a plugin? We'd like to send our events to it. Tools are added at ${location.origin}/tools`} label="Copy a request for a plugin" text="Copy request" />
                   </div>
                 </CommandEmpty>
                 {Object.entries(CATEGORY).map(([k, title]) => {
@@ -233,9 +243,9 @@ function AddDestination() {
                     </CommandGroup>
                   );
                 })}
-                {!!listed.data?.length && (
+                {!!listed?.length && (
                   <CommandGroup heading="Not installed yet">
-                    {listed.data.map((l) => (
+                    {listed.map((l) => (
                       <CommandItem key={`${l.package}:${l.name}`} value={`${l.title} ${CATEGORY[l.category]} ${l.package}`} onSelect={() => setWanted(l)} className="py-2">
                         <span className="min-w-0 flex-1 px-1">
                           <span className="block truncate font-medium">{l.title}</span>
@@ -276,11 +286,11 @@ function NotInstalled({ plugin, onBack }: { plugin: Listed; onBack: () => void }
         </Button>
         {admin ? (
           <Button asChild>
-            <Link to={`/plugins?package=${encodeURIComponent(plugin.package)}`}>Review and install</Link>
+            <Link to={`/tools?package=${encodeURIComponent(plugin.package)}`}>Review and install</Link>
           </Button>
         ) : (
           <CopyButton
-            value={`Could you add ${plugin.title} to Fluxwren? We'd like to send our events to it. It's the plugin ${plugin.package}: ${location.origin}/plugins?package=${encodeURIComponent(plugin.package)}`}
+            value={`Could you add ${plugin.title} to Fluxwren? We'd like to send our events to it. It's the plugin ${plugin.package}: ${location.origin}/tools?package=${encodeURIComponent(plugin.package)}`}
             label="Copy a request for an admin"
             text="Copy request"
           />
@@ -519,11 +529,11 @@ export function DestinationView() {
           {admin ? (
             <EmptyContent>
               <Button asChild variant="outline">
-                <Link to="/plugins">See why in Plugins</Link>
+                <Link to={stopped ? `/tools?tool=${stopped.name}` : "/tools"}>{stopped ? "See why" : "Open Tools"}</Link>
               </Button>
             </EmptyContent>
           ) : (
-            stopped && <EmptyDescription>An admin can see why under Plugins.</EmptyDescription>
+            stopped && <EmptyDescription>An admin can see why under Tools.</EmptyDescription>
           )}
         </Empty>
       </>

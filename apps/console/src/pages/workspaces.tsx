@@ -1,29 +1,161 @@
 import { useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronRight } from "lucide-react";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Building2, ChevronRight, Plus } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemSeparator, ItemTitle } from "@/components/ui/item";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { TextField } from "@/components/text-field";
 import { Bare } from "@/app/bare";
-import { ApiFailure, call, type Workspace } from "@/lib/api";
-import { showError, useMe, useWorkspaces } from "@/lib/workspace";
+import { ApiFailure, call, type Overview, type Workspace } from "@/lib/api";
+import { ago, count, plural } from "@/lib/format";
+import { useOverview } from "@/lib/overview";
+import { cn } from "@/lib/utils";
+import { Failed, showError, useMe, useWorkspaces } from "@/lib/workspace";
+
+type State = { tone: "fault" | "quiet" | "new" | "flow"; says: string; fix?: { label: string; to: string } };
 
 const ROLE: Record<Workspace["role"], string> = { owner: "Owner", marketer: "Marketer", privacy: "Privacy", viewer: "Viewer" };
 
+// The first thing wrong with a workspace, else how it is doing.
+function stateOf(o: Overview): State {
+  const stopped = o.destinations.find((d) => d.enabled && d.stopped);
+  if (o.alerts.length) return { tone: "fault", says: o.alerts.length === 1 ? o.alerts[0]! : `${o.alerts.length} alerts are open`, fix: { label: "See alerts", to: "health" } };
+  if (stopped) return { tone: "fault", says: `${stopped.title} has stopped. Its events wait for up to a day`, fix: { label: "See what to do", to: `destinations/${stopped.name}` } };
+  const [worst] = [...o.failed].sort((a, b) => b.count - a.count);
+  if (worst) return { tone: "fault", says: `${plural(worst.count, "event")} didn't reach ${worst.title}`, fix: { label: "See why", to: "health" } };
+  if (!o.lastEventAt) return { tone: "new", says: "Waiting for its first event", fix: { label: "Finish setup", to: "" } };
+  if (o.events === 0) return { tone: "quiet", says: `No events for a day. The last came ${ago(o.lastEventAt)}`, fix: { label: "Check its sources", to: "sources" } };
+  const on = o.destinations.filter((d) => d.enabled).length;
+  return { tone: "flow", says: on ? `Flowing to ${plural(on, "tool")}` : "Events arrive, but go to no tool yet", ...(on ? {} : { fix: { label: "Add a tool", to: "destinations" } }) };
+}
+const DOT: Record<State["tone"], string> = { fault: "bg-fault", quiet: "bg-caution", new: "border-2 border-muted-foreground/50", flow: "bg-flow" };
+const RANK: Record<State["tone"], number> = { fault: 0, quiet: 1, new: 2, flow: 3 };
+
+function verdict(rows: { w: Workspace; s: State }[]): string {
+  const bad = rows.filter((r) => r.s.tone === "fault" || r.s.tone === "quiet");
+  if (bad.length === 1) return `${bad[0]!.w.name} needs a look`;
+  if (bad.length) return `${bad.length} workspaces need a look`;
+  return rows.some((r) => r.s.tone === "flow") ? "Everything is flowing" : "Ready when your events are";
+}
+
+// B243: where someone with several workspaces starts.
 export function Workspaces() {
   const me = useMe();
   const list = useWorkspaces();
-  const navigate = useNavigate();
-  const qc = useQueryClient();
-  const [busy, setBusy] = useState(false);
+  const overview = useOverview();
 
   if (me.error instanceof ApiFailure && me.error.status === 401) return <Navigate to="/sign-in" replace />;
   if (!me.data || !list.data) return null;
   if (list.data.length === 1 && !me.data.instanceAdmin) return <Navigate to={`/w/${list.data[0]!.id}`} replace />;
+  const admin = me.data.instanceAdmin;
 
+  if (list.data.length === 0)
+    return (
+      <Bare email={me.data.email} title="Welcome to Fluxwren">
+        <Empty className="border">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <Building2 />
+            </EmptyMedia>
+            <EmptyTitle>{admin ? "Create your first workspace" : "You're not in a workspace yet"}</EmptyTitle>
+            <EmptyDescription>{admin ? "One for each brand or shop. It keeps its own events, tools and people." : "Ask a workspace owner to add you. It shows up here as soon as they do."}</EmptyDescription>
+          </EmptyHeader>
+          {admin && (
+            <EmptyContent>
+              <NewWorkspace />
+            </EmptyContent>
+          )}
+        </Empty>
+      </Bare>
+    );
+  if (overview.error)
+    return (
+      <Bare email={me.data.email} title="Workspaces">
+        <Failed error={overview.error} retry={() => overview.refetch()} />
+      </Bare>
+    );
+  if (!overview.data) return <Bare email={me.data.email} title="Workspaces">{null}</Bare>;
+
+  const rows = list.data
+    .flatMap((w) => {
+      const o = overview.data.find((x) => x.id === w.id);
+      return o ? [{ w, o, s: stateOf(o) }] : [];
+    })
+    .sort((a, b) => RANK[a.s.tone] - RANK[b.s.tone] || b.o.events - a.o.events || a.w.name.localeCompare(b.w.name));
+  const events = rows.reduce((n, r) => n + r.o.events, 0);
+
+  return (
+    <Bare email={me.data.email} title={verdict(rows)} lede={`${plural(events, "event")} across ${plural(rows.length, "workspace")} in the last day.`} action={admin && <NewWorkspace />}>
+      <ul aria-label="Workspaces" className="grid gap-3">
+        {rows.map((r) => (
+          <Row key={r.w.id} {...r} />
+        ))}
+      </ul>
+    </Bare>
+  );
+}
+
+// The whole row opens the workspace. Its fix goes straight to the page that has it.
+function Row({ w, o, s }: { w: Workspace; o: Overview; s: State }) {
+  return (
+    <li className="group relative grid items-center gap-x-8 gap-y-4 rounded-xl border bg-card p-5 transition-colors duration-150 hover:border-foreground/30 md:grid-cols-[minmax(0,1fr)_15rem_6rem_1rem]">
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <Link to={`/w/${w.id}`} className="truncate rounded-sm text-lg font-semibold outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50">
+            {w.name}
+          </Link>
+          <span className="text-sm text-muted-foreground">{ROLE[w.role]}</span>
+          {o.changes > 0 && <Badge className="bg-draft/10 text-draft">{plural(o.changes, "unpublished change")}</Badge>}
+        </div>
+        <p className="mt-1.5 flex items-baseline gap-2 text-sm">
+          <span className={cn("size-2 shrink-0 rounded-full", DOT[s.tone])} aria-hidden />
+          <span className={s.tone === "fault" ? "" : "text-muted-foreground"}>
+            {s.says}
+            {s.fix && (
+              <>
+                {". "}
+                <Link to={`/w/${w.id}${s.fix.to ? `/${s.fix.to}` : ""}`} className="relative z-10 font-medium whitespace-nowrap text-foreground underline underline-offset-4">
+                  {s.fix.label}
+                </Link>
+              </>
+            )}
+          </span>
+        </p>
+      </div>
+      <Link to={`/w/${w.id}`} tabIndex={-1} className="relative z-10">
+        <Pulse hours={o.hours} />
+      </Link>
+      <p className="md:text-right">
+        <span className="block text-2xl leading-none font-semibold tabular-nums">{count(o.events)}</span>
+        <span className="text-xs text-muted-foreground">last 24 hours</span>
+      </p>
+      <ChevronRight className="size-4 text-muted-foreground transition-transform duration-150 ease-out max-md:hidden [@media(hover:hover)]:group-hover:translate-x-0.5" aria-hidden />
+    </li>
+  );
+}
+
+// The last 24 hours, one bar an hour, against this workspace's own busiest hour.
+function Pulse({ hours }: { hours: number[] }) {
+  const top = Math.max(...hours, 1);
+  const busiest = hours.indexOf(Math.max(...hours));
+  const at = (i: number) => (i === 23 ? "in the last hour" : `${24 - i} hours ago`);
+  return (
+    <div role="img" aria-label={hours[busiest] ? `Events by the hour. Busiest ${at(busiest)}, with ${count(hours[busiest]!)}.` : "No events in the last day."} className="flex h-10 items-end gap-0.5">
+      {hours.map((n, i) => (
+        <span key={i} title={`${plural(n, "event")} ${at(i)}`} className="flex h-full flex-1 items-end">
+          <span className={cn("w-full rounded-t-xs", n ? "bg-flow/70 hover:bg-flow" : "bg-border")} style={{ height: n ? `${Math.max(10, (n / top) * 100)}%` : "2px" }} />
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function NewWorkspace() {
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState(false);
   async function create(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setBusy(true);
@@ -37,52 +169,27 @@ export function Workspaces() {
       setBusy(false);
     }
   }
-
   return (
-    <Bare email={me.data.email} instanceAdmin={me.data.instanceAdmin} title="Workspaces" lede={list.data.length === 0 ? (me.data.instanceAdmin ? "Create the first one below." : "You are not in a workspace yet. Ask a workspace owner to add you.") : undefined}>
-      {list.data.length > 0 && (
-        <ItemGroup aria-label="Workspaces" className="rounded-xl border bg-card">
-          {list.data.map((w, i) => (
-            <div role="listitem" key={w.id}>
-              {i > 0 && <ItemSeparator />}
-              <Item asChild className="rounded-none hover:bg-accent/50">
-                <Link to={`/w/${w.id}`}>
-                  <ItemMedia>
-                    <Avatar className="size-9 rounded-lg">
-                      <AvatarFallback className="rounded-lg bg-primary text-sm font-semibold text-primary-foreground">{w.name.slice(0, 1).toUpperCase()}</AvatarFallback>
-                    </Avatar>
-                  </ItemMedia>
-                  <ItemContent>
-                    <ItemTitle className="text-base">{w.name}</ItemTitle>
-                    <ItemDescription>{ROLE[w.role]}</ItemDescription>
-                  </ItemContent>
-                  <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
-                </Link>
-              </Item>
-            </div>
-          ))}
-        </ItemGroup>
-      )}
-      {me.data.instanceAdmin && (
-        <form onSubmit={create} className="mt-8 grid gap-3 rounded-xl border bg-card p-5">
-          <Field>
-            <FieldLabel htmlFor="ws-name">New workspace</FieldLabel>
-            <div className="flex flex-wrap gap-2">
-              <Input id="ws-name" name="name" placeholder="The shop's name" required maxLength={100} className="min-w-0 flex-1 basis-56" />
-              <Button type="submit" disabled={busy}>
-                Create workspace
-              </Button>
-            </div>
-            <FieldDescription>
-              Add destinations and sources from npm for every workspace in{" "}
-              <Link to="/plugins" className="underline underline-offset-4">
-                Plugins
-              </Link>
-              .
-            </FieldDescription>
-          </Field>
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button>
+          <Plus /> New workspace
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <form onSubmit={create} className="grid gap-4">
+          <DialogHeader>
+            <DialogTitle>New workspace</DialogTitle>
+            <DialogDescription>One for each brand or shop. It keeps its own events, tools and people.</DialogDescription>
+          </DialogHeader>
+          <TextField label="Name" name="name" placeholder="The shop's name" required maxLength={100} autoFocus />
+          <DialogFooter>
+            <Button type="submit" disabled={busy}>
+              Create workspace
+            </Button>
+          </DialogFooter>
         </form>
-      )}
-    </Bare>
+      </DialogContent>
+    </Dialog>
   );
 }

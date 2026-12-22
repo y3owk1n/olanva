@@ -69,14 +69,43 @@ test("B142 the console shows only the workspaces the user belongs to, with their
   const hidden = await app.workspace("Someone else's shop", [[other, "owner"]]);
 
   await signIn(page, kim);
-  const list = page.getByRole("list");
-  await expect(list.getByRole("link")).toHaveText([/Kim's agency client\s*Viewer/, /Kim's shop\s*Owner/]);
+  const rows = page.getByRole("list", { name: "Workspaces" }).getByRole("listitem");
+  await expect(rows).toHaveText([/Kim's agency client\s*Viewer/, /Kim's shop\s*Owner/]);
   await expect(page.getByText("Someone else's shop")).toHaveCount(0);
 
   await page.goto(`${app.url}/w/${hidden}`);
   await expect(page).toHaveURL(`${app.url}/`);
   await page.goto(`${app.url}/w/${shop}/settings`);
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+});
+
+test("B243 B244 someone with several workspaces sees which one needs them, and sets a tool up from the tools page", async ({ page }) => {
+  const kim = await app.user("Kim");
+  const busy = await app.workspace("Busy shop", [[kim, "owner"]]);
+  await app.workspace("Client shop", [[kim, "viewer"]]);
+  const s = await app.sources(busy);
+  await signIn(page, kim);
+  const row = (name: string) => page.getByRole("list", { name: "Workspaces" }).getByRole("listitem").filter({ hasText: name });
+  await expect(row("Busy shop")).toContainText("Waiting for its first event");
+  await s.fromServer([{ type: "track", event: "Signed Up", messageId: crypto.randomUUID(), userId: "u-1" }]);
+  await app.work();
+  await page.reload();
+  await expect(row("Busy shop")).toContainText("Events arrive, but go to no tool yet");
+  await expect(row("Busy shop")).toContainText("1last 24 hours");
+
+  // From a tool straight into setting it up, in the one workspace they can change.
+  await page.getByRole("link", { name: "Tools", exact: true }).click();
+  await page.getByLabel("Search tools").fill("webhook");
+  await page.getByRole("button", { name: /^Webhook/ }).click();
+  await page.getByRole("link", { name: "Set up" }).click();
+  await page.waitForURL(new RegExp(`/w/${busy}/destinations`));
+  await page.getByLabel("Name").fill("orders");
+  await page.getByLabel("URL").fill(vendor.url);
+  await page.getByRole("button", { name: "Add to draft" }).click();
+  await page.waitForURL(/\/destinations\/orders$/);
+  await publish(page);
+  await page.goto(`${app.url}/tools`);
+  await expect(page.getByRole("region", { name: "In use" })).toContainText("Used by Busy shop");
 });
 
 test("B124 a saved vendor secret shows only that it is set and its last four characters, and reaches the vendor", async ({ page }) => {

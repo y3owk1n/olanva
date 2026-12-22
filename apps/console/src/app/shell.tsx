@@ -115,7 +115,7 @@ export function Shell() {
             </nav>
           </SidebarContent>
           <SidebarFooter className="px-3 pb-4">
-            <Account email={me.data.email} instanceAdmin={me.data.instanceAdmin} />
+            <Account email={me.data.email} />
           </SidebarFooter>
         </Sidebar>
         <SidebarInset className="min-w-0">
@@ -170,7 +170,7 @@ function WorkspaceSwitcher({ current, all, admin }: { current: Workspace; all: W
             {w.id === current.id && <Check className="size-4" />}
           </DropdownMenuItem>
         ))}
-        {admin && (
+        {(admin || all.length > 1) && (
           <>
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={() => navigate("/")}>All workspaces</DropdownMenuItem>
