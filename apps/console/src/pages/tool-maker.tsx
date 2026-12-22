@@ -301,8 +301,8 @@ function Fields({ rows, onChange, tried }: { rows: FieldRow[]; onChange: (r: Fie
                   ))}
                   <SelectGroup>
                     <SelectLabel>Something else</SelectLabel>
-                    <SelectItem value="detail">Another detail of the event</SelectItem>
-                    <SelectItem value="text">The same text every time</SelectItem>
+                    <SelectItem value="detail">Other detail</SelectItem>
+                    <SelectItem value="text">Fixed text</SelectItem>
                   </SelectGroup>
                 </SelectContent>
               </Select>
