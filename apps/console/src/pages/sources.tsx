@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { ChevronRight, FileSpreadsheet, Globe, Plug, Plus, Server, Webhook, type LucideIcon } from "lucide-react";
+import { ChevronRight, FileSpreadsheet, Globe, Megaphone, Plug, Plus, Server, Webhook, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -12,6 +12,7 @@ import { TextField } from "@/components/text-field";
 import { PageHeader } from "@/app/shell";
 import { call, get, mayUse, type Connector, type Source } from "@/lib/api";
 import { ago, count } from "@/lib/format";
+import { money } from "@/lib/insights";
 import { cn } from "@/lib/utils";
 import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
 import { AppForm, NAME, useConnectors } from "./source";
@@ -21,7 +22,7 @@ export const useSources = (refetchInterval?: number) => {
   return useQuery({ queryKey: ["sources", path], queryFn: () => get<{ sources: Source[] }>(`${path}/sources`).then((r) => r.sources), ...(refetchInterval && { refetchInterval }) });
 };
 
-export const sourceIcon = (s: Pick<Source, "type" | "module">): LucideIcon => (s.type === "browser" ? Globe : s.type === "server" ? Server : s.module === "signed-webhook" ? Webhook : Plug);
+export const sourceIcon = (s: Pick<Source, "type" | "module" | "cost">): LucideIcon => (s.type === "browser" ? Globe : s.type === "server" ? Server : s.module === "signed-webhook" ? Webhook : s.cost ? Megaphone : Plug);
 const host = (o: string) => o.replace(/^https?:\/\//, "");
 
 // What a source is, in a few words.
@@ -90,6 +91,13 @@ export function Sources() {
 }
 
 export function Activity({ s, className }: { s: Source; className?: string }) {
+  if (s.cost)
+    return (
+      <span className={cn("flex items-center gap-1.5", className)}>
+        <span className={cn("size-2 rounded-full", s.cost.error ? "bg-fault" : s.cost.readAt ? "bg-flow" : "bg-muted-foreground/40")} />
+        {s.cost.error ? "Needs a look" : s.cost.spend ? <span>{money(s.cost.spend, s.cost.currency)} <span className="text-muted-foreground">in 30 days</span></span> : <span className="text-muted-foreground">{s.cost.readAt ? "No spend in 30 days" : "Reading for the first time"}</span>}
+      </span>
+    );
   if (!s.lastEventAt) return <span className={cn("text-muted-foreground", className)}>{s.everSent ? "Quiet for over a week" : s.type === "browser" ? "Not set up yet" : "Nothing yet"}</span>;
   return (
     <span className={cn("flex items-center gap-1.5", className)}>
@@ -183,7 +191,7 @@ export function AddSource() {
                   {row(FileSpreadsheet, "A CSV file", "Customers from a spreadsheet, once", "csv file import spreadsheet", () => navigate("../import", { relative: "path" }))}
                 </CommandGroup>
                 {manage && apps.length > 0 && (
-                  <CommandGroup heading="Apps">{apps.map((c) => row(Plug, c.title, c.kind === "pull" ? "Read every five minutes" : "Sends as things happen", `${c.title} app`, () => setPicked({ kind: "app", module: c })))}</CommandGroup>
+                  <CommandGroup heading="Apps">{apps.map((c) => row(Plug, c.title, c.kind === "pull" ? "Read every five minutes" : c.kind === "costs" ? "What each campaign costs, hourly" : "Sends as things happen", `${c.title} app`, () => setPicked({ kind: "app", module: c })))}</CommandGroup>
                 )}
                 {manage && hook && <CommandGroup heading="Anything else">{row(Webhook, "Any app that sends webhooks", "Forms, payments, anything with a webhook", "webhook any other app custom", () => setPicked({ kind: "app", module: hook }))}</CommandGroup>}
               </CommandList>

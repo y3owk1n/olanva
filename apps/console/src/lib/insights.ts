@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router";
-import type { Side, Totals } from "@fluxwren/insights/words";
+import type { Side, Spend, Totals } from "@fluxwren/insights/words";
 import { get } from "@/lib/api";
 import { useWorkspace } from "@/lib/workspace";
 
@@ -23,6 +23,7 @@ export type Performance = {
   channels: ({ channel: string } & Brought)[];
   campaigns: ({ campaign: string; channel: string } & Brought)[];
   products: { id: string; name: string | null; units: number; sales: number }[];
+  spend: Spend | null;
 };
 export type Journeys = {
   days: number;

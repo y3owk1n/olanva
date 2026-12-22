@@ -22,6 +22,7 @@ import { PageHeader } from "@/app/shell";
 import { call, get, type Connector, type JsonSchema, type Source, type SourceHealth } from "@/lib/api";
 import { DayCounts } from "@/lib/day-counts";
 import { ago, count } from "@/lib/format";
+import { money } from "@/lib/insights";
 import { cn } from "@/lib/utils";
 import { SendToEngineer } from "./home";
 import { Activity, sourceIcon } from "./sources";
@@ -148,7 +149,7 @@ export function AppForm({ module, onBack, onDone }: { module: Connector; onBack:
     <form onSubmit={submit} className="grid gap-5">
       <DialogHeader>
         <DialogTitle>{module.name === "signed-webhook" ? "Connect an app by webhook" : `Connect ${module.title}`}</DialogTitle>
-        <DialogDescription>Its records arrive as events, like any other source.</DialogDescription>
+        <DialogDescription>{module.kind === "costs" ? "What each campaign costs, next to what it brought. Fluxwren only reads, and changes nothing there." : "Its records arrive as events, like any other source."}</DialogDescription>
       </DialogHeader>
       <FieldGroup>
         {module.guide.length > 0 && (
@@ -161,7 +162,7 @@ export function AppForm({ module, onBack, onDone }: { module: Connector; onBack:
             ))}
           </ol>
         )}
-        <TextField label="Name" name="__name" required placeholder={module.name} hint="Lowercase, as it shows in event lists." />
+        <TextField label="Name" name="__name" required defaultValue={module.name} hint="Lowercase, as it shows in your lists." />
         {module.secrets.map((k) => (
           <TextField key={k} label={words(k)} name={`__secret_${k}`} type="password" required hint="Stored sealed. Only its last four characters are shown again." />
         ))}
@@ -199,7 +200,7 @@ export function SourcePage() {
   if (!sources.data) return null;
   if (!source) return <p className="text-muted-foreground">No such source.</p>;
   const Icon = sourceIcon(source);
-  const lede = source.type === "browser" ? `Your website, ${source.origins.map((o) => o.replace(/^https?:\/\//, "")).join(", ")}` : source.type === "server" ? "Your server" : module && (module.kind === "pull" ? `${module.title}, read every five minutes` : `${module.title}, sending to its own address`);
+  const lede = source.type === "browser" ? `Your website, ${source.origins.map((o) => o.replace(/^https?:\/\//, "")).join(", ")}` : source.type === "server" ? "Your server" : module && (module.kind === "pull" ? `${module.title}, read every five minutes` : module.kind === "costs" ? `${module.title}, read every hour` : `${module.title}, sending to its own address`);
   return (
     <>
       <Link to="../../sources" relative="path" className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
@@ -244,7 +245,8 @@ function AppBody({ source, module }: { source: Source; module: Connector | undef
   }
 
   const h = health.data;
-  const pull = module?.kind === "pull";
+  const costs = module?.kind === "costs";
+  const pull = module?.kind === "pull" || costs;
   return (
     <>
       {health.error && <Failed error={health.error} retry={() => health.refetch()} />}
@@ -252,12 +254,12 @@ function AppBody({ source, module }: { source: Source; module: Connector | undef
           <>
             {pull ? (
               <Panel id="pull" title={`Reading from ${module!.title}`}>
-                <p className="text-sm">{h.lastOkAt ? `Last good read ${ago(h.lastOkAt)}.` : "Not read yet. The first read starts within five minutes and takes only what changed since you connected."}</p>
+                <p className="text-sm">{h.lastOkAt ? `Last good read ${ago(h.lastOkAt)}.` : costs ? "Not read yet. The first read starts within a minute and takes the last 90 days." : "Not read yet. The first read starts within five minutes and takes only what changed since you connected."}</p>
                 {h.lastError && (
                   <Alert variant="destructive" className="mt-3">
                     <TriangleAlert />
                     <AlertTitle>The last read failed {ago(h.lastError.at)}</AlertTitle>
-                    <AlertDescription>{h.lastError.message}. The next read continues from where the last good one stopped.</AlertDescription>
+                    <AlertDescription>{h.lastError.message}. {costs ? "It tries again within the hour." : "The next read continues from where the last good one stopped."}</AlertDescription>
                   </Alert>
                 )}
               </Panel>
@@ -282,7 +284,23 @@ function AppBody({ source, module }: { source: Source; module: Connector | undef
                 )}
               </Panel>
             )}
-            <Panel id="received" title="What arrived">
+            {costs && source.cost && (
+              <Panel id="cost" title="What it cost">
+                <p className="text-sm">
+                  {source.cost.spend ? (
+                    <>
+                      <span className="font-semibold">{money(source.cost.spend, source.cost.currency)}</span> in the last 30 days.{" "}
+                      <Link to="../../performance" relative="path" className="font-medium underline underline-offset-4">
+                        See what it brought
+                      </Link>
+                    </>
+                  ) : (
+                    "Nothing in the last 30 days."
+                  )}
+                </p>
+              </Panel>
+            )}
+            {!costs && <Panel id="received" title="What arrived">
               <div className="grid gap-5 sm:grid-cols-2">
                 {!pull && <p className="text-sm sm:col-span-2">{h.lastOkAt ? `Last good webhook ${ago(h.lastOkAt)}.` : "Nothing has arrived yet."}</p>}
                 {pull && h.days.length === 0 && <p className="text-sm sm:col-span-2">Nothing has changed in {module!.title} since you connected.</p>}
@@ -294,8 +312,8 @@ function AppBody({ source, module }: { source: Source; module: Connector | undef
                   </>
                 )}
               </div>
-            </Panel>
-            <Panel id="rejected" title="Turned away">
+            </Panel>}
+            {!costs && <Panel id="rejected" title="Turned away">
               {h.rejections.length === 0 ? (
                 <p className="text-sm text-muted-foreground">Nothing has been turned away.</p>
               ) : (
@@ -318,7 +336,7 @@ function AppBody({ source, module }: { source: Source; module: Connector | undef
                   ))}
                 </ul>
               )}
-            </Panel>
+            </Panel>}
           </>
         )}
         {module && (

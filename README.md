@@ -19,6 +19,8 @@ needs it, from the browser, the server or both, with consent attached.
   Discord each week.
 - **Where people leave.** See the way from each channel to a purchase, and turn
   the people who stopped into an audience in one click.
+- **What your ads gave back.** Connect Meta Ads and Google Ads, and see each
+  campaign's cost next to the orders, leads or deals it brought.
 - **For shops, for B2B, and for both.** Follow orders, or leads through to the
   deal your CRM closes weeks later, credited to the ad that started it.
 - **One event, every tool.** `Order Completed` becomes Meta's `Purchase`, GA4's
@@ -47,6 +49,7 @@ needs it, from the browser, the server or both, with consent attached.
 | Messaging | Braze, Brevo, Customer.io, Dittofeed, Klaviyo, Mailchimp |
 | Warehouses | BigQuery, ClickHouse, Postgres, Snowflake |
 | CRM and other | HubSpot, any webhook |
+| Ad costs | Google Ads, Meta |
 | Sources | Your site, your server, HubSpot, Pipedrive, Salesforce, Shopify, Stripe, WooCommerce, signed webhooks, CSV files |
 
 Anything else can be a [plugin](docs/plugins.md).

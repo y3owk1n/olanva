@@ -1,0 +1,139 @@
+import { Link } from "react-router";
+import { Megaphone } from "lucide-react";
+import { CopyButton } from "@/components/copy-button";
+import { Reveal } from "@/components/reveal";
+import { Button } from "@/components/ui/button";
+import { count, plural } from "@/lib/format";
+import { money, spendLine, type Performance, type Spend } from "@/lib/insights";
+import { cn } from "@/lib/utils";
+
+// The tag that lets a sale name the ad that brought it, for each platform's own link settings.
+const TAGS = [
+  { name: "Meta", where: "In each ad, under Tracking, URL parameters", tag: "utm_source=facebook&utm_medium=paid_social&utm_campaign={{campaign.name}}" },
+  { name: "Google Ads", where: "In Account settings, under Tracking, Final URL suffix", tag: "utm_source=google&utm_medium=cpc&utm_campaign={campaignid}" },
+];
+
+type Row = Spend["campaigns"][number];
+const gave = (r: Row, s: Spend) => (s.comparable && r.sales > 0 && r.spend > 0 ? r.sales / r.spend : null);
+
+// B257: each campaign's cost over what it brought, on one scale, so a short pale bar over a long
+// green one is money well spent.
+export function Ads({ p }: { p: Performance }) {
+  const s = p.spend!;
+  const top = Math.max(...s.campaigns.flatMap((r) => [r.spend, s.comparable ? r.sales : 0]), 1);
+  const lost = s.campaigns.filter((r) => !r.matched && r.clicks > 0);
+  const thing = p.kind === "leads" ? "lead" : "order";
+  return (
+    <>
+      <p className="mb-6 max-w-[60ch] text-lg leading-snug">{spendLine(p.kind, s)}</p>
+      <div className="mb-4 flex gap-4 text-xs text-muted-foreground">
+        <span className="flex items-center gap-1.5">
+          <span className="size-2.5 rounded-xs bg-muted-foreground/35" aria-hidden /> Spent
+        </span>
+        {s.comparable && (
+          <span className="flex items-center gap-1.5">
+            <span className="size-2.5 rounded-xs bg-flow" aria-hidden /> Brought in
+          </span>
+        )}
+      </div>
+      <ol aria-label="Ad campaigns" className="grid gap-5">
+        {s.campaigns.map((r) => {
+          const back = gave(r, s);
+          return (
+            <li key={`${r.channel} ${r.campaign}`} className="grid items-start gap-x-6 gap-y-2 sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)_8.5rem]">
+              <span className="min-w-0">
+                <span className="block truncate font-medium" title={r.campaign}>
+                  {r.campaign}
+                </span>
+                <span className="block text-xs text-muted-foreground">
+                  {r.channel}, {plural(r.clicks, "click")}
+                </span>
+              </span>
+              <span className="grid gap-1 pt-1.5">
+                <Bar size={r.spend / top} tone="bg-muted-foreground/35" label={money(r.spend, s.currency)} />
+                {s.comparable && <Bar size={r.sales / top} tone="bg-flow" label={r.sales ? money(r.sales, s.currency) : r.matched ? "Nothing yet" : "Not known"} />}
+              </span>
+              <span className="sm:text-right">
+                {back !== null ? (
+                  <>
+                    <span className={cn("block text-lg leading-tight font-semibold", back < 1 && "text-fault")}>{back.toFixed(1)}x</span>
+                    <span className="block text-xs text-muted-foreground">back, {plural(p.kind === "leads" ? r.won : r.orders, p.kind === "leads" ? "deal" : "order")}</span>
+                  </>
+                ) : r.orders > 0 ? (
+                  <>
+                    <span className="block text-lg leading-tight font-semibold">{money(r.spend / r.orders, s.currency)}</span>
+                    <span className="block text-xs text-muted-foreground">
+                      a {thing}, {count(r.orders)} in all
+                    </span>
+                  </>
+                ) : (
+                  <span className="block pt-0.5 text-sm text-muted-foreground">{r.matched ? `No ${thing} yet` : "Can't tell"}</span>
+                )}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+      {s.elsewhere && (
+        <p className="mt-5 text-sm text-muted-foreground">
+          {s.elsewhere.campaigns.length === 1 ? s.elsewhere.campaigns[0] : plural(s.elsewhere.campaigns.length, "campaign")}, {money(s.elsewhere.spend, s.currency)}, only {s.elsewhere.campaigns.length === 1 ? "brings" : "bring"} {p.kind === "leads" ? "orders" : "leads"}, so {s.elsewhere.campaigns.length === 1 ? "it counts" : "they count"} under {p.kind === "leads" ? "Online sales" : "Leads and deals"}.
+        </p>
+      )}
+      {lost.length > 0 && (
+        <div className="mt-6 rounded-lg bg-caution/10 px-4 py-3.5">
+          <p>
+            <span className="font-semibold">{lost.length === 1 ? `${lost[0]!.campaign} can't be followed.` : `${plural(lost.length, "campaign")} can't be followed.`}</span> No visit carries {lost.length === 1 ? "its" : "their"} name, so its {thing}s don&apos;t show here. A tag on the ad&apos;s link fixes that from the next click on.
+          </p>
+          <Reveal label="The tag to add" className="mt-2">
+            <ul className="mt-3 grid gap-4 text-sm">
+              {TAGS.map((t) => (
+                <li key={t.name}>
+                  <p>
+                    <span className="font-medium">{t.name}.</span> {t.where}.
+                  </p>
+                  <div className="mt-1.5 flex items-center gap-2 rounded-md border bg-card py-1 pr-1 pl-3">
+                    <code className="min-w-0 flex-1 truncate text-xs">{t.tag}</code>
+                    <CopyButton value={t.tag} label={`Copy the ${t.name} tag`} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </Reveal>
+        </div>
+      )}
+    </>
+  );
+}
+
+function Bar({ size, tone, label }: { size: number; tone: string; label: string }) {
+  return (
+    <span className="flex items-center gap-2.5">
+      <span aria-hidden className={cn("h-3 shrink-0 rounded-r-sm transition-[width] duration-500 ease-out", tone)} style={{ width: `${Math.max(size ? 0.5 : 0, size * 78)}%` }} />
+      <span className="text-xs whitespace-nowrap">{label}</span>
+    </span>
+  );
+}
+
+// For someone whose ads bring visitors, but whose costs aren't here.
+export function ConnectAds() {
+  return (
+    <div className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl border border-dashed px-5 py-4">
+      <Megaphone className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+      <p className="min-w-0 flex-1 basis-72">
+        <span className="font-semibold">See what your ads give back.</span> Connect an ad account to set each campaign&apos;s cost against what it brought.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Button asChild variant="outline">
+          <Link to="../sources?add=meta-ads-spend" relative="path">
+            Connect Meta Ads
+          </Link>
+        </Button>
+        <Button asChild variant="outline">
+          <Link to="../sources?add=google-ads-spend" relative="path">
+            Connect Google Ads
+          </Link>
+        </Button>
+      </div>
+    </div>
+  );
+}

@@ -3,10 +3,11 @@
 // by day, so history lands where it would have. For development only. Stop pnpm dev first, or
 // its worker takes the events and stamps them today.
 //
-//   node apps/seed/src/seed.ts --workspace <id> [--days 60] [--add leads]
+//   node apps/seed/src/seed.ts --workspace <id> [--days 60] [--add leads|spend]
 //
 // --add leads gives a workspace that already has its traffic a leads side: visitors from companies,
 // and a CRM that closes deals. Its config and draft stay as they are.
+// --add spend gives it what its Google and Meta ads would have cost, and nothing else.
 //
 // Reads dev.env's settings from the environment. Sends nothing to a real vendor: the webhook
 // goes to FW_SEED_WEBHOOK (the demo shop's /hook by default, shop/server.ts) and the warehouse is a
@@ -17,7 +18,7 @@ import { S3Client } from "@aws-sdk/client-s3";
 import { createApi, Tail } from "@fluxwren/api";
 import { createAuth } from "@fluxwren/auth";
 import { secretKey as readKey, type Config } from "@fluxwren/config";
-import { apiKeys, asSystem, configVersions, connect, hashSecret, members, newApiKey, workspaces } from "@fluxwren/db";
+import { adCosts, apiKeys, asSystem, configVersions, connect, hashSecret, members, newApiKey, sources, workspaces } from "@fluxwren/db";
 import { catalogue } from "@fluxwren/destinations";
 import { createIngest } from "@fluxwren/ingest";
 import { deliverDue, evaluateAudiences, flushRawLog, routeBatch, runTraitQueries, runWarehouses, VersionCache } from "@fluxwren/worker";
@@ -27,9 +28,9 @@ import pg from "pg";
 const { values: args } = parseArgs({ options: { workspace: { type: "string" }, days: { type: "string", default: "60" }, add: { type: "string" } } });
 const ws = args.workspace;
 const days = Number(args.days);
-if (!ws || !Number.isInteger(days) || days < 1 || days > 85) fail("usage: seed --workspace <id> [--days 1-85] [--add leads]");
-if (args.add !== undefined && args.add !== "leads") fail("--add takes leads");
-const adding = args.add === "leads";
+if (!ws || !Number.isInteger(days) || days < 1 || days > 85) fail("usage: seed --workspace <id> [--days 1-85] [--add leads|spend]");
+if (args.add !== undefined && args.add !== "leads" && args.add !== "spend") fail("--add takes leads or spend");
+const adding = args.add !== undefined;
 
 function env(name: string): string {
   const v = process.env[name];
@@ -74,8 +75,8 @@ if (!owner) fail(`workspace ${ws} has no owner to act as`);
 
 // A shop, a company that sells through leads, or both (B251). Each has its own visitors.
 const [space] = await asSystem(db, (tx) => tx.select({ kind: workspaces.kind }).from(workspaces).where(eq(workspaces.id, ws)));
-const [online, b2b] = [space!.kind !== "leads" && !adding, space!.kind !== "shop" || adding];
-if (adding && space!.kind === "shop") await asSystem(db, (tx) => tx.update(workspaces).set({ kind: "both" }).where(eq(workspaces.id, ws)));
+const [online, b2b] = [space!.kind !== "leads" && !adding, space!.kind !== "shop" || args.add === "leads"];
+if (args.add === "leads" && space!.kind === "shop") await asSystem(db, (tx) => tx.update(workspaces).set({ kind: "both" }).where(eq(workspaces.id, ws)));
 
 const admin = new pg.Client({ connectionString: databaseUrl });
 await admin.connect();
@@ -293,9 +294,37 @@ function makeBuyers(days: number) {
   return out;
 }
 
+// What the shop's ads would have cost: Google's campaigns, which its visitors' links name, and one
+// of Meta's that no link does. Held by a source that reads nothing, so no platform is asked.
+async function seedSpend(wsId: string) {
+  const ads = [
+    { platform: "google", id: "20417", campaign: "Houseplants", channel: "Paid search", perDay: 9 },
+    { platform: "google", id: "20655", campaign: "Workflow software", channel: "Paid search", perDay: 74 },
+    { platform: "meta", id: "1202", campaign: "Retargeting, all products", channel: "Paid social", perDay: 12 },
+  ].filter((a) => (a.campaign === "Workflow software" ? space!.kind !== "shop" : space!.kind !== "leads"));
+  await asSystem(db, async (tx) => {
+    const [src] = await tx.insert(sources).values({ workspaceId: wsId, name: "ads", type: "connector", module: "csv", writeKey: `wk_${randomUUID()}`, origins: [] }).returning({ id: sources.id });
+    for (const a of ads)
+      await tx.insert(adCosts).values(
+        Array.from({ length: days }, (_, i) => {
+          const spend = Math.round(a.perDay * (0.6 + rand() * 0.8) * 100) / 100;
+          return { workspaceId: wsId, sourceId: src!.id, day: new Date(realNow - i * DAY).toISOString().slice(0, 10), campaignId: a.id, campaign: a.campaign, platform: a.platform, channel: a.channel, spend, currency: "USD", clicks: Math.round(spend / (a.perDay > 50 ? 6 : 0.8)), impressions: Math.round(spend * 40) };
+        }),
+      );
+  });
+}
+
 async function expectOk(r: Response | Promise<Response>) {
   const res = await r;
   if (!res.ok) throw new Error(`collector answered ${res.status}: ${await res.text()}`);
+}
+
+if (args.add === "spend") {
+  await seedSpend(ws);
+  await asSystem(db, (tx) => tx.delete(apiKeys).where(eq(apiKeys.id, k!.id)));
+  await db.$client.end();
+  process.stdout.write(`seeded ${days} days of ad costs.\n`);
+  process.exit(0);
 }
 
 try {
@@ -387,6 +416,7 @@ try {
     await call("PUT", "/draft", { config: d.config, revision: d.revision });
   }
 
+  if (args.add !== "leads") await seedSpend(ws);
   process.stdout.write(`seeded ${shoppers.length} people over ${days} days, ${actions.length} calls to the collector.${adding ? "" : " Meta waits in the draft."}\n`);
 } finally {
   await asSystem(db, (tx) => tx.delete(apiKeys).where(eq(apiKeys.id, k!.id)));

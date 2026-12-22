@@ -88,7 +88,7 @@ function build(q: { modules: Module[]; connectors: Connector[]; listed: Listed[]
       Object.assign(both, { brings: c, about: "Events go out, records come in", categories: [...both.categories, "sources"], uses: [...both.uses, ...uses(c.name, "sources")] });
       continue;
     }
-    tools.set(`source:${c.title}`, { id: c.name, title: c.title, about: c.kind === "pull" ? "Brings its records in, every five minutes" : "Brings its events in, as they happen", brings: c, categories: ["sources"], state: "ready", tier: plugin ? plugin.tier : "built-in", uses: uses(c.name, "sources"), ...(plugin && { package: plugin.package }) });
+    tools.set(`source:${c.title}`, { id: c.name, title: c.title, about: c.kind === "pull" ? "Brings its records in, every five minutes" : c.kind === "costs" ? "Brings in what your ads cost, to set against what they sold" : "Brings its events in, as they happen", brings: c, categories: ["sources"], state: "ready", tier: plugin ? plugin.tier : "built-in", uses: uses(c.name, "sources"), ...(plugin && { package: plugin.package }) });
   }
   for (const s of q.stopped) tools.set(`stopped:${s.name}`, { id: s.name, title: s.title, about: "Its events wait for up to a day", categories: ["other"], state: "stopped", package: s.package, tier: q.plugins.find((p) => p.package === s.package)?.tier ?? null, uses: uses(s.name, "destinations") });
   for (const l of q.listed) tools.set(`listed:${l.package}:${l.name}`, { id: l.name, title: l.title, about: l.description, categories: [l.kind === "source" ? "sources" : l.category], state: "missing", package: l.package, tier: l.tier, listed: l, uses: [] });

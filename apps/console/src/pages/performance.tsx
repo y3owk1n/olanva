@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { ChartLine, CircleHelp } from "lucide-react";
 import { PageHeader } from "@/app/shell";
 import { Numbers, Ranked } from "@/components/numbers";
+import { Ads, ConnectAds } from "@/components/ads";
 import { AlsoSells, SidePicker } from "@/components/kind-picker";
 import { Pipeline } from "@/components/pipeline";
 import { WeeklySummary } from "@/components/weekly-summary";
@@ -87,6 +88,13 @@ export function PerformancePage() {
       ) : (
         <div className="grid gap-6">
           <Numbers p={p} faded={q.isPlaceholderData} footer={<HowCounted p={p} />} />
+          {p.spend ? (
+            <Card title="What your ads gave back">
+              <Ads p={p} />
+            </Card>
+          ) : (
+            p.channels.some((c) => /^(Paid|Display)/.test(c.channel)) && <ConnectAds />
+          )}
           <div className={cn("grid items-start gap-6 transition-opacity duration-200 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]", q.isPlaceholderData && "opacity-60")}>
             <div className={cn("grid gap-6", p.kind === "leads" && "lg:col-span-2")}>
               <Channels p={p} model={model} onModel={(m) => set({ credit: m === "first" ? m : null })} />

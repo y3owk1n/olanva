@@ -306,6 +306,8 @@ export type AlertRule = {
 export type Alert = { id: number; ruleId: string; openedAt: string; closedAt: string | null; value: number; message: string };
 export type Replay = { id: number; requestedBy: string; destinations: string[]; mode: "dead" | "range"; status: string; report: Record<string, unknown> | null; createdAt: string; finishedAt: string | null };
 export type Source = {
+  // An ad account's cost over 30 days, and how its last read went (B257).
+  cost?: { spend: number | null; currency: string | null; readAt: string | null; error: string | null };
   id: string;
   name: string;
   type: "browser" | "server" | "connector";
@@ -328,7 +330,7 @@ export type Source = {
   collector?: string | null;
 };
 // A source connector in the catalogue, its settings as JSON Schema.
-export type Connector = { plugin: PluginOf | null; name: string; title: string; kind: "webhook" | "pull"; secrets: string[]; guide: string[]; settings: JsonSchema };
+export type Connector = { plugin: PluginOf | null; name: string; title: string; kind: "webhook" | "pull" | "costs"; secrets: string[]; guide: string[]; settings: JsonSchema };
 // B189
 export type SourceHealth = {
   lastOkAt: string | null;

@@ -6,10 +6,12 @@ import { count } from "@/lib/format";
 import { money, percent, share, type Performance, type Totals } from "@/lib/insights";
 import { cn } from "@/lib/utils";
 
-type Metric = { key: string; label: string; value: (t: Totals) => number; show: (n: number) => string; axis?: (n: number) => string };
+type Metric = { key: string; label: string; value: (t: Totals) => number; show: (n: number) => string; axis?: (n: number) => string; plain?: true };
 const compact = (n: number) => new Intl.NumberFormat("en", { notation: n >= 10_000 ? "compact" : "standard", maximumFractionDigits: 1 }).format(n);
 
-export function metricsOf(p: Pick<Performance, "kind" | "currency" | "totals">): Metric[] {
+export function metricsOf(p: Pick<Performance, "kind" | "currency" | "totals" | "spend">): Metric[] {
+  // Spending more is neither good nor bad, so its move has no colour.
+  const spend: Metric[] = p.spend ? [{ key: "spend", label: "Ad spend", value: (t) => t.spend, show: (n) => money(n, p.spend!.currency), axis: compact, plain: true }] : [];
   const leads = p.kind === "leads";
   const sales: Metric = { key: "sales", label: "Sales", value: (t) => t.sales, show: (n) => money(n, p.currency), axis: compact };
   const crm = p.totals.qualified > 0 || p.totals.won > 0;
@@ -27,18 +29,20 @@ export function metricsOf(p: Pick<Performance, "kind" | "currency" | "totals">):
             { key: "visitors", label: "Visitors", value: (t: Totals) => t.visitors, show: count, axis: compact },
             { key: "rate", label: "Visitors who became a lead", value: (t: Totals) => share(t.buyers, t.visitors), show: percent, axis: percent },
           ]),
+      ...spend,
     ];
   return [
     sales,
     { key: "orders", label: "Orders", value: (t) => t.orders, show: count, axis: compact },
     { key: "visitors", label: "Visitors", value: (t) => t.visitors, show: count, axis: compact },
     { key: "rate", label: "Visitors who bought", value: (t) => share(t.buyers, t.visitors), show: percent, axis: percent },
+    ...spend,
   ];
 }
 
 // Whole weeks ending today, so the first few days can fall away.
 function weeks(series: Performance["series"]): Performance["series"] {
-  const add = (xs: Totals[]) => xs.reduce((a, x) => ({ sales: a.sales + x.sales, orders: a.orders + x.orders, visitors: a.visitors + x.visitors, buyers: a.buyers + x.buyers, qualified: a.qualified + x.qualified, won: a.won + x.won }), { sales: 0, orders: 0, visitors: 0, buyers: 0, qualified: 0, won: 0 });
+  const add = (xs: Totals[]) => xs.reduce((a, x) => ({ sales: a.sales + x.sales, orders: a.orders + x.orders, visitors: a.visitors + x.visitors, buyers: a.buyers + x.buyers, qualified: a.qualified + x.qualified, won: a.won + x.won, spend: a.spend + x.spend }), { sales: 0, orders: 0, visitors: 0, buyers: 0, qualified: 0, won: 0, spend: 0 });
   const out: Performance["series"] = [];
   for (let end = series.length; end >= 7; end -= 7) {
     const w = series.slice(end - 7, end);
@@ -61,7 +65,7 @@ export function Numbers({ p, faded = false, footer, height = "h-64" }: { p: Perf
   const data = days.map((d) => ({ day: d.day, now: m.value(d), before: d.previous ? m.value(d.previous) : undefined }));
   return (
     <section aria-label="Your numbers" className={cn("overflow-hidden rounded-xl border bg-card transition-opacity duration-200", faded && "opacity-60")}>
-      <div role="tablist" aria-label="Number to draw" className={cn("grid grid-cols-2 border-b", metrics.length === 4 ? "lg:grid-cols-4" : "lg:grid-cols-3")}>
+      <div role="tablist" aria-label="Number to draw" className={cn("grid grid-cols-2 border-b", metrics.length === 5 ? "lg:grid-cols-5" : metrics.length === 4 ? "lg:grid-cols-4" : "lg:grid-cols-3")}>
         {metrics.map((x) => (
           <button
             key={x.key}
@@ -74,7 +78,7 @@ export function Numbers({ p, faded = false, footer, height = "h-64" }: { p: Perf
             <span aria-hidden className="absolute inset-x-0 bottom-0 h-0.5 origin-left scale-x-0 bg-flow transition-transform duration-200 ease-out group-aria-selected:scale-x-100" />
             <span className="block text-sm text-muted-foreground">{x.label}</span>
             <span className="mt-1 block text-[1.75rem] leading-none font-semibold tracking-[-0.02em]">{x.show(x.value(p.totals))}</span>
-            <Moved now={x.value(p.totals)} before={p.previous ? x.value(p.previous) : null} />
+            <Moved now={x.value(p.totals)} before={p.previous ? x.value(p.previous) : null} {...(x.plain && { plain: true })} />
           </button>
         ))}
       </div>
@@ -125,7 +129,7 @@ export function Numbers({ p, faded = false, footer, height = "h-64" }: { p: Perf
 }
 
 // How a number moved against the same time before.
-export function Moved({ now, before }: { now: number; before: number | null }) {
+export function Moved({ now, before, plain = false }: { now: number; before: number | null; plain?: boolean }) {
   if (before === null) return <span className="mt-2 block text-xs text-muted-foreground">Nothing earlier to compare</span>;
   if (before === 0) return <span className="mt-2 block text-xs text-muted-foreground">{now ? "None before" : "None, as before"}</span>;
   const change = now / before - 1;
@@ -134,7 +138,7 @@ export function Moved({ now, before }: { now: number; before: number | null }) {
   const Icon = up ? ArrowUp : ArrowDown;
   return (
     <span className="mt-2 flex items-center gap-1 text-xs text-muted-foreground">
-      <Icon className={cn("size-3.5", up ? "text-flow" : "text-fault")} aria-hidden />
+      <Icon className={cn("size-3.5", plain ? "" : up ? "text-flow" : "text-fault")} aria-hidden />
       <span className="font-medium text-foreground">{percent(Math.abs(change))}</span> {up ? "up" : "down"}
     </span>
   );
