@@ -656,6 +656,17 @@ payload a destination module produces. The tag is the build order step in
   default. Elsewhere its tools cannot be set up, published or rolled back to,
   and the console says an admin turns it on. A workspace that still uses it
   cannot be left out.
+- B284 [5] An admin adds a plugin from a file, with no registry: one packed by
+  npm pack, or a tool file. It shows what it does, and the version it would
+  replace, before it is added. A packed plugin runs with Olanva's own kit and
+  zod, and one that needs anything else not inside it is refused. A tool file
+  has no code. It sends only what it names, only to the host it shows, one
+  event a request, and says why an event it can't fill was not sent. Every
+  process checks the file against the one the admin saw.
+- B285 [5] An admin makes a tool file on a page, with no code: its address, how
+  its key goes, what each field holds and which events it takes, beside what it
+  would get for an order. An example from the tool's docs, as curl, fills it in,
+  without the key in it. It can be changed there, and saved to share.
 - B229 [3] A site that cannot forward a path collects through a subdomain
   of its own domain (D4). The owner names it on the source and is shown the
   DNS record to add. The collector takes events there only from the

@@ -8,6 +8,7 @@ import { ApiFailure } from "@/lib/api";
 import { Shell } from "@/app/shell";
 import { SignIn } from "@/pages/sign-in";
 import { Workspaces } from "@/pages/workspaces";
+import { ToolMaker } from "@/pages/tool-maker";
 import { Tools } from "@/pages/tools";
 import { Crashed, NotFound } from "@/pages/dead-end";
 import { Home } from "@/pages/home";
@@ -51,6 +52,7 @@ const router = createBrowserRouter([
       { path: "/sign-in", element: <SignIn /> },
       { path: "/", element: <Workspaces /> },
       { path: "/tools", element: <Tools /> },
+      { path: "/tools/make", element: <ToolMaker /> },
       {
         path: "/w/:ws",
         element: <Shell />,

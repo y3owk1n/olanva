@@ -292,6 +292,9 @@ importers:
       '@olanva/insights':
         specifier: workspace:*
         version: link:../../packages/insights
+      '@olanva/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
       '@tailwindcss/vite':
         specifier: 4.3.5
         version: 4.3.5(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16))
@@ -522,6 +525,9 @@ importers:
       '@olanva/ingest':
         specifier: workspace:*
         version: link:../apps/ingest
+      '@olanva/plugins':
+        specifier: workspace:*
+        version: link:../packages/plugins
       '@olanva/recipes':
         specifier: workspace:*
         version: link:../packages/recipes

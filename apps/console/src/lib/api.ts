@@ -183,6 +183,8 @@ export const mayUse = (t: { plugin: PluginOf | null }, workspace: string) => !t.
 export type Declared = { kind: "destination" | "source"; name: string; title: string; hosts: string[]; purposes: string[]; browser?: string };
 export type InstalledPlugin = {
   package: string;
+  // From npm, a file someone gave, or a tool file with no code (B284).
+  kind: "npm" | "file" | "tool";
   version: string;
   integrity: string;
   modules: { modules: Declared[] };

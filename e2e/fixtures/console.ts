@@ -1,5 +1,8 @@
 import { randomBytes } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
 import { createServer, type AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
 import { createApi, Tail } from "@olanva/api";
@@ -7,6 +10,7 @@ import { createAuth } from "@olanva/auth";
 import { asSystem, members, sourceState, workspaces, type Role } from "@olanva/db";
 import { catalogue } from "@olanva/destinations";
 import { createIngest } from "@olanva/ingest";
+import { Plugins } from "@olanva/plugins";
 import { freshBucket, freshDatabase, seedSource, testS3 } from "@olanva/testkit";
 import { deliverDue, evaluateAudiences, flushRawLog, pullSources, routeBatch, runPrivacy, runReplay, runWarehouses, VersionCache } from "@olanva/worker";
 
@@ -34,7 +38,10 @@ export async function startConsole(vendorFetch?: typeof fetch) {
   const now = () => new Date(Date.now() + offset);
   // The collector runs in process. Its public address is only shown, as webhook addresses (D27).
   const collectorUrl = "https://collect.shop.example";
-  const app = createApi({ db: t.db, auth, catalogue, secretKey, publicUrl: url, now, tail, consoleDir, collectorUrl, ...(vendorFetch && { fetch: vendorFetch }) });
+  // The worker here shares this process, so what the api loads it sends with.
+  const pluginDir = await mkdtemp(join(tmpdir(), "olanva-e2e-plugins-"));
+  const plugins = new Plugins(t.db, { dir: pluginDir });
+  const app = createApi({ db: t.db, plugins, auth, catalogue, secretKey, publicUrl: url, now, tail, consoleDir, collectorUrl, ...(vendorFetch && { fetch: vendorFetch }) });
   const server = serve({ fetch: app.fetch, port, hostname: "127.0.0.1" });
   await new Promise((r) => server.once("listening", r));
   const ingest = createIngest(t.db, { secretKey });
@@ -146,6 +153,7 @@ export async function startConsole(vendorFetch?: typeof fetch) {
       await new Promise((r) => http.close(r));
       await tail.close();
       await t.drop();
+      await rm(pluginDir, { recursive: true, force: true });
     },
   };
 }

@@ -16,6 +16,7 @@
     "@olanva/destinations": "workspace:*",
     "@olanva/ids": "workspace:*",
     "@olanva/ingest": "workspace:*",
+    "@olanva/plugins": "workspace:*",
     "@olanva/recipes": "workspace:*",
     "@olanva/server": "workspace:*",
     "@olanva/spec": "workspace:*",

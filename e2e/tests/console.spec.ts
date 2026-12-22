@@ -1656,6 +1656,79 @@ test("B281 a marketer says what joins people by itself, and it waits in the draf
   await expect(page.getByRole("region", { name: "How people are matched" })).toContainText("1email");
 });
 
+test("B284 B285 an admin makes a tool from the example in its docs, sets it up, and its events arrive as shown", async ({ page }) => {
+  const root = await app.user("Root", { admin: true });
+  const ws = await app.workspace("Maker shop", [[root, "owner"]]);
+  const s = await app.sources(ws);
+  await s.fromServer([
+    { type: "identify", messageId: crypto.randomUUID(), userId: "u1", traits: { email: "zoe@shop.example" } },
+    { type: "track", event: "Order Completed", messageId: crypto.randomUUID(), userId: "u1", properties: { value: 12, currency: "USD" } },
+  ]);
+  await app.work();
+  await signIn(page, root);
+  await page.goto(`${app.url}/tools`);
+  await page.getByRole("button", { name: "Add your own" }).click();
+  await page.getByRole("link", { name: /^Make one/ }).click();
+  await page.getByRole("button", { name: "Paste an example" }).click();
+  const example = page.getByLabel("Example from the tool's docs");
+  await example.fill("wget https://api.example");
+  await expect(page.getByText("That doesn't start with curl.")).toBeVisible();
+  await example.fill(`curl -X POST ${vendor.url}/v2/activities \\\n  -H 'X-Api-Key: DOCS_KEY' \\\n  -d '{"activity":"purchase","member":{"email":"jo@x.example"},"points":120,"tier":"gold"}'`);
+  await page.getByLabel("What is it called?").fill("Acme Rewards");
+  // Each field holds what its name says, and what it doesn't know stays as the docs had it.
+  await expect(page.getByRole("combobox", { name: "Field 2 holds" })).toHaveText("Email");
+  await expect(page.getByLabel("Field 4 text")).toHaveValue("gold");
+  const preview = page.getByRole("complementary", { name: "Preview" });
+  await expect(preview).toContainText('email: "ana@example.com"');
+  await page.getByText("Send nothing without it").nth(1).click();
+  await page.getByRole("radio", { name: "Only some" }).click();
+  await page.getByLabel("Its name for Order Completed").fill("purchase");
+  await expect(preview).toContainText('activity: "purchase"');
+  await page.getByRole("button", { name: "Add this tool" }).click();
+
+  const sheet = page.getByRole("dialog", { name: /Acme Rewards/ });
+  await expect(sheet).toContainText("no code in it");
+  await sheet.getByRole("link", { name: "Set up" }).click();
+  await page.waitForURL(new RegExp(`/w/${ws}/destinations`));
+  await page.getByLabel("Key", { exact: true }).fill("live-key-123");
+  await page.getByRole("button", { name: "Add to draft" }).click();
+  await page.waitForURL(/\/destinations\/acme-rewards$/);
+
+  // A test before anything is live. The order names only the account, and the email is what is known of her.
+  await expect(page.getByText("It has no test mode")).toBeVisible();
+  let before = vendor.requests.length;
+  await page.getByRole("button", { name: "Send test" }).click();
+  await expect(page.getByText("Acme Rewards took the test event")).toBeVisible();
+  expect(vendor.requests.slice(before).map((r) => r.body)).toEqual([{ activity: "purchase", member: { email: "zoe@shop.example" }, points: 12, tier: "gold" }]);
+  await publish(page);
+
+  const consent = { consent: { purposes: ["analytics", "marketing"], signals: { answered: true } } };
+  before = vendor.requests.length;
+  await s.fromServer([{ type: "track", event: "Order Completed", messageId: crypto.randomUUID(), userId: "u1", properties: { value: 64, currency: "USD" }, context: { ...consent, traits: { email: "zoe@shop.example" } } }]);
+  await app.work();
+  const got = vendor.requests.slice(before).filter((r) => r.path === "/hook/v2/activities");
+  expect(got.map((r) => r.body)).toEqual([{ activity: "purchase", member: { email: "zoe@shop.example" }, points: 64, tier: "gold" }]);
+  expect(got[0]!.headers["x-api-key"]).toBe("live-key-123");
+
+  // Changed from its panel, and saved as a file to share, which goes in again elsewhere.
+  await page.goto(`${app.url}/tools?package=acme-rewards`);
+  const download = page.waitForEvent("download");
+  await sheet.getByRole("link", { name: "Save its file" }).click();
+  const file = await readFile((await (await download).path())!);
+  expect(file.toString()).not.toContain("live-key-123");
+  await sheet.getByRole("link", { name: "Change it" }).click();
+  await page.getByLabel("Field 4 text").fill("silver");
+  await page.getByRole("button", { name: "Save it" }).click();
+  await expect(page.getByText("Acme Rewards is changed")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Add your own" }).click();
+  await page.getByLabel(/^Use a file/).setInputFiles({ name: "acme-rewards.json", mimeType: "application/json", buffer: file });
+  await expect(page.getByRole("dialog")).toContainText("Version 1.0.0, in place of 1.0.1");
+  await expect(page.getByRole("dialog")).toContainText("There is no code in it");
+  await page.getByRole("button", { name: "Replace it" }).click();
+  await expect(sheet).toBeVisible();
+});
+
 test("B277 an empty workspace shows an example of its numbers with the next step, until the first event", async ({ page }) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("New shop", [[mia, "owner"]]);

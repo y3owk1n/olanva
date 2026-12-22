@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, Globe, Send, ShieldCheck, TriangleAlert, type LucideIcon } from "lucide-react";
+import { ChevronDown, ChevronRight, Globe, Download, Send, ShieldCheck, SquarePen, TriangleAlert, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Confirm } from "@/components/confirm";
 import { CopyButton } from "@/components/copy-button";
@@ -18,6 +18,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { call, mayUse, type Declared, type InstalledPlugin, type Workspace } from "@/lib/api";
 import { when } from "@/lib/format";
+import { fileUrl } from "@/lib/plugin-file";
 import { can, showError } from "@/lib/workspace";
 import { Port, type Tool } from "./tools";
 
@@ -50,7 +51,7 @@ function Body({ target, admin, workspaces, plugins, everywhere, onClose }: Shown
   const [fresh, setFresh] = useState(false);
   // What the package on npm declares. For an installed one, whether there is a newer version.
   const version = tool ? "" : target.version;
-  const seen = useQuery({ queryKey: ["inspect", pkg, version], queryFn: () => call<Inspected>("POST", "/plugins/inspect", { package: pkg, version }), enabled: admin && !!pkg, retry: false, staleTime: 60_000 });
+  const seen = useQuery({ queryKey: ["inspect", pkg, version], queryFn: () => call<Inspected>("POST", "/plugins/inspect", { package: pkg, version }), enabled: admin && !!pkg && (!plugin || plugin.kind === "npm"), retry: false, staleTime: 60_000 });
   const act = async (fn: () => Promise<unknown>) => {
     setBusy(true);
     try {
@@ -85,7 +86,7 @@ function Body({ target, admin, workspaces, plugins, everywhere, onClose }: Shown
           {title}
           {pkg && <TierBadge tier={tool?.tier ?? null} />}
         </SheetTitle>
-        <SheetDescription className="text-base">{tool?.about ?? "A plugin from npm."}</SheetDescription>
+        <SheetDescription className="text-base">{plugin?.kind === "tool" ? "A tool made here, with no code in it" : (tool?.about ?? (plugin?.kind === "file" ? "A plugin added from a file." : "A plugin from npm."))}</SheetDescription>
       </SheetHeader>
 
       <div className="grid gap-7 px-6 pb-10">
@@ -220,7 +221,21 @@ function Body({ target, admin, workspaces, plugins, everywhere, onClose }: Shown
                 </Button>
               </Section>
             )}
-            <Section title="What it says it does">
+            {plugin.kind === "tool" && (
+              <div className="flex flex-wrap gap-2">
+                <Button asChild variant="outline">
+                  <Link to={`/tools/make?edit=${encodeURIComponent(plugin.package)}`}>
+                    <SquarePen /> Change it
+                  </Link>
+                </Button>
+                <Button asChild variant="outline">
+                  <a href={fileUrl(plugin.package)} download>
+                    <Download /> Save its file
+                  </a>
+                </Button>
+              </div>
+            )}
+            <Section title={plugin.kind === "tool" ? "What it does" : "What it says it does"}>
               <Does modules={plugin.modules.modules} />
               {plugin.modules.modules.some((m) => m.browser) && (
                 <div className="mt-4 flex items-start justify-between gap-4 rounded-lg border bg-card px-4 py-3">
@@ -386,7 +401,7 @@ function SetUp({ label, options, to, secondary = false }: { label: string; optio
 }
 
 // B201: what a plugin declares, in words. It is the author's statement, so it reads as one.
-function Does({ modules }: { modules: Declared[] }) {
+export function Does({ modules }: { modules: Declared[] }) {
   const row = (Icon: LucideIcon, children: ReactNode) => (
     <li className="flex items-start gap-3">
       <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />

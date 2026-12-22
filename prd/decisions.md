@@ -888,3 +888,27 @@ brought the order, so an ad does not keep a sale that came back, and changed at
 the order's own rate, so a full refund leaves exactly nothing.
 
 Not here: gains and losses from exchange, and fees.
+
+## D40. A tool can be a file, with or without code
+
+A plugin no longer has to be on npm. An admin can give the file npm pack
+makes, or a tool file, and Postgres keeps it (`plugin_files`), so every
+process loads the same bytes and checks them against the hash the admin saw.
+npm stays as a third way, for what is published.
+
+A packed plugin gets Olanva's own kit and zod beside it, and nothing else. No
+registry is asked for its other dependencies, so an author bundles them. Why:
+the kit is not on npm yet, a file that fetches more isn't the file the admin
+saw, and a private plugin should not need a private registry.
+
+A tool file is JSON that says where a tool takes events, how its key goes and
+what each field holds. Most tools a team misses need no more than that, and
+the person missing them is a marketer, not a developer. It has a closed set of
+values, and no expressions, conditions or loops. What needs those is a
+plugin. As there is no code in it, what it shows is all it can do: its host is
+written out in the file, a setting can only be the first word of it, and a
+redirect is not followed. The console makes one from a form, and reads the
+curl example a tool's docs give.
+
+Not yet: sources as files, a tool file in the index, and one request for many
+events.

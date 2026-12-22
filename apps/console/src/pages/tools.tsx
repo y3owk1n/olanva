@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { Navigate, useSearchParams } from "react-router";
+import { Link, Navigate, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { PackagePlus, Search, Webhook } from "lucide-react";
+import { PackagePlus, Search, SquarePen, Upload, Webhook } from "lucide-react";
 import { Bare } from "@/app/bare";
 import { CopyButton } from "@/components/copy-button";
 import { TextField } from "@/components/text-field";
@@ -10,16 +10,18 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { Spinner } from "@/components/ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { ApiFailure, call, type Connector, type InstalledPlugin, type Listed, type Module, type Overview, type Tier, type Workspace } from "@/lib/api";
 import { plural } from "@/lib/format";
 import { useOverview } from "@/lib/overview";
+import { addFile, openFile, type Opened } from "@/lib/plugin-file";
 import { does } from "@/pages/destinations";
 import { cn } from "@/lib/utils";
 import { Failed, useMe, useWorkspaces } from "@/lib/workspace";
 import { CATEGORY, useCatalogue, useListed, useStopped } from "./destinations";
 import { useConnectors } from "./source";
-import { ToolSheet } from "./tool-sheet";
+import { Does, ToolSheet } from "./tool-sheet";
 
 export type Use = { ws: Workspace; to: string };
 // One tool as people think of it, whether it takes events, gives them, or both.
@@ -136,7 +138,7 @@ export function Tools() {
   ];
 
   return (
-    <Bare email={me.data.email} title="Tools" lede="Where your events can go, and the apps they can come from." action={admin && <AddByName onPick={(pkg, version) => setParams({ package: pkg, ...(version && { version }) })} />}>
+    <Bare email={me.data.email} title="Tools" lede="Where your events can go, and the apps they can come from." action={admin && <AddYourOwn onPick={(pkg, version) => setParams({ package: pkg, ...(version && { version }) })} />}>
       {failed ? (
         <Failed error={failed} retry={() => void Promise.all([catalogue.refetch(), connectors.refetch(), workspaces.refetch()])} />
       ) : !tools ? null : (
@@ -237,7 +239,7 @@ function NoMatch({ search, admin, onLookUp, onClear }: { search: string; admin: 
       <EmptyHeader>
         <EmptyTitle>{search ? `No tool called ${search}` : "Nothing of this kind"}</EmptyTitle>
         <EmptyDescription>
-          If it takes a webhook, set up Webhook and shape each field to what it expects.
+          {admin ? "Make it yourself, with no code, if it takes events at a web address." : "If it takes a webhook, set up Webhook and shape each field to what it expects."}
           {search && !admin && " Or ask an admin to add it."}
           {search && admin && pkg && " Or look for a plugin with that name on npm."}
         </EmptyDescription>
@@ -246,41 +248,172 @@ function NoMatch({ search, admin, onLookUp, onClear }: { search: string; admin: 
         <Button variant="outline" onClick={onClear}>
           Show all tools
         </Button>
-        {search && admin && pkg && <Button onClick={() => onLookUp(search)}>Look on npm</Button>}
+        {search && admin && pkg && (
+          <Button variant="outline" onClick={() => onLookUp(search)}>
+            Look on npm
+          </Button>
+        )}
+        {admin && (
+          <Button asChild>
+            <Link to="/tools/make">Make it</Link>
+          </Button>
+        )}
         {search && !admin && <CopyButton value={`Could you add ${search} to Olanva? We'd like to send our events to it. Tools are added at ${location.origin}/tools`} label="Copy a request for an admin" text="Copy request" />}
       </EmptyContent>
     </Empty>
   );
 }
 
-// A plugin the index doesn't list, such as a team's own.
-function AddByName({ onPick }: { onPick: (pkg: string, version: string) => void }) {
+// A tool the index doesn't list, made here, given as a file or found on npm (B284, B285).
+function AddYourOwn({ onPick }: { onPick: (pkg: string, version?: string) => void }) {
+  const qc = useQueryClient();
   const [open, setOpen] = useState(false);
+  const [npm, setNpm] = useState(false);
+  const [file, setFile] = useState<File>();
+  const [seen, setSeen] = useState<Opened>();
+  const [wrong, setWrong] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [over, setOver] = useState(false);
+  const show = (o: boolean) => {
+    setOpen(o);
+    if (o) (setNpm(false), setFile(undefined), setSeen(undefined), setWrong(""));
+  };
+  async function look(f: File | undefined) {
+    if (!f) return;
+    setWrong("");
+    setBusy(true);
+    try {
+      setSeen(await openFile(f));
+      setFile(f);
+    } catch (err) {
+      setWrong(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function add() {
+    setBusy(true);
+    try {
+      await addFile(file!, seen);
+      await qc.invalidateQueries({ queryKey: ["plugins"] });
+      setOpen(false);
+      onPick(seen!.plugin.package);
+    } catch (err) {
+      setWrong(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     setOpen(false);
     onPick(String(f.get("package")).trim(), String(f.get("version")).trim());
   }
+  const p = seen?.plugin;
+  const title = p ? new Intl.ListFormat("en").format(p.manifest.modules.map((m) => m.title)) : "";
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={show}>
       <DialogTrigger asChild>
         <Button variant="outline">
           <PackagePlus /> Add your own
         </Button>
       </DialogTrigger>
       <DialogContent>
-        <form onSubmit={submit} className="grid gap-4">
-          <DialogHeader>
-            <DialogTitle>Add your own tool</DialogTitle>
-            <DialogDescription>For a plugin your team or an agency made. You see what it does before it installs.</DialogDescription>
-          </DialogHeader>
-          <TextField label="npm package" name="package" placeholder="olanva-acme" required maxLength={214} autoFocus />
-          <TextField label="Version" name="version" placeholder="Latest" maxLength={64} />
-          <DialogFooter>
-            <Button type="submit">See what it does</Button>
-          </DialogFooter>
-        </form>
+        {p ? (
+          <>
+            <DialogHeader>
+              <DialogTitle>{seen.here ? `Replace ${title}?` : `Add ${title}?`}</DialogTitle>
+              <DialogDescription>
+                Version {p.version}
+                {seen.here && `, in place of ${seen.here}`}
+              </DialogDescription>
+            </DialogHeader>
+            <Does modules={p.manifest.modules} />
+            <p className="text-sm">
+              {p.kind === "tool" ? "There is no code in it, so it can send only what it lists, only there." : "Olanva hasn't checked it. It runs with full access to your data, and nothing holds it to what it says above. Add it only if you trust who made it."}
+            </p>
+            {(seen.taken ?? wrong) && (
+              <p role="alert" className="text-sm text-destructive">
+                {seen.taken ?? wrong}
+              </p>
+            )}
+            <DialogFooter>
+              <Button variant="ghost" onClick={() => (setSeen(undefined), setWrong(""))}>
+                Another file
+              </Button>
+              <Button disabled={busy || !!seen.taken} onClick={() => void add()}>
+                {busy && <Spinner />} {seen.here ? "Replace it" : "Add it"}
+              </Button>
+            </DialogFooter>
+          </>
+        ) : npm ? (
+          <form onSubmit={submit} className="grid gap-4">
+            <DialogHeader>
+              <DialogTitle>Add from npm</DialogTitle>
+              <DialogDescription>For a plugin someone published. You see what it does before it installs.</DialogDescription>
+            </DialogHeader>
+            <TextField label="npm package" name="package" placeholder="olanva-acme" required maxLength={214} autoFocus />
+            <TextField label="Version" name="version" placeholder="Latest" maxLength={64} />
+            <DialogFooter>
+              <Button type="button" variant="ghost" onClick={() => setNpm(false)}>
+                Back
+              </Button>
+              <Button type="submit">See what it does</Button>
+            </DialogFooter>
+          </form>
+        ) : (
+          <>
+            <DialogHeader>
+              <DialogTitle>Add your own tool</DialogTitle>
+              <DialogDescription>For anything that isn&apos;t listed here.</DialogDescription>
+            </DialogHeader>
+            <Link to="/tools/make" className="group flex items-start gap-4 rounded-lg border bg-card p-4 outline-none transition-colors duration-150 hover:border-foreground/30 focus-visible:ring-[3px] focus-visible:ring-ring/50">
+              <SquarePen className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden />
+              <span>
+                <span className="block font-semibold">Make one</span>
+                <span className="block text-sm text-muted-foreground">No code. Say where it takes events and pick what it gets, or paste the example from its docs.</span>
+              </span>
+            </Link>
+            <label
+              onDragOver={(e) => (e.preventDefault(), setOver(true))}
+              onDragLeave={() => setOver(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setOver(false);
+                void look(e.dataTransfer.files[0]);
+              }}
+              className={cn("flex cursor-pointer items-start gap-4 rounded-lg border border-dashed p-4 transition-colors duration-150 hover:border-foreground/30 has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50", over && "border-flow bg-flow-soft")}
+            >
+              {busy ? <Spinner className="mt-0.5 size-5 shrink-0" /> : <Upload className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden />}
+              <span>
+                <span className="block font-semibold">Use a file</span>
+                <span className="block text-sm text-muted-foreground">A tool someone shared with you, or a plugin a developer packed. Drop it here, or choose it.</span>
+              </span>
+              <input
+                type="file"
+                className="sr-only"
+                accept=".json,.tgz,.gz,application/json,application/gzip"
+                onChange={(e) => {
+                  void look(e.target.files?.[0]);
+                  e.target.value = "";
+                }}
+              />
+            </label>
+            {wrong && (
+              <p role="alert" className="text-sm text-destructive">
+                {wrong}
+              </p>
+            )}
+            <p className="text-sm text-muted-foreground">
+              Or{" "}
+              <button type="button" onClick={() => setNpm(true)} className="rounded-sm underline underline-offset-4 outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50">
+                add a plugin from npm
+              </button>
+              .
+            </p>
+          </>
+        )}
       </DialogContent>
     </Dialog>
   );

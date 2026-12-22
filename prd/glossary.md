@@ -68,6 +68,7 @@
   Has a stable profile id.
 - **Trait**: a named value on a profile, from `identify`, `group` or a
   computation.
+- **Tool file**: a destination described in JSON, with no code (D40).
 - **Split**: a profile taken apart by a person into two, who are then kept apart.
 - **Merge**: two profiles becoming one because an event linked them, or a
   person joined them.

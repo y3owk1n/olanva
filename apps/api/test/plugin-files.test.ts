@@ -124,7 +124,7 @@ test("B284 a tool file that could reach past what it shows is refused, and says 
 async function packed(version: string, more: object = {}, change = (js: string) => js): Promise<Buffer> {
   const src = await mkdtemp(join(dir, "src-"));
   const docs = await readFile(resolve("../../docs/plugins.md"), "utf8");
-  const pj = JSON.parse(/```json\n(\{[\s\S]*?\n\})\n```/.exec(docs)![1]!);
+  const pj = JSON.parse(/```json\n(\{\n  "name"[\s\S]*?\n\})\n```/.exec(docs)![1]!);
   const ts = /```ts\n(import \{ defineDestination[\s\S]*?)\n```/.exec(docs)![1]!;
   const js = ts.replace(", type Plugin }", " }").replace("<{ url: string }>", "").replace(/ as Record<string, unknown> \| undefined/, "").replace("olanva: Plugin", "olanva");
   await mkdir(join(src, "dist"));

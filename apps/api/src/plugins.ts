@@ -93,8 +93,8 @@ export function pluginRoutes(deps: ApiDeps) {
   // B284: the same from a file, with no registry. A tool file holds no code.
   api.post("/plugins/file/inspect", async (c) => {
     admin(c);
-    const { plugin, taken } = await opened(await fileIn(c));
-    return c.json({ plugin, ...(taken && { taken }) });
+    const { plugin, taken, here } = await opened(await fileIn(c));
+    return c.json({ plugin, ...(taken && { taken }), ...(here && { here }) });
   });
 
   // integrity: the file the admin was shown. The page sends the same one again.
@@ -204,7 +204,7 @@ export function pluginRoutes(deps: ApiDeps) {
     return Buffer.concat(parts);
   }
 
-  async function opened(file: Buffer): Promise<{ plugin: InspectedFile; taken: string | undefined }> {
+  async function opened(file: Buffer): Promise<{ plugin: InspectedFile; taken: string | undefined; here: string | undefined }> {
     let plugin: InspectedFile;
     try {
       plugin = inspectFile(file);
@@ -215,9 +215,9 @@ export function pluginRoutes(deps: ApiDeps) {
     const blocked = deps.index?.blocked(plugin.package, plugin.version);
     if (blocked) throw new ApiError(409, `The plugin index blocks ${plugin.package}@${plugin.version}: ${blocked}`);
     // A tool file never takes the place of a plugin with code, nor the other way round.
-    const [here] = await asSystem(deps.db, (tx) => tx.select({ kind: plugins.kind }).from(plugins).where(eq(plugins.package, plugin.package)));
+    const [here] = await asSystem(deps.db, (tx) => tx.select({ kind: plugins.kind, version: plugins.version }).from(plugins).where(eq(plugins.package, plugin.package)));
     const other = here && (here.kind === "tool") !== (plugin.kind === "tool");
-    return { plugin, taken: other ? `There is already another plugin named ${plugin.package}` : await takenBy(plugin.package, plugin.manifest) };
+    return { plugin, here: here?.version, taken: other ? `There is already another plugin named ${plugin.package}` : await takenBy(plugin.package, plugin.manifest) };
   }
 
   // This process picks a change up now, without holding the request on npm. The others do on their next sync.

@@ -1004,8 +1004,10 @@ function VendorTest({ name, module }: { name: string; module: Module }) {
       setBusy(false);
     }
   }
-  // A webhook has no vendor test mode, so the test goes to its own URL, flagged.
-  const who = module.testMode === "marked" ? "your URL" : module.title;
+  // A webhook has no vendor test mode, so the test goes to its own URL, flagged. So does a tool
+  // someone made, which has a name.
+  const own = module.name === "webhook";
+  const who = own ? "your URL" : module.title;
   const Who = who.replace(/^./, (c) => c.toUpperCase());
   const taken = result?.results.filter((r) => r.ok).length ?? 0;
   // One reason for every refusal (often the credentials) reads once, at the top.
@@ -1015,7 +1017,9 @@ function VendorTest({ name, module }: { name: string; module: Module }) {
     <section className="px-5 py-4">
       <h2 className="font-semibold">Test</h2>
       <p className="mt-0.5 mb-3 text-sm text-muted-foreground">
-        {module.testMode === "marked"
+        {module.testMode === "marked" && !own
+          ? <>Send your latest events to {module.title} and see its answer. It has no test mode, so it takes them as real ones. Each carries the header <code className="font-mono text-[13px]">X-Olanva-Test</code>.</>
+          : own
           ? <>Send your latest events to your URL, marked with <code className="font-mono text-[13px]">&quot;test&quot;: true</code>. Whatever listens there runs on them, so use this while you set it up.</>
           : <>Send your latest events to {module.title}&apos;s test mode and see its answer. Nothing goes live.</>}
       </p>
