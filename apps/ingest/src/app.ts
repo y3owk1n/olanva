@@ -13,7 +13,7 @@ import { browserParts, catalogue } from "@olanva/destinations";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { auth as basicAuth } from "hono/utils/basic-auth";
-import { access, anchorKeys, asSystem, CAN, configVersions, idHash, seal, suppressed, connections, cspReports, sourceDays, sourceRejections, sourceState, drafts, hashSecret, inWorkspace, ingestDedup, ingestQueue, rawOutbox, receipts, sources, taggerSessions, violations, type Db, type Tx } from "@olanva/db";
+import { access, anchorKeys, asSystem, CAN, configVersions, idHash, seal, suppressed, connections, cspReports, sourceDays, sourceRejections, sourceState, drafts, hashSecret, inWorkspace, ingestDedup, ingestQueue, rawOutbox, receipts, shortLinkDays, shortLinks, sources, taggerSessions, violations, type Db, type Tx } from "@olanva/db";
 import { batchSchema, connectorEventSchema, eventSchema, lineAad, newEventId, pathTypes, TAIL_CHANNEL, toRawLogLine, type Event, type TailSummary } from "@olanva/spec";
 import { isbot } from "isbot";
 import { countryOf } from "./country.js";
@@ -393,6 +393,23 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
 
   // B163, B167: loaded by sdk.js in place of the client while a tab holds a tagger session.
   app.get("/v1/tagger.js", (c) => c.body(tagger, 200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=300" }));
+
+  // B325: a short link, sent on to its page. What an ad platform added to the address goes along, as the
+  // click id is what credits the ad. A click that can't be counted still gets where it was going.
+  app.get("/l/:code", async (c) => {
+    const headers = { "cache-control": "no-store", "x-robots-tag": "noindex" };
+    const code = c.req.param("code").toLowerCase();
+    const [link] = /^[a-z0-9]{4,20}$/.test(code) ? await asSystem(db, (tx) => tx.select({ id: shortLinks.id, ws: shortLinks.workspaceId, to: shortLinks.to }).from(shortLinks).where(eq(shortLinks.code, code))) : [];
+    if (!link) return c.text("This link isn't in use any more.", 404, headers);
+    const to = new URL(link.to);
+    for (const [k, v] of new URL(c.req.url).searchParams) if (!to.searchParams.has(k)) to.searchParams.append(k, v);
+    if (c.req.method === "GET" && !(deps.dropBots && isbot(c.req.header("user-agent") ?? "bot"))) {
+      const day = deps.now().toISOString().slice(0, 10);
+      await inWorkspace(db, link.ws, (tx) => tx.insert(shortLinkDays).values({ workspaceId: link.ws, linkId: link.id, day, clicks: 1 }).onConflictDoUpdate({ target: [shortLinkDays.linkId, shortLinkDays.day], set: { clicks: sql`${shortLinkDays.clicks} + 1` } })).catch((err) => console.error("a short link's click was not counted", err));
+    }
+    // With nothing to add, the address goes as it was written, as reading it can change its spelling.
+    return c.body(null, 302, { ...headers, location: new URL(c.req.url).search ? to.href : link.to });
+  });
 
   app.use("/v1/*", bodyLimit({ maxSize: MAX_BATCH_BYTES, onError: (c) => c.json({ error: "batch too large" }, 413) }));
   // Proxies in front (Vercel caches by cache-control) must not cache event posts.

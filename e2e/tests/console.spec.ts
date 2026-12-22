@@ -2279,6 +2279,29 @@ test("B322 B323 a marketer notes what happened, and sends a client a link that n
   await client.close();
 });
 
+test("B325 a marketer makes a campaign link short, and sends it somewhere else later", async ({ page }) => {
+  const lou = await app.user("Lou");
+  const ws = await app.workspace("Lou's shop", [[lou, "owner"]]);
+  await app.sources(ws);
+  await signIn(page, lou);
+  await page.goto(`${app.url}/w/${ws}/links`);
+  await page.getByLabel("Which page should it open?").fill("https://shop.example/sale");
+  await page.getByRole("radio", { name: "Print or QR" }).click();
+  await page.getByLabel("What's the campaign called?").fill("Poster");
+  await page.getByRole("button", { name: "Make it short" }).click();
+  const short = await page.getByTestId("short").textContent();
+  expect(short).toMatch(/^shop\.example\/_e\/l\/\w{7}$/);
+  const row = page.getByRole("table", { name: "Short links" }).getByRole("row").nth(1);
+  await expect(row).toContainText(short!);
+  if (process.env["SHOTS"]) await page.screenshot({ path: `${process.env["SHOTS"]}/short.png`, fullPage: true });
+  await row.getByRole("button", { name: /^More for/ }).click();
+  await page.getByRole("menuitem", { name: "Change where it opens" }).click();
+  await page.getByRole("textbox", { name: "Opens", exact: true }).fill("https://shop.example/sold-out");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(row).toContainText("opens shop.example/sold-out");
+  await expect(row).toContainText(short!);
+});
+
 test("B277 an empty workspace shows an example of its numbers with the next step, until the first event", async ({ page }) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("New shop", [[mia, "owner"]]);

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { eq } from "drizzle-orm";
-import { asSystem, ingestQueue, sourceDays, sources } from "@olanva/db";
+import { asSystem, ingestQueue, shortLinkDays, shortLinks, sourceDays, sources } from "@olanva/db";
 import { freshDatabase, seedSource, type TestDatabase } from "@olanva/testkit";
 import { createIngest } from "../src/app.js";
 
@@ -76,4 +76,19 @@ test("B315 B317 bots and the shop's own office count for nothing, and a visitor'
   expect(Object.fromEntries(kept.map((r) => [r.id, (r.body as any).context.location?.country ?? null]))).toEqual({ "c-kl": "MY", "c-edge": "SG", "c-home": null });
   const [day] = await asSystem(t.db, (tx) => tx.select().from(sourceDays).where(eq(sourceDays.sourceId, web.sourceId)));
   expect(day).toMatchObject({ bots: 1, own: 1 });
+});
+
+test("B325 a short link goes on to its page with what was added to it, and counts people and not bots", async () => {
+  const { workspaceId } = await seedSource(t.db, "browser", ["https://shop.example"]);
+  const to = "https://shop.example/sale?utm_source=instagram&utm_medium=social&utm_campaign=may%20sale#top";
+  await asSystem(t.db, (tx) => tx.insert(shortLinks).values({ workspaceId, code: "abcd234", base: "https://shop.example/_e", name: "May", to, createdBy: "x", createdAt: new Date() }));
+  const app = createIngest(t.db, { dropBots: true });
+  const open = (path: string, agent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1") => app.request(path, { headers: { "user-agent": agent } });
+  const plain = await open("/l/ABCD234");
+  expect([plain.status, plain.headers.get("location"), plain.headers.get("cache-control")]).toEqual([302, to, "no-store"]);
+  const ad = new URL((await open("/l/abcd234?fbclid=F1&utm_source=other")).headers.get("location")!);
+  expect([ad.searchParams.get("fbclid"), ad.searchParams.getAll("utm_source"), ad.hash]).toEqual(["F1", ["instagram"], "#top"]);
+  expect((await open("/l/abcd234", "facebookexternalhit/1.1")).status).toBe(302);
+  expect((await open("/l/nothere")).status).toBe(404);
+  expect(await asSystem(t.db, (tx) => tx.select({ clicks: shortLinkDays.clicks }).from(shortLinkDays))).toEqual([{ clicks: 2 }]);
 });

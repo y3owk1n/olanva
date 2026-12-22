@@ -780,6 +780,10 @@ payload a destination module produces. The tag is the build order step in
 - B324 [12] Performance splits a shop's orders and sales by whether it was the buyer's first, as far
   back as Olanva knows, with what an order is worth in each. It says what share of first-time
   buyers bought again within 30, 60 or 90 days, counting only those whose days have passed.
+- B325 [12] A campaign link can be made short, on the site's own address. Opening it goes on to the
+  page with whatever was added to the address, and counts a click, but not a bot's. It can be
+  sent to another page later without changing, so a printed code keeps working. Campaign links
+  lists them with their clicks.
 - B309 [12] An admin downloads every person and each workspace they can open, with their role,
   where it comes from, when it ends, when they were last here and whether they have a
   second step.

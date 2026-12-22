@@ -15,6 +15,7 @@ Every recipe must:
   (Next.js cannot add the IP itself, see below)
 - pass `Set-Cookie` back unchanged (the identity cookie, step 4)
 - not cache `/_e/v1/*` POST responses
+- pass a redirect back as it is and not follow it (short links are `/_e/l/...`, B325)
 
 Then add the tag to every page, with your source's write key:
 

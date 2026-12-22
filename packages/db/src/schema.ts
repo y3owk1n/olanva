@@ -671,6 +671,32 @@ export const shares = pgTable(
   (t) => [uniqueIndex().on(t.hash), index().on(t.workspaceId)],
 );
 
+// B325: a short link the collector sends on. base is the address it was made on, as it may be in print.
+export const shortLinks = pgTable(
+  "short_links",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    workspaceId: uuid().notNull().references(() => workspaces.id),
+    code: text().notNull(),
+    base: text().notNull(),
+    name: text().notNull(),
+    to: text().notNull(),
+    createdBy: text().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (t) => [uniqueIndex().on(t.code), index().on(t.workspaceId)],
+);
+export const shortLinkDays = pgTable(
+  "short_link_days",
+  {
+    workspaceId: uuid().notNull().references(() => workspaces.id),
+    linkId: uuid().notNull().references(() => shortLinks.id, { onDelete: "cascade" }),
+    day: date({ mode: "string" }).notNull(),
+    clicks: integer().notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.linkId, t.day] }), index().on(t.workspaceId)],
+);
+
 // B163, B167: a link that opens test on URL or the tagger on the live site, once, for 10 minutes.
 // The link's token is swapped for a session secret on first use. Both are stored hashed.
 export const taggerSessions = pgTable(

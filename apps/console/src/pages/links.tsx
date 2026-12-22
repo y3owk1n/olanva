@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { BookOpen, Download, Handshake, Mail, Megaphone, MessageCircle, MessageSquareText, MonitorPlay, QrCode, Search, TriangleAlert, type LucideIcon } from "lucide-react";
+import { BookOpen, Download, Handshake, Mail, Megaphone, MessageCircle, MessageSquareText, MonitorPlay, QrCode, Scissors, Search, TriangleAlert, type LucideIcon } from "lucide-react";
 import { channelOf } from "@olanva/insights/channels";
 import { encode } from "uqr";
 import { PageHeader } from "@/app/shell";
@@ -9,8 +9,11 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui
 import { Input } from "@/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { usePerformance } from "@/lib/insights";
+import { ShortLinks, useShortLinks } from "@/components/short-links";
+import { useQueryClient } from "@tanstack/react-query";
+import { call } from "@/lib/api";
 import { Mark, markOf } from "@/components/logo";
-import { useWorkspace } from "@/lib/workspace";
+import { can, showError, useWorkspace } from "@/lib/workspace";
 import { homeOf } from "@/lib/format";
 import { useSources } from "./sources";
 
@@ -58,7 +61,10 @@ function tagged(u: URL, tags: Record<string, string>) {
 
 // B259: a link that says where it was shared, filed by the same rule Performance uses.
 export function LinksPage() {
-  const { ws } = useWorkspace();
+  const { ws, path } = useWorkspace();
+  const qc = useQueryClient();
+  const shorts = useShortLinks().data;
+  const [busy, setBusy] = useState(false);
   const sources = useSources();
   const seen = usePerformance("90", "last", ws.kind === "leads" ? "leads" : "shop").data?.campaigns.map((c) => c.campaign) ?? [];
   const origins = (sources.data ?? []).filter((s) => s.type === "browser").flatMap((s) => s.origins);
@@ -77,6 +83,19 @@ export function LinksPage() {
   const link = u && campaign && source ? tagged(u, { utm_source: source, utm_medium: place.medium, utm_campaign: campaign }) : undefined;
   const url = link && link.before + link.parts.map((p) => `${p.key}=${p.value}`).join("&") + link.after;
   const uncovered = u && origins.length > 0 && !origins.some((o) => o === u.origin);
+
+  const short = url && shorts?.find((l) => l.to === url)?.url;
+  async function shorten() {
+    setBusy(true);
+    try {
+      await call("POST", `${path}/short-links`, { name: `${campaign}, ${place.id === "other" ? site.trim() : place.label}`, to: url });
+      await qc.invalidateQueries({ queryKey: ["short-links", path] });
+    } catch (err) {
+      showError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
     <>
@@ -146,13 +165,29 @@ export function LinksPage() {
               <p className="rounded-lg border border-dashed px-3 py-6 text-center text-sm text-muted-foreground">{!u ? "Add a page to start." : !campaign ? "Name the campaign to see it." : "Name the site to see it."}</p>
             )}
           </div>
+          {short ? (
+            <div className="flex items-center justify-between gap-2 rounded-lg bg-secondary py-1 pr-1 pl-3">
+              <span className="min-w-0 text-sm font-semibold break-all" data-testid="short">{short.replace(/^https?:\/\//, "")}</span>
+              <CopyButton value={short} label="Copy the short link" text="Copy" />
+            </div>
+          ) : (
+            url && can(ws, "edit") && (
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-sm text-muted-foreground">Counts clicks, and can open another page later.</p>
+                <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void shorten()}>
+                  <Scissors /> Make it short
+                </Button>
+              </div>
+            )
+          )}
           <dl className="grid gap-3 text-sm">
             <Filed term="Channel in Performance">{channelOf({ source: source || "site", medium: place.medium, host: null, click: null })}</Filed>
             <Filed term="Campaign">{campaign || <span className="font-normal text-muted-foreground">Not named yet</span>}</Filed>
           </dl>
-          {url && url.length < 1500 && <Code url={url} name={campaign} />}
+          {url && url.length < 1500 && <Code url={short || url} name={campaign} />}
         </section>
       </div>
+      <ShortLinks />
     </>
   );
 }

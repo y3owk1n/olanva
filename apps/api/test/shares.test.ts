@@ -60,3 +60,19 @@ test("B323 a client's link shows the numbers and notes to anyone who has it, not
   expect((await open(`${full}/`)).status).toBe(404);
   expect((await open("/api/v1/share/made-up/performance")).status).toBe(404);
 });
+
+test("B325 a short link is made on the site's own address, moved by editors only, and is one workspace's", async () => {
+  const [s, other] = [await make(), await make()];
+  const to = "https://shop.example/sale?utm_source=print";
+  const made = await s.mia.post(`${s.path}/short-links`, { name: "Poster", to });
+  expect(made.status).toBe(201);
+  expect(made.body.url).toMatch(/^https:\/\/shop\.example\/_e\/l\/[a-z2-9]{7}$/);
+  expect((await s.mia.post(`${s.path}/short-links`, { name: "x", to: "javascript:alert(1)" })).status).toBe(400);
+  expect((await s.users.pia!.post(`${s.path}/short-links`, { name: "x", to })).status).toBe(403);
+  expect((await other.mia.patch(`${other.path}/short-links/${made.body.id}`, { to: "https://evil.example/" })).status).toBe(404);
+  expect((await s.mia.patch(`${s.path}/short-links/${made.body.id}`, { to: "https://shop.example/new" })).status).toBe(200);
+  expect((await s.mia.get(`${s.path}/short-links`)).body.links).toEqual([expect.objectContaining({ url: made.body.url, to: "https://shop.example/new", clicks: 0, recent: 0 })]);
+  expect((await other.mia.get(`${other.path}/short-links`)).body.links).toEqual([]);
+  expect((await s.mia.del(`${s.path}/short-links/${made.body.id}`)).status).toBe(204);
+  expect((await s.mia.get(`${s.path}/short-links`)).body.links).toEqual([]);
+});
