@@ -236,6 +236,15 @@ export function checklistRoutes(deps: ApiDeps) {
   return w;
 }
 
+// docs/brand.md, by hand, as this page loads nothing from the console.
+const WORDMARK = `<div class="brand"><svg viewBox="0 0 64 64" width="30" height="30" aria-hidden="true"><path fill="#7d3150" stroke="#7d3150" stroke-width="4" stroke-linejoin="round" d="M15 17.3A25 25 0 1 0 49 17.3L33.3 41.5a1.55 1.55 0 0 1-2.6 0Z"/><circle cx="32" cy="14" r="10" fill="#e79a9a"/></svg>Olanva</div>`;
+const INSTALL_STYLES = `*{box-sizing:border-box}body{font:16px/1.55 system-ui,sans-serif;max-width:48rem;margin:0 auto;padding:2.5rem 1rem 4rem;background:#eef3f8;color:#2f2428}
+.brand{display:flex;align-items:center;gap:.5rem;font-size:1.25rem;font-weight:600}h1{margin:2rem 0 .5rem;font-size:2rem;line-height:1.2;font-weight:600;text-wrap:balance}h2{margin:0 0 .75rem;font-size:1.25rem;font-weight:600}h3{margin:1.5rem 0 .5rem;font-size:1rem;font-weight:600}
+section{margin-top:1.25rem;padding:1.5rem;background:#fff;border:1px solid #dae3ed;border-radius:22px}section>:last-child{margin-bottom:0}
+pre{background:#eef3f8;padding:1rem;overflow:auto;border-radius:12px;font-size:13px}code{overflow-wrap:anywhere}pre code{overflow-wrap:normal}
+ul{margin:0;padding:0;list-style:none}li{position:relative;padding:.7rem 0 .7rem 2.2rem}li+li{border-top:1px solid #dae3ed}li::before{content:"";position:absolute;left:0;top:.8rem;width:1.3rem;height:1.3rem;border:2px solid #c4d0dd;border-radius:50%}
+li.done::before{content:"\\2713";border-color:#1c7570;background:#1c7570;color:#fff;font:700 .8rem/1.3rem system-ui;text-align:center}li small{display:block;color:#6a5e64;font-size:.9rem}`;
+
 // B172: the install page, public, with write keys and never a secret.
 export function installPage(deps: ApiDeps) {
   const app = new Hono();
@@ -249,12 +258,15 @@ export function installPage(deps: ApiDeps) {
       const list = await evaluate(tx, link.workspaceId, now, deps.catalogue);
       return { link, name: ws!.name, srcs, list };
     });
-    const page = (status: 200 | 404 | 410, title: string, html: string) =>
-      c.html(
-        `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${escape(title)}</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:46rem;margin:3rem auto;padding:0 1rem;color:#2f2428}pre{background:#e4ebf3;padding:1rem;overflow:auto;border-radius:6px;font-size:13px}h2{margin-top:2rem}li.done{color:#1c7570}</style></head><body>${html}</body></html>`,
+    // Each h2 starts a card.
+    const page = (status: 200 | 404 | 410, title: string, html: string) => {
+      const [top, ...parts] = html.split("<h2>");
+      return c.html(
+        `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${escape(title)}</title><style>${INSTALL_STYLES}</style></head><body>${WORDMARK}${top}${parts.map((x) => `<section><h2>${x}</section>`).join("")}</body></html>`,
         status,
         { "cache-control": "no-store", "referrer-policy": "no-referrer" },
       );
+    };
     if (!found) return page(404, "Link not found", "<h1>This link does not exist</h1><p>Ask for a new install link in Olanva.</p>");
     if (found.link.expiresAt.getTime() < now.getTime()) return page(410, "Link expired", "<h1>This link has expired</h1><p>Install links last 7 days. Ask for a new one in Olanva.</p>");
     const platform = found.link.platform as Platform | null;
@@ -266,10 +278,10 @@ export function installPage(deps: ApiDeps) {
     const recipeHtml = (p: Platform) => `<h3>${escape(PLATFORMS[p].title)}: <code>${escape(PLATFORMS[p].file)}</code></h3><pre>${escape(recipe(p, deps.collectorUrl))}</pre>`;
     const html = [
       `<h1>Install Olanva on ${escape(found.name)}</h1>`,
-      `<p>Your marketing team sent this page. It has everything needed to install tracking and holds no secrets. It works until ${found.link.expiresAt.toUTCString()}.</p>`,
-      `<h2>What is still missing</h2><ul>${found.list.items
+      `<p>Your marketing team sent this page. It has everything needed to install tracking and holds no secrets. It works until ${new Intl.DateTimeFormat("en", { dateStyle: "long", timeZone: "UTC" }).format(found.link.expiresAt)}.</p>`,
+      `<h2>Where it stands</h2><ul>${found.list.items
         .filter((i) => i.half === "engineer")
-        .map((i) => `<li class="${i.done ? "done" : ""}">${i.done ? "Done" : "To do"}: ${escape(i.title)}${i.missing ? `. ${escape(i.missing)}` : ""}</li>`)
+        .map((i) => `<li class="${i.done ? "done" : ""}">${escape(i.title)}<small>${i.done ? "Done" : `To do${i.missing ? `. ${escape(i.missing)}` : ""}`}</small></li>`)
         .join("")}</ul>`,
       // B229: a site that can't forward a path gets a DNS record for its subdomain instead.
       ...(hosted.length < browser.length || browser.length === 0

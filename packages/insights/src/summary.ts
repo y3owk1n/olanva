@@ -97,7 +97,7 @@ export function summaryDiscord(s: Summary): object {
     embeds: s.sections.map((x) => ({
       title: x.title ?? "Performance",
       url: x.link,
-      color: 0x13795b,
+      color: 0x1c7570,
       ...(x.headline && { description: discord(x.headline) }),
       fields: [...x.figures.map((f) => ({ name: f.label, value: `**${discord(f.value)}**${f.moved ? `\n${f.moved}` : ""}`, inline: true })), ...(x.notes.length ? [{ name: "Worth knowing", value: x.notes.map(discord).join("\n").slice(0, 1000) }] : [])],
     })),
@@ -115,14 +115,14 @@ export function summaryHtml(s: Summary): string {
     const name = (d: string) => new Intl.DateTimeFormat("en", { weekday: "short" }).format(new Date(`${d}T12:00:00`));
     return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0 4px"><tr>${x.days.map((d) => `<td width="14%" valign="bottom" align="center" style="height:72px;padding:0 4px"><div style="width:100%;max-width:36px;height:${Math.max(2, Math.round((d.value / top) * 70))}px;background:${d.value ? "#1c7570" : "#dae3ed"};border-radius:3px 3px 0 0;font-size:0;line-height:0">&nbsp;</div></td>`).join("")}</tr><tr>${x.days.map((d) => `<td align="center" style="padding-top:6px;font-size:12px;color:${quiet}">${name(d.day)}</td>`).join("")}</tr></table>`;
   };
-  const section = (x: Section) => `<tr><td style="padding:24px 28px;background:#ffffff;border:1px solid #dae3ed;border-radius:10px">
+  const section = (x: Section) => `<tr><td style="padding:24px 28px;background:#ffffff;border:1px solid #dae3ed;border-radius:22px">
 ${x.title ? `<div style="font-size:18px;font-weight:600;margin-bottom:6px">${html(x.title)}</div>` : ""}${x.headline ? `<div style="font-size:16px;line-height:1.5">${html(x.headline)}</div>` : ""}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:18px"><tr>${x.figures.map((f) => `<td width="33%" valign="top" style="padding-right:12px"><div style="font-size:13px;color:${quiet}">${html(f.label)}</div><div style="font-size:26px;font-weight:600;line-height:1.3">${html(f.value)}</div><div style="font-size:13px;color:${quiet}">${html(f.moved ?? "")}</div></td>`).join("")}</tr></table>
 ${bars(x)}
 ${x.notes.map((n) => `<div style="font-size:15px;line-height:1.5;margin-top:10px">${html(n)}</div>`).join("")}
-<div style="margin-top:20px"><a href="${html(x.link)}" style="display:inline-block;background:${ink};color:#eef3f8;text-decoration:none;font-size:15px;padding:10px 16px;border-radius:7px">See what brought them</a></div>
+<div style="margin-top:20px"><a href="${html(x.link)}" style="display:inline-block;background:${ink};color:#eef3f8;text-decoration:none;font-size:15px;padding:10px 18px;border-radius:12px">See what brought them</a></div>
 </td></tr><tr><td style="height:16px;font-size:0">&nbsp;</td></tr>`;
-  return `<!doctype html><html><body style="margin:0;background:#eef3f8;color:${ink};font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px"><tr><td style="padding-bottom:20px"><div style="font-size:24px;font-weight:600">${html(s.workspace)}</div><div style="font-size:15px;color:${quiet}">${html(s.period)}</div></td></tr>${s.sections.map(section).join("")}<tr><td style="font-size:12px;color:${quiet}">You get this every week from Olanva. Change it under Performance.</td></tr></table></td></tr></table></body></html>`;
+  return `<!doctype html><html><body style="margin:0;background:#eef3f8;color:${ink};font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px"><tr><td style="padding-bottom:20px"><div style="font-size:15px;font-weight:600;color:#7d3150;margin-bottom:18px">Olanva</div><div style="font-size:24px;font-weight:600">${html(s.workspace)}</div><div style="font-size:15px;color:${quiet}">${html(s.period)}</div></td></tr>${s.sections.map(section).join("")}<tr><td style="font-size:12px;color:${quiet}">You get this every week from Olanva. Change it under Performance.</td></tr></table></td></tr></table></body></html>`;
 }
 
 // The moment a wall clock shows this day and hour in a time zone.
