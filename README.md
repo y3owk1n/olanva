@@ -73,6 +73,7 @@ For a real server, follow [Install](docs/install.md).
 | [Plugins](docs/plugins.md) | Add a tool, or write one |
 | [Command line](docs/cli.md) | The `fluxwren` command |
 | [Contributing](CONTRIBUTING.md) | Run it from source, and how the code is laid out |
+| [Security](SECURITY.md) | Report a problem in private |
 
 ## How it works
 

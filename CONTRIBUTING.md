@@ -1,7 +1,7 @@
 # Contributing
 
 Fluxwren is in alpha, and its shape still changes. Open an issue before a large
-change.
+change. Report a security problem [in private](SECURITY.md) instead.
 
 ## Run it from source
 

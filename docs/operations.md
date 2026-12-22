@@ -101,3 +101,4 @@ Compose file, so put them behind a load balancer on a platform of your own.
 - A plugin runs with full access to every workspace. Install only ones you
   trust.
 - Workspaces are kept apart in the database, not only in the console.
+- Found a hole? [Report it in private](../SECURITY.md).
