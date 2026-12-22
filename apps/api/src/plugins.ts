@@ -55,7 +55,14 @@ export function pluginRoutes(deps: ApiDeps) {
     if (plugin.integrity !== b.integrity) throw new ApiError(409, "the package is not the one you inspected. Inspect it again");
     const taken = await takenBy(plugin.package, plugin.manifest);
     if (taken) throw new ApiError(409, taken);
-    const values = { version: plugin.version, integrity: plugin.integrity, modules: plugin.manifest, installedBy: c.get("actor").email, installedAt: deps.now() };
+    // B237: the tree npm resolves now is the one every process installs.
+    let lock: unknown = null;
+    try {
+      lock = (await deps.plugins?.lockFor(plugin.package, plugin.version, plugin.integrity)) ?? null;
+    } catch (err) {
+      throw new Error(`npm could not resolve ${plugin.package}@${plugin.version}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    const values = { version: plugin.version, integrity: plugin.integrity, modules: plugin.manifest, lock, installedBy: c.get("actor").email, installedAt: deps.now() };
     // A new version's browser part is off until enabled again, as its code is new.
     await asSystem(deps.db, (tx) =>
       tx

@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
@@ -55,17 +56,48 @@ export async function inspect(pkg: string, version: string | undefined, fetcher:
   return { package: pkg, version, integrity, manifest: parsed.data };
 }
 
-// Installs the packages named in dir/package.json, with their scripts off.
+// Installs the packages named in dir/package.json, with their scripts off, exactly as
+// dir/package-lock.json pins them when there is one.
 export type Installer = (dir: string) => Promise<void>;
+// Writes dir/package-lock.json for dir/package.json without installing anything.
+export type Resolver = (dir: string) => Promise<void>;
+
 // npm as shipped beside this node binary, so it runs without npm on PATH. A team's own registry
 // (FW_NPM_REGISTRY) serves its private plugins.
+async function npm(dir: string, args: string[], registry?: string): Promise<void> {
+  const cli = resolve(dirname(process.execPath), "../lib/node_modules/npm/bin/npm-cli.js");
+  await promisify(execFile)(process.execPath, [cli, ...args, "--ignore-scripts", "--no-audit", "--no-fund", ...(registry ? ["--registry", registry] : [])], { cwd: dir, timeout: 300_000 });
+}
 export const npmInstall =
   (registry?: string): Installer =>
   async (dir) => {
-    const cli = resolve(dirname(process.execPath), "../lib/node_modules/npm/bin/npm-cli.js");
-    const args = [cli, "install", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund", ...(registry ? ["--registry", registry] : [])];
-    await promisify(execFile)(process.execPath, args, { cwd: dir, timeout: 300_000 });
+    const locked = await stat(join(dir, "package-lock.json")).then(() => true, () => false);
+    await npm(dir, [locked ? "ci" : "install", "--omit=dev"], registry);
   };
+export const npmResolve =
+  (registry?: string): Resolver =>
+  (dir) =>
+    npm(dir, ["install", "--package-lock-only"], registry);
+
+// The package.json a pinned version installs from, the same when resolved and when installed.
+const rootOf = (pkg: string, version: string) => `${JSON.stringify({ private: true, dependencies: { [pkg]: version } }, null, 2)}\n`;
+type Lockfile = { packages?: Record<string, { version?: string; integrity?: string }> };
+
+// B237: the whole tree npm resolves for a pinned version, kept with the install so every process
+// installs the same dependencies, not only the same package.
+export async function resolveLock(pkg: string, version: string, integrity: string, opts: { resolve?: Resolver; registry?: string } = {}): Promise<Lockfile> {
+  const dir = await mkdtemp(join(tmpdir(), "fluxwren-lock-"));
+  try {
+    await writeFile(join(dir, "package.json"), rootOf(pkg, version));
+    await (opts.resolve ?? npmResolve(opts.registry))(dir);
+    const lock = JSON.parse(await readFile(join(dir, "package-lock.json"), "utf8")) as Lockfile;
+    const top = lock.packages?.[`node_modules/${pkg}`];
+    if (top?.version !== version || top.integrity !== integrity) throw new Error(`npm resolved ${pkg} to a package other than the one inspected`);
+    return lock;
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
 
 // What a process has loaded, by the version and browser switch it last saw.
 export type Loaded = { package: string; version: string; browser: boolean; status: "loaded" | "refused"; reason?: string };
@@ -97,8 +129,13 @@ export class Plugins {
 
   constructor(
     private db: Db,
-    private opts: { dir: string; install?: Installer; registry?: string; retryMs?: number; now?: () => number },
+    private opts: { dir: string; install?: Installer; resolve?: Resolver; registry?: string; retryMs?: number; now?: () => number },
   ) {}
+
+  // B237: the tree to pin for a version an admin installs.
+  lockFor(pkg: string, version: string, integrity: string): Promise<Lockfile> {
+    return resolveLock(pkg, version, integrity, this.opts);
+  }
 
   // One sync at a time. A caller during one gets its result.
   sync(): Promise<Loaded[]> {
@@ -162,33 +199,42 @@ export class Plugins {
 }
 
 // Where a pinned version is: baked into the shared directory of an image, or in its own.
-async function installed(r: Row, opts: { dir: string; install?: Installer; registry?: string }): Promise<{ root: string; lock: Lock }> {
+async function installed(r: Row, opts: { dir: string; install?: Installer; registry?: string }): Promise<{ root: string; lock: Lock; baked: boolean }> {
   const shared = await readLock(opts.dir);
-  if (shared[r.package]?.version === r.version) return { root: resolve(opts.dir, "node_modules", r.package), lock: shared };
+  if (shared[r.package]?.version === r.version) return { root: resolve(opts.dir, "node_modules", r.package), lock: shared, baked: true };
   const own = join(opts.dir, "versions", `${r.package.replace("/", "+")}@${r.version}`);
   let lock = await readLock(own);
   if (lock[r.package]?.version !== r.version) {
     try {
       await mkdir(own, { recursive: true });
-      await writeFile(join(own, "package.json"), `${JSON.stringify({ private: true, dependencies: { [r.package]: r.version } }, null, 2)}\n`);
+      await writeFile(join(own, "package.json"), rootOf(r.package, r.version));
+      if (r.lock) await writeFile(join(own, "package-lock.json"), `${JSON.stringify(r.lock, null, 2)}\n`);
       await (opts.install ?? npmInstall(opts.registry))(own);
     } catch (err) {
       throw new Error(`could not install: ${err instanceof Error ? err.message : String(err)}`);
     }
     lock = await readLock(own);
   }
-  return { root: resolve(own, "node_modules", r.package), lock };
+  return { root: resolve(own, "node_modules", r.package), lock, baked: false };
 }
 
 async function prepare(r: Row, opts: { dir: string; install?: Installer; registry?: string }): Promise<Added> {
   // B236: a host upgrade can leave an installed plugin outside the kit range it names.
   const mismatch = kitMismatch(manifestSchema.parse(r.modules).kit);
   if (mismatch) throw new Error(mismatch);
-  const { root, lock } = await installed(r, opts);
+  const { root, lock, baked } = await installed(r, opts);
   const l = lock[r.package];
   if (!l) throw new Error("npm did not install it");
   if (l.version !== r.version) throw new Error(`npm installed ${l.version}, not the pinned ${r.version}`);
   if (l.integrity !== r.integrity) throw new Error("its integrity hash differs from the one pinned at install");
+  // B237: every dependency is the one resolved at install. An image's baked set is its builder's own.
+  if (r.lock && !baked) {
+    for (const [path, want] of Object.entries((r.lock as Lockfile).packages ?? {})) {
+      if (!path.startsWith("node_modules/") || !want.integrity) continue;
+      const got = lock[path.slice("node_modules/".length)];
+      if (got?.version !== want.version || got?.integrity !== want.integrity) throw new Error(`its dependency ${path.slice(13)} is ${got?.version ?? "missing"}, not the ${want.version} pinned at install`);
+    }
+  }
   const pj = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
   const mod = await import(pathToFileURL(inside(root, entryOf(pj))).href);
   const exported = (mod.fluxwren ?? mod.default?.fluxwren ?? mod.default ?? {}) as Plugin;

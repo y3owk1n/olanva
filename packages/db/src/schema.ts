@@ -785,6 +785,8 @@ export const plugins = pgTable("plugins", {
   integrity: text().notNull(),
   modules: jsonb().notNull(),
   browser: boolean().notNull().default(false),
+  // npm's lockfile from install, so every process installs the same tree (B237). Older installs have none.
+  lock: jsonb(),
   installedBy: text().notNull(),
   installedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });

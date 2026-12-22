@@ -22,7 +22,7 @@ export type ApiDeps = {
   // FW_ROLLUP_DAYS, the longest window an audience rule may use (B117). 90 by default.
   rollupDays?: number;
   // The plugins this process has loaded (D30), kept in step (B235), and the npm registry to inspect them in.
-  plugins?: { loaded: Loaded[]; sync: () => Promise<Loaded[]> };
+  plugins?: { loaded: Loaded[]; sync: () => Promise<Loaded[]>; lockFor: (pkg: string, version: string, integrity: string) => Promise<unknown> };
   registry?: string;
   // The console's built files. Served with index.html for every path the API does not own.
   consoleDir?: string;

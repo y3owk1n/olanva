@@ -1,4 +1,4 @@
-import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { eq, sql } from "drizzle-orm";
@@ -30,8 +30,20 @@ const registry: typeof fetch = async (input) => {
   if (url === "https://registry.npmjs.org/fluxwren-unranged/1.0.0") return Response.json({ name: "fluxwren-unranged", version: "1.0.0", dist: { integrity: INTEGRITY }, fluxwren: { modules: [plain] } });
   if (url === "https://registry.npmjs.org/fluxwren-future/1.0.0") return Response.json({ name: "fluxwren-future", version: "1.0.0", dist: { integrity: INTEGRITY }, fluxwren: { kit: "^99.0.0", modules: [plain] } });
   if (url === "https://registry.npmjs.org/fluxwren-newer/1.0.0") return Response.json({ name: "fluxwren-newer", version: "1.0.0", dist: { integrity: INTEGRITY }, fluxwren: { kit: ">=0.1.0", sandbox: "strict", modules: [{ ...plain, icon: "plain.svg" }] } });
+  if (url === "https://registry.npmjs.org/fluxwren-pinned/1.0.0") return Response.json({ name: "fluxwren-pinned", version: "1.0.0", dist: { integrity: PINNED }, fluxwren: { kit: ">=0.1.0", modules: [{ ...plain, name: "pinned", title: "Pinned" }] } });
   if (url === "https://registry.npmjs.org/left-pad/1.3.0") return Response.json({ name: "left-pad", version: "1.3.0", dist: { integrity: "sha512-x" } });
   return Response.json({ error: "Not found" }, { status: 404 });
+};
+
+const PINNED = "sha512-PinnedPinnedPinnedPinnedPinnedPinnedPinnedPinnedPinnedPinnedPinnedPinnedPinnedPinnedPi==";
+// npm resolving a package's tree as the registry has it at install: the package, and for
+// fluxwren-pinned, the zod it depends on.
+const integrities: Record<string, string> = { "fluxwren-acme": INTEGRITY, "fluxwren-pinned": PINNED, ...Object.fromEntries(Object.entries(BOLT).map(([v, i]) => [`fluxwren-bolt@${v}`, i])) };
+const resolveTree = async (at: string) => {
+  const [pkg, version] = Object.entries(JSON.parse(await readFile(join(at, "package.json"), "utf8")).dependencies as Record<string, string>)[0]!;
+  const packages: Record<string, { version: string; integrity: string }> = { [`node_modules/${pkg}`]: { version, integrity: integrities[pkg] ?? integrities[`${pkg}@${version}`]! } };
+  if (pkg === "fluxwren-pinned") packages["node_modules/zod"] = { version: "4.6.7", integrity: "sha512-zod467" };
+  await writeFile(join(at, "package-lock.json"), JSON.stringify({ lockfileVersion: 3, packages }));
 };
 
 let h: Awaited<ReturnType<typeof harness>>;
@@ -42,7 +54,7 @@ beforeAll(async () => {
   // Under node_modules, so the plugin's own import of zod resolves as it would in a real install.
   await mkdir("node_modules/.cache", { recursive: true });
   dir = await mkdtemp(join("node_modules/.cache", "plugins-"));
-  h = await harness(() => new Date(), registry, (db) => (running = new Plugins(db, { dir, install: npm, retryMs: 0 })));
+  h = await harness(() => new Date(), registry, (db) => (running = new Plugins(db, { dir, install: npm, resolve: resolveTree, retryMs: 0 })));
 });
 afterAll(async () => {
   await h.close();
@@ -271,5 +283,40 @@ test("B236 a plugin names the kit versions it works with, and one outside them n
   expect((await admin.get("/api/v1/plugins")).body.plugins).toContainEqual(expect.objectContaining({ package: "fluxwren-future", status: "refused", reason: expect.stringMatching(/plugin kit \^99\.0\.0/) }));
   expect(catalogue["future"]).toBeUndefined();
   await asSystem(h.t.db, (tx) => tx.delete(plugins).where(eq(plugins.package, "fluxwren-future")));
+  await running.sync();
+});
+
+test("B237 every process installs the dependencies resolved at install, not only the same plugin version", async () => {
+  const admin = (await h.workspace({})).users.owner!;
+  const seen = (await admin.post("/api/v1/plugins/inspect", { package: "fluxwren-pinned", version: "1.0.0" })).body.plugin;
+  expect((await admin.post("/api/v1/plugins", { package: "fluxwren-pinned", version: "1.0.0", integrity: seen.integrity })).status).toBe(201);
+
+  // A process's npm, with the zod the registry would give it now, and the lockfile it was handed.
+  const handed: unknown[] = [];
+  const process = async (zod: string) => {
+    const own = await mkdtemp(join("node_modules/.cache", "plugins-"));
+    const install = async (at: string) => {
+      handed.push(JSON.parse(await readFile(join(at, "package-lock.json"), "utf8")));
+      const root = join(at, "node_modules", "fluxwren-pinned");
+      await mkdir(root, { recursive: true });
+      await cp(dirname(fileURLToPath(import.meta.resolve("zod"))), join(at, "node_modules", "zod"), { recursive: true, dereference: true });
+      await writeFile(join(root, "package.json"), JSON.stringify({ name: "fluxwren-pinned", version: "1.0.0", type: "module", exports: "./index.js" }));
+      await writeFile(join(root, "index.js"), `import { z } from "zod";\nexport const fluxwren = { destinations: [{ name: "pinned", title: "Pinned", category: "analytics", settings: z.object({}), secrets: [], defaultPath: "server", map: (e) => e, validate: () => [], maxEventAgeMs: 86400000, server: { batchSize: 1, send: async (p) => p.map(() => ({ ok: true })) } }] };`);
+      const integrity = zod === "4.6.7" ? "sha512-zod467" : "sha512-zod400";
+      await writeFile(join(at, "node_modules", ".package-lock.json"), JSON.stringify({ packages: { "node_modules/fluxwren-pinned": { version: "1.0.0", integrity: PINNED }, "node_modules/zod": { version: zod, integrity } } }));
+    };
+    delete catalogue["pinned"];
+    const loaded = await new Plugins(h.t.db, { dir: own, install }).sync();
+    await rm(own, { recursive: true, force: true });
+    return loaded.find((l) => l.package === "fluxwren-pinned");
+  };
+
+  // The tree that installs elsewhere is the one resolved at install, down to zod.
+  expect(await process("4.6.7")).toMatchObject({ status: "loaded" });
+  expect(handed).toContainEqual(expect.objectContaining({ packages: expect.objectContaining({ "node_modules/zod": { version: "4.6.7", integrity: "sha512-zod467" } }) }));
+  // A dependency that comes out differently is refused, with which one.
+  expect(await process("4.0.0")).toMatchObject({ status: "refused", reason: "its dependency zod is 4.0.0, not the 4.6.7 pinned at install" });
+
+  expect((await admin.del("/api/v1/plugins?package=fluxwren-pinned")).status).toBe(200);
   await running.sync();
 });
