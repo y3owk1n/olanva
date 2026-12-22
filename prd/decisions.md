@@ -611,6 +611,12 @@ needs no restart: each process checks the set every few seconds (B235).
 Teams that build their own image can bake plugins in instead, and a team's
 own registry serves its private plugins (FW_NPM_REGISTRY).
 
+A plugin installs for the whole instance, as its code runs in processes every
+workspace shares, and an admin then chooses which workspaces may use it
+(B245). That is a choice of what is offered, not isolation. Each workspace
+does not pick its own version: two versions in one process would double the
+code to trust and to load, for a difference few need.
+
 ## D31. Profiles carry consent for events with no browser
 
 Consent lives on the event (D11) and, from step 7, also on the profile: the

@@ -8,7 +8,8 @@ import { manifestSchema } from "@fluxwren/plugins";
 import { snippet } from "@fluxwren/recipes";
 import { workspace } from "./actor.js";
 import { audit } from "./audit.js";
-import { ApiError, need, type ApiDeps, type Env } from "./context.js";
+import { needTool } from "./availability.js";
+import { ApiError, need, type Actor, type ApiDeps, type Env } from "./context.js";
 import { body } from "./body.js";
 import { approve, discard, draftView, publish, published, putDraft, rebase, rollback } from "./drafts.js";
 import { observe } from "./observe.js";
@@ -49,17 +50,26 @@ export function routes(deps: ApiDeps) {
     return c.json({ email: a.email, instanceAdmin: a.instanceAdmin, mail: deps.mail ?? false });
   });
 
+  // The plugin a module comes from, and which of the user's workspaces may use it (B245, B142).
+  async function installedPlugins(a: Actor) {
+    const [rows, mine] = await asSystem(deps.db, async (tx) => [
+      await tx.select({ package: plugins.package, modules: plugins.modules, workspaces: plugins.workspaces }).from(plugins),
+      (await tx.select({ id: members.workspaceId }).from(members).where(eq(members.userId, a.userId))).map((m) => m.id),
+    ] as const);
+    const from = new Map(rows.flatMap((r) => manifestSchema.parse(r.modules).modules.map((m) => [`${m.kind}:${m.name}`, r] as const)));
+    const pluginOf = (kind: "destination" | "source", name: string) => {
+      const r = from.get(`${kind}:${name}`);
+      const entry = r ? deps.index?.entry(r.package) : undefined;
+      return r ? { package: r.package, tier: entry?.tier ?? null, description: entry?.description ?? null, workspaces: r.workspaces?.filter((id) => mine.includes(id)) ?? null } : null;
+    };
+    return { rows, pluginOf };
+  }
+
   // What the console offers under Add destination, with each module's settings as JSON Schema.
   // A plugin's module says which plugin and its index tier, and the index's plugins not yet
   // installed are listed too (B239).
   api.get("/catalogue", async (c) => {
-    const rows = await asSystem(deps.db, (tx) => tx.select({ package: plugins.package, modules: plugins.modules }).from(plugins));
-    const from = new Map(rows.flatMap((r) => manifestSchema.parse(r.modules).modules.map((m) => [m.name, r.package] as const)));
-    const pluginOf = (name: string) => {
-      const pkg = from.get(name);
-      const entry = pkg ? deps.index?.entry(pkg) : undefined;
-      return pkg ? { package: pkg, tier: entry?.tier ?? null, description: entry?.description ?? null } : null;
-    };
+    const { rows, pluginOf } = await installedPlugins(c.get("actor"));
     const installed = new Set(rows.map((r) => r.package));
     return c.json({
       // B242: tools of an installed plugin that isn't running.
@@ -68,7 +78,7 @@ export function routes(deps: ApiDeps) {
         .filter((e) => e.tier !== "built-in" && !installed.has(e.package))
         .flatMap((e) => e.modules.map((m) => ({ package: e.package, kind: m.kind, name: m.name, title: m.title, category: m.category ?? "other", tier: e.tier, description: e.description, owner: e.owner, repo: e.repo }))),
       modules: Object.values(deps.catalogue).map((m) => ({
-        plugin: pluginOf(m.name),
+        plugin: pluginOf("destination", m.name),
         name: m.name,
         title: m.title,
         category: m.category,
@@ -93,11 +103,12 @@ export function routes(deps: ApiDeps) {
   });
 
   // What the console offers under Connect an app (D27).
-  api.get("/source-catalogue", (c) =>
-    c.json({
-      connectors: Object.values(connectors).map((m) => ({ name: m.name, title: m.title, kind: m.kind, secrets: m.secrets, guide: m.guide ?? [], settings: z.toJSONSchema(m.settings, { io: "input", unrepresentable: "any" }) })),
-    }),
-  );
+  api.get("/source-catalogue", async (c) => {
+    const { pluginOf } = await installedPlugins(c.get("actor"));
+    return c.json({
+      connectors: Object.values(connectors).map((m) => ({ plugin: pluginOf("source", m.name), name: m.name, title: m.title, kind: m.kind, secrets: m.secrets, guide: m.guide ?? [], settings: z.toJSONSchema(m.settings, { io: "input", unrepresentable: "any" }) })),
+    });
+  });
 
   // B142: only the workspaces the user belongs to.
   api.get("/workspaces", async (c) => {
@@ -278,6 +289,7 @@ export function routes(deps: ApiDeps) {
     for (const k of Object.keys(b.secrets)) if (!allowed.includes(k)) throw new ApiError(400, `${module.title} has no secret named ${k}`);
     const now = deps.now();
     const hints = await c.get("ws")(async (tx) => {
+      await needTool(tx, m.workspaceId, b.module);
       const [taken] = await tx.select({ deletedAt: connections.deletedAt }).from(connections).where(and(eq(connections.workspaceId, m.workspaceId), eq(connections.name, name)));
       if (taken?.deletedAt) throw new ApiError(409, `a connection named ${name} was deleted, and a name is never used twice. Pick a new name`);
       if (taken) throw new ApiError(409, `a connection named ${name} exists, and a saved connection never changes. Save the new secret under a new name and point the draft at it`);
@@ -374,6 +386,7 @@ export function routes(deps: ApiDeps) {
     const writeKey = newWriteKey();
     const secret = b.type === "server" && b.auth === "secret" ? newSecret() : undefined;
     const [s] = await c.get("ws")(async (tx) => {
+      if (connector) await needTool(tx, m.workspaceId, connector.name);
       const r = await tx
         .insert(sources)
         .values({

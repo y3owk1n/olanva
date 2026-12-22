@@ -3,6 +3,7 @@ import { z } from "zod";
 import { applyItems, configSchema, credentialIssues, diff, EMPTY_CONFIG, isProtected, itemHash, items, purchasesFor, validateConfig, type Config, type ConfigIssue } from "@fluxwren/config";
 import { approvals, configVersions, connections, drafts, members, sources, workspaces, type Tx } from "@fluxwren/db";
 import { audit } from "./audit.js";
+import { keptFrom, notHere } from "./availability.js";
 import { ApiError, type Actor, type ApiDeps } from "./context.js";
 
 type Published = { version: number; config: Config };
@@ -212,6 +213,8 @@ async function check(deps: ApiDeps, tx: Tx, ws: string, config: Config): Promise
   const names = (await tx.select({ name: sources.name }).from(sources).where(eq(sources.workspaceId, ws))).map((s) => s.name);
   const res = validateConfig(config, { catalogue: deps.catalogue, sourceNames: names, rollupDays: deps.rollupDays ?? 90 });
   const out = res.ok ? [] : [...res.issues];
+  const kept = await keptFrom(tx, ws);
+  for (const [key, d] of Object.entries(config.destinations)) if (kept.has(d.module)) out.push({ path: `destinations.${key}.module`, message: notHere(kept.get(d.module)!) });
   const wanted = Object.values(config.destinations).map((d) => d.connection).filter((x): x is string => !!x);
   const conns = wanted.length ? await tx.select().from(connections).where(and(eq(connections.workspaceId, ws), inArray(connections.name, wanted), isNull(connections.deletedAt))) : [];
   for (const [key, d] of Object.entries(config.destinations)) {
@@ -236,8 +239,9 @@ export async function rollback(deps: ApiDeps, tx: Tx, ws: string, actor: Actor, 
   const pub = await published(tx, ws);
   const target = req.version >= 1 && req.version < pub.version ? await versionConfig(tx, ws, req.version) : undefined;
   if (!target) throw new ApiError(400, `version ${req.version} is not an earlier published version`);
-  // Its connections must still exist (D32).
-  const missing = (await check(deps, tx, ws, target)).filter((i) => i.path.endsWith(".connection"));
+  // Its connections must still exist (D32), and so must a tool this brings back (B241, B245).
+  const back = (i: ConfigIssue) => i.path.endsWith(".module") && !pub.config.destinations[i.path.slice("destinations.".length, -".module".length)];
+  const missing = (await check(deps, tx, ws, target)).filter((i) => i.path.endsWith(".connection") || back(i));
   if (missing.length) throw new ApiError(409, `version ${req.version} cannot come back: ${missing.map((i) => i.message).join(", ")}`, missing);
   const now = deps.now();
   const version = pub.version + 1;

@@ -504,7 +504,7 @@ audience_syncs(audience, destination, list_id, last_sync_at, reconciled_at, vend
 audience_sent(audience, destination, profile_id, keys)                  # D25, the hashes the vendor holds
 trait_query_state(query, last_run_at, rows, matched, last_error)       # B113
 checklist(item, satisfied_at, last_seen_at)                           # D26
-plugins(package, version, integrity, modules, browser, lock, blocked, installed_by)  # D30, for the whole instance, so no workspace and no row policy. lock is npm's lockfile from install, blocked the index's reason (D37)
+plugins(package, version, integrity, modules, browser, lock, workspaces, blocked, installed_by)  # D30, for the whole instance, so no workspace and no row policy. lock is npm's lockfile from install, workspaces the ids that may use it or null for all (B245), blocked the index's reason (D37)
 alerts(id, destination, rule, raised_at, cleared_at)
 ingest_queue(id, event_id, source_id, received_at, body, locked_until)    # until the router takes it
 events(id, event_id, source_id, received_at, type, name, anonymous_id, user_id, config_version, body)   # routed events

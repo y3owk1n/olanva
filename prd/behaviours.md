@@ -613,6 +613,10 @@ payload a destination module produces. The tag is the build order step in
   in, installed or listed by the index, and which of their workspaces use it.
   Each opens straight into setting it up. An admin installs there, sees when it
   is ready, and sees every workspace to clear before a plugin can be removed.
+- B245 [12] An admin chooses which workspaces may use a plugin, every one by
+  default. Elsewhere its tools cannot be set up, published or rolled back to,
+  and the console says an admin turns it on. A workspace that still uses it
+  cannot be left out.
 - B229 [3] A site that cannot forward a path collects through a subdomain
   of its own domain (D4). The owner names it on the source and is shown the
   DNS record to add. The collector takes events there only from the

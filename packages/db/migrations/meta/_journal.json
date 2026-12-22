@@ -253,6 +253,13 @@
       "when": 1797903096188,
       "tag": "0035_plugin_blocked",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797905000565,
+      "tag": "0036_plugin_workspaces",
+      "breakpoints": true
     }
   ]
 }

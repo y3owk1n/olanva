@@ -391,6 +391,43 @@ test("B240 a version the index blocks cannot be installed, and an installed one 
   await running.sync();
 });
 
+test("B245 an admin chooses which workspaces may use a plugin, and nothing sets it up in the others", async () => {
+  await installed(INTEGRITY);
+  await start();
+  const secret = { module: "acme", secrets: { apiKey: "k-1" } };
+  const acme = { module: "acme", connection: "acme", settings: { siteId: "s4" }, purposes: ["analytics"], events: { "Order Completed": { path: "server" } } };
+  const uses = await shop(h, { destinations: { acme } }, { acme: secret });
+  const other = await h.workspace({ mia: { role: "marketer" } });
+  const admin = uses.users.owner!;
+  expect((await uses.publish()).status).toBe(200);
+  const choose = (who: typeof admin, workspaces: string[] | null) => who.put("/api/v1/plugins/workspaces", { package: "fluxwren-acme", workspaces });
+
+  expect((await choose(other.users.mia!, null)).status).toBe(403);
+  // Not taken from a workspace that uses it.
+  expect((await choose(admin, [other.ws])).body.error.message).toMatch(/still uses it/);
+  expect((await choose(admin, [uses.ws])).status).toBe(200);
+
+  const seen = async () => (await other.users.mia!.get("/api/v1/catalogue")).body.modules.find((m: { name: string }) => m.name === "acme").plugin;
+  expect(await seen()).toMatchObject({ workspaces: [] });
+  const refused = "Acme Analytics is not turned on for this workspace. An admin turns it on under Tools";
+  expect((await other.users.mia!.put(`${other.path}/connections/acme`, secret)).body.error.message).toBe(refused);
+  expect((await other.users.owner!.put(`${other.path}/draft`, { config: { v: 1, destinations: { acme } } })).status).toBe(200);
+  expect((await other.users.owner!.post(`${other.path}/publish`)).body.error.issues).toContainEqual({ path: "destinations.acme.module", message: refused });
+  expect((await other.users.owner!.put(`${other.path}/draft`, { config: { v: 1, destinations: {} } })).status).toBe(200);
+
+  // Nor does a rollback bring it back once it is taken away.
+  expect((await uses.publish({ destinations: {} })).status).toBe(200);
+  expect((await choose(admin, [])).status).toBe(200);
+  expect((await admin.post(`${uses.path}/rollback`, { version: 1, reason: "back" })).body.error.message).toContain(refused);
+
+  // Every workspace again.
+  expect((await choose(admin, null)).status).toBe(200);
+  expect(await seen()).toMatchObject({ workspaces: null });
+  expect((await other.users.mia!.put(`${other.path}/connections/acme`, secret)).status).toBe(200);
+  // Left with nothing saved, as the next test counts what is.
+  expect((await other.users.mia!.del(`${other.path}/connections/acme`)).status).toBe(204);
+});
+
 test("B241 B242 a stopped plugin's destination says so and holds nothing else up, and removing the plugin ends what waits and deletes its keys", async () => {
   await installed(INTEGRITY);
   await start();

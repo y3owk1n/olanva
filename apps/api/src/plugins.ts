@@ -2,7 +2,7 @@ import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { encryptSecrets } from "@fluxwren/config";
-import { asSystem, connections, plugins } from "@fluxwren/db";
+import { asSystem, connections, plugins, workspaces } from "@fluxwren/db";
 import { coreName, inspect, manifestSchema, PluginError, type Manifest } from "@fluxwren/plugins";
 import { audit } from "./audit.js";
 import { body } from "./body.js";
@@ -38,7 +38,7 @@ export function pluginRoutes(deps: ApiDeps) {
     const rows = await asSystem(deps.db, (tx) => tx.select().from(plugins).orderBy(asc(plugins.package)));
     const installed = new Set(rows.map((r) => r.package));
     // B244: removal waits on these, so the page names them all.
-    const users = new Map<string, string[]>();
+    const users = new Map<string, { id: string; name: string }[]>();
     for (const r of rows) users.set(r.package, await usedBy(manifestSchema.parse(r.modules).modules.map((m) => m.name).filter((n) => !coreName(n))));
     return c.json({
       plugins: rows.map(({ lock: _, ...r }) => {
@@ -47,6 +47,8 @@ export function pluginRoutes(deps: ApiDeps) {
         const status = loaded && loaded.version === r.version && loaded.browser === r.browser ? loaded.status : "loading";
         return { ...r, usedBy: users.get(r.package), tier: deps.index?.entry(r.package)?.tier ?? null, status, ...(status === "refused" && loaded?.reason && { reason: loaded.reason }) };
       }),
+      // B245: every workspace here, for the admin to choose from.
+      workspaces: await asSystem(deps.db, (tx) => tx.select({ id: workspaces.id, name: workspaces.name }).from(workspaces).orderBy(asc(workspaces.name))),
       // B239: what the index lists that isn't here yet. Built-ins always are.
       index: (deps.index?.entries ?? []).filter((e) => e.tier !== "built-in" && !installed.has(e.package)),
     });
@@ -87,6 +89,23 @@ export function pluginRoutes(deps: ApiDeps) {
     return c.json({ plugin: { package: plugin.package, version: plugin.version }, message: "Installed. It loads in a few seconds." }, 201);
   });
 
+  // B245: which workspaces may use it. One that still uses it can't be left out.
+  api.put("/plugins/workspaces", async (c) => {
+    admin(c);
+    const b = await body(c.req.raw, z.object({ package: z.string().min(1).max(214), workspaces: z.array(z.uuid()).max(10_000).nullable() }));
+    const [row] = await asSystem(deps.db, (tx) => tx.select().from(plugins).where(eq(plugins.package, b.package)));
+    if (!row) throw new ApiError(404, `${b.package} is not installed`);
+    const chosen = b.workspaces && [...new Set(b.workspaces)];
+    if (chosen) {
+      const left = (await usedBy(manifestSchema.parse(row.modules).modules.map((m) => m.name))).filter((u) => !chosen.includes(u.id));
+      if (left.length) throw new ApiError(409, `${left.map((u) => u.name).join(", ")} still ${left.length === 1 ? "uses" : "use"} it. Remove it there first`);
+      const known = chosen.length ? await asSystem(deps.db, (tx) => tx.select({ id: workspaces.id }).from(workspaces).where(inArray(workspaces.id, chosen))) : [];
+      if (known.length !== chosen.length) throw new ApiError(400, "one of these workspaces does not exist");
+    }
+    await asSystem(deps.db, (tx) => tx.update(plugins).set({ workspaces: chosen }).where(eq(plugins.package, b.package)));
+    return c.json({ package: b.package, workspaces: chosen });
+  });
+
   // B201: a browser part runs on the sites, so it is enabled on its own.
   api.patch("/plugins", async (c) => {
     admin(c);
@@ -109,7 +128,7 @@ export function pluginRoutes(deps: ApiDeps) {
     // A plugin refused for taking a built-in's name never had that name's connections.
     const modules = manifestSchema.parse(row.modules).modules.filter((m) => !coreName(m.name));
     const users = await usedBy(modules.map((m) => m.name));
-    if (users.length) throw new ApiError(409, `${users.join(", ")} still ${users.length === 1 ? "uses" : "use"} ${row.package}. Remove it there first`);
+    if (users.length) throw new ApiError(409, `${users.map((u) => u.name).join(", ")} still ${users.length === 1 ? "uses" : "use"} ${row.package}. Remove it there first`);
     const names = modules.map((m) => m.name);
     const now = deps.now();
     const ended = await asSystem(deps.db, async (tx) => {
@@ -138,19 +157,19 @@ export function pluginRoutes(deps: ApiDeps) {
   }
 
   // The workspaces whose draft or published config, or a source, uses one of these modules.
-  async function usedBy(names: string[]): Promise<string[]> {
+  async function usedBy(names: string[]): Promise<{ id: string; name: string }[]> {
     if (!names.length) return [];
     const list = sql.join(names.map((n) => sql`${n}`), sql`, `);
     const uses = (body: ReturnType<typeof sql>) => sql`exists (select 1 from jsonb_each(coalesce(${body}->'destinations', '{}'::jsonb)) x where x.value->>'module' in (${list}))`;
     const rows = await asSystem(deps.db, (tx) =>
-      tx.execute<{ name: string }>(sql`
-        select w.name from workspaces w
+      tx.execute<{ id: string; name: string }>(sql`
+        select w.id, w.name from workspaces w
         where exists (select 1 from sources s where s.workspace_id = w.id and s.module in (${list}))
            or exists (select 1 from drafts d where d.workspace_id = w.id and ${uses(sql`d.body`)})
            or exists (select 1 from config_versions v where v.workspace_id = w.id and v.version = (select max(version) from config_versions x where x.workspace_id = w.id) and ${uses(sql`v.body`)})
         order by w.name`),
     );
-    return rows.rows.map((r) => r.name);
+    return rows.rows;
   }
 
   // Another installed plugin with a module of the same name.
