@@ -76,6 +76,35 @@ erasures again.
 - **Logs.** `docker compose logs -f ingest api worker`
 - **Events, live.** `docker compose run --rm setup cli tail`
 
+## How much it takes
+
+Measured on 2026-12-22 on a laptop that was busy with other things, with Postgres
+held to 2 processors and 4 GB, one collector and one worker:
+
+| | |
+| --- | --- |
+| Events a second, sustained | 1,000 with room to spare. About 2,500 at most. |
+| From collected to sent | Within 0.6 seconds for 95 in 100, at 1,000 a second |
+| Collector's answer, at 1,000 a second | 20 ms typically, 30 to 80 ms for 95 in 100, 50 to 240 ms for 99 in 100 |
+| A tool that takes 2 seconds to answer | Holds up only its own events |
+| Room in Postgres | About 6 GB for each million events kept, with what was sent |
+
+1,000 a second is far more than most need. 50 million events a month is 19 a
+second on average.
+
+Pages, with 5 million events and 500,000 people in one workspace:
+
+| Page | First time | For the next 5 minutes |
+| --- | --- | --- |
+| Performance, 30 days | 5 seconds | at once |
+| Performance, 90 days | 11 seconds | at once |
+| Journeys, Companies | 4 seconds | at once |
+| What goes where, 30 days | 8 seconds | at once |
+| Everything else | under 3 seconds, most far less | |
+
+A small shop's pages open in well under half a second. To measure a machine of your
+own, see [Contributing](../CONTRIBUTING.md#measure-its-speed).
+
 ## Scale
 
 The worker does most of the work, so start there:
@@ -84,7 +113,9 @@ The worker does most of the work, so start there:
 docker compose up -d --scale worker=3
 ```
 
-Workers share the queue through Postgres and need nothing else. `ingest` and
+Workers share the queue through Postgres and need nothing else. They take a
+workspace each, so more help when many clients are busy, not one. Give
+Postgres memory next: set `OLANVA_DB_CACHE` to a quarter of the server's. `ingest` and
 `api` can run as many copies as you like too, but each holds a port in this
 Compose file, so put them behind a load balancer on a platform of your own.
 

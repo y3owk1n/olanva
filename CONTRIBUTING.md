@@ -59,6 +59,23 @@ Each promise in `prd/behaviours.md` has a number, and its test starts with it. A
 change in behaviour changes that file and its test together. Nothing else needs
 a test.
 
+## Measure its speed
+
+Against a Postgres of its own, held to a small server's size:
+
+```sh
+docker run -d --name olanva-bench --cpus 2 --memory 4g -p 5434:5432 \
+  -e POSTGRES_USER=olanva -e POSTGRES_PASSWORD=olanva -e POSTGRES_DB=olanva \
+  postgres:18 -c shared_preload_libraries=pg_stat_statements -c shared_buffers=1GB
+
+pnpm bench --rate 1000 --seconds 30   # events a second, from collected to sent
+node scripts/bench-console.mjs        # how long each page takes with 5 million events
+docker rm -f -v olanva-bench
+```
+
+Something else working hard on the machine changes the numbers more than most code
+does. To compare two versions, run them in turn.
+
 ## Where things are
 
 | | |

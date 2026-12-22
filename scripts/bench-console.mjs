@@ -10,7 +10,7 @@ const { values: a } = parseArgs({ options: { events: { type: "string", default: 
 const ADMIN = process.env.BENCH_DATABASE_URL ?? "postgres://olanva:olanva@localhost:5434/olanva";
 const E = Number(a.events);
 const P = Number(a.people);
-const name = `console_real_${E}_${P}`;
+const name = `console_${E}_${P}`;
 const admin = new pg.Client({ connectionString: ADMIN });
 await admin.connect();
 const url = Object.assign(new URL(ADMIN), { pathname: `/${name}` }).toString();

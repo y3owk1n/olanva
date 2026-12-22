@@ -183,7 +183,9 @@ fills.
 
 ## Targets
 
-These are design targets to measure against, not promises.
+These are design targets to measure against, not promises. The first and last are met.
+The collector's p99 is 50 to 240 ms on a busy laptop, where Postgres' own waits show, and
+is still to be measured on a server (`docs/operations.md`, `pnpm bench`).
 
 - One small node (2 vCPU, Postgres beside it) handles 50 million events a
   month with peaks of 1,000 a second.
