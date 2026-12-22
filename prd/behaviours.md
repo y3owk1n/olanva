@@ -777,6 +777,9 @@ payload a destination module produces. The tag is the build order step in
   whoever has it, live and without an account. It never says who anyone is, opens nothing
   else, and leaves out ad spend unless asked to show it. It can be given a last day and
   turned off, and says when it was last opened. No search engine lists it.
+- B324 [12] Performance splits a shop's orders and sales by whether it was the buyer's first, as far
+  back as Olanva knows, with what an order is worth in each. It says what share of first-time
+  buyers bought again within 30, 60 or 90 days, counting only those whose days have passed.
 - B309 [12] An admin downloads every person and each workspace they can open, with their role,
   where it comes from, when it ends, when they were last here and whether they have a
   second step.

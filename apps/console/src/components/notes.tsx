@@ -58,7 +58,7 @@ export function NoteList({ notes }: { notes: Note[] }) {
         <li key={n.id} title={ws.shared ? undefined : `By ${n.by}`} className="group flex items-center gap-1.5">
           <span className="text-muted-foreground">{said(n.day)}</span> {n.text}
           {can(ws, "edit") && (
-            <Button variant="ghost" size="icon" className="size-6 text-muted-foreground" aria-label={`Remove the note ${n.text}`} onClick={() => void call("DELETE", `${path}/notes/${n.id}`).then(() => qc.invalidateQueries({ queryKey: ["notes", path] }), showError)}>
+            <Button variant="ghost" size="icon" className="size-6 text-muted-foreground print:hidden" aria-label={`Remove the note ${n.text}`} onClick={() => void call("DELETE", `${path}/notes/${n.id}`).then(() => qc.invalidateQueries({ queryKey: ["notes", path] }), showError)}>
               <X />
             </Button>
           )}

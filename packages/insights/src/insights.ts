@@ -412,6 +412,39 @@ export async function breakdown(tx: Tx, w: Window, model: Model, by: By): Promis
   return { days: w.days, kind: w.kind, currency, rows };
 }
 
+// B324: the period's orders by whether it was the buyer's first, and how many first-time buyers buy
+// again. A first order is the first one Olanva knows of, so orders are read from the start. Money
+// given back counts with the order it was for.
+export type Bought = { people: number; orders: number; sales: number };
+export async function returning(tx: Tx, w: Window, model: Model) {
+  const { ws } = w;
+  const { currency } = w.money;
+  const none: Bought = { people: 0, orders: 0, sales: 0 };
+  const out = { days: w.days, currency, first: { ...none }, again: { ...none }, unknown: { ...none }, within: [] as { days: number; of: number; came: number }[], typical: null as number | null };
+  if (w.kind === "leads") return out;
+  await roomy(tx);
+  await gather(tx, ws, ["order"], 0, w.to, currency, true);
+  await tx.execute(sql`drop table if exists pg_temp.ol_buyers`);
+  await tx.execute(sql`create temp table ol_buyers on commit drop as select person, min(at) filter (where k = 1) as first, min(at) filter (where k = 2) as second from (select person, at, row_number() over (partition by person order by at, id) as k from ol_sold where n = 1 and person is not null) o group by 1`);
+  await tx.execute(sql`delete from ol_sold where at < ${iso(w.from)}`);
+  if (w.only) await credit(tx, w, model, await kept(tx, w, w.from));
+  const rows = (
+    await tx.execute<Bought & { who: "first" | "again" | "unknown" }>(sql`
+      select case when b.person is null then 'unknown' when s.bought <= b.first then 'first' else 'again' end as who, count(distinct s.person) filter (where n = 1)::int as people, sum(n)::int as orders, coalesce(sum(value), 0)::float8 as sales
+      from ol_sold s left join ol_buyers b on b.person = s.person group by 1`)
+  ).rows;
+  for (const { who: k, ...x } of rows) out[k] = x;
+  // Of everyone, whatever the filter, and only those whose time to come back has fully passed.
+  out.within = (
+    await tx.execute<{ days: number; of: number; came: number }>(sql`
+      select d as days, count(*)::int as of, count(*) filter (where second < first + make_interval(days => d))::int as came
+      from ol_buyers cross join unnest(array[30, 60, 90]) d where first <= ${iso(w.to)} - make_interval(days => d) group by 1 order by 1`)
+  ).rows;
+  const [t] = (await tx.execute<{ typical: number | null }>(sql`select (extract(epoch from percentile_cont(0.5) within group (order by second - first)) / 86400)::float8 as typical from ol_buyers where second is not null`)).rows;
+  out.typical = t?.typical ?? null;
+  return out;
+}
+
 // B321: who is on the site now: anyone who did something in the last five minutes.
 export async function here(tx: Tx, ws: string, now: number) {
   const rows = (await tx.execute<Touch & { exit: string | null; country: string | null; n: number }>(sql`select source, medium, click, host, exit, country, count(distinct person)::int as n from visits where workspace_id = ${ws} and until > ${iso(now - 5 * 60_000)} group by 1, 2, 3, 4, 5, 6`)).rows;

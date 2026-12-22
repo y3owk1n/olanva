@@ -142,6 +142,13 @@ export function useBreakdown(by: By, days: string, model: Model, view: Side, onl
   const { path } = useWorkspace();
   return useQuery({ queryKey: ["breakdown", path, by, days, model, view, only], queryFn: () => get<{ currency: string | null; rows: Broken[] }>(`${path}/breakdown?${new URLSearchParams({ by, ...asked(days), model, view, tz, ...only })}`), staleTime: 60_000 });
 }
+// B324
+export type Bought = { people: number; orders: number; sales: number };
+export type Returning = { currency: string | null; first: Bought; again: Bought; unknown: Bought; within: { days: number; of: number; came: number }[]; typical: number | null };
+export function useReturning(days: string, model: Model, only: Only) {
+  const { path } = useWorkspace();
+  return useQuery({ queryKey: ["returning", path, days, model, only], queryFn: () => get<Returning>(`${path}/returning?${new URLSearchParams({ ...asked(days), model, view: "shop", tz, ...only })}`), staleTime: 60_000 });
+}
 // B322
 export type Note = { id: string; day: string; text: string; by: string };
 export function useNotes(from: string | undefined) {

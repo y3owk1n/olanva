@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import type { Tx } from "@olanva/db";
-import { breakdown, BY, companies, FACTS, here, journeys, performance, story, usual, windowOf, type By, type Only } from "@olanva/insights";
+import { breakdown, BY, companies, FACTS, here, journeys, performance, returning, story, usual, windowOf, type By, type Only } from "@olanva/insights";
 import { ApiError, type ApiDeps, type Env } from "./context.js";
 import { CURRENCY } from "./money.js";
 
@@ -59,6 +59,10 @@ export function insightRoutes(deps: ApiDeps) {
     const q = c.req.query();
     if (!BY.includes(q["by"] as By)) throw new ApiError(400, `by is one of ${BY.join(", ")}`);
     return c.json(await c.get("ws")(async (tx) => breakdown(tx, await window(tx, c.get("member").workspaceId, q), model(q), q["by"] as By)));
+  });
+  w.get("/returning", async (c) => {
+    const q = c.req.query();
+    return c.json(await c.get("ws")(async (tx) => returning(tx, await window(tx, c.get("member").workspaceId, q), model(q))));
   });
   w.get("/here", async (c) => c.json(await c.get("ws")((tx) => here(tx, c.get("member").workspaceId, deps.now().getTime()))));
   w.get("/companies", async (c) => c.json(await c.get("ws")(async (tx) => companies(tx, await window(tx, c.get("member").workspaceId, c.req.query()), (c.req.query("q") ?? "").slice(0, 100)))));

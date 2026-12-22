@@ -80,7 +80,7 @@ export function shareRoutes(deps: ApiDeps) {
 
 // B323: what a link opens, for someone with no account: Performance, its splits and its notes, and
 // nothing else. It acts as the reports role (B307), so it never says who anyone is.
-const SHOWN = new Set(["", "performance", "breakdown", "notes"]);
+const SHOWN = new Set(["", "performance", "breakdown", "returning", "notes"]);
 export function openShare(deps: ApiDeps) {
   const app = new Hono<Env & { Variables: { spend: boolean; about: object } }>();
   app.use("/:token/*", async (c, next) => {
@@ -114,7 +114,7 @@ export function openShare(deps: ApiDeps) {
   });
   if (deps.remember) {
     const { answers } = remember(deps.remember, async () => "");
-    for (const page of ["performance", "breakdown"]) app.use(`/:token/${page}`, answers);
+    for (const page of ["performance", "breakdown", "returning"]) app.use(`/:token/${page}`, answers);
   }
   app.route("/:token", insightRoutes(deps));
   app.route("/:token", noteList());

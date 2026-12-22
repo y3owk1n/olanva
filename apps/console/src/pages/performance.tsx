@@ -19,6 +19,7 @@ import { examplePerformance } from "@/lib/example";
 import { money, percent, productName, share, spanOf, useNotes, usePerformance, useRange, whatChanged, type Fact, type Model, type Note, type Performance } from "@/lib/insights";
 import { ClientLinks } from "@/components/client-links";
 import { Closer } from "@/components/closer";
+import { ComeBack } from "@/components/come-back";
 import { AddNote } from "@/components/notes";
 import { HereNow } from "@/components/here-now";
 import { Narrowed } from "@/components/narrowed";
@@ -141,7 +142,7 @@ export function PerformancePage() {
           Sales and visitors show up here as soon as your site sends events.
         </NothingYet>
       ) : (
-        <Report p={p} model={model} faded={q.isPlaceholderData} onModel={(m) => set({ credit: m === "first" ? m : null })} narrow={narrow} notes={notes}>
+        <Report p={p} model={model} faded={q.isPlaceholderData} onModel={(m) => set({ credit: m === "first" ? m : null })} narrow={narrow} notes={notes} beside={p.kind === "shop" && <ComeBack days={days} model={model} only={only} />}>
           <Closer days={days} model={model} view={view} only={only} narrow={narrow} />
         </Report>
       )}
@@ -150,7 +151,7 @@ export function PerformancePage() {
 }
 
 // The numbers as drawn, for real ones and for the example.
-function Report({ p, model, faded = false, onModel, narrow, notes, children }: { p: Performance; model: Model; faded?: boolean; onModel: (m: Model) => void; narrow?: (f: Fact, v: string) => void; notes?: Note[]; children?: ReactNode }) {
+function Report({ p, model, faded = false, onModel, narrow, notes, beside, children }: { p: Performance; model: Model; faded?: boolean; onModel: (m: Model) => void; narrow?: (f: Fact, v: string) => void; notes?: Note[]; beside?: ReactNode; children?: ReactNode }) {
   const { ws } = useWorkspace();
   const campaigns = p.campaigns.filter((x) => x.orders || x.won);
   return (
@@ -176,11 +177,13 @@ function Report({ p, model, faded = false, onModel, narrow, notes, children }: {
             </Card>
           )}
         </div>
-        {p.products.length > 0 && (
+        {(p.products.length > 0 || p.kind === "shop") && <div className="grid gap-6">{p.products.length > 0 && (
           <Card title="What sold best">
             <Ranked label="Best sellers" rows={p.products.map((x) => ({ key: x.id, name: productName(x), size: x.sales || x.units, value: x.sales ? money(x.sales, p.currency) : count(x.units), ...(x.sales && { note: `${count(x.units)} sold` }) }))} />
           </Card>
         )}
+        {beside}
+        </div>}
       </div>
       {children}
     </div>

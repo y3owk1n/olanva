@@ -550,3 +550,22 @@ test("B319 B321 any whole days can be asked for, where the viewer is, and who is
   await s.visit("v3", 1 / 1440, { url: "https://shop.example/figs" });
   expect((await s.mia.get(`${s.path}/here`)).body).toMatchObject({ people: 1, pages: [{ name: "/figs", people: 1 }], channels: [{ name: "Direct", people: 1 }] });
 });
+
+test("B324 first orders are told from later ones, and who comes back is counted once their time is up", async () => {
+  const s = await setup();
+  await s.visit("r1", 80, {}, [order(100, "r1a")]);
+  await s.visit("r1", 60, {}, [order(50, "r1b")]);
+  await s.visit("r1", 2, {}, [order(30, "r1c")]);
+  await s.visit("r2", 70, {}, [order(10, "r2a")]);
+  await s.visit("r3", 3, { campaign: { source: "news", medium: "email", name: "may" } }, [order(7, "r3a")]);
+  await s.visit("r3", 1, { campaign: { source: "news", medium: "email", name: "may" } }, [order(5, "r3b")]);
+  const get = async (q: string) => (await s.mia.get(`${s.path}/returning?${q}`)).body;
+  const r = await get("days=7");
+  expect([r.first, r.again, r.unknown]).toEqual([{ people: 1, orders: 1, sales: 7 }, { people: 2, orders: 2, sales: 35 }, { people: 0, orders: 0, sales: 0 }]);
+  expect(r.within).toEqual([{ days: 30, of: 2, came: 1 }, { days: 60, of: 2, came: 1 }]);
+  expect(r.typical).toBeCloseTo(11, 0);
+  // Narrowed, it is still their first order ever that counts as first.
+  const mail = await get("days=7&channel=Email");
+  expect([mail.first.sales, mail.again.sales]).toEqual([7, 5]);
+  expect((await get("days=7&channel=Direct")).again.sales).toBe(30);
+});

@@ -3,7 +3,7 @@
 export * from "./channels.js";
 export * from "./chat.js";
 export * from "./companies.js";
-export { BY, breakdown, FACTS, here, journeys, performance, story, usual, windowOf, type Broken, type By, type Fact, type Model, type Only, type Window } from "./insights.js";
+export { BY, breakdown, FACTS, here, journeys, performance, returning, story, usual, windowOf, type Broken, type By, type Fact, type Model, type Only, type Window } from "./insights.js";
 export * from "./summary.js";
 export { fillVisits, keepVisits, visitsAgain, workOut, type Seen } from "./visits.js";
 export * from "./words.js";
