@@ -298,7 +298,7 @@ test("B203 in the console an event rule renames an event, and an event not liste
   await page.getByPlaceholder("Search events").fill("Signed Up");
   await expect(page.getByRole("option", { name: /Signed Up\s*Already listed/ })).toHaveAttribute("aria-disabled", "true");
   await page.getByPlaceholder("Search events").fill("identify");
-  await expect(page.getByRole("option", { name: "Identifies" })).toBeVisible();
+  await expect(page.getByRole("option", { name: "Gave their details" })).toBeVisible();
   await page.getByPlaceholder("Search events").fill("Page views");
   await page.keyboard.press("Enter");
   await expect(page.getByLabel("Path for page")).toBeVisible();
