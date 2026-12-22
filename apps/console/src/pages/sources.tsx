@@ -51,7 +51,7 @@ export function Sources() {
               <Globe />
             </EmptyMedia>
             <EmptyTitle>No sources yet</EmptyTitle>
-            <EmptyDescription>Start with your website. Each visit, click and order then shows up in Events.</EmptyDescription>
+            <EmptyDescription>Start with your website. Each visit, click and order then shows up under Live events.</EmptyDescription>
           </EmptyHeader>
           {can(ws, "edit") && (
             <EmptyContent>

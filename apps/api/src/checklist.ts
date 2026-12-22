@@ -43,7 +43,7 @@ const ITEMS: Item[] = [
   {
     id: "page",
     half: "engineer",
-    title: "Page events arrive through the site's own path",
+    title: "Your site sends its visits",
     missing: "No page event through the site's own /_e/ path yet. Add the tag to every page and forward /_e/ to the collector with the recipe for your platform. A site on plain http never ticks this, because browsers only report the origin over https.",
     stale: "No page events in the last hour.",
     freshMs: HOUR,
@@ -54,7 +54,7 @@ const ITEMS: Item[] = [
   {
     id: "identity",
     half: "engineer",
-    title: "Visitors keep their id once they consent",
+    title: "Returning visitors are recognised, once they say yes",
     missing: "No browser event carries the fw_id visitor id yet. It is set when a visitor grants the identity purpose, and needs the /_e/ path to pass cookies both ways.",
     stale: "No browser events with a kept visitor id in the last day.",
     freshMs: 24 * HOUR,
@@ -65,8 +65,8 @@ const ITEMS: Item[] = [
   {
     id: "consent",
     half: "marketer",
-    title: "The consent banner's answers arrive",
-    missing: "No consent answer has arrived from a page yet. Pick your consent banner on the Consent page, or have your own banner call fluxwren.consent().",
+    title: "Your consent banner is connected",
+    missing: "No visitor's answer has come in yet. Pick the banner your site uses, and tools get events only from people who agreed.",
     stale: "No browser events with a consent answer in the last day.",
     freshMs: 24 * HOUR,
     // Only once a consent item is published: before that the page grants nothing on its own.
@@ -78,7 +78,7 @@ const ITEMS: Item[] = [
   {
     id: "server",
     half: "engineer",
-    title: "Server events can be matched to the visitor",
+    title: "Your server says which visitor each event is about",
     missing: "Server events don't carry the visitor's IP address and browser yet, so ad platforms can't match them. Send them from inside the visitor's request with fluxwren.fromRequest(request).",
     stale: "No server event in the last hour came with the visitor's IP address and browser.",
     freshMs: HOUR,
@@ -91,7 +91,7 @@ const ITEMS: Item[] = [
   {
     id: "linked",
     half: "engineer",
-    title: "An identify links a web visitor to an email",
+    title: "Visitors who leave their email become people you know",
     missing: "No identify has linked a site visitor to an email yet. Call fluxwren.identify with the email when a visitor signs up or sends a form, or name the email field when you track a form under Tracking.",
     stale: "No identify linked a visitor to an email in the last week.",
     freshMs: 7 * 24 * HOUR,
@@ -109,7 +109,7 @@ const ITEMS: Item[] = [
     id: "standard",
     half: "marketer",
     title: "What matters to you is tracked",
-    missing: "None of the common events has come in yet, such as Product Added or Lead Created. Pick one under Tracking and how to catch it. Your ad tools know these by name.",
+    missing: "None of the common events has come in yet, the ones your ad tools know by name. Pick what you want to know, such as who adds to their cart, and how to catch it.",
     stale: "Nothing you track came in during the last day.",
     freshMs: 24 * HOUR,
     evidence: (tx, ws, _, since) =>
@@ -118,7 +118,7 @@ const ITEMS: Item[] = [
   {
     id: "pair",
     half: "engineer",
-    title: "Each main conversion counts once from the site and the server",
+    title: "Each main conversion counts once, even when sent twice",
     missing: "The main conversion hasn't arrived from both the site and the server as one event yet, so it may be counted twice. Give both copies the same id, such as the order id, with the dedupKey option.",
     stale: "No conversion arrived from both the site and the server in the last day.",
     freshMs: 24 * HOUR,
@@ -131,8 +131,8 @@ const ITEMS: Item[] = [
   {
     id: "tested",
     half: "marketer",
-    title: "A destination took a test event",
-    missing: "No destination has taken a test event yet. Open a destination and send a test, which shows what the tool said before anything goes live.",
+    title: "A tool took a test",
+    missing: "No tool has taken a test yet. Send one from the tool's page, and see its answer before anything goes live.",
     stale: "",
     freshMs: Number.POSITIVE_INFINITY,
     applies: testable,
@@ -143,8 +143,8 @@ const ITEMS: Item[] = [
   {
     id: "published",
     half: "marketer",
-    title: "A destination is published",
-    missing: "No destination is published yet. Add one under Destinations and publish.",
+    title: "A tool gets your events",
+    missing: "No tool gets your events yet. Pick one, such as Meta or Google Analytics, then publish.",
     stale: "The published config has no enabled destination.",
     freshMs: Number.POSITIVE_INFINITY,
     evidence: async (tx, ws, _, __, now) => {

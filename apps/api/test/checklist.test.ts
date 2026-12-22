@@ -94,7 +94,7 @@ test("B170 checklist items tick themselves from traffic and publishing", async (
   l = await s.list();
   expect(l.items.every((i: any) => i.done && i.ok)).toBe(true);
   expect(l.complete).toBe(true);
-  expect(l.items.find((i: any) => i.id === "pair").title).toBe("Each Order Completed counts once from the site and the server");
+  expect(l.items.find((i: any) => i.id === "pair").title).toBe("Each Order Completed counts once, even when sent twice");
 });
 
 test("B174 once complete, an item that stops being true is a warning and the checklist stays complete", async () => {
@@ -120,7 +120,7 @@ test("B174 once complete, an item that stops being true is a warning and the che
   await s.users.mia!.put(`${s.path}/draft`, { config: config({ module: "meta", settings: { pixelId: "1234567890" }, connection: "meta-main" }) });
   const later = await s.list();
   expect(later.complete).toBe(true);
-  expect(later.items.find((i: any) => i.id === "tested")).toMatchObject({ done: false, ok: false, warning: expect.stringContaining("No destination has taken a test event") });
+  expect(later.items.find((i: any) => i.id === "tested")).toMatchObject({ done: false, ok: false, warning: expect.stringContaining("No tool has taken a test yet") });
   expect((await s.list()).complete).toBe(true);
 
   clock = new Date(Date.now() + 2 * 3_600_000);

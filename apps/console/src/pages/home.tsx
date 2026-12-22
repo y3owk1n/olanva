@@ -102,7 +102,9 @@ export function Home() {
     );
   }
 
-  const half = (h: ChecklistItem["half"]) => c.items.filter((i) => i.half === h);
+  // What they do first comes first.
+  const order = ["standard", "tested", "published", "consent"];
+  const half = (h: ChecklistItem["half"]) => c.items.filter((i) => i.half === h).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
   return (
     <>
       {p ? (
@@ -113,7 +115,7 @@ export function Home() {
           <p className="mt-1 mb-5 text-muted-foreground">Each step ticks itself when Fluxwren sees it happen.</p>
         </>
       ) : (
-        <PageHeader title="Set up tracking" lede={`Each step ticks itself when Fluxwren sees it happen. Your main conversion is ${c.conversion}.`} />
+        <PageHeader title="Set up tracking" lede={"Each step ticks itself when Fluxwren sees it happen."} />
       )}
       <NextStep items={c.items} />
       <div className="grid items-start gap-4 lg:grid-cols-2">
@@ -122,7 +124,7 @@ export function Home() {
             Your part
           </h2>
           <p className="mt-0.5 mb-5 text-sm text-muted-foreground">Done here in Fluxwren.</p>
-          <Steps items={half("marketer")} />
+          <Steps items={half("marketer")} edit={can(ws, "edit")} />
         </section>
         <section aria-labelledby="eng" className="rounded-xl border bg-card p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -148,9 +150,10 @@ export function Home() {
 
 // A developer's step folds its how-to away, so the list reads at a glance.
 // The marketer's next step, as one action, with how far setup has come.
-// Track something, add a tool, test it, publish it, then consent. After that they wait on the developer.
+// Add the site and its tag, track something, add a tool, test it, publish it, then consent. After that they wait on the developer.
 type Next = { title: string; why: string; action?: string; to?: string };
 const SITE: Next = { title: "Add your website", why: "Everything starts with your site's visits. Add it, then put its tag on your pages.", action: "Add your website", to: "sources" };
+const TAG: Next = { title: "Put the tag on your site", why: "One line on every page, and visits start to show. Paste it yourself, or send your developer the link below.", action: "Get the tag", to: "sources" };
 const TRACK: Next = { title: "Track what matters", why: "Pick what you want to know, such as who adds to their cart or gets in touch. Fluxwren walks you through catching it.", action: "Track something", to: "tracking" };
 const ADD: Next = { title: "Add your first tool", why: "Pick where your events should go, such as Meta or Google Analytics.", action: "Add a destination", to: "destinations" };
 const NEXT: Record<string, Next> = {
@@ -172,7 +175,11 @@ function NextStep({ items }: { items: ChecklistItem[] }) {
   if (!draft.data || !sources.data) return null;
   // Only an owner adds a website, so anyone else is told who does.
   const site = can(ws, "manage") ? SITE : { title: SITE.title, why: "Everything starts with your site's visits. Ask a workspace owner to add it in Sources." };
-  const step = !sources.data.some((s) => s.type === "browser") ? site : items.some((i) => i.id === "standard" && !i.done) ? TRACK : !anyDestination ? ADD : mine?.id === "published" && waiting ? publish : mine && NEXT[mine.id];
+  const open = (id: string) => items.some((i) => i.id === id && !i.done);
+  const web = sources.data.find((s) => s.type === "browser");
+  // Once something is on the list, its own page says what it waits for.
+  const planned = Object.keys(draft.data.config.plan).some((k) => k !== "*");
+  const step = !web ? site : open("page") && !web.everSent ? { ...TAG, to: `sources/${web.id}` } : open("standard") && !planned ? TRACK : !anyDestination ? ADD : mine?.id === "published" && waiting ? publish : mine && NEXT[mine.id];
   return (
     <section aria-label="Next step" className="mb-6 flex flex-wrap items-center gap-x-6 gap-y-4 rounded-xl bg-primary px-5 py-5 text-primary-foreground md:px-6">
       <div className="min-w-0 flex-1 basis-72">
@@ -195,7 +202,15 @@ function NextStep({ items }: { items: ChecklistItem[] }) {
 }
 
 // A step that ticks while the page is open pops its mark. Steps already done stay still.
-function Steps({ items, fold = false }: { items: ChecklistItem[]; fold?: boolean }) {
+// Where the marketer does each of their steps.
+const WHERE: Record<string, { to: string; label: string }> = {
+  standard: { to: "tracking", label: "Open Tracking" },
+  consent: { to: "consent", label: "Pick your banner" },
+  tested: { to: "destinations", label: "Open Destinations" },
+  published: { to: "destinations", label: "Open Destinations" },
+};
+
+function Steps({ items, fold = false, edit = false }: { items: ChecklistItem[]; fold?: boolean; edit?: boolean }) {
   const was = useRef<Set<string>>(undefined);
   const fresh = new Set(was.current ? items.filter((i) => i.done && !was.current!.has(i.id)).map((i) => i.id) : []);
   useEffect(() => {
@@ -221,6 +236,11 @@ function Steps({ items, fold = false }: { items: ChecklistItem[]; fold?: boolean
               ) : (
                 <p className="mt-1 text-sm text-muted-foreground">{i.missing}</p>
               ))}
+            {edit && !i.done && WHERE[i.id] && (
+              <Link to={WHERE[i.id]!.to} className="mt-1.5 inline-block text-sm font-medium underline underline-offset-4">
+                {WHERE[i.id]!.label}
+              </Link>
+            )}
             {i.done && i.lastSeenAt && <p className="mt-1 text-sm text-muted-foreground">Last seen {ago(i.lastSeenAt)}</p>}
           </div>
         </li>
