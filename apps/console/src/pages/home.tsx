@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Check, Circle, Send, TriangleAlert } from "lucide-react";
+import { Check, Circle, Send } from "lucide-react";
 import { toast } from "sonner";
 import { Reveal } from "@/components/reveal";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Attention } from "@/components/attention";
 import { CopyButton } from "@/components/copy-button";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -46,7 +46,7 @@ export function Home() {
         faded={week.isPlaceholderData}
         height="h-48"
         footer={
-          <Link to={`performance?days=7${side === "leads" ? "&side=leads" : ""}`} className="text-sm font-medium text-foreground underline underline-offset-4">
+          <Link to={`performance?days=7${side === "leads" ? "&view=leads" : ""}`} className="text-sm font-medium text-foreground underline underline-offset-4">
             See what brought them
           </Link>
         }
@@ -77,25 +77,11 @@ export function Home() {
             </span>
             <div>
               <p className="font-semibold">Tracking is set up</p>
-              <p className="text-sm text-muted-foreground">Every step is done. Your events now flow to each destination below.</p>
+              <p className="text-sm text-muted-foreground">Every step is done. Your events now flow to each tool below.</p>
             </div>
           </div>
         )}
-        {warnings.length > 0 && (
-          <ul className="mb-8 grid gap-2" aria-label="Warnings">
-            {warnings.map((i) => (
-              <li key={i.id}>
-                <Alert className="border-caution/40 bg-caution/8">
-                  <TriangleAlert className="text-caution" />
-                  <AlertTitle>{i.warning}</AlertTitle>
-                  <AlertDescription>
-                    {i.title}.{i.lastSeenAt && ` Last seen ${ago(i.lastSeenAt)}.`}
-                  </AlertDescription>
-                </Alert>
-              </li>
-            ))}
-          </ul>
-        )}
+        <Attention warnings={warnings} numbers={p} quiet={!justDone} />
         {numbers}
         <RouteMap />
       </>
@@ -110,6 +96,7 @@ export function Home() {
       {p ? (
         <>
           <PageHeader title={ws.name} lede={whatChanged(p) ?? "Your last 7 days."} />
+          <Attention numbers={p} />
           {numbers}
           <h2 className="mt-12 text-xl font-semibold">Set up tracking</h2>
           <p className="mt-1 mb-5 text-muted-foreground">Each step ticks itself when Fluxwren sees it happen.</p>

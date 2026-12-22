@@ -11,7 +11,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
 import { call, get, type Change, type Draft, type Module } from "@/lib/api";
-import { itemLabel, plural } from "@/lib/format";
+import { heldBecause, itemLabel, plural } from "@/lib/format";
 import { useItemNames } from "@/lib/item-names";
 import { cn } from "@/lib/utils";
 import { can, showError, useDraft, useWorkspace } from "@/lib/workspace";
@@ -234,6 +234,8 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
   const others = (c: Change) => (d.approvers ?? []).filter((a) => !c.editedBy.includes(a));
   const stuck = waiting.some((c) => others(c).length === 0);
   const names = [...new Set(waiting.flatMap(others))];
+  // Nothing to act on, so a phone leaves it out and the bar stays one line.
+  const plain = !confirming && !d.rebaseNeeded && !waiting.length;
   const status = confirming
     ? `${plural(issues, "event")} in the preview would be refused by the tool and not sent. Publish anyway?`
     : d.rebaseNeeded
@@ -324,19 +326,20 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
   );
   const strip = (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 md:px-5">
-          <p className="min-w-0 flex-1 basis-56 text-sm">
+          <p className={cn("min-w-0 flex-1 text-sm", plain ? "sm:basis-56" : "basis-56")}>
             <span className="font-semibold">
               <span key={d.revision} className={cn("inline-block tabular-nums", bumped === d.revision && "animate-pop")}>
                 {d.changes.length}
               </span>{" "}
               {d.changes.length === 1 ? "unpublished change" : "unpublished changes"}
             </span>
-            <span className="opacity-80">. {status}</span>
+            <span className={cn("opacity-80", plain && "max-sm:sr-only")}>. {status}</span>
           </p>
           <div className="ml-auto flex shrink-0 items-center gap-2">
           <Button variant="ghost" size="sm" className="text-draft-foreground hover:bg-white/10 hover:text-draft-foreground" onClick={() => setOpen((o) => !o)}>
             {open ? <ChevronDown /> : <ChevronUp />}
-            {open ? "Hide changes" : "Review changes"}
+            {open ? "Hide" : "Review"}
+            <span className={cn(plain && "max-sm:sr-only")}> changes</span>
           </Button>
           {stuck && ws.role === "owner" && (
             <Button asChild variant="ghost" size="sm" className="text-draft-foreground hover:bg-white/10 hover:text-draft-foreground">
@@ -372,112 +375,8 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
           className="top-auto max-w-none origin-bottom translate-x-0 translate-y-0 gap-0 overflow-hidden rounded-xl border-0 bg-draft p-0 text-draft-foreground shadow-[0_12px_32px_-12px_rgb(24_35_58/0.45)] sm:max-w-none"
         >
           <DialogTitle className="sr-only">Unpublished changes</DialogTitle>
-          <div className="max-h-[min(70dvh,44rem)] overflow-y-auto overscroll-contain bg-card px-4 py-5 text-card-foreground md:px-6">
-            {d.rebaseNeeded && (
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-caution/40 bg-caution/10 px-4 py-3 text-sm">
-                <p className="flex items-center gap-2">
-                  <GitBranch className="size-4 text-caution" />
-                  Version {d.published} went live after this draft started. Bring it in before you publish.
-                </p>
-                <Button variant="outline" size="sm" disabled={busy || !can(ws, "edit")} onClick={rebase}>
-                  Bring in the live version
-                </Button>
-              </div>
-            )}
-            <ul className="grid grid-cols-[minmax(0,1fr)] gap-4">
-              {d.changes.map((c) => (
-                <li key={c.item} className="flex items-start gap-3">
-                  <Checkbox
-                    id={`pick-${c.item}`}
-                    checked={!left.has(c.item)}
-                    onCheckedChange={(on) =>
-                      setLeft((x) => {
-                        const n = new Set(x);
-                        if (on) n.delete(c.item);
-                        else n.add(c.item);
-                        return n;
-                      })
-                    }
-                    className="mt-0.5"
-                    aria-label={`Publish ${itemLabel(c.item, called)}`}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <label htmlFor={`pick-${c.item}`} className="flex flex-wrap items-center gap-2">
-                      <span className="font-medium">{title(c)}</span>
-                      <Badge variant={c.change === "removed" ? "destructive" : "secondary"}>{CHANGE[c.change]}</Badge>
-                    </label>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      By {c.editedBy.join(", ") || "someone"}
-                      {needsApproval(d, c) && (c.approvedBy.length ? `. Approved by ${c.approvedBy.join(", ")}` : others(c).length ? `. Waiting for ${others(c).join(" or ")}` : ". No one else can approve it")}
-                    </p>
-                    <Fields c={c} module={moduleOf(c)} />
-                  </div>
-                  {can(ws, "edit") && (
-                    <Confirm title={`Discard ${title(c)}?`} description={c.change === "added" ? "It was never live, so it goes away." : "It goes back to how it is live now."} action="Discard" onConfirm={() => discard([c])}>
-                      <Button variant="ghost" size="sm" disabled={busy} className="shrink-0 text-muted-foreground" aria-label={`Discard ${title(c)}`}>
-                        <Undo2 /> Discard
-                      </Button>
-                    </Confirm>
-                  )}
-                </li>
-              ))}
-            </ul>
-            {d.warnings.length > 0 && (
-              <ul aria-label="Before you publish" className="mt-5 grid gap-2">
-                {d.warnings.map((w) => (
-                  <li key={w.item} className="flex gap-2 rounded-md border border-caution/40 bg-caution/10 px-3 py-2 text-sm">
-                    <AlertTriangle className="mt-0.5 size-4 shrink-0 text-caution" />
-                    <span>
-                      <span className="font-medium">{itemLabel(w.item, called)}.</span> {w.message}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {preview.data && preview.data.destinations.length > 0 && <PreviewList p={preview.data} catalogue={catalogue.data ?? []} />}
-            <div className="mt-5 flex flex-wrap items-center gap-2">
-              <Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} placeholder="Note for the history (optional)" aria-label="Publish note" className="min-w-0 flex-1 basis-60" />
-              {can(ws, "edit") && d.changes.length > 1 && (
-                <Confirm title={`Discard all ${d.changes.length} changes?`} description="Everything goes back to how it is live now. This can't be undone." action="Discard all" onConfirm={() => discard()}>
-                  <Button variant="outline" disabled={busy} className="text-fault hover:text-fault">
-                    Discard all
-                  </Button>
-                </Confirm>
-              )}
-            </div>
-          </div>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 md:px-5">
-          <p className="min-w-0 flex-1 basis-56 text-sm">
-            <span className="font-semibold">
-              <span key={d.revision} className={cn("inline-block tabular-nums", bumped === d.revision && "animate-pop")}>
-                {d.changes.length}
-              </span>{" "}
-              {d.changes.length === 1 ? "unpublished change" : "unpublished changes"}
-            </span>
-            <span className="opacity-80">. {status}</span>
-          </p>
-          <div className="ml-auto flex shrink-0 items-center gap-2">
-          <Button variant="ghost" size="sm" className="text-draft-foreground hover:bg-white/10 hover:text-draft-foreground" onClick={() => setOpen((o) => !o)}>
-            {open ? <ChevronDown /> : <ChevronUp />}
-            {open ? "Hide changes" : "Review changes"}
-          </Button>
-          {stuck && ws.role === "owner" && (
-            <Button asChild variant="ghost" size="sm" className="text-draft-foreground hover:bg-white/10 hover:text-draft-foreground">
-              <Link to={`${path}/settings`}>Settings</Link>
-            </Button>
-          )}
-          {mayApprove && toApprove.length > 0 && (
-            <Button variant="secondary" size="sm" disabled={busy} onClick={approve}>
-              Approve {plural(toApprove.length, "change")}
-            </Button>
-          )}
-          {can(ws, "edit") && (
-            <Button size="sm" className="bg-draft-foreground text-draft hover:bg-draft-foreground/90" disabled={busy || picked.length === 0 || d.rebaseNeeded || waiting.length > 0} onClick={publish}>
-              {confirming ? `Publish with ${plural(issues, "issue")}` : picked.length === d.changes.length ? "Publish" : `Publish ${picked.length} of ${d.changes.length}`}
-            </Button>
-          )}
-          </div>
-        </div>
+          {panel}
+          {strip}
         </DialogContent>
       </Dialog>
     </section>
@@ -487,7 +386,7 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
 type Side = { skip: string } | { payload: unknown; issues: { field: string; message: string }[] } | null;
 type Preview = { destinations: { name: string; module: string; issues: number; events: { eventId: string; event: string; published: Side; draft: Side }[] }[] };
 
-const shown = (s: Side) => (s === null ? "Not sent" : "skip" in s ? `Skipped: ${s.skip}` : JSON.stringify(s.payload, null, 2));
+const shown = (s: Side) => (s === null ? "Not sent" : "skip" in s ? `Held back, ${heldBecause(s.skip)}` : JSON.stringify(s.payload, null, 2));
 
 // B126: what each changed destination would get for its recent events, before and after.
 function PreviewList({ p, catalogue }: { p: Preview; catalogue: Module[] }) {

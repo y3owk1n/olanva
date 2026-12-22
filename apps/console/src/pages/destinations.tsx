@@ -828,7 +828,7 @@ function Rules({ d, module, edit, update }: { d: Destination; module: Module; ed
             </TableRow>
           ))}
           <TableRow>
-            <TableCell className="text-muted-foreground">Every other event</TableCell>
+            <TableCell className="text-muted-foreground">{rules.length ? "Every other event" : "Every event"}</TableCell>
             {module.onlyNamed ? (
               <TableCell colSpan={3} className="whitespace-normal text-muted-foreground">
                 Not sent. {module.title} counts each event it gets as a conversion, so add only those that are.

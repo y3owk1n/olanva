@@ -1,5 +1,7 @@
+import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { catalogue } from "@fluxwren/destinations";
+import { asSystem } from "@fluxwren/db";
 import { createIngest } from "@fluxwren/ingest";
 import { fakeVendor, seedSource, type FakeVendor } from "@fluxwren/testkit";
 import { checkAlerts, deliverDue, routeBatch, VersionCache } from "@fluxwren/worker";
@@ -86,4 +88,42 @@ test("B131 one alert can watch every tool, and an order the site and the server 
   await checkAlerts({ db: h.t.db, now: () => new Date(), secretKey: h.secretKey });
   const messages = (await mia.get(`${path}/alerts`)).body.alerts.map((a: any) => a.message).sort();
   expect(messages).toEqual([expect.stringMatching(/^\d events? didn't reach ads, mail in the last day$/), "Only 1 Order Completed in the last 7 days, fewer than 2"]);
+});
+
+test("B274 home is told what broke and what is missing, each once, and no more once it is put right", async () => {
+  const { ws, path, users } = await h.workspace({ mia: { role: "owner" } });
+  const mia = users.mia!;
+  const web = await seedSource(h.t.db, "browser", ["https://shop.example"], ws, "web");
+  await mia.put(`${path}/draft`, { config: { v: 1, destinations: { hook: { module: "webhook", settings: { url: vendor.url } } } } });
+  await mia.post(`${path}/publish`);
+  const items = async () => (await mia.get(`${path}/attention`)).body.items;
+  expect(await items()).toEqual([]);
+
+  const versions = new VersionCache(h.t.db);
+  await versions.refresh();
+  const route = { db: h.t.db, versions, catalogue, now: () => new Date(), secretKey: h.secretKey };
+  await createIngest(h.t.db).request("/v1/batch", { method: "POST", headers: { origin: "https://shop.example" }, body: JSON.stringify({ writeKey: web.writeKey, batch: [{ type: "track", event: "Order Completed", messageId: "a1", anonymousId: "a1" }] }) });
+  await routeBatch(route);
+  vendor.respond({ status: 400 });
+  while ((await deliverDue(route)) > 0);
+  expect(await items()).toEqual([{ kind: "failed", destination: "hook", title: "Webhook", events: 1 }]);
+  // An alert that says it takes its place.
+  await mia.post(`${path}/alert-rules`, { name: "x", kind: "dead", destination: "*", window: "1h", threshold: 0 });
+  await checkAlerts({ db: h.t.db, now: () => new Date(), secretKey: h.secretKey });
+  expect(await items()).toEqual([{ kind: "alert", message: "1 event didn't reach hook in the last hour", at: expect.any(String) }]);
+
+  // An ad account that can't be read, and a file that stopped days ago. One that is over long ago says nothing.
+  expect((await mia.put(`${path}/connections/meta-ads`, { module: "meta-ads-spend", secrets: { accessToken: "t".repeat(30) } })).status).toBe(200);
+  const made = await mia.post(`${path}/sources`, { name: "meta-ads", type: "connector", module: "meta-ads-spend", connection: "meta-ads", settings: { accountId: "1234567" } });
+  await asSystem(h.t.db, (tx) => tx.execute(sql`insert into source_state (source_id, workspace_id, last_error) values (${made.body.source.id}, ${ws}, 'Meta no longer accepts this access token')`));
+  const day = (ago: number) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
+  for (const [platform, ago] of [["microsoft", 6], ["pinterest", 50]] as const) expect((await mia.post(`${path}/ad-costs`, { csv: `Campaign,Day,Cost\nA,${day(ago)},5\n`, spec: { platform, currency: "USD" } })).status).toBe(200);
+  expect((await items()).slice(1)).toEqual([
+    { kind: "source", id: made.body.source.id, name: "meta-ads", title: "Meta Ads spend", costs: true, error: "Meta no longer accepts this access token" },
+    { kind: "costs", platform: "microsoft", day: day(6) },
+  ]);
+  // Put right.
+  await asSystem(h.t.db, (tx) => tx.execute(sql`update source_state set last_error = null where workspace_id = ${ws}`));
+  expect((await mia.post(`${path}/ad-costs`, { csv: `Campaign,Day,Cost\nA,${day(1)},5\n`, spec: { platform: "microsoft", currency: "USD" } })).status).toBe(200);
+  expect((await items()).map((i: any) => i.kind)).toEqual(["alert"]);
 });

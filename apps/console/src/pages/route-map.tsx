@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Globe, Plug, Server, type LucideIcon } from "lucide-react";
+import { FileSpreadsheet, Globe, Plug, Server, type LucideIcon } from "lucide-react";
 import { Item, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { get, type Health, type Source } from "@/lib/api";
-import { count, deliveries } from "@/lib/format";
+import { count, deliveries, sourceName } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useDraft, useWorkspace } from "@/lib/workspace";
 import { KindIcon, useCatalogue } from "@/pages/destinations";
@@ -38,9 +38,11 @@ export function RouteMap() {
       const state = added.has(`destinations.${name}`) ? "draft" : !d.enabled || sent + failed === 0 ? "idle" : failed ? "failing" : "ok";
       return { name, title: modules.get(d.module)?.title ?? d.module, state, sent, failed, lit: lit.has(`destinations.${name}`) };
     });
+  // Ad costs are read, and send no events. A file shows only on the day it came in.
+  const feeds = sources.data.filter((s) => !s.cost && (s.module !== "csv" || s.lastDay > 0));
   const traffic = health.data.traffic["24h"];
   const most = Math.max(1, ...routes.map((r) => r.sent + r.failed));
-  const height = Math.max(sources.data.length, routes.length, 1) * ROW;
+  const height = Math.max(feeds.length, routes.length, 1) * ROW;
 
   return (
     <section aria-labelledby="routes" className="rounded-xl border bg-card p-5 md:p-6">
@@ -49,25 +51,25 @@ export function RouteMap() {
           Last 24 hours
         </h2>
         <Link to="health" className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
-          Delivery details
+          How it went
         </Link>
       </div>
       <div className="grid items-center gap-y-3 md:grid-cols-[minmax(0,14rem)_minmax(3rem,1fr)_auto_minmax(4rem,1.2fr)_minmax(0,16rem)]">
         <ul aria-label="Sources" className="grid">
-          {sources.data.map((s) => {
-            const Icon = SOURCE_ICON[s.type];
+          {feeds.map((s) => {
+            const Icon = s.module === "csv" ? FileSpreadsheet : SOURCE_ICON[s.type];
             return (
               <li key={s.id} className="flex items-center gap-3 md:h-16 md:flex-row-reverse md:text-right">
                 <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                 <span className="min-w-0">
-                  <span className="block truncate font-medium">{s.name}</span>
-                  <span className="block text-xs text-muted-foreground">{SOURCE_KIND[s.type]}</span>
+                  <span className="block truncate font-medium">{sourceName(s.name)}</span>
+                  <span className="block text-xs text-muted-foreground">{s.module === "csv" ? "Uploaded" : SOURCE_KIND[s.type]}</span>
                 </span>
               </li>
             );
           })}
         </ul>
-        <Lines side="in" from={sources.data.length} height={height} moving={traffic.events > 0} />
+        <Lines side="in" from={feeds.length} height={height} moving={traffic.events > 0} />
         <div className="rounded-xl bg-primary px-5 py-4 text-primary-foreground md:min-w-40">
           <p className="text-3xl font-semibold tracking-tight">{count(traffic.events)}</p>
           <p className="text-sm opacity-75">{traffic.visitors ? `events from ${count(traffic.visitors)} ${traffic.visitors === 1 ? "visitor" : "visitors"}` : traffic.events === 1 ? "event" : "events"}</p>

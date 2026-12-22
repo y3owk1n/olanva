@@ -581,13 +581,13 @@ test("B174 once complete, the checklist leaves home and an item that stops being
   await page.goto(`${app.url}/w/${ws}`);
   await expect(page.getByText("Setup is complete")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Set up tracking" })).toHaveCount(0);
-  await expect(page.getByRole("list", { name: "Warnings" })).toHaveCount(0);
+  await expect(page.getByText("Everything is working. Nothing needs you.")).toBeVisible();
 
   app.advance(2 * 3_600_000);
   try {
     await page.reload();
     await expect(page.getByText("Setup is complete")).toBeVisible();
-    await expect(page.getByRole("list", { name: "Warnings" }).getByText("No page events in the last hour.")).toBeVisible();
+    await expect(page.getByRole("list", { name: "Needs a look" }).getByText("No page events in the last hour.")).toBeVisible();
   } finally {
     app.advance(-2 * 3_600_000);
   }

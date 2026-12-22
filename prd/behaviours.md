@@ -670,6 +670,11 @@ payload a destination module produces. The tag is the build order step in
   them too. A sale from a file counts on the day it happened, here and in
   their story, which says when it was in a store or by phone. A person's page
   opens with what they are worth.
+- B274 [12] Home lists what needs a look before the numbers: open alerts, an app
+  or ad account that can't be read, a tool or audience that failed, a file of
+  ad costs that stopped days ago, sales left out for want of a rate or a
+  currency, and ads that can't be followed. Each says what to do and leads
+  there, is said once, and goes when it is put right.
 - B251 [12] A workspace says how it sells: online, through leads and deals, or
   both. With both, Performance and Journeys switch between the two sides and
   never add them up. Events of a side it does not show are pointed out, with

@@ -23,6 +23,7 @@ import { summaryRoutes } from "./summary.js";
 import { taggerRoutes } from "./tagger.js";
 import { checklistRoutes } from "./checklist.js";
 import { adCostRoutes } from "./ad-costs.js";
+import { attentionRoutes } from "./attention.js";
 import { importRoutes } from "./imports.js";
 import { chargesIn, CURRENCY, moneyRoutes, reportIn } from "./money.js";
 import { offlineRoutes } from "./offline.js";
@@ -519,6 +520,7 @@ export function routes(deps: ApiDeps) {
   w.route("/", importRoutes(deps));
   w.route("/", offlineRoutes(deps));
   w.route("/", adCostRoutes(deps));
+  w.route("/", attentionRoutes(deps));
   w.route("/", moneyRoutes(deps));
   w.route("/", privacyRoutes(deps));
   w.route("/", warehouseRoutes(deps));
