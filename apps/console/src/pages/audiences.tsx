@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { ShowMore } from "@/components/show-more";
 import { Link, useSearchParams } from "react-router";
 import { Spinner } from "@/components/ui/spinner";
@@ -20,8 +20,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { PageHeader } from "@/app/shell";
 import { EventPicker, useEventNames } from "@/components/event-picker";
+import { TraitPicker, useTraits } from "@/components/trait-picker";
 import { call, get, type Audience, type AudienceMembers, type AudienceRule, type AudienceStatus, type Config, type TraitOp, type TraitQueryRun } from "@/lib/api";
-import { ago, count } from "@/lib/format";
+import { ago, count, plural } from "@/lib/format";
+import { ruleInWords, traitValue } from "@/lib/rule-words";
+import { cn } from "@/lib/utils";
 import { can, Failed, showError, useDraft, useWorkspace } from "@/lib/workspace";
 import { SyncLine, useCatalogue } from "./destinations";
 import { Face } from "./profiles";
@@ -105,23 +108,6 @@ function toLines(rule: AudienceRule): { match: "all" | "any"; lines: Line[] } | 
     }
   }
   return { match: "any" in rule ? "any" : "all", lines };
-}
-
-// A rule in words, for the list. A single negated line reads as a sentence, not "not (...)".
-export function describe(rule: AudienceRule, names: Record<string, string>, not = false): string {
-  if ("all" in rule) return rule.all.map((r) => describe(r, names)).join(", and ");
-  if ("any" in rule) return rule.any.map((r) => describe(r, names)).join(", or ");
-  if ("not" in rule) return "all" in rule.not || "any" in rule.not || "not" in rule.not ? `not (${describe(rule.not, names)})` : describe(rule.not, names, true);
-  if ("audience" in rule) return `${not ? "not in" : "in"} ${names[rule.audience] ?? rule.audience}`;
-  if ("trait" in rule) {
-    const v = rule.value === undefined ? "" : Array.isArray(rule.value) ? rule.value.join(", ") : String(rule.value);
-    const op = rule.op === "withinDays" ? `is within the last ${rule.days} days` : rule.op === "olderThanDays" ? `is more than ${rule.days} days ago` : `${TRAIT_OPS[rule.op]}${v ? ` ${v}` : ""}`;
-    return `${rule.trait} ${not ? op.replace(/^is /, "is not ").replace(/^contains/, "does not contain") : op}`;
-  }
-  const how = rule.valueSum ? `with a total value over ${rule.valueSum.over}` : rule.count ? ("atLeast" in rule.count ? `at least ${rule.count.atLeast} times` : `at most ${rule.count.atMost} times`) : "at least once";
-  const where = Object.entries(rule.where ?? {}).map(([k, v]) => ` where ${k} is ${v}`).join("");
-  if (not) return how === "at least once" ? `no ${rule.event}${where} in the last ${rule.days} days` : `not ${rule.event}${where} ${how} in the last ${rule.days} days`;
-  return `did ${rule.event}${where} ${how} in the last ${rule.days} days`;
 }
 
 export function AudiencesPage() {
@@ -208,7 +194,7 @@ export function AudiencesPage() {
                     <Item className="rounded-none max-sm:flex-wrap">
                       <ItemContent className="min-w-0 max-sm:basis-full">
                         <ItemTitle className="text-base">{a.name}</ItemTitle>
-                        <ItemDescription className="line-clamp-none text-foreground/80">{describe(a.rule, names)}</ItemDescription>
+                        <ItemDescription className="line-clamp-none text-foreground/80">{ruleInWords(a.rule, names)}</ItemDescription>
                         {live && live.destinations.length > 0 && (
                           <ul className="mt-1 grid gap-1">
                             {live.destinations.map((d) => (
@@ -280,7 +266,7 @@ export function AudiencesPage() {
           <SheetContent className="w-full overflow-y-auto sm:max-w-2xl">
             <SheetHeader>
               <SheetTitle>{editing ? `Change ${audiences[editing]?.name}` : "New audience"}</SheetTitle>
-              <SheetDescription>Count who it holds before you save.</SheetDescription>
+              <SheetDescription>Say who, and see how many as you go.</SheetDescription>
             </SheetHeader>
             <div className="px-4 pb-6">
               <Builder
@@ -323,6 +309,16 @@ const IDEAS: { side: "shop" | "leads"; why: string; seed: Seed }[] = [
   { side: "leads", why: "Leave them out of ads, or find more like them", seed: rule("Customers", "Deal Won", "", "90") },
 ];
 
+// A value once it has stopped changing.
+function useSettled<T>(value: T, ms: number): T {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const t = setTimeout(() => setSettled(value), ms);
+    return () => clearTimeout(t);
+  }, [value, ms]);
+  return settled;
+}
+
 function Ideas({ taken, onPick }: { taken: string[]; onPick: (s: Seed) => void }) {
   const { ws } = useWorkspace();
   const known = useEventNames();
@@ -364,21 +360,20 @@ function Builder({ config, editing, seed, targets, save, done }: { config: Confi
   );
   const [to, setTo] = useState<string[]>(existing?.destinations ?? []);
   const others = Object.entries(config.audiences ?? {}).filter(([k]) => k !== editing);
-  const size = useMutation({
-    mutationFn: () => call<{ size: number; reachable: number }>("POST", `${path}/audiences/size`, { rule: toRule(match, lines) }),
-    onError: showError,
+  const whole = lines.every((l) => (l.kind === "event" ? l.event && Number(l.days) > 0 && (l.measure === "once" || l.n !== "") : l.kind === "trait" ? l.trait && (l.op === "exists" || l.value) : l.audience));
+  const asked = whole ? JSON.stringify(toRule(match, lines)) : null;
+  // Counted as the rule changes, once it says something and the marketer pauses.
+  const settled = useSettled(asked, 400);
+  const size = useQuery({
+    queryKey: ["audience-size", path, settled],
+    queryFn: () => call<{ size: number; reachable: number }>("POST", `${path}/audiences/size`, { rule: JSON.parse(settled!) }),
+    enabled: settled !== null,
+    placeholderData: keepPreviousData,
+    retry: false,
+    staleTime: 60_000,
   });
-  // A rule that came ready is counted at once.
-  const counted = useRef(false);
-  useEffect(() => {
-    if (!seed || counted.current) return;
-    counted.current = true;
-    size.mutate();
-  }, [seed, size]);
-  const set = (i: number, l: Line) => {
-    setLines(lines.map((x, j) => (j === i ? l : x)));
-    size.reset();
-  };
+  const names = Object.fromEntries(others.map(([k, a]) => [k, a.name]));
+  const set = (i: number, l: Line) => setLines(lines.map((x, j) => (j === i ? l : x)));
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -386,6 +381,7 @@ function Builder({ config, editing, seed, targets, save, done }: { config: Confi
     if (!KEY.test(key)) return showError(new Error("Give the audience a name that starts with a letter"));
     const missing = lines.findIndex((l) => l.kind === "event" && !l.event);
     if (missing >= 0) return showError(new Error(`Pick an event for condition ${missing + 1}`));
+    if (!whole) return showError(new Error("Finish each condition first"));
     if (!editing && config.audiences?.[key]) return showError(new Error(`There is already an audience called ${name}`));
     save(key, { name: name.trim(), rule: toRule(match, lines), destinations: to });
     done();
@@ -431,8 +427,8 @@ function Builder({ config, editing, seed, targets, save, done }: { config: Confi
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="event">did an event</SelectItem>
-                    <SelectItem value="trait">have a trait</SelectItem>
+                    <SelectItem value="event">{l.not ? "do something" : "did something"}</SelectItem>
+                    <SelectItem value="trait">have a detail</SelectItem>
                     <SelectItem value="audience">belong to an audience</SelectItem>
                   </SelectContent>
                 </Select>
@@ -445,7 +441,7 @@ function Builder({ config, editing, seed, targets, save, done }: { config: Confi
               {l.kind === "event" && <EventLine l={l} i={i} props={config.rollups?.[l.event] ?? []} set={(x) => set(i, x)} />}
               {l.kind === "trait" && (
                 <div className="flex flex-wrap items-center gap-2">
-                  <Input aria-label={`Condition ${i + 1} trait`} required placeholder="plan" value={l.trait} onChange={(e) => set(i, { ...l, trait: e.target.value })} className="w-40" />
+                  <TraitPicker label={`Condition ${i + 1} detail`} value={l.trait} onChange={(trait) => set(i, { ...l, trait, value: "" })} className="w-52" />
                   <Select value={l.op} onValueChange={(v) => set(i, { ...l, op: v as TraitOp })}>
                     <SelectTrigger aria-label={`Condition ${i + 1} comparison`} className="w-56">
                       <SelectValue />
@@ -458,7 +454,7 @@ function Builder({ config, editing, seed, targets, save, done }: { config: Confi
                       ))}
                     </SelectContent>
                   </Select>
-                  {l.op !== "exists" && <Input aria-label={`Condition ${i + 1} value`} required value={l.value} onChange={(e) => set(i, { ...l, value: e.target.value })} className="w-44" />}
+                  {l.op !== "exists" && <TraitValue l={l} i={i} set={(value) => set(i, { ...l, value })} />}
                 </div>
               )}
               {l.kind === "audience" && (
@@ -485,15 +481,16 @@ function Builder({ config, editing, seed, targets, save, done }: { config: Confi
         </div>
       </fieldset>
 
-      <div className="flex flex-wrap items-center gap-4">
-        <Button type="button" variant="outline" disabled={size.isPending} onClick={() => size.mutate()}>
-          Count members
-        </Button>
-        {size.data && (
-          <p role="status">
-            {count(size.data.size)} {size.data.size === 1 ? "person" : "people"} now.{" "}
-            {size.data.size > 0 && `${Math.round((size.data.reachable / size.data.size) * 100)}% have an email or phone an ad platform can match.`}
-          </p>
+      <div className="rounded-lg border bg-card px-4 py-3.5" aria-busy={size.isFetching}>
+        {whole ? (
+          <>
+            <p className="font-medium">{ruleInWords(toRule(match, lines), names)}</p>
+            <p role="status" className={cn("mt-1 text-sm text-muted-foreground transition-opacity duration-150", (size.isFetching || asked !== settled) && "opacity-50")}>
+              {size.error ? (size.error as Error).message : !size.data ? "Counting" : size.data.size === 0 ? "0 people now. Try a longer time." : `${plural(size.data.size, "person", "people")} now. ${Math.round((size.data.reachable / size.data.size) * 100)}% have an email or phone an ad platform can match.`}
+            </p>
+          </>
+        ) : (
+          <p className="text-sm text-muted-foreground">Finish the rule to see who&apos;s in it.</p>
         )}
       </div>
 
@@ -524,6 +521,27 @@ function Builder({ config, editing, seed, targets, save, done }: { config: Confi
         </Button>
       </div>
     </form>
+  );
+}
+
+// A trait with a few values is picked from them. One with many, such as a city, is typed.
+function TraitValue({ l, i, set }: { l: Extract<Line, { kind: "trait" }>; i: number; set: (v: string) => void }) {
+  const values = useTraits().data?.find((t) => t.name === l.trait)?.values;
+  const label = `Condition ${i + 1} value`;
+  if (l.op !== "equals" || !values?.length) return <Input aria-label={label} required value={l.value} onChange={(e) => set(e.target.value)} className="w-44" />;
+  return (
+    <Select value={l.value} onValueChange={set}>
+      <SelectTrigger aria-label={label} className="w-44">
+        <SelectValue placeholder="Choose" />
+      </SelectTrigger>
+      <SelectContent>
+        {values.map((v) => (
+          <SelectItem key={v} value={v}>
+            {traitValue(v)}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }
 
