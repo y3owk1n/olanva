@@ -1,0 +1,45 @@
+# Command line
+
+`fluxwren` isn't on npm yet. The image has it. Run it from `deploy/`:
+
+```sh
+docker compose run --rm setup cli <command>
+```
+
+Add `--json` for output a script can read.
+
+## On the server
+
+These talk to the database, so they work only where `deploy/.env` is.
+
+| Command | What it does |
+| --- | --- |
+| `admin create --email <email>` | Makes an admin and prints a password once |
+| `workspace create <name> [--owner <email>]` | Makes a workspace. Name an owner, or nobody can see it. |
+| `source create --workspace <id> --name <name> --type browser --origin <url>` | Adds a site and prints its key. Use `--type server` for a server. |
+| `tail [--workspace <id>] [--event <name>]` | Prints events as they arrive |
+
+## With an API key
+
+These use the API as you, in one workspace. Make a key under Settings, then pass
+it with the console's address:
+
+```sh
+docker compose run --rm \
+  -e FLUXWREN_API_URL=https://fluxwren.shop.example \
+  -e FLUXWREN_API_KEY=... \
+  setup cli doctor
+```
+
+| Command | What it does |
+| --- | --- |
+| `doctor` | Checks the setup against real traffic. Exits with 1 and names what fails. |
+| `replay --destination <name> --dead` | Sends failed deliveries again |
+| `replay --destination <name> --from <time> --to <time>` | Sends a time range to a tool |
+| `erase --email <email>` | Deletes a person here, and in every tool that offers it |
+| `export --email <email> --out <file>` | Writes everything held on a person to a file |
+| `types [--out <file>]` | Writes your tracking plan as TypeScript types |
+
+`erase` and `export` also take `--phone`, `--user-id`, `--anonymous-id` and
+`--id <type>:<value>`. With `docker compose run`, a file is written inside the
+container, so add `-v "$PWD":/out` and use `--out /out/<file>`.

@@ -1,0 +1,64 @@
+# Contributing
+
+Fluxwren is in alpha, and its shape still changes. Open an issue before a large
+change.
+
+## Run it from source
+
+The toolchain is pinned in `oku.toml` ([oku](https://github.com/y3owk1n/oku)):
+Node 26, pnpm, and Bun and Deno for one SDK test. You also need Docker.
+
+```sh
+oku sync
+oku allow
+pnpm install
+pnpm dev
+```
+
+`pnpm dev` starts Postgres and object storage in Docker and restarts each part
+when you save. On its first run it prints an admin's password, and fills a
+workspace with two months of a small shop's traffic.
+
+| | |
+| --- | --- |
+| http://localhost:5173 | The console |
+| http://localhost:8070 | A demo shop that sends its clicks to it |
+| http://localhost:8081 | The API |
+| http://localhost:8082 | The collector |
+
+To open the console from another machine, start it with
+`FW_PUBLIC_URL=http://<that name>:5173 pnpm dev`. To fill another workspace, stop
+it and run `pnpm seed --workspace <id>`. Settings are in `dev.env`.
+
+A change in `integrations/` needs a restart to show.
+
+## Test
+
+```sh
+docker compose up -d --wait
+pnpm --filter @fluxwren/e2e exec playwright install chromium firefox webkit
+pnpm test
+```
+
+Each promise in `prd/behaviours.md` has a number, and its test starts with it. A
+change in behaviour changes that file and its test together. Nothing else needs
+a test.
+
+## Where things are
+
+| | |
+| --- | --- |
+| `apps/ingest` | Collects events and serves the browser SDK |
+| `apps/worker` | Identity, profiles, routing, delivery, erasure |
+| `apps/api` | The API, and serves the console |
+| `apps/console` | The console, in React |
+| `integrations/` | One package for each built-in tool |
+| `packages/plugin-kit` | What every tool is built on |
+| `packages/` | Everything shared, and the SDKs |
+| `index/` | The plugin index |
+| `deploy/` | What a real install runs |
+| `prd/` | The spec. Start with `product.md`, then `decisions.md` for why |
+
+## Commits
+
+Small ones, each doing one thing, written as `type(scope): what changed`.

@@ -2,55 +2,106 @@
 
 An open source, self-hosted customer data platform built for marketers.
 Collect an event once, on your own domain, and deliver it to every tool that
-needs it, from the browser, the server, or both, with consent attached.
+needs it, from the browser, the server or both, with consent attached.
 
-Status: early development. The spec is in `prd/`, starting with
-`prd/product.md`.
+> [!WARNING]
+> **Fluxwren is in alpha.** Expect bugs and breaking changes, including to the
+> API, the config and the plugin contract. There are no releases yet, so you
+> build it from source. Back up before every upgrade, and don't make it the
+> only place a conversion is recorded.
 
-## Self-hosting
+![The setup checklist, which ticks itself as real events arrive](docs/images/home.png)
 
+## What it does
+
+- **One event, every tool.** `Order Completed` becomes Meta's `Purchase`, GA4's
+  `purchase` and a row in your warehouse, with the same id on every copy so
+  nothing is counted twice.
+- **No ticket, no deploy.** A marketer connects a tool, previews it on real
+  events, sends a test and publishes. Every publish is a version you can roll
+  back.
+- **Consent on every event.** A tool only gets the visitors who allowed its
+  purposes.
+- **Counts that add up.** For each event and tool you see what was sent, what
+  the tool answered, and why anything was skipped.
+- **Profiles and audiences you own.** They are built in your own Postgres, and
+  synced to the ad and messaging tools you already use.
+- **Erasure that reaches everything.** One request covers your profiles, the
+  raw log and every tool that offers deletion.
+
+## Tools
+
+| Kind | Tools |
+| --- | --- |
+| Ad platforms | Google Ads, LinkedIn, Meta, Microsoft Ads, Pinterest, Snapchat, TikTok, and custom audiences for Google, Meta and TikTok |
+| Analytics | Amplitude, Google Analytics 4, Mixpanel, PostHog |
+| Messaging | Braze, Brevo, Customer.io, Dittofeed, Klaviyo, Mailchimp |
+| Warehouses | BigQuery, ClickHouse, Postgres, Snowflake |
+| CRM and other | HubSpot, any webhook |
+| Sources | Your site, your server, HubSpot, Pipedrive, Salesforce, Shopify, Stripe, WooCommerce, signed webhooks, CSV files |
+
+Anything else can be a [plugin](docs/plugins.md).
+
+![The tools page](docs/images/tools.png)
+
+## Try it
+
+You need Docker with Compose. This starts a local copy.
+
+```sh
+git clone git@github.com:y3owk1n/fluxwren.git
+cd fluxwren/deploy
+cp .env.example .env    # set every value that isn't commented out
+docker compose up -d --build
+docker compose run --rm setup cli admin create --email you@example.com
 ```
-cd deploy
-cp .env.example .env   # set every value
-docker compose up -d
-docker compose run --rm setup cli workspace create "My shop"
-docker compose run --rm setup cli source create --workspace <id> --name web --type browser --origin https://shop.example
+
+For `FW_PUBLIC_URL`, use `http://localhost:8081`. Sign in there with the
+password the last command prints, and create a workspace. The checklist on its
+home page takes you from there.
+
+For a real server, follow [Install](docs/install.md).
+
+## Documentation
+
+| | |
+| --- | --- |
+| [Install](docs/install.md) | Put it on a server, behind HTTPS |
+| [Connect your site](docs/connect-your-site.md) | The tag, your own path, server events and consent |
+| [Configuration](docs/configuration.md) | Every setting |
+| [Operations](docs/operations.md) | Upgrades, backups, scaling, and what to do when something is wrong |
+| [Plugins](docs/plugins.md) | Add a tool, or write one |
+| [Command line](docs/cli.md) | The `fluxwren` command |
+| [Contributing](CONTRIBUTING.md) | Run it from source, and how the code is laid out |
+
+## How it works
+
+```mermaid
+flowchart LR
+  site[Your site] -->|/_e/ on your domain| ingest
+  server[Your server] --> ingest
+  apps[Shopify, Stripe, CRM] --> ingest
+  ingest --> pg[(Postgres)]
+  pg --> worker
+  worker --> s3[(Raw log)]
+  worker --> tools[Your tools]
+  console[Console] --> api
+  api --> pg
 ```
 
-Then forward `/_e/` on your site to the collector with a recipe from
-`packages/recipes/files/`, and paste the tag from its `README.md`.
+`ingest` collects events, `worker` builds profiles and delivers, and `api`
+serves the console. They share one image and scale on their own.
 
-## Development
+## What isn't there yet
 
-The toolchain (Node and pnpm) is pinned in `oku.toml`. Tests need the
-Postgres, RustFS and ClickHouse services from `compose.yaml`.
-
-```
-oku sync
-oku allow
-docker compose up -d --wait
-pnpm install
-pnpm --filter @fluxwren/e2e exec playwright install chromium firefox webkit
-# Bun and Deno for the server SDK runtime test come from oku.toml.
-pnpm test
-```
-
-To run it from source, with each change live:
-
-```
-pnpm dev
-```
-
-That starts Postgres and RustFS, makes a `fluxwren_dev` database, and on the
-first run prints an admin's password and makes a workspace filled with two
-months of a small shop's traffic. To fill another workspace, stop `pnpm dev`
-and run `pnpm seed --workspace <id>`. The console is at
-http://localhost:5173 and updates as you edit. A demo shop at
-http://localhost:8070 sends its clicks to it. The collector (port 8082), API
-(8081) and worker restart when their code changes. To open the console from
-another machine, start it with `FW_PUBLIC_URL=http://<that name>:5173 pnpm dev`.
-Settings are in `dev.env`.
+- No published image. You build it from this repo.
+- Nothing on npm. That covers the server SDK, the command line and the plugin
+  kit. [Plugins](docs/plugins.md#where-this-stands) says what it means for
+  writing one.
+- No public plugin index. The list of built-ins and its format are in
+  [`index/`](index/README.md), and each install chooses which index to read.
+- Plugins are not sandboxed. One runs with full access to your data.
 
 ## Licence
 
-Apache-2.0. See `LICENSE`.
+Apache-2.0. See [LICENSE](LICENSE).
