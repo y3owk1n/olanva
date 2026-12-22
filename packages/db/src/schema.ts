@@ -1030,5 +1030,22 @@ export const securityLog = pgTable(
   (t) => [index().on(t.at)],
 );
 
+// B314: where the logs are sent as they are written. One row at most. The cursors are the last entry
+// of each log that was taken there, so nothing is lost while it can't be reached.
+export const logStream = pgTable("log_stream", {
+  id: integer().primaryKey().default(1),
+  url: text().notNull(),
+  header: text(),
+  // The header's value, sealed with OLANVA_SECRET_KEY.
+  secret: text(),
+  securityId: bigint({ mode: "number" }).notNull(),
+  auditId: bigint({ mode: "number" }).notNull(),
+  lastSentAt: timestamp({ withTimezone: true }),
+  lastError: text(),
+  tries: integer().notNull().default(0),
+  nextAt: timestamp({ withTimezone: true }).notNull(),
+  leasedUntil: timestamp({ withTimezone: true }),
+});
+
 // What an admin decides for the whole install, one row a setting.
 export const instanceSettings = pgTable("instance_settings", { key: text().primaryKey(), value: jsonb().notNull(), updatedBy: text().notNull(), updatedAt: timestamp({ withTimezone: true }).notNull() });

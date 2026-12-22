@@ -4,7 +4,9 @@ import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { PRIVATE_RANGES, type IpOptions } from "@olanva/cookies";
 import { COMPANY } from "@olanva/auth";
-import { apiKeys, asSystem, instanceSettings, securityLog, type Db, type Tx } from "@olanva/db";
+import { encryptSecrets } from "@olanva/config";
+import { apiKeys, asSystem, instanceSettings, logStream, securityLog, type Db, type Tx } from "@olanva/db";
+import { sendLog } from "@olanva/insights";
 import { body } from "./body.js";
 import { ApiError, type ApiDeps, type Env } from "./context.js";
 import { fromDirectory } from "./directory.js";
@@ -202,6 +204,41 @@ export function accountRoutes(deps: ApiDeps) {
     admin(c);
     const rows = await asSystem(deps.db, (tx) => tx.select().from(securityLog).orderBy(desc(securityLog.id)).limit(100_000));
     return csv(c, "security-log", ["at", "who", "action", "about", "address", "detail"], rows.map((r) => [r.at.toISOString(), r.actor, r.action, r.target, r.ip, r.detail]));
+  });
+
+  // B314: the logs sent on as they are written.
+  api.get("/security-log/stream", async (c) => {
+    admin(c);
+    const [st] = (await asSystem(deps.db, (tx) => tx.execute<{ url: string; header: string | null; lastSentAt: string | null; lastError: string | null; waiting: number }>(sql`select url, header, last_sent_at as "lastSentAt", last_error as "lastError", ((select count(*) from security_log l where l.id > s.security_id) + (select count(*) from audit_log a where a.id > s.audit_id))::int as waiting from log_stream s`))).rows;
+    return c.json({ stream: st ? { ...st, lastSentAt: st.lastSentAt && new Date(st.lastSentAt).toISOString() } : null });
+  });
+  api.put("/security-log/stream", async (c) => {
+    admin(c);
+    const b = await body(c.req.raw, z.object({ url: z.url().max(2_000), header: z.string().trim().regex(/^[A-Za-z0-9-]{1,100}$/, "a header's name, such as Authorization").nullable().default(null), value: z.string().trim().max(4_000).regex(/^[\x20-\x7e]*$/, "plain letters and digits").nullable().default(null) }));
+    // It holds who did what, from where. In the open only inside their own network.
+    const to = new URL(b.url);
+    const inside = !to.hostname.includes(".") || /^(127|10|192\.168|172\.(1[6-9]|2\d|3[01]))\./.test(to.hostname);
+    if (to.protocol !== "https:" && !(to.protocol === "http:" && inside)) throw new ApiError(400, "Use an https address. Only one inside your own network can do without");
+    if (!!b.header !== !!b.value) throw new ApiError(400, "Give the header's name and its value, or neither");
+    const now = deps.now();
+    const who = c.get("actor").email;
+    const tried = await sendLog(deps.fetch ?? fetch, b, [{ id: "test", at: now.toISOString(), who, action: "log.test", about: null, address: null, workspace: null, detail: null }]);
+    if (!tried.ok) throw new ApiError(422, `A test entry didn't get there, as ${tried.why}`);
+    await asSystem(deps.db, async (tx) => {
+      const set = { url: b.url, header: b.header, secret: b.value ? encryptSecrets(deps.secretKey, { value: b.value }) : null, lastError: null, tries: 0, nextAt: now, leasedUntil: null };
+      // From now on. What came before is in the download. A changed address goes on where the last was.
+      await tx.insert(logStream).values({ ...set, securityId: sql`(select coalesce(max(id), 0) from security_log)`, auditId: sql`(select coalesce(max(id), 0) from audit_log)` }).onConflictDoUpdate({ target: logStream.id, set });
+      await note(c, tx, "log.stream", to.host);
+    });
+    return c.json({ ok: true });
+  });
+  api.delete("/security-log/stream", async (c) => {
+    admin(c);
+    await asSystem(deps.db, async (tx) => {
+      const [had] = await tx.delete(logStream).returning({ url: logStream.url });
+      if (had) await note(c, tx, "log.no-stream", new URL(had.url).host);
+    });
+    return c.body(null, 204);
   });
   return api;
 }

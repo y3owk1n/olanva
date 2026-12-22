@@ -18,3 +18,4 @@ export { syncAudiences, type SyncDeps } from "./audiences/sync.js";
 export { runTraitQueries } from "./audiences/traits.js";
 export { parseRates, refreshRates } from "./rates.js";
 export { joinPeople, keepApart, splitPerson, type Split } from "./routing/people.js";
+export { streamLog } from "./log-stream.js";

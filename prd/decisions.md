@@ -1136,3 +1136,14 @@ changes, and the admin sees what is still live from before.
 
 There are two rules, as each has to be something the software can hold to by itself. Asking
 that everyone uses two-step sign-in is a third, and was there already (B298).
+
+## D53. The log is pushed as plain JSON, and each company's tool is not our business
+
+Splunk, Datadog, Sentinel and the rest all take an array of JSON posted with a key in a header, so
+that is the one form there is. A connector for each would be ten things to keep up with for the
+same few fields.
+
+It is read from the tables the logs already live in, by the last id taken, and not from a queue
+of its own. An entry waits ten seconds first, as ids are handed out before a change is kept and one
+could otherwise be stepped over. So it comes at least once, in order, and a tool that is down
+for a week has it all when it is back.

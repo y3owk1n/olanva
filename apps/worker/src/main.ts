@@ -18,6 +18,7 @@ import { systemClock } from "./routing/clock.js";
 import { startDelivery } from "./routing/deliver.js";
 import { applyReceipts } from "./routing/receipts.js";
 import { rateReader } from "./rates.js";
+import { streamLog } from "./log-stream.js";
 import { runReplay } from "./routing/replay.js";
 import { routeBatch } from "./routing/router.js";
 import { VersionCache } from "./routing/versions.js";
@@ -56,6 +57,7 @@ const loops = [
   every("export expiry", 3_600_000, () => expireExports(db)),
   every("alerts", 60_000, () => checkAlerts({ db, now: systemClock, secretKey: key, publicUrl: process.env["OLANVA_PUBLIC_URL"] ?? "", ...(mail ? { mail } : {}) })),
   every("exchange rates", 5 * 60_000, rateReader({ db, now: systemClock, url: process.env["OLANVA_RATES_URL"] || undefined })),
+  every("security log", 5000, () => streamLog({ db, now: systemClock, secretKey: key })),
   every("weekly summaries", 5000, async () => void (await sendSummaries({ db, now: systemClock, secretKey: key, publicUrl: process.env["OLANVA_PUBLIC_URL"] ?? "", ...(mail ? { mail } : {}) }))),
   every("dedup prune", 3_600_000, async () => void (await pruneIngestDedup(db))),
   every("event prune", 3_600_000, () => pruneEvents(db, retentionDays)),

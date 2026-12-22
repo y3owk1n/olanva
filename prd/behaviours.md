@@ -747,6 +747,11 @@ payload a destination module produces. The tag is the build order step in
   find is loaded afresh, where the person was going. No file or request of the console
   has "ad" as a word in its address, so an ad blocker stops none of its pages. A request something
   in the browser did stop says so, and what to do.
+- B314 [12] An admin can have the security log, and every workspace's own, sent to an address of
+  theirs as they are written, within half a minute. A test entry has to get there before the
+  address is kept. While it can't be reached nothing is lost, the page says so, and it is
+  tried again by itself. Its key is never shown again. An entry can come twice, with the
+  same id.
 - B309 [12] An admin downloads every person and each workspace they can open, with their role,
   where it comes from, when it ends, when they were last here and whether they have a
   second step.

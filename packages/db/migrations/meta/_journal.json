@@ -393,6 +393,13 @@
       "when": 1797954043568,
       "tag": "0055_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1797955410293,
+      "tag": "0056_log_stream",
+      "breakpoints": true
     }
   ]
 }

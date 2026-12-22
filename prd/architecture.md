@@ -512,6 +512,7 @@ plugins(package, kind, version, integrity, modules, allowed, enabled, link, newe
 plugin_versions(package, integrity, version, modules, allowed, link, body, installed_by, installed_at, replaced_at)  # D43, the last three before
 alerts(id, destination, rule, raised_at, cleared_at)
 security_log(id, at, actor, action, target, ip, detail)                # B300, the whole instance's, so no workspace and no row policy
+log_stream(id, url, header, secret, security_id, audit_id, last_sent_at, last_error, next_at)   # B314, one row, where both logs go
 sign_in_tries(key, count, started_at)                                # B297, by address and account, hashed
 instance_settings(key, value, updated_by, updated_at)                # B298, such as asking everyone for a second step
 ad_costs(workspace_id, source_id, day, campaign_id, campaign, platform, channel, spend, currency, clicks, impressions)  # B257

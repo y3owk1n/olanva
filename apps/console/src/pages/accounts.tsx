@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Bare } from "@/app/bare";
 import { Confirm } from "@/components/confirm";
 import { OneTime } from "@/components/one-time";
+import { LogStream } from "@/components/log-stream";
 import { RulesCard } from "@/components/rules";
 import { TextField } from "@/components/text-field";
 import { Badge } from "@/components/ui/badge";
@@ -234,6 +235,8 @@ const DID: Record<string, string> = {
   "group.no-workspace": "took a workspace out of",
   "group.person": "gave access to",
   "group.no-person": "took access from",
+  "log.stream": "started sending the log to",
+  "log.no-stream": "stopped sending the log to",
   "rules.set": "changed the rules of",
   "group.directory": "gave a directory group access to",
   "group.no-directory": "took a directory group's access from",
@@ -266,6 +269,7 @@ function Log() {
           </a>
         </Button>
       </div>
+      <LogStream />
       <ul aria-label="Security log" className="divide-y rounded-xl border bg-card">
         {entries.map((e) => (
           <li key={e.id} className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 px-5 py-3">

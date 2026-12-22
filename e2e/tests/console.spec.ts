@@ -1,5 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { createHmac } from "node:crypto";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { and, eq } from "drizzle-orm";
 import { asSystem, events, fxRates, workspaces } from "@olanva/db";
@@ -2173,6 +2175,39 @@ test("B313 an ad blocker stops none of the console's pages, and a request it doe
   await page.route("**/api/v1/w/*/spend", (route) => route.abort("blockedbyclient"));
   await page.reload();
   await expect(page.getByText(/If you use an ad blocker/)).toBeVisible({ timeout: 15_000 });
+});
+
+test("B314 an admin has the log sent to their own address, which has to take a test first", async ({ page }) => {
+  const got: { key: string | undefined; body: string }[] = [];
+  const server = createServer((req, res) => {
+    let body = "";
+    req.on("data", (d) => (body += d));
+    req.on("end", () => (got.push({ key: req.headers["dd-api-key"] as string | undefined, body }), res.writeHead(req.headers["dd-api-key"] === "right" ? 202 : 403).end("bad key")));
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  try {
+    const root = await app.user("Ivo", { admin: true });
+    await signIn(page, root);
+    await page.goto(`${app.url}/accounts`);
+    await page.getByRole("tab", { name: "Security log" }).click();
+    await page.getByRole("button", { name: "Set it up" }).click();
+    const box = page.getByRole("dialog");
+    await box.getByLabel("Address").fill(`http://127.0.0.1:${(server.address() as AddressInfo).port}/in`);
+    await box.getByLabel("Header for its key").fill("DD-API-KEY");
+    await box.getByLabel("The key").fill("wrong");
+    await box.getByRole("button", { name: "Try it and save" }).click();
+    await expect(box.getByRole("alert")).toContainText("it answered 403: bad key");
+    await box.getByLabel("The key").fill("right");
+    await box.getByRole("button", { name: "Try it and save" }).click();
+    await expect(page.getByText("It took the test. The next thing that happens goes there.")).toBeVisible();
+    expect(got.at(-1)).toMatchObject({ key: "right", body: expect.stringContaining("log.test") });
+    if (process.env["SHOTS"]) await page.screenshot({ path: `${process.env["SHOTS"]}/log.png` });
+    await page.getByRole("button", { name: "Stop", exact: true }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Stop" }).click();
+    await expect(page.getByRole("button", { name: "Set it up" })).toBeVisible();
+  } finally {
+    server.close();
+  }
 });
 
 test("B277 an empty workspace shows an example of its numbers with the next step, until the first event", async ({ page }) => {

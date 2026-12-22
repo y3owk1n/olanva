@@ -122,6 +122,24 @@ SAML and SCIM aren't there yet.
 account or a tool, with who, when and from where. Each workspace's own changes
 are under its History. Both download as a spreadsheet, for your own archive.
 
+To have both in the tool your company watches, choose **Set it up** on the
+security log. Entries are posted there within half a minute, as a JSON array:
+
+```json
+[{ "id": "workspace-812", "at": "2026-12-23T01:15:06.375Z", "who": "ana@shop.example",
+   "action": "publish", "about": "version 14", "address": null, "workspace": "Shop EU",
+   "detail": { "items": ["destinations.meta"] } }]
+```
+
+| Tool | Address | Header and key |
+| --- | --- | --- |
+| Splunk | `https://<host>:8088/services/collector/raw` | `Authorization`, `Splunk <token>` |
+| Datadog | `https://http-intake.logs.datadoghq.com/api/v2/logs` | `DD-API-KEY`, the key |
+| Others | Any address that takes JSON by POST | Whatever it asks for |
+
+If it can't be reached, nothing is lost. The page says so, and it catches up by
+itself. An entry can come twice, so tell them apart by `id`.
+
 A person is signed in for 7 days since they were last here, or 7 days in all
 when they came through your company. Set `OLANVA_SESSION_HOURS` for less. After eight wrong passwords the person waits up
 to 15 minutes.

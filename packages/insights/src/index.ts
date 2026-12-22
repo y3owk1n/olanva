@@ -9,3 +9,4 @@ export { fillVisits, keepVisits, visitsAgain, workOut, type Seen } from "./visit
 export * from "./words.js";
 export { happened, paidIn, roomy, WHEN } from "./insights.js";
 export { fromFile, reportingCurrency, type Reporting } from "./currency.js";
+export { sendLog, type LogEntry } from "./log.js";
