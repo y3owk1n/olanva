@@ -24,6 +24,8 @@ x-app: &app
     FW_TRUSTED_PROXIES: ${FW_TRUSTED_PROXIES:-}
     FW_SMTP_URL: ${FW_SMTP_URL:-}
     FW_MAIL_FROM: ${FW_MAIL_FROM:-}
+    FW_NPM_REGISTRY: ${FW_NPM_REGISTRY:-}
+    FW_PLUGIN_INDEX: ${FW_PLUGIN_INDEX:-}
 
 services:
   postgres:
