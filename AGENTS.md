@@ -1,6 +1,8 @@
 # Working on Olanva
 
-A self-hosted customer data platform for marketers. In alpha.
+Open source marketing attribution that also feeds your ad tools, self-hosted. In
+alpha. Underneath it is a customer data platform, but never call it that to a
+marketer (D41).
 
 - **What it is and why:** `prd/product.md`, then `prd/decisions.md`. Names come
   from `prd/glossary.md`.
@@ -8,6 +10,8 @@ A self-hosted customer data platform for marketers. In alpha.
   change in behaviour changes its line there, and its test names the number.
 - **How it looks and sounds:** `docs/brand.md`. Read it before touching anything
   a person sees.
+- **What we say about it:** `.agents/product-marketing.md`. Read it before writing
+  a page, a post or a pitch.
 - **Running it:** `CONTRIBUTING.md`.
 
 ## Rules that aren't obvious

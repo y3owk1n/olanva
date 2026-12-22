@@ -7,6 +7,14 @@ sees: a page, an email, a demo, a picture or a sentence.
 colour, warm dark lettering, quiet shapes, nothing shouting. When two options
 both work, take the calmer one.
 
+## In a sentence
+
+> Know which marketing made the sale. Even weeks later.
+
+Olanva is open source marketing attribution that also feeds your ad tools. Never
+call it a CDP or a customer data platform where a marketer reads (D41). Who it is
+for, and what to say in which order, is in `.agents/product-marketing.md`.
+
 ## The name
 
 - Olanva, with a capital O, in every sentence. Never OLANVA or OlanVa.
