@@ -7,9 +7,10 @@ import { harness } from "./harness.js";
 import { ads, DAY, shop } from "./shop.js";
 
 let h: Awaited<ReturnType<typeof harness>>;
-const now = Date.now();
+// Noon tomorrow, so days fall the same whenever this runs and all that is collected is past.
+const now = Math.floor(Date.now() / DAY) * DAY + 1.5 * DAY;
 beforeAll(async () => {
-  h = await harness();
+  h = await harness(() => new Date(now));
 });
 afterAll(() => h.close());
 
@@ -55,7 +56,7 @@ test("B246 performance counts each order once, keeps other currencies apart, and
   expect((await s.performance()).totals).toMatchObject({ sales: 100, orders: 3 });
 
   // Two weeks of events, so the week before can be compared.
-  await s.visit("a", 13.5, {});
+  await s.visit("a", 13.2, {});
   await s.visit("d", 9, {}, [order(40, "o4")]);
   expect((await s.performance()).previous).toEqual({ sales: 40, orders: 1, visitors: 2, buyers: 1 });
   expect((await s.mia.get(`${s.path}/performance?days=8`)).status).toBe(400);
