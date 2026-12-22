@@ -1561,6 +1561,27 @@ test("B214 a marketer finds a person by any identifier and sees what they did, a
   await expect(page.getByRole("heading", { name: "Ann Lee" })).toBeVisible();
 });
 
+test("B276 an owner sees visits turned away from a new address, and adds it from Home in two clicks", async ({ page }) => {
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("Moved shop", [[mia, "owner"]]);
+  const s = await app.sources(ws);
+  const moved = { origin: "https://www.shop.example", host: "www.shop.example" };
+  expect((await app.batch(s.web.writeKey, moved.origin, [{ type: "page", messageId: crypto.randomUUID(), anonymousId: "a1" }])).status).toBe(403);
+  await signIn(page, mia);
+  await page.goto(`${app.url}/w/${ws}`);
+  const item = page.getByRole("list", { name: "Needs a look" }).getByRole("listitem").filter({ hasText: "aren't counted" });
+  await expect(item).toContainText(moved.host);
+  await item.getByRole("link", { name: "Add it" }).click();
+  await page.getByRole("button", { name: `Add ${moved.host}` }).click();
+  await expect(page.getByText(`Visits to ${moved.host} count from now on`)).toBeVisible();
+  const list = page.getByRole("list", { name: "Addresses" });
+  await expect(list.getByRole("listitem")).toHaveCount(2);
+  await expect(page.getByRole("list", { name: "Turned away" })).toHaveCount(0);
+  await list.getByRole("button", { name: `Remove ${moved.host}` }).click();
+  await page.getByRole("button", { name: "Remove", exact: true }).last().click();
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+});
+
 test("B275 from anywhere, one box finds a page by another name, a person, an order and something to do, by keys alone", async ({ page }) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("Find shop", [[mia, "owner"]]);

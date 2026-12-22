@@ -124,6 +124,7 @@ async function accept(deps: Deps, c: Context, writeKey: unknown, raws: unknown[]
   if (!source) return c.json({ error: "unknown write key or bad secret" }, 401);
   // Browser sources take events only from their own sites (B3).
   if (source.type === "browser" && !source.origins.includes(c.req.header("origin") ?? "")) {
+    await turnedAway(deps, source, c.req.header("origin"));
     return c.json({ error: "origin not allowed for this source" }, 403);
   }
 
@@ -423,7 +424,10 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
     if (!parsed.success) return c.json({ error: "invalid consent", issues: parsed.error.issues }, 400);
     const source = await authenticate(db, c.req.raw, parsed.data.writeKey);
     if (!source || source.type !== "browser") return c.json({ error: "unknown write key" }, 401);
-    if (!source.origins.includes(c.req.header("origin") ?? "")) return c.json({ error: "origin not allowed for this source" }, 403);
+    if (!source.origins.includes(c.req.header("origin") ?? "")) {
+      await turnedAway(deps, source, c.req.header("origin"));
+      return c.json({ error: "origin not allowed for this source" }, 403);
+    }
     const { policy, version } = await published(deps, source.workspaceId);
     const now = deps.now().getTime();
     const purposes = granted(policy, parsed.data.purposes, gpcOn(c));
@@ -556,6 +560,27 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
   }
 
   return app;
+}
+
+// B276: a site with the tag whose address isn't on the list, kept so its owner is told and not left
+// wondering. The key is public and an Origin can be made up, so each is written at most once a
+// minute, and a source keeps the first 20.
+const TURNED = 20;
+const told = new Map<string, number>();
+async function turnedAway(deps: Deps, source: Source, origin: string | undefined): Promise<void> {
+  const site = origin && origin.length <= 200 && /^https?:\/\//.test(origin) ? URL.parse(origin)?.origin : undefined;
+  if (!site) return;
+  const now = deps.now();
+  const key = `${source.id} ${site}`;
+  if (now.getTime() - (told.get(key) ?? -Infinity) < 60_000) return;
+  if (told.size >= 1000) told.clear();
+  told.set(key, now.getTime());
+  await inWorkspace(deps.db, source.workspaceId, (tx) =>
+    tx.execute(sql`insert into source_rejections (workspace_id, source_id, reason, count, last_seen_at)
+      select ${source.workspaceId}, ${source.id}, ${`site ${site}`}, 1, ${now.toISOString()}::timestamptz
+      where exists (select 1 from source_rejections where source_id = ${source.id} and reason = ${`site ${site}`}) or (select count(*) from source_rejections where source_id = ${source.id} and reason like 'site %') < ${TURNED}
+      on conflict (source_id, reason) do update set count = source_rejections.count + 1, last_seen_at = excluded.last_seen_at`),
+  );
 }
 
 // B189: one webhook request counted for the day, and why it was rejected when it was.

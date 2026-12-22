@@ -685,6 +685,10 @@ payload a destination module produces. The tag is the build order step in
   forgives a slip, works by keys alone, offers only what the role may do, and
   doesn't open over something half filled in. It remembers what was opened on
   that browser, and never a person.
+- B276 [12] A website's addresses can be changed after it is added, and at least
+  one stays. An address that has its tag and isn't on the list is shown on the
+  source's page with one click to add it, at most 20 of them, and on Home when
+  it is on a domain the website already uses.
 - B251 [12] A workspace says how it sells: online, through leads and deals, or
   both. With both, Performance and Journeys switch between the two sides and
   never add them up. Events of a side it does not show are pointed out, with

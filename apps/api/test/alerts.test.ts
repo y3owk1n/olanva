@@ -127,3 +127,28 @@ test("B274 home is told what broke and what is missing, each once, and no more o
   expect((await mia.post(`${path}/ad-costs`, { csv: `Campaign,Day,Cost\nA,${day(1)},5\n`, spec: { platform: "microsoft", currency: "USD" } })).status).toBe(200);
   expect((await items()).map((i: any) => i.kind)).toEqual(["alert"]);
 });
+
+test("B276 a website that moved is told of, its new address added, and strangers who took the key stay out of sight", async () => {
+  const { ws, path, users } = await h.workspace({ mia: { role: "owner" }, leo: { role: "marketer" } });
+  const mia = users.mia!;
+  const web = await seedSource(h.t.db, "browser", ["https://shop.example.co.uk"], ws, "web");
+  const send = async (origin: string) => (await createIngest(h.t.db).request("/v1/batch", { method: "POST", headers: { origin }, body: JSON.stringify({ writeKey: web.writeKey, batch: [{ type: "page", anonymousId: "a1" }] }) })).status;
+  const away = async () => (await mia.get(`${path}/sources/${web.sourceId}/health`)).body.rejections.map((r: any) => r.reason);
+  const home = async () => (await mia.get(`${path}/attention`)).body.items;
+  expect(await send("https://www.example.co.uk")).toBe(403);
+  expect(await send("https://other.co.uk")).toBe(403);
+  expect(await send("null")).toBe(403);
+  expect((await away()).sort()).toEqual(["site https://other.co.uk", "site https://www.example.co.uk"]);
+  expect(await home()).toEqual([{ kind: "site", id: web.sourceId, name: "web", origin: "https://www.example.co.uk" }]);
+  // A key anyone can read can't fill the page.
+  for (let i = 0; i < 25; i++) await send(`https://x${i}.test`);
+  expect(await away()).toHaveLength(20);
+
+  const change = (who: typeof mia, origins: string[]) => who.patch(`${path}/sources/${web.sourceId}`, { origins });
+  expect((await change(users.leo!, ["https://a.test"])).status).toBe(403);
+  expect((await change(mia, [])).status).toBe(400);
+  expect((await change(mia, ["javascript:alert(1)"])).status).toBe(400);
+  expect((await change(mia, ["https://shop.example.co.uk", "https://www.example.co.uk/shop?x=1"])).body.origins).toEqual(["https://shop.example.co.uk", "https://www.example.co.uk"]);
+  expect(await send("https://www.example.co.uk")).toBe(200);
+  expect(await home()).toEqual([]);
+});

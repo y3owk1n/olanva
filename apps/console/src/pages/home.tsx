@@ -101,7 +101,10 @@ export function Home() {
           <p className="mt-1 mb-5 text-muted-foreground">Each step ticks itself when Fluxwren sees it happen.</p>
         </>
       ) : (
-        <PageHeader title="Set up tracking" lede={"Each step ticks itself when Fluxwren sees it happen."} />
+        <>
+          <PageHeader title="Set up tracking" lede="Each step ticks itself when Fluxwren sees it happen." />
+          <Attention />
+        </>
       )}
       <NextStep items={c.items} />
       <div className="grid items-start gap-4 lg:grid-cols-2">

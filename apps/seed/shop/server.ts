@@ -2,7 +2,8 @@
 // through a form. Both use the first browser source's write key and pass /_e/ to the collector, as a
 // site's own path would. /hook answers for the seeded webhook destination.
 import { readFileSync } from "node:fs";
-import { createServer, request } from "node:http";
+import { createServer, request as plain } from "node:http";
+import { request as secure } from "node:https";
 import { asSystem, connect, sources } from "@fluxwren/db";
 import { asc, eq } from "drizzle-orm";
 
@@ -16,8 +17,9 @@ const FILES: Record<string, [file: string, type: string]> = {
   "/demo.js": ["demo.js", "text/javascript; charset=utf-8"],
   "/demo.css": ["demo.css", "text/css; charset=utf-8"],
 };
-// Open to other machines only when the console is.
-const local = ["localhost", "127.0.0.1"].includes(publicUrl.hostname);
+const request = collector.protocol === "https:" ? secure : plain;
+// Open to other machines only when the console is. With https something in front answers for both.
+const local = ["localhost", "127.0.0.1"].includes(publicUrl.hostname) || publicUrl.protocol === "https:";
 
 createServer(async (req, res) => {
   const { pathname } = new URL(req.url ?? "/", "http://demo");
@@ -31,7 +33,7 @@ createServer(async (req, res) => {
     const up = request({ host: collector.hostname, port: collector.port, path: req.url!.slice(3), method: req.method, headers }, (r) => {
       // A browser drops a Secure cookie on plain http, unless the host is localhost. A real site is on
       // https, so only the demo takes the word out, or each page would be a new visitor.
-      const cookies = r.headers["set-cookie"]?.map((v) => v.replace(/;\s*Secure/i, ""));
+      const cookies = req.headers["x-forwarded-proto"] === "https" ? undefined : r.headers["set-cookie"]?.map((v) => v.replace(/;\s*Secure/i, ""));
       res.writeHead(r.statusCode ?? 502, { ...r.headers, ...(cookies && { "set-cookie": cookies }) });
       r.pipe(res);
     });

@@ -15,7 +15,14 @@ export type Attention =
   | { kind: "failed"; destination: string; title: string; events: number }
   | { kind: "warehouse"; destination: string; title: string; error: string }
   | { kind: "audience"; audience: string; title: string; error: string }
+  | { kind: "site"; id: string; name: string; origin: string }
   | { kind: "costs"; platform: string; day: string };
+
+// shop.example.com and www.example.com are example.com's. A country's own endings count as one word more.
+const domainOf = (origin: string) => {
+  const words = new URL(origin).hostname.split(".");
+  return words.slice(/^(co|com|net|org|gov|edu|ac)$/.test(words.at(-2) ?? "") && words.at(-1)!.length === 2 ? -3 : -2).join(".");
+};
 
 async function attention(tx: Tx, ws: string, deps: ApiDeps): Promise<Attention[]> {
   const now = deps.now().getTime();
@@ -26,6 +33,11 @@ async function attention(tx: Tx, ws: string, deps: ApiDeps): Promise<Attention[]
   // An event counts once a tool, however many of its copies failed. What was sent again and got there has.
   const failed = (await tx.execute<{ destination: string; n: number }>(sql`select destination, count(distinct event_id)::int as n from deliveries where workspace_id = ${ws} and status = 'dead' and updated_at > ${new Date(now - DAY).toISOString()}::timestamptz group by 1 order by 2 desc`)).rows;
   const syncs = await tx.select().from(audienceSyncs).where(and(eq(audienceSyncs.workspaceId, ws), isNotNull(audienceSyncs.lastError)));
+  // Only an address that looks like theirs, as a key is public and anyone can put it on a site (B276).
+  const away = (await tx.execute<{ id: string; name: string; origins: string[]; reason: string }>(sql`select s.id, s.name, s.origins, r.reason from source_rejections r join sources s on s.id = r.source_id where r.workspace_id = ${ws} and s.type = 'browser' and r.reason like 'site %' and r.last_seen_at > ${new Date(now - DAY).toISOString()}::timestamptz order by r.last_seen_at desc`)).rows
+    .map((r) => ({ kind: "site" as const, id: r.id, name: r.name, origin: r.reason.slice(5), known: r.origins }))
+    .filter((r) => !r.known.includes(r.origin) && r.known.some((o) => domainOf(o) === domainOf(r.origin)))
+    .map(({ known: _, ...r }) => r);
   const loads = await tx.select().from(warehouseState).where(eq(warehouseState.workspaceId, ws));
   const ended = (await tx.execute<{ platform: string; day: string }>(sql`
     select a.platform, max(a.day)::text as day from ad_costs a join sources s on s.id = a.source_id where a.workspace_id = ${ws} and a.platform <> 'other' group by 1
@@ -39,6 +51,7 @@ async function attention(tx: Tx, ws: string, deps: ApiDeps): Promise<Attention[]
     ...failed.filter((f) => config.destinations[f.destination]?.enabled && !told(f.destination)).map((f) => ({ kind: "failed" as const, destination: f.destination, title: title(f.destination), events: f.n })),
     ...loads.filter((l) => l.lastError && config.destinations[l.destination]?.enabled).map((l) => ({ kind: "warehouse" as const, destination: l.destination, title: title(l.destination), error: l.lastError! })),
     ...syncs.filter((s) => config.audiences[s.audience]?.destinations.includes(s.destination)).map((s) => ({ kind: "audience" as const, audience: config.audiences[s.audience]!.name ?? s.audience, title: title(s.destination), error: s.lastError! })),
+    ...away,
     ...ended.map((e) => ({ kind: "costs" as const, ...e })),
   ];
 }

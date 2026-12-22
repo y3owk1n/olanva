@@ -215,7 +215,12 @@ export function SourcePage() {
         <Activity s={source} className="text-sm" />
       </PageHeader>
       <div className="grid max-w-3xl grid-cols-[minmax(0,1fr)] gap-4">
-        {source.type === "browser" ? <WebsiteSetup source={source} /> : source.type === "server" ? <ServerSetup source={source} /> : <AppBody source={source} module={module} />}
+        {source.type === "browser" ? (
+          <>
+            <WebsiteSetup source={source} />
+            <Addresses source={source} />
+          </>
+        ) : source.type === "server" ? <ServerSetup source={source} /> : <AppBody source={source} module={module} />}
         <PhoneCountry source={source} />
       </div>
     </>
@@ -402,6 +407,80 @@ function Panel({ id, title, lede, action, children }: { id: string; title: strin
       </div>
       {children}
     </section>
+  );
+}
+
+// B276: the addresses a website's events are taken from, and any that has the tag and isn't on the list.
+function Addresses({ source }: { source: Source }) {
+  const { ws, path } = useWorkspace();
+  const qc = useQueryClient();
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const health = useQuery({ queryKey: ["source-health", path, source.id], queryFn: () => get<SourceHealth>(`${path}/sources/${source.id}/health`), refetchInterval: 15_000 });
+  const manage = can(ws, "manage");
+  const away = (health.data?.rejections ?? []).filter((r) => r.reason.startsWith("site ")).map((r) => ({ origin: r.reason.slice(5), at: r.lastSeenAt })).filter((r) => !source.origins.includes(r.origin));
+  async function save(origins: string[], said: string) {
+    setBusy(true);
+    try {
+      await call("PATCH", `${path}/sources/${source.id}`, { origins });
+      await Promise.all([qc.invalidateQueries({ queryKey: ["sources", path] }), qc.invalidateQueries({ queryKey: ["source-health", path, source.id] }), qc.invalidateQueries({ queryKey: ["attention", path] })]);
+      setText("");
+      toast.success(said);
+    } catch (err) {
+      showError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const add = (o: string) => save([...source.origins, o], `Visits to ${hostOf(o)} count from now on`);
+  return (
+    <Panel id="addresses" title="Where your site lives" lede="Visits count only from these addresses, so nobody else can send you theirs.">
+      {away.length > 0 && (
+        <ul aria-label="Turned away" className="mb-4 grid gap-2">
+          {away.map((a) => (
+            <li key={a.origin} className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg bg-caution/10 px-4 py-3">
+              <p className="min-w-0 flex-1 basis-56">
+                <span className="font-semibold break-all">{hostOf(a.origin)}</span> has your tag, but isn&apos;t on the list. Last tried {ago(a.at)}. Add it only if it&apos;s yours.
+              </p>
+              {manage && (
+                <Button size="sm" disabled={busy} onClick={() => void add(a.origin)} aria-label={`Add ${hostOf(a.origin)}`}>
+                  Add it
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <ul aria-label="Addresses" className="divide-y rounded-lg border">
+        {source.origins.map((o) => (
+          <li key={o} className="flex items-center justify-between gap-3 py-1.5 pr-1.5 pl-4">
+            <span className="min-w-0 py-1 break-all">{o.startsWith("http://") ? o : hostOf(o)}</span>
+            {manage && source.origins.length > 1 && (
+              <Confirm title={`Stop counting ${hostOf(o)}?`} description="Visits there are turned away from now on. What already came in stays." action="Remove" onConfirm={() => void save(source.origins.filter((x) => x !== o), `Visits to ${hostOf(o)} no longer count`)}>
+                <Button variant="ghost" size="sm" aria-label={`Remove ${hostOf(o)}`}>
+                  Remove
+                </Button>
+              </Confirm>
+            )}
+          </li>
+        ))}
+      </ul>
+      {manage && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const o = text.trim();
+            if (o) void add(/^https?:\/\//.test(o) ? o : `https://${o}`);
+          }}
+          className="mt-3 flex flex-wrap gap-2"
+        >
+          <Input value={text} onChange={(e) => setText(e.target.value)} aria-label="Another address" placeholder="www.yoursite.com" inputMode="url" autoCapitalize="off" spellCheck={false} className="min-w-0 flex-1 basis-56" />
+          <Button type="submit" variant="outline" disabled={busy || !text.trim()}>
+            Add address
+          </Button>
+        </form>
+      )}
+    </Panel>
   );
 }
 

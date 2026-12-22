@@ -15,6 +15,7 @@ type Item =
   | { kind: "failed"; destination: string; title: string; events: number }
   | { kind: "warehouse"; destination: string; title: string; error: string }
   | { kind: "audience"; audience: string; title: string; error: string }
+  | { kind: "site"; id: string; name: string; origin: string }
   | { kind: "costs"; platform: string; day: string };
 type Line = { key: string; bad?: boolean; title: string; text: ReactNode; to?: string; action?: string };
 
@@ -27,6 +28,7 @@ function line(i: Item): Line {
   if (i.kind === "failed") return { key: `failed ${i.destination}`, bad: true, title: `${plural(i.events, "event")} didn't reach ${i.title}.`, text: "In the last day. See what it answered, then send them again.", to: `health#${i.destination}`, action: "See why" };
   if (i.kind === "warehouse") return { key: `load ${i.destination}`, bad: true, title: `${i.title} stopped loading.`, text: stop(i.error), to: `destinations/${i.destination}`, action: "Fix it" };
   if (i.kind === "audience") return { key: `audience ${i.audience} ${i.title}`, bad: true, title: `The audience ${i.audience} didn't reach ${i.title}.`, text: stop(i.error), to: "audiences", action: "Open audiences" };
+  if (i.kind === "site") return { key: `site ${i.origin}`, bad: true, title: `Visits to ${i.origin.replace(/^https?:\/\//, "")} aren't counted.`, text: "The tag is there, but that address isn't on your website's list. Add it if it's yours.", to: `sources/${i.id}`, action: "Add it" };
   return { key: `costs ${i.platform}`, title: `${PLATFORM[i.platform] ?? i.platform}'s ad costs stop on ${day(i.day)}.`, text: "Until the days since are added, its ads look better than they are.", to: `ad-costs?upload=${i.platform}`, action: "Add them" };
 }
 
