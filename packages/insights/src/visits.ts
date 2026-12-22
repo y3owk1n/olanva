@@ -12,7 +12,7 @@ import { hostOf } from "./channels.js";
 const QUIET = 30 * 60_000;
 const CLICK = /[?&](gclid|gbraid|wbraid|msclkid|fbclid|ttclid|li_fat_id|ScCid|epik)=/;
 
-type Came = { source: string | null; medium: string | null; campaign: string | null; click: string | null; host: string | null };
+type Came = { source: string | null; medium: string | null; campaign: string | null; click: string | null; host: string | null; content: string | null; term: string | null };
 type Body = Record<string, any>;
 
 // How one event's link came: its campaign, ad click and the site before it. by tells one campaign
@@ -26,16 +26,37 @@ export function cameWith(body: Body): Came & { says: boolean; by: string | null 
   const address = `${text(page["url"]) ?? ""}${text(page["search"]) ?? ""}`;
   const tags = new URLSearchParams(address.includes("?") ? address.slice(address.indexOf("?") + 1).split("#")[0]!.replaceAll("?", "&") : "");
   const utm = (field: string, tag: string) => (text((ctx["campaign"] as Body | undefined)?.[field]) ?? text(tags.get(`utm_${tag}`)))?.slice(0, 500) ?? null;
-  const [source, medium, campaign] = [utm("source", "source"), utm("medium", "medium"), utm("name", "campaign")];
+  const [source, medium, campaign, content, term] = [utm("source", "source"), utm("medium", "medium"), utm("name", "campaign"), utm("content", "content"), utm("term", "term")];
   const click = CLICK.exec(address)?.[1] ?? null;
   // The site's own address is not where someone came from.
   const [from, own] = [hostOf(text(page["referrer"]) ?? undefined), hostOf(text(page["url"]) ?? undefined)];
   // A campaign is enough on its own, as the click id is only on the page the ad opened.
   const by = [source, medium, campaign].filter(Boolean).join("|") || (click ? `click ${click}` : null);
-  return { source, medium, campaign, click, host: from && from !== own ? from.slice(0, 253) : null, says: ctx["page"] !== undefined || ctx["campaign"] !== undefined, by };
+  return { source, medium, campaign, content, term, click, host: from && from !== own ? from.slice(0, 253) : null, says: ctx["page"] !== undefined || ctx["campaign"] !== undefined, by };
 }
 
-export type Visit = Came & {
+// What is known of the visit itself, and not of how it came.
+type On = { page: string | null; exit: string | null; pages: number; device: string | null; country: string | null };
+
+// A page by its path alone, as a query can hold anything. One slash at the end is the same page.
+const pathOf = (url: unknown) => {
+  const path = typeof url === "string" ? URL.parse(url)?.pathname : undefined;
+  return path ? (path.length > 1 ? path.replace(/\/$/, "") : path).replaceAll("%00", "").slice(0, 500) : null;
+};
+// By what the browser says it is. An iPad says it is a Mac, and is counted as a computer.
+export function deviceOf(agent: unknown): string | null {
+  if (typeof agent !== "string" || !agent) return null;
+  if (/ipad|tablet|playbook|silk(?!.*mobile)|android(?!.*mobile)/i.test(agent)) return "tablet";
+  return /mobi|iphone|ipod|android|windows phone/i.test(agent) ? "phone" : "computer";
+}
+function where(body: Body): On {
+  const ctx = (body["context"] ?? {}) as Body;
+  const path = pathOf((ctx["page"] as Body | undefined)?.["url"]);
+  const country = (ctx["location"] as Body | undefined)?.["country"];
+  return { page: path, exit: path, pages: body["type"] === "page" ? 1 : 0, device: deviceOf(ctx["userAgent"]), country: typeof country === "string" && /^[A-Z]{2}$/.test(country) ? country : null };
+}
+
+export type Visit = Came & On & {
   id: number | null;
   person: string;
   at: Date;
@@ -54,7 +75,14 @@ export function onVisit(last: Visit | undefined, e: Seen): Visit {
   const { says, by, ...how } = came;
   const starts = !last || e.at.getTime() - last.until.getTime() > QUIET;
   const held = starts ? null : last.held;
-  if (starts || (by !== null && last.said && by !== held)) return { id: null, person: e.person, at: e.at, until: e.at, landed: says, said: says, held: by ?? held, ...how };
+  if (starts || (by !== null && last.said && by !== held)) return { id: null, person: e.person, at: e.at, until: e.at, landed: says, said: says, held: by ?? held, ...how, ...where(e.body) };
+  // The first event that knows a thing says it, and the last page seen is where it ended.
+  const now = where(e.body);
+  last.page ??= now.page;
+  last.device ??= now.device;
+  last.country ??= now.country;
+  if (now.exit) last.exit = now.exit;
+  last.pages += now.pages;
   if (says && !last.landed) Object.assign(last, how, { landed: true });
   if (e.at > last.until) last.until = e.at;
   last.said = says;
@@ -84,18 +112,21 @@ export async function keepVisits(tx: Tx, ws: string, seen: Seen[]): Promise<void
 async function write(tx: Tx, ws: string, list: Visit[]): Promise<void> {
   const col = <T>(l: Visit[], f: (v: Visit) => T, type: string) => sql`${sql.param(l.map(f))}::${sql.raw(type)}[]`;
   const all = (l: Visit[]): SQL =>
-    sql.join([col(l, (v) => v.until.toISOString(), "timestamptz"), col(l, (v) => v.source, "text"), col(l, (v) => v.medium, "text"), col(l, (v) => v.campaign, "text"), col(l, (v) => v.click, "text"), col(l, (v) => v.host, "text"), col(l, (v) => v.landed, "boolean"), col(l, (v) => v.said, "boolean"), col(l, (v) => v.held, "text")], sql`, `);
+    sql.join([col(l, (v) => v.until.toISOString(), "timestamptz"), col(l, (v) => v.source, "text"), col(l, (v) => v.medium, "text"), col(l, (v) => v.campaign, "text"), col(l, (v) => v.click, "text"), col(l, (v) => v.host, "text"), col(l, (v) => v.content, "text"), col(l, (v) => v.term, "text"), col(l, (v) => v.page, "text"), col(l, (v) => v.exit, "text"), col(l, (v) => v.pages, "int"), col(l, (v) => v.device, "text"), col(l, (v) => v.country, "text"), col(l, (v) => v.landed, "boolean"), col(l, (v) => v.said, "boolean"), col(l, (v) => v.held, "text")], sql`, `);
   const old = list.filter((v) => v.id !== null);
   if (old.length)
-    await tx.execute(sql`update visits v set until = x.until, source = x.source, medium = x.medium, campaign = x.campaign, click = x.click, host = x.host, landed = x.landed, said = x.said, held = x.held
-      from unnest(${col(old, (v) => v.id, "bigint")}, ${all(old)}) x(id, until, source, medium, campaign, click, host, landed, said, held) where v.id = x.id`);
+    await tx.execute(sql`update visits v set until = x.until, source = x.source, medium = x.medium, campaign = x.campaign, click = x.click, host = x.host, content = x.content, term = x.term, page = x.page, exit = x.exit, pages = x.pages, device = x.device, country = x.country, landed = x.landed, said = x.said, held = x.held
+      from unnest(${col(old, (v) => v.id, "bigint")}, ${all(old)}) x(id, until, source, medium, campaign, click, host, content, term, page, exit, pages, device, country, landed, said, held) where v.id = x.id`);
   const made = list.filter((v) => v.id === null);
   for (let i = 0; i < made.length; i += 5_000) {
     const part = made.slice(i, i + 5_000);
-    await tx.execute(sql`insert into visits (workspace_id, person, at, until, source, medium, campaign, click, host, landed, said, held)
+    await tx.execute(sql`insert into visits (workspace_id, person, at, until, source, medium, campaign, click, host, content, term, page, exit, pages, device, country, landed, said, held)
       select ${ws}, x.* from unnest(${col(part, (v) => v.person, "text")}, ${col(part, (v) => v.at.toISOString(), "timestamptz")}, ${all(part)}) x`);
   }
 }
+
+// What of an event a visit is worked out from, without the rest of it.
+const said = (body: SQL) => sql`jsonb_strip_nulls(jsonb_build_object('page', ${body}->'context'->'page', 'campaign', ${body}->'context'->'campaign', 'userAgent', ${body}->'context'->'userAgent', 'location', ${body}->'context'->'location'))`;
 
 // Everyone who is one of these people now has their visits worked out again from their events.
 export async function visitsAgain(tx: Tx, ws: string, roots: string[]): Promise<void> {
@@ -104,7 +135,7 @@ export async function visitsAgain(tx: Tx, ws: string, roots: string[]): Promise<
     await tx.delete(visits).where(and(eq(visits.workspaceId, ws), sql`${visits.person} = any(${sql.param([...new Set([root, ...ids])])}::text[])`));
     if (!ids.length) continue;
     const rows = await tx
-      .select({ at: events.receivedAt, body: sql<Body>`jsonb_build_object('context', jsonb_strip_nulls(jsonb_build_object('page', ${events.body}->'context'->'page', 'campaign', ${events.body}->'context'->'campaign')))` })
+      .select({ at: events.receivedAt, body: sql<Body>`jsonb_build_object('type', ${events.type}, 'context', ${said(sql`${events.body}`)})` })
       .from(events)
       .innerJoin(sources, and(eq(sources.id, events.sourceId), eq(sources.type, "browser")))
       .where(and(eq(events.workspaceId, ws), inArray(events.profileId, ids), eq(events.ephemeral, false), sql`${events.name} is distinct from 'Profile Merged'`))
@@ -136,16 +167,16 @@ export async function workOut(db: Db, ws: string): Promise<number> {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`route:${ws}`}, 0))`);
     await tx.delete(visits).where(eq(visits.workspaceId, ws));
     await tx.execute(sql`declare seen no scroll cursor for
-      select coalesce(p.merged_into::text, p.id::text, e.anonymous_id) as person, e.received_at as at, jsonb_strip_nulls(jsonb_build_object('page', e.body->'context'->'page', 'campaign', e.body->'context'->'campaign')) as context
+      select coalesce(p.merged_into::text, p.id::text, e.anonymous_id) as person, e.received_at as at, e.type, ${said(sql`e.body`)} as context
       from events e join sources s on s.id = e.source_id and s.type = 'browser' left join profiles p on p.id = e.profile_id and p.workspace_id = e.workspace_id
       where e.workspace_id = ${ws} and not e.ephemeral and e.name is distinct from 'Profile Merged' and (e.profile_id is not null or e.anonymous_id is not null) order by 1, e.received_at, e.id`);
     let last: Visit | undefined;
     for (;;) {
-      const { rows } = await tx.execute<{ person: string; at: string; context: Body }>(sql`fetch 20000 from seen`);
+      const { rows } = await tx.execute<{ person: string; at: string; type: string; context: Body }>(sql`fetch 20000 from seen`);
       if (!rows.length) break;
       const list: Visit[] = [];
       for (const r of rows) {
-        const v = onVisit(last?.person === r.person ? last : undefined, { person: r.person, at: new Date(r.at), body: { context: r.context } });
+        const v = onVisit(last?.person === r.person ? last : undefined, { person: r.person, at: new Date(r.at), body: { type: r.type, context: r.context } });
         if (v !== last) {
           // The one before is finished, and the last of a page may go on into the next.
           if (last) list.push(last);

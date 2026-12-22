@@ -6,7 +6,7 @@ import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { browserPlan, check, decryptSecrets, identifiersOf, identityRules, pageRules, personalPaths, configSchema, consentPolicy, EMPTY_CONFIG, type Config, type Verdict } from "@olanva/config";
 import { granted, type Policy } from "@olanva/consent";
-import { clientIp, encodeOlConsent, parseCookies, PRIVATE_RANGES, vendorCookies, type IpOptions } from "@olanva/cookies";
+import { clientIp, within, encodeOlConsent, parseCookies, PRIVATE_RANGES, vendorCookies, type IpOptions } from "@olanva/cookies";
 import { deriveEventId, uuidv7 } from "@olanva/ids";
 import { connectors, type SourceEvent } from "@olanva/sources";
 import { browserParts, catalogue } from "@olanva/destinations";
@@ -15,17 +15,20 @@ import { bodyLimit } from "hono/body-limit";
 import { auth as basicAuth } from "hono/utils/basic-auth";
 import { access, anchorKeys, asSystem, CAN, configVersions, idHash, seal, suppressed, connections, cspReports, sourceDays, sourceRejections, sourceState, drafts, hashSecret, inWorkspace, ingestDedup, ingestQueue, rawOutbox, receipts, sources, taggerSessions, violations, type Db, type Tx } from "@olanva/db";
 import { batchSchema, connectorEventSchema, eventSchema, lineAad, newEventId, pathTypes, TAIL_CHANNEL, toRawLogLine, type Event, type TailSummary } from "@olanva/spec";
+import { isbot } from "isbot";
+import { countryOf } from "./country.js";
 import { Writer } from "./writer.js";
 import { clicksOf, cookie, idCookie, readCookies, sessionOf, touch, withClicks } from "./identity.js";
 
 // ip: which proxies' X-Forwarded-For to believe (OLANVA_TRUSTED_PROXIES).
 // secretKey: OLANVA_SECRET_KEY, to read a connector's signing secret (D19).
 // cacheMs: how long a source and the published config are taken as unchanged.
+// dropBots: leave out what bots send. Off, so a test's own browser counts.
 // perSource: the most events a second one source may send this process, over any ten seconds. None by default.
-export type IngestOptions = { now?: () => Date; ip?: IpOptions; secretKey?: Buffer; cacheMs?: number; perSource?: number };
+export type IngestOptions = { now?: () => Date; ip?: IpOptions; secretKey?: Buffer; cacheMs?: number; perSource?: number; dropBots?: boolean };
 type Published = { config: Config; version: number; policy: Policy; at: number };
 // configs: the published config per workspace, parsed once a version so plan schemas compile once (D15).
-type Deps = { db: Db; now: () => Date; ip: IpOptions; configs: Map<string, Published>; sources: Map<string, { source: Source | undefined; at: number }>; cacheMs: number; reading: Map<string, Promise<unknown>>; writer: Writer; pace?: Pace; secretKey?: Buffer };
+type Deps = { db: Db; now: () => Date; ip: IpOptions; configs: Map<string, Published>; sources: Map<string, { source: Source | undefined; at: number }>; cacheMs: number; reading: Map<string, Promise<unknown>>; writer: Writer; dropBots: boolean; pace?: Pace; secretKey?: Buffer };
 
 export { PRIVATE_RANGES };
 
@@ -150,9 +153,11 @@ async function fromBrowser(deps: Deps, c: Context, source: Source, events: (Even
   const userAgent = c.req.header("user-agent");
   const cookies = vendorCookies(parseCookies(c.req.header("cookie")));
   const request = { ...(ip && { ip }), ...(userAgent && { userAgent }), ...(Object.keys(cookies).length && { cookies }) };
+  const country = countryOf((n) => c.req.header(n), ip);
   // Events are otherwise kept as sent (B2).
   for (const e of events) {
     if (Object.keys(request).length) e.context = { ...request, ...(e.context as object) };
+    if (country) e.context = { ...e.context, location: { country, ...((e.context as { location?: object } | undefined)?.location ?? {}) } };
     const ctx = e.context as Record<string, any> | undefined;
     if (Array.isArray(ctx?.["consent"]?.purposes)) {
       const { at: _, ...c } = ctx!["consent"];
@@ -169,6 +174,14 @@ async function fromBrowser(deps: Deps, c: Context, source: Source, events: (Even
     else if (ctx?.["consent"] && e.anonymousId && !ctx["ephemeral"]) e.context = { ...ctx, ephemeral: true };
   }
   if (seen) c.header("set-cookie", idCookie(seen), { append: true });
+}
+
+// B315: whose events count for nothing: a crawler, a monitor or a script, which has no money to spend,
+// and the workspace's own people at an address it named.
+function leftOut(deps: Deps, c: Context, source: Source): "bots" | "own" | undefined {
+  if (deps.dropBots && isbot(c.req.header("user-agent") ?? "bot")) return "bots";
+  const ip = source.ignore.length ? clientIp((n) => c.req.header(n), peerOf(c), deps.ip) : undefined;
+  return ip && within(ip, source.ignore) ? "own" : undefined;
 }
 
 function tooMany(deps: Deps, c: Context, source: Source, events: number): Response | undefined {
@@ -188,6 +201,16 @@ async function accept(deps: Deps, c: Context, writeKey: unknown, raws: unknown[]
 
   const over = tooMany(deps, c, source, raws.length);
   if (over) return over;
+  // Told it went well, as one that is refused tries again.
+  if (source.type === "browser") {
+    const kind = leftOut(deps, c, source);
+    if (kind) {
+      await inWorkspace(db, source.workspaceId, (tx) =>
+        tx.insert(sourceDays).values({ workspaceId: source.workspaceId, sourceId: source.id, day: deps.now().toISOString().slice(0, 10), [kind]: raws.length }).onConflictDoUpdate({ target: [sourceDays.sourceId, sourceDays.day], set: { [kind]: sql`${sourceDays[kind]} + ${raws.length}` } }),
+      );
+      return c.json({ ok: true });
+    }
+  }
 
   const events: Event[] = [];
   for (const [index, raw] of raws.entries()) {
@@ -302,7 +325,7 @@ function parentDomain(host: string): string | undefined {
 }
 
 export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
-  const deps: Deps = { db, now: opts.now ?? (() => new Date()), ip: opts.ip ?? { trusted: PRIVATE_RANGES }, configs: new Map(), sources: new Map(), reading: new Map(), cacheMs: opts.cacheMs ?? 0, writer: new Writer(db, opts.cacheMs ?? 0), ...(opts.perSource && { pace: new Pace(opts.perSource) }), ...(opts.secretKey && { secretKey: opts.secretKey }) };
+  const deps: Deps = { db, now: opts.now ?? (() => new Date()), ip: opts.ip ?? { trusted: PRIVATE_RANGES }, configs: new Map(), sources: new Map(), reading: new Map(), cacheMs: opts.cacheMs ?? 0, writer: new Writer(db, opts.cacheMs ?? 0), dropBots: opts.dropBots ?? false, ...(opts.perSource && { pace: new Pace(opts.perSource) }), ...(opts.secretKey && { secretKey: opts.secretKey }) };
   const app = new Hono();
 
   // D4, B229: a browser source's own subdomain, for a site that can't forward a path. Only there
@@ -630,7 +653,7 @@ function connectorEvent(source: Source, { dedupKey, shared, consent, record: _, 
 // For the worker's pull runner (D27): a pulled page's events queued as the collector queues any,
 // with the page's own bookkeeping (cursor, counts) in the same transaction.
 export function connectorQueue(db: Db, opts: { now?: () => Date } = {}) {
-  const deps: Deps = { db, now: opts.now ?? (() => new Date()), ip: { trusted: PRIVATE_RANGES }, configs: new Map(), sources: new Map(), reading: new Map(), cacheMs: 0, writer: new Writer(db, 0) };
+  const deps: Deps = { db, now: opts.now ?? (() => new Date()), ip: { trusted: PRIVATE_RANGES }, configs: new Map(), sources: new Map(), reading: new Map(), cacheMs: 0, dropBots: false, writer: new Writer(db, 0) };
   // invalid: how many events the connector made that are not valid ones.
   return (source: Source, events: SourceEvent[], also: (tx: Tx, invalid: number) => Promise<void>, account?: string): Promise<void> => {
     const made = events.map((e) => connectorEvent(source, e, deps.now(), account));

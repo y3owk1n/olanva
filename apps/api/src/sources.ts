@@ -36,7 +36,7 @@ export function sourceRoutes(deps: ApiDeps) {
       const [s] = await tx.select().from(sources).where(and(eq(sources.workspaceId, m.workspaceId), eq(sources.id, id)));
       if (!s) return undefined;
       const [state] = await tx.select().from(sourceState).where(eq(sourceState.sourceId, id));
-      const days = await tx.select({ day: sourceDays.day, received: sourceDays.received, rejected: sourceDays.rejected, suppressed: sourceDays.suppressed }).from(sourceDays).where(and(eq(sourceDays.sourceId, id), gte(sourceDays.day, since))).orderBy(sourceDays.day);
+      const days = await tx.select({ day: sourceDays.day, received: sourceDays.received, rejected: sourceDays.rejected, suppressed: sourceDays.suppressed, bots: sourceDays.bots, own: sourceDays.own }).from(sourceDays).where(and(eq(sourceDays.sourceId, id), gte(sourceDays.day, since))).orderBy(sourceDays.day);
       const rejections = await tx.select({ reason: sourceRejections.reason, count: sourceRejections.count, lastSeenAt: sourceRejections.lastSeenAt, sample: sourceRejections.sample }).from(sourceRejections).where(eq(sourceRejections.sourceId, id)).orderBy(desc(sourceRejections.lastSeenAt));
       return {
         lastOkAt: state?.lastOkAt ?? null,

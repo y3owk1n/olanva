@@ -82,3 +82,21 @@ test("B170 an event is recorded as through the own-origin path only when the pag
   expect(rows.get(own)).toBe(true);
   expect(rows.get(direct)).toBe(false);
 });
+
+test("B315 someone from the shop opens one link, and their browser counts for nothing until they ask it back", async ({ page }) => {
+  await page.goto(`${site.origin}/#ol-count=off`);
+  await expect(page.getByRole("status")).toHaveText("Olanva won't count this browser on this site.");
+  // The address is clean again, and the site's own calls do no harm.
+  expect(page.url()).not.toContain("ol-count");
+  await page.evaluate(() => (window as any).olanva.track?.("Own Click"));
+  await page.goto(site.origin);
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => Array.isArray((window as any).olanva))).toBe(true);
+  // As a link opens it, in a page of its own.
+  await page.goto("about:blank");
+  await page.goto(`${site.origin}/#ol-count=on`);
+  await loaded(page);
+  const id = await track(page, "Counted Again");
+  await expect.poll(async () => (await queued([id])).length, { timeout: 10_000 }).toBe(1);
+  expect((await asSystem(site.t.db, (tx) => tx.select().from(ingestQueue))).some((r) => (r.body as any).event === "Own Click")).toBe(false);
+});

@@ -10,6 +10,36 @@ const script = document.currentScript as HTMLScriptElement | null;
 const injected = "%%OLANVA_CONFIG%%";
 const config = (/^%%/.test(injected) ? {} : JSON.parse(injected)) as Pick<ClientOptions, "workspaceId" | "destinations" | "consent" | "rules" | "formFields">;
 
+const OWN = "ol_own";
+function get(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+function put(key: string, value: string | null) {
+  try {
+    value === null ? localStorage.removeItem(key) : localStorage.setItem(key, value);
+  } catch {
+    // storage this browser refuses
+  }
+}
+// A few seconds in a corner, in a shadow root so the site's styles leave it alone.
+function tell(text: string) {
+  const show = () => {
+    const at = document.createElement("div");
+    const p = document.createElement("p");
+    p.textContent = text;
+    p.setAttribute("role", "status");
+    p.style.cssText = "all:initial;position:fixed;z-index:2147483647;right:20px;bottom:20px;max-width:300px;padding:14px 18px;border-radius:14px;background:#2f2428;color:#fff;font:15px/1.45 system-ui,sans-serif;box-shadow:0 12px 32px -12px rgb(0 0 0/.5)";
+    at.attachShadow({ mode: "open" }).append(p);
+    document.body.append(at);
+    setTimeout(() => at.remove(), 6_000);
+  };
+  document.body ? show() : addEventListener("DOMContentLoaded", show);
+}
+
 // B163, B167: this tab's tagger session, if it holds one that has not expired.
 function session(): boolean {
   try {
@@ -54,10 +84,18 @@ if (script && !(w.olanva && !Array.isArray(w.olanva))) {
     t.nonce = script.nonce ?? "";
     document.head.append(t);
   };
+  // B315: one of the shop's own people. This browser is left out from here on, whatever the page calls,
+  // until it is asked back in. Told on the page, as nothing else would show it worked.
+  const own = /[#&]ol-count=(on|off)\b/.exec(location.hash)?.[1];
+  if (own) {
+    history.replaceState(history.state, "", location.href.split("#")[0]);
+    own === "off" ? put(OWN, "1") : put(OWN, null);
+    tell(own === "off" ? "Olanva won't count this browser on this site." : "Olanva counts this browser on this site again.");
+  }
   const token = /[#&]ol-tagger=([\w-]+)/.exec(location.hash)?.[1];
   if (token) {
     history.replaceState(history.state, "", location.href.split("#")[0]);
     void swap(endpoint, token).then((ok) => (ok ? tagger() : start()));
   } else if (session()) tagger();
-  else start();
+  else if (get(OWN) === null) start();
 }

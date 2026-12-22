@@ -88,7 +88,7 @@ test("B189 a source shows its last good webhook, what it received and rejected a
 
   const health = await s.health();
   expect(health.lastOkAt).toBe(clock.toISOString());
-  expect(health.days).toEqual([{ day: clock.toISOString().slice(0, 10), received: 3, rejected: 2, suppressed: 0 }]);
+  expect(health.days).toEqual([{ day: clock.toISOString().slice(0, 10), received: 3, rejected: 2, suppressed: 0, bots: 0, own: 0 }]);
   expect(health.rejections.find((x: any) => x.reason === "no id at the id path")).toMatchObject({ count: 1, sample: noId });
 
   expect((await s.mia.post(`${s.path}/alert-rules`, { name: "Typo", kind: "silence", source: "froms", window: "6h" })).status).toBe(400);

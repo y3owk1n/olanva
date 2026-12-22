@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { asSystem, ingestQueue } from "@olanva/db";
+import { eq } from "drizzle-orm";
+import { asSystem, ingestQueue, sourceDays, sources } from "@olanva/db";
 import { freshDatabase, seedSource, type TestDatabase } from "@olanva/testkit";
 import { createIngest } from "../src/app.js";
 
@@ -60,4 +61,19 @@ test("B303 a source that sends more than its share is told when to try again, an
   // What a page says of its own deliveries counts too.
   const receipts = Array.from({ length: 10 }, (_, i) => ({ eventId: `r${i}`, destination: "meta", outcome: "fired" }));
   expect((await app.request("/v1/receipts", { method: "POST", headers: { origin: "https://shop.example" }, body: JSON.stringify({ writeKey: busy.writeKey, receipts }) })).status).toBe(429);
+});
+
+test("B315 B317 bots and the shop's own office count for nothing, and a visitor's country comes with their events", async () => {
+  const web = await seedSource(t.db, "browser", ["https://shop.example"]);
+  await asSystem(t.db, (tx) => tx.update(sources).set({ ignore: ["203.0.113.0/24"] }).where(eq(sources.writeKey, web.writeKey)));
+  const app = createIngest(t.db, { dropBots: true });
+  const send = (id: string, agent: string, ip: string, more: Record<string, string> = {}) =>
+    app.request("/v1/batch", { method: "POST", headers: { origin: "https://shop.example", "user-agent": agent, "x-forwarded-for": ip, ...more }, body: JSON.stringify({ writeKey: web.writeKey, batch: [{ type: "page", messageId: id, anonymousId: "a1" }] }) }, { incoming: { socket: { remoteAddress: "127.0.0.1" } } });
+  const SAFARI = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15";
+  // Each is told it went well, as one that is refused tries again.
+  for (const [id, agent, ip, more] of [["bot", "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)", "8.8.8.8", {}], ["office", SAFARI, "203.0.113.9", {}], ["kl", SAFARI, "175.139.1.1", {}], ["edge", SAFARI, "175.139.1.1", { "cf-ipcountry": "SG" }], ["home", SAFARI, "192.168.1.4", {}]] as const) expect((await send(`c-${id}`, agent, ip, more)).status, id).toBe(200);
+  const kept = await asSystem(t.db, (tx) => tx.select({ id: ingestQueue.eventId, body: ingestQueue.body }).from(ingestQueue).where(eq(ingestQueue.sourceId, web.sourceId)));
+  expect(Object.fromEntries(kept.map((r) => [r.id, (r.body as any).context.location?.country ?? null]))).toEqual({ "c-kl": "MY", "c-edge": "SG", "c-home": null });
+  const [day] = await asSystem(t.db, (tx) => tx.select().from(sourceDays).where(eq(sourceDays.sourceId, web.sourceId)));
+  expect(day).toMatchObject({ bots: 1, own: 1 });
 });

@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { and, asc, desc, eq, isNull, lt, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
+import { isRange } from "@olanva/cookies";
 import { decryptSecrets, encryptSecrets, hint } from "@olanva/config";
 import { access, apiKeys, asSystem, auditLog, configVersions, connections, hashSecret, members, newApiKey, newSecret, newWriteKey, plugins, ROLES, sourceRejections, sources, workspaceGroups, workspaces, type Tx } from "@olanva/db";
 import { manifestSchema } from "@olanva/plugins";
@@ -378,7 +379,7 @@ export function routes(deps: ApiDeps) {
   w.get("/sources", async (c) => {
     const rows = await c.get("ws")((tx) =>
       tx
-        .select({ id: sources.id, name: sources.name, type: sources.type, writeKey: sources.writeKey, origins: sources.origins, auth: sources.auth, country: sources.country, currency: sources.currency, collectHost: sources.collectHost, module: sources.module, connection: sources.connection, settings: sources.settings })
+        .select({ id: sources.id, name: sources.name, type: sources.type, writeKey: sources.writeKey, origins: sources.origins, auth: sources.auth, country: sources.country, currency: sources.currency, collectHost: sources.collectHost, ignore: sources.ignore, module: sources.module, connection: sources.connection, settings: sources.settings })
         .from(sources)
         .where(eq(sources.workspaceId, c.get("member").workspaceId))
         .orderBy(asc(sources.name)),
@@ -476,7 +477,7 @@ export function routes(deps: ApiDeps) {
     need(m, "manage");
     const b = await body(
       c.req.raw,
-      z.object({ origins: z.array(z.url({ protocol: /^https?$/ })).min(1, "a website needs at least one address").max(50).optional(), country: COUNTRY.nullable().optional(), currency: CURRENCY.nullable().optional(), collectHost: z.string().trim().toLowerCase().max(253).nullable().optional(), connection: z.string().optional(), settings: z.record(z.string(), z.unknown()).optional() }),
+      z.object({ origins: z.array(z.url({ protocol: /^https?$/ })).min(1, "a website needs at least one address").max(50).optional(), country: COUNTRY.nullable().optional(), currency: CURRENCY.nullable().optional(), collectHost: z.string().trim().toLowerCase().max(253).nullable().optional(), ignore: z.array(z.string().trim().refine(isRange, "an address such as 203.0.113.7, or a range such as 203.0.113.0/24")).max(100).optional(), connection: z.string().optional(), settings: z.record(z.string(), z.unknown()).optional() }),
     );
     if (!z.uuid().safeParse(c.req.param("id")).success) throw new ApiError(404, "no such source");
     const [s] = await c.get("ws")(async (tx) => {
@@ -486,11 +487,13 @@ export function routes(deps: ApiDeps) {
       if (!connector && (b.connection !== undefined || b.settings !== undefined)) throw new ApiError(400, "only a connector source has a connection or settings");
       if (b.origins && cur.type !== "browser") throw new ApiError(400, "only a website source has addresses");
       const origins = b.origins && [...new Set(b.origins.map((o) => new URL(o).origin))];
+      if (b.ignore && cur.type !== "browser") throw new ApiError(400, "only a website source leaves out addresses");
       if (b.collectHost && cur.type !== "browser") throw new ApiError(400, "only a website source has a collect host");
       const set = {
         ...(origins && { origins }),
         ...(b.country !== undefined && { country: b.country }),
         ...(b.currency !== undefined && { currency: b.currency }),
+        ...(b.ignore && { ignore: [...new Set(b.ignore)] }),
         ...(b.collectHost !== undefined && { collectHost: b.collectHost && collectHost(b.collectHost, origins ?? cur.origins) }),
         ...(connector && b.connection !== undefined && { connection: await connectionFor(tx, m.workspaceId, connector, b.connection) }),
         ...(connector && b.settings !== undefined && { settings: parseSettings(connector, b.settings) }),
@@ -507,7 +510,7 @@ export function routes(deps: ApiDeps) {
       return r;
     });
     if (!s) throw new ApiError(404, "no such source");
-    return c.json({ origins: s.origins, country: s.country, currency: s.currency, collectHost: s.collectHost, connection: s.connection, settings: s.settings });
+    return c.json({ origins: s.origins, country: s.country, currency: s.currency, collectHost: s.collectHost, ignore: s.ignore, connection: s.connection, settings: s.settings });
   });
 
   // An API key acts as its user, with their role in this workspace.

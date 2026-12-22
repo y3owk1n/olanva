@@ -364,6 +364,9 @@ importers:
       '@hono/node-server':
         specifier: 2.1.13
         version: 2.1.13(hono@5.0.3)
+      '@ip-location-db/geo-whois-asn-country-mmdb':
+        specifier: 2.3.2026061719
+        version: 2.3.2026061719
       '@olanva/browser':
         specifier: workspace:*
         version: link:../../packages/browser
@@ -400,6 +403,12 @@ importers:
       hono:
         specifier: 5.0.3
         version: 5.0.3
+      isbot:
+        specifier: 5.2.6
+        version: 5.2.6
+      mmdb-lib:
+        specifier: 3.0.5
+        version: 3.0.5
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -2063,6 +2072,9 @@ packages:
     engines: {node: '>=20.9.0'}
     cpu: [x64]
     os: [win32]
+
+  '@ip-location-db/geo-whois-asn-country-mmdb@2.3.2026061719':
+    resolution: {integrity: sha512-xemBDNQl4mCYDuVbqe3jKGKsVDykZGkfvebhtOh/3VGLadq8vsp7t7ontpMUt3hH7sAGT0eLDyJ99SV+0waxZg==}
 
   '@jitl/quickjs-ffi-types@0.32.0':
     resolution: {integrity: sha512-v9T+GQpmk43VDJ7d72sf0Nexhk+ArvtUihW27dy7lqAl0zBObFKtSBBIm5RBjwIhE8VwsPPm9PNuvPvNqLWUEg==}
@@ -3735,6 +3747,10 @@ packages:
     resolution: {integrity: sha512-5Hh7Y1wQbvY5ooGgPbDaL5iYLAPzMTUrjMulskHLH6wnv/A+1q5rgEaiuqEjB+oxGXIVZs1FF+R/KPN3ZSQYYg==}
     engines: {node: '>=12'}
 
+  isbot@5.2.6:
+    resolution: {integrity: sha512-o2QvNgpEkbUBUiFaQ0rJyFV4ZArNNFalAFqbK0fKMLAs4icBnDYZQGpwF1jg4IkwlTE6DVcFSJBg9SnXS4fNWw==}
+    engines: {node: '>=18'}
+
   jiti@2.7.0:
     resolution: {integrity: sha512-AC/7JofJvZGrrneWNaEnJeOLUx+JlGt7tNa0wZiRPT4MY1wmfKjt2+6O2p2uz2+skll8OZZmJMNqeke7kKbNgQ==}
     hasBin: true
@@ -3850,6 +3866,10 @@ packages:
     peerDependenciesMeta:
       kerberos:
         optional: true
+
+  mmdb-lib@3.0.5:
+    resolution: {integrity: sha512-fBhq5SQHKXwL4dPwF4/Xesw6Ai5nsPlft7RWQwBOm5fhfrQs0r1dR7FbLCaaKH9pkub2s4BKrHAeZUjq+KrX7g==}
+    engines: {node: '>=10', npm: '>=6'}
 
   nanoid@3.3.20:
     resolution: {integrity: sha512-uKdg2G3GNCKQn9byYOpxbGqrT2fGO5KRt5J/8b3pok8rT6qxGWF6hxMyJiEYtAf+FVyYuD9hRaDqX5uPFYJ4ZQ==}
@@ -4969,6 +4989,8 @@ snapshots:
 
   '@img/sharp-win32-x64@0.35.5':
     optional: true
+
+  '@ip-location-db/geo-whois-asn-country-mmdb@2.3.2026061719': {}
 
   '@jitl/quickjs-ffi-types@0.32.0': {}
 
@@ -6433,6 +6455,8 @@ snapshots:
 
   internmap@2.0.3: {}
 
+  isbot@5.2.6: {}
+
   jiti@2.7.0: {}
 
   jose@6.3.1: {}
@@ -6519,6 +6543,8 @@ snapshots:
       - '@types/node'
       - bufferutil
       - utf-8-validate
+
+  mmdb-lib@3.0.5: {}
 
   nanoid@3.3.20: {}
 

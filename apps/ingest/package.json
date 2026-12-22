@@ -18,6 +18,8 @@
     "dev": "PORT=8082 node --watch dist/main.js"
   },
   "dependencies": {
+    "@hono/node-server": "2.1.13",
+    "@ip-location-db/geo-whois-asn-country-mmdb": "2.3.2026061719",
     "@olanva/browser": "workspace:*",
     "@olanva/config": "workspace:*",
     "@olanva/consent": "workspace:*",
@@ -28,9 +30,10 @@
     "@olanva/plugins": "workspace:*",
     "@olanva/sources": "workspace:*",
     "@olanva/spec": "workspace:*",
-    "@hono/node-server": "2.1.13",
     "drizzle-orm": "0.45.4",
     "hono": "5.0.3",
+    "isbot": "5.2.6",
+    "mmdb-lib": "3.0.5",
     "zod": "4.6.7"
   },
   "devDependencies": {

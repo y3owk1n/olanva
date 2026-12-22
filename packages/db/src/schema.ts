@@ -68,6 +68,8 @@ export const sources = pgTable("sources", {
   country: text(),
   // A browser source's subdomain the collector is reached on, for a site that can't forward a path (D4, B229).
   collectHost: text().unique(),
+  // Addresses whose visits are its own people's, as an office has (B315). One or a range.
+  ignore: text().array().notNull().default([]),
   // A connector source (D27): its catalogue module, the connection holding its secrets, its settings.
   module: text(),
   connection: text(),
@@ -144,6 +146,9 @@ export const sourceDays = pgTable(
     rejected: integer().notNull().default(0),
     // Dropped as an erased person's (B91).
     suppressed: integer().notNull().default(0),
+    // Left out of everything (B315): what bots sent, and the workspace's own people.
+    bots: integer().notNull().default(0),
+    own: integer().notNull().default(0),
   },
   (t) => [primaryKey({ columns: [t.sourceId, t.day] })],
 );
@@ -774,6 +779,16 @@ export const visits = pgTable(
     campaign: text(),
     click: text(),
     host: text(),
+    // Which ad and which words, as the link says (utm_content and utm_term).
+    content: text(),
+    term: text(),
+    // The page it began on and the last one seen, by path, and how many were opened (B316).
+    page: text(),
+    exit: text(),
+    pages: integer().notNull().default(0),
+    // phone, tablet or computer, and a country as two letters (B317).
+    device: text(),
+    country: text(),
     // For the next event to know where this one stands (packages/insights/src/visits.ts).
     landed: boolean().notNull(),
     said: boolean().notNull(),

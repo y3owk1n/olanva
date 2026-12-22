@@ -370,6 +370,8 @@ export type Source = {
   tag: string | null;
   // B229: the subdomain a website collects on when it can't forward /_e/, and where its DNS points.
   collectHost: string | null;
+  // Addresses whose visits aren't counted (B315).
+  ignore: string[];
   collector?: string | null;
 };
 // A source connector in the catalogue, its settings as JSON Schema.
@@ -379,7 +381,7 @@ export type SourceHealth = {
   lastOkAt: string | null;
   lastError: { message: string; at: string } | null;
   hookUrl?: string;
-  days: { day: string; received: number; rejected: number; suppressed: number }[];
+  days: { day: string; received: number; rejected: number; suppressed: number; bots: number; own: number }[];
   rejections: { reason: string; count: number; lastSeenAt: string; sample: string | null }[];
 };
 // until: when it ends by itself. group: the one it comes from, when it isn't their own.

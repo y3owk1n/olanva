@@ -73,6 +73,17 @@ function inCidr(a: Addr, cidr: string): boolean {
   return a.n >> shift === b.n >> shift;
 }
 
+// Whether an address is one of these, each an address or a range.
+export function within(ip: string, ranges: string[]): boolean {
+  const a = parse(ip);
+  return !!a && ranges.some((x) => inCidr(a, x));
+}
+export const isRange = (s: string) => {
+  const [base, bits, more] = s.split("/");
+  const a = parse(base ?? "");
+  return !!a && more === undefined && (bits === undefined || (/^\d{1,3}$/.test(bits) && Number(bits) <= (a.v6 ? 128 : 32)));
+};
+
 // Whose address it is, for counting: an IPv6 home or office has a whole /64 and can use any of it.
 export function network(ip: string): string {
   const a = parse(ip);

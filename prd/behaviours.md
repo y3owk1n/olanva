@@ -752,6 +752,14 @@ payload a destination module produces. The tag is the build order step in
   address is kept. While it can't be reached nothing is lost, the page says so, and it is
   tried again by itself. Its key is never shown again. An entry can come twice, with the
   same id.
+- B315 [12] Bots count for nothing, by what they call themselves. Nor do the workspace's own
+  people: a link from the source's page leaves out the browser it is opened in, and an address
+  or a range leaves out an office. The page says how many events were left out.
+- B316 [12] A visit knows the page it began on, the last one, how many were opened, and which ad
+  and words its link names.
+- B317 [12] A visit knows its country and whether it was a phone, a tablet or a computer. The
+  country is what the site's own platform says, or by a list that ships with Olanva, so an
+  address is asked about nowhere else, and nothing nearer than a country is kept.
 - B309 [12] An admin downloads every person and each workspace they can open, with their role,
   where it comes from, when it ends, when they were last here and whether they have a
   second step.

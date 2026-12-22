@@ -25,7 +25,7 @@ async function outcome(events: ReturnType<typeof stream>, plan: object, limit: n
     await versions.refresh();
     while ((await routeBatch({ db: t.db, versions, catalogue, now: () => new Date(START + 9e8) }, limit)) > 0);
     // Visits written as events come are the ones all of a person's events make (B247).
-    const written = () => asSystem(t.db, async (tx) => (await tx.execute<Record<string, unknown>>(sql`select coalesce(p.merged_into::text, v.person) as person, at, until, source, medium, campaign, click, host from visits v left join profiles p on p.id::text = v.person order by 1, 2, 3`)).rows);
+    const written = () => asSystem(t.db, async (tx) => (await tx.execute<Record<string, unknown>>(sql`select coalesce(p.merged_into::text, v.person) as person, at, until, source, medium, campaign, click, host, content, term, page, exit, pages, device, country from visits v left join profiles p on p.id::text = v.person order by 1, 2, 3`)).rows);
     const asTheyCame = await written();
     await workOut(t.db, ws);
     expect(asTheyCame).toEqual(await written());
@@ -45,7 +45,7 @@ async function outcome(events: ReturnType<typeof stream>, plan: object, limit: n
         traits: with_(await all(sql`select profile_id, name, value, source, at from traits`)),
         consent: with_(await all(sql`select profile_id, purpose, granted, source, at from profile_consent`)),
         clicks: with_(await all(sql`select profile_id, type, value, captured_at from profile_click_ids`)),
-        visits: (await all(sql`select person, at, until, source, medium, campaign, click, host from visits`)).map(({ person, ...v }) => JSON.stringify({ who: named.get(root.get(person) ?? person) ?? person, ...v })).sort(),
+        visits: (await all(sql`select person, at, until, source, medium, campaign, click, host, content, term, page, exit, pages, device, country from visits`)).map(({ person, ...v }) => JSON.stringify({ who: named.get(root.get(person) ?? person) ?? person, ...v })).sort(),
         rollups: with_(await all(sql`select profile_id, event, day, dims, currency, count, value_sum from rollups`)),
         refused: (await all(sql`select a_type, a_value, b_type, b_value, count, reason, first_event_id from refused_links order by 1, 2, 3, 4`)).map((x) => JSON.stringify(x)),
         deliveries: (await all(sql`select d.event_id, destination, path, status, skip_reason from deliveries d join events e on e.id = d.event_row where e.name is distinct from 'Profile Merged' order by 1, 2, 3, 4, 5`)).map((x) => JSON.stringify(x)),

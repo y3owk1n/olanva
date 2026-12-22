@@ -21,6 +21,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { PageHeader } from "@/app/shell";
 import { call, get, type Connector, type JsonSchema, type Source, type SourceHealth } from "@/lib/api";
 import { DayCounts } from "@/lib/day-counts";
+import { NotCounted } from "@/components/not-counted";
 import { ago, count } from "@/lib/format";
 import { money } from "@/lib/insights";
 import { cn } from "@/lib/utils";
@@ -219,6 +220,9 @@ export function SourcePage() {
           <>
             <WebsiteSetup source={source} />
             <Addresses source={source} />
+            <Panel id="not-counted" title="Left out of your numbers" lede="So a visitor is someone who might buy.">
+              <NotCounted source={source} />
+            </Panel>
           </>
         ) : source.type === "server" ? <ServerSetup source={source} /> : <AppBody source={source} module={module} />}
         <PhoneCountry source={source} />
