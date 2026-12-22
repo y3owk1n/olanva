@@ -3,7 +3,10 @@
 // by day, so history lands where it would have. For development only. Stop pnpm dev first, or
 // its worker takes the events and stamps them today.
 //
-//   node apps/seed/src/seed.ts --workspace <id> [--days 60]
+//   node apps/seed/src/seed.ts --workspace <id> [--days 60] [--add leads]
+//
+// --add leads gives a workspace that already has its traffic a leads side: visitors from companies,
+// and a CRM that closes deals. Its config and draft stay as they are.
 //
 // Reads dev.env's settings from the environment. Sends nothing to a real vendor: the webhook
 // goes to FW_SEED_WEBHOOK (the demo shop's /hook by default, shop/server.ts) and the warehouse is a
@@ -14,17 +17,19 @@ import { S3Client } from "@aws-sdk/client-s3";
 import { createApi, Tail } from "@fluxwren/api";
 import { createAuth } from "@fluxwren/auth";
 import { secretKey as readKey, type Config } from "@fluxwren/config";
-import { apiKeys, asSystem, configVersions, connect, hashSecret, members, newApiKey } from "@fluxwren/db";
+import { apiKeys, asSystem, configVersions, connect, hashSecret, members, newApiKey, workspaces } from "@fluxwren/db";
 import { catalogue } from "@fluxwren/destinations";
 import { createIngest } from "@fluxwren/ingest";
 import { deliverDue, evaluateAudiences, flushRawLog, routeBatch, runTraitQueries, runWarehouses, VersionCache } from "@fluxwren/worker";
 import { and, eq } from "drizzle-orm";
 import pg from "pg";
 
-const { values: args } = parseArgs({ options: { workspace: { type: "string" }, days: { type: "string", default: "60" } } });
+const { values: args } = parseArgs({ options: { workspace: { type: "string" }, days: { type: "string", default: "60" }, add: { type: "string" } } });
 const ws = args.workspace;
 const days = Number(args.days);
-if (!ws || !Number.isInteger(days) || days < 1 || days > 85) fail("usage: seed --workspace <id> [--days 1-85]");
+if (!ws || !Number.isInteger(days) || days < 1 || days > 85) fail("usage: seed --workspace <id> [--days 1-85] [--add leads]");
+if (args.add !== undefined && args.add !== "leads") fail("--add takes leads");
+const adding = args.add === "leads";
 
 function env(name: string): string {
   const v = process.env[name];
@@ -63,9 +68,14 @@ const s3 = new S3Client({ endpoint: env("S3_ENDPOINT"), forcePathStyle: true, re
 const bucket = env("S3_BUCKET");
 
 const published = await asSystem(db, (tx) => tx.select({ v: configVersions.version }).from(configVersions).where(eq(configVersions.workspaceId, ws)).limit(1));
-if (published.length) fail(`workspace ${ws} already has a published config. Seed a new workspace`);
+if (published.length && !adding) fail(`workspace ${ws} already has a published config. Seed a new workspace, or give it a leads side with --add leads`);
 const [owner] = await asSystem(db, (tx) => tx.select({ userId: members.userId }).from(members).where(and(eq(members.workspaceId, ws), eq(members.role, "owner"))).limit(1));
 if (!owner) fail(`workspace ${ws} has no owner to act as`);
+
+// A shop, a company that sells through leads, or both (B251). Each has its own visitors.
+const [space] = await asSystem(db, (tx) => tx.select({ kind: workspaces.kind }).from(workspaces).where(eq(workspaces.id, ws)));
+const [online, b2b] = [space!.kind !== "leads" && !adding, space!.kind !== "shop" || adding];
+if (adding && space!.kind === "shop") await asSystem(db, (tx) => tx.update(workspaces).set({ kind: "both" }).where(eq(workspaces.id, ws)));
 
 const admin = new pg.Client({ connectionString: databaseUrl });
 await admin.connect();
@@ -213,6 +223,76 @@ function makeShoppers(days: number) {
   return out;
 }
 
+const COMPANIES = ["Alder Freight", "Brightwater Health", "Cobalt Foods", "Dune Robotics", "Eastgate Bank", "Fernway Schools", "Granite Insurance", "Harbor Hotels", "Ironbark Energy", "Juniper Labs", "Kestrel Air", "Lakeshore Clinics", "Marlow Retail", "Nimbus Legal", "Oakline Homes", "Pinnacle Steel", "Quarry Media", "Ridgeway Motors", "Saltbox Studio", "Tidewater Ports", "Umber Textiles", "Vantage Dental", "Westfield Grain", "Yarrow Pharma"];
+// Where a business visitor comes from, how many come, and how often one is worth talking to.
+const B2B_FROM = [
+  { share: 0.26, good: 0.5, page: { url: "?utm_source=linkedin&utm_medium=paid_social&utm_campaign=ops-leaders" }, campaign: { source: "linkedin", medium: "paid_social", name: "ops-leaders" } },
+  { share: 0.24, good: 0.14, page: { url: "?utm_source=google&utm_medium=cpc&utm_campaign=workflow-software" }, campaign: { source: "google", medium: "cpc", name: "workflow-software" } },
+  { share: 0.14, good: 0.62, page: { url: "?utm_source=webinar&utm_medium=email&utm_campaign=audit-ready" }, campaign: { source: "webinar", medium: "email", name: "audit-ready" } },
+  { share: 0.18, good: 0.34, page: { url: "", referrer: "https://www.google.com/" } },
+  { share: 0.06, good: 0.4, page: { url: "", referrer: "https://chatgpt.com/" } },
+  { share: 0.12, good: 0.3, page: { url: "" } },
+] as const;
+const B2B_PAGES = ["Home", "Pricing", "Integrations", "Customer stories", "Security", "Product tour", "Compare plans"];
+
+// People at companies look around for weeks. Some ask for a demo, and the CRM takes it from there.
+function makeBuyers(days: number) {
+  const out: { actions: Action[] }[] = [];
+  for (let i = 0; i < days * 5; i++) {
+    const name = { first: pick(FIRST), last: pick(LAST) };
+    const company = COMPANIES[Math.floor(rand() ** 1.6 * COMPANIES.length)]!;
+    const email = `${name.first}.${name.last}${i}@${company.toLowerCase().replace(/[^a-z]/g, "")}.example`.toLowerCase();
+    const userId = `con_${createHash("sha256").update(email).digest("hex").slice(0, 10)}`;
+    let at = rand();
+    const from = B2B_FROM.find((f) => (at -= f.share) < 0) ?? B2B_FROM[5];
+    const purposes = chance(0.8) ? ["analytics", "marketing"] : ["analytics"];
+    const actions: Action[] = [];
+    let browser: { cookie: string; anonymousId: string | null; consent: unknown } | undefined;
+    let asked = false;
+    let d = Math.floor(rand() * days);
+    const visits = 1 + Math.floor(rand() ** 2 * 5);
+    for (let v = 0; v < visits && d < days; v++) {
+      const t0 = start + d * DAY + (8 + Math.floor(rand() * 10)) * 3_600_000 + Math.floor(rand() * 3_600_000);
+      const steps: ((c: Ctx) => Promise<void>)[] = [];
+      const landing = v === 0 ? from : pick([B2B_FROM[2], B2B_FROM[5], B2B_FROM[5]]);
+      const page = { url: `http://localhost:8070/${landing.page.url}`, ...("referrer" in landing.page && { referrer: landing.page.referrer }) };
+      const send = (event: Record<string, unknown>) => async (c: Ctx) => {
+        const body = { ...event, anonymousId: browser!.anonymousId, messageId: randomUUID(), timestamp: now().toISOString(), context: { consent: browser!.consent, ...("campaign" in landing && { campaign: landing.campaign }), page } };
+        await expectOk(ingest.request("/v1/batch", { method: "POST", headers: { ...c.site, cookie: browser!.cookie }, body: JSON.stringify({ writeKey: c.web, batch: [body] }) }));
+      };
+      if (v === 0)
+        steps.push(async (c) => {
+          const r = await ingest.request("/v1/consent", { method: "POST", headers: c.site, body: JSON.stringify({ writeKey: c.web, purposes, signals: { cmp: "api", answered: true } }) });
+          await expectOk(r.clone());
+          browser = { cookie: r.headers.getSetCookie().map((x) => x.split(";")[0]).join("; "), anonymousId: ((await r.json()) as { anonymousId: string | null }).anonymousId, consent: { purposes: ["necessary", ...purposes], signals: { cmp: "api", answered: true } } };
+        });
+      for (const title of [v === 0 ? pick(["Home", "Customer stories", "Product tour"]) : pick(B2B_PAGES), ...Array.from({ length: Math.floor(rand() * 4) }, () => pick(B2B_PAGES))]) steps.push(send({ type: "page", name: title, properties: { title, path: `/${title.toLowerCase().replace(/ /g, "-")}` } }));
+      if (!asked && chance(0.16 + v * 0.12)) {
+        asked = true;
+        steps.push(async (c) => {
+          await send({ type: "identify", userId, traits: { email, first_name: name.first, last_name: name.last, company } })(c);
+          await send({ type: "track", event: "Lead Created", userId, properties: { form: "Book a demo" } })(c);
+        });
+        // The CRM's own news, days and weeks later.
+        const crm = (after: number, event: string, properties: object) => {
+          const when = t0 + after * DAY;
+          if (when < start + days * DAY)
+            actions.push({ at: when, run: async (c) => expectOk(ingest.request("/v1/batch", { method: "POST", headers: { authorization: `Basic ${btoa(`${c.backend.writeKey}:${c.backend.secret}`)}` }, body: JSON.stringify({ batch: [{ type: "track", event, userId, messageId: randomUUID(), timestamp: now().toISOString(), context: { traits: { email } }, properties }] }) })) });
+        };
+        if (chance(from.good + 0.15)) {
+          const q = 1 + rand() * 6;
+          crm(q, "Lead Qualified", { stage: "salesqualifiedlead" });
+          if (chance(from.good)) crm(q + 6 + rand() * 20, "Deal Won", { deal_id: `D-${1000 + i}`, value: 1000 * (3 + Math.floor(rand() ** 2 * 45)), currency: "USD" });
+        }
+      }
+      steps.forEach((run, n) => actions.push({ at: t0 + n * 50_000, run }));
+      d += 2 + Math.floor(rand() * 11);
+    }
+    out.push({ actions });
+  }
+  return out;
+}
+
 async function expectOk(r: Response | Promise<Response>) {
   const res = await r;
   if (!res.ok) throw new Error(`collector answered ${res.status}: ${await res.text()}`);
@@ -224,9 +304,23 @@ try {
   // The demo shop on :8070, by name and by the host the console is opened at.
   const origins = [...new Set(["http://localhost:8070", `http://${new URL(publicUrl).hostname}:8070`])];
   const web = existing.find((s) => s.type === "browser") ?? (await call<{ source: { writeKey: string } }>("POST", "/sources", { name: "web", type: "browser", origins })).source;
-  const { source: backend } = await call<{ source: { writeKey: string; secret: string } }>("POST", "/sources", { name: "backend", type: "server" });
-  await call("PUT", "/connections/warehouse", { module: "postgres", secrets: { url: warehouseUrl } });
+  const { source: backend } = await call<{ source: { writeKey: string; secret: string } }>("POST", "/sources", { name: online ? "backend" : "crm", type: "server" });
+  if (!adding) await call("PUT", "/connections/warehouse", { module: "postgres", secrets: { url: warehouseUrl } });
 
+  if (adding) await versions.refresh();
+  else if (!online)
+    await publish((c) => {
+      c.plan = { "*": { unplanned: "flag" }, "Lead Created": { conversion: true, properties: { type: "object", properties: { form: { type: "string" } } } }, "Lead Qualified": {}, "Deal Won": { conversion: true, properties: { type: "object", required: ["value"], properties: { deal_id: { type: "string" }, value: { type: "number" }, currency: { type: "string" } } } } };
+      c.destinations = {
+        events: { module: "webhook", settings: { url: webhookUrl, headers: {} }, purposes: ["analytics"], enabled: true },
+      };
+      c.consent = { purposes: ["analytics", "marketing", "personalization"], adapter: { adapter: "api" }, gpc: { deny: ["marketing"] } };
+      c.audiences = {
+        "open-leads": { name: "Leads not won yet", rule: { all: [{ event: "Lead Created", days: 60 }, { not: { event: "Deal Won", days: 60 } }] }, destinations: [] },
+        customers: { name: "Customers", rule: { event: "Deal Won", days: 90 }, destinations: [] },
+      };
+    }, "The first plan, a webhook, and two audiences");
+  else
   await publish((c) => {
     c.plan = {
       "*": { unplanned: "flag" },
@@ -253,7 +347,7 @@ try {
   // The warehouse loads from the hour it is first seen (B106).
   await work();
 
-  const shoppers = makeShoppers(days);
+  const shoppers = [...(online ? makeShoppers(days) : []), ...(b2b ? makeBuyers(days) : [])];
   const actions = shoppers.flatMap((s) => s.actions).sort((a, b) => a.at - b.at);
   const site = { origin: "http://localhost:8070", "sec-fetch-site": "same-origin" };
   let day = start;
@@ -264,7 +358,7 @@ try {
       await work();
       day += DAY;
       // Halfway, the team adds two audiences and a trait from the warehouse.
-      if (!later && day >= start + Math.floor(days / 2) * DAY) {
+      if (online && !later && day >= start + Math.floor(days / 2) * DAY) {
         later = true;
         at = day + 9 * 3_600_000;
         await publish((c) => {
@@ -285,13 +379,15 @@ try {
   await work();
   await evaluateAudiences({ db, versions, now });
 
-  // Left as a draft for you to review: Meta, with a token that is not real.
-  await call("PUT", "/connections/meta", { module: "meta", secrets: { accessToken: "EAAB-seed-token-not-real" } });
-  const d = await call<{ revision: number; config: Config }>("GET", "/draft");
-  d.config.destinations["meta"] = { module: "meta", connection: "meta", settings: { pixelId: "1234567890" }, purposes: ["marketing"], enabled: true };
-  await call("PUT", "/draft", { config: d.config, revision: d.revision });
+  if (!adding) {
+    // Left as a draft for you to review: Meta, with a token that is not real.
+    await call("PUT", "/connections/meta", { module: "meta", secrets: { accessToken: "EAAB-seed-token-not-real" } });
+    const d = await call<{ revision: number; config: Config }>("GET", "/draft");
+    d.config.destinations["meta"] = { module: "meta", connection: "meta", settings: { pixelId: "1234567890" }, purposes: ["marketing"], enabled: true };
+    await call("PUT", "/draft", { config: d.config, revision: d.revision });
+  }
 
-  process.stdout.write(`seeded ${shoppers.length} shoppers over ${days} days, ${actions.length} calls to the collector. Meta waits in the draft.\n`);
+  process.stdout.write(`seeded ${shoppers.length} people over ${days} days, ${actions.length} calls to the collector.${adding ? "" : " Meta waits in the draft."}\n`);
 } finally {
   await asSystem(db, (tx) => tx.delete(apiKeys).where(eq(apiKeys.id, k!.id)));
   await db.$client.end();
