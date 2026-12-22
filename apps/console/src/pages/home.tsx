@@ -15,6 +15,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { PageHeader } from "@/app/shell";
 import { RouteMap } from "@/pages/route-map";
 import { useSources } from "@/pages/sources";
+import { Numbers, whatChanged } from "@/components/numbers";
+import { usePerformance } from "@/lib/insights";
 import { call, get, type Checklist, type ChecklistItem, type Health } from "@/lib/api";
 import { ago, count, when } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -26,6 +28,22 @@ export function Home() {
   const { ws, path } = useWorkspace();
   const list = useQuery({ queryKey: ["checklist", path], queryFn: () => get<Checklist>(`${path}/checklist`), refetchInterval: 15_000 });
   const c = list.data;
+  const week = usePerformance("7");
+  // B250: once the shop has visitors or sales, its numbers lead.
+  const p = week.data && (week.data.totals.visitors || week.data.totals.orders) ? week.data : undefined;
+  const numbers = p && (
+    <div className="mb-8">
+      <Numbers
+        p={p}
+        height="h-48"
+        footer={
+          <Link to="performance?days=7" className="text-sm font-medium text-foreground underline underline-offset-4">
+            See what brought them
+          </Link>
+        }
+      />
+    </div>
+  );
   // Setup finishing while the page is open gets one quiet moment.
   const unfinished = useRef(false);
   const justDone = !!c?.complete && unfinished.current;
@@ -40,7 +58,7 @@ export function Home() {
     const warnings = c.items.filter((i) => !i.ok);
     return (
       <>
-        <PageHeader title={ws.name} lede="Setup is complete." />
+        <PageHeader title={ws.name} lede={(p && whatChanged(p)) ?? "Setup is complete."} />
         {justDone && (
           <div role="status" className="mb-8 flex animate-in items-center gap-4 rounded-xl border border-flow/30 bg-flow/8 px-5 py-4 duration-500 fade-in slide-in-from-top-2">
             <span className="grid size-10 shrink-0 animate-pop place-items-center rounded-full bg-flow text-white">
@@ -69,6 +87,7 @@ export function Home() {
             ))}
           </ul>
         )}
+        {numbers}
         <RouteMap />
       </>
     );
@@ -77,7 +96,16 @@ export function Home() {
   const half = (h: ChecklistItem["half"]) => c.items.filter((i) => i.half === h);
   return (
     <>
-      <PageHeader title="Set up tracking" lede={`Each step ticks itself when Fluxwren sees it happen. Your main conversion is ${c.conversion}.`} />
+      {p ? (
+        <>
+          <PageHeader title={ws.name} lede={whatChanged(p) ?? "Your last 7 days."} />
+          {numbers}
+          <h2 className="mt-12 text-xl font-semibold">Set up tracking</h2>
+          <p className="mt-1 mb-5 text-muted-foreground">Each step ticks itself when Fluxwren sees it happen.</p>
+        </>
+      ) : (
+        <PageHeader title="Set up tracking" lede={`Each step ticks itself when Fluxwren sees it happen. Your main conversion is ${c.conversion}.`} />
+      )}
       <NextStep items={c.items} />
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <section aria-labelledby="mkt" className="rounded-xl border bg-card p-5">

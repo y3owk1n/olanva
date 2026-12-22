@@ -1,7 +1,7 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { ShowMore } from "@/components/show-more";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { Spinner } from "@/components/ui/spinner";
 import { ChevronRight, Database, MoreHorizontal, Plus, Trash2, Users } from "lucide-react";
 import { Confirm } from "@/components/confirm";
@@ -56,9 +56,10 @@ type Line =
   | { kind: "trait"; not: boolean; trait: string; op: TraitOp; value: string }
   | { kind: "audience"; not: boolean; audience: string };
 
+const blankEvent = { kind: "event", not: false, event: "", measure: "once", n: "1", days: "30", prop: "", value: "" } satisfies Line;
 const blank = (kind: Line["kind"]): Line =>
   kind === "event"
-    ? { kind, not: false, event: "", measure: "once", n: "1", days: "30", prop: "", value: "" }
+    ? blankEvent
     : kind === "trait"
       ? { kind, not: false, trait: "", op: "equals", value: "" }
       : { kind, not: false, audience: "" };
@@ -130,6 +131,17 @@ export function AudiencesPage() {
   const status = useQuery({ queryKey: ["audiences", path], queryFn: () => get<{ audiences: AudienceStatus[] }>(`${path}/audiences`).then((r) => r.audiences), refetchInterval: 30_000 });
   const [editing, setEditing] = useState<string | null>(null);
   const [building, setBuilding] = useState(false);
+  // Journeys sends people here with the rule for those who left (B248).
+  const [params, setParams] = useSearchParams();
+  const [seed, setSeed] = useState<Seed>();
+  const did = params.get("did");
+  useEffect(() => {
+    if (!did) return;
+    setSeed({ did, not: params.get("not") ?? "", days: params.get("days") ?? "30", name: params.get("name") ?? "" });
+    setEditing(null);
+    setBuilding(true);
+    setParams({}, { replace: true });
+  }, [did, params, setParams]);
   const edit = can(ws, "edit");
   if (draft.error) return <Failed error={draft.error} retry={() => draft.refetch()} />;
   if (!draft.data) return null;
@@ -148,6 +160,7 @@ export function AudiencesPage() {
 
   const sorted = Object.entries(audiences).sort(([, a], [, b]) => a.name.localeCompare(b.name));
   const open = (key: string | null) => {
+    setSeed(undefined);
     setEditing(key);
     setBuilding(true);
   };
@@ -264,6 +277,7 @@ export function AudiencesPage() {
                 key={`${editing ?? "new"}-${String(building)}`}
                 config={config}
                 editing={editing}
+                seed={seed}
                 targets={targets}
                 done={() => setBuilding(false)}
                 save={(key, a) =>
@@ -280,19 +294,30 @@ export function AudiencesPage() {
   );
 }
 
-function Builder({ config, editing, targets, save, done }: { config: Config; editing: string | null; targets: string[]; save: (key: string, a: Audience) => void; done: () => void }) {
+type Seed = { did: string; not: string; days: string; name: string };
+
+function Builder({ config, editing, seed, targets, save, done }: { config: Config; editing: string | null; seed?: Seed | undefined; targets: string[]; save: (key: string, a: Audience) => void; done: () => void }) {
   const { path } = useWorkspace();
   const existing = editing ? config.audiences?.[editing] : undefined;
   const start = existing ? toLines(existing.rule) : null;
-  const [name, setName] = useState(existing?.name ?? "");
+  const [name, setName] = useState(existing?.name ?? seed?.name ?? "");
   const [match, setMatch] = useState<"all" | "any">(start?.match ?? "all");
-  const [lines, setLines] = useState<Line[]>(start?.lines ?? [blank("event")]);
+  const [lines, setLines] = useState<Line[]>(
+    start?.lines ?? (seed ? [{ ...blankEvent, event: seed.did, days: seed.days }, ...(seed.not ? [{ ...blankEvent, not: true, event: seed.not, days: seed.days }] : [])] : [blank("event")]),
+  );
   const [to, setTo] = useState<string[]>(existing?.destinations ?? []);
   const others = Object.entries(config.audiences ?? {}).filter(([k]) => k !== editing);
   const size = useMutation({
     mutationFn: () => call<{ size: number; reachable: number }>("POST", `${path}/audiences/size`, { rule: toRule(match, lines) }),
     onError: showError,
   });
+  // A rule that came ready is counted at once.
+  const counted = useRef(false);
+  useEffect(() => {
+    if (!seed || counted.current) return;
+    counted.current = true;
+    size.mutate();
+  }, [seed, size]);
   const set = (i: number, l: Line) => {
     setLines(lines.map((x, j) => (j === i ? l : x)));
     size.reset();

@@ -2,7 +2,6 @@ import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Check, ChevronRight, Search, UserRound, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
@@ -10,10 +9,10 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/in
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemSeparator, ItemTitle } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PageHeader } from "@/app/shell";
+import { Story } from "@/components/story";
 import { ApiFailure, get, type Profile, type ProfileActivity, type RecentPerson } from "@/lib/api";
-import { ago, count, eventLabel, when } from "@/lib/format";
+import { ago, count, when } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Failed, showError, useWorkspace } from "@/lib/workspace";
 
@@ -269,90 +268,7 @@ export function ProfileView() {
       />
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="grid min-w-0 content-start gap-8">
-          <section aria-labelledby="did" className="min-w-0">
-            <h2 id="did" className="mb-3 text-xl font-semibold">
-              What they did
-            </h2>
-            {!a.data ? (
-              <Skeleton className="h-32 rounded-xl" />
-            ) : a.data.counts.length === 0 ? (
-              <Empty className="border">
-                <EmptyHeader>
-                  <EmptyTitle>No tracked actions yet</EmptyTitle>
-                  <EmptyDescription>Page views and identifies are in their recent events.</EmptyDescription>
-                </EmptyHeader>
-              </Empty>
-            ) : (
-              <ItemGroup aria-label="Activity" className="rounded-xl border bg-card">
-                {a.data.counts.map((c, i) => (
-                  <div role="listitem" key={c.event}>
-                    {i > 0 && <ItemSeparator />}
-                    <Item size="sm" className="rounded-none">
-                      <ItemContent className="min-w-0 gap-0.5">
-                        <ItemTitle>{c.event}</ItemTitle>
-                        <ItemDescription>Last {c.lastDay === today ? "today" : ago(c.lastDay)}</ItemDescription>
-                      </ItemContent>
-                      <ItemActions className="flex-col items-end gap-0 text-right">
-                        <span className="font-medium">{c.count === 1 ? "Once" : `${count(c.count)} times`}</span>
-                        {c.event === "Order Completed" && c.value > 0 && <span className="text-sm text-muted-foreground">{money.format(c.value)} spent</span>}
-                      </ItemActions>
-                    </Item>
-                  </div>
-                ))}
-              </ItemGroup>
-            )}
-          </section>
-          <section aria-labelledby="recent" className="min-w-0">
-            <h2 id="recent" className="mb-3 text-xl font-semibold">
-              Recent events
-            </h2>
-            {!a.data ? (
-              <Skeleton className="h-48 rounded-xl" />
-            ) : a.data.recent.length === 0 ? (
-              <Empty className="border">
-                <EmptyHeader>
-                  <EmptyTitle>Nothing lately</EmptyTitle>
-                  <EmptyDescription>Their older events are past the recent window.</EmptyDescription>
-                </EmptyHeader>
-              </Empty>
-            ) : (
-              <div className="rounded-xl border bg-card">
-                <Table aria-label="Recent events">
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead className="pl-4">Event</TableHead>
-                      <TableHead className="max-sm:hidden">Source</TableHead>
-                      <TableHead className="pr-4 text-right">When</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {a.data.recent.map((e) => (
-                      <TableRow key={`${e.eventId}-${e.source}`} className="relative">
-                        <TableCell className="pl-4 font-medium">
-                          <Link to={`../../events/${e.eventId}`} relative="path" className="after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-ring">
-                            {eventLabel(e)}
-                          </Link>
-                        </TableCell>
-                        <TableCell className="text-muted-foreground max-sm:hidden">{e.source}</TableCell>
-                        <TableCell className="pr-4 text-right text-muted-foreground tabular-nums" title={when(e.receivedAt)}>
-                          {ago(e.receivedAt)}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-                {a.data.recent.length >= 25 && (
-                  <div className="flex justify-center border-t p-2">
-                    <Button asChild variant="ghost" size="sm">
-                      <Link to={`../../events?profile=${profileId}`} relative="path">
-                        See all their events
-                      </Link>
-                    </Button>
-                  </div>
-                )}
-              </div>
-            )}
-          </section>
+          <Story profileId={profileId} />
           {p.refused.length > 0 && (
             <p className="text-sm text-muted-foreground">
               {p.refused.length === 1 ? "One link was" : `${p.refused.length} links were`} refused for this person, so a shared device did not join two people.
@@ -380,6 +296,18 @@ export function ProfileView() {
               )}
             </dl>
           </Side>
+          {!!a.data?.counts.length && (
+            <Side title="In all">
+              <ul aria-label="Activity" className="grid gap-2 text-sm">
+                {a.data.counts.map((x) => (
+                  <li key={x.event} className="flex items-baseline justify-between gap-3" title={`Last ${x.lastDay === today ? "today" : ago(x.lastDay)}`}>
+                    <span className="min-w-0 truncate">{x.event}</span>
+                    <span className="shrink-0 font-medium">{x.count === 1 ? "Once" : `${count(x.count)} times`}</span>
+                  </li>
+                ))}
+              </ul>
+            </Side>
+          )}
           <Side title="Audiences">
             {a.data?.audiences.length ? (
               <div className="flex flex-wrap gap-1.5">

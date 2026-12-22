@@ -68,6 +68,8 @@ test("B247 a sale belongs to the last visit before it that was not direct, or th
   await s.visit("a", 6, { url: "https://shop.example/?gclid=x1" });
   await s.visit("a", 4, { campaign: { source: "newsletter", medium: "email", name: "weekly" } });
   await s.visit("a", 1, {}, [order(100, "p1")]);
+  // Tags left in the address count the same.
+  await s.visit("c", 2, { url: "https://shop.example/?utm_source=bing&utm_medium=cpc&utm_campaign=big+sale" }, [order(7, "p4")]);
   // Coming back from the shop's own pages is not a channel.
   await s.visit("b", 1, { referrer: "https://www.shop.example/cart" }, [order(10, "p2")]);
   // A backend order from someone never seen on the site.
@@ -75,9 +77,10 @@ test("B247 a sale belongs to the last visit before it that was not direct, or th
   const backend = await seedSource(h.t.db, "server", [], s.ws, "backend");
   await asSystem(h.t.db, (tx) => tx.update(events).set({ sourceId: backend.sourceId }).where(and(eq(events.workspaceId, s.ws), eq(events.eventId, "p3"))));
   const by = async (q: string) => Object.fromEntries((await s.performance(q)).channels.map((c: { channel: string; sales: number }) => [c.channel, c.sales]));
-  expect(await by("days=7")).toMatchObject({ Email: 100, Direct: 10, "Not known": 5, "Paid search": 0 });
-  expect(await by("days=7&model=first")).toMatchObject({ "Paid search": 100, Direct: 10, "Not known": 5, Email: 0 });
+  expect(await by("days=7")).toMatchObject({ Email: 100, Direct: 10, "Not known": 5, "Paid search": 7 });
+  expect(await by("days=7&model=first")).toMatchObject({ "Paid search": 107, Direct: 10, "Not known": 5, Email: 0 });
   expect((await s.performance()).campaigns[0]).toMatchObject({ campaign: "weekly", channel: "Email", orders: 1, sales: 100 });
+  expect((await s.performance()).campaigns[1]).toMatchObject({ campaign: "big sale", channel: "Paid search", sales: 7 });
 });
 
 test("B247 a visit's channel is named from its campaign, its ad click, or where it came from", () => {
@@ -111,4 +114,24 @@ test("B248 journeys count how far each visitor got by the channel that brought t
   expect(j.took[1]).toMatchObject({ visit: 2, people: 1 });
   expect(j.took[1].days).toBeCloseTo(2, 2);
   expect((await s.journeys("days=7&step=Product%20Viewed&step=Order%20Completed")).reached).toEqual([3, 2, 1]);
+});
+
+test("B249 a person's story is their visits, newest first, with how they came and what they bought", async () => {
+  const s = await setup();
+  await s.collect([{ type: "identify", messageId: "id1", userId: "u-9", traits: { email: "ann@shop.example" }, context: ads }]);
+  const place = async (id: string, minutesAgo: number, body: object) => {
+    await s.collect([{ messageId: id, userId: "u-9", ...body, context: { ...ads, ...(body as { context?: object }).context } }]);
+    await asSystem(h.t.db, (tx) => tx.update(events).set({ receivedAt: new Date(now - minutesAgo * 60_000) }).where(and(eq(events.workspaceId, s.ws), eq(events.eventId, id))));
+  };
+  await place("y1", 3000, { type: "page", properties: { title: "Pricing" }, context: { campaign: { source: "linkedin", medium: "paid_social", name: "q4" } } });
+  await place("y2", 2999, { type: "track", event: "Product Viewed", properties: { product_id: "fig", name: "Fiddle fig" } });
+  await place("y3", 60, { type: "track", event: "Order Completed", properties: { value: 65, currency: "USD", products: [{ product_id: "fig" }] } });
+  const { profile } = (await s.mia.get(`${s.path}/profiles?user_id=u-9`)).body;
+  const { visits } = (await s.mia.get(`${s.path}/profiles/${profile.id}/story`)).body;
+  const past = visits.filter((x: { did: { eventId: string }[] }) => x.did.some((d) => d.eventId.startsWith("y")));
+  expect(past).toMatchObject([
+    { channel: "Direct", did: [{ name: "Order Completed", value: 65, currency: "USD", products: [{ id: "fig", name: "Fiddle fig" }] }] },
+    { channel: "Paid social", campaign: "q4", did: [{ page: "Pricing" }, { name: "Product Viewed" }] },
+  ]);
+  expect((await s.mia.get(`${s.path}/profiles/00000000-0000-0000-0000-000000000000/story`)).status).toBe(404);
 });

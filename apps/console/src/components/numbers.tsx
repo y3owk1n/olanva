@@ -1,0 +1,172 @@
+import { useState, type ReactNode } from "react";
+import { ArrowDown, ArrowUp } from "lucide-react";
+import { Area, CartesianGrid, ComposedChart, Line, XAxis, YAxis } from "recharts";
+import { ChartContainer, ChartTooltip } from "@/components/ui/chart";
+import { count } from "@/lib/format";
+import { money, percent, share, type Performance, type Totals } from "@/lib/insights";
+import { cn } from "@/lib/utils";
+
+type Metric = { key: string; label: string; value: (t: Totals) => number; show: (n: number) => string; axis?: (n: number) => string };
+const compact = (n: number) => new Intl.NumberFormat("en", { notation: n >= 10_000 ? "compact" : "standard", maximumFractionDigits: 1 }).format(n);
+
+export function metricsOf(p: Pick<Performance, "kind" | "currency" | "totals">): Metric[] {
+  const leads = p.kind === "leads";
+  const sales: Metric = { key: "sales", label: leads ? "Value" : "Sales", value: (t) => t.sales, show: (n) => money(n, p.currency), axis: compact };
+  return [
+    // Leads often carry no money, and a row of zeros says nothing.
+    ...(leads && !p.totals.sales ? [] : [sales]),
+    { key: "orders", label: leads ? "Leads" : "Orders", value: (t) => t.orders, show: count, axis: compact },
+    { key: "visitors", label: "Visitors", value: (t) => t.visitors, show: count, axis: compact },
+    { key: "rate", label: leads ? "Visitors who became a lead" : "Visitors who bought", value: (t) => share(t.buyers, t.visitors), show: percent, axis: percent },
+  ];
+}
+
+const dayName = (d: string, long = false) => new Intl.DateTimeFormat("en", long ? { weekday: "short", day: "numeric", month: "short" } : { day: "numeric", month: "short" }).format(new Date(`${d}T12:00:00`));
+
+// What moved sales the most, in a sentence. Sales are visitors, times orders each, times what an
+// order is worth, so the biggest of the three changes is the reason.
+export function whatChanged(p: Performance): string | undefined {
+  const [now, was] = [p.totals, p.previous];
+  if (!was || !now.orders || !was.orders || !now.visitors || !was.visitors) return undefined;
+  const thing = p.kind === "leads" ? "leads" : "sales";
+  const money = p.kind === "shop" && now.sales > 0 && was.sales > 0;
+  const change = money ? now.sales / was.sales - 1 : now.orders / was.orders - 1;
+  if (Math.abs(change) < 0.02) return `${thing === "sales" ? "Sales are" : "Leads are"} about the same as the ${p.days} days before.`;
+  const up = change > 0;
+  const reasons = [
+    { by: Math.log(now.visitors / was.visitors), more: "more people visited", fewer: "fewer people visited" },
+    { by: Math.log(now.orders / now.visitors / (was.orders / was.visitors)), more: p.kind === "leads" ? "more visitors became leads" : "visitors bought more often", fewer: p.kind === "leads" ? "fewer visitors became leads" : "visitors bought less often" },
+    ...(money ? [{ by: Math.log(now.sales / now.orders / (was.sales / was.orders)), more: "each order was bigger", fewer: "each order was smaller" }] : []),
+  ].sort((a, b) => (up ? b.by - a.by : a.by - b.by));
+  const why = up ? reasons[0]!.more : reasons[0]!.fewer;
+  return `${thing === "sales" ? "Sales are" : "Leads are"} ${up ? "up" : "down"} ${percent(Math.abs(change))} on the ${p.days} days before, mostly because ${why}.`;
+}
+
+// B246: the headline numbers, each with how it moved. Picking one draws it below.
+// height is the drawing's, smaller where it is not the page's subject.
+export function Numbers({ p, faded = false, footer, height = "h-64" }: { p: Performance; faded?: boolean; footer?: ReactNode; height?: string }) {
+  const metrics = metricsOf(p);
+  const [picked, setPicked] = useState(metrics[0]!.key);
+  const m = metrics.find((x) => x.key === picked) ?? metrics[0]!;
+  const data = p.series.map((d) => ({ day: d.day, now: m.value(d), before: d.previous ? m.value(d.previous) : undefined }));
+  return (
+    <section aria-label="Your numbers" className={cn("overflow-hidden rounded-xl border bg-card transition-opacity duration-200", faded && "opacity-60")}>
+      <div role="tablist" aria-label="Number to draw" className={cn("grid grid-cols-2 border-b", metrics.length === 4 ? "lg:grid-cols-4" : "lg:grid-cols-3")}>
+        {metrics.map((x) => (
+          <button
+            key={x.key}
+            type="button"
+            role="tab"
+            aria-selected={x.key === m.key}
+            onClick={() => setPicked(x.key)}
+            className="group relative border-r px-5 py-4 text-left outline-none last:border-r-0 hover:bg-accent/40 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset max-lg:nth-[2n]:border-r-0 max-lg:nth-[n+3]:border-t aria-selected:bg-background/60"
+          >
+            <span aria-hidden className="absolute inset-x-0 bottom-0 h-0.5 origin-left scale-x-0 bg-flow transition-transform duration-200 ease-out group-aria-selected:scale-x-100" />
+            <span className="block text-sm text-muted-foreground">{x.label}</span>
+            <span className="mt-1 block text-[1.75rem] leading-none font-semibold tracking-[-0.02em]">{x.show(x.value(p.totals))}</span>
+            <Moved now={x.value(p.totals)} before={p.previous ? x.value(p.previous) : null} />
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel" aria-label={m.label} className="px-3 pt-5 pb-3 sm:px-5">
+        <ChartContainer config={{ now: { label: m.label, color: "var(--flow)" } }} className={cn("aspect-auto w-full", height)}>
+          <ComposedChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} accessibilityLayer>
+            <CartesianGrid vertical={false} />
+            <XAxis dataKey="day" tickLine={false} axisLine={false} tickMargin={10} minTickGap={36} tickFormatter={(d: string) => dayName(d)} />
+            <YAxis tickLine={false} axisLine={false} width={44} tickCount={4} tickFormatter={(n: number) => (m.axis ?? m.show)(n)} />
+            <ChartTooltip
+              cursor={{ stroke: "var(--muted-foreground)", strokeWidth: 1 }}
+              content={({ active, payload }) => {
+                const d = active ? (payload?.[0]?.payload as (typeof data)[number] | undefined) : undefined;
+                return d ? <Tip day={`${dayName(d.day, true)}${d.day === data.at(-1)!.day ? ", so far" : ""}`} now={m.show(d.now)} before={d.before === undefined ? undefined : m.show(d.before)} label={m.label} days={p.days} /> : null;
+              }}
+            />
+            {p.previous && <Line dataKey="before" type="monotone" stroke="var(--muted-foreground)" strokeOpacity={0.45} strokeWidth={1.5} dot={false} activeDot={false} animationDuration={400} />}
+            <Area dataKey="now" type="monotone" stroke="var(--flow)" strokeWidth={2} fill="var(--flow)" fillOpacity={0.1} dot={false} activeDot={{ r: 5, stroke: "var(--card)", strokeWidth: 2 }} animationDuration={500} />
+          </ComposedChart>
+        </ChartContainer>
+        <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 px-1 text-xs text-muted-foreground">
+          {p.previous && (
+            <>
+              <span className="flex items-center gap-2">
+                <span className="h-0.5 w-4 rounded-full bg-flow" aria-hidden /> These {p.days} days
+              </span>
+              <span className="flex items-center gap-2">
+                <span className="h-0.5 w-4 rounded-full bg-muted-foreground/45" aria-hidden /> The {p.days} days before
+              </span>
+            </>
+          )}
+          <span className="ml-auto">{footer}</span>
+        </div>
+      </div>
+      <div className="sr-only"><table>
+        <caption>{m.label} by day</caption>
+        <tbody>
+          {data.map((d) => (
+            <tr key={d.day}>
+              <th scope="row">{dayName(d.day, true)}</th>
+              <td>{m.show(d.now)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table></div>
+    </section>
+  );
+}
+
+// How a number moved against the same time before.
+export function Moved({ now, before }: { now: number; before: number | null }) {
+  if (before === null) return <span className="mt-2 block text-xs text-muted-foreground">Nothing earlier to compare</span>;
+  if (before === 0) return <span className="mt-2 block text-xs text-muted-foreground">{now ? "None before" : "None, as before"}</span>;
+  const change = now / before - 1;
+  if (Math.abs(change) < 0.005) return <span className="mt-2 block text-xs text-muted-foreground">Same as before</span>;
+  const up = change > 0;
+  const Icon = up ? ArrowUp : ArrowDown;
+  return (
+    <span className="mt-2 flex items-center gap-1 text-xs text-muted-foreground">
+      <Icon className={cn("size-3.5", up ? "text-flow" : "text-fault")} aria-hidden />
+      <span className="font-medium text-foreground">{percent(Math.abs(change))}</span> {up ? "up" : "down"}
+    </span>
+  );
+}
+
+function Tip({ day, now, before, label, days }: { day: string; now: string; before: string | undefined; label: string; days: number }) {
+  return (
+    <div className="grid gap-1.5 rounded-lg border bg-popover px-3 py-2 text-xs shadow-md">
+      <span className="text-muted-foreground">{day}</span>
+      <span className="flex items-center gap-2">
+        <span className="h-0.5 w-3 rounded-full bg-flow" aria-hidden />
+        <span className="text-sm font-semibold">{now}</span>
+        <span className="text-muted-foreground">{label.toLowerCase()}</span>
+      </span>
+      {before !== undefined && (
+        <span className="flex items-center gap-2">
+          <span className="h-0.5 w-3 rounded-full bg-muted-foreground/45" aria-hidden />
+          <span className="font-medium">{before}</span>
+          <span className="text-muted-foreground">{days} days earlier</span>
+        </span>
+      )}
+    </div>
+  );
+}
+
+// A ranked list, longest bar first, each row its name, its number and what else there is to say.
+export function Ranked({ label, rows }: { label: string; rows: { key: string; name: string; size: number; value: string; note?: string; quiet?: boolean }[] }) {
+  const top = Math.max(...rows.map((r) => r.size), 0);
+  return (
+    <ol aria-label={label} className="grid gap-4">
+      {rows.map((r) => (
+        <li key={r.key}>
+          <div className="mb-1.5 flex items-baseline justify-between gap-4">
+            <span className={cn("min-w-0 truncate font-medium", r.quiet && "text-muted-foreground")}>{r.name}</span>
+            <span className="shrink-0 font-semibold">{r.value}</span>
+          </div>
+          <div className="h-2 overflow-hidden rounded-r-sm bg-secondary">
+            <div className={cn("h-full origin-left rounded-r-sm transition-[width] duration-500 ease-out", r.quiet ? "bg-muted-foreground/40" : "bg-flow")} style={{ width: `${top ? Math.max(r.size ? 1 : 0, (r.size / top) * 100) : 0}%` }} />
+          </div>
+          {r.note && <p className="mt-1.5 text-xs text-muted-foreground">{r.note}</p>}
+        </li>
+      ))}
+    </ol>
+  );
+}

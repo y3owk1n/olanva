@@ -1186,12 +1186,15 @@ test("B214 a marketer finds a person by any identifier and sees what they did, a
   await page.getByLabel("Find a person").fill("cus_41");
   await page.getByLabel("Find a person").press("Enter");
   await expect(page.getByRole("heading", { name: "Ann Lee" })).toBeVisible();
-  await expect(page.getByRole("list", { name: "Activity" })).toContainText("Order CompletedLast todayOnce80.00 spent");
+  await expect(page.getByRole("list", { name: "Activity" })).toContainText("Order CompletedOnce");
   await expect(page.getByText("Spent 80.00 over one order")).toBeVisible();
   await expect(page.getByText("ann.lee@shop.example").first()).toBeVisible();
   await expect(page.getByText("First visit").locator("..")).toContainText("google, cpcCampaign brand");
 
-  await page.getByRole("table", { name: "Recent events" }).getByRole("link", { name: "Order Completed" }).first().click();
+  // B249: their visit, by the campaign that brought them.
+  const visit = page.getByRole("list", { name: "Visits" }).getByRole("listitem").first();
+  await expect(visit).toContainText("Came from Paid search, brand");
+  await visit.getByRole("link", { name: /^Bought/ }).click();
   await page.getByRole("link", { name: /^Visitor / }).click();
   await expect(page.getByRole("heading", { name: "Ann Lee" })).toBeVisible();
 });

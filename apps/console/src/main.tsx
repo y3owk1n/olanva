@@ -22,6 +22,8 @@ import { HealthPage } from "@/pages/health";
 import { History } from "@/pages/history";
 import { Settings } from "@/pages/settings";
 import { ImportPage } from "@/pages/import";
+import { JourneysPage } from "@/pages/journeys";
+import { PerformancePage } from "@/pages/performance";
 import { PrivacyPage } from "@/pages/privacy";
 import { Sources } from "./pages/sources";
 import { SourcePage } from "@/pages/source";
@@ -52,6 +54,8 @@ const router = createBrowserRouter([
             errorElement: <Crashed />,
             children: [
               { index: true, element: <Home /> },
+              { path: "performance", element: <PerformancePage /> },
+              { path: "journeys", element: <JourneysPage /> },
               { path: "events", element: <Events /> },
               { path: "events/:eventId", element: <EventView /> },
               { path: "profiles", element: <Profiles /> },

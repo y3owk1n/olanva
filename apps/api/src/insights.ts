@@ -1,6 +1,7 @@
-import { eq, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import { Hono } from "hono";
-import { workspaces, type Tx } from "@fluxwren/db";
+import { events, profiles, sources, workspaces, type Tx } from "@fluxwren/db";
+import { commerce } from "@fluxwren/spec";
 import { channelOf, type Touch } from "./channels.js";
 import { ApiError, type ApiDeps, type Env } from "./context.js";
 
@@ -20,14 +21,17 @@ const person = sql`coalesce(p.merged_into::text, p.id::text, case when not e.eph
 const known = sql`left join profiles p on p.id = e.profile_id and p.workspace_id = e.workspace_id`;
 const host = (url: SQL) => sql`regexp_replace(substring(${url} from '^https?://([^/:?#]+)'), '^www[.]', '')`;
 
+// The page's address. Some libraries send its query apart, and leave its utm_ tags in it.
+const address = sql`(coalesce(body->'context'->'page'->>'url', '') || coalesce(body->'context'->'page'->>'search', ''))`;
+const utm = (field: string, tag: string) => sql`coalesce(nullif(body->'context'->'campaign'->>${sql.raw(`'${field}'`)}, ''), replace(replace(substring(${address} from ${sql.raw(`'[?&]utm_${tag}=([^&#]+)'`)}), '+', ' '), '%20', ' '))`;
+
 // A visit is what someone does on the site until they are quiet for 30 minutes. Its first event
 // says how it came. The site's own address is not where someone came from.
 const visits = (ws: string, from: number, to: number) => sql`
   visits as (
     select person, at, source, medium, campaign, click, host, (source is null and click is null and host is null) as direct from (
-      select person, at, nullif(body->'context'->'campaign'->>'source', '') as source, nullif(body->'context'->'campaign'->>'medium', '') as medium,
-        nullif(body->'context'->'campaign'->>'name', '') as campaign,
-        substring(body->'context'->'page'->>'url' from '[?&](gclid|gbraid|wbraid|msclkid|fbclid|ttclid|li_fat_id|ScCid|epik)=') as click,
+      select person, at, ${utm("source", "source")} as source, ${utm("medium", "medium")} as medium, ${utm("name", "campaign")} as campaign,
+        substring(${address} from '[?&](gclid|gbraid|wbraid|msclkid|fbclid|ttclid|li_fat_id|ScCid|epik)=') as click,
         nullif(${host(sql`(body->'context'->'page'->>'referrer')`)}, coalesce(${host(sql`(body->'context'->'page'->>'url')`)}, '')) as host
       from (
         select ${person} as person, e.received_at as at, e.body, lag(e.received_at) over (partition by ${person} order by e.received_at, e.id) as before
@@ -84,11 +88,15 @@ async function performance(tx: Tx, w: Window, model: "last" | "first") {
   const other = rows.filter((r) => r.currency && r.currency !== currency).map((r) => ({ currency: r.currency!, orders: r.n }));
   const money = sql`coalesce(sum(value) filter (where currency is null or currency = ${currency}), 0)::float8`;
 
+  const none: Totals = { sales: 0, orders: 0, visitors: 0, buyers: 0 };
   const span = async (from: number, to: number, shift: number) => {
-    const byDay = new Map<string, { sales: number; orders: number; visitors: number }>();
-    const at = (d: string) => byDay.get(d) ?? byDay.set(d, { sales: 0, orders: 0, visitors: 0 }).get(d)!;
+    const byDay = new Map<string, typeof none>();
+    const at = (d: string) => byDay.get(d) ?? byDay.set(d, { ...none }).get(d)!;
     for (const r of (await tx.execute<{ d: string; sales: number; orders: number }>(sql`with ${sales(ws, w.conversion, from, to)} select ${day(sql`at`, shift)} as d, ${money} as sales, count(*)::int as orders from sales group by 1`)).rows) Object.assign(at(r.d), { sales: r.sales, orders: r.orders });
     for (const r of (await tx.execute<{ d: string; n: number }>(sql`with ${visits(ws, from, to)} select ${day(sql`at`, shift)} as d, count(distinct person)::int as n from visits group by 1`)).rows) at(r.d).visitors = r.n;
+    // Who bought the day they came, for the share of a day's visitors who did.
+    for (const r of (await tx.execute<{ d: string; n: number }>(sql`with ${sales(ws, w.conversion, from, to)}, ${visits(ws, from, to)}, came as (select distinct person, ${day(sql`at`, shift)} as d from visits)
+      select c.d, count(distinct s.person)::int as n from sales s join came c on c.person = s.person and c.d = ${day(sql`s.at`, shift)} group by 1`)).rows) at(r.d).buyers = r.n;
     const [t] = (
       await tx.execute<Totals>(sql`with ${sales(ws, w.conversion, from, to)}, ${visits(ws, from, to)}
         select (select ${money} from sales) as sales, (select count(*)::int from sales) as orders, (select count(distinct person)::int from visits) as visitors,
@@ -99,7 +107,6 @@ async function performance(tx: Tx, w: Window, model: "last" | "first") {
   const now = await span(w.from, w.to, 0);
   const then = compare ? await span(before, w.to - w.days * DAY, w.days) : undefined;
   const list = Array.from({ length: w.days }, (_, i) => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date(w.from + i * DAY + DAY / 2)));
-  const none = { sales: 0, orders: 0, visitors: 0 };
 
   // Where each sale came from, and who came by each channel (B247).
   type Raw = Touch & { campaign: string | null };
@@ -209,6 +216,71 @@ async function journeys(tx: Tx, w: Window, model: "last" | "first", steps: strin
   };
 }
 
+const KEPT = 400;
+const QUIET = 30 * 60_000;
+type Body = { properties?: Record<string, unknown>; context?: { campaign?: Record<string, string>; page?: { url?: string; search?: string; referrer?: string } } };
+// A page by its title, else its path.
+const pageOf = (b: Body): string | null => {
+  const [title, path] = [b.properties?.["title"] ?? (b.context?.page as { title?: unknown } | undefined)?.title, b.properties?.["path"]];
+  return typeof title === "string" && title ? title : typeof path === "string" && path ? path : null;
+};
+const hostOf = (url: string | undefined) => {
+  try {
+    return url ? new URL(url).hostname.replace(/^www\./, "") : null;
+  } catch {
+    return null;
+  }
+};
+
+// B249: a person's events as visits, newest first. An event from the shop's server joins the
+// visit it happened in, or stands alone.
+async function story(tx: Tx, ws: string, id: string) {
+  const [p] = await tx.select().from(profiles).where(and(eq(profiles.workspaceId, ws), eq(profiles.id, id)));
+  if (!p) return null;
+  const root = p.mergedInto ?? p.id;
+  const all = await tx.select({ id: profiles.id }).from(profiles).where(and(eq(profiles.workspaceId, ws), or(eq(profiles.id, root), eq(profiles.mergedInto, root))));
+  const rows = await tx
+    .select({ eventId: events.eventId, at: events.receivedAt, type: events.type, name: events.name, body: events.body, source: sources.name, from: sources.type })
+    .from(events)
+    .innerJoin(sources, eq(sources.id, events.sourceId))
+    .where(and(eq(events.workspaceId, ws), inArray(events.profileId, all.map((x) => x.id))))
+    .orderBy(desc(events.receivedAt), desc(events.id))
+    .limit(KEPT);
+  // A product seen once with its name keeps it wherever only its id is given.
+  const names = new Map<string, string>();
+  for (const r of rows) for (const x of commerce((r.body as Body).properties).products) if (x.name) names.set(x.id, x.name);
+
+  type Did = { eventId: string; at: Date; type: string; name: string | null; products: { id: string; name: string | null }[]; value: number | null; currency: string | null; page: string | null };
+  type Visit = { at: Date; until: Date; channel: string | null; campaign: string | null; source: string; did: Did[] };
+  const out: Visit[] = [];
+  const seen = new Set<string>();
+  let visit: Visit | undefined;
+  const landed = new Set<Visit>();
+  for (const r of rows.reverse()) {
+    // The site's copy and the server's are one event.
+    if (seen.has(r.eventId)) continue;
+    seen.add(r.eventId);
+    const body = r.body as Body;
+    if (!visit || r.at.getTime() - visit.until.getTime() > QUIET) out.push((visit = { at: r.at, until: r.at, channel: null, campaign: null, source: r.source, did: [] }));
+    // How they came is on the first event that says. An identify can arrive before the page.
+    const says = !!(body.context?.campaign ?? body.context?.page);
+    if (r.from === "browser" && (visit.channel === null || (says && !landed.has(visit)))) {
+      if (says) landed.add(visit);
+      const page = body.context?.page;
+      const host = hostOf(page?.referrer);
+      const at = `${page?.url ?? ""}${page?.search ?? ""}`;
+      const tags = new URLSearchParams(at.slice(at.indexOf("?") + 1).split("#")[0]);
+      const c = body.context?.campaign ?? { source: tags.get("utm_source") ?? "", medium: tags.get("utm_medium") ?? "", name: tags.get("utm_campaign") ?? "" };
+      visit.channel = channelOf({ source: c["source"] || null, medium: c["medium"] || null, host: host === hostOf(page?.url) ? null : host, click: /[?&](gclid|gbraid|wbraid|msclkid|fbclid|ttclid|li_fat_id|ScCid|epik)=/.exec(at)?.[1] ?? null });
+      visit.campaign = c["name"] || null;
+    }
+    visit.until = r.at;
+    const bought = commerce(body.properties);
+    visit.did.push({ eventId: r.eventId, at: r.at, type: r.type, name: r.name, products: bought.products.map((x) => ({ id: x.id, name: names.get(x.id) ?? null })), value: r.type === "track" ? (bought.value ?? null) : null, currency: bought.currency ?? null, page: r.type === "page" ? pageOf(body) : null });
+  }
+  return { visits: out.reverse(), more: rows.length === KEPT };
+}
+
 export function insightRoutes(deps: ApiDeps) {
   const w = new Hono<Env>();
   const model = (q: Record<string, string | undefined>) => (q["model"] === "first" ? "first" : "last");
@@ -227,6 +299,12 @@ export function insightRoutes(deps: ApiDeps) {
       return journeys(tx, win, model(q), chosen.length ? chosen : [...STEPS[win.kind]]);
     });
     return c.json(out);
+  });
+  w.get("/profiles/:id/story", async (c) => {
+    const id = c.req.param("id");
+    const found = /^[0-9a-f-]{36}$/.test(id) ? await c.get("ws")((tx) => story(tx, c.get("member").workspaceId, id)) : null;
+    if (!found) throw new ApiError(404, "no such profile");
+    return c.json(found);
   });
   return w;
 }
