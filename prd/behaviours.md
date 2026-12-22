@@ -491,7 +491,8 @@ payload a destination module produces. The tag is the build order step in
   that browser-observed revenue can be wrong and suggests the server event.
 - B167 [6] The visual tagger opens on the live site only with a one-time
   link from the console that expires within 10 minutes, for an editor of
-  the workspace on one of its site's addresses. Its rules join the draft
+  the workspace on one of its site's addresses. It outlines everything
+  on the page that would count with what was picked. Its rules join the draft
   only when the editor adds them in the console.
 
 ## First run
