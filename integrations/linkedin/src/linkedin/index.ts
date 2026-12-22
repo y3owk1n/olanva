@@ -107,6 +107,7 @@ export const linkedin = defineDestination<LinkedInSettings>({
   category: "ads",
   settings,
   secrets: ["accessToken"],
+  secretDays: 60,
   defaultPath: "server",
   purposes: ["marketing"],
   skip: (e, s) => (e.type !== "track" ? "LinkedIn takes conversions only, not page views or identifies" : rule(s, e) ? undefined : `no LinkedIn conversion rule is set for ${String(e.event)}`),

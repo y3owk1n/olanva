@@ -128,6 +128,37 @@ test("B274 home is told what broke and what is missing, each once, and no more o
   expect((await items()).map((i: any) => i.kind)).toEqual(["alert"]);
 });
 
+test("B283 home warns before a connection's key ends by itself, for an ad account and a tool, and not once it is renewed", async () => {
+  const { ws, path, users } = await h.workspace({ mia: { role: "owner" } });
+  const mia = users.mia!;
+  const token = { accessToken: "t".repeat(30) };
+  const connect = async (name: string, module: string) => expect((await mia.put(`${path}/connections/${name}`, { module, secrets: token })).status).toBe(200);
+  await connect("costs", "linkedin-ads-spend");
+  await connect("ads", "linkedin");
+  const made = await mia.post(`${path}/sources`, { name: "li", type: "connector", module: "linkedin-ads-spend", connection: "costs", settings: { accountId: "1234567" } });
+  const destinations = (connection: string) => ({ li: { module: "linkedin", connection, settings: { conversions: { "Order Completed": "104012" } } } });
+  const publish = async (connection: string) => {
+    const r = await mia.put(`${path}/draft`, { config: { v: 1, destinations: destinations(connection) } });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect((await mia.post(`${path}/publish`)).status).toBe(200);
+  };
+  await publish("ads");
+  const items = async () => (await mia.get(`${path}/attention`)).body.items;
+  const aged = (days: number) => asSystem(h.t.db, (tx) => tx.execute(sql`update connections set updated_at = now() - make_interval(days => ${days}::int) where workspace_id = ${ws}`));
+  expect(await items()).toEqual([]);
+  await aged(49);
+  expect(await items()).toEqual([]);
+  await aged(55);
+  const day = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
+  expect(await items()).toEqual([
+    { kind: "expiring", title: "LinkedIn Ads spend", source: made.body.source.id, day, days: 60 },
+    { kind: "expiring", title: "LinkedIn", destination: "li", day, days: 60 },
+  ]);
+  await connect("ads-2", "linkedin");
+  await publish("ads-2");
+  expect((await items()).map((i: any) => i.source)).toEqual([made.body.source.id]);
+});
+
 test("B276 a website that moved is told of, its new address added, and strangers who took the key stay out of sight", async () => {
   const { ws, path, users } = await h.workspace({ mia: { role: "owner" }, leo: { role: "marketer" } });
   const mia = users.mia!;

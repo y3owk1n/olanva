@@ -1,12 +1,14 @@
 import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { connectors } from "@olanva/sources";
-import { alertRules, alerts, audienceSyncs, warehouseState, type Tx } from "@olanva/db";
+import { alertRules, alerts, audienceSyncs, connections, sources, warehouseState, type Tx } from "@olanva/db";
 import { fromFile } from "@olanva/insights";
 import type { ApiDeps, Env } from "./context.js";
 import { published } from "./drafts.js";
 
 const DAY = 86_400_000;
+// Time enough to make a new key, and close enough to act on.
+const WARN = 10 * DAY;
 
 // B274: what someone has to do something about, worst first. Each is gone once it is put right.
 export type Attention =
@@ -16,7 +18,9 @@ export type Attention =
   | { kind: "warehouse"; destination: string; title: string; error: string }
   | { kind: "audience"; audience: string; title: string; error: string }
   | { kind: "site"; id: string; name: string; origin: string }
-  | { kind: "costs"; platform: string; day: string };
+  | { kind: "costs"; platform: string; day: string }
+  // Its key ends by itself on this day. Where to renew it: a source by its id, or a destination by its name.
+  | { kind: "expiring"; title: string; day: string; days: number; source?: string; destination?: string };
 
 // shop.example.com and www.example.com are example.com's. A country's own endings count as one word more.
 const domainOf = (origin: string) => {
@@ -42,6 +46,26 @@ async function attention(tx: Tx, ws: string, deps: ApiDeps): Promise<Attention[]
   const ended = (await tx.execute<{ platform: string; day: string }>(sql`
     select a.platform, max(a.day)::text as day from ad_costs a join sources s on s.id = a.source_id where a.workspace_id = ${ws} and a.platform <> 'other' group by 1
     having bool_and(${fromFile}) and max(a.day) < ${new Date(now - 3 * DAY).toISOString().slice(0, 10)}::date and max(a.day) > ${new Date(now - 30 * DAY).toISOString().slice(0, 10)}::date order by 1`)).rows;
+  // B283: a key is as old as its connection, or older if it was made before it was saved.
+  const saved = await tx.select({ name: connections.name, at: connections.updatedAt }).from(connections).where(and(eq(connections.workspaceId, ws), isNull(connections.deletedAt)));
+  const ends = (connection: string | null | undefined, days: number | undefined) => {
+    const at = saved.find((x) => x.name === connection)?.at;
+    if (!at || !days) return undefined;
+    const end = at.getTime() + days * DAY;
+    return end > now && end - now < WARN ? { day: new Date(end).toISOString().slice(0, 10), days } : undefined;
+  };
+  const apps = await tx.select({ id: sources.id, module: sources.module, connection: sources.connection }).from(sources).where(and(eq(sources.workspaceId, ws), isNotNull(sources.connection)));
+  const expiring: Attention[] = [
+    ...apps.flatMap((s) => {
+      const m = connectors[s.module ?? ""];
+      const e = ends(s.connection, m?.secretDays);
+      return m && e ? [{ kind: "expiring" as const, title: m.title, source: s.id, ...e }] : [];
+    }),
+    ...Object.entries(config.destinations).flatMap(([name, d]) => {
+      const e = d.enabled ? ends(d.connection, deps.catalogue[d.module]?.secretDays) : undefined;
+      return e ? [{ kind: "expiring" as const, title: title(name), destination: name, ...e }] : [];
+    }),
+  ];
   // An alert already says it.
   const told = (d: string) => open.some((a) => a.kind === "dead" && (a.destination === "*" || a.destination === d));
   const quiet = new Set(open.flatMap((a) => (a.kind === "silence" && a.source ? [a.source] : [])));
@@ -52,6 +76,7 @@ async function attention(tx: Tx, ws: string, deps: ApiDeps): Promise<Attention[]
     ...loads.filter((l) => l.lastError && config.destinations[l.destination]?.enabled).map((l) => ({ kind: "warehouse" as const, destination: l.destination, title: title(l.destination), error: l.lastError! })),
     ...syncs.filter((s) => config.audiences[s.audience]?.destinations.includes(s.destination)).map((s) => ({ kind: "audience" as const, audience: config.audiences[s.audience]!.name ?? s.audience, title: title(s.destination), error: s.lastError! })),
     ...away,
+    ...expiring,
     ...ended.map((e) => ({ kind: "costs" as const, ...e })),
   ];
 }

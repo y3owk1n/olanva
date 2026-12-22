@@ -91,6 +91,8 @@ export type DestinationModule<S = Record<string, unknown>> = {
   settings: z.ZodType<S>;
   // Setting keys that hold credentials. Stored encrypted, never returned (B124).
   secrets: readonly string[];
+  // How many days they last from when they are made, when they end by themselves (B283).
+  secretDays?: number;
   defaultPath: Path;
   // What a new destination of this kind needs by default (ads need marketing).
   purposes?: readonly string[];

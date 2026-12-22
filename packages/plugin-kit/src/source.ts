@@ -52,6 +52,9 @@ type Common<S> = {
   settings: z.ZodType<S>;
   // Setting keys that hold credentials, kept in a connection (D19, D32).
   secrets: readonly string[];
+  // How many days its credentials last from when they are made, when they end by themselves. Home
+  // warns before they do (B283).
+  secretDays?: number;
   // Where in the vendor's own screens each setting comes from.
   guide?: readonly string[];
   // A CRM's records: its events go to ads as the CRM's own (B186).

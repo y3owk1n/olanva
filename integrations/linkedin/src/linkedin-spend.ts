@@ -54,6 +54,7 @@ export const linkedinSpend = defineSource<S>({
   platform: "linkedin",
   settings,
   secrets: ["accessToken"],
+  secretDays: 60,
   guide: [
     "In LinkedIn's developer portal, open your app, or make one, and ask for the Advertising API under Products.",
     "Open Docs and tools, then OAuth token tools, and make a token with r_ads and r_ads_reporting. It lasts 60 days, then you make another.",

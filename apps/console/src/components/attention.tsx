@@ -16,7 +16,8 @@ type Item =
   | { kind: "warehouse"; destination: string; title: string; error: string }
   | { kind: "audience"; audience: string; title: string; error: string }
   | { kind: "site"; id: string; name: string; origin: string }
-  | { kind: "costs"; platform: string; day: string };
+  | { kind: "costs"; platform: string; day: string }
+  | { kind: "expiring"; title: string; day: string; days: number; source?: string; destination?: string };
 type Line = { key: string; bad?: boolean; title: string; text: ReactNode; to?: string; action?: string };
 
 const day = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("en", { month: "short", day: "numeric" });
@@ -29,6 +30,14 @@ function line(i: Item): Line {
   if (i.kind === "warehouse") return { key: `load ${i.destination}`, bad: true, title: `${i.title} stopped loading.`, text: stop(i.error), to: `destinations/${i.destination}`, action: "Fix it" };
   if (i.kind === "audience") return { key: `audience ${i.audience} ${i.title}`, bad: true, title: `The audience ${i.audience} didn't reach ${i.title}.`, text: stop(i.error), to: "audiences", action: "Open audiences" };
   if (i.kind === "site") return { key: `site ${i.origin}`, bad: true, title: `Visits to ${i.origin.replace(/^https?:\/\//, "")} aren't counted.`, text: "The tag is there, but that address isn't on your website's list. Add it if it's yours.", to: `sources/${i.id}`, action: "Add it" };
+  if (i.kind === "expiring")
+    return {
+      key: `expiring ${i.source ?? i.destination}`,
+      title: `${i.title} stops by ${day(i.day)}.`,
+      text: `Its access lasts ${i.days} days. Renew it before then, and nothing is missed.`,
+      to: i.source ? `sources/${i.source}` : `destinations/${i.destination}`,
+      action: "Renew it",
+    };
   return { key: `costs ${i.platform}`, title: `${PLATFORM[i.platform] ?? i.platform}'s ad costs stop on ${day(i.day)}.`, text: "Until the days since are added, its ads look better than they are.", to: `ad-costs?upload=${i.platform}`, action: "Add them" };
 }
 

@@ -581,8 +581,9 @@ payload a destination module produces. The tag is the build order step in
   marked with where it happened (`context.offline`), from a file, by hand or
   by a server. It counts on the day it happened, is credited to the visit
   before it, and goes to each ad tool as what it was. Meta takes store sales
-  up to 62 days old, and Snapchat any of them. TikTok gets none, until its
-  offline event sets are supported. A row may name its person by an ad click
+  up to 62 days old, and Snapchat any of them. TikTok takes those of the last
+  28 days with an email or a phone, once its offline event set is added, and
+  says why it got none before. A row may name its person by an ad click
   alone. The preview says how many are about someone known, how many clicked
   an ad in the 90 days before, and how many are too old for each ad tool.
   One page shows the same of all offline sales, and what each ad tool took.
@@ -693,6 +694,8 @@ payload a destination module produces. The tag is the build order step in
   ad costs that stopped days ago, sales left out for want of a rate or a
   currency, and ads that can't be followed. Each says what to do and leads
   there, is said once, and goes when it is put right.
+- B283 [12] Home warns 10 days before a connection's key ends by itself, as
+  LinkedIn's do after 60 days, with where to renew it. It goes once renewed.
 - B275 [12] Cmd K, or Ctrl K, opens one box from anywhere in a workspace. It
   finds pages by the words marketers use for them, things to do, the
   workspace's own tools, audiences, events and sources, other workspaces,
