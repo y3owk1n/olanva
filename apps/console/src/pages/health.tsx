@@ -5,13 +5,15 @@ import { Link } from "react-router";
 import { Bell, BellRing, HeartPulse, ShieldAlert, TriangleAlert } from "lucide-react";
 import { Confirm } from "@/components/confirm";
 import { TextField } from "@/components/text-field";
-import { EventPicker } from "@/components/event-picker";
+import { EventPicker, useEventNames } from "@/components/event-picker";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
-import { Field, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemSeparator, ItemTitle } from "@/components/ui/item";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -19,7 +21,8 @@ import { PageHeader } from "@/app/shell";
 import { call, get, type Alert as AlertRow, type AlertRule, type Health, type MatchShares, type PathCounts, type Source, type Traffic } from "@/lib/api";
 import { DayCounts } from "@/lib/day-counts";
 import { tone, Week } from "@/components/week";
-import { ago, count, deliveries, plural, sentence, statusWord } from "@/lib/format";
+import { ago, count, deliveries, heldBecause, plural, sentence, sourceName, statusWord } from "@/lib/format";
+import { ruleName } from "@/lib/tracking";
 import { can, Failed, showError, useDraft, useWorkspace } from "@/lib/workspace";
 
 // How it went, in a sentence. What a visitor's consent held back is not a failure.
@@ -41,7 +44,7 @@ export function HealthPage() {
 
   return (
     <>
-      <PageHeader title="Health" lede={(h.data && verdict(h.data, win)) ?? "What happened to every event sent to each destination."}>
+      <PageHeader title="Health" lede={(h.data && verdict(h.data, win)) ?? "Whether what happened on your site got to your tools."}>
         <Tabs value={win} onValueChange={(v) => setWin(v as typeof win)}>
           <TabsList>
             <TabsTrigger value="24h">24 hours</TabsTrigger>
@@ -57,8 +60,8 @@ export function HealthPage() {
             <EmptyMedia variant="icon">
               <HeartPulse />
             </EmptyMedia>
-            <EmptyTitle>Nothing sent in this window</EmptyTitle>
-            <EmptyDescription>Destinations show here once events reach them.</EmptyDescription>
+            <EmptyTitle>Nothing was sent {win === "24h" ? "in the last 24 hours" : "in the last 7 days"}</EmptyTitle>
+            <EmptyDescription>Your tools show here once events go to them.</EmptyDescription>
           </EmptyHeader>
         </Empty>
       )}
@@ -70,7 +73,7 @@ export function HealthPage() {
                 <Link to={`../destinations/${name}`} relative="path" className="underline-offset-4 hover:underline">
                   {d.title}
                 </Link>
-                {name !== d.title.toLowerCase() && <span className="text-sm font-normal text-muted-foreground">{name}</span>}
+                {rows.filter(([, x]) => x.title === d.title).length > 1 && <span className="text-sm font-normal text-muted-foreground">{name}</span>}
               </h2>
               {h.data?.days[name] && <Week days={h.data.days[name]} />}
               <ReplayDead destination={name} dead={Object.values(d.paths).reduce((n, p) => n + (p.statuses["dead"] ?? 0), 0)} />
@@ -107,14 +110,14 @@ function RuleFires({ rules }: { rules: Health["rules"] }) {
   return (
     <section aria-labelledby="h-rules" className="mt-12">
       <h2 id="h-rules" className="text-lg font-semibold">
-        Codeless events
+        Caught on your pages
       </h2>
-      <p className="mt-0.5 text-sm text-muted-foreground">Fires per day. A rule stops firing when the page it reads changes.</p>
-      <ul className="mt-4 grid divide-y rounded-xl border bg-card" aria-label="Codeless rules">
+      <p className="mt-0.5 text-sm text-muted-foreground">How often each was caught, day by day. One stops when the page it watches changes.</p>
+      <ul className="mt-4 grid divide-y rounded-xl border bg-card" aria-label="Caught on your pages">
         {rules.map((r) => (
           <li key={r.id} className="grid gap-3 p-4">
             <p className="font-medium">
-              {r.event} <span className="text-sm font-normal text-muted-foreground">{r.id}</span>
+              {r.event} <span className="text-sm font-normal text-muted-foreground">{ruleName(r.id)}</span>
               {!r.enabled && (
                 <Badge variant="secondary" className="ml-2">
                   Off
@@ -124,8 +127,8 @@ function RuleFires({ rules }: { rules: Health["rules"] }) {
             {r.silent && (
               <Alert variant="destructive">
                 <TriangleAlert />
-                <AlertTitle>{r.id} stopped firing</AlertTitle>
-                <AlertDescription>It fired every day for a week and not once yesterday. The page may have changed. Try it on your site from Tracking.</AlertDescription>
+                <AlertTitle>{ruleName(r.id)} stopped</AlertTitle>
+                <AlertDescription>It was caught every day for a week and not once yesterday. The page may have changed. Try it on your site from Tracking.</AlertDescription>
               </Alert>
             )}
             <DayCounts days={r.days} label={`${r.id} per day`} />
@@ -141,8 +144,8 @@ function TrafficLine({ t }: { t: Traffic }) {
   if (t.events === 0) return null;
   return (
     <p className="mb-6 text-sm text-muted-foreground">
-      <span className="font-medium text-foreground">{plural(t.events, "event", "events")}</span> collected, {count(t.beforeConsent)} before consent.{" "}
-      <span className="font-medium text-foreground">{plural(t.visitors, "visitor", "visitors")}</span>, counted once they consent.
+      <span className="font-medium text-foreground">{plural(t.events, "event", "events")}</span> came in{t.beforeConsent > 0 && `, ${count(t.beforeConsent)} of them before the visitor answered your consent banner`}.{" "}
+      <span className="font-medium text-foreground">{plural(t.visitors, "visitor", "visitors")}</span> said yes to being counted.
     </p>
   );
 }
@@ -152,7 +155,7 @@ function PathBar({ path, counts }: { path: string; counts: PathCounts }) {
   return (
     <div>
       <p className="mb-1.5 text-sm">
-        <span className="font-medium">{path === "browser" ? "From the page" : "From the server"}</span> <span className="text-muted-foreground">{count(counts.total)} events</span>
+        <span className="font-medium">{path === "browser" ? "From your pages" : "From our server"}</span> <span className="text-muted-foreground">{count(counts.total)} events</span>
       </p>
       <div className="flex h-3 overflow-hidden rounded-sm bg-secondary" role="img" aria-label={parts.map(([s, n]) => `${statusWord(s)} ${n}`).join(", ")}>
         {parts.map(([s, n]) => (
@@ -172,7 +175,7 @@ function PathBar({ path, counts }: { path: string; counts: PathCounts }) {
         <ul className="mt-2 text-sm text-muted-foreground">
           {Object.entries(counts.skipped).map(([why, n]) => (
             <li key={why}>
-              {count(n)} skipped because {why}
+              {count(n)} held back because {heldBecause(why)}
             </li>
           ))}
         </ul>
@@ -186,13 +189,13 @@ function ReplayDead({ destination, dead }: { destination: string; dead: number }
   const { ws, path } = useWorkspace();
   const replay = useMutation({
     mutationFn: () => call("POST", `${path}/replays`, { destinations: [destination], mode: "dead" }),
-    onSuccess: () => toast.success(`Replay queued for ${plural(dead, "failed delivery", "failed deliveries")}. The report is under History`),
+    onSuccess: () => toast.success(`Sending ${count(dead)} again. How it went shows under History`),
     onError: showError,
   });
   if (dead === 0 || !can(ws, "edit")) return null;
   return (
     <Button variant="outline" size="sm" disabled={replay.isPending} onClick={() => replay.mutate()}>
-      Replay {plural(dead, "failed delivery", "failed deliveries")}
+      Send {dead === 1 ? "the one that failed" : `the ${count(dead)} that failed`} again
     </Button>
   );
 }
@@ -213,7 +216,6 @@ function Alerts() {
     if (loaded && window.location.hash === "#alerts") heading.current?.scrollIntoView({ block: "start" });
   }, [loaded]);
   const rules = q.data?.rules ?? [];
-  const byId = new Map(rules.map((r) => [r.id, r]));
   const open = (q.data?.alerts ?? []).filter((a) => !a.closedAt);
 
   return (
@@ -234,7 +236,7 @@ function Alerts() {
               <BellRing />
               <AlertTitle>{a.message}</AlertTitle>
               <AlertDescription>
-                {byId.get(a.ruleId)?.name}. Raised {ago(a.openedAt)}
+                Since {ago(a.openedAt)}
               </AlertDescription>
             </Alert>
           ))}
@@ -248,12 +250,12 @@ function Alerts() {
             <EmptyMedia variant="icon">
               <Bell />
             </EmptyMedia>
-            <EmptyTitle>No alert rules</EmptyTitle>
-            <EmptyDescription>Hear about failed deliveries, a drop in an event, or a source going quiet.</EmptyDescription>
+            <EmptyTitle>Nobody hears when something breaks</EmptyTitle>
+            <EmptyDescription>Be told when a tool stops taking your events, when orders slow down, or when your site goes quiet.</EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : (
-        <ItemGroup aria-label="Alert rules" className="rounded-xl border bg-card">
+        <ItemGroup aria-label="Alerts" className="rounded-xl border bg-card">
           {rules.map((r, i) => (
             <div role="listitem" key={r.id}>
               {i > 0 && <ItemSeparator />}
@@ -262,15 +264,15 @@ function Alerts() {
                   <Bell />
                 </ItemMedia>
                 <ItemContent>
-                  <ItemTitle>{r.name}</ItemTitle>
+                  <ItemTitle>{watches(r)}</ItemTitle>
                   <ItemDescription className="line-clamp-none">
-                    {r.kind === "silence" ? `Nothing from ${r.source} in ${r.window}` : `${r.kind === "dead" ? `Failed deliveries to ${r.destination}` : `${r.event} events`} ${r.direction} ${count(r.threshold)} in ${r.window}`}. Tells {[...r.emails, ...(r.slackHint ? [`${r.chat === "discord" ? "Discord" : "Slack"} (…${r.slackHint})`] : [])].join(", ") || "no one yet"}
+Tells {[...r.emails, ...(r.slackHint ? [`${r.chat === "discord" ? "Discord" : "Slack"} (…${r.slackHint})`] : [])].join(", ") || "no one, it only shows here"}
                   </ItemDescription>
                 </ItemContent>
                 {can(ws, "edit") && (
                   <ItemActions>
-                    <Confirm title={`Remove ${r.name}?`} action="Remove" onConfirm={() => remove.mutate(r.id)}>
-                      <Button variant="ghost" size="sm">
+                    <Confirm title="Remove this alert?" description={watches(r)} action="Remove" onConfirm={() => remove.mutate(r.id)}>
+                      <Button variant="ghost" size="sm" aria-label={`Remove ${watches(r)}`}>
                         Remove
                       </Button>
                     </Confirm>
@@ -285,136 +287,192 @@ function Alerts() {
   );
 }
 
+const SPANS: [window: string, words: string][] = [
+  ["1h", "an hour"],
+  ["6h", "6 hours"],
+  ["1d", "a day"],
+  ["7d", "a week"],
+];
+// 24h and 1d are one span, and one set over the API can be any.
+const spanWords = (w: string) => SPANS.find(([k]) => k === (w === "24h" ? "1d" : w))?.[1] ?? w;
+function watches(r: Pick<AlertRule, "kind" | "destination" | "source" | "event" | "direction" | "threshold" | "window">): string {
+  if (r.kind === "silence") return `Nothing comes from ${sourceName(r.source ?? "")} for ${spanWords(r.window)}`;
+  const tool = r.destination === "*" ? "any tool" : r.destination;
+  if (r.kind === "dead") return r.threshold ? `More than ${count(r.threshold)} events don't reach ${tool} in ${spanWords(r.window)}` : `An event doesn't reach ${tool}`;
+  if (r.direction === "below" && r.threshold === 1) return `${r.event} doesn't happen for ${spanWords(r.window)}`;
+  return `${r.event} happens ${r.direction === "below" ? "fewer" : "more"} than ${r.threshold === 1 ? "once" : `${count(r.threshold)} times`} in ${spanWords(r.window)}`;
+}
+
+function Span({ value, onChange }: { value: string; onChange: (w: string) => void }) {
+  return (
+    <Select value={value} onValueChange={onChange}>
+      <SelectTrigger aria-label="How long" className="w-28 bg-card">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {SPANS.map(([k, words]) => (
+          <SelectItem key={k} value={k}>
+            {words}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+// An alert as a sentence with its blanks filled in, so what it says is what it does.
 function AlertForm() {
-  const { path, me } = useWorkspace();
+  const { path, me, ws } = useWorkspace();
   const qc = useQueryClient();
   const draft = useDraft();
-  const [kind, setKind] = useState<"dead" | "volume" | "silence">("dead");
-  const sources = useQuery({ queryKey: ["sources", path], queryFn: () => get<{ sources: Source[] }>(`${path}/sources`).then((r) => r.sources) });
-  const [source, setSource] = useState<string>("");
-  // A volume rule is usually about a drop.
-  const [direction, setDirection] = useState<"above" | "below">("below");
   const [open, setOpen] = useState(false);
+  const [kind, setKind] = useState<AlertRule["kind"]>("dead");
+  const all = useQuery({ queryKey: ["sources", path], queryFn: () => get<{ sources: Source[] }>(`${path}/sources`).then((r) => r.sources) });
+  const known = useEventNames();
+  const [destination, setDestination] = useState("*");
+  const [picked, setSource] = useState<string>();
+  const [event, setEvent] = useState(ws.kind === "leads" ? "Lead Created" : "Order Completed");
+  const [direction, setDirection] = useState<"above" | "below">("below");
+  const [times, setTimes] = useState("1");
+  const [span, setSpan] = useState("1d");
+  const [busy, setBusy] = useState(false);
+  const sources = (all.data ?? []).filter((s) => s.module !== "csv");
+  const source = picked ?? sources.find((s) => s.type === "browser")?.name ?? sources[0]?.name;
+  const month = known.data?.find((e) => e.name === event)?.count ?? 0;
   const destinations = Object.keys(draft.data?.config.destinations ?? {});
-  const [destination, setDestination] = useState<string>("");
-  const [event, setEvent] = useState("");
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     const text = (k: string) => String(f.get(k) ?? "").trim();
+    const rule = { kind, destination: kind === "dead" ? destination : null, source: kind === "silence" ? (source ?? null) : null, event: kind === "volume" ? event : null, window: kind === "dead" ? "1h" : span, threshold: kind === "volume" ? Math.max(0, Math.round(Number(times))) : 0, direction: kind === "volume" ? direction : ("above" as const) };
+    setBusy(true);
     try {
       await call("POST", `${path}/alert-rules`, {
-        name: text("name"),
-        kind,
-        ...(kind === "dead" ? { destination } : kind === "silence" ? { source } : { event }),
-        window: text("window"),
-        ...(kind !== "silence" && { threshold: Number(text("threshold")), direction: kind === "dead" ? "above" : direction }),
+        name: watches(rule).slice(0, 100),
+        ...Object.fromEntries(Object.entries(rule).filter(([, v]) => v !== null)),
         emails: text("emails").split(/[\s,]+/).filter(Boolean),
         ...(text("slack") ? { slackWebhook: text("slack") } : {}),
       });
       await qc.invalidateQueries({ queryKey: ["alerts", path] });
       setOpen(false);
-      toast.success("Alert rule added");
+      toast.success("You'll hear about it");
     } catch (err) {
       showError(err);
+    } finally {
+      setBusy(false);
     }
   }
 
+  const row = "flex cursor-pointer items-start gap-3 rounded-lg border px-4 py-3.5 transition-colors duration-150 has-data-[state=checked]:border-primary has-data-[state=checked]:bg-card";
+  const blanks = "mt-3 flex animate-in flex-wrap items-center gap-2 duration-150 fade-in";
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button variant="outline" size="sm">
-          Add alert rule
+          <Bell /> Add an alert
         </Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>Add alert rule</DialogTitle>
+          <DialogTitle className="text-xl" id="tell-me">
+            Tell me when
+          </DialogTitle>
+          <DialogDescription className="sr-only">Choose what to be told about, and where.</DialogDescription>
         </DialogHeader>
-        <form onSubmit={submit} className="grid gap-5">
-          <TextField label="Name" name="name" required placeholder="Meta purchases failing" />
-          <Field>
-            <FieldLabel>Watch</FieldLabel>
-            <Select value={kind} onValueChange={(v) => setKind(v as typeof kind)}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="dead">Failed deliveries to a destination</SelectItem>
-                <SelectItem value="volume">How many times an event arrives</SelectItem>
-                <SelectItem value="silence">A source going quiet</SelectItem>
-              </SelectContent>
-            </Select>
-          </Field>
-          {kind === "silence" ? (
-            <Field>
-              <FieldLabel>Source</FieldLabel>
-              <Select value={source} onValueChange={setSource}>
-                <SelectTrigger aria-label="Source">
-                  <SelectValue placeholder="Choose a source" />
-                </SelectTrigger>
-                <SelectContent>
-                  {(sources.data ?? []).map((s) => (
-                    <SelectItem key={s.id} value={s.name}>
-                      {s.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-          ) : kind === "dead" ? (
-            <Field>
-              <FieldLabel>Destination</FieldLabel>
-              <Select value={destination} onValueChange={setDestination}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Choose a destination" />
-                </SelectTrigger>
-                <SelectContent>
-                  {destinations.map((d) => (
-                    <SelectItem key={d} value={d}>
-                      {d}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-          ) : (
-            <>
-              <Field>
-                <FieldLabel>Event</FieldLabel>
-                <EventPicker label="Event" value={event} onChange={setEvent} className="w-full" />
-              </Field>
-              <Field>
-                <FieldLabel>Alert when the count is</FieldLabel>
-                <Select value={direction} onValueChange={(v) => setDirection(v as typeof direction)}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="below">Below the threshold</SelectItem>
-                    <SelectItem value="above">Above the threshold</SelectItem>
-                  </SelectContent>
-                </Select>
-              </Field>
-            </>
-          )}
-          {kind === "silence" ? (
-            <TextField label="Nothing arrives for" name="window" required defaultValue="24h" hint="Such as 6h or 2d" />
-          ) : (
-            <div className="grid grid-cols-2 gap-4">
-              <TextField label="Threshold" name="threshold" type="number" min={0} required defaultValue="1" />
-              <TextField label="Within" name="window" required defaultValue="1h" hint="Such as 15m, 1h or 1d" />
+        <form onSubmit={(e) => void submit(e)} className="grid gap-6">
+          <RadioGroup value={kind} onValueChange={(v) => setKind(v as typeof kind)} aria-labelledby="tell-me" className="gap-2.5">
+            <div className={row}>
+              <RadioGroupItem value="dead" id="when-dead" className="mt-0.5" />
+              <div className="min-w-0 flex-1">
+                <Label htmlFor="when-dead" className="cursor-pointer text-base">
+                  An event doesn&apos;t reach a tool
+                </Label>
+                {kind === "dead" && (
+                  <div className={blanks}>
+                    An event doesn&apos;t reach
+                    <Select value={destination} onValueChange={setDestination}>
+                      <SelectTrigger aria-label="Which tool" className="bg-card">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="*">any tool</SelectItem>
+                        {destinations.map((d) => (
+                          <SelectItem key={d} value={d}>
+                            {d}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+              </div>
             </div>
-          )}
+            <div className={row}>
+              <RadioGroupItem value="volume" id="when-volume" className="mt-0.5" />
+              <div className="min-w-0 flex-1">
+                <Label htmlFor="when-volume" className="cursor-pointer text-base">
+                  {ws.kind === "leads" ? "Leads" : "Orders"}, or anything else, slow down or jump
+                </Label>
+                {kind === "volume" && (
+                  <>
+                    <div className={blanks}>
+                      <EventPicker label="Event" value={event} onChange={setEvent} />
+                      happens
+                      <Select value={direction} onValueChange={(v) => setDirection(v as typeof direction)}>
+                        <SelectTrigger aria-label="Fewer or more" className="bg-card">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="below">fewer than</SelectItem>
+                          <SelectItem value="above">more than</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <Input aria-label="How many times" type="number" min={direction === "below" ? 1 : 0} required value={times} onChange={(e) => setTimes(e.target.value)} className="w-20 bg-card" />
+                      times in <Span value={span} onChange={setSpan} />
+                    </div>
+                    {month > 0 && <p className="mt-2.5 text-sm text-muted-foreground">{month >= 30 ? `It happens about ${count(Math.round(month / 30))} times a day now.` : `It happened ${plural(month, "time")} in the last 30 days.`}</p>}
+                  </>
+                )}
+              </div>
+            </div>
+            <div className={row}>
+              <RadioGroupItem value="silence" id="when-silence" className="mt-0.5" />
+              <div className="min-w-0 flex-1">
+                <Label htmlFor="when-silence" className="cursor-pointer text-base">
+                  My site or an app goes quiet
+                </Label>
+                {kind === "silence" && (
+                  <div className={blanks}>
+                    Nothing comes from
+                    <Select value={source ?? ""} onValueChange={setSource}>
+                      <SelectTrigger aria-label="Source" className="bg-card">
+                        <SelectValue placeholder="Choose a source" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {sources.map((s) => (
+                          <SelectItem key={s.id} value={s.name}>
+                            {s.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    for <Span value={span} onChange={setSpan} />
+                  </div>
+                )}
+              </div>
+            </div>
+          </RadioGroup>
           {me.mail ? (
-            <TextField label="Email to" name="emails" placeholder="you@shop.example, team@shop.example" />
+            <TextField label="Email" name="emails" defaultValue={me.email} placeholder="you@shop.example, team@shop.example" />
           ) : (
-            <TextField label="Email to" name="emails" disabled hint="Email is off on this server. An admin turns it on. Slack and Discord still work." />
+            <TextField label="Email" name="emails" disabled hint="Email is off on this server. An admin turns it on. Slack and Discord still work." />
           )}
-          <TextField label="Slack or Discord webhook" name="slack" type="url" placeholder="Paste a channel's webhook link" hint="Stored sealed. Only its last four characters are shown again." />
+          <TextField label="Slack or Discord" name="slack" type="url" placeholder="Paste a channel's webhook link" hint="Kept secret. Only its last four characters are shown again." />
           <DialogFooter>
-            <Button type="submit">Add alert rule</Button>
+            <Button type="submit" disabled={busy || (kind === "silence" && !source)}>
+              Add the alert
+            </Button>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -426,15 +484,15 @@ const pct = (x: number) => `${Math.round(x * 100)}%`;
 
 // B130: how well an ad destination's conversions can be matched to the ad click.
 function Match({ name, m }: { name: string; m: { week: MatchShares; before: MatchShares; warnings: string[] } }) {
-  if (m.week.conversions === 0) return <p className="text-sm text-muted-foreground">No conversions delivered in the last 7 days, so match signals have nothing to show.</p>;
+  if (m.week.conversions === 0) return <p className="text-sm text-muted-foreground">No sale or lead went to it in the last 7 days, so there is nothing to match yet.</p>;
   const rows: [string, keyof MatchShares][] = [
-    ["Click id", "clickId"],
-    ["Email", "email"],
-    ["Vendor cookie", "cookie"],
+    ["Came with the ad click", "clickId"],
+    ["Came with an email", "email"],
+    ["Came with the tool's own cookie", "cookie"],
   ];
   return (
-    <div aria-label={`Match signals for ${name}`}>
-      <p className="mb-1 text-sm font-medium">Match signals on {plural(m.week.conversions, "conversion", "conversions")} in the last 7 days</p>
+    <div aria-label={`How ${name} can tell who they were`}>
+      <p className="mb-1 text-sm font-medium">How it can tell who the {plural(m.week.conversions, "sale or lead", "sales and leads")} of the last 7 days were</p>
       <dl className="flex flex-wrap gap-x-8 gap-y-1 text-sm">
         {rows.map(([label, k]) => (
           <div key={k} className="flex gap-2">

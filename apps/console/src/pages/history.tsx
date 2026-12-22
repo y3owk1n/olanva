@@ -14,23 +14,29 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { PageHeader } from "@/app/shell";
 import { call, get, type AuditEntry, type Replay, type Version } from "@/lib/api";
-import { ago, itemLabel, when } from "@/lib/format";
+import { ago, itemLabel, sourceName, when } from "@/lib/format";
 import { useItemNames } from "@/lib/item-names";
 import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
 
 // What a person did, in words. An action this list does not know reads from its name.
 const DID: Record<string, string> = {
   publish: "Published",
-  rollback: "Rolled back",
+  rollback: "Went back to an older version",
   approve: "Approved changes",
-  replay: "Replayed deliveries",
-  "draft.edit": "Edited the draft",
+  replay: "Sent failed events again",
+  "draft.edit": "Made changes, not live yet",
+  "costs.add": "Added ad costs",
+  "costs.remove": "Removed ad costs",
+  "rate.set": "Set an exchange rate",
+  "rate.remove": "Removed an exchange rate",
+  "summary.set": "Changed the weekly summary",
+  "summary.remove": "Stopped the weekly summary",
   "destination.test": "Sent a test",
   "alert.create": "Added an alert",
   "alert.update": "Changed an alert",
   "alert.remove": "Removed an alert",
-  "connection.set": "Saved credentials",
-  "connection.remove": "Removed credentials",
+  "connection.set": "Saved a tool's keys",
+  "connection.remove": "Removed a tool's keys",
   "import.run": "Imported a file",
   "member.set": "Changed someone's access",
   "member.remove": "Removed someone",
@@ -38,11 +44,13 @@ const DID: Record<string, string> = {
   "privacy.export": "Exported a person's data",
   "privacy.downloaded": "Downloaded an export",
   "privacy.erased": "Erased a person",
+  settings: "Changed the settings",
+  "install-link.create": "Shared the setup steps",
   "source.create": "Added a source",
   "source.update": "Changed a source",
   "tagger.open": "Picked on the site",
-  "tagger.test": "Tested a codeless rule",
-  "warehouse.reload": "Reloaded a warehouse",
+  "tagger.test": "Tested something caught on the site",
+  "warehouse.reload": "Loaded a warehouse again",
 };
 const did = (a: string) => DID[a] ?? a.replace(/[._]/g, " ").replace(/^./, (c) => c.toUpperCase());
 
@@ -50,12 +58,12 @@ export function History() {
   const [params, setParams] = useSearchParams();
   return (
     <>
-      <PageHeader title="History" lede="Every published version, who did what, and replays." />
+      <PageHeader title="History" lede="What went live, who changed what, and what was sent again." />
       <Tabs value={params.get("tab") ?? "versions"} onValueChange={(t) => setParams(t === "versions" ? {} : { tab: t })}>
         <TabsList>
-          <TabsTrigger value="versions">Versions</TabsTrigger>
-          <TabsTrigger value="audit">Audit log</TabsTrigger>
-          <TabsTrigger value="replays">Replays</TabsTrigger>
+          <TabsTrigger value="versions">What went live</TabsTrigger>
+          <TabsTrigger value="audit">Who did what</TabsTrigger>
+          <TabsTrigger value="replays">Sent again</TabsTrigger>
         </TabsList>
         <TabsContent value="versions" className="mt-4">
           <Versions />
@@ -78,7 +86,7 @@ function Versions() {
   if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
   if (!q.data) return null;
   const versions = q.data;
-  if (versions.length === 0) return <Nothing icon={<HistoryIcon />} title="Nothing published yet" text="The first publish creates version 1." />;
+  if (versions.length === 0) return <Nothing icon={<HistoryIcon />} title="Nothing published yet" text="Each time you publish, what changed is kept here, so you can go back to it." />;
   const live = versions[0]!.version;
   const changes = (list: Version["changes"]) => (
     <ul className="grid gap-0.5 text-sm">
@@ -100,7 +108,7 @@ function Versions() {
             <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
               <div className="min-w-0">
                 <p className="font-medium">
-                  {v.note || (v.kind === "rollback" ? "Rollback" : `Version ${v.version}`)}
+                  {v.note || (v.kind === "rollback" ? "Went back" : `Version ${v.version}`)}
                   {v.version === live && (
                     <Badge variant="outline" className="ml-2 border-flow/40 align-middle text-flow">
                       Live
@@ -108,7 +116,7 @@ function Versions() {
                   )}
                 </p>
                 <p className="text-sm text-muted-foreground">
-                  {v.kind === "rollback" ? "Rolled back" : "Published"} by {v.author}, <span title={when(v.publishedAt)}>{ago(v.publishedAt)}</span>
+                  {v.kind === "rollback" ? "Taken back" : "Published"} by {v.author}, <span title={when(v.publishedAt)}>{ago(v.publishedAt)}</span>
                 </p>
               </div>
               {v.version !== live && can(ws, "edit") && <Rollback version={v.version} />}
@@ -140,7 +148,7 @@ function Rollback({ version }: { version: number }) {
     e.preventDefault();
     try {
       const r = await call<{ version: number }>("POST", `${path}/rollback`, { version, reason: String(new FormData(e.currentTarget).get("reason") ?? "").trim() });
-      toast.success(`Rolled back. Version ${r.version} is live with version ${version}'s config`);
+      toast.success(`Version ${version} is live again, as version ${r.version}`);
       setOpen(false);
       await Promise.all([qc.invalidateQueries({ queryKey: ["versions", path] }), qc.invalidateQueries({ queryKey: ["draft", path] })]);
     } catch (err) {
@@ -152,18 +160,18 @@ function Rollback({ version }: { version: number }) {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button variant="outline" size="sm">
-          Roll back to this
+          Go back to this
         </Button>
       </DialogTrigger>
       <DialogContent>
         <form onSubmit={submit} className="grid gap-4">
           <DialogHeader>
-            <DialogTitle>Roll back to version {version}</DialogTitle>
-            <DialogDescription>This publishes version {version}'s config as a new version, straight away and with no approval. The draft is kept.</DialogDescription>
+            <DialogTitle>Go back to version {version}?</DialogTitle>
+            <DialogDescription>Everything works as it did then, straight away and with no approval. Changes you haven&apos;t published are kept.</DialogDescription>
           </DialogHeader>
-          <Textarea name="reason" required maxLength={500} placeholder="Why, for the audit log" aria-label="Reason" />
+          <Textarea name="reason" required maxLength={500} placeholder="Why? Your team sees this here." aria-label="Reason" />
           <DialogFooter>
-            <Button type="submit">Roll back</Button>
+            <Button type="submit">Go back</Button>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -171,18 +179,34 @@ function Rollback({ version }: { version: number }) {
   );
 }
 
+// What it was done to. A removed thing's own id says nothing.
+const target = (e: AuditEntry, names: Record<string, string>) => {
+  const t = e.target ?? "";
+  if (/^[0-9a-f]{8}-[0-9a-f-]{27}$/.test(t)) return "";
+  return /^(destinations|plan|rules|audiences|rollups|traitQueries)\./.test(t) ? itemLabel(t, names) : sourceName(t);
+};
+
 function Audit() {
   const { path } = useWorkspace();
+  const names = useItemNames();
   const q = useInfiniteQuery({
     queryKey: ["audit", path],
     queryFn: ({ pageParam }) => get<{ entries: AuditEntry[]; next: string | null }>(`${path}/audit${pageParam ? `?before=${pageParam}` : ""}`),
     initialPageParam: "",
     getNextPageParam: (last) => last.next,
   });
-  const entries = q.data?.pages.flatMap((p) => p.entries);
+  // The same thing done over and over reads as one, with how many times.
+  const entries = q.data?.pages
+    .flatMap((p) => p.entries)
+    .reduce<(AuditEntry & { times: number })[]>((all, e) => {
+      const last = all.at(-1);
+      if (last && last.actor === e.actor && last.action === e.action && last.target === e.target) last.times += 1;
+      else all.push({ ...e, times: 1 });
+      return all;
+    }, []);
   if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
   if (!entries) return null;
-  if (entries.length === 0) return <Nothing icon={<ScrollText />} title="Nothing logged yet" text="Edits, publishes and sign-ins show here." />;
+  if (entries.length === 0) return <Nothing icon={<ScrollText />} title="Nothing logged yet" text="What each person changes shows here." />;
   return (
     <div className="rounded-xl border bg-card">
     <Table>
@@ -200,8 +224,11 @@ function Audit() {
               <div className="whitespace-nowrap">{ago(e.at)}</div>
               <div className="max-w-52 truncate text-xs text-muted-foreground">{e.actor}</div>
             </TableCell>
-            <TableCell>{did(e.action)}</TableCell>
-            <TableCell className="max-w-60 truncate text-muted-foreground">{e.target}</TableCell>
+            <TableCell>
+              {did(e.action)}
+              {e.times > 1 && <span className="text-muted-foreground">, {e.times} times</span>}
+            </TableCell>
+            <TableCell className="max-w-60 truncate text-muted-foreground">{target(e, names)}</TableCell>
           </TableRow>
         ))}
       </TableBody>
@@ -211,7 +238,7 @@ function Audit() {
   );
 }
 
-const REPORT: Record<string, string> = { resent: "resent", alreadySent: "already sent", noConsent: "no consent", notRouted: "not routed", tooOld: "too old for the vendor" };
+const REPORT: Record<string, string> = { resent: "sent again", alreadySent: "already there", noConsent: "held back, with no consent", notRouted: "no longer meant for it", tooOld: "too old for the tool" };
 
 function Replays() {
   const { path } = useWorkspace();
@@ -219,22 +246,22 @@ function Replays() {
   if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
   if (!q.data) return null;
   const rows = q.data;
-  if (rows.length === 0) return <Nothing icon={<RotateCcw />} title="No replays yet" text="Replay failed deliveries from Health." />;
+  if (rows.length === 0) return <Nothing icon={<RotateCcw />} title="Nothing sent again yet" text="When a tool misses events, send them again from Health." />;
   return (
-    <ul className="divide-y rounded-xl border bg-card" aria-label="Replays">
+    <ul className="divide-y rounded-xl border bg-card" aria-label="Sent again">
       {rows.map((r) => (
         <li key={r.id} className="p-4">
           <p>
-            {r.mode === "dead" ? "Failed deliveries" : "A time range"} to {r.destinations.join(", ")}, by {r.requestedBy} <span className="text-muted-foreground">{ago(r.createdAt)}</span>
+            {r.mode === "dead" ? "What failed" : "A stretch of time"}, to {r.destinations.join(", ")}, by {r.requestedBy} <span className="text-muted-foreground">{ago(r.createdAt)}</span>
           </p>
           <p className="text-sm text-muted-foreground">
             {r.status === "done" && r.report
               ? Object.entries(r.report)
                   .filter(([k, v]) => REPORT[k] && typeof v === "number" && v > 0)
                   .map(([k, v]) => `${v} ${REPORT[k]}`)
-                  .join(", ") || "Nothing to resend"
+                  .join(", ") || "Nothing to send again"
               : r.status === "queued"
-                ? "Waiting for the worker"
+                ? "Starting"
                 : r.status}
           </p>
         </li>

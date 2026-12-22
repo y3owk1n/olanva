@@ -14,7 +14,7 @@ import { PageHeader } from "@/app/shell";
 import { cn } from "@/lib/utils";
 import { CopyButton } from "@/components/copy-button";
 import { ApiFailure, get, type Delivery, type EventDetail, type EventRow, type Module, type NotSent, type Source } from "@/lib/api";
-import { ago, eventLabel, sentence, statusWord, when } from "@/lib/format";
+import { ago, eventLabel, sentence, statusWord, when, heldBecause, sourceName } from "@/lib/format";
 import { money, productName } from "@/lib/insights";
 import { Failed, useDraft, useWorkspace } from "@/lib/workspace";
 import { useEventNames } from "@/components/event-picker";
@@ -202,7 +202,7 @@ export function Events() {
                       {/* On a phone the time sits under the person, as the When column is hidden. */}
                       <span className="block text-xs text-muted-foreground tabular-nums sm:hidden">{ago(e.receivedAt)}</span>
                     </TableCell>
-                    <TableCell className="text-muted-foreground max-sm:hidden">{e.source}</TableCell>
+                    <TableCell className="text-muted-foreground max-sm:hidden">{sourceName(e.source)}</TableCell>
                     <TableCell className="pr-4 text-right text-muted-foreground tabular-nums max-sm:hidden" title={when(e.receivedAt)}>
                       {ago(e.receivedAt)}
                     </TableCell>
@@ -350,7 +350,7 @@ export function EventView() {
             <ul className="grid grid-cols-[minmax(0,1fr)] gap-2 text-sm">
               {e.copies.map((c, i) => (
                 <li key={i}>
-                  <Reveal label={`From ${c.source}, ${ago(c.receivedAt)}`}>
+                  <Reveal label={`From ${sourceName(c.source)}, ${ago(c.receivedAt)}`}>
                     <p className="mt-1 text-xs text-muted-foreground">Routed by published version {c.configVersion}</p>
                     <Json value={c.body} />
                   </Reveal>
@@ -414,7 +414,7 @@ function DeliveryRow({ d, module }: { d: Delivery; module: Module | undefined })
         </Badge>
       </div>
       <div className="mt-1.5 pl-11 text-sm text-muted-foreground">
-        {d.skipReason && <p>Skipped because {d.skipReason}</p>}
+        {d.skipReason && <p>Held back because {heldBecause(d.skipReason)}</p>}
         {d.fallback && <p>Sent from the server because the browser copy did not arrive</p>}
         <p>
           {d.attempts > 0 && `${d.attempts} ${d.attempts === 1 ? "attempt" : "attempts"}. `}

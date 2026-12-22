@@ -481,7 +481,7 @@ test("B34 the console shows, for one event, each copy and each destination's sta
   await expect(hook.getByText('"status": 200')).toBeVisible();
   // B132: the vendor's message, the field it names and the fix.
   const down = page.getByRole("listitem").filter({ has: page.getByText("down", { exact: true }) });
-  await expect(down.getByText("Retrying", { exact: true })).toBeVisible();
+  await expect(down.getByText("Trying again", { exact: true })).toBeVisible();
   await expect(down.getByText(/could not reach 127\.0\.0\.1:9/)).toBeVisible();
   await expect(down.getByText("Field: url")).toBeVisible();
   await expect(page.getByText("because another copy of this event was delivered").first()).toBeVisible();
@@ -499,10 +499,10 @@ test("B152 publishing a draft whose base is no longer published is refused, and 
 
   // A rollback publishes a new version under the draft.
   await page.goto(`${app.url}/w/${ws}/history`);
-  await page.getByRole("button", { name: "Roll back to this" }).click();
+  await page.getByRole("button", { name: "Go back to this" }).click();
   await page.getByLabel("Reason").fill("two was a mistake");
-  await page.getByRole("button", { name: "Roll back", exact: true }).click();
-  await expect(page.getByText(/Rolled back\. Version 3 is live/)).toBeVisible();
+  await page.getByRole("button", { name: "Go back", exact: true }).click();
+  await expect(page.getByText("Version 1 is live again, as version 3")).toBeVisible();
 
   await page.getByRole("button", { name: "Review changes" }).click();
   await expect(page.getByText(/Version 3 went live after this draft started/)).toBeVisible();
@@ -1205,14 +1205,12 @@ test("B189 a connected app shows its webhook address, what arrived and what was 
   await expect(page.getByRole("region", { name: "Settings" }).getByText("Lead Captured", { exact: true })).toBeVisible();
 
   await page.goto(`${app.url}/w/${ws}/health`);
-  await page.getByRole("button", { name: "Add alert rule" }).click();
-  await page.getByLabel("Name", { exact: true }).fill("Forms quiet");
-  await page.getByRole("combobox").first().click();
-  await page.getByRole("option", { name: "A source going quiet" }).click();
+  await page.getByRole("button", { name: "Add an alert" }).click();
+  await page.getByRole("radio", { name: "My site or an app goes quiet" }).click();
   await page.getByRole("combobox", { name: "Source", exact: true }).click();
   await page.getByRole("option", { name: "forms" }).click();
-  await page.getByRole("button", { name: "Add alert rule" }).last().click();
-  await expect(page.getByText("Nothing from forms in 24h")).toBeVisible();
+  await page.getByRole("button", { name: "Add the alert" }).click();
+  await expect(page.getByRole("list", { name: "Alerts" })).toContainText("Nothing comes from forms for a day");
 });
 
 test("B189 a CRM read on a schedule shows its last good read and why the last one failed", async ({ page }) => {
@@ -1503,9 +1501,8 @@ test("B225 B226 the events list shows older events on request and filters on the
 
   // B226: an alert watches an event picked from those known, never a typed name.
   await page.goto(`${app.url}/w/${ws}/health`);
-  await page.getByRole("button", { name: "Add alert rule" }).click();
-  await page.getByRole("combobox").first().click();
-  await page.getByRole("option", { name: "How many times an event arrives" }).click();
+  await page.getByRole("button", { name: "Add an alert" }).click();
+  await page.getByRole("radio", { name: "Orders, or anything else, slow down or jump" }).click();
   await page.getByRole("combobox", { name: "Event" }).click();
   await page.getByPlaceholder("Search events").fill("Order Complet");
   await expect(page.getByRole("option", { name: /Order Completed\s*1 in 30 days/ })).toBeVisible();

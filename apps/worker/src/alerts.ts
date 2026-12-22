@@ -7,7 +7,15 @@ import { connectors } from "@fluxwren/sources";
 
 export type Mailer = (to: string[], subject: string, text: string, html?: string) => Promise<void>;
 
-export type AlertDeps = { db: Db; now: () => Date; secretKey: Buffer; fetch?: typeof fetch; mail?: Mailer };
+export type AlertDeps = { db: Db; now: () => Date; secretKey: Buffer; fetch?: typeof fetch; mail?: Mailer; publicUrl?: string };
+
+const UNIT: Record<string, [ms: number, word: string]> = { m: [60_000, "minute"], h: [3_600_000, "hour"], d: [86_400_000, "day"] };
+// A window as people say it: the last hour, the last 7 days. 24h is a day.
+export function lately(window: string): string {
+  const n = Number(window.slice(0, -1)) * UNIT[window.at(-1)!]![0];
+  const [ms, word] = [UNIT["d"]!, UNIT["h"]!, UNIT["m"]!].find(([size]) => n % size === 0)!;
+  return n === ms ? `the last ${word}` : `the last ${n / ms} ${word}s`;
+}
 
 // B131: opens an alert when a rule crosses its threshold and notifies once, closes it when it recovers.
 export async function checkAlerts(deps: AlertDeps): Promise<void> {
@@ -17,6 +25,8 @@ export async function checkAlerts(deps: AlertDeps): Promise<void> {
     const since = new Date(now.getTime() - parseDuration(rule.window));
     // A pull source works when a read succeeds, whether or not anything changed in the app.
     let pulled = false;
+    // The tools that failed, when a rule watches them all.
+    let to = [rule.destination ?? ""];
     const value = await asSystem(deps.db, async (tx) => {
       // A silence rule's value is 1 while its source has worked within the window, else 0.
       if (rule.kind === "silence") {
@@ -27,16 +37,21 @@ export async function checkAlerts(deps: AlertDeps): Promise<void> {
         const [ev] = ok ? [ok] : await tx.select({ at: events.receivedAt }).from(events).where(and(eq(events.workspaceId, rule.workspaceId), eq(events.sourceId, s.id), gte(events.receivedAt, since))).limit(1);
         return ev ? 1 : 0;
       }
-      const [r] =
-        rule.kind === "dead"
-          ? await tx
-              .select({ n: sql<number>`count(*)::int` })
-              .from(deliveries)
-              .where(and(eq(deliveries.workspaceId, rule.workspaceId), eq(deliveries.destination, rule.destination ?? ""), eq(deliveries.status, "dead"), gte(deliveries.updatedAt, since)))
-          : await tx
-              .select({ n: sql<number>`count(*)::int` })
-              .from(events)
-              .where(and(eq(events.workspaceId, rule.workspaceId), eq(events.name, rule.event ?? ""), gte(events.receivedAt, since)));
+      if (rule.kind === "dead") {
+        const failed = await tx
+          .select({ destination: deliveries.destination, n: sql<number>`count(*)::int` })
+          .from(deliveries)
+          .where(and(eq(deliveries.workspaceId, rule.workspaceId), rule.destination === "*" ? undefined : eq(deliveries.destination, rule.destination ?? ""), eq(deliveries.status, "dead"), gte(deliveries.updatedAt, since)))
+          .groupBy(deliveries.destination)
+          .orderBy(deliveries.destination);
+        if (failed.length) to = failed.map((f) => f.destination);
+        return failed.reduce((n, f) => n + f.n, 0);
+      }
+      // The site's copy and the server's are one event.
+      const [r] = await tx
+        .select({ n: sql<number>`count(distinct ${events.eventId})::int` })
+        .from(events)
+        .where(and(eq(events.workspaceId, rule.workspaceId), eq(events.name, rule.event ?? ""), gte(events.receivedAt, since)));
       return r?.n ?? 0;
     });
     const crossed = rule.kind === "silence" ? value === 0 : rule.direction === "above" ? value > rule.threshold : value < rule.threshold;
@@ -44,13 +59,17 @@ export async function checkAlerts(deps: AlertDeps): Promise<void> {
     if (!crossed && open) {
       await asSystem(deps.db, (tx) => tx.update(alerts).set({ closedAt: now }).where(eq(alerts.id, open.id)));
     } else if (crossed && !open) {
-      const what = rule.kind === "dead" ? `${value} dead deliveries to ${rule.destination}` : `${value} ${rule.event} events`;
+      const during = lately(rule.window);
       const message =
         rule.kind === "silence"
           ? pulled
-            ? `${rule.name}: ${rule.source} has not been read in the last ${rule.window}`
-            : `${rule.name}: nothing has come from ${rule.source} in the last ${rule.window}`
-          : `${rule.name}: ${what} in the last ${rule.window}, ${rule.direction} the threshold of ${rule.threshold}`;
+            ? `${rule.source} hasn't been read in ${during}`
+            : `Nothing has come from ${rule.source} in ${during}`
+          : rule.kind === "dead"
+            ? `${value} ${value === 1 ? "event" : "events"} didn't reach ${to.join(", ")} in ${during}`
+            : value === 0
+              ? `No ${rule.event} in ${during}`
+              : `${rule.direction === "below" ? "Only " : ""}${value} ${rule.event} in ${during}, ${rule.direction === "below" ? "fewer" : "more"} than ${rule.threshold}`;
       const [a] = await asSystem(deps.db, (tx) =>
         tx.insert(alerts).values({ workspaceId: rule.workspaceId, ruleId: rule.id, openedAt: now, value, message }).onConflictDoNothing().returning(),
       );
@@ -61,8 +80,9 @@ export async function checkAlerts(deps: AlertDeps): Promise<void> {
 
 async function notify(deps: AlertDeps, rule: typeof alertRules.$inferSelect, message: string): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
+  const look = deps.publicUrl ? ` ${deps.publicUrl}/w/${rule.workspaceId}/health` : "";
   if (rule.slack) {
-    const text = `Fluxwren alert. ${message}`;
+    const text = `Fluxwren alert. ${message}.${look}`;
     // Mentions are off in Discord, so an event's name can't ping a channel.
     const to = rule.chat ?? "slack";
     try {
@@ -75,7 +95,7 @@ async function notify(deps: AlertDeps, rule: typeof alertRules.$inferSelect, mes
     if (!deps.mail) out["email"] = "email is off. Set FW_SMTP_URL and FW_MAIL_FROM";
     else {
       try {
-        await deps.mail(rule.emails, `Fluxwren alert: ${rule.name}`, message);
+        await deps.mail(rule.emails, `Fluxwren alert: ${message}`, `${message}.${look}`);
         out["email"] = "sent";
       } catch (err) {
         out["email"] = `could not send email: ${err instanceof Error ? err.message : String(err)}`;

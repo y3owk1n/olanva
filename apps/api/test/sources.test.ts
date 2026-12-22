@@ -98,7 +98,7 @@ test("B189 a source shows its last good webhook, what it received and rejected a
   expect((await s.mia.get(`${s.path}/alerts`)).body.alerts).toEqual([]);
   clock = new Date(clock.getTime() + 7 * 3_600_000);
   await checkAlerts(alerting);
-  expect((await s.mia.get(`${s.path}/alerts`)).body.alerts.map((a: any) => a.message)).toEqual(["Forms quiet: nothing has come from forms in the last 6h"]);
+  expect((await s.mia.get(`${s.path}/alerts`)).body.alerts.map((a: any) => a.message)).toEqual(["Nothing has come from forms in the last 6 hours"]);
 });
 
 test("B210 two connector sources with the same record id make two events, and a person known only by email reaches a vendor keyed by id", async () => {
@@ -706,7 +706,7 @@ test("B189 a CRM read on a schedule alerts when its reads fail for the window, n
     await pull();
     await checkAlerts(alerting);
   }
-  expect(await messages()).toEqual(["CRM quiet: crm has not been read in the last 1h"]);
+  expect(await messages()).toEqual(["crm hasn't been read in the last hour"]);
 });
 
 test("B211 a CRM conversion to TikTok goes as a custom CRM event with the lead id, apart from web events", async () => {

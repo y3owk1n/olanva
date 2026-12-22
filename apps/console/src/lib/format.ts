@@ -45,13 +45,18 @@ export function itemLabel(item: string, names: Record<string, string> = {}): str
   if (section === "plan") return name === "*" ? "Events not on your list" : `Event ${name}`;
   if (section === "rules") return `Caught on your site, ${ruleName(name)}`;
   if (section === "audiences") return `Audience ${name}`;
-  if (section === "rollups") return `Audience properties of ${name}`;
-  if (section === "traitQueries") return `Trait query ${name}`;
-  return section === "consent" ? "Consent map" : "Identity rules";
+  if (section === "rollups") return `Details of ${name} audiences can use`;
+  if (section === "traitQueries") return `From your warehouse, ${name}`;
+  return section === "consent" ? "Consent settings" : "How people are recognised";
 }
 
-// The API's "dead" reads as "failed" to a marketer.
-export const statusWord = (label: string) => (label === "dead" ? "failed" : label);
+// The API's words for how a delivery went, in a marketer's.
+const STATUS: Record<string, string> = { dead: "failed", skipped: "held back", pending: "on the way", retrying: "trying again" };
+export const statusWord = (label: string) => STATUS[label] ?? label;
+// Why something was held back, as it reads after because.
+export const heldBecause = (why: string) => why.replace(/^consent not granted for (.+)$/, (_, p: string) => `the visitor hadn't said yes to ${p.split(/, ?/).map((x) => purposeLabel(x).toLowerCase()).join(" and ")}`);
+// A file's source as people know it.
+export const sourceName = (s: string) => (s === "csv-import" ? "A file" : s.startsWith("ad-costs-") ? "Ad costs you added" : s);
 // A status as it heads a badge or a legend: Sent, Failed.
 export const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 

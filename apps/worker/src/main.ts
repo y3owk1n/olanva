@@ -52,7 +52,7 @@ const loops = [
   every("privacy requests", 2000, () => runPrivacy({ ...deps, s3, bucket })),
   every("erasure status", 3_600_000, () => pollErasures(deps)),
   every("export expiry", 3_600_000, () => expireExports(db)),
-  every("alerts", 60_000, () => checkAlerts({ db, now: systemClock, secretKey: key, ...(mail ? { mail } : {}) })),
+  every("alerts", 60_000, () => checkAlerts({ db, now: systemClock, secretKey: key, publicUrl: process.env["FW_PUBLIC_URL"] ?? "", ...(mail ? { mail } : {}) })),
   every("exchange rates", 5 * 60_000, rateReader({ db, now: systemClock, url: process.env["FW_RATES_URL"] || undefined })),
   every("weekly summaries", 5000, async () => void (await sendSummaries({ db, now: systemClock, secretKey: key, publicUrl: process.env["FW_PUBLIC_URL"] ?? "", ...(mail ? { mail } : {}) }))),
   every("dedup prune", 3_600_000, async () => void (await pruneIngestDedup(db))),

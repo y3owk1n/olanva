@@ -13,6 +13,7 @@ const rule = z
     name: z.string().trim().min(1).max(100),
     // silence: nothing has come from a source for the window (B189).
     kind: z.enum(["dead", "volume", "silence"]),
+    // * is every tool.
     destination: z.string().optional(),
     source: z.string().optional(),
     event: z.string().optional(),
