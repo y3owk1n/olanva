@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp } from "lucide-react";
 import { Area, CartesianGrid, ComposedChart, Line, XAxis, YAxis } from "recharts";
 import { ChartContainer, ChartTooltip } from "@/components/ui/chart";
 import { count } from "@/lib/format";
-import { money, percent, share, type Performance, type Totals } from "@/lib/insights";
+import { before, money, percent, share, type Performance, type Totals } from "@/lib/insights";
 import { cn } from "@/lib/utils";
 
 type Metric = { key: string; label: string; value: (t: Totals) => number; show: (n: number) => string; axis?: (n: number) => string; plain?: true };
@@ -109,10 +109,10 @@ export function Numbers({ p, faded = false, footer, height = "h-64" }: { p: Perf
           {p.previous && (
             <>
               <span className="flex items-center gap-2">
-                <span className="h-0.5 w-4 rounded-full bg-flow" aria-hidden /> These {p.days} days
+                <span className="h-0.5 w-4 rounded-full bg-flow" aria-hidden /> {p.days === 1 ? "This day" : `These ${p.days} days`}
               </span>
               <span className="flex items-center gap-2">
-                <span className="h-0.5 w-4 rounded-full bg-muted-foreground/45" aria-hidden /> The {p.days} days before
+                <span className="h-0.5 w-4 rounded-full bg-muted-foreground/45" aria-hidden /> {before(p.days).replace(/^t/, "T")}
               </span>
             </>
           )}
@@ -171,14 +171,22 @@ function Tip({ day, now, before, label, days }: { day: string; now: string; befo
 }
 
 // A ranked list, longest bar first, each row its name, its number and what else there is to say.
-export function Ranked({ label, rows }: { label: string; rows: { key: string; name: string; size: number; value: string; note?: string; quiet?: boolean }[] }) {
+type RankedRow = { key: string; name: string; size: number; value: string; note?: string; quiet?: boolean };
+// onPick: what picking a row does, such as narrowing the page to it.
+export function Ranked({ label, rows, onPick }: { label: string; rows: RankedRow[]; onPick?: (key: string, row: RankedRow) => void }) {
   const top = Math.max(...rows.map((r) => r.size), 0);
   return (
     <ol aria-label={label} className="grid gap-4">
       {rows.map((r) => (
         <li key={r.key}>
           <div className="mb-1.5 flex items-baseline justify-between gap-4">
-            <span className={cn("min-w-0 truncate font-medium", r.quiet && "text-muted-foreground")}>{r.name}</span>
+            {onPick ? (
+              <button type="button" title={`Only ${r.name}`} onClick={() => onPick(r.key, r)} className={cn("min-w-0 truncate rounded-sm text-left font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50", r.quiet && "text-muted-foreground")}>
+                {r.name}
+              </button>
+            ) : (
+              <span className={cn("min-w-0 truncate font-medium", r.quiet && "text-muted-foreground")}>{r.name}</span>
+            )}
             <span className="shrink-0 font-semibold">{r.value}</span>
           </div>
           <div className="h-2 overflow-hidden rounded-r-sm bg-secondary">

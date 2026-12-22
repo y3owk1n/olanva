@@ -9,7 +9,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Skeleton } from "@/components/ui/skeleton";
 import { count, plural } from "@/lib/format";
 import { exampleJourneys } from "@/lib/example";
-import { did, didInline, leak, leakLine, notYet, percent, share, useJourneys, useRange, type Journeys, type Model } from "@/lib/insights";
+import { spanOf, did, didInline, leak, leakLine, notYet, percent, share, useJourneys, useRange, type Journeys, type Model } from "@/lib/insights";
 import { cn } from "@/lib/utils";
 import { can, Failed, useWorkspace } from "@/lib/workspace";
 import { Card, CreditPicker, NothingYet, RangePicker } from "./performance";
@@ -41,7 +41,7 @@ export function JourneysPage() {
       {!j ? (
         <Skeleton className="h-[32rem] rounded-xl" />
       ) : !j.reached[0] ? (
-        <NothingYet title={`No visitors in the last ${j.days} days`} page="Journeys" example={<Way j={exampleJourneys(j.kind)} model="last" usual onChannel={() => {}} set={() => {}} />}>
+        <NothingYet title={`No visitors in ${spanOf(j)}`} page="Journeys" example={<Way j={exampleJourneys(j.kind)} model="last" usual onChannel={() => {}} set={() => {}} />}>
           Journeys draw themselves from your visitors, once they allow an id.
         </NothingYet>
       ) : (

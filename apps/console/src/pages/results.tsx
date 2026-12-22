@@ -10,11 +10,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { Workspace } from "@/lib/api";
 import { count, plural } from "@/lib/format";
-import { money, percent, useRange, type Performance, type Side } from "@/lib/insights";
+import { spanOf, money, percent, useRange, type Performance, type Side } from "@/lib/insights";
 import { busy, isNew, leftOut, sells, together, useBrands, type Brand } from "@/lib/results";
 import { cn } from "@/lib/utils";
 import { useMe, useWorkspaces } from "@/lib/workspace";
-import { RangePicker } from "./performance";
+import { RangePicker } from "@/components/range-picker";
 
 // The currency most of them report in, until someone picks another.
 function usual(list: Workspace[]): string {
@@ -107,7 +107,7 @@ function said(p: Performance, counted: Brand[]): string {
   const [now, was, top] = [main(p), before(p), counted[0]];
   const what = p.kind === "leads" ? "Leads" : "Sales";
   const most = counted.length > 1 && top && main(top.p!) > 0 ? ` ${top.w.name} brought ${percent(main(top.p!) / now)}.` : "";
-  if (!was) return `${plural(counted.length, "brand")} in the last ${p.days} days.${most}`;
+  if (!was) return `${plural(counted.length, "brand")} in ${spanOf(p)}.${most}`;
   const move = now / was - 1;
   return `${what} across ${plural(counted.length, "brand")} are ${Math.abs(move) < 0.005 ? "the same as" : `${move > 0 ? "up" : "down"} ${percent(Math.abs(move))} on`} the ${p.days} days before.${most}`;
 }

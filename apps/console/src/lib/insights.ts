@@ -4,12 +4,21 @@ import type { Side, Spend, Totals } from "@olanva/insights/words";
 import { get } from "@/lib/api";
 import { useWorkspace } from "@/lib/workspace";
 
+// B318: the facts of a visit a report can be narrowed to.
+export type Fact = "channel" | "campaign" | "content" | "term" | "page" | "country" | "device" | "host";
+export type Only = Partial<Record<Fact, string>>;
+export const FACTS: Record<Fact, string> = { channel: "Channel", campaign: "Campaign", content: "Ad", term: "Search words", page: "Landing page", country: "Country", device: "Device", host: "Site before" };
+
 type Brought = { visitors: number; orders: number; qualified: number; won: number; sales: number };
 export * from "@olanva/insights/words";
 export type Model = "last" | "first";
 export type Performance = {
   since: string | null;
   days: number;
+  // The first and last day shown, and what it is filtered by (B318, B319).
+  from: string;
+  to: string;
+  only: Only | null;
   kind: Side;
   // The sides the workspace sells by, and one it gets events for but does not show (B251).
   views: Side[];
@@ -67,13 +76,35 @@ export type Company = {
 export type Did = { eventId: string; at: string; type: string; name: string | null; products: { id: string; name: string | null }[]; value: number | null; currency: string | null; page: string | null };
 export type Visit = { at: string; until: string; channel: string | null; campaign: string | null; source: string; place: string | null; did: Did[] };
 
-export const RANGES = { "7": "7 days", "30": "30 days", "90": "90 days" };
+export const RANGES: Record<string, string> = { "7": "7 days", "30": "30 days", "90": "90 days" };
+// B319: more of them, by name so a kept link still means it next month.
+export const NAMED: Record<string, string> = { "1": "Today", yesterday: "Yesterday", month: "This month", "last-month": "Last month" };
+const DATES = /^(\d{4}-\d{2}-\d{2})\.(\d{4}-\d{2}-\d{2})$/;
+const dayAt = (d: Date) => d.toLocaleDateString("en-CA");
+// What the api is asked for a range: some days up to now, or the first and the last.
+export function asked(range: string): Record<string, string> {
+  const own = DATES.exec(range);
+  if (own) return { from: own[1]!, to: own[2]! };
+  const now = new Date();
+  const [y, m, d] = [now.getFullYear(), now.getMonth(), now.getDate()];
+  if (range === "yesterday") return { from: dayAt(new Date(y, m, d - 1)), to: dayAt(new Date(y, m, d - 1)) };
+  if (range === "month") return { from: dayAt(new Date(y, m, 1)), to: dayAt(now) };
+  if (range === "last-month") return { from: dayAt(new Date(y, m - 1, 1)), to: dayAt(new Date(y, m, 0)) };
+  return { days: range };
+}
+const known = (range: string) => range in RANGES || range in NAMED || DATES.test(range);
+const short = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString("en", { day: "numeric", month: "short", ...(day.slice(0, 4) !== String(new Date().getFullYear()) && { year: "numeric" }) });
+// The days in words, as they follow "in": the last 30 days, or Dec 1 to Dec 15.
+export function spanOf(p: { days: number; from?: string; to?: string }): string {
+  if (!p.from || !p.to || p.to === dayAt(new Date())) return p.days === 1 ? "today" : `the last ${p.days} days`;
+  return p.from === p.to ? short(p.from) : `${short(p.from)} to ${short(p.to)}`;
+}
 const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 // The range is in the address, so Performance and Journeys keep it and a link carries it.
-export function useRange(usual: keyof typeof RANGES = "30") {
+export function useRange(usual = "30") {
   const [params, setParams] = useSearchParams();
-  const asked = params.get("days") ?? usual;
+  const range = params.get("days") ?? usual;
   const set = (changes: Record<string, string | string[] | null>) =>
     setParams(
       (now) => {
@@ -86,23 +117,51 @@ export function useRange(usual: keyof typeof RANGES = "30") {
       },
       { replace: true },
     );
-  return { days: asked in RANGES ? asked : usual, model: (params.get("credit") === "first" ? "first" : "last") as Model, steps: params.getAll("step"), view: (params.get("side") === "leads" ? "leads" : "shop") as Side, set };
+  const only = Object.fromEntries((Object.keys(FACTS) as Fact[]).flatMap((f) => (params.has(`only.${f}`) ? [[f, params.get(`only.${f}`)!]] : []))) as Only;
+  // Narrowed to one fact more, or back out of it with null.
+  const narrow = (fact: Fact, value: string | null, along: Only = {}) => set({ [`only.${fact}`]: value, ...Object.fromEntries(Object.entries(along).map(([f, v]) => [`only.${f}`, v])) });
+  return { only, narrow, days: known(range) ? range : usual, model: (params.get("credit") === "first" ? "first" : "last") as Model, steps: params.getAll("step"), view: (params.get("side") === "leads" ? "leads" : "shop") as Side, set };
 }
 
-export function usePerformance(days: string, model: Model = "last", view: Side = "shop") {
+export function usePerformance(days: string, model: Model = "last", view: Side = "shop", only: Only = {}) {
   const { path } = useWorkspace();
   // The last picture stays while the next one is worked out.
-  return useQuery({ queryKey: ["performance", path, days, model, view], queryFn: () => get<Performance>(`${path}/performance?${new URLSearchParams({ days, model, view, tz })}`), placeholderData: keepPreviousData, staleTime: 60_000, refetchInterval: 120_000 });
+  return useQuery({ queryKey: ["performance", path, days, model, view, only], queryFn: () => get<Performance>(`${path}/performance?${new URLSearchParams({ ...asked(days), model, view, tz, ...only })}`), placeholderData: keepPreviousData, staleTime: 60_000, refetchInterval: 120_000 });
 }
 export function useJourneys(days: string, model: Model, steps: string[], view: Side = "shop") {
   const { path } = useWorkspace();
-  const q = new URLSearchParams({ days, model, view, tz });
+  const q = new URLSearchParams({ ...asked(days), model, view, tz });
   for (const s of steps) q.append("step", s);
   return useQuery({ queryKey: ["journeys", path, q.toString()], queryFn: () => get<Journeys>(`${path}/journeys?${q}`), placeholderData: keepPreviousData, staleTime: 60_000 });
 }
 
+// B320: visitors and sales by one fact of the visit.
+export type By = "page" | "exit" | "country" | "device" | "content" | "term" | "host";
+export type Broken = { name: string | null; note: string | null; visitors: number; visits: number; quick: number; orders: number; won: number; sales: number };
+export function useBreakdown(by: By, days: string, model: Model, view: Side, only: Only) {
+  const { path } = useWorkspace();
+  return useQuery({ queryKey: ["breakdown", path, by, days, model, view, only], queryFn: () => get<{ currency: string | null; rows: Broken[] }>(`${path}/breakdown?${new URLSearchParams({ by, ...asked(days), model, view, tz, ...only })}`), staleTime: 60_000 });
+}
+// B321
+export type Here = { people: number; pages: { name: string | null; people: number }[]; channels: { name: string | null; people: number }[]; countries: { name: string | null; people: number }[] };
+export function useHere() {
+  const { path } = useWorkspace();
+  return useQuery({ queryKey: ["here", path], queryFn: () => get<Here>(`${path}/here`), refetchInterval: 15_000 });
+}
+const countries = new Intl.DisplayNames("en", { type: "region" });
+export const countryName = (code: string) => {
+  try {
+    return countries.of(code) ?? code;
+  } catch {
+    return code;
+  }
+};
+const DEVICES: Record<string, string> = { phone: "Phones", tablet: "Tablets", computer: "Computers" };
+// A fact's value as people say it. Empty is the visits that don't say.
+export const factName = (f: Fact | By, v: string | null) => (!v ? { page: "No page known", exit: "No page known", country: "Not known", device: "Not known", content: "No ad named", term: "No words named", host: "No site before", channel: "Not known", campaign: "No campaign" }[f] : f === "country" ? countryName(v) : f === "device" ? (DEVICES[v] ?? v) : v);
+
 // find is asked of the server, which looks through every company and not only those listed.
 export function useCompanies(days: string, find: string) {
   const { path } = useWorkspace();
-  return useQuery({ queryKey: ["companies", path, days, find], queryFn: () => get<{ days: number; total: number; companies: Company[] }>(`${path}/companies?${new URLSearchParams({ days, tz, ...(find && { q: find }) })}`), placeholderData: keepPreviousData, staleTime: 60_000 });
+  return useQuery({ queryKey: ["companies", path, days, find], queryFn: () => get<{ days: number; total: number; companies: Company[] }>(`${path}/companies?${new URLSearchParams({ ...asked(days), tz, ...(find && { q: find }) })}`), placeholderData: keepPreviousData, staleTime: 60_000 });
 }

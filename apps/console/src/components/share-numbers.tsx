@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { count } from "@/lib/format";
-import { money, productName, spendLine, whatChanged, type Performance } from "@/lib/insights";
+import { FACTS, factName, money, productName, spanOf, spendLine, whatChanged, type Fact, type Performance } from "@/lib/insights";
 
 type Cell = string | number | null;
 
@@ -45,7 +45,8 @@ function headlines(p: Performance): string {
   const t = p.totals;
   const leads = p.kind === "leads";
   return [
-    `The last ${p.days} days`,
+    spanOf(p).replace(/^./, (c) => c.toUpperCase()),
+    ...(p.only ? [`Only ${Object.entries(p.only).map(([f, v]) => `${FACTS[f as Fact].toLowerCase()} ${factName(f as Fact, v)}`).join(", ")}`] : []),
     whatChanged(p),
     "",
     ...(leads ? [`Leads: ${count(t.orders)}`, `Sales closed: ${count(t.won)}`, `Won revenue: ${money(t.sales, p.currency)}`] : [`Sales: ${money(t.sales, p.currency)}${p.refunds.count ? `, after ${money(p.refunds.amount, p.currency)} refunded` : ""}`, `Orders: ${count(t.orders)}`, `Visitors: ${count(t.visitors)}`]),

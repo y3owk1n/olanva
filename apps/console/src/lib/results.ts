@@ -1,6 +1,6 @@
 import { useQueries } from "@tanstack/react-query";
 import { get, type Workspace } from "@/lib/api";
-import type { Performance, Side, Totals } from "@/lib/insights";
+import { asked, type Performance, type Side, type Totals } from "@/lib/insights";
 
 // B311: several workspaces' numbers as one. Each comes from its own Performance, so the two never
 // disagree, and only from workspaces the person is in.
@@ -13,7 +13,7 @@ export function useBrands(list: Workspace[], side: Side, days: string, currency:
   return useQueries({
     queries: list.map((w) => ({
       queryKey: ["performance", `/w/${w.id}`, days, "last", side, currency],
-      queryFn: () => get<Performance>(`/w/${w.id}/performance?${new URLSearchParams({ days, model: "last", view: side, tz, currency: currency! })}`),
+      queryFn: () => get<Performance>(`/w/${w.id}/performance?${new URLSearchParams({ ...asked(days), model: "last", view: side, tz, currency: currency! })}`),
       enabled: !!currency,
       staleTime: 60_000,
     })),

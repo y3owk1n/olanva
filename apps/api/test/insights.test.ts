@@ -21,8 +21,8 @@ async function setup() {
   const s = await shop(h, { destinations: {} }, {});
   expect((await s.publish({ plan: { "*": { unplanned: "allow" } } })).status).toBe(200);
   let n = 0;
-  const visit = async (who: string, daysAgo: number, from: { campaign?: object; referrer?: string; url?: string }, did: { event: string; properties?: object; id?: string }[] = []) => {
-    const context = { ...ads, ...(from.campaign && { campaign: from.campaign }), page: { url: from.url ?? "https://shop.example/", referrer: from.referrer ?? "" } };
+  const visit = async (who: string, daysAgo: number, from: { campaign?: object; referrer?: string; url?: string; more?: object }, did: { event: string; properties?: object; id?: string }[] = []) => {
+    const context = { ...ads, ...(from.campaign && { campaign: from.campaign }), page: { url: from.url ?? "https://shop.example/", referrer: from.referrer ?? "" }, ...from.more };
     const base = { anonymousId: who, context };
     const batch = [{ type: "page", messageId: `m${++n}`, ...base }, ...did.map((e) => ({ type: "track", event: e.event, messageId: e.id ?? `m${++n}`, properties: e.properties ?? {}, ...base }))];
     await s.collect(batch);
@@ -63,7 +63,7 @@ test("B246 performance counts each order once, keeps other currencies apart, and
   await s.visit("a", 13.2, {});
   await s.visit("d", 9, {}, [order(40, "o4")]);
   expect((await s.performance()).previous).toMatchObject({ sales: 40, orders: 1, visitors: 2, buyers: 1 });
-  expect((await s.mia.get(`${s.path}/performance?days=8`)).status).toBe(400);
+  expect((await s.mia.get(`${s.path}/performance?days=400`)).status).toBe(400);
   expect((await s.mia.get(`${s.path}/performance?tz=Mars/Base`)).status).toBe(400);
 });
 
@@ -508,4 +508,45 @@ test("B311 a workspace's numbers can be asked for in another currency, at the ra
   expect([p.currency, p.totals.sales]).toEqual(["MYR", 400]);
   expect((await s.performance()).totals.sales).toBe(100);
   expect((await s.mia.get(`${s.path}/performance?days=7&currency=nope`)).status).toBe(400);
+});
+
+test("B316 B317 B318 B320 sales split by page, country, device and ad, and a page narrowed to one shows only what it brought", async () => {
+  const s = await setup();
+  const PHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148";
+  const come = (who: string, daysAgo: number, path: string, country: string, agent: string, campaign: object | undefined, did: Parameters<typeof s.visit>[3] = []) => s.visit(who, daysAgo, { url: `https://shop.example${path}`, ...(campaign && { campaign }), more: { location: { country }, userAgent: agent } }, did);
+  const meta = (content: string) => ({ source: "facebook", medium: "paid_social", name: "spring", content, term: "figs" });
+  await come("a", 3, "/sale/", "MY", PHONE, meta("video"), [order(100, "o1")]);
+  await come("b", 2, "/sale", "SG", "Mozilla/5.0 (Windows NT 10.0)", meta("photo"), [order(40, "o2")]);
+  await come("c", 2, "/", "SG", PHONE, undefined, [order(7, "o3")]);
+  await come("d", 1, "/", "MY", PHONE, undefined);
+  const by = async (k: string, q = "") => (await s.mia.get(`${s.path}/breakdown?by=${k}&days=7${q}`)).body.rows.map((r: any) => [r.name, r.visitors, r.orders, r.sales]);
+  expect(await by("page")).toEqual([["/sale", 2, 2, 140], ["/", 2, 1, 7]]);
+  expect(await by("country")).toEqual([["MY", 2, 1, 100], ["SG", 2, 2, 47]]);
+  expect(await by("device")).toEqual([["phone", 3, 2, 107], ["computer", 1, 1, 40]]);
+  expect(await by("content")).toEqual([["video", 1, 1, 100], ["photo", 1, 1, 40], [null, 2, 1, 7]]);
+  expect(await by("term", "&country=SG")).toEqual([["figs", 1, 1, 40], [null, 1, 1, 7]]);
+  expect((await s.mia.get(`${s.path}/breakdown?by=password`)).status).toBe(400);
+
+  const only = async (q: string) => { const p = await s.performance(`days=7&${q}`); return [p.totals.sales, p.totals.orders, p.totals.visitors, p.products[0]?.units ?? 0, p.spend]; };
+  expect(await only("country=SG")).toEqual([47, 2, 2, 2, null]);
+  expect(await only("country=SG&device=phone")).toEqual([7, 1, 1, 1, null]);
+  expect(await only("channel=Paid social")).toEqual([140, 2, 2, 2, null]);
+  expect(await only("content=")).toEqual([7, 1, 2, 1, null]);
+  expect(await only("page=/nowhere")).toEqual([0, 0, 0, 0, null]);
+});
+
+test("B319 B321 any whole days can be asked for, where the viewer is, and who is here now", async () => {
+  const s = await setup();
+  await s.visit("v1", 3, {}, [order(100, "d1")]);
+  await s.visit("v2", 1, {}, [order(10, "d2")]);
+  const day = (n: number) => new Date(now - n * DAY).toISOString().slice(0, 10);
+  const asked = async (from: number, to: number) => { const p = await s.performance(`from=${day(from)}&to=${day(to)}`); return [p.from, p.to, p.days, p.series.length, p.totals.sales]; };
+  expect(await asked(3, 3)).toEqual([day(3), day(3), 1, 1, 100]);
+  expect(await asked(3, 1)).toEqual([day(3), day(1), 3, 3, 110]);
+  // Up to now, when it ends today or later.
+  expect((await s.performance(`from=${day(1)}&to=${day(0)}`)).totals.sales).toBe(10);
+  for (const q of [`from=${day(1)}&to=${day(3)}`, "from=yesterday&to=today", "from=2020-01-01&to=2026-01-01"]) expect((await s.mia.get(`${s.path}/performance?${q}`)).status, q).toBe(400);
+  expect((await s.mia.get(`${s.path}/here`)).body.people).toBe(0);
+  await s.visit("v3", 1 / 1440, { url: "https://shop.example/figs" });
+  expect((await s.mia.get(`${s.path}/here`)).body).toMatchObject({ people: 1, pages: [{ name: "/figs", people: 1 }], channels: [{ name: "Direct", people: 1 }] });
 });

@@ -2,7 +2,7 @@ import { Link } from "react-router";
 import { Cable } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { count } from "@/lib/format";
-import { money, percent, share, type Performance } from "@/lib/insights";
+import { spanOf, money, percent, share, type Performance } from "@/lib/insights";
 import { cn } from "@/lib/utils";
 
 // Light to dark as a lead gets closer to money.
@@ -20,7 +20,7 @@ export function Pipeline({ p }: { p: Performance }) {
   const top = Math.max(1, ...rows.map((c) => Math.max(c.orders, c.qualified, c.won)));
   // Claimed only from ten leads up. Fewer is luck.
   const best = [...rows].filter((c) => c.orders >= 10 && c.channel !== "Not known").sort((a, b) => share(b.won, b.orders) - share(a.won, a.orders))[0];
-  if (!rows.length) return <p className="text-muted-foreground">No leads in these {p.days} days.</p>;
+  if (!rows.length) return <p className="text-muted-foreground">No leads in {spanOf(p)}.</p>;
   return (
     <>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-sm">

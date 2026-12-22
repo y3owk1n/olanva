@@ -760,6 +760,17 @@ payload a destination module produces. The tag is the build order step in
 - B317 [12] A visit knows its country and whether it was a phone, a tablet or a computer. The
   country is what the site's own platform says, or by a list that ships with Olanva, so an
   address is asked about nowhere else, and nothing nearer than a country is kept.
+- B318 [12] Performance can be narrowed to one channel, campaign, ad, search words, landing page,
+  country, device or site before, or several of these at once, by picking a row. Every number
+  is then of those visits and what they brought, the time before too. Ad spend is left out, as
+  it can't be split that way. The address keeps it, so a link shows the same.
+- B319 [12] Performance, Journeys, Companies and Results take today, yesterday, this month, last
+  month or any days up to a year, whole where the viewer is, compared with as many before.
+- B320 [12] Performance shows visitors, how many left at once, orders and sales by landing page,
+  country, device, ad, search words and the site before, and which pages people leave from.
+  Each split adds up to the sales whose visit is known.
+- B321 [12] Performance says how many people did something on the site in the last five minutes,
+  what they look at, how they came and from which countries.
 - B309 [12] An admin downloads every person and each workspace they can open, with their role,
   where it comes from, when it ends, when they were last here and whether they have a
   second step.

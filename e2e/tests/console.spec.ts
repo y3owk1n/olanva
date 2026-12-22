@@ -2210,6 +2210,36 @@ test("B314 an admin has the log sent to their own address, which has to take a t
   }
 });
 
+test("B318 B319 B320 a marketer narrows Performance to one country and other days, and the link keeps it", async ({ page }) => {
+  const kit = await app.user("Kit");
+  const ws = await app.workspace("Kit's shop", [[kit, "owner"]]);
+  const { fromWeb, consent } = await app.sources(ws);
+  for (const [who, country, value] of [["m", "MY", 100], ["s", "SG", 40]] as const) {
+    const me = await consent(["analytics", "marketing"]);
+    const base = { anonymousId: me.anonymousId, context: { ...me.context, location: { country }, page: { url: `https://shop.example/${who}`, referrer: "" } } };
+    expect((await fromWeb([{ type: "page", messageId: `kit-p-${who}`, ...base }, { type: "track", event: "Order Completed", messageId: `kit-o-${who}`, properties: { order_id: `kit-${who}`, value, currency: "USD" }, ...base }], me.cookie)).status).toBe(200);
+  }
+  await app.work();
+  await signIn(page, kit);
+  await page.goto(`${app.url}/w/${ws}/performance`);
+  await expect(page.getByText("2 people on your site now")).toBeVisible();
+  const numbers = page.getByRole("region", { name: "Your numbers" });
+  await expect(numbers).toContainText("$140");
+  await page.getByRole("tab", { name: "Countries" }).click();
+  await page.getByRole("table", { name: "Countries" }).getByRole("button", { name: "Singapore" }).click();
+  await expect(numbers).toContainText("$40");
+  await page.getByRole("button", { name: "Other dates" }).click();
+  await page.getByRole("button", { name: "Yesterday" }).click();
+  await expect(page.getByText(/^Nobody came that way in/)).toBeVisible();
+  await page.goBack();
+  await page.goto(`${app.url}/w/${ws}/performance?days=1&only.country=SG`);
+  await expect(numbers).toContainText("$40");
+  await page.getByRole("button", { name: "Stop showing only Singapore" }).click();
+  await expect(numbers).toContainText("$140");
+  await page.setViewportSize({ width: 390, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});
+
 test("B277 an empty workspace shows an example of its numbers with the next step, until the first event", async ({ page }) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("New shop", [[mia, "owner"]]);

@@ -106,6 +106,44 @@ export async function gather(tx: Tx, ws: string, kinds: Kind[], from: number, to
 // Someone, for counting. A number takes a quarter of the room an id does, and two people would share
 // one only among billions.
 export const who = sql`hashtextextended(person, 0)`;
+// How a visit came, in one word for matching.
+const wayOf = (r: Touch) => [r.source, r.medium, r.click, r.host].map((x) => x ?? "").join("\u001f");
+// The visits a filter keeps, as a condition on a visit v. A channel is worked out here and not in the
+// database, so it is first turned into the ways of coming that make it.
+async function kept(tx: Tx, w: Window, from: number): Promise<SQL> {
+  if (!w.only) return sql`true`;
+  const { channel, ...rest } = w.only;
+  const parts = Object.entries(rest).map(([k, x]) => (x === "" ? sql`v.${sql.identifier(k)} is null` : sql`v.${sql.identifier(k)} = ${x}`));
+  if (channel !== undefined) {
+    const ways = (await tx.execute<Touch>(sql`select source, medium, click, host from visits where workspace_id = ${w.ws} and until >= ${iso(from)} and at < ${iso(w.to)} group by 1, 2, 3, 4`)).rows;
+    const ok = ways.filter((r) => channelOf(r) === channel).map(wayOf);
+    parts.push(sql`concat_ws(chr(31), coalesce(v.source, ''), coalesce(v.medium, ''), coalesce(v.click, ''), coalesce(v.host, '')) = any(${sql.param(ok)}::text[])`);
+  }
+  return sql`(${sql.join(parts, sql` and `)})`;
+}
+
+// Each thing in ol_sold with the visit that brought it (B247). A lead's later stages belong to what
+// brought them before they became one (B251). With a filter, what another visit brought is taken out
+// of ol_sold too, so every number after it is of the same visits.
+async function credit(tx: Tx, w: Window, model: Model, keep: SQL) {
+  const { ws } = w;
+  const look = LOOKBACK[w.kind];
+  const leads = w.kind === "leads";
+  await tx.execute(sql`drop table if exists pg_temp.ol_earned`);
+  await tx.execute(sql`create temp table ol_earned on commit drop as
+    with firsts as (select ${person} as person, min(${happened}) as at from events e ${known} where e.workspace_id = ${ws} and e.name = 'Lead Created' and ${leads}::boolean group by 1),
+    anchored as (select s.*, least(s.bought, coalesce(f.at, s.bought)) as anchor from ol_sold s left join firsts f on f.person = s.person ${w.only ? sql`` : sql`where s.at >= ${iso(w.from)}`})
+    select s.kind, s.id, s.at, s.value, s.n, v.person is not null as found, v.source, v.medium, v.campaign, v.click, v.host, v.content, v.term, v.page, v.country, v.device
+    from anchored s left join lateral (
+      select v.*, (source is null and click is null and host is null) as direct from visits v
+      where workspace_id = ${ws} and v.person = s.person and v.until > s.anchor - make_interval(days => ${look}::int) and v.at > s.anchor - make_interval(days => ${look}::int) and v.at <= s.anchor + interval '1 minute' and v.at < ${iso(w.to)}
+      order by ${pick(model)} limit 1
+    ) v on true`);
+  if (!w.only) return;
+  await tx.execute(sql`delete from ol_earned v where not coalesce(${w.only.channel === NOT_KNOWN ? sql`not v.found` : sql`v.found and ${keep}`}, false)`);
+  await tx.execute(sql`delete from ol_sold s where not exists (select 1 from ol_earned e where e.kind = s.kind and e.id = s.id and e.n = s.n)`);
+}
+
 // Room to count everyone in memory. Postgres' own 4 MB sends a busy shop's to disk.
 export async function roomy(tx: Tx): Promise<void> {
   await tx.execute(sql`set local work_mem = '128MB'`);
@@ -116,11 +154,20 @@ const pick = (model: Model) => (model === "last" ? sql`direct, v.at desc` : sql`
 // kind is the side shown. A workspace that sells both ways has two, and also is one it gets
 // events for but does not show (B251).
 export type Model = "last" | "first";
-export type Window = { ws: string; conversion: string; kind: "shop" | "leads"; money: Reporting; views: ("shop" | "leads")[]; also: "shop" | "leads" | null; tz: string; days: number; from: number; to: number };
+export type Window = { ws: string; conversion: string; kind: "shop" | "leads"; money: Reporting; views: ("shop" | "leads")[]; also: "shop" | "leads" | null; tz: string; days: number; from: number; to: number; only?: Only };
+
+// B318: only the visits, and what they brought, that came by one channel, began on one page and so on.
+// An empty value is the ones that don't say.
+export const FACTS = ["channel", "campaign", "content", "term", "page", "country", "device", "host"] as const;
+export type Fact = (typeof FACTS)[number];
+export type Only = Partial<Record<Fact, string>>;
 
 // view is the side asked for, taken only when the workspace has it.
-export async function windowOf(tx: Tx, ws: string, q: { days: number; tz: string; view?: string | undefined }, now: number): Promise<Window> {
-  const { days, tz } = q;
+export async function windowOf(tx: Tx, ws: string, q: { days: number; tz: string; view?: string | undefined; between?: { from: string; to: string } | undefined; only?: Only | undefined }, now: number): Promise<Window> {
+  const { tz, between } = q;
+  // B319: whole days where the viewer is, the last one up to now when it is today.
+  const [span] = between ? (await tx.execute<{ from: string; to: string; days: number }>(sql`select (${between.from}::date::timestamp at time zone ${tz}) as from, ((${between.to}::date + 1)::timestamp at time zone ${tz}) as to, (${between.to}::date - ${between.from}::date + 1)::int as days`)).rows : [];
+  const days = span?.days ?? q.days;
   const [w] = await tx.select({ kind: workspaces.kind }).from(workspaces).where(eq(workspaces.id, ws));
   // From the start of the first day where the viewer is, so each bar is a whole day.
   const [start] = (await tx.execute<{ at: string }>(sql`select ((date_trunc('day', ${iso(now)} at time zone ${tz}) - make_interval(days => ${days - 1})) at time zone ${tz}) as at`)).rows;
@@ -128,7 +175,7 @@ export async function windowOf(tx: Tx, ws: string, q: { days: number; tz: string
   const kind = views.find((v) => v === q.view) ?? views[0]!;
   const hidden = w!.kind === "both" ? null : w!.kind === "shop" ? "leads" : "shop";
   const [seen] = hidden ? (await tx.execute(sql`select 1 from events where workspace_id = ${ws} and name in (${hidden === "leads" ? sql`'Lead Created', 'Deal Won'` : sql`'Order Completed'`}) and received_at > ${iso(now - 30 * DAY)} limit 1`)).rows : [];
-  return { ws, tz, days, kind, money: await reportingCurrency(tx, ws), views, also: seen ? hidden : null, conversion: kind === "leads" ? "Lead Created" : "Order Completed", from: new Date(start!.at).getTime(), to: now };
+  return { ws, tz, days, kind, money: await reportingCurrency(tx, ws), views, also: seen ? hidden : null, conversion: kind === "leads" ? "Lead Created" : "Order Completed", from: new Date(span?.from ?? start!.at).getTime(), to: span ? Math.min(now, new Date(span.to).getTime()) : now, ...(q.only && Object.keys(q.only).length && { only: q.only }) };
 }
 
 
@@ -149,6 +196,8 @@ export async function performance(tx: Tx, w: Window, model: Model) {
   const money = sql`coalesce(sum(value), 0)::float8`;
   await roomy(tx);
   await gather(tx, ws, w.views.length > 1 ? ["order", "lead", "qualified", "won"] : [main, "qualified", "won"], compare ? before : w.from, w.to, currency, !leads);
+  const keep = await kept(tx, w, compare ? before : w.from);
+  await credit(tx, w, model, keep);
   // What was paid in each currency, and what of it no rate is known for (D39).
   const paidRows = (
     await tx.execute<{ currency: string | null; orders: number; amount: number; value: number | null; bare: number; blank: number }>(sql`
@@ -181,7 +230,7 @@ export async function performance(tx: Tx, w: Window, model: Model) {
   // Who came each day, and who of them bought the day they came.
   const came = (
     await tx.execute<{ past: boolean; d: string | null; visitors: number; buyers: number }>(sql`
-      with came as (${sql.join(spans.map((s) => sql`select ${s.past}::boolean as past, ${who} as person, ${day(sql`greatest(at, ${iso(s.from)})`)} as d from visits where workspace_id = ${ws} and until >= ${iso(s.from)} and at < ${iso(s.to)} group by 2, 3`), sql` union all `)}),
+      with came as (${sql.join(spans.map((s) => sql`select ${s.past}::boolean as past, ${who} as person, ${day(sql`greatest(at, ${iso(s.from)})`)} as d from visits v where workspace_id = ${ws} and until >= ${iso(s.from)} and at < ${iso(s.to)} and ${keep} group by 2, 3`), sql` union all `)}),
       bought as (select at < ${iso(w.from)} as past, ${who} as person, ${day(sql`at`)} as d from ol_sold where kind = ${main} and n = 1 and person is not null and (at >= ${iso(w.from)} or at < ${iso(w.to - w.days * DAY)}) group by 1, 2, 3)
       select ${shown(sql`past`, sql`d`)}, count(*)::int as visitors, count(b.person)::int as buyers from came c left join bought b using (past, person, d) group by past, d
       union all
@@ -195,24 +244,10 @@ export async function performance(tx: Tx, w: Window, model: Model) {
   // to what brought them before they became one (B251).
   type Raw = Touch & { campaign: string | null };
   type Earned = Raw & { kind: Kind; found: boolean; n: number; sales: number };
-  const look = LOOKBACK[w.kind];
-  const earned = (
-    await tx.execute<Earned>(sql`
-      with firsts as (select ${person} as person, min(${happened}) as at from events e ${known} where e.workspace_id = ${ws} and e.name = 'Lead Created' and ${leads}::boolean group by 1),
-      anchored as (select s.*, least(s.bought, coalesce(f.at, s.bought)) as anchor from ol_sold s left join firsts f on f.person = s.person where s.at >= ${iso(w.from)}),
-      earned as (
-        select s.kind, s.value, s.n, v.person is not null as found, v.source, v.medium, v.campaign, v.click, v.host
-        from anchored s left join lateral (
-          select v.*, (source is null and click is null and host is null) as direct from visits v
-          where workspace_id = ${ws} and v.person = s.person and v.until > s.anchor - make_interval(days => ${look}::int) and v.at > s.anchor - make_interval(days => ${look}::int) and v.at <= s.anchor + interval '1 minute' and v.at < ${iso(w.to)}
-          order by ${pick(model)} limit 1
-        ) v on true
-      )
-      select kind, found, source, medium, campaign, click, host, sum(n)::int as n, ${money} as sales from earned group by 1, 2, 3, 4, 5, 6, 7`)
-  ).rows;
+  const earned = (await tx.execute<Earned>(sql`select kind, found, source, medium, campaign, click, host, sum(n)::int as n, ${money} as sales from ol_earned where at >= ${iso(w.from)} group by 1, 2, 3, 4, 5, 6, 7`)).rows;
   // Each way they came is given its channel here, then the people are counted there, so a busy
   // month's visitors never all travel.
-  const recent = sql`visits where workspace_id = ${ws} and until >= ${iso(w.from)} and at < ${iso(w.to)}`;
+  const recent = sql`visits v where workspace_id = ${ws} and until >= ${iso(w.from)} and at < ${iso(w.to)} and ${keep}`;
   const way = sql`concat_ws(chr(31), coalesce(source, ''), coalesce(medium, ''), coalesce(campaign, ''), coalesce(click, ''), coalesce(host, ''))`;
   const ways = (await tx.execute<Raw & { way: string }>(sql`select ${way} as way, source, medium, campaign, click, host from ${recent} group by source, medium, campaign, click, host`)).rows;
   const people = (
@@ -237,7 +272,7 @@ export async function performance(tx: Tx, w: Window, model: Model) {
   };
   const platforms = new Map<string, Row>();
   const platform = (p: string) => platforms.get(p) ?? platforms.set(p, blank()).get(p)!;
-  const credit = (kind: Kind, key: "orders" | "qualified" | "won") => {
+  const share = (kind: Kind, key: "orders" | "qualified" | "won") => {
     for (const r of earned) {
       if (r.kind !== kind) continue;
       const c = r.found ? channelOf(r) : NOT_KNOWN;
@@ -253,10 +288,10 @@ export async function performance(tx: Tx, w: Window, model: Model) {
       }
     }
   };
-  credit(main, "orders");
+  share(main, "orders");
   if (leads) {
-    credit("qualified", "qualified");
-    credit("won", "won");
+    share("qualified", "qualified");
+    share("won", "won");
   }
   for (const r of people) (r.campaign ? campaign(r.campaign, r.channel) : channel(r.channel)).visitors = r.n;
   for (const r of ways) if (r.campaign) tag(r.campaign, r);
@@ -268,7 +303,7 @@ export async function performance(tx: Tx, w: Window, model: Model) {
       with bought as (
         select distinct on (e.event_id) e.event_id, ${paidIn(currency)} as currency, (${happened} at time zone 'UTC')::date as day,
           case when jsonb_typeof(e.body->'properties'->'products') = 'array' then e.body->'properties'->'products' else jsonb_build_array(e.body->'properties') end as items
-        from events e join sources s on s.id = e.source_id where e.workspace_id = ${ws} and e.name = ${w.conversion} and ${within(w.from, w.to)}
+        from events e join sources s on s.id = e.source_id where e.workspace_id = ${ws} and e.name = ${w.conversion} and ${within(w.from, w.to)} ${w.only ? sql`and e.event_id in (select id from ol_sold)` : sql``}
         order by e.event_id, jsonb_typeof(e.body->'properties'->'products') nulls last, s.type = 'browser', e.id
       ), items as (
         select coalesce(i->>'product_id', i->>'sku', i->>'id') as id, i->>'name' as name, coalesce(${num(sql`(i->>'quantity')`)}, 1) as units, ol_convert(${ws}, ${num(sql`(i->>'price')`)}, currency, ${currency}, day) as price
@@ -294,7 +329,8 @@ export async function performance(tx: Tx, w: Window, model: Model) {
   const paidThen = then ? await costs(local(before + DAY / 2), local(w.from - DAY / 2)) : [];
   // What the other side of the business got from each campaign, by name.
   const other_ = new Set(earned.flatMap((r) => (r.campaign && w.views.length > 1 && (leads ? r.kind === "order" : r.kind === "lead" || r.kind === "won") ? [r.campaign] : [])));
-  const { spend, mine } = spendOf(paidNow, then ? paidThen : null, currency, platforms, [...tagged.values()], other_);
+  // What an ad cost can't be split by page or country, so with a filter none is said.
+  const { spend, mine } = spendOf(w.only ? [] : paidNow, then ? paidThen : null, currency, platforms, [...tagged.values()], other_);
   if (spend) {
     spend.ended = ended;
     now.totals.spend = spend.total;
@@ -306,6 +342,10 @@ export async function performance(tx: Tx, w: Window, model: Model) {
   return {
     since,
     days: w.days,
+    // The days shown, first and last, where the viewer is.
+    from: list[0]!,
+    to: list.at(-1)!,
+    only: w.only ?? null,
     kind: w.kind,
     views: w.views,
     also: w.also,
@@ -330,6 +370,57 @@ export async function performance(tx: Tx, w: Window, model: Model) {
     products,
     spend,
   };
+}
+
+export const BY = ["page", "exit", "country", "device", "content", "term", "host"] as const;
+export type By = (typeof BY)[number];
+export type Broken = { name: string | null; note: string | null; visitors: number; visits: number; quick: number; orders: number; won: number; sales: number };
+
+// B320: the same visitors and sales by one fact of the visit: the page it began on, the country and so
+// on. quick is how many visits opened one page and left within ten seconds. Where a visit ended says
+// nothing of what brought a sale, so those pages carry none.
+export async function breakdown(tx: Tx, w: Window, model: Model, by: By): Promise<{ days: number; kind: Window["kind"]; currency: string | null; rows: Broken[] }> {
+  const { ws } = w;
+  const leads = w.kind === "leads";
+  const { currency } = w.money;
+  await roomy(tx);
+  const keep = await kept(tx, w, w.from);
+  const name = sql.identifier(by);
+  // An ad's name alone rarely says whose it was.
+  const note = by === "content" ? sql`campaign` : sql`null::text`;
+  const sold = by !== "exit";
+  if (sold) {
+    await gather(tx, ws, leads ? ["lead", "won"] : ["order"], w.from, w.to, currency, !leads);
+    await credit(tx, w, model, keep);
+  }
+  const rows = (
+    await tx.execute<Broken>(sql`
+      with came as (
+        select name, note, count(*)::int as visitors, sum(visits)::int as visits, sum(quick)::int as quick from (
+          select v.${name} as name, ${note} as note, ${who} as who, count(*) as visits, count(*) filter (where pages <= 1 and until - at < interval '10 seconds') as quick
+          from visits v where workspace_id = ${ws} and until >= ${iso(w.from)} and at < ${iso(w.to)} and ${keep} group by 1, 2, 3
+        ) x group by 1, 2
+      ), sold as (${
+        sold
+          ? sql`select ${name} as name, ${note} as note, coalesce(sum(n) filter (where kind = ${leads ? "lead" : "order"}), 0)::int as orders, coalesce(sum(n) filter (where kind = 'won'), 0)::int as won, coalesce(sum(value) filter (where kind = ${leads ? "won" : "order"}), 0)::float8 as sales from ol_earned where found and at >= ${iso(w.from)} group by 1, 2`
+          : sql`select null::text as name, null::text as note, 0 as orders, 0 as won, 0::float8 as sales where false`
+      })
+      select coalesce(c.name, s.name) as name, coalesce(c.note, s.note) as note, coalesce(visitors, 0) as visitors, coalesce(visits, 0) as visits, coalesce(quick, 0) as quick, coalesce(orders, 0) as orders, coalesce(won, 0) as won, coalesce(sales, 0) as sales
+      from came c full join sold s on (coalesce(c.name, chr(31)), coalesce(c.note, chr(31))) = (coalesce(s.name, chr(31)), coalesce(s.note, chr(31)))
+      order by sales desc, orders desc, visitors desc, 1 limit 100`)
+  ).rows;
+  return { days: w.days, kind: w.kind, currency, rows };
+}
+
+// B321: who is on the site now: anyone who did something in the last five minutes.
+export async function here(tx: Tx, ws: string, now: number) {
+  const rows = (await tx.execute<Touch & { exit: string | null; country: string | null; n: number }>(sql`select source, medium, click, host, exit, country, count(distinct person)::int as n from visits where workspace_id = ${ws} and until > ${iso(now - 5 * 60_000)} group by 1, 2, 3, 4, 5, 6`)).rows;
+  const top = (f: (r: (typeof rows)[number]) => string | null) => {
+    const m = new Map<string | null, number>();
+    for (const r of rows) m.set(f(r), (m.get(f(r)) ?? 0) + r.n);
+    return [...m].map(([name, people]) => ({ name, people })).sort((a, b) => b.people - a.people || (a.name ?? "").localeCompare(b.name ?? "")).slice(0, 5);
+  };
+  return { people: rows.reduce((n, r) => n + r.n, 0), pages: top((r) => r.exit), channels: top(channelOf), countries: top((r) => r.country) };
 }
 
 type Brought = { orders: number; won: number; sales: number };
@@ -426,7 +517,7 @@ export async function journeys(tx: Tx, w: Window, model: Model, steps: string[])
     await tx.execute<Touch & { reached: number; n: number }>(sql`
       with came as (
         select distinct on (who) who, source, medium, click, host
-        from (select ${who} as who, greatest(at, ${iso(w.from)}) as at, source, medium, click, host, (source is null and click is null and host is null) as direct from visits where workspace_id = ${ws} and until >= ${iso(w.from)} and at < ${iso(w.to)}) v
+        from (select ${who} as who, greatest(at, ${iso(w.from)}) as at, source, medium, click, host, (source is null and click is null and host is null) as direct from visits v where workspace_id = ${ws} and until >= ${iso(w.from)} and at < ${iso(w.to)} and ${await kept(tx, w, w.from)}) v
         order by who, ${pick(model)}
       )
       select source, medium, click, host, coalesce(reached, 0) as reached, count(*)::int as n from came left join ol_did using (who) group by 1, 2, 3, 4, 5`)

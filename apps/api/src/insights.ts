@@ -1,10 +1,10 @@
 import { Hono } from "hono";
 import type { Tx } from "@olanva/db";
-import { companies, journeys, performance, story, usual, windowOf } from "@olanva/insights";
+import { breakdown, BY, companies, FACTS, here, journeys, performance, story, usual, windowOf, type By, type Only } from "@olanva/insights";
 import { ApiError, type ApiDeps, type Env } from "./context.js";
 import { CURRENCY } from "./money.js";
 
-const DAYS = [7, 30, 90];
+const MOST = 366;
 
 export function timeZone(tz: string): string {
   try {
@@ -19,9 +19,19 @@ export function timeZone(tz: string): string {
 export function insightRoutes(deps: ApiDeps) {
   const w = new Hono<Env>();
   const window = async (tx: Tx, ws: string, q: Record<string, string | undefined>) => {
-    const days = Number(q["days"] ?? 30);
-    if (!DAYS.includes(days)) throw new ApiError(400, "days is 7, 30 or 90");
-    const win = await windowOf(tx, ws, { days, tz: timeZone(q["tz"] ?? "UTC"), view: q["view"] }, deps.now().getTime());
+    // B319: some days up to now, or any whole days, as far back as a year.
+    const between = q["from"] || q["to"] ? { from: q["from"] ?? "", to: q["to"] ?? "" } : undefined;
+    const days = between ? 1 : Number(q["days"] ?? 30);
+    if (!Number.isInteger(days) || days < 1 || days > MOST) throw new ApiError(400, `days is from 1 to ${MOST}`);
+    if (between) {
+      const at = (d: string) => (/^\d{4}-\d{2}-\d{2}$/.test(d) ? Date.parse(`${d}T00:00:00Z`) : NaN);
+      const n = (at(between.to) - at(between.from)) / 86_400_000 + 1;
+      if (!(n >= 1 && n <= MOST)) throw new ApiError(400, `from and to are days such as 2026-12-01, the first no later than the last, and at most ${MOST} days`);
+    }
+    // B318
+    const only: Only = {};
+    for (const f of FACTS) if (q[f] !== undefined) only[f] = q[f]!.slice(0, 500);
+    const win = await windowOf(tx, ws, { days, tz: timeZone(q["tz"] ?? "UTC"), view: q["view"], between, only }, deps.now().getTime());
     // B311: in another currency than its own, to be added to other workspaces' numbers.
     if (q["currency"] === undefined) return win;
     const currency = CURRENCY.safeParse(q["currency"]);
@@ -45,6 +55,12 @@ export function insightRoutes(deps: ApiDeps) {
     });
     return c.json(out);
   });
+  w.get("/breakdown", async (c) => {
+    const q = c.req.query();
+    if (!BY.includes(q["by"] as By)) throw new ApiError(400, `by is one of ${BY.join(", ")}`);
+    return c.json(await c.get("ws")(async (tx) => breakdown(tx, await window(tx, c.get("member").workspaceId, q), model(q), q["by"] as By)));
+  });
+  w.get("/here", async (c) => c.json(await c.get("ws")((tx) => here(tx, c.get("member").workspaceId, deps.now().getTime()))));
   w.get("/companies", async (c) => c.json(await c.get("ws")(async (tx) => companies(tx, await window(tx, c.get("member").workspaceId, c.req.query()), (c.req.query("q") ?? "").slice(0, 100)))));
   w.get("/profiles/:id/story", async (c) => {
     const id = c.req.param("id");

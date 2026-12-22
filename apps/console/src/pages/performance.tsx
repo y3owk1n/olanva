@@ -16,25 +16,16 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { count, plural } from "@/lib/format";
 import { examplePerformance } from "@/lib/example";
-import { money, percent, productName, RANGES, share, usePerformance, useRange, whatChanged, type Model, type Performance } from "@/lib/insights";
+import { money, percent, productName, share, spanOf, usePerformance, useRange, whatChanged, type Fact, type Model, type Performance } from "@/lib/insights";
+import { Closer } from "@/components/closer";
+import { HereNow } from "@/components/here-now";
+import { Narrowed } from "@/components/narrowed";
+import { RangePicker } from "@/components/range-picker";
 import { cn } from "@/lib/utils";
 import { can, Failed, useWorkspace } from "@/lib/workspace";
 import { useSources } from "./sources";
 
-// The time everything on a page is for.
-export function RangePicker({ days, onChange }: { days: string; onChange: (d: string) => void }) {
-  return (
-    <Tabs value={days} onValueChange={onChange}>
-      <TabsList aria-label="Time to show">
-        {Object.entries(RANGES).map(([k, label]) => (
-          <TabsTrigger key={k} value={k}>
-            {label}
-          </TabsTrigger>
-        ))}
-      </TabsList>
-    </Tabs>
-  );
-}
+export { RangePicker } from "@/components/range-picker";
 export function CreditPicker({ model, onChange }: { model: Model; onChange: (m: Model) => void }) {
   return (
     <Tabs value={model} onValueChange={(v) => onChange(v as Model)}>
@@ -110,8 +101,9 @@ export function NothingYet({ title, page, example, children }: { title: string; 
 // B246, B247: how sales are doing and where they come from.
 export function PerformancePage() {
   const { ws } = useWorkspace();
-  const { days, model, view, set } = useRange();
-  const q = usePerformance(days, model, view);
+  const { days, model, view, only, narrow, set } = useRange();
+  const q = usePerformance(days, model, view, only);
+  const narrowed = Object.keys(only).length > 0;
   if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
   const p = q.data;
   return (
@@ -124,50 +116,58 @@ export function PerformancePage() {
       </PageHeader>
       {p && (
         <p className="-mt-4 mb-6 hidden text-sm text-muted-foreground print:block">
-          {ws.name}, {p.kind === "leads" ? "leads" : "sales"}, the last {p.days} days to {new Date().toLocaleDateString("en", { dateStyle: "long" })}
+          {ws.name}, {p.kind === "leads" ? "leads" : "sales"}, {spanOf(p)}, as of {new Date().toLocaleDateString("en", { dateStyle: "long" })}
         </p>
       )}
-      {p && <AlsoSells also={p.also} />}
+      <div className="-mt-2 mb-5 flex flex-wrap items-center gap-x-5 gap-y-2 empty:hidden">
+        <HereNow />
+        <Narrowed only={only} narrow={narrow} />
+      </div>
+      {p && !narrowed && <AlsoSells also={p.also} />}
       {p && <CurrencyNote p={p} />}
       {!p ? (
         <div className="grid gap-6">
           <Skeleton className="h-96 rounded-xl" />
           <Skeleton className="h-72 rounded-xl" />
         </div>
+      ) : !p.totals.visitors && !p.totals.orders && narrowed ? (
+        <p className="rounded-xl border border-dashed px-5 py-10 text-center text-muted-foreground">Nobody came that way in {spanOf(p)}. Take a filter off, or look at a longer time.</p>
       ) : !p.totals.visitors && !p.totals.orders ? (
-        <NothingYet title={`Nothing in the last ${p.days} days`} page="Performance" example={<Report p={examplePerformance(p.kind, p.currency)} model="last" onModel={() => {}} />}>
+        <NothingYet title={`Nothing in ${spanOf(p)}`} page="Performance" example={<Report p={examplePerformance(p.kind, p.currency)} model="last" onModel={() => {}} />}>
           Sales and visitors show up here as soon as your site sends events.
         </NothingYet>
       ) : (
-        <Report p={p} model={model} faded={q.isPlaceholderData} onModel={(m) => set({ credit: m === "first" ? m : null })} />
+        <Report p={p} model={model} faded={q.isPlaceholderData} onModel={(m) => set({ credit: m === "first" ? m : null })} narrow={narrow}>
+          <Closer days={days} model={model} view={view} only={only} narrow={narrow} />
+        </Report>
       )}
     </>
   );
 }
 
 // The numbers as drawn, for real ones and for the example.
-function Report({ p, model, faded = false, onModel }: { p: Performance; model: Model; faded?: boolean; onModel: (m: Model) => void }) {
+function Report({ p, model, faded = false, onModel, narrow, children }: { p: Performance; model: Model; faded?: boolean; onModel: (m: Model) => void; narrow?: (f: Fact, v: string) => void; children?: ReactNode }) {
   const campaigns = p.campaigns.filter((x) => x.orders || x.won);
   return (
-    <div className="grid gap-6">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       <Numbers p={p} faded={faded} footer={<HowCounted p={p} />} />
       {p.spend ? (
         <Card title="What your ads gave back" action={<AdCosts />}>
           <Ads p={p} />
         </Card>
       ) : (
-        p.channels.some((c) => /^(Paid|Display)/.test(c.channel)) && <ConnectAds />
+        !p.only && p.channels.some((c) => /^(Paid|Display)/.test(c.channel)) && <ConnectAds />
       )}
       <div className={cn("grid items-start gap-6 transition-opacity duration-200 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] print:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]", faded && "opacity-60")}>
         <div className={cn("grid gap-6", p.kind === "leads" && "lg:col-span-2 print:col-span-2")}>
-          <Channels p={p} model={model} onModel={onModel} />
+          <Channels p={p} model={model} onModel={onModel} {...(narrow && { narrow })} />
           {campaigns.length === 0 ? (
             <Card title="Campaigns" action={<MakeLink />}>
               <p className="text-muted-foreground">No campaign has brought {p.kind === "leads" ? "a lead" : "an order"} yet. Tag the links you share, and each one shows up here with what it brought.</p>
             </Card>
           ) : (
             <Card title="Campaigns" action={<MakeLink />}>
-              <Ranked label="Campaigns" rows={campaigns.slice(0, 5).map((x) => ({ key: `${x.channel} ${x.campaign}`, name: x.campaign, size: x.sales || x.orders, value: worth(p, x), note: p.kind === "leads" ? `${x.channel}, ${plural(x.orders, "lead")}${x.won ? `, ${x.won} won` : ""}` : `${x.channel}, ${plural(x.visitors, "visitor")}` }))} />
+              <Ranked label="Campaigns" {...(narrow && { onPick: (_, r) => narrow("campaign", r.name) })} rows={campaigns.slice(0, 5).map((x) => ({ key: `${x.channel} ${x.campaign}`, name: x.campaign, size: x.sales || x.orders, value: worth(p, x), note: p.kind === "leads" ? `${x.channel}, ${plural(x.orders, "lead")}${x.won ? `, ${x.won} won` : ""}` : `${x.channel}, ${plural(x.visitors, "visitor")}` }))} />
             </Card>
           )}
         </div>
@@ -177,6 +177,7 @@ function Report({ p, model, faded = false, onModel }: { p: Performance; model: M
           </Card>
         )}
       </div>
+      {children}
     </div>
   );
 }
@@ -200,7 +201,7 @@ const MakeLink = () => (
 // What a channel brought: money where there is some, else how many.
 const worth = (p: Performance, x: { sales: number; orders: number }) => (p.totals.sales ? money(x.sales, p.currency) : count(x.orders));
 
-function Channels({ p, model, onModel }: { p: Performance; model: Model; onModel: (m: Model) => void }) {
+function Channels({ p, model, onModel, narrow }: { p: Performance; model: Model; onModel: (m: Model) => void; narrow?: (f: Fact, v: string) => void }) {
   if (p.kind === "leads")
     return (
       <Card title="Which channels bring leads that close" lede="Each sale counts for what brought the person before they became a lead." action={<CreditPicker model={model} onChange={onModel} />}>
@@ -211,6 +212,7 @@ function Channels({ p, model, onModel }: { p: Performance; model: Model; onModel
     <Card title="What brought your sales" action={<CreditPicker model={model} onChange={onModel} />}>
       <Ranked
         label="Channels"
+        {...(narrow && { onPick: (key) => narrow("channel", key) })}
         rows={p.channels.map((c) => ({
           key: c.channel,
           name: c.channel,
