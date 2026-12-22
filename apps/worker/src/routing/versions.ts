@@ -24,10 +24,8 @@ export class VersionCache {
 
   // The version in force when the event was received (B37).
   at(workspaceId: string, receivedAt: Date): Version | undefined {
-    const list = this.byWs.get(workspaceId) ?? [];
-    let found: Version | undefined;
-    for (const v of list) if (v.publishedAt.getTime() <= receivedAt.getTime()) found = v;
-    return found;
+    // From the newest, which nearly every event is routed under.
+    return (this.byWs.get(workspaceId) ?? []).findLast((v) => v.publishedAt.getTime() <= receivedAt.getTime());
   }
 
   workspaces(): string[] {

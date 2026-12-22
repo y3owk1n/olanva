@@ -1,6 +1,7 @@
 import { and, asc, eq, gt, inArray, or, sql } from "drizzle-orm";
 import { identifiersOf, identityRules, system, type Config, type Id } from "@olanva/config";
 import { events, identifiers, keptApart, profileClickIds, profileConsent, profiles, sources, traits, type Tx } from "@olanva/db";
+import { Known } from "./known.js";
 import { eventTime, learn, links, merge, pairOf, rowOf, touch, type Ctx } from "./profile.js";
 
 // B278, B279: a person joins two profiles, or takes one apart. The rules of D13 only say what
@@ -126,10 +127,14 @@ export async function splitPerson(by: By & { actor: string }, id: string, theirs
     if (theirsBy(t.at)) dropped += (await tx.delete(profileConsent).where(and(from(profileConsent), eq(profileConsent.purpose, t.purpose)))).rowCount ?? 0;
   for (const t of await tx.select().from(profileClickIds).where(from(profileClickIds)))
     if (theirsBy(t.capturedAt)) dropped += (await tx.delete(profileClickIds).where(and(from(profileClickIds), eq(profileClickIds.type, t.type)))).rowCount ?? 0;
-  const again = (p: string) => async (e: Row, c: Ctx) => learn(c, p, e.body as Body, config, links(e.body as Body, config));
-  await each(again(other), [other]);
+  const again = async (p: string, of: string[]) => {
+    const k = await Known.of(tx, ws, rules, [p]);
+    await each(async (e, c) => learn(k, c, p, e.body as Body, config, links(e.body as Body, config)), of);
+    await k.flush();
+  };
+  await again(other, [other]);
   const rest = (await tx.select({ id: profiles.id }).from(profiles).where(and(eq(profiles.workspaceId, ws), eq(profiles.mergedInto, root)))).map((p) => p.id);
-  if (dropped) await each(again(root), [root, ...rest]);
+  if (dropped) await again(root, [root, ...rest]);
 
   await tx.insert(keptApart).values({ workspaceId: ws, ...pairOf(root, other), by: by.actor, at: now });
   await touch({ tx, ws }, root);

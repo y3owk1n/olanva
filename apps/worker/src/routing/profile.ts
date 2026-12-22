@@ -1,6 +1,7 @@
-import { and, asc, eq, inArray, like, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
 import { ID_TYPE as TYPE, identifiersOf, identityRules, system, type Config, type Id, type IdentityRules } from "@olanva/config";
 import { events, identifiers, ingestQueue, keptApart, profileClickIds, profileConsent, profiles, refusedLinks, rollups, traits, type Tx } from "@olanva/db";
+import { CAMPAIGN_TRAITS, Known } from "./known.js";
 import { commerce, deriveEventId } from "@olanva/spec";
 
 // Router steps 3 and 4 (prd/architecture.md, Router order): resolve an event's identifiers to a
@@ -18,8 +19,6 @@ export function eventTime(body: Body, receivedAt: Date): Date {
   return Number.isFinite(t) && t < receivedAt.getTime() ? new Date(t) : receivedAt;
 }
 
-// An event the platform made, such as Profile Merged. Not something the person did.
-
 // D31: what the person chose, as purpose and granted. An answer (the SDK's CMP adapters mark
 // one, and a server or API caller says so) covers every purpose. An opt-out alone (GPC, a GPP
 // US opt-out) denies only what it names, since the rest is a default.
@@ -34,7 +33,7 @@ function choices(body: Body, all: readonly string[]): [string, boolean][] {
 // B58: an event no browser collected carries no consent of its own.
 export const noBrowserConsent = (body: Body) => !Array.isArray(body["context"]?.["consent"]?.["purposes"]);
 
-export type Ctx = { tx: Tx; ws: string; rules: IdentityRules; at: Date; eventId: string; source: Source; receivedAt: Date };
+export type Ctx = { tx: Tx; ws: string; rules: IdentityRules; at: Date; eventId: string; source: Source; receivedAt: Date; own?: boolean };
 
 // Resolves the event's identifiers to the profile of its highest priority identifier, linking
 // and merging where the limits allow (D13). lookup: find a profile without linking anything.
@@ -96,6 +95,8 @@ export async function resolve(c: Ctx, ids: Id[], lookup: boolean): Promise<strin
     for (const [k, p] of owner) if (p === target || p === has) owner.set(k, kept);
     target = kept;
   }
+  // An event the platform made isn't the person being seen.
+  if (c.own) return owner.get(key(ids[0]!)) ?? null;
   await tx
     .update(identifiers)
     .set({ lastSeen: sql`greatest(${identifiers.lastSeen}, ${c.at})` })
@@ -147,12 +148,14 @@ export async function merge(c: Ctx, x: string, y: string): Promise<string> {
   await tx.update(identifiers).set({ profileId: kept }).where(of(identifiers));
 
   const moved = await tx.select().from(traits).where(of(traits));
-  for (const t of moved) if (!CAMPAIGN.test(t.name)) await keepTrait(c, kept, t.name, t.value, t.source, t.at);
+  const held = await Known.of(tx, ws, c.rules, [kept]);
+  for (const t of moved) if (!CAMPAIGN.test(t.name)) held.keep(kept, t.name, t);
   // B216: a campaign set moves whole, the earlier first and the later last.
   for (const prefix of ["first_utm_", "last_utm_"]) {
     const set = moved.filter((t) => t.name.startsWith(prefix));
-    if (set.length) await keepCampaign(c, kept, prefix, Object.fromEntries(set.map((t) => [t.name.slice(prefix.length), t.value as string])), set[0]!.source, set[0]!.at);
+    if (set.length) held.keepCampaign(kept, prefix, Object.fromEntries(set.map((t) => [t.name.slice(prefix.length), t.value as string])), set[0]!.source, set[0]!.at);
   }
+  await held.flush();
   await tx.delete(traits).where(of(traits));
 
   await tx.execute(sql`insert into profile_consent (workspace_id, profile_id, purpose, granted, source, at)
@@ -181,9 +184,9 @@ export async function merge(c: Ctx, x: string, y: string): Promise<string> {
   await tx.update(profiles).set({ mergedInto: kept, updatedAt: sql`now()` }).where(and(eq(profiles.workspaceId, ws), or(eq(profiles.id, gone), eq(profiles.mergedInto, gone))));
   await touch(c, kept);
 
-  // Keyed so destinations can tell profiles apart: the survivor's user id, else one of its anonymous
-  // ids, else the profile id as delivery uses for a person known only by email or CRM id.
-  const ids = await tx.select().from(identifiers).where(and(eq(identifiers.workspaceId, ws), eq(identifiers.profileId, kept), inArray(identifiers.type, ["user_id", "anonymous_id"])));
+  // Keyed so destinations can tell profiles apart: the survivor's user id, else its first anonymous
+  // id, else the profile id as delivery uses for a person known only by email or CRM id.
+  const ids = await tx.select().from(identifiers).where(and(eq(identifiers.workspaceId, ws), eq(identifiers.profileId, kept), inArray(identifiers.type, ["user_id", "anonymous_id"]))).orderBy(asc(identifiers.firstSeen), asc(identifiers.value));
   const userId = ids.find((i) => i.type === "user_id")?.value;
   const anonymousId = ids.find((i) => i.type === "anonymous_id")?.value;
   const eventId = deriveEventId(ws, "Profile Merged", gone);
@@ -208,34 +211,7 @@ export async function merge(c: Ctx, x: string, y: string): Promise<string> {
   return kept;
 }
 
-// B75: a source higher in the trait's priority wins, else the later value.
-async function keepTrait(c: Ctx, profile: string, name: string, value: unknown, source: string, at: Date): Promise<void> {
-  const { tx, ws, rules } = c;
-  const [cur] = await tx.select().from(traits).where(and(eq(traits.workspaceId, ws), eq(traits.profileId, profile), eq(traits.name, name))).for("update");
-  if (cur) {
-    const [mine, theirs] = [rules.standing(name, source), rules.standing(name, cur.source)];
-    if (mine > theirs || (mine === theirs && at < cur.at)) return;
-  }
-  await tx
-    .insert(traits)
-    .values({ workspaceId: ws, profileId: profile, name, value: value as object, source, at })
-    .onConflictDoUpdate({ target: [traits.workspaceId, traits.profileId, traits.name], set: { value: value as object, source, at } });
-  if (!cur || JSON.stringify(cur.value) !== JSON.stringify(value)) await touch(c, profile);
-}
-
 const CAMPAIGN = /^(first|last)_utm_/;
-
-// B216: a campaign set written whole, replacing the profile's when it is earlier (first) or not
-// older (last), so a set never mixes two visits.
-async function keepCampaign(c: Ctx, profile: string, prefix: string, set: Record<string, string>, source: string, at: Date): Promise<void> {
-  const { tx, ws } = c;
-  const mine = and(eq(traits.workspaceId, ws), eq(traits.profileId, profile), like(traits.name, `${prefix}%`));
-  const [held] = await tx.select({ at: traits.at }).from(traits).where(mine).limit(1).for("update");
-  if (held && (prefix === "first_utm_" ? at >= held.at : at < held.at)) return;
-  await tx.delete(traits).where(mine);
-  await tx.insert(traits).values(Object.entries(set).map(([k, v]) => ({ workspaceId: ws, profileId: profile, name: `${prefix}${k}`, value: v as unknown as object, source, at })));
-  await touch(c, profile);
-}
 
 // The profile changed, for the warehouse's profiles table (B104).
 export async function touch(c: Pick<Ctx, "tx" | "ws">, profile: string): Promise<void> {
@@ -266,27 +242,29 @@ export function rowOf(body: Body, config: Config | undefined, source: Pick<Sourc
   };
 }
 
+// The traits an event could change, so only those are read.
+export function traitsIn(body: Body): string[] {
+  const t = body["traits"];
+  const own = t && typeof t === "object" && (body["type"] === "identify" || body["type"] === "group") ? Object.keys(t as Body).slice(0, 200).map((k) => `${body["type"] === "group" ? "group." : ""}${k}`.slice(0, 100)) : [];
+  return [...own, ...(body["type"] === "group" ? ["group.id"] : []), ...(campaignOf(body) ? CAMPAIGN_TRAITS : [])];
+}
+
 // What a profile keeps from one of its events: choices, details, campaigns and ad clicks. Learning
 // the same event again changes nothing, so a split can go through them once more (B279).
-export async function learn(c: Ctx, profile: string, body: Body, config: Config | undefined, linking: boolean): Promise<void> {
-  const { tx, ws, source, at, receivedAt } = c;
+export function learn(k: Known, c: Pick<Ctx, "source" | "at" | "receivedAt">, profile: string, body: Body, config: Config | undefined, linking: boolean): void {
+  const { source, at, receivedAt } = c;
   // The time of the choice when known, never later than the event.
   const given = Date.parse(body["context"]?.["consent"]?.["at"]);
   const when = Number.isFinite(given) && given < at.getTime() ? new Date(given) : at;
   const all = config?.consent?.purposes ?? DEFAULT_PURPOSES;
-  const record = (p: string, granted: boolean, by: string, t: Date) =>
-    tx.execute(sql`insert into profile_consent (workspace_id, profile_id, purpose, granted, source, at)
-      values (${ws}, ${profile}, ${p}, ${granted}, ${by}, ${t})
-      on conflict (workspace_id, profile_id, purpose) do update set granted = excluded.granted, source = excluded.source, at = excluded.at
-      where excluded.at >= profile_consent.at`);
-  for (const [p, granted] of choices(body, all)) await record(p, granted, source.type === "browser" ? "browser" : "api", when);
+  for (const [p, granted] of choices(body, all)) k.choose(profile, p, { granted, source: source.type === "browser" ? "browser" : "api", at: when });
   // B59: a connector's record field grants or denies only its own purpose, under the source's
   // name, as of when the field changed (never later than the event arrived).
   const changes = source.type === "connector" ? body["context"]?.["sourceConsent"] : undefined;
   if (Array.isArray(changes)) {
     for (const x of changes) {
       const t = Date.parse(x?.at);
-      if (all.includes(x?.purpose) && typeof x.granted === "boolean" && Number.isFinite(t)) await record(x.purpose, x.granted, source.name, new Date(Math.min(t, receivedAt.getTime())));
+      if (all.includes(x?.purpose) && typeof x.granted === "boolean" && Number.isFinite(t)) k.choose(profile, x.purpose, { granted: x.granted, source: source.name, at: new Date(Math.min(t, receivedAt.getTime())) });
     }
   }
   if (!linking) return;
@@ -295,15 +273,14 @@ export async function learn(c: Ctx, profile: string, body: Body, config: Config 
   const t = body["traits"];
   if (t && typeof t === "object" && (body["type"] === "identify" || body["type"] === "group")) {
     const prefix = body["type"] === "group" ? "group." : "";
-    if (prefix) await keepTrait(c, profile, "group.id", String(body["groupId"]), source.name, at);
-    for (const [k, v] of Object.entries(t as Body).slice(0, 200)) if (v !== undefined && v !== null) await keepTrait(c, profile, `${prefix}${k}`.slice(0, 100), v, source.name, at);
+    if (prefix) k.keep(profile, "group.id", { value: String(body["groupId"]), source: source.name, at });
+    for (const [name, v] of Object.entries(t as Body).slice(0, 200)) if (v !== undefined && v !== null) k.keep(profile, `${prefix}${name}`.slice(0, 100), { value: v, source: source.name, at });
   }
 
   // B216: the first and the latest campaign, each written as one set.
   const campaign = campaignOf(body);
-  if (campaign) for (const prefix of ["first_utm_", "last_utm_"]) await keepCampaign(c, profile, prefix, campaign, source.name, at);
+  if (campaign) for (const prefix of ["first_utm_", "last_utm_"]) k.keepCampaign(profile, prefix, campaign, source.name, at);
 
-  // D27: the latest click id of each kind, with when it was captured.
   const clicks = body["context"]?.["clickIds"];
   const seen = body["context"]?.["clickSeen"] ?? {};
   if (clicks && typeof clicks === "object") {
@@ -312,13 +289,13 @@ export async function learn(c: Ctx, profile: string, body: Body, config: Config 
       // A file or an app names a click it kept, not when it was made, and never the sale's time (B264).
       if (body["context"]?.["connector"] && !Number.isFinite(seen[type])) continue;
       const captured = Number.isFinite(seen[type]) && seen[type] <= receivedAt.getTime() ? new Date(seen[type]) : at;
-      await tx.execute(sql`insert into profile_click_ids (workspace_id, profile_id, type, value, captured_at)
-        values (${ws}, ${profile}, ${type}, ${value.slice(0, 500)}, ${captured})
-        on conflict (workspace_id, profile_id, type) do update set value = excluded.value, captured_at = excluded.captured_at
-        where excluded.captured_at >= profile_click_ids.captured_at`);
+      k.click(profile, type, { value: value.slice(0, 500), at: captured });
     }
   }
 }
+
+// Whether an event is one a rollup counts: a person did it, and it has a name.
+export const countable = (body: Body) => body["type"] === "track" && typeof body["event"] === "string" && !system(body);
 
 // Router step 3 and 4 for one event: its profile, then what the profile learns from it.
 // copy: this event's row. A rollup counts one copy of an event id, so a browser and server
@@ -326,7 +303,7 @@ export async function learn(c: Ctx, profile: string, body: Body, config: Config 
 export async function profileStep(tx: Tx, ws: string, config: Config | undefined, body: Body, source: Source, eventId: string, receivedAt: Date, copy: number): Promise<string | null> {
   const rules = identityRules(config ?? ({} as Config));
   const at = eventTime(body, receivedAt);
-  const c: Ctx = { tx, ws, rules, at, eventId, source, receivedAt };
+  const c: Ctx = { tx, ws, rules, at, eventId, source, receivedAt, own: system(body) };
   const ids = identifiersOf(body, rules, source.country ?? undefined);
   // Without the identity purpose nothing links, and a consent record only finds its profile. A
   // choice still reaches a profile the event's identifiers already have (D31). A page-scoped id
@@ -335,19 +312,21 @@ export async function profileStep(tx: Tx, ws: string, config: Config | undefined
   const profile = await resolve(c, ids, !linking);
   if (!profile) return null;
 
-  await learn(c, profile, body, config, linking);
-  if (!linking) return profile;
+  const k = await Known.of(tx, ws, rules, [profile], linking ? traitsIn(body) : []);
+  learn(k, c, profile, body, config, linking);
+  if (!linking) {
+    await k.flush();
+    return profile;
+  }
 
   // D25: the daily rollup, by the event's own day.
   const [counted] =
     body["type"] === "track" ? await tx.select({ id: events.id }).from(events).where(and(eq(events.workspaceId, ws), eq(events.eventId, eventId), eq(events.counted, true))).limit(1) : [];
-  if (body["type"] === "track" && typeof body["event"] === "string" && !system(body) && !counted) {
+  if (countable(body) && !counted) {
     await tx.update(events).set({ counted: true }).where(eq(events.id, copy));
-    const r = rowOf(body, config, source, at);
-    await tx.execute(sql`insert into rollups (workspace_id, profile_id, event, day, dims, currency, count, value_sum)
-      values (${ws}, ${profile}, ${r.event}, ${r.day}, ${r.dims}, ${r.currency}, 1, ${r.value})
-      on conflict (workspace_id, profile_id, event, day, dims, currency) do update set count = rollups.count + 1, value_sum = rollups.value_sum + excluded.value_sum`);
+    k.count(profile, rowOf(body, config, source, at));
   }
+  await k.flush();
   return profile;
 }
 
