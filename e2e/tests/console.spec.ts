@@ -1582,6 +1582,31 @@ test("B276 an owner sees visits turned away from a new address, and adds it from
   await expect(list.getByRole("listitem")).toHaveCount(1);
 });
 
+test("B277 an empty workspace shows an example of its numbers with the next step, until the first event", async ({ page }) => {
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("New shop", [[mia, "owner"]]);
+  await signIn(page, mia);
+  const step = page.getByRole("region", { name: "Next step" });
+  await page.goto(`${app.url}/w/${ws}/performance`);
+  await expect(step).toContainText("The numbers below are made up.");
+  await expect(page.getByText("What brought your sales")).toBeVisible();
+  // Nothing in it can be reached, by pointer, key or screen reader.
+  await expect(page.getByRole("tab", { name: /Orders/ })).toHaveCount(0);
+  await step.getByRole("link", { name: "Add your website" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+
+  const s = await app.sources(ws);
+  await page.goto(`${app.url}/w/${ws}/journeys`);
+  await expect(step.getByRole("link", { name: "Get the tag" })).toBeVisible();
+  await expect(page.getByText("Most leave here.")).toBeVisible();
+
+  await s.fromServer([{ type: "track", event: "Order Completed", messageId: crypto.randomUUID(), userId: "cus_1", properties: { order_id: "SO-1", value: 20, currency: "USD" } }]);
+  await app.work();
+  await page.goto(`${app.url}/w/${ws}/performance`);
+  await expect(page.getByRole("tab", { name: /Orders/ })).toBeVisible();
+  await expect(page.getByText("Example", { exact: true })).toHaveCount(0);
+});
+
 test("B275 from anywhere, one box finds a page by another name, a person, an order and something to do, by keys alone", async ({ page }) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("Find shop", [[mia, "owner"]]);

@@ -691,6 +691,10 @@ payload a destination module produces. The tag is the build order step in
   one stays. An address that has its tag and isn't on the list is shown on the
   source's page with one click to add it, at most 20 of them, and on Home when
   it is on a domain the website already uses.
+- B277 [12] Until anything has come into a workspace, Performance and Journeys
+  draw an example of themselves, marked as one, for how the business sells.
+  Above it is the next step, adding the website or getting its tag. It is
+  gone with the first event.
 - B251 [12] A workspace says how it sells: online, through leads and deals, or
   both. With both, Performance and Journeys switch between the two sides and
   never add them up. Events of a side it does not show are pointed out, with

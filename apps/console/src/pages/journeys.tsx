@@ -8,7 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { count, plural } from "@/lib/format";
-import { did, didInline, leak, leakLine, notYet, percent, share, useJourneys, useRange, type Journeys } from "@/lib/insights";
+import { exampleJourneys } from "@/lib/example";
+import { did, didInline, leak, leakLine, notYet, percent, share, useJourneys, useRange, type Journeys, type Model } from "@/lib/insights";
 import { cn } from "@/lib/utils";
 import { can, Failed, useWorkspace } from "@/lib/workspace";
 import { Card, CreditPicker, NothingYet, RangePicker } from "./performance";
@@ -21,10 +22,6 @@ export function JourneysPage() {
   const [channel, setChannel] = useState<string>();
   if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
   const j = q.data;
-  const on = j?.channels.find((c) => c.channel === channel);
-  const reached = on?.reached ?? j?.reached ?? [];
-  const most = j && leak(j.kind, reached, j.views.length > 1);
-  const buys = j?.took.reduce((n, t) => n + t.people, 0) ?? 0;
 
   return (
     <>
@@ -44,36 +41,51 @@ export function JourneysPage() {
       {!j ? (
         <Skeleton className="h-[32rem] rounded-xl" />
       ) : !j.reached[0] ? (
-        <NothingYet title={`No visitors in the last ${j.days} days`}>Journeys draw themselves from your visitors, once they allow an id.</NothingYet>
+        <NothingYet title={`No visitors in the last ${j.days} days`} page="Journeys" example={<Way j={exampleJourneys(j.kind)} model="last" usual onChannel={() => {}} set={() => {}} />}>
+          Journeys draw themselves from your visitors, once they allow an id.
+        </NothingYet>
       ) : (
-        <div className={cn("grid gap-6 transition-opacity duration-200", q.isPlaceholderData && "opacity-60")}>
-          <section aria-label="From arriving to buying" className="rounded-xl border bg-card p-5 md:p-6">
-            <div className="mb-6 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-              <h2 className="max-w-[56ch] text-xl leading-snug font-semibold" aria-live="polite">
-                {on ? `${count(reached.at(-1)!)} of ${plural(reached[0]!, "visitor")} from ${on.channel}` : `${count(reached.at(-1)!)} of ${plural(reached[0]!, "visitor")}`} made it to the end
-                <span className="font-normal text-muted-foreground">, {percent(share(reached.at(-1)!, reached[0]!))}</span>
-              </h2>
-              <div className="flex flex-wrap items-center gap-2">
-                <CreditPicker model={model} onChange={(m) => set({ credit: m === "first" ? m : null })} />
-                <Steps steps={j.steps} usual={steps.length === 0} onChange={(s) => set({ step: s })} />
-              </div>
-            </div>
-            <Flow j={j} channel={on?.channel} worst={most?.step ?? -1} onChannel={setChannel} />
-            {j && most && <Leak j={j} at={most} of={reached[most.step]!} channel={on?.channel} edit={can(ws, "edit")} />}
-          </section>
-          {j.kind === "leads" && j.pace.some((d) => d !== null) && (
-            <Card title="How long each stage takes" lede="The usual time for people who took both steps.">
-              <Pace j={j} />
-            </Card>
-          )}
-          {buys > 0 && (
-            <Card title={j.kind === "leads" ? "Visits before they get in touch" : "How many visits it takes"} lede={visitsLine(j, buys)}>
-              <Visits took={j.took} total={buys} />
-            </Card>
-          )}
-        </div>
+        <Way j={j} model={model} usual={steps.length === 0} faded={q.isPlaceholderData} channel={channel} onChannel={setChannel} set={set} />
       )}
     </>
+  );
+}
+
+// The way as drawn, for real people and for the example.
+type WayProps = { j: Journeys; model: Model; usual: boolean; faded?: boolean; channel?: string | undefined; onChannel: (c: string | undefined) => void; set: ReturnType<typeof useRange>["set"] };
+function Way({ j, model, usual, faded = false, channel, onChannel, set }: WayProps) {
+  const { ws } = useWorkspace();
+  const on = j.channels.find((c) => c.channel === channel);
+  const reached = on?.reached ?? j.reached;
+  const most = leak(j.kind, reached, j.views.length > 1);
+  const buys = j.took.reduce((n, t) => n + t.people, 0);
+  return (
+    <div className={cn("grid gap-6 transition-opacity duration-200", faded && "opacity-60")}>
+      <section aria-label="From arriving to buying" className="rounded-xl border bg-card p-5 md:p-6">
+        <div className="mb-6 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+          <h2 className="max-w-[56ch] text-xl leading-snug font-semibold" aria-live="polite">
+            {on ? `${count(reached.at(-1)!)} of ${plural(reached[0]!, "visitor")} from ${on.channel}` : `${count(reached.at(-1)!)} of ${plural(reached[0]!, "visitor")}`} made it to the end
+            <span className="font-normal text-muted-foreground">, {percent(share(reached.at(-1)!, reached[0]!))}</span>
+          </h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <CreditPicker model={model} onChange={(m) => set({ credit: m === "first" ? m : null })} />
+            <Steps steps={j.steps} usual={usual} onChange={(s) => set({ step: s })} />
+          </div>
+        </div>
+        <Flow j={j} channel={on?.channel} worst={most?.step ?? -1} onChannel={onChannel} />
+        {most && <Leak j={j} at={most} of={reached[most.step]!} channel={on?.channel} edit={can(ws, "edit")} />}
+      </section>
+      {j.kind === "leads" && j.pace.some((d) => d !== null) && (
+        <Card title="How long each stage takes" lede="The usual time for people who took both steps.">
+          <Pace j={j} />
+        </Card>
+      )}
+      {buys > 0 && (
+        <Card title={j.kind === "leads" ? "Visits before they get in touch" : "How many visits it takes"} lede={visitsLine(j, buys)}>
+          <Visits took={j.took} total={buys} />
+        </Card>
+      )}
+    </div>
   );
 }
 

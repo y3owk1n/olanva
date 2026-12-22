@@ -15,9 +15,11 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { count, plural } from "@/lib/format";
+import { examplePerformance } from "@/lib/example";
 import { money, percent, productName, RANGES, share, usePerformance, useRange, whatChanged, type Model, type Performance } from "@/lib/insights";
 import { cn } from "@/lib/utils";
-import { Failed, useWorkspace } from "@/lib/workspace";
+import { can, Failed, useWorkspace } from "@/lib/workspace";
+import { useSources } from "./sources";
 
 // The time everything on a page is for.
 export function RangePicker({ days, onChange }: { days: string; onChange: (d: string) => void }) {
@@ -44,24 +46,54 @@ export function CreditPicker({ model, onChange }: { model: Model; onChange: (m: 
   );
 }
 
-export function NothingYet({ title, children }: { title: string; children: ReactNode }) {
+// Nothing to draw. Before anything has ever come in, an example shows what will be here (B277).
+export function NothingYet({ title, page, example, children }: { title: string; page: string; example: ReactNode; children: ReactNode }) {
+  const { ws } = useWorkspace();
+  const sources = useSources().data;
+  if (!sources) return null;
+  if (sources.some((s) => s.everSent))
+    return (
+      <Empty className="border">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <ChartLine />
+          </EmptyMedia>
+          <EmptyTitle>{title}</EmptyTitle>
+          <EmptyDescription>{children}</EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent>
+          <Button asChild variant="outline">
+            <Link to="../sources" relative="path">
+              Open sources
+            </Link>
+          </Button>
+        </EmptyContent>
+      </Empty>
+    );
+  const site = sources.find((s) => s.type === "browser");
+  const manage = can(ws, "manage");
   return (
-    <Empty className="border">
-      <EmptyHeader>
-        <EmptyMedia variant="icon">
-          <ChartLine />
-        </EmptyMedia>
-        <EmptyTitle>{title}</EmptyTitle>
-        <EmptyDescription>{children}</EmptyDescription>
-      </EmptyHeader>
-      <EmptyContent>
-        <Button asChild variant="outline">
-          <Link to="../sources" relative="path">
-            Open sources
-          </Link>
-        </Button>
-      </EmptyContent>
-    </Empty>
+    <>
+      <section aria-label="Next step" className="mb-6 flex flex-wrap items-center gap-x-6 gap-y-4 rounded-xl border bg-card p-5 md:px-6">
+        <div className="min-w-0 flex-1 basis-72">
+          <h2 className="text-xl font-semibold">This is what {page} will show you</h2>
+          <p className="mt-1 text-muted-foreground">
+            The numbers below are made up. Yours take their place once {site ? "the tag is on your site" : manage ? "you add your website" : "a workspace owner adds your website"}.
+          </p>
+        </div>
+        {(site || manage) && (
+          <Button asChild>
+            <Link to={site ? `../sources/${site.id}` : "../sources?do=add"} relative="path">
+              {site ? "Get the tag" : "Add your website"}
+            </Link>
+          </Button>
+        )}
+      </section>
+      <p className="mb-2 text-sm font-medium text-muted-foreground">Example</p>
+      <div inert aria-hidden className="max-h-[52rem] overflow-hidden mask-b-from-60% opacity-80 select-none print:hidden">
+        {example}
+      </div>
+    </>
   );
 }
 
@@ -72,7 +104,6 @@ export function PerformancePage() {
   const q = usePerformance(days, model, view);
   if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
   const p = q.data;
-  const campaigns = p?.campaigns.filter((x) => x.orders || x.won) ?? [];
   return (
     <>
       <PageHeader title="Performance" lede={(p && whatChanged(p)) ?? "How it's going, and what brought it."}>
@@ -94,39 +125,49 @@ export function PerformancePage() {
           <Skeleton className="h-72 rounded-xl" />
         </div>
       ) : !p.totals.visitors && !p.totals.orders ? (
-        <NothingYet title={`Nothing in the last ${p.days} days`}>Sales and visitors show up here as soon as your site sends events.</NothingYet>
+        <NothingYet title={`Nothing in the last ${p.days} days`} page="Performance" example={<Report p={examplePerformance(p.kind, p.currency)} model="last" onModel={() => {}} />}>
+          Sales and visitors show up here as soon as your site sends events.
+        </NothingYet>
       ) : (
-        <div className="grid gap-6">
-          <Numbers p={p} faded={q.isPlaceholderData} footer={<HowCounted p={p} />} />
-          {p.spend ? (
-            <Card title="What your ads gave back" action={<AdCosts />}>
-              <Ads p={p} />
-            </Card>
-          ) : (
-            p.channels.some((c) => /^(Paid|Display)/.test(c.channel)) && <ConnectAds />
-          )}
-          <div className={cn("grid items-start gap-6 transition-opacity duration-200 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] print:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]", q.isPlaceholderData && "opacity-60")}>
-            <div className={cn("grid gap-6", p.kind === "leads" && "lg:col-span-2 print:col-span-2")}>
-              <Channels p={p} model={model} onModel={(m) => set({ credit: m === "first" ? m : null })} />
-              {campaigns.length === 0 ? (
-                <Card title="Campaigns" action={<MakeLink />}>
-                  <p className="text-muted-foreground">No campaign has brought {p.kind === "leads" ? "a lead" : "an order"} yet. Tag the links you share, and each one shows up here with what it brought.</p>
-                </Card>
-              ) : (
-                <Card title="Campaigns" action={<MakeLink />}>
-                  <Ranked label="Campaigns" rows={campaigns.slice(0, 5).map((x) => ({ key: `${x.channel} ${x.campaign}`, name: x.campaign, size: x.sales || x.orders, value: worth(p, x), note: p.kind === "leads" ? `${x.channel}, ${plural(x.orders, "lead")}${x.won ? `, ${x.won} won` : ""}` : `${x.channel}, ${plural(x.visitors, "visitor")}` }))} />
-                </Card>
-              )}
-            </div>
-            {p.products.length > 0 && (
-              <Card title="What sold best">
-                <Ranked label="Best sellers" rows={p.products.map((x) => ({ key: x.id, name: productName(x), size: x.sales || x.units, value: x.sales ? money(x.sales, p.currency) : count(x.units), ...(x.sales && { note: `${count(x.units)} sold` }) }))} />
-              </Card>
-            )}
-          </div>
-        </div>
+        <Report p={p} model={model} faded={q.isPlaceholderData} onModel={(m) => set({ credit: m === "first" ? m : null })} />
       )}
     </>
+  );
+}
+
+// The numbers as drawn, for real ones and for the example.
+function Report({ p, model, faded = false, onModel }: { p: Performance; model: Model; faded?: boolean; onModel: (m: Model) => void }) {
+  const campaigns = p.campaigns.filter((x) => x.orders || x.won);
+  return (
+    <div className="grid gap-6">
+      <Numbers p={p} faded={faded} footer={<HowCounted p={p} />} />
+      {p.spend ? (
+        <Card title="What your ads gave back" action={<AdCosts />}>
+          <Ads p={p} />
+        </Card>
+      ) : (
+        p.channels.some((c) => /^(Paid|Display)/.test(c.channel)) && <ConnectAds />
+      )}
+      <div className={cn("grid items-start gap-6 transition-opacity duration-200 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] print:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]", faded && "opacity-60")}>
+        <div className={cn("grid gap-6", p.kind === "leads" && "lg:col-span-2 print:col-span-2")}>
+          <Channels p={p} model={model} onModel={onModel} />
+          {campaigns.length === 0 ? (
+            <Card title="Campaigns" action={<MakeLink />}>
+              <p className="text-muted-foreground">No campaign has brought {p.kind === "leads" ? "a lead" : "an order"} yet. Tag the links you share, and each one shows up here with what it brought.</p>
+            </Card>
+          ) : (
+            <Card title="Campaigns" action={<MakeLink />}>
+              <Ranked label="Campaigns" rows={campaigns.slice(0, 5).map((x) => ({ key: `${x.channel} ${x.campaign}`, name: x.campaign, size: x.sales || x.orders, value: worth(p, x), note: p.kind === "leads" ? `${x.channel}, ${plural(x.orders, "lead")}${x.won ? `, ${x.won} won` : ""}` : `${x.channel}, ${plural(x.visitors, "visitor")}` }))} />
+            </Card>
+          )}
+        </div>
+        {p.products.length > 0 && (
+          <Card title="What sold best">
+            <Ranked label="Best sellers" rows={p.products.map((x) => ({ key: x.id, name: productName(x), size: x.sales || x.units, value: x.sales ? money(x.sales, p.currency) : count(x.units), ...(x.sales && { note: `${count(x.units)} sold` }) }))} />
+          </Card>
+        )}
+      </div>
+    </div>
   );
 }
 
