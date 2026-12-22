@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { Activity, Building2, Cable, ChartLine, Fingerprint, HeartPulse, History, House, Link2, ListChecks, Megaphone, Send, Settings, ShieldCheck, Split, Store, UserRound, Users, Waypoints } from "lucide-react";
+import { Activity, Building2, Cable, ChartLine, Fingerprint, HeartPulse, History, House, Link2, ListChecks, Megaphone, Merge, Send, Settings, ShieldCheck, Split, Store, UserRound, Users, Waypoints } from "lucide-react";
 import type { Workspace } from "@/lib/api";
 
 // words are what else someone might call the page, for finding it.
@@ -21,6 +21,7 @@ export const NAV: { label?: string; folded?: true; items: Item[] }[] = [
     items: [
       { to: "profiles", words: "customers users contacts visitors profiles buyers", label: "People", icon: UserRound },
       { to: "companies", words: "accounts business b2b leads", label: "Companies", icon: Building2, kind: "leads" },
+      { to: "matching", words: "duplicates merge join split identity resolution stitching dedupe same person", label: "Matching", icon: Merge },
       { to: "audiences", words: "segments lists retargeting lookalike", label: "Audiences", icon: Users },
     ],
   },

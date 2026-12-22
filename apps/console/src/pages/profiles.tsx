@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Check, Search, UserRound, X } from "lucide-react";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { ArrowLeft, Check, Merge, Search, Split, UserRound, UsersRound, X } from "lucide-react";
+import { ANON, Face } from "@/components/face";
 import { Badge } from "@/components/ui/badge";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
@@ -10,15 +10,17 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageHeader } from "@/app/shell";
+import { idKind, JoinDialog, SplitDialog, tieWords, type Tie } from "@/components/people-match";
 import { Story } from "@/components/story";
+import { Button } from "@/components/ui/button";
 import { ApiFailure, get, type Profile, type ProfileActivity, type RecentPerson } from "@/lib/api";
 import { ago, count, plural, when } from "@/lib/format";
 import { channelOf } from "@olanva/insights/channels";
 import { did, money } from "@/lib/insights";
 import { cn } from "@/lib/utils";
-import { Failed, showError, useWorkspace } from "@/lib/workspace";
+import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
+import { useMatchingPage } from "./matching";
 
-const ID_WORDS: Record<string, string> = { email: "Email", phone: "Phone", user_id: "User id", anonymous_id: "Visitor id" };
 const ID_ORDER = ["email", "phone", "user_id"];
 const CLICK_WORDS: Record<string, string> = {
   gclid: "Google Ads click",
@@ -32,39 +34,13 @@ const CLICK_WORDS: Record<string, string> = {
   ScCid: "Snapchat click",
   epik: "Pinterest click",
 };
-const ANON = "Anonymous visitor";
 const words = (k: string) => k.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 const shown = (v: unknown) => (v === null || v === undefined ? "none" : typeof v === "boolean" ? (v ? "Yes" : "No") : typeof v === "object" ? JSON.stringify(v) : String(v));
-const initials = (name: string) =>
-  name
-    .replace(/@.*/, "")
-    .split(/[\s._-]+/)
-    .slice(0, 2)
-    .map((x) => x[0]?.toUpperCase())
-    .join("");
-
 // What to look a person up by, read from what was typed. A plain id is tried as a user id, then as a visitor id.
 function typesFor(q: string): string[] {
   if (q.includes("@")) return ["email", "user_id"];
   if (/^\+?[\d\s().-]{7,}$/.test(q)) return ["phone", "user_id"];
   return ["user_id", "anonymous_id"];
-}
-
-// A steady soft color per person, so a face is easy to spot again.
-const hue = (name: string) => [...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
-
-export function Face({ name, className }: { name: string; className?: string }) {
-  const h = hue(name);
-  return (
-    <Avatar className={cn("size-10", className)}>
-      <AvatarFallback
-        className={name === ANON ? "bg-muted text-muted-foreground" : "font-semibold"}
-        style={name === ANON ? undefined : { backgroundColor: `oklch(0.92 0.045 ${h})`, color: `oklch(0.38 0.09 ${h})` }}
-      >
-        {name === ANON ? <UserRound className="size-[45%]" /> : initials(name)}
-      </AvatarFallback>
-    </Avatar>
-  );
 }
 
 const SHOW = { seen: "Seen lately", spent: "Spent the most", new: "New this week" } as const;
@@ -76,6 +52,25 @@ const NONE_YET: Record<Show, [title: string, text: string]> = {
 };
 const nameOfRow = (r: RecentPerson) => r.name ?? r.email ?? r.phone ?? r.userId ?? ANON;
 const lastDid = (r: RecentPerson) => (!r.did ? "" : r.did.type === "page" ? "Visited" : did(r.did.name ?? "Did something"));
+
+// Likely duplicates, said once where people are looked at (B280).
+function Twice() {
+  const n = useMatchingPage().data?.alike.length ?? 0;
+  if (!n) return null;
+  return (
+    <div className="mb-5 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl border bg-card px-5 py-4">
+      <UsersRound className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+      <p className="min-w-0 flex-1 basis-64">
+        <span className="font-semibold">{n === 20 ? "20 or more people" : plural(n, "person", "people")} may be here twice.</span> Join them, and each counts once in your numbers and audiences.
+      </p>
+      <Button asChild variant="outline">
+        <Link to="../matching" relative="path">
+          Take a look
+        </Link>
+      </Button>
+    </div>
+  );
+}
 
 // B214, B273: who they are at a glance, and one box to find anyone.
 export function Profiles() {
@@ -151,6 +146,7 @@ export function Profiles() {
           </Tabs>
         )}
       </div>
+      {!q && <Twice />}
       {people.error ? (
         <Failed error={people.error} retry={() => people.refetch()} />
       ) : !list ? (
@@ -235,8 +231,10 @@ function nameOf(p: Profile): string {
 }
 
 export function ProfileView() {
-  const { path } = useWorkspace();
+  const { ws, path } = useWorkspace();
   const { profileId = "" } = useParams();
+  const [asking, setAsking] = useState<"join" | "split">();
+  const ties = useQuery({ queryKey: ["ties", path, profileId], queryFn: () => get<{ ties: Tie[] }>(`${path}/profiles/${profileId}/ties`).then((r) => r.ties) }).data ?? [];
   const q = useQuery({ queryKey: ["profile", path, profileId], queryFn: () => get<{ profile: Profile }>(`${path}/profiles/${profileId}`).then((r) => r.profile) });
   const a = useQuery({ queryKey: ["profile-activity", path, profileId], queryFn: () => get<ProfileActivity>(`${path}/profiles/${profileId}/activity`) });
   if (q.error instanceof ApiFailure && q.error.status === 404)
@@ -304,10 +302,11 @@ export function ProfileView() {
             <dl className="grid gap-2 text-sm">
               {named.map((i) => (
                 <div key={`${i.type}:${i.value}`} className="min-w-0">
-                  <dt className="text-muted-foreground">{ID_WORDS[i.type] ?? words(i.type)}</dt>
+                  <dt className="text-muted-foreground">{idKind(i.type)}</dt>
                   <dd className="truncate" title={i.value}>
                     {i.value}
                   </dd>
+                  <Tied t={ties.find((t) => t.type === i.type && t.value === i.value)} />
                 </div>
               ))}
               {visitors.length > 0 && (
@@ -319,6 +318,18 @@ export function ProfileView() {
                 </div>
               )}
             </dl>
+            {can(ws, "edit") && (
+              <div className="mt-4 flex flex-wrap gap-2">
+                <Button variant="outline" size="sm" onClick={() => setAsking("join")}>
+                  <Merge /> Join with someone
+                </Button>
+                {ties.length > 1 && (
+                  <Button variant="ghost" size="sm" onClick={() => setAsking("split")}>
+                    <Split /> Someone else in here?
+                  </Button>
+                )}
+              </div>
+            )}
           </Side>
           {!!a.data?.counts.length && (
             <Side title="In all">
@@ -397,9 +408,19 @@ export function ProfileView() {
           </Side>
         </aside>
       </div>
+      <JoinDialog id={p.id} name={name} open={asking === "join"} onOpenChange={(o) => setAsking(o ? "join" : undefined)} />
+      <SplitDialog id={p.id} name={name} ties={ties} open={asking === "split"} onOpenChange={(o) => setAsking(o ? "split" : undefined)} />
     </>
   );
 }
+
+// Why it is theirs (B278).
+const Tied = ({ t }: { t: Tie | undefined }) =>
+  t ? (
+    <dd className="text-xs text-muted-foreground" title={when(t.at)}>
+      {tieWords(t)}
+    </dd>
+  ) : null;
 
 const dayAgo = (d: string) => (d === new Date().toISOString().slice(0, 10) ? "today" : ago(d));
 type Counted = ProfileActivity["counts"][number] | undefined;

@@ -30,7 +30,7 @@ import { cn } from "@/lib/utils";
 import { useAsked } from "@/lib/asked";
 import { can, Failed, showError, useDraft, useWorkspace } from "@/lib/workspace";
 import { SyncLine, useCatalogue } from "./destinations";
-import { Face } from "./profiles";
+import { Face } from "@/components/face";
 
 const KEY = /^[a-z][a-z0-9_-]{0,62}$/;
 const slug = (name: string) =>

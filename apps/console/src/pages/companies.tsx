@@ -13,7 +13,7 @@ import { money, useCompanies, useRange, type Company } from "@/lib/insights";
 import { cn } from "@/lib/utils";
 import { Failed } from "@/lib/workspace";
 import { RangePicker } from "./performance";
-import { Face } from "./profiles";
+import { Face } from "@/components/face";
 
 const STAGE: Record<NonNullable<Company["stage"]>, { label: string; tone: string }> = {
   lead: { label: "Lead", tone: "bg-flow/12 text-foreground" },

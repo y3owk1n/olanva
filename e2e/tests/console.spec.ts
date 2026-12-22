@@ -1582,6 +1582,76 @@ test("B276 an owner sees visits turned away from a new address, and adds it from
   await expect(list.getByRole("listitem")).toHaveCount(1);
 });
 
+test("B278 B279 B280 a marketer joins a customer who is here twice, takes apart two who shared an email, and undoes it", async ({ page }) => {
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("Twice shop", [[mia, "marketer"]]);
+  const s = await app.sources(ws);
+  const order = (id: string, userId: string, value: number) => ({ type: "track", event: "Order Completed", messageId: crypto.randomUUID(), userId, properties: { order_id: id, value, currency: "USD" } });
+  await s.fromServer([
+    { type: "identify", messageId: crypto.randomUUID(), userId: "acc_1", traits: { email: "grace@shop.example", name: "Grace Tan" } },
+    order("G-1", "acc_1", 80),
+    { type: "identify", messageId: crypto.randomUUID(), userId: "acc_2", traits: { email: "grace@shop.example", name: "Grace Tan" } },
+    order("G-2", "acc_2", 20),
+  ]);
+  await app.work();
+  await signIn(page, mia);
+  await page.goto(`${app.url}/w/${ws}/profiles`);
+  await expect(page.getByText("1 person may be here twice.")).toBeVisible();
+  await page.getByRole("link", { name: "Take a look" }).click();
+  const pair = page.getByRole("list", { name: "Could be the same person" }).getByRole("listitem");
+  await expect(pair).toContainText("Both used grace@shop.example");
+  await pair.getByRole("button", { name: "Same person" }).click();
+  await expect(pair).toContainText("Grace Tan is one person now");
+
+  await page.goto(`${app.url}/w/${ws}/profiles`);
+  await page.getByRole("list", { name: "People" }).getByRole("link", { name: "Grace Tan" }).click();
+  await expect(page.getByLabel("What they're worth")).toContainText("$100");
+  // Why each is theirs.
+  await expect(page.getByText(/^Gave their details .*, from /).first()).toBeVisible();
+
+  await page.getByRole("button", { name: "Someone else in here?" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("checkbox", { name: /Account acc_2/ }).click();
+  await expect(dialog).toContainText("Takes 2 events and 1 order along.");
+  await dialog.getByRole("button", { name: "Make them two people" }).click();
+  await expect(page.getByText("They're two people now")).toBeVisible();
+  await expect(page.getByLabel("What they're worth")).toContainText("$80");
+
+  // Told apart, they are no longer asked about. Joined by hand, they are one.
+  await page.goto(`${app.url}/w/${ws}/matching`);
+  await expect(page.getByText("No one is here twice")).toBeVisible();
+  await page.goBack();
+  await page.getByRole("button", { name: "Join with someone" }).click();
+  await dialog.getByLabel("Find their other entry").fill("grace");
+  await dialog.getByRole("list", { name: "Found" }).getByRole("button").click();
+  await dialog.getByRole("button", { name: "Join them" }).click();
+  await expect(page.getByLabel("What they're worth")).toContainText("$100");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByLabel("What they're worth")).toContainText("$80");
+});
+
+test("B281 a marketer says what joins people by itself, and it waits in the draft", async ({ page }) => {
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("Rules shop", [[mia, "marketer"]]);
+  const s = await app.sources(ws);
+  await s.fromServer([{ type: "identify", messageId: crypto.randomUUID(), userId: "u1", traits: { email: "ann@shop.example", city: "Penang" } }]);
+  await app.work();
+  await signIn(page, mia);
+  await page.goto(`${app.url}/w/${ws}/matching`);
+  await choose(page, page.getByRole("combobox", { name: "Emails one person can have" }), "Only one");
+  await page.getByLabel("Never join people by").fill("Info@Shop.example");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.getByRole("list", { name: "Never join people by" })).toContainText("info@shop.example");
+  await publish(page);
+  const till = (userId: string, email: string) => ({ type: "identify", messageId: crypto.randomUUID(), userId, traits: { email } });
+  await s.fromServer([till("u2", "info@shop.example"), till("u3", "info@shop.example"), till("u1", "ann@work.example")]);
+  await app.work();
+  await page.reload();
+  // u2 and u3 share only the shop's own email, and u1 keeps her one.
+  await expect(page.getByRole("region", { name: "How people are matched" })).toContainText("3people you know");
+  await expect(page.getByRole("region", { name: "How people are matched" })).toContainText("1email");
+});
+
 test("B277 an empty workspace shows an example of its numbers with the next step, until the first event", async ({ page }) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("New shop", [[mia, "owner"]]);

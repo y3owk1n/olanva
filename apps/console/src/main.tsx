@@ -12,6 +12,7 @@ import { Tools } from "@/pages/tools";
 import { Crashed, NotFound } from "@/pages/dead-end";
 import { Home } from "@/pages/home";
 import { Events, EventView } from "@/pages/events";
+import { MatchingPage } from "@/pages/matching";
 import { Profiles, ProfileView } from "@/pages/profiles";
 import { Destinations, DestinationView } from "@/pages/destinations";
 import { ConsentPage } from "@/pages/consent";
@@ -69,6 +70,7 @@ const router = createBrowserRouter([
               { path: "events", element: <Events /> },
               { path: "events/:eventId", element: <EventView /> },
               { path: "profiles", element: <Profiles /> },
+              { path: "matching", element: <MatchingPage /> },
               { path: "profiles/:profileId", element: <ProfileView /> },
               { path: "destinations", element: <Destinations /> },
               { path: "destinations/:name", element: <DestinationView /> },
