@@ -19,7 +19,8 @@
     "@fluxwren/db": "workspace:*",
     "@fluxwren/destinations": "workspace:*",
     "@fluxwren/plugin-kit": "workspace:*",
-    "@fluxwren/sources": "workspace:*"
+    "@fluxwren/sources": "workspace:*",
+    "drizzle-orm": "0.45.4"
   },
   "devDependencies": {
     "@types/node": "26.6.12",

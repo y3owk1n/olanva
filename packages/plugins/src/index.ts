@@ -4,9 +4,10 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
+import { eq } from "drizzle-orm";
 import { asSystem, plugins, type Db } from "@fluxwren/db";
 import { browserParts, catalogue, type DestinationModule } from "@fluxwren/destinations";
-import { check, kitMismatch, manifestSchema, type Manifest, type Plugin } from "@fluxwren/plugin-kit";
+import { blockedBecause, check, kitMismatch, manifestSchema, pluginIndexSchema, type IndexEntry, type Manifest, type Plugin } from "@fluxwren/plugin-kit";
 import { connectors, type SourceModule } from "@fluxwren/sources";
 
 // D30: plugins are npm packages that export catalogue modules. Self-hosted, a plugin is trusted
@@ -154,7 +155,7 @@ export class Plugins {
   private async run(): Promise<Loaded[]> {
     const now = (this.opts.now ?? Date.now)();
     const rows = await asSystem(this.db, (tx) => tx.select().from(plugins));
-    const seen = JSON.stringify(rows.map((r) => [r.package, r.version, r.integrity, r.browser]).sort());
+    const seen = JSON.stringify(rows.map((r) => [r.package, r.version, r.integrity, r.browser, r.blocked]).sort());
     // A refused plugin is tried again now and then, as npm may be back.
     const retry = this.loaded.some((l) => l.status === "refused") && now - this.at >= (this.opts.retryMs ?? 60_000);
     if (seen === this.seen && !retry) return this.loaded;
@@ -164,6 +165,11 @@ export class Plugins {
     const next: Loaded[] = [];
     const adds = new Map<string, Added>();
     for (const r of rows) {
+      // B240: a version the index blocks stops on every process, and says why.
+      if (r.blocked) {
+        next.push({ package: r.package, version: r.version, browser: r.browser, status: "refused", reason: `The plugin index blocks this version: ${r.blocked}` });
+        continue;
+      }
       const kept = same(r);
       if (kept) {
         next.push(kept);
@@ -285,4 +291,44 @@ function inside(root: string, path: string): string {
   const full = resolve(root, path);
   if (!full.startsWith(root + sep)) throw new Error(`${path} is outside the package`);
   return full;
+}
+
+// D37: the plugin index the api lists from and blocks by, read from FW_PLUGIN_INDEX, a URL or
+// a file. A refresh that fails keeps the last copy, so an unreachable index changes nothing.
+export class PluginIndex {
+  entries: IndexEntry[] = [];
+
+  constructor(
+    private source: string,
+    private fetcher: typeof fetch = fetch,
+  ) {}
+
+  async refresh(): Promise<IndexEntry[]> {
+    const text = /^https?:\/\//.test(this.source)
+      ? await this.fetcher(this.source, { signal: AbortSignal.timeout(15_000) }).then((res) => {
+          if (!res.ok) throw new Error(`the plugin index answered HTTP ${res.status}`);
+          return res.text();
+        })
+      : await readFile(this.source, "utf8");
+    this.entries = pluginIndexSchema.parse(JSON.parse(text)).plugins;
+    return this.entries;
+  }
+
+  entry(pkg: string): IndexEntry | undefined {
+    return this.entries.find((e) => e.package === pkg);
+  }
+
+  blocked(pkg: string, version: string): string | undefined {
+    return blockedBecause(this.entry(pkg), version);
+  }
+}
+
+// B240: marks each installed version the index blocks, and clears one it no longer does, so
+// every process's next sync stops or starts it.
+export async function applyBlocks(db: Db, index: PluginIndex): Promise<void> {
+  const rows = await asSystem(db, (tx) => tx.select().from(plugins));
+  for (const r of rows) {
+    const reason = index.blocked(r.package, r.version) ?? null;
+    if (reason !== r.blocked) await asSystem(db, (tx) => tx.update(plugins).set({ blocked: reason }).where(eq(plugins.package, r.package)));
+  }
 }

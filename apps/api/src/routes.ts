@@ -3,7 +3,8 @@ import { and, asc, desc, eq, isNull, lt, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { decryptSecrets, encryptSecrets, hint } from "@fluxwren/config";
-import { apiKeys, asSystem, auditLog, configVersions, connections, hashSecret, members, newApiKey, newSecret, newWriteKey, ROLES, sources, workspaces, type Tx } from "@fluxwren/db";
+import { apiKeys, asSystem, auditLog, configVersions, connections, hashSecret, members, newApiKey, newSecret, newWriteKey, plugins, ROLES, sources, workspaces, type Tx } from "@fluxwren/db";
+import { manifestSchema } from "@fluxwren/plugins";
 import { snippet } from "@fluxwren/recipes";
 import { workspace } from "./actor.js";
 import { audit } from "./audit.js";
@@ -48,9 +49,22 @@ export function routes(deps: ApiDeps) {
   });
 
   // What the console offers under Add destination, with each module's settings as JSON Schema.
-  api.get("/catalogue", (c) =>
-    c.json({
+  // A plugin's module says which plugin and its index tier, and the index's plugins not yet
+  // installed are listed too (B239).
+  api.get("/catalogue", async (c) => {
+    const rows = await asSystem(deps.db, (tx) => tx.select({ package: plugins.package, modules: plugins.modules }).from(plugins));
+    const from = new Map(rows.flatMap((r) => manifestSchema.parse(r.modules).modules.map((m) => [m.name, r.package] as const)));
+    const pluginOf = (name: string) => {
+      const pkg = from.get(name);
+      return pkg ? { package: pkg, tier: deps.index?.entry(pkg)?.tier ?? null } : null;
+    };
+    const installed = new Set(rows.map((r) => r.package));
+    return c.json({
+      listed: (deps.index?.entries ?? [])
+        .filter((e) => e.tier !== "built-in" && !installed.has(e.package))
+        .flatMap((e) => e.modules.filter((m) => m.kind === "destination").map((m) => ({ package: e.package, name: m.name, title: m.title, category: m.category ?? "other", tier: e.tier, description: e.description }))),
       modules: Object.values(deps.catalogue).map((m) => ({
+        plugin: pluginOf(m.name),
         name: m.name,
         title: m.title,
         category: m.category,
@@ -71,8 +85,8 @@ export function routes(deps: ApiDeps) {
         queries: m.warehouse?.query !== undefined,
         settings: z.toJSONSchema(m.settings, { io: "input", unrepresentable: "any" }),
       })),
-    }),
-  );
+    });
+  });
 
   // What the console offers under Connect an app (D27).
   api.get("/source-catalogue", (c) =>

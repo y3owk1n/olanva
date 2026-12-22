@@ -5,7 +5,7 @@ import { createAuth } from "@fluxwren/auth";
 import { secretKey } from "@fluxwren/config";
 import { connect } from "@fluxwren/db";
 import { catalogue } from "@fluxwren/destinations";
-import { Plugins } from "@fluxwren/plugins";
+import { applyBlocks, PluginIndex, Plugins } from "@fluxwren/plugins";
 import { createApi } from "./app.js";
 import { Tail } from "./tail.js";
 
@@ -31,10 +31,24 @@ const registry = process.env["FW_NPM_REGISTRY"];
 const plugins = new Plugins(db, { dir: process.env["FW_PLUGIN_DIR"] ?? "plugins", ...(registry && { registry }) });
 await plugins.sync();
 plugins.watch();
+// The plugin index (D37), read every minute. Its blocks reach every process through the plugins
+// table (B240). A failed read keeps the last copy.
+const indexSource = process.env["FW_PLUGIN_INDEX"];
+const index = indexSource ? new PluginIndex(indexSource) : undefined;
+if (index) {
+  const read = () =>
+    index
+      .refresh()
+      .then(() => applyBlocks(db, index))
+      .then(() => plugins.sync())
+      .catch((err) => process.stderr.write(`plugin index not read: ${err instanceof Error ? err.message : String(err)}\n`));
+  await read();
+  setInterval(read, 60_000).unref();
+}
 const publicUrl = env("FW_PUBLIC_URL");
 const auth = createAuth({ pool: db.$client, secret: env("FW_AUTH_SECRET"), baseURL: publicUrl });
 const collectorUrl = process.env["FW_COLLECTOR_URL"];
 const consoleDir = join(dirname(createRequire(import.meta.url).resolve("@fluxwren/console/package.json")), "dist");
-const app = createApi({ db, auth, catalogue, plugins, ...(registry && { registry }), secretKey: key, publicUrl, now: () => new Date(), tail: new Tail(db), consoleDir, mail: !!process.env["FW_SMTP_URL"], rollupDays: Number(process.env["FW_ROLLUP_DAYS"] ?? 90), ...(collectorUrl ? { collectorUrl } : {}) });
+const app = createApi({ db, auth, catalogue, plugins, ...(registry && { registry }), ...(index && { index }), secretKey: key, publicUrl, now: () => new Date(), tail: new Tail(db), consoleDir, mail: !!process.env["FW_SMTP_URL"], rollupDays: Number(process.env["FW_ROLLUP_DAYS"] ?? 90), ...(collectorUrl ? { collectorUrl } : {}) });
 const port = Number(process.env["PORT"] ?? 8080);
 serve({ fetch: app.fetch, port }, (info) => process.stdout.write(`api listening on ${info.port}\n`));

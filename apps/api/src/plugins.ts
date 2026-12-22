@@ -18,24 +18,32 @@ export function pluginRoutes(deps: ApiDeps) {
     if (!c.get("actor").instanceAdmin) throw new ApiError(403, "only an instance admin manages plugins");
   };
   const look = async (b: { package: string; version: string | undefined }) => {
+    let plugin;
     try {
-      return await inspect(b.package, b.version, deps.fetch ?? fetch, deps.registry);
+      plugin = await inspect(b.package, b.version, deps.fetch ?? fetch, deps.registry);
     } catch (err) {
       if (err instanceof PluginError) throw new ApiError(400, err.message);
       throw err;
     }
+    // B240: a version the index blocks never installs.
+    const blocked = deps.index?.blocked(plugin.package, plugin.version);
+    if (blocked) throw new ApiError(409, `The plugin index blocks ${plugin.package}@${plugin.version}: ${blocked}`);
+    return plugin;
   };
 
   api.get("/plugins", async (c) => {
     admin(c);
     const rows = await asSystem(deps.db, (tx) => tx.select().from(plugins).orderBy(asc(plugins.package)));
+    const installed = new Set(rows.map((r) => r.package));
     return c.json({
-      plugins: rows.map((r) => {
+      plugins: rows.map(({ lock: _, ...r }) => {
         const loaded = deps.plugins?.loaded.find((p) => p.package === r.package);
         // Loaded as another version or switch, or not yet: the next sync loads this (B235).
         const status = loaded && loaded.version === r.version && loaded.browser === r.browser ? loaded.status : "loading";
-        return { ...r, status, ...(status === "refused" && loaded?.reason && { reason: loaded.reason }) };
+        return { ...r, tier: deps.index?.entry(r.package)?.tier ?? null, status, ...(status === "refused" && loaded?.reason && { reason: loaded.reason }) };
       }),
+      // B239: what the index lists that isn't here yet. Built-ins always are.
+      index: (deps.index?.entries ?? []).filter((e) => e.tier !== "built-in" && !installed.has(e.package)),
     });
   });
 

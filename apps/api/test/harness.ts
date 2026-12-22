@@ -17,12 +17,12 @@ export type Client = {
   del: (path: string) => Promise<{ status: number; body: any; text: string }>;
 };
 
-export async function harness(now: () => Date = () => new Date(), vendorFetch?: typeof fetch, plugins?: (db: TestDatabase["db"]) => NonNullable<ApiDeps["plugins"]>) {
+export async function harness(now: () => Date = () => new Date(), vendorFetch?: typeof fetch, plugins?: (db: TestDatabase["db"]) => NonNullable<ApiDeps["plugins"]>, index?: ApiDeps["index"]) {
   const t: TestDatabase = await freshDatabase();
   const auth = createAuth({ pool: t.db.$client, secret: randomBytes(32).toString("hex"), baseURL: ORIGIN });
   const secretKey = randomBytes(32);
   const tail = new Tail(t.db);
-  const app = createApi({ db: t.db, auth, catalogue, secretKey, publicUrl: ORIGIN, now, tail, ...(vendorFetch && { fetch: vendorFetch }), ...(plugins && { plugins: plugins(t.db) }) });
+  const app = createApi({ db: t.db, auth, catalogue, secretKey, publicUrl: ORIGIN, now, tail, ...(vendorFetch && { fetch: vendorFetch }), ...(plugins && { plugins: plugins(t.db) }), ...(index && { index }) });
 
   const call = (headers: Record<string, string>) => async (method: string, path: string, body?: unknown) => {
     const res = await app.request(path, {

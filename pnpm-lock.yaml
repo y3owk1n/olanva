@@ -540,6 +540,12 @@ importers:
         specifier: 5.0.3
         version: 5.0.3
 
+  index:
+    dependencies:
+      '@fluxwren/plugin-kit':
+        specifier: workspace:*
+        version: link:../packages/plugin-kit
+
   integrations/amplitude:
     dependencies:
       '@fluxwren/plugin-kit':
@@ -1173,6 +1179,9 @@ importers:
       '@fluxwren/sources':
         specifier: workspace:*
         version: link:../sources
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@cloudflare/workers-types@5.20261216.1)(@types/pg@8.23.1)(kysely@0.29.10)(pg@8.23.1)
     devDependencies:
       '@types/node':
         specifier: 26.6.12

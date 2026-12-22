@@ -6,7 +6,7 @@ import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { asSystem, plugins } from "@fluxwren/db";
 import { browserParts, catalogue } from "@fluxwren/destinations";
 import { createIngest } from "@fluxwren/ingest";
-import { Plugins } from "@fluxwren/plugins";
+import { applyBlocks, PluginIndex, Plugins } from "@fluxwren/plugins";
 import { seedSource } from "@fluxwren/testkit";
 import { deliverDue } from "@fluxwren/worker";
 import { harness } from "./harness.js";
@@ -47,6 +47,9 @@ const resolveTree = async (at: string) => {
 };
 
 let h: Awaited<ReturnType<typeof harness>>;
+// The plugin index the api reads (D37), a file this test writes.
+let indexFile: string;
+let index: PluginIndex;
 let dir: string;
 // The api's own plugins, kept in step as a running process keeps them.
 let running: Plugins;
@@ -54,7 +57,9 @@ beforeAll(async () => {
   // Under node_modules, so the plugin's own import of zod resolves as it would in a real install.
   await mkdir("node_modules/.cache", { recursive: true });
   dir = await mkdtemp(join("node_modules/.cache", "plugins-"));
-  h = await harness(() => new Date(), registry, (db) => (running = new Plugins(db, { dir, install: npm, resolve: resolveTree, retryMs: 0 })));
+  indexFile = join(dir, "index.json");
+  index = new PluginIndex(indexFile);
+  h = await harness(() => new Date(), registry, (db) => (running = new Plugins(db, { dir, install: npm, resolve: resolveTree, retryMs: 0 })), index);
 });
 afterAll(async () => {
   await h.close();
@@ -318,5 +323,67 @@ test("B237 every process installs the dependencies resolved at install, not only
   expect(await process("4.0.0")).toMatchObject({ status: "refused", reason: "its dependency zod is 4.0.0, not the 4.6.7 pinned at install" });
 
   expect((await admin.del("/api/v1/plugins?package=fluxwren-pinned")).status).toBe(200);
+  await running.sync();
+});
+
+const entry = (pkg: string, tier: string, more: object = {}) => ({
+  package: pkg,
+  title: pkg,
+  description: `What ${pkg} does.`,
+  owner: "Acme",
+  repo: `https://github.com/acme/${pkg}`,
+  tier,
+  modules: [{ kind: "destination", name: pkg.replace("fluxwren-", ""), title: pkg.replace("fluxwren-", "").toUpperCase(), category: "messaging" }],
+  ...more,
+});
+const writeIndex = async (...plugins: object[]) => {
+  await writeFile(indexFile, JSON.stringify({ plugins }));
+  await index.refresh();
+};
+
+test("B239 the index's plugins are listed with their tier, taken from the index only", async () => {
+  const w = await h.workspace({ mia: { role: "marketer" } });
+  await writeIndex(entry("fluxwren-listed", "community"), entry("fluxwren-checked", "verified"), entry("@fluxwren/meta", "built-in", { modules: [{ kind: "destination", name: "meta", title: "Meta", category: "ads" }] }));
+  // An admin sees what isn't installed yet. Built-ins always are.
+  const page = (await w.users.owner!.get("/api/v1/plugins")).body;
+  expect(page.index.map((e: { package: string }) => e.package)).toEqual(["fluxwren-listed", "fluxwren-checked"]);
+  // Anyone adding a destination sees them too, with the tier.
+  const cat = (await w.users.mia!.get("/api/v1/catalogue")).body;
+  expect(cat.listed).toContainEqual({ package: "fluxwren-listed", name: "listed", title: "LISTED", category: "messaging", tier: "community", description: "What fluxwren-listed does." });
+  expect(cat.listed).toContainEqual(expect.objectContaining({ package: "fluxwren-checked", tier: "verified" }));
+  expect(cat.modules.find((m: { name: string }) => m.name === "meta").plugin).toBeNull();
+  // A package's own claim to a tier counts for nothing.
+  await writeIndex();
+  expect((await w.users.mia!.get("/api/v1/catalogue")).body.listed).toEqual([]);
+});
+
+test("B240 a version the index blocks cannot be installed, and an installed one stops with the reason, until the index lifts it", async () => {
+  const admin = (await h.workspace({})).users.owner!;
+  await writeIndex(entry("fluxwren-acme", "community", { blocked: [{ versions: "<1.1.0", reason: "It sent card numbers to its own server." }] }));
+  const looked = await admin.post("/api/v1/plugins/inspect", { package: "fluxwren-acme", version: "1.0.0" });
+  expect(looked.status).toBe(409);
+  expect(looked.body.error.message).toBe("The plugin index blocks fluxwren-acme@1.0.0: It sent card numbers to its own server.");
+
+  // Installed before the block: every process stops it and says why.
+  const row = { package: "fluxwren-unsafe", version: "1.0.0", integrity: INTEGRITY, modules: { kit: ">=0.1.0", modules: [{ kind: "destination", name: "unsafe", title: "Unsafe", hosts: [], purposes: [] }] }, installedBy: "ops@example.com", installedAt: new Date() };
+  await asSystem(h.t.db, (tx) => tx.insert(plugins).values(row));
+  await writeIndex(entry("fluxwren-unsafe", "community", { blocked: [{ versions: "1.0.0", reason: "It crashes the worker." }] }));
+  await applyBlocks(h.t.db, index);
+  await running.sync();
+  const listed = async () => (await admin.get("/api/v1/plugins")).body.plugins.find((p: { package: string }) => p.package === "fluxwren-unsafe");
+  expect(await listed()).toMatchObject({ status: "refused", reason: "The plugin index blocks this version: It crashes the worker.", blocked: "It crashes the worker." });
+  expect(catalogue["unsafe"]).toBeUndefined();
+
+  // An index that can't be read changes nothing.
+  await rm(indexFile);
+  await expect(index.refresh()).rejects.toThrow();
+  await applyBlocks(h.t.db, index);
+  expect(await listed()).toMatchObject({ blocked: "It crashes the worker." });
+
+  // Lifted, it is no longer blocked.
+  await writeIndex(entry("fluxwren-unsafe", "community"));
+  await applyBlocks(h.t.db, index);
+  expect(await listed()).toMatchObject({ blocked: null });
+  await asSystem(h.t.db, (tx) => tx.delete(plugins).where(eq(plugins.package, "fluxwren-unsafe")));
   await running.sync();
 });

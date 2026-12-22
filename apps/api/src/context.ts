@@ -1,7 +1,7 @@
 import type { Auth } from "@fluxwren/auth";
 import { CAN, type Db, type Role, type Tx } from "@fluxwren/db";
 import type { DestinationModule } from "@fluxwren/destinations";
-import type { Loaded } from "@fluxwren/plugins";
+import type { Loaded, PluginIndex } from "@fluxwren/plugins";
 import type { Tail } from "./tail.js";
 
 export type ApiDeps = {
@@ -24,6 +24,8 @@ export type ApiDeps = {
   // The plugins this process has loaded (D30), kept in step (B235), and the npm registry to inspect them in.
   plugins?: { loaded: Loaded[]; sync: () => Promise<Loaded[]>; lockFor: (pkg: string, version: string, integrity: string) => Promise<unknown> };
   registry?: string;
+  // The plugin index (D37), when FW_PLUGIN_INDEX names one.
+  index?: PluginIndex;
   // The console's built files. Served with index.html for every path the API does not own.
   consoleDir?: string;
 };
