@@ -1,5 +1,5 @@
-// The two demo sites on :8070, as pnpm dev runs them: a plant shop, and a company that sells
-// through a form. Both use the first browser source's write key and pass /_e/ to the collector, as a
+// The demo sites on :8070, as pnpm dev runs them: a plant shop, a company that sells to companies
+// and a swimming school that sells to people, both through a form. All use the first browser source's write key and pass /_e/ to the collector, as a
 // site's own path would. /hook answers for the seeded webhook destination.
 import { readFileSync } from "node:fs";
 import { createServer, request as plain } from "node:http";
@@ -14,6 +14,7 @@ const HTML = "text/html; charset=utf-8";
 const FILES: Record<string, [file: string, type: string]> = {
   "/": ["shop.html", HTML],
   "/company": ["company.html", HTML],
+  "/school": ["school.html", HTML],
   "/demo.js": ["demo.js", "text/javascript; charset=utf-8"],
   "/demo.css": ["demo.css", "text/css; charset=utf-8"],
 };
@@ -48,7 +49,7 @@ createServer(async (req, res) => {
     return;
   }
   const file = FILES[pathname];
-  if (!file) return res.writeHead(404, { "content-type": "text/plain" }).end("No such page. The shop is at / and the company at /company.");
+  if (!file) return res.writeHead(404, { "content-type": "text/plain" }).end("No such page. The shop is at /, the company at /company and the school at /school.");
   // Read each time, so an edit shows on reload.
   const text = readFileSync(new URL(file[0], import.meta.url), "utf8");
   if (file[1] !== HTML) return res.writeHead(200, { "content-type": file[1], "cache-control": "no-store" }).end(text);

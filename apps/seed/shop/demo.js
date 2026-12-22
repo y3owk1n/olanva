@@ -1,4 +1,4 @@
-// What both demo sites share: the cookie bar, and a panel that shows each thing sent to Olanva and
+// What the demo sites share: the cookie bar, and a panel that shows each thing sent to Olanva and
 // whether it arrived. It watches the tag from outside, so the tag runs as it does on any site.
 (() => {
   const COOKIES = "demo-cookies";
@@ -41,7 +41,7 @@
     }
   };
 
-  const NAMES = { page: "Page view", identify: "Identify" };
+  const NAMES = { page: "Page view", identify: "Gave their details" };
   function add(id, name, props, state, caught = false) {
     rows = [{ id, name: NAMES[name] ?? name, says: words[name]?.(props) ?? (caught ? "Caught on the page" : name), state, at: Date.now() }, ...rows].slice(0, 30);
     draw();
@@ -59,6 +59,7 @@
     for (const r of rows) if (r.state === "waiting" || r.state === "sending") r.state = "left";
     draw();
   });
+  const SITES = { "/": "A shop", "/company": "A software company", "/school": "A swimming school" };
   const el = (tag, props = {}, ...children) => {
     const e = Object.assign(document.createElement(tag), props);
     e.append(...children);
@@ -158,6 +159,7 @@
         <p class="hint" hidden></p>
         <p class="line"><span data-cookies></span> <button type="button" data-change>Change</button></p>
         <p class="line"><button type="button" data-forget>Be a new visitor</button></p>
+        <p class="line">Try ${Object.entries(SITES).filter(([path]) => path !== location.pathname).map(([path, name]) => `<a href="${path}">${name[0].toLowerCase()}${name.slice(1)}</a>`).join(" or ")}</p>
         <p class="line"><a href="${consoleUrl}/events" target="olanva">Watch in the console</a></p>
       </div>`;
     for (const [label, tags] of options.from) {

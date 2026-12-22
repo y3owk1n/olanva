@@ -1,4 +1,4 @@
-/* What both demo sites share: the page beside its panel, and the cookie bar. Each site sets its own
+/* What the demo sites share: the page beside its panel, and the cookie bar. Each site sets its own
    colours and faces. */
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -16,7 +16,6 @@ button { cursor: pointer; }
 .btn.quiet { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--line); }
 .btn.quiet:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .btn.done { background: var(--accent); color: var(--on-accent); box-shadow: none; }
-.other { font-size: .9rem; }
 a { color: inherit; text-underline-offset: .2em; }
 
 .panel { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; background: #2f2428; color: #fdf7f6; font-family: ui-sans-serif, system-ui, sans-serif; font-size: .92rem; }

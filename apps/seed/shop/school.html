@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saltmarsh Swimming</title>
+<link rel="stylesheet" href="/demo.css">
+<script src="/demo.js"></script>
+<script src="/_e/v1/sdk.js?k={{writeKey}}"></script>
+<style>
+  :root { --ink: #07405a; --ground: #e6f6f7; --accent: #ffc83d; --on-accent: #07405a; --line: #9fd0d8; --round: 99px; --display: Futura, "Century Gothic", "Avenir Next", sans-serif; --body: "Avenir Next", Avenir, "Segoe UI", sans-serif; }
+  .site { padding-top: 0; }
+  .top { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.4rem; padding: 1.25rem 0; }
+  .top strong { font: 600 1.25rem var(--display); margin-right: auto; }
+  .top nav { display: flex; flex-wrap: wrap; gap: .25rem; }
+  .top nav button { border: 0; background: none; padding: .4rem .8rem; border-radius: 99px; }
+  .top nav button:hover { background: #cdebee; }
+  .top nav button[aria-current] { background: #fff; }
+  main { margin-top: 1.8rem; }
+  h1 { font-size: clamp(2.3rem, 5.4vw, 4.2rem); font-weight: 600; letter-spacing: -.03em; max-width: 13ch; }
+  h2 { font-size: 1.35rem; font-weight: 600; }
+  .lede { margin: 1rem 0 1.6rem; font-size: 1.15rem; max-width: 48ch; }
+  /* The pool from above. Its lane ropes are the only ornament on the page. */
+  .pool { position: relative; margin-top: 2.6rem; height: 15rem; border-radius: 22px; background: #1aa3b8; overflow: hidden; }
+  .pool svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .classes { display: grid; gap: .7rem; margin-top: 1.6rem; padding: 0; list-style: none; }
+  .classes li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .3rem 1.2rem; padding: 1.1rem 1.3rem; background: #fff; border-radius: 20px; }
+  .classes span { color: #3d6c80; }
+  .terms { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 1rem; margin-top: 1.6rem; }
+  .terms > div { display: grid; gap: .35rem; justify-items: start; padding: 1.4rem; background: #fff; border-radius: 22px; }
+  .terms b { font: 600 2.1rem var(--display); }
+  form { display: grid; gap: 1rem; max-width: 27rem; margin-top: 1.5rem; }
+  label, legend { font-weight: 600; } label { display: grid; gap: .3rem; }
+  input:not([type=radio]) { padding: .7rem 1rem; border: 1.5px solid var(--line); border-radius: 14px; background: #fff; font-weight: 400; }
+  fieldset { border: 0; margin: 0; padding: 0; } legend { padding: 0; margin-bottom: .4rem; }
+  .slots { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .slots label { display: block; cursor: pointer; padding: .5rem 1rem; background: #fff; border-radius: 99px; font-weight: 500; box-shadow: inset 0 0 0 1.5px var(--line); }
+  .slots label:has(:checked) { background: var(--ink); color: #fff; box-shadow: none; }
+  .slots label:has(:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .slots input { position: absolute; opacity: 0; pointer-events: none; }
+  form .btn { justify-self: start; }
+  .desk { margin-top: 2rem; max-width: 34rem; padding: 1.5rem; background: #fff; border-radius: 22px; display: grid; gap: .8rem; justify-items: start; }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="site">
+    <header class="top">
+      <strong>Saltmarsh Swimming</strong>
+      <nav aria-label="Saltmarsh Swimming" id="nav"></nav>
+      <button class="btn" type="button" data-go="trial">Try a lesson free</button>
+    </header>
+    <main id="main"></main>
+  </div>
+</div>
+<script>
+  const SLOTS = [["Adults, from scratch", "Tuesday 7pm"], ["Adults, stronger strokes", "Thursday 7pm"], ["Children, 4 to 7", "Saturday 9am"], ["Children, 8 to 12", "Saturday 10am"]];
+  const PAGES = {
+    home: ["Home", `<h1>It's never too late to swim</h1><p class="lede">A demo school that sells to people, not companies. Look around, then ask for a free lesson. The panel shows how a visit becomes a lead, and a lead a customer.</p><button class="btn" type="button" data-go="trial">Try a lesson free</button>${pool()}`],
+    classes: ["Classes", `<h1>Six in a lane, never more</h1><ul class="classes">${SLOTS.map(([who, when]) => `<li><h2>${who}</h2><button class="btn quiet" type="button" data-go="trial" data-slot="${who}">Try it free</button><span>${when}, 45 minutes</span></li>`).join("")}</ul>`],
+    prices: ["Prices", `<h1>Pay by the term</h1><div class="terms"><div>One term<b>$180</b><span>Ten lessons, same time each week</span></div><div>The year<b>$480</b><span>Three terms, and open swims on Sundays</span></div></div><p class="lede"><button class="btn" type="button" data-go="trial" style="margin-top:1.4rem">Try a lesson free first</button></p>`],
+    trial: ["Free lesson", `<h1>Come and get wet once, free</h1><form id="form"><fieldset><legend>Which class?</legend><div class="slots">${SLOTS.map(([who], i) => `<label><input type="radio" name="slot" value="${who}"${i ? "" : " checked"}>${who}</label>`).join("")}</div></fieldset><label>Your name<input id="name" required autocomplete="off" placeholder="Nadia Rahman"></label><label>Email<input id="email" type="email" required autocomplete="off" placeholder="nadia@example.com"></label><label>Phone, if you'd like a call<input id="phone" type="tel" autocomplete="off" placeholder="+60 12 345 6789"></label><button class="btn">Ask for my free lesson</button></form>`],
+  };
+  function pool() {
+    const rope = (y) => Array.from({ length: 41 }, (_, i) => `<circle cx="${i * 25}" cy="${y}" r="5.5" fill="${i % 6 < 3 ? "#ff5a3c" : "#fff"}"/>`).join("");
+    const swimmer = (x, y, cap) => `<g transform="translate(${x} ${y})"><path d="M-150 -9Q-90 -2 -34 -5M-150 9Q-90 2 -34 5" stroke="#fff" stroke-opacity=".55" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M-30 0Q-8 -22 26 -26M-26 6Q-4 20 14 21" stroke="#f0b48c" stroke-width="9" fill="none" stroke-linecap="round"/><ellipse cx="-16" cy="1" rx="25" ry="11" fill="#07405a"/><circle cx="17" cy="0" r="14" fill="${cap}"/></g>`;
+    return `<div class="pool" aria-hidden="true"><svg viewBox="0 0 1000 240" preserveAspectRatio="xMidYMid slice"><g stroke="#0d8ba0" stroke-width="9"><path d="M0 40H1000M0 120H1000M0 200H1000"/></g>${rope(80)}${rope(160)}${swimmer(420, 40, "#ffc83d")}${swimmer(700, 120, "#fff")}${swimmer(300, 200, "#ff5a3c")}</svg></div>`;
+  }
+  const main = document.getElementById("main");
+  const nav = document.getElementById("nav");
+  for (const [id, [title]] of Object.entries(PAGES)) if (id !== "trial") nav.append(Object.assign(document.createElement("button"), { type: "button", textContent: title, onclick: () => go(id) }));
+  function show(id, slot) {
+    const [title, html] = PAGES[id];
+    document.title = `${title}, Saltmarsh Swimming`;
+    main.innerHTML = html;
+    [...nav.children].forEach((b) => (b.textContent === title ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")));
+    const form = document.getElementById("form");
+    if (!form) return;
+    for (const r of form.elements.slot) if (r.value === slot) r.checked = true;
+    form.onsubmit = (e) => { e.preventDefault(); lead(form); };
+  }
+  function go(id, slot) { show(id, slot); history.pushState({ id }, "", `/school${id === "home" ? "" : `#${id}`}`); olanva.page(PAGES[id][0], { title: PAGES[id][0] }); }
+  document.addEventListener("click", (e) => { const b = e.target.closest("[data-go]"); if (b) go(b.dataset.go, b.dataset.slot); });
+  addEventListener("popstate", () => show(at()));
+  const at = () => (PAGES[location.hash.slice(1)] ? location.hash.slice(1) : "home");
+
+  // Who they are first, so the lead is theirs.
+  function lead(form) {
+    const v = (id) => document.getElementById(id).value.trim();
+    const email = v("email").toLowerCase();
+    const phone = v("phone");
+    const [first_name, ...rest] = v("name").split(/\s+/);
+    const slot = form.elements.slot.value;
+    olanva.identify(`student-${email}`, { email, ...(phone && { phone }), first_name, ...(rest.length && { last_name: rest.join(" ") }) });
+    olanva.track("Lead Created", { form: "Free lesson", class: slot });
+    const name = first_name.replace(/[<&]/g, "");
+    main.innerHTML = `<h1>See you at the pool, ${name}</h1><p class="lede">You're a lead now. Nothing is sold until you've had your lesson.</p>
+      <div class="desk"><h2>Now be the school</h2><p>Two weeks on, ${name} has had the lesson and paid for a term at the front desk. A real school's booking tool says so, or a spreadsheet does.</p><button class="btn" type="button" id="joined">${name} joined, $180</button></div>`;
+    document.getElementById("joined").onclick = (e) => {
+      olanva.track("Deal Won", { value: 180, currency: "USD", class: slot });
+      e.target.closest(".desk").innerHTML = `<h2>${name} is a customer</h2><p>Paid at the desk, and still credited to what first brought ${name} here.</p><a href="{{console}}/performance?days=7&side=leads" target="olanva">See it in Performance</a>`;
+    };
+  }
+  show(at());
+  demo.start({
+    console: "{{console}}",
+    wins: "Ask for a free lesson",
+    words: {
+      page: () => `Read ${document.title.split(",")[0]}`,
+      "Lead Created": () => "Became a lead",
+      "Deal Won": (p) => `Became a customer, $${p.value}`,
+    },
+    from: [
+      ["An Instagram ad", { utm_source: "instagram", utm_medium: "paid_social", utm_campaign: "learn-to-swim" }],
+      ["A Google ad", { utm_source: "google", utm_medium: "cpc", utm_campaign: "swimming-lessons" }],
+      ["A leaflet's QR code", { utm_source: "leaflet", utm_medium: "qr", utm_campaign: "library-leaflet" }],
+    ],
+  });
+</script>
+</body>
+</html>
