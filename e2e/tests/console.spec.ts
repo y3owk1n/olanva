@@ -139,6 +139,13 @@ test("B248 B251 a business that sells both ways follows its leads to won deals, 
   await page.getByRole("link", { name: "Make an audience of them" }).click();
   await expect(page.getByLabel("Name")).toHaveValue("Became a lead, not qualified yet");
   await expect(page.getByText(/^1 person now/)).toBeVisible();
+
+  // B253: an idea opens filled in and counted, and the ones nothing has arrived for aren't offered.
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("button", { name: /^Left a cart/ })).toHaveCount(0);
+  await page.getByRole("button", { name: /^Customers/ }).click();
+  await expect(page.getByLabel("Name")).toHaveValue("Customers");
+  await expect(page.getByText(/^1 person now/)).toBeVisible();
 });
 
 test("B124 a saved vendor secret shows only that it is set and its last four characters, and reaches the vendor", async ({ page }) => {

@@ -653,6 +653,9 @@ payload a destination module produces. The tag is the build order step in
 - B252 [12] Companies lists the companies of known people by their work email
   or the company they gave: who came, when, what they opened, and how far the
   deal got. A visitor who gave no name is never matched to a company.
+- B253 [12] Audiences offers ready-made ones for how the workspace sells, such
+  as people who left a cart, whose events arrive and that nobody made yet.
+  Each opens filled in and counted.
 - B250 [12] A workspace whose events have started leads its home page with its
   numbers, with the setup steps still left beside them.
 
