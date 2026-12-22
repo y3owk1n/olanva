@@ -316,6 +316,8 @@ Each vendor's API, read 2026-12-21 from its own docs, with every URL, in
   unsubscribe
 - `sms-whatsapp-channels.md`: Twilio, Vonage, WhatsApp Cloud API
 
+Umami's features, read 2026-12-23 and set against ours, are in `umami.md` there.
+
 What shapes the build:
 
 - **No vendor writes a list by email alone.** Klaviyo adds and removes by

@@ -55,6 +55,27 @@ one currency, by group if they like.
 **Accounts, Who can open what** downloads every person and each workspace they can
 open, for the yearly look at who still should.
 
+## Show someone who has no account
+
+**Client link** on Performance makes a link that shows it to whoever has it. It is
+live, says nothing about who your customers are, and hides ad spend unless you
+tick it. Give it a last day if the work ends. Turn it off in the same place, which
+also says when it was last opened.
+
+Treat the link like a password. Anyone it is forwarded to can open it.
+
+## Connect an AI assistant
+
+**Settings, AI assistant** makes a key and shows what to paste. The assistant can
+then read Performance, its splits, returning buyers, Journeys and your notes, for
+that one workspace. It can't change anything or see who a customer is, even when an
+owner made the key. Revoke it under **API keys**.
+
+It speaks the Model Context Protocol at `/mcp` on the console's address, with the
+key as `Authorization: Bearer fwk_...`. The assistant must be able to reach that
+address, so one that runs in a vendor's cloud can't use an Olanva on a private network.
+What it reads goes to whoever runs the assistant.
+
 ## A second step
 
 Anyone can turn on **Two-step sign-in** in the account menu. Signing in then

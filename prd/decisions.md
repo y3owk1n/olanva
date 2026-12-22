@@ -1147,3 +1147,29 @@ It is read from the tables the logs already live in, by the last id taken, and n
 of its own. An entry waits ten seconds first, as ids are handed out before a change is kept and one
 could otherwise be stepped over. So it comes at least once, in order, and a tool that is down
 for a week has it all when it is back.
+
+## D54. A web analytics tool's best questions, asked of sales
+
+Umami shows a site's visitors by page, country, device and link, for any days, and any row narrows
+the rest. A marketer comes to expect that. Here the same splits also carry what each brought, which
+is the reason to look, so they are columns on the visits already kept for credit (D47) and add up to
+the sales whose visit is known. Ad spend is left out of a narrowed page, as a platform's bill can't
+be split by country or page and a guess would read as a fact.
+
+Session replay, heatmaps, page speed, errors and dashboards people build themselves stay out. They
+answer how a page behaves, not what sold, and the last is a BI tool. `prd/research/umami.md` has
+the whole list.
+
+## D55. A client's link is the page itself, with no account behind it
+
+A client who only looks at a number should not need a seat, a password and a second step. So a link
+opens Performance to whoever has it. It reads as the reports role does (B307) from a short list of
+pages, so a page added later is closed until someone opens it. It is found by its hash, and is also
+kept sealed so it can be copied again, as a link nobody can find is made twice and turned off never.
+
+## D56. An assistant gets a key that only reads
+
+A key acts as the person who made it, and an owner's can publish. An assistant's key sits in a
+settings file and its reader takes in text strangers wrote, such as a campaign's name in an address.
+So its key is a kind of its own that opens the reports and nothing else, whoever made it. The
+assistant asks through the api's own routes, so there is no second place that decides who sees what.

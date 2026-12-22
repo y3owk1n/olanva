@@ -54,6 +54,12 @@ Use the standard names, such as `Product Added` and `Order Completed`. Each tool
 then gets its own version of them with nothing to map. Clicks and page visits
 don't need code. A marketer picks them on the page under Tracking.
 
+### Short links
+
+**Campaign links, Make it short** gives a link such as `shop.example/_e/l/k7mqx2p`. It
+goes through the path you forwarded in step 2, so there is nothing more to set up.
+Your server has to pass the redirect back and not follow it, as every recipe here does.
+
 ### Sales made off the site
 
 A marketer brings these in under **Offline sales**. A till or a phone system can

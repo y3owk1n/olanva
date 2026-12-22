@@ -34,8 +34,16 @@ them. It runs on your own server.
 - **Your numbers, in plain words.** Sales, visitors and what brought them, next to
   the week before, with the reason they moved. A summary comes to email, Slack or
   Discord each week.
-- **Links that count.** Tag a link for a post, an ad or a poster, with its QR
-  code, and see what it brought.
+- **Links that count.** Tag a link for a post, an ad or a poster, make it short,
+  and see what it brought. A printed QR code can open another page later.
+- **Click to look closer.** Pick a country, a landing page, a device or an ad, and
+  every number is of just that. For any days you like.
+- **Do they come back?** See what first orders brought, what later ones did, and how
+  many buyers return.
+- **A link for your client.** They see the numbers live, with no account. Never who
+  your customers are.
+- **Ask your AI assistant.** Connect Claude or another one. It reads the reports and
+  can do nothing else.
 
 ![Journeys, from each channel to a purchase, with where most people leave](docs/images/journeys.png)
 
