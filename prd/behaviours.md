@@ -409,7 +409,8 @@ payload a destination module produces. The tag is the build order step in
 - B126 [5] Preview of a draft shows, for the last 100 matching stored events,
   the payload each changed destination gets under the published config and
   under the draft. No request reaches a vendor.
-- B127 [5] Test on a destination sends chosen events through its vendor test
+- B127 [5] Test on a destination sends events picked from a list of the latest,
+  or the five latest it takes, through its vendor test
   facility (`test_event_code` for Meta and TikTok, `/debug/mp/collect` for
   GA4, `validateOnly` for Google Data Manager) and shows the vendor's answer.
   A webhook destination posts them to its URL, marked as a test with

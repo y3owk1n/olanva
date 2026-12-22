@@ -26,6 +26,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { PageHeader } from "@/app/shell";
 import { EventPicker, useEventNames } from "@/components/event-picker";
+import { TestEvents } from "@/components/test-events";
 import { call, get, mayUse, type AudienceStatus, type Condition, type Connection, type Destination, type FieldRule, type Health, type JsonSchema, type Listed, type Module, type Path, type Rule, type Scalar, type Tier, type Transform } from "@/lib/api";
 import { ago, count, deliveries, keyLabel, purposeLabel, when } from "@/lib/format";
 import { SavedInput } from "@/lib/saved-input";
@@ -981,6 +982,7 @@ function VendorTest({ name, module }: { name: string; module: Module }) {
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<TestResult>();
+  const [picked, setPicked] = useState<string[]>([]);
   if (!module.testMode)
     return (
       <section className="px-5 py-4">
@@ -991,11 +993,10 @@ function VendorTest({ name, module }: { name: string; module: Module }) {
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    const ids = String(f.get("eventIds") ?? "").split(/[\s,]+/).filter(Boolean);
     const code = String(f.get("code") ?? "").trim();
     setBusy(true);
     try {
-      const r = await call<TestResult>("POST", `${path}/destinations/${name}/test`, { ...(ids.length && { eventIds: ids }), ...(code && { code }) });
+      const r = await call<TestResult>("POST", `${path}/destinations/${name}/test`, { ...(picked.length && { eventIds: picked }), ...(code && { code }) });
       setResult(r);
       await qc.invalidateQueries({ queryKey: ["checklist", path] });
     } catch (err) {
@@ -1032,15 +1033,11 @@ function VendorTest({ name, module }: { name: string; module: Module }) {
           </div>
         )}
         <Reveal label="Choose which events">
-          <div className="mt-2 grid gap-1.5">
-            <Label htmlFor="test-events">Event ids</Label>
-            <Input id="test-events" name="eventIds" placeholder="The five most recent" />
-            <p className="text-xs text-muted-foreground">Copy them from an event on the Events page.</p>
-          </div>
+          <TestEvents picked={picked} onChange={setPicked} />
         </Reveal>
         <Button type="submit" variant="outline" disabled={busy}>
           {busy ? <Spinner /> : <Send />}
-          {busy ? `Sending to ${who}` : "Send test"}
+          {busy ? `Sending to ${who}` : picked.length ? `Send ${picked.length === 1 ? "it" : `these ${picked.length}`} as a test` : "Send test"}
         </Button>
       </form>
       {result && !busy && (

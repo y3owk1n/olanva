@@ -219,6 +219,23 @@ test("B127 B230 a marketer sends a test to a webhook, then it posts one event pe
   expect(test.headers["x-olanva-test"]).toBe("true");
   expect(test.body).toMatchObject({ test: true, event: "Lead Created" });
 
+  // One she picks from what came in, found by its name and seen by its amount.
+  await s.fromServer([
+    { type: "track", event: "Order Completed", messageId: crypto.randomUUID(), userId: "u-1", properties: { order_id: "Z-1", value: 40, currency: "USD" } },
+    { type: "track", event: "Order Completed", messageId: crypto.randomUUID(), userId: "u-1", properties: { order_id: "Z-2", value: 75, currency: "USD" } },
+  ]);
+  await app.work();
+  await page.reload();
+  await page.getByRole("button", { name: "Choose which events" }).click();
+  await choose(page, page.getByRole("combobox", { name: "Show" }), "Order Completed");
+  const latest = page.getByRole("list", { name: "Events to test with" });
+  await expect(latest.getByRole("listitem")).toHaveCount(2);
+  await latest.getByRole("checkbox", { name: /\$75/ }).click();
+  const sentBefore = vendor.requests.length;
+  await page.getByRole("button", { name: "Send it as a test" }).click();
+  await expect(page.getByText("Your URL took the test event")).toBeVisible();
+  expect(vendor.requests.slice(sentBefore).map((r) => r.body)).toEqual([expect.objectContaining({ test: true, properties: expect.objectContaining({ order_id: "Z-2" }) })]);
+
   await publish(page);
   const ids = [crypto.randomUUID(), crypto.randomUUID()];
   await s.fromServer(ids.map((messageId) => ({ type: "track", event: "Order Completed", messageId, userId: "u-1" })));
