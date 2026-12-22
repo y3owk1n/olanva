@@ -446,6 +446,9 @@ importers:
       '@olanva/ingest':
         specifier: workspace:*
         version: link:../ingest
+      '@olanva/insights':
+        specifier: workspace:*
+        version: link:../../packages/insights
       '@olanva/worker':
         specifier: workspace:*
         version: link:../worker

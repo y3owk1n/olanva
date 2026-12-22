@@ -14,6 +14,7 @@
 // Reads dev.env's settings from the environment. Sends nothing to a real vendor: the webhook
 // goes to OLANVA_SEED_WEBHOOK (the demo shop's /hook by default, shop/server.ts) and the warehouse is a
 // local database.
+import { addFacts } from "./facts.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { parseArgs } from "node:util";
 import { S3Client } from "@aws-sdk/client-s3";
@@ -460,6 +461,7 @@ try {
   }
 
   if (args.add !== "leads") await seedSpend(ws);
+  await addFacts(process.env["DATABASE_URL"]!, ws);
   process.stdout.write(`seeded ${shoppers.length} people over ${days} days, ${actions.length} calls to the collector.${adding ? "" : " Meta waits in the draft."}\n`);
 } finally {
   await asSystem(db, (tx) => tx.delete(apiKeys).where(eq(apiKeys.id, k!.id)));
