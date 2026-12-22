@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Eye, Heart, LogIn, MousePointer2, ShoppingBag, ShoppingCart, WalletCards, type LucideIcon } from "lucide-react";
+import { BadgeCheck, Eye, Handshake, Heart, LogIn, Mail, MousePointer2, ShoppingBag, ShoppingCart, WalletCards, type LucideIcon } from "lucide-react";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { get } from "@/lib/api";
@@ -20,7 +20,14 @@ const KNOWN: Record<string, { icon: LucideIcon; text: string }> = {
   "Checkout Started": { icon: WalletCards, text: "Started checkout" },
   "Order Completed": { icon: ShoppingBag, text: "Bought" },
   "Signed Up": { icon: LogIn, text: "Signed up" },
+  "Lead Created": { icon: Mail, text: "Became a lead" },
+  "Lead Qualified": { icon: BadgeCheck, text: "Was qualified" },
+  "Lead Converted": { icon: BadgeCheck, text: "Was qualified" },
+  "Deal Won": { icon: Handshake, text: "Signed a deal" },
 };
+// The events a sale is.
+const PAID = new Set(["Order Completed", "Deal Won"]);
+const sold = (l: Line) => l.paid !== undefined || l.text === "Bought" || l.text === "Signed a deal";
 const list = (names: string[]) => {
   const once = [...new Set(names)];
   return new Intl.ListFormat("en").format(once.length > 4 ? [...once.slice(0, 3), `${once.length - 3} more`] : once);
@@ -35,13 +42,13 @@ function lines(did: Did[]): Line[] {
     const name = d.type === "track" ? (d.name ?? "Track") : d.type;
     const items = d.page ? [d.page] : d.products.map(productName);
     const last = out.at(-1);
-    if (last && last.name === name && name !== "Order Completed") {
+    if (last && last.name === name && !PAID.has(name)) {
       last.items.push(...items);
       last.times += 1;
       continue;
     }
     const known = KNOWN[name];
-    out.push({ key: d.eventId, eventId: d.eventId, name, items, times: 1, icon: known?.icon ?? MousePointer2, text: known?.text ?? (d.type === "page" ? (d.page ? "Opened" : "Opened a page") : eventLabel(d)), ...(name === "Order Completed" && d.value !== null && { paid: money(d.value, d.currency) }) });
+    out.push({ key: d.eventId, eventId: d.eventId, name, items, times: 1, icon: known?.icon ?? MousePointer2, text: known?.text ?? (d.type === "page" ? (d.page ? "Opened" : "Opened a page") : eventLabel(d)), ...(PAID.has(name) && d.value !== null && { paid: money(d.value, d.currency) }) });
   }
   return out.map((l) => ({ ...l, text: l.name === "page" && l.times > 1 && !l.items.length ? `Opened ${plural(l.times, "page")}` : l.text, ...(l.items.length ? { what: list(l.items) } : l.times > 1 && l.name !== "page" ? { what: `${l.times} times` } : {}) }));
 }
@@ -73,7 +80,7 @@ export function Story({ profileId }: { profileId: string }) {
       </h2>
       <ol aria-label="Visits" className="grid">
         {visits.map(({ v, did }, i) => {
-          const bought = did.some((l) => l.paid !== undefined || l.text === "Bought");
+          const bought = did.some(sold);
           return (
             <li key={v.at} className="relative grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-4 pb-7 last:pb-0">
               {i < first && <span aria-hidden className="absolute top-3 -bottom-1 left-[9px] w-0.5 bg-border" />}
@@ -90,8 +97,8 @@ export function Story({ profileId }: { profileId: string }) {
                 </div>
                 <ul className="mt-2.5 grid gap-px overflow-hidden rounded-lg border bg-border">
                   {did.map((l) => (
-                    <li key={l.key} className={cn("relative flex items-center gap-3 px-4 py-2.5", l.text === "Bought" ? "bg-[color-mix(in_oklab,var(--flow)_9%,var(--card))]" : "bg-card")}>
-                      <l.icon className={cn("size-4 shrink-0", l.text === "Bought" ? "text-flow" : "text-muted-foreground")} aria-hidden />
+                    <li key={l.key} className={cn("relative flex items-center gap-3 px-4 py-2.5", sold(l) ? "bg-[color-mix(in_oklab,var(--flow)_9%,var(--card))]" : "bg-card")}>
+                      <l.icon className={cn("size-4 shrink-0", sold(l) ? "text-flow" : "text-muted-foreground")} aria-hidden />
                       <Link to={`../../events/${l.eventId}`} relative="path" className="min-w-0 flex-1 outline-none after:absolute after:inset-0 focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50 focus-visible:after:ring-inset">
                         <span className="font-medium">{l.text}</span>
                         {l.what && <span className="text-muted-foreground"> {l.what}</span>}

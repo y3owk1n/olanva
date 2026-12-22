@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { Plus, SlidersHorizontal, UsersRound, X } from "lucide-react";
 import { PageHeader } from "@/app/shell";
 import { EventPicker } from "@/components/event-picker";
+import { SidePicker } from "@/components/kind-picker";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -19,28 +20,45 @@ const DID: Record<string, string> = {
   "Checkout Started": "Started checkout",
   "Order Completed": "Bought",
   "Lead Created": "Became a lead",
+  "Lead Qualified": "Were qualified",
+  "Lead Converted": "Were qualified",
+  "Deal Won": "Signed a deal",
   "Signed Up": "Signed up",
 };
+// The same after "haven't", for leads, who are still open and not gone.
+const YET: Record<string, string> = { "Lead Qualified": "been qualified", "Lead Converted": "been qualified", "Deal Won": "signed a deal", "Lead Created": "become a lead" };
 const did = (step: string) => DID[step] ?? step;
 const inline = (step: string) => (DID[step] ? DID[step].charAt(0).toLowerCase() + DID[step].slice(1) : `did ${step}`);
 
 // B248: the way from arriving to buying, and where people leave it.
 export function JourneysPage() {
   const { ws } = useWorkspace();
-  const { days, model, steps, set } = useRange();
-  const q = useJourneys(days, model, steps);
+  const { days, model, steps, view, set } = useRange(ws.kind === "leads" ? "90" : "30");
+  const q = useJourneys(days, model, steps, view);
   const [channel, setChannel] = useState<string>();
   if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
   const j = q.data;
   const on = j?.channels.find((c) => c.channel === channel);
   const reached = on?.reached ?? j?.reached ?? [];
   const leaks = reached.slice(1).map((n, i) => reached[i]! - n);
-  const worst = leaks.length ? leaks.indexOf(Math.max(...leaks)) : -1;
+  // Most visitors never become leads, which is no news. What stalls after that is.
+  const from = j?.kind === "leads" && leaks.length > 1 ? 1 : 0;
+  const worst = leaks.length ? leaks.indexOf(Math.max(...leaks.slice(from)), from) : -1;
   const buys = j?.took.reduce((n, t) => n + t.people, 0) ?? 0;
 
   return (
     <>
-      <PageHeader title="Journeys" lede="How people get from arriving to buying, and where they leave.">
+      <PageHeader title="Journeys" lede={j?.kind === "leads" ? "How people get from a first visit to a signed deal, and where they wait." : "How people get from arriving to buying, and where they leave."}>
+        {j && (
+          <SidePicker
+            views={j.views}
+            side={view}
+            onChange={(v) => {
+              setChannel(undefined);
+              set({ side: v === "leads" ? v : null, step: null });
+            }}
+          />
+        )}
         <RangePicker days={days} onChange={(d) => set({ days: d })} />
       </PageHeader>
       {!j ? (
@@ -61,10 +79,15 @@ export function JourneysPage() {
               </div>
             </div>
             <Flow j={j} channel={on?.channel} worst={leaks[worst] ? worst : -1} onChannel={setChannel} />
-            {worst >= 0 && leaks[worst]! > 0 && <Leak from={worst ? j.steps[worst - 1]! : null} to={j.steps[worst]!} left={leaks[worst]!} of={reached[worst]!} channel={on?.channel} days={j.days} edit={can(ws, "edit")} />}
+            {worst >= 0 && leaks[worst]! > 0 && <Leak from={worst ? j.steps[worst - 1]! : null} to={j.steps[worst]!} left={leaks[worst]!} of={reached[worst]!} channel={on?.channel} days={j.days} open={j.kind === "leads"} edit={can(ws, "edit")} />}
           </section>
+          {j.kind === "leads" && j.pace.some((d) => d !== null) && (
+            <Card title="How long each stage takes" lede="The usual time for people who took both steps.">
+              <Pace j={j} />
+            </Card>
+          )}
           {buys > 0 && (
-            <Card title="How many visits it takes" lede={visitsLine(j, buys)}>
+            <Card title={j.kind === "leads" ? "Visits before they get in touch" : "How many visits it takes"} lede={visitsLine(j, buys)}>
               <Visits took={j.took} total={buys} />
             </Card>
           )}
@@ -83,13 +106,13 @@ function visitsLine(j: Journeys, total: number): string {
 }
 
 // The step most people stop at, in words, and something to do about it.
-function Leak({ from, to, left, of, channel, days, edit }: { from: string | null; to: string; left: number; of: number; channel: string | undefined; days: number; edit: boolean }) {
-  const name = `${from ? did(from) : "Visited"}, didn't ${to === "Order Completed" ? "buy" : "go on"}`;
+function Leak({ from, to, left, of, channel, days, open, edit }: { from: string | null; to: string; left: number; of: number; channel: string | undefined; days: number; open: boolean; edit: boolean }) {
+  const name = open && from ? `${did(from)}, not ${(YET[to] ?? did(to)).replace("been ", "")} yet` : `${from ? did(from) : "Visited"}, didn't ${to === "Order Completed" ? "buy" : "go on"}`;
   return (
     <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-lg bg-caution/10 px-4 py-3.5">
       <p className="min-w-0 flex-1 basis-72">
-        <span className="font-semibold">Most leave here.</span> {plural(left, "person", "people")}
-        {channel ? ` from ${channel}` : ""} {from ? inline(from) : "came"} but never {inline(to)}. That&apos;s {percent(share(left, of))} of {from ? "those who did" : "visitors"}.
+        <span className="font-semibold">{open ? "Most wait here." : "Most leave here."}</span> {plural(left, "person", "people")}
+        {channel ? ` from ${channel}` : ""} {from ? inline(from) : "came"} but {open ? `haven't ${YET[to] ?? inline(to)} yet` : `never ${inline(to)}`}. That&apos;s {percent(share(left, of))} of {from ? "those who did" : "visitors"}.
       </p>
       {from && edit && !channel && (
         <Button asChild variant="outline" className="bg-card">
@@ -295,7 +318,7 @@ function Flow({ j, channel, worst, onChannel }: { j: Journeys; channel: string |
           const left = shown[i]! - shown[i + 1]!;
           return left > 0 ? (
             <span key={s} className={cn("absolute -translate-x-1/2 text-xs whitespace-nowrap", i === worst ? "font-semibold" : "text-muted-foreground")} style={{ left: x(i) + NODE + Math.min(90, (x(i + 1) - x(i)) * 0.55) * 0.75, top: height - 20 }}>
-              {count(left)} left
+              {count(left)} {j.kind === "leads" && i > 0 ? "not yet" : "left"}
             </span>
           ) : null;
         })}
@@ -324,13 +347,37 @@ function Flow({ j, channel, worst, onChannel }: { j: Journeys; channel: string |
               <div className="h-7 overflow-hidden rounded-r-md bg-secondary">
                 <div className="h-full rounded-r-md bg-flow transition-[width] duration-500 ease-out" style={{ width: `${share(shown[i]!, shown[0]!) * 100}%` }} />
               </div>
-              <p className={cn("py-1.5 pl-1 text-xs", i === worst ? "font-semibold" : "text-muted-foreground")}>{i < labels.length - 1 ? (shown[i]! > shown[i + 1]! ? `${count(shown[i]! - shown[i + 1]!)} left` : "No one left") : ""}</p>
+              <p className={cn("py-1.5 pl-1 text-xs", i === worst ? "font-semibold" : "text-muted-foreground")}>{i < labels.length - 1 ? (shown[i]! > shown[i + 1]! ? `${count(shown[i]! - shown[i + 1]!)} ${j.kind === "leads" && i > 0 ? "not yet" : "left"}` : "No one left") : ""}</p>
             </li>
           ))}
         </ol>
       </>
     );
   }
+}
+
+// B251: the wait between stages, each as long as it takes.
+function Pace({ j }: { j: Journeys }) {
+  const legs = j.pace.map((d, i) => ({ d, from: j.steps[i]!, to: j.steps[i + 1]! })).filter((l): l is { d: number; from: string; to: string } => l.d !== null);
+  // Added up as shown, so the parts make the whole.
+  const all = legs.reduce((n, l) => n + Math.max(1, Math.round(l.d)), 0);
+  const span = (d: number) => (d < 1 ? "Within a day" : plural(Math.round(d), "day"));
+  return (
+    <div>
+      <p className="mb-5 text-3xl font-semibold tracking-[-0.02em]">
+        {span(all)} <span className="text-base font-normal tracking-normal text-muted-foreground">from {inline(legs[0]!.from).replace("became a ", "")} to {inline(legs.at(-1)!.to).replace("signed a ", "")}</span>
+      </p>
+      <ol className="flex flex-col gap-4 sm:flex-row sm:gap-0.5">
+        {legs.map((l, i) => (
+          <li key={l.to} style={{ flexGrow: Math.max(l.d, all * 0.18, 0.1) }} className="min-w-0 basis-0 max-sm:basis-auto">
+            <span aria-hidden className={cn("mb-2 block h-3 rounded-xs", i === 0 ? "bg-flow/45" : i === 1 ? "bg-flow/75" : "bg-flow")} />
+            <span className="block font-semibold">{span(l.d)}</span>
+            <span className="block text-sm text-muted-foreground">until they {inline(l.to)}</span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
 }
 
 // Which visit people bought on.

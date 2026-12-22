@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { Activity, Cable, ChartLine, Check, ChevronsUpDown, Fingerprint, HeartPulse, History, House, ListChecks, MousePointerClick, Send, Settings, ShieldCheck, UserRound, Users, Waypoints } from "lucide-react";
+import { Activity, Building2, Cable, ChartLine, Check, ChevronsUpDown, Fingerprint, HeartPulse, History, House, ListChecks, MousePointerClick, Send, Settings, ShieldCheck, UserRound, Users, Waypoints } from "lucide-react";
 import { Navigate, NavLink, Outlet, useMatch, useNavigate, useParams, useResolvedPath } from "react-router";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import {
@@ -24,20 +24,17 @@ import { Account } from "./account";
 import { Wordmark } from "./brand";
 import { DraftBar } from "./draft-bar";
 
-type Item = { to: string; label: string; icon: LucideIcon; end?: boolean; roles?: Workspace["role"][] };
+type Item = { to: string; label: string; icon: LucideIcon; end?: boolean; roles?: Workspace["role"][]; kind?: Workspace["kind"] };
 
-// Grouped by the job a marketer comes to do.
+// By how often a marketer comes for it: the numbers, then acting on them, then what is set up once.
 const NAV: { label?: string; items: Item[] }[] = [
   { items: [{ to: "", label: "Home", icon: House, end: true }] },
-  {
-    label: "Bring it in",
-    items: [{ to: "sources", label: "Sources", icon: Cable }],
-  },
   {
     label: "See how it's going",
     items: [
       { to: "performance", label: "Performance", icon: ChartLine },
       { to: "journeys", label: "Journeys", icon: Waypoints },
+      { to: "companies", label: "Companies", icon: Building2, kind: "leads" },
       { to: "events", label: "Events", icon: Activity },
       { to: "health", label: "Health", icon: HeartPulse },
       { to: "profiles", label: "Profiles", icon: UserRound },
@@ -51,8 +48,9 @@ const NAV: { label?: string; items: Item[] }[] = [
     ],
   },
   {
-    label: "Decide what's tracked",
+    label: "What's tracked",
     items: [
+      { to: "sources", label: "Sources", icon: Cable },
       { to: "plan", label: "Tracking plan", icon: ListChecks },
       { to: "codeless", label: "Codeless events", icon: MousePointerClick },
       { to: "consent", label: "Consent", icon: ShieldCheck },
@@ -99,11 +97,11 @@ export function Shell() {
           <SidebarContent>
             <nav aria-label="Workspace">
               {NAV.map((g, i) => {
-                const items = g.items.filter((n) => !n.roles || n.roles.includes(ws.role));
+                const items = g.items.filter((n) => (!n.roles || n.roles.includes(ws.role)) && (!n.kind || n.kind === ws.kind || ws.kind === "both"));
                 if (!items.length) return null;
                 return (
-                  <SidebarGroup key={g.label ?? i} className="py-1.5">
-                    {g.label && <SidebarGroupLabel>{g.label}</SidebarGroupLabel>}
+                  <SidebarGroup key={g.label ?? i} className="py-1">
+                    {g.label && <SidebarGroupLabel className="h-7">{g.label}</SidebarGroupLabel>}
                     <SidebarGroupContent>
                       <SidebarMenu>
                         {items.map((n) => (
@@ -141,7 +139,7 @@ function NavItem({ item }: { item: Item }) {
   const active = !!useMatch({ path: useResolvedPath(item.to).pathname, end: item.end ?? false });
   return (
     <SidebarMenuItem>
-      <SidebarMenuButton asChild isActive={active} className="h-9 gap-2.5 text-[15px] data-[active=true]:font-medium">
+      <SidebarMenuButton asChild isActive={active} className="h-8 gap-2.5 text-[15px] data-[active=true]:font-medium">
         <NavLink to={item.to} end={item.end ?? false} onClick={() => setOpenMobile(false)}>
           <item.icon className={active ? "text-foreground" : "text-muted-foreground"} />
           <span>{item.label}</span>

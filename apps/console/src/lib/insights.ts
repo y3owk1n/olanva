@@ -3,30 +3,54 @@ import { useSearchParams } from "react-router";
 import { get } from "@/lib/api";
 import { useWorkspace } from "@/lib/workspace";
 
-export type Totals = { sales: number; orders: number; visitors: number; buyers: number };
+// orders are leads where the workspace sells to businesses, and qualified and won come from its CRM (B251).
+export type Totals = { sales: number; orders: number; visitors: number; buyers: number; qualified: number; won: number };
+type Brought = { visitors: number; orders: number; qualified: number; won: number; sales: number };
 export type Model = "last" | "first";
+export type Side = "shop" | "leads";
 export type Performance = {
   since: string | null;
   days: number;
-  kind: "shop" | "leads";
+  kind: Side;
+  // The sides the workspace sells by, and one it gets events for but does not show (B251).
+  views: Side[];
+  also: Side | null;
   conversion: string;
   currency: string | null;
   other: { currency: string; orders: number }[];
   totals: Totals;
   previous: Totals | null;
   series: ({ day: string; previous: Totals | null } & Totals)[];
-  channels: { channel: string; visitors: number; orders: number; sales: number }[];
-  campaigns: { campaign: string; channel: string; visitors: number; orders: number; sales: number }[];
+  channels: ({ channel: string } & Brought)[];
+  campaigns: ({ campaign: string; channel: string } & Brought)[];
   products: { id: string; name: string | null; units: number; sales: number }[];
 };
 export type Journeys = {
   days: number;
-  kind: "shop" | "leads";
+  kind: Side;
+  views: Side[];
   steps: string[];
   // How many got to each step or past it. The first is everyone who came.
   reached: number[];
   channels: { channel: string; reached: number[] }[];
   took: { visit: number; people: number; days: number | null }[];
+  // The usual days from each step to the next.
+  pace: (number | null)[];
+};
+
+// B252
+export type Company = {
+  key: string;
+  name: string;
+  domain: string | null;
+  people: { id: string; name: string | null; email: string | null; lastSeenAt: string | null }[];
+  visits: number;
+  days: number[];
+  lastSeenAt: string | null;
+  pages: string[];
+  stage: "won" | "qualified" | "lead" | null;
+  value: number;
+  currency: string | null;
 };
 
 // B249: one person's visits, newest first.
@@ -37,9 +61,9 @@ export const RANGES = { "7": "7 days", "30": "30 days", "90": "90 days" };
 const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 // The range is in the address, so Performance and Journeys keep it and a link carries it.
-export function useRange() {
+export function useRange(usual: keyof typeof RANGES = "30") {
   const [params, setParams] = useSearchParams();
-  const asked = params.get("days") ?? "30";
+  const asked = params.get("days") ?? usual;
   const set = (changes: Record<string, string | string[] | null>) =>
     setParams(
       (now) => {
@@ -52,19 +76,24 @@ export function useRange() {
       },
       { replace: true },
     );
-  return { days: asked in RANGES ? asked : "30", model: (params.get("credit") === "first" ? "first" : "last") as Model, steps: params.getAll("step"), set };
+  return { days: asked in RANGES ? asked : usual, model: (params.get("credit") === "first" ? "first" : "last") as Model, steps: params.getAll("step"), view: (params.get("side") === "leads" ? "leads" : "shop") as Side, set };
 }
 
-export function usePerformance(days: string, model: Model = "last") {
+export function usePerformance(days: string, model: Model = "last", view: Side = "shop") {
   const { path } = useWorkspace();
   // The last picture stays while the next one is worked out.
-  return useQuery({ queryKey: ["performance", path, days, model], queryFn: () => get<Performance>(`${path}/performance?${new URLSearchParams({ days, model, tz })}`), placeholderData: keepPreviousData, staleTime: 60_000, refetchInterval: 120_000 });
+  return useQuery({ queryKey: ["performance", path, days, model, view], queryFn: () => get<Performance>(`${path}/performance?${new URLSearchParams({ days, model, view, tz })}`), placeholderData: keepPreviousData, staleTime: 60_000, refetchInterval: 120_000 });
 }
-export function useJourneys(days: string, model: Model, steps: string[]) {
+export function useJourneys(days: string, model: Model, steps: string[], view: Side = "shop") {
   const { path } = useWorkspace();
-  const q = new URLSearchParams({ days, model, tz });
+  const q = new URLSearchParams({ days, model, view, tz });
   for (const s of steps) q.append("step", s);
   return useQuery({ queryKey: ["journeys", path, q.toString()], queryFn: () => get<Journeys>(`${path}/journeys?${q}`), placeholderData: keepPreviousData, staleTime: 60_000 });
+}
+
+export function useCompanies(days: string) {
+  const { path } = useWorkspace();
+  return useQuery({ queryKey: ["companies", path, days], queryFn: () => get<{ days: number; companies: Company[] }>(`${path}/companies?${new URLSearchParams({ days, tz })}`), placeholderData: keepPreviousData, staleTime: 60_000 });
 }
 
 // Money in the shop's currency. Whole units once it is large enough that cents are noise.

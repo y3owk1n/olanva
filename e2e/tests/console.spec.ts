@@ -108,6 +108,39 @@ test("B243 B244 someone with several workspaces sees which one needs them, and s
   await expect(page.getByRole("region", { name: "In use" })).toContainText("Used by Busy shop");
 });
 
+test("B248 B251 a business that sells both ways follows its leads to won deals, and turns those waiting into an audience", async ({ page }) => {
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("Both ways", [[mia, "owner"]]);
+  const s = await app.sources(ws);
+  for (const [who, won] of [["ann", true], ["bo", false]] as const) {
+    const v = await s.consent(["analytics", "marketing"]);
+    const base = { anonymousId: v.anonymousId, context: { ...v.context, campaign: { source: "linkedin", medium: "paid_social", name: "cfo" }, page: { url: "https://shop.example/pricing" } } };
+    const id = () => crypto.randomUUID();
+    await s.fromWeb([{ ...base, type: "page", messageId: id(), properties: { title: "Pricing" } }, { ...base, type: "identify", messageId: id(), userId: who, traits: { email: `${who}@acme.example`, company: "Acme" } }, { ...base, type: "track", event: "Lead Created", messageId: id(), userId: who }], v.cookie);
+    await app.work();
+    if (won) await s.fromServer([{ type: "track", event: "Lead Qualified", messageId: id(), userId: who }, { type: "track", event: "Deal Won", messageId: id(), userId: who, properties: { value: 9000, currency: "USD" } }]);
+  }
+  await app.work();
+  await signIn(page, mia);
+  await page.goto(`${app.url}/w/${ws}/performance`);
+  // A shop by default, which is told about its leads and shows them in one click.
+  await expect(page.getByText("You're getting leads too.")).toBeVisible();
+  await page.getByRole("button", { name: "Show leads and deals" }).click();
+  await page.getByRole("tab", { name: "Leads and deals" }).click();
+  await expect(page.getByRole("tab", { name: /^Won revenue/ })).toContainText("$9,000");
+  await expect(page.getByRole("list", { name: "Channels" }).getByRole("listitem").first()).toContainText("Paid social2 leads, 1 qualified, 1 won$9,000");
+
+  await page.getByRole("link", { name: "Companies" }).click();
+  await expect(page.getByRole("list", { name: "Companies" }).getByRole("listitem").first()).toContainText("Acme2 people");
+
+  await page.getByRole("link", { name: "Journeys" }).click();
+  await page.getByRole("tab", { name: "Leads and deals" }).click();
+  await expect(page.getByText("1 person became a lead but haven't been qualified yet.")).toBeVisible();
+  await page.getByRole("link", { name: "Make an audience of them" }).click();
+  await expect(page.getByLabel("Name")).toHaveValue("Became a lead, not qualified yet");
+  await expect(page.getByText(/^1 person now/)).toBeVisible();
+});
+
 test("B124 a saved vendor secret shows only that it is set and its last four characters, and reaches the vendor", async ({ page }) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("Secrets shop", [[mia, "owner"]]);

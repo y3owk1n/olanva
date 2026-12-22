@@ -3,6 +3,8 @@ import { Link } from "react-router";
 import { ChartLine, CircleHelp } from "lucide-react";
 import { PageHeader } from "@/app/shell";
 import { Numbers, Ranked, whatChanged } from "@/components/numbers";
+import { AlsoSells, SidePicker } from "@/components/kind-picker";
+import { Pipeline } from "@/components/pipeline";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -61,15 +63,18 @@ export function NothingYet({ title, children }: { title: string; children: React
 
 // B246, B247: how sales are doing and where they come from.
 export function PerformancePage() {
-  const { days, model, set } = useRange();
-  const q = usePerformance(days, model);
+  const { days, model, view, set } = useRange();
+  const q = usePerformance(days, model, view);
   if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
   const p = q.data;
+  const campaigns = p?.campaigns.filter((x) => x.orders || x.won) ?? [];
   return (
     <>
-      <PageHeader title="Performance" lede={(p && whatChanged(p)) ?? "How sales are doing, and what brought them."}>
+      <PageHeader title="Performance" lede={(p && whatChanged(p)) ?? "How it's going, and what brought it."}>
+        {p && <SidePicker views={p.views} side={view} onChange={(v) => set({ side: v === "leads" ? v : null })} />}
         <RangePicker days={days} onChange={(d) => set({ days: d })} />
       </PageHeader>
+      {p && <AlsoSells also={p.also} />}
       {!p ? (
         <div className="grid gap-6">
           <Skeleton className="h-96 rounded-xl" />
@@ -81,11 +86,11 @@ export function PerformancePage() {
         <div className="grid gap-6">
           <Numbers p={p} faded={q.isPlaceholderData} footer={<HowCounted p={p} />} />
           <div className={cn("grid items-start gap-6 transition-opacity duration-200 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]", q.isPlaceholderData && "opacity-60")}>
-            <div className="grid gap-6">
+            <div className={cn("grid gap-6", p.kind === "leads" && "lg:col-span-2")}>
               <Channels p={p} model={model} onModel={(m) => set({ credit: m === "first" ? m : null })} />
-              {p.campaigns.length > 0 && (
+              {campaigns.length > 0 && (
                 <Card title="Campaigns">
-                  <Ranked label="Campaigns" rows={p.campaigns.slice(0, 5).map((x) => ({ key: `${x.channel} ${x.campaign}`, name: x.campaign, size: x.sales || x.orders, value: worth(p, x), note: `${x.channel}, ${plural(x.visitors, "visitor")}` }))} />
+                  <Ranked label="Campaigns" rows={campaigns.slice(0, 5).map((x) => ({ key: `${x.channel} ${x.campaign}`, name: x.campaign, size: x.sales || x.orders, value: worth(p, x), note: p.kind === "leads" ? `${x.channel}, ${plural(x.orders, "lead")}${x.won ? `, ${x.won} won` : ""}` : `${x.channel}, ${plural(x.visitors, "visitor")}` }))} />
                 </Card>
               )}
             </div>
@@ -105,9 +110,14 @@ export function PerformancePage() {
 const worth = (p: Performance, x: { sales: number; orders: number }) => (p.totals.sales ? money(x.sales, p.currency) : count(x.orders));
 
 function Channels({ p, model, onModel }: { p: Performance; model: Model; onModel: (m: Model) => void }) {
-  const thing = p.kind === "leads" ? "lead" : "order";
+  if (p.kind === "leads")
+    return (
+      <Card title="Which channels bring leads that close" lede="Each deal counts for what brought the person before they became a lead." action={<CreditPicker model={model} onChange={onModel} />}>
+        <Pipeline p={p} />
+      </Card>
+    );
   return (
-    <Card title={p.kind === "leads" ? "What brought your leads" : "What brought your sales"} action={<CreditPicker model={model} onChange={onModel} />}>
+    <Card title="What brought your sales" action={<CreditPicker model={model} onChange={onModel} />}>
       <Ranked
         label="Channels"
         rows={p.channels.map((c) => ({
@@ -118,8 +128,8 @@ function Channels({ p, model, onModel }: { p: Performance; model: Model; onModel
           quiet: c.channel === "Not known",
           note:
             c.channel === "Not known"
-              ? `${plural(c.orders, thing)} from people who allowed no id, or never came to the site`
-              : `${plural(c.orders, thing)} from ${plural(c.visitors, "visitor")}${c.visitors && c.orders <= c.visitors ? `, ${percent(share(c.orders, c.visitors))}` : ""}`,
+              ? `${plural(c.orders, "order")} from people who allowed no id, or never came to the site`
+              : `${plural(c.orders, "order")} from ${plural(c.visitors, "visitor")}${c.visitors && c.orders <= c.visitors ? `, ${percent(share(c.orders, c.visitors))}` : ""}`,
         }))}
       />
     </Card>
@@ -152,13 +162,13 @@ export function HowCounted({ p }: { p: Performance }) {
       <PopoverContent align="end" className="w-80 text-sm">
         <ul className="grid gap-3">
           <li>
-            <span className="font-medium">Each {p.kind === "leads" ? "lead" : "order"} counts once</span>, even when your site and your server both send it. Refunds aren&apos;t taken off.
+            <span className="font-medium">Each {p.kind === "leads" ? "lead and deal" : "order"} counts once</span>, even when your site and your server both send it. {p.kind === "leads" ? "Revenue is what your CRM says a won deal is worth." : "Refunds aren't taken off."}
           </li>
           <li>
             <span className="font-medium">Visitors</span> are people who allowed an id. Others visit too, but can&apos;t be told apart.
           </li>
           <li>
-            <span className="font-medium">Credit</span> goes to the last visit that wasn&apos;t direct in the 30 days before, or to the first.
+            <span className="font-medium">Credit</span> goes to the last visit that wasn&apos;t direct in the {p.kind === "leads" ? "90 days before they became a lead" : "30 days before"}, or to the first.
           </li>
           {p.other.length > 0 && (
             <li>

@@ -178,8 +178,8 @@ export function AddSource() {
                   )}
                 </CommandEmpty>
                 <CommandGroup heading="Your own">
-                  {manage && row(Globe, "Your website", "Visits, clicks and orders on your site", "website site shop store", () => setPicked({ kind: "browser" }))}
-                  {manage && row(Server, "Your server", "Orders and sign-ups from your backend", "server backend api", () => setPicked({ kind: "server" }))}
+                  {manage && row(Globe, "Your website", "Visits, clicks, forms and orders", "website site shop store", () => setPicked({ kind: "browser" }))}
+                  {manage && row(Server, "Your server", "Orders, sign-ups and deals from your backend", "server backend api", () => setPicked({ kind: "server" }))}
                   {row(FileSpreadsheet, "A CSV file", "Customers from a spreadsheet, once", "csv file import spreadsheet", () => navigate("../import", { relative: "path" }))}
                 </CommandGroup>
                 {manage && apps.length > 0 && (
@@ -235,7 +235,7 @@ function OwnForm({ kind, onBack, onDone }: { kind: "browser" | "server"; onBack:
       </DialogHeader>
       <FieldGroup>
         <TextField label="Name" name="name" required defaultValue={kind === "browser" ? "web" : "backend"} hint="Lowercase, as it shows in event lists." />
-        {kind === "browser" && <TextField label="Site address" name="origins" required placeholder="yourshop.com" hint="Events are taken only from here. Add a staging site after a comma." />}
+        {kind === "browser" && <TextField label="Site address" name="origins" required placeholder="yoursite.com" hint="Events are taken only from here. Add a staging site after a comma." />}
       </FieldGroup>
       <DialogFooter>
         <Button type="button" variant="ghost" onClick={onBack}>

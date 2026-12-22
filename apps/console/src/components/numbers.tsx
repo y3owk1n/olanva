@@ -11,14 +11,40 @@ const compact = (n: number) => new Intl.NumberFormat("en", { notation: n >= 10_0
 
 export function metricsOf(p: Pick<Performance, "kind" | "currency" | "totals">): Metric[] {
   const leads = p.kind === "leads";
-  const sales: Metric = { key: "sales", label: leads ? "Value" : "Sales", value: (t) => t.sales, show: (n) => money(n, p.currency), axis: compact };
+  const sales: Metric = { key: "sales", label: "Sales", value: (t) => t.sales, show: (n) => money(n, p.currency), axis: compact };
+  const crm = p.totals.qualified > 0 || p.totals.won > 0;
+  if (leads)
+    return [
+      { key: "orders", label: "Leads", value: (t) => t.orders, show: count, axis: compact },
+      // Nothing from a CRM yet, and zeros would read as bad news.
+      ...(crm
+        ? [
+            { key: "qualified", label: "Qualified", value: (t: Totals) => t.qualified, show: count, axis: compact },
+            { key: "won", label: "Deals won", value: (t: Totals) => t.won, show: count, axis: compact },
+            { ...sales, label: "Won revenue" },
+          ]
+        : [
+            { key: "visitors", label: "Visitors", value: (t: Totals) => t.visitors, show: count, axis: compact },
+            { key: "rate", label: "Visitors who became a lead", value: (t: Totals) => share(t.buyers, t.visitors), show: percent, axis: percent },
+          ]),
+    ];
   return [
-    // Leads often carry no money, and a row of zeros says nothing.
-    ...(leads && !p.totals.sales ? [] : [sales]),
-    { key: "orders", label: leads ? "Leads" : "Orders", value: (t) => t.orders, show: count, axis: compact },
+    sales,
+    { key: "orders", label: "Orders", value: (t) => t.orders, show: count, axis: compact },
     { key: "visitors", label: "Visitors", value: (t) => t.visitors, show: count, axis: compact },
-    { key: "rate", label: leads ? "Visitors who became a lead" : "Visitors who bought", value: (t) => share(t.buyers, t.visitors), show: percent, axis: percent },
+    { key: "rate", label: "Visitors who bought", value: (t) => share(t.buyers, t.visitors), show: percent, axis: percent },
   ];
+}
+
+// Whole weeks ending today, so the first few days can fall away.
+function weeks(series: Performance["series"]): Performance["series"] {
+  const add = (xs: Totals[]) => xs.reduce((a, x) => ({ sales: a.sales + x.sales, orders: a.orders + x.orders, visitors: a.visitors + x.visitors, buyers: a.buyers + x.buyers, qualified: a.qualified + x.qualified, won: a.won + x.won }), { sales: 0, orders: 0, visitors: 0, buyers: 0, qualified: 0, won: 0 });
+  const out: Performance["series"] = [];
+  for (let end = series.length; end >= 7; end -= 7) {
+    const w = series.slice(end - 7, end);
+    out.unshift({ day: w[0]!.day, ...add(w), previous: w[0]!.previous ? add(w.map((d) => d.previous!)) : null });
+  }
+  return out;
 }
 
 const dayName = (d: string, long = false) => new Intl.DateTimeFormat("en", long ? { weekday: "short", day: "numeric", month: "short" } : { day: "numeric", month: "short" }).format(new Date(`${d}T12:00:00`));
@@ -48,7 +74,10 @@ export function Numbers({ p, faded = false, footer, height = "h-64" }: { p: Perf
   const metrics = metricsOf(p);
   const [picked, setPicked] = useState(metrics[0]!.key);
   const m = metrics.find((x) => x.key === picked) ?? metrics[0]!;
-  const data = p.series.map((d) => ({ day: d.day, now: m.value(d), before: d.previous ? m.value(d.previous) : undefined }));
+  // Three months are drawn by the week, as a day is mostly noise at that length.
+  const weekly = p.days > 30;
+  const days = weekly ? weeks(p.series) : p.series;
+  const data = days.map((d) => ({ day: d.day, now: m.value(d), before: d.previous ? m.value(d.previous) : undefined }));
   return (
     <section aria-label="Your numbers" className={cn("overflow-hidden rounded-xl border bg-card transition-opacity duration-200", faded && "opacity-60")}>
       <div role="tablist" aria-label="Number to draw" className={cn("grid grid-cols-2 border-b", metrics.length === 4 ? "lg:grid-cols-4" : "lg:grid-cols-3")}>
@@ -78,7 +107,7 @@ export function Numbers({ p, faded = false, footer, height = "h-64" }: { p: Perf
               cursor={{ stroke: "var(--muted-foreground)", strokeWidth: 1 }}
               content={({ active, payload }) => {
                 const d = active ? (payload?.[0]?.payload as (typeof data)[number] | undefined) : undefined;
-                return d ? <Tip day={`${dayName(d.day, true)}${d.day === data.at(-1)!.day ? ", so far" : ""}`} now={m.show(d.now)} before={d.before === undefined ? undefined : m.show(d.before)} label={m.label} days={p.days} /> : null;
+                return d ? <Tip day={`${weekly ? "Week from " : ""}${dayName(d.day, true)}${d.day === data.at(-1)!.day ? ", so far" : ""}`} now={m.show(d.now)} before={d.before === undefined ? undefined : m.show(d.before)} label={m.label} days={p.days} /> : null;
               }}
             />
             {p.previous && <Line dataKey="before" type="monotone" stroke="var(--muted-foreground)" strokeOpacity={0.45} strokeWidth={1.5} dot={false} activeDot={false} animationDuration={400} />}
@@ -100,7 +129,7 @@ export function Numbers({ p, faded = false, footer, height = "h-64" }: { p: Perf
         </div>
       </div>
       <div className="sr-only"><table>
-        <caption>{m.label} by day</caption>
+        <caption>{m.label} by {weekly ? "week" : "day"}</caption>
         <tbody>
           {data.map((d) => (
             <tr key={d.day}>

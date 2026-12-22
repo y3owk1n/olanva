@@ -16,7 +16,8 @@ import { PageHeader } from "@/app/shell";
 import { RouteMap } from "@/pages/route-map";
 import { useSources } from "@/pages/sources";
 import { Numbers, whatChanged } from "@/components/numbers";
-import { usePerformance } from "@/lib/insights";
+import { AlsoSells, SidePicker } from "@/components/kind-picker";
+import { usePerformance, type Side } from "@/lib/insights";
 import { call, get, type Checklist, type ChecklistItem, type Health } from "@/lib/api";
 import { ago, count, when } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -28,16 +29,24 @@ export function Home() {
   const { ws, path } = useWorkspace();
   const list = useQuery({ queryKey: ["checklist", path], queryFn: () => get<Checklist>(`${path}/checklist`), refetchInterval: 15_000 });
   const c = list.data;
-  const week = usePerformance("7");
+  const [side, setSide] = useState<Side>("shop");
+  const week = usePerformance("7", "last", side);
   // B250: once the shop has visitors or sales, its numbers lead.
-  const p = week.data && (week.data.totals.visitors || week.data.totals.orders) ? week.data : undefined;
+  const p = week.data && (week.data.totals.visitors || week.data.totals.orders || week.data.views.length > 1) ? week.data : undefined;
   const numbers = p && (
     <div className="mb-8">
+      <AlsoSells also={p.also} />
+      {p.views.length > 1 && (
+        <div className="mb-3">
+          <SidePicker views={p.views} side={side} onChange={setSide} />
+        </div>
+      )}
       <Numbers
         p={p}
+        faded={week.isPlaceholderData}
         height="h-48"
         footer={
-          <Link to="performance?days=7" className="text-sm font-medium text-foreground underline underline-offset-4">
+          <Link to={`performance?days=7${side === "leads" ? "&side=leads" : ""}`} className="text-sm font-medium text-foreground underline underline-offset-4">
             See what brought them
           </Link>
         }

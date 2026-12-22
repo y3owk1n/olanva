@@ -1,3 +1,4 @@
+import { KindPicker } from "@/components/kind-picker";
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Navigate, useSearchParams } from "react-router";
@@ -84,16 +85,7 @@ function WorkspaceSettings() {
     <Section id="ws" title="Workspace" lede={owner ? undefined : "Only an owner changes these."}>
       <FieldGroup className="max-w-xl rounded-xl border bg-card p-5">
         <UiField>
-          <FieldLabel htmlFor="kind">What the site does</FieldLabel>
-          <Select value={ws.kind} disabled={!owner} onValueChange={(v) => set({ kind: v as Workspace["kind"] })}>
-            <SelectTrigger id="kind">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="shop">Sells online. The main conversion is Order Completed</SelectItem>
-              <SelectItem value="leads">Collects leads. The main conversion is Lead Created</SelectItem>
-            </SelectContent>
-          </Select>
+          <KindPicker kind={ws.kind} disabled={!owner} onChange={(kind) => set({ kind })} />
         </UiField>
         <UiField>
           <FieldLabel htmlFor="approvals">Approval before publishing</FieldLabel>

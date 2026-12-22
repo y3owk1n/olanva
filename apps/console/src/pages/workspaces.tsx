@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { TextField } from "@/components/text-field";
+import { KindPicker } from "@/components/kind-picker";
 import { Bare } from "@/app/bare";
 import { ApiFailure, call, type Overview, type Workspace } from "@/lib/api";
 import { ago, count, plural } from "@/lib/format";
@@ -60,7 +61,7 @@ export function Workspaces() {
               <Building2 />
             </EmptyMedia>
             <EmptyTitle>{admin ? "Create your first workspace" : "You're not in a workspace yet"}</EmptyTitle>
-            <EmptyDescription>{admin ? "One for each brand or shop. It keeps its own events, tools and people." : "Ask a workspace owner to add you. It shows up here as soon as they do."}</EmptyDescription>
+            <EmptyDescription>{admin ? "One for each brand or business. It keeps its own events, tools and people." : "Ask a workspace owner to add you. It shows up here as soon as they do."}</EmptyDescription>
           </EmptyHeader>
           {admin && (
             <EmptyContent>
@@ -156,11 +157,12 @@ function NewWorkspace() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
+  const [kind, setKind] = useState<Workspace["kind"]>("shop");
   async function create(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setBusy(true);
     try {
-      const r = await call<{ workspace: { id: string } }>("POST", "/workspaces", { name: new FormData(e.currentTarget).get("name") });
+      const r = await call<{ workspace: { id: string } }>("POST", "/workspaces", { name: new FormData(e.currentTarget).get("name"), kind });
       await qc.invalidateQueries({ queryKey: ["workspaces"] });
       navigate(`/w/${r.workspace.id}`);
     } catch (err) {
@@ -180,9 +182,10 @@ function NewWorkspace() {
         <form onSubmit={create} className="grid gap-4">
           <DialogHeader>
             <DialogTitle>New workspace</DialogTitle>
-            <DialogDescription>One for each brand or shop. It keeps its own events, tools and people.</DialogDescription>
+            <DialogDescription>One for each brand or business. It keeps its own events, tools and people.</DialogDescription>
           </DialogHeader>
-          <TextField label="Name" name="name" placeholder="The shop's name" required maxLength={100} autoFocus />
+          <TextField label="Name" name="name" placeholder="Your brand or company" required maxLength={100} autoFocus />
+          <KindPicker kind={kind} onChange={setKind} />
           <DialogFooter>
             <Button type="submit" disabled={busy}>
               Create workspace
