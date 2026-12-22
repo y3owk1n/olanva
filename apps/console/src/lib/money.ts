@@ -11,6 +11,15 @@ export const currencyName = (c: string): string => {
   }
 };
 
+// As it is said of an amount, such as US dollars.
+export const currencyWords = (c: string): string => {
+  try {
+    return new Intl.NumberFormat("en", { style: "currency", currency: c, currencyDisplay: "name" }).formatToParts(2).find((p) => p.type === "currency")?.value ?? c;
+  } catch {
+    return c;
+  }
+};
+
 // What one of a currency is worth, however little.
 export const rate = (n: number, currency: string) => `${currency} ${new Intl.NumberFormat("en", { maximumSignificantDigits: 5 }).format(n)}`;
 

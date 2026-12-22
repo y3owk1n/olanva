@@ -1,6 +1,8 @@
 import type { LucideIcon } from "lucide-react";
-import { Activity, Building2, Cable, ChartLine, Check, ChevronsUpDown, Fingerprint, HeartPulse, History, House, Link2, ListChecks, Send, Settings, ShieldCheck, Split, Store, UserRound, Users, Waypoints } from "lucide-react";
-import { Navigate, NavLink, Outlet, useMatch, useNavigate, useParams, useResolvedPath } from "react-router";
+import { useState } from "react";
+import { Activity, Building2, Cable, ChartLine, Check, ChevronDown, ChevronsUpDown, Fingerprint, HeartPulse, History, House, Link2, ListChecks, Send, Settings, ShieldCheck, Split, Store, UserRound, Users, Waypoints } from "lucide-react";
+import { Navigate, NavLink, Outlet, useLocation, useMatch, useNavigate, useParams, useResolvedPath } from "react-router";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import {
   Sidebar,
@@ -26,41 +28,48 @@ import { DraftBar } from "./draft-bar";
 
 type Item = { to: string; label: string; icon: LucideIcon; end?: boolean; roles?: Workspace["role"][]; kind?: Workspace["kind"] };
 
-// By how often a marketer comes for it: the numbers, then acting on them, then what is set up once.
-const NAV: { label?: string; items: Item[] }[] = [
+// The way a marketer thinks of it: how it's going, who the people are, what comes in and where it
+// goes. What is set up once, or looked at when something is off, is folded away.
+const NAV: { label?: string; folded?: true; items: Item[] }[] = [
   { items: [{ to: "", label: "Home", icon: House, end: true }] },
   {
-    label: "See how it's going",
+    label: "How it's going",
     items: [
       { to: "performance", label: "Performance", icon: ChartLine },
       { to: "journeys", label: "Journeys", icon: Waypoints },
-      { to: "companies", label: "Companies", icon: Building2, kind: "leads" },
-      { to: "events", label: "Live events", icon: Activity },
-      { to: "health", label: "Health", icon: HeartPulse },
-      { to: "profiles", label: "Profiles", icon: UserRound },
     ],
   },
   {
-    label: "Send it on",
+    label: "Who they are",
     items: [
-      { to: "flow", label: "What goes where", icon: Split },
-      { to: "destinations", label: "Destinations", icon: Send },
+      { to: "profiles", label: "People", icon: UserRound },
+      { to: "companies", label: "Companies", icon: Building2, kind: "leads" },
       { to: "audiences", label: "Audiences", icon: Users },
     ],
   },
   {
-    label: "What's tracked",
+    label: "What comes in",
     items: [
       { to: "tracking", label: "Tracking", icon: ListChecks },
       { to: "links", label: "Campaign links", icon: Link2 },
       { to: "offline", label: "Offline sales", icon: Store },
-      { to: "sources", label: "Sources", icon: Cable },
-      { to: "consent", label: "Consent", icon: ShieldCheck },
     ],
   },
   {
-    label: "Workspace",
+    label: "Where it goes",
     items: [
+      { to: "flow", label: "What goes where", icon: Split },
+      { to: "destinations", label: "Destinations", icon: Send },
+    ],
+  },
+  {
+    label: "Set up and check",
+    folded: true,
+    items: [
+      { to: "sources", label: "Sources", icon: Cable },
+      { to: "consent", label: "Consent", icon: ShieldCheck },
+      { to: "events", label: "Live events", icon: Activity },
+      { to: "health", label: "Health", icon: HeartPulse },
       { to: "history", label: "History", icon: History },
       { to: "privacy", label: "Privacy", icon: Fingerprint, roles: ["owner", "privacy"] },
       { to: "settings", label: "Settings", icon: Settings },
@@ -72,6 +81,8 @@ const ROLE: Record<Workspace["role"], string> = { owner: "Owner", marketer: "Mar
 
 export function Shell() {
   const { ws: id } = useParams();
+  // The page this is on, as /w/<id>/<section>.
+  const section = useLocation().pathname.split("/")[3] ?? "";
   const me = useMe();
   const list = useWorkspaces();
 
@@ -101,16 +112,20 @@ export function Shell() {
               {NAV.map((g, i) => {
                 const items = g.items.filter((n) => (!n.roles || n.roles.includes(ws.role)) && (!n.kind || n.kind === ws.kind || ws.kind === "both"));
                 if (!items.length) return null;
+                const menu = (
+                  <SidebarGroupContent>
+                    <SidebarMenu>
+                      {items.map((n) => (
+                        <NavItem key={n.to} item={n} />
+                      ))}
+                    </SidebarMenu>
+                  </SidebarGroupContent>
+                );
+                if (g.folded) return <Folded key={g.label} label={g.label!} here={items.some((n) => n.to === section)}>{menu}</Folded>;
                 return (
                   <SidebarGroup key={g.label ?? i} className="py-1">
                     {g.label && <SidebarGroupLabel className="h-7">{g.label}</SidebarGroupLabel>}
-                    <SidebarGroupContent>
-                      <SidebarMenu>
-                        {items.map((n) => (
-                          <NavItem key={n.to} item={n} />
-                        ))}
-                      </SidebarMenu>
-                    </SidebarGroupContent>
+                    {menu}
                   </SidebarGroup>
                 );
               })}
@@ -133,6 +148,31 @@ export function Shell() {
         </SidebarInset>
       </SidebarProvider>
     </WorkspaceProvider>
+  );
+}
+
+// Open while one of its pages is, or once opened, which this browser remembers.
+function Folded({ label, here, children }: { label: string; here: boolean; children: React.ReactNode }) {
+  const [kept, setKept] = useState(() => localStorage.getItem("fw-setup-open") === "1");
+  const open = kept || here;
+  return (
+    <Collapsible
+      open={open}
+      onOpenChange={(o) => {
+        setKept(o);
+        localStorage.setItem("fw-setup-open", o ? "1" : "0");
+      }}
+    >
+      <SidebarGroup className="py-1">
+        <SidebarGroupLabel asChild className="h-8 hover:text-foreground">
+          <CollapsibleTrigger className="group/fold w-full" disabled={here}>
+            {label}
+            <ChevronDown className="ml-auto size-4 transition-transform duration-200 ease-out group-data-[state=closed]/fold:-rotate-90" aria-hidden />
+          </CollapsibleTrigger>
+        </SidebarGroupLabel>
+        <CollapsibleContent className="overflow-hidden data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down">{children}</CollapsibleContent>
+      </SidebarGroup>
+    </Collapsible>
   );
 }
 

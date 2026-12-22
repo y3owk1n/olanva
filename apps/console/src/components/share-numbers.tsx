@@ -48,7 +48,7 @@ function headlines(p: Performance): string {
     `The last ${p.days} days`,
     whatChanged(p),
     "",
-    ...(leads ? [`Leads: ${count(t.orders)}`, `Deals won: ${count(t.won)}`, `Won revenue: ${money(t.sales, p.currency)}`] : [`Sales: ${money(t.sales, p.currency)}`, `Orders: ${count(t.orders)}`, `Visitors: ${count(t.visitors)}`]),
+    ...(leads ? [`Leads: ${count(t.orders)}`, `Deals won: ${count(t.won)}`, `Won revenue: ${money(t.sales, p.currency)}`] : [`Sales: ${money(t.sales, p.currency)}${p.refunds.count ? `, after ${money(p.refunds.amount, p.currency)} refunded` : ""}`, `Orders: ${count(t.orders)}`, `Visitors: ${count(t.visitors)}`]),
     ...(p.spend ? ["", spendLine(p.kind, p.spend)] : []),
   ]
     .filter((l) => l !== undefined)

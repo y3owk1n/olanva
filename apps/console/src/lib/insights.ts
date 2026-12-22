@@ -23,6 +23,8 @@ export type Performance = {
   // Orders that came with no currency, and with no amount.
   bare: number;
   blank: number;
+  // Given back on these days, and off the sales (B269).
+  refunds: { count: number; amount: number };
   totals: Totals;
   previous: Totals | null;
   series: ({ day: string; previous: Totals | null } & Totals)[];

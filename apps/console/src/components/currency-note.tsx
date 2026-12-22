@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { call } from "@/lib/api";
 import { plural } from "@/lib/format";
 import { money, type Performance } from "@/lib/insights";
-import { currencyName } from "@/lib/money";
+import { currencyWords } from "@/lib/money";
 import { can, showError, useWorkspace } from "@/lib/workspace";
 
 const list = (xs: string[]) => new Intl.ListFormat("en").format(xs);
@@ -34,7 +34,7 @@ export function CurrencyNote({ p }: { p: Performance }) {
       {!p.chosen && (
         <Note icon={<Coins className="size-5 shrink-0 text-draft" aria-hidden />}>
           <p className="min-w-0 flex-1 basis-72">
-            <span className="font-semibold">Do you report in {currencyName(p.currency)}?</span> <span className="text-muted-foreground">Nobody has said, so this uses what most {thing}s are paid in.</span>
+            <span className="font-semibold">Do you report in {currencyWords(p.currency)}?</span> <span className="text-muted-foreground">Nobody has said, so this uses what most {thing}s are paid in.</span>
           </p>
           {owner && (
             <span className="flex gap-2">

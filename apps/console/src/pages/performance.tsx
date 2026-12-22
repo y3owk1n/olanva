@@ -194,7 +194,7 @@ export function HowCounted({ p }: { p: Performance }) {
       <PopoverContent align="end" className="w-80 text-sm">
         <ul className="grid gap-3">
           <li>
-            <span className="font-medium">Each {p.kind === "leads" ? "lead and deal" : "order"} counts once</span>, even when your site and your server both send it. {p.kind === "leads" ? "Revenue is what your CRM says a won deal is worth." : "Refunds aren't taken off."}
+            <span className="font-medium">Each {p.kind === "leads" ? "lead and deal" : "order"} counts once</span>, even when your site and your server both send it. {p.kind === "leads" ? "Revenue is what your CRM says a won deal is worth." : (p.refunds.count > 0 ? `${plural(p.refunds.count, "refund")} came off sales, on the day the money went back and from the channel that brought the order.` : "Refunds come off sales on the day the money goes back.")}
           </li>
           <li>
             <span className="font-medium">Visitors</span> are people who allowed an id. Others visit too, but can&apos;t be told apart.

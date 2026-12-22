@@ -14,7 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { call } from "@/lib/api";
 import { plural } from "@/lib/format";
-import { currencyName, rate, useMoney, type Money } from "@/lib/money";
+import { currencyName, currencyWords, rate, useMoney, type Money } from "@/lib/money";
 import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
 
 const ICON = { browser: Globe, server: Server, connector: Plug };
@@ -52,7 +52,7 @@ export function MoneySettings() {
         </h2>
         <p className="mt-0.5 mb-4 max-w-[62ch] text-sm text-muted-foreground">Every total, chart and audience is in this one currency, whatever each customer paid in. It changes nothing you send to your tools.</p>
         <div className="flex flex-wrap items-center gap-3">
-          <CurrencyPicker label="What you report in" value={m.chosen ? m.currency : null} disabled={!owner} onChange={(c) => c && (m.chosen ? setNext(c) : void save(() => call("PUT", `${path}/settings`, { currency: c }), `You report in ${currencyName(c)}`))} />
+          <CurrencyPicker label="What you report in" value={m.chosen ? m.currency : null} disabled={!owner} onChange={(c) => c && (m.chosen ? setNext(c) : void save(() => call("PUT", `${path}/settings`, { currency: c }), `You report in ${currencyWords(c)}`))} />
           {!m.chosen && m.currency && <p className="text-sm text-muted-foreground">Until you choose, {m.currency} is used, as it&apos;s what you&apos;re paid in most.</p>}
         </div>
       </section>
@@ -72,7 +72,7 @@ export function MoneySettings() {
                   <span className="font-medium">{s.name}</span>
                   {s.silent > 0 ? <span className={`block text-sm ${s.currency ? "text-muted-foreground" : "text-caution"}`}>{plural(s.silent, "order")} came with no currency</span> : <span className="block text-sm text-muted-foreground">None came without one</span>}
                 </p>
-                <CurrencyPicker label={`What ${s.name} charges in`} value={s.currency} none="Not said" disabled={!owner} className="sm:w-64" onChange={(c) => void save(() => call("PATCH", `${path}/sources/${s.id}`, { currency: c }), c ? `${s.name} charges in ${currencyName(c)} when an order doesn't say` : `Nothing is assumed for ${s.name}`)} />
+                <CurrencyPicker label={`What ${s.name} charges in`} value={s.currency} none="Not said" disabled={!owner} className="sm:w-64" onChange={(c) => void save(() => call("PATCH", `${path}/sources/${s.id}`, { currency: c }), c ? `${s.name} charges in ${currencyWords(c)} when an order doesn't say` : `Nothing is assumed for ${s.name}`)} />
               </li>
             );
           })}
@@ -122,7 +122,7 @@ export function MoneySettings() {
       <AlertDialog open={!!next} onOpenChange={(o) => !o && setNext(undefined)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Report in {next && currencyName(next)}?</AlertDialogTitle>
+            <AlertDialogTitle>Report in {next && currencyWords(next)}?</AlertDialogTitle>
             <AlertDialogDescription asChild>
               <div className="grid gap-2">
                 <p>Past sales are worked out again at the rate of their own day. What each customer paid stays as it is, and so does all you send to your tools.</p>
@@ -133,7 +133,7 @@ export function MoneySettings() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction disabled={silent.length > 0} onClick={() => void save(() => call("PUT", `${path}/settings`, { currency: next }), `You report in ${currencyName(next!)}`)}>
+            <AlertDialogAction disabled={silent.length > 0} onClick={() => void save(() => call("PUT", `${path}/settings`, { currency: next }), `You report in ${currencyWords(next!)}`)}>
               Report in {next}
             </AlertDialogAction>
           </AlertDialogFooter>

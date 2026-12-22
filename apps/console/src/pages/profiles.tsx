@@ -103,7 +103,7 @@ export function Profiles() {
 
   return (
     <>
-      <PageHeader title="Profiles" lede="Each person behind your events, across every device and tool." />
+      <PageHeader title="People" lede="Each person behind your events, across every device and tool." />
       <form onSubmit={(e) => void find(e)} role="search" className="mb-3">
         <InputGroup className="bg-card">
           <InputGroupAddon>
@@ -242,13 +242,15 @@ export function ProfileView() {
   const consent = Object.entries(p.consent).sort(([x], [y]) => x.localeCompare(y));
   const clicks = Object.entries(p.clickIds);
   const lastSeen = a.data?.recent[0]?.receivedAt;
-  const orders = a.data?.counts.find((c) => c.event === "Order Completed");
+  const bought = a.data?.counts.find((c) => c.event === "Order Completed");
+  // What they kept (B269).
+  const orders = bought && { ...bought, value: Math.max(0, bought.value - (a.data?.counts.find((c) => c.event === "Order Refunded")?.value ?? 0)) };
   const today = new Date().toISOString().slice(0, 10);
 
   return (
     <>
       <Link to=".." relative="path" className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="size-4" /> Profiles
+        <ArrowLeft className="size-4" /> People
       </Link>
       <PageHeader
         title={name}

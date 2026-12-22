@@ -770,7 +770,7 @@ test("B265 a marketer says what they report in, gives a rate the bank lacks, and
   const sales = page.getByRole("tab", { name: /^Sales/ });
   // Read as dollars until someone says: 100 + 50 + 11 + 88.
   await expect(sales).toContainText("$249");
-  await expect(page.getByText("Do you report in US Dollar?")).toBeVisible();
+  await expect(page.getByText("Do you report in US dollars?")).toBeVisible();
   await expect(page.getByText("1 order worth ₫1,000,000 isn't in your sales.")).toBeVisible();
   await expect(page.getByText("1 order came with no currency.")).toBeVisible();
 
@@ -782,9 +782,9 @@ test("B265 a marketer says what they report in, gives a rate the bank lacks, and
     await expect(page.getByLabel("Search currencies")).toHaveCount(0);
   };
   await choose("What api charges in", "Malaysian Ringgit");
-  await expect(page.getByText("api charges in Malaysian Ringgit when an order doesn't say")).toBeVisible();
+  await expect(page.getByText("api charges in Malaysian ringgits when an order doesn't say")).toBeVisible();
   await choose("What you report in", "Malaysian Ringgit");
-  await expect(page.getByText("You report in Malaysian Ringgit")).toBeVisible();
+  await expect(page.getByText("You report in Malaysian ringgits")).toBeVisible();
   await page.getByRole("button", { name: "Set a rate for VND" }).click();
   await page.getByLabel("What is one worth?").fill("0.0002");
   await page.getByRole("button", { name: "Save", exact: true }).click();
