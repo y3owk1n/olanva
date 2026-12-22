@@ -162,7 +162,13 @@ export type JsonSchema = {
   properties?: Record<string, JsonSchema>;
   required?: string[];
 };
+// D37: where a plugin stands in the plugin index. Built-ins come with Fluxwren.
+export type Tier = "built-in" | "verified" | "community";
+// A plugin the index lists that isn't installed here yet (B239).
+export type Listed = { package: string; name: string; title: string; category: Module["category"]; tier: Tier; description: string };
 export type Module = {
+  // The plugin that adds it, unless it comes with Fluxwren.
+  plugin: { package: string; tier: Tier | null } | null;
   name: string;
   title: string;
   category: "ads" | "analytics" | "messaging" | "warehouse" | "other";

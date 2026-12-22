@@ -592,8 +592,9 @@ payload a destination module produces. The tag is the build order step in
   on the published kit runs like a built-in.
 - B239 [12] With an index set, the plugins page and Add destination list its
   plugins with their tier, built-in, verified or community, taken from the
-  index only. An admin installs a listed plugin from either in one step, and
-  anyone else is told an admin adds it.
+  index only. From either, an admin is one click from what a listed plugin
+  declares (B201) and its install, with no name to type. Anyone else is told
+  an admin adds it.
 - B240 [12] A version the index blocks cannot be installed, and an installed
   one stops loading within a minute, with the index's reason on the plugins
   page. An index that cannot be reached changes nothing.

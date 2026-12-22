@@ -1,5 +1,5 @@
-import { useRef, useState, type FormEvent } from "react";
-import { Navigate } from "react-router";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Navigate, useSearchParams } from "react-router";
 import { Loader2, Puzzle, ShieldAlert, TriangleAlert } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -12,13 +12,16 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { TierBadge } from "@/components/tier-badge";
 import { Bare } from "@/app/bare";
-import { ApiFailure, call } from "@/lib/api";
+import { ApiFailure, call, type Tier } from "@/lib/api";
 import { showError, useMe } from "@/lib/workspace";
 
 type Declared = { kind: "destination" | "source"; name: string; title: string; hosts: string[]; purposes: string[]; browser?: string };
 type Inspected = { package: string; version: string; integrity: string; manifest: { modules: Declared[] } };
-type Installed = { package: string; version: string; integrity: string; modules: { modules: Declared[] }; browser: boolean; installedBy: string; installedAt: string; status: "loaded" | "refused" | "loading"; reason?: string };
+type Installed = { package: string; version: string; integrity: string; modules: { modules: Declared[] }; browser: boolean; installedBy: string; installedAt: string; tier: Tier | null; status: "loaded" | "refused" | "loading"; reason?: string };
+// B239: a plugin the index lists that isn't installed yet.
+type Entry = { package: string; title: string; description: string; owner: string; repo: string; tier: Tier };
 
 const STATUS: Record<Installed["status"], string> = { loaded: "Working", refused: "Not working", loading: "Loading" };
 
@@ -28,19 +31,36 @@ export function Plugins() {
   const me = useMe();
   const qc = useQueryClient();
   // B235: a change loads in seconds, so the list looks again until nothing is loading.
-  const list = useQuery({
+  const page = useQuery({
     queryKey: ["plugins"],
-    queryFn: () => call<{ plugins: Installed[] }>("GET", "/plugins").then((r) => r.plugins),
+    queryFn: () => call<{ plugins: Installed[]; index: Entry[] }>("GET", "/plugins"),
     enabled: !!me.data?.instanceAdmin,
-    refetchInterval: (q) => (q.state.data?.some((p) => p.status === "loading") ? 2_000 : false),
+    refetchInterval: (q) => (q.state.data?.plugins.some((p) => p.status === "loading") ? 2_000 : false),
   });
+  const list = { data: page.data?.plugins };
   const [seen, setSeen] = useState<{ plugin: Inspected; taken?: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const form = useRef<HTMLFormElement>(null);
+  const review = useRef<HTMLElement>(null);
+  // Add destination sends an admin here with ?package= to review a listed plugin (B239).
+  const [params, setParams] = useSearchParams();
+  const asked = params.get("package");
+  const admin = !!me.data?.instanceAdmin;
+  const answered = useRef<string>(undefined);
+  useEffect(() => {
+    if (!asked || !admin || answered.current === asked) return;
+    answered.current = asked;
+    setParams({}, { replace: true });
+    void lookUp(asked);
+  }, [asked, admin]);
+  useEffect(() => {
+    if (seen) review.current?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "nearest" });
+  }, [seen]);
 
   if (me.error instanceof ApiFailure && me.error.status === 401) return <Navigate to="/sign-in" replace />;
   if (!me.data) return null;
   if (!me.data.instanceAdmin) return <Navigate to="/" replace />;
+  const listed = page.data?.index ?? [];
 
   const act = async (fn: () => Promise<unknown>) => {
     setBusy(true);
@@ -53,10 +73,13 @@ export function Plugins() {
       setBusy(false);
     }
   };
+  function lookUp(pkg: FormDataEntryValue | null, version?: FormDataEntryValue | null) {
+    return act(async () => setSeen(await call("POST", "/plugins/inspect", { package: pkg, version: version ?? "" })));
+  }
   const inspect = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    void act(async () => setSeen(await call("POST", "/plugins/inspect", { package: f.get("package"), version: f.get("version") })));
+    void lookUp(f.get("package"), f.get("version"));
   };
 
   return (
@@ -75,6 +98,7 @@ export function Plugins() {
                   <span className="truncate font-mono text-sm">
                     {p.package}@{p.version}
                   </span>
+                  <TierBadge tier={p.tier} />
                 </span>
                 <Badge variant={p.status === "refused" ? "destructive" : "outline"}>
                   {p.status === "loading" && <Loader2 className="animate-spin motion-reduce:animate-none" aria-hidden />}
@@ -133,6 +157,33 @@ export function Plugins() {
         )
       )}
 
+      {listed.length > 0 && (
+        <section className="mt-8 grid gap-3" aria-labelledby="listed">
+          <h2 id="listed" className="text-lg font-semibold">
+            From the plugin index
+          </h2>
+          <ul className="divide-y rounded-xl border bg-card" aria-label="Listed plugins">
+            {listed.map((e) => (
+              <li key={e.package} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 p-5">
+                <div className="grid min-w-0 flex-1 basis-64 gap-1">
+                  <span className="flex items-center gap-2">
+                    <span className="font-medium">{e.title}</span>
+                    <TierBadge tier={e.tier} />
+                  </span>
+                  <span className="text-sm text-muted-foreground">{e.description}</span>
+                  <a href={e.repo} target="_blank" rel="noreferrer" className="w-fit text-xs text-muted-foreground underline-offset-4 hover:underline">
+                    By {e.owner}
+                  </a>
+                </div>
+                <Button variant="outline" disabled={busy} onClick={() => void lookUp(e.package)} aria-label={`Review ${e.title}`}>
+                  Review
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <form ref={form} onSubmit={inspect} className="mt-8 grid gap-4 rounded-xl border bg-card p-5" aria-labelledby="add-plugin">
         <h2 id="add-plugin" className="text-lg font-semibold">
           Add a plugin
@@ -155,7 +206,7 @@ export function Plugins() {
       </form>
 
       {seen && (
-        <section className="mt-4 grid gap-4 rounded-xl border-2 border-ring/40 bg-card p-5" aria-labelledby="seen">
+        <section ref={review} className="mt-4 grid scroll-mt-6 gap-4 rounded-xl border-2 border-ring/40 bg-card p-5" aria-labelledby="seen">
           <h3 id="seen" className="font-mono text-sm font-medium">
             {seen.plugin.package}@{seen.plugin.version}
           </h3>

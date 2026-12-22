@@ -24,17 +24,23 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { PageHeader } from "@/app/shell";
 import { EventPicker } from "@/components/event-picker";
-import { call, get, type AudienceStatus, type Condition, type Connection, type Destination, type FieldRule, type Health, type JsonSchema, type Module, type Path, type Rule, type Scalar, type Transform } from "@/lib/api";
+import { call, get, type AudienceStatus, type Condition, type Connection, type Destination, type FieldRule, type Health, type JsonSchema, type Listed, type Module, type Path, type Rule, type Scalar, type Transform } from "@/lib/api";
 import { ago, count, deliveries, keyLabel } from "@/lib/format";
 import { SavedInput } from "@/lib/saved-input";
-import { can, Failed, showError, useDraft, useWorkspace } from "@/lib/workspace";
+import { TIER, TierBadge } from "@/components/tier-badge";
+import { can, Failed, showError, useDraft, useMe, useWorkspace } from "@/lib/workspace";
 
 const CATEGORY: Record<Module["category"], string> = { ads: "Ad platforms", analytics: "Analytics", messaging: "Messaging", warehouse: "Warehouses", other: "Other" };
 const NAME = /^[a-z][a-z0-9_-]{0,62}$/;
 
+// A plugin can add a tool while the console is open (B235), so the list is looked at again after a minute.
+const catalogueQuery = { queryKey: ["catalogue"], queryFn: () => get<{ modules: Module[]; listed: Listed[] }>("/catalogue"), staleTime: 60_000 };
 export function useCatalogue() {
-  // A plugin can add a tool while the console is open (B235), so the list is looked at again after a minute.
-  return useQuery({ queryKey: ["catalogue"], queryFn: () => get<{ modules: Module[] }>("/catalogue").then((r) => r.modules), staleTime: 60_000 });
+  return useQuery({ ...catalogueQuery, select: (r) => r.modules });
+}
+// B239: the plugins the index lists that aren't installed here.
+function useListed() {
+  return useQuery({ ...catalogueQuery, select: (r) => r.listed });
 }
 function useConnections() {
   const { path } = useWorkspace();
@@ -151,7 +157,9 @@ export function Destinations() {
 
 function AddDestination() {
   const catalogue = useCatalogue();
+  const listed = useListed();
   const [module, setModule] = useState<Module>();
+  const [wanted, setWanted] = useState<Listed>();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const webhook = catalogue.data?.find((m) => m.name === "webhook");
@@ -163,6 +171,7 @@ function AddDestination() {
         setOpen(o);
         if (!o) {
           setModule(undefined);
+          setWanted(undefined);
           setSearch("");
         }
       }}
@@ -175,6 +184,8 @@ function AddDestination() {
       <DialogContent className={module ? "max-h-[90dvh] overflow-y-auto sm:max-w-xl" : "gap-0 overflow-hidden p-0 sm:max-w-lg"}>
         {module ? (
           <DestinationForm module={module} onDone={() => setOpen(false)} onBack={() => setModule(undefined)} />
+        ) : wanted ? (
+          <NotInstalled plugin={wanted} onBack={() => setWanted(undefined)} />
         ) : (
           <>
             <DialogHeader className="px-5 pt-5 pb-3">
@@ -205,21 +216,70 @@ function AddDestination() {
                     <CommandGroup key={k} heading={title}>
                       {ms.map((m) => (
                         <CommandItem key={m.name} value={`${m.title} ${title}`} onSelect={() => setModule(m)} className="py-2">
-                          <span className="min-w-0 px-1">
+                          <span className="min-w-0 flex-1 px-1">
                             <span className="block truncate font-medium">{m.title}</span>
                             <span className="block truncate text-xs text-muted-foreground">{does(m)}</span>
                           </span>
+                          {m.plugin && <TierBadge tier={m.plugin.tier} />}
                         </CommandItem>
                       ))}
                     </CommandGroup>
                   );
                 })}
+                {!!listed.data?.length && (
+                  <CommandGroup heading="Not installed yet">
+                    {listed.data.map((l) => (
+                      <CommandItem key={`${l.package}:${l.name}`} value={`${l.title} ${CATEGORY[l.category]} ${l.package}`} onSelect={() => setWanted(l)} className="py-2">
+                        <span className="min-w-0 flex-1 px-1">
+                          <span className="block truncate font-medium">{l.title}</span>
+                          <span className="block truncate text-xs text-muted-foreground">{l.description}</span>
+                        </span>
+                        <TierBadge tier={l.tier} />
+                      </CommandItem>
+                    ))}
+                  </CommandGroup>
+                )}
               </CommandList>
             </Command>
           </>
         )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+// B239: a listed plugin that isn't installed. An admin goes on to review it, anyone else has
+// a request to send one.
+function NotInstalled({ plugin, onBack }: { plugin: Listed; onBack: () => void }) {
+  const admin = useMe().data?.instanceAdmin ?? false;
+  return (
+    <div className="grid gap-4 p-5">
+      <DialogHeader>
+        <DialogTitle className="flex items-center gap-2">
+          {plugin.title} <TierBadge tier={plugin.tier} />
+        </DialogTitle>
+        <DialogDescription>{plugin.description}</DialogDescription>
+      </DialogHeader>
+      <p className="text-sm">
+        {TIER[plugin.tier].says} {admin ? "See what it does, then install it for every workspace." : "An admin adds it to Fluxwren first. Then it shows up here."}
+      </p>
+      <DialogFooter className="items-center">
+        <Button variant="ghost" onClick={onBack}>
+          Back
+        </Button>
+        {admin ? (
+          <Button asChild>
+            <Link to={`/plugins?package=${encodeURIComponent(plugin.package)}`}>Review and install</Link>
+          </Button>
+        ) : (
+          <CopyButton
+            value={`Could you add ${plugin.title} to Fluxwren? We'd like to send our events to it. It's the plugin ${plugin.package}: ${location.origin}/plugins?package=${encodeURIComponent(plugin.package)}`}
+            label="Copy a request for an admin"
+            text="Copy request"
+          />
+        )}
+      </DialogFooter>
+    </div>
   );
 }
 
