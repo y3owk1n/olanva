@@ -912,3 +912,27 @@ curl example a tool's docs give.
 
 Not yet: sources as files, a tool file in the index, and one request for many
 events.
+
+## D41. It is sold as marketing attribution, not as a customer data platform
+
+Olanva is described as open source marketing attribution that also feeds your
+ad tools. "Customer data platform" is what it is built like, and stays in the
+docs for those who look for one. It isn't in a headline.
+
+Why: the label drew the wrong people and promised the wrong things. Those who
+search for it are enterprise data teams, or engineers who want to fill a
+warehouse. Analysts expect a CDP to decide and run campaigns, which Olanva
+refuses to do (D29). A marketer asks which ad made the sale, and attribution
+is the word they already pay under. Telling the ad tools about the sale is
+what sets it apart on that shelf.
+
+Not chosen: server-side tracking, which is plumbing again. Web analytics, which
+is crowded and would make it another GA4. A category of its own, which takes
+money and years to teach.
+
+Small agencies come first. A marketer alone can't install it, and an agency has
+the problem with every client.
+
+This is a judgement. No customer has been asked. It holds if marketers shown the
+pitch compare it to an attribution tool or to GA4, and is wrong if they don't.
+The message itself is in `.agents/product-marketing.md`.

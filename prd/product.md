@@ -1,6 +1,11 @@
 # Olanva
 
-A self-hosted customer data platform. One event is collected once, on the
+Open source marketing attribution that also feeds your ad tools. It follows
+people from the first click to the money, online, by phone or at the front
+desk, shows which marketing made the sale, and tells the ad tools, so they can
+look for more buyers like them. It is self-hosted (D41).
+
+Underneath it is a customer data platform. One event is collected once, on the
 site's own origin, and delivered to every tool that needs it, from the browser,
 from the server, or from both with one dedup key. The same pipeline builds
 profiles from those events and keeps consent attached to every byte it moves.
@@ -26,7 +31,11 @@ events: product analytics, GA4, Meta, Google Ads, TikTok, an email tool, a
 warehouse. Today each tool gets its own snippet, its own idea of who the user
 is, and its own consent check, if any.
 
-That costs them four ways.
+That costs them five ways.
+
+- **Nobody knows what made the sale**: each ad platform claims it, the sale
+  itself closes in a CRM, on the phone or in a store, and nothing ties the two
+  together. Money goes to the ad that claims loudest.
 
 - **Every change is a ticket**: adding TikTok, renaming a conversion or
   fixing a mapping waits on an engineer and a deploy. Marketers either wait
@@ -44,7 +53,8 @@ That costs them four ways.
   not, separately in each snippet. Nobody can say whether a conversion
   reached Meta, or why it did not.
 
-The incumbents solve parts of this. Segment and mParticle are closed SaaS
+The incumbents solve parts of this. Attribution tools such as Triple Whale and
+Northbeam are closed SaaS, sold mostly to online shops. Segment and mParticle are closed SaaS
 priced by volume. RudderStack and Snowplow moved to licences that are not open
 source. Jitsu is MIT but aims at loading a warehouse, not at ad platforms or
 profiles. Server-side GTM and Stape fix delivery but not identity, and they
@@ -64,7 +74,8 @@ graph, no profiles, no durable delivery log with replay and no erasure. See
   the server SDK in the backend and `track` calls with standard event names.
   After that, marketing changes do not reach their queue.
 - **Agency or multi-brand team**: runs several sites or clients from one
-  install, one workspace each (D22).
+  install, one workspace each (D22). The first to speak to, as it has the
+  problem with every client and someone who can install it (D41).
 - **Data engineer**. Wants a clean, complete event stream in the warehouse
   and a raw log to replay from.
 - **Privacy or legal owner**. Needs proof that consent was honoured per tool
@@ -204,6 +215,9 @@ These are permanent edges of the product, not deferrals.
   a deploy. Pasting custom JavaScript into the page is not offered. Browser
   code ships only as a catalogue module, core or installed by an admin as a
   plugin, and codeless events only as declarative rules (D16, D24, D30).
+- **No made-up credit.** A sale is credited to the first or the last visit that
+  brought the person, by evidence. It never models a share for each ad, and
+  never counts a view it can't see.
 - **Not a sender.** It sends no email, SMS or WhatsApp itself. Journeys,
   templates, deliverability and opt-outs stay in engagement tools, which
   Olanva feeds (D29).
@@ -327,6 +341,9 @@ Each step ends with its behaviours passing.
 
 Defaults chosen in `prd/decisions.md`. Each is the owner's call to overturn.
 
+- Should credit be shared across every visit by a fixed rule, such as equal
+  parts? People who come from attribution tools may expect it. It needs no
+  guessing, unlike a model.
 - Apache-2.0 for everything, or a source-available core to block resale (D1)?
 - TypeScript everywhere, or Go for the collector and router (D2)?
 - Postgres as the queue and profile store at first, or Kafka and a column
