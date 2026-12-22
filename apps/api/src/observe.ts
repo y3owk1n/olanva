@@ -18,6 +18,7 @@ const SKIP_WORDS: Record<string, string> = {
   filter: "the event lacks what the destination needs, such as its vendor cookies",
   condition: "the event did not meet the destination's condition for it",
   "own account": "it came from this app account, so it is not sent back",
+  "plugin removed": "its plugin was removed",
 };
 
 // B234: why a destination took no copy of an event.

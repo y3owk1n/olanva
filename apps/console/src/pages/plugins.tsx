@@ -128,7 +128,7 @@ export function Plugins() {
                 )}
                 <Confirm
                   title={`Remove ${p.package}?`}
-                  description="Its tools leave every workspace. One a workspace still uses can't be removed."
+                  description="Its saved keys are deleted, and events still waiting for it won't be sent. What it already sent stays in the tool, so delete people there too. A plugin a workspace still uses can't be removed."
                   action="Remove"
                   onConfirm={() => void act(async () => toast.success((await call<{ message: string }>("DELETE", `/plugins?package=${encodeURIComponent(p.package)}`)).message))}
                 >

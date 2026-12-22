@@ -148,6 +148,8 @@ test("B201 installing a plugin shows the hosts it calls and the purposes it need
 
   // Removing it is refused while a workspace uses it.
   expect((await admin.del("/api/v1/plugins?package=fluxwren-acme")).body.error.message).toMatch(/uses Acme Analytics/);
+  expect((await admin.put(`${w.path}/draft`, { config: { v: 1, destinations: {} } })).status).toBe(200);
+  expect((await admin.post(`${w.path}/publish`)).status).toBeLessThan(300);
 });
 
 test("B228 a plugin looked up by name alone shows its latest version, and that version is what installs", async () => {
@@ -202,6 +204,7 @@ test("B129 a plugin's events go with its own settings and secret, and wait with 
   await deliver();
   expect(await status("o2")).toEqual([expect.objectContaining({ status: "sent" })]);
   expect(sent).toContainEqual({ event: "o2", siteId: "s2", apiKey: "k-456" });
+  expect((await s.publish({ destinations: {} })).status).toBe(200);
 });
 
 // A version of fluxwren-bolt as npm leaves it in its own directory. Each version marks what it sends.
@@ -385,5 +388,37 @@ test("B240 a version the index blocks cannot be installed, and an installed one 
   await applyBlocks(h.t.db, index);
   expect(await listed()).toMatchObject({ blocked: null });
   await asSystem(h.t.db, (tx) => tx.delete(plugins).where(eq(plugins.package, "fluxwren-unsafe")));
+  await running.sync();
+});
+
+test("B241 B242 a stopped plugin's destination says so and holds nothing else up, and removing the plugin ends what waits and deletes its keys", async () => {
+  await installed(INTEGRITY);
+  await start();
+  const acme = { module: "acme", connection: "acme", settings: { siteId: "s3" }, purposes: ["analytics"], events: { "Order Completed": { path: "server" } } };
+  const s = await shop(h, { destinations: { acme } }, { acme: { module: "acme", secrets: { apiKey: "k-789" } } });
+  expect((await s.publish()).status).toBe(200);
+  const deliver = async () => {
+    while ((await deliverDue(await s.deps())) > 0);
+  };
+  const row = async (id: string) =>
+    (await asSystem(h.t.db, (tx) => tx.execute<{ status: string; skip_reason: string | null }>(sql`select status, skip_reason from deliveries where workspace_id = ${s.ws} and event_id = ${id}`))).rows;
+  const order = (id: string) => ({ type: "track", event: "Order Completed", messageId: id, anonymousId: "a-1", context: consent("analytics") });
+
+  // Stopped: named as such, its event waits, and another change still publishes.
+  await installed("sha512-tampered");
+  await start();
+  expect((await s.users.owner!.get("/api/v1/catalogue")).body.stopped).toContainEqual({ name: "acme", title: "Acme Analytics" });
+  await s.collect([order("r1")]);
+  await deliver();
+  expect(await row("r1")).toEqual([{ status: "retrying", skip_reason: null }]);
+  expect((await s.publish({ destinations: { acme }, plan: { "Order Completed": {} } })).status).toBe(200);
+
+  const admin = s.users.owner!;
+  expect((await admin.del("/api/v1/plugins?package=fluxwren-acme")).status).toBe(409);
+  expect((await s.publish({ destinations: {} })).status).toBe(200);
+  const removed = await admin.del("/api/v1/plugins?package=fluxwren-acme");
+  expect(removed.body.message).toBe("Removed. 1 waiting event won't be sent.");
+  expect(await row("r1")).toEqual([{ status: "skipped", skip_reason: "plugin removed" }]);
+  expect((await admin.get(`${s.path}/connections`)).body.connections).toEqual([]);
   await running.sync();
 });

@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { DEFAULT_CONSENT } from "@fluxwren/consent";
-import { ArrowLeft, ChartLine, Check, ChevronRight, Database, Mail, Megaphone, Minus, Plus, Send, Trash2, Webhook, X, type LucideIcon } from "lucide-react";
+import { ArrowLeft, ChartLine, Check, ChevronRight, CirclePause, Database, Mail, Megaphone, Minus, Plus, Send, Trash2, Webhook, X, type LucideIcon } from "lucide-react";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Badge } from "@/components/ui/badge";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
@@ -34,13 +34,17 @@ const CATEGORY: Record<Module["category"], string> = { ads: "Ad platforms", anal
 const NAME = /^[a-z][a-z0-9_-]{0,62}$/;
 
 // A plugin can add a tool while the console is open (B235), so the list is looked at again after a minute.
-const catalogueQuery = { queryKey: ["catalogue"], queryFn: () => get<{ modules: Module[]; listed: Listed[] }>("/catalogue"), staleTime: 60_000 };
+const catalogueQuery = { queryKey: ["catalogue"], queryFn: () => get<{ modules: Module[]; listed: Listed[]; stopped: { name: string; title: string }[] }>("/catalogue"), staleTime: 60_000 };
 export function useCatalogue() {
   return useQuery({ ...catalogueQuery, select: (r) => r.modules });
 }
 // B239: the plugins the index lists that aren't installed here.
 function useListed() {
   return useQuery({ ...catalogueQuery, select: (r) => r.listed });
+}
+// B242: tools whose plugin is installed but not running.
+function useStopped() {
+  return useQuery({ ...catalogueQuery, select: (r) => r.stopped });
 }
 function useConnections() {
   const { path } = useWorkspace();
@@ -69,6 +73,7 @@ export function Destinations() {
   const catalogue = useCatalogue();
   const health = useQuery({ queryKey: ["health", path], queryFn: () => get<Health>(`${path}/health`), refetchInterval: 30_000 });
   const modules = new Map((catalogue.data ?? []).map((m) => [m.name, m]));
+  const stopped = new Map((useStopped().data ?? []).map((m) => [m.name, m.title]));
   const pending = new Map((draft.data?.changes ?? []).map((c) => [c.item, c.change]));
   const entries = Object.entries(draft.data?.config.destinations ?? {}).sort(([a], [b]) => a.localeCompare(b));
   const removed = [...pending].filter(([i, c]) => i.startsWith("destinations.") && c === "removed").map(([i]) => i.slice("destinations.".length));
@@ -111,15 +116,17 @@ export function Destinations() {
                     <KindIcon module={m} />
                     <ItemContent className="min-w-0 gap-0.5">
                       <ItemTitle className="text-base">
-                        {m?.title ?? d.module}
+                        {m?.title ?? stopped.get(d.module) ?? d.module}
                         {shared.has(d.module) && <span className="text-sm font-normal text-muted-foreground">{name}</span>}
                       </ItemTitle>
-                      <ItemDescription className="truncate">{m ? does(m) : "Tool not installed"}</ItemDescription>
+                      <ItemDescription className="truncate">{m ? does(m) : stopped.has(d.module) ? "Its events wait for up to a day" : "Tool not installed"}</ItemDescription>
                     </ItemContent>
                     <ItemActions className="gap-3 max-sm:basis-full max-sm:pl-13">
                       {change && <Badge className="bg-draft/10 text-draft">{change === "added" ? "Not published yet" : "Unpublished changes"}</Badge>}
                       {!d.enabled ? (
                         <span className="text-muted-foreground">Off</span>
+                      ) : stopped.has(d.module) ? (
+                        <Badge variant="destructive">Stopped</Badge>
                       ) : change === "added" || quiet ? null : sent + failed === 0 ? (
                         <span className="text-muted-foreground">None sent in the last day</span>
                       ) : (
@@ -469,8 +476,58 @@ export function DestinationView() {
   const [editing, setEditing] = useState(false);
   const d = draft.data?.config.destinations[name];
   const module = catalogue.data?.find((m) => m.name === d?.module);
+  const stopped = useStopped().data?.find((m) => m.name === d?.module);
+  const admin = useMe().data?.instanceAdmin ?? false;
   if (draft.error) return <Failed error={draft.error} retry={() => draft.refetch()} />;
   if (!draft.data || !catalogue.data) return null;
+  const edit = can(ws, "edit");
+  const remove = (title: string) => (
+    <Confirm
+      title={`Remove ${title}?`}
+      description="It keeps receiving events until you publish."
+      action="Remove"
+      onConfirm={() => {
+        draft.save.mutate((c) => {
+          delete c.destinations[name];
+          return c;
+        });
+        navigate("..", { relative: "path" });
+      }}
+    >
+      <Button variant="ghost" className="text-muted-foreground hover:text-destructive">
+        <Trash2 /> Remove
+      </Button>
+    </Confirm>
+  );
+  if (d && !module)
+    return (
+      <>
+        <Link to=".." relative="path" className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+          <ArrowLeft className="size-4" /> Destinations
+        </Link>
+        <PageHeader title={stopped?.title ?? d.module} icon={<KindIcon module={undefined} className="size-12" />} meta={<Badge variant="destructive">{stopped ? "Stopped" : "Not installed"}</Badge>}>
+          {edit && remove(stopped?.title ?? d.module)}
+        </PageHeader>
+        <Empty className="border">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <CirclePause />
+            </EmptyMedia>
+            <EmptyTitle>{stopped ? "This tool's plugin has stopped" : "This tool isn't installed"}</EmptyTitle>
+            <EmptyDescription>{stopped ? "New events wait for up to a day and go once it runs again. Your other destinations aren't affected." : "Events don't reach it. Ask an admin to add its plugin, or remove it here."}</EmptyDescription>
+          </EmptyHeader>
+          {admin ? (
+            <EmptyContent>
+              <Button asChild variant="outline">
+                <Link to="/plugins">See why in Plugins</Link>
+              </Button>
+            </EmptyContent>
+          ) : (
+            stopped && <EmptyDescription>An admin can see why under Plugins.</EmptyDescription>
+          )}
+        </Empty>
+      </>
+    );
   if (!d || !module)
     return (
       <>
@@ -480,7 +537,6 @@ export function DestinationView() {
         </Link>
       </>
     );
-  const edit = can(ws, "edit");
   const update = (fn: (x: Destination) => void) =>
     draft.save.mutate((c) => {
       fn(c.destinations[name]!);
@@ -514,24 +570,7 @@ export function DestinationView() {
           </>
         }
       >
-        {edit && (
-          <Confirm
-            title={`Remove ${module.title}?`}
-            description="It keeps receiving events until you publish."
-            action="Remove"
-            onConfirm={() => {
-              draft.save.mutate((c) => {
-                delete c.destinations[name];
-                return c;
-              });
-              navigate("..", { relative: "path" });
-            }}
-          >
-            <Button variant="ghost" className="text-muted-foreground hover:text-destructive">
-              <Trash2 /> Remove
-            </Button>
-          </Confirm>
-        )}
+        {edit && remove(module.title)}
       </PageHeader>
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">

@@ -1,8 +1,10 @@
-import { asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import { asSystem, plugins } from "@fluxwren/db";
-import { inspect, manifestSchema, PluginError, type Manifest } from "@fluxwren/plugins";
+import { encryptSecrets } from "@fluxwren/config";
+import { asSystem, connections, plugins } from "@fluxwren/db";
+import { coreName, inspect, manifestSchema, PluginError, type Manifest } from "@fluxwren/plugins";
+import { audit } from "./audit.js";
 import { body } from "./body.js";
 import { ApiError, type ApiDeps, type Env } from "./context.js";
 
@@ -70,7 +72,7 @@ export function pluginRoutes(deps: ApiDeps) {
     } catch (err) {
       throw new Error(`npm could not resolve ${plugin.package}@${plugin.version}: ${err instanceof Error ? err.message : String(err)}`);
     }
-    const values = { version: plugin.version, integrity: plugin.integrity, modules: plugin.manifest, lock, installedBy: c.get("actor").email, installedAt: deps.now() };
+    const values = { version: plugin.version, integrity: plugin.integrity, modules: plugin.manifest, lock, blocked: null, installedBy: c.get("actor").email, installedAt: deps.now() };
     // A new version's browser part is off until enabled again, as its code is new.
     await asSystem(deps.db, (tx) =>
       tx
@@ -95,12 +97,15 @@ export function pluginRoutes(deps: ApiDeps) {
   });
 
   // Refused while a workspace's draft or published config, or a source, uses one of its modules.
+  // B241: what still waits to be sent ends, and the keys saved for its tools go.
   api.delete("/plugins", async (c) => {
     admin(c);
     const pkg = c.req.query("package") ?? "";
     const [row] = await asSystem(deps.db, (tx) => tx.select().from(plugins).where(eq(plugins.package, pkg)));
     if (!row) throw new ApiError(404, `${pkg} is not installed`);
-    for (const m of manifestSchema.parse(row.modules).modules) {
+    // A plugin refused for taking a built-in's name never had that name's connections.
+    const modules = manifestSchema.parse(row.modules).modules.filter((m) => !coreName(m.name));
+    for (const m of modules) {
       const used = await asSystem(deps.db, (tx) =>
         tx.execute<{ name: string }>(sql`
           select w.name from workspaces w
@@ -112,9 +117,26 @@ export function pluginRoutes(deps: ApiDeps) {
       );
       if (used.rows[0]) throw new ApiError(409, `the workspace ${used.rows[0].name} uses ${m.title}. Remove it there first`);
     }
-    await asSystem(deps.db, (tx) => tx.delete(plugins).where(eq(plugins.package, pkg)));
+    const names = modules.map((m) => m.name);
+    const now = deps.now();
+    const ended = await asSystem(deps.db, async (tx) => {
+      await tx.delete(plugins).where(eq(plugins.package, pkg));
+      if (!names.length) return 0;
+      const gone = await tx
+        .update(connections)
+        .set({ secrets: encryptSecrets(deps.secretKey, {}), hints: {}, deletedAt: now })
+        .where(and(inArray(connections.module, names), isNull(connections.deletedAt)))
+        .returning({ workspaceId: connections.workspaceId, name: connections.name });
+      for (const g of gone) await audit(tx, g.workspaceId, c.get("actor"), now, "connection.remove", g.name, { plugin: pkg });
+      const waiting = await tx.execute(sql`
+        update deliveries d set status = 'skipped', skip_reason = 'plugin removed', next_at = null, waiting_for = null, updated_at = ${now.toISOString()}
+        from config_versions v
+        where v.workspace_id = d.workspace_id and v.version = d.config_version and d.path = 'server' and d.status in ('pending', 'retrying')
+          and v.body->'destinations'->d.destination->>'module' in (${sql.join(names.map((n) => sql`${n}`), sql`, `)})`);
+      return waiting.rowCount ?? 0;
+    });
     loadSoon();
-    return c.json({ package: pkg, message: "Removed." });
+    return c.json({ package: pkg, message: ended ? `Removed. ${ended} waiting ${ended === 1 ? "event" : "events"} won't be sent.` : "Removed." });
   });
 
   // This process picks a change up now, without holding the request on npm. The others do on their next sync.

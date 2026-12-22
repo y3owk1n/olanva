@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { and, asc, eq, gt, inArray, isNull, lte, sql } from "drizzle-orm";
 import { decryptSecrets, payloadFor } from "@fluxwren/config";
 import { maxAge, type DestinationModule, type Result, type RoutedEvent, type SendContext } from "@fluxwren/destinations";
-import { asSystem, connections, deliveries, destinationState, destinationValues, events, sources, type Db, type Tx } from "@fluxwren/db";
+import { asSystem, connections, deliveries, destinationState, destinationValues, events, plugins, sources, type Db, type Tx } from "@fluxwren/db";
 import type { Clock } from "./clock.js";
 import { eventTime, fromProfile } from "./enrich.js";
 import type { VersionCache } from "./versions.js";
@@ -66,7 +66,13 @@ async function deliverGroup(deps: DeliverDeps, tx: Tx, group: Due[], now: Date):
   const dest = deps.versions.get(first.workspaceId, first.configVersion)?.config.destinations[first.destination];
   const module = dest ? deps.catalogue[dest.module] : undefined;
   if (dest && !module) {
-    // A plugin that did not load on this worker (D30). Held for a restart that loads it.
+    // Routed just before its plugin was removed (B241).
+    const [declared] = await tx.select({ package: plugins.package }).from(plugins).where(sql`${plugins.modules}->'modules' @> ${JSON.stringify([{ name: dest.module }])}::jsonb`);
+    if (!declared) {
+      for (const d of group) await finish(tx, d, now, { status: "skipped", skipReason: "plugin removed" });
+      return false;
+    }
+    // A plugin that did not load on this worker (D30). Held until one loads.
     for (const d of group) await retryOrDie(deps, tx, d, now, { ok: false, retryable: true, error: { message: `module ${dest.module} is not loaded, see Plugins` } });
     return false;
   }

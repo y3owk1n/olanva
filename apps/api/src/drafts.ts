@@ -168,7 +168,8 @@ export async function publish(deps: ApiDeps, tx: Tx, ws: string, actor: Actor, r
   if (chosen.length === 0) throw new ApiError(400, "choose at least one item");
   const next = applyItems(pub.config, draft, chosen);
 
-  const problems = await check(deps, tx, ws, next);
+  // B242: a destination this publish leaves alone may have a stopped plugin.
+  const problems = (await check(deps, tx, ws, next)).filter((p) => !(p.path.endsWith(".module") && !chosen.includes(p.path.slice(0, -".module".length))));
   if (problems.length) throw new ApiError(422, "the config has problems, so nothing was published", problems);
 
   // B150, B154

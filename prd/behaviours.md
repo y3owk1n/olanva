@@ -598,6 +598,13 @@ payload a destination module produces. The tag is the build order step in
 - B240 [12] A version the index blocks cannot be installed, and an installed
   one stops loading within a minute, with the index's reason on the plugins
   page. An index that cannot be reached changes nothing.
+- B241 [12] Removing a plugin no workspace uses ends its waiting deliveries as
+  skipped, `its plugin was removed`, and deletes the connections saved for its
+  tools. What was already sent stays with the tool, and the admin is told so
+  first.
+- B242 [12] While a plugin is stopped, its destinations say so and can be
+  removed, every other change still publishes, and an erasure lists each of
+  them as failed, never leaves them out.
 - B229 [3] A site that cannot forward a path collects through a subdomain
   of its own domain (D4). The owner names it on the source and is shown the
   DNS record to add. The collector takes events there only from the

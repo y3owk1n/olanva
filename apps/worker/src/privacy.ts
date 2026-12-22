@@ -174,7 +174,11 @@ async function askDestinations(deps: PrivacyDeps, ws: string, who: { ids: Id[]; 
   for (const [name, d] of Object.entries(config(deps, ws).destinations).sort(([a], [b]) => a.localeCompare(b))) {
     const module = deps.catalogue[d.module];
     // A destination turned off may still hold what it was sent, so it is asked too.
-    if (!module) continue;
+    // Its plugin is stopped, so it can't be asked, and the report says so (B242).
+    if (!module) {
+      out.push({ destination: name, title: name, status: "failed", message: "its plugin is stopped, so ask the tool itself to delete them" });
+      continue;
+    }
     // Its lists hold the person's hashes until the next sync removes them (B116). A module that
     // deletes people itself is asked instead, below.
     if (module.audience && !module.erase) {

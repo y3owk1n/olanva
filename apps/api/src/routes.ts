@@ -60,6 +60,8 @@ export function routes(deps: ApiDeps) {
     };
     const installed = new Set(rows.map((r) => r.package));
     return c.json({
+      // B242: tools of an installed plugin that isn't running.
+      stopped: rows.flatMap((r) => manifestSchema.parse(r.modules).modules.filter((m) => m.kind === "destination" && !deps.catalogue[m.name]).map((m) => ({ name: m.name, title: m.title }))),
       listed: (deps.index?.entries ?? [])
         .filter((e) => e.tier !== "built-in" && !installed.has(e.package))
         .flatMap((e) => e.modules.filter((m) => m.kind === "destination").map((m) => ({ package: e.package, name: m.name, title: m.title, category: m.category ?? "other", tier: e.tier, description: e.description }))),
