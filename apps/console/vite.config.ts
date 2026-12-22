@@ -1,16 +1,29 @@
+import { readdir, rm, stat } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 
 // In development, OLANVA_PUBLIC_URL is this server's origin and the api runs on OLANVA_API_DEV (default :8081).
 const api = process.env["OLANVA_API_DEV"] ?? "http://localhost:8081";
 const { hostname: host, protocol } = new URL(process.env["OLANVA_PUBLIC_URL"] ?? "http://localhost:5173");
 
+const assets = fileURLToPath(new URL("./dist/assets/", import.meta.url));
+const dropOld: Plugin = {
+  name: "drop-old",
+  apply: "build",
+  async closeBundle() {
+    const old = Date.now() - 2 * 86_400_000;
+    for (const f of await readdir(assets).catch(() => [])) if ((await stat(assets + f)).mtimeMs < old) await rm(assets + f);
+  },
+};
+
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), dropOld],
   // The console allows no font written into a stylesheet (B296), so each stays a file.
-  build: { assetsInlineLimit: (file) => (/\.woff2?$/.test(file) ? false : undefined) },
+  // A build leaves the files of the ones before it for two days, so a tab that is open goes on finding
+  // its own (B313).
+  build: { emptyOutDir: false, assetsInlineLimit: (file) => (/\.woff2?$/.test(file) ? false : undefined) },
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   server: {
     port: 5173,
