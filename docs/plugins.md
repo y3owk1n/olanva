@@ -7,7 +7,7 @@ an admin can. Open **Tools** and choose **Add your own**.
 | --- | --- | --- |
 | [Make one](#make-one-with-no-code) | A tool that takes events at a web address | Its docs |
 | [Use a file](#use-a-file) | A tool someone shared, or a plugin a developer packed | The file |
-| [From npm](#from-npm) | A plugin someone published | Its name |
+| [From a link](#from-a-link) | A plugin its maker shares, such as on GitHub | The link |
 
 ## Make one, with no code
 
@@ -35,10 +35,11 @@ A packed plugin is code. Where it says it sends data and the consent it needs ar
 the author's word. **Nothing holds a plugin to it, and it runs with full access to
 every workspace's data.** Add only ones you trust.
 
-## From npm
+## From a link
 
-Give its name. The same warning goes for these. To use your own registry, set
-`OLANVA_NPM_REGISTRY`.
+Paste the link to the file itself, ending in `.tgz` or `.json`, such as one under
+Assets on a GitHub release. Olanva reads it once and keeps it, so it doesn't matter
+if the link goes later. The same warning goes for these.
 
 ## Once it is added
 
@@ -47,8 +48,7 @@ It loads in a few seconds with no restart. From its panel you can then:
 - **choose which workspaces can use it.** Every one can by default.
 - **let it run on your sites**, if it has a part for the page. That is off until
   you turn it on.
-- **update it.** Versions never change on their own. The exact version, and that
-  of everything it depends on, is pinned when you install.
+- **update it**, by adding its newer file. Versions never change on their own.
 - **remove it**, once no workspace uses it. Its saved keys are deleted, and events
   still waiting for it are not sent. What it already sent stays in the tool.
 
@@ -110,8 +110,8 @@ Olanva is in alpha and the kit's contract can still change. Until 1.0, a new min
 version may break a plugin, and the version range a plugin names is what keeps a
 broken one from loading.
 
-The kit isn't on npm yet. To build against it, pack it from this repo and install
-the file in your plugin:
+To build against the kit, pack it from this repo and install the file in your
+plugin:
 
 ```sh
 pnpm install
@@ -214,8 +214,8 @@ npm pack
 ```
 
 Olanva puts its own `@olanva/plugin-kit` and `zod` beside it, and fetches nothing
-else, so bundle anything more your code needs. Or publish it to npm or your own
-registry, and add it by name.
+else, so bundle anything more your code needs. To share it, attach the file to a
+release in your repo and give people its link.
 
 For more, read the contract in
 [`destination.ts`](../packages/plugin-kit/src/destination.ts) and
