@@ -1,4 +1,5 @@
 import { KindPicker } from "@/components/kind-picker";
+import { MoneySettings } from "@/components/money-settings";
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Navigate, useSearchParams } from "react-router";
@@ -33,11 +34,15 @@ export function Settings() {
       <Tabs value={params.get("tab") ?? "general"} onValueChange={(t) => setParams(t === "general" ? {} : { tab: t })}>
         <TabsList className="mb-6">
           <TabsTrigger value="general">General</TabsTrigger>
+          <TabsTrigger value="money">Money</TabsTrigger>
           <TabsTrigger value="people">People</TabsTrigger>
           <TabsTrigger value="keys">API keys</TabsTrigger>
         </TabsList>
         <TabsContent value="general">
           <WorkspaceSettings />
+        </TabsContent>
+        <TabsContent value="money">
+          <MoneySettings />
         </TabsContent>
         <TabsContent value="people">
           <Members />

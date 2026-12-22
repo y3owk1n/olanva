@@ -31,8 +31,8 @@ export function TraitPicker({ value, onChange, label, className }: { value: stri
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-80 p-0" align="start">
-        <Command>
-          <CommandInput placeholder="Search what you know" aria-label="Search details" />
+        <Command label="Search details">
+          <CommandInput placeholder="Search what you know" />
           <CommandList>
             <CommandEmpty className="px-3 py-4 text-sm text-muted-foreground">{known.isPending ? "Loading." : "Nothing by that name yet. Details come from forms, your CRM and your warehouse."}</CommandEmpty>
             <CommandGroup>

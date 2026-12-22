@@ -765,8 +765,8 @@ function PhoneCountry({ source }: { source: Source }) {
             </Button>
           </PopoverTrigger>
           <PopoverContent className="w-(--radix-popover-trigger-width) p-0" align="start">
-            <Command>
-              <CommandInput placeholder="Search countries" aria-label="Search countries" />
+            <Command label="Search countries">
+              <CommandInput placeholder="Search countries" />
               <CommandList>
                 <CommandEmpty>No country by that name.</CommandEmpty>
                 <CommandGroup>

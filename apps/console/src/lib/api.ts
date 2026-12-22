@@ -28,7 +28,7 @@ export async function call<T>(method: string, path: string, body?: unknown): Pro
 export const get = <T>(path: string) => call<T>("GET", path);
 
 export type Role = "owner" | "marketer" | "privacy" | "viewer";
-export type Workspace = { id: string; name: string; kind: "shop" | "leads" | "both"; approvals: "off" | "all" | "protected"; role: Role; approver: boolean };
+export type Workspace = { id: string; name: string; kind: "shop" | "leads" | "both"; currency: string | null; approvals: "off" | "all" | "protected"; role: Role; approver: boolean };
 // B243: one workspace at a glance. Hours run oldest to newest.
 export type Overview = {
   id: string;
@@ -123,7 +123,7 @@ export type Config = {
 
 // D25: an audience rule, the closed shape config takes.
 export type TraitOp = "equals" | "in" | "contains" | "exists" | "gt" | "gte" | "lt" | "lte" | "before" | "after" | "withinDays" | "olderThanDays";
-export type EventCondition = { event: string; days: number; count?: { atLeast: number } | { atMost: number }; valueSum?: { over: number }; where?: Record<string, string> };
+export type EventCondition = { event: string; days: number; count?: { atLeast: number } | { atMost: number }; valueSum?: { over: number; currency?: string }; where?: Record<string, string> };
 export type TraitCondition = { trait: string; op: TraitOp; value?: string | number | boolean | (string | number | boolean)[]; days?: number };
 export type AudienceRule = { all: AudienceRule[] } | { any: AudienceRule[] } | { not: AudienceRule } | EventCondition | TraitCondition | { audience: string };
 export type Audience = { name: string; rule: AudienceRule; destinations: string[] };
@@ -266,7 +266,7 @@ export type RecentPerson = { id: string; lastSeenAt: string; name: string | null
 
 export type ProfileActivity = {
   id: string;
-  counts: { event: string; count: number; value: number; lastDay: string }[];
+  currency: string | null; counts: { event: string; count: number; value: number; unrated: string[]; lastDay: string }[];
   recent: { eventId: string; receivedAt: string; type: string; name: string | null; source: string }[];
   audiences: { audience: string; name: string; joinedAt: string }[];
 };
@@ -317,6 +317,8 @@ export type Source = {
   origins: string[];
   auth: "secret" | "writeKey";
   country: string | null;
+  // What it charges in when an event names no currency (D39).
+  currency: string | null;
   // A connected app (D27).
   module: string | null;
   connection: string | null;

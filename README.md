@@ -32,6 +32,8 @@ needs it, from the browser, the server or both, with consent attached.
   down, and see which ads started it. Ad tools learn of it as what it was.
 - **Links that count.** Tag a link for a post, an ad or a poster, with its QR
   code, and see what it brought. Print or export any of it.
+- **Paid in any currency, reported in yours.** Each sale at its own day's rate,
+  and what has no rate is said, not hidden.
 - **For shops, for B2B, and for both.** Follow orders, or leads through to the
   deal your CRM closes weeks later, credited to the ad that started it.
 - **One event, every tool.** `Order Completed` becomes Meta's `Purchase`, GA4's

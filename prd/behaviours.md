@@ -646,8 +646,7 @@ payload a destination module produces. The tag is the build order step in
 - B246 [12] Performance shows sales, orders, visitors and the share of visitors
   who bought, by day in the viewer's time zone, for 7, 30 or 90 days. Each is
   compared with the same time before, when events go back that far. An order
-  counts once however many copies arrived, and other currencies are named, not
-  added.
+  counts once however many copies arrived.
 - B247 [12] Each sale belongs to the channel and campaign of the last visit
   before it that was not direct, within 30 days, or of the first visit when
   the marketer chooses. A sale with no visit behind it is shown as not known.
@@ -672,12 +671,27 @@ payload a destination module produces. The tag is the build order step in
   values where there are at most 12.
 - B256 [12] The events list names a known person and says what each event was
   about: the page, the products or the money.
+- B265 [12] Every total is in the one currency the workspace reports in, chosen
+  by its people. Each sale, deal and ad cost is changed to it at the last rate
+  published before its day, so a total never moves once it is in. One with no
+  rate, or whose last rate is over a month old, is named with its amount and
+  added to nothing. A workspace can set its own rate, which wins, and a new one
+  leaves past days alone unless asked. An order's amount and currency come from
+  the same copy, the server's before the page's. An event's own currency always
+  counts, else what its source is said to charge in. An audience's amount keeps
+  its currency when the workspace reports in another. Until a currency is
+  chosen, the one paid in most is used, and the console asks.
+- B267 [5] A destination gets what was paid, never changed to another currency.
+  An amount with no currency gets the one its source is said to charge in, on
+  both paths. With none said, nothing is assumed, and an ad tool that needs one
+  refuses it by name.
+- B266 [12] The European Central Bank's rates are read a few times a day, from a
+  mirror, or not at all. A rate once stored never changes.
 - B257 [12] A connected ad account's cost is read hourly, a campaign a day, and
   the last 30 days again each time. Performance sets it against the sales
   whose link or click came from that platform's ads: what came back for each
   unit spent, or what an order or a lead cost, in all and for each campaign.
-  A campaign no sale names is shown as such, with the tag that links it. Two
-  currencies are never compared.
+  A campaign no sale names is shown as such, with the tag that links it.
 - B258 [12] A destination says what its tool gets from the events arriving now,
   in the tool's own names, and which it has no name for and so never gets.
   Consent says which tools each yes lets through.

@@ -16,7 +16,13 @@ export type Performance = {
   also: Side | null;
   conversion: string;
   currency: string | null;
-  other: { currency: string; orders: number }[];
+  // Whether its people chose the currency (D39).
+  chosen: boolean;
+  // What was paid in each currency and its worth in the one above, null with no rate known.
+  paid: { currency: string; orders: number; amount: number; value: number | null }[];
+  // Orders that came with no currency, and with no amount.
+  bare: number;
+  blank: number;
   totals: Totals;
   previous: Totals | null;
   series: ({ day: string; previous: Totals | null } & Totals)[];

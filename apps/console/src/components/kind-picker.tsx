@@ -10,7 +10,7 @@ import type { Side } from "@/lib/insights";
 import { can, showError, useWorkspace } from "@/lib/workspace";
 
 const SIDES = [
-  { side: "shop", icon: ShoppingBag, title: "Online", says: "People order and pay on your site", label: "Online sales" },
+  { side: "shop", icon: ShoppingBag, title: "Online", says: "People order and pay on your site", label: "Sales" },
   { side: "leads", icon: Handshake, title: "Through leads", says: "People get in touch, and your team closes the deal", label: "Leads and deals" },
 ] as const;
 
@@ -86,7 +86,7 @@ export function AlsoSells({ also }: { also: Side | null }) {
         <span className="font-semibold">{also === "leads" ? "You're getting leads too." : "You're getting orders too."}</span> {also === "leads" ? "See them next to your online sales, from first visit to won deal." : "See your online sales next to your leads."}
       </p>
       <Button variant="outline" disabled={busy} onClick={() => void show()}>
-        Show {also === "leads" ? "leads and deals" : "online sales"}
+        Show {also === "leads" ? "leads and deals" : "sales"}
       </Button>
     </div>
   );

@@ -14,13 +14,13 @@ const TAGS = [
 ];
 
 type Row = Spend["campaigns"][number];
-const gave = (r: Row, s: Spend) => (s.comparable && r.sales > 0 && r.spend > 0 ? r.sales / r.spend : null);
+const gave = (r: Row, s: Spend) => (r.sales > 0 && r.spend > 0 ? r.sales / r.spend : null);
 
 // B257: each campaign's cost over what it brought, on one scale, so a short pale bar over a long
 // green one is money well spent.
 export function Ads({ p }: { p: Performance }) {
   const s = p.spend!;
-  const top = Math.max(...s.campaigns.flatMap((r) => [r.spend, s.comparable ? r.sales : 0]), 1);
+  const top = Math.max(...s.campaigns.flatMap((r) => [r.spend, r.sales]), 1);
   const lost = s.campaigns.filter((r) => !r.matched && r.clicks > 0);
   const thing = p.kind === "leads" ? "lead" : "order";
   return (
@@ -30,11 +30,9 @@ export function Ads({ p }: { p: Performance }) {
         <span className="flex items-center gap-1.5">
           <span className="size-2.5 rounded-xs bg-muted-foreground/35" aria-hidden /> Spent
         </span>
-        {s.comparable && (
-          <span className="flex items-center gap-1.5">
-            <span className="size-2.5 rounded-xs bg-flow" aria-hidden /> Brought in
-          </span>
-        )}
+        <span className="flex items-center gap-1.5">
+          <span className="size-2.5 rounded-xs bg-flow" aria-hidden /> Brought in
+        </span>
       </div>
       <ol aria-label="Ad campaigns" className="grid gap-5">
         {s.campaigns.map((r) => {
@@ -51,7 +49,7 @@ export function Ads({ p }: { p: Performance }) {
               </span>
               <span className="grid gap-1 pt-1.5">
                 <Bar size={r.spend / top} tone="bg-muted-foreground/35" label={money(r.spend, s.currency)} />
-                {s.comparable && <Bar size={r.sales / top} tone="bg-flow" label={r.sales ? money(r.sales, s.currency) : r.matched ? "Nothing yet" : "Not known"} />}
+                <Bar size={r.sales / top} tone="bg-flow" label={r.sales ? money(r.sales, s.currency) : r.matched ? "Nothing yet" : "Not known"} />
               </span>
               <span className="sm:text-right">
                 {back !== null ? (
@@ -76,7 +74,7 @@ export function Ads({ p }: { p: Performance }) {
       </ol>
       {s.elsewhere && (
         <p className="mt-5 text-sm text-muted-foreground">
-          {s.elsewhere.campaigns.length === 1 ? s.elsewhere.campaigns[0] : plural(s.elsewhere.campaigns.length, "campaign")}, {money(s.elsewhere.spend, s.currency)}, only {s.elsewhere.campaigns.length === 1 ? "brings" : "bring"} {p.kind === "leads" ? "orders" : "leads"}, so {s.elsewhere.campaigns.length === 1 ? "it counts" : "they count"} under {p.kind === "leads" ? "Online sales" : "Leads and deals"}.
+          {s.elsewhere.campaigns.length === 1 ? s.elsewhere.campaigns[0] : plural(s.elsewhere.campaigns.length, "campaign")}, {money(s.elsewhere.spend, s.currency)}, only {s.elsewhere.campaigns.length === 1 ? "brings" : "bring"} {p.kind === "leads" ? "orders" : "leads"}, so {s.elsewhere.campaigns.length === 1 ? "it counts" : "they count"} under {p.kind === "leads" ? "Sales" : "Leads and deals"}.
         </p>
       )}
       {lost.length > 0 && (

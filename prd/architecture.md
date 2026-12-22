@@ -508,6 +508,8 @@ checklist(item, satisfied_at, last_seen_at)                           # D26
 plugins(package, version, integrity, modules, browser, lock, workspaces, blocked, installed_by)  # D30, for the whole instance, so no workspace and no row policy. lock is npm's lockfile from install, workspaces the ids that may use it or null for all (B245), blocked the index's reason (D37)
 alerts(id, destination, rule, raised_at, cleared_at)
 ad_costs(workspace_id, source_id, day, campaign_id, campaign, platform, channel, spend, currency, clicks, impressions)  # B257
+fx_rates(currency, day, per_eur) # D39, the same for everyone, never changed once written
+workspace_rates(workspace_id, currency, since, worth, in_currency) # D39, wins over fx_rates
 summaries(workspace_id, emails, webhook, chat, day, hour, tz, next_at, asked, last_sent_at, last_result)  # B254, one per workspace. webhook is sealed
 ingest_queue(id, event_id, source_id, received_at, body, locked_until)    # until the router takes it
 events(id, event_id, source_id, received_at, type, name, anonymous_id, user_id, config_version, body)   # routed events

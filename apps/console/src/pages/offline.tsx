@@ -17,7 +17,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { call, get } from "@/lib/api";
 import { ago, count, plural } from "@/lib/format";
-import { money, usePerformance } from "@/lib/insights";
+import { CurrencyPicker } from "@/components/currency-picker";
+import { money } from "@/lib/insights";
+import { useMoney } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { can, Failed, showError, useDraft, useWorkspace } from "@/lib/workspace";
 
@@ -27,7 +29,9 @@ type Offline = {
   sales: number;
   known: number;
   clicked: number;
-  money: Record<string, number>;
+  currency: string | null;
+  value: number;
+  unrated: { currency: string; amount: number }[];
   places: { place: string; n: number }[];
   tools: { destination: string; title: string; sent: number; failed: number; waiting: number; held: number }[];
   files: { id: string; file: string | null; actor: string; imported: number; skipped: number; createdAt: string }[];
@@ -36,6 +40,8 @@ type Preview = {
   total: number;
   blocked: number;
   value: number;
+  currency: string | null;
+  unrated: string[];
   from: string | null;
   to: string | null;
   match: { known: number; clicked: number; clicks: Record<string, number> };
@@ -136,9 +142,8 @@ function Way({ icon: Icon, title, text, onClick, to }: { icon: LucideIcon; title
 
 // From the sales brought in to the ad tools told, each step as wide as what is left of them.
 function Chain({ o }: { o: Offline }) {
-  const total = Object.entries(o.money);
   const steps = [
-    { n: o.sales, title: "Sales brought in", text: `${total.length ? `${total.map(([c, v]) => money(v, c)).join(" and ")}, ` : ""}${o.places.map((p) => `${count(p.n)} ${PLACE[p.place] ?? `from ${p.place}`}`).join(", ")}` },
+    { n: o.sales, title: "Sales brought in", text: `${o.value ? `${[money(o.value, o.currency), ...o.unrated.map((x) => money(x.amount, x.currency))].join(" and ")}, ` : ""}${o.places.map((p) => `${count(p.n)} ${PLACE[p.place] ?? `from ${p.place}`}`).join(", ")}` },
     { n: o.known, title: "Visited your site first", text: o.known ? "Matched by email, phone or ad click" : "None matched yet. An email or a phone in each row makes it possible" },
     { n: o.clicked, title: "Clicked an ad first", text: "Within the 90 days before they bought" },
   ];
@@ -288,26 +293,9 @@ function Where({ value, onChange }: { value: Place | undefined; onChange: (p: Pl
   );
 }
 
-function useMoney() {
+function useUsual() {
   const { ws } = useWorkspace();
-  return { event: ws.kind === "leads" ? "Deal Won" : "Order Completed", currency: usePerformance("30", "last", ws.kind === "leads" ? "leads" : "shop").data?.currency ?? "USD" };
-}
-const CURRENCIES = ["USD", "EUR", "GBP", "AUD", "CAD", "CHF", "CNY", "DKK", "HKD", "INR", "JPY", "MYR", "NOK", "NZD", "PLN", "SEK", "SGD", "ZAR"];
-function Currency({ value, onChange }: { value: string; onChange: (c: string) => void }) {
-  return (
-    <Select value={value} onValueChange={onChange}>
-      <SelectTrigger aria-label="Currency" className="w-24">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {[...new Set([value, ...CURRENCIES])].map((c) => (
-          <SelectItem key={c} value={c}>
-            {c}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  );
+  return { event: ws.kind === "leads" ? "Deal Won" : "Order Completed", currency: useMoney().data?.currency ?? "USD" };
 }
 
 function template() {
@@ -321,7 +309,7 @@ function template() {
 function FromFile({ close }: { close: () => void }) {
   const { path } = useWorkspace();
   const qc = useQueryClient();
-  const usual = useMoney();
+  const usual = useUsual();
   const purposes = usePurposes();
   const [file, setFile] = useState<{ name: string; text: string; columns: string[] }>();
   const [over, setOver] = useState(false);
@@ -395,7 +383,7 @@ function FromFile({ close }: { close: () => void }) {
         </Button>
       </div>
     );
-  if (preview) return <Check p={preview} currency={roles.currency ? null : (currency ?? usual.currency)} told={yes !== "own"} busy={busy} back={() => setPreview(undefined)} go={() => void run<Done>("/imports", { confirmed: true }, (d) => (setDone(d), void qc.invalidateQueries({ queryKey: ["offline", path] })))} />;
+  if (preview) return <Check p={preview} told={yes !== "own"} busy={busy} back={() => setPreview(undefined)} go={() => void run<Done>("/imports", { confirmed: true }, (d) => (setDone(d), void qc.invalidateQueries({ queryKey: ["offline", path] })))} />;
 
   return (
     <div className="grid gap-6">
@@ -468,7 +456,7 @@ function FromFile({ close }: { close: () => void }) {
                     )}
                     {r.id === "currency" && !roles.currency && (
                       <span className="flex items-center gap-2 text-sm text-muted-foreground">
-                        All in <Currency value={currency ?? usual.currency} onChange={setCurrency} />
+                        All in <CurrencyPicker short label="Currency" value={currency ?? usual.currency} onChange={(c) => c && setCurrency(c)} />
                       </span>
                     )}
                   </span>
@@ -498,7 +486,7 @@ function FromFile({ close }: { close: () => void }) {
 }
 
 // What the file would do, before it does it.
-function Check({ p, currency, told, busy, back, go }: { p: Preview; currency: string | null; told: boolean; busy: boolean; back: () => void; go: () => void }) {
+function Check({ p, told, busy, back, go }: { p: Preview; told: boolean; busy: boolean; back: () => void; go: () => void }) {
   const good = p.total - p.blocked;
   const bad = p.rows.filter((r) => r.issues.length);
   const old = told ? p.tools.filter((t) => t.tooOld) : [];
@@ -507,7 +495,7 @@ function Check({ p, currency, told, busy, back, go }: { p: Preview; currency: st
       <DialogHeader>
         <DialogTitle className="text-xl">{good ? `${plural(good, "sale")} ready to bring in` : "No row can be brought in"}</DialogTitle>
         <DialogDescription>
-          {p.value > 0 && `${money(p.value, currency)}${p.from ? ", " : ""}`}
+          {p.value > 0 && `${money(p.value, p.currency)}${p.unrated.length ? ` and more in ${p.unrated.join(", ")}` : ""}${p.from ? ", " : ""}`}
           {p.from && (day(p.from) === day(p.to!) ? `all on ${day(p.from)}` : `from ${day(p.from)} to ${day(p.to!)}`)}. Nothing has been brought in yet.
         </DialogDescription>
       </DialogHeader>
@@ -580,7 +568,7 @@ const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60_00
 function ByHand({ close }: { close: () => void }) {
   const { path } = useWorkspace();
   const qc = useQueryClient();
-  const usual = useMoney();
+  const usual = useUsual();
   const purposes = usePurposes();
   const [place, setPlace] = useState<Place>("phone");
   const [who, setWho] = useState("");
@@ -631,7 +619,7 @@ function ByHand({ close }: { close: () => void }) {
           <FieldLabel htmlFor="amount">How much?</FieldLabel>
           <div className="flex gap-2">
             <Input id="amount" value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" placeholder="120.00" />
-            <Currency value={currency ?? usual.currency} onChange={setCurrency} />
+            <CurrencyPicker short label="Currency" value={currency ?? usual.currency} onChange={(c) => c && setCurrency(c)} />
           </div>
         </Field>
         <Field>

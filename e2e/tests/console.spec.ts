@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { createHmac } from "node:crypto";
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { asSystem, fxRates } from "@fluxwren/db";
 import { fakeVendor, freshWarehouseDatabase, via, type FakeVendor } from "@fluxwren/testkit";
 import { startConsole, type ConsoleApp } from "../fixtures/console.js";
 
@@ -380,8 +381,7 @@ test("B232 a marketer picks the Snapchat name an event arrives as, and Snap gets
   await page.getByRole("button", { name: "Add to draft" }).click();
   await page.waitForURL(/\/destinations\/snapchat$/);
   await pickEvent(page, "Event to add", "Lead Created");
-  await page.getByLabel("Name Lead Created arrives as").click();
-  await page.getByRole("option", { name: "SIGN_UP", exact: true }).click();
+  await choose(page, page.getByLabel("Name Lead Created arrives as"), "SIGN_UP");
   await expect(page.getByLabel("Name Lead Created arrives as")).toHaveText("SIGN_UP");
   await publish(page);
 
@@ -754,6 +754,46 @@ test("B264 a marketer uploads store sales, sees whom they match before bringing 
   await expect(chain.getByRole("listitem").first()).toContainText("$1,120, 2 in a store, 1 by phone");
   await expect(chain.getByRole("listitem").nth(1)).toContainText("Visited your site first");
   await expect(page.getByRole("list", { name: "Brought in before" })).toContainText("till.csv");
+});
+
+test("B265 a marketer says what they report in, gives a rate the bank lacks, and says what a silent source charges in", async ({ page }) => {
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("World shop", [[mia, "owner"]]);
+  const s = await app.sources(ws);
+  const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  await asSystem(app.t.db, (tx) => tx.insert(fxRates).values([["USD", "1.10"], ["MYR", "4.40"]].map(([currency, perEur]) => ({ currency: currency!, perEur: perEur!, day: yesterday }))).onConflictDoNothing());
+  const buy = (value: number, currency?: string) => ({ type: "track", event: "Order Completed", messageId: crypto.randomUUID(), userId: crypto.randomUUID(), properties: { value, ...(currency && { currency }) } });
+  await s.fromServer([buy(100, "USD"), buy(50, "USD"), buy(44, "MYR"), buy(1_000_000, "VND"), buy(88)]);
+  await app.work();
+  await signIn(page, mia);
+  await page.goto(`${app.url}/w/${ws}/performance`);
+  const sales = page.getByRole("tab", { name: /^Sales/ });
+  // Read as dollars until someone says: 100 + 50 + 11 + 88.
+  await expect(sales).toContainText("$249");
+  await expect(page.getByText("Do you report in US Dollar?")).toBeVisible();
+  await expect(page.getByText("1 order worth ₫1,000,000 isn't in your sales.")).toBeVisible();
+  await expect(page.getByText("1 order came with no currency.")).toBeVisible();
+
+  await page.getByRole("link", { name: "Choose another" }).click();
+  const choose = async (label: string, name: string) => {
+    await page.getByRole("combobox", { name: label }).click();
+    await page.getByLabel("Search currencies").fill(name);
+    await page.getByRole("option", { name: new RegExp(name) }).first().click();
+    await expect(page.getByLabel("Search currencies")).toHaveCount(0);
+  };
+  await choose("What api charges in", "Malaysian Ringgit");
+  await expect(page.getByText("api charges in Malaysian Ringgit when an order doesn't say")).toBeVisible();
+  await choose("What you report in", "Malaysian Ringgit");
+  await expect(page.getByText("You report in Malaysian Ringgit")).toBeVisible();
+  await page.getByRole("button", { name: "Set a rate for VND" }).click();
+  await page.getByLabel("What is one worth?").fill("0.0002");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("table", { name: "Exchange rates" }).getByRole("row", { name: /^VND/ })).toContainText("MYR 0.0002");
+
+  // 400 + 200 + 44 + 200 + 88
+  await page.goto(`${app.url}/w/${ws}/performance`);
+  await expect(sales).toContainText("RM 932");
+  await expect(page.getByText(/isn't in your sales|came with no currency|Do you report in/)).toHaveCount(0);
 });
 
 test("B259 a campaign link is counted where it said it would be, and B260 its numbers download as a spreadsheet no cell of which is a formula", async ({ page }) => {
@@ -1432,7 +1472,7 @@ test("B214 a marketer finds a person by any identifier and sees what they did, a
   await page.getByLabel("Find a person").press("Enter");
   await expect(page.getByRole("heading", { name: "Ann Lee" })).toBeVisible();
   await expect(page.getByRole("list", { name: "Activity" })).toContainText("Order CompletedOnce");
-  await expect(page.getByText("Spent 80.00 over one order")).toBeVisible();
+  await expect(page.getByText("Spent $80 over one order")).toBeVisible();
   await expect(page.getByText("ann.lee@shop.example").first()).toBeVisible();
   await expect(page.getByText("First visit").locator("..")).toContainText("google, cpcCampaign brand");
 

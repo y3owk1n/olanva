@@ -1,3 +1,4 @@
+import { money } from "@/lib/insights";
 import type { AudienceRule } from "@/lib/api";
 
 // An audience's rule as a sentence a marketer would say. After the first part a negative joins
@@ -63,7 +64,7 @@ function say(rule: AudienceRule, names: Record<string, string>, not: boolean, be
   const when = before?.days === days ? "" : ` ${window(days)}`;
   const v = verb(event);
   let text: string;
-  if (rule.valueSum) text = PAID.has(event) ? `${not ? "didn't spend" : "spent"} over ${rule.valueSum.over.toLocaleString("en")}${where}` : `${not ? v.not : v.did}${where} worth over ${rule.valueSum.over.toLocaleString("en")} in all`;
+  if (rule.valueSum) text = PAID.has(event) ? `${not ? "didn't spend" : "spent"} over ${money(rule.valueSum.over, rule.valueSum.currency ?? null)}${where}` : `${not ? v.not : v.did}${where} worth over ${money(rule.valueSum.over, rule.valueSum.currency ?? null)} in all`;
   else if (rule.count) text = `${not ? v.not : v.did}${where} ${"atLeast" in rule.count ? `${times(rule.count.atLeast)}${rule.count.atLeast > 1 ? " or more" : ""}` : `${times(rule.count.atMost)} at most`}`;
   else text = `${not ? v.not : v.did}${where}`;
   return { text: text + when, negative: not, event, days };

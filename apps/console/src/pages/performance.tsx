@@ -4,6 +4,7 @@ import { ChartLine, CircleHelp, Link2 } from "lucide-react";
 import { PageHeader } from "@/app/shell";
 import { Numbers, Ranked } from "@/components/numbers";
 import { Ads, ConnectAds } from "@/components/ads";
+import { CurrencyNote } from "@/components/currency-note";
 import { AlsoSells, SidePicker } from "@/components/kind-picker";
 import { Pipeline } from "@/components/pipeline";
 import { ShareNumbers } from "@/components/share-numbers";
@@ -82,10 +83,11 @@ export function PerformancePage() {
       </PageHeader>
       {p && (
         <p className="-mt-4 mb-6 hidden text-sm text-muted-foreground print:block">
-          {ws.name}, {p.kind === "leads" ? "leads and deals" : "online sales"}, the last {p.days} days to {new Date().toLocaleDateString("en", { dateStyle: "long" })}
+          {ws.name}, {p.kind === "leads" ? "leads and deals" : "sales"}, the last {p.days} days to {new Date().toLocaleDateString("en", { dateStyle: "long" })}
         </p>
       )}
       {p && <AlsoSells also={p.also} />}
+      {p && <CurrencyNote p={p} />}
       {!p ? (
         <div className="grid gap-6">
           <Skeleton className="h-96 rounded-xl" />
@@ -200,9 +202,14 @@ export function HowCounted({ p }: { p: Performance }) {
           <li>
             <span className="font-medium">Credit</span> goes to the last visit that wasn&apos;t direct in the {p.kind === "leads" ? "90 days before they became a lead" : "30 days before"}, or to the first.
           </li>
-          {p.other.length > 0 && (
+          {p.currency && p.paid.some((x) => x.currency !== p.currency && x.value !== null) && (
             <li>
-              <span className="font-medium">Not in sales:</span> {p.other.map((o) => `${plural(o.orders, "order")} in ${o.currency}`).join(", ")}.
+              <span className="font-medium">All in {p.currency}.</span> Includes {new Intl.ListFormat("en").format(p.paid.filter((x) => x.currency !== p.currency && x.value !== null).map((x) => money(x.amount, x.currency)))}, each changed at the last rate before its day.
+            </li>
+          )}
+          {p.blank > 0 && (
+            <li>
+              <span className="font-medium">{plural(p.blank, p.kind === "leads" ? "deal" : "order")}</span> came with no amount, so {p.blank === 1 ? "it adds" : "they add"} nothing to sales.
             </li>
           )}
           <li className="text-muted-foreground">Ad platforms count views too, over their own days, so their numbers will differ.</li>

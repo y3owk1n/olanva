@@ -23,6 +23,8 @@ import { EventPicker, useEventNames } from "@/components/event-picker";
 import { TraitPicker, useTraits } from "@/components/trait-picker";
 import { call, get, type Audience, type AudienceMembers, type AudienceRule, type AudienceStatus, type Config, type TraitOp, type TraitQueryRun } from "@/lib/api";
 import { ago, count, plural } from "@/lib/format";
+import { CurrencyPicker } from "@/components/currency-picker";
+import { useMoney } from "@/lib/money";
 import { ruleInWords, traitValue } from "@/lib/rule-words";
 import { cn } from "@/lib/utils";
 import { can, Failed, showError, useDraft, useWorkspace } from "@/lib/workspace";
@@ -55,7 +57,7 @@ const TRAIT_OPS: Record<TraitOp, string> = {
 
 // One line of the builder. A rule of lines, all or any of them, each of which may be negated.
 type Line =
-  | { kind: "event"; not: boolean; event: string; measure: keyof typeof MEASURES; n: string; days: string; prop: string; value: string }
+  | { kind: "event"; not: boolean; event: string; measure: keyof typeof MEASURES; n: string; currency?: string; days: string; prop: string; value: string }
   | { kind: "trait"; not: boolean; trait: string; op: TraitOp; value: string }
   | { kind: "audience"; not: boolean; audience: string };
 
@@ -81,7 +83,7 @@ function leaf(l: Line): AudienceRule {
     event: l.event,
     days: Number(l.days),
     ...(l.measure === "atLeast" ? { count: { atLeast: Number(l.n) } } : l.measure === "atMost" ? { count: { atMost: Number(l.n) } } : {}),
-    ...(l.measure === "valueOver" ? { valueSum: { over: Number(l.n) } } : {}),
+    ...(l.measure === "valueOver" ? { valueSum: { over: Number(l.n), ...(l.currency && { currency: l.currency }) } } : {}),
     ...(l.prop && l.value ? { where: { [l.prop]: l.value } } : {}),
   };
 }
@@ -104,7 +106,7 @@ function toLines(rule: AudienceRule): { match: "all" | "any"; lines: Line[] } | 
       const [prop, value] = Object.entries(x.where ?? {})[0] ?? ["", ""];
       const measure = x.valueSum ? "valueOver" : x.count && "atLeast" in x.count ? "atLeast" : x.count ? "atMost" : "once";
       const n = x.valueSum ? x.valueSum.over : x.count ? ("atLeast" in x.count ? x.count.atLeast : x.count.atMost) : 1;
-      lines.push({ kind: "event", not, event: x.event, measure, n: String(n), days: String(x.days), prop, value });
+      lines.push({ kind: "event", not, event: x.event, measure, n: String(n), ...(x.valueSum?.currency && { currency: x.valueSum.currency }), days: String(x.days), prop, value });
     }
   }
   return { match: "any" in rule ? "any" : "all", lines };
@@ -546,6 +548,11 @@ function TraitValue({ l, i, set }: { l: Extract<Line, { kind: "trait" }>; i: num
 }
 
 function EventLine({ l, i, props, set }: { l: Extract<Line, { kind: "event" }>; i: number; props: string[]; set: (l: Line) => void }) {
+  const reports = useMoney().data?.currency ?? null;
+  // Written down with the amount, so it means the same whatever is reported in later (D39).
+  useEffect(() => {
+    if (l.measure === "valueOver" && !l.currency && reports) set({ ...l, currency: reports });
+  });
   return (
     <div className="flex flex-wrap items-center gap-2">
       <EventPicker label={`Condition ${i + 1} event`} value={l.event} onChange={(event) => set({ ...l, event, prop: "", value: "" })} className="w-52" />
@@ -562,8 +569,9 @@ function EventLine({ l, i, props, set }: { l: Extract<Line, { kind: "event" }>; 
         </SelectContent>
       </Select>
       {l.measure !== "once" && (
-        <Input aria-label={`Condition ${i + 1} number`} type="number" min={0} required value={l.n} onChange={(e) => set({ ...l, n: e.target.value })} className="w-16" />
+        <Input aria-label={`Condition ${i + 1} number`} type="number" min={0} required value={l.n} onChange={(e) => set({ ...l, n: e.target.value })} className={l.measure === "valueOver" ? "w-24" : "w-16"} />
       )}
+      {l.measure === "valueOver" && <CurrencyPicker short label={`Condition ${i + 1} currency`} value={l.currency ?? reports} onChange={(c) => c && set({ ...l, currency: c })} />}
       {(l.measure === "atLeast" || l.measure === "atMost") && <span>times</span>}
       <span>in the last</span>
       <Input aria-label={`Condition ${i + 1} days`} type="number" min={1} required value={l.days} onChange={(e) => set({ ...l, days: e.target.value })} className="w-16" />

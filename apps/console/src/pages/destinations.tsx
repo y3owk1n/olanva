@@ -221,8 +221,8 @@ function AddDestination() {
               <DialogTitle>Add destination</DialogTitle>
               <DialogDescription>Pick a tool to send events to.</DialogDescription>
             </DialogHeader>
-            <Command className="rounded-none border-t bg-card">
-              <CommandInput placeholder="Search tools" aria-label="Search tools" value={search} onValueChange={setSearch} />
+            <Command label="Search tools" className="rounded-none border-t bg-card">
+              <CommandInput placeholder="Search tools" value={search} onValueChange={setSearch} />
               <CommandList className="max-h-[min(60dvh,28rem)]">
                 {/* A tool that isn't listed still has a way in: its webhook, shaped in the field mapping. */}
                 <CommandEmpty className="grid justify-items-center gap-3 px-6 py-8 text-center text-sm">

@@ -36,8 +36,8 @@ export function EventPicker({ value, onChange, label, placeholder = "Choose an e
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-80 p-0" align="start">
-        <Command>
-          <CommandInput placeholder="Search events" aria-label="Search events" />
+        <Command label="Search events">
+          <CommandInput placeholder="Search events" />
           <CommandList>
             <CommandEmpty className="px-3 py-4 text-sm text-muted-foreground">
               {known.isPending ? (

@@ -171,8 +171,8 @@ export function AddSource() {
               <DialogTitle>Add source</DialogTitle>
               <DialogDescription>{manage ? "Pick where events come from." : "An owner adds sites, servers and apps. You can import a file."}</DialogDescription>
             </DialogHeader>
-            <Command className="rounded-none border-t bg-card">
-              <CommandInput placeholder="Search sources" aria-label="Search sources" value={search} onValueChange={setSearch} />
+            <Command label="Search sources" className="rounded-none border-t bg-card">
+              <CommandInput placeholder="Search sources" value={search} onValueChange={setSearch} />
               <CommandList className="max-h-[min(60dvh,28rem)]">
                 <CommandEmpty className="grid justify-items-center gap-3 px-6 py-8 text-center text-sm">
                   <p>

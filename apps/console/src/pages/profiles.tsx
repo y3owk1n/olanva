@@ -13,6 +13,7 @@ import { PageHeader } from "@/app/shell";
 import { Story } from "@/components/story";
 import { ApiFailure, get, type Profile, type ProfileActivity, type RecentPerson } from "@/lib/api";
 import { ago, count, when } from "@/lib/format";
+import { money } from "@/lib/insights";
 import { cn } from "@/lib/utils";
 import { Failed, showError, useWorkspace } from "@/lib/workspace";
 
@@ -31,7 +32,6 @@ const CLICK_WORDS: Record<string, string> = {
   epik: "Pinterest click",
 };
 const ANON = "Anonymous visitor";
-const money = new Intl.NumberFormat("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const words = (k: string) => k.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 const shown = (v: unknown) => (v === null || v === undefined ? "none" : typeof v === "object" ? JSON.stringify(v) : String(v));
 const initials = (name: string) =>
@@ -260,7 +260,7 @@ export function ProfileView() {
             {lastSeen && <span title={when(lastSeen)}>Last seen {ago(lastSeen)}</span>}
             {orders && orders.value > 0 && (
               <span className="font-medium text-foreground">
-                Spent {money.format(orders.value)} over {orders.count === 1 ? "one order" : `${count(orders.count)} orders`}
+                Spent {money(orders.value, a.data!.currency)}{orders.unrated.length > 0 && ` and more in ${orders.unrated.join(", ")}`} over {orders.count === 1 ? "one order" : `${count(orders.count)} orders`}
               </span>
             )}
           </>

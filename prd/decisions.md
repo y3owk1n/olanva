@@ -801,8 +801,7 @@ So the console answers those three, and only those, with fixed views. What
 makes the numbers trustworthy is in the rules:
 
 - An order counts once, however many copies arrived (D8). Sales are in the
-  currency most orders use, and orders in another are counted and said, not
-  converted.
+  currency the workspace reports in, each changed at its own day's rate (D39).
 - A visitor is someone who allowed an id. People who did not are not counted as
   visitors, and an order with no visit behind it is shown as not known, never
   spread over the channels.
@@ -838,3 +837,41 @@ mentions and gives the tag that fixes it. The other way, crediting a platform
 with its whole channel, would hand Meta what LinkedIn earned.
 
 Not here: a report builder, and modelled attribution.
+
+## D39. One currency to report in, and three that are never mixed up
+
+Three currencies meet in a sale, and each has one owner:
+
+- **What was paid**, said by the event. It is stored as it came, for good, and
+  it is what every destination gets. Fluxwren never converts on the way out.
+  Ad platforms do that themselves, by their own rates.
+- **What a source charges in**, said by the workspace, for events that come with
+  an amount and no currency. It is also filled in on the way to a destination,
+  as Meta, Google Ads, TikTok, Snapchat and Pinterest refuse a sale without one.
+  When nobody has said, nothing is filled in.
+- **What is reported in**, chosen by the workspace. It is used only to read:
+  totals, charts, returns, companies, audiences, the weekly summary.
+
+So the amounts are kept as paid and changed when read, never when stored.
+Reporting in another currency tomorrow gives what it would have given all along.
+
+The rate is the last one published before the day of the sale. The day's own
+rate comes out in the afternoon, and would change that morning's total by
+evening. Weekends and holidays have none, and use the last one too. A rate over
+31 days old is no rate. The bank stopped listing the rouble in March 2022, and
+its last rate would still look like an answer.
+
+An amount with no rate is left out of totals and named with them, next to the
+number. Leaving it out silently, or adding it as if it were the same money, are
+the two ways reports go wrong without anyone seeing.
+
+Rates come from the European Central Bank: free, no key, no account, 29
+currencies and the euro, and history to 1999. They are for reference, so a
+payment provider's own will differ by a little. A currency it does not list gets
+a rate from the workspace, with a day it starts, so correcting one does not
+rewrite last year.
+
+A value in an audience's rule is written with its currency. Without it, over 150
+would mean something else the day the workspace reports in yen.
+
+Not here: gains and losses from exchange, and refunds taken off sales.

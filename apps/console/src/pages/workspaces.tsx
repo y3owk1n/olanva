@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { TextField } from "@/components/text-field";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { CurrencyPicker } from "@/components/currency-picker";
 import { KindPicker } from "@/components/kind-picker";
 import { Bare } from "@/app/bare";
 import { ApiFailure, call, type Overview, type Workspace } from "@/lib/api";
@@ -158,11 +160,12 @@ function NewWorkspace() {
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [kind, setKind] = useState<Workspace["kind"]>("shop");
+  const [currency, setCurrency] = useState<string | null>(null);
   async function create(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setBusy(true);
     try {
-      const r = await call<{ workspace: { id: string } }>("POST", "/workspaces", { name: new FormData(e.currentTarget).get("name"), kind });
+      const r = await call<{ workspace: { id: string } }>("POST", "/workspaces", { name: new FormData(e.currentTarget).get("name"), kind, currency });
       await qc.invalidateQueries({ queryKey: ["workspaces"] });
       navigate(`/w/${r.workspace.id}`);
     } catch (err) {
@@ -186,8 +189,13 @@ function NewWorkspace() {
           </DialogHeader>
           <TextField label="Name" name="name" placeholder="Your brand or company" required maxLength={100} autoFocus />
           <KindPicker kind={kind} onChange={setKind} />
+          <Field>
+            <FieldLabel htmlFor="currency">What do you report in?</FieldLabel>
+            <CurrencyPicker id="currency" value={currency} onChange={setCurrency} className="sm:w-full" />
+            <FieldDescription>Customers can pay in any currency. Your totals are in this one.</FieldDescription>
+          </Field>
           <DialogFooter>
-            <Button type="submit" disabled={busy}>
+            <Button type="submit" disabled={busy || !currency}>
               Create workspace
             </Button>
           </DialogFooter>
