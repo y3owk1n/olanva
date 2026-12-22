@@ -24,7 +24,17 @@ const host = (url: SQL) => sql`regexp_replace(substring(${url} from '^https?://(
 
 // The page's address. Some libraries send its query apart, and leave its utm_ tags in it.
 const address = sql`(coalesce(body->'context'->'page'->>'url', '') || coalesce(body->'context'->'page'->>'search', ''))`;
-const utm = (field: string, tag: string) => sql`coalesce(nullif(body->'context'->'campaign'->>${sql.raw(`'${field}'`)}, ''), replace(replace(substring(${address} from ${sql.raw(`'[?&]utm_${tag}=([^&#]+)'`)}), '+', ' '), '%20', ' '))`;
+// Left encoded as in an address, and read by plainly, as Postgres would fail on a malformed one.
+const utm = (field: string, tag: string) => sql`coalesce(replace(nullif(body->'context'->'campaign'->>${sql.raw(`'${field}'`)}, ''), '%', '%25'), replace(substring(${address} from ${sql.raw(`'[?&]utm_${tag}=([^&#]+)'`)}), '+', '%20'))`;
+
+const decoded = (v: string | null) => {
+  try {
+    return v && decodeURIComponent(v);
+  } catch {
+    return v;
+  }
+};
+const plainly = <T extends { source: string | null; medium: string | null }>(r: T): T => ({ ...r, source: decoded(r.source), medium: decoded(r.medium), ...("campaign" in r && { campaign: decoded(r.campaign as string | null) }) });
 
 // A visit is what someone does on the site until they are quiet for 30 minutes. Its first event
 // that carries a page or a campaign says how it came, as an identify can be sent without either. The site's own address is not where someone came from.
@@ -139,8 +149,8 @@ export async function performance(tx: Tx, w: Window, model: Model) {
           order by s.id, ${pick(model)}
         )
         select found, source, medium, campaign, click, host, count(*)::int as n, ${money} as sales from earned group by 1, 2, 3, 4, 5, 6`)
-    ).rows;
-  const people = (await tx.execute<Raw & { people: string[] }>(sql`with ${visits(ws, w.from, w.to)} select source, medium, campaign, click, host, array_agg(distinct person) as people from visits group by 1, 2, 3, 4, 5`)).rows;
+    ).rows.map(plainly);
+  const people = (await tx.execute<Raw & { people: string[] }>(sql`with ${visits(ws, w.from, w.to)} select source, medium, campaign, click, host, array_agg(distinct person) as people from visits group by 1, 2, 3, 4, 5`)).rows.map(plainly);
   type Row = { people: Set<string>; orders: number; qualified: number; won: number; sales: number };
   const blank = (): Row => ({ people: new Set(), orders: 0, qualified: 0, won: 0, sales: 0 });
   const channels = new Map<string, Row>();
@@ -296,7 +306,7 @@ export async function journeys(tx: Tx, w: Window, model: Model, steps: string[])
         group by 1
       )
       select source, medium, click, host, coalesce(reached, 0) as reached, count(*)::int as n from came left join did using (person) group by 1, 2, 3, 4, 5`)
-  ).rows;
+  ).rows.map(plainly);
   // reached[i] is how many got to step i or past it. The first is everyone who came.
   const channels = new Map<string, number[]>();
   for (const r of rows) {
