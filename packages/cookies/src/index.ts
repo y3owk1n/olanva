@@ -75,3 +75,6 @@ export function vendorCookies(cookies: Record<string, string>): Record<string, s
 }
 
 export { clientIp, type IpOptions } from "./ip.js";
+
+// The site's own proxy and private networks, unless OLANVA_TRUSTED_PROXIES says otherwise.
+export const PRIVATE_RANGES = ["127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "::1/128", "fc00::/7"];

@@ -215,6 +215,9 @@ importers:
       '@olanva/console':
         specifier: workspace:*
         version: link:../console
+      '@olanva/cookies':
+        specifier: workspace:*
+        version: link:../../packages/cookies
       '@olanva/db':
         specifier: workspace:*
         version: link:../../packages/db

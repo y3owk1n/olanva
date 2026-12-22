@@ -1037,7 +1037,7 @@ That delivers about 3,200 a second on the same database. The live view is only t
 events while someone watches, as telling Postgres makes every write wait for the last.
 
 Why not Kafka or another queue: one database to run is a promise to those who host this
-(D8), and it isn't what was slow. D9's way out stays open for those past it.
+(D9), and it isn't what was slow. D9's way out stays open for those past it.
 
 The rules of who is who have two ways through them now. One test routes the same messy
 events both ways and expects the same people (B294).

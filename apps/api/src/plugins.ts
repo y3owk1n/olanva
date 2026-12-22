@@ -4,6 +4,7 @@ import { z } from "zod";
 import { encryptSecrets } from "@olanva/config";
 import { asSystem, connections, pluginFiles, plugins, pluginVersions, workspaces } from "@olanva/db";
 import { allowedKey, asksFor, checkUpdates, coreName, fetchFile, inspectFile, manifestSchema, MOST_BYTES, PERMISSIONS, PluginError, tryFile, type Inspected, type Manifest, type Permission } from "@olanva/plugins";
+import { logged } from "./accounts.js";
 import { audit } from "./audit.js";
 import { body } from "./body.js";
 import { ApiError, type ApiDeps, type Env } from "./context.js";
@@ -101,7 +102,10 @@ export function pluginRoutes(deps: ApiDeps) {
     const b = await body(c.req.raw, z.object({ package: z.string().min(1).max(214), allow: allowing.optional(), enabled: z.boolean().optional() }).refine((x) => (x.allow === undefined) !== (x.enabled === undefined), "say what to change, allow or enabled"));
     const row = await installed(b.package);
     const set = b.allow ? { allowed: allowable(row.package, manifestSchema.parse(row.modules), b.allow) } : { enabled: b.enabled! };
-    await asSystem(deps.db, (tx) => tx.update(plugins).set(set).where(eq(plugins.package, b.package)));
+    await asSystem(deps.db, async (tx) => {
+      await tx.update(plugins).set(set).where(eq(plugins.package, b.package));
+      await logged(tx, { at: deps.now(), actor: c.get("actor").email, action: b.enabled === undefined ? "plugin.allow" : b.enabled ? "plugin.on" : "plugin.off", target: b.package, ...(b.allow && { detail: { allowed: b.allow } }) });
+    });
     loadSoon();
     return c.json({ package: b.package, ...set, message: b.enabled === undefined ? "Changed. It takes a few seconds." : b.enabled ? "Turned on. It loads in a few seconds." : "Turned off. Nothing of it runs." });
   });
@@ -138,6 +142,7 @@ export function pluginRoutes(deps: ApiDeps) {
     const now = deps.now();
     const ended = await asSystem(deps.db, async (tx) => {
       await tx.delete(plugins).where(eq(plugins.package, pkg));
+      await logged(tx, { at: now, actor: c.get("actor").email, action: "plugin.remove", target: pkg });
       if (!names.length) return 0;
       const gone = await tx
         .update(connections)
@@ -205,6 +210,7 @@ export function pluginRoutes(deps: ApiDeps) {
         const old = { version, modules, allowed: had, link: from, body: was.plugin_files.body, installedBy, installedAt, replacedAt: now };
         await tx.insert(pluginVersions).values({ package: pkg, integrity: hash, ...old }).onConflictDoUpdate({ target: [pluginVersions.package, pluginVersions.integrity], set: old });
       }
+      await logged(tx, { at: now, actor: c.get("actor").email, action: was ? "plugin.replace" : "plugin.add", target: plugin.package, detail: { version: plugin.version, allowed, ...(url && { from: url }) } });
       await tx.insert(plugins).values({ package: plugin.package, ...values }).onConflictDoUpdate({ target: plugins.package, set: values });
       await tx.insert(pluginFiles).values({ package: plugin.package, body: file }).onConflictDoUpdate({ target: pluginFiles.package, set: { body: file } });
       // The one now running isn't an earlier one, and three of those are enough.

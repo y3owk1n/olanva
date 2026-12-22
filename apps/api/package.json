@@ -18,9 +18,11 @@
     "dev": "PORT=8081 node --watch dist/main.js"
   },
   "dependencies": {
+    "@hono/node-server": "2.1.13",
     "@olanva/auth": "workspace:*",
     "@olanva/config": "workspace:*",
     "@olanva/console": "workspace:*",
+    "@olanva/cookies": "workspace:*",
     "@olanva/db": "workspace:*",
     "@olanva/destinations": "workspace:*",
     "@olanva/ids": "workspace:*",
@@ -31,7 +33,6 @@
     "@olanva/sources": "workspace:*",
     "@olanva/spec": "workspace:*",
     "@olanva/worker": "workspace:*",
-    "@hono/node-server": "2.1.13",
     "better-auth": "1.7.31",
     "drizzle-orm": "0.45.4",
     "hono": "5.0.3",

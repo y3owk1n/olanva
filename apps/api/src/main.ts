@@ -1,7 +1,8 @@
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { serve } from "@hono/node-server";
-import { createAuth } from "@olanva/auth";
+import { createAuth, ssoFromEnv } from "@olanva/auth";
+import { PRIVATE_RANGES } from "@olanva/cookies";
 import { secretKey } from "@olanva/config";
 import type { Server } from "node:http";
 import { connect, health, stopWell } from "@olanva/db";
@@ -50,10 +51,24 @@ const lookForUpdates = () => checkUpdates(db, { now: () => new Date(), ...(index
 void lookForUpdates();
 setInterval(lookForUpdates, 86_400_000).unref();
 const publicUrl = env("OLANVA_PUBLIC_URL");
-const auth = createAuth({ pool: db.$client, secret: env("OLANVA_AUTH_SECRET"), baseURL: publicUrl });
+let sso;
+try {
+  sso = ssoFromEnv(process.env);
+} catch (err) {
+  process.stderr.write(`${(err as Error).message}\n`);
+  process.exit(1);
+}
+const sessionHours = Number(process.env["OLANVA_SESSION_HOURS"] ?? 168);
+if (!(sessionHours >= 1 && sessionHours <= 24 * 90)) {
+  process.stderr.write("OLANVA_SESSION_HOURS is from 1 to 2160\n");
+  process.exit(1);
+}
+const auth = createAuth({ pool: db.$client, secret: env("OLANVA_AUTH_SECRET"), baseURL: publicUrl, sessionHours, ...(sso && { sso }) });
+const proxies = process.env["OLANVA_TRUSTED_PROXIES"]?.trim();
+const ip = { trusted: !proxies ? PRIVATE_RANGES : proxies === "all" ? ("all" as const) : proxies.split(",").map((s) => s.trim()).filter(Boolean) };
 const collectorUrl = process.env["OLANVA_COLLECTOR_URL"];
 const consoleDir = join(dirname(createRequire(import.meta.url).resolve("@olanva/console/package.json")), "dist");
-const app = createApi({ db, auth, catalogue, plugins, ...(index && { index }), secretKey: key, publicUrl, now: () => new Date(), tail: new Tail(db), consoleDir, mail: !!process.env["OLANVA_SMTP_URL"], rollupDays: Number(process.env["OLANVA_ROLLUP_DAYS"] ?? 90), ...(collectorUrl ? { collectorUrl } : {}) });
+const app = createApi({ db, auth, ip, ...(sso && { sso }), catalogue, plugins, ...(index && { index }), secretKey: key, publicUrl, now: () => new Date(), tail: new Tail(db), consoleDir, mail: !!process.env["OLANVA_SMTP_URL"], rollupDays: Number(process.env["OLANVA_ROLLUP_DAYS"] ?? 90), ...(collectorUrl ? { collectorUrl } : {}) });
 const port = Number(process.env["PORT"] ?? 8080);
 const healthy = health(db);
 const server = serve({ fetch: async (req, env) => (await healthy(new URL(req.url).pathname)) ?? app.fetch(req, env), port }, (info) => process.stdout.write(`api listening on ${info.port}\n`));

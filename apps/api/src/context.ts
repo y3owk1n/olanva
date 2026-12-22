@@ -1,4 +1,5 @@
-import type { Auth } from "@olanva/auth";
+import type { Auth, Sso } from "@olanva/auth";
+import type { IpOptions } from "@olanva/cookies";
 import { CAN, type Db, type Role, type Tx } from "@olanva/db";
 import type { DestinationModule } from "@olanva/destinations";
 import type { Loaded, PluginIndex } from "@olanva/plugins";
@@ -14,6 +15,10 @@ export type ApiDeps = {
   // OLANVA_COLLECTOR_URL, for the install page's recipes. Optional.
   collectorUrl?: string;
   now: () => Date;
+  // Which proxies to believe about who is asking (OLANVA_TRUSTED_PROXIES).
+  ip?: IpOptions;
+  // The company's own sign-in, when there is one (D46).
+  sso?: Pick<Sso, "name" | "only">;
   tail: Tail;
   // Whether alert email can be sent (OLANVA_SMTP_URL is set).
   mail?: boolean;
@@ -53,6 +58,8 @@ export class ApiError extends Error {
     readonly status: 400 | 401 | 403 | 404 | 409 | 422,
     message: string,
     readonly issues?: unknown,
+    // For the console to act on, where the words are for people.
+    readonly code?: string,
   ) {
     super(message);
   }

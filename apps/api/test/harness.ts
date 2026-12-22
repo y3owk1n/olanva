@@ -50,10 +50,10 @@ export async function harness(now: () => Date = () => new Date(), vendorFetch?: 
   };
 
   // A user created server-side, as `olanva admin create` does, then signed in over HTTP.
-  async function user(name: string, opts: { admin?: boolean } = {}): Promise<Client> {
+  async function user(name: string, opts: { admin?: boolean; password?: string } = {}): Promise<Client> {
     const email = `${name}-${randomBytes(3).toString("hex")}@shop.example`;
-    const password = randomBytes(16).toString("hex");
-    await auth.api.createUser({ body: { email, password, name, role: opts.admin ? "admin" : "user" } });
+    const password = opts.password ?? randomBytes(16).toString("hex");
+    await auth.api.createUser({ body: { email, password, name, role: opts.admin ? "admin" : "user", data: { emailVerified: true } } });
     const res = await app.request("/api/auth/sign-in/email", {
       method: "POST",
       headers: { origin: ORIGIN, "content-type": "application/json" },

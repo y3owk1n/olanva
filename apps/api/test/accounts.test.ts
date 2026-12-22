@@ -1,0 +1,181 @@
+import { createHmac, createSign, generateKeyPairSync, randomBytes } from "node:crypto";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { afterAll, beforeAll, expect, test, vi } from "vitest";
+import { createAuth, ssoFromEnv } from "@olanva/auth";
+import { catalogue } from "@olanva/destinations";
+import { createApi, Tail } from "../src/index.js";
+import { harness, ORIGIN, type Client } from "./harness.js";
+
+vi.setConfig({ testTimeout: 30_000 });
+
+let h: Awaited<ReturnType<typeof harness>>;
+let root: Client;
+let clock = Date.now();
+beforeAll(async () => {
+  h = await harness(() => new Date(clock));
+  root = await h.user("root", { admin: true });
+});
+afterAll(() => h.close());
+
+type App = { request: (path: string, init?: RequestInit) => Response | Promise<Response> };
+const post = (app: App, path: string, body: unknown, headers: Record<string, string> = {}) => app.request(path, { method: "POST", headers: { origin: ORIGIN, "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
+const cookies = (res: Response) => res.headers.getSetCookie().map((c) => c.split(";")[0]!).join("; ");
+// Someone added by the admin, with the one-time password.
+async function add(name: string) {
+  const r = await root.post("/api/v1/users", { email: `${name}-${randomBytes(3).toString("hex")}@shop.example`, name });
+  expect(r.status).toBe(201);
+  return { id: r.body.user.id as string, email: r.body.user.email as string, password: r.body.password as string };
+}
+// As it comes through a proxy on this machine, which is believed about whom it speaks for.
+const signIn = (who: { email: string; password: string }, ip = "203.0.113.5") =>
+  h.app.request("/api/auth/sign-in/email", { method: "POST", headers: { origin: ORIGIN, "content-type": "application/json", "x-forwarded-for": ip }, body: JSON.stringify({ email: who.email, password: who.password }) }, { incoming: { socket: { remoteAddress: "127.0.0.1" } } });
+const log = async () => (await root.get("/api/v1/security-log")).body.entries as { action: string; actor: string | null; target: string | null; detail: any }[];
+
+// The code an authenticator app shows for a secret, half a minute long (RFC 6238).
+function code(uri: string, at = Date.now()): string {
+  const bits = [...new URL(uri).searchParams.get("secret")!].map((c) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c).toString(2).padStart(5, "0")).join("");
+  const key = Buffer.from(bits.match(/.{8}/g)!.map((b) => parseInt(b, 2)));
+  const n = Buffer.alloc(8);
+  n.writeBigUInt64BE(BigInt(Math.floor(at / 30_000)));
+  const d = createHmac("sha1", key).update(n).digest();
+  return String((d.readUInt32BE(d[19]! & 15) & 0x7fffffff) % 1_000_000).padStart(6, "0");
+}
+
+test("B296 the console tells a browser to load only its own code, never to be framed, and to keep nothing of the api", async () => {
+  for (const path of ["/api/v1/me", "/api/auth/get-session"]) {
+    const res = await h.app.request(path);
+    expect(res.headers.get("content-security-policy")).toMatch(/script-src 'self';.*frame-ancestors 'none'/);
+    expect([res.headers.get("x-content-type-options"), res.headers.get("x-frame-options"), res.headers.get("cache-control")]).toEqual(["nosniff", "DENY", "no-store"]);
+  }
+  // What the library behind sign-in could also do stays shut, for an admin too.
+  for (const path of ["/sign-up/email", "/admin/create-user", "/admin/impersonate-user", "/admin/list-users", "/update-user", "/request-password-reset"]) expect((await post(h.app, `/api/auth${path}`, {}, root.headers)).status, path).toBe(404);
+});
+
+test("B297 guessing a password stops after a few tries, for that address and account, and the wait ends", async () => {
+  const [mia, ana] = [await add("mia"), await add("ana")];
+  for (let i = 0; i < 8; i++) expect((await signIn({ ...mia, password: `wrong-guess-${i}` })).status).toBe(401);
+  // Even the right one now, from there. From elsewhere, and for someone else, nothing changed.
+  const held = await signIn(mia);
+  expect([held.status, (await held.json()) as unknown]).toEqual([429, { message: expect.stringMatching(/Wait 1[45] minutes/) }]);
+  expect((await signIn(mia, "198.51.100.7")).status).toBe(200);
+  expect((await signIn(ana)).status).toBe(200);
+  clock += 16 * 60_000;
+  expect((await signIn(mia)).status).toBe(200);
+  const seen = await log();
+  expect(seen.filter((e) => e.action === "sign-in.failed" && e.detail?.email === mia.email)).toHaveLength(8);
+  // A made up address is counted and never kept.
+  await signIn({ email: "my-password-by-mistake@x.example", password: "wrong-wrong-wrong" });
+  expect(JSON.stringify(await log())).not.toContain("my-password-by-mistake");
+});
+
+test("B298 a second step guards the password, and an admin can ask it of everyone", async () => {
+  const leo = await add("leo");
+  const first = await signIn(leo);
+  const session = { origin: ORIGIN, cookie: cookies(first) };
+  const on = (await (await post(h.app, "/api/auth/two-factor/enable", { password: leo.password }, session)).json()) as { totpURI: string; backupCodes: string[] };
+  expect((await post(h.app, "/api/auth/two-factor/verify-totp", { code: code(on.totpURI) }, session)).status).toBe(200);
+
+  // The password alone opens nothing now.
+  const half = await signIn(leo);
+  expect(await half.json()).toMatchObject({ twoFactorRedirect: true });
+  expect((await h.app.request("/api/v1/me", { headers: { cookie: cookies(half) } })).status).toBe(401);
+  expect((await post(h.app, "/api/auth/two-factor/verify-totp", { code: "000000" }, { cookie: cookies(half) })).status).toBe(401);
+  const whole = await post(h.app, "/api/auth/two-factor/verify-backup-code", { code: on.backupCodes[0] }, { cookie: cookies(half) });
+  expect(whole.status).toBe(200);
+  expect((await h.app.request("/api/v1/me", { headers: { cookie: cookies(whole) } })).status).toBe(200);
+
+  // Asked of everyone, by an admin who has it.
+  expect((await root.put("/api/v1/accounts/require-two-step", { on: true })).body.error.message).toMatch(/for yourself first/);
+  const made = await h.user("boss", { admin: true, password: "boss-password-long" });
+  const mine = (await (await post(h.app, "/api/auth/two-factor/enable", { password: "boss-password-long" }, made.headers)).json()) as { totpURI: string };
+  const again = await post(h.app, "/api/auth/two-factor/verify-totp", { code: code(mine.totpURI) }, made.headers);
+  const boss = { origin: ORIGIN, "content-type": "application/json", cookie: cookies(again) || made.headers["cookie"]! };
+  expect((await h.app.request("/api/v1/accounts/require-two-step", { method: "PUT", headers: boss, body: '{"on":true}' })).status).toBe(200);
+  const noa = await add2(boss, "noa");
+  const in_ = { cookie: cookies(await signIn(noa)) };
+  const refused = await h.app.request("/api/v1/workspaces", { headers: in_ });
+  expect([refused.status, await refused.json()]).toEqual([403, { error: { message: expect.stringMatching(/two-step/), code: "two_step" } }]);
+  expect(await (await h.app.request("/api/v1/me", { headers: in_ })).json()).toMatchObject({ owesTwoStep: true });
+  expect((await h.app.request("/api/v1/accounts/require-two-step", { method: "PUT", headers: boss, body: '{"on":false}' })).status).toBe(200);
+  expect((await h.app.request("/api/v1/workspaces", { headers: in_ })).status).toBe(200);
+});
+async function add2(headers: Record<string, string>, name: string) {
+  const r = (await (await post(h.app, "/api/v1/users", { email: `${name}-${randomBytes(3).toString("hex")}@shop.example`, name }, headers)).json()) as { user: { id: string; email: string }; password: string };
+  return { ...r.user, password: r.password };
+}
+
+test("B299 an account turned off is out at once, with its API keys, and one reset gets a new password", async () => {
+  const w = await h.workspace({ kim: { role: "marketer" } });
+  const kim = w.users.kim!;
+  const key = (await kim.post(`${w.path}/keys`, { name: "script" })).body.key;
+  const byKey = () => h.app.request(`${w.path}/draft`, { headers: { authorization: `Bearer ${key}` } });
+  expect((await byKey()).status).toBe(200);
+  const list = (await root.get("/api/v1/accounts")).body.accounts;
+  const row = list.find((a: any) => a.email === kim.email);
+  expect(row).toMatchObject({ enabled: true, admin: false, twoStep: false, password: true, company: false, workspaces: [{ role: "marketer" }] });
+  expect((await kim.get("/api/v1/accounts")).status).toBe(403);
+
+  expect((await root.patch(`/api/v1/accounts/${row.id}`, { enabled: false })).status).toBe(200);
+  expect((await kim.get("/api/v1/workspaces")).status).toBe(401);
+  expect((await byKey()).status).toBe(401);
+  expect((await root.patch(`/api/v1/accounts/${row.id}`, { enabled: true })).status).toBe(200);
+  expect((await byKey()).status).toBe(200);
+  const fresh = await root.post(`/api/v1/accounts/${row.id}/reset`);
+  expect((await signIn({ email: kim.email, password: fresh.body.password })).status).toBe(200);
+  // Nobody turns themselves off, so one admin always stays.
+  const me = (await root.get("/api/v1/accounts")).body.accounts.find((a: any) => a.email === root.email);
+  expect((await root.patch(`/api/v1/accounts/${me.id}`, { admin: false })).status).toBe(409);
+
+  // B300: all of it is written down, and can be taken away as a spreadsheet.
+  expect((await log()).filter((e) => e.target === kim.email).map((e) => [e.actor, e.action])).toEqual([[root.email, "account.reset"], [root.email, "account.on"], [root.email, "account.off"]]);
+  const sheet = await root.get("/api/v1/security-log.csv");
+  expect(sheet.text.split("\r\n")[0]).toBe("at,who,action,about,address,detail");
+  expect(sheet.text).toContain(`${root.email},account.off,${kim.email}`);
+  expect((await kim.get("/api/v1/security-log")).status).toBeGreaterThanOrEqual(401);
+});
+
+test("B301 people sign in through their company, only into an account they have, and passwords can be turned off", async () => {
+  // A pretend identity provider: discovery, keys, and a token for whoever is set.
+  const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  let claims: Record<string, unknown> = {};
+  let nonce: string | null = null;
+  const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
+  const server = createServer((req, res) => {
+    const at = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const json = (o: unknown) => res.setHeader("content-type", "application/json").end(JSON.stringify(o));
+    if (req.url === "/.well-known/openid-configuration") return json({ issuer: at, authorization_endpoint: `${at}/authorize`, token_endpoint: `${at}/token`, jwks_uri: `${at}/keys`, userinfo_endpoint: `${at}/userinfo`, id_token_signing_alg_values_supported: ["RS256"] });
+    if (req.url === "/keys") return json({ keys: [{ ...publicKey.export({ format: "jwk" }), kid: "k1", alg: "RS256", use: "sig" }] });
+    if (req.url === "/userinfo") return json(claims);
+    const now = Math.floor(Date.now() / 1000);
+    const head = `${b64({ alg: "RS256", kid: "k1", typ: "JWT" })}.${b64({ iss: at, aud: "olanva", iat: now, exp: now + 300, ...(nonce && { nonce }), ...claims })}`;
+    return json({ access_token: "a", token_type: "Bearer", expires_in: 300, id_token: `${head}.${createSign("RSA-SHA256").update(head).sign(privateKey, "base64url")}` });
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  try {
+    const sso = ssoFromEnv({ OLANVA_SSO_ISSUER: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, OLANVA_SSO_CLIENT_ID: "olanva", OLANVA_SSO_CLIENT_SECRET: "s", OLANVA_SSO_NAME: "Acme", OLANVA_SSO_ONLY: "true" })!;
+    const auth = createAuth({ pool: h.t.db.$client, secret: randomBytes(32).toString("hex"), baseURL: ORIGIN, sso });
+    const app = createApi({ db: h.t.db, auth, catalogue, secretKey: randomBytes(32), publicUrl: ORIGIN, now: () => new Date(), tail: new Tail(h.t.db), sso });
+    expect(await (await app.request("/api/sign-in")).json()).toEqual({ password: false, company: "Acme" });
+    const zoe = await add("zoe");
+    expect((await post(app, "/api/auth/sign-in/email", { email: zoe.email, password: zoe.password })).status).toBeGreaterThanOrEqual(400);
+
+    const through = async (who: Record<string, unknown>) => {
+      claims = who;
+      const start = await post(app, "/api/auth/sign-in/social", { provider: "sso", callbackURL: "/" });
+      const to = new URL(((await start.json()) as { url: string }).url);
+      expect(to.searchParams.get("code_challenge_method")).toBe("S256");
+      nonce = to.searchParams.get("nonce");
+      return app.request(`/api/auth/callback/sso?code=c&state=${encodeURIComponent(to.searchParams.get("state")!)}`, { headers: { cookie: cookies(start) } });
+    };
+    const back = await through({ sub: "z1", email: zoe.email, email_verified: true, name: "Zoe" });
+    expect((await app.request("/api/v1/me", { headers: { cookie: cookies(back) } })).status, `${back.status} ${back.headers.get("location")}`).toBe(200);
+    // Someone the company knows and this install doesn't.
+    const stranger = await through({ sub: "z2", email: "stranger@acme.example", email_verified: true, name: "S" });
+    expect((await app.request("/api/v1/me", { headers: { cookie: cookies(stranger) } })).status).toBe(401);
+  } finally {
+    server.close();
+  }
+  expect(() => ssoFromEnv({ OLANVA_SSO_ONLY: "true" })).toThrow(/nobody could sign in/);
+  expect(() => ssoFromEnv({ OLANVA_SSO_ISSUER: "http://login.acme.example", OLANVA_SSO_CLIENT_ID: "a", OLANVA_SSO_CLIENT_SECRET: "b" })).toThrow(/https/);
+});

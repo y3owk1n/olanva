@@ -1,6 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { createMiddleware } from "hono/factory";
 import { apiKeys, asSystem, hashSecret, inWorkspace, members } from "@olanva/db";
+import { owesTwoStep } from "./accounts.js";
 import { ApiError, type ApiDeps, type Env } from "./context.js";
 
 const SAFE = new Set(["GET", "HEAD", "OPTIONS"]);
@@ -14,7 +15,7 @@ export function actor(deps: ApiDeps) {
         const [k] = await tx.select().from(apiKeys).where(eq(apiKeys.hash, hashSecret(bearer)));
         if (!k) return undefined;
         await tx.update(apiKeys).set({ lastUsedAt: deps.now() }).where(eq(apiKeys.id, k.id));
-        const user = await tx.execute<{ email: string; role: string | null }>(sql`select email, role from auth."user" where id = ${k.userId}`);
+        const user = await tx.execute<{ email: string; role: string | null }>(sql`select email, role from auth."user" where id = ${k.userId} and not coalesce(banned, false)`);
         return { k, user: user.rows[0] };
       });
       if (!row?.user) throw new ApiError(401, "unknown API key");
@@ -27,6 +28,8 @@ export function actor(deps: ApiDeps) {
     if (!SAFE.has(c.req.method) && c.req.header("origin") !== new URL(deps.publicUrl).origin) {
       throw new ApiError(403, "request did not come from the console");
     }
+    // B298: until their second step is on, they can see who they are and nothing else.
+    if (c.req.path !== "/api/v1/me" && (await owesTwoStep(deps.db, session.user))) throw new ApiError(403, "Turn on two-step sign-in to go on. Everyone here uses it", undefined, "two_step");
     c.set("actor", { userId: session.user.id, email: session.user.email, instanceAdmin: isAdmin(session.user.role) });
     return next();
   });

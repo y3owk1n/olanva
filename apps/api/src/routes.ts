@@ -17,6 +17,7 @@ import { observe } from "./observe.js";
 import { overviewRoutes } from "./overview.js";
 import { preview } from "./preview.js";
 import { testSchema, vendorCheck, vendorTest } from "./vendor-test.js";
+import { accountRoutes, csv, logged, owesTwoStep } from "./accounts.js";
 import { alertRoutes } from "./alerts.js";
 import { partsIn, readSetup, setupRoutes, useSetup } from "./setups.js";
 import { peopleRoutes } from "./people.js";
@@ -53,10 +54,13 @@ function collectHost(input: string, origins: string[]): string {
 export function routes(deps: ApiDeps) {
   const api = new Hono<Env>();
 
-  api.get("/me", (c) => {
+  api.get("/me", async (c) => {
     const a = c.get("actor");
-    return c.json({ email: a.email, instanceAdmin: a.instanceAdmin, mail: deps.mail ?? false });
+    const user = a.keyWorkspace ? undefined : ((await deps.auth.api.getSession({ headers: c.req.raw.headers }))?.user as { id: string; twoFactorEnabled?: boolean } | undefined);
+    // Whether they have a second step, and still have to add one (B298).
+    return c.json({ email: a.email, instanceAdmin: a.instanceAdmin, mail: deps.mail ?? false, twoStep: user?.twoFactorEnabled ?? false, owesTwoStep: user ? await owesTwoStep(deps.db, user) : false });
   });
+  api.route("/", accountRoutes(deps));
 
   // The plugin a module comes from, and which of the user's workspaces may use it (B245, B142).
   async function installedPlugins(a: Actor) {
@@ -149,6 +153,7 @@ export function routes(deps: ApiDeps) {
     const { left, ...ws } = await asSystem(deps.db, async (tx) => {
       const [w] = await tx.insert(workspaces).values({ name, kind, buyers, ...(currency && { currency }) }).returning();
       await tx.insert(members).values({ workspaceId: w!.id, userId: a.userId, role: "owner" });
+      await logged(tx, { at: deps.now(), actor: a.email, action: "workspace.add", target: name });
       return { ...w!, left: setup ? await useSetup(deps, tx, w!.id, a, setup, b.parts) : [] };
     });
     return c.json({ workspace: ws, left }, 201);
@@ -160,7 +165,8 @@ export function routes(deps: ApiDeps) {
     const b = await body(c.req.raw, z.object({ email: z.email(), name: z.string().trim().min(1).max(100) }));
     const password = randomBytes(18).toString("base64url");
     // Forward the headers so Better Auth checks the session itself.
-    const r = await deps.auth.api.createUser({ body: { ...b, password, role: "user" }, headers: c.req.raw.headers });
+    const r = await deps.auth.api.createUser({ body: { ...b, password, role: "user", data: { emailVerified: true } }, headers: c.req.raw.headers });
+    await asSystem(deps.db, (tx) => logged(tx, { at: deps.now(), actor: c.get("actor").email, action: "account.add", target: r.user.email }));
     return c.json({ user: { id: r.user.id, email: r.user.email }, password }, 201);
   });
 
@@ -516,6 +522,12 @@ export function routes(deps: ApiDeps) {
         .limit(50),
     );
     return c.json({ entries: rows, next: rows.length === 50 ? String(rows.at(-1)!.id) : null });
+  });
+  // B300: all of it, for the company's own records.
+  w.get("/audit.csv", async (c) => {
+    need(c.get("member"), "manage");
+    const rows = await c.get("ws")((tx) => tx.select().from(auditLog).where(eq(auditLog.workspaceId, c.get("member").workspaceId)).orderBy(desc(auditLog.id)).limit(100_000));
+    return csv(c, "history", ["at", "who", "action", "about", "detail"], rows.map((r) => [r.at.toISOString(), r.actor, r.action, r.target, r.detail]));
   });
 
   w.route("/", observe(deps));

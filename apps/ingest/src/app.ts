@@ -5,7 +5,7 @@ import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { browserPlan, check, decryptSecrets, identifiersOf, identityRules, pageRules, personalPaths, configSchema, consentPolicy, EMPTY_CONFIG, type Config, type Verdict } from "@olanva/config";
 import { granted, type Policy } from "@olanva/consent";
-import { clientIp, encodeOlConsent, parseCookies, vendorCookies, type IpOptions } from "@olanva/cookies";
+import { clientIp, encodeOlConsent, parseCookies, PRIVATE_RANGES, vendorCookies, type IpOptions } from "@olanva/cookies";
 import { deriveEventId, uuidv7 } from "@olanva/ids";
 import { connectors, type SourceEvent } from "@olanva/sources";
 import { browserParts, catalogue } from "@olanva/destinations";
@@ -25,8 +25,7 @@ type Published = { config: Config; version: number; policy: Policy; at: number }
 // configs: the published config per workspace, parsed once a version so plan schemas compile once (D15).
 type Deps = { db: Db; now: () => Date; ip: IpOptions; configs: Map<string, Published>; sources: Map<string, { source: Source | undefined; at: number }>; cacheMs: number; reading: Map<string, Promise<unknown>>; writer: Writer; secretKey?: Buffer };
 
-// The site's own proxy and private networks, unless OLANVA_TRUSTED_PROXIES says otherwise.
-export const PRIVATE_RANGES = ["127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "::1/128", "fc00::/7"];
+export { PRIVATE_RANGES };
 
 // The TCP peer under @hono/node-server. Absent in app.request tests.
 const peerOf = (c: Context): string | undefined => {

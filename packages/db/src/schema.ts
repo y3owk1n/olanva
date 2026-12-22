@@ -921,3 +921,25 @@ export const pluginVersions = pgTable(
   (t) => [primaryKey({ columns: [t.package, t.integrity] })],
 );
 
+// B297: wrong tries to sign in, by hashed address and account.
+export const signInTries = pgTable("sign_in_tries", { key: text().primaryKey(), count: integer().notNull(), startedAt: timestamp({ withTimezone: true }).notNull() }, (t) => [index().on(t.startedAt)]);
+
+// B300: what was done to the install itself and to who may use it. For the whole instance, so no
+// workspace and no row policy. A workspace's own changes are in its audit log.
+export const securityLog = pgTable(
+  "security_log",
+  {
+    id: bigserial({ mode: "number" }).primaryKey(),
+    at: timestamp({ withTimezone: true }).notNull(),
+    // Who did it, by email. Null when nobody was signed in, as at a wrong password.
+    actor: text(),
+    action: text().notNull(),
+    target: text(),
+    ip: text(),
+    detail: jsonb(),
+  },
+  (t) => [index().on(t.at)],
+);
+
+// What an admin decides for the whole install, one row a setting.
+export const instanceSettings = pgTable("instance_settings", { key: text().primaryKey(), value: jsonb().notNull(), updatedBy: text().notNull(), updatedAt: timestamp({ withTimezone: true }).notNull() });

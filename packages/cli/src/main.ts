@@ -236,7 +236,7 @@ async function main(argv: string[]): Promise<void> {
         print(`${email} already exists and is now an instance admin`, { id: existing.rows[0].id, email });
       } else {
         const password = randomBytes(18).toString("base64url");
-        const { user } = await auth.api.createUser({ body: { email, password, name: values.name ?? email.split("@")[0]!, role: "admin" } });
+        const { user } = await auth.api.createUser({ body: { email, password, name: values.name ?? email.split("@")[0]!, role: "admin", data: { emailVerified: true } } });
         print(`instance admin ${email}\npassword        ${password}  (shown once, change it after signing in)`, { id: user.id, email, password });
       }
     } else if (noun === "workspace" && verb === "create") {
