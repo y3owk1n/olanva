@@ -682,7 +682,15 @@ TikTok: `analytics.tiktok.com` (script, img, connect). Google: `www.googletagman
 - Snapchat `action_source` `OFFLINE`, needing `em`, `ph` or `madid`. The 7 days are for web and app
   events. An offline one over 62 days old gets a warning and is still processed.
 - LinkedIn and Microsoft's UET Conversions API have no offline marker. Both take 90 days.
-- TikTok's and Pinterest's pages render in a browser only and were not read this time.
+- TikTok (business-api.tiktok.com/portal/docs, setup-guide-for-offline and
+  report-app-web-offline-or-crm-events, read in a browser): `event_source` `offline` with an
+  Offline Event Set ID on the same `/event/track/`. Standard events only, the same set as the web's.
+  `user` takes `email` and `phone`, hashed. `ttclid`, `ttp`, `external_id`, `ip` and `user_agent` are
+  listed as for other sources, and `limited_data_use` as for web and app events. `test_event_code`
+  works. Deduplicated by set, event and `event_id` within 48 hours. No age limit is stated there.
+  LiveRamp's guide gives 28 days for an offline conversion rule, and has the token made in the event
+  set's own Settings tab.
+- Pinterest's pages render in a browser only and were not read this time.
 
 **Refunds** (read 2026-12-22).
 - Shopify `refunds/create` carries the Refund resource: `id`, `order_id`, `created_at`,

@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { defineDestination, retryAfter, type Issue, type Result } from "@olanva/plugin-kit";
-import { offlineOf } from "@olanva/plugin-kit/standard";
-import { mapTikTok, TIKTOK_EVENTS, type TikTokEvent, type TikTokSettings } from "./map.js";
+import { mapTikTok, offlineSkip, TIKTOK_EVENTS, type TikTokEvent, type TikTokSettings } from "./map.js";
 
 const TRACK = "https://business-api.tiktok.com/open_api/v1.3/event/track/";
 // Rate limited, system error, system error, maintenance.
@@ -11,6 +10,8 @@ const settings: z.ZodType<TikTokSettings> = z.object({
   pixelCode: z.string().regex(/^[A-Z0-9]{10,40}$/, "the pixel code, capital letters and digits").meta({ title: "Pixel code", description: "In TikTok Events Manager under Web events. Capital letters and digits." }),
   accessToken: z.string().min(20).meta({ title: "Access token", description: "In TikTok Events Manager, the pixel's Settings tab: Generate access token." }),
   crmEventSetId: z.string().regex(/^[A-Za-z0-9_-]{4,40}$/).optional().meta({ title: "CRM event set id", description: "Optional. In TikTok Events Manager under CRM events, for leads and deals from a connected CRM (B211)." }),
+  offlineEventSetId: z.string().regex(/^[0-9]{4,40}$/, "the offline event set's id, digits only").optional().meta({ title: "Offline event set id", description: "Optional. For sales in a store or by phone. In TikTok Events Manager, choose Connect data source, then Offline. The id is under its name." }),
+  offlineAccessToken: z.string().min(20).optional().meta({ title: "Offline event set's access token", description: "Only if it has its own. In the offline event set's Settings tab: Generate access token." }),
 });
 
 // Not verified against a live TikTok pixel. Built from the docs read 2026-12-21 (prd/research.md).
@@ -20,14 +21,13 @@ export const tiktok = defineDestination<TikTokSettings>({
   category: "ads",
   purchase: { event: "Purchase", names: TIKTOK_EVENTS },
   settings,
-  secrets: ["accessToken"],
+  secrets: ["accessToken", "offlineAccessToken"],
   defaultPath: "server",
   purposes: ["marketing"],
   // A CRM's event needs the CRM event set to go to (B211).
   filter: (e, s) => !(e["context"] as { connector?: { crm?: boolean } } | undefined)?.connector?.crm || !!s.crmEventSetId,
-  // TikTok takes a sale made off the site through an offline event set, which its docs describe
-  // where they could not be read. Never sent as a web event, which it is not (B264).
-  skip: (e) => (offlineOf(e) ? "Olanva can't send TikTok sales made off your site yet" : undefined),
+  // A sale made off the site goes to an offline event set, never as a web event, which it is not (B264).
+  skip: offlineSkip,
   map: mapTikTok,
   hashed: [
     { path: "user.email", kind: "email" },
@@ -47,12 +47,14 @@ export const tiktok = defineDestination<TikTokSettings>({
     const p = payload as TikTokEvent;
     const issues: Issue[] = [];
     if (!p.event || p.event.length > 100) issues.push({ field: "event", message: "an event name of 1 to 100 characters" });
-    if (!p.lead && !p.page?.url) issues.push({ field: "page.url", message: "a web event needs the page address" });
+    if (!p.lead && !p.offline && !p.page?.url) issues.push({ field: "page.url", message: "a web event needs the page address" });
     if (p.event === "Purchase" && (p.properties?.["value"] === undefined || !p.properties?.["currency"])) issues.push({ field: "properties.value", message: "a purchase needs a value and a currency" });
     return issues;
   },
-  // TikTok states no age limit for web events (28 days for offline ones). Kept to 7 days until verified.
+  // TikTok states no age limit for web events. Kept to 7 days until verified.
   maxEventAgeMs: 7 * 86_400_000,
+  // How far back TikTok looks to match an offline sale (prd/research.md).
+  offlineMaxEventAgeMs: { store: 28 * 86_400_000, phone: 28 * 86_400_000, other: 28 * 86_400_000 },
   // CRM events older than 90 days are not matched (prd/research.md).
   crmMaxEventAgeMs: 90 * 86_400_000,
   sentLabel: "received by TikTok",
@@ -68,15 +70,16 @@ export const tiktok = defineDestination<TikTokSettings>({
   server: {
     // TikTok takes up to 1,000 a request and recommends under 100.
     batchSize: 100,
-    // One request per event source: web events under the pixel, a CRM's under its event set.
+    // One request per event source: web events under the pixel, a CRM's and offline sales under their event sets.
     async send(payloads, s, ctx) {
-      const crm = (payloads as TikTokEvent[]).map((p) => p.lead !== undefined);
-      const post = async (source: "web" | "crm", data: unknown[]): Promise<Result> => {
+      const sources = (payloads as TikTokEvent[]).map((p) => (p.lead ? "crm" : p.offline ? "offline" : "web"));
+      const under = { web: s.pixelCode, crm: s.crmEventSetId, offline: s.offlineEventSetId };
+      const post = async (source: keyof typeof under, data: unknown[]): Promise<Result> => {
         try {
           const res = await ctx.fetch(TRACK, {
             method: "POST",
-            headers: { "content-type": "application/json", "access-token": s.accessToken },
-            body: JSON.stringify({ event_source: source, event_source_id: source === "crm" ? s.crmEventSetId : s.pixelCode, data, ...(ctx.test?.code && { test_event_code: ctx.test.code }) }),
+            headers: { "content-type": "application/json", "access-token": (source === "offline" && s.offlineAccessToken) || s.accessToken },
+            body: JSON.stringify({ event_source: source, event_source_id: under[source], data, ...(ctx.test?.code && { test_event_code: ctx.test.code }) }),
             ...(ctx.signal ? { signal: ctx.signal } : {}),
           });
           return await tiktokResult(res, ctx.now());
@@ -84,10 +87,9 @@ export const tiktok = defineDestination<TikTokSettings>({
           return { ok: false, retryable: true, error: { message: `could not reach TikTok: ${String(err)}` } };
         }
       };
-      const web = payloads.filter((_, i) => !crm[i]);
-      const leads = payloads.filter((_, i) => crm[i]);
-      const [w, c] = [web.length ? await post("web", web) : undefined, leads.length ? await post("crm", leads) : undefined];
-      return crm.map((isCrm) => (isCrm ? c! : w!));
+      const answers = new Map<string, Result>();
+      for (const source of new Set(sources)) answers.set(source, await post(source, (payloads as TikTokEvent[]).filter((_, i) => sources[i] === source).map(({ offline: _, ...p }) => p)));
+      return sources.map((source) => answers.get(source)!);
     },
   },
 });
@@ -122,6 +124,21 @@ export const fixtures = [
     settings: s,
     event: { type: "track", event: "Order Completed", messageId: "off-1", timestamp: "2026-12-01T10:00:00.000Z", properties: { order_id: "S-1", value: 80, currency: "USD" }, context: { offline: "store" } },
     expected: null,
+  },
+  {
+    name: "B264 a store sale goes to the offline event set, matched by email and phone alone",
+    settings: { ...s, offlineEventSetId: "7481671978261495824" },
+    event: {
+      type: "track",
+      event: "Order Completed",
+      messageId: "off-2",
+      userId: "u1",
+      ...at,
+      properties: { order_id: "S-1", value: 80, currency: "USD" },
+      context: { offline: "store", traits: { email: "Ann@Shop.Example", phone: "(415) 555-0123" }, clickIds: { ttclid: "E.C.P.abc" } },
+    },
+    country: "US",
+    expected: { event: "Purchase", event_time: 1796119200, event_id: "off-2", user: { email: H.ann, phone: H.usPhone }, properties: { value: 80, currency: "USD", order_id: "S-1" }, offline: true },
   },
   {
     name: "B42 a purchase carries the event id, _ttp and ttclid as they are, and email and phone hashed",

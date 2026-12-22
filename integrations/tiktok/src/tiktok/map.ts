@@ -1,8 +1,8 @@
-import { commerce, contact } from "@olanva/plugin-kit/standard";
+import { commerce, contact, offlineOf } from "@olanva/plugin-kit/standard";
 import type { RoutedEvent } from "@olanva/plugin-kit";
 
 // Field names from TikTok's Events API 2.0 reference (prd/research.md, read 2026-12-21).
-export type TikTokSettings = { pixelCode: string; accessToken: string; crmEventSetId?: string | undefined };
+export type TikTokSettings = { pixelCode: string; accessToken: string; crmEventSetId?: string | undefined; offlineEventSetId?: string | undefined; offlineAccessToken?: string | undefined };
 
 export type TikTokEvent = {
   event: string;
@@ -14,6 +14,8 @@ export type TikTokEvent = {
   limited_data_use?: boolean;
   // A CRM's event (B211), sent apart from web events under the CRM event set.
   lead?: { lead_id?: string; lead_event_source: string };
+  // A sale made off the site (B264), sent apart under the offline event set. Not part of what TikTok gets.
+  offline?: true;
 };
 
 // The standard vocabulary as TikTok's standard web events (B128). Other names go as they are.
@@ -30,6 +32,27 @@ export const TIKTOK_EVENTS: Record<string, string> = {
   "Trial Started": "StartTrial",
   "Subscription Started": "Subscribe",
 };
+
+// Every name TikTok knows. An offline event set takes no other.
+const STANDARD = new Set([...Object.values(TIKTOK_EVENTS), "ApplicationApproval", "Contact", "CustomizeProduct", "Download", "FindLocation", "Schedule", "SubmitApplication"]);
+const offlineName = (name: string): string | undefined => {
+  // A sale a team closed is a purchase, and TikTok has no name nearer to it.
+  const as = name === "Deal Won" ? "Purchase" : (TIKTOK_EVENTS[name] ?? name);
+  return STANDARD.has(as) ? as : undefined;
+};
+
+// Why TikTok gets none of a sale made off the site, or nothing to send it (B264).
+export function offlineSkip(e: RoutedEvent, s: TikTokSettings): string | undefined {
+  const ev = e as Record<string, any>;
+  if (!offlineOf(ev) || ev["context"]?.["connector"]?.["crm"]) return undefined;
+  if (!s.offlineEventSetId) return "TikTok takes sales made off your site once its offline event set is added here";
+  if (!offlineName(String(e.event))) return `TikTok takes only its own event names for these, and ${String(e.event)} isn't one`;
+  const who = contact(ev);
+  if (!who.email && !who.phone) return "TikTok matches these by email or phone, and this one has neither";
+  // Limited Data Use is for web and app events only, so there is no way to ask for it here (B56).
+  if (ev["context"]?.["consent"]?.["signals"]?.["gpc"] === true) return "they asked not to have their data shared, and TikTok can't limit it for these";
+  return undefined;
+}
 
 // The properties a TikTok event carries, shared with the pixel.
 export function tiktokProperties(props: Record<string, unknown>): Record<string, unknown> {
@@ -86,6 +109,16 @@ export function mapTikTok(e: RoutedEvent, _s: TikTokSettings): TikTokEvent | nul
       lead: { ...(lead && { lead_id: lead }), lead_event_source: app.title ?? "CRM" },
     };
   }
+  // B264: matched by email and phone alone. TikTok lists clicks, cookies and ids as for web events only.
+  if (offlineOf(ev))
+    return {
+      event: offlineName(String(e.event)) ?? String(e.event),
+      event_time: Math.floor((Number.isNaN(at) ? Date.now() : at) / 1000),
+      event_id: e.messageId,
+      user: { ...(who.email && { email: who.email }), ...(who.phone && { phone: who.phone }) },
+      ...(Object.keys(properties).length && { properties }),
+      offline: true,
+    };
   return {
     event: TIKTOK_EVENTS[String(e.event)] ?? String(e.event),
     event_time: Math.floor((Number.isNaN(at) ? Date.now() : at) / 1000),
