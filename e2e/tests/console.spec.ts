@@ -2143,13 +2143,16 @@ test("B313 a tab from before an upgrade opens a page whose file is gone", async 
   const ws = await app.workspace("Hal's shop", [[hal, "owner"]]);
   await signIn(page, hal);
   await page.goto(`${app.url}/w/${ws}`);
-  // As if the file had another name now, until the tab is loaded again.
-  let gone = 0;
-  await page.route("**/assets/ad-costs-*.js", (route) => (gone++ ? route.continue() : route.fulfill({ status: 404, body: "no such file" })));
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  // As if the page's file had another name now, until the tab is loaded again.
+  const asked: string[] = [];
+  await page.route("**/assets/*.js", (route) => (asked.push(route.request().url()) === 1 ? route.fulfill({ status: 404, body: "no such file" }) : route.continue()));
   await page.getByRole("navigation", { name: "Workspace" }).getByRole("link", { name: "Ad costs" }).click();
   await expect(page.getByRole("heading", { name: "Ad costs", level: 1 })).toBeVisible();
   await expect(page).toHaveURL(`${app.url}/w/${ws}/ad-costs`);
-  expect(gone).toBeGreaterThan(1);
+  expect(asked.length).toBeGreaterThan(1);
+  // No file says what it holds, as an ad blocker stops one called ad-costs or tracking.
+  for (const url of asked) expect(url).toMatch(/\/assets\/[\w-]{8,12}\.js$/);
   expect((await page.request.get(`${app.url}/assets/old-1234.js`)).status()).toBe(404);
 });
 

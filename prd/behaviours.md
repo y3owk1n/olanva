@@ -744,7 +744,8 @@ payload a destination module produces. The tag is the build order step in
   going back a version, nor can a site without a banner say yes for its visitors. What was live
   before stays, and the admin is told which workspaces it is, and where nobody can approve.
 - B313 [12] A tab left open while a new version goes live carries on: a page it can no longer
-  find is loaded afresh, where the person was going.
+  find is loaded afresh, where the person was going. No file of the console is named
+  after what it holds, so an ad blocker stops none of its pages.
 - B309 [12] An admin downloads every person and each workspace they can open, with their role,
   where it comes from, when it ends, when they were last here and whether they have a
   second step.
