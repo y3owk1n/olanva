@@ -155,7 +155,7 @@ function How({ event, pick, later }: { event: string; pick: (w: Way) => void; la
   return (
     <div className="grid gap-4">
       {seen && seen.count > 0 && (
-        <p className="rounded-lg bg-flow/10 px-4 py-3">
+        <p className="rounded-lg bg-flow-soft px-4 py-3">
           It&apos;s already coming in, {count(seen.count)} times in 30 days. {later && "Add it to your list, or catch it another way too."}
         </p>
       )}

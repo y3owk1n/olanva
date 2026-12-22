@@ -175,7 +175,7 @@ function Stages({ list }: { list: Tracked[] }) {
         const all = list.length > 0 && s.n === list.length;
         return (
           <li key={s.title} className="relative flex items-center gap-4 bg-card px-5 py-4">
-            <span className={cn("text-3xl leading-none font-semibold tracking-tight tabular-nums", s.n === 0 && "text-muted-foreground")}>{s.n}</span>
+            <span className={cn("font-display text-3xl leading-none font-semibold tracking-tight tabular-nums", s.n === 0 && "text-muted-foreground")}>{s.n}</span>
             <span className="min-w-0">
               <span className="flex items-center gap-1.5 font-medium">
                 {s.title}

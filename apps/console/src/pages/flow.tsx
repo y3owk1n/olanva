@@ -181,7 +181,7 @@ function Verdict({ legs, days, onOpen }: { legs: Leg[]; days: string; onOpen: (l
   const span = SPANS[days as keyof typeof SPANS];
   if (!bad.length && !stuck.length && !unloaded.length && !nowhere.length)
     return (
-      <p className="mb-6 flex items-center gap-3 rounded-xl border border-flow/30 bg-flow/8 px-5 py-4 text-lg font-medium">
+      <p className="mb-6 flex items-center gap-3 rounded-xl border border-flow/30 bg-flow-soft px-5 py-4 text-lg font-medium">
         <span className="grid size-7 shrink-0 place-items-center rounded-full bg-flow text-white">
           <Check className="size-4" strokeWidth={3} aria-hidden />
         </span>
@@ -189,7 +189,7 @@ function Verdict({ legs, days, onOpen }: { legs: Leg[]; days: string; onOpen: (l
       </p>
     );
   return (
-    <ul aria-label="Needs a look" className="mb-6 divide-y overflow-hidden rounded-xl border border-caution/40 bg-caution/8">
+    <ul aria-label="Needs a look" className="mb-6 divide-y overflow-hidden rounded-xl border border-caution/40 bg-caution-soft">
       {bad.slice(0, 3).map((l) => (
         <li key={`${l.event} ${l.key}`} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5">
           <CircleAlert className="size-5 shrink-0 text-fault" aria-hidden />
@@ -384,7 +384,7 @@ function About({ leg: l, days, edit }: { leg: Leg; days: string; edit: boolean }
             <ul className="grid gap-3 text-sm">
               {x && x.failed > 0 && (
                 <Became n={x.failed} tone="bg-fault" title={`${title} refused ${x.failed === 1 ? "it" : "them"}`}>
-                  {x.problem?.message && <p className="mt-1 rounded-md bg-fault/8 px-3 py-2 break-words">{x.problem.message}</p>}
+                  {x.problem?.message && <p className="mt-1 rounded-md bg-fault-soft px-3 py-2 break-words">{x.problem.message}</p>}
                   {x.problem?.fix && <p className="mt-1.5">{x.problem.fix}</p>}
                 </Became>
               )}

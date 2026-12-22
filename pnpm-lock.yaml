@@ -203,6 +203,9 @@ importers:
 
   apps/api:
     dependencies:
+      '@hono/node-server':
+        specifier: 2.1.13
+        version: 2.1.13(hono@5.0.3)
       '@olanva/auth':
         specifier: workspace:*
         version: link:../../packages/auth
@@ -242,9 +245,6 @@ importers:
       '@olanva/worker':
         specifier: workspace:*
         version: link:../worker
-      '@hono/node-server':
-        specifier: 2.1.13
-        version: 2.1.13(hono@5.0.3)
       better-auth:
         specifier: 1.7.31
         version: 1.7.31(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261216.1)(@types/pg@8.23.1)(kysely@0.29.10)(pg@8.23.1))(pg@8.23.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)))
@@ -275,19 +275,23 @@ importers:
         version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16))
 
   apps/console:
+    dependencies:
+      '@fontsource-variable/hanken-grotesk':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource-variable/ysabeau-office':
+        specifier: 5.3.1
+        version: 5.3.1
     devDependencies:
+      '@fontsource-variable/jetbrains-mono':
+        specifier: 5.3.1
+        version: 5.3.1
       '@olanva/consent':
         specifier: workspace:*
         version: link:../../packages/consent
       '@olanva/insights':
         specifier: workspace:*
         version: link:../../packages/insights
-      '@fontsource-variable/jetbrains-mono':
-        specifier: 5.3.1
-        version: 5.3.1
-      '@fontsource-variable/schibsted-grotesk':
-        specifier: 5.3.1
-        version: 5.3.1
       '@tailwindcss/vite':
         specifier: 4.3.5
         version: 4.3.5(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16))
@@ -351,6 +355,9 @@ importers:
 
   apps/ingest:
     dependencies:
+      '@hono/node-server':
+        specifier: 2.1.13
+        version: 2.1.13(hono@5.0.3)
       '@olanva/browser':
         specifier: workspace:*
         version: link:../../packages/browser
@@ -381,9 +388,6 @@ importers:
       '@olanva/spec':
         specifier: workspace:*
         version: link:../../packages/spec
-      '@hono/node-server':
-        specifier: 2.1.13
-        version: 2.1.13(hono@5.0.3)
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@cloudflare/workers-types@5.20261216.1)(@types/pg@8.23.1)(kysely@0.29.10)(pg@8.23.1)
@@ -494,6 +498,9 @@ importers:
       '@aws-sdk/client-s3':
         specifier: 3.1194.0
         version: 3.1194.0
+      '@hono/node-server':
+        specifier: 2.1.13
+        version: 2.1.13(hono@5.0.3)
       '@olanva/api':
         specifier: workspace:*
         version: link:../apps/api
@@ -530,9 +537,6 @@ importers:
       '@olanva/worker':
         specifier: workspace:*
         version: link:../apps/worker
-      '@hono/node-server':
-        specifier: 2.1.13
-        version: 2.1.13(hono@5.0.3)
       '@playwright/test':
         specifier: 1.66.1
         version: 1.66.1
@@ -1000,6 +1004,9 @@ importers:
         specifier: 0.45.4
         version: 0.45.4(@cloudflare/workers-types@5.20261216.1)(@types/pg@8.23.1)(kysely@0.29.10)(pg@8.23.1)
     devDependencies:
+      '@hono/node-server':
+        specifier: 2.1.13
+        version: 2.1.13(hono@5.0.3)
       '@olanva/api':
         specifier: workspace:*
         version: link:../../apps/api
@@ -1015,9 +1022,6 @@ importers:
       '@olanva/worker':
         specifier: workspace:*
         version: link:../../apps/worker
-      '@hono/node-server':
-        specifier: 2.1.13
-        version: 2.1.13(hono@5.0.3)
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
@@ -1226,6 +1230,9 @@ importers:
 
   packages/server:
     devDependencies:
+      '@hono/node-server':
+        specifier: 2.1.13
+        version: 2.1.13(hono@5.0.3)
       '@olanva/cookies':
         specifier: workspace:*
         version: link:../cookies
@@ -1241,9 +1248,6 @@ importers:
       '@olanva/testkit':
         specifier: workspace:*
         version: link:../testkit
-      '@hono/node-server':
-        specifier: 2.1.13
-        version: 2.1.13(hono@5.0.3)
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
@@ -1862,11 +1866,14 @@ packages:
   '@floating-ui/utils@0.2.13':
     resolution: {integrity: sha512-5dSoJ3TQsGLtUbvINWs/cpQv8VIzMF7s3axJYsYdhE7D8CFVwT60c3RTEuXZVCmwlIp36dqaeBQ5mvy4c0A2jg==}
 
+  '@fontsource-variable/hanken-grotesk@5.3.1':
+    resolution: {integrity: sha512-ySeVPck2WO9F12RQchVM102SIfKWVR7mnP0cMBMO9XN2hKduqluDJkZ3mCVKRcWP9YaZj4ZZ9gKNitzGc9izFA==}
+
   '@fontsource-variable/jetbrains-mono@5.3.1':
     resolution: {integrity: sha512-vMT6GZLekHGSS+WxmiIcIiA7rStudDPKVMNezDVonS/8cVB12vyF0bhGAHWWBJuTq4c8VYf36/N+eMLhlPsQBg==}
 
-  '@fontsource-variable/schibsted-grotesk@5.3.1':
-    resolution: {integrity: sha512-DGwLap+tg8ssTRMU7ih/qbg9HKKWTe9AXGTbrJS9ikk/6YWUpSSiWPhTK0DpaQoTAuMlPoJEmn9RKP7fioBgSQ==}
+  '@fontsource-variable/ysabeau-office@5.3.1':
+    resolution: {integrity: sha512-e29UGn+ZQblGFaZYQPMtODObQ7p3EsNAm2x3B9lQ/8XDM3QbP0rYRfLlXLrv572XeplMxAE6AKEqL7ar/T5oHQ==}
 
   '@hono/node-server@2.1.13':
     resolution: {integrity: sha512-/GunSCimhJKMmv3jREzs5qk1DlWxjETtyxlqsQBSEsG7LUUeVpD2VEwrDsCqU4jdedRodnhJpOHW/64iugnQiw==}
@@ -4817,9 +4824,11 @@ snapshots:
 
   '@floating-ui/utils@0.2.13': {}
 
+  '@fontsource-variable/hanken-grotesk@5.3.1': {}
+
   '@fontsource-variable/jetbrains-mono@5.3.1': {}
 
-  '@fontsource-variable/schibsted-grotesk@5.3.1': {}
+  '@fontsource-variable/ysabeau-office@5.3.1': {}
 
   '@hono/node-server@2.1.13(hono@5.0.3)':
     dependencies:

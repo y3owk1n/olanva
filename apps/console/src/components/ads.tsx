@@ -93,7 +93,7 @@ export function Ads({ p }: { p: Performance }) {
         </p>
       )}
       {lost.length > 0 && (
-        <div className="mt-6 rounded-lg bg-caution/10 px-4 py-3.5">
+        <div className="mt-6 rounded-lg bg-caution-soft px-4 py-3.5">
           <p>
             <span className="font-semibold">{lost.length === 1 ? `${lost[0]!.campaign} can't be followed.` : `${plural(lost.length, "campaign")} can't be followed.`}</span> No visit carries {lost.length === 1 ? "its" : "their"} name, so its {thing}s don&apos;t show here. A tag on the ad&apos;s link fixes that from the next click on.
           </p>

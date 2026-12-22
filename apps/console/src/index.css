@@ -1,52 +1,65 @@
 @import "tailwindcss";
 @import "tw-animate-css";
-@import "@fontsource-variable/schibsted-grotesk";
+@import "@fontsource-variable/hanken-grotesk";
+@import "@fontsource-variable/ysabeau-office";
 @import "@fontsource-variable/jetbrains-mono";
 
 @custom-variant dark (&:is(.dark *));
 
-/* Mineral paper, navy ink, and plum kept for unpublished changes only. */
+/* Powder and cocoa: warm letters on a cool, pale ground. Lagoon is for data and what went well, and
+   damson only for what isn't published yet and the mark itself, whose pearl is blush. */
 :root {
-  --radius: 0.45rem;
-  --background: #f2f4f1;
-  --foreground: #18233a;
-  --card: #fbfcfa;
-  --card-foreground: #18233a;
-  --popover: #fbfcfa;
-  --popover-foreground: #18233a;
-  --primary: #18233a;
-  --primary-foreground: #f2f4f1;
-  --secondary: #e4e8e2;
-  --secondary-foreground: #18233a;
-  --muted: #e4e8e2;
-  --muted-foreground: #5a6478;
-  --accent: #e4e8e2;
-  --accent-foreground: #18233a;
-  --destructive: #b42335;
-  --border: #d3d9d2;
-  --input: #c4cbc3;
-  --ring: #4b5f8a;
-  --draft: #6d2e5b;
-  --draft-foreground: #fbf3f8;
-  --flow: #13795b;
-  --caution: #a86a0b;
-  --fault: #b42335;
-  --sidebar: #e9ede7;
-  --sidebar-foreground: #18233a;
-  --sidebar-primary: #18233a;
-  --sidebar-primary-foreground: #f2f4f1;
-  --sidebar-accent: #dce2da;
-  --sidebar-accent-foreground: #18233a;
-  --sidebar-border: #d3d9d2;
-  --sidebar-ring: #4b5f8a;
+  --radius: 0.75rem;
+  --background: #eef3f8;
+  --foreground: #2f2428;
+  --card: #ffffff;
+  --card-foreground: #2f2428;
+  --popover: #ffffff;
+  --popover-foreground: #2f2428;
+  --primary: #2f2428;
+  --primary-foreground: #ffffff;
+  --secondary: #e1e9f2;
+  --secondary-foreground: #2f2428;
+  --muted: #e4ebf3;
+  --muted-foreground: #6a5e64;
+  --accent: #e6edf5;
+  --accent-foreground: #2f2428;
+  --destructive: #b32e3f;
+  --border: #dae3ed;
+  --input: #c4d0dd;
+  --ring: #5b7a99;
+  --draft: #7d3150;
+  --draft-foreground: #fff6f5;
+  --blush: #f2b8b5;
+  /* The pearl on a light ground, where blush would fade. */
+  --pearl: #e79a9a;
+  --flow: #1c7570;
+  --caution: #935d08;
+  --fault: #b32e3f;
+  /* The ground of a notice. Solid, as amber laid thin over powder blue turns to mud. */
+  --flow-soft: #e2f1ef;
+  --caution-soft: #fbf0db;
+  --fault-soft: #fbe9e9;
+  /* The menu lies on the ground itself, and where you are is the one white pill. */
+  --sidebar: #eef3f8;
+  --sidebar-foreground: #2f2428;
+  --sidebar-primary: #2f2428;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #ffffff;
+  --sidebar-accent-foreground: #2f2428;
+  --sidebar-border: #eef3f8;
+  --sidebar-ring: #5b7a99;
 }
 
 @theme inline {
-  --font-sans: "Schibsted Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Hanken Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
+  /* Flared, as on a cosmetics box. For titles and the numbers that matter, never small text. */
+  --font-display: "Ysabeau Office Variable", "Hanken Grotesk Variable", ui-sans-serif, sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
-  --radius-sm: calc(var(--radius) - 2px);
+  --radius-sm: 0.5rem;
   --radius-md: var(--radius);
-  --radius-lg: calc(var(--radius) + 3px);
+  --radius-lg: 1rem;
+  --radius-xl: 1.375rem;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -67,9 +80,14 @@
   --color-ring: var(--ring);
   --color-draft: var(--draft);
   --color-draft-foreground: var(--draft-foreground);
+  --color-blush: var(--blush);
+  --color-pearl: var(--pearl);
   --color-flow: var(--flow);
   --color-caution: var(--caution);
   --color-fault: var(--fault);
+  --color-flow-soft: var(--flow-soft);
+  --color-caution-soft: var(--caution-soft);
+  --color-fault-soft: var(--fault-soft);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -88,7 +106,16 @@
     @apply bg-background text-foreground font-sans antialiased;
   }
   h1, h2, h3 {
+    font-family: var(--font-display);
     text-wrap: balance;
+  }
+  /* Its small letters are low, so it is drawn larger to sit level with the text beside it. */
+  h1, h2, h3, .font-display {
+    font-size-adjust: 0.475;
+  }
+  /* The menu and the page are one ground, so no line runs between them. */
+  [data-slot="sidebar-container"] {
+    border-color: transparent;
   }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
@@ -108,6 +135,7 @@
   --animate-glow: glow 1600ms var(--ease-out) both;
   --animate-arrive: arrive 360ms var(--ease-out) both;
   --animate-flash: flash 2400ms var(--ease-out);
+  --animate-settle: settle 1100ms cubic-bezier(0.34, 1.3, 0.64, 1) 200ms both;
 
   @keyframes pop {
     from { transform: scale(0.6); opacity: 0; }
@@ -123,6 +151,10 @@
   @keyframes arrive {
     from { transform: translateY(-6px); opacity: 0; background-color: color-mix(in oklab, var(--flow) 14%, transparent); }
     40% { background-color: color-mix(in oklab, var(--flow) 14%, transparent); }
+  }
+  @keyframes settle {
+    from { transform: translateY(-16%); opacity: 0; }
+    45% { opacity: 1; }
   }
   @keyframes flash {
     from, 30% { background-color: color-mix(in oklab, var(--flow) 16%, transparent); }

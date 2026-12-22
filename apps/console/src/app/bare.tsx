@@ -12,7 +12,7 @@ const PLACES = [
 export function Bare({ email, title, lede, action, children }: { email: string; title: ReactNode; lede?: ReactNode; action?: ReactNode; children: ReactNode }) {
   return (
     <div className="min-h-svh">
-      <header className="border-b bg-sidebar">
+      <header>
         <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-8 px-6">
           <Link to="/" aria-label="Olanva home" className="py-4">
             <Wordmark className="text-xl" />
@@ -37,7 +37,7 @@ export function Bare({ email, title, lede, action, children }: { email: string; 
       <main className="mx-auto max-w-5xl px-6 pt-12 pb-20">
         <div className="mb-8 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
           <div className="min-w-0">
-            <h1 className="text-[1.95rem] leading-tight font-semibold tracking-[-0.02em]">{title}</h1>
+            <h1 className="text-[2.1rem] leading-tight font-semibold tracking-[-0.012em]">{title}</h1>
             {lede && <p className="mt-1.5 max-w-[62ch] text-muted-foreground">{lede}</p>}
           </div>
           {action}

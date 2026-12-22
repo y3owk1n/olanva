@@ -94,7 +94,7 @@ function Leak({ j, at, of, channel, edit }: { j: Journeys; at: { step: number; l
   const skipped = at.step > 0 && j.reached[0]! - j.reached[1]! > at.left;
   const name = open ? `${did(from)}, not ${notYet(to).replace("been ", "")} yet` : `${from ? did(from) : "Visited"}, didn't ${to === "Order Completed" ? "buy" : "go on"}`;
   return (
-    <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-lg bg-caution/10 px-4 py-3.5">
+    <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-lg bg-caution-soft px-4 py-3.5">
       <p className="min-w-0 flex-1 basis-72">
         <span className="font-semibold">{open ? "Most wait here." : skipped ? "Once they're looking, most leave here." : "Most leave here."}</span> {leakLine(j.kind, j.steps, at, channel)} That&apos;s {percent(share(at.left, of))} of {from ? "those who did" : "visitors"}.
       </p>
@@ -348,7 +348,7 @@ function Pace({ j }: { j: Journeys }) {
   const span = (d: number) => (d < 1 ? "Within a day" : plural(Math.round(d), "day"));
   return (
     <div>
-      <p className="mb-5 text-3xl font-semibold tracking-[-0.02em]">
+      <p className="mb-5 font-display text-3xl font-semibold tracking-[-0.02em]">
         {span(all)} <span className="text-base font-normal tracking-normal text-muted-foreground">from {didInline(legs[0]!.from).replace("became a ", "")} to {didInline(legs.at(-1)!.to).replace("signed a ", "")}</span>
       </p>
       <ol className="flex flex-col gap-4 sm:flex-row sm:gap-0.5">

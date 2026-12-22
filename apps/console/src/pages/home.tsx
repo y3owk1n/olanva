@@ -68,7 +68,7 @@ export function Home() {
       <>
         <PageHeader title={ws.name} lede={(p && whatChanged(p)) ?? "Setup is complete."} />
         {justDone && (
-          <div role="status" className="mb-8 flex animate-in items-center gap-4 rounded-xl border border-flow/30 bg-flow/8 px-5 py-4 duration-500 fade-in slide-in-from-top-2">
+          <div role="status" className="mb-8 flex animate-in items-center gap-4 rounded-xl border border-flow/30 bg-flow-soft px-5 py-4 duration-500 fade-in slide-in-from-top-2">
             <span className="grid size-10 shrink-0 animate-pop place-items-center rounded-full bg-flow text-white">
               <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                 <path d="M5 12.5l4.5 4.5L19 7" pathLength={1} strokeDasharray="1" className="animate-draw" />

@@ -445,7 +445,7 @@ function DeliveryRow({ d, module }: { d: Delivery; module: Module | undefined })
         </p>
       </div>
       {d.error && (
-        <div className="mt-2 ml-11 rounded-lg bg-fault/5 px-3 py-2 text-sm">
+        <div className="mt-2 ml-11 rounded-lg bg-fault-soft px-3 py-2 text-sm">
           <p className="font-medium text-fault">{d.error.message}</p>
           {d.error.field && <p className="mt-1">Field: {d.error.field}</p>}
           {d.error.fix && <p className="mt-1">{d.error.fix}</p>}

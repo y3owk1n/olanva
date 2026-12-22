@@ -7,7 +7,7 @@ export function DayOrderAsk({ sample, value, onChange }: { sample: string; value
   const [a = 1, b = 1, y = 2000] = sample.split(/[^\d]+/).map(Number);
   const says = (day: number, month: number) => new Date(Date.UTC(y < 100 ? 2000 + y : y, month - 1, day)).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
   return (
-    <div className="flex flex-wrap items-center gap-x-5 gap-y-3 rounded-lg bg-caution/10 px-4 py-3.5">
+    <div className="flex flex-wrap items-center gap-x-5 gap-y-3 rounded-lg bg-caution-soft px-4 py-3.5">
       <p id="day-order" className="min-w-0 flex-1 basis-56">
         <span className="font-semibold">Which day is {sample}?</span> <span className="text-muted-foreground">Your file could mean either.</span>
       </p>

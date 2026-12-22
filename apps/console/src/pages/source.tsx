@@ -438,7 +438,7 @@ function Addresses({ source }: { source: Source }) {
       {away.length > 0 && (
         <ul aria-label="Turned away" className="mb-4 grid gap-2">
           {away.map((a) => (
-            <li key={a.origin} className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg bg-caution/10 px-4 py-3">
+            <li key={a.origin} className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg bg-caution-soft px-4 py-3">
               <p className="min-w-0 flex-1 basis-56">
                 <span className="font-semibold break-all">{hostOf(a.origin)}</span> has your tag, but isn&apos;t on the list. Last tried {ago(a.at)}. Add it only if it&apos;s yours.
               </p>
@@ -762,7 +762,7 @@ function ServerSetup({ source }: { source: Source }) {
   return (
     <>
       {secret && (
-        <Alert className="border-caution/40 bg-caution/8">
+        <Alert className="border-caution/40 bg-caution-soft">
           <KeyRound />
           <AlertTitle>Copy the secret now</AlertTitle>
           <AlertDescription>

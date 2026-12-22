@@ -283,7 +283,7 @@ export function ImportPage() {
               </div>
             )}
             {preview.blocked > 0 && (
-              <Alert className="mb-4 border-caution/40 bg-caution/8">
+              <Alert className="mb-4 border-caution/40 bg-caution-soft">
                 <TriangleAlert className="text-caution" />
                 <AlertDescription className="text-foreground">{preview.blocked === 1 ? "1 row can't be imported and will be skipped." : `${preview.blocked} rows can't be imported and will be skipped.`}</AlertDescription>
               </Alert>
@@ -311,7 +311,7 @@ export function ImportPage() {
               </Table>
             </div>
             {done ? (
-              <Alert className="mt-4 border-flow/40 bg-flow/8">
+              <Alert className="mt-4 border-flow/40 bg-flow-soft">
                 <CircleCheck className="text-flow" />
                 <AlertTitle>
                   {done.imported} rows imported{done.skipped ? `, ${done.skipped} skipped` : ""}.

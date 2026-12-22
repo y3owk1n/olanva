@@ -77,7 +77,7 @@ export function Numbers({ p, faded = false, footer, height = "h-64" }: { p: Perf
           >
             <span aria-hidden className="absolute inset-x-0 bottom-0 h-0.5 origin-left scale-x-0 bg-flow transition-transform duration-200 ease-out group-aria-selected:scale-x-100" />
             <span className="block text-sm text-muted-foreground">{x.label}</span>
-            <span className="mt-1 block text-[1.75rem] leading-none font-semibold tracking-[-0.02em]">{x.show(x.value(p.totals))}</span>
+            <span className="mt-1 block font-display text-[1.75rem] leading-none font-semibold tracking-[-0.02em]">{x.show(x.value(p.totals))}</span>
             <Moved now={x.value(p.totals)} before={p.previous ? x.value(p.previous) : null} {...(x.plain && { plain: true })} />
             {x.key === "sales" && p.refunds.count > 0 && <span className="mt-1 block text-xs text-muted-foreground">after {money(p.refunds.amount, p.currency)} refunded</span>}
           </button>

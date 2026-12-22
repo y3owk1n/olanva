@@ -342,7 +342,7 @@ function FromFile({ platform, close }: { platform: string; close: () => void }) 
           setOver(false);
           void choose(e.dataTransfer.files[0]);
         }}
-        className={cn("flex cursor-pointer items-center justify-center gap-3 rounded-lg border-2 border-dashed px-4 text-center transition-colors duration-150 hover:bg-accent/50 has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50", file ? "py-4" : "flex-col py-10", over && "border-flow bg-flow/8")}
+        className={cn("flex cursor-pointer items-center justify-center gap-3 rounded-lg border-2 border-dashed px-4 text-center transition-colors duration-150 hover:bg-accent/50 has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50", file ? "py-4" : "flex-col py-10", over && "border-flow bg-flow-soft")}
       >
         {file ? <FileSpreadsheet className="size-5 text-flow" aria-hidden /> : <Upload className="size-7 text-muted-foreground" aria-hidden />}
         <span>
@@ -354,7 +354,7 @@ function FromFile({ platform, close }: { platform: string; close: () => void }) 
 
       {p && !unnamed && !empty && (
         <div className={cn("grid animate-in gap-4 transition-opacity duration-200 ease-out fade-in slide-in-from-top-2", busy && "opacity-60")}>
-          <p className="text-2xl leading-tight font-semibold">
+          <p className="font-display text-2xl leading-tight font-semibold">
             {p.total.map((t) => money(t.amount, t.currency || p.currency)).join(" and ")}{" "}
             <span className="font-normal text-muted-foreground">
               on {plural(p.campaignCount, "campaign")}
@@ -378,7 +378,7 @@ function FromFile({ platform, close }: { platform: string; close: () => void }) 
       )}
       {asked.dates && <DayOrderAsk sample={asked.dates} value={spec.dates} onChange={(dates) => void look(file, { ...spec, dates })} />}
       {asked.period && (
-        <div className="grid gap-3 rounded-lg bg-caution/10 px-4 py-3.5">
+        <div className="grid gap-3 rounded-lg bg-caution-soft px-4 py-3.5">
           <p>
             <span className="font-semibold">Which days does it cover?</span> <span className="text-muted-foreground">The file has no days, so the cost is shared evenly over them. An export by day tells you more.</span>
           </p>

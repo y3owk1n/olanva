@@ -69,7 +69,7 @@ export function RouteMap() {
         </ul>
         <Lines side="in" from={feeds.length} height={height} moving={traffic.events > 0} />
         <div className="rounded-xl bg-primary px-5 py-4 text-primary-foreground md:min-w-40">
-          <p className="text-3xl font-semibold tracking-tight">{count(traffic.events)}</p>
+          <p className="font-display text-3xl font-semibold tracking-tight">{count(traffic.events)}</p>
           <p className="text-sm opacity-75">{traffic.visitors ? `events from ${count(traffic.visitors)} ${traffic.visitors === 1 ? "visitor" : "visitors"}` : traffic.events === 1 ? "event" : "events"}</p>
         </div>
         <Lines side="out" from={routes.length} height={height} routes={routes} most={most} />

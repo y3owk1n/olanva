@@ -185,7 +185,7 @@ export function PageHeader({ title, lede, icon, meta, children }: { title: strin
       <div className="flex min-w-0 items-center gap-4">
         {icon}
         <div className="min-w-0">
-          <h1 className="text-[1.95rem] leading-tight font-semibold tracking-[-0.02em]">{title}</h1>
+          <h1 className="text-[2.1rem] leading-tight font-semibold tracking-[-0.012em]">{title}</h1>
           {meta && <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">{meta}</div>}
           {lede && <p className="mt-1.5 max-w-[62ch] text-muted-foreground">{lede}</p>}
         </div>

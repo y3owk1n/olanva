@@ -107,7 +107,7 @@ function Published({ version }: { version: number }) {
     <div
       role="status"
       className={cn(
-        "flex items-center gap-3 rounded-xl bg-flow px-4 py-3 text-sm text-white shadow-[0_12px_32px_-12px_rgb(19_121_91/0.55)] duration-300",
+        "flex items-center gap-3 rounded-xl bg-flow px-4 py-3 text-sm text-white shadow-[0_12px_32px_-12px_rgb(28_117_112/0.55)] duration-300",
         leaving ? "animate-out fade-out slide-out-to-bottom-3 [animation-fill-mode:forwards]" : "animate-in fade-in slide-in-from-bottom-3",
       )}
     >
@@ -251,7 +251,7 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
   const panel = (
           <div className="max-h-[min(70dvh,44rem)] overflow-y-auto overscroll-contain bg-card px-4 py-5 text-card-foreground md:px-6">
             {d.rebaseNeeded && (
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-caution/40 bg-caution/10 px-4 py-3 text-sm">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-caution/40 bg-caution-soft px-4 py-3 text-sm">
                 <p className="flex items-center gap-2">
                   <GitBranch className="size-4 text-caution" />
                   Version {d.published} went live after this draft started. Bring it in before you publish.
@@ -302,7 +302,7 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
             {d.warnings.length > 0 && (
               <ul aria-label="Before you publish" className="mt-5 grid gap-2">
                 {d.warnings.map((w) => (
-                  <li key={w.item} className="flex gap-2 rounded-md border border-caution/40 bg-caution/10 px-3 py-2 text-sm">
+                  <li key={w.item} className="flex gap-2 rounded-md border border-caution/40 bg-caution-soft px-3 py-2 text-sm">
                     <AlertTriangle className="mt-0.5 size-4 shrink-0 text-caution" />
                     <span>
                       <span className="font-medium">{itemLabel(w.item, called)}.</span> {w.message}
@@ -368,13 +368,13 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
 
   return (
     <section ref={bar} aria-label="Unpublished changes" className="animate-in fade-in slide-in-from-bottom-4 duration-300">
-      <div className="overflow-hidden rounded-xl bg-draft text-draft-foreground shadow-[0_12px_32px_-12px_rgb(24_35_58/0.45)]">{strip}</div>
+      <div className="overflow-hidden rounded-xl bg-draft text-draft-foreground shadow-[0_12px_32px_-12px_rgb(47_36_40/0.45)]">{strip}</div>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent
           showCloseButton={false}
           aria-describedby={undefined}
           style={at && { left: at.left, width: at.width, bottom: innerHeight - at.bottom }}
-          className="top-auto max-w-none origin-bottom translate-x-0 translate-y-0 gap-0 overflow-hidden rounded-xl border-0 bg-draft p-0 text-draft-foreground shadow-[0_12px_32px_-12px_rgb(24_35_58/0.45)] sm:max-w-none"
+          className="top-auto max-w-none origin-bottom translate-x-0 translate-y-0 gap-0 overflow-hidden rounded-xl border-0 bg-draft p-0 text-draft-foreground shadow-[0_12px_32px_-12px_rgb(47_36_40/0.45)] sm:max-w-none"
         >
           <DialogTitle className="sr-only">Unpublished changes</DialogTitle>
           {panel}

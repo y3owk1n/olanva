@@ -418,7 +418,7 @@ function FromFile({ close }: { close: () => void }) {
             setOver(false);
             void choose(e.dataTransfer.files[0]);
           }}
-          className={cn("flex cursor-pointer items-center justify-center gap-3 rounded-lg border-2 border-dashed px-4 text-center transition-colors duration-150 hover:bg-accent/50 has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50", file ? "py-4" : "flex-col py-10", over && "border-flow bg-flow/8")}
+          className={cn("flex cursor-pointer items-center justify-center gap-3 rounded-lg border-2 border-dashed px-4 text-center transition-colors duration-150 hover:bg-accent/50 has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50", file ? "py-4" : "flex-col py-10", over && "border-flow bg-flow-soft")}
         >
           {file ? <FileSpreadsheet className="size-5 text-flow" aria-hidden /> : <Upload className="size-7 text-muted-foreground" aria-hidden />}
           <span>
@@ -538,7 +538,7 @@ function Check({ p, thing, told, order, busy, back, go }: { p: Preview; thing: "
         </ul>
       )}
       {(old.length > 0 || p.blocked > 0) && (
-        <ul className="grid gap-2 rounded-lg bg-caution/10 px-4 py-3 text-sm">
+        <ul className="grid gap-2 rounded-lg bg-caution-soft px-4 py-3 text-sm">
           {old.map((t) => (
             <li key={t.destination} className="flex gap-2.5">
               <TriangleAlert className="mt-0.5 size-4 shrink-0 text-caution" aria-hidden />
@@ -584,7 +584,7 @@ function Found({ n, of, title, text }: { n: number; of: number; title: string; t
   return (
     <li className="rounded-lg border bg-card p-4">
       <p>
-        <span className="text-2xl leading-none font-semibold tabular-nums">{count(n)}</span> <span className="text-muted-foreground">of {count(of)}</span> {title}
+        <span className="font-display text-2xl leading-none font-semibold tabular-nums">{count(n)}</span> <span className="text-muted-foreground">of {count(of)}</span> {title}
       </p>
       <span aria-hidden className="mt-3 block h-2 overflow-hidden rounded-full bg-secondary">
         <span className="block h-full rounded-full bg-flow transition-[width] duration-500 ease-out" style={{ width: `${(n / of) * 100}%` }} />

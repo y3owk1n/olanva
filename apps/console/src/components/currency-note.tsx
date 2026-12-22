@@ -51,7 +51,7 @@ export function CurrencyNote({ p }: { p: Performance }) {
         </Note>
       )}
       {(lost.length > 0 || ads.length > 0) && (
-        <Note icon={<TriangleAlert className="size-5 shrink-0 text-caution" aria-hidden />} tone="border-caution/40 bg-caution/8">
+        <Note icon={<TriangleAlert className="size-5 shrink-0 text-caution" aria-hidden />} tone="border-caution/40 bg-caution-soft">
           <p className="min-w-0 flex-1 basis-72">
             <span className="font-semibold">
               {[...(lost.length ? [`${list(lost.map((x) => `${plural(x.orders, thing)} worth ${money(x.amount, x.currency)}`))} ${lost.length === 1 && lost[0]!.orders === 1 ? "isn't" : "aren't"} in your sales`] : []), ...(ads.length ? [`${list(ads.map((x) => money(x.amount, x.currency)))} of ad spend isn't counted`] : [])].join(", and ")}.
@@ -68,7 +68,7 @@ export function CurrencyNote({ p }: { p: Performance }) {
         </Note>
       )}
       {p.bare > 0 && (
-        <Note icon={<TriangleAlert className="size-5 shrink-0 text-caution" aria-hidden />} tone="border-caution/40 bg-caution/8">
+        <Note icon={<TriangleAlert className="size-5 shrink-0 text-caution" aria-hidden />} tone="border-caution/40 bg-caution-soft">
           <p className="min-w-0 flex-1 basis-72">
             <span className="font-semibold">
               {plural(p.bare, thing)} came with no currency.

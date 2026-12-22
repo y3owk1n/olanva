@@ -131,7 +131,7 @@ function Row({ w, o, s }: { w: Workspace; o: Overview; s: State }) {
         <Pulse hours={o.hours} />
       </Link>
       <p className="md:text-right">
-        <span className="block text-2xl leading-none font-semibold tabular-nums">{count(o.events)}</span>
+        <span className="block font-display text-2xl leading-none font-semibold tabular-nums">{count(o.events)}</span>
         <span className="text-xs text-muted-foreground">last 24 hours</span>
       </p>
       <ChevronRight className="size-4 text-muted-foreground transition-transform duration-150 ease-out max-md:hidden [@media(hover:hover)]:group-hover:translate-x-0.5" aria-hidden />

@@ -424,7 +424,7 @@ function Worth({ currency, bought, back, won, came }: { currency: string | null;
       {tiles.map((t) => (
         <div key={t.label} className="min-w-40 flex-1 px-5 py-4">
           <dt className="text-sm text-muted-foreground">{t.label}</dt>
-          <dd className="mt-0.5 truncate text-2xl leading-tight font-semibold">{t.value}</dd>
+          <dd className="mt-0.5 truncate font-display text-2xl leading-tight font-semibold">{t.value}</dd>
           {t.note && <dd className="mt-0.5 truncate text-sm text-muted-foreground">{t.note}</dd>}
         </div>
       ))}

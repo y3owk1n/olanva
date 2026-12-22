@@ -127,7 +127,7 @@ export function TrackedEventPage() {
                       )}
                     </div>
                     {warning && (
-                      <Alert className="border-caution/40 bg-caution/8">
+                      <Alert className="border-caution/40 bg-caution-soft">
                         <TriangleAlert className="text-caution" />
                         <AlertDescription className="text-foreground">{warning.message}</AlertDescription>
                       </Alert>
@@ -224,7 +224,7 @@ function Way({ t, d, edit, setUp }: { t: Tracked; d: Draft; edit: boolean; setUp
         ) : (
           <>
             <p role="status" className="flex items-baseline gap-1.5">
-              <span className="text-2xl leading-none font-semibold">{count(t.count)}</span> in 30 days
+              <span className="font-display text-2xl leading-none font-semibold">{count(t.count)}</span> in 30 days
             </p>
             <p className={cn(t.stage === "quiet" ? "text-caution" : "text-muted-foreground")}>
               {t.stage === "quiet" ? "Stopped, last one" : "Latest"} {ago(t.lastSeenAt!)}.{" "}
