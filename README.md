@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.svg">
+  <img src="docs/images/logo.svg" alt="Fluxwren, a wren whose tail is three streams" width="72">
+</picture>
+
 # Fluxwren
 
 An open source, self-hosted customer data platform built for marketers.
