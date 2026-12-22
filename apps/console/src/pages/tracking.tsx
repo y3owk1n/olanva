@@ -4,7 +4,8 @@ import { ArrowRight, Check, ChevronRight, CircleAlert, CircleDashed, Clock, List
 import { PageHeader } from "@/app/shell";
 import { PersonalTraits, Problems, UNPLANNED, useProblems, type Plan } from "@/components/event-checks";
 import { useEventNames } from "@/components/event-picker";
-import { decode, describe, openSite, source, type Handed } from "@/components/site-rules";
+import { SiteChoice } from "@/components/site-choice";
+import { decode, describe, onSite, openSite, source, type Handed } from "@/components/site-rules";
 import { SitePage, TrackSomething } from "@/components/track-something";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -254,6 +255,7 @@ function FromSite() {
   const draft = useDraft();
   const navigate = useNavigate();
   const [handed, setHanded] = useState<Handed | null>(null);
+  const [site, setSite] = useState("");
   // Read once, then taken out of the address.
   useEffect(() => {
     const take = () => {
@@ -267,7 +269,8 @@ function FromSite() {
     return () => removeEventListener("hashchange", take);
   }, []);
   if (!handed) return null;
-  const { rule } = handed;
+  // Only the site chosen here, as one button is often on several.
+  const rule = { ...handed.rule, trigger: onSite(handed.rule.trigger, site) };
   const details = Object.entries(rule.properties);
   return (
     <section aria-label="Picked on your site" className="mb-8 flex animate-in flex-wrap items-center gap-x-6 gap-y-4 rounded-xl border-2 border-draft/50 bg-card p-5 duration-300 ease-out fade-in slide-in-from-top-2">
@@ -277,6 +280,7 @@ function FromSite() {
         <p className="mt-0.5">{describe(rule.trigger, ruleName(handed.id))}.</p>
         {details.length > 0 && <p className="mt-1 text-sm text-muted-foreground">With {details.map(([k, x]) => `${k} from ${source(x)}`).join(", and ")}.</p>}
       </div>
+      <SiteChoice value={site} onChange={setSite} />
       <div className="flex gap-2">
         <Button type="button" variant="ghost" onClick={() => setHanded(null)}>
           Discard

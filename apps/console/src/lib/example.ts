@@ -72,6 +72,7 @@ export function examplePerformance(side: Side, currency: string | null): Perform
     from: series[0]!.day,
     to: series.at(-1)!.day,
     only: null,
+  sites: 1,
     kind: side,
     views: [side],
     also: null,

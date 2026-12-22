@@ -6,7 +6,7 @@ import { cspReports, deliveries, drafts, events, replays, sources, violations, w
 import { configSchema, route, type Config, type Unrouted } from "@olanva/config";
 import { commerce, STANDARD_EVENTS } from "@olanva/spec";
 import type { DestinationModule } from "@olanva/destinations";
-import { cameBy, roomy } from "@olanva/insights";
+import { cameBy, roomy, sitesOf } from "@olanva/insights";
 import { stillIn } from "./actor.js";
 import { audit } from "./audit.js";
 import { published, versionConfig } from "./drafts.js";
@@ -96,11 +96,12 @@ export function observe(deps: ApiDeps) {
     const next = rows.length === limit ? String(rows.at(-1)!.id) : null;
     // What to call each person, and what each event was about, so a row reads without opening it.
     const ids = [...new Set(rows.map((r) => r.profile).filter((x): x is string => !!x))];
+    const own = await c.get("ws")((tx) => sitesOf(tx, ws));
     const named = new Map((await c.get("ws")((tx) => labels(tx, ws, ids))).map((p) => [p.id, p.name ?? p.email]));
     return c.json({
       events: rows.map(({ id: _, properties, profile, context, ...e }) => {
         const about = commerce(properties ?? {});
-        const came = context ? cameBy({ ...(context.campaign && { campaign: context.campaign }), ...(context.page && { page: context.page }) }) : null;
+        const came = context ? cameBy({ ...(context.campaign && { campaign: context.campaign }), ...(context.page && { page: context.page }) }, own) : null;
         const page = e.type === "page" ? (properties?.["title"] ?? properties?.["path"]) : null;
         return {
           ...e,

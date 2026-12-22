@@ -535,6 +535,23 @@ test("B316 B317 B318 B320 sales split by page, country, device and ad, and a pag
   expect(await only("page=/nowhere")).toEqual([0, 0, 0, 0, null]);
 });
 
+test("B329 several sites in one business are told apart, and going from one to another isn't being sent by someone else", async () => {
+  const s = await setup();
+  await seedSource(h.t.db, "browser", ["https://www.lp.example"], s.ws, "landing");
+  const ad = { source: "facebook", medium: "paid_social", name: "spring" };
+  await s.visit("a", 3, { url: "https://www.lp.example/", campaign: ad }, [order(100, "s1")]);
+  await s.visit("b", 2, { url: "https://shop.example/", referrer: "https://blog.example/" }, [order(40, "s2")]);
+  // An hour later on the other site, with a link between them. It says nothing of how they came.
+  await s.visit("a", 2.9, { url: "https://shop.example/cart", referrer: "https://lp.example/" }, [order(7, "s3")]);
+  const rows = async (k: string, q = "") => (await s.mia.get(`${s.path}/breakdown?by=${k}&days=7${q}`)).body.rows.map((r: any) => [r.name, r.note, r.visitors, r.sales]);
+  expect(await rows("site")).toEqual([["lp.example", null, 1, 107], ["shop.example", null, 2, 40]]);
+  // Two home pages stay two.
+  expect(await rows("page")).toEqual([["/", "lp.example", 1, 107], ["/", "shop.example", 1, 40], ["/cart", "shop.example", 1, 0]]);
+  expect(await rows("host")).toEqual([[null, null, 1, 107], ["blog.example", null, 1, 40]]);
+  const p = await s.performance("days=7&site=lp.example");
+  expect([p.sites, p.totals.sales, p.totals.visitors]).toEqual([2, 107, 1]);
+});
+
 test("B319 B321 any whole days can be asked for, where the viewer is, and who is here now", async () => {
   const s = await setup();
   await s.visit("v1", 3, {}, [order(100, "d1")]);

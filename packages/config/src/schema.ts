@@ -187,11 +187,13 @@ const regex = z
   }, "not a valid regular expression");
 const urlMatch = z
   .strictObject({
+    // One of the business's sites, without www (B329).
+    host: z.string().regex(/^(?!www\.)[a-z0-9.-]{1,253}$/, "a site's name in lowercase, such as shop.example").optional(),
     path: z.strictObject({ op: z.enum(["equals", "prefix", "contains"]), value: z.string().min(1).max(500) }).optional(),
     query: z.strictObject({ param: z.string().min(1).max(100), value: z.string().max(500).optional() }).optional(),
     regex: regex.optional(),
   })
-  .refine((u) => u.path || u.query || u.regex, "a path, a query parameter or a pattern to match");
+  .refine((u) => u.host || u.path || u.query || u.regex, "a site, a path, a query parameter or a pattern to match");
 const extractor = z.discriminatedUnion("from", [
   z.strictObject({ from: z.literal("url"), part: z.enum(["href", "path", "host", "hash"]) }),
   z.strictObject({ from: z.literal("query"), param: z.string().min(1).max(100) }),

@@ -143,7 +143,7 @@ export function PerformancePage() {
         </NothingYet>
       ) : (
         <Report p={p} model={model} faded={q.isPlaceholderData} onModel={(m) => set({ credit: m === "first" ? m : null })} narrow={narrow} notes={notes} beside={p.kind === "shop" && <ComeBack days={days} model={model} only={only} />}>
-          <Closer days={days} model={model} view={view} only={only} narrow={narrow} />
+          <Closer sites={p.sites} days={days} model={model} view={view} only={only} narrow={narrow} />
         </Report>
       )}
     </>

@@ -47,6 +47,22 @@ function within(rule: AudienceRule): string[] {
 
 const without = <T extends object, K extends keyof T>(o: T, ...keys: K[]): Omit<T, K> => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k as K))) as Omit<T, K>;
 
+// The next client has other sites, so what was caught on one of this client's is caught on any.
+function anySite(rules: Config["rules"]): Config["rules"] {
+  const out: Config["rules"] = {};
+  for (const [id, r] of Object.entries(rules)) {
+    if (r.trigger.on === "dataLayer" || !r.trigger.url?.host) {
+      out[id] = r;
+      continue;
+    }
+    const { url, ...trigger } = r.trigger;
+    const { host: _, ...rest } = url;
+    if (Object.keys(rest).length) out[id] = { ...r, trigger: { ...r.trigger, url: rest } };
+    else if (trigger.on !== "page") out[id] = { ...r, trigger };
+  }
+  return out;
+}
+
 export function bareSetup(s: Setup, parts: readonly SetupPart[] = SETUP_PARTS): { setup: Setup; left: Left[] } {
   const left: Left[] = [];
   const has = (p: SetupPart) => parts.includes(p);
@@ -61,7 +77,7 @@ export function bareSetup(s: Setup, parts: readonly SetupPart[] = SETUP_PARTS): 
     );
   const c = s.config;
 
-  const rules = has("page") ? clean("rules", c.rules) : {};
+  const rules = has("page") ? anySite(clean("rules", c.rules)) : {};
   // An event picked on the page has to be planned.
   const planned = has("tracking") ? c.plan : Object.fromEntries(Object.entries(c.plan).filter(([e]) => Object.values(rules).some((r) => r.event === e)));
   // The source an event waits for is this client's.

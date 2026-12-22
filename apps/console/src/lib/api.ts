@@ -105,7 +105,7 @@ export type PlanEntry = {
   [k: string]: unknown;
 };
 export type ViolationRule = { event: string; rule: string; action: "flag" | "block"; message: string; sample: unknown; lastSeenAt: string; total: number; days: { day: string; count: number }[] };
-export type UrlMatch = { path?: { op: "equals" | "prefix" | "contains"; value: string }; query?: { param: string; value?: string }; regex?: string };
+export type UrlMatch = { host?: string; path?: { op: "equals" | "prefix" | "contains"; value: string }; query?: { param: string; value?: string }; regex?: string };
 export type Extractor =
   | { from: "url"; part: "href" | "path" | "host" | "hash" }
   | { from: "query"; param: string }

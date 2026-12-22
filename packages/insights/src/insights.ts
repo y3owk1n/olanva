@@ -4,6 +4,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { events, profiles, sources, workspaces, type Tx } from "@olanva/db";
 import { commerce } from "@olanva/spec";
 import { cameBy, channelOf, platformOf, siteOf, type Touch } from "./channels.js";
+import { sitesOf } from "./sites.js";
 import type { Spend, Totals } from "./words.js";
 
 const DAY = 86_400_000;
@@ -133,7 +134,7 @@ async function credit(tx: Tx, w: Window, model: Model, keep: SQL) {
   await tx.execute(sql`create temp table ol_earned on commit drop as
     with firsts as (select ${person} as person, min(${happened}) as at from events e ${known} where e.workspace_id = ${ws} and e.name = 'Lead Created' and ${leads}::boolean group by 1),
     anchored as (select s.*, least(s.bought, coalesce(f.at, s.bought)) as anchor from ol_sold s left join firsts f on f.person = s.person ${w.only ? sql`` : sql`where s.at >= ${iso(w.from)}`})
-    select s.kind, s.id, s.at, s.value, s.n, v.person is not null as found, v.source, v.medium, v.campaign, v.click, v.host, v.content, v.term, v.page, v.country, v.device
+    select s.kind, s.id, s.at, s.value, s.n, v.person is not null as found, v.source, v.medium, v.campaign, v.click, v.host, v.content, v.term, v.site, v.page, v.country, v.device
     from anchored s left join lateral (
       select v.*, (source is null and click is null and host is null) as direct from visits v
       where workspace_id = ${ws} and v.person = s.person and v.until > s.anchor - make_interval(days => ${look}::int) and v.at > s.anchor - make_interval(days => ${look}::int) and v.at <= s.anchor + interval '1 minute' and v.at < ${iso(w.to)}
@@ -158,7 +159,7 @@ export type Window = { ws: string; conversion: string; kind: "shop" | "leads"; m
 
 // B318: only the visits, and what they brought, that came by one channel, began on one page and so on.
 // An empty value is the ones that don't say.
-export const FACTS = ["channel", "campaign", "content", "term", "page", "country", "device", "host"] as const;
+export const FACTS = ["channel", "campaign", "content", "term", "site", "page", "country", "device", "host"] as const;
 export type Fact = (typeof FACTS)[number];
 export type Only = Partial<Record<Fact, string>>;
 
@@ -346,6 +347,8 @@ export async function performance(tx: Tx, w: Window, model: Model) {
     from: list[0]!,
     to: list.at(-1)!,
     only: w.only ?? null,
+    // How many sites the business has, as one needs no telling apart (B329).
+    sites: (await sitesOf(tx, ws)).size,
     kind: w.kind,
     views: w.views,
     also: w.also,
@@ -372,7 +375,7 @@ export async function performance(tx: Tx, w: Window, model: Model) {
   };
 }
 
-export const BY = ["page", "exit", "country", "device", "content", "term", "host"] as const;
+export const BY = ["site", "page", "exit", "country", "device", "content", "term", "host"] as const;
 export type By = (typeof BY)[number];
 export type Broken = { name: string | null; note: string | null; visitors: number; visits: number; quick: number; orders: number; won: number; sales: number };
 
@@ -386,8 +389,9 @@ export async function breakdown(tx: Tx, w: Window, model: Model, by: By): Promis
   await roomy(tx);
   const keep = await kept(tx, w, w.from);
   const name = sql.identifier(by);
-  // An ad's name alone rarely says whose it was.
-  const note = by === "content" ? sql`campaign` : sql`null::text`;
+  // An ad's name alone rarely says whose it was, nor a path which site it is on.
+  const several = (by === "page" || by === "exit") && (await sitesOf(tx, ws)).size > 1;
+  const note = by === "content" ? sql`campaign` : several ? sql.identifier(by === "page" ? "site" : "exit_site") : sql`null::text`;
   const sold = by !== "exit";
   if (sold) {
     await gather(tx, ws, leads ? ["lead", "won"] : ["order"], w.from, w.to, currency, !leads);
@@ -467,7 +471,8 @@ export async function returning(tx: Tx, w: Window, model: Model) {
 
 // B321: who is on the site now: anyone who did something in the last five minutes.
 export async function here(tx: Tx, ws: string, now: number) {
-  const rows = (await tx.execute<Touch & { exit: string | null; country: string | null; n: number }>(sql`select source, medium, click, host, exit, country, count(distinct person)::int as n from visits where workspace_id = ${ws} and until > ${iso(now - 5 * 60_000)} group by 1, 2, 3, 4, 5, 6`)).rows;
+  const several = (await sitesOf(tx, ws)).size > 1;
+  const rows = (await tx.execute<Touch & { exit: string | null; country: string | null; n: number }>(sql`select source, medium, click, host, ${several ? sql`coalesce(exit_site, '') || exit` : sql`exit`} as exit, country, count(distinct person)::int as n from visits where workspace_id = ${ws} and until > ${iso(now - 5 * 60_000)} group by 1, 2, 3, 4, 5, 6`)).rows;
   const top = (f: (r: (typeof rows)[number]) => string | null) => {
     const m = new Map<string | null, number>();
     for (const r of rows) m.set(f(r), (m.get(f(r)) ?? 0) + r.n);
@@ -645,6 +650,7 @@ export async function story(tx: Tx, ws: string, id: string) {
   type Did = { eventId: string; at: Date; type: string; name: string | null; products: { id: string; name: string | null }[]; value: number | null; currency: string | null; page: string | null };
   // place is where something off the site was, or the app that told of it.
   type Visit = { at: Date; until: Date; channel: string | null; campaign: string | null; source: string; place: string | null; did: Did[] };
+  const own = await sitesOf(tx, ws);
   const out: Visit[] = [];
   const seen = new Set<string>();
   let visit: Visit | undefined;
@@ -659,7 +665,7 @@ export async function story(tx: Tx, ws: string, id: string) {
     const body = r.body as Body;
     const context = body.context as { offline?: string; connector?: { title?: string } } | undefined;
     const place = context?.offline ?? (r.module === "csv" ? "file" : r.from === "connector" ? (context?.connector?.title ?? r.source) : null);
-    const came = r.from === "browser" ? cameBy(body.context) : undefined;
+    const came = r.from === "browser" ? cameBy(body.context, own) : undefined;
     // Won back by another campaign, it is another visit, as Performance counts it.
     const back = !!visit && !!came?.by && landed.has(visit) && came.by !== by;
     // What happened in a store is no part of a visit to the site.

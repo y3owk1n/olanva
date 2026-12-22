@@ -5,9 +5,11 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { hostOf } from "@olanva/insights/channels";
 import { Reveal } from "@/components/reveal";
 import { call, type CodelessRule, type Extractor, type Trigger } from "@/lib/api";
 import { showError } from "@/lib/workspace";
+import { SiteChoice, useSites } from "@/components/site-choice";
 
 const TRIGGERS: Record<Trigger["on"], string> = {
   page: "A page opens",
@@ -44,12 +46,12 @@ export function describe(t: Trigger, name?: string): string {
   }
 }
 
-function urlText(u: { path?: { op: keyof typeof PATH_OPS; value: string }; query?: { param: string; value?: string }; regex?: string }): string {
+function urlText(u: { host?: string; path?: { op: keyof typeof PATH_OPS; value: string }; query?: { param: string; value?: string }; regex?: string }): string {
   const parts = [];
   if (u.path) parts.push(u.path.op === "equals" ? `the page ${u.path.value}` : `a page whose address ${PATH_OPS[u.path.op]} ${u.path.value}`);
   if (u.query) parts.push(u.query.value === undefined ? `links with ${u.query.param}` : `links where ${u.query.param} is ${u.query.value}`);
   if (u.regex) parts.push(`addresses matching ${u.regex}`);
-  return parts.join(" and ");
+  return [parts.join(" and ") || (u.host ? "any page" : ""), u.host].filter(Boolean).join(" on ");
 }
 
 export function source(x: Extractor): string {
@@ -69,6 +71,11 @@ export function source(x: Extractor): string {
   }
 }
 
+// The same trigger, counted on one site alone.
+export function onSite(t: Trigger, host: string): Trigger {
+  return host && t.on !== "dataLayer" ? { ...t, url: { ...t.url, host } } : t;
+}
+
 export type Kind = "page" | "dataLayer" | "element";
 
 // A rule written here: a page that opens, a tag manager event, or by hand for an element.
@@ -78,6 +85,11 @@ export function RuleForm({ event, kind, busy, add }: { event: string; kind: Kind
   const [selector, setSelector] = useState("");
   const [op, setOp] = useState<keyof typeof PATH_OPS>("contains");
   const [value, setValue] = useState("");
+  const [chosen, setSite] = useState<string>();
+  // A pasted address says which site by itself.
+  const typed = useSites().find((s) => s === hostOf(value));
+  const site = chosen ?? typed ?? "";
+  const host = site ? { host: site } : {};
   const [identify, setIdentify] = useState("");
   const [contact, setContact] = useState<"email" | "phone">("email");
   const [properties, setProperties] = useState<Record<string, Extractor>>({});
@@ -85,11 +97,11 @@ export function RuleForm({ event, kind, busy, add }: { event: string; kind: Kind
 
   function trigger(): Trigger | string {
     const v = value.trim();
-    if (on === "page") return v ? { on, url: { path: { op, value: v.replace(/^https?:\/\/[^/]+(?=\/)/, "") } } } : "Say which page, such as /thank-you.";
+    if (on === "page") return v ? { on, url: { ...host, path: { op, value: v.replace(/^https?:\/\/[^/]+(?=\/)/, "") } } } : "Say which page, such as /thank-you.";
     if (on === "dataLayer") return v ? { on, event: v } : "Give the name it has in Google Tag Manager, such as purchase.";
     if (!selector.trim()) return "Give a CSS selector, such as .add-to-cart.";
-    if (on === "submit" && identify.trim()) return { on, selector: selector.trim(), identify: { field: identify.trim(), kind: contact } };
-    return { on, selector: selector.trim() } as Trigger;
+    if (on === "submit" && identify.trim()) return { on, selector: selector.trim(), ...(site && { url: host }), identify: { field: identify.trim(), kind: contact } };
+    return { on, selector: selector.trim(), ...(site && { url: host }) } as Trigger;
   }
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -172,6 +184,7 @@ export function RuleForm({ event, kind, busy, add }: { event: string; kind: Kind
           )}
         </>
       )}
+      {kind !== "dataLayer" && <SiteChoice value={site} onChange={setSite} />}
       <Reveal label="Send details with it, such as a price">
         <div className="mt-3">
           <Properties properties={properties} set={setProperties} />

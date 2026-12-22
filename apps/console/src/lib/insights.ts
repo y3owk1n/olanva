@@ -5,9 +5,9 @@ import { get } from "@/lib/api";
 import { useWorkspace } from "@/lib/workspace";
 
 // B318: the facts of a visit a report can be narrowed to.
-export type Fact = "channel" | "campaign" | "content" | "term" | "page" | "country" | "device" | "host";
+export type Fact = "channel" | "campaign" | "content" | "term" | "site" | "page" | "country" | "device" | "host";
 export type Only = Partial<Record<Fact, string>>;
-export const FACTS: Record<Fact, string> = { channel: "Channel", campaign: "Campaign", content: "Ad", term: "Search words", page: "Landing page", country: "Country", device: "Device", host: "Site before" };
+export const FACTS: Record<Fact, string> = { channel: "Channel", campaign: "Campaign", content: "Ad", term: "Search words", site: "Site", page: "Landing page", country: "Country", device: "Device", host: "Linked from" };
 
 type Brought = { visitors: number; orders: number; qualified: number; won: number; sales: number };
 export * from "@olanva/insights/words";
@@ -19,6 +19,8 @@ export type Performance = {
   from: string;
   to: string;
   only: Only | null;
+  // How many sites the business has (B329).
+  sites: number;
   kind: Side;
   // The sides the workspace sells by, and one it gets events for but does not show (B251).
   views: Side[];
@@ -136,7 +138,7 @@ export function useJourneys(days: string, model: Model, steps: string[], view: S
 }
 
 // B320: visitors and sales by one fact of the visit.
-export type By = "page" | "exit" | "country" | "device" | "content" | "term" | "host";
+export type By = "site" | "page" | "exit" | "country" | "device" | "content" | "term" | "host";
 export type Broken = { name: string | null; note: string | null; visitors: number; visits: number; quick: number; orders: number; won: number; sales: number };
 export function useBreakdown(by: By, days: string, model: Model, view: Side, only: Only) {
   const { path } = useWorkspace();
@@ -177,7 +179,7 @@ export const countryName = (code: string) => {
 };
 const DEVICES: Record<string, string> = { phone: "Phones", tablet: "Tablets", computer: "Computers" };
 // A fact's value as people say it. Empty is the visits that don't say.
-export const factName = (f: Fact | By, v: string | null) => (!v ? { page: "No page known", exit: "No page known", country: "Not known", device: "Not known", content: "No ad named", term: "No words named", host: "No site before", channel: "Not known", campaign: "No campaign" }[f] : f === "country" ? countryName(v) : f === "device" ? (DEVICES[v] ?? v) : v);
+export const factName = (f: Fact | By, v: string | null) => (!v ? { site: "Not known", page: "No page known", exit: "No page known", country: "Not known", device: "Not known", content: "No ad named", term: "No words named", host: "No link known", channel: "Not known", campaign: "No campaign" }[f] : f === "country" ? countryName(v) : f === "device" ? (DEVICES[v] ?? v) : v);
 
 // find is asked of the server, which looks through every company and not only those listed.
 export function useCompanies(days: string, find: string) {

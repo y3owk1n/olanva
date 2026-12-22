@@ -848,6 +848,9 @@ export const visits = pgTable(
     page: text(),
     exit: text(),
     pages: integer().notNull().default(0),
+    // Which of the business's own sites it began on, and which it was last on (B329).
+    site: text(),
+    exitSite: text(),
     // phone, tablet or computer, and a country as two letters (B317).
     device: text(),
     country: text(),

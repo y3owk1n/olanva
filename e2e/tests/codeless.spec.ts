@@ -71,6 +71,16 @@ test("B160 rules on a URL, a click, a form submit and an element coming into vie
   expect(w.byRule("elsewhere")).toEqual([]);
 });
 
+test("B329 a rule for one of several sites counts nothing on the others", async ({ page }) => {
+  const thanks = (host: string) => ({ event: "Lead Created", trigger: { on: "page", url: { host, path: { op: "equals", value: "/thanks" } } }, properties: {} });
+  await publish({ ...granted, rules: { here: thanks("127.0.0.1"), there: thanks("lp.example") } });
+  page_("/thanks", "<h1>Thanks</h1>");
+  const w = watch(page);
+  await page.goto(`${site.origin}/thanks`);
+  await expect.poll(() => w.byRule("here").length, { timeout: 10_000 }).toBe(1);
+  expect(w.byRule("there")).toEqual([]);
+});
+
 test("B160 a page rule reads the page once it has loaded: with the tag in the head, and after a route change", async ({ page }) => {
   const name = { from: "text", selector: "h1" };
   await publish({

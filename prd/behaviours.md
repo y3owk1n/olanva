@@ -773,6 +773,10 @@ payload a destination module produces. The tag is the build order step in
 - B320 [12] Performance shows visitors, how many left at once, orders and sales by landing page,
   country, device, ad, search words and the site before, and which pages people leave from.
   Each split adds up to the sales whose visit is known.
+- B329 [12] A workspace can have several sites, such as a shop and its landing pages. Performance
+  splits and narrows by site, a page says which site it is on, and a visitor who goes from one to
+  another isn't counted as sent by someone else. An event caught with no code can count on one
+  site alone.
 - B321 [12] Performance says how many people did something on the site in the last five minutes,
   what they look at, how they came and from which countries.
 - B322 [12] Someone who may edit notes what happened on a day, and it stands on Performance's

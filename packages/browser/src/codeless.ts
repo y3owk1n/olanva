@@ -5,7 +5,7 @@ import { onPage } from "./navigation.js";
 // read on submit only and only with the identity purpose granted.
 
 type Props = Record<string, unknown>;
-type UrlMatch = { path?: { op: "equals" | "prefix" | "contains"; value: string }; query?: { param: string; value?: string }; regex?: string };
+type UrlMatch = { host?: string; path?: { op: "equals" | "prefix" | "contains"; value: string }; query?: { param: string; value?: string }; regex?: string };
 type Extractor =
   | { from: "url"; part: "href" | "path" | "host" | "hash" }
   | { from: "query"; param: string }
@@ -79,7 +79,8 @@ function matches(el: Element, selector: string): Element | null {
 
 function urlMatches(u: UrlMatch | undefined): boolean {
   if (!u) return true;
-  const { pathname, search, href } = location;
+  const { hostname, pathname, search, href } = location;
+  if (u.host && hostname.replace(/^www\./, "") !== u.host) return false;
   if (u.path) {
     const v = u.path.value;
     if (!(u.path.op === "equals" ? pathname === v : u.path.op === "prefix" ? pathname.startsWith(v) : pathname.includes(v))) return false;

@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { and, eq } from "drizzle-orm";
-import { asSystem, events, fxRates, workspaces } from "@olanva/db";
+import { asSystem, events, fxRates, sources, workspaces } from "@olanva/db";
 import { fakeVendor, freshWarehouseDatabase, via, type FakeVendor } from "@olanva/testkit";
 import { startConsole, type ConsoleApp } from "../fixtures/console.js";
 
@@ -2240,6 +2240,38 @@ test("B318 B319 B320 B327 a marketer narrows Performance to one country and othe
   await expect(numbers).toContainText("$140");
   await page.setViewportSize({ width: 390, height: 800 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});
+
+test("B329 a marketer compares the shop with its landing pages, and catches an event on one site alone", async ({ page }) => {
+  const lea = await app.user("Lea");
+  const ws = await app.workspace("Lea's shop", [[lea, "owner"]]);
+  const { fromWeb, consent } = await app.sources(ws);
+  await asSystem(app.t.db, (tx) => tx.update(sources).set({ origins: ["https://shop.example", "https://lp.example"] }).where(and(eq(sources.workspaceId, ws), eq(sources.type, "browser"))));
+  for (const [who, site, value] of [["l", "lp.example", 100], ["s", "shop.example", 40]] as const) {
+    const me = await consent(["analytics", "marketing"]);
+    const base = { anonymousId: me.anonymousId, context: { ...me.context, page: { url: `https://${site}/`, referrer: "" } } };
+    expect((await fromWeb([{ type: "page", messageId: `lea-p-${who}`, ...base }, { type: "track", event: "Order Completed", messageId: `lea-o-${who}`, properties: { order_id: `lea-${who}`, value, currency: "USD" }, ...base }], me.cookie)).status).toBe(200);
+  }
+  await app.work();
+  await signIn(page, lea);
+  await page.goto(`${app.url}/w/${ws}/performance`);
+  const pages = page.getByRole("table", { name: "Landing pages" });
+  await expect(pages.getByRole("row").nth(1)).toContainText("lp.example");
+  if (process.env["SHOTS"]) await page.screenshot({ path: `${process.env["SHOTS"]}/sites-pages.png`, fullPage: true });
+  await page.getByRole("tab", { name: "Your sites" }).click();
+  await page.getByRole("table", { name: "Your sites" }).getByRole("button", { name: "lp.example" }).click();
+  await expect(page.getByRole("region", { name: "Your numbers" })).toContainText("$100");
+  await expect(page.getByRole("list", { name: "Only showing" })).toContainText("lp.example");
+  if (process.env["SHOTS"]) await page.screenshot({ path: `${process.env["SHOTS"]}/sites.png`, fullPage: true });
+
+  await page.goto(`${app.url}/w/${ws}/tracking`);
+  const dialog = await trackNew(page, "Brochure Downloaded", /^When a page opens/);
+  // A pasted address says the site by itself.
+  await dialog.getByLabel("Which page?").fill("https://lp.example/thanks");
+  await expect(dialog.getByRole("combobox", { name: "On which site?" })).toHaveText("lp.example");
+  if (process.env["SHOTS"]) await page.screenshot({ path: `${process.env["SHOTS"]}/sites-rule.png` });
+  await dialog.getByRole("button", { name: "Add it" }).click();
+  await expect(page.getByRole("list", { name: "Where it is" })).toContainText("When someone opens a page whose address contains /thanks on lp.example");
 });
 
 test("B322 B323 a marketer notes what happened, and sends a client a link that needs no account", async ({ page, browser }) => {
