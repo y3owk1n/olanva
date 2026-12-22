@@ -28,8 +28,21 @@ workspace with two months of a small shop's traffic.
 | http://localhost:8082 | The collector |
 
 To open the console from another machine, start it with
-`FW_PUBLIC_URL=http://<that name>:5173 pnpm dev`. To fill another workspace, stop
-it and run `pnpm seed --workspace <id>`. Settings are in `dev.env`.
+`FW_PUBLIC_URL=http://<that name>:5173 pnpm dev`. With Tailscale it can be https:
+
+```sh
+tailscale serve --bg --https=443 http://localhost:5173
+tailscale serve --bg --https=8443 http://localhost:8070
+tailscale serve --bg --https=8444 http://localhost:8082
+H=https://<machine>.<tailnet>.ts.net
+FW_PUBLIC_URL=$H FW_COLLECTOR_URL=$H:8444 pnpm dev
+```
+
+Then add `$H:8443` to the website's addresses under Sources, so the demo's visits
+count. `tailscale serve reset` undoes the first part.
+
+To fill another workspace, stop it and run `pnpm seed --workspace <id>`. Settings
+are in `dev.env`.
 
 A change in `integrations/` needs a restart to show.
 
