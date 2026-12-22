@@ -25,6 +25,7 @@ import { useAsked } from "@/lib/asked";
 import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
 import { atLeast } from "@/components/rules";
 import { TextField } from "@/components/text-field";
+import { AskAssistant } from "@/components/ask-assistant";
 import { AccessList, AddPerson, type Given } from "@/components/access-list";
 
 export function Settings() {
@@ -34,10 +35,11 @@ export function Settings() {
     <>
       <PageHeader title="Settings" />
       <Tabs value={params.get("tab") ?? "general"} onValueChange={(t) => setParams(t === "general" ? {} : { tab: t })}>
-        <TabsList className="mb-6">
+        <TabsList className="mb-6 max-w-full justify-start overflow-x-auto">
           <TabsTrigger value="general">General</TabsTrigger>
           <TabsTrigger value="money">Money</TabsTrigger>
           <TabsTrigger value="people">People</TabsTrigger>
+          <TabsTrigger value="assistant">AI assistant</TabsTrigger>
           <TabsTrigger value="keys">API keys</TabsTrigger>
         </TabsList>
         <TabsContent value="general">
@@ -49,6 +51,9 @@ export function Settings() {
         </TabsContent>
         <TabsContent value="people">
           <Members />
+        </TabsContent>
+        <TabsContent value="assistant">
+          <AskAssistant />
         </TabsContent>
         <TabsContent value="keys">
           <Keys />
@@ -156,7 +161,7 @@ function Members() {
   );
 }
 
-function Shown({ title, value, note }: { title: string; value: string; note: string }) {
+export function Shown({ title, value, note }: { title: string; value: string; note: string }) {
   return (
     <UiField>
       <FieldLabel>{title}</FieldLabel>
@@ -220,7 +225,7 @@ function Keys() {
                 <ItemContent>
                   <ItemTitle>{k.name}</ItemTitle>
                   <ItemDescription>
-                    Ends in <span className="font-mono">{k.last4}</span>. Last used {ago(k.lastUsedAt)}
+                    Ends in <span className="font-mono">{k.last4}</span>. Last used {ago(k.lastUsedAt)}{k.reports && ". Reads the reports only"}
                   </ItemDescription>
                 </ItemContent>
                 <ItemActions>

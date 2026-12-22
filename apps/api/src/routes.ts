@@ -519,7 +519,7 @@ export function routes(deps: ApiDeps) {
   w.get("/keys", async (c) => {
     const rows = await c.get("ws")((tx) =>
       tx
-        .select({ id: apiKeys.id, name: apiKeys.name, last4: apiKeys.last4, createdAt: apiKeys.createdAt, lastUsedAt: apiKeys.lastUsedAt })
+        .select({ id: apiKeys.id, name: apiKeys.name, last4: apiKeys.last4, reports: apiKeys.reports, createdAt: apiKeys.createdAt, lastUsedAt: apiKeys.lastUsedAt })
         .from(apiKeys)
         .where(and(eq(apiKeys.workspaceId, c.get("member").workspaceId), eq(apiKeys.userId, c.get("actor").userId)))
         .orderBy(desc(apiKeys.createdAt)),
@@ -528,10 +528,10 @@ export function routes(deps: ApiDeps) {
   });
   w.post("/keys", async (c) => {
     const m = c.get("member");
-    const { name } = await body(c.req.raw, z.object({ name: z.string().trim().min(1).max(100) }));
+    const { name, reports } = await body(c.req.raw, z.object({ name: z.string().trim().min(1).max(100), reports: z.boolean().default(false) }));
     const key = newApiKey();
     const [k] = await c.get("ws")((tx) =>
-      tx.insert(apiKeys).values({ workspaceId: m.workspaceId, userId: c.get("actor").userId, name, hash: hashSecret(key), last4: hint(key), createdAt: deps.now() }).returning({ id: apiKeys.id }),
+      tx.insert(apiKeys).values({ workspaceId: m.workspaceId, userId: c.get("actor").userId, name, reports, hash: hashSecret(key), last4: hint(key), createdAt: deps.now() }).returning({ id: apiKeys.id }),
     );
     return c.json({ id: k!.id, name, key }, 201);
   });

@@ -446,6 +446,8 @@ export const apiKeys = pgTable(
     name: text().notNull(),
     hash: text().notNull(),
     last4: text().notNull(),
+    // B326: sees the reports and nothing else, whatever its owner may do.
+    reports: boolean().notNull().default(false),
     createdAt: timestamp({ withTimezone: true }).notNull(),
     lastUsedAt: timestamp({ withTimezone: true }),
   },

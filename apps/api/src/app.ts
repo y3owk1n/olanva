@@ -6,6 +6,7 @@ import { isAPIError } from "better-auth/api";
 import { Hono } from "hono";
 import { compress } from "hono/compress";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
+import { assistant } from "./assistant.js";
 import { signIn } from "./accounts.js";
 import { actor } from "./actor.js";
 import { ApiError, type ApiDeps, type Env } from "./context.js";
@@ -35,6 +36,7 @@ export function createApi(deps: ApiDeps) {
   app.route("/api/v1/share", openShare(deps));
   app.use("/api/v1/*", actor(deps));
   app.route("/api/v1", routes(deps));
+  app.route("/", assistant(deps, (req) => app.fetch(req)));
   // B291: open to anyone, as it is this repo's own code.
   app.get("/plugin-kit.tgz", async (c) => c.body(new Uint8Array(await packedKit()), 200, { "content-type": "application/gzip", "cache-control": "no-cache" }));
   if (deps.consoleDir) {

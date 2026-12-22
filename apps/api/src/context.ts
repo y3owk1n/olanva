@@ -50,6 +50,8 @@ export type Actor = {
   instanceAdmin: boolean;
   // Set when the request came with an API key, which is bound to one workspace.
   keyWorkspace?: string;
+  // That key only reads the reports (B326).
+  keyReports?: true;
 };
 
 export type Member = { workspaceId: string; role: Role; approver: boolean };

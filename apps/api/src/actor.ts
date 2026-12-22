@@ -4,13 +4,13 @@ import { access, apiKeys, asSystem, hashSecret, inWorkspace } from "@olanva/db";
 import { COMPANY } from "@olanva/auth";
 import { owesTwoStep } from "./accounts.js";
 import { lasts } from "./directory.js";
-import { ApiError, type ApiDeps, type Env } from "./context.js";
+import { ApiError, type Actor, type ApiDeps, type Env } from "./context.js";
 
 const SAFE = new Set(["GET", "HEAD", "OPTIONS"]);
 const REPORTS = new Set(["performance", "breakdown", "returning", "here", "notes", "journeys", "spend", "event-names"]);
 
 // Who is asking: an API key (Bearer fwk_...) or a console session.
-async function who(deps: ApiDeps, headers: Headers) {
+export async function who(deps: ApiDeps, headers: Headers): Promise<{ actor: Actor; session?: NonNullable<Awaited<ReturnType<ApiDeps["auth"]["api"]["getSession"]>>> }> {
   const bearer = /^Bearer (fwk_\S+)$/.exec(headers.get("authorization") ?? "")?.[1];
   if (bearer) {
     const row = await asSystem(deps.db, async (tx) => {
@@ -22,7 +22,7 @@ async function who(deps: ApiDeps, headers: Headers) {
     });
     if (!row?.user) throw new ApiError(401, "unknown API key");
     // A key is for its workspace. What an admin may do to the whole install, only they do, signed in.
-    return { actor: { userId: row.k.userId, email: row.user.email, instanceAdmin: false, keyWorkspace: row.k.workspaceId } };
+    return { actor: { userId: row.k.userId, email: row.user.email, instanceAdmin: false, keyWorkspace: row.k.workspaceId, ...(row.k.reports && { keyReports: true as const }) } };
   }
   const session = await deps.auth.api.getSession({ headers });
   if (!session) throw new ApiError(401, "sign in first");
@@ -34,6 +34,7 @@ export function actor(deps: ApiDeps) {
   return createMiddleware<Env>(async (c, next) => {
     const { actor: a, session } = await who(deps, c.req.raw.headers);
     c.set("actor", a);
+    if (a.keyReports && !c.req.path.startsWith("/api/v1/w/")) throw new ApiError(403, "This key sees the reports only");
     if (!session) return next();
     // A cookie rides along on cross-site requests, so a change must come from the console's own origin.
     if (!SAFE.has(c.req.method) && c.req.header("origin") !== new URL(deps.publicUrl).origin) {
@@ -67,9 +68,10 @@ export function workspace(deps: ApiDeps) {
     if (!/^[0-9a-f-]{36}$/.test(ws) || (a.keyWorkspace && a.keyWorkspace !== ws)) throw new ApiError(404, "no such workspace");
     const [m] = await asSystem(deps.db, (tx) => tx.select().from(access).where(and(eq(access.workspaceId, ws), eq(access.userId, a.userId))));
     if (!m) throw new ApiError(404, "no such workspace");
+    const role = a.keyReports ? "reports" : m.role;
     // B307: refused all but the reports here, so a page added later shows nobody by mistake.
-    if (m.role === "reports" && !(SAFE.has(c.req.method) && REPORTS.has(c.req.path.split("/").slice(5).join("/")))) throw new ApiError(403, "Your role here sees the reports only");
-    c.set("member", { workspaceId: ws, role: m.role, approver: m.approver });
+    if (role === "reports" && !(SAFE.has(c.req.method) && REPORTS.has(c.req.path.split("/").slice(5).join("/")))) throw new ApiError(403, "Your role here sees the reports only");
+    c.set("member", { workspaceId: ws, role, approver: m.approver && !a.keyReports });
     c.set("ws", (fn) => inWorkspace(deps.db, ws, fn));
     return next();
   });

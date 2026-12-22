@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Activity, Bell, Building2, CalendarClock, Coins, FileSpreadsheet, Fingerprint, Layers, Link2, ListChecks, Megaphone, Moon, PencilLine, Plus, Search, Send, ShoppingBag, Sun, UserPlus, UserRound, Users, type LucideIcon } from "lucide-react";
+import { Activity, Bell, Building2, CalendarClock, Coins, FileSpreadsheet, Fingerprint, Layers, Link2, ListChecks, Megaphone, Moon, PencilLine, Plus, Search, Send, ShoppingBag, Sparkles, Sun, UserPlus, UserRound, Users, type LucideIcon } from "lucide-react";
 import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useSidebar } from "@/components/ui/sidebar";
@@ -50,7 +50,7 @@ function actions(ws: Workspace): Entry[] {
   if (!can(ws, "edit")) return [];
   const manage = can(ws, "manage");
   return [
-    { id: "do link", icon: Link2, label: "Make a campaign link", words: "utm tag qr code url share new", to: "links" },
+    { id: "do link", icon: Link2, label: "Make a campaign link", words: "utm tag qr code url share new short", to: "links" },
     { id: "do track", icon: ListChecks, label: "Track something new", words: "event conversion button form page add tag", to: "tracking?do=track" },
     { id: "do audience", icon: Users, label: "Build an audience", words: "new segment list retargeting create", to: "audiences?do=new" },
     { id: "do tool", icon: Send, label: "Add a tool to send to", words: "destination connect integration pixel meta google ads ga4 klaviyo new", to: "destinations?do=add" },
@@ -62,6 +62,7 @@ function actions(ws: Workspace): Entry[] {
     ...Object.keys(PLATFORM)
       .filter((p) => p !== "other")
       .map((p) => ({ id: `do upload ${p}`, icon: Megaphone, mark: p, label: `Upload ${PLATFORM[p]} ad costs`, words: "spend csv file import budget", to: `spend?upload=${p}` })),
+    { id: "do assistant", icon: Sparkles, label: "Connect an AI assistant", words: "claude chatgpt mcp ask questions key", to: "settings?tab=assistant" },
     { id: "do people", icon: FileSpreadsheet, label: "Import customers from a file", words: "csv spreadsheet contacts upload", to: "import" },
     ...(manage
       ? [

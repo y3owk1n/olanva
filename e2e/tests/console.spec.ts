@@ -2302,6 +2302,23 @@ test("B325 a marketer makes a campaign link short, and sends it somewhere else l
   await expect(row).toContainText(short!);
 });
 
+test("B326 a marketer connects an AI assistant with a key that only reads", async ({ page }) => {
+  const ivy = await app.user("Ivy");
+  const ws = await app.workspace("Ivy's shop", [[ivy, "owner"]]);
+  await signIn(page, ivy);
+  await page.goto(`${app.url}/w/${ws}/settings?tab=assistant`);
+  await page.getByRole("button", { name: "Connect an assistant" }).click();
+  await expect(page.getByLabel("Command", { exact: true })).toContainText(`${app.url}/mcp --header "Authorization: Bearer fwk_`);
+  await page.setViewportSize({ width: 390, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  const authorization = await page.getByRole("textbox", { name: "Authorization" }).inputValue();
+  if (process.env["SHOTS"]) await page.screenshot({ path: `${process.env["SHOTS"]}/assistant.png`, fullPage: true });
+  const ask = (url: string) => fetch(url, { headers: { authorization } }).then((r) => r.status);
+  expect([await ask(`${app.url}/api/v1/w/${ws}/performance`), await ask(`${app.url}/api/v1/w/${ws}/draft`)]).toEqual([200, 403]);
+  await page.getByRole("tab", { name: "API keys" }).click();
+  await expect(page.getByRole("list", { name: "API keys" })).toContainText("Reads the reports only");
+});
+
 test("B277 an empty workspace shows an example of its numbers with the next step, until the first event", async ({ page }) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("New shop", [[mia, "owner"]]);

@@ -784,6 +784,9 @@ payload a destination module produces. The tag is the build order step in
   page with whatever was added to the address, and counts a click, but not a bot's. It can be
   sent to another page later without changing, so a printed code keeps working. Campaign links
   lists them with their clicks.
+- B326 [12] An AI assistant can be given a key to ask about the numbers: Performance, its splits,
+  returning buyers, Journeys and notes. The key reads the reports of one workspace and can do
+  nothing else, whatever the person who made it may do. It never says who anyone is.
 - B309 [12] An admin downloads every person and each workspace they can open, with their role,
   where it comes from, when it ends, when they were last here and whether they have a
   second step.
