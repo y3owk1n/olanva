@@ -68,7 +68,8 @@ needs it, from the browser, the server or both, with consent attached.
 | Ad costs | Google Ads, Meta |
 | Sources | Your site, your server, HubSpot, Pipedrive, Salesforce, Shopify, Stripe, WooCommerce, signed webhooks, CSV files |
 
-Anything else can be a [plugin](docs/plugins.md).
+Missing one? [Make it yourself](docs/plugins.md) with no code, from the example in
+its docs, or add a plugin.
 
 ![The tools page](docs/images/tools.png)
 
@@ -126,11 +127,12 @@ serves the console. They share one image and scale on their own.
 
 - No published image. You build it from this repo.
 - Nothing on npm. That covers the server SDK, the command line and the plugin
-  kit. [Plugins](docs/plugins.md#where-this-stands) says what it means for
+  kit. [Plugins](docs/plugins.md#write-a-plugin) says what it means for
   writing one.
 - No public plugin index. The list of built-ins and its format are in
   [`index/`](index/README.md), and each install chooses which index to read.
-- Plugins are not sandboxed. One runs with full access to your data.
+- Plugins with code are not sandboxed. One runs with full access to your data. A
+  tool you make on the page has no code.
 
 ## Licence
 
