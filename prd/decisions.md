@@ -762,7 +762,7 @@ maintainers, and a shared community repo puts every review on the core team
 A plugin names the kit versions it works with (`fluxwren.kit`, a semver
 range). The host checks it at lookup and at load. One the running kit does
 not satisfy cannot be installed, and an installed one stops loading, with
-the reason on the plugins page, until it or the host is upgraded. Its
+the reason on the tools page, until it or the host is upgraded. Its
 destinations hold their events meanwhile (B129). Manifest fields the host
 does not know are ignored, so a newer plugin never breaks an older host on
 a field alone.

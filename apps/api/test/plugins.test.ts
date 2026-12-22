@@ -147,7 +147,7 @@ test("B201 installing a plugin shows the hosts it calls and the purposes it need
   expect(await sdk()).toContain("the acme browser part");
 
   // Removing it is refused while a workspace uses it.
-  expect((await admin.del("/api/v1/plugins?package=fluxwren-acme")).body.error.message).toMatch(/uses Acme Analytics/);
+  expect((await admin.del("/api/v1/plugins?package=fluxwren-acme")).body.error.message).toMatch(/still uses fluxwren-acme/);
   expect((await admin.put(`${w.path}/draft`, { config: { v: 1, destinations: {} } })).status).toBe(200);
   expect((await admin.post(`${w.path}/publish`)).status).toBeLessThan(300);
 });
@@ -195,7 +195,7 @@ test("B129 a plugin's events go with its own settings and secret, and wait with 
   await start();
   await s.collect([order("o2")]);
   await deliver();
-  expect(await status("o2")).toEqual([{ status: "retrying", last_error: { message: "module acme is not loaded, see Plugins" } }]);
+  expect(await status("o2")).toEqual([{ status: "retrying", last_error: { message: "module acme is not loaded, see Tools" } }]);
 
   // Loaded again, the held event goes.
   await installed(INTEGRITY);
@@ -352,7 +352,7 @@ test("B239 the index's plugins are listed with their tier, taken from the index 
   expect(page.index.map((e: { package: string }) => e.package)).toEqual(["fluxwren-listed", "fluxwren-checked"]);
   // Anyone adding a destination sees them too, with the tier.
   const cat = (await w.users.mia!.get("/api/v1/catalogue")).body;
-  expect(cat.listed).toContainEqual({ package: "fluxwren-listed", name: "listed", title: "LISTED", category: "messaging", tier: "community", description: "What fluxwren-listed does." });
+  expect(cat.listed).toContainEqual(expect.objectContaining({ package: "fluxwren-listed", name: "listed", title: "LISTED", tier: "community", owner: "Acme" }));
   expect(cat.listed).toContainEqual(expect.objectContaining({ package: "fluxwren-checked", tier: "verified" }));
   expect(cat.modules.find((m: { name: string }) => m.name === "meta").plugin).toBeNull();
   // A package's own claim to a tier counts for nothing.
@@ -407,7 +407,7 @@ test("B241 B242 a stopped plugin's destination says so and holds nothing else up
   // Stopped: named as such, its event waits, and another change still publishes.
   await installed("sha512-tampered");
   await start();
-  expect((await s.users.owner!.get("/api/v1/catalogue")).body.stopped).toContainEqual({ name: "acme", title: "Acme Analytics" });
+  expect((await s.users.owner!.get("/api/v1/catalogue")).body.stopped).toContainEqual({ name: "acme", title: "Acme Analytics", package: "fluxwren-acme" });
   await s.collect([order("r1")]);
   await deliver();
   expect(await row("r1")).toEqual([{ status: "retrying", skip_reason: null }]);
@@ -415,6 +415,11 @@ test("B241 B242 a stopped plugin's destination says so and holds nothing else up
 
   const admin = s.users.owner!;
   expect((await admin.del("/api/v1/plugins?package=fluxwren-acme")).status).toBe(409);
+  // B243, B244: the overview says which tool stopped, and the tools page who to ask before removing it.
+  const seen = (await admin.get("/api/v1/overview")).body.workspaces.find((w: { id: string }) => w.id === s.ws);
+  expect(seen).toMatchObject({ events: 1, destinations: [{ name: "acme", title: "Acme Analytics", stopped: true }] });
+  expect(seen.hours.at(-1)).toBe(1);
+  expect((await admin.get("/api/v1/plugins")).body.plugins.find((p: { package: string }) => p.package === "fluxwren-acme").usedBy).toHaveLength(1);
   expect((await s.publish({ destinations: {} })).status).toBe(200);
   const removed = await admin.del("/api/v1/plugins?package=fluxwren-acme");
   expect(removed.body.message).toBe("Removed. 1 waiting event won't be sent.");

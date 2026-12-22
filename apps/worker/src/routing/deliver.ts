@@ -73,7 +73,7 @@ async function deliverGroup(deps: DeliverDeps, tx: Tx, group: Due[], now: Date):
       return false;
     }
     // A plugin that did not load on this worker (D30). Held until one loads.
-    for (const d of group) await retryOrDie(deps, tx, d, now, { ok: false, retryable: true, error: { message: `module ${dest.module} is not loaded, see Plugins` } });
+    for (const d of group) await retryOrDie(deps, tx, d, now, { ok: false, retryable: true, error: { message: `module ${dest.module} is not loaded, see Tools` } });
     return false;
   }
   if (!dest || !module?.server) {

@@ -577,26 +577,26 @@ payload a destination module produces. The tag is the build order step in
   until an admin enables that part.
 - B235 [12] Installing, upgrading or removing a plugin, or switching its
   browser part, takes effect in the api, ingest and worker within a minute,
-  with no restart. Until a process has it, the plugins page says it is
+  with no restart. Until a process has it, the tools page says it is
   loading, and its events wait (B129).
 - B228 [12] An admin looks a plugin up by its name alone and is shown its
   latest version, which is the one that installs and stays pinned.
 - B236 [12] A plugin names the plugin kit versions it works with. One the
   running Fluxwren does not satisfy cannot be installed, and an installed
-  one that stops matching stops loading, with the reason on the plugins
+  one that stops matching stops loading, with the reason on the tools
   page. Manifest fields Fluxwren does not know are ignored.
 - B237 [12] Every process runs the dependencies resolved when the admin
   installed or upgraded a plugin, not only the same version of the plugin.
 - B238 [12] Every built-in integration is a package with the same manifest
   a plugin has and passes the same contract check, and a plugin built only
   on the published kit runs like a built-in.
-- B239 [12] With an index set, the plugins page and Add destination list its
+- B239 [12] With an index set, the tools page and Add destination list its
   plugins with their tier, built-in, verified or community, taken from the
   index only. From either, an admin is one click from what a listed plugin
   declares (B201) and its install, with no name to type. Anyone else is told
   an admin adds it.
 - B240 [12] A version the index blocks cannot be installed, and an installed
-  one stops loading within a minute, with the index's reason on the plugins
+  one stops loading within a minute, with the index's reason on the tools
   page. An index that cannot be reached changes nothing.
 - B241 [12] Removing a plugin no workspace uses ends its waiting deliveries as
   skipped, `its plugin was removed`, and deletes the connections saved for its
@@ -605,6 +605,14 @@ payload a destination module produces. The tag is the build order step in
 - B242 [12] While a plugin is stopped, its destinations say so and can be
   removed, every other change still publishes, and an erasure lists each of
   them as failed, never leaves them out.
+- B243 [12] Someone in several workspaces, and any admin, starts on all of
+  theirs at once. Each shows its events by the hour for the last day and the
+  first thing wrong with it: an open alert, a stopped tool, failed deliveries,
+  no events for a day. Those with something wrong come first (B142 holds).
+- B244 [12] The tools page shows everyone every destination and source, built
+  in, installed or listed by the index, and which of their workspaces use it.
+  Each opens straight into setting it up. An admin installs there, sees when it
+  is ready, and sees every workspace to clear before a plugin can be removed.
 - B229 [3] A site that cannot forward a path collects through a subdomain
   of its own domain (D4). The owner names it on the source and is shown the
   DNS record to add. The collector takes events there only from the

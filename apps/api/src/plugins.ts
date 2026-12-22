@@ -37,12 +37,15 @@ export function pluginRoutes(deps: ApiDeps) {
     admin(c);
     const rows = await asSystem(deps.db, (tx) => tx.select().from(plugins).orderBy(asc(plugins.package)));
     const installed = new Set(rows.map((r) => r.package));
+    // B244: removal waits on these, so the page names them all.
+    const users = new Map<string, string[]>();
+    for (const r of rows) users.set(r.package, await usedBy(manifestSchema.parse(r.modules).modules.map((m) => m.name).filter((n) => !coreName(n))));
     return c.json({
       plugins: rows.map(({ lock: _, ...r }) => {
         const loaded = deps.plugins?.loaded.find((p) => p.package === r.package);
         // Loaded as another version or switch, or not yet: the next sync loads this (B235).
         const status = loaded && loaded.version === r.version && loaded.browser === r.browser ? loaded.status : "loading";
-        return { ...r, tier: deps.index?.entry(r.package)?.tier ?? null, status, ...(status === "refused" && loaded?.reason && { reason: loaded.reason }) };
+        return { ...r, usedBy: users.get(r.package), tier: deps.index?.entry(r.package)?.tier ?? null, status, ...(status === "refused" && loaded?.reason && { reason: loaded.reason }) };
       }),
       // B239: what the index lists that isn't here yet. Built-ins always are.
       index: (deps.index?.entries ?? []).filter((e) => e.tier !== "built-in" && !installed.has(e.package)),
@@ -105,18 +108,8 @@ export function pluginRoutes(deps: ApiDeps) {
     if (!row) throw new ApiError(404, `${pkg} is not installed`);
     // A plugin refused for taking a built-in's name never had that name's connections.
     const modules = manifestSchema.parse(row.modules).modules.filter((m) => !coreName(m.name));
-    for (const m of modules) {
-      const used = await asSystem(deps.db, (tx) =>
-        tx.execute<{ name: string }>(sql`
-          select w.name from workspaces w
-          where exists (select 1 from sources s where s.workspace_id = w.id and s.module = ${m.name})
-             or exists (select 1 from drafts d where d.workspace_id = w.id and jsonb_path_exists(d.body, '$.destinations.*.module ? (@ == $m)', jsonb_build_object('m', ${m.name}::text)))
-             or exists (select 1 from config_versions v where v.workspace_id = w.id and v.version = (select max(version) from config_versions x where x.workspace_id = w.id)
-                        and jsonb_path_exists(v.body, '$.destinations.*.module ? (@ == $m)', jsonb_build_object('m', ${m.name}::text)))
-          limit 1`),
-      );
-      if (used.rows[0]) throw new ApiError(409, `the workspace ${used.rows[0].name} uses ${m.title}. Remove it there first`);
-    }
+    const users = await usedBy(modules.map((m) => m.name));
+    if (users.length) throw new ApiError(409, `${users.join(", ")} still ${users.length === 1 ? "uses" : "use"} ${row.package}. Remove it there first`);
     const names = modules.map((m) => m.name);
     const now = deps.now();
     const ended = await asSystem(deps.db, async (tx) => {
@@ -142,6 +135,22 @@ export function pluginRoutes(deps: ApiDeps) {
   // This process picks a change up now, without holding the request on npm. The others do on their next sync.
   function loadSoon() {
     deps.plugins?.sync().catch((err) => process.stderr.write(`plugins not synced: ${err instanceof Error ? err.message : String(err)}\n`));
+  }
+
+  // The workspaces whose draft or published config, or a source, uses one of these modules.
+  async function usedBy(names: string[]): Promise<string[]> {
+    if (!names.length) return [];
+    const list = sql.join(names.map((n) => sql`${n}`), sql`, `);
+    const uses = (body: ReturnType<typeof sql>) => sql`exists (select 1 from jsonb_each(coalesce(${body}->'destinations', '{}'::jsonb)) x where x.value->>'module' in (${list}))`;
+    const rows = await asSystem(deps.db, (tx) =>
+      tx.execute<{ name: string }>(sql`
+        select w.name from workspaces w
+        where exists (select 1 from sources s where s.workspace_id = w.id and s.module in (${list}))
+           or exists (select 1 from drafts d where d.workspace_id = w.id and ${uses(sql`d.body`)})
+           or exists (select 1 from config_versions v where v.workspace_id = w.id and v.version = (select max(version) from config_versions x where x.workspace_id = w.id) and ${uses(sql`v.body`)})
+        order by w.name`),
+    );
+    return rows.rows.map((r) => r.name);
   }
 
   // Another installed plugin with a module of the same name.

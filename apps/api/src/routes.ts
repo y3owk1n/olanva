@@ -12,6 +12,7 @@ import { ApiError, need, type ApiDeps, type Env } from "./context.js";
 import { body } from "./body.js";
 import { approve, discard, draftView, publish, published, putDraft, rebase, rollback } from "./drafts.js";
 import { observe } from "./observe.js";
+import { overviewRoutes } from "./overview.js";
 import { preview } from "./preview.js";
 import { testSchema, vendorCheck, vendorTest } from "./vendor-test.js";
 import { alertRoutes } from "./alerts.js";
@@ -56,15 +57,16 @@ export function routes(deps: ApiDeps) {
     const from = new Map(rows.flatMap((r) => manifestSchema.parse(r.modules).modules.map((m) => [m.name, r.package] as const)));
     const pluginOf = (name: string) => {
       const pkg = from.get(name);
-      return pkg ? { package: pkg, tier: deps.index?.entry(pkg)?.tier ?? null } : null;
+      const entry = pkg ? deps.index?.entry(pkg) : undefined;
+      return pkg ? { package: pkg, tier: entry?.tier ?? null, description: entry?.description ?? null } : null;
     };
     const installed = new Set(rows.map((r) => r.package));
     return c.json({
       // B242: tools of an installed plugin that isn't running.
-      stopped: rows.flatMap((r) => manifestSchema.parse(r.modules).modules.filter((m) => m.kind === "destination" && !deps.catalogue[m.name]).map((m) => ({ name: m.name, title: m.title }))),
+      stopped: rows.flatMap((r) => manifestSchema.parse(r.modules).modules.filter((m) => m.kind === "destination" && !deps.catalogue[m.name]).map((m) => ({ name: m.name, title: m.title, package: r.package }))),
       listed: (deps.index?.entries ?? [])
         .filter((e) => e.tier !== "built-in" && !installed.has(e.package))
-        .flatMap((e) => e.modules.filter((m) => m.kind === "destination").map((m) => ({ package: e.package, name: m.name, title: m.title, category: m.category ?? "other", tier: e.tier, description: e.description }))),
+        .flatMap((e) => e.modules.map((m) => ({ package: e.package, kind: m.kind, name: m.name, title: m.title, category: m.category ?? "other", tier: e.tier, description: e.description, owner: e.owner, repo: e.repo }))),
       modules: Object.values(deps.catalogue).map((m) => ({
         plugin: pluginOf(m.name),
         name: m.name,
@@ -112,6 +114,7 @@ export function routes(deps: ApiDeps) {
   });
 
   api.route("/", pluginRoutes(deps));
+  api.route("/", overviewRoutes(deps));
 
   api.post("/workspaces", async (c) => {
     const a = c.get("actor");
