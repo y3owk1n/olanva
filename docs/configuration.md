@@ -22,7 +22,7 @@ run `docker compose up -d` to apply them.
 | `FW_INGEST_PORT` | `8080` | The port for the collector, in the same form. |
 | `FW_TRUSTED_PROXIES` | private addresses | Whose `X-Forwarded-For` to believe. A list of ranges, or `all` when a platform such as Vercel forwards to the collector. |
 | `FW_SMTP_URL`, `FW_MAIL_FROM` | none | Sends alerts by email. Without them, alerts go to Slack only. |
-| `FW_EVENT_RETENTION_DAYS` | `30` | How long the console keeps events and what was sent. |
+| `FW_EVENT_RETENTION_DAYS` | `90` | How long the console keeps events and what was sent. Performance and Journeys go back this far. |
 | `FW_RAW_RETENTION_DAYS` | `90` | How long the raw log is kept. It is what a replay past the console's events reads. |
 | `FW_ROLLUP_DAYS` | `90` | How far back an audience can look. |
 | `FW_NPM_REGISTRY` | npm | Where [plugins](plugins.md) are looked up and installed from. |

@@ -637,7 +637,7 @@ FW_AUTH_SECRET            signs console sessions
 FW_PUBLIC_URL             where the console is reached, for links in emails and install pages
 FW_COLLECTOR_URL          optional. The collector's address, filled into the install page's recipes
 FW_SMTP_URL, FW_MAIL_FROM optional. Alerts and invites by email. Without them the console says email is off
-FW_EVENT_RETENTION_DAYS   default 30
+FW_EVENT_RETENTION_DAYS   default 90. Performance and Journeys go back this far (D38)
 FW_RAW_RETENTION_DAYS     default 90, the raw log's day partitions (B95)
 FW_ROLLUP_DAYS            default 90, the audience lookback (D25)
 FW_TRUSTED_PROXIES        proxies whose X-Forwarded-For the collector believes: CIDRs, comma separated, or "all"
@@ -661,7 +661,7 @@ the bucket, then exit), `ingest`, `api`, `worker`, or `cli <args>`. Upgrades
 run `setup` before the new roles start.
 
 `events` and `deliveries` (with the payload sent and the vendor's response,
-B34) are kept for `FW_EVENT_RETENTION_DAYS`, 30 by default. The raw log is
+B34) are kept for `FW_EVENT_RETENTION_DAYS`, 90 by default. The raw log is
 the long term record. Both index `anonymous_id` and `user_id` so erasure
 (step 9) can find a person's rows.
 

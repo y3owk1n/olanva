@@ -627,6 +627,24 @@ payload a destination module produces. The tag is the build order step in
   event as the whole body, one request each, and each delivery succeeds or
   fails on its own answer.
 
+## Numbers for marketers
+
+- B246 [12] Performance shows sales, orders, visitors and the share of visitors
+  who bought, by day in the viewer's time zone, for 7, 30 or 90 days. Each is
+  compared with the same time before, when events go back that far. An order
+  counts once however many copies arrived, and other currencies are named, not
+  added.
+- B247 [12] Each sale belongs to the channel and campaign of the last visit
+  before it that was not direct, within 30 days, or of the first visit when
+  the marketer chooses. A sale with no visit behind it is shown as not known.
+- B248 [12] Journeys shows, for people who visited, how many reached each step
+  and where the rest left, by the channel that brought them. The steps are the
+  shop's usual ones until a marketer picks their own from the events seen.
+- B249 [12] A person's page tells their story by visit: how they came, what they
+  did, and what they bought, newest first.
+- B250 [12] A workspace whose events have started leads its home page with its
+  numbers, with the setup steps still left beside them.
+
 ## Profile consent
 
 - B57 [7] A profile keeps the latest explicit choice for each purpose with

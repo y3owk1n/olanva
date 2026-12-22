@@ -787,3 +787,34 @@ Obsidian stop a bad version after its first review passed.
 
 Not yet: sandboxing (D36), paid plugins, and publishing each built-in to npm
 so one can be upgraded ahead of a release.
+
+## D38. Fluxwren shows marketers their own numbers
+
+Earlier versions of this spec said no charts and no funnels, and left them to
+the tools Fluxwren feeds. A marketer who opens the console then sees plumbing:
+events, deliveries, violations. The questions they open a tool for are how
+sales are doing, where buyers come from and where they are lost. Fluxwren
+already holds the answer, and holds it better than each vendor: every order,
+from the server too, tied to one person and to the visits before it.
+
+So the console answers those three, and only those, with fixed views. What
+makes the numbers trustworthy is in the rules:
+
+- An order counts once, however many copies arrived (D8). Sales are in the
+  currency most orders use, and orders in another are counted and said, not
+  converted.
+- A visitor is someone who allowed an id. People who did not are not counted as
+  visitors, and an order with no visit behind it is shown as not known, never
+  spread over the channels.
+- A sale's channel is the last visit before it that was not direct, within 30
+  days, as marketers know it from GA4. They can switch to the first visit.
+- Every number is compared with the same length of time before, up to the same
+  moment, and only when events go back that far.
+
+These will not match an ad platform's own report, which counts its views and
+its own window. The console says how it counts, next to the number.
+
+It reads the events table, so it goes back as far as
+`FW_EVENT_RETENTION_DAYS`, now 90 by default so a month can be compared with
+the one before. Not here: a report builder, spend and return on ad spend (it
+needs the ad platforms' costs), and modelled attribution.

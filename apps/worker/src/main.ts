@@ -21,7 +21,7 @@ import { VersionCache } from "./routing/versions.js";
 import { runWarehouses } from "./warehouse.js";
 
 const key = secretKeyFromEnv();
-const retentionDays = Number(process.env["FW_EVENT_RETENTION_DAYS"] ?? 30);
+const retentionDays = Number(process.env["FW_EVENT_RETENTION_DAYS"] ?? 90);
 const rollupDays = Number(process.env["FW_ROLLUP_DAYS"] ?? 90);
 const rawDays = Number(process.env["FW_RAW_RETENTION_DAYS"] ?? 90);
 const db = connect(env("DATABASE_URL"));

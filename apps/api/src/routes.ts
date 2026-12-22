@@ -12,6 +12,7 @@ import { needTool } from "./availability.js";
 import { ApiError, need, type Actor, type ApiDeps, type Env } from "./context.js";
 import { body } from "./body.js";
 import { approve, discard, draftView, publish, published, putDraft, rebase, rollback } from "./drafts.js";
+import { insightRoutes } from "./insights.js";
 import { observe } from "./observe.js";
 import { overviewRoutes } from "./overview.js";
 import { preview } from "./preview.js";
@@ -481,6 +482,7 @@ export function routes(deps: ApiDeps) {
   });
 
   w.route("/", observe(deps));
+  w.route("/", insightRoutes(deps));
   w.route("/", alertRoutes(deps));
   w.route("/", checklistRoutes(deps));
   w.route("/", taggerRoutes(deps));

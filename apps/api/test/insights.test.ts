@@ -1,0 +1,113 @@
+import { asSystem, events } from "@fluxwren/db";
+import { seedSource } from "@fluxwren/testkit";
+import { and, eq } from "drizzle-orm";
+import { afterAll, beforeAll, expect, test } from "vitest";
+import { channelOf } from "../src/channels.js";
+import { harness } from "./harness.js";
+import { ads, DAY, shop } from "./shop.js";
+
+let h: Awaited<ReturnType<typeof harness>>;
+const now = Date.now();
+beforeAll(async () => {
+  h = await harness();
+});
+afterAll(() => h.close());
+
+// A shop and a way to send a visit: its events at a time, from a visitor who came some way.
+async function setup() {
+  const s = await shop(h, { destinations: {} }, {});
+  expect((await s.publish({ plan: { "*": { unplanned: "allow" } } })).status).toBe(200);
+  let n = 0;
+  const visit = async (who: string, daysAgo: number, from: { campaign?: object; referrer?: string; url?: string }, did: { event: string; properties?: object; id?: string }[] = []) => {
+    const context = { ...ads, ...(from.campaign && { campaign: from.campaign }), page: { url: from.url ?? "https://shop.example/", referrer: from.referrer ?? "" } };
+    const base = { anonymousId: who, context };
+    const batch = [{ type: "page", messageId: `m${++n}`, ...base }, ...did.map((e) => ({ type: "track", event: e.event, messageId: e.id ?? `m${++n}`, properties: e.properties ?? {}, ...base }))];
+    await s.collect(batch);
+    // A past visit, by someone who allowed an id.
+    for (const [i, e] of batch.entries())
+      await asSystem(h.t.db, (tx) => tx.update(events).set({ receivedAt: new Date(now - daysAgo * DAY + i * 1000), ephemeral: false }).where(and(eq(events.workspaceId, s.ws), eq(events.eventId, e.messageId))));
+  };
+  const performance = async (q = "days=7") => (await s.mia.get(`${s.path}/performance?${q}`)).body;
+  const journeys = async (q = "days=7") => (await s.mia.get(`${s.path}/journeys?${q}`)).body;
+  return { ...s, visit, performance, journeys };
+}
+const order = (value: number, id: string, more: object = {}) => ({ event: "Order Completed", id, properties: { order_id: id, value, currency: "USD", products: [{ product_id: "fig", name: "Fig", price: value, quantity: 1 }], ...more } });
+
+test("B246 performance counts each order once, keeps other currencies apart, and compares only when events go back that far", async () => {
+  const s = await setup();
+  await s.visit("a", 1, {}, [order(70, "o1"), order(30, "o2")]);
+  await s.visit("b", 2, {});
+  await s.visit("c", 2, {}, [order(50, "o3", { currency: "EUR" })]);
+  const first = await s.performance();
+  expect(first.totals).toEqual({ sales: 100, orders: 3, visitors: 3, buyers: 2 });
+  expect(first).toMatchObject({ currency: "USD", other: [{ currency: "EUR", orders: 1 }], previous: null });
+  expect(first.series).toHaveLength(7);
+  expect(first.series.reduce((x: number, d: { sales: number }) => x + d.sales, 0)).toBe(100);
+  expect(first.products[0]).toEqual({ id: "fig", name: "Fig", units: 2, sales: 100 });
+
+  // The server's copy of an order the page already sent is the same order (D8).
+  const backend = await seedSource(h.t.db, "server", [], s.ws, "backend");
+  await asSystem(h.t.db, async (tx) => {
+    const [page] = await tx.select().from(events).where(and(eq(events.workspaceId, s.ws), eq(events.eventId, "o1")));
+    const { id: _, ...copy } = page!;
+    await tx.insert(events).values({ ...copy, sourceId: backend.sourceId, anonymousId: null });
+  });
+  expect((await s.performance()).totals).toMatchObject({ sales: 100, orders: 3 });
+
+  // Two weeks of events, so the week before can be compared.
+  await s.visit("a", 13.5, {});
+  await s.visit("d", 9, {}, [order(40, "o4")]);
+  expect((await s.performance()).previous).toEqual({ sales: 40, orders: 1, visitors: 2, buyers: 1 });
+  expect((await s.mia.get(`${s.path}/performance?days=8`)).status).toBe(400);
+  expect((await s.mia.get(`${s.path}/performance?tz=Mars/Base`)).status).toBe(400);
+});
+
+test("B247 a sale belongs to the last visit before it that was not direct, or the first, and one with no visit is not known", async () => {
+  const s = await setup();
+  await s.visit("a", 6, { url: "https://shop.example/?gclid=x1" });
+  await s.visit("a", 4, { campaign: { source: "newsletter", medium: "email", name: "weekly" } });
+  await s.visit("a", 1, {}, [order(100, "p1")]);
+  // Coming back from the shop's own pages is not a channel.
+  await s.visit("b", 1, { referrer: "https://www.shop.example/cart" }, [order(10, "p2")]);
+  // A backend order from someone never seen on the site.
+  await s.collect([{ type: "track", event: "Order Completed", messageId: "p3", userId: "ghost", properties: { value: 5, currency: "USD" }, context: ads }]);
+  const backend = await seedSource(h.t.db, "server", [], s.ws, "backend");
+  await asSystem(h.t.db, (tx) => tx.update(events).set({ sourceId: backend.sourceId }).where(and(eq(events.workspaceId, s.ws), eq(events.eventId, "p3"))));
+  const by = async (q: string) => Object.fromEntries((await s.performance(q)).channels.map((c: { channel: string; sales: number }) => [c.channel, c.sales]));
+  expect(await by("days=7")).toMatchObject({ Email: 100, Direct: 10, "Not known": 5, "Paid search": 0 });
+  expect(await by("days=7&model=first")).toMatchObject({ "Paid search": 100, Direct: 10, "Not known": 5, Email: 0 });
+  expect((await s.performance()).campaigns[0]).toMatchObject({ campaign: "weekly", channel: "Email", orders: 1, sales: 100 });
+});
+
+test("B247 a visit's channel is named from its campaign, its ad click, or where it came from", () => {
+  const t = (x: object) => channelOf({ source: null, medium: null, host: null, click: null, ...x });
+  expect(t({ source: "google", medium: "cpc" })).toBe("Paid search");
+  expect(t({ source: "facebook", medium: "paid_social" })).toBe("Paid social");
+  expect(t({ source: "instagram", medium: "social" })).toBe("Social");
+  expect(t({ source: "klaviyo", medium: "email" })).toBe("Email");
+  expect(t({ click: "fbclid", host: "l.facebook.com" })).toBe("Social");
+  expect(t({ host: "google.com" })).toBe("Search");
+  expect(t({ host: "chatgpt.com" })).toBe("AI assistants");
+  expect(t({ host: "blog.example" })).toBe("Other sites");
+  expect(t({})).toBe("Direct");
+});
+
+test("B248 journeys count how far each visitor got by the channel that brought them, over the steps a marketer picks", async () => {
+  const s = await setup();
+  const mail = { campaign: { source: "newsletter", medium: "email" } };
+  await s.visit("a", 3, mail, [{ event: "Product Viewed" }, { event: "Product Added" }]);
+  await s.visit("a", 1, {}, [{ event: "Checkout Started" }, order(20, "q1")]);
+  await s.visit("b", 2, {}, [{ event: "Product Viewed" }]);
+  await s.visit("c", 2, {});
+  const j = await s.journeys();
+  expect(j.steps).toEqual(["Product Viewed", "Product Added", "Checkout Started", "Order Completed"]);
+  expect(j.reached).toEqual([3, 2, 1, 1, 1]);
+  expect(j.channels).toEqual([
+    { channel: "Direct", reached: [2, 1, 0, 0, 0] },
+    { channel: "Email", reached: [1, 1, 1, 1, 1] },
+  ]);
+  // They bought on their second visit, two days after the first.
+  expect(j.took[1]).toMatchObject({ visit: 2, people: 1 });
+  expect(j.took[1].days).toBeCloseTo(2, 2);
+  expect((await s.journeys("days=7&step=Product%20Viewed&step=Order%20Completed")).reached).toEqual([3, 2, 1]);
+});

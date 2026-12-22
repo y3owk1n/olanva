@@ -187,8 +187,10 @@ interface (D9).
 
 These are permanent edges of the product, not deferrals.
 
-- **Not an analytics tool.** No charts, funnels or BI. It feeds the tools that
-  do that.
+- **Not a BI tool.** It draws the few pictures a marketer needs every day: sales
+  and visitors over time, where buyers came from, where people drop off, and
+  one person's story (D38). It has no report builder, no SQL and no custom
+  charts. The analytics tools and the warehouse it feeds do that.
 - **Not a CMP.** It reads consent from the user's CMP, TCF and GPP strings,
   and browser signals. It ships no banner.
 - **Deterministic identity only.** No fingerprinting, no probabilistic
