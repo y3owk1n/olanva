@@ -1,4 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
+import { readdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 import { CreateBucketCommand, GetObjectCommand, ListObjectsV2Command, S3Client } from "@aws-sdk/client-s3";
 import pg from "pg";
@@ -18,26 +21,54 @@ export const S3_TEST = {
 
 export type TestDatabase = { url: string; db: Db; drop: () => Promise<void> };
 
-// A new database per test file, migrated, so files can run in parallel.
+const urlOf = (name: string) => Object.assign(new URL(ADMIN_URL), { pathname: `/${name}` }).toString();
+async function asAdmin<T>(fn: (c: pg.Client) => Promise<T>): Promise<T> {
+  const c = new pg.Client({ connectionString: ADMIN_URL });
+  await c.connect();
+  try {
+    return await fn(c);
+  } finally {
+    await c.end();
+  }
+}
+
+// One migrated database for each set of migrations, which the tests copy. Running them all again for
+// every file took most of a run's time.
+let template: Promise<string> | undefined;
+async function migrated(): Promise<string> {
+  const dir = fileURLToPath(new URL("../migrations", import.meta.resolve("@olanva/db")));
+  const hash = createHash("sha256");
+  for (const f of (await readdir(dir)).filter((x) => x.endsWith(".sql")).sort()) hash.update(f).update(await readFile(join(dir, f)));
+  const name = `tpl_${hash.digest("hex").slice(0, 16)}`;
+  await asAdmin(async (c) => {
+    // One process makes it, and the rest wait. It gets its name last, so a half made one is never copied.
+    await c.query("select pg_advisory_lock(7083)");
+    if ((await c.query("select 1 from pg_database where datname = $1", [name])).rowCount) return;
+    for (const { datname } of (await c.query<{ datname: string }>("select datname from pg_database where datname like 'tpl\\_%'")).rows) await c.query(`drop database ${datname} with (force)`);
+    await c.query("create database tpl_making");
+    await migrate(urlOf("tpl_making"));
+    await c.query(`alter database tpl_making rename to ${name}`);
+  });
+  return name;
+}
+
+// A new database per test file, so files can run in parallel.
 export async function freshDatabase(): Promise<TestDatabase> {
   const name = `t_${randomBytes(6).toString("hex")}`;
-  const admin = new pg.Client({ connectionString: ADMIN_URL });
-  await admin.connect();
-  await admin.query(`create database ${name}`);
-  await admin.end();
-  const url = new URL(ADMIN_URL);
-  url.pathname = `/${name}`;
-  await migrate(url.toString());
+  const from = await (template ??= migrated());
+  await asAdmin(async (c) => {
+    await c.query(`create database ${name} template ${from}`);
+    // Nothing here has to outlive a power cut, so no write waits for the disk.
+    await c.query(`alter database ${name} set synchronous_commit = off`);
+  });
+  const url = new URL(urlOf(name));
   const db = connect(url.toString());
   return {
     url: url.toString(),
     db,
     drop: async () => {
       await db.$client.end();
-      const c = new pg.Client({ connectionString: ADMIN_URL });
-      await c.connect();
-      await c.query(`drop database ${name} with (force)`);
-      await c.end();
+      await asAdmin((c) => c.query(`drop database ${name} with (force)`));
     },
   };
 }
