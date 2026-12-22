@@ -735,7 +735,7 @@ function Steps({ steps }: { steps: Step[] }) {
         <li key={s.id} className="relative flex gap-4 pb-6 last:pb-0">
           {n < steps.length - 1 && <span aria-hidden className={cn("absolute top-7 bottom-1 left-[11px] w-0.5 transition-colors duration-500", s.done ? "bg-flow" : "bg-border")} />}
           {s.done ? (
-            <Check className={cn("relative size-6 shrink-0 rounded-full bg-flow p-1 text-white", fresh.has(s.id) && "animate-pop")} role="img" aria-label="Done" />
+            <Check className={cn("relative size-6 shrink-0 rounded-full bg-flow p-1 text-flow-foreground", fresh.has(s.id) && "animate-pop")} role="img" aria-label="Done" />
           ) : (
             <Circle className="relative size-6 shrink-0 text-input" strokeWidth={2.5} role="img" aria-label="Not yet" />
           )}

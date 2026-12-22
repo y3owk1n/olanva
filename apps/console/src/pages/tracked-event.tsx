@@ -284,7 +284,7 @@ function Stop({ title, done, reached, line = false, pop = false, children }: { t
       </span>
       <span
         aria-hidden
-        className={cn("absolute top-0 left-0 z-10 grid size-6 place-items-center rounded-full border-2 bg-card transition-colors duration-300", done ? "border-flow bg-flow text-white" : reached ? "border-draft" : "border-border", pop && "animate-pop")}
+        className={cn("absolute top-0 left-0 z-10 grid size-6 place-items-center rounded-full border-2 bg-card transition-colors duration-300", done ? "border-flow bg-flow text-flow-foreground" : reached ? "border-draft" : "border-border", pop && "animate-pop")}
       >
         {done ? <Check className="size-3.5" strokeWidth={3} /> : reached && <span className="size-2 animate-pulse rounded-full bg-draft motion-reduce:animate-none" />}
       </span>

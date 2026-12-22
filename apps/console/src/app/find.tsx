@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Activity, Bell, Building2, CalendarClock, Coins, FileSpreadsheet, Fingerprint, Layers, Link2, ListChecks, Megaphone, PencilLine, Plus, Search, Send, ShoppingBag, UserPlus, UserRound, Users, type LucideIcon } from "lucide-react";
+import { Activity, Bell, Building2, CalendarClock, Coins, FileSpreadsheet, Fingerprint, Layers, Link2, ListChecks, Megaphone, Moon, PencilLine, Plus, Search, Send, ShoppingBag, Sun, UserPlus, UserRound, Users, type LucideIcon } from "lucide-react";
 import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useSidebar } from "@/components/ui/sidebar";
@@ -10,6 +10,7 @@ import { useEventNames } from "@/components/event-picker";
 import { get, type RecentPerson, type Workspace } from "@/lib/api";
 import { ago, plural, sourceName } from "@/lib/format";
 import { money, PLATFORM } from "@/lib/insights";
+import { setLook, useDark } from "@/lib/look";
 import { fit, SLIP } from "@/lib/match";
 import { Mark, markOf } from "@/components/logo";
 import { can, useDraft, useWorkspace } from "@/lib/workspace";
@@ -18,8 +19,8 @@ import { useSources } from "@/pages/sources";
 import { NAV, pagesOf } from "./nav";
 
 // B275. Something to go to or do. to is a place in the workspace, or from the start with a slash.
-// words are what else someone might call it.
-type Entry = { id: string; icon: LucideIcon; mark?: string | undefined; label: string; note?: string | undefined; words?: string; to: string };
+// words are what else someone might call it. run is done where they are, and goes nowhere.
+type Entry = { id: string; icon: LucideIcon; mark?: string | undefined; label: string; note?: string | undefined; words?: string; to: string; run?: () => void };
 type Order = { eventId: string; type: string; name: string | null; person: string | null; value: number | null; currency: string | null; receivedAt: string };
 
 const mac = /Mac|iPhone|iPad/.test(navigator.platform);
@@ -166,7 +167,8 @@ function Menu({ all, close }: { all: Workspace[]; close: () => void }) {
     ...(sources.data ?? []).filter((s) => s.module !== "csv").map((s) => ({ id: `source ${s.id}`, icon: Layers, mark: s.module ?? undefined, label: sourceName(s.name), note: "Source", words: (s.origins ?? []).join(" "), to: `sources/${s.id}` })),
   ];
   const spaces: Entry[] = all.filter((w) => w.id !== ws.id).map((w) => ({ id: `space ${w.id}`, icon: Building2, label: w.name, note: "Switch workspace", words: "workspace switch", to: `/w/${w.id}` }));
-  const doing = actions(ws);
+  const dark = useDark();
+  const doing: Entry[] = [...actions(ws), { id: "do look", icon: dark ? Sun : Moon, label: dark ? "Switch to light" : "Switch to dark", words: "dark light mode night theme appearance", to: "", run: () => setLook(dark ? "light" : "dark") }];
 
   // Ranked here and not by the list, as what comes from the server is matched already.
   const scored = [...pages, ...doing, ...things, ...spaces].map((e) => ({ e, score: fit(typed, e.label, e.words) }));
@@ -223,6 +225,11 @@ function Menu({ all, close }: { all: Workspace[]; close: () => void }) {
   function go(e: Entry) {
     const to = e.to.startsWith("/") ? e.to : `/w/${ws.id}/${e.to}`;
     if (!/^(person|order|people|space) /.test(e.id)) keep(ws.id, e.id);
+    if (e.run) {
+      close();
+      e.run();
+      return;
+    }
     if (elsewhere.current) window.open(to, "_blank", "noopener");
     else {
       close();

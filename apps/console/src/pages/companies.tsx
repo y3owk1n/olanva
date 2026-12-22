@@ -18,7 +18,7 @@ import { Face } from "@/components/face";
 const STAGE: Record<NonNullable<Company["stage"]>, { label: string; tone: string }> = {
   lead: { label: "Lead", tone: "bg-flow/12 text-foreground" },
   qualified: { label: "Qualified", tone: "bg-flow/30 text-foreground" },
-  won: { label: "Customer", tone: "bg-flow text-white" },
+  won: { label: "Customer", tone: "bg-flow text-flow-foreground" },
 };
 
 // B252: the companies behind the people, and how warm each one is.

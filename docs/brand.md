@@ -65,9 +65,25 @@ All of it lives in `apps/console/src/index.css`. Use the token, never the hex.
 - Colour never says something alone. Pair it with a word or an icon.
 - Charts are lagoon, with the time before in grey. A second series is a lighter
   lagoon. Another tool's own logo keeps its own colours.
-- No gradients, no glows, no pure black, no dark mode yet.
+- No gradients, no glows, no pure black.
 - Words need a contrast of 4.5 to 1. Every pair above has it on powder and
-  white, except blush and pearl, which are never words.
+  white, and on their night colours, except blush and pearl, which are never words.
+
+### At night
+
+The two change places: powder letters on cocoa. Each token holds both colours in
+`light-dark()`, so a page that uses tokens needs nothing more. Four are there so it
+stays that way:
+
+| Token | For |
+| --- | --- |
+| `damson` | A deep ground under light words: the unpublished bar, the sign-in page. `draft` is for words and lines, and turns to rose at night |
+| `flow-foreground`, `fault-foreground` | Words and ticks on lagoon or red. Never `text-white` |
+| `panel` | A panel that stands out from the cards, such as the next step on Home |
+| `mark` | The mark beside a word, damson by day and white at night |
+
+- A tool's own logo sits on white at night too, as most are drawn for it.
+- Change one colour of a token and check the other. Look at both.
 
 ## Type
 
@@ -129,4 +145,4 @@ git grep -nE 'bg-(caution|flow|fault)/(5|8|10)"' -- apps/console/src
 git grep -nE '#[0-9a-f]{6}' -- 'apps/console/src/components/*.tsx'
 ```
 
-Then look at it, at 1280 and at 390 wide. Ask what you could take away.
+Then look at it, at 1280 and at 390 wide, light and dark. Ask what you could take away.

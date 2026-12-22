@@ -379,7 +379,7 @@ export function ProfileView() {
               <ul className="grid gap-2 text-sm">
                 {consent.map(([purpose, c]) => (
                   <li key={purpose} className="flex items-start gap-2">
-                    <span className={`mt-0.5 grid size-4 shrink-0 place-items-center rounded-full text-white ${c.granted ? "bg-flow" : "bg-fault"}`}>
+                    <span className={`mt-0.5 grid size-4 shrink-0 place-items-center rounded-full ${c.granted ? "bg-flow text-flow-foreground" : "bg-fault text-fault-foreground"}`}>
                       {c.granted ? <Check className="size-2.5" strokeWidth={3.5} /> : <X className="size-2.5" strokeWidth={3.5} />}
                     </span>
                     <span>

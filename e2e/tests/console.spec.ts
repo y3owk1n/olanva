@@ -1940,6 +1940,30 @@ test("B298 B299 someone turns on two-step sign-in and uses it, and an admin sees
   await desk.close();
 });
 
+test("B305 the console is dark or light as the computer is, until someone picks, and stays as picked", async ({ page }) => {
+  const zed = await app.user("Zed");
+  const ws = await app.workspace("Zed's shop", [[zed, "owner"]]);
+  const ground = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await signIn(page, zed);
+  const night = await ground();
+  await page.emulateMedia({ colorScheme: "light" });
+  const day = await ground();
+  expect(night).not.toBe(day);
+  // Picked, it no longer follows the computer.
+  await page.goto(`${app.url}/w/${ws}`);
+  await page.getByRole("button", { name: "Your account" }).click();
+  await page.getByRole("menuitem", { name: "Appearance" }).press("ArrowRight");
+  await page.getByRole("menuitemradio", { name: "Dark" }).click();
+  await expect.poll(ground).toBe(night);
+  // From the server already so, before any script runs.
+  expect(await (await page.request.get(`${app.url}/`)).text()).toContain('<html lang="en" class="dark">');
+  await page.reload();
+  expect(await ground()).toBe(night);
+  await page.emulateMedia({ media: "print" });
+  expect(await ground()).not.toBe(night);
+});
+
 test("B277 an empty workspace shows an example of its numbers with the next step, until the first event", async ({ page }) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("New shop", [[mia, "owner"]]);

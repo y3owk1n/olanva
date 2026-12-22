@@ -1,17 +1,19 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronsUpDown, Blocks, KeyRound, LayoutGrid, LogOut, ShieldCheck, UsersRound } from "lucide-react";
+import { ChevronsUpDown, Blocks, KeyRound, LayoutGrid, LogOut, Monitor, Moon, ShieldCheck, Sun, UsersRound } from "lucide-react";
 import { toast } from "sonner";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { call } from "@/lib/api";
+import { LOOKS, setLook, useLook, type Look } from "@/lib/look";
 import { showError, useMe } from "@/lib/workspace";
 import { TurnOffTwoStep, TurnOnTwoStep } from "@/components/two-step";
 import { TextField } from "@/components/text-field";
 
+const LOOK_ICON = { system: Monitor, light: Sun, dark: Moon };
 const initials = (email: string) => email.slice(0, 2).toUpperCase();
 
 // The signed-in user: change password, sign out, and the pages outside a workspace.
@@ -21,6 +23,8 @@ export function Account({ email, compact = false }: { email: string; compact?: b
   const [changing, setChanging] = useState(false);
   const [step, setStep] = useState(false);
   const me = useMe().data;
+  const look = useLook();
+  const LookIcon = LOOK_ICON[look];
   // Kept as it was when opened, so turning it on ends on the backup codes.
   const [had, setHad] = useState(false);
   async function signOut() {
@@ -66,6 +70,21 @@ export function Account({ email, compact = false }: { email: string; compact?: b
               <DropdownMenuSeparator />
             </>
           )}
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>
+              <LookIcon /> Appearance
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent>
+              {/* Kept open, so each can be tried. */}
+              <DropdownMenuRadioGroup value={look} onValueChange={(v) => setLook(v as Look)}>
+                {(Object.keys(LOOKS) as Look[]).map((k) => (
+                  <DropdownMenuRadioItem key={k} value={k} onSelect={(e) => e.preventDefault()}>
+                    {LOOKS[k]}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
           <DropdownMenuItem onSelect={() => setChanging(true)}>
             <KeyRound /> Change password
           </DropdownMenuItem>

@@ -182,7 +182,7 @@ function Verdict({ legs, days, onOpen }: { legs: Leg[]; days: string; onOpen: (l
   if (!bad.length && !stuck.length && !unloaded.length && !nowhere.length)
     return (
       <p className="mb-6 flex items-center gap-3 rounded-xl border border-flow/30 bg-flow-soft px-5 py-4 text-lg font-medium">
-        <span className="grid size-7 shrink-0 place-items-center rounded-full bg-flow text-white">
+        <span className="grid size-7 shrink-0 place-items-center rounded-full bg-flow text-flow-foreground">
           <Check className="size-4" strokeWidth={3} aria-hidden />
         </span>
         Everything you chose to send in the last {span} is getting there.

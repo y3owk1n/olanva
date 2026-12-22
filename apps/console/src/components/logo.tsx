@@ -10,6 +10,8 @@ export function markOf(name: string) {
 }
 // Too light to be drawn on white, so these fill their tile.
 const LIGHT = new Set(["#fffc00", "#ffcc01"]);
+// As dark as the words beside them, so they take the words' own colour and can be seen at night.
+const INK = new Set(["#000000", "#241c15"]);
 // "Customer.io" is Cu, "Microsoft Ads" is Mi.
 const initials = (title: string) => title.replace(/[^\p{L}\p{N}]/gu, "").slice(0, 2).replace(/^./, (x) => x.toUpperCase());
 
@@ -18,7 +20,7 @@ export function Mark({ name, plain = false, className }: { name: string; plain?:
   const m = markOf(name);
   if (!m) return null;
   return (
-    <svg viewBox="0 0 24 24" aria-hidden className={cn("size-4 shrink-0", className)} fill={plain || LIGHT.has(m.color) ? "currentColor" : m.color}>
+    <svg viewBox="0 0 24 24" aria-hidden className={cn("size-4 shrink-0", className)} fill={plain || LIGHT.has(m.color) || INK.has(m.color) ? "currentColor" : m.color}>
       <path d={m.path} />
     </svg>
   );
@@ -29,7 +31,7 @@ export function Logo({ name, title, icon: Icon, className }: { name: string | un
   const m = name ? markOf(name) : undefined;
   const light = m && LIGHT.has(m.color);
   return (
-    <span aria-hidden className={cn("grid size-9 shrink-0 place-items-center rounded-lg border bg-card text-muted-foreground", className)} style={light ? { backgroundColor: m.color, borderColor: "transparent" } : undefined}>
+    <span aria-hidden className={cn("grid size-9 shrink-0 place-items-center rounded-lg border bg-card text-muted-foreground", m && !light && "bg-white", className)} style={light ? { backgroundColor: m.color, borderColor: "transparent" } : undefined}>
       {m ? (
         <svg viewBox="0 0 24 24" className="size-[54%]" fill={light ? "#18181b" : m.color}>
           <path d={m.path} />

@@ -713,6 +713,9 @@ payload a destination module produces. The tag is the build order step in
   workspace who asks for it, and kept for five minutes or until something in the workspace is
   changed, or someone in it erased. A quicker one is never kept, so most workspaces always
   see this moment.
+- B305 [12] The console is light or dark, as the person's computer is set until they pick one in
+  the account menu or the command menu. Their pick is kept on that browser, and a page comes
+  in it from the first moment. A printed page is always light.
 - B244 [12] The tools page shows everyone every destination and source, built
   in, installed or listed by the index, and which of their workspaces use it.
   Each opens straight into setting it up. An admin installs there, sees when it

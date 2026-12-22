@@ -179,7 +179,7 @@ function Went({ result, chat, at }: { result: Record<string, string>; chat: Save
         return (
           <li key={k} className={cn("flex items-start gap-2", !ok && k !== "note" && "text-fault")}>
             {ok && (
-              <span className="mt-0.5 grid size-4 shrink-0 animate-pop place-items-center rounded-full bg-flow text-white">
+              <span className="mt-0.5 grid size-4 shrink-0 animate-pop place-items-center rounded-full bg-flow text-flow-foreground">
                 <Check className="size-2.5" strokeWidth={3.5} aria-hidden />
               </span>
             )}

@@ -69,7 +69,7 @@ export function Home() {
         <PageHeader title={ws.name} lede={(p && whatChanged(p)) ?? "Setup is complete."} />
         {justDone && (
           <div role="status" className="mb-8 flex animate-in items-center gap-4 rounded-xl border border-flow/30 bg-flow-soft px-5 py-4 duration-500 fade-in slide-in-from-top-2">
-            <span className="grid size-10 shrink-0 animate-pop place-items-center rounded-full bg-flow text-white">
+            <span className="grid size-10 shrink-0 animate-pop place-items-center rounded-full bg-flow text-flow-foreground">
               <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                 <path d="M5 12.5l4.5 4.5L19 7" pathLength={1} strokeDasharray="1" className="animate-draw" />
               </svg>
@@ -170,7 +170,7 @@ function NextStep({ items }: { items: ChecklistItem[] }) {
   const planned = Object.keys(draft.data.config.plan).some((k) => k !== "*");
   const step = !web ? site : open("page") && !web.everSent ? { ...TAG, to: `sources/${web.id}` } : open("standard") && !planned ? TRACK : !anyDestination ? ADD : mine?.id === "published" && waiting ? publish : mine && NEXT[mine.id];
   return (
-    <section aria-label="Next step" className="mb-6 flex flex-wrap items-center gap-x-6 gap-y-4 rounded-xl bg-primary px-5 py-5 text-primary-foreground md:px-6">
+    <section aria-label="Next step" className="mb-6 flex flex-wrap items-center gap-x-6 gap-y-4 rounded-xl bg-panel px-5 py-5 text-panel-foreground md:px-6">
       <div className="min-w-0 flex-1 basis-72">
         <p className="text-sm opacity-75">
           {done} of {items.length} steps done
@@ -211,7 +211,7 @@ function Steps({ items, fold = false, edit = false }: { items: ChecklistItem[]; 
         <li key={i.id} className="relative flex gap-4 pb-6 last:pb-0">
           {n < items.length - 1 && <span aria-hidden className={cn("absolute top-7 bottom-1 left-[11px] w-0.5 transition-colors duration-500", i.done ? "bg-flow" : "bg-border")} />}
           {i.done ? (
-            <Check className={cn("relative size-6 shrink-0 rounded-full bg-flow p-1 text-white", fresh.has(i.id) && "animate-pop")} aria-label="Done" />
+            <Check className={cn("relative size-6 shrink-0 rounded-full bg-flow p-1 text-flow-foreground", fresh.has(i.id) && "animate-pop")} aria-label="Done" />
           ) : (
             <Circle className="relative size-6 shrink-0 text-input" strokeWidth={2.5} aria-label="Not yet" />
           )}

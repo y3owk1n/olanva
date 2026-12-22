@@ -4,51 +4,80 @@
 @import "@fontsource-variable/ysabeau-office";
 @import "@fontsource-variable/jetbrains-mono";
 
-@custom-variant dark (&:is(.dark *));
+@custom-variant dark {
+  &:where(.dark, .dark *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not(.light, .dark), :root:not(.light, .dark) *) {
+      @slot;
+    }
+  }
+}
 
 /* Powder and cocoa: warm letters on a cool, pale ground. Lagoon is for data and what went well, and
-   damson only for what isn't published yet and the mark itself, whose pearl is blush. */
+   damson only for what isn't published yet and the mark itself, whose pearl is blush. At night the
+   two change places: powder letters on cocoa, with lagoon and damson lifted to be read there. */
 :root {
+  color-scheme: light dark;
   --radius: 0.75rem;
-  --background: #eef3f8;
-  --foreground: #2f2428;
-  --card: #ffffff;
-  --card-foreground: #2f2428;
-  --popover: #ffffff;
-  --popover-foreground: #2f2428;
-  --primary: #2f2428;
-  --primary-foreground: #ffffff;
-  --secondary: #e1e9f2;
-  --secondary-foreground: #2f2428;
-  --muted: #e4ebf3;
-  --muted-foreground: #6a5e64;
-  --accent: #e6edf5;
-  --accent-foreground: #2f2428;
-  --destructive: #b32e3f;
-  --border: #dae3ed;
-  --input: #c4d0dd;
-  --ring: #5b7a99;
-  --draft: #7d3150;
+  --background: light-dark(#eef3f8, #1c1719);
+  --foreground: light-dark(#2f2428, #eaf0f6);
+  --card: light-dark(#ffffff, #272023);
+  --card-foreground: light-dark(#2f2428, #eaf0f6);
+  --popover: light-dark(#ffffff, #2e262a);
+  --popover-foreground: light-dark(#2f2428, #eaf0f6);
+  --primary: light-dark(#2f2428, #eaf0f6);
+  --primary-foreground: light-dark(#ffffff, #2a2024);
+  --secondary: light-dark(#e1e9f2, #3a2f34);
+  --secondary-foreground: light-dark(#2f2428, #eaf0f6);
+  --muted: light-dark(#e4ebf3, #322a2e);
+  --muted-foreground: light-dark(#6a5e64, #b5a9b0);
+  --accent: light-dark(#e6edf5, #362c31);
+  --accent-foreground: light-dark(#2f2428, #eaf0f6);
+  --destructive: light-dark(#b32e3f, #f08a96);
+  --border: light-dark(#dae3ed, #3b3136);
+  --input: light-dark(#c4d0dd, #5a4c53);
+  --ring: light-dark(#5b7a99, #8fb0cf);
+  --draft: light-dark(#7d3150, #e5a3b9);
+  /* The bar of changes not live yet, and the mark's own ground. Deep on either page. */
+  --damson: light-dark(#7d3150, #743049);
   --draft-foreground: #fff6f5;
+  /* The mark beside a word: damson on powder, white on cocoa. */
+  --mark: light-dark(#7d3150, #fff6f5);
+  /* A panel that stands out from the cards. */
+  --panel: light-dark(#2f2428, #45363d);
+  --panel-foreground: light-dark(#ffffff, #f6f8fb);
   --blush: #f2b8b5;
   /* The pearl on a light ground, where blush would fade. */
-  --pearl: #e79a9a;
-  --flow: #1c7570;
-  --caution: #935d08;
-  --fault: #b32e3f;
+  --pearl: light-dark(#e79a9a, #f2b8b5);
+  --flow: light-dark(#1c7570, #5cbcb3);
+  /* Words on lagoon or red. */
+  --flow-foreground: light-dark(#ffffff, #10211f);
+  --fault-foreground: light-dark(#ffffff, #331318);
+  --caution: light-dark(#935d08, #e2ab5e);
+  --fault: light-dark(#b32e3f, #f08a96);
   /* The ground of a notice. Solid, as amber laid thin over powder blue turns to mud. */
-  --flow-soft: #e2f1ef;
-  --caution-soft: #fbf0db;
-  --fault-soft: #fbe9e9;
-  /* The menu lies on the ground itself, and where you are is the one white pill. */
-  --sidebar: #eef3f8;
-  --sidebar-foreground: #2f2428;
-  --sidebar-primary: #2f2428;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #ffffff;
-  --sidebar-accent-foreground: #2f2428;
-  --sidebar-border: #eef3f8;
-  --sidebar-ring: #5b7a99;
+  --flow-soft: light-dark(#e2f1ef, #1f3533);
+  --caution-soft: light-dark(#fbf0db, #3b2e1c);
+  --fault-soft: light-dark(#fbe9e9, #42272c);
+  /* The menu lies on the ground itself, and where you are is the one white pill, or
+     the one lit one. */
+  --sidebar: light-dark(#eef3f8, #1c1719);
+  --sidebar-foreground: light-dark(#2f2428, #eaf0f6);
+  --sidebar-primary: light-dark(#2f2428, #eaf0f6);
+  --sidebar-primary-foreground: light-dark(#ffffff, #2a2024);
+  --sidebar-accent: light-dark(#ffffff, #30272b);
+  --sidebar-accent-foreground: light-dark(#2f2428, #eaf0f6);
+  --sidebar-border: light-dark(#eef3f8, #1c1719);
+  --sidebar-ring: light-dark(#5b7a99, #8fb0cf);
+}
+/* Someone's own pick, over what their computer says (lib/look.ts, B305). */
+:root.light {
+  color-scheme: light;
+}
+:root.dark {
+  color-scheme: dark;
 }
 
 @theme inline {
@@ -80,6 +109,12 @@
   --color-ring: var(--ring);
   --color-draft: var(--draft);
   --color-draft-foreground: var(--draft-foreground);
+  --color-damson: var(--damson);
+  --color-mark: var(--mark);
+  --color-panel: var(--panel);
+  --color-panel-foreground: var(--panel-foreground);
+  --color-flow-foreground: var(--flow-foreground);
+  --color-fault-foreground: var(--fault-foreground);
   --color-blush: var(--blush);
   --color-pearl: var(--pearl);
   --color-flow: var(--flow);
@@ -190,6 +225,10 @@
 
 /* B260: the page alone, without the console around it. */
 @media print {
+  :root,
+  :root.dark {
+    color-scheme: light;
+  }
   [data-slot="sidebar"],
   [data-slot="sidebar-inset"] > :not(main),
   [data-sonner-toaster] {

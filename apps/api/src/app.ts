@@ -42,7 +42,9 @@ export function createApi(deps: ApiDeps) {
     app.get("*", async (c) => {
       if (c.req.path.startsWith("/api/")) return c.json({ error: { message: "no such route" } }, 404);
       c.header("cache-control", "no-cache");
-      return c.html(await readFile(join(dir, "index.html"), "utf8"));
+      // B305: in the look they picked from the first moment, so it never flashes the other.
+      const look = /(?:^|;\s*)ol_look=(light|dark)(?:;|$)/.exec(c.req.header("cookie") ?? "")?.[1] ?? "";
+      return c.html((await readFile(join(dir, "index.html"), "utf8")).replace('<html lang="en" class="">', `<html lang="en" class="${look}">`));
     });
   }
   return app;

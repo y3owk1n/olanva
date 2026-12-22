@@ -1059,7 +1059,7 @@ function VendorTest({ name, module }: { name: string; module: Module }) {
             {result.results.map((r, i) => (
               <li key={r.eventId} className="flex min-w-0 gap-2.5">
                 <span
-                  className={cn("mt-0.5 grid size-5 shrink-0 animate-pop place-items-center rounded-full text-white", r.ok ? "bg-flow" : "bg-fault")}
+                  className={cn("mt-0.5 grid size-5 shrink-0 animate-pop place-items-center rounded-full", r.ok ? "bg-flow text-flow-foreground" : "bg-fault text-fault-foreground")}
                   style={{ animationDelay: `${i * 60}ms`, animationFillMode: "both" }}
                 >
                   {r.ok ? <Check className="size-3" strokeWidth={3} /> : <X className="size-3" strokeWidth={3} />}

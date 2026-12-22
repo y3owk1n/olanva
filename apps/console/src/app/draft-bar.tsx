@@ -107,11 +107,11 @@ function Published({ version }: { version: number }) {
     <div
       role="status"
       className={cn(
-        "flex items-center gap-3 rounded-xl bg-flow px-4 py-3 text-sm text-white shadow-[0_12px_32px_-12px_rgb(28_117_112/0.55)] duration-300",
+        "flex items-center gap-3 rounded-xl bg-flow px-4 py-3 text-sm text-flow-foreground shadow-[0_12px_32px_-12px_rgb(28_117_112/0.55)] duration-300",
         leaving ? "animate-out fade-out slide-out-to-bottom-3 [animation-fill-mode:forwards]" : "animate-in fade-in slide-in-from-bottom-3",
       )}
     >
-      <span className="grid size-6 shrink-0 place-items-center rounded-full bg-white/20">
+      <span className="grid size-6 shrink-0 place-items-center rounded-full bg-flow-foreground/20">
         <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
           <path d="M5 12.5l4.5 4.5L19 7" pathLength={1} strokeDasharray="1" className="animate-draw" />
         </svg>
@@ -371,7 +371,7 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
             </Button>
           )}
           {can(ws, "edit") && (
-            <Button size="sm" className="bg-draft-foreground text-draft hover:bg-draft-foreground/90" disabled={busy || picked.length === 0 || d.rebaseNeeded || waiting.length > 0} onClick={publish}>
+            <Button size="sm" className="bg-draft-foreground text-damson hover:bg-draft-foreground/90" disabled={busy || picked.length === 0 || d.rebaseNeeded || waiting.length > 0} onClick={publish}>
               {confirming ? `Publish with ${plural(issues, "issue")}` : picked.length === d.changes.length ? "Publish" : `Publish ${picked.length} of ${d.changes.length}`}
             </Button>
           )}
@@ -385,13 +385,13 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
 
   return (
     <section ref={bar} aria-label="Unpublished changes" className="animate-in fade-in slide-in-from-bottom-4 duration-300">
-      <div className="overflow-hidden rounded-xl bg-draft text-draft-foreground shadow-[0_12px_32px_-12px_rgb(47_36_40/0.45)]">{strip}</div>
+      <div className="overflow-hidden rounded-xl bg-damson text-draft-foreground shadow-[0_12px_32px_-12px_rgb(47_36_40/0.45)]">{strip}</div>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent
           showCloseButton={false}
           aria-describedby={undefined}
           style={at && { left: at.left, width: at.width, bottom: innerHeight - at.bottom }}
-          className="top-auto max-w-none origin-bottom translate-x-0 translate-y-0 gap-0 overflow-hidden rounded-xl border-0 bg-draft p-0 text-draft-foreground shadow-[0_12px_32px_-12px_rgb(47_36_40/0.45)] sm:max-w-none"
+          className="top-auto max-w-none origin-bottom translate-x-0 translate-y-0 gap-0 overflow-hidden rounded-xl border-0 bg-damson p-0 text-draft-foreground shadow-[0_12px_32px_-12px_rgb(47_36_40/0.45)] sm:max-w-none"
         >
           <DialogTitle className="sr-only">Unpublished changes</DialogTitle>
           {panel}

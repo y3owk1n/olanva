@@ -158,7 +158,7 @@ function Body({ target, admin, workspaces, plugins, everywhere, onClose }: Shown
           <div className="grid gap-4">
             {fresh && (
               <p role="status" className="flex items-center gap-3 font-medium">
-                <span className="grid size-8 shrink-0 animate-pop place-items-center rounded-full bg-flow text-white">
+                <span className="grid size-8 shrink-0 animate-pop place-items-center rounded-full bg-flow text-flow-foreground">
                   <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                     <path d="M5 12.5l4.5 4.5L19 7" pathLength={1} strokeDasharray="1" className="animate-draw" />
                   </svg>

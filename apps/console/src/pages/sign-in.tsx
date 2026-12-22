@@ -108,8 +108,8 @@ export function SignIn() {
           <p className="mt-8 text-sm text-muted-foreground">No account? Ask whoever runs Olanva to add you.</p>
         </div>
       </div>
-      <div className="relative m-3 hidden overflow-hidden rounded-[2rem] bg-draft text-draft-foreground lg:block" aria-hidden>
-        <Mark settle className="absolute -right-[16%] -bottom-[24%] w-[104%] text-[color-mix(in_oklab,var(--draft)_86%,white)]" />
+      <div className="relative m-3 hidden overflow-hidden rounded-[2rem] bg-damson text-draft-foreground lg:block" aria-hidden>
+        <Mark settle className="absolute -right-[16%] -bottom-[24%] w-[104%] text-[color-mix(in_oklab,var(--damson)_86%,white)]" />
         <p className="relative max-w-[15ch] p-12 font-display text-5xl leading-[1.08] font-semibold tracking-[-0.015em] xl:p-16 xl:text-6xl">See how you’re selling, and what brings it.</p>
       </div>
     </main>

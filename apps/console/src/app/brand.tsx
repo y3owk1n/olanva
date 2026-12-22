@@ -14,7 +14,7 @@ export function Mark({ className, pearl = "text-blush", settle = false }: { clas
 export function Wordmark({ className }: { className?: string }) {
   return (
     <span className={cn("inline-flex items-center gap-[0.34em] font-display leading-none font-[640] tracking-[-0.015em]", className)}>
-      <Mark className="h-[1.3em] w-auto text-draft" pearl="text-pearl" />
+      <Mark className="h-[1.3em] w-auto text-mark" pearl="text-pearl" />
       Olanva
     </span>
   );

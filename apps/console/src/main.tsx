@@ -8,6 +8,7 @@ import { ApiFailure } from "@/lib/api";
 import { SignIn } from "@/pages/sign-in";
 import { Gate } from "@/app/gate";
 import { Crashed, NotFound } from "@/pages/dead-end";
+import "./lib/look";
 import "./index.css";
 
 const queries = new QueryClient({

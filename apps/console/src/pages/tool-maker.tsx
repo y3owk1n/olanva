@@ -368,7 +368,7 @@ function Preview({ file, draft }: { file: ToolFile | undefined; draft: Draft | u
   const shown = first && sample ? JSON.parse(JSON.stringify(sample).replaceAll('"Order Completed"', JSON.stringify(first))) : sample;
   const host = hostOf(file?.request.url ?? draft?.url ?? "");
   return (
-    <aside aria-label="Preview" className="min-w-0 rounded-xl bg-primary p-5 text-primary-foreground lg:sticky lg:top-6">
+    <aside aria-label="Preview" className="min-w-0 rounded-xl bg-panel p-5 text-panel-foreground lg:sticky lg:top-6">
       <h2 className="text-lg font-semibold">What it gets when Ana buys</h2>
       <p className="mt-1 text-sm opacity-75">{host ? `Sent to ${host}, and nowhere else.` : "Give its address to see where this goes."}</p>
       <pre className="mt-4 max-h-[60dvh] overflow-auto text-[0.8125rem] leading-relaxed">
