@@ -673,6 +673,12 @@ payload a destination module produces. The tag is the build order step in
   a phone comes along, whoever made the file. What stayed behind is said, with why.
 - B293 [5] A change that still needs something, such as a copied tool with no account,
   says what it needs, waits, and doesn't hold up publishing the rest.
+- B294 [2] Events routed many at a time leave every person, choice, count and delivery
+  as routing them one at a time would. One workspace's long queue, or one tool that
+  answers slowly, holds up no other. A person's erasure waits for anything of theirs
+  that is already being sent.
+- B295 [12] The collector and the api say they are alive at `/healthz` and ready for work
+  at `/readyz`. Told to stop, they finish the requests they have before they end.
 - B244 [12] The tools page shows everyone every destination and source, built
   in, installed or listed by the index, and which of their workspaces use it.
   Each opens straight into setting it up. An admin installs there, sees when it

@@ -10,6 +10,7 @@
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "dev": "sh scripts/dev.sh",
+    "bench": "node scripts/bench.mjs",
     "seed": "sh -c 'set -a; . ./dev.env; set +a; exec node apps/seed/src/seed.ts \"$@\"' seed"
   },
   "devDependencies": {

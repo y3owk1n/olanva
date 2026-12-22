@@ -1,6 +1,7 @@
 import { serve } from "@hono/node-server";
 import { secretKey } from "@olanva/config";
-import { connect } from "@olanva/db";
+import type { Server } from "node:http";
+import { connect, health, stopWell } from "@olanva/db";
 import { Plugins } from "@olanva/plugins";
 import { createIngest, PRIVATE_RANGES } from "./app.js";
 
@@ -19,6 +20,9 @@ const db = connect(url);
 const plugins = new Plugins(db, { dir: process.env["OLANVA_PLUGIN_DIR"] ?? "plugins" });
 await plugins.sync();
 plugins.watch();
-serve({ fetch: createIngest(db, { ip: { trusted }, ...(key && { secretKey: key }) }).fetch, port }, (info) => {
+const app = createIngest(db, { cacheMs: 3_000, ip: { trusted }, ...(key && { secretKey: key }) });
+const healthy = health(db);
+const server = serve({ fetch: async (req, env) => (await healthy(new URL(req.url).pathname)) ?? app.fetch(req, env), port }, (info) => {
   process.stdout.write(`ingest listening on ${info.port}\n`);
 });
+stopWell(server as Server, db, { drainMs: Number(process.env["OLANVA_DRAIN_MS"] ?? 0) });

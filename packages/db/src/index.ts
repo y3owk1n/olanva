@@ -7,6 +7,7 @@ import * as schema from "./schema.js";
 
 export * from "./keys.js";
 export * from "./privacy.js";
+export * from "./process.js";
 export * from "./schema.js";
 export { schema };
 
@@ -21,7 +22,18 @@ export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 // A startup option, so a missing role fails the connection instead of
 // quietly running as the owner.
 export function connect(url: string): Db {
-  return open(new pg.Pool({ connectionString: url, options: "-c role=olanva_app" }));
+  const max = Number(process.env["OLANVA_DB_POOL"] ?? 10);
+  const pool = new pg.Pool({
+    connectionString: url,
+    options: "-c role=olanva_app",
+    max: Number.isInteger(max) && max > 0 ? max : 10,
+    // A database that is away is told of soon, not waited for without end.
+    connectionTimeoutMillis: 10_000,
+    keepAlive: true,
+  });
+  // A connection the database closed while it was idle, as on its restart. The pool opens another.
+  pool.on("error", (err) => process.stderr.write(`a database connection was lost: ${err.message}\n`));
+  return open(pool);
 }
 
 // Runs as the connecting user, which must be able to create tables and roles.

@@ -77,3 +77,5 @@ export type TailSummary = {
 };
 
 export const TAIL_CHANNEL = "ol_tail";
+// Held, shared, by whoever watches, so the collector knows someone does.
+export const TAIL_LOCK = [7261, 1] as const;

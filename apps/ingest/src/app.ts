@@ -14,14 +14,16 @@ import { bodyLimit } from "hono/body-limit";
 import { auth as basicAuth } from "hono/utils/basic-auth";
 import { anchorKeys, asSystem, CAN, configVersions, idHash, seal, suppressed, connections, cspReports, sourceDays, sourceRejections, sourceState, drafts, hashSecret, inWorkspace, ingestDedup, ingestQueue, members, rawOutbox, receipts, sources, taggerSessions, violations, type Db, type Tx } from "@olanva/db";
 import { batchSchema, connectorEventSchema, eventSchema, lineAad, newEventId, pathTypes, TAIL_CHANNEL, toRawLogLine, type Event, type TailSummary } from "@olanva/spec";
+import { Writer } from "./writer.js";
 import { clicksOf, cookie, idCookie, readCookies, sessionOf, touch, withClicks } from "./identity.js";
 
 // ip: which proxies' X-Forwarded-For to believe (OLANVA_TRUSTED_PROXIES).
 // secretKey: OLANVA_SECRET_KEY, to read a connector's signing secret (D19).
-export type IngestOptions = { now?: () => Date; ip?: IpOptions; secretKey?: Buffer };
-type Published = { config: Config; version: number; policy: Policy };
+// cacheMs: how long a source and the published config are taken as unchanged.
+export type IngestOptions = { now?: () => Date; ip?: IpOptions; secretKey?: Buffer; cacheMs?: number };
+type Published = { config: Config; version: number; policy: Policy; at: number };
 // configs: the published config per workspace, parsed once a version so plan schemas compile once (D15).
-type Deps = { db: Db; now: () => Date; ip: IpOptions; configs: Map<string, Published>; secretKey?: Buffer };
+type Deps = { db: Db; now: () => Date; ip: IpOptions; configs: Map<string, Published>; sources: Map<string, { source: Source | undefined; at: number }>; cacheMs: number; reading: Map<string, Promise<unknown>>; writer: Writer; secretKey?: Buffer };
 
 // The site's own proxy and private networks, unless OLANVA_TRUSTED_PROXIES says otherwise.
 export const PRIVATE_RANGES = ["127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "::1/128", "fc00::/7"];
@@ -42,12 +44,25 @@ function sha256(s: string): Buffer {
   return createHash("sha256").update(s).digest();
 }
 
-async function authenticate(db: Db, req: Request, bodyWriteKey: unknown): Promise<Source | undefined> {
+// The source of a write key, known for a moment, so a busy one isn't asked for with every request. A
+// change to it takes that long to count.
+async function sourceOf(deps: Deps, writeKey: string): Promise<Source | undefined> {
+  const now = performance.now();
+  const hit = deps.sources.get(writeKey);
+  if (hit && now - hit.at < deps.cacheMs) return hit.source;
+  const source = await shared(deps, `source ${writeKey}`, async () => (await asSystem(deps.db, (tx) => tx.select().from(sources).where(eq(sources.writeKey, writeKey))))[0]);
+  // Made up keys never push out the real ones for long.
+  if (deps.sources.size >= 10_000) deps.sources.clear();
+  deps.sources.set(writeKey, { source, at: now });
+  return source;
+}
+
+async function authenticate(deps: Deps, req: Request, bodyWriteKey: unknown): Promise<Source | undefined> {
   const creds = basicAuth(req);
   const writeKey = creds?.username || (typeof bodyWriteKey === "string" ? bodyWriteKey : undefined);
   if (!writeKey) return undefined;
   // The write key is what tells us the workspace, so this lookup spans them.
-  const [source] = await asSystem(db, (tx) => tx.select().from(sources).where(eq(sources.writeKey, writeKey)));
+  const source = await sourceOf(deps, writeKey);
   // A connector's events come only through its own route, never by write key (D27).
   if (!source || source.type === "connector") return undefined;
   if (source.type === "server" && source.auth === "secret") {
@@ -59,15 +74,34 @@ async function authenticate(db: Db, req: Request, bodyWriteKey: unknown): Promis
 
 // The workspace's published config, or the empty one before the first publish.
 async function published(deps: Deps, workspaceId: string): Promise<Published> {
+  const known = deps.configs.get(workspaceId);
+  if (known && performance.now() - known.at < deps.cacheMs) return known;
+  return shared(deps, `config ${workspaceId}`, () => readPublished(deps, workspaceId));
+}
+
+// Requests that miss the same thing at once ask for it once.
+function shared<T>(deps: Deps, key: string, read: () => Promise<T>): Promise<T> {
+  if (!deps.cacheMs) return read();
+  const on = deps.reading.get(key) as Promise<T> | undefined;
+  if (on) return on;
+  const mine = read().finally(() => deps.reading.delete(key));
+  deps.reading.set(key, mine);
+  return mine;
+}
+
+async function readPublished(deps: Deps, workspaceId: string): Promise<Published> {
   return inWorkspace(deps.db, workspaceId, async (tx) => {
     const where = eq(configVersions.workspaceId, workspaceId);
     const [v] = await tx.select({ version: configVersions.version }).from(configVersions).where(where).orderBy(desc(configVersions.version)).limit(1);
     const version = v?.version ?? 0;
     const hit = deps.configs.get(workspaceId);
-    if (hit?.version === version) return hit;
+    if (hit?.version === version) {
+      hit.at = performance.now();
+      return hit;
+    }
     const [row] = version ? await tx.select({ body: configVersions.body }).from(configVersions).where(sql`${where} and ${configVersions.version} = ${version}`) : [];
     const config = row ? configSchema.parse(row.body) : EMPTY_CONFIG;
-    const out = { config, version, policy: consentPolicy(config) };
+    const out = { config, version, policy: consentPolicy(config), at: performance.now() };
     deps.configs.set(workspaceId, out);
     return out;
   });
@@ -120,7 +154,7 @@ async function fromBrowser(deps: Deps, c: Context, source: Source, events: (Even
 
 async function accept(deps: Deps, c: Context, writeKey: unknown, raws: unknown[]): Promise<Response> {
   const db = deps.db;
-  const source = await authenticate(db, c.req.raw, writeKey);
+  const source = await authenticate(deps, c.req.raw, writeKey);
   if (!source) return c.json({ error: "unknown write key or bad secret" }, 401);
   // Browser sources take events only from their own sites (B3).
   if (source.type === "browser" && !source.origins.includes(c.req.header("origin") ?? "")) {
@@ -164,110 +198,21 @@ async function enqueue(deps: Deps, c: Context | undefined, source: Source, event
   if (source.type === "browser" && c) await fromBrowser(deps, c, source, [...byId.values()]);
   // The plan's verdict on each event (D15). A violation never fails the request.
   const { config } = await published(deps, source.workspaceId);
-  const verdicts = new Map<string, Verdict>([...byId.values()].map((e) => [e.messageId, check(config.plan, e)]));
   // Each event's identifiers, hashed, for suppression (B91) and its raw log key (D12).
   const rules = identityRules(config);
-  const hashes = new Map(
-    [...byId.values()].map((e) => {
-      const ids = identifiersOf(e, rules, source.country ?? undefined);
-      // The identifier the router resolves the event by (D13), so a line belongs to the person
-      // its event does, even on a shared device. An event naming nobody (a page-scoped id only)
-      // shares the day's key, as no erasure can find it.
-      const a = ids[0] ?? { type: "day", value: rcv.slice(0, 10) };
-      return [e.messageId, { all: ids.map((i) => idHash(i.type, i.value)), anchor: { type: a.type, value: idHash(a.type, a.value) } }];
-    }),
-  );
+  const hashed = (e: Event) => {
+    const ids = identifiersOf(e, rules, source.country ?? undefined);
+    // The identifier the router resolves the event by (D13), so a line belongs to the person
+    // its event does, even on a shared device. An event naming nobody (a page-scoped id only)
+    // shares the day's key, as no erasure can find it.
+    const a = ids[0] ?? { type: "day", value: rcv.slice(0, 10) };
+    return { hashes: ids.map((i) => idHash(i.type, i.value)), anchor: { type: a.type, value: idHash(a.type, a.value) } };
+  };
 
-  // One transaction, so 200 means every event is queued and bound for the raw log (B1, B4).
-  await inWorkspace(db, source.workspaceId, async (tx) => {
-    await also?.(tx);
-    // An erased person's events go nowhere, counted (B91).
-    const erased = await suppressed(tx, source.workspaceId, [...hashes.values()].flatMap((h) => h.all));
-    let dropped = 0;
-    for (const [id, h] of hashes) {
-      if (!h.all.some((x) => erased.has(x))) continue;
-      byId.delete(id);
-      dropped++;
-    }
-    if (dropped) await countSuppressed(tx, source, rcv.slice(0, 10), dropped);
-    if (byId.size === 0) return;
-    // An id seen from this source in the last 24 hours is accepted and dropped (B7).
-    const fresh = await tx
-      .insert(ingestDedup)
-      .values([...byId.keys()].map((eventId) => ({ workspaceId: source.workspaceId, sourceId: source.id, eventId, receivedAt })))
-      .onConflictDoUpdate({
-        target: [ingestDedup.sourceId, ingestDedup.eventId],
-        set: { receivedAt },
-        setWhere: sql`${ingestDedup.receivedAt} < now() - interval '24 hours'`,
-      })
-      .returning({ eventId: ingestDedup.eventId });
-    if (fresh.length === 0) return;
-    // Queue in the order the events came, which RETURNING does not promise (B9).
-    const isFresh = new Set(fresh.map((r) => r.eventId));
-    const kept = [...byId.values()].filter((event) => isFresh.has(event.messageId));
-    // Personal fields sealed with the anchor's key, so erasure can shred them (D12, B93).
-    const keys = await anchorKeys(tx, source.workspaceId, kept.map((e) => hashes.get(e.messageId)!.anchor.value));
-    const rows = kept.map((event) => {
-      const anchor = hashes.get(event.messageId)!.anchor;
-      const line = toRawLogLine(event, source.workspaceId, source.id, rcv, anchor, personalPaths(config.plan, event));
-      if (line.pii.enc === "none" && Object.keys(line.pii.data).length) line.pii = seal(line.pii.data, keys.get(anchor.value)!, lineAad(line));
-      return { event, line };
-    });
-    // A blocked event goes to the raw log only, so the router never sees it (B60).
-    const routed = rows.filter(({ event }) => verdicts.get(event.messageId)!.action !== "block");
-    if (routed.length) await tx.insert(ingestQueue).values(
-      routed.map(({ event }) => ({
-        workspaceId: source.workspaceId,
-        sourceId: source.id,
-        eventId: event.messageId,
-        receivedAt,
-        body: event,
-        ownOrigin: source.type === "browser" ? c?.req.header("sec-fetch-site") === "same-origin" : null,
-      })),
-    );
-    await tx.insert(rawOutbox).values(
-      rows.map(({ line }) => ({ workspaceId: source.workspaceId, sourceId: source.id, receivedAt, line })),
-    );
-    await record(tx, source.workspaceId, rcv, receivedAt, rows.map(({ event, line }) => ({ event: event.type === "track" ? event.event : "", sample: line.event, verdict: verdicts.get(event.messageId)! })));
-    // Sent on commit, for `olanva tail` (B12).
-    const summaries = rows.map(({ event }): string => {
-      const s: TailSummary = { ws: source.workspaceId, src: source.id, rcv, id: event.messageId, type: event.type };
-      if (event.type === "track") s.event = event.event;
-      if (event.anonymousId !== undefined) s.anonymousId = event.anonymousId;
-      if (event.userId !== undefined) s.userId = event.userId;
-      return JSON.stringify(s);
-    });
-    await tx.execute(sql`select pg_notify(${TAIL_CHANNEL}, s) from unnest(${sql.param(summaries)}::text[]) as s`);
-  });
-}
-
-async function countSuppressed(tx: Tx, source: Source, day: string, n: number) {
-  await tx
-    .insert(sourceDays)
-    .values({ workspaceId: source.workspaceId, sourceId: source.id, day, suppressed: n })
-    .onConflictDoUpdate({ target: [sourceDays.sourceId, sourceDays.day], set: { suppressed: sql`${sourceDays.suppressed} + excluded.suppressed` } });
-}
-
-// B63: violations counted per event, rule and day. The sample is the raw log's event, personal fields lifted out.
-async function record(tx: Tx, workspaceId: string, rcv: string, at: Date, checked: { event: string; sample: unknown; verdict: Verdict }[]) {
-  const day = rcv.slice(0, 10);
-  const rows = new Map<string, typeof violations.$inferInsert>();
-  for (const { event, sample, verdict } of checked) {
-    if (verdict.action === "pass") continue;
-    for (const v of verdict.violations) {
-      const key = `${event}\n${v.rule}`;
-      const prev = rows.get(key);
-      rows.set(key, { workspaceId, event, rule: v.rule, day, action: verdict.action, message: v.message, count: (prev?.count ?? 0) + 1, sample, lastSeenAt: at });
-    }
-  }
-  if (rows.size === 0) return;
-  await tx
-    .insert(violations)
-    .values([...rows.values()])
-    .onConflictDoUpdate({
-      target: [violations.workspaceId, violations.event, violations.rule, violations.day],
-      set: { count: sql`${violations.count} + excluded.count`, action: sql`excluded.action`, message: sql`excluded.message`, sample: sql`excluded.sample`, lastSeenAt: sql`excluded.last_seen_at` },
-    });
+  const ownOrigin = source.type === "browser" ? c?.req.header("sec-fetch-site") === "same-origin" : null;
+  const job = { source, receivedAt, ownOrigin, events: [...byId.values()].map((event) => ({ event, verdict: check(config.plan, event), personal: personalPaths(config.plan, event), ...hashed(event) })) };
+  if (also) await deps.writer.write([job], also);
+  else await deps.writer.add(job);
 }
 
 // Bodies come as JSON whatever the content type (analytics.js sends text/plain).
@@ -319,7 +264,7 @@ function parentDomain(host: string): string | undefined {
 }
 
 export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
-  const deps: Deps = { db, now: opts.now ?? (() => new Date()), ip: opts.ip ?? { trusted: PRIVATE_RANGES }, configs: new Map(), ...(opts.secretKey && { secretKey: opts.secretKey }) };
+  const deps: Deps = { db, now: opts.now ?? (() => new Date()), ip: opts.ip ?? { trusted: PRIVATE_RANGES }, configs: new Map(), sources: new Map(), reading: new Map(), cacheMs: opts.cacheMs ?? 0, writer: new Writer(db, opts.cacheMs ?? 0), ...(opts.secretKey && { secretKey: opts.secretKey }) };
   const app = new Hono();
 
   // D4, B229: a browser source's own subdomain, for a site that can't forward a path. Only there
@@ -426,7 +371,7 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
   app.post("/v1/consent", async (c) => {
     const parsed = consentSchema.safeParse(await readJson(c));
     if (!parsed.success) return c.json({ error: "invalid consent", issues: parsed.error.issues }, 400);
-    const source = await authenticate(db, c.req.raw, parsed.data.writeKey);
+    const source = await authenticate(deps, c.req.raw, parsed.data.writeKey);
     if (!source || source.type !== "browser") return c.json({ error: "unknown write key" }, 401);
     if (!source.origins.includes(c.req.header("origin") ?? "")) {
       await turnedAway(deps, source, c.req.header("origin"));
@@ -470,7 +415,7 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
   app.post("/v1/receipts", async (c) => {
     const parsed = receiptsSchema.safeParse(await readJson(c));
     if (!parsed.success) return c.json({ error: "invalid receipts", issues: parsed.error.issues }, 400);
-    const source = await authenticate(db, c.req.raw, parsed.data.writeKey);
+    const source = await authenticate(deps, c.req.raw, parsed.data.writeKey);
     if (!source || source.type !== "browser") return c.json({ error: "unknown write key" }, 401);
     if (!source.origins.includes(c.req.header("origin") ?? "")) return c.json({ error: "origin not allowed for this source" }, 403);
     if (parsed.data.receipts.length) {
@@ -628,7 +573,7 @@ function connectorEvent(source: Source, { dedupKey, shared, consent, record: _, 
 // For the worker's pull runner (D27): a pulled page's events queued as the collector queues any,
 // with the page's own bookkeeping (cursor, counts) in the same transaction.
 export function connectorQueue(db: Db, opts: { now?: () => Date } = {}) {
-  const deps: Deps = { db, now: opts.now ?? (() => new Date()), ip: { trusted: PRIVATE_RANGES }, configs: new Map() };
+  const deps: Deps = { db, now: opts.now ?? (() => new Date()), ip: { trusted: PRIVATE_RANGES }, configs: new Map(), sources: new Map(), reading: new Map(), cacheMs: 0, writer: new Writer(db, 0) };
   // invalid: how many events the connector made that are not valid ones.
   return (source: Source, events: SourceEvent[], also: (tx: Tx, invalid: number) => Promise<void>, account?: string): Promise<void> => {
     const made = events.map((e) => connectorEvent(source, e, deps.now(), account));

@@ -5,7 +5,7 @@ import { parseArgs } from "node:util";
 import { sql } from "drizzle-orm";
 import { createAuth } from "@olanva/auth";
 import { asSystem, connect, hashSecret, inWorkspace, members, newSecret, newWriteKey, sources, workspaces } from "@olanva/db";
-import { TAIL_CHANNEL, type TailSummary } from "@olanva/spec";
+import { TAIL_CHANNEL, TAIL_LOCK, type TailSummary } from "@olanva/spec";
 import { planTypes } from "./types.js";
 
 const USAGE = `usage:
@@ -47,6 +47,7 @@ async function tail(db: ReturnType<typeof connect>, f: TailFilter): Promise<void
     process.stdout.write(f.json ? `${msg.payload}\n` : `${e.rcv}  ${e.type.padEnd(8)} ${(e.event ?? "").padEnd(24)} ${who}  ${e.id}\n`);
   });
   await client.query(`listen ${TAIL_CHANNEL}`);
+  await client.query("select pg_advisory_lock_shared($1, $2)", [...TAIL_LOCK]);
   process.stderr.write("tailing, ctrl-c to stop\n");
   await done;
   client.release();

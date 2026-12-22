@@ -1016,3 +1016,28 @@ Not chosen: a workspace that others follow, where a change reaches every client.
 That is what an agency asks for next, but one mistake there breaks everyone at once,
 and each client's own changes would have to be kept apart from it. A gallery of setups
 waits, like the plugin index, until there are some worth listing.
+
+## D45. Work is done in batches, on Postgres alone
+
+The first load test, on a database held to two processors, delivered 320 events a second
+against a target of 1,000, and more workers made it slower. The time went on thousands of
+small trips to the database, not on the work. So each step now does many at once:
+
+- **Collector.** While a write is under way, requests that arrive share the next one. A
+  quiet collector waits for nothing.
+- **Routing.** One worker at a time routes a workspace, up to 1,000 events with a few
+  statements. What a person learns is worked out in memory, in order, and written once. Two
+  people who meet, a link over a limit, or a copy to wait for go one at a time, and take
+  every event of the same people with them.
+- **Sending.** A worker leases what it sends and holds no transaction while it waits on a
+  tool. Each destination goes at its own pace, 16 requests at once at most. A worker that
+  dies leaves a lease that runs out in three minutes, and the events go again, as before.
+
+That delivers about 3,200 a second on the same database. The live view is only told of
+events while someone watches, as telling Postgres makes every write wait for the last.
+
+Why not Kafka or another queue: one database to run is a promise to those who host this
+(D8), and it isn't what was slow. D9's way out stays open for those past it.
+
+The rules of who is who have two ways through them now. One test routes the same messy
+events both ways and expects the same people (B294).
