@@ -131,9 +131,10 @@ export function routes(deps: ApiDeps) {
   api.post("/workspaces", async (c) => {
     const a = c.get("actor");
     if (!a.instanceAdmin) throw new ApiError(403, "only an instance admin creates workspaces");
-    const { name } = await body(c.req.raw, z.object({ name: z.string().trim().min(1).max(100) }));
+    // How it sells decides the numbers and words it opens with (B251).
+    const { name, kind } = await body(c.req.raw, z.object({ name: z.string().trim().min(1).max(100), kind: z.enum(["shop", "leads", "both"]).default("shop") }));
     const ws = await asSystem(deps.db, async (tx) => {
-      const [w] = await tx.insert(workspaces).values({ name }).returning();
+      const [w] = await tx.insert(workspaces).values({ name, kind }).returning();
       await tx.insert(members).values({ workspaceId: w!.id, userId: a.userId, role: "owner" });
       return w!;
     });
@@ -217,7 +218,7 @@ export function routes(deps: ApiDeps) {
     need(m, "manage");
     const b = await body(
       c.req.raw,
-      z.object({ approvals: z.enum(["off", "all", "protected"]).optional(), kind: z.enum(["shop", "leads"]).optional() }).refine((s) => Object.keys(s).length > 0, { message: "nothing to change" }),
+      z.object({ approvals: z.enum(["off", "all", "protected"]).optional(), kind: z.enum(["shop", "leads", "both"]).optional() }).refine((s) => Object.keys(s).length > 0, { message: "nothing to change" }),
     );
     await c.get("ws")(async (tx) => {
       await tx.update(workspaces).set(b).where(eq(workspaces.id, m.workspaceId));

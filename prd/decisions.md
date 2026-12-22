@@ -811,6 +811,18 @@ makes the numbers trustworthy is in the rules:
 - Every number is compared with the same length of time before, up to the same
   moment, and only when events go back that far.
 
+A business that sells to businesses asks the same three questions of a longer
+story. Its sale happens in the CRM, weeks after the visit, and to a company
+more than a person. So a workspace says how it sells when it is made: online,
+through leads and deals, or both, as many do. Each side has its own words,
+steps and credit. With both, a marketer switches between them. They are never
+added up, as many CRMs log online orders as deals too, and the same money
+would count twice. On the leads side: leads, qualified and won, each
+credited to what brought the person before they became a lead, within 90 days.
+A company is only what its people said, a work email or a company name. No
+visitor is matched to a company by their address, which is guessing about
+people who did not say who they are.
+
 These will not match an ad platform's own report, which counts its views and
 its own window. The console says how it counts, next to the number.
 

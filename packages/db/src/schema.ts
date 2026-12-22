@@ -9,7 +9,7 @@ export const workspaces = pgTable("workspaces", {
   // D23: off, every draft, or drafts touching protected items.
   approvals: text({ enum: ["off", "all", "protected"] }).notNull().default("off"),
   // Decides the main conversion the checklist looks for (B170).
-  kind: text({ enum: ["shop", "leads"] }).notNull().default("shop"),
+  kind: text({ enum: ["shop", "leads", "both"] }).notNull().default("shop"),
   // Bumped by every change to the draft. A save must name the one it started from.
   draftRevision: integer().notNull().default(0),
   createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),

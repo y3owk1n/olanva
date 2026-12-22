@@ -15,7 +15,7 @@ These talk to the database, so they work only where `deploy/.env` is.
 | Command | What it does |
 | --- | --- |
 | `admin create --email <email>` | Makes an admin and prints a password once |
-| `workspace create <name> [--owner <email>]` | Makes a workspace. Name an owner, or nobody can see it. |
+| `workspace create <name> [--owner <email>] [--kind shop\|leads\|both]` | Makes a workspace. Name an owner, or nobody can see it. The kind is how it sells: online, through leads, or both. |
 | `source create --workspace <id> --name <name> --type browser --origin <url>` | Adds a site and prints its key. Use `--type server` for a server. |
 | `tail [--workspace <id>] [--event <name>]` | Prints events as they arrive |
 

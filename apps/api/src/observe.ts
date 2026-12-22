@@ -332,7 +332,7 @@ type Shares = { conversions: number; clickId: number; email: number; cookie: num
 // fell by half against the 7 days before.
 async function matchCoverage(deps: ApiDeps, tx: Tx, ws: string, config: Config, now: Date) {
   const [w] = await tx.select({ kind: workspaces.kind }).from(workspaces).where(eq(workspaces.id, ws));
-  const conversions = [...new Set([w?.kind === "leads" ? "Lead Created" : "Order Completed", ...Object.entries(config.plan).filter(([, p]) => p.conversion).map(([k]) => k)])];
+  const conversions = [...new Set([...(w?.kind === "leads" ? [] : ["Order Completed"]), ...(w?.kind === "shop" ? [] : ["Lead Created"]), ...Object.entries(config.plan).filter(([, p]) => p.conversion).map(([k]) => k)])];
   const out: Record<string, { week: Shares; before: Shares; warnings: string[] }> = {};
   for (const [name, d] of Object.entries(config.destinations)) {
     const module = deps.catalogue[d.module];

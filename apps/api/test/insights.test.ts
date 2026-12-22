@@ -40,7 +40,7 @@ test("B246 performance counts each order once, keeps other currencies apart, and
   await s.visit("b", 2, {});
   await s.visit("c", 2, {}, [order(50, "o3", { currency: "EUR" })]);
   const first = await s.performance();
-  expect(first.totals).toEqual({ sales: 100, orders: 3, visitors: 3, buyers: 2 });
+  expect(first.totals).toMatchObject({ sales: 100, orders: 3, visitors: 3, buyers: 2 });
   expect(first).toMatchObject({ currency: "USD", other: [{ currency: "EUR", orders: 1 }], previous: null });
   expect(first.series).toHaveLength(7);
   expect(first.series.reduce((x: number, d: { sales: number }) => x + d.sales, 0)).toBe(100);
@@ -58,7 +58,7 @@ test("B246 performance counts each order once, keeps other currencies apart, and
   // Two weeks of events, so the week before can be compared.
   await s.visit("a", 13.2, {});
   await s.visit("d", 9, {}, [order(40, "o4")]);
-  expect((await s.performance()).previous).toEqual({ sales: 40, orders: 1, visitors: 2, buyers: 1 });
+  expect((await s.performance()).previous).toMatchObject({ sales: 40, orders: 1, visitors: 2, buyers: 1 });
   expect((await s.mia.get(`${s.path}/performance?days=8`)).status).toBe(400);
   expect((await s.mia.get(`${s.path}/performance?tz=Mars/Base`)).status).toBe(400);
 });
@@ -134,4 +134,54 @@ test("B249 a person's story is their visits, newest first, with how they came an
     { channel: "Paid social", campaign: "q4", did: [{ page: "Pricing" }, { name: "Product Viewed" }] },
   ]);
   expect((await s.mia.get(`${s.path}/profiles/00000000-0000-0000-0000-000000000000/story`)).status).toBe(404);
+});
+
+test("B251 B252 a deal won in the CRM belongs to the ad that brought the lead weeks before, and to their company", async () => {
+  const s = await setup();
+  expect((await s.mia.put(`${s.path}/settings`, { kind: "leads" })).status).toBe(200);
+  const backend = await seedSource(h.t.db, "server", [], s.ws, "crm");
+  // Ann comes from an ad, returns by mail and asks for a demo. The CRM qualifies her and wins the deal.
+  const step = async (who: string, id: string, daysAgo: number, body: object, crm = false) => {
+    await s.collect([{ messageId: id, userId: who, context: ads, ...body }]);
+    await asSystem(h.t.db, (tx) => tx.update(events).set({ receivedAt: new Date(now - daysAgo * DAY), ...(crm && { sourceId: backend.sourceId }) }).where(and(eq(events.workspaceId, s.ws), eq(events.eventId, id))));
+  };
+  const from = (campaign: object) => ({ type: "page", properties: { title: "Pricing" }, context: { ...ads, campaign } });
+  await step("ann", "a0", 60, { type: "identify", traits: { email: "ann@acme.example", first_name: "Ann", company: "Acme" } });
+  await step("ann", "a1", 60, from({ source: "linkedin", medium: "paid_social", name: "cfo" }));
+  await step("ann", "a2", 50, { type: "track", event: "Lead Created" });
+  await step("ann", "a3", 30, from({ source: "newsletter", medium: "email" }));
+  await step("ann", "a4", 40, { type: "track", event: "Lead Qualified" }, true);
+  await step("ann", "a5", 10, { type: "track", event: "Deal Won", properties: { value: 12000, currency: "USD" } }, true);
+  // A colleague with a private mailbox who named the company, and someone who gave neither.
+  await step("bo", "b0", 5, { type: "identify", traits: { email: "bo@gmail.com", company: "acme" } });
+  await step("bo", "b1", 5, from({ source: "newsletter", medium: "email" }));
+  await step("cy", "c0", 5, { type: "identify", traits: { email: "cy@gmail.com" } });
+  await step("cy", "c1", 5, { type: "track", event: "Lead Created" });
+
+  const p = await s.performance("days=90");
+  expect(p).toMatchObject({ kind: "leads", currency: "USD", totals: { orders: 2, qualified: 1, won: 1, sales: 12000 } });
+  expect(p.channels[0]).toMatchObject({ channel: "Paid social", orders: 1, qualified: 1, won: 1, sales: 12000 });
+  expect(p.channels.find((c: { channel: string }) => c.channel === "Email")).toMatchObject({ orders: 0, won: 0, sales: 0 });
+
+  const j = await s.journeys("days=90");
+  expect(j.steps).toEqual(["Lead Created", "Lead Qualified", "Deal Won"]);
+  expect(j.pace.map((d: number) => Math.round(d))).toEqual([10, 30]);
+
+  const { companies } = (await s.mia.get(`${s.path}/companies?days=90`)).body;
+  expect(companies).toHaveLength(1);
+  expect(companies[0]).toMatchObject({ name: expect.stringMatching(/acme/i), domain: "acme.example", stage: "won", value: 12000, currency: "USD", pages: ["Pricing"] });
+  expect(companies[0].people.map((x: { email: string }) => x.email).sort()).toEqual(["ann@acme.example", "bo@gmail.com"]);
+});
+
+test("B251 a workspace that sells both ways switches between the two, and one side's events point out what isn't shown", async () => {
+  const s = await setup();
+  await s.visit("a", 2, {}, [order(80, "z1"), { event: "Lead Created", id: "z2" }]);
+  // A shop, for now. The lead is pointed out.
+  expect(await s.performance()).toMatchObject({ kind: "shop", views: ["shop"], also: "leads", totals: { sales: 80, orders: 1 } });
+  expect(await s.performance("days=7&view=leads")).toMatchObject({ kind: "shop" });
+  expect((await s.mia.put(`${s.path}/settings`, { kind: "both" })).status).toBe(200);
+  expect(await s.performance()).toMatchObject({ kind: "shop", views: ["shop", "leads"], also: null, totals: { sales: 80, orders: 1 } });
+  // The order's money is not the deals' (never added up).
+  expect(await s.performance("days=7&view=leads")).toMatchObject({ kind: "leads", totals: { sales: 0, orders: 1, won: 0 } });
+  expect((await s.journeys("days=7&view=leads")).steps).toEqual(["Lead Created"]);
 });

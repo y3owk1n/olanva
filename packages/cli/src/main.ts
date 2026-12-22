@@ -10,7 +10,7 @@ import { planTypes } from "./types.js";
 
 const USAGE = `usage:
   fluxwren admin create --email <email> [--name <name>] [--json]
-  fluxwren workspace create <name> [--owner <email>] [--json]
+  fluxwren workspace create <name> [--owner <email>] [--kind shop|leads|both] [--json]
   fluxwren source create --workspace <id> --name <name> --type browser|server [--origin <url>]... [--auth writeKey] [--json]
   fluxwren tail [--workspace <id>] [--source <id>] [--event <name>] [--id <anonymous or user id>] [--json]
   fluxwren replay --destination <name>... (--dead | --from <time> --to <time>) [--force] [--json]
@@ -192,6 +192,7 @@ async function main(argv: string[]): Promise<void> {
       name: { type: "string" },
       email: { type: "string" },
       owner: { type: "string" },
+      kind: { type: "string" },
       type: { type: "string" },
       origin: { type: "string", multiple: true },
       auth: { type: "string" },
@@ -238,8 +239,10 @@ async function main(argv: string[]): Promise<void> {
     } else if (noun === "workspace" && verb === "create") {
       const name = arg ?? fail(USAGE);
       const owner = values.owner;
+      const kind = values.kind ?? "shop";
+      if (kind !== "shop" && kind !== "leads" && kind !== "both") fail("--kind is how it sells: shop, leads or both");
       const ws = await asSystem(db, async (tx) => {
-        const [w] = await tx.insert(workspaces).values({ name }).returning();
+        const [w] = await tx.insert(workspaces).values({ name, kind }).returning();
         if (owner) {
           const u = await tx.execute<{ id: string }>(sql`select id from auth."user" where lower(email) = lower(${owner})`);
           if (!u.rows[0]) fail(`no user with the email ${owner}. Create one with: fluxwren admin create --email ${owner}`);
