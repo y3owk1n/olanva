@@ -16,7 +16,7 @@ export function taggerRoutes(deps: ApiDeps) {
   w.post("/tagger", async (c) => {
     const m = c.get("member");
     need(m, "edit");
-    const b = await body(c.req.raw, z.object({ mode: z.enum(["test", "tag"]), url: z.url({ protocol: /^https?$/ }) }));
+    const b = await body(c.req.raw, z.object({ mode: z.enum(["test", "tag"]), url: z.url({ protocol: /^https?$/ }), event: z.string().min(1).max(200).optional() }));
     const page = new URL(b.url);
     const site = await c.get("ws")((tx) => tx.select().from(sources).where(and(eq(sources.workspaceId, m.workspaceId), eq(sources.type, "browser"))));
     const match = site.find((s) => s.origins.includes(page.origin));
@@ -31,6 +31,7 @@ export function taggerRoutes(deps: ApiDeps) {
         sourceId: match.id,
         origin: page.origin,
         mode: b.mode,
+        event: b.event ?? null,
         tokenHash: hashSecret(token),
         consoleUrl: deps.publicUrl.replace(/\/$/, ""),
         createdAt: now,

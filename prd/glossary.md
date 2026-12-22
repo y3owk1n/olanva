@@ -57,8 +57,9 @@
 - **Consent state**: the purposes granted at the moment an event was
   collected, plus the raw signals they came from.
 - **Tracking plan**: the declared events, their property schemas and which
-  fields are personal (D15).
-- **Violation**: an event that breaks the tracking plan.
+  fields are personal (D15). The console calls it your list, under Tracking.
+- **Violation**: an event that breaks the tracking plan. A problem in the
+  console.
 - **Identifier**: a typed value that names a person or device:
   `anonymous_id`, `user_id`, `email`, `phone`, or a custom type.
 - **Identity graph**: identifiers as nodes, links between them as edges
@@ -98,7 +99,8 @@
 - **Approval**: a second user's sign-off on the exact content of a draft
   (D23).
 - **Codeless event**: an event defined by a rule in the console (URL, click,
-  form submit, visibility, dataLayer) instead of a `track` call (D24).
+  form submit, visibility, dataLayer) instead of a `track` call (D24). The
+  console never says codeless. It says what catches the event.
 - **Visual tagger**: the overlay on the live site that turns clicked elements
   into draft codeless rules.
 - **Rollup**: a profile's count and value sum per event name per day, kept

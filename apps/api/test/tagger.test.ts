@@ -66,10 +66,10 @@ test("B163 a tagger session reads the draft's rules and planned events only, unt
   const read = await post("/v1/tagger/rules", {}, SITE, secret);
   expect(read.status).toBe(200);
   const body = (await read.json()) as any;
-  expect(Object.keys(body).sort()).toEqual(["console", "events", "expiresAt", "mode", "rules"]);
+  expect(Object.keys(body).sort()).toEqual(["console", "event", "events", "expiresAt", "mode", "rules"]);
   expect(body.rules).toEqual([{ id: "viewed", ...viewed, enabled: true }]);
   expect(body.events).toEqual(["Lead Created", "Product Viewed"]);
-  expect(body.console).toBe(`${ORIGIN}/w/${ws}/codeless`);
+  expect(body.console).toBe(`${ORIGIN}/w/${ws}/tracking`);
   expect(JSON.stringify(body)).not.toContain("1234567890");
 
   // The draft is not published: the page's script still has no rules.

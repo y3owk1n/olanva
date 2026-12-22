@@ -273,10 +273,15 @@ payload a destination module produces. The tag is the build order step in
   where it is made: the tracking plan, a codeless rule or a file import.
   Adding an event to a destination is one pick. It offers page views,
   identifies and the other calls too, and marks those already listed.
-- B231 [3] The tracking plan shows, for each planned event, how many arrived
-  in the last 30 days and when the latest did, or that none did. Planning an
-  event offers the events arriving that the plan does not list, each planned
-  in one click.
+- B231 [3] Tracking shows, for each planned event, how many arrived in the
+  last 30 days and when the latest did, or that none did. It lists the events
+  arriving that the plan does not, each added in one click.
+- B261 [6] A marketer tracks something from one place. They pick what they want
+  to know, then how it is caught: clicked on their site, a page that opens, an
+  app, a message for a developer, or Google Tag Manager. Each event has a page
+  saying where it is, from caught to coming in to the tools that get it, and
+  the next step until the first one arrives. Those needing something come
+  first. Money and CRM stages are steered away from the browser.
 - B224 [3] The console lists each source with when it last sent an event
   and how many in the last day, and tells a source quiet for over a week
   from one that never sent. A website source's page checks each of its

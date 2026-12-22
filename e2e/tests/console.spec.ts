@@ -794,40 +794,74 @@ test("connecting Meta shows where each setting comes from and checks the token a
   await expect(page.getByText(/Session has expired.*Generate a new access token/)).toBeVisible();
 });
 
-test("B231 the tracking plan shows what arrives for each planned event and plans an arriving one in one click", async ({ page }) => {
+// The way to an event's own page, set up from nothing.
+async function trackNew(page: Page, name: string, how: RegExp) {
+  await page.getByRole("button", { name: "Track something" }).first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Something else").fill(name);
+  await dialog.getByRole("button", { name: "Next" }).click();
+  await dialog.getByRole("button", { name: how }).click();
+  return dialog;
+}
+
+test("B231 tracking shows what arrives for each event on the list, and adds an arriving one in one click", async ({ page }) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("Arriving shop", [[mia, "owner"]]);
   const s = await app.sources(ws);
   await s.fromServer(["w1", "w2"].map((id) => ({ type: "track", event: "Wishlist Added", messageId: crypto.randomUUID(), userId: id })));
   await app.work();
   await signIn(page, mia);
-  await page.goto(`${app.url}/w/${ws}/plan`);
-  await page.getByRole("button", { name: "Plan an event" }).click();
-  await page.getByRole("region", { name: "Arriving, not planned yet" }).getByRole("button", { name: /^Wishlist Added/ }).click();
-  await expect(page.getByRole("button", { name: /^Wishlist Added.*2 in 30 days, last seen/ })).toBeVisible();
-  await page.getByRole("button", { name: "Plan an event" }).click();
-  await expect(page.getByRole("region", { name: "Arriving, not planned yet" })).toHaveCount(0);
-  await page.getByLabel("Event name").fill("Signed Up");
-  await page.getByRole("button", { name: "Plan event", exact: true }).click();
-  await expect(page.getByRole("button", { name: /^Signed Up.*Not seen in 30 days/ })).toBeVisible();
+  await page.goto(`${app.url}/w/${ws}/tracking`);
+  await page.getByRole("button", { name: "Add Wishlist Added" }).click();
+  await expect(page.getByRole("list", { name: "Your events" }).getByRole("listitem").filter({ hasText: "Wishlist Added" })).toContainText("2 in 30 days");
+  await expect(page.getByRole("list", { name: "Also coming in" })).toHaveCount(0);
+
+  await trackNew(page, "Brochure Downloaded", /^Decide later/);
+  await expect(page.getByRole("heading", { name: "Brochure Downloaded" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Where it is" })).toContainText("Nothing catches it yet.");
+  await page.getByRole("link", { name: "Tracking" }).first().click();
+  await expect(page.getByRole("list", { name: "Needs you" }).getByRole("listitem").filter({ hasText: "Brochure Downloaded" })).toContainText("Set it up");
 });
 
-test("B63 the tracking plan page plans an event, and lists what broke it by rule with a sample and a count per day", async ({ page }) => {
+test("B261 a marketer tracks something from the question to the first one arriving, told the next step at each", async ({ page }) => {
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("Question shop", [[mia, "owner"]]);
+  const s = await app.sources(ws);
+  await signIn(page, mia);
+  await addWebhook(page, ws, "crm", vendor.url);
+  await page.goto(`${app.url}/w/${ws}/tracking`);
+  const dialog = await trackNew(page, "Brochure Downloaded", /^When a page opens/);
+  await dialog.getByLabel("Which page?").fill("https://shop.example/brochure/thanks");
+  await dialog.getByRole("button", { name: "Add it" }).click();
+
+  const way = page.getByRole("list", { name: "Where it is" });
+  await expect(way).toContainText("When someone opens a page whose address contains /brochure/thanks");
+  await expect(way).toContainText("Publish your changes to start");
+  await publish(page);
+  await expect(way).toContainText("Waiting for the first one");
+  // The published rule is what the site runs.
+  expect(await s.sdk()).toContain("/brochure/thanks");
+  await s.fromServer([{ type: "track", event: "Brochure Downloaded", messageId: crypto.randomUUID(), userId: "u-1" }]);
+  await app.work();
+  await expect(way.getByRole("status")).toContainText("1 in 30 days", { timeout: 15_000 });
+  await expect(way.getByRole("list", { name: "Tools that get it" })).toContainText("Webhook");
+});
+
+test("B63 an event's page says what it should carry, and tracking lists what broke that with a sample and a count per day", async ({ page }) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("Plan shop", [[mia, "owner"]]);
   const s = await app.sources(ws);
   await signIn(page, mia);
-  await page.goto(`${app.url}/w/${ws}/plan`);
-  await page.getByRole("button", { name: "Plan an event" }).click();
-  await page.getByLabel("Event name").fill("Order Completed");
-  await page.getByRole("button", { name: "Plan event", exact: true }).click();
-  const order = page.getByRole("article", { name: "Order Completed" });
-  await order.getByLabel("Property", { exact: true }).fill("revenue");
-  await order.getByLabel("Type", { exact: true }).click();
+  await page.goto(`${app.url}/w/${ws}/tracking`);
+  await page.getByRole("button", { name: "Track something" }).first().click();
+  await page.getByRole("button", { name: /^Someone buys/ }).click();
+  await page.getByRole("button", { name: "Decide later" }).click();
+  await page.getByLabel("Detail", { exact: true }).fill("revenue");
+  await page.getByLabel("Kind", { exact: true }).click();
   await page.getByRole("option", { name: "Number", exact: true }).click();
-  await order.getByRole("button", { name: "Add property" }).click();
-  await expect(order.getByRole("table", { name: "Order Completed properties" })).toContainText("revenue");
-  await order.getByLabel("When a Order Completed event breaks this plan").click();
+  await page.getByRole("button", { name: "Add detail" }).click();
+  await expect(page.getByRole("table", { name: "Order Completed details" })).toContainText("revenue");
+  await page.getByLabel("When something is missing or wrong").click();
   await page.getByRole("option", { name: /^Hold it back/ }).click();
   await publish(page);
 
@@ -836,7 +870,7 @@ test("B63 the tracking plan page plans an event, and lists what broke it by rule
     { type: "track", event: "Order Completed", messageId: ids[0], userId: "u-1", properties: { revenue: "ten" } },
     { type: "track", event: "Order Completed", messageId: ids[1], userId: "u-1", properties: {} },
   ]);
-  await page.reload();
+  await page.goto(`${app.url}/w/${ws}/tracking`);
   await page.getByRole("tab", { name: /^Problems/ }).click();
   const list = page.getByRole("list", { name: "Problems" });
   const item = list.getByRole("listitem").filter({ hasText: "revenue" });
@@ -859,7 +893,7 @@ test("B166 a codeless rule for an event an ad platform takes as a purchase warns
   const mia = await app.user("Mia");
   const ws = await app.workspace("Codeless shop", [[mia, "owner"]]);
   await signIn(page, mia);
-  await page.goto(`${app.url}/w/${ws}/codeless`);
+  await page.goto(`${app.url}/w/${ws}/tracking`);
   // TikTok gets only Checkout Done, and takes it as its purchase only because the destination renames it.
   const destinations = {
     meta: { module: "meta", settings: { pixelId: "1234567890" } },
@@ -868,44 +902,37 @@ test("B166 a codeless rule for an event an ad platform takes as a purchase warns
   expect(await putDraft(page, ws, { v: 1, plan: { "Order Completed": {}, "Product Viewed": {}, "Checkout Done": {} }, destinations })).toBe(200);
   await page.reload();
 
-  const form = page.getByRole("form", { name: "New rule" });
-  const addRule = async (name: string, event: string, path: string, more?: () => Promise<void>) => {
-    await page.getByRole("button", { name: "New rule" }).click();
-    await form.getByLabel("Rule name").fill(name);
-    await form.getByLabel("Sends").click();
-    await page.getByRole("option", { name: event }).click();
-    await form.getByLabel("When").click();
-    await page.getByRole("option", { name: "A page is viewed" }).click();
-    await form.getByLabel("Path to match").fill(path);
-    await more?.();
-    await form.getByRole("button", { name: "Add rule" }).click();
+  const addPage = async (event: string, path: string, more?: (form: Locator) => Promise<void>) => {
+    await page.goto(`${app.url}/w/${ws}/tracking/${encodeURIComponent(event)}?setup`);
+    await page.getByRole("button", { name: /^When a page opens/ }).click();
+    const form = page.getByRole("form", { name: "How to catch it" });
+    await form.getByLabel("Which page?").fill(path);
+    await more?.(form);
+    await form.getByRole("button", { name: "Add it" }).click();
     await expect(form).toHaveCount(0);
+    return page.getByRole("list", { name: "How it's caught" });
   };
-  await addRule("product", "Product Viewed", "/p/");
-  await addRule("thanks", "Order Completed", "/thank-you", async () => {
-    await form.getByLabel("Property name").fill("order");
+  await expect((await addPage("Product Viewed", "/p/")).getByRole("alert")).toHaveCount(0);
+  const thanks = await addPage("Order Completed", "/thank-you", async (form) => {
+    await form.getByText("Send details with it").click();
+    await form.getByLabel("Detail", { exact: true }).fill("order");
     await form.getByLabel("Read from").click();
-    await page.getByRole("option", { name: "A link parameter" }).click();
+    await page.getByRole("option", { name: "A tag in the link" }).click();
     await form.getByLabel("Parameter").fill("order_id");
-    await form.getByRole("button", { name: "Add property" }).click();
+    await form.getByRole("button", { name: "Add detail" }).click();
   });
-  await addRule("done", "Checkout Done", "/done");
-
-  const rules = page.getByRole("list", { name: "Rules" });
-  const thanks = rules.getByRole("listitem").filter({ hasText: "thanks" });
-  await expect(thanks).toContainText("When a visitor views pages whose path starts with /thank-you.");
-  await expect(thanks).toContainText("order from the link parameter order_id");
+  await expect(thanks).toContainText("When someone opens a page whose address contains /thank-you");
+  await expect(thanks).toContainText("order from order_id in the link");
   await expect(thanks.getByRole("alert")).toContainText("Meta takes Order Completed as a purchase");
   await expect(thanks.getByRole("alert")).toContainText("Send Order Completed from your server instead.");
-  await expect(rules.getByRole("listitem").filter({ hasText: "product" }).getByRole("alert")).toHaveCount(0);
-  await expect(rules.getByRole("listitem").filter({ hasText: "done" }).getByRole("alert")).toContainText("TikTok takes Checkout Done as a purchase");
+  await expect((await addPage("Checkout Done", "/done")).getByRole("alert")).toContainText("TikTok takes Checkout Done as a purchase");
 
   // The draft bar says it too, where the change is published.
   const bar = page.getByRole("region", { name: "Unpublished changes" });
   await bar.getByRole("button", { name: /review/i }).first().click();
   const before = page.getByRole("dialog", { name: "Unpublished changes" }).getByRole("list", { name: "Before you publish" });
-  await expect(before).toContainText("Codeless rule thanks. Meta takes Order Completed as a purchase");
-  await expect(before).toContainText("Codeless rule done. TikTok takes Checkout Done as a purchase");
+  await expect(before).toContainText("Caught on your site, Order completed thank you. Meta takes Order Completed as a purchase");
+  await expect(before).toContainText("Caught on your site, Checkout done done. TikTok takes Checkout Done as a purchase");
 });
 
 test("B167 test on URL opens the site in a new tab with a one-time link, and a rule from the tagger joins the draft only when added", async ({ page }) => {
@@ -913,15 +940,16 @@ test("B167 test on URL opens the site in a new tab with a one-time link, and a r
   const ws = await app.workspace("Tagged shop", [[mia, "marketer"]]);
   await app.sources(ws, "https://shop.example");
   await signIn(page, mia);
-  await page.goto(`${app.url}/w/${ws}/codeless`);
-  expect(await putDraft(page, ws, { v: 1, plan: { "Lead Created": {} } })).toBe(200);
+  await page.goto(`${app.url}/w/${ws}/tracking`);
+  expect(await putDraft(page, ws, { v: 1, plan: { "Lead Created": {} }, rules: { old: { event: "Lead Created", trigger: { on: "click", selector: "#old" } } } })).toBe(200);
   await page.reload();
   await page.context().route("https://shop.example/**", (r) => r.fulfill({ contentType: "text/html", body: "<!doctype html><title>Shop</title>" }));
 
-  const site = page.getByRole("region", { name: "On your site" });
+  await page.getByRole("button", { name: "Try it on your site" }).click();
+  const site = page.getByRole("dialog");
   await site.getByLabel("Page on your site").fill("https://shop.example/p/mug");
   const popup = page.waitForEvent("popup");
-  await site.getByRole("button", { name: "Try your rules there" }).click();
+  await site.getByRole("button", { name: "Try it there" }).click();
   const tab = await popup;
   await expect.poll(() => tab.url()).toMatch(/^https:\/\/shop\.example\/p\/mug#fw-tagger=[\w-]{20,}$/);
   await tab.close();
@@ -929,15 +957,17 @@ test("B167 test on URL opens the site in a new tab with a one-time link, and a r
   // What the tagger hands over: the rule only, in the fragment.
   const rule = { event: "Lead Created", trigger: { on: "submit", selector: "#lead" }, properties: { price: { from: "text", selector: "span.price", number: true } }, enabled: true };
   const hash = Buffer.from(JSON.stringify({ id: "lead-form", rule })).toString("base64url");
-  await page.goto(`${app.url}/w/${ws}/codeless#rule=${hash}`);
-  const handed = page.getByRole("region", { name: "From your site" });
-  await expect(handed).toContainText("Sends Lead Created. When a visitor sends the form #lead.");
+  await page.goto(`${app.url}/w/${ws}/tracking#rule=${hash}`);
+  const handed = page.getByRole("region", { name: "Picked on your site" });
+  await expect(handed).toContainText("Track it as Lead Created?");
+  await expect(handed).toContainText("When someone sends “Lead form”.");
   await expect(handed).toContainText("price from the text of span.price, as a number");
   expect(new URL(page.url()).hash).toBe("");
-  await expect(page.getByRole("list", { name: "Rules" })).toHaveCount(0);
-  await handed.getByRole("button", { name: "Add to draft" }).click();
-  await expect(page.getByRole("list", { name: "Rules" }).getByRole("listitem").filter({ hasText: "lead-form" })).toContainText("When a visitor sends the form #lead.");
-  await expect(handed).toHaveCount(0);
+  const rules = async () => Object.keys((await page.evaluate(async (w) => (await (await fetch(`/api/v1/w/${w}/draft`)).json()).config.rules, ws)) as object);
+  expect(await rules()).toEqual(["old"]);
+  await handed.getByRole("button", { name: "Add it" }).click();
+  await expect(page.getByRole("list", { name: "Where it is" })).toContainText("Publish your changes to start");
+  expect((await rules()).sort()).toEqual(["lead-form", "old"]);
 });
 
 test("B189 a connected app shows its webhook address, what arrived and what was turned away, and can alert when it goes quiet", async ({ page }) => {
@@ -1046,30 +1076,27 @@ test("B188 a marketer maps a CSV file's columns, previews its rows with their is
   expect((await profile.json()).profile.traits.plan.value).toBe("gold");
 });
 
-test("B93 the tracking plan marks a property and a trait as personal, kept encrypted in the raw log", async ({ page }) => {
+test("B93 a marketer marks a detail and a trait as personal, kept encrypted in the raw log", async ({ page }) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("Personal shop", [[mia, "owner"]]);
   await signIn(page, mia);
-  await page.goto(`${app.url}/w/${ws}/plan`);
-  await page.getByRole("button", { name: "Plan an event" }).click();
-  await page.getByLabel("Event name").fill("Order Completed");
-  await page.getByRole("button", { name: "Plan event", exact: true }).click();
-  const order = page.getByRole("article", { name: "Order Completed" });
-  await order.getByLabel("Property", { exact: true }).fill("gift_note");
-  await order.getByRole("button", { name: "Add property" }).click();
-  await order.getByRole("checkbox", { name: "gift_note is personal" }).click();
-  await page.getByRole("tab", { name: "Rules" }).click();
+  await page.goto(`${app.url}/w/${ws}/tracking`);
+  await trackNew(page, "Gift Wrapped", /^Decide later/);
+  await page.getByLabel("Detail", { exact: true }).fill("gift_note");
+  await page.getByRole("button", { name: "Add detail" }).click();
+  await page.getByRole("checkbox", { name: "gift_note is personal" }).click();
+  await expect(page.getByRole("checkbox", { name: "gift_note is personal" })).toBeChecked();
+  await page.getByRole("link", { name: "Tracking" }).first().click();
+  await page.getByRole("tab", { name: "Settings" }).click();
   await page.getByLabel("Trait", { exact: true }).fill("birthday");
   await page.getByRole("button", { name: "Mark as personal" }).click();
   await expect(page.getByRole("list", { name: "Personal traits" })).toContainText("birthday");
   await publish(page);
 
-  await page.reload();
-  await page.getByRole("tab", { name: "Events" }).click();
-  await page.getByRole("button", { name: /^Order Completed/ }).click();
-  await expect(order.getByRole("checkbox", { name: "gift_note is personal" })).toBeChecked();
+  await page.goto(`${app.url}/w/${ws}/tracking/Gift%20Wrapped`);
+  await expect(page.getByRole("checkbox", { name: "gift_note is personal" })).toBeChecked();
   const plan = await page.evaluate(async (w) => (await (await fetch(`/api/v1/w/${w}/draft`)).json()).config.plan, ws);
-  expect(plan["Order Completed"].personal).toEqual(["properties.gift_note"]);
+  expect(plan["Gift Wrapped"].personal).toEqual(["properties.gift_note"]);
   expect(plan["*"].personal).toEqual(["traits.birthday", "context.traits.birthday"]);
 });
 

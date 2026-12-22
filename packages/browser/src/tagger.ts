@@ -7,7 +7,7 @@ import { TAGGER_KEY, type Stored } from "./tagger-session.js";
 
 type Rule = CodelessRule & { enabled?: boolean };
 type Extractor = Rule["properties"][string];
-type Session = { mode: "test" | "tag"; expiresAt: string; rules: Rule[]; events: string[]; console: string };
+type Session = { mode: "test" | "tag"; expiresAt: string; rules: Rule[]; events: string[]; event: string | null; console: string };
 
 const script = document.currentScript as HTMLScriptElement | null;
 const src = script ? new URL(script.src) : null;
@@ -88,6 +88,9 @@ button.primary { background: #18233a; border-color: #18233a; color: #fff; }
 header button { background: transparent; border-color: rgb(255 255 255 / 0.5); padding: 2px 8px; font-size: 13px; }
 button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid #6d2e5b; outline-offset: 2px; }
 label { display: grid; gap: 4px; font-size: 13px; font-weight: 500; }
+details { font-size: 13px; }
+summary { cursor: pointer; color: #5b6478; font-size: 13px; }
+details label { margin-top: 8px; }
 label.check { display: flex; align-items: center; gap: 6px; font-weight: 400; }
 input, select { width: 100%; border: 1px solid #c9cdd6; border-radius: 6px; padding: 5px 8px; background: #fff; }
 label.check input { width: auto; }
@@ -165,17 +168,17 @@ const describe = (v: unknown) => (typeof v === "string" ? JSON.stringify(v) : St
 
 // B163: which draft rules match which elements on this page, and what each would send.
 function test(root: ShadowRoot, s: Session): void {
-  const body = shell(root, "Test on URL", s.expiresAt);
+  const body = shell(root, "Try it here", s.expiresAt);
   const draw = overlay(root);
   const rules = s.rules.filter((r) => r.enabled !== false);
   const list = h("ul", { "aria-label": "Rules" });
   const sent = h("ol", { "aria-label": "Would send" });
   body.append(
-    h("p", { class: "muted", textContent: "Your draft's rules, on this page. Nothing is sent from this tab while it is open." }),
-    rules.length ? list : h("p", { textContent: "The draft has no rules turned on." }),
+    h("p", { class: "muted", textContent: "What you set up, on this page. Nothing is sent from this tab while it is open." }),
+    rules.length ? list : h("p", { textContent: "Nothing is set up yet." }),
     h("h3", { textContent: "Would send" }),
     sent,
-    h("p", { class: "muted", textContent: "Use the page as a visitor would. Each event a rule would send shows here." }),
+    h("p", { class: "muted", textContent: "Use the page as a visitor would. What would be sent shows here." }),
   );
 
   const scan = () => {
@@ -283,12 +286,14 @@ function encode(x: unknown): string {
 
 // B167: pick an element, describe the rule, and finish it in the console.
 function tag(root: ShadowRoot, host: HTMLElement, s: Session): void {
-  const body = shell(root, "Tag an element", s.expiresAt);
+  const body = shell(root, s.event ? `Track ${s.event}` : "Track something", s.expiresAt);
   const draw = overlay(root);
   let picking: ((el: Element) => void) | null = null;
   let hovered: Element | null = null;
   let picked: { el: Element; selector: string } | null = null;
   const properties: Record<string, Extractor> = {};
+  // What was chosen for the picked element, kept while a detail is picked.
+  let chosen: Record<string, string | boolean> = {};
 
   const inside = (e: Event) => e.composedPath().includes(host);
   const under = (e: Event) => (e.target instanceof Element && e.target !== host ? e.target : null);
@@ -340,15 +345,16 @@ function tag(root: ShadowRoot, host: HTMLElement, s: Session): void {
 
   const pick = (prompt: string, then: (el: Element) => void) => {
     picking = then;
-    body.replaceChildren(h("p", { role: "status", textContent: prompt }), h("p", { class: "muted", textContent: "Clicks pick and do nothing on the page. Esc stops picking." }));
+    body.replaceChildren(h("p", { role: "status", textContent: prompt }), h("p", { class: "muted", textContent: "Your click only picks. Nothing on the page happens. Esc stops." }));
   };
 
   const pickTarget = () =>
-    pick("Click the element visitors click, see or send.", (el) => {
+    pick(s.event ? `Click whatever means ${s.event} here. A button, a link or a form.` : "Click the button, link or form you want to track.", (el) => {
       if (typed(el) && !el.closest("form")) return fail("That is a form field. A rule never reads what visitors type. Pick a button or the form instead.");
       // A field inside a form: the rule waits for the form being sent.
       const target = typed(el) ? el.closest("form")! : el;
       picked = { el: target, selector: selectorFor(target) };
+      chosen = {};
       render();
     });
 
@@ -372,8 +378,8 @@ function tag(root: ShadowRoot, host: HTMLElement, s: Session): void {
     redraw();
     if (!picked) {
       body.replaceChildren(
-        h("p", { class: "muted", textContent: "Pick what visitors click or see, choose the event it sends, and finish the rule in Fluxwren. Nothing is sent from this tab." }),
-        h("div", { class: "row" }, h("button", { type: "button", class: "primary", textContent: "Pick an element", onclick: pickTarget })),
+        h("p", { class: "muted", textContent: "Click what visitors click, then finish in Fluxwren. Go to another page first if it isn't on this one. Nothing is sent from this tab." }),
+        h("div", { class: "row" }, h("button", { type: "button", class: "primary", textContent: "Start picking", onclick: pickTarget })),
       );
       return;
     }
@@ -384,38 +390,49 @@ function tag(root: ShadowRoot, host: HTMLElement, s: Session): void {
     const unstable = h("p", { class: "warn" });
     const update = () => {
       const n = count(selector.value);
-      matched.textContent = n === 1 ? "Matches 1 element on this page." : `Matches ${n} elements on this page.`;
+      matched.textContent = n === 1 ? "Matches only this one on the page." : `Matches ${n} on this page. Each of them counts.`;
       unstable.textContent = shaky(selector.value)
-        ? "This selector uses names or positions that may change when the site is rebuilt. Ask for a data-track attribute on the element, or edit the selector."
+        ? "This may stop working when the site is rebuilt, as it has no lasting name on the page. Your developer can add a data-track attribute to it."
         : "";
     };
-    update();
     const when = h(
       "select",
       { id: "fw-on" },
-      ...(inForm ? [h("option", { value: "submit", textContent: "The form is sent" })] : [h("option", { value: "click", textContent: "It is clicked" })]),
-      h("option", { value: "visible", textContent: "It comes into view" }),
+      ...(inForm ? [h("option", { value: "submit", textContent: "They send the form" })] : [h("option", { value: "click", textContent: "They click it" })]),
+      h("option", { value: "visible", textContent: "They see it" }),
     );
-    const event = h("select", { id: "fw-event" }, ...s.events.map((e) => h("option", { value: e, textContent: e })));
+    const event = h("select", { id: "fw-event" }, ...s.events.map((e) => h("option", { value: e, textContent: e, selected: e === s.event })));
     const name = h("input", { id: "fw-name", value: slug(text(p.el) || s.events[0] || "rule") });
     const here = h("input", { type: "checkbox", id: "fw-here" });
     const props = Object.entries(properties);
+    // A form's email field can say who the visitor is (B161). Only its name leaves the page.
+    const mail = inForm ? [...(p.el as HTMLFormElement).elements].find((x): x is HTMLInputElement => x instanceof HTMLInputElement && /^[\w\-[\].]{1,100}$/.test(x.name) && (x.type === "email" || /e-?mail/i.test(x.name))) : undefined;
+    const who = h("input", { type: "checkbox", id: "fw-who" });
+    for (const f of [selector, when, event, name, here, who]) {
+      const box = f instanceof HTMLInputElement && f.type === "checkbox" ? f : null;
+      const was = chosen[f.id];
+      if (box) box.checked = was === true;
+      else if (typeof was === "string") f.value = was;
+      f.addEventListener("input", () => void (chosen[f.id] = box ? box.checked : f.value));
+    }
+    update();
+    const what = text(p.el).slice(0, 40);
     body.replaceChildren(
-      h("label", { for: "fw-sel" }, "Element", selector),
+      h("p", {}, "You picked ", h("strong", { textContent: inForm ? "a form" : what || "this" }), "."),
       matched,
       unstable,
-      h("label", { for: "fw-on" }, "When", when),
-      s.events.length ? h("label", { for: "fw-event" }, "Sends", event) : h("p", { class: "fault", textContent: "Plan an event in Fluxwren first. A rule sends a planned event." }),
-      h("label", { for: "fw-name" }, "Rule name", name),
+      h("label", { for: "fw-on" }, "Count it when", when),
+      s.events.length ? h("label", { for: "fw-event" }, "Track it as", event) : h("p", { class: "fault", textContent: "Add an event to your list in Fluxwren first." }),
       h("label", { class: "check", for: "fw-here" }, here, `Only on ${location.pathname}`),
-      h("h3", { textContent: "Properties" }),
+      ...(mail ? [h("label", { class: "check", for: "fw-who" }, who, "Remember them by the email they enter"), h("p", { class: "muted", textContent: "Read only when they send the form and allow it." })] : []),
+      h("h3", { textContent: "Details to send with it" }),
       props.length
-        ? h("ul", { "aria-label": "Properties" }, ...props.map(([k, x]) => h("li", {}, h("code", { textContent: `${k} from the text of ${"selector" in x ? x.selector : ""}` }))))
-        : h("p", { class: "muted", textContent: "None yet." }),
+        ? h("ul", { "aria-label": "Details" }, ...props.map(([k, x]) => h("li", {}, h("code", { textContent: `${k} from the text of ${"selector" in x ? x.selector : ""}` }))))
+        : h("p", { class: "muted", textContent: "Such as the price or the product's name. Optional." }),
       h(
         "div",
         { class: "row" },
-        h("button", { type: "button", textContent: "Add a property", onclick: pickProperty }),
+        h("button", { type: "button", textContent: "Add a detail", onclick: pickProperty }),
         h("button", {
           type: "button",
           textContent: "Pick again",
@@ -425,6 +442,7 @@ function tag(root: ShadowRoot, host: HTMLElement, s: Session): void {
           },
         }),
       ),
+      h("details", {}, h("summary", { textContent: "For developers" }), h("label", { for: "fw-sel" }, "Element", selector), h("label", { for: "fw-name" }, "Rule name", name)),
       h(
         "div",
         { class: "row" },
@@ -435,14 +453,14 @@ function tag(root: ShadowRoot, host: HTMLElement, s: Session): void {
           disabled: s.events.length === 0,
           onclick: () => {
             const url = here.checked ? { url: { path: { op: "equals", value: location.pathname } } } : {};
-            const trigger = { on: when.value, selector: selector.value.trim(), ...url };
+            const trigger = { on: when.value, selector: selector.value.trim(), ...url, ...(mail && who.checked && when.value === "submit" && { identify: { field: mail.name, kind: "email" } }) };
             const rule = { event: event.value, trigger, properties, enabled: true };
             // Only the rule leaves this page, never its text or values.
             open(`${s.console}#rule=${encode({ id: slug(name.value), rule })}`, "_blank", "noopener");
           },
         }),
       ),
-      h("p", { class: "muted", textContent: "Fluxwren opens with the rule for you to add to the draft. It reaches the site once the draft is published." }),
+      h("p", { class: "muted", textContent: "Fluxwren opens so you can check it and add it." }),
     );
   }
   render();

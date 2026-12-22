@@ -457,9 +457,9 @@ test("B226 the events to pick from are those that arrived, with how often, and t
   await s.fromApi({ type: "track", event: "Order Completed", userId: "u1" }, { type: "track", event: "Order Completed", userId: "u2" }, { type: "track", event: "Lead Created", userId: "u3" });
   const names = (await s.users.mia!.get(`${s.path}/event-names`)).body.events;
   expect(names.slice(0, 3)).toEqual([
-    { name: "Order Completed", count: 2, lastSeenAt: expect.any(String), planned: false, codeless: false, standard: true },
-    { name: "Lead Created", count: 1, lastSeenAt: expect.any(String), planned: true, codeless: false, standard: true },
-    { name: "Demo Booked", count: 0, lastSeenAt: null, planned: true, codeless: true, standard: false },
+    { name: "Order Completed", count: 2, lastSeenAt: expect.any(String), planned: false, codeless: false, standard: true, sources: ["api"] },
+    { name: "Lead Created", count: 1, lastSeenAt: expect.any(String), planned: true, codeless: false, standard: true, sources: ["api"] },
+    { name: "Demo Booked", count: 0, lastSeenAt: null, planned: true, codeless: true, standard: false, sources: [] },
   ]);
   // Then the standard events not seen yet, so a new workspace has something to pick.
   expect(names.slice(3).map((e: any) => e.name)).toContain("Checkout Started");

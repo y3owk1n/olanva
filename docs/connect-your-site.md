@@ -48,7 +48,7 @@ fluxwren.track("Order Completed", { order_id: "1001", value: 70, currency: "USD"
 
 Use the standard names, such as `Product Added` and `Order Completed`. Each tool
 then gets its own version of them with nothing to map. Clicks and page visits
-don't need code. A marketer picks them on the page under Codeless events.
+don't need code. A marketer picks them on the page under Tracking.
 
 ## 5. Connect consent
 

@@ -9,12 +9,12 @@ import { CALLS, count, keyLabel } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useWorkspace } from "@/lib/workspace";
 
-export type KnownEvent = { name: string; count: number; lastSeenAt: string | null; planned: boolean; codeless: boolean; standard: boolean };
+export type KnownEvent = { name: string; count: number; lastSeenAt: string | null; planned: boolean; codeless: boolean; standard: boolean; sources: string[] };
 
 // B226: what arrived in the last 30 days, and what the plan and codeless rules name.
-export function useEventNames() {
+export function useEventNames(refetchInterval?: number) {
   const { path } = useWorkspace();
-  return useQuery({ queryKey: ["event-names", path], queryFn: () => get<{ events: KnownEvent[] }>(`${path}/event-names`).then((r) => r.events), staleTime: 60_000 });
+  return useQuery({ queryKey: ["event-names", path], queryFn: () => get<{ events: KnownEvent[] }>(`${path}/event-names`).then((r) => r.events), staleTime: 60_000, ...(refetchInterval && { refetchInterval }) });
 }
 
 // Pick an event the workspace knows. A new one is named where it is made, so a typo can't slip in.
@@ -43,7 +43,7 @@ export function EventPicker({ value, onChange, label, placeholder = "Choose an e
               {known.isPending ? (
                 "Loading events."
               ) : (
-                "No event by that name. A new one is added in Codeless events or the Tracking plan."
+                "No event by that name. Add a new one under Tracking."
               )}
             </CommandEmpty>
             {calls ? (

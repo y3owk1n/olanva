@@ -117,16 +117,16 @@ export function observe(deps: ApiDeps) {
     const ws = c.get("member").workspaceId;
     const since = new Date(deps.now().getTime() - 30 * 86_400_000).toISOString();
     const out = await c.get("ws")(async (tx) => {
-      const seen = await tx.execute<{ name: string; n: number; at: string }>(
-        sql`select name, count(*)::int as n, max(received_at) as at from events where workspace_id = ${ws} and type = 'track' and name is not null and received_at > ${since} group by name order by n desc limit 500`,
+      const seen = await tx.execute<{ name: string; n: number; at: string; from: string[] }>(
+        sql`select e.name, count(*)::int as n, max(e.received_at) as at, array_agg(distinct s.name) as from from events e join sources s on s.id = e.source_id where e.workspace_id = ${ws} and e.type = 'track' and e.name is not null and e.received_at > ${since} group by e.name order by n desc limit 500`,
       );
       const [d] = await tx.select({ body: drafts.body }).from(drafts).where(eq(drafts.workspaceId, ws));
       const config = d ? configSchema.parse(d.body) : (await published(tx, ws)).config;
       const planned = new Set(Object.keys(config.plan).filter((k) => k !== "*"));
       const codeless = new Set(Object.values(config.rules).map((r) => r.event));
-      const names = new Map(seen.rows.map((r) => [r.name, { name: r.name, count: r.n, lastSeenAt: new Date(r.at).toISOString() }]));
+      const names = new Map(seen.rows.map((r) => [r.name, { name: r.name, count: r.n, lastSeenAt: new Date(r.at).toISOString(), sources: r.from }]));
       // The standard names come last, so a new workspace still has the common events to pick.
-      for (const n of [...planned, ...codeless, ...STANDARD_EVENTS]) if (!names.has(n)) names.set(n, { name: n, count: 0, lastSeenAt: null as unknown as string });
+      for (const n of [...planned, ...codeless, ...STANDARD_EVENTS]) if (!names.has(n)) names.set(n, { name: n, count: 0, lastSeenAt: null as unknown as string, sources: [] });
       return [...names.values()].map((e) => ({ ...e, planned: planned.has(e.name), codeless: codeless.has(e.name), standard: (STANDARD_EVENTS as readonly string[]).includes(e.name) }));
     });
     return c.json({ events: out });

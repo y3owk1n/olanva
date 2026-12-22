@@ -1,3 +1,4 @@
+import { ruleName } from "@/lib/tracking";
 const rtf = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
 const dtf = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" });
 
@@ -41,8 +42,8 @@ export function itemLabel(item: string, names: Record<string, string> = {}): str
   const [section, ...rest] = item.split(".");
   const name = names[item] ?? rest.join(".");
   if (section === "destinations") return `Destination ${name}`;
-  if (section === "plan") return name === "*" ? "Events not in the plan" : `Event ${name}`;
-  if (section === "rules") return `Codeless rule ${name}`;
+  if (section === "plan") return name === "*" ? "Events not on your list" : `Event ${name}`;
+  if (section === "rules") return `Caught on your site, ${ruleName(name)}`;
   if (section === "audiences") return `Audience ${name}`;
   if (section === "rollups") return `Audience properties of ${name}`;
   if (section === "traitQueries") return `Trait query ${name}`;

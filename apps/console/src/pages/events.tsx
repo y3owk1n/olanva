@@ -89,7 +89,7 @@ export function Events() {
 
   return (
     <>
-      <PageHeader title="Events" lede="What your site and servers sent, and where it went.">
+      <PageHeader title="Live events" lede="What your site and servers sent, and where it went.">
         <Button variant={live ? "secondary" : "outline"} onClick={() => setLive((o) => !o)}>
           <Radio /> {live ? "Stop watching" : "Watch live"}
         </Button>

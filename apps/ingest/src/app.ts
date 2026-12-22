@@ -531,7 +531,8 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
       expiresAt: row!.expiresAt,
       rules: pageRules(config),
       events: Object.keys(config.plan).filter((k) => k !== "*").sort(),
-      console: `${row!.consoleUrl}/w/${row!.workspaceId}/codeless`,
+      event: row!.event,
+      console: `${row!.consoleUrl}/w/${row!.workspaceId}/tracking`,
     });
   });
 

@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { Activity, Building2, Cable, ChartLine, Check, ChevronsUpDown, Fingerprint, HeartPulse, History, House, Link2, ListChecks, MousePointerClick, Send, Settings, ShieldCheck, UserRound, Users, Waypoints } from "lucide-react";
+import { Activity, Building2, Cable, ChartLine, Check, ChevronsUpDown, Fingerprint, HeartPulse, History, House, Link2, ListChecks, Send, Settings, ShieldCheck, UserRound, Users, Waypoints } from "lucide-react";
 import { Navigate, NavLink, Outlet, useMatch, useNavigate, useParams, useResolvedPath } from "react-router";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import {
@@ -35,7 +35,7 @@ const NAV: { label?: string; items: Item[] }[] = [
       { to: "performance", label: "Performance", icon: ChartLine },
       { to: "journeys", label: "Journeys", icon: Waypoints },
       { to: "companies", label: "Companies", icon: Building2, kind: "leads" },
-      { to: "events", label: "Events", icon: Activity },
+      { to: "events", label: "Live events", icon: Activity },
       { to: "health", label: "Health", icon: HeartPulse },
       { to: "profiles", label: "Profiles", icon: UserRound },
     ],
@@ -50,10 +50,9 @@ const NAV: { label?: string; items: Item[] }[] = [
   {
     label: "What's tracked",
     items: [
+      { to: "tracking", label: "Tracking", icon: ListChecks },
       { to: "links", label: "Campaign links", icon: Link2 },
       { to: "sources", label: "Sources", icon: Cable },
-      { to: "plan", label: "Tracking plan", icon: ListChecks },
-      { to: "codeless", label: "Codeless events", icon: MousePointerClick },
       { to: "consent", label: "Consent", icon: ShieldCheck },
     ],
   },

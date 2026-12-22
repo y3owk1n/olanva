@@ -15,9 +15,9 @@ import { Events, EventView } from "@/pages/events";
 import { Profiles, ProfileView } from "@/pages/profiles";
 import { Destinations, DestinationView } from "@/pages/destinations";
 import { ConsentPage } from "@/pages/consent";
-import { PlanPage } from "@/pages/plan";
+import { TrackingPage } from "@/pages/tracking";
+import { TrackedEventPage } from "@/pages/tracked-event";
 import { AudiencesPage } from "@/pages/audiences";
-import { CodelessPage } from "@/pages/codeless";
 import { HealthPage } from "@/pages/health";
 import { History } from "@/pages/history";
 import { Settings } from "@/pages/settings";
@@ -66,8 +66,8 @@ const router = createBrowserRouter([
               { path: "profiles/:profileId", element: <ProfileView /> },
               { path: "destinations", element: <Destinations /> },
               { path: "destinations/:name", element: <DestinationView /> },
-              { path: "plan", element: <PlanPage /> },
-              { path: "codeless", element: <CodelessPage /> },
+              { path: "tracking", element: <TrackingPage /> },
+              { path: "tracking/:event", element: <TrackedEventPage /> },
               { path: "audiences", element: <AudiencesPage /> },
               { path: "consent", element: <ConsentPage /> },
               { path: "health", element: <HealthPage /> },

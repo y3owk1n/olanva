@@ -28,6 +28,7 @@ import { call, get, mayUse, type AudienceStatus, type Condition, type Connection
 import { ago, count, deliveries, keyLabel, purposeLabel } from "@/lib/format";
 import { SavedInput } from "@/lib/saved-input";
 import { Week } from "@/components/week";
+import { arrival } from "@/lib/tracking";
 import { TIER, TierBadge } from "@/components/tier-badge";
 import { can, Failed, showError, useDraft, useMe, useWorkspace } from "@/lib/workspace";
 
@@ -681,18 +682,13 @@ function Arrives({ d, module }: { d: Destination; module: Module }) {
   const known = useEventNames();
   const events = (known.data ?? []).filter((e) => e.count > 0).slice(0, 8);
   if (!module.arrivesAs || !events.length) return null;
-  const others = !d.events || "*" in d.events;
   return (
     <div className="mb-10">
       <h2 className="text-xl font-semibold">What {module.title} gets</h2>
       <p className="mt-1 mb-4 text-muted-foreground">Your events from the last 30 days, and what {module.title} calls each one.</p>
       <ul aria-label={`What ${module.title} gets`} className="grid gap-px overflow-hidden rounded-xl border bg-border">
         {events.map((e) => {
-          const rule: Rule | undefined = d.events?.[e.name] ?? d.events?.["*"] ?? (others ? {} : undefined);
-          const name = rule?.as ?? e.name;
-          const own = module.arrivesAs![name] ?? (module.names?.includes(name) ? name : undefined);
-          // A vendor with a closed list drops a name that isn't on it.
-          const as = rule && (own ?? (module.names ? undefined : name));
+          const { as, own, some, refused } = arrival(d, module, e.name);
           return (
             <li key={e.name} className="grid grid-cols-[minmax(0,1fr)_3.5rem_minmax(0,1fr)] items-center gap-3 bg-card px-4 py-2.5">
               <span className="min-w-0">
@@ -708,13 +704,13 @@ function Arrives({ d, module }: { d: Destination; module: Module }) {
                   <>
                     <span className="block truncate font-medium">{as}</span>
                     <span className="block truncate text-xs text-muted-foreground">{own ? "One of its own events" : "A custom event"}
-                      {rule?.when && ", when its rule allows"}
+                      {some && ", when its rule allows"}
                     </span>
                   </>
                 ) : (
                   <>
                     <span className="block text-muted-foreground">Not sent</span>
-                    {rule && <span className="block text-xs text-muted-foreground">{module.title} has no such event. Add it below and pick one.</span>}
+                    {refused && <span className="block text-xs text-muted-foreground">{module.title} has no such event. Add it below and pick one.</span>}
                   </>
                 )}
               </span>

@@ -545,6 +545,8 @@ export const taggerSessions = pgTable(
     sourceId: uuid().notNull().references(() => sources.id),
     origin: text().notNull(),
     mode: text({ enum: ["test", "tag"] }).notNull(),
+    // The event being set up (B261), chosen in the console.
+    event: text(),
     tokenHash: text().notNull(),
     secretHash: text(),
     // Where the tagger hands a picked rule back to, signed in.

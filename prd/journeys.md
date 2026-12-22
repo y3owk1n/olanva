@@ -152,9 +152,11 @@ back at once without waiting for anyone (B153).
 ## Marketer: an event without a ticket
 
 The marketer wants `Demo Requested` when the "Book a demo" form is
-submitted. In the console they add a codeless rule (form submit on
-`#demo-form`, extract the plan name from the page URL, email field as the
-identify field) and use test on URL on the live site to see it match. It goes through preview and approval, and ships on publish
+submitted. Under Tracking they press Track something, name it, and choose to
+click it on their site. The site opens, they click the form, add the plan
+name as a detail, and come back to add it (B167, B261). Trying it on the live
+site shows what would be sent. The event's page tells them to publish, then
+that it waits for the first one, then that it is coming in. The change goes through preview and approval, and ships on publish
 (B160, B162, B163). After a site redesign the rule fires zero times, and the
 next morning's alert says so (B164).
 

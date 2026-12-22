@@ -222,7 +222,7 @@ test("B165 a dataLayer push whose event matches a rule emits the mapped event, f
 });
 
 // A tagger link as the console makes it (the route is tested in the api), for a marketer of the site's workspace.
-async function taggerLink(mode: "test" | "tag", path: string, draft: object, expiresIn = 10 * 60_000) {
+async function taggerLink(mode: "test" | "tag", path: string, draft: object, expiresIn = 10 * 60_000, event?: string) {
   const token = randomBytes(24).toString("base64url");
   await asSystem(site.t.db, async (tx) => {
     await tx.execute(sql`insert into auth."user" (id, name, email, "emailVerified") values ('mia', 'Mia', 'mia@shop.example', true) on conflict do nothing`);
@@ -232,6 +232,7 @@ async function taggerLink(mode: "test" | "tag", path: string, draft: object, exp
       .values({ workspaceId: site.workspaceId, baseVersion: version, body: { v: 1, ...draft }, updatedBy: "mia", updatedAt: new Date() })
       .onConflictDoUpdate({ target: drafts.workspaceId, set: { body: { v: 1, ...draft } } });
     await tx.insert(taggerSessions).values({
+      ...(event && { event }),
       workspaceId: site.workspaceId,
       userId: "mia",
       sourceId: site.sourceId,
@@ -276,7 +277,7 @@ test("B163 test on URL shows which draft rules match which elements and what the
   await page.goto(url);
   // The token leaves the address bar at once.
   await expect.poll(() => page.url()).toBe(`${site.origin}/tagger-shop`);
-  const panel = page.getByRole("region", { name: "Fluxwren test on URL" });
+  const panel = page.getByRole("region", { name: "Fluxwren try it here" });
   const rule = (id: string) => panel.getByRole("list", { name: "Rules" }).getByRole("listitem").filter({ hasText: `${id} sends` });
   await expect(rule("added")).toContainText("Matches 1 element");
   await expect(rule("viewed")).toContainText("Matches this page");
@@ -304,7 +305,7 @@ test("B163 test on URL shows which draft rules match which elements and what the
   // Closed, the site's script runs as it does for visitors, published rules included.
   await panel.getByRole("button", { name: "Close" }).click();
   await page.waitForFunction(() => !Array.isArray((window as unknown as { fluxwren: unknown }).fluxwren));
-  await expect(page.getByRole("region", { name: "Fluxwren test on URL" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Fluxwren try it here" })).toHaveCount(0);
   await page.locator(".add").click();
   await expect.poll(() => sent.some((u) => u.endsWith("/v1/batch")), { timeout: 10_000 }).toBe(true);
 });
@@ -335,38 +336,44 @@ test("B167 the tagger picks elements on a strict CSP page, refuses form fields, 
 <a href="/elsewhere" class="go">Leave</a>
 <form id="lead"><input name="email" type="email"><button>Join</button></form></main>`,
   });
-  site.files.set(`/console/w/${site.workspaceId}/codeless`, { type: "text/html", body: "<!doctype html><title>Console</title>" });
-  const url = await taggerLink("tag", "/tagger-strict", { ...granted, plan: { "Product Added": {}, "Lead Created": {} } });
+  site.files.set(`/console/w/${site.workspaceId}/tracking`, { type: "text/html", body: "<!doctype html><title>Console</title>" });
+  const url = await taggerLink("tag", "/tagger-strict", { ...granted, plan: { "Lead Created": {}, "Product Added": {}, "Zebra Seen": {} } }, undefined, "Product Added");
   const csp: string[] = [];
   page.on("console", (m) => /Content.Security.Policy|CSP/i.test(m.text()) && csp.push(m.text()));
   const sent = sending(page);
   await page.goto(url);
-  const panel = page.getByRole("region", { name: "Fluxwren tag an element" });
+  const panel = page.getByRole("region", { name: "Fluxwren track product added" });
   const pick = async (target: string) => {
-    await panel.getByRole("button", { name: /Pick an element|Pick again/ }).click();
+    await panel.getByRole("button", { name: /Start picking|Pick again/ }).click();
     await page.locator(target).click();
   };
   // Picking a link does not follow it.
   await pick("a.go");
   await expect(page).toHaveURL(`${site.origin}/tagger-strict`);
   await pick("button[data-track=add]");
+  // The event chosen in the console is picked already (B261).
+  await expect(panel.getByLabel("Track it as")).toHaveValue("Product Added");
   await expect(panel.getByLabel("Element")).toHaveValue('button[data-track="add"]');
-  await expect(panel.getByText("Matches 1 element on this page.")).toBeVisible();
-  await expect(panel.getByText(/may change when the site is rebuilt/)).toHaveCount(0);
+  await expect(panel.getByText("Matches only this one on the page.")).toBeVisible();
+  await expect(panel.getByText(/may stop working when the site is rebuilt/)).toHaveCount(0);
 
   await pick("button.Button_root__3xYz1");
   await expect(panel.getByLabel("Element")).toHaveValue("button.Button_root__3xYz1");
-  await expect(panel.getByText(/may change when the site is rebuilt/)).toBeVisible();
+  await expect(panel.getByText(/may stop working when the site is rebuilt/)).toBeVisible();
 
   // A field picks its form, and what was typed stays on the page.
   await page.locator("[name=email]").fill("typed-secret@shop.example");
   await pick("[name=email]");
   await expect(panel.getByLabel("Element")).toHaveValue("#lead");
-  await expect(panel.getByLabel("When")).toHaveValue("submit");
-  await panel.getByRole("button", { name: "Add a property" }).click();
+  await expect(panel.getByLabel("Count it when")).toHaveValue("submit");
+  await panel.getByLabel("Track it as").selectOption("Lead Created");
+  await panel.getByLabel("Remember them by the email they enter").check();
+  await panel.getByRole("button", { name: "Add a detail" }).click();
   await page.locator(".price").click();
-  await expect(panel.getByRole("list", { name: "Properties" })).toContainText("price from the text of span.price");
-  await panel.getByLabel("Sends").selectOption("Lead Created");
+  await expect(panel.getByRole("list", { name: "Details" })).toContainText("price from the text of span.price");
+  // What was chosen stays while a detail is picked.
+  await expect(panel.getByLabel("Track it as")).toHaveValue("Lead Created");
+  await panel.getByText("For developers").click();
   await panel.getByLabel("Rule name").fill("lead-form");
 
   const popup = page.waitForEvent("popup");
@@ -374,11 +381,11 @@ test("B167 the tagger picks elements on a strict CSP page, refuses form fields, 
   const tab = await popup;
   await tab.waitForLoadState();
   const handed = new URL(tab.url());
-  expect(handed.origin + handed.pathname).toBe(`${site.origin}/console/w/${site.workspaceId}/codeless`);
+  expect(handed.origin + handed.pathname).toBe(`${site.origin}/console/w/${site.workspaceId}/tracking`);
   const rule = JSON.parse(Buffer.from(handed.hash.replace("#rule=", ""), "base64url").toString());
   expect(rule).toEqual({
     id: "lead-form",
-    rule: { event: "Lead Created", trigger: { on: "submit", selector: "#lead" }, properties: { price: { from: "text", selector: "span.price", number: true } }, enabled: true },
+    rule: { event: "Lead Created", trigger: { on: "submit", selector: "#lead", identify: { field: "email", kind: "email" } }, properties: { price: { from: "text", selector: "span.price", number: true } }, enabled: true },
   });
   expect(tab.url()).not.toContain("typed-secret");
   expect(sent).toEqual([]);

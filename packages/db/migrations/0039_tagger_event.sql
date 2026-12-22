@@ -1,0 +1,1 @@
+ALTER TABLE "tagger_sessions" ADD COLUMN "event" text;
