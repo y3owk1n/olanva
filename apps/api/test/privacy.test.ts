@@ -282,7 +282,9 @@ test("B93 after erasure the person's raw log lines read without their personal f
   await s.deliver();
   const report = (await s.mia.get(`${s.path}/replays/${replay.body.replay.id}`)).body.replay.report;
   expect(report).toMatchObject({ erased: 2, resent: 1 });
-  expect(vendor.requests.flatMap((r) => r.body.batch.map((e: any) => e.messageId))).toEqual(["ann-1"]);
+  // The hook's alone, as other tools' deletion calls can still be on their way here.
+  const hooked = vendor.requests.filter((r) => r.path === "/hook");
+  expect(hooked.flatMap((r) => r.body.batch.map((e: any) => e.messageId))).toEqual(["ann-1"]);
 });
 
 test("B91 an erased person's events are dropped from the browser, connectors and CSV, and what was queued or pending before never sends", async () => {

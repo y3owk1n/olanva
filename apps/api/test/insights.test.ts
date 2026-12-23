@@ -955,8 +955,7 @@ test("B302 a slow page's answer is shared for a while, by its own workspace only
   } finally {
     await slow.close();
   }
-  // It makes a database of its own, which takes a while on a busy machine.
-}, 120_000);
+});
 
 test("B248 B251 a time no clock shows, or a letter no database holds, breaks no page", async () => {
   const s = await setup();
