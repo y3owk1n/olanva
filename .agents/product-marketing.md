@@ -1,7 +1,7 @@
 # Product Marketing Context
 
-**Document version:** v3
-**Last updated:** 2026-12-23
+**Document version:** v4
+**Last updated:** 2026-12-24
 
 Agreed with the owner: the category, the one-liner and agencies first (D41).
 Everything marked _guess_ is ours, and no customer has confirmed it yet.
@@ -24,7 +24,7 @@ web analytics.
 
 **Business model:** None yet. Free, and no hosted version.
 
-**Stage:** Alpha. No release, and no connection tried on a live account.
+**Stage:** Alpha, first released as 0.1.0. No connection tried on a live account.
 
 ## Say it in this order
 
@@ -191,6 +191,7 @@ manager means it doesn't.
 
 ## Changelog
 
+- v4 (2026-12-24): The stage is a first release, 0.1.0.
 - v3 (2026-12-23): Differentiation, competitors and objections follow what was built from the comparison: marked leads, forms, WhatsApp, profit, new buyers, who helped, ChatGPT Ads and a one command install.
 - v2 (2026-12-23): Added Virling and the lead tools to the competitors, after reading their pages. Olanva is not the only open source one.
 - v1 (2026-12-22): Moved from "customer data platform" to "marketing attribution that also feeds your ad tools", with small agencies first. Judgement and desk research, no interviews.
