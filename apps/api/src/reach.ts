@@ -37,10 +37,10 @@ export function reachRoutes(deps: ApiDeps) {
           n: number;
           at: string;
         }>(sql`
-          select event, destination, state, case when state = 'held' then why end as why, count(*)::int as n, max(at) as at from (
+          -- The best that became of it, first by its number, and what held it when nothing did better.
+          select event, destination, (array['sent', 'failed', 'waiting', 'unsure', 'held', 'held'])[left(best, 1)::int] as state, case when best like '5%' then substr(best, 2) end as why, count(*)::int as n, max(at) as at from (
             select e.event, d.destination, max(d.updated_at) as at,
-              case when bool_or(d.status in ('sent', 'fired')) then 'sent' when bool_or(d.status in ('dead', 'failed')) then 'failed' when bool_or(d.status in ('pending', 'retrying')) then 'waiting' when bool_or(d.status = 'unconfirmed') then 'unsure' else 'held' end as state,
-              min(d.skip_reason) filter (where d.skip_reason <> 'duplicate') as why
+              min(case when d.status in ('sent', 'fired') then '1' when d.status in ('dead', 'failed') then '2' when d.status in ('pending', 'retrying') then '3' when d.status = 'unconfirmed' then '4' when d.skip_reason <> 'duplicate' then '5' || d.skip_reason else '6' end collate "C") as best
             from ol_came e join deliveries d on d.event_row = e.row where d.workspace_id = ${ws} group by e.event, d.destination, e.id
           ) x group by 1, 2, 3, 4`),
         await tx.execute<{
