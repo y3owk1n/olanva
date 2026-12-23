@@ -57,7 +57,7 @@ services:
   keys:
     <<: *app
     restart: "no"
-    command: ["keys"]
+    entrypoint: ["/app/run.sh", "keys"]
     environment:
       OLANVA_SECRET_KEY: ${OLANVA_SECRET_KEY:-}
       OLANVA_AUTH_SECRET: ${OLANVA_AUTH_SECRET:-}
