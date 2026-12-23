@@ -19,6 +19,7 @@
     "@olanva/calendly": "workspace:*",
     "@olanva/chatgpt": "workspace:*",
     "@olanva/google": "workspace:*",
+    "@olanva/consent-banner": "workspace:*",
     "@olanva/how-heard": "workspace:*",
     "@olanva/hubspot": "workspace:*",
     "@olanva/linkedin": "workspace:*",

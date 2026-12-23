@@ -99,6 +99,21 @@
     bar();
     draw();
   }
+  // Olanva's own banner asks when the workspace has it, and then this page's doesn't.
+  let banner;
+  function withBanner(theirs) {
+    banner = theirs;
+    localStorage.removeItem(COOKIES);
+    answer = theirs.answer ?? null;
+    const real = theirs.choose;
+    theirs.choose = (purposes) => {
+      real(purposes);
+      answer = theirs.answer;
+      for (const r of rows) if (r.state === "waiting") r.state = "sending";
+      bar();
+      draw();
+    };
+  }
   const ANSWERS = [
     ["Accept all", ["analytics", "marketing", "personalization"]],
     ["Only analytics", ["analytics"]],
@@ -106,8 +121,8 @@
   ];
   const called = () => ANSWERS.find(([, p]) => JSON.stringify(p) === JSON.stringify(answer))?.[0];
   function bar(open = !answer) {
-    document.querySelector(".cookies").hidden = !open;
-    document.querySelector("[data-cookies]").textContent = answer ? { "Accept all": "All cookies accepted", "Only analytics": "Only analytics cookies", "Refuse all": "Cookies refused" }[called()] : "Not answered yet";
+    document.querySelector(".cookies").hidden = !open || !!banner;
+    document.querySelector("[data-cookies]").textContent = answer ? { "Accept all": "All cookies accepted", "Only analytics": "Only analytics cookies", "Refuse all": "Cookies refused" }[called()] ?? `Only ${answer.join(" and ")}` : "Not answered yet";
   }
 
   async function forget() {
@@ -172,13 +187,14 @@
       hint.hidden = false;
       hint.append(`${options.wins}, and `, el("a", { href: `${consoleUrl}/performance?days=7`, target: "olanva", textContent: "Performance" }), ` credits ${label[0].toLowerCase()}${label.slice(1)}, under the campaign ${from}.`);
     }
-    panel.querySelector("[data-change]").onclick = () => bar(true);
+    panel.querySelector("[data-change]").onclick = () => (banner ? banner.open() : bar(true));
     panel.querySelector("[data-forget]").onclick = () => void forget();
     const cookies = el("section", { className: "cookies", ariaLabel: "Cookies" });
     cookies.append(el("p", { textContent: "May we count your visit, and show you ads that fit?" }), el("div", {}, ...ANSWERS.map(([label, purposes]) => el("button", { type: "button", textContent: label, onclick: () => choose(purposes) }))));
     document.querySelector(".stage").append(panel);
     document.body.append(cookies);
-    if (answer) void olanva.consent(answer);
+    olanva.plugin?.("consent-banner", withBanner);
+    if (answer && !banner) void olanva.consent(answer);
     bar();
     draw();
     olanva.page();

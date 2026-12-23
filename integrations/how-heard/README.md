@@ -8,7 +8,7 @@ Use the card as it is, or draw your own by `olanva.plugin("how-heard", ...)`. Th
 
 <!-- From here on, made from the code by `pnpm readmes`. Change the code, not this. -->
 
-## How did you hear about us?, bringing in
+## How did you hear about us?
 
 Asks buyers right after they buy, to set beside what their clicks say.
 

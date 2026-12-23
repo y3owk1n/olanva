@@ -6,7 +6,7 @@ Counts a Tally form sent on your site. An email or a phone in the answers says w
 
 <!-- From here on, made from the code by `pnpm readmes`. Change the code, not this. -->
 
-## Tally, bringing in
+## Tally
 
 Counts each form sent on your site.
 

@@ -1,4 +1,4 @@
-import { register, type PagePart } from "@olanva/plugin-kit/browser";
+import { make, register, surface, type PagePart } from "@olanva/plugin-kit/browser";
 import type { Settings } from "./index.js";
 
 // Set once someone answered or closed it, so they are never asked again.
@@ -23,17 +23,6 @@ form button:hover { opacity: .88; }
 @media (max-width: 480px) { :host, :host([data-corner="left"]) { inset: auto 12px 12px auto; } }
 @media (prefers-reduced-motion: reduce) { .card { animation: none; } }`;
 
-const LIGHT = { ground: "#fff", ink: "#2f2428", line: "#d9d2d5", edge: "#8f8388" };
-const DARK = { ground: "#241c1f", ink: "#fdf7f6", line: "#55474c", edge: "#94868b" };
-// Black or white, whichever is easier to read on a colour (WCAG's contrast).
-function readable(hex: string): string {
-  const [r, g, b] = [1, 3, 5].map((i) => {
-    const c = Number.parseInt(hex.slice(i, i + 2), 16) / 255;
-    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  }) as [number, number, number];
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? "#000" : "#fff";
-}
-
 let here = false;
 const once = (set?: true): boolean => {
   if (set) here = true;
@@ -45,43 +34,10 @@ const once = (set?: true): boolean => {
     return here;
   }
 };
-const make = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, more: Partial<HTMLElementTagNameMap[K]> = {}): HTMLElementTagNameMap[K] => {
-  const el = Object.assign(document.createElement(tag), more);
-  if (text !== undefined) el.textContent = text;
-  return el;
-};
-// Keeps it above everything until it is taken away. While the site has a window of its own open, as many
-// do for a cart or a thank you, nothing outside that window can be clicked, so it goes inside, and
-// back out when that closes.
-function keepOnTop(at: HTMLElement): () => void {
-  const place = () => {
-    const home = [...document.querySelectorAll<HTMLDialogElement>("dialog[open]")].filter((d) => d.matches(":modal")).at(-1) ?? document.body;
-    if (at.parentElement === home) return;
-    home.append(at);
-    if (typeof at.showPopover === "function") {
-      at.popover = "manual";
-      at.showPopover();
-    }
-  };
-  place();
-  const watch = new MutationObserver(place);
-  watch.observe(document.documentElement, { subtree: true, childList: true, attributeFilter: ["open"] });
-  return () => (watch.disconnect(), at.remove());
-}
 const shuffled = <T>(list: T[]): T[] => list.map((x) => [Math.random(), x] as const).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
 
 function draw(heard: Heard, s: Settings): void {
-  const at = make("div");
-  // In a shadow root, so the site's styles and ours leave each other alone. The style is put on by script,
-  // which a site that forbids inline styles allows.
-  const root = at.attachShadow({ mode: "open" });
-  const sheet = new CSSStyleSheet();
-  sheet.replaceSync(STYLE);
-  root.adoptedStyleSheets = [sheet];
-  const card = make("div", undefined, { className: "card" });
-  const dark = s.look === "Dark" || (s.look !== "Light" && matchMedia("(prefers-color-scheme: dark)").matches);
-  // Set by script, so a site's rules on inline styles don't stop it.
-  for (const [k, v] of Object.entries({ ...(dark ? DARK : LIGHT), colour: s.colour, "on-colour": readable(s.colour) })) card.style.setProperty(`--${k}`, v);
+  const { at, card, show } = surface(STYLE, s);
   if (s.corner === "Bottom left") at.dataset["corner"] = "left";
   card.setAttribute("role", "dialog");
   card.setAttribute("aria-label", heard.question);
@@ -116,8 +72,7 @@ function draw(heard: Heard, s: Settings): void {
   };
   list.append(other);
   card.append(close, make("p", heard.question), list);
-  root.append(card);
-  gone = keepOnTop(at);
+  gone = show();
 }
 
 // What the site's own code gets by olanva.plugin("how-heard", ...), and all the card above uses.

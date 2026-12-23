@@ -56,7 +56,7 @@ function destination(m, spec) {
 }
 function source(m, spec) {
   const to = m.kind === "costs" || m.kind === "pull" ? spec.hosts : [];
-  return [`## ${m.title}${m.kind === "costs" || /forms|business/i.test(m.title) ? "" : ", bringing in"}`, "", ...(m.about ? [`${m.about}.`, ""] : []), `- **How:** ${COMES[m.kind]}`, ...(to.length ? [`- **Reads from:** ${list(to.map((h) => `\`${h}\``))}.`] : []), ...settings(m), ...guide(m)];
+  return [`## ${m.title}${m.kind === "costs" || m.kind === "page" || /forms|business/i.test(m.title) ? "" : ", bringing in"}`, "", ...(m.about ? [`${m.about}.`, ""] : []), `- **How:** ${COMES[m.kind]}`, ...(to.length ? [`- **Reads from:** ${list(to.map((h) => `\`${h}\``))}.`] : []), ...settings(m), ...guide(m)];
 }
 
 async function readme(dir) {

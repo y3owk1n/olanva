@@ -6,7 +6,7 @@ Counts a booking made in a Calendly calendar on your site. Calendly tells the pa
 
 <!-- From here on, made from the code by `pnpm readmes`. Change the code, not this. -->
 
-## Calendly, bringing in
+## Calendly
 
 Counts each booking made on your site.
 

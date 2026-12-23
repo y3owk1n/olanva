@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { Link } from "react-router";
 import { toast } from "sonner";
 import { DEFAULT_CONSENT, DEFAULT_IDENTITY, startAdapter, type Adapter, type ConsentItem, type IdentityItem } from "@olanva/consent";
 import { Check, X } from "lucide-react";
@@ -15,13 +16,14 @@ import type { Config } from "@/lib/api";
 import { SavedInput } from "@/lib/saved-input";
 import { purposeLabel } from "@/lib/format";
 import { useItemNames } from "@/lib/item-names";
+import { useSources } from "@/pages/sources";
 import { can, Failed, useDraft, useWorkspace } from "@/lib/workspace";
 
 type Kind = Adapter["adapter"];
 
-const TOOLS: Record<Kind, { label: string; help: string; ids?: string }> = {
+export const TOOLS: Record<Kind, { label: string; help: string; ids?: string }> = {
   none: { label: "No consent banner", help: "Every visitor gets the purposes ticked here as the page loads. Only for sites where no law asks for consent." },
-  api: { label: "Our own banner", help: "Your site's own banner tells Olanva what each visitor chose. It takes one line from your developer." },
+  api: { label: "Olanva's banner, or our own", help: "Olanva shows a banner for you, or your site's own tells Olanva what each visitor chose." },
   tcf: { label: "An IAB TCF banner", help: "Read from the banner's __tcfapi. A purpose here is granted when the visitor consents to every TCF purpose listed for it.", ids: "TCF purpose numbers, such as 1, 8" },
   gpp: { label: "An IAB GPP banner", help: "Read from the banner's __gpp. European visitors use the TCF numbers. A US visitor's opt-out of sale, sharing or targeted ads withdraws the purposes ticked below.", ids: "TCF purpose numbers, such as 1, 8" },
   gcm: { label: "Google consent mode", help: "Read from the consent calls your banner makes with gtag. A purpose here is granted when every signal listed for it is granted.", ids: "analytics_storage, ad_storage, ad_user_data, ad_personalization, functionality_storage, personalization_storage, security_storage" },
@@ -223,10 +225,13 @@ function Mapping({ consent, edit, change }: { consent: ConsentItem; edit: boolea
   const a = consent.adapter;
   if (a.adapter === "api")
     return (
-      <Reveal label="The line for your developer">
+      <>
+      <Asking edit={edit} />
+      <Reveal label="We have our own banner">
         <p className="mt-2 mb-2 text-sm text-muted-foreground">Call it with the purposes the visitor chose, on every page and on every change. Events wait until it is called.</p>
         <pre className="overflow-x-auto rounded-md bg-secondary px-4 py-3 font-mono text-[13px]">{`olanva.consent(["${consent.purposes[0] ?? "analytics"}"]);`}</pre>
       </Reveal>
+      </>
     );
   if (a.adapter === "none")
     return (
@@ -268,6 +273,32 @@ function Mapping({ consent, edit, change }: { consent: ConsentItem; edit: boolea
         </div>
       )}
     </div>
+  );
+}
+
+// Olanva's own banner, whether it asks already or can (B360).
+function Asking({ edit }: { edit: boolean }) {
+  const { ws } = useWorkspace();
+  const sources = useSources().data;
+  const asking = sources?.find((s) => s.asks);
+  if (!sources || (!asking && !edit)) return null;
+  return asking ? (
+    <p className="text-sm">
+      {asking.pausedAt ? "Olanva's banner is paused, so nobody is asked." : "Olanva's banner asks your visitors."}{" "}
+      <Link to={`../sources/${asking.id}`} relative="path" className="font-medium underline underline-offset-4">
+        Change its words and look
+      </Link>
+    </p>
+  ) : can(ws, "manage") ? (
+    <div>
+      <Button asChild variant="outline">
+        <Link to="../sources?add=consent-banner" relative="path">
+          Set up Olanva&apos;s banner
+        </Link>
+      </Button>
+    </div>
+  ) : (
+    <p className="text-sm text-muted-foreground">No banner yet? An owner can add Olanva&apos;s under Sources.</p>
   );
 }
 

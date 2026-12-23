@@ -98,7 +98,7 @@ It suits a team or an agency that runs ads, sells online or through leads, and h
 someone who can put a container on a server. One install holds many brands or
 clients, each apart.
 
-It isn't an email tool, a consent banner or a report builder, and it works beside
+It isn't an email tool, a consent platform or a report builder, and it works beside
 the ones you have. Credit goes to the last visit that brought someone, or to
 the first if you choose. It has no modelled attribution.
 

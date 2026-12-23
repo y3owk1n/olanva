@@ -362,6 +362,8 @@ export type Source = {
   cost?: { spend: number | null; currency: string | null; readAt: string | null; error: string | null };
   // One that runs on the websites: how many events it tracked in 30 days, and its last (B340).
   page?: { month: number; at: string | null };
+  // It is the consent banner, and counts nothing itself (B360).
+  asks?: true;
   id: string;
   name: string;
   type: "browser" | "server" | "connector";
@@ -396,7 +398,7 @@ export type Removal = { lastDay: number; alone: string[]; alerts: string[]; tool
 // B342: one that brings nothing in any more. canReturn: whether it can go on as it was.
 export type RemovedSource = { id: string; name: string; type: Source["type"]; module: string | null; removedAt: string; canReturn: boolean };
 // A source connector in the catalogue, its settings as JSON Schema.
-export type Connector = { plugin: PluginOf | null; code: string | null; name: string; title: string; kind: "webhook" | "pull" | "costs" | "page"; about: string | null; tryIt: string | null; ownCode: string | null; secrets: string[]; guide: string[]; settings: JsonSchema };
+export type Connector = { plugin: PluginOf | null; code: string | null; name: string; title: string; kind: "webhook" | "pull" | "costs" | "page"; about: string | null; tryIt: string | null; ownCode: string | null; asksConsent: boolean; secrets: string[]; guide: string[]; settings: JsonSchema };
 // B189
 export type SourceHealth = {
   lastOkAt: string | null;

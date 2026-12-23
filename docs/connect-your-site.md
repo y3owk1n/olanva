@@ -100,8 +100,7 @@ say. If your site doesn't track the order on the page, give the address of your 
 page. The question, the answers, the colour, the corner
 and light or dark are yours to change.
 
-**In your own design.** It is the only thing Olanva ever shows on your site, and it doesn't
-have to be. Your developer can draw it instead, and our card stays away:
+**In your own design.** Your developer can draw it instead, and our card stays away:
 
 ```js
 olanva.plugin("how-heard", (heard) => {
@@ -146,9 +145,35 @@ itself, so it is better to keep them out of links.
 
 ## 5. Connect consent
 
-Events wait on the page until the visitor answers. Under Consent, choose the
-banner you use. If yours isn't listed, call this with the purposes the visitor
-allowed:
+Events wait on the page until the visitor answers. Under **Consent**, choose the
+banner you use.
+
+**No banner yet?** Connect **Consent banner** under **Sources**, choose **Use this banner** and
+publish. It asks about each choice you have under Consent, in your words and colour. A small
+button in the corner lets people change their mind, or a link of yours to `#cookie-choices`.
+
+It holds back what goes through Olanva. Mark any other script on your site, and it waits for the
+same answer:
+
+```html
+<script type="text/plain" data-olanva-needs="marketing" src="https://chat.example/widget.js"></script>
+```
+
+It isn't a certified consent platform. If your site shows Google's ads to people in Europe, you
+need one of those. Which words the law asks for depends on where your visitors are.
+
+**In your own design.** Your developer can draw it instead, and ours stays away:
+
+```js
+olanva.plugin("consent-banner", (consent) => {
+  consent.onAsk(() => {
+    // Show consent.choices your way, then:
+    // consent.choose(["analytics"]) or consent.choose([])
+  });
+});
+```
+
+**A banner that isn't listed.** Call this with the purposes the visitor allowed:
 
 ```js
 olanva.consent(["analytics", "marketing"]);

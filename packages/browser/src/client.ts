@@ -51,7 +51,7 @@ const hostMatches = (declared: string, host: string) => (declared.startsWith("*.
 // As @olanva/destinations' BrowserPart defines it.
 type Part = { load?(settings: unknown): void | Promise<void>; consent?(allowed: boolean, settings: unknown): void; send(event: Props, settings: unknown): Promise<void> };
 // As @olanva/plugin-kit's PagePart defines it.
-type PagePart = { start(page: { track(event: string, properties?: Props, opts?: TrackOptions & { quiet?: boolean }): void; onEvent(hear: (e: { event: string; id: string; properties: Props }) => void): void; identify(who: Props): void; code(): string }, settings: unknown): unknown };
+type PagePart = { start(page: { track(event: string, properties?: Props, opts?: TrackOptions & { quiet?: boolean }): void; onEvent(hear: (e: { event: string; id: string; properties: Props }) => void): void; identify(who: Props): void; code(): string; consent?: { purposes: string[]; refused: string[]; answer(purposes: string[]): Promise<void> } }, settings: unknown): unknown };
 type Receipt = { eventId: string; destination: string; outcome: "fired" | "failed"; error?: string };
 
 function parts(): Record<string, Part> {
@@ -477,6 +477,13 @@ export function createClient(opts: ClientOptions) {
             if (Object.keys(traits).length) enqueue({ type: "identify", traits, context });
           },
           code: pageCode,
+          ...(rules.adapter.adapter === "api" && {
+            consent: {
+              purposes: rules.purposes,
+              refused: (navigator as { globalPrivacyControl?: boolean }).globalPrivacyControl === true ? rules.gpc.deny : [],
+              answer: (purposes: string[]) => decide(purposes, { cmp: "olanva", answered: true }),
+            },
+          }),
         },
         p.settings,
       );

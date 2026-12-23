@@ -598,7 +598,7 @@ test("B174 once complete, the checklist leaves home and an item that stops being
   await page.goto(`${app.url}/w/${ws}/consent`);
   const chosen = page.waitForResponse((r) => r.url().endsWith("/draft") && r.request().method() === "PUT");
   await page.getByLabel("Where the answer comes from").click();
-  await page.getByRole("option", { name: "Our own banner" }).click();
+  await page.getByRole("option", { name: "Olanva's banner, or our own" }).click();
   await chosen;
   await addWebhook(page, ws, "hook", vendor.url);
   await publish(page);
@@ -1851,6 +1851,23 @@ test("B284 B285 an admin makes a tool from the example in its docs, sets it up, 
   await page.getByLabel(/^Send data to/).click();
   await page.getByRole("button", { name: "Add it", exact: true }).click();
   await expect(page.getByRole("dialog", { name: /^Acme Linked/ }).getByRole("link", { name: "Set up" })).toBeVisible();
+});
+
+test("B362 connecting Olanva's banner shows nothing until Consent is set to use it and that is published", async ({ page }) => {
+  const owner = await app.user("Cora", { admin: true });
+  const ws = await app.workspace("Banner shop", [[owner, "owner"]]);
+  await app.sources(ws);
+  await signIn(page, owner);
+  await page.goto(`${app.url}/w/${ws}/sources?add=consent-banner`);
+  await page.getByRole("button", { name: /^Connect/ }).last().click();
+  await expect(page.getByRole("heading", { name: "Not showing yet" })).toBeVisible();
+  await expect(page.getByText('Consent is set to "No consent banner"')).toBeVisible();
+  await page.getByRole("button", { name: "Use this banner" }).click();
+  await expect(page.getByRole("heading", { name: "Publish to show it" })).toBeVisible();
+  await publish(page);
+  await expect(page.getByRole("heading", { name: "Asking your visitors" })).toBeVisible();
+  await page.getByRole("link", { name: "Consent", exact: true }).last().click();
+  await expect(page.getByText("Olanva's banner asks your visitors.")).toBeVisible();
 });
 
 test("B359 a tool a third party made is told apart from ours of the same name", async ({ page }) => {

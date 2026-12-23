@@ -6,7 +6,7 @@ Counts a booking made in a Cal.com calendar on your site. Cal.com doesn't tell t
 
 <!-- From here on, made from the code by `pnpm readmes`. Change the code, not this. -->
 
-## Cal.com, bringing in
+## Cal.com
 
 Counts each booking made on your site.
 

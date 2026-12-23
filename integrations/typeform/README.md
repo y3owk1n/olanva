@@ -6,7 +6,7 @@ Counts a Typeform sent on your site. Typeform tells the page that a form was sen
 
 <!-- From here on, made from the code by `pnpm readmes`. Change the code, not this. -->
 
-## Typeform, bringing in
+## Typeform
 
 Counts each form sent on your site.
 

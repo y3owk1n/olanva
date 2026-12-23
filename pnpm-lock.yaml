@@ -708,6 +708,22 @@ importers:
         specifier: 26.6.12
         version: 26.6.12
 
+  integrations/consent-banner:
+    dependencies:
+      '@olanva/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+      tsdown:
+        specifier: 0.23.11
+        version: 0.23.11(tsx@4.23.16)(typescript@7.1.2)
+
   integrations/customerio:
     dependencies:
       '@olanva/plugin-kit':
@@ -1441,6 +1457,9 @@ importers:
       '@olanva/chatgpt':
         specifier: workspace:*
         version: link:../../integrations/chatgpt
+      '@olanva/consent-banner':
+        specifier: workspace:*
+        version: link:../../integrations/consent-banner
       '@olanva/google':
         specifier: workspace:*
         version: link:../../integrations/google

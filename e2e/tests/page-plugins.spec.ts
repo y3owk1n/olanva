@@ -271,3 +271,135 @@ test("B356 a site gets the WhatsApp code for a QR code or a button of its own", 
   expect(new URL(link!).searchParams.get("text")).toBe(`Hi! I have a question. (Ref ${code})`);
   await expect.poll(() => said("track", "WhatsApp Opened").map((e) => e.properties.code), { timeout: 10_000 }).toEqual([code]);
 });
+
+const asks = (purposes = ["analytics", "marketing"]) => ({ consent: { purposes, adapter: { adapter: "api" } } });
+
+test("B360 Olanva's consent banner holds everything back until a visitor answers, keeps the answer, and lets them change it", async ({ page }) => {
+  await publish(asks());
+  await connect("consent-banner", { policy: "/privacy", names: "marketing: Ads, so what you see fits you" });
+  const said = sent(page);
+  page_("/", '<h1>Shop</h1><p>Hello</p><a href="#cookie-choices">Cookies</a>');
+  await page.goto(`${site.origin}/`);
+  const banner = page.getByRole("dialog", { name: "Your choice on cookies" });
+  await expect(banner.getByRole("link", { name: "Privacy policy" })).toHaveAttribute("href", "/privacy");
+  await page.evaluate(() => (window as any).olanva.track("Before"));
+  await page.waitForTimeout(500);
+  expect(said("track")).toEqual([]);
+  // Yes and no are alike.
+  const look = (name: string) => banner.getByRole("button", { name }).evaluate((b) => { const c = getComputedStyle(b); return [c.backgroundColor, c.color, c.fontSize, c.fontWeight, Math.round(b.getBoundingClientRect().height)]; });
+  expect(await look("Refuse all")).toEqual(await look("Allow all"));
+
+  await banner.getByRole("button", { name: "Choose" }).click();
+  await expect(banner.getByRole("checkbox", { name: /^Necessary/ })).toBeDisabled();
+  await expect(banner.getByRole("checkbox", { name: "Ads So what you see fits you" })).not.toBeChecked();
+  await banner.getByRole("checkbox", { name: /^Analytics/ }).check();
+  await banner.getByRole("button", { name: "Keep my choice" }).click();
+  await expect(banner).toHaveCount(0);
+  await expect.poll(() => said("track", "Before").length, { timeout: 10_000 }).toBe(1);
+  expect(said("track", "Before")[0].context.consent).toMatchObject({ purposes: ["necessary", "analytics"], signals: { cmp: "olanva", answered: true } });
+
+  // Not asked on the next page, which counts under the same answer.
+  await page.reload();
+  const again = page.getByRole("button", { name: "Your choice on cookies" });
+  await expect(again).toBeVisible();
+  await expect(banner).toHaveCount(0);
+  await page.evaluate(() => (window as any).olanva.track("Later"));
+  await expect.poll(() => said("track", "Later")[0]?.context.consent.purposes, { timeout: 10_000 }).toEqual(["necessary", "analytics"]);
+
+  // Changed from the corner, and by a link of the site's.
+  await again.click();
+  await expect(banner.getByRole("checkbox", { name: /^Analytics/ })).toBeChecked();
+  await banner.getByRole("button", { name: "Keep my choice" }).click();
+  await page.getByRole("link", { name: "Cookies" }).click();
+  await banner.getByRole("button", { name: "Refuse all" }).click();
+  await page.evaluate(() => (window as any).olanva.track("After"));
+  await expect.poll(() => said("track", "After")[0]?.context.consent.purposes, { timeout: 10_000 }).toEqual(["necessary"]);
+
+  // A choice added since is asked about, and so is everything after the months chosen.
+  await page.evaluate(() => {
+    const k = JSON.parse(localStorage.getItem("ol_choice")!);
+    localStorage.setItem("ol_choice", JSON.stringify({ ...k, asked: ["analytics"] }));
+  });
+  await page.reload();
+  await banner.getByRole("button", { name: "Refuse all" }).click();
+  await page.evaluate(() => {
+    const k = JSON.parse(localStorage.getItem("ol_choice")!);
+    localStorage.setItem("ol_choice", JSON.stringify({ ...k, at: Date.now() - 200 * 24 * 60 * 60 * 1000 }));
+  });
+  await page.reload();
+  await expect(banner).toBeVisible();
+});
+
+test("B360 a choice the browser refuses by itself stays off, even when all are allowed", async ({ page }) => {
+  await publish(asks());
+  await connect("consent-banner");
+  const said = sent(page);
+  await page.addInitScript(() => Object.defineProperty(navigator, "globalPrivacyControl", { value: true }));
+  page_("/", "<h1>Shop</h1>");
+  await page.goto(`${site.origin}/`);
+  const banner = page.getByRole("dialog", { name: "Your choice on cookies" });
+  await banner.getByRole("button", { name: "Choose" }).click();
+  await expect(banner.getByRole("checkbox", { name: /^Marketing/ })).toBeDisabled();
+  await banner.getByRole("button", { name: "Allow all" }).click();
+  await page.evaluate(() => (window as any).olanva.track("Done"));
+  await expect.poll(() => said("track", "Done")[0]?.context.consent.purposes, { timeout: 10_000 }).toEqual(["necessary", "analytics"]);
+});
+
+test("B361 a script marked with what it needs runs once that is allowed, in its place, and is gone when it is taken back", async ({ page }) => {
+  await publish(asks());
+  await connect("consent-banner");
+  const marked = (needs: string, does: string) => `<script type="text/plain" data-olanva-needs="${needs}">${does}</script>`;
+  page_("/", `<h1>Shop</h1><script>window.ran = [];</script>${marked("marketing", 'ran.push("ads")')}${marked("analytics", 'ran.push("counts")')}${marked("analytics marketing", 'ran.push("both")')}`);
+  await page.goto(`${site.origin}/`);
+  const ran = () => page.evaluate(() => (window as any).ran);
+  const banner = page.getByRole("dialog", { name: "Your choice on cookies" });
+  await banner.getByRole("button", { name: "Choose" }).click();
+  expect(await ran()).toEqual([]);
+  await banner.getByRole("checkbox", { name: /^Analytics/ }).check();
+  await banner.getByRole("button", { name: "Keep my choice" }).click();
+  expect(await ran()).toEqual(["counts"]);
+  const button = page.getByRole("button", { name: "Your choice on cookies" });
+  await button.click();
+  await banner.getByRole("button", { name: "Allow all" }).click();
+  expect(await ran()).toEqual(["counts", "ads", "both"]);
+  await page.reload();
+  await expect.poll(ran).toEqual(["ads", "counts", "both"]);
+  await button.click();
+  await Promise.all([page.waitForEvent("load"), banner.getByRole("button", { name: "Refuse all" }).click()]);
+  await expect(button).toBeVisible();
+  expect(await ran()).toEqual([]);
+});
+
+test("B362 the banner stays away while Consent listens to another", async ({ page }) => {
+  await publish(consent(["analytics"]));
+  await connect("consent-banner");
+  const said = sent(page);
+  page_("/", "<h1>Shop</h1>");
+  await page.goto(`${site.origin}/`);
+  await page.evaluate(() => (window as any).olanva.track("Open"));
+  await expect.poll(() => said("track", "Open").length, { timeout: 10_000 }).toBe(1);
+  await expect(page.getByRole("dialog", { name: "Your choice on cookies" })).toHaveCount(0);
+});
+
+test("B362 a site can ask what visitors allow in its own design", async ({ page }) => {
+  await publish(asks());
+  await connect("consent-banner");
+  const said = sent(page);
+  page_("/", `<h1>Shop</h1><div id="own" hidden></div>`);
+  site.files.get("/")!.body += `<script>
+    olanva.plugin("consent-banner", (c) => c.onAsk(() => {
+      const own = document.getElementById("own");
+      own.hidden = false;
+      own.replaceChildren(...c.choices.map((x) => { const b = document.createElement("button"); b.textContent = "Only " + x.name; b.onclick = () => (c.choose([x.id]), own.hidden = true); return b; }));
+    }));
+  </script>`;
+  await page.goto(`${site.origin}/`);
+  await page.getByRole("button", { name: "Only Analytics" }).click();
+  await expect(page.getByRole("dialog", { name: "Your choice on cookies" })).toHaveCount(0);
+  await page.evaluate(() => (window as any).olanva.track("Own"));
+  await expect.poll(() => said("track", "Own")[0]?.context.consent.purposes, { timeout: 10_000 }).toEqual(["necessary", "analytics"]);
+  // Asked once, as with ours.
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => !Array.isArray((window as any).olanva))).toBe(true);
+  await expect(page.locator("#own")).toBeHidden();
+});

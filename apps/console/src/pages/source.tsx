@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { DEFAULT_CONSENT, type ConsentItem } from "@olanva/consent";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { ArrowLeft, Check, ChevronsUpDown, Circle, KeyRound, RefreshCw, TriangleAlert, X } from "lucide-react";
 import { toast } from "sonner";
@@ -27,9 +28,10 @@ import { NotCounted } from "@/components/not-counted";
 import { ago, count, sourceName } from "@/lib/format";
 import { money } from "@/lib/insights";
 import { cn } from "@/lib/utils";
+import { TOOLS } from "./consent";
 import { SendToEngineer } from "./home";
 import { Activity, SourceLogo, useSources } from "./sources";
-import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
+import { can, Failed, showError, useDraft, useWorkspace } from "@/lib/workspace";
 import { TextField } from "@/components/text-field";
 
 export const NAME = /^[a-z][a-z0-9_-]{0,62}$/;
@@ -313,7 +315,7 @@ function Stop({ source, title, pull }: { source: Source; title: string | undefin
   const changes = !r
     ? []
     : [
-        source.type === "browser" ? "Visits stop counting at once, even with the tag still on your site." : source.type === "server" ? "What your server sends is turned away." : source.page ? "It stops counting on your site." : "Nothing new comes in from it.",
+        source.type === "browser" ? "Visits stop counting at once, even with the tag still on your site." : source.type === "server" ? "What your server sends is turned away." : source.asks ? "Visitors aren't asked any more. Until another banner tells Olanva what they allow, nothing new goes to your tools." : source.page ? "It stops counting on your site." : "Nothing new comes in from it.",
         r.lastDay > 0 && `It is still in use. It sent ${count(r.lastDay)} ${r.lastDay === 1 ? "event" : "events"} in the last day.`,
         r.alone.length > 0 && `${list(r.alone)} ${r.alone.length === 1 ? "comes" : "come"} from nowhere else, so new ones stop showing in Performance and going to your ad tools.`,
         r.tools.length > 0 && `${list(r.tools)} ${r.tools.length === 1 ? "takes" : "take"} events only from here, so ${r.tools.length === 1 ? "it gets" : "they get"} no more.`,
@@ -327,8 +329,8 @@ function Stop({ source, title, pull }: { source: Source; title: string | undefin
       title={source.pausedAt ? `Paused ${ago(source.pausedAt)}` : "Pause or remove"}
       lede={
         source.pausedAt
-          ? `Nothing comes in from it. ${reads ? "When you resume, it reads what changed meanwhile." : "What happens while it is paused isn't counted."}`
-          : `Pause it to stop for a while. It keeps its settings${r?.keyed ? " and its key" : ""}, and ${reads ? "catches up when you resume" : "what happens meanwhile isn't counted"}. Remove it when you're done with it.`
+          ? source.asks ? "Visitors aren't asked, so nothing new goes to your tools until you resume." : `Nothing comes in from it. ${reads ? "When you resume, it reads what changed meanwhile." : "What happens while it is paused isn't counted."}`
+          : `Pause it to stop for a while. It keeps its settings${r?.keyed ? " and its key" : ""}, and ${reads ? "catches up when you resume" : source.asks ? "visitors aren't asked meanwhile, so nothing new goes to your tools" : "what happens meanwhile isn't counted"}. Remove it when you're done with it.`
       }
     >
       {r?.waits && <p className="mb-3 text-sm">To remove it, first pick another source for {r.waits} under Tracking and publish, as that is taken from here.</p>}
@@ -527,13 +529,80 @@ function AppBody({ source, module }: { source: Source; module: Connector | undef
   );
 }
 
+// B360: a consent banner shows only while Consent hears its answers, which is part of the draft.
+function AsksConsent({ sites, module }: { sites: string[]; module: Connector }) {
+  const { ws } = useWorkspace();
+  const draft = useDraft();
+  const on = new Intl.ListFormat("en").format(sites);
+  if (!draft.data) return null;
+  const consent = (draft.data.config.consent as ConsentItem | undefined) ?? DEFAULT_CONSENT;
+  const heard = consent.adapter.adapter === "api";
+  const waits = draft.data.changes.some((c) => c.item === "consent");
+  if (!heard)
+    return (
+      <Panel id="on-page" title="Not showing yet" lede={`Consent is set to "${TOOLS[consent.adapter.adapter].label}", so this banner stays away.`}>
+        {can(ws, "edit") ? (
+          <Button
+            disabled={draft.save.isPending}
+            onClick={() =>
+              draft.save.mutate((cfg) => {
+                cfg.consent = { ...((cfg.consent as ConsentItem | undefined) ?? DEFAULT_CONSENT), adapter: { adapter: "api" } };
+                return cfg;
+              })
+            }
+          >
+            Use this banner
+          </Button>
+        ) : (
+          <p className="text-sm">Ask someone who can change the setup to pick Olanva&apos;s banner under Consent.</p>
+        )}
+      </Panel>
+    );
+  return (
+    <Panel id="on-page" title={waits ? "Publish to show it" : "Asking your visitors"} lede={waits ? `It shows on ${on} within a minute of publishing.` : `On ${on}.`}>
+      {!waits && <p className="text-sm">{module.tryIt}</p>}
+      <p className={waits ? "text-sm" : "mt-3 text-sm"}>
+        It asks about each choice under{" "}
+        <Link to="../../consent" relative="path" className="font-medium underline underline-offset-4">
+          Consent
+        </Link>
+        . Nothing goes to your tools until a visitor answers.
+      </p>
+      <OwnCode module={module} />
+      <Reveal label="Make other scripts wait too" className="mt-3">
+        <p className="mt-2 text-sm text-muted-foreground">Olanva holds back only what goes through it. For your developer: mark any other script on your site, such as a chat or a video, and it runs once the visitor allows what it needs.</p>
+        <CodeBox code={`<script type="text/plain" data-olanva-needs="${consent.purposes.includes("marketing") ? "marketing" : (consent.purposes[0] ?? "analytics")}" src="https://..."></script>`} label="Copy the example" />
+      </Reveal>
+    </Panel>
+  );
+}
+
+function CodeBox({ code, label }: { code: string; label: string }) {
+  return (
+    <div className="mt-2 flex items-start gap-2 rounded-lg border bg-muted/50 py-2 pr-2 pl-3">
+      <pre className="min-w-0 flex-1 overflow-x-auto py-1 font-mono text-xs leading-relaxed">{code}</pre>
+      <CopyButton value={code} label={label} />
+    </div>
+  );
+}
+
+function OwnCode({ module }: { module: Connector }) {
+  if (!module.ownCode) return null;
+  return (
+    <Reveal label="Use your own design" className="mt-4">
+      <p className="mt-2 text-sm text-muted-foreground">For your developer. It goes anywhere on the site after the Olanva tag, and the plugin does the rest.</p>
+      <CodeBox code={module.ownCode} label="Copy the code" />
+    </Reveal>
+  );
+}
+
 // B340: which sites it runs on, and how many it counted.
 function OnPage({ source, module, days }: { source: Source; module: Connector; days: SourceHealth["days"] }) {
   const { title } = module;
   const sites = useSources().data?.filter((s) => s.type === "browser").flatMap((s) => s.origins.map((o) => o.replace(/^https?:\/\//, "")));
   if (sites && !sites.length)
     return (
-      <Panel id="on-page" title="Add your website first" lede={`${title} is counted by the Olanva tag, and no website has one yet.`}>
+      <Panel id="on-page" title="Add your website first" lede={module.asksConsent ? "The banner comes with the Olanva tag, and no website has one yet." : `${title} is counted by the Olanva tag, and no website has one yet.`}>
         <Button asChild>
           <Link to="../../sources?do=add" relative="path">
             Add your website
@@ -541,19 +610,12 @@ function OnPage({ source, module, days }: { source: Source; module: Connector; d
         </Button>
       </Panel>
     );
+  if (module.asksConsent) return sites ? <AsksConsent sites={sites} module={module} /> : null;
   return (
     <Panel id="on-page" title={source.page?.month ? `${count(source.page.month)} in 30 days` : "None counted yet"} {...(sites && { lede: `Watching ${new Intl.ListFormat("en").format(sites)}.` })}>
       {source.page?.month ? <DayCounts title="Counted" label="Counted per day" days={days.map((d) => ({ day: d.day, count: d.received }))} /> : <p className="text-sm">{module.tryIt ?? "Open a page with it on your site and send one yourself."} It is counted here within a minute.</p>}
       {!!source.page?.month && module.tryIt && <p className="mt-4 text-sm text-muted-foreground">To see it yourself: {module.tryIt.charAt(0).toLowerCase() + module.tryIt.slice(1)}</p>}
-      {module.ownCode && (
-        <Reveal label="Use your own design" className="mt-4">
-          <p className="mt-2 text-sm text-muted-foreground">For your developer. It goes anywhere on the site after the Olanva tag, and the plugin does the rest.</p>
-          <div className="mt-2 flex items-start gap-2 rounded-lg border bg-muted/50 py-2 pr-2 pl-3">
-            <pre className="min-w-0 flex-1 overflow-x-auto py-1 font-mono text-xs leading-relaxed">{module.ownCode}</pre>
-            <CopyButton value={module.ownCode} label="Copy the code" />
-          </div>
-        </Reveal>
-      )}
+      <OwnCode module={module} />
     </Panel>
   );
 }

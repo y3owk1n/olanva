@@ -150,6 +150,7 @@ export function Activity({ s, className }: { s: Source; className?: string }) {
         {s.cost.error ? "Needs a look" : s.cost.spend ? <span>{money(s.cost.spend, s.cost.currency)} <span className="text-muted-foreground">in 30 days</span></span> : <span className="text-muted-foreground">{s.cost.readAt ? "No spend in 30 days" : "Reading for the first time"}</span>}
       </span>
     );
+  if (s.asks) return <span className={cn("text-muted-foreground", className)}>Asks visitors</span>;
   if (s.page)
     return (
       <span className={cn("flex items-center gap-1.5", className)}>

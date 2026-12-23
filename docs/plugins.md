@@ -298,7 +298,9 @@ register("acme-booking", {
 The site's own code gets it by `olanva.plugin("acme-booking", (own) => ...)`, and can use
 its own design. Build what you draw on the same functions, and don't draw while the site
 does. `ownCode` in the source is the example its page shows for a developer.
-[How did you hear about us?](../integrations/how-heard) does all of this.
+[How did you hear about us?](../integrations/how-heard) does all of this. `surface` from
+`@olanva/plugin-kit/browser` keeps what you draw apart from the site's styles and on top of
+its windows.
 
 `track` waits for the visitor's consent like any event. `identify` keeps an email, a phone
 number or a name, only for a visitor who allows an id. Bundle it as one script that runs by

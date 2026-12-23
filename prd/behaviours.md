@@ -878,6 +878,14 @@ payload a destination module produces. The tag is the build order step in
 - B359 [12] A tool from a plugin says a third party made it, wherever tools are picked, and one of ours
   says so when opened. One may have the name and title of a built-in or of another plugin's. Each keeps
   its own settings, keys and events, and its script on a site. Two with one title show their packages too.
+- B360 [12] A site with no banner can use Olanva's. It asks about each choice under Consent, with none ticked
+  beforehand, and refusing takes one click on a button like the one that allows. Nothing is sent before
+  the answer. It asks each browser once, again after the months chosen or when a choice is added, and
+  anyone can change their mind from any page. A choice their browser refuses by itself stays off.
+- B361 [12] Other scripts on the site marked with what they need run once a visitor allows it, and not
+  before. Taking that back reloads the page without them.
+- B362 [12] The banner stays away while Consent listens to another one, and its page says so and changes it.
+  A site can ask in its own design with the same words, choices and memory.
 - B343 [12] A tool can take events only from the sites and sources ticked for it, on the page and
   from the server, so each site can have its own pixel. An event it leaves out says why.
 - B344 [12] A workspace can have two of the same app or ad account, each under its own name. Two

@@ -1276,7 +1276,7 @@ answer is only for the business's own reports, so no tool gets it by default.
 No banner, popup, chat bubble or form. Whatever we drew we would have to make fit every site, in every
 language, for every reader, against tools that do only that. The tag is there to listen.
 
-The consent banner stays out for good. What it has to say depends on the country, good ones exist,
+(D71 changed this for the consent banner.) The consent banner stays out for good. What it has to say depends on the country, good ones exist,
 and we would be asking for leave to collect our own data. We read what it says.
 
 A plugin may draw when what it is for can't be had without asking the visitor, and only once an owner
@@ -1347,3 +1347,23 @@ admin's to allow either way (D42).
 Its maker picks a plugin's name and title, so neither tells two apart. A tool is known here by its package
 and its name, such as `olanva-acme:acme`. So an agency can add its own Mailchimp beside ours, and a
 built-in of the same name in a later version stops nobody's plugin. People are shown the title.
+
+## D71. There is a consent banner, as a plugin
+
+D65 kept it out, for two reasons. Others do it better, and one that holds back only what goes through
+Olanva would look like it covers the whole site. A small business with no banner still has to get one from
+somewhere before Olanva is of any use to it, and D69 had made drawing optional. So there is one now, for
+a site that has none, and both reasons are answered rather than dropped.
+
+It can cover the site. Any other script marked with what it needs waits for the same answer. The banner's
+page says plainly that an unmarked one doesn't wait.
+
+It isn't a consent platform. It speaks no IAB TCF, keeps no register, doesn't scan for cookies and asks the
+same of everyone, wherever they are. A site that shows other people's ads in Europe needs a certified one.
+It gives no legal advice, and says so.
+
+It can't be set up to mislead. Yes and no look alike, nothing is ticked beforehand, and the way back is
+always there. Those aren't settings.
+
+It shows only while Consent hears its answers from the site. That is published like the rest, so connecting
+the banner can't take the place of one that works.

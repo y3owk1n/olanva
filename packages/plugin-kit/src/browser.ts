@@ -1,3 +1,4 @@
+export { make, surface, type Look } from "./draw.js";
 import type { RoutedEvent } from "./destination.js";
 import { e164Plain, eventCountry, normalise, rewrite, type Hashed } from "./pii.js";
 
@@ -28,6 +29,10 @@ export type Page = {
   // Who the visitor says they are. Left out unless they allowed being known, or when it isn't an
   // email or a phone number.
   identify(who: { email?: unknown; phone?: unknown; firstName?: unknown; lastName?: unknown }): void;
+  // For the one that asks visitors what they allow (D71). There only while the workspace's Consent is set
+  // to hear it from the site. refused: what their browser says no to by itself. answer has to be called on
+  // every page, and events wait until it is.
+  consent?: { purposes: string[]; refused: string[]; answer(purposes: string[]): Promise<void> };
 };
 
 // What an embedded page says to the one it is on. from: the vendor's hosts, *.x for any under x, or self

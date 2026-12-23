@@ -12,7 +12,7 @@ What people write is never kept. For a QR code or a button of your own, use `ola
 
 <!-- From here on, made from the code by `pnpm readmes`. Change the code, not this. -->
 
-## WhatsApp, bringing in
+## WhatsApp
 
 Ties each chat to the visit and ad it came from.
 

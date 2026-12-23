@@ -110,6 +110,8 @@ export type SourceModule<S = Record<string, unknown>> = Common<S> &
         // Its event carries page.code() as code, which the visitor passes on, as in a chat. Leads
         // then finds their visit by it (B346).
         codes?: true;
+        // It asks visitors what they allow, and counts nothing itself (D71).
+        asksConsent?: true;
         // How the business sees it work for itself, shown until the first one is counted.
         tryIt?: string;
         // Code for a site's developer to use it in a design of their own (D69).

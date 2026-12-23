@@ -62,6 +62,12 @@ function collectHost(input: string, origins: string[]): string {
   return host;
 }
 
+// Whether a source is the site's consent banner (D71).
+const asksConsent = (module: string | null) => {
+  const m = connectors[module ?? ""];
+  return m?.kind === "page" && !!m.asksConsent;
+};
+
 export function routes(deps: ApiDeps) {
   const api = new Hono<Env>();
 
@@ -134,7 +140,7 @@ export function routes(deps: ApiDeps) {
   api.get("/source-catalogue", async (c) => {
     const { pluginOf } = await installedPlugins(c.get("actor"));
     return c.json({
-      connectors: Object.values(connectors).map((m) => ({ plugin: pluginOf("source", m.name), code: codeOf("source", m.name) ?? pluginOf("source", m.name)?.code ?? null, name: m.name, title: m.title, kind: m.kind, about: m.about ?? null, tryIt: (m.kind === "page" && m.tryIt) || null, ownCode: (m.kind === "page" && m.ownCode) || null, secrets: m.secrets, guide: m.guide ?? [], settings: z.toJSONSchema(m.settings, { io: "input", unrepresentable: "any" }) })),
+      connectors: Object.values(connectors).map((m) => ({ plugin: pluginOf("source", m.name), code: codeOf("source", m.name) ?? pluginOf("source", m.name)?.code ?? null, name: m.name, title: m.title, kind: m.kind, about: m.about ?? null, tryIt: (m.kind === "page" && m.tryIt) || null, ownCode: (m.kind === "page" && m.ownCode) || null, asksConsent: m.kind === "page" && !!m.asksConsent, secrets: m.secrets, guide: m.guide ?? [], settings: z.toJSONSchema(m.settings, { io: "input", unrepresentable: "any" }) })),
     });
   });
 
@@ -440,6 +446,7 @@ export function routes(deps: ApiDeps) {
         everSent: sent.has(s.id),
         tag: s.type === "browser" ? snippet(s.writeKey, s.collectHost ? `https://${s.collectHost}` : undefined) : null,
         ...(s.type === "browser" && { collector }),
+        ...(asksConsent(s.module) && { asks: true }),
         ...(connectors[s.module ?? ""]?.kind === "page" && { page: { month: heard.get(s.id)?.n ?? 0, at: heard.get(s.id)?.at ? new Date(heard.get(s.id)!.at!).toISOString() : null } }),
         ...((connectors[s.module ?? ""]?.kind === "costs" || costs.get(s.id)?.spend) && { cost: { spend: costs.get(s.id)?.spend ?? null, currency: costs.get(s.id)?.currency ?? null, readAt: costs.get(s.id)?.at ? new Date(costs.get(s.id)!.at!).toISOString() : null, error: costs.get(s.id)?.error ?? null } }),
       })),
