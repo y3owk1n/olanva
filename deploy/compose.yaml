@@ -1,5 +1,5 @@
 # Self-hosted Olanva. install.sh writes .env and starts this. By hand, copy .env.example to .env, then:
-#   docker compose up -d --build
+#   docker compose up -d
 #   docker compose run --rm setup cli admin create --email you@example.com
 # then sign in at OLANVA_PUBLIC_URL.
 name: olanva
@@ -18,7 +18,7 @@ x-healthy: &healthy
   start_period: 30s
 
 x-app: &app
-  image: ${OLANVA_IMAGE:-olanva:local}
+  image: ${OLANVA_IMAGE:-ghcr.io/y3owk1n/olanva:0.0.0} # x-release-please-version
   build: ..
   restart: unless-stopped
   environment:

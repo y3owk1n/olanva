@@ -7,12 +7,13 @@ cd "$(dirname "$0")"
 
 usage() {
   cat <<'TEXT'
-usage: install.sh [address] [--email you@shop.example] [--own-proxy]
+usage: install.sh [address] [--email you@shop.example] [--own-proxy] [--build]
 
   address      where people open Olanva, such as olanva.shop.example, with its DNS
                pointing at this server. localhost tries it on this machine.
   --email      makes the first admin, and prints a password once.
   --own-proxy  you have a proxy that handles HTTPS, so none is started here.
+  --build      builds the code beside this instead of downloading its release.
 TEXT
 }
 say() { printf '%s\n' "$*"; }
@@ -24,11 +25,12 @@ ask() { # ask <question>, answered on the terminal
   printf '%s' "$answer"
 }
 
-host='' email='' proxy=''
+host='' email='' proxy='' build=''
 while [ $# -gt 0 ]; do
   case "$1" in
     --email) [ $# -gt 1 ] || stop "--email needs an address"; email=$2; shift ;;
     --own-proxy) proxy=own ;;
+    --build) build=yes ;;
     -h | --help) usage; exit 0 ;;
     -*) usage >&2; stop "There is no option $1." ;;
     *) [ -z "$host" ] || stop "Give one address, not two."; host=$1 ;;
@@ -101,8 +103,15 @@ fi
 url=$(sed -n 's/^OLANVA_PUBLIC_URL=//p' .env | tail -1)
 
 say ""
-say "Building and starting. The first time takes several minutes."
-if ! docker compose up -d --build; then
+if [ -z "$build" ]; then
+  say "Downloading Olanva."
+  if ! docker compose pull --quiet setup; then
+    say "This version can't be downloaded, so it is built here instead."
+    build=yes
+  fi
+fi
+[ -z "$build" ] || say "Building it takes several minutes the first time."
+if ! docker compose up -d ${build:+--build}; then
   docker compose logs --tail 20 setup 2>/dev/null || true
   [ -z "$new" ] || say "Its settings are kept in deploy/.env."
   stop "It didn't start. What went wrong is above. Run this again once it is put right."

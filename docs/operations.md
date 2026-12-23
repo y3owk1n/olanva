@@ -5,17 +5,17 @@ Run these in `deploy/`.
 ## Upgrade
 
 Olanva is in alpha, so any upgrade can break something, and a database can't
-go back to an older version. [Back up](#back-up) first, and read what changed.
+go back to an older version. [Back up](#back-up) first, and read what changed in the
+[releases](https://github.com/y3owk1n/olanva/releases).
 
 ```sh
-git fetch
-git log --oneline HEAD..origin/main
 git pull
 ./install.sh
 ```
 
 `setup` updates the database before the new version starts. To go back, check
-out the commit you were on and restore the backup you took before upgrading.
+out the release you were on, such as `git checkout v0.1.0`, run `./install.sh` and restore the
+backup you took before upgrading.
 
 ## Back up
 
@@ -43,7 +43,7 @@ server. They hold personal data.
 Onto a new install with the same `.env`. **This replaces everything in it.**
 
 ```sh
-docker compose up -d --build --wait postgres rustfs
+docker compose up -d --wait postgres rustfs
 docker compose run --rm setup
 
 docker compose stop rustfs

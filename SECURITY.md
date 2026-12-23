@@ -5,13 +5,12 @@
 Please don't open a public issue. On this repo's GitHub page, open **Security**,
 then **Report a vulnerability**. Only the maintainers can see what you send.
 
-Tell us what an attacker could do, how to reproduce it, and the commit you
+Tell us what an attacker could do, how to reproduce it, and the version you
 tested. Leave out real people's data and working keys.
 
 ## What is covered
 
-Olanva is in alpha and has no releases, so fixes go to `main` only. Run the
-latest commit.
+Olanva is in alpha, so only the latest release is fixed.
 
 Known limits, so not a report on their own:
 

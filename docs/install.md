@@ -18,14 +18,14 @@ git clone https://github.com/y3owk1n/olanva.git
 olanva/deploy/install.sh olanva.shop.example --email you@shop.example
 ```
 
-It makes the passwords and keys, builds and starts everything, gets the certificate, and
-prints your password once. The first build takes several minutes, as there is no published
-image yet. Then open the address, sign in and change the password from the account menu.
+It makes the passwords and keys, downloads and starts everything, gets the certificate, and
+prints your password once. Then open the address, sign in and change the password from the account menu.
 
 **Keep a copy of `deploy/.env` somewhere else.** Its `OLANVA_SECRET_KEY` encrypts the
 keys you save for your tools. Without it, every one has to be pasted in again.
 
-Running it again is safe. It keeps the settings and brings what runs up to the code there.
+Running it again is safe. It keeps the settings and brings what runs up to the release there.
+To run code you changed, add `--build`.
 
 ### Try it on your own machine
 

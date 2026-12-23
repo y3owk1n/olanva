@@ -14,8 +14,8 @@ them. It runs on your own server.
 
 > [!WARNING]
 > **Olanva is in alpha.** Expect bugs and breaking changes, including to the
-> API, the config and the plugin contract. There are no releases yet, so you
-> build it from source. Back up before every upgrade, and don't make it the
+> API, the config and the plugin contract. Versions start with 0
+> until that settles. Back up before every upgrade, and don't make it the
 > only place a conversion is recorded.
 
 ![Performance, with sales, what moved them and what brought them](docs/images/performance.png)
@@ -184,7 +184,7 @@ serves the console. They share one image and scale on their own.
 - **No mobile apps.** It covers websites, servers and the tools you connect.
 - **Credit goes to one visit**, the last or the first. None is shared between
   several.
-- **No published image or packages.** You build it from this repo, and servers
+- **No published packages.** Servers
   send events as [plain requests](docs/connect-your-site.md#events-from-your-server).
 
 ## Licence
