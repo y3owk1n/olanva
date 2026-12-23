@@ -75,8 +75,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - *checkout
-      - run: deploy/install.sh localhost --email check@shop.example --build
-      - run: curl -fsS http://localhost:8081/readyz
+      # The last release is where it upgrades from.
+      - run: git fetch -q --depth 1 origin 'refs/tags/v*:refs/tags/v*'
+      - run: scripts/try-install.sh
 
   # The one name the rules on main ask for, so a job above can change without them.
   passed:
