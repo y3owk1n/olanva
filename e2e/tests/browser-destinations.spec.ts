@@ -75,7 +75,8 @@ test("B262 with every other event sent from the page, one kept to the server or 
     });
     const names = () => own.requests.map((r) => r.body.event);
     await expect.poll(names, { timeout: 10_000 }).toContain("Last One");
-    expect(names()).toEqual(["Last One"]);
+    // The page view goes too, sooner or later.
+    expect(names().filter((n) => n !== "$pageview")).toEqual(["Last One"]);
   } finally {
     await own.close();
   }
