@@ -65,6 +65,7 @@ export function ga4Event(e: RoutedEvent): Ga4Event | null {
     ...(p.category && { item_category: p.category }),
   }));
   const params: Record<string, unknown> = {
+    ...rest(props),
     ...(c.currency && { currency: c.currency }),
     ...(c.value !== undefined && { value: c.value }),
     ...(c.orderId && { transaction_id: c.orderId }),
@@ -72,6 +73,20 @@ export function ga4Event(e: RoutedEvent): Ga4Event | null {
     ...(items.length && { items }),
   };
   return { name: GA4_EVENTS[String(e.event)] ?? ga4Name(String(e.event)), params };
+}
+
+// The event's other details, as GA4 names parameters. Never who the person is, which Google forbids, nor
+// what the fields above say already.
+const SAID = /^(products?|items?|value|revenue|total|price|quantity|currency|order_?id|product_?id|sku|query|url|referrer|title)$|e_?mail|phone|mobile|(first|last|full|user)_?name|^name$|address|birth|passw/i;
+function rest(props: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(props)) {
+    const key = ga4Name(k);
+    if (SAID.test(k) || !key || /^(ga_|google_|firebase_|gtag)/.test(key) || Object.keys(out).length === 18) continue;
+    if (typeof v === "number" || typeof v === "boolean") out[key] = v;
+    else if (typeof v === "string" && v && !v.includes("@")) out[key] = v.slice(0, 100);
+  }
+  return out;
 }
 
 const cookieOf = (ev: Record<string, any>, name: string): string | undefined => {
@@ -92,6 +107,8 @@ export function mapGa4(e: RoutedEvent, s: Ga4Settings): Ga4Request | null {
   if (!clientId || !event) return null;
   const session = cookieOf(ev, sessionCookie(s));
   if (session) event.params["session_id"] = session;
+  // Without it Google leaves the event out of engaged sessions and who is there now.
+  event.params["engagement_time_msec"] = 1;
   const at = Date.parse(String(ev["timestamp"] ?? ev["receivedAt"] ?? ""));
   const who = contact(ev);
   const purposes = ev["context"]?.["consent"]?.["purposes"] as string[] | undefined;

@@ -49,6 +49,8 @@ export const ga4 = defineDestination<Ga4Settings>({
   sentLabel: "taken by Google Analytics, which does not check events",
   errors: [{ match: /api_secret|measurement_id/i, field: "apiSecret", fix: "Check the measurement id and create a new Measurement Protocol API secret in the web stream." }],
   browser: true,
+  // Google tells two copies apart by the order id of a purchase, and has nothing to tell others by.
+  pairs: ["Order Completed"],
   csp: () => ({
     "script-src": ["www.googletagmanager.com"],
     "img-src": ["www.googletagmanager.com", "*.google-analytics.com", "*.g.doubleclick.net"],
@@ -102,7 +104,7 @@ export const fixtures = [
       timestamp_micros: 1796119200000000,
       consent: { ad_user_data: "DENIED", ad_personalization: "DENIED" },
       user_data: { sha256_email_address: "16e202bdcd9646af11faa3a5a3b9c07a6303e9629583246f8208e43c529087de", sha256_phone_number: "36a2cef4ff9bf7a1abd2a93359136b870393be4106e6c5d19b72ff564f9deca4" },
-      events: [{ name: "purchase", params: { currency: "USD", value: 20, transaction_id: "o-1", items: [{ item_id: "sku-1", item_name: "Sock", price: 10, quantity: 2 }], session_id: "GS2.1.s1764583200$o1$g1$t1764583300" } }],
+      events: [{ name: "purchase", params: { currency: "USD", value: 20, transaction_id: "o-1", items: [{ item_id: "sku-1", item_name: "Sock", price: 10, quantity: 2 }], session_id: "GS2.1.s1764583200$o1$g1$t1764583300", engagement_time_msec: 1 } }],
     },
   },
   {
@@ -115,6 +117,12 @@ export const fixtures = [
     name: "a page is a page_view, and other names take GA4's form",
     settings: s,
     event: { type: "page", messageId: "m-3", anonymousId: "a1", ...at, properties: { url: "https://shop.example/p/1", title: "Sock" }, context: { cookies: { _ga: cookies._ga } } },
-    expected: { client_id: "GA1.1.1234567890.1764583200", timestamp_micros: 1796119200000000, events: [{ name: "page_view", params: { page_location: "https://shop.example/p/1", page_title: "Sock" } }] },
+    expected: { client_id: "GA1.1.1234567890.1764583200", timestamp_micros: 1796119200000000, events: [{ name: "page_view", params: { page_location: "https://shop.example/p/1", page_title: "Sock", engagement_time_msec: 1 } }] },
+  },
+  {
+    name: "an event's own details go as parameters, and never who the person is",
+    settings: s,
+    event: { type: "track", event: "Lead Created", messageId: "m-9", timestamp: "2026-12-01T10:00:00.000Z", properties: { form: "Quote", plan: "Pro", seats: 5, email: "ann@shop.example", note: "ask ann@shop.example", tags: ["a"] }, context: { cookies: { _ga: "GA1.1.1234567890.1764583200" } } },
+    expected: { client_id: "GA1.1.1234567890.1764583200", timestamp_micros: 1796119200000000, user_data: { sha256_email_address: "6a0bf011a1fc1e9a8add1728704b8ddb5d9d2701ae295a65452d9f1f1cf91be5" }, events: [{ name: "generate_lead", params: { form: "Quote", plan: "Pro", seats: 5, engagement_time_msec: 1 } }] },
   },
 ];

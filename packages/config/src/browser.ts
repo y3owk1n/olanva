@@ -17,6 +17,8 @@ export type BrowserDestination = {
   hosts: string[];
   // The only sites it runs on (B343).
   sites?: string[];
+  // Its script loads on every page it is allowed on (B368).
+  early?: true;
 };
 
 export function browserPlan(config: Config, catalogue: Record<string, DestinationModule<any>>): BrowserDestination[] {
@@ -42,7 +44,7 @@ export function browserPlan(config: Config, catalogue: Record<string, Destinatio
     // Publish checks settings (B38), so a failure here is an older version. Leave it off the page.
     if (!settings.success) continue;
     const hosts = [...new Set(Object.values(cspOf(module, settings.data)).flat())];
-    out.push({ name, module: d.module, settings: settings.data, purposes: d.purposes, all, events, hosts, ...(sites && { sites }) });
+    out.push({ name, module: d.module, settings: settings.data, purposes: d.purposes, all, events, hosts, ...(sites && { sites }), ...(module.everyPage && { early: true as const }) });
   }
   return out;
 }

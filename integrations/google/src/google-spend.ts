@@ -45,7 +45,7 @@ export const googleSpend = defineSource({
     const res = await fetch(`${API}/customers/${s.customerId}/googleAds:searchStream`, {
       method: "POST",
       headers: { authorization: `Bearer ${token}`, "content-type": "application/json", ...(s.managerId && { "login-customer-id": s.managerId }) },
-      body: JSON.stringify({ query: `SELECT campaign.id, campaign.name, campaign.advertising_channel_type, customer.currency_code, segments.date, metrics.cost_micros, metrics.clicks, metrics.impressions FROM campaign WHERE segments.date BETWEEN '${from}' AND '${to}' AND metrics.impressions > 0` }),
+      body: JSON.stringify({ query: `SELECT campaign.id, campaign.name, campaign.advertising_channel_type, customer.currency_code, segments.date, metrics.cost_micros, metrics.clicks, metrics.impressions FROM campaign WHERE segments.date BETWEEN '${from}' AND '${to}' AND metrics.cost_micros > 0` }),
     });
     const body = (await res.json().catch(() => undefined)) as Batch[] | undefined;
     if (!res.ok || !Array.isArray(body)) throw new Error(refusal(body, res.status));

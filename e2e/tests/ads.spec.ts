@@ -137,3 +137,30 @@ test("B138 an override's condition holds on the page too: a tag fires only for e
   };
   await expect.poll(statuses, { timeout: 15_000 }).toEqual({ free: "condition", paid: "fired" });
 });
+
+test("B368 Google's and OpenAI's tags are there on the page an ad opens, once allowed, and B56 Google Analytics hears what is allowed for ads", async ({ page }) => {
+  const own = await startSite();
+  try {
+    const ga4 = { module: "ga4", settings: { measurementId: "G-ABC123" }, purposes: ["analytics"], events: { "Order Completed": {} } };
+    const ads = { module: "google-ads", settings: { conversionId: "AW-123456789", conversionLabel: "AbC-dEf", customerId: "123-456-7890", conversionActionId: "987654321" }, purposes: ["marketing"], events: { "Order Completed": { path: "browser" } } };
+    const chatgpt = { module: "chatgpt", settings: { pixelId: "px_123456" }, purposes: ["marketing"], events: { "Order Completed": { path: "browser" } } };
+    await seedConfig(own.t.db, own.workspaceId, 1, { v: 1, consent: { purposes: ["analytics", "marketing"], adapter: { adapter: "api" } }, destinations: { ga4, ads, chatgpt } }, new Date(Date.now() - 1000));
+    own.files.set("/", { type: "text/html", body: `<!doctype html><title>Shop</title>${snippet(own.writeKey)}` });
+    for (const host of ["www.googletagmanager.com", "bzrcdn.openai.com"]) await page.route(`https://${host}/**`, (r) => r.fulfill({ contentType: "application/javascript", body: "" }));
+    await page.goto(`${own.origin}/?gclid=G1`);
+    await loaded(page);
+    const gtag = () => page.evaluate(() => ((window as unknown as { olDataLayer?: IArguments[] }).olDataLayer ?? []).map((a) => Array.from(a)));
+    const consent = (p: string[]) => page.evaluate((p) => (window as unknown as { olanva: { consent(p: string[]): Promise<void> } }).olanva.consent(p), p);
+    await consent(["analytics"]);
+    expect(await gtag()).toEqual([]);
+    await page.evaluate(() => (window as unknown as { olanva: { track(e: string, p: object): string } }).olanva.track("Order Completed", { order_id: "o-1", value: 5, currency: "USD" }));
+    await expect.poll(gtag).toContainEqual(["consent", "update", { analytics_storage: "granted" }]);
+    await consent(["analytics", "marketing"]);
+    // Nothing more happened, and the page's click is there for them to keep.
+    await expect.poll(gtag).toContainEqual(["config", "AW-123456789", { send_page_view: false }]);
+    expect(await gtag()).toContainEqual(["consent", "update", { analytics_storage: "granted", ad_storage: "granted", ad_user_data: "granted", ad_personalization: "granted" }]);
+    await expect.poll(() => page.evaluate(() => !!(window as unknown as { oaiq?: unknown }).oaiq)).toBe(true);
+  } finally {
+    await own.close();
+  }
+});

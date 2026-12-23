@@ -36,7 +36,7 @@ export type ClientOptions = {
 // As @olanva/config's browserPlan gives it.
 // when: a mapping override's condition (D21), as @olanva/config checks it on the server.
 type Condition = { path: string; op: "equals" | "in" | "exists" | "missing"; value?: unknown; values?: unknown[] };
-export type BrowserDestination = { name: string; module: string; settings: unknown; purposes: string[]; all: boolean; events: Record<string, { as?: string; when?: Condition } | false>; hosts?: string[]; sites?: string[] };
+export type BrowserDestination = { name: string; module: string; settings: unknown; purposes: string[]; all: boolean; events: Record<string, { as?: string; when?: Condition } | false>; hosts?: string[]; sites?: string[]; early?: true };
 
 function holds(c: Condition, event: Props): boolean {
   let v: unknown = event;
@@ -49,7 +49,7 @@ type CspReport = { destination: string; host: string; directive: string };
 // A declared host matches itself, and *.x matches any subdomain of x.
 const hostMatches = (declared: string, host: string) => (declared.startsWith("*.") ? host.endsWith(declared.slice(1)) : declared === host);
 // As @olanva/destinations' BrowserPart defines it.
-type Part = { load?(settings: unknown): void | Promise<void>; consent?(allowed: boolean, settings: unknown): void; send(event: Props, settings: unknown): Promise<void> };
+type Part = { load?(settings: unknown, purposes: readonly string[]): void | Promise<void>; consent?(allowed: boolean, settings: unknown, purposes: readonly string[]): void; send(event: Props, settings: unknown): Promise<void> };
 // As @olanva/plugin-kit's PagePart defines it.
 type PagePart = { start(page: { track(event: string, properties?: Props, opts?: TrackOptions & { quiet?: boolean }): void; onEvent(hear: (e: { event: string; id: string; properties: Props }) => void): void; identify(who: Props): void; code(): string; consent?: { purposes: string[]; refused: string[]; answer(purposes: string[]): Promise<void> } }, settings: unknown): unknown };
 type Receipt = { eventId: string; destination: string; outcome: "fired" | "failed"; error?: string };
@@ -272,11 +272,11 @@ export function createClient(opts: ClientOptions) {
   // event's consent has all its purposes, as the router decides for the server path (B51).
   // A part loads once, before the first event its destination may have (B51).
   const loaded = new Map<string, Promise<void>>();
-  const ready = (d: BrowserDestination): Promise<void> => {
+  const ready = (d: BrowserDestination, purposes: readonly string[]): Promise<void> => {
     let p = loaded.get(d.name);
     if (!p) {
       const part = parts()[d.module];
-      p = part ? Promise.resolve(part.load?.(d.settings)) : Promise.reject(new Error(`no browser part for ${d.module}`));
+      p = part ? Promise.resolve(part.load?.(d.settings, purposes)) : Promise.reject(new Error(`no browser part for ${d.module}`));
       loaded.set(d.name, p);
     }
     return p;
@@ -293,7 +293,7 @@ export function createClient(opts: ClientOptions) {
       const props = (copy["properties"] ?? {}) as Props;
       if (opts.currency && !props["currency"] && ["value", "revenue", "total", "price"].some((k) => props[k] != null)) copy["properties"] = { ...props, currency: opts.currency };
       if (rule.when && !holds(rule.when, copy)) continue;
-      ready(d)
+      ready(d, purposes)
         .then(() => parts()[d.module]!.send(copy, d.settings))
         .then(
           () => receipt({ eventId: event.messageId, destination: d.name, outcome: "fired" }),
@@ -433,7 +433,9 @@ export function createClient(opts: ClientOptions) {
       pass = reply.pass;
       if (reply.anonymousId) from = undefined;
       // Loaded vendor tags hear each answer, so their own automatic events stop on a withdrawal (B55).
-      for (const d of opts.destinations ?? []) if (loaded.has(d.name)) parts()[d.module]?.consent?.(allows(reply.purposes, d.purposes), d.settings);
+      for (const d of opts.destinations ?? []) if (loaded.has(d.name)) parts()[d.module]?.consent?.(allows(reply.purposes, d.purposes), d.settings, reply.purposes);
+        // B368. One that fails says so on its first event.
+        else if (d.early && allows(reply.purposes, d.purposes)) ready(d, reply.purposes).catch(() => undefined);
       who = reply.anonymousId ? { anonymousId: reply.anonymousId, ephemeral: false } : { anonymousId: pageId, ephemeral: true };
       try {
         if (who.ephemeral) visit()?.removeItem(CAMPAIGN_KEY);

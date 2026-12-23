@@ -133,6 +133,7 @@ export function validateConfig(
       if (rule.path && rule.path !== "server" && !("browser" in module && (module as { browser?: unknown }).browser)) {
         issues.push({ path: `destinations.${key}.events.${event}.path`, message: `${module.title} has no browser part` });
       }
+      if (rule.path === "both" && module.pairs && !module.pairs.includes(event)) issues.push({ path: `destinations.${key}.events.${event}.path`, message: `${module.title} would count this twice. Send it from the browser or from the server` });
     }
   }
   for (const [event, p] of Object.entries(config.plan)) {

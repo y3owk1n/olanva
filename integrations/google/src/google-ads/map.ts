@@ -8,6 +8,8 @@ export type GoogleAdsSettings = {
   customerId: string;
   loginCustomerId?: string | undefined;
   conversionActionId: string;
+  // For what happened off the site, as Google takes those only under an action of another type.
+  offlineActionId?: string | undefined;
   serviceAccountKey: string;
 };
 
@@ -18,13 +20,20 @@ export type DmEvent = {
   conversionValue?: number;
   currency?: string;
   adIdentifiers?: { gclid?: string; gbraid?: string; wbraid?: string };
+  // Where they bought, which Google can match by too. Not for one off the site.
+  eventDeviceInfo?: { ipAddress?: string; userAgent?: string };
   userData?: { userIdentifiers: Record<string, string>[] };
   consent?: { adUserData: string; adPersonalization: string };
+  // A sale made off the site or a CRM's. Not part of what Google gets.
+  offline?: true;
 };
 
 // The tag and the API send the same id, which is how Google counts the conversion once: the
 // order id when there is one, else the event id.
 export const transactionOf = (e: RoutedEvent) => commerce((e["properties"] ?? {}) as Record<string, unknown>).orderId ?? e.messageId;
+
+// A sale made off the site, or one a CRM says was closed.
+export const isOffline = (e: RoutedEvent) => !!offlineOf(e) || (e["context"] as { connector?: { crm?: boolean } } | undefined)?.connector?.crm === true;
 
 const CLICKS = ["gclid", "gbraid", "wbraid"] as const;
 
@@ -40,7 +49,9 @@ export function mapGoogleAds(e: RoutedEvent, _s: GoogleAdsSettings): DmEvent | n
     if (typeof v === "string" && v) clicks[k] = v;
   }
   const who = contact(ev);
-  const offline = offlineOf(ev);
+  const where = offlineOf(ev);
+  const offline = isOffline(e);
+  const { ip, userAgent } = (ev["context"] ?? {}) as { ip?: string; userAgent?: string };
   // Each identifier holds one value. Hashed in place by the platform (hashed paths below).
   const ids: Record<string, string>[] = [];
   if (who.email) ids.push({ emailAddress: who.email });
@@ -50,12 +61,14 @@ export function mapGoogleAds(e: RoutedEvent, _s: GoogleAdsSettings): DmEvent | n
   return {
     eventTimestamp: new Date(Number.isNaN(at) ? Date.now() : at).toISOString(),
     transactionId: transactionOf(e),
-    eventSource: offline ? { store: "IN_STORE" as const, phone: "PHONE" as const, other: "OTHER" as const }[offline] : ev["context"]?.["connector"]?.["crm"] ? "OTHER" : "WEB",
+    eventSource: where ? { store: "IN_STORE" as const, phone: "PHONE" as const, other: "OTHER" as const }[where] : offline ? "OTHER" : "WEB",
     ...(c.value !== undefined && { conversionValue: c.value }),
     ...(c.currency && { currency: c.currency }),
     ...(Object.keys(clicks).length && { adIdentifiers: clicks }),
+    ...(!offline && (ip || userAgent) && { eventDeviceInfo: { ...(ip && { ipAddress: ip }), ...(userAgent && { userAgent }) } }),
     ...(ids.length && { userData: { userIdentifiers: ids } }),
     // B56: the event's consent in Data Manager's form.
     ...(ads && { consent: { adUserData: ads, adPersonalization: ads } }),
+    ...(offline && { offline: true as const }),
   };
 }

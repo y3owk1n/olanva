@@ -142,6 +142,12 @@ export type DestinationModule<S = Record<string, unknown>> = {
   onlyNamed?: true;
   // Has a prebuilt browser part, dist/browser/<name>.iife.js (D16).
   browser?: true;
+  // Its script loads on every page the visitor allows it on, not only before its first event, as it keeps
+  // the ad click from the page an ad opens (B368).
+  everyPage?: true;
+  // The only events it counts once when they come from the page and the server both. Left out, it tells
+  // any two copies by their id (B40).
+  pairs?: readonly string[];
   // The hosts the browser part loads from or sends to, by CSP directive, for the CSP report (B133).
   csp?(settings: S): Partial<Record<CspDirective, readonly string[]>>;
   // An app that is also a source, such as a CRM (B187). Its events never go back to the account they
@@ -163,6 +169,10 @@ export type DestinationModule<S = Record<string, unknown>> = {
     batchSize: number;
     // One result per payload, in order.
     send(payloads: unknown[], settings: S, ctx: SendContext): Promise<Result[]>;
+    // For a vendor that takes a request now and says later what it did with it (B367). Each result's
+    // response has its request's id and place in it. Asked again until it knows, for a day.
+    // Gives why each it threw away was, by place, or nothing while it doesn't know.
+    settle?(requestId: string, settings: S, ctx: SendContext): Promise<Map<number, string> | undefined>;
   };
 };
 

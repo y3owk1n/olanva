@@ -121,6 +121,8 @@ payload a destination module produces. The tag is the build order step in
   408 and 429) goes to `dead` without retrying.
 - B33 [3] A 429 with `Retry-After` delays that destination's deliveries until
   the given time.
+- B367 [3] A tool that takes a request and decides later, as Google Ads does, is asked what
+  it threw away. Those show as not delivered, with why.
 - B365 [3] When a tool turns the key away and not the event, its events wait up to
   three days for one that works, and it is asked every 15 minutes.
 - B34 [3] The console shows, for one event, each destination's status, the
@@ -175,6 +177,9 @@ payload a destination module produces. The tag is the build order step in
   `_fbc` cookie, or one of an earlier click, carries `fbc` as `fb.1.<ms when first seen>.<fbclid>` with the
   `fbclid` unchanged. A Meta delivery never carries an `fbp` the platform made
   up.
+- B368 [5] A tool whose own script keeps the ad click, as Google's and OpenAI's do, loads on
+  every page the visitor allows it on. Google Analytics takes nothing but a purchase from the
+  page and the server both, as it would count anything else twice.
 - B363 [5] An event that lacks the person's email, phone or ad click gets what is known of
   them, for the tools that match on it, so a shopper gives an email once. A sale on the
   site told by a server with no page gets the site's address, as an ad tool takes no

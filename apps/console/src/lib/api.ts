@@ -252,6 +252,7 @@ export type Module = {
   category: "ads" | "analytics" | "messaging" | "warehouse" | "other";
   defaultPath: Path;
   browser: boolean;
+  pairs: string[] | null;
   secrets: string[];
   sentLabel: string | null;
   // What a new destination of this kind needs, such as marketing for ads.

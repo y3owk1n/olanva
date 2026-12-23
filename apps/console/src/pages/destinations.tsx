@@ -808,7 +808,7 @@ function Rules({ d, module, edit, update }: { d: Destination; module: Module; ed
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {paths.map((p) => (
+                    {paths.filter((p) => p !== "both" || !module.pairs || module.pairs.includes(k)).map((p) => (
                       <SelectItem key={p} value={p}>
                         {PATHS[p]}
                       </SelectItem>

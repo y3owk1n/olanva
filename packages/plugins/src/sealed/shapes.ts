@@ -33,6 +33,8 @@ export const destinationShape = z.object({
     purchase: z.object({ event: word, names: z.record(word, word) }).optional(),
     onlyNamed: z.literal(true).optional(),
     browser: z.literal(true).optional(),
+    everyPage: z.literal(true).optional(),
+    pairs: words.optional(),
   }),
   has: has("filter", "skip", "map", "validate", "csp", "erase", "erasureStatus", "check").refine((l) => l.includes("map") && l.includes("validate"), "it has no map or no validate"),
   fields,

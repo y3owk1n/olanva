@@ -630,7 +630,7 @@ const sha = (v: string) => createHash("sha256").update(v).digest("hex");
 test("B185 a CRM conversion to Google Ads carries the click id the person was last seen with inside the click window before it, else their hashed email", async () => {
   const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
   const key = JSON.stringify({ client_email: "ol@p.iam.gserviceaccount.com", private_key: privateKey.export({ type: "pkcs8", format: "pem" }) });
-  const s = await crmShop({ name: "ads", module: "google-ads", settings: { conversionId: "AW-123456789", conversionLabel: "AbC-dEf", customerId: "123-456-7890", conversionActionId: "987654321" }, events: { "Deal Won": {} }, secrets: { serviceAccountKey: key } });
+  const s = await crmShop({ name: "ads", module: "google-ads", settings: { conversionId: "AW-123456789", conversionLabel: "AbC-dEf", customerId: "123-456-7890", conversionActionId: "987654321", offlineActionId: "555000111" }, events: { "Deal Won": {} }, secrets: { serviceAccountKey: key } });
   // Fay clicked 95 days ago and won 10 days ago, inside 90 days of her click. Gus clicked after his.
   const click = (who: string, gclid: string, at: Date) => ({ type: "identify", messageId: `id-${who}`, anonymousId: `anon-${who}`, timestamp: at.toISOString(), traits: { email: `${who}@shop.example` }, context: { clickIds: { gclid }, clickSeen: { gclid: at.getTime() } } });
   clock = new Date();
@@ -649,6 +649,8 @@ test("B185 a CRM conversion to Google Ads carries the click id the person was la
   await s.pull();
 
   const ingest = vendor.requests.find((r) => r.path === "/v1/events:ingest")!;
+  // Under the action Google takes such sales by, not the one for the site.
+  expect(ingest.body.destinations[0].productDestinationId).toBe("555000111");
   const sent = Object.fromEntries(ingest.body.events.map((e: any) => [e.transactionId, e]));
   expect(sent["9401"]).toMatchObject({ adIdentifiers: { gclid: "G-FAY" }, userData: { userIdentifiers: [{ emailAddress: sha("fay@shop.example") }] } });
   expect(sent["9402"].adIdentifiers).toBeUndefined();

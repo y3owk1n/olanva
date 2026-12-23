@@ -39,7 +39,7 @@ function destination(m, spec) {
     `**Only about people who allow:** ${spec.purposes.length ? list(spec.purposes) : "whatever you pick when you add it"}.`,
     hashed.length && `**Hashed before it leaves:** ${list(hashed)}.`,
     m.match?.clickIds.length && `**Ad clicks it is matched by:** ${list(m.match.clickIds.map((c) => `\`${c}\``))}.`,
-    m.browser && `**On your pages:** it can run there too, under the same event id, so nothing counts twice.`,
+    m.browser && `**On your pages:** it can run there too, ${m.pairs ? "but only a purchase can come from both, as it has no way to tell two copies of anything else apart" : "under the same event id, so nothing counts twice"}.`,
     !m.warehouse && !m.audience && Number.isFinite(m.maxEventAgeMs) && `**Oldest event it takes:** ${age(m.maxEventAgeMs)}.`,
     m.testMode && `**Tests:** ${TEST[m.testMode]}.`,
     m.erase && `**Erasing a person:** Olanva asks it to delete them too.`,

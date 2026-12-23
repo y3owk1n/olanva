@@ -12,7 +12,7 @@ Three things in one: Analytics 4, Google Ads conversions and Customer Match, and
 - **Sends to:** `www.google-analytics.com`, `region1.google-analytics.com`, and `www.googletagmanager.com`.
 - **Only about people who allow:** analytics.
 - **Hashed before it leaves:** email and phone.
-- **On your pages:** it can run there too, under the same event id, so nothing counts twice.
+- **On your pages:** it can run there too, but only a purchase can come from both, as it has no way to tell two copies of anything else apart.
 - **Oldest event it takes:** 3 days.
 - **Tests:** checked by the tool and not counted.
 
@@ -47,13 +47,15 @@ Three things in one: Analytics 4, Google Ads conversions and Customer Match, and
 | Google Ads account | The account id shown top right in Google Ads, as 123-456-7890. |
 | Manager account | Only when access comes through a manager account. Optional. |
 | Conversion action id | In the action's address in Google Ads, the ctId value. |
+| Conversion action for sales off your site | Optional, for sales in a store, by phone or from a CRM. Google takes these only under an action whose source is Website (Import from clicks). Its ctId value. |
 
 **Setting it up**
 
 1. In Google Ads, open Goals, then Conversions, and pick the action. Under Tag setup, send_to reads AW-<conversion id>/<label>.
 2. The action's address in your browser shows ctId=<conversion action id>. Your account id is top right, as 123-456-7890.
-3. Whoever installed Olanva makes a Google Cloud service account with the Data Manager API turned on, and downloads a JSON key for it.
-4. Add the service account's email as a user of the Google Ads account, then paste the whole JSON key here.
+3. For sales in a store, by phone or from a CRM, make a second action: New conversion action, Import, then track conversions from clicks. Its ctId goes in the setting for sales off your site.
+4. Whoever installed Olanva makes a Google Cloud service account with the Data Manager API turned on, and downloads a JSON key for it.
+5. Add the service account's email as a user of the Google Ads account, then paste the whole JSON key here.
 
 ## Google Ads Customer Match
 

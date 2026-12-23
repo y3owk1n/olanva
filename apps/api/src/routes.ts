@@ -114,6 +114,8 @@ export function routes(deps: ApiDeps) {
         category: m.category,
         defaultPath: m.defaultPath,
         browser: m.browser === true,
+        // The events it counts once from the page and the server both, or null for all of them.
+        pairs: m.pairs ?? null,
         secrets: m.secrets,
         sentLabel: m.sentLabel ?? null,
         purposes: m.purposes ?? [],

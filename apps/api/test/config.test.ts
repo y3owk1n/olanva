@@ -262,3 +262,12 @@ test("B150 an approver who changed an item cannot approve it, even after someone
   const items = Object.fromEntries(draft.changes.map((c: any) => [c.item, c.hash]));
   expect((await users.ana!.post(`${path}/approvals`, { items })).status).toBe(403);
 });
+
+test("B368 Google Analytics takes nothing but a purchase from the page and the server both", async () => {
+  const { path, users } = await h.workspace({ mia: { role: "owner" } });
+  const mia = users.mia!;
+  expect((await mia.put(`${path}/connections/ga`, { module: "ga4", secrets: { apiSecret: "secret-123456" } })).status).toBe(200);
+  const events = { "Order Completed": { path: "both" }, "Lead Created": { path: "both" }, "Signed Up": { path: "browser" } };
+  await mia.put(`${path}/draft`, { config: { v: 1, destinations: { ga: { module: "ga4", settings: { measurementId: "G-ABC123" }, connection: "ga", purposes: ["analytics"], events } } } });
+  expect((await mia.post(`${path}/publish`)).body.error.issues).toEqual([{ path: "destinations.ga.events.Lead Created.path", message: expect.stringContaining("would count this twice") }]);
+});

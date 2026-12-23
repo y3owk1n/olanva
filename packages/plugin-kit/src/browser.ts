@@ -6,8 +6,9 @@ import { e164Plain, eventCountry, normalise, rewrite, type Hashed } from "./pii.
 // may have (B51). consent runs on every answer once loaded, so a vendor tag stops its own events
 // on a withdrawal (B55). send throws if the vendor refused the event.
 export type BrowserPart<S = any> = {
-  load?(settings: S): void | Promise<void>;
-  consent?(allowed: boolean, settings: S): void;
+  // purposes: what the visitor allows, as a tool may do more with some than others.
+  load?(settings: S, purposes: readonly string[]): void | Promise<void>;
+  consent?(allowed: boolean, settings: S, purposes: readonly string[]): void;
   send(event: RoutedEvent, settings: S): Promise<void>;
 };
 
