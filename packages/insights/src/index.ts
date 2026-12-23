@@ -13,6 +13,7 @@ export { leadsOf, LEADS_SHOWN, markEvent, PASSING, STATUSES, type Lead, type Sta
 export { sitesOf } from "./sites.js";
 export * from "./summary.js";
 export { fillVisits, pathOf, keepVisits, visitsAgain, workOut, type Seen } from "./visits.js";
+export { helped, worth, type Worth } from "./worth.js";
 export * from "./words.js";
 export { happened, MARKED, paidIn, roomy, WHEN } from "./insights.js";
 export { fromFile, reportingCurrency, type Reporting } from "./currency.js";

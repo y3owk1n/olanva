@@ -85,6 +85,7 @@ const PAGES = {
   "Home": [`${w}/checklist`, `${w}/attention`, `${w}/draft`, `${w}/alerts`],
   "Performance": [`${w}/performance?days=30`, `${w}/performance?days=90`],
   "Look closer": [`${w}/breakdown?by=page&days=30`, `${w}/breakdown?by=page&days=90`, `${w}/breakdown?by=site&days=30`, `${w}/times?days=30`, `${w}/returning?days=30`],
+  "Behind the sales": [`${w}/helped?days=30`, `${w}/helped?days=90`, `${w}/worth?days=30`, `${w}/heard?days=30`],
   "Landing pages": [`${w}/landing-pages?days=30`, `${w}/landing-pages?days=90`, `${w}/page-tests`],
   "Goals": [`${w}/goals`],
   "Journeys": [`${w}/journeys?days=30`],

@@ -14,7 +14,9 @@ const STAGES = [
 
 // B251: each channel's leads, with how many were worth it. A long pale bar is a busy channel
 // that sells nothing.
-export function Pipeline({ p }: { p: Performance }) {
+// helped: leads each had a visit in and got no credit for (B350).
+export function Pipeline({ p, helped = [] }: { p: Performance; helped?: { channel: string; sales: number }[] }) {
+  const also = (channel: string) => helped.find((x) => x.channel === channel)?.sales;
   const crm = p.totals.qualified > 0 || p.totals.won > 0;
   const rows = p.channels.filter((c) => c.orders || c.qualified || c.won);
   const top = Math.max(1, ...rows.map((c) => Math.max(c.orders, c.qualified, c.won)));
@@ -50,6 +52,7 @@ export function Pipeline({ p }: { p: Performance }) {
               <span className="text-xs text-muted-foreground">
                 {count(c.orders)} {c.orders === 1 ? "lead" : "leads"}
                 {crm && `, ${count(c.qualified)} qualified, ${count(c.won)} won`}
+                {also(c.channel) && `. Also helped ${count(also(c.channel)!)} more`}
               </span>
             </span>
             <span className="font-semibold sm:self-start sm:text-right sm:leading-6">{c.sales ? money(c.sales, p.currency) : crm ? <span className="font-normal text-muted-foreground">Nothing yet</span> : null}</span>

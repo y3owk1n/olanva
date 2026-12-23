@@ -844,6 +844,12 @@ payload a destination module produces. The tag is the build order step in
   money. With neither said, or only some orders saying, it shows no profit. A client's link never does.
 - B349 [12] Each ad campaign shows how many of its orders were their buyer's first, as far back as
   Olanva knows, and what the ads cost for each.
+- B350 [12] Beside the sales a channel is credited with, Performance says how many more it helped: sales
+  with a visit from it in the time that counts, which another channel got the credit for. It is a
+  count and no share of a sale is moved. A direct visit helps nobody.
+- B351 [12] Performance says what buyers spend on their first order and after it, by what brought that
+  first order. It covers buyers of the past year whose time has passed, and says nothing until there
+  are enough of them.
 - B343 [12] A tool can take events only from the sites and sources ticked for it, on the page and
   from the server, so each site can have its own pixel. An event it leaves out says why.
 - B344 [12] A workspace can have two of the same app or ad account, each under its own name. Two

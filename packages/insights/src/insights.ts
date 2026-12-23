@@ -9,7 +9,7 @@ import type { Spend, Totals } from "./words.js";
 
 const DAY = 86_400_000;
 // How many days a visit can earn what came after it (B247). A business takes longer to decide (B251).
-const LOOKBACK = { shop: 30, leads: 90 };
+export const LOOKBACK = { shop: 30, leads: 90 };
 const STEPS = { shop: ["Product Viewed", "Product Added", "Checkout Started", "Order Completed"], leads: ["Lead Created", "Lead Qualified", "Deal Won"] } as const;
 // The CRM events that mean a lead is worth a salesperson's time. Salesforce converts, HubSpot qualifies.
 export const QUALIFIED = ["Lead Qualified", "Lead Converted"];
@@ -163,7 +163,7 @@ const pick = (model: Model) => (model === "last" ? sql`direct, v.at desc` : sql`
 // kind is the side shown. A workspace that sells both ways has two, and also is one it gets
 // events for but does not show (B251).
 export type Model = "last" | "first";
-export type Window = { ws: string; conversion: string; kind: "shop" | "leads"; money: Reporting; views: ("shop" | "leads")[]; also: "shop" | "leads" | null; tz: string; days: number; from: number; to: number; only?: Only; against?: "year" };
+export type Window = { ws: string; conversion: string; kind: "shop" | "leads"; money: Reporting; views: ("shop" | "leads")[]; also: "shop" | "leads" | null; tz: string; days: number; from: number; to: number; only?: Only | undefined; against?: "year" };
 
 // B318: only the visits, and what they brought, that came by one channel, began on one page and so on.
 // An empty value is the ones that don't say.
@@ -213,8 +213,10 @@ export async function performance(tx: Tx, w: Window, model: Model) {
   const money = sql`coalesce(sum(value), 0)::float8`;
   await roomy(tx);
   await gather(tx, ws, w.views.length > 1 ? ["order", "lead", "qualified", "won"] : [main, "qualified", "won"], compare ? before : w.from, w.to, currency, !leads);
-  // B349: which orders were their buyer's first, as far back as events go.
-  if (!leads)
+  // B349: which orders were their buyer's first, as far back as events go. Asked only when there is an
+  // ad's cost to set it against, as it reads every order there ever was.
+  const [bought] = leads || w.only ? [] : (await tx.execute(sql`select 1 from ad_costs where workspace_id = ${ws} and day >= ${iso(w.from - DAY)}::date and day <= ${iso(w.to)}::date limit 1`)).rows;
+  if (bought)
     await tx.execute(sql`
       update ol_sold s set new = s.at <= f.at from (
         select ${person} as person, min(${happened}) as at from events e ${known} where e.workspace_id = ${ws} and e.name = 'Order Completed' and ${person} in (select person from ol_sold where kind = 'order' and n = 1 and at >= ${iso(w.from)}) group by 1

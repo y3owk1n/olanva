@@ -739,6 +739,39 @@ test("B337 B338 only a secure site may show a client's link, and a filter is sav
   expect((await s.mia.del(`${s.path}/filters/${filters[0].id}`)).status).toBe(204);
 });
 
+test("B350 a channel is said to have helped a sale it had a visit in and got no credit for, and never as a share", async () => {
+  const s = await setup();
+  const by = (source: string, medium: string) => ({ campaign: { source, medium, name: "x" } });
+  // Ann saw an ad, read an email and bought after a search ad. Bob came once.
+  await s.visit("ann", 6, by("facebook", "paid_social"));
+  await s.visit("ann", 5, by("facebook", "paid_social"));
+  await s.visit("ann", 4, by("news", "email"));
+  await s.visit("ann", 3, {});
+  await s.visit("ann", 2, by("google", "cpc"), [order(100, "w1")]);
+  await s.visit("bob", 2, by("news", "email"), [order(20, "w2")]);
+  const read = async (q = "") => (await s.mia.get(`${s.path}/helped?days=7${q}`)).body;
+  expect(await read()).toMatchObject({ of: 2, rows: [{ channel: "Email", sales: 1 }, { channel: "Paid social", sales: 1 }] });
+  expect((await read("&model=first")).rows).toEqual([{ channel: "Email", sales: 1 }, { channel: "Paid search", sales: 1 }]);
+  // The credited numbers stay whole sales.
+  expect((await s.performance()).channels.reduce((n: number, c: any) => n + c.orders, 0)).toBe(2);
+});
+
+test("B351 what buyers spend after their first order is told by what brought it, once enough have had the time", async () => {
+  const s = await setup();
+  const by = (source: string, medium: string) => ({ campaign: { source, medium, name: "x" } });
+  for (let i = 0; i < 10; i++) {
+    await s.visit(`e${i}`, 50, by("news", "email"), [order(20, `e${i}`)]);
+    await s.visit(`e${i}`, 30, {}, [order(60, `e${i}b`)]);
+    // Too long after the first to count in its 30 days.
+    if (i < 9) await s.visit(`p${i}`, 45, by("google", "cpc"), [order(50, `p${i}`)]);
+  }
+  const read = async () => (await s.mia.get(`${s.path}/worth?days=30`)).body;
+  expect(await read()).toMatchObject({ within: null, rows: [] });
+  await s.visit("p9", 45, by("google", "cpc"), [order(50, "p9")]);
+  await s.visit("p9", 10, {}, [order(1000, "p9b")]);
+  expect(await read()).toEqual({ currency: "USD", within: 30, buyers: 20, rows: [{ channel: "Email", buyers: 10, first: 200, later: 600 }, { channel: "Paid search", buyers: 10, first: 500, later: 0 }] });
+});
+
 test("B348 B349 each campaign says what was left after the goods and the ads, and how many buyers were new", async () => {
   const s = await setup();
   await s.mia.put(`${s.path}/settings`, { currency: "USD" });

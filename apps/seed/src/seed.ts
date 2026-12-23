@@ -176,10 +176,12 @@ function makeShoppers(days: number) {
     for (let v = 0; d < days; v++) {
       const t0 = start + d * DAY + (8 + Math.floor(rand() * 15)) * 3_600_000 + Math.floor(rand() * 3_600_000);
       const steps: ((c: Ctx) => Promise<void>)[] = [];
+      // Some come back by another campaign, so several channels have a part in a sale (B350).
+      const from = v === 0 ? campaign : (i + v) % 3 === 0 ? CAMPAIGNS[(i + v) % CAMPAIGNS.length] : undefined;
       // With no analytics consent the SDK has no visitor id, only one for the page (D5).
       const pageId = randomUUID();
       const send = (event: Record<string, unknown>) => async (c: Ctx) => {
-        const body = { ...event, anonymousId: browser!.anonymousId ?? pageId, messageId: randomUUID(), timestamp: now().toISOString(), context: { consent: browser!.consent, ...(browser!.anonymousId ? {} : { ephemeral: true }), ...(v === 0 && campaign ? { campaign } : {}), page: { url: "http://localhost:8070/" } } };
+        const body = { ...event, anonymousId: browser!.anonymousId ?? pageId, messageId: randomUUID(), timestamp: now().toISOString(), context: { consent: browser!.consent, ...(browser!.anonymousId ? {} : { ephemeral: true }), ...(from ? { campaign: from } : {}), page: { url: "http://localhost:8070/" } } };
         await expectOk(ingest.request("/v1/batch", { method: "POST", headers: { ...c.site, cookie: browser!.cookie }, body: JSON.stringify({ writeKey: c.web, batch: [body] }) }));
       };
       if (v === 0) {

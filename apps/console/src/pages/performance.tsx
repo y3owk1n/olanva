@@ -16,10 +16,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { count, plural } from "@/lib/format";
 import { examplePerformance } from "@/lib/example";
-import { FACTS, money, percent, productName, share, spanOf, useNotes, usePerformance, useRange, whatChanged, type Fact, type Model, type Note, type Performance } from "@/lib/insights";
+import { FACTS, money, percent, productName, share, spanOf, useHelped, useNotes, usePerformance, useRange, whatChanged, type Fact, type Model, type Note, type Performance } from "@/lib/insights";
 import { ClientLinks } from "@/components/client-links";
 import { Closer } from "@/components/closer";
 import { Goals, SetGoals } from "@/components/goals";
+import { BuyerWorth } from "@/components/buyer-worth";
 import { ComeBack } from "@/components/come-back";
 import { HowTheyHeard } from "@/components/heard";
 import { AddNote } from "@/components/notes";
@@ -109,6 +110,7 @@ export function PerformancePage() {
   const { days, model, view, only, narrow, set, year } = useRange();
   const q = usePerformance(days, model, view, only, year);
   const narrowed = Object.keys(only).length > 0;
+  const helped = useHelped(days, model, view, only);
   const notes = useNotes(q.data?.from).data ?? [];
   if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
   const p = q.data;
@@ -145,7 +147,7 @@ export function PerformancePage() {
           Sales and visitors show up here as soon as your site sends events.
         </NothingYet>
       ) : (
-        <Report p={p} model={model} faded={q.isPlaceholderData} onModel={(m) => set({ credit: m === "first" ? m : null })} narrow={narrow} notes={notes} beside={p.kind === "shop" && <ComeBack days={days} model={model} only={only} />}>
+        <Report p={p} model={model} faded={q.isPlaceholderData} onModel={(m) => set({ credit: m === "first" ? m : null })} narrow={narrow} helped={helped.data} notes={notes} beside={p.kind === "shop" && <><ComeBack days={days} model={model} only={only} />{!narrowed && <BuyerWorth model={model} />}</>}>
           <HowTheyHeard p={p} days={days} model={model} view={view} only={only} />
           <Closer sites={p.sites} days={days} model={model} view={view} only={only} narrow={narrow} />
         </Report>
@@ -155,7 +157,7 @@ export function PerformancePage() {
 }
 
 // The numbers as drawn, for real ones and for the example.
-function Report({ p, model, faded = false, onModel, narrow, notes, beside, children }: { p: Performance; model: Model; faded?: boolean; onModel: (m: Model) => void; narrow?: (f: Fact, v: string) => void; notes?: Note[]; beside?: ReactNode; children?: ReactNode }) {
+function Report({ p, model, faded = false, onModel, narrow, helped, notes, beside, children }: { helped?: Helped | undefined; p: Performance; model: Model; faded?: boolean; onModel: (m: Model) => void; narrow?: (f: Fact, v: string) => void; notes?: Note[]; beside?: ReactNode; children?: ReactNode }) {
   const { ws } = useWorkspace();
   const campaigns = p.campaigns.filter((x) => x.orders || x.won);
   return (
@@ -170,7 +172,7 @@ function Report({ p, model, faded = false, onModel, narrow, notes, beside, child
       )}
       <div className={cn("grid items-start gap-6 transition-opacity duration-200 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] print:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]", faded && "opacity-60")}>
         <div className={cn("grid gap-6", p.kind === "leads" && "lg:col-span-2 print:col-span-2")}>
-          <Channels p={p} model={model} onModel={onModel} {...(narrow && { narrow })} />
+          <Channels p={p} model={model} onModel={onModel} helped={helped} {...(narrow && { narrow })} />
           {campaigns.length === 0 ? (
             <Card title="Campaigns" action={<MakeLink />}>
               <p className="text-muted-foreground">No campaign has brought {p.kind === "leads" ? "a lead" : "an order"} yet. Tag the links you share, and each one shows up here with what it brought.</p>
@@ -219,13 +221,19 @@ const MakeLink = () => (
 // What a channel brought: money where there is some, else how many.
 const worth = (p: Performance, x: { sales: number; orders: number }) => (p.totals.sales ? money(x.sales, p.currency) : count(x.orders));
 
-function Channels({ p, model, onModel, narrow }: { p: Performance; model: Model; onModel: (m: Model) => void; narrow?: (f: Fact, v: string) => void }) {
+type Helped = { of: number; rows: { channel: string; sales: number }[] };
+function Channels({ p, model, onModel, helped, narrow }: { helped: Helped | undefined; p: Performance; model: Model; onModel: (m: Model) => void; narrow?: (f: Fact, v: string) => void }) {
   if (p.kind === "leads")
     return (
       <Card title="Which channels bring leads that close" lede="Each sale counts for what brought the person before they became a lead." action={<CreditPicker model={model} onChange={onModel} />}>
-        <Pipeline p={p} />
+        <Pipeline p={p} helped={helped?.rows ?? []} />
       </Card>
     );
+  // B350: a visit on the way to an order that another channel got the credit for.
+  const also = (channel: string) => {
+    const n = helped?.rows.find((x) => x.channel === channel)?.sales;
+    return n ? `. Also helped ${count(n)} more` : "";
+  };
   return (
     <Card title="What brought your sales" action={<CreditPicker model={model} onChange={onModel} />}>
       <Ranked
@@ -240,7 +248,7 @@ function Channels({ p, model, onModel, narrow }: { p: Performance; model: Model;
           note:
             c.channel === "Not known"
               ? `${plural(c.orders, "order")} from people who allowed no id, or never came to the site`
-              : `${plural(c.orders, "order")} from ${plural(c.visitors, "visitor")}${c.visitors && c.orders <= c.visitors ? `, ${percent(share(c.orders, c.visitors))}` : ""}`,
+              : `${plural(c.orders, "order")} from ${plural(c.visitors, "visitor")}${c.visitors && c.orders <= c.visitors ? `, ${percent(share(c.orders, c.visitors))}` : ""}${also(c.channel)}`,
         }))}
       />
     </Card>
@@ -277,6 +285,9 @@ export function HowCounted({ p }: { p: Performance }) {
           </li>
           <li>
             <span className="font-medium">Visitors</span> are people who allowed an id. Others visit too, but can&apos;t be told apart.
+          </li>
+          <li>
+            <span className="font-medium">Also helped</span> counts orders where a channel brought them once before, and another got the credit. One order can have several, so these don&apos;t add up.
           </li>
           <li>
             <span className="font-medium">Credit</span> goes to the last visit that wasn&apos;t direct in the {p.kind === "leads" ? "90 days before they became a lead" : "30 days before"}, or to the first.

@@ -109,7 +109,7 @@ export async function framedBy(deps: ApiDeps, token: string): Promise<string | u
 
 // B323: what a link opens, for someone with no account: Performance, its splits and its notes, and
 // nothing else. It acts as the reports role (B307), so it never says who anyone is.
-const SHOWN = new Set(["", "performance", "breakdown", "returning", "heard", "times", "notes", "goals"]);
+const SHOWN = new Set(["", "performance", "breakdown", "returning", "heard", "helped", "worth", "times", "notes", "goals"]);
 export function openShare(deps: ApiDeps) {
   const app = new Hono<Env & { Variables: { spend: boolean; about: object } }>();
   app.use("/:token/*", async (c, next) => {
@@ -153,7 +153,7 @@ export function openShare(deps: ApiDeps) {
   });
   if (deps.remember) {
     const { answers } = remember(deps.remember, async () => "");
-    for (const page of ["performance", "breakdown", "returning", "times"]) app.use(`/:token/${page}`, answers);
+    for (const page of ["performance", "breakdown", "returning", "heard", "helped", "worth", "times"]) app.use(`/:token/${page}`, answers);
   }
   app.route("/:token", insightRoutes(deps));
   // What ads cost for each sale says what they cost.

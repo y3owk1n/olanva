@@ -162,6 +162,17 @@ export function useHeard(days: string, model: Model, view: Side, only: Only) {
   const { path } = useWorkspace();
   return useQuery({ queryKey: ["heard", path, days, model, view, only], queryFn: () => get<Heard>(`${path}/heard?${new URLSearchParams({ ...asked(days), model, view, tz, ...only })}`), staleTime: 60_000 });
 }
+// B350
+export function useHelped(days: string, model: Model, view: Side, only: Only) {
+  const { path } = useWorkspace();
+  return useQuery({ queryKey: ["helped", path, days, model, view, only], queryFn: () => get<{ of: number; rows: { channel: string; sales: number }[] }>(`${path}/helped?${new URLSearchParams({ ...asked(days), model, view, tz, ...only })}`), staleTime: 60_000 });
+}
+// B351
+export type Worth = { currency: string | null; within: number | null; buyers: number; rows: { channel: string; buyers: number; first: number; later: number }[] };
+export function useWorth(model: Model) {
+  const { path } = useWorkspace();
+  return useQuery({ queryKey: ["worth", path, model], queryFn: () => get<Worth>(`${path}/worth?${new URLSearchParams({ days: "30", model, view: "shop", tz })}`), staleTime: 60_000 });
+}
 // B327
 export type Hour = { day: number; hour: number; visits: number; orders: number; sales: number };
 export function useTimes(days: string, model: Model, view: Side, only: Only, enabled: boolean) {
