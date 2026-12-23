@@ -248,7 +248,7 @@ export function goalLine(g: Goal): string {
   if (isCost(g.measure))
     return has === null
       ? `Too few sales from ads this month to say what each costs, against your ${want}.`
-      : `Each ${g.measure === "order_cost" ? "order" : "lead"} from ads cost ${has} this month, ${g.state === "behind" ? "over" : "within"} your ${want}.`;
+      : `Each ${g.measure === "order_cost" ? "order" : "lead"} from ads cost ${has} this month, ${g.state === "behind" ? "over" : g.now! > g.amount ? "a little over" : "within"} your ${want}.`;
   if (g.state === "met") return `You reached this month's goal of ${want} in ${what}, with ${has} so far.`;
   if (g.state === "early") return `${has} of ${want} in ${what} so far this month.`;
   return `${has} of ${want} in ${what} this month. At this pace it ends at ${goalValue(g, g.heading!)}, ${g.state === "behind" ? "short of your goal" : "on track"}.`;

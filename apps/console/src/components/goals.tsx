@@ -86,7 +86,9 @@ function One({ g }: { g: Goal }) {
       ? "Too few sales from ads yet to say."
       : bad
         ? "Over what you wanted to pay."
-        : "Within what you wanted to pay."
+        : g.now > g.amount
+          ? "A little over what you wanted to pay."
+          : "Within what you wanted to pay."
     : g.state === "met"
       ? "Reached."
       : g.state === "early"
