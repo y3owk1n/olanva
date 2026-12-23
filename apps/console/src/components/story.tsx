@@ -21,6 +21,7 @@ export const KNOWN: Record<string, { icon: LucideIcon; text: string }> = {
   "Order Completed": { icon: ShoppingBag, text: "Bought" },
   "Order Refunded": { icon: Undo2, text: "Got money back" },
   "Signed Up": { icon: LogIn, text: "Signed up" },
+  "Heard About Us": { icon: MessageCircle, text: "Said how they heard about you" },
   "WhatsApp Opened": { icon: MessageCircle, text: "Opened a WhatsApp chat" },
   "Lead Created": { icon: Mail, text: "Became a lead" },
   "Lead Qualified": { icon: BadgeCheck, text: "Was qualified" },

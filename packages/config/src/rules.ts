@@ -27,6 +27,9 @@ export function eventsOf(d: DestinationConfig, module: Pick<DestinationModule<an
 // An event the platform made itself, such as an audience entry.
 export const system = (body: Body) => (body["context"] as { library?: { name?: string } } | undefined)?.library?.name === "olanva";
 
+// One a plugin tracked for our own reports, such as an answer to a question (D60).
+const quiet = (body: Body) => (body["context"] as { quiet?: unknown } | undefined)?.quiet === true;
+
 // Why a destination takes no copy of an event (B234).
 export type Unrouted = "off" | "warehouse" | "audiences" | "not listed" | "elsewhere";
 // The source an event came by.
@@ -60,7 +63,7 @@ export function route(d: DestinationConfig, module: DestinationModule<any> | und
   // An event the platform made goes only where the destination names it (B77). So does any event
   // to an engagement tool, which takes only the events chosen for it (D29).
   const own = { ...d, events: eventsOf(d, module) };
-  const rule = system(body) ? own.events?.[key] && ruleFor(own, key) : module?.audience ? own.events && ruleFor(own, key) : ruleFor(own, key);
+  const rule = system(body) || quiet(body) ? own.events?.[key] && ruleFor(own, key) : module?.audience ? own.events && ruleFor(own, key) : ruleFor(own, key);
   if (!rule) return { skip: "not listed" };
   return comesFrom(d, body, source) ? { rule } : { skip: "elsewhere" };
 }

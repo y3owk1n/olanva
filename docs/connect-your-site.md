@@ -78,6 +78,13 @@ them, and your ad tools are told of it.
 WhatsApp's own short links (`wa.me/message/...`) can't carry a code, so use a link with
 your number, such as `https://wa.me/60123456789`.
 
+### How they heard about you
+
+Connect **How did you hear about us?** under **Sources**, and a small card asks each buyer
+once, right after they buy. Performance then shows what they said beside what their clicks
+say. If your site doesn't track the order on the page, give the address of your thank you
+page. The question, the answers and the other words are yours to change.
+
 ### Short links
 
 **Campaign links, Make it short** gives a link such as `shop.example/_e/l/k7mqx2p`. It

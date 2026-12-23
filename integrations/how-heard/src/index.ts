@@ -1,0 +1,31 @@
+import { z } from "zod";
+import { defineSource, eventSetting, type Plugin } from "@olanva/plugin-kit";
+
+const words = (title: string, fallback: string, max = 60) => z.string().trim().min(1).max(max).default(fallback).meta({ title });
+const settings = z.object({
+  after: eventSetting("Order Completed", "Ask after"),
+  page: z.string().trim().max(200).optional().meta({ title: "Or on this page", description: "Optional. Part of the address of your thank you page, such as /thank-you, for when your site doesn't tell of the order itself." }),
+  question: words("Question", "How did you first hear about us?", 120),
+  answers: z
+    .string()
+    .trim()
+    .min(1)
+    .max(1000)
+    .default("Google\nInstagram or Facebook\nTikTok\nYouTube\nA friend\nA podcast")
+    .meta({ title: "Answers", description: "One on each line, up to eight. They are shown in a new order each time, so the first isn't picked for being first.", lines: true }),
+  other: words("Words for anything else", "Something else"),
+  thanks: words("Words for thank you", "Thank you!"),
+});
+export type Settings = z.infer<typeof settings>;
+
+const howHeard = defineSource<Settings>({
+  name: "how-heard",
+  title: "How did you hear about us?",
+  kind: "page",
+  about: "Asks buyers right after they buy, to set beside what their clicks say",
+  settings,
+  secrets: [],
+  guide: ["A small card asks one question in the corner of the page, once. Buyers can close it.", "Performance then shows what they said beside what their clicks say. Clicks miss podcasts, creators and friends."],
+});
+
+export const olanva: Plugin = { sources: [howHeard] };

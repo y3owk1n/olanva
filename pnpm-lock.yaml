@@ -731,6 +731,22 @@ importers:
         specifier: 0.23.11
         version: 0.23.11(tsx@4.23.16)(typescript@7.1.2)
 
+  integrations/how-heard:
+    dependencies:
+      '@olanva/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+      tsdown:
+        specifier: 0.23.11
+        version: 0.23.11(tsx@4.23.16)(typescript@7.1.2)
+
   integrations/hubspot:
     dependencies:
       '@olanva/plugin-kit':
@@ -1397,6 +1413,9 @@ importers:
       '@olanva/google':
         specifier: workspace:*
         version: link:../../integrations/google
+      '@olanva/how-heard':
+        specifier: workspace:*
+        version: link:../../integrations/how-heard
       '@olanva/hubspot':
         specifier: workspace:*
         version: link:../../integrations/hubspot

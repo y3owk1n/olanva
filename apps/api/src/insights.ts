@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import type { Tx } from "@olanva/db";
-import { breakdown, BY, companies, FACTS, here, journeys, performance, returning, story, times, usual, windowOf, type By, type Only } from "@olanva/insights";
+import { breakdown, BY, companies, FACTS, heard, here, journeys, performance, returning, story, times, usual, windowOf, type By, type Only } from "@olanva/insights";
 import { ApiError, type ApiDeps, type Env } from "./context.js";
 import { CURRENCY } from "./money.js";
 
@@ -68,6 +68,10 @@ export function insightRoutes(deps: ApiDeps) {
   w.get("/returning", async (c) => {
     const q = c.req.query();
     return c.json(await c.get("ws")(async (tx) => returning(tx, await window(tx, c.get("member").workspaceId, q), model(q))));
+  });
+  w.get("/heard", async (c) => {
+    const q = c.req.query();
+    return c.json(await c.get("ws")(async (tx) => heard(tx, await window(tx, c.get("member").workspaceId, q), model(q))));
   });
   w.get("/times", async (c) => {
     const q = c.req.query();

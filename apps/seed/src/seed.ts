@@ -215,6 +215,8 @@ function makeShoppers(days: number) {
           steps.push(async (c) => {
             const order = { type: "track", event: "Order Completed", userId, messageId: randomUUID(), timestamp: now().toISOString(), context: { traits: { email } }, properties: { order_id: `FH-${10000 + i * 10 + v}`, value: total, currency: "USD", category, products: cart.map((p) => ({ product_id: p.id, price: p.price, quantity: 1 })) } };
             await expectOk(ingest.request("/v1/batch", { method: "POST", headers: { authorization: `Basic ${btoa(`${c.backend.writeKey}:${c.backend.secret}`)}` }, body: JSON.stringify({ batch: [order] }) }));
+            // Some say how they heard, which their clicks don't always agree with (B347).
+            if (i % 5 < 2) await send({ type: "track", event: "Heard About Us", properties: { answer: ["A friend", "Google", "Instagram or Facebook", "A podcast", "YouTube", "A friend", "A podcast"][i % 7], of: order.messageId } })(c);
           });
         }
       }

@@ -1262,3 +1262,13 @@ the code travels in the message, where the person can see it, and whoever answer
 A tap isn't a lead, as many never write. A marketer who wants taps counted can say so. The code is
 made for the page and kept nowhere, so it needs no consent. Someone who allowed no id gave the business
 their number and not their browsing, so the two are not joined.
+
+## D64. What buyers say stands beside the clicks and changes nothing
+
+Some tools fold a survey into the credit, so a sale moves to the podcast its buyer named. Then
+nobody can say why a number is what it is. Clicks are what happened and answers are what people
+remember, and both are worth reading. So the report shows how many gave each answer and what the
+clicks say of those same sales, and credit stays where it was.
+
+The answers are shown in a new order each time, as the first in a list is picked more often. An
+answer is only for the business's own reports, so no tool gets it by default.

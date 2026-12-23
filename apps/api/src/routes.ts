@@ -196,7 +196,7 @@ export function routes(deps: ApiDeps) {
       return r?.at ?? "";
     });
     w.use("*", changes);
-    for (const page of ["performance", "breakdown", "returning", "times", "journeys", "landing-pages", "page-tests", "goals", "companies", "reach", "health", "matching", "event-names", "trait-names"]) w.use(`/${page}`, answers);
+    for (const page of ["performance", "breakdown", "returning", "heard", "times", "journeys", "landing-pages", "page-tests", "goals", "companies", "reach", "health", "matching", "event-names", "trait-names"]) w.use(`/${page}`, answers);
   }
 
   w.get("/draft", async (c) => c.json(await c.get("ws")((tx) => draftView(deps, tx, c.get("member").workspaceId))));

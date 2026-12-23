@@ -114,7 +114,7 @@ export const who = sql`hashtextextended(person, 0)`;
 const wayOf = (r: Touch) => [r.source, r.medium, r.click, r.host].map((x) => x ?? "").join("\u001f");
 // The visits a filter keeps, as a condition on a visit v. A channel is worked out here and not in the
 // database, so it is first turned into the ways of coming that make it.
-async function kept(tx: Tx, w: Window, from: number): Promise<SQL> {
+export async function kept(tx: Tx, w: Window, from: number): Promise<SQL> {
   if (!w.only) return sql`true`;
   const { channel, ...rest } = w.only;
   const parts = Object.entries(rest).map(([k, x]) => (x === "" ? sql`v.${sql.identifier(k)} is null` : sql`v.${sql.identifier(k)} = ${x}`));

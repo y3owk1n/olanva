@@ -5,6 +5,7 @@ export * from "./chat.js";
 export * from "./companies.js";
 export { BY, breakdown, FACTS, here, journeys, performance, returning, story, times, usual, windowOf, type Broken, type By, type Fact, type Model, type Only, type Window } from "./insights.js";
 export * from "./goals.js";
+export { HEARD, heard, type Heard } from "./heard.js";
 export { falls, short, wasted, type News } from "./news.js";
 export { landings, type Bringer, type Landing, type Watched } from "./landing.js";
 export { testOf, verdict, type Arm, type Verdict } from "./tests.js";

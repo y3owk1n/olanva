@@ -4,6 +4,7 @@ import type { Manifest, Plugin, SourceModule } from "@olanva/plugin-kit";
 import { olanva as calcom } from "@olanva/calcom";
 import { olanva as calendly } from "@olanva/calendly";
 import { olanva as google } from "@olanva/google";
+import { olanva as howHeard } from "@olanva/how-heard";
 import { olanva as hubspot } from "@olanva/hubspot";
 import { olanva as linkedin } from "@olanva/linkedin";
 import { olanva as meta } from "@olanva/meta";
@@ -37,6 +38,7 @@ const builtIns: Record<string, Plugin> = {
   "@olanva/typeform": typeform,
   "@olanva/tally": tally,
   "@olanva/whatsapp": whatsapp,
+  "@olanva/how-heard": howHeard,
 };
 
 // Every source connector, by name (D27), from the built-in plugins that have sources (D37), in

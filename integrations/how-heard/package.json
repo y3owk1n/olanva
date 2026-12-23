@@ -1,0 +1,39 @@
+{
+  "name": "@olanva/how-heard",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Asks buyers how they heard about you, right after they buy.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsdown && tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@olanva/plugin-kit": "workspace:*",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "tsdown": "0.23.11"
+  },
+  "olanva": {
+    "kit": "^0.1.0",
+    "modules": [
+      {
+        "kind": "source",
+        "name": "how-heard",
+        "title": "How did you hear about us?",
+        "hosts": [],
+        "purposes": [],
+        "browser": "dist/browser/how-heard.iife.js"
+      }
+    ]
+  }
+}

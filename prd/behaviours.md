@@ -836,6 +836,9 @@ payload a destination module produces. The tag is the build order step in
   of the first message. When that person writes, a marketer adds them as a lead by the code, with a
   name, phone or email, and the lead has the visit and ad that brought it. The same code twice is one
   lead. Someone who allowed no id is a lead tied to no visit.
+- B347 [12] Buyers or leads can be asked, once, how they heard, right after the order or on the thank
+  you page. Performance sets what they said beside what their clicks say, and changes neither.
+  An answer goes to no tool unless it is named there. Someone who closes it isn't asked again.
 - B343 [12] A tool can take events only from the sites and sources ticked for it, on the page and
   from the server, so each site can have its own pixel. An event it leaves out says why.
 - B344 [12] A workspace can have two of the same app or ad account, each under its own name. Two

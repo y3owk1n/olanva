@@ -192,6 +192,8 @@ export type JsonSchema = {
   examples?: unknown[];
   // Picked from the workspace's events (D60).
   pick?: "event";
+  // Text of several lines.
+  lines?: boolean;
   properties?: Record<string, JsonSchema>;
   required?: string[];
 };

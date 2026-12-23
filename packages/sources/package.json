@@ -18,6 +18,7 @@
     "@olanva/calcom": "workspace:*",
     "@olanva/calendly": "workspace:*",
     "@olanva/google": "workspace:*",
+    "@olanva/how-heard": "workspace:*",
     "@olanva/hubspot": "workspace:*",
     "@olanva/linkedin": "workspace:*",
     "@olanva/meta": "workspace:*",

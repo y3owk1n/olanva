@@ -21,6 +21,7 @@ import { ClientLinks } from "@/components/client-links";
 import { Closer } from "@/components/closer";
 import { Goals, SetGoals } from "@/components/goals";
 import { ComeBack } from "@/components/come-back";
+import { HowTheyHeard } from "@/components/heard";
 import { AddNote } from "@/components/notes";
 import { HereNow } from "@/components/here-now";
 import { Narrowed } from "@/components/narrowed";
@@ -145,6 +146,7 @@ export function PerformancePage() {
         </NothingYet>
       ) : (
         <Report p={p} model={model} faded={q.isPlaceholderData} onModel={(m) => set({ credit: m === "first" ? m : null })} narrow={narrow} notes={notes} beside={p.kind === "shop" && <ComeBack days={days} model={model} only={only} />}>
+          <HowTheyHeard p={p} days={days} model={model} view={view} only={only} />
           <Closer sites={p.sites} days={days} model={model} view={view} only={only} narrow={narrow} />
         </Report>
       )}

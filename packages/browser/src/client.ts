@@ -51,7 +51,7 @@ const hostMatches = (declared: string, host: string) => (declared.startsWith("*.
 // As @olanva/destinations' BrowserPart defines it.
 type Part = { load?(settings: unknown): void | Promise<void>; consent?(allowed: boolean, settings: unknown): void; send(event: Props, settings: unknown): Promise<void> };
 // As @olanva/plugin-kit's PagePart defines it.
-type PagePart = { start(page: { track(event: string, properties?: Props, opts?: TrackOptions): void; identify(who: Props): void; code(): string }, settings: unknown): void };
+type PagePart = { start(page: { track(event: string, properties?: Props, opts?: TrackOptions & { quiet?: boolean }): void; onEvent(hear: (e: { event: string; id: string; properties: Props }) => void): void; identify(who: Props): void; code(): string }, settings: unknown): void };
 type Receipt = { eventId: string; destination: string; outcome: "fired" | "failed"; error?: string };
 
 function parts(): Record<string, Part> {
@@ -280,10 +280,11 @@ export function createClient(opts: ClientOptions) {
   };
   const runParts = (event: Queued) => {
     const key = String(event["type"] === "track" ? event["event"] : event["type"]);
+    const quiet = (event["context"] as Props | undefined)?.["quiet"] === true;
     const purposes = ((event["context"] as Props | undefined)?.["consent"] as { purposes?: string[] } | undefined)?.purposes ?? ["necessary"];
     for (const d of opts.destinations ?? []) {
       const rule = d.events[key] ?? d.events["*"] ?? (d.all ? {} : undefined);
-      if (!rule || !allows(purposes, d.purposes)) continue;
+      if (!rule || (quiet && !d.events[key]) || !allows(purposes, d.purposes)) continue;
       const copy: Props = rule.as && event["type"] === "track" ? { ...event, event: rule.as } : { ...event };
       // What the site charges in, for an amount with no currency (D39). The event itself stays as it came.
       const props = (copy["properties"] ?? {}) as Props;
@@ -377,11 +378,22 @@ export function createClient(opts: ClientOptions) {
     else schedule(interval);
   }
 
+  // The page sources that hear each event (D60).
+  const hearing: ((e: { event: string; id: string; properties: Props }) => void)[] = [];
+
   function enqueue(fields: Props, timestamp = new Date().toISOString(), messageId = uuidv7()): string {
     const event: Queued = cleanEvent({ ...fields, messageId, ...(userId === undefined ? {} : { userId }), timestamp, context: { ...context(), ...(fields["context"] as Props | undefined) } });
     // An event tracked while an answer is on its way leaves under that answer.
     if (answer && !answering) release(event);
     else held.push(event);
+    if (event["type"] === "track")
+      for (const hear of hearing) {
+        try {
+          hear({ event: String(event["event"]), id: event.messageId, properties: (event["properties"] ?? {}) as Props });
+        } catch (err) {
+          console.error("olanva: a plugin failed on an event", err);
+        }
+      }
     return event.messageId;
   }
 
@@ -450,7 +462,8 @@ export function createClient(opts: ClientOptions) {
     try {
       (parts()[p.module] as unknown as PagePart | undefined)?.start(
         {
-          track: (event, properties = {}, o) => void enqueue({ type: "track", event, properties, context }, undefined, eventId(event, o)),
+          track: (event, properties = {}, o) => void enqueue({ type: "track", event, properties, context: { ...context, ...(o?.quiet && { quiet: true }) } }, undefined, eventId(event, o)),
+          onEvent: (hear) => void hearing.push(hear),
           identify: (who) => {
             const traits = known() ? told(who) : {};
             if (Object.keys(traits).length) enqueue({ type: "identify", traits, context });

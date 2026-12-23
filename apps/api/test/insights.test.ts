@@ -3,6 +3,7 @@ import { channelOf, verdict, workOut } from "@olanva/insights";
 import { seedSource } from "@olanva/testkit";
 import { and, eq, sql } from "drizzle-orm";
 import { generateKeyPairSync } from "node:crypto";
+import { route } from "@olanva/config";
 import { catalogue } from "@olanva/destinations";
 import { checkAlerts, pullSources, routeBatch, runPrivacy, sendMarks, sendSummaries, VersionCache } from "@olanva/worker";
 import { afterAll, beforeAll, expect, test } from "vitest";
@@ -736,6 +737,28 @@ test("B337 B338 only a secure site may show a client's link, and a filter is sav
   const { filters } = (await s.mia.get(`${s.path}/filters`)).body;
   expect(filters).toMatchObject([{ name: "Phones", only: { device: "phone", country: "MY" } }]);
   expect((await s.mia.del(`${s.path}/filters/${filters[0].id}`)).status).toBe(204);
+});
+
+test("B347 what buyers say brought them is set beside what their clicks say, and goes to no tool unless it is named there", async () => {
+  const s = await setup();
+  const say = (answer: string, of?: string) => ({ event: "Heard About Us", properties: { answer, ...(of && { of }) } });
+  await s.visit("a", 3, {}, [order(100, "h1"), say("A podcast", "h1")]);
+  await s.visit("b", 2, { campaign: { source: "google", medium: "cpc", name: "brand" } }, [order(50, "h2"), say("a podcast", "h2")]);
+  await s.visit("c", 2, { campaign: { source: "instagram", medium: "paid_social", name: "reels" } }, [order(20, "h3"), say("Instagram")]);
+  await s.visit("d", 1, {}, [order(5, "h4")]);
+  const r = (await s.mia.get(`${s.path}/heard?days=7`)).body;
+  expect(r).toMatchObject({ of: 4, answered: 3, currency: "USD" });
+  expect(r.rows[0]).toMatchObject({ answer: expect.stringMatching(/^a podcast$/i), people: 2, sales: 150 });
+  expect(r.rows[0].clicks).toEqual(expect.arrayContaining([{ channel: "Direct", people: 1 }, { channel: "Paid search", people: 1 }]));
+  expect(r.rows[1]).toEqual({ answer: "Instagram", people: 1, sales: 20, clicks: [{ channel: "Paid social", people: 1 }] });
+  // Narrowed, only what those visits sold is answered for.
+  expect((await s.mia.get(`${s.path}/heard?days=7&campaign=brand`)).body).toMatchObject({ of: 1, answered: 1 });
+
+  const quiet = { type: "track", event: "Heard About Us", context: { quiet: true } };
+  const hook = { module: "webhook", settings: {}, purposes: [], enabled: true };
+  const from = { name: "web", type: "browser" };
+  expect(route(hook, catalogue["webhook"], quiet, from)).toEqual({ skip: "not listed" });
+  expect(route({ ...hook, events: { "Heard About Us": {} } }, catalogue["webhook"], quiet, from)).toEqual({ rule: {} });
 });
 
 test("B346 a chat is a lead of the visit whose code it carries, once, and nobody who said no is tied to theirs", async () => {

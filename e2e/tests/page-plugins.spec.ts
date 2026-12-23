@@ -149,3 +149,36 @@ test("B346 a WhatsApp link opens with a short code in its message, counted once 
   expect(went).toEqual([["/", "Look at this"], ["/60123456789", `I like it (Ref ${code})`], ["/60123456789", `I like it (Ref ${code})`], ["/send", `Hello there (Ref ${code})`], ["/60123456789", `Hello there (Ref ${code})`]]);
   expect(await page.locator("#own").getAttribute("href")).toContain("I%20like%20it%20(Ref%20");
 });
+
+test("B347 a buyer is asked once how they heard, right after the order or on the thank you page", async ({ page, browser }) => {
+  await publish(consent(["analytics"]));
+  await connect("how-heard", { page: "/thank-you", answers: "A podcast\nA friend", other: "Autre", question: "How did you hear about us?" });
+  // A site that allows no inline styles still shows it.
+  site.files.set("/buy", { type: "text/html", headers: { "content-security-policy": "style-src 'self'" }, body: `<!doctype html><title>Shop</title><style>button { display: none !important }</style><a id="buy" href="#" onclick="olanva.track('Order Completed', { order_id: '1' }, { dedupKey: '1' })">Buy</a>${snippet(site.writeKey)}` });
+  page_("/thank-you", "<h1>Thanks</h1>");
+  const said = sent(page);
+  await page.goto(`${site.origin}/buy`);
+  const card = page.getByRole("dialog", { name: "How did you hear about us?" });
+  await expect.poll(() => said("page").length, { timeout: 10_000 }).toBe(1);
+  await expect(card).toHaveCount(0);
+  await page.locator("#buy").click();
+  await expect(card.getByRole("button")).toHaveCount(4);
+  await card.getByRole("button", { name: "A podcast" }).click();
+  await expect(card.getByRole("status")).toHaveText("Thank you!");
+  await expect.poll(() => said("track", "Heard About Us").length, { timeout: 10_000 }).toBe(1);
+  const [order] = said("track", "Order Completed");
+  expect(said("track", "Heard About Us")[0]).toMatchObject({ properties: { answer: "A podcast", of: order.messageId }, context: { quiet: true } });
+  await page.goto(`${site.origin}/thank-you`);
+  await expect.poll(() => said("page").length, { timeout: 10_000 }).toBe(2);
+  await expect(card).toHaveCount(0);
+
+  // Someone else, with words of their own, by the page alone.
+  const other = await (await browser.newContext()).newPage();
+  const theirs = sent(other);
+  await other.goto(`${site.origin}/thank-you`);
+  const asked = other.getByRole("dialog", { name: "How did you hear about us?" });
+  await asked.getByRole("button", { name: "Autre" }).click();
+  await asked.getByRole("textbox", { name: "Autre" }).fill("My dentist");
+  await asked.getByRole("button", { name: "Send" }).click();
+  await expect.poll(() => theirs("track", "Heard About Us").map((e) => e.properties), { timeout: 10_000 }).toEqual([{ answer: "My dentist", own: true }]);
+});

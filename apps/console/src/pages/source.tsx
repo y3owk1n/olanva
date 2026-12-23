@@ -70,6 +70,14 @@ function SettingFields({ schema, current = {} }: { schema: JsonSchema; current?:
         const label = p.title ?? words(k);
         const value = current[k] ?? p.default;
         if (p.pick === "event") return <EventField key={k} label={label} name={k} initial={String(value ?? "")} {...(p.description ? { hint: p.description } : {})} />;
+        if (p.lines)
+          return (
+            <Field key={k}>
+              <FieldLabel htmlFor={`s-${k}`}>{label}</FieldLabel>
+              <Textarea id={`s-${k}`} name={k} rows={6} defaultValue={String(value ?? "")} />
+              {p.description && <FieldDescription>{p.description}</FieldDescription>}
+            </Field>
+          );
         if (p.type === "boolean")
           return (
             <Field key={k} orientation="horizontal">
