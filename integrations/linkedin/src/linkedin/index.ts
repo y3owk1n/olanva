@@ -43,9 +43,10 @@ export function mapLinkedIn(e: RoutedEvent, s: LinkedInSettings): LinkedInEvent 
   const ip = typeof ctx["ip"] === "string" && /^\d{1,3}(\.\d{1,3}){3}$/.test(ctx["ip"]) ? ctx["ip"] : undefined;
   const country = ctx["traits"]?.["address"]?.["country"] ?? ev["traits"]?.["address"]?.["country"];
   const company = ev["traits"]?.["company"]?.["name"] ?? ev["traits"]?.["company"] ?? ctx["traits"]?.["company"];
-  const userInfo = {
-    // LinkedIn takes first and last name as a pair.
-    ...(who.firstName && who.lastName && { hashedFirstName: who.firstName, hashedLastName: who.lastName }),
+  // Since version 202609 LinkedIn refuses the rest of these without a first and last name.
+  const userInfo = who.firstName && who.lastName && {
+    hashedFirstName: who.firstName,
+    hashedLastName: who.lastName,
     ...(typeof company === "string" && company && { companyName: company }),
     ...(typeof ev["traits"]?.["title"] === "string" && { title: ev["traits"]["title"] }),
     ...(typeof country === "string" && /^[a-z]{2}$/i.test(country) && { countryCode: country.toUpperCase() }),
@@ -62,7 +63,7 @@ export function mapLinkedIn(e: RoutedEvent, s: LinkedInSettings): LinkedInEvent 
         ...(ctx["clickIds"]?.["li_fat_id"] && { LINKEDIN_FIRST_PARTY_ADS_TRACKING_UUID: ctx["clickIds"]["li_fat_id"] }),
         ...(ip && { PLAINTEXT_IP_ADDRESS: ip }),
       },
-      ...(Object.keys(userInfo).length && { userInfo }),
+      ...(userInfo && { userInfo }),
     },
   };
 }
@@ -70,7 +71,8 @@ export function mapLinkedIn(e: RoutedEvent, s: LinkedInSettings): LinkedInEvent 
 // The event as LinkedIn takes it: userIds as a list, always present, empty when only userInfo identifies.
 export const wire = (p: LinkedInEvent) => ({
   ...p,
-  user: { ...p.user, userIds: Object.entries(p.user.ids).map(([idType, idValue]) => ({ idType, idValue })), ids: undefined },
+  // A name with no letters in it was dropped as it was hashed.
+  user: { ...p.user, userInfo: p.user.userInfo?.hashedFirstName && p.user.userInfo.hashedLastName ? p.user.userInfo : undefined, userIds: Object.entries(p.user.ids).map(([idType, idValue]) => ({ idType, idValue })), ids: undefined },
 });
 
 async function post(events: LinkedInEvent[], s: LinkedInSettings, ctx: SendContext): Promise<Result> {
@@ -93,11 +95,11 @@ async function post(events: LinkedInEvent[], s: LinkedInSettings, ctx: SendConte
   }
 }
 
-// The event a refused batch names, from the batchIndex in LinkedIn's message.
+// The events a refused batch names, in any of the three ways LinkedIn's message does.
 const blamed = (r: Result) => {
   if (r.ok || r.retryable) return new Set<number>();
-  const m = /batchIndex\D{0,5}(\d+)/i.exec(`${r.error.message} ${JSON.stringify(r.error.body ?? "")}`);
-  return new Set(m ? [Number(m[1])] : []);
+  const said = `${r.error.message} ${JSON.stringify(r.error.body ?? "")}`;
+  return new Set([...said.matchAll(/(?:batchIndex\D{0,5}|\bindex:\s*)(\d+)|\bindices\s*\[([\d,\s]+)\]/gi)].flatMap((m) => (m[1] ?? m[2]!).split(",").map(Number)));
 };
 
 // Not verified against a live LinkedIn ad account. Built from the docs read 2026-12-21.
@@ -186,6 +188,12 @@ export const fixtures = [
       },
     },
     country: "US",
+  },
+  {
+    name: "B217 a company with no name beside it is left out, as LinkedIn refuses it",
+    settings: s,
+    event: { type: "track", event: "Lead Created", messageId: "m-3", ...at, traits: { email: "ann@shop.example", company: "Acme", address: { country: "US" } } },
+    expected: { conversion: "urn:lla:llaPartnerConversion:104013", conversionHappenedAt: 1796119200000, eventId: "m-3", user: { ids: { SHA256_EMAIL: "6a0bf011a1fc1e9a8add1728704b8ddb5d9d2701ae295a65452d9f1f1cf91be5" } } },
   },
   {
     name: "B217 an event with no rule is skipped",

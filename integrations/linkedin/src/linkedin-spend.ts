@@ -61,15 +61,15 @@ export const linkedinSpend = defineSource<S>({
     "In Campaign Manager, copy the number under the ad account's name.",
   ],
   async costs(input) {
+    // First, as LinkedIn answers a token that may not read the account with no rows and no reason.
+    const account = `/adAccounts/${input.settings.accountId}`;
+    const { currency } = await read<{ currency?: string }>(input, account);
+    if (!currency) throw new Error("LinkedIn didn't say which currency the ad account is in");
     const rows = (await daily(input, input.from, input.to)).flatMap((r) => {
       const id = r.pivotValues?.[0]?.split(":").at(-1);
       const s = r.dateRange?.start;
       return id && s ? [{ id, day: `${s.year}-${String(s.month).padStart(2, "0")}-${String(s.day).padStart(2, "0")}`, r }] : [];
     });
-    if (!rows.length) return [];
-    const account = `/adAccounts/${input.settings.accountId}`;
-    const { currency } = await read<{ currency?: string }>(input, account);
-    if (!currency) throw new Error("LinkedIn didn't say which currency the ad account is in");
     const names = new Map<string, string>();
     const ids = [...new Set(rows.map((x) => x.id))];
     for (let i = 0; i < ids.length; i += 100) {
