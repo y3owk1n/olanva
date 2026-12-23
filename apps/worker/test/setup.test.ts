@@ -1,0 +1,81 @@
+import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import { afterEach, expect, test, vi } from "vitest";
+import { encryptSecrets } from "@olanva/config";
+import { asSystem, connections, migrate, workspaces } from "@olanva/db";
+import { freshDatabase, freshWarehouseDatabase, S3_TEST } from "@olanva/testkit";
+
+vi.setConfig({ testTimeout: 30_000 });
+const after: (() => Promise<unknown>)[] = [];
+afterEach(async () => {
+  for (const f of after.splice(0).reverse()) await f();
+});
+
+const SETUP = fileURLToPath(new URL("../dist/setup.js", import.meta.url));
+async function setup(url: string, key: Buffer) {
+  const p = spawn(process.execPath, [SETUP], {
+    env: {
+      PATH: process.env["PATH"],
+      DATABASE_URL: url,
+      OLANVA_SECRET_KEY: key.toString("base64"),
+      OLANVA_AUTH_SECRET: "a-secret-of-this-install",
+      OLANVA_PUBLIC_URL: "https://olanva.shop.example",
+      S3_ENDPOINT: S3_TEST.endpoint,
+      S3_BUCKET: `setup-${randomBytes(4).toString("hex")}`,
+      AWS_ACCESS_KEY_ID: S3_TEST.accessKeyId,
+      AWS_SECRET_ACCESS_KEY: S3_TEST.secretAccessKey,
+    },
+  });
+  let said = "";
+  p.stdout.on("data", (d) => (said += d));
+  p.stderr.on("data", (d) => (said += d));
+  const code = await new Promise<number | null>((r) => p.once("close", r));
+  return { code, said };
+}
+
+test("B385 setup stops at a key that can't open what is saved, and goes on with the right one", async () => {
+  const t = await freshDatabase();
+  after.push(t.drop);
+  const key = randomBytes(32);
+  await asSystem(t.db, async (tx) => {
+    const [w] = await tx.insert(workspaces).values({ name: "Shop" }).returning();
+    await tx.insert(connections).values({
+      workspaceId: w!.id,
+      name: "meta",
+      module: "meta",
+      secrets: encryptSecrets(key, { token: "t" }),
+      hints: {},
+      updatedBy: "ann@shop.example",
+      updatedAt: new Date(),
+    });
+  });
+  const wrong = await setup(t.url, randomBytes(32));
+  expect(wrong.code).toBe(1);
+  expect(wrong.said).toContain("Set the one from your backup");
+  expect(await setup(t.url, key)).toMatchObject({ code: 0 });
+});
+
+test("B386 two setups at once take turns, one waits for a busy table, and an older version refuses", async () => {
+  const empty = await freshWarehouseDatabase();
+  after.push(empty.drop);
+  await Promise.all([migrate(empty.url), migrate(empty.url)]);
+  const [first] = await empty.query("select count(*)::int as n from drizzle.__drizzle_migrations");
+  expect(first!["n"]).toBeGreaterThan(70);
+
+  // Someone else is using the table.
+  await empty.query("begin");
+  await empty.query("lock table drizzle.__drizzle_migrations");
+  await expect(migrate(empty.url, { tries: 2, waitMs: 50 })).rejects.toThrow();
+  const waits = migrate(empty.url, { waitMs: 50 });
+  await new Promise((r) => setTimeout(r, 300));
+  await empty.query("commit");
+  await waits;
+
+  await empty.query(
+    "insert into drizzle.__drizzle_migrations (hash, created_at) values ('from a later version', 9999999999999)",
+  );
+  const old = await setup(empty.url, randomBytes(32));
+  expect(old.code).toBe(1);
+  expect(old.said).toContain("A newer Olanva has used this database");
+});

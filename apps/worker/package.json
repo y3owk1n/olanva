@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1194.0",
+    "@olanva/auth": "workspace:*",
     "@olanva/catalogue": "workspace:*",
     "@olanva/config": "workspace:*",
     "@olanva/db": "workspace:*",

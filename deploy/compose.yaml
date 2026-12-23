@@ -1,7 +1,10 @@
-# Self-hosted Olanva. install.sh writes .env and starts this. By hand, copy .env.example to .env, then:
+# Olanva on your own server. Beside it, a file called .env says where it is:
+#   OLANVA_PUBLIC_URL=https://olanva.shop.example
+#   COMPOSE_PROFILES=https
+# With neither it is for this machine only, at http://localhost:8081. Then:
 #   docker compose up -d
-#   docker compose run --rm setup cli admin create --email you@example.com
-# then sign in at OLANVA_PUBLIC_URL.
+#   docker compose logs setup      (has the link to make the first account)
+# An upgrade replaces this file. Put changes of your own in compose.override.yaml beside it.
 name: olanva
 
 x-healthy: &healthy
@@ -19,22 +22,17 @@ x-healthy: &healthy
 
 x-app: &app
   image: ${OLANVA_IMAGE:-ghcr.io/y3owk1n/olanva:0.1.0} # x-release-please-version
-  build: ..
   restart: unless-stopped
   environment:
-    DATABASE_URL: postgres://olanva:${OLANVA_DB_PASSWORD:?set OLANVA_DB_PASSWORD}@postgres:5432/olanva
+    DATABASE_URL: postgres://olanva@postgres:5432/olanva
     S3_ENDPOINT: http://rustfs:9000
     S3_BUCKET: olanva
-    AWS_ACCESS_KEY_ID: ${OLANVA_S3_ACCESS_KEY:?set OLANVA_S3_ACCESS_KEY}
-    AWS_SECRET_ACCESS_KEY: ${OLANVA_S3_SECRET_KEY:?set OLANVA_S3_SECRET_KEY}
-    OLANVA_SECRET_KEY: ${OLANVA_SECRET_KEY:?set OLANVA_SECRET_KEY}
-    OLANVA_AUTH_SECRET: ${OLANVA_AUTH_SECRET:?set OLANVA_AUTH_SECRET}
-    OLANVA_PUBLIC_URL: ${OLANVA_PUBLIC_URL:?set OLANVA_PUBLIC_URL}
+    OLANVA_PUBLIC_URL: ${OLANVA_PUBLIC_URL:-http://localhost:8081}
     OLANVA_EVENT_RETENTION_DAYS: ${OLANVA_EVENT_RETENTION_DAYS:-90}
     OLANVA_RATES_URL: ${OLANVA_RATES_URL:-}
     OLANVA_RAW_RETENTION_DAYS: ${OLANVA_RAW_RETENTION_DAYS:-90}
     OLANVA_ROLLUP_DAYS: ${OLANVA_ROLLUP_DAYS:-90}
-    OLANVA_COLLECTOR_URL: ${OLANVA_COLLECTOR_URL:-}
+    OLANVA_COLLECTOR_URL: ${OLANVA_COLLECTOR_URL:-${OLANVA_PUBLIC_URL:-http://localhost:8080}}
     OLANVA_TRUSTED_PROXIES: ${OLANVA_TRUSTED_PROXIES:-}
     OLANVA_SMTP_URL: ${OLANVA_SMTP_URL:-}
     OLANVA_MAIL_FROM: ${OLANVA_MAIL_FROM:-}
@@ -52,8 +50,22 @@ x-app: &app
     OLANVA_SOURCE_LIMIT: ${OLANVA_SOURCE_LIMIT:-}
     OLANVA_DB_POOL: ${OLANVA_DB_POOL:-}
     PORT: 8080
+  volumes: ["keys:/app/keys:ro"]
 
 services:
+  # Makes the passwords and keys on the first start, and keeps them. One set in .env is used instead.
+  keys:
+    <<: *app
+    restart: "no"
+    command: ["keys"]
+    environment:
+      OLANVA_SECRET_KEY: ${OLANVA_SECRET_KEY:-}
+      OLANVA_AUTH_SECRET: ${OLANVA_AUTH_SECRET:-}
+      OLANVA_DB_PASSWORD: ${OLANVA_DB_PASSWORD:-}
+      OLANVA_S3_ACCESS_KEY: ${OLANVA_S3_ACCESS_KEY:-}
+      OLANVA_S3_SECRET_KEY: ${OLANVA_S3_SECRET_KEY:-}
+    volumes: ["keys:/app/keys"]
+
   postgres:
     image: postgres:18
     restart: unless-stopped
@@ -68,9 +80,11 @@ services:
     shm_size: 1gb
     environment:
       POSTGRES_USER: olanva
-      POSTGRES_PASSWORD: ${OLANVA_DB_PASSWORD}
+      POSTGRES_PASSWORD_FILE: /keys/db_password
       POSTGRES_DB: olanva
-    volumes: [postgres:/var/lib/postgresql]
+    volumes: ["postgres:/var/lib/postgresql", "keys:/keys:ro"]
+    depends_on: &keys
+      keys: { condition: service_completed_successfully }
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U olanva"]
       interval: 2s
@@ -81,9 +95,10 @@ services:
     restart: unless-stopped
     environment:
       RUSTFS_ADDRESS: 0.0.0.0:9000
-      RUSTFS_ACCESS_KEY: ${OLANVA_S3_ACCESS_KEY}
-      RUSTFS_SECRET_KEY: ${OLANVA_S3_SECRET_KEY}
-    volumes: [rustfs:/data]
+      RUSTFS_ACCESS_KEY_FILE: /keys/s3_access_key
+      RUSTFS_SECRET_KEY_FILE: /keys/s3_secret_key
+    volumes: ["rustfs:/data", "keys:/keys:ro"]
+    depends_on: *keys
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health"]
       interval: 2s
@@ -131,13 +146,26 @@ services:
     image: caddy:2.11
     profiles: [https]
     restart: unless-stopped
-    environment:
-      OLANVA_HOSTS: ${OLANVA_HOSTS:-}
+    configs:
+      - source: https
+        target: /etc/caddy/Caddyfile
     ports: ["${OLANVA_HTTP_PORT:-80}:80", "${OLANVA_HTTPS_PORT:-443}:443", "${OLANVA_HTTPS_PORT:-443}:443/udp"]
-    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy:/data"]
+    volumes: ["caddy:/data"]
     depends_on: [ingest, api]
 
+# HTTPS for the console and the collector on the same address. Certificates come by themselves.
+# The collector answers /v1 and /l, which the console never uses.
+configs:
+  https:
+    content: |
+      ${OLANVA_HOSTS:-${OLANVA_PUBLIC_URL:-localhost}} {
+        @collector path /v1/* /l/*
+        reverse_proxy @collector ingest:8080
+        reverse_proxy api:8080
+      }
+
 volumes:
+  keys:
   postgres:
   rustfs:
   caddy:
