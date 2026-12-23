@@ -79,8 +79,8 @@ Elementor. A form counts once your site says it was sent.
 
 ### Leads that never come to the site
 
-Connect **Google Ads lead forms** for the form inside a Google ad, and **CallRail** for calls. Each
-comes with the campaign that brought it, and later wins go back to the ad tool.
+Connect **Google Ads lead forms** or **Meta lead forms** for the form inside an ad, and **CallRail**
+for calls. Each comes with the campaign that brought it, and later wins go back to the ad tool.
 
 ### Any other app
 

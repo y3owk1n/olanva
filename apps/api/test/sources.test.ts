@@ -2649,3 +2649,75 @@ test("B378 a webhook from any app is read by what its fields are called, once, a
     }),
   ]);
 });
+
+test("B376 a lead from the form in a Facebook or Instagram ad is read from Meta once, with its campaign and lead id", async () => {
+  clock = new Date();
+  const w = await app("meta-lead-forms", { accessToken: "system-user" }, { pageId: "123456789", told: true });
+  const at = (minutes: number) =>
+    new Date(clock.getTime() + minutes * 60_000).toISOString().replace(/\.\d{3}Z$/, "+0000");
+  const leads = [
+    {
+      id: "900",
+      created_time: at(1),
+      ad_id: "5",
+      campaign_id: "77",
+      campaign_name: "Dental spring",
+      platform: "ig",
+      is_organic: false,
+      field_data: [
+        { name: "full_name", values: ["Ann Lee"] },
+        { name: "email", values: ["ann@shop.example"] },
+        { name: "what_hurts", values: ["a secret"] },
+      ],
+    },
+    // From before connecting, and one with nobody in it.
+    { id: "899", created_time: at(-90), field_data: [{ name: "email", values: ["old@shop.example"] }] },
+    { id: "901", created_time: at(2), field_data: [{ name: "what_hurts", values: ["all"] }] },
+  ];
+  const asked: URL[] = [];
+  const vendor = (async (input: string | URL) => {
+    const u = new URL(String(input));
+    asked.push(u);
+    const token = u.searchParams.get("access_token");
+    if (u.pathname === "/v27.0/123456789") {
+      expect(token).toBe("system-user");
+      return Response.json({ access_token: "page-token" });
+    }
+    // The forms and leads are the Page's to give.
+    expect(token).toBe("page-token");
+    if (u.pathname === "/v27.0/123456789/leadgen_forms")
+      return Response.json({ data: [{ id: "44", name: "Free check" }] });
+    expect(u.pathname).toBe("/v27.0/44/leads");
+    return u.searchParams.get("after")
+      ? Response.json({ data: leads.slice(1) })
+      : Response.json({ data: leads.slice(0, 1), paging: { cursors: { after: "c1" }, next: "https://next" } });
+  }) as unknown as typeof fetch;
+  const read = async (minutes: number) => {
+    clock = new Date(clock.getTime() + minutes * 60_000);
+    await pullSources({ db: h.t.db, now: () => clock, secretKey: h.secretKey, fetch: vendor });
+    await route();
+  };
+  await read(4);
+  await read(10);
+  const events = await w.events("Lead Created");
+  expect(events).toHaveLength(1);
+  const { body, profileId } = (await w.body(events[0].eventId)).copies[0];
+  expect(body).toMatchObject({
+    properties: { form: "Free check" },
+    context: {
+      traits: { email: "ann@shop.example", firstName: "Ann", lastName: "Lee" },
+      campaign: { source: "instagram", medium: "paid_social", name: "Dental spring", id: "77" },
+      arrived: true,
+    },
+  });
+  expect(JSON.stringify(body)).not.toContain("secret");
+  const { profile } = (await w.mia.get(`${w.path}/profiles?email=ann@shop.example`)).body;
+  expect(profile.id).toBe(profileId);
+  expect(profile.identifiers.map((i: any) => `${i.type}:${i.value}`)).toContain("meta_lead_id:900");
+  expect(profile.consent).toMatchObject({ marketing: { granted: true } });
+  // The second read asks for what is newer than the newest it has.
+  const since = asked
+    .filter((u) => u.searchParams.has("filtering"))
+    .map((u) => JSON.parse(u.searchParams.get("filtering")!)[0].value as number);
+  expect(since.at(-1)!).toBeGreaterThan(since[0]!);
+});

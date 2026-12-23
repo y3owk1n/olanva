@@ -862,7 +862,7 @@ payload a destination module produces. The tag is the build order step in
   event about one person. Each copy takes the email, phone or visitor the other has, in whichever order they
   come, unless the visitor allowed no id.
 - B376 [12] A lead who never came to the site counts with the ad or link that brought them: from
-  a form in a Google ad, a call CallRail tracked, or a Calendly, Cal.com or Typeform link
+  a form in a Google, Facebook or Instagram ad, a call CallRail tracked, or a Calendly, Cal.com or Typeform link
   shared elsewhere. Test leads, repeat callers and moved bookings aren't new ones. Calendly is told where
   to send by itself, and what it refuses is shown.
 - B377 [12] A form of Contact Form 7, Gravity Forms, WPForms or Elementor counts once the site says it

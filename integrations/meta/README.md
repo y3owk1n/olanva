@@ -75,6 +75,27 @@ Facebook and Instagram ads: the Conversions API and the Pixel under one event id
 2. Choose Generate token for it, pick your app, and tick ads_read. Copy the token.
 3. In Ads Manager, copy the ad account's id from the account menu.
 
+## Meta lead forms
+
+Adds each person who sends the form in your Facebook or Instagram ad, with its campaign.
+
+- **How:** Read every five minutes, for what changed.
+- **Reads from:** `graph.facebook.com`.
+
+| Setting | |
+| --- | --- |
+| Access token | Secret, kept encrypted. |
+| Page id | On your Facebook Page, under About, Page transparency. Digits only. |
+| Counts as | `Lead Created` unless changed. |
+| My form's privacy notice says my ad tools hear how a lead turned out |  |
+
+**Setting it up**
+
+1. In Meta Business settings, open Users, then System users, and add one. Give it your Page and your ad account.
+2. Choose Generate token for it, pick your app, and tick leads_retrieval, pages_show_list, pages_read_engagement, pages_manage_ads and ads_management. Copy the token.
+3. If your business limits who sees leads, open Integrations, Leads access, and add the system user there.
+4. New leads are read every five minutes, from now on.
+
 ## Its code
 
-In [`src`](src): `index.ts`, `meta-audiences.ts`, `meta-spend.ts`, and `meta/`. It is made the same way as any [plugin](../../docs/plugins.md), so it is also an example to start from.
+In [`src`](src): `index.ts`, `meta-audiences.ts`, `meta-lead-forms.ts`, `meta-spend.ts`, and `meta/`. It is made the same way as any [plugin](../../docs/plugins.md), so it is also an example to start from.

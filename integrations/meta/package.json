@@ -60,6 +60,15 @@
           "graph.facebook.com"
         ],
         "purposes": []
+      },
+      {
+        "kind": "source",
+        "name": "meta-lead-forms",
+        "title": "Meta lead forms",
+        "hosts": [
+          "graph.facebook.com"
+        ],
+        "purposes": []
       }
     ]
   }
