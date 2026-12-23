@@ -859,8 +859,7 @@ export function routes(deps: ApiDeps) {
           apart,
           ...(connector && {
             module: connector.name,
-            connection:
-              connector.kind === "page" ? null : await connectionFor(tx, m.workspaceId, connector, b.connection),
+            connection: await connectionFor(tx, m.workspaceId, connector, b.connection),
             settings,
           }),
         })

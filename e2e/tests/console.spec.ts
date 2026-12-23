@@ -1616,7 +1616,9 @@ test("B189 a connected app shows its webhook address, what arrived and what was 
   // An app that isn't listed leads to its webhook.
   await page.getByPlaceholder("Search sources").fill("Jotform");
   await expect(page.getByText("Jotform isn't listed yet.")).toBeVisible();
-  await page.getByRole("button", { name: "Connect by webhook" }).click();
+  await expect(page.getByRole("button", { name: "Connect by webhook" })).toBeVisible();
+  await page.getByPlaceholder("Search sources").fill("signs");
+  await page.getByRole("option", { name: /An app that signs its webhooks/ }).click();
   await page.getByLabel("Name", { exact: true }).fill("forms");
   await page.getByLabel("Signing secret", { exact: true }).fill("whsec-forms");
   await page.getByLabel("Signature header", { exact: true }).fill("x-signature");

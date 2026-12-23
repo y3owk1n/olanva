@@ -38,6 +38,8 @@ import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
 import { Reveal } from "@/components/reveal";
 import { AppForm, NAME, useConnectors } from "./source";
 
+const HOOKS = ["any-webhook", "signed-webhook"];
+
 export const useSources = (refetchInterval?: number) => {
   const { path, ws } = useWorkspace();
   return useQuery({
@@ -53,7 +55,7 @@ const ownIcon = (s: Pick<Source, "type" | "module">): LucideIcon | undefined =>
     ? Globe
     : s.type === "server"
       ? Server
-      : s.module === "signed-webhook"
+      : HOOKS.includes(s.module ?? "")
         ? Webhook
         : s.module === "csv"
           ? FileSpreadsheet
@@ -258,8 +260,8 @@ export function AddSource() {
   const [open, setOpen] = useAsked("add");
   const [picked, setPicked] = useState<Pick_>();
   const [search, setSearch] = useState("");
-  const apps = (connectors.data ?? []).filter((c) => c.name !== "signed-webhook");
-  const hook = connectors.data?.find((c) => c.name === "signed-webhook");
+  const apps = (connectors.data ?? []).filter((c) => !HOOKS.includes(c.name));
+  const [any, signed] = HOOKS.map((n) => connectors.data?.find((c) => c.name === n));
   // The tools page sends an owner here with the app picked (B244).
   const [params, setParams] = useSearchParams();
   const add = params.get("add");
@@ -327,11 +329,11 @@ export function AddSource() {
                   <p>
                     <span className="font-medium">{search.trim() || "That app"} isn&apos;t listed yet.</span>
                     <span className="mt-1 block text-muted-foreground">
-                      If it can send webhooks, connect it that way and pick the fields to keep.
+                      If it can send webhooks, connect it that way. It finds who and how much by itself.
                     </span>
                   </p>
-                  {manage && hook && (
-                    <Button size="sm" variant="outline" onClick={() => setPicked({ kind: "app", module: hook })}>
+                  {manage && any && (
+                    <Button size="sm" variant="outline" onClick={() => setPicked({ kind: "app", module: any })}>
                       Connect by webhook
                     </Button>
                   )}
@@ -376,14 +378,21 @@ export function AddSource() {
                     )}
                   </CommandGroup>
                 )}
-                {manage && hook && (
+                {manage && any && signed && (
                   <CommandGroup heading="Anything else">
                     {row(
                       Webhook,
                       "Any app that sends webhooks",
-                      "Forms, payments, anything with a webhook",
-                      "webhook any other app custom",
-                      () => setPicked({ kind: "app", module: hook }),
+                      "Zapier, Make, a form, a checkout. It finds who and how much by itself",
+                      "webhook any other app custom zapier make n8n automation",
+                      () => setPicked({ kind: "app", module: any }),
+                    )}
+                    {row(
+                      Webhook,
+                      "An app that signs its webhooks",
+                      "Checked against its secret. You say which field is which",
+                      "webhook signed secret custom",
+                      () => setPicked({ kind: "app", module: signed }),
                     )}
                   </CommandGroup>
                 )}

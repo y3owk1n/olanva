@@ -23,7 +23,8 @@ export async function connectionFor(
   ws: string,
   module: SourceModule<any>,
   name: string | undefined,
-): Promise<string> {
+): Promise<string | null> {
+  if (!module.secrets.length) return null;
   if (!name)
     throw new ApiError(400, `a ${module.title} source needs a connection with its ${module.secrets.join(", ")}`);
   const [conn] = await tx

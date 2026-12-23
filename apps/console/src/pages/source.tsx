@@ -42,7 +42,7 @@ import {
 import { EventPicker } from "@/components/event-picker";
 import { DayCounts } from "@/lib/day-counts";
 import { NotCounted } from "@/components/not-counted";
-import { ago, count, sourceName } from "@/lib/format";
+import { ago, count, sourceName, plural } from "@/lib/format";
 import { money } from "@/lib/insights";
 import { cn } from "@/lib/utils";
 import { TOOLS } from "./consent";
@@ -217,13 +217,13 @@ export function AppForm({ module, onBack, onDone }: { module: Connector; onBack:
     const connection = `${name}-${Date.now().toString(36)}`;
     setBusy(true);
     try {
-      if (module.kind !== "page")
+      if (module.secrets.length)
         await call("PUT", `${path}/connections/${connection}`, { module: module.name, secrets });
       const r = await call<{ source: { id: string } }>("POST", `${path}/sources`, {
         name,
         type: "connector",
         module: module.name,
-        ...(module.kind !== "page" && { connection }),
+        ...(module.secrets.length > 0 && { connection }),
         settings: readSettings(module.settings, f),
       });
       await qc.invalidateQueries({ queryKey: ["sources", path] });
@@ -240,7 +240,9 @@ export function AppForm({ module, onBack, onDone }: { module: Connector; onBack:
     <form onSubmit={submit} className="grid gap-5">
       <DialogHeader>
         <DialogTitle>
-          {module.name === "signed-webhook" ? "Connect an app by webhook" : `Connect ${module.title}`}
+          {module.name === "any-webhook" || module.name === "signed-webhook"
+            ? "Connect an app by webhook"
+            : `Connect ${module.title}`}
         </DialogTitle>
         <DialogDescription>
           {module.kind === "costs"
@@ -573,7 +575,11 @@ function AppBody({ source, module }: { source: Source; module: Connector | undef
             <Panel
               id="hook"
               title="Webhook address"
-              lede="Paste it into the app's webhook settings, with the same signing secret."
+              lede={
+                module?.secrets.length
+                  ? "Paste it into the app's webhook settings, with the same signing secret."
+                  : "Paste it into the app's webhook settings. Share it with that app only."
+              }
             >
               {h.hookUrl ? (
                 <InputGroup>
@@ -668,7 +674,7 @@ function AppBody({ source, module }: { source: Source; module: Connector | undef
                         <span className="font-medium">{r.reason}</span>
                         <span className="text-muted-foreground">
                           {" "}
-                          {r.count} times, last {ago(r.lastSeenAt)}
+                          {plural(r.count, "time")}, last {ago(r.lastSeenAt)}
                         </span>
                       </p>
                       {r.sample && (

@@ -82,6 +82,14 @@ Elementor. A form counts once your site says it was sent.
 Connect **Google Ads lead forms** for the form inside a Google ad, and **CallRail** for calls. Each
 comes with the campaign that brought it, and later wins go back to the ad tool.
 
+### Any other app
+
+If it can send a webhook, or works with Zapier, Make or n8n, connect **Any app that sends webhooks**
+and paste the address it gives you into the app. Olanva finds the email, phone, amount, order number
+and campaign by what the fields are called, and keeps nothing else. Look under **Events** after a
+test. If something wasn't found, say where it is in the source's settings, such as `customer.email`.
+Anyone with the address can add events, so share it with that app only.
+
 ### WhatsApp
 
 Connect WhatsApp under **Sources**. Each WhatsApp link on your site then ends the first

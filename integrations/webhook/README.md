@@ -21,6 +21,29 @@ For any tool that isn't listed. One part sends events to an address of yours, si
 | Headers | Sent with every request. Anyone who can read the config sees these, so put credentials under Authorization. |
 | One event per request | For tools like Zapier, Make or n8n that read one event at a time. Events can arrive out of order. Off sends up to 100 at once as { batch: [...] }. |
 
+## Any webhook, bringing in
+
+Takes what Zapier, Make, a checkout or a form sends, and finds who it was and how much.
+
+- **How:** Sends its records as they happen, to an address Olanva gives you.
+
+| Setting | |
+| --- | --- |
+| Counts as | `Lead Created` unless changed. |
+| Amounts are in cents, such as 2599 for 25.99 |  |
+| Currency | For amounts that come without one, such as USD. Optional. |
+| Only when | For an app that sends other things here too. A field and its value, such as event=order.success. What doesn't fit is left out. Optional. |
+| Order or record number | Only when it isn't found by itself. Its place in what is sent, such as customer.email. Optional. |
+| Email | Only when it isn't found by itself. Its place in what is sent, such as customer.email. Optional. |
+| Phone | Only when it isn't found by itself. Its place in what is sent, such as customer.email. Optional. |
+| Amount | Only when it isn't found by itself. Its place in what is sent, such as customer.email. Optional. |
+
+**Setting it up**
+
+1. Connect here first. The next page shows an address of your own. Anyone who has it can add events, so share it with that app only.
+2. Paste it where the app asks for a webhook, or in a webhook step of Zapier, Make or n8n.
+3. Send a test, then look under Events. The email, phone, name, amount, currency, order number, campaign and ad click are found by themselves. Nothing else is kept.
+
 ## Signed webhook, bringing in
 
 - **How:** Sends its records as they happen, to an address Olanva gives you.
@@ -48,4 +71,4 @@ For any tool that isn't listed. One part sends events to an address of yours, si
 
 ## Its code
 
-In [`src`](src): `index.ts`, `signed-webhook/`, and `webhook/`. It is made the same way as any [plugin](../../docs/plugins.md), so it is also an example to start from.
+In [`src`](src): `any-webhook/`, `index.ts`, `signed-webhook/`, and `webhook/`. It is made the same way as any [plugin](../../docs/plugins.md), so it is also an example to start from.

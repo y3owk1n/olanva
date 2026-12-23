@@ -540,12 +540,13 @@ test("B59 a webhook field grants or denies its purpose on the profile, under the
 async function app(module: string, secrets: Record<string, string>, settings: object = {}) {
   const w = await h.workspace({ mia: { role: "owner" } });
   const mia = w.users.mia!;
-  expect((await mia.put(`${w.path}/connections/${module}`, { module, secrets })).status).toBe(200);
+  const keyed = Object.keys(secrets).length > 0;
+  if (keyed) expect((await mia.put(`${w.path}/connections/${module}`, { module, secrets })).status).toBe(200);
   const made = await mia.post(`${w.path}/sources`, {
     name: module,
     type: "connector",
     module,
-    connection: module,
+    ...(keyed && { connection: module }),
     settings,
   });
   expect(made.status).toBe(201);
@@ -2582,6 +2583,69 @@ test("B376 a lead from a form in an ad, a call or a form app is a lead of the ad
     expect.objectContaining({
       properties: { form: "intro" },
       context: expect.objectContaining({ traits: { email: "bo@shop.example", firstName: "Bo", lastName: "Tan" } }),
+    }),
+  ]);
+});
+
+test("B378 a webhook from any app is read by what its fields are called, once, and what isn't for it is left out", async () => {
+  const at = new Date(clock.getTime() - 60_000).toISOString();
+  const got = async (s: Awaited<ReturnType<typeof app>>, name: string) =>
+    Promise.all((await s.events(name)).map(async (e) => (await s.body(e.eventId)).copies[0].body));
+
+  const zap = await app("any-webhook", {});
+  const lead = JSON.stringify({
+    id: "row-1",
+    created: at,
+    "Full Name": "Ann Lee",
+    "Work e-mail": "ann@shop.example",
+    phone_number: "+1 415 555 0107",
+    notes: "a private remark",
+    page_url: "https://shop.example/quote?utm_source=facebook&utm_medium=paid_social&utm_campaign=Spring&fbclid=F1",
+  });
+  expect((await zap.send(lead, {})).status).toBe(200);
+  await zap.send(lead, {});
+  await expect((await zap.send(JSON.stringify({ hello: "world" }), {})).json()).resolves.toMatchObject({
+    rejected: expect.stringContaining("nothing in it says who it was"),
+  });
+  await route();
+  const [first, ...more] = await got(zap, "Lead Created");
+  expect(more).toEqual([]);
+  expect(first).toMatchObject({
+    context: {
+      traits: { email: "ann@shop.example", phone: "+1 415 555 0107", firstName: "Ann", lastName: "Lee" },
+      clickIds: { fbclid: "F1" },
+      campaign: { source: "facebook", medium: "paid_social", name: "Spring" },
+      arrived: true,
+    },
+  });
+  expect(JSON.stringify(first)).not.toContain("private");
+
+  // A checkout that posts a form, counts in cents and sends its other news here too.
+  const shop = await app(
+    "any-webhook",
+    {},
+    { event: "Order Completed", cents: true, currency: "usd", when: "event=order.success" },
+  );
+  const form = (o: Record<string, string>) =>
+    shop.send(new URLSearchParams(o).toString(), { "content-type": "application/x-www-form-urlencoded" });
+  await expect((await form({ event: "order.pending", "customer[email]": "bo@shop.example" })).json()).resolves.toEqual({
+    ok: true,
+    ignored: "not what this source is for",
+  });
+  await form({
+    event: "order.success",
+    "data[order_id]": "O-7",
+    "data[total]": "2599",
+    "data[items][0][price]": "1300",
+    "data[customer][id]": "c-1",
+    "data[customer][email]": "bo@shop.example",
+    "merchant[email]": "shop@shop.example",
+  });
+  await route();
+  expect(await got(shop, "Order Completed")).toEqual([
+    expect.objectContaining({
+      properties: { order_id: "O-7", value: 25.99, currency: "USD" },
+      context: expect.objectContaining({ traits: { email: "bo@shop.example" } }),
     }),
   ]);
 });
