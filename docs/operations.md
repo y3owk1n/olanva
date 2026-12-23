@@ -96,9 +96,10 @@ Pages, with 5 million events and 500,000 people in one workspace:
 
 | Page | First time | For the next 5 minutes |
 | --- | --- | --- |
-| Performance, 30 days | 5 seconds | at once |
-| Performance, 90 days | 11 seconds | at once |
+| Performance, 30 days | 6 seconds | at once |
+| Performance, 90 days | 14 seconds | at once |
 | Journeys, Companies | 4 seconds | at once |
+| Landing pages, 30 days | 3 seconds | at once |
 | What goes where, 30 days | 8 seconds | at once |
 | Everything else | under 3 seconds, most far less | |
 

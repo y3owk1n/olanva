@@ -21,27 +21,40 @@ export async function landings(tx: Tx, w: Window, model: Model, list: Watched[])
   const texts = (l: string[]) => sql`${sql.param(l)}::text[]`;
   const watched = sql`unnest(${texts(list.map((p) => p.id))}, ${texts(list.map((p) => p.site))}, ${texts(list.map((p) => p.path))}) p(id, site, page)`;
   const recent = sql`v.until >= ${iso(w.from)} and v.at < ${iso(w.to)}`;
+  // The visits that matter here, read once for all that follows: those to these pages, and those a
+  // link or an ad brought to any.
+  await tx.execute(sql`drop table if exists pg_temp.ol_came`);
+  await tx.execute(sql`create temp table ol_came on commit drop as
+    select p.id, v.site, v.page, v.source, v.medium, v.campaign, v.click, ${who} as who, v.pages <= 1 and v.until - v.at < interval '10 seconds' as quick, v.until as seen
+    from visits v left join ${watched} on p.site = v.site and p.page = v.page
+    where v.workspace_id = ${ws} and ${recent} and v.page is not null and (p.id is not null or v.campaign is not null or v.click is not null)`);
+  await tx.execute(sql`analyze ol_came`);
   const main = leads ? "lead" : "order";
   const sold = sql`coalesce(sum(n) filter (where kind = ${main}), 0)::int as orders, coalesce(sum(n) filter (where kind = 'won'), 0)::int as won, coalesce(sum(value) filter (where kind = ${leads ? "won" : "order"}), 0)::float8 as sales`;
   const counts = (
     await tx.execute<Omit<Landing, "spend" | "campaigns">>(sql`
       with came as (
-        select p.id, max(v.until) as seen, count(distinct ${who}) filter (where ${recent})::int as visitors, count(*) filter (where ${recent})::int as visits,
-          count(*) filter (where ${recent} and v.pages <= 1 and v.until - v.at < interval '10 seconds')::int as quick
-        from ${watched} join visits v on v.workspace_id = ${ws} and v.site = p.site and v.page = p.page group by 1
+        select id, max(seen) as seen, count(*)::int as visitors, sum(visits)::int as visits, sum(quick)::int as quick from (
+          select id, who, max(seen) as seen, count(*) as visits, count(*) filter (where quick) as quick from ol_came where id is not null group by 1, 2) x group by 1
       ), brought as (select p.id, ${sold} from ${watched} join ol_earned e on e.found and e.site = p.site and e.page = p.page and e.at >= ${iso(w.from)} group by 1)
       select p.id, coalesce(visitors, 0) as visitors, coalesce(visits, 0) as visits, coalesce(quick, 0) as quick, seen as "seenAt", coalesce(orders, 0) as orders, coalesce(won, 0) as won, coalesce(sales, 0) as sales
       from ${watched} left join came using (id) left join brought using (id)`)
   ).rows;
 
+  // One nobody began on in these days may have been before, and a new one never.
+  const quiet = list.filter((l) => counts.some((c) => c.id === l.id && !c.seenAt));
+  if (quiet.length) {
+    const seen = await tx.execute<{ id: string; seen: string }>(sql`select p.id, max(v.until) as seen from visits v join unnest(${texts(quiet.map((p) => p.id))}, ${texts(quiet.map((p) => p.site))}, ${texts(quiet.map((p) => p.path))}) p(id, site, page) on p.site = v.site and p.page = v.page where v.workspace_id = ${ws} and v.until < ${iso(w.from)} group by 1`);
+    for (const r of seen.rows) counts.find((c) => c.id === r.id)!.seenAt = r.seen;
+  }
+
   // Every page the campaigns that open these open, so a cost shared with another is known to be.
   type Way = Touch & { campaign: string; site: string | null; page: string | null };
   const ways = (
     await tx.execute<Way & { id: string | null; n: number }>(sql`
-      with here as (select distinct v.campaign from ${watched} join visits v on v.workspace_id = ${ws} and v.site = p.site and v.page = p.page where v.campaign is not null and ${recent})
-      select p.id, v.source, v.medium, v.campaign, v.click, null::text as host, v.site, v.page, count(distinct ${who})::int as n
-      from visits v join here using (campaign) left join ${watched} on p.site = v.site and p.page = v.page
-      where v.workspace_id = ${ws} and ${recent} group by p.id, v.source, v.medium, v.campaign, v.click, v.site, v.page`)
+      with here as (select distinct campaign from ol_came where id is not null and campaign is not null)
+      select id, source, medium, campaign, click, null::text as host, site, page, count(*)::int as n
+      from (select v.id, source, medium, campaign, click, site, page, who from ol_came v join here using (campaign) group by 1, 2, 3, 4, 5, 6, 7, 8) x group by 1, 2, 3, 4, 5, 7, 8`)
   ).rows;
   const earned = (
     await tx.execute<Way & { id: string; orders: number; won: number; sales: number }>(sql`
@@ -89,9 +102,8 @@ export async function landings(tx: Tx, w: Window, model: Model, list: Watched[])
   const own = await homesOf(tx, ws);
   const ideas = (
     await tx.execute<{ site: string; path: string; visitors: number }>(sql`
-      select v.site, v.page as path, count(distinct ${who})::int as visitors from visits v
-      where v.workspace_id = ${ws} and ${recent} and (v.campaign is not null or v.click is not null) and v.page is not null and v.site = any(${texts([...own.keys()])})
-        and not exists (select 1 from ${watched} where p.site = v.site and p.page = v.page)
+      select site, page as path, count(*)::int as visitors from (
+        select site, page, who from ol_came where id is null and (campaign is not null or click is not null) and site = any(${texts([...own.keys()])}) group by 1, 2, 3) x
       group by 1, 2 order by 3 desc, 1, 2 limit 5`)
   ).rows;
   return { days: w.days, from: local(w.from), to: local(w.to - 1), kind: w.kind, views: w.views, currency, pages: list.map((l) => pages.find((x) => x.id === l.id)!), ideas: ideas.map((i) => ({ url: `${own.get(i.site)}${i.path}`, ...i })) };
