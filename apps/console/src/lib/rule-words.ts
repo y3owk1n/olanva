@@ -65,10 +65,10 @@ function say(
   if ("trait" in rule) {
     const name = traitName(rule.trait);
     if (rule.op === "exists") return { text: `have ${not ? "no " : "a "}${name}`, negative: not };
-    if (rule.op === "withinDays")
-      return { text: `${name} ${not ? "isn't" : "is"} ${window(rule.days ?? 0)}`, negative: not };
-    if (rule.op === "olderThanDays")
-      return { text: `${name} ${not ? "isn't" : "is"} more than ${rule.days} days ago`, negative: not };
+    if ("days" in rule) {
+      const when = rule.op === "withinDays" ? window(rule.days) : `more than ${rule.days} days ago`;
+      return { text: `${name} ${not ? "isn't" : "is"} ${when}`, negative: not };
+    }
     const v = Array.isArray(rule.value)
       ? new Intl.ListFormat("en", { type: "disjunction" }).format(rule.value.map(traitValue))
       : traitValue(rule.value);

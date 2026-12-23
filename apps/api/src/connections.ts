@@ -1,4 +1,5 @@
 // The accounts a workspace sends to and reads from, with their keys.
+import type { Connection } from "@olanva/api-types";
 import { connectors } from "@olanva/catalogue";
 import { decryptSecrets, encryptSecrets, hint } from "@olanva/config";
 import { connections, sources } from "@olanva/db";
@@ -8,7 +9,7 @@ import { z } from "zod";
 import { audit } from "./audit.js";
 import { needTool } from "./availability.js";
 import { body } from "./body.js";
-import { type ApiDeps, ApiError, type Env, need } from "./context.js";
+import { answer, type ApiDeps, ApiError, type Env, need } from "./context.js";
 import { draftView, published } from "./drafts.js";
 
 export function connectionRoutes(deps: ApiDeps) {
@@ -30,7 +31,7 @@ export function connectionRoutes(deps: ApiDeps) {
         .where(and(eq(connections.workspaceId, c.get("member").workspaceId), isNull(connections.deletedAt)))
         .orderBy(asc(connections.name)),
     );
-    return c.json({ connections: rows });
+    return c.json(answer<{ connections: Connection[] }>({ connections: rows }));
   });
 
   w.put("/connections/:name", async (c) => {

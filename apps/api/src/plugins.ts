@@ -1,3 +1,4 @@
+import type { InstalledPlugin } from "@olanva/api-types";
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
@@ -22,7 +23,7 @@ import {
 import { logged } from "./accounts.js";
 import { audit } from "./audit.js";
 import { body } from "./body.js";
-import { ApiError, type ApiDeps, type Env } from "./context.js";
+import { answer, ApiError, type ApiDeps, type Env } from "./context.js";
 
 const link = z.object({ url: z.string().trim().min(1).max(2000) });
 const allowing = z.array(z.enum(PERMISSIONS)).max(PERMISSIONS.length);
@@ -56,33 +57,38 @@ export function pluginRoutes(deps: ApiDeps) {
         .from(pluginVersions)
         .orderBy(desc(pluginVersions.replacedAt)),
     );
-    return c.json({
-      plugins: rows.map((r) => {
-        const loaded = deps.plugins?.loaded.find((p) => p.package === r.package);
-        // Loaded as another version or switch, or not yet: the next sync loads this (B235).
-        const status =
-          loaded &&
-          loaded.integrity === r.integrity &&
-          loaded.allowed === allowedKey(r) &&
-          (loaded.status === "off") === !r.enabled
-            ? loaded.status
-            : "loading";
-        return {
-          ...r,
-          earlier: earlier.filter((e) => e.package === r.package),
-          usedBy: users.get(r.package),
-          tools: toolsOf(r).map((m) => m.name),
-          status,
-          ...(status === "refused" && loaded?.reason && { reason: loaded.reason }),
-        };
+    return c.json(
+      answer<{ plugins: InstalledPlugin[]; workspaces: { id: string; name: string }[]; index: unknown[] }>({
+        plugins: rows.map((r) => {
+          const loaded = deps.plugins?.loaded.find((p) => p.package === r.package);
+          // Loaded as another version or switch, or not yet: the next sync loads this (B235).
+          const status =
+            loaded &&
+            loaded.integrity === r.integrity &&
+            loaded.allowed === allowedKey(r) &&
+            (loaded.status === "off") === !r.enabled
+              ? loaded.status
+              : "loading";
+          return {
+            ...r,
+            modules: manifestSchema.parse(r.modules),
+            earlier: earlier
+              .filter((e) => e.package === r.package)
+              .map((e) => ({ ...e, modules: manifestSchema.parse(e.modules) })),
+            usedBy: users.get(r.package)!,
+            tools: toolsOf(r).map((m) => m.name),
+            status,
+            ...(status === "refused" && loaded?.reason && { reason: loaded.reason }),
+          };
+        }),
+        // B245: every workspace here, for the admin to choose from.
+        workspaces: await asSystem(deps.db, (tx) =>
+          tx.select({ id: workspaces.id, name: workspaces.name }).from(workspaces).orderBy(asc(workspaces.name)),
+        ),
+        // B239: what the index lists that isn't here yet. Built-ins always are.
+        index: (deps.index?.entries ?? []).filter((e) => e.latest && !installed.has(e.package)),
       }),
-      // B245: every workspace here, for the admin to choose from.
-      workspaces: await asSystem(deps.db, (tx) =>
-        tx.select({ id: workspaces.id, name: workspaces.name }).from(workspaces).orderBy(asc(workspaces.name)),
-      ),
-      // B239: what the index lists that isn't here yet. Built-ins always are.
-      index: (deps.index?.entries ?? []).filter((e) => e.latest && !installed.has(e.package)),
-    });
+    );
   });
 
   // B201, B284: what a file adds, shown before any of it runs. It is sent, or read from a link.

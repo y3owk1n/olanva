@@ -1,10 +1,11 @@
+import type { Group, Role } from "@olanva/api-types";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { asSystem, groupDirectory, groupMembers, ROLES, workspaceGroups, workspaces, type Tx } from "@olanva/db";
 import { csv, logged } from "./accounts.js";
 import { body } from "./body.js";
-import { ApiError, type ApiDeps, type Env } from "./context.js";
+import { answer, ApiError, type ApiDeps, type Env } from "./context.js";
 
 // B308: when access ends, as someone gave it. Already over is a slip.
 export function ends(until: string | null, now: Date): Date | null {
@@ -116,7 +117,7 @@ export function groupRoutes(deps: ApiDeps) {
               userId: string;
               email: string;
               name: string;
-              role: string;
+              role: Role;
               approver: boolean;
               until: string | null;
             }>(
@@ -140,7 +141,7 @@ export function groupRoutes(deps: ApiDeps) {
         ...(a.instanceAdmin && { loose: all.filter((w) => !w.groupId).map(bare) }),
       };
     });
-    return c.json(out);
+    return c.json(answer<{ groups: Group[]; company: string | null; loose?: { id: string; name: string }[] }>(out));
   });
   const NAME = z.object({ name: z.string().trim().min(1).max(100) });
   api.post("/groups", async (c) => {

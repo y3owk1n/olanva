@@ -20,6 +20,7 @@
   "dependencies": {
     "@hono/node-server": "2.1.13",
     "@modelcontextprotocol/server": "2.6.0",
+    "@olanva/api-types": "workspace:*",
     "@olanva/auth": "workspace:*",
     "@olanva/catalogue": "workspace:*",
     "@olanva/config": "workspace:*",

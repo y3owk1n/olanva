@@ -1,3 +1,4 @@
+import type { SourceHealth } from "@olanva/api-types";
 import { and, desc, eq, gte, isNull, ne, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -6,7 +7,7 @@ import { alertRules, connections, sourceDays, sourceRejections, sources, sourceS
 import { connectors } from "@olanva/catalogue";
 import type { SourceModule } from "@olanva/plugin-kit";
 import { draftView, published } from "./drafts.js";
-import { ApiError, need, type ApiDeps, type Env } from "./context.js";
+import { answer, ApiError, need, type ApiDeps, type Env } from "./context.js";
 
 // A connector's settings, with the first problem in words.
 export function parseSettings(module: SourceModule<any>, settings: unknown): Record<string, unknown> {
@@ -177,7 +178,7 @@ export function sourceRoutes(deps: ApiDeps) {
       };
     });
     if (!view) throw new ApiError(404, "no such source");
-    return c.json(view);
+    return c.json(answer<SourceHealth>(view));
   });
   // B224: whether each of a website's addresses loads, carries its tag and forwards /_e/ here, or
   // with a collect host, whether that host reaches here (B229).

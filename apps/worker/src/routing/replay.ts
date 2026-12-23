@@ -46,7 +46,7 @@ export async function runReplay(deps: ReplayDeps): Promise<number> {
   });
   if (!job) return 0;
   let status: "done" | "failed" = "done";
-  let report: unknown;
+  let report: Record<string, unknown>;
   try {
     await deps.versions.refresh();
     report = job.mode === "dead" ? await dead(deps, job) : await range(deps, job);

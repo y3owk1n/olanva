@@ -1,17 +1,20 @@
 // The draft, from an edit to what is live and back.
+import type { Draft, Version } from "@olanva/api-types";
 import { configVersions } from "@olanva/db";
 import { and, desc, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { body } from "./body.js";
-import { type ApiDeps, ApiError, type Env, need } from "./context.js";
+import { answer, type ApiDeps, ApiError, type Env, need } from "./context.js";
 import { approve, discard, draftView, publish, putDraft, rebase, rollback } from "./drafts.js";
 import { preview } from "./preview.js";
 import { testSchema, vendorCheck, vendorTest } from "./vendor-test.js";
 
 export function publishRoutes(deps: ApiDeps) {
   const w = new Hono<Env>();
-  w.get("/draft", async (c) => c.json(await c.get("ws")((tx) => draftView(deps, tx, c.get("member").workspaceId))));
+  w.get("/draft", async (c) =>
+    c.json(answer<Draft>(await c.get("ws")((tx) => draftView(deps, tx, c.get("member").workspaceId)))),
+  );
 
   w.get("/preview", async (c) => c.json(await c.get("ws")((tx) => preview(deps, tx, c.get("member").workspaceId))));
 
@@ -90,7 +93,7 @@ export function publishRoutes(deps: ApiDeps) {
         .where(eq(configVersions.workspaceId, c.get("member").workspaceId))
         .orderBy(desc(configVersions.version)),
     );
-    return c.json({ versions: rows });
+    return c.json(answer<{ versions: Version[] }>({ versions: rows }));
   });
 
   w.get("/versions/:n", async (c) => {

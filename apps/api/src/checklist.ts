@@ -1,3 +1,4 @@
+import type { Checklist } from "@olanva/api-types";
 import { randomBytes } from "node:crypto";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
@@ -8,7 +9,7 @@ import { detectPlatform, PLATFORMS, recipe, snippet, type Platform } from "@olan
 import { STANDARD_EVENTS } from "@olanva/spec";
 import { audit } from "./audit.js";
 import { body } from "./body.js";
-import { need, type ApiDeps, type Env } from "./context.js";
+import { answer, need, type ApiDeps, type Env } from "./context.js";
 import { published } from "./drafts.js";
 
 const HOUR = 3_600_000;
@@ -251,7 +252,11 @@ export function checklistRoutes(deps: ApiDeps) {
   const w = new Hono<Env>();
 
   w.get("/checklist", async (c) =>
-    c.json(await c.get("ws")((tx) => evaluate(tx, c.get("member").workspaceId, deps.now(), deps.catalogue))),
+    c.json(
+      answer<Checklist>(
+        await c.get("ws")((tx) => evaluate(tx, c.get("member").workspaceId, deps.now(), deps.catalogue)),
+      ),
+    ),
   );
 
   // B171: a link for the engineer, with the platform detected from the site when not given.

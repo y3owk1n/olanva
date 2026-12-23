@@ -1,4 +1,6 @@
 // A workspace's API keys.
+import { answer } from "./context.js";
+import type { ApiKey } from "@olanva/api-types";
 import { hint } from "@olanva/config";
 import { apiKeys, hashSecret, newApiKey } from "@olanva/db";
 import { and, desc, eq } from "drizzle-orm";
@@ -25,7 +27,7 @@ export function keyRoutes(deps: ApiDeps) {
         .where(and(eq(apiKeys.workspaceId, c.get("member").workspaceId), eq(apiKeys.userId, c.get("actor").userId)))
         .orderBy(desc(apiKeys.createdAt)),
     );
-    return c.json({ keys: rows });
+    return c.json(answer<{ keys: ApiKey[] }>({ keys: rows }));
   });
 
   w.post("/keys", async (c) => {

@@ -1,3 +1,4 @@
+import type { EventDetail, EventRow, Health, Replay, ViolationRule } from "@olanva/api-types";
 import { and, asc, desc, eq, gte, lt, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
@@ -21,7 +22,7 @@ import { cameBy, roomy, sitesOf } from "@olanva/insights";
 import { stillIn } from "./actor.js";
 import { audit } from "./audit.js";
 import { published, versionConfig } from "./drafts.js";
-import { ApiError, need, type ApiDeps, type Env } from "./context.js";
+import { answer, ApiError, need, type ApiDeps, type Env } from "./context.js";
 import { body } from "./body.js";
 import { timeZone } from "./insights.js";
 import { labels } from "./profiles.js";
@@ -118,29 +119,34 @@ export function observe(deps: ApiDeps) {
     const ids = [...new Set(rows.map((r) => r.profile).filter((x): x is string => !!x))];
     const own = await c.get("ws")((tx) => sitesOf(tx, ws));
     const named = new Map((await c.get("ws")((tx) => labels(tx, ws, ids))).map((p) => [p.id, p.name ?? p.email]));
-    return c.json({
-      events: rows.map(({ id: _, properties, profile, context, ...e }) => {
-        const about = commerce(properties ?? {});
-        const came = context
-          ? cameBy(
-              { ...(context.campaign && { campaign: context.campaign }), ...(context.page && { page: context.page }) },
-              own,
-            )
-          : null;
-        const page = e.type === "page" ? (properties?.["title"] ?? properties?.["path"]) : null;
-        return {
-          ...e,
-          person: (profile && named.get(profile)) || null,
-          page: typeof page === "string" && page ? page : null,
-          // What the visit came by, when it says more than nothing.
-          came: came && came.channel !== "Direct" ? { channel: came.channel, campaign: came.campaign } : null,
-          products: about.products.slice(0, 5).map((x) => ({ id: x.id, name: x.name ?? null })),
-          value: e.type === "track" ? (about.value ?? null) : null,
-          currency: about.currency ?? null,
-        };
+    return c.json(
+      answer<{ events: EventRow[]; next: string | null }>({
+        events: rows.map(({ id: _, properties, profile, context, ...e }) => {
+          const about = commerce(properties ?? {});
+          const came = context
+            ? cameBy(
+                {
+                  ...(context.campaign && { campaign: context.campaign }),
+                  ...(context.page && { page: context.page }),
+                },
+                own,
+              )
+            : null;
+          const page = e.type === "page" ? (properties?.["title"] ?? properties?.["path"]) : null;
+          return {
+            ...e,
+            person: (profile && named.get(profile)) || null,
+            page: typeof page === "string" && page ? page : null,
+            // What the visit came by, when it says more than nothing.
+            came: came && came.channel !== "Direct" ? { channel: came.channel, campaign: came.campaign } : null,
+            products: about.products.slice(0, 5).map((x) => ({ id: x.id, name: x.name ?? null })),
+            value: e.type === "track" ? (about.value ?? null) : null,
+            currency: about.currency ?? null,
+          };
+        }),
+        next,
       }),
-      next,
-    });
+    );
   });
 
   // B226: the custom events a marketer picks from. What arrived in the last 30 days, with how often,
@@ -235,27 +241,29 @@ export function observe(deps: ApiDeps) {
       for (const [name, d] of Object.entries(config.destinations))
         if (!taken.has(name) && !routedBy?.destinations[name])
           notSent.push({ destination: name, module: d.module, why: "later", reason: UNROUTED_WORDS.later });
-    return c.json({
-      eventId: id,
-      copies: copies.map(({ type: _, ...x }) => x),
-      notSent,
-      deliveries: rows.map((d) => ({
-        destination: d.destination,
-        path: d.path,
-        status: d.status,
-        label: statusLabel(deps.catalogue[config.destinations[d.destination]?.module ?? ""], d.status),
-        skipReason: d.skipReason ? (SKIP_WORDS[d.skipReason] ?? d.skipReason) : null,
-        attempts: d.attempts,
-        nextAt: d.nextAt,
-        fallback: d.fallback,
-        configVersion: d.configVersion,
-        payload: d.payload,
-        response: d.response,
-        // B132: the vendor's message, the field it names and the module's fix.
-        error: d.lastError,
-        updatedAt: d.updatedAt,
-      })),
-    });
+    return c.json(
+      answer<EventDetail>({
+        eventId: id,
+        copies: copies.map(({ type: _, ...x }) => x),
+        notSent,
+        deliveries: rows.map((d) => ({
+          destination: d.destination,
+          path: d.path,
+          status: d.status,
+          label: statusLabel(deps.catalogue[config.destinations[d.destination]?.module ?? ""], d.status),
+          skipReason: d.skipReason ? (SKIP_WORDS[d.skipReason] ?? d.skipReason) : null,
+          attempts: d.attempts,
+          nextAt: d.nextAt,
+          fallback: d.fallback,
+          configVersion: d.configVersion,
+          payload: d.payload,
+          response: d.response,
+          // B132: the vendor's message, the field it names and the module's fix.
+          error: d.lastError,
+          updatedAt: d.updatedAt,
+        })),
+      }),
+    );
   });
 
   // B263: for each event that came in, how many reached each destination and what became of the
@@ -362,7 +370,7 @@ export function observe(deps: ApiDeps) {
     const now = deps.now();
     const { config } = await c.get("ws")((tx) => published(tx, ws));
     const windows = { "24h": 86_400_000, "7d": 7 * 86_400_000 };
-    const out: Record<string, unknown> = {};
+    const out = {} as Health["windows"];
     for (const [label, ms] of Object.entries(windows)) {
       const rows = await c.get("ws")((tx) =>
         tx
@@ -377,7 +385,7 @@ export function observe(deps: ApiDeps) {
           .where(and(eq(deliveries.workspaceId, ws), gte(deliveries.createdAt, new Date(now.getTime() - ms))))
           .groupBy(deliveries.destination, deliveries.path, deliveries.status, deliveries.skipReason),
       );
-      const byDest: Record<string, any> = {};
+      const byDest: Health["windows"]["7d"] = {};
       for (const r of rows) {
         const module = deps.catalogue[config.destinations[r.destination]?.module ?? ""];
         const d = (byDest[r.destination] ??= { title: module?.title ?? r.destination, paths: {} });
@@ -390,10 +398,10 @@ export function observe(deps: ApiDeps) {
           p.skipped[why] = (p.skipped[why] ?? 0) + r.n;
         }
       }
-      out[label] = byDest;
+      out[label as keyof typeof out] = byDest;
     }
     // B134: events with a page's own id, as before consent, apart from the rest and not counted as visitors.
-    const traffic: Record<string, unknown> = {};
+    const traffic = {} as Health["traffic"];
     for (const [label, ms] of Object.entries(windows)) {
       const [t] = await c.get("ws")((tx) =>
         tx
@@ -405,7 +413,7 @@ export function observe(deps: ApiDeps) {
           .from(events)
           .where(and(eq(events.workspaceId, ws), gte(events.receivedAt, new Date(now.getTime() - ms)))),
       );
-      traffic[label] = t;
+      traffic[label as keyof typeof traffic] = t!;
     }
     // The week by day where the reader is, for each destination, today last.
     const tz = timeZone(c.req.query("tz") ?? "UTC");
@@ -453,7 +461,7 @@ export function observe(deps: ApiDeps) {
         .orderBy(asc(cspReports.destination), asc(cspReports.host)),
     );
     const rules = await c.get("ws")((tx) => ruleFires(tx, ws, config, now));
-    return c.json({ at: now, windows: out, days, traffic, match, csp, rules });
+    return c.json(answer<Health>({ at: now, windows: out, days, traffic, match, csp, rules }));
   });
 
   // B63: plan violations by rule over the last 7 days, a count per day and the latest payload.
@@ -479,7 +487,7 @@ export function observe(deps: ApiDeps) {
       {
         event: string;
         rule: string;
-        action: string;
+        action: ViolationRule["action"];
         message: string;
         sample: unknown;
         lastSeenAt: Date;
@@ -505,7 +513,12 @@ export function observe(deps: ApiDeps) {
       g.days.push({ day: r.day, count: r.count });
       rules.set(key, g);
     }
-    return c.json({ since, rules: [...rules.values()].sort((a, b) => b.total - a.total) });
+    return c.json(
+      answer<{ since: string; rules: ViolationRule[] }>({
+        since,
+        rules: [...rules.values()].sort((a, b) => b.total - a.total),
+      }),
+    );
   });
 
   // The live event tail, as `olanva tail` shows it (B12), for this workspace only.
@@ -592,7 +605,7 @@ export function observe(deps: ApiDeps) {
         .orderBy(desc(replays.id))
         .limit(50),
     );
-    return c.json({ replays: rows });
+    return c.json(answer<{ replays: Replay[] }>({ replays: rows }));
   });
   w.get("/replays/:id", async (c) => {
     const [r] = await c.get("ws")((tx) =>

@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { hostOf } from "@olanva/insights/channels";
 import { Reveal } from "@/components/reveal";
-import { call, type CodelessRule, type Extractor, type Trigger } from "@/lib/api";
+import { call, type CodelessRule, type Extractor, type Trigger, type UrlMatch } from "@/lib/api";
 import { showError } from "@/lib/workspace";
 import { SiteChoice, useSites } from "@/components/site-choice";
 
@@ -46,12 +46,7 @@ export function describe(t: Trigger, name?: string): string {
   }
 }
 
-function urlText(u: {
-  host?: string;
-  path?: { op: keyof typeof PATH_OPS; value: string };
-  query?: { param: string; value?: string };
-  regex?: string;
-}): string {
+function urlText(u: UrlMatch): string {
   const parts = [];
   if (u.path)
     parts.push(

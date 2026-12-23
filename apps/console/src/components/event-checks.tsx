@@ -19,14 +19,14 @@ import {
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { get, type PlanEntry, type PropertySchema, type ViolationRule } from "@/lib/api";
+import { get, type Kind, type PlanEntry, type PropertySchema, type ViolationRule } from "@/lib/api";
 import { DayCounts } from "@/lib/day-counts";
 import { ago } from "@/lib/format";
 import { can, Failed, useDraft, useWorkspace } from "@/lib/workspace";
 
 export type Plan = Record<string, PlanEntry>;
 
-const TYPES: Record<string, string> = {
+const TYPES: Partial<Record<Kind, string>> = {
   string: "Text",
   number: "Number",
   integer: "Whole number",
@@ -245,10 +245,10 @@ function AddProperty({
 }: {
   event: string;
   taken: string[];
-  add: (name: string, type: string, required: boolean) => void;
+  add: (name: string, type: Kind, required: boolean) => void;
 }) {
   const [name, setName] = useState("");
-  const [type, setType] = useState("string");
+  const [type, setType] = useState<Kind>("string");
   const [required, setRequired] = useState(true);
   const [problem, setProblem] = useState("");
   const id = event.replace(/\W+/g, "-");
@@ -277,7 +277,7 @@ function AddProperty({
           {problem}
         </p>
       </div>
-      <Select value={type} onValueChange={setType}>
+      <Select value={type} onValueChange={(v) => setType(v as Kind)}>
         <SelectTrigger aria-label="Kind" className="w-44">
           <SelectValue />
         </SelectTrigger>

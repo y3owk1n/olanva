@@ -461,7 +461,11 @@ export function EventView() {
               {e.copies.map((c, i) => (
                 <li key={i}>
                   <Reveal label={`From ${sourceName(c.source)}, ${ago(c.receivedAt)}`}>
-                    <p className="mt-1 text-xs text-muted-foreground">Routed by published version {c.configVersion}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {c.configVersion === null
+                        ? "From before anything was published"
+                        : `Routed by published version ${c.configVersion}`}
+                    </p>
                     <Json value={c.body} />
                   </Reveal>
                 </li>

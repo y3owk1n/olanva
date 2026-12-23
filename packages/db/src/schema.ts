@@ -114,7 +114,7 @@ export const sources = pgTable("sources", {
   // A connector source (D27): its catalogue module, the connection holding its secrets, its settings.
   module: text(),
   connection: text(),
-  settings: jsonb().notNull().default({}),
+  settings: jsonb().$type<Record<string, unknown>>().notNull().default({}),
   // Before its order and customer ids, when an earlier source of the same app numbers its own the same way (B344).
   apart: text(),
   createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
@@ -319,7 +319,7 @@ export const configVersions = pgTable(
     kind: text({ enum: ["publish", "rollback"] }).notNull(),
     author: text().notNull(),
     publishedAt: timestamp({ withTimezone: true }).notNull(),
-    changes: jsonb().notNull(),
+    changes: jsonb().$type<{ item: string; change: string }[]>().notNull(),
     note: text(),
   },
   (t) => [primaryKey({ columns: [t.workspaceId, t.version] })],
@@ -352,7 +352,7 @@ export const events = pgTable(
     profileId: uuid(),
     // D25: this copy is the one of its event id a rollup counted (B176 pairs send two).
     counted: boolean().notNull().default(false),
-    body: jsonb().notNull(),
+    body: jsonb().$type<Record<string, unknown>>().notNull(),
   },
   (t) => [
     uniqueIndex().on(t.workspaceId, t.sourceId, t.eventId),
@@ -409,7 +409,14 @@ export const deliveries = pgTable(
     fallback: boolean().notNull().default(false),
     payload: jsonb(),
     response: jsonb(),
-    lastError: jsonb(),
+    lastError: jsonb().$type<{
+      message?: string;
+      field?: string;
+      fix?: string;
+      status?: number;
+      body?: unknown;
+      issues?: unknown;
+    }>(),
     configVersion: integer().notNull(),
     createdAt: timestamp({ withTimezone: true }).notNull(),
     updatedAt: timestamp({ withTimezone: true }).notNull(),
@@ -474,7 +481,7 @@ export const connections = pgTable(
     module: text().notNull(),
     secrets: text().notNull(),
     // Last four characters of each secret, the only part ever shown.
-    hints: jsonb().notNull(),
+    hints: jsonb().$type<Record<string, string>>().notNull(),
     updatedBy: text().notNull(),
     updatedAt: timestamp({ withTimezone: true }).notNull(),
     // A deleted connection keeps its row, without secrets, so its name is never reused (D32).
@@ -634,7 +641,7 @@ export const replays = pgTable(
     status: text({ enum: ["queued", "running", "done", "failed"] })
       .notNull()
       .default("queued"),
-    report: jsonb(),
+    report: jsonb().$type<Record<string, unknown>>(),
     createdAt: timestamp({ withTimezone: true }).notNull(),
     finishedAt: timestamp({ withTimezone: true }),
   },
@@ -1245,6 +1252,17 @@ export const suppressions = pgTable(
 
 // Erasure and access export requests, run by the worker (B90, B92, B94). value is cleared once
 // an erasure is done, so the request keeps no identifier in the clear.
+export type PrivacyReport = {
+  error?: string;
+  profile?: string | null;
+  // Every profile an erased person had, or how many an export holds.
+  profiles?: string[] | number;
+  identifiers?: number;
+  keysDeleted?: number;
+  destinations?: { destination: string; title: string; status: string; message?: string }[];
+  events?: number;
+  sends?: number;
+};
 export const privacyRequests = pgTable(
   "privacy_requests",
   {
@@ -1259,7 +1277,7 @@ export const privacyRequests = pgTable(
     status: text({ enum: ["queued", "running", "done", "failed"] })
       .notNull()
       .default("queued"),
-    report: jsonb(),
+    report: jsonb().$type<PrivacyReport>(),
     // An export's file, removed once fetched.
     file: jsonb(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
@@ -1352,7 +1370,7 @@ export const audienceSyncs = pgTable(
     listId: text(),
     lastSyncAt: timestamp({ withTimezone: true }),
     reconciledAt: timestamp({ withTimezone: true }),
-    vendorStatus: jsonb(),
+    vendorStatus: jsonb().$type<{ status: string; size?: string; matchRate?: string; detail?: unknown; at: string }>(),
     lastError: text(),
     lastErrorAt: timestamp({ withTimezone: true }),
     leaseUntil: timestamp({ withTimezone: true }),
@@ -1441,7 +1459,7 @@ export const pluginVersions = pgTable(
     integrity: text().notNull(),
     version: text().notNull(),
     modules: jsonb().notNull(),
-    allowed: jsonb().$type<string[]>().notNull(),
+    allowed: jsonb().$type<("send" | "bring" | "personal" | "script")[]>().notNull(),
     link: text(),
     body: bytea().notNull(),
     installedBy: text().notNull(),

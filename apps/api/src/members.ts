@@ -1,11 +1,12 @@
 // Who may use a workspace.
+import type { MemberRow, Role } from "@olanva/api-types";
 import { ROLES, access, members, workspaceGroups } from "@olanva/db";
 import { and, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { audit } from "./audit.js";
 import { body } from "./body.js";
-import { type ApiDeps, ApiError, type Env, need } from "./context.js";
+import { answer, type ApiDeps, ApiError, type Env, need } from "./context.js";
 import { ends, hasOwner } from "./groups.js";
 
 export function memberRoutes(deps: ApiDeps) {
@@ -16,7 +17,7 @@ export function memberRoutes(deps: ApiDeps) {
         user_id: string;
         email: string;
         name: string;
-        role: string;
+        role: Role;
         approver: boolean;
         until: string | null;
         group: string | null;
@@ -25,18 +26,20 @@ export function memberRoutes(deps: ApiDeps) {
         sql`select m.user_id, u.email, u.name, m.role, m.approver, case when not m.by_directory then m.until end as until, m.by_directory as directory, g.name as "group" from access m join auth."user" u on u.id = m.user_id left join workspace_groups g on g.id = m.group_id where m.workspace_id = ${c.get("member").workspaceId} order by u.email`,
       ),
     );
-    return c.json({
-      members: rows.rows.map((r) => ({
-        userId: r.user_id,
-        email: r.email,
-        name: r.name,
-        role: r.role,
-        approver: r.approver,
-        until: r.until && new Date(r.until).toISOString(),
-        group: r.group,
-        directory: r.directory,
-      })),
-    });
+    return c.json(
+      answer<{ members: MemberRow[] }>({
+        members: rows.rows.map((r) => ({
+          userId: r.user_id,
+          email: r.email,
+          name: r.name,
+          role: r.role,
+          approver: r.approver,
+          until: r.until && new Date(r.until).toISOString(),
+          group: r.group,
+          directory: r.directory,
+        })),
+      }),
+    );
   });
 
   w.put("/members", async (c) => {

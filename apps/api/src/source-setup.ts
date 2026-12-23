@@ -1,4 +1,5 @@
 // Adding, changing, pausing and removing what events come from.
+import type { Removal, RemovedSource, Source } from "@olanva/api-types";
 import { connectors } from "@olanva/catalogue";
 import { decryptSecrets } from "@olanva/config";
 import { isRange } from "@olanva/cookies";
@@ -20,7 +21,7 @@ import { z } from "zod";
 import { audit } from "./audit.js";
 import { needTool } from "./availability.js";
 import { body } from "./body.js";
-import { type ApiDeps, ApiError, type Env, need } from "./context.js";
+import { answer, type ApiDeps, ApiError, type Env, need } from "./context.js";
 import { draftView, published } from "./drafts.js";
 import { CURRENCY, chargesIn } from "./money.js";
 import { canReturn, connectionFor, forget, parseSettings, removal, waitsFor } from "./sources.js";
@@ -127,39 +128,42 @@ export function sourceSetupRoutes(deps: ApiDeps) {
         .where(and(eq(sources.workspaceId, c.get("member").workspaceId), isNotNull(sources.removedAt)))
         .orderBy(desc(sources.removedAt)),
     );
-    return c.json({
-      removed: removed.map((s) => ({
-        id: s.id,
-        name: s.name,
-        type: s.type,
-        module: s.module,
-        removedAt: s.removedAt,
-        canReturn: canReturn(s),
-      })),
-      sources: rows.map((s) => ({
-        ...s,
-        lastEventAt: by.has(s.id) ? new Date(by.get(s.id)!.at).toISOString() : null,
-        lastDay: by.get(s.id)?.day ?? 0,
-        everSent: sent.has(s.id),
-        tag: s.type === "browser" ? snippet(s.writeKey, s.collectHost ? `https://${s.collectHost}` : undefined) : null,
-        ...(s.type === "browser" && { collector }),
-        ...(asksConsent(s.module) && { asks: true }),
-        ...(connectors[s.module ?? ""]?.kind === "page" && {
-          page: {
-            month: heard.get(s.id)?.n ?? 0,
-            at: heard.get(s.id)?.at ? new Date(heard.get(s.id)!.at!).toISOString() : null,
-          },
-        }),
-        ...((connectors[s.module ?? ""]?.kind === "costs" || costs.get(s.id)?.spend) && {
-          cost: {
-            spend: costs.get(s.id)?.spend ?? null,
-            currency: costs.get(s.id)?.currency ?? null,
-            readAt: costs.get(s.id)?.at ? new Date(costs.get(s.id)!.at!).toISOString() : null,
-            error: costs.get(s.id)?.error ?? null,
-          },
-        }),
-      })),
-    });
+    return c.json(
+      answer<{ sources: Source[]; removed: RemovedSource[] }>({
+        removed: removed.map((s) => ({
+          id: s.id,
+          name: s.name,
+          type: s.type,
+          module: s.module,
+          removedAt: s.removedAt!,
+          canReturn: canReturn(s),
+        })),
+        sources: rows.map((s) => ({
+          ...s,
+          lastEventAt: by.has(s.id) ? new Date(by.get(s.id)!.at).toISOString() : null,
+          lastDay: by.get(s.id)?.day ?? 0,
+          everSent: sent.has(s.id),
+          tag:
+            s.type === "browser" ? snippet(s.writeKey, s.collectHost ? `https://${s.collectHost}` : undefined) : null,
+          ...(s.type === "browser" && { collector }),
+          ...(asksConsent(s.module) && { asks: true }),
+          ...(connectors[s.module ?? ""]?.kind === "page" && {
+            page: {
+              month: heard.get(s.id)?.n ?? 0,
+              at: heard.get(s.id)?.at ? new Date(heard.get(s.id)!.at!).toISOString() : null,
+            },
+          }),
+          ...((connectors[s.module ?? ""]?.kind === "costs" || costs.get(s.id)?.spend) && {
+            cost: {
+              spend: costs.get(s.id)?.spend ?? null,
+              currency: costs.get(s.id)?.currency ?? null,
+              readAt: costs.get(s.id)?.at ? new Date(costs.get(s.id)!.at!).toISOString() : null,
+              error: costs.get(s.id)?.error ?? null,
+            },
+          }),
+        })),
+      }),
+    );
   });
 
   w.post("/sources", async (c) => {
@@ -362,14 +366,16 @@ export function sourceSetupRoutes(deps: ApiDeps) {
     const id = c.req.param("id");
     if (!z.uuid().safeParse(id).success) throw new ApiError(404, "no such source");
     return c.json(
-      await c.get("ws")(async (tx) => {
-        const [cur] = await tx
-          .select()
-          .from(sources)
-          .where(and(eq(sources.workspaceId, m.workspaceId), eq(sources.id, id), isNull(sources.removedAt)));
-        if (!cur) throw new ApiError(404, "no such source");
-        return removal(deps, tx, cur);
-      }),
+      answer<Removal>(
+        await c.get("ws")(async (tx) => {
+          const [cur] = await tx
+            .select()
+            .from(sources)
+            .where(and(eq(sources.workspaceId, m.workspaceId), eq(sources.id, id), isNull(sources.removedAt)));
+          if (!cur) throw new ApiError(404, "no such source");
+          return removal(deps, tx, cur);
+        }),
+      ),
     );
   });
 

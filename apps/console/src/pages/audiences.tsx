@@ -129,19 +129,28 @@ function leaf(l: Line): AudienceRule {
   if (l.kind === "audience") return { audience: l.audience };
   if (l.kind === "trait") {
     const v = l.value.trim();
-    if (l.op === "exists") return { trait: l.trait, op: l.op };
-    if (l.op === "withinDays" || l.op === "olderThanDays") return { trait: l.trait, op: l.op, days: Number(v) };
-    if (["gt", "gte", "lt", "lte"].includes(l.op)) return { trait: l.trait, op: l.op, value: Number(v) };
-    if (l.op === "in")
-      return {
-        trait: l.trait,
-        op: l.op,
-        value: v
+    const { trait, op } = l;
+    switch (op) {
+      case "exists":
+        return { trait, op };
+      case "withinDays":
+      case "olderThanDays":
+        return { trait, op, days: Number(v) };
+      case "gt":
+      case "gte":
+      case "lt":
+      case "lte":
+        return { trait, op, value: Number(v) };
+      case "in": {
+        const value = v
           .split(",")
           .map((x) => x.trim())
-          .filter(Boolean),
-      };
-    return { trait: l.trait, op: l.op, value: v };
+          .filter(Boolean);
+        return { trait, op, value };
+      }
+      default:
+        return { trait, op, value: v };
+    }
   }
   return {
     event: l.event,
@@ -177,8 +186,7 @@ function toLines(rule: AudienceRule): { match: "all" | "any"; lines: Line[] } | 
         not,
         trait: x.trait,
         op: x.op,
-        value:
-          x.days !== undefined ? String(x.days) : Array.isArray(x.value) ? x.value.join(", ") : String(x.value ?? ""),
+        value: "days" in x ? String(x.days) : "value" in x ? [x.value].flat().join(", ") : "",
       });
     else {
       const [prop, value] = Object.entries(x.where ?? {})[0] ?? ["", ""];

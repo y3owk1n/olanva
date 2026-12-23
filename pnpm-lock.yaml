@@ -218,6 +218,9 @@ importers:
       '@modelcontextprotocol/server':
         specifier: 2.6.0
         version: 2.6.0
+      '@olanva/api-types':
+        specifier: workspace:*
+        version: link:../../packages/api-types
       '@olanva/auth':
         specifier: workspace:*
         version: link:../../packages/auth
@@ -316,6 +319,9 @@ importers:
       '@fontsource-variable/jetbrains-mono':
         specifier: 5.3.1
         version: 5.3.1
+      '@olanva/api-types':
+        specifier: workspace:*
+        version: link:../../packages/api-types
       '@olanva/consent':
         specifier: workspace:*
         version: link:../../packages/consent
@@ -1212,6 +1218,15 @@ importers:
       tsdown:
         specifier: 0.23.11
         version: 0.23.11(tsx@4.23.16)(typescript@7.1.2)
+
+  packages/api-types:
+    dependencies:
+      '@olanva/config':
+        specifier: workspace:*
+        version: link:../config
+      '@olanva/plugin-kit':
+        specifier: workspace:*
+        version: link:../plugin-kit
 
   packages/auth:
     dependencies:

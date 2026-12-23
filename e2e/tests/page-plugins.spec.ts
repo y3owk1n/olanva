@@ -25,7 +25,7 @@ const page_ = (path: string, html: string) =>
     type: "text/html",
     body: `<!doctype html><title>Shop</title>${html}${snippet(site.writeKey)}`,
   });
-const connect = async (module: string, settings: object = {}) =>
+const connect = async (module: string, settings: Record<string, unknown> = {}) =>
   (
     await asSystem(site.t.db, (tx) =>
       tx

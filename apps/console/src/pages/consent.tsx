@@ -104,8 +104,8 @@ export function ConsentPage() {
       const c = structuredClone(before.c);
       const i = structuredClone(before.i);
       fn(c, i);
-      if (JSON.stringify(c) !== JSON.stringify(before.c)) cfg.consent = c;
-      if (JSON.stringify(i) !== JSON.stringify(before.i)) cfg.identity = i;
+      if (JSON.stringify(c) !== JSON.stringify(before.c)) cfg.consent = c as NonNullable<Config["consent"]>;
+      if (JSON.stringify(i) !== JSON.stringify(before.i)) cfg.identity = i as NonNullable<Config["identity"]>;
       return cfg;
     });
 

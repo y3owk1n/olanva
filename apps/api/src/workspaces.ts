@@ -1,4 +1,5 @@
 // Who is asking, the workspaces they are in, and new ones.
+import type { Me, Workspace } from "@olanva/api-types";
 import { randomBytes } from "node:crypto";
 import { access, asSystem, members, workspaceGroups, workspaces } from "@olanva/db";
 import { asc, eq } from "drizzle-orm";
@@ -6,7 +7,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { logged, owesTwoStep } from "./accounts.js";
 import { body } from "./body.js";
-import { type ApiDeps, ApiError, type Env } from "./context.js";
+import { answer, type ApiDeps, ApiError, type Env } from "./context.js";
 import { CURRENCY } from "./money.js";
 import { rulesFor } from "./rules.js";
 import { partsIn, readSetup, useSetup } from "./setups.js";
@@ -17,13 +18,15 @@ export function workspaceRoutes(deps: ApiDeps) {
     const a = c.get("actor");
     const session = a.keyWorkspace ? null : await deps.auth.api.getSession({ headers: c.req.raw.headers });
     // Whether they have a second step, and still have to add one (B298).
-    return c.json({
-      email: a.email,
-      instanceAdmin: a.instanceAdmin,
-      mail: deps.mail ?? false,
-      twoStep: session?.user.twoFactorEnabled ?? false,
-      owesTwoStep: session ? await owesTwoStep(deps.db, session) : false,
-    });
+    return c.json(
+      answer<Me>({
+        email: a.email,
+        instanceAdmin: a.instanceAdmin,
+        mail: deps.mail ?? false,
+        twoStep: session?.user.twoFactorEnabled ?? false,
+        owesTwoStep: session ? await owesTwoStep(deps.db, session) : false,
+      }),
+    );
   });
 
   // B142: only the workspaces the user belongs to.
@@ -55,11 +58,13 @@ export function workspaceRoutes(deps: ApiDeps) {
         ] as const,
     );
     // rules: the least it may ask for, by its company (B312).
-    return c.json({
-      workspaces: rows
-        .filter((w) => !a.keyWorkspace || w.id === a.keyWorkspace)
-        .map((w) => ({ ...w, rules: rules.get(w.id)! })),
-    });
+    return c.json(
+      answer<{ workspaces: Workspace[] }>({
+        workspaces: rows
+          .filter((w) => !a.keyWorkspace || w.id === a.keyWorkspace)
+          .map((w) => ({ ...w, rules: rules.get(w.id)! })),
+      }),
+    );
   });
 
   r.post("/workspaces", async (c) => {

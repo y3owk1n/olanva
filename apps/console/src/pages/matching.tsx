@@ -265,7 +265,7 @@ function Two({ p, currency, edit }: { p: Alike; currency: string | null; edit: b
   );
 }
 
-type Identity = { limits?: Record<string, number>; blocklist?: string[]; traits?: Record<string, string[]> };
+type Identity = Partial<NonNullable<Config["identity"]>>;
 const USUAL = 5;
 const HOW_MANY = [1, 2, USUAL, 10];
 
@@ -277,15 +277,16 @@ function Rules({ edit }: { edit: boolean }) {
   const [detail, setDetail] = useState("");
   if (!draft.data) return null;
   const now = (draft.data.config.identity ?? {}) as Identity;
-  const change = (fn: (i: Required<Identity>) => void) =>
+  const change = (fn: (i: NonNullable<Config["identity"]>) => void) =>
     draft.save.mutate((c: Config) => {
       const i = structuredClone({
         ...DEFAULT_IDENTITY,
         limits: {},
+        priority: [],
         blocklist: [],
         traits: {},
-        ...(c.identity as object | undefined),
-      }) as Required<Identity>;
+        ...c.identity,
+      });
       fn(i);
       c.identity = i;
       return c;

@@ -1,3 +1,4 @@
+import type { Profile, ProfileActivity, RecentPerson } from "@olanva/api-types";
 import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { Hono } from "hono";
@@ -16,7 +17,7 @@ import {
   traits,
   type Tx,
 } from "@olanva/db";
-import { ApiError, need, type ApiDeps, type Env } from "./context.js";
+import { answer, ApiError, need, type ApiDeps, type Env } from "./context.js";
 import { channelOf, happened, reportingCurrency } from "@olanva/insights";
 import { published } from "./drafts.js";
 
@@ -95,7 +96,7 @@ export function profileRoutes(deps: ApiDeps) {
         })
       : null;
     if (!found) throw new ApiError(404, `no profile has ${type} ${raw}`);
-    return c.json({ profile: found });
+    return c.json(answer<{ profile: Profile }>({ profile: found }));
   });
 
   // B214, B273: known people, by who was here last, who spent the most or who is new, or whose name or
@@ -173,7 +174,7 @@ export function profileRoutes(deps: ApiDeps) {
         })),
       };
     });
-    return c.json(out);
+    return c.json(answer<{ people: RecentPerson[] }>(out));
   });
 
   w.get("/profiles/:id", async (c) => {
@@ -189,7 +190,7 @@ export function profileRoutes(deps: ApiDeps) {
       return p ? view(tx, ws, p.mergedInto ?? p.id) : null;
     });
     if (!found) throw new ApiError(404, "no such profile");
-    return c.json({ profile: found });
+    return c.json(answer<{ profile: Profile }>({ profile: found }));
   });
 
   // B214: what a person did and where they are, for the console's profile page.
@@ -265,7 +266,7 @@ export function profileRoutes(deps: ApiDeps) {
       };
     });
     if (!found) throw new ApiError(404, "no such profile");
-    return c.json(found);
+    return c.json(answer<ProfileActivity>(found));
   });
   return w;
 }

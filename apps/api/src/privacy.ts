@@ -1,3 +1,4 @@
+import type { PrivacyRequest } from "@olanva/api-types";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -5,7 +6,7 @@ import { ID_TYPE } from "@olanva/config";
 import { privacyRequests } from "@olanva/db";
 import { audit } from "./audit.js";
 import { body } from "./body.js";
-import { ApiError, need, type ApiDeps, type Env } from "./context.js";
+import { answer, ApiError, need, type ApiDeps, type Env } from "./context.js";
 
 const request = z.object({
   kind: z.enum(["erase", "export"]),
@@ -70,10 +71,12 @@ export function privacyRoutes(deps: ApiDeps) {
         .limit(50),
     );
     const last = rows.at(-1);
-    return c.json({
-      requests: rows.map((r) => view(r.row)),
-      next: rows.length === 50 && last ? `${last.at}|${last.row.id}` : null,
-    });
+    return c.json(
+      answer<{ requests: PrivacyRequest[]; next: string | null }>({
+        requests: rows.map((r) => view(r.row)),
+        next: rows.length === 50 && last ? `${last.at}|${last.row.id}` : null,
+      }),
+    );
   });
   w.get("/privacy/requests/:id", async (c) => {
     const m = c.get("member");

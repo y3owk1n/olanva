@@ -1,3 +1,5 @@
+import { answer } from "./context.js";
+import type { Overview } from "@olanva/api-types";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { access, alerts, asSystem, plugins, sources } from "@olanva/db";
@@ -85,7 +87,7 @@ export function overviewRoutes(deps: ApiDeps) {
       }
       return list;
     });
-    return c.json({ at: now, workspaces: out });
+    return c.json(answer<{ at: string; workspaces: Overview[] }>({ at: now, workspaces: out }));
   });
   return api;
 }

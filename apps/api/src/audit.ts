@@ -1,8 +1,9 @@
+import type { AuditEntry } from "@olanva/api-types";
 import { type Tx, auditLog } from "@olanva/db";
 import { and, desc, eq, lt } from "drizzle-orm";
 import { Hono } from "hono";
 import { csv } from "./accounts.js";
-import { type Actor, type Env, need } from "./context.js";
+import { answer, type Actor, type Env, need } from "./context.js";
 
 // B125: every edit, publish, rollback, replay and erasure.
 export async function audit(
@@ -35,7 +36,12 @@ export function auditRoutes() {
         .orderBy(desc(auditLog.id))
         .limit(50),
     );
-    return c.json({ entries: rows, next: rows.length === 50 ? String(rows.at(-1)!.id) : null });
+    return c.json(
+      answer<{ entries: AuditEntry[]; next: string | null }>({
+        entries: rows,
+        next: rows.length === 50 ? String(rows.at(-1)!.id) : null,
+      }),
+    );
   });
 
   // B300: all of it, for the company's own records.

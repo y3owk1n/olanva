@@ -6,7 +6,7 @@ import { alertRules, workspaces, type Tx } from "@olanva/db";
 import { audit } from "./audit.js";
 import { keptFrom } from "./availability.js";
 import { body } from "./body.js";
-import { ApiError, need, type Actor, type ApiDeps, type Env } from "./context.js";
+import { answer, ApiError, need, type Actor, type ApiDeps, type Env } from "./context.js";
 import { draftView, published, putDraft } from "./drafts.js";
 
 export const partsIn = z.array(z.enum(SETUP_PARTS)).min(1).max(SETUP_PARTS.length).optional();
@@ -64,31 +64,33 @@ export function setupRoutes(deps: ApiDeps) {
     const parts = partsIn.safeParse(c.req.query("parts")?.split(",").filter(Boolean));
     if (!parts.success) throw new ApiError(400, `parts are ${SETUP_PARTS.join(", ")}`);
     return c.json(
-      await c.get("ws")(async (tx) => {
-        const [me] = await tx.select().from(workspaces).where(eq(workspaces.id, ws));
-        const { config } = await published(tx, ws);
-        const rules = await tx.select().from(alertRules).where(eq(alertRules.workspaceId, ws));
-        // Who hears of an alert is this client's, and so is a source.
-        const alerts = rules.flatMap(({ name, kind, destination, event, window, threshold, direction }) =>
-          kind !== "dead" && kind !== "volume"
-            ? []
-            : [
-                {
-                  name,
-                  kind,
-                  window,
-                  threshold,
-                  direction,
-                  ...(destination && { destination }),
-                  ...(event && { event }),
-                },
-              ],
-        );
-        return bareSetup(
-          { olanva: "setup", version: 1, name: me!.name, kind: me!.kind, buyers: me!.buyers, config, alerts },
-          parts.data,
-        );
-      }),
+      answer<{ setup: Setup; left: Left[] }>(
+        await c.get("ws")(async (tx) => {
+          const [me] = await tx.select().from(workspaces).where(eq(workspaces.id, ws));
+          const { config } = await published(tx, ws);
+          const rules = await tx.select().from(alertRules).where(eq(alertRules.workspaceId, ws));
+          // Who hears of an alert is this client's, and so is a source.
+          const alerts = rules.flatMap(({ name, kind, destination, event, window, threshold, direction }) =>
+            kind !== "dead" && kind !== "volume"
+              ? []
+              : [
+                  {
+                    name,
+                    kind,
+                    window,
+                    threshold,
+                    direction,
+                    ...(destination && { destination }),
+                    ...(event && { event }),
+                  },
+                ],
+          );
+          return bareSetup(
+            { olanva: "setup", version: 1, name: me!.name, kind: me!.kind, buyers: me!.buyers, config, alerts },
+            parts.data,
+          );
+        }),
+      ),
     );
   });
 
