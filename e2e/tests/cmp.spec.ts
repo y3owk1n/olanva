@@ -76,7 +76,7 @@ test.beforeAll(async () => {
   }
 });
 test.afterAll(async () => {
-  for (const s of sites.values()) await s.close();
+  await Promise.all([...sites.values()].map((s) => s.close()));
 });
 
 for (const [name, c] of Object.entries(CMPS)) {

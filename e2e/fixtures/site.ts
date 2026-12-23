@@ -68,7 +68,10 @@ export async function startSite(opts: { now?: () => Date } = {}): Promise<Site> 
       return events;
     },
     close: async () => {
-      await new Promise((r) => server.close(r));
+      const closed = new Promise((r) => server.close(r));
+      // A page can still be holding one open.
+      if ("closeAllConnections" in server) server.closeAllConnections();
+      await closed;
       await t.drop();
     },
   };
