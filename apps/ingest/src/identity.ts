@@ -1,4 +1,4 @@
-import { decodeOlConsent, decodeOlId, encodeOlId, parseCookies, type ClickIds, type OlId } from "@olanva/cookies";
+import { cookieValues, decodeOlConsent, decodeOlId, encodeOlConsent, encodeOlId, type OlConsent, type ClickIds, type OlId } from "@olanva/cookies";
 import { uuidv7 } from "@olanva/ids";
 
 // 400 days is Chrome's ceiling (D5).
@@ -6,12 +6,32 @@ const MAX_AGE = 400 * 24 * 60 * 60;
 // B6: a new session after 30 minutes without an event.
 const SESSION_GAP = 30 * 60 * 1000;
 
-// Host only, for every path, so the site's backend gets it too (fromRequest).
-export const cookie = (name: string, value: string, maxAge = MAX_AGE) => `${name}=${value}; Path=/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Lax`;
+// For every path, so the site's backend gets it too (fromRequest). On the host alone, or on the
+// domain the business's sites share (B330).
+export const cookie = (name: string, value: string, maxAge = MAX_AGE, domain?: string) => `${name}=${value}; Path=/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Lax${domain ? `; Domain=${domain}` : ""}`;
 
-export function readCookies(header: string | undefined) {
-  const c = parseCookies(header);
-  return { id: decodeOlId(c["ol_id"]), consent: decodeOlConsent(c["ol_consent"]) };
+// B330: what the browser keeps, where its sites share a domain or not. A cookie from before they did is
+// still on the host alone, where it would hide the shared one, so it is taken in and then cleared.
+export function readCookies(header: string | undefined, domain?: string) {
+  const ids = cookieValues(header, "ol_id").flatMap((v) => decodeOlId(v) ?? []);
+  const consents = cookieValues(header, "ol_consent").flatMap((v) => decodeOlConsent(v) ?? []);
+  const mine = <T extends { d?: string }>(l: T[]) => l.find((x) => x.d === domain) ?? l[0];
+  const alone = (l: { d?: string }[]) => domain !== undefined && l.some((x) => x.d !== domain);
+  const id = mine(ids);
+  return {
+    id: id && ids.reduce((a, b) => (a === b ? a : withClicksOf(a, b)), id),
+    // Other ids this same browser has.
+    others: [...new Set(ids.map((x) => x.a))].filter((a) => a !== id?.a),
+    consent: mine(consents),
+    clear: [...(alone(ids) ? ["ol_id"] : []), ...(alone(consents) ? ["ol_consent"] : [])].map((n) => cookie(n, "", 0)),
+  };
+}
+
+// One id with the ad clicks of another this browser turned out to have, the later of each.
+export function withClicksOf(id: OlId, other: OlId): OlId {
+  const c = { ...id.c };
+  for (const [k, v] of Object.entries(other.c ?? {}) as [keyof ClickIds, { v: string; t: number }][]) if (!c[k] || v.t > c[k].t) c[k] = v;
+  return { ...id, ...(Object.keys(c).length && { c }) };
 }
 
 // The id seen now: its session continued, or a new one after the gap.
@@ -52,5 +72,7 @@ export function clicksOf(id: OlId, now: number): { clickIds: ClickIds; clickSeen
   return Object.keys(clickIds).length ? { clickIds, clickSeen } : undefined;
 }
 
-export const idCookie = (id: OlId) => cookie("ol_id", encodeOlId(id));
+const on = <T extends { d?: string }>({ d: _, ...v }: T, domain?: string) => ({ ...v, ...(domain && { d: domain }) });
+export const idCookie = (id: OlId, domain?: string) => cookie("ol_id", encodeOlId(on(id, domain) as OlId), MAX_AGE, domain);
+export const consentCookie = (v: OlConsent, domain?: string) => cookie("ol_consent", encodeOlConsent(on(v, domain) as OlConsent), MAX_AGE, domain);
 export const sessionOf = (id: OlId) => (id.s ? { id: id.s.id, startedAt: new Date(id.s.st).toISOString() } : undefined);

@@ -1173,3 +1173,20 @@ A key acts as the person who made it, and an owner's can publish. An assistant's
 settings file and its reader takes in text strangers wrote, such as a campaign's name in an address.
 So its key is a kind of its own that opens the reports and nothing else, whoever made it. The
 assistant asks through the api's own routes, so there is no second place that decides who sees what.
+
+## D57. Several sites are one workspace, and a link carries a visitor between domains
+
+A business has a shop, landing pages and often a second domain. An ad opens one and the sale is on
+another, so with an id for each the ad earns nothing. A workspace for each site would make that
+permanent, as people are never joined across workspaces (D22). So the sites share one.
+
+Subdomains share a cookie, only on a domain that is one of the sites itself. The parent of two
+landing pages can be a builder's, shared by thousands, and browsers drop a cookie set there.
+
+Two domains can't share one, so a clicked link carries the id. It is sealed by the collector, so
+nobody can read it or make one. A sealed one could still be sent to someone else, to have them
+counted as the sender, so the page takes it only when the browser says they came from one of
+the business's own sites, and within two minutes. A site that tells the browser to send no referrer
+goes without. The id is asked for in the address and not after a `#`, as an app that routes by `#`
+would open the wrong page. The script names the business's sites to do this, so a site nobody
+should hear of belongs in a workspace of its own.

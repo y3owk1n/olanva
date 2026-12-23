@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import { gunzipSync } from "node:zlib";
 import { GetObjectCommand, ListObjectsV2Command } from "@aws-sdk/client-s3";
@@ -31,7 +32,7 @@ export async function startSite(opts: { now?: () => Date } = {}): Promise<Site> 
   const files = new Map<string, { type: string; body: string; headers?: Record<string, string> }>();
   const backend = new Map<string, (req: Request) => Promise<Response>>();
   const app = new Hono();
-  app.route("/_e", createIngest(t.db, opts.now ? { now: opts.now } : {}));
+  app.route("/_e", createIngest(t.db, { secretKey: randomBytes(32), ...(opts.now && { now: opts.now }) }));
   app.post("*", (c) => backend.get(c.req.path)?.(c.req.raw) ?? c.notFound());
   app.get("*", (c) => {
     const f = files.get(c.req.path);

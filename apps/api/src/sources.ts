@@ -69,7 +69,7 @@ export function sourceRoutes(deps: ApiDeps) {
       }
     };
     const origins = await Promise.all(
-      s.origins.slice(0, 5).map(async (origin) => {
+      s.origins.slice(0, 20).map(async (origin) => {
         const base = s.collectHost ? `https://${s.collectHost}` : `${origin}/_e`;
         const [page, sdk] = await Promise.all([get(origin), get(`${base}/v1/sdk.js?k=${encodeURIComponent(s.writeKey)}`)]);
         return { origin, loads: page !== undefined, tag: !!page && page.includes("/v1/sdk.js") && page.includes(s.writeKey), forward: !!sdk && sdk.includes(m.workspaceId) };

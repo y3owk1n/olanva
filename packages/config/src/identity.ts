@@ -62,6 +62,8 @@ export function identifiersOf(body: Body, rules: IdentityRules, country: string 
     if (!out.some((i) => i.type === type && i.value === value)) out.push({ type, value });
   };
   if (ctx["ephemeral"] !== true) add("anonymous_id", str(body["anonymousId"]));
+  // The same browser on another of the business's sites, as the collector found (B330).
+  if (ctx["ephemeral"] !== true) for (const x of Array.isArray(ctx["sameAs"]) ? ctx["sameAs"].slice(0, 10) : []) add("anonymous_id", str(x));
   add("user_id", str(body["userId"]));
   add("email", traitOf("email"));
   add("phone", traitOf("phone"));

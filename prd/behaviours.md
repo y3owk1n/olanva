@@ -22,9 +22,16 @@ payload a destination module produces. The tag is the build order step in
   under the partition for its source and receive hour.
 - B5 [4] The first response that carries the identity purpose as granted
   sets `ol_id`, `HttpOnly`, `Secure`, `SameSite=Lax`, on the request's host
-  with a 400 day max age. Every later response refreshes its expiry. Before
+  with a 400 day max age. Sites that share a domain have it on that (B330). Every later
+  response refreshes its expiry. Before
   that purpose is granted, or after it is denied, no `ol_id` is set and
   events carry a page-scoped anonymous id marked `ephemeral`.
+- B330 [4] A visitor is one person across a workspace's sites. A site and its subdomains share
+  `ol_id` and `ol_consent` on the site's domain, once both are the workspace's. A link clicked to
+  another of its domains takes the visitor's id and ad clicks along, sealed, when they allowed an
+  id, and is taken there only within two minutes, from a visitor the browser says came from one of
+  those sites, who allows an id there too. An id they already had there joins the two. The address
+  is clean again before anything reads it.
 - B13 [4] A response to a consent answer that changes consent sets
   `ol_consent` with the granted purposes, the time and the config version.
   The page sends each answer on its own, so a withdrawal reaches the cookie

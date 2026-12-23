@@ -6,7 +6,7 @@ import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { browserPlan, check, decryptSecrets, identifiersOf, identityRules, pageRules, personalPaths, configSchema, consentPolicy, EMPTY_CONFIG, type Config, type Verdict } from "@olanva/config";
 import { granted, type Policy } from "@olanva/consent";
-import { clientIp, within, encodeOlConsent, parseCookies, PRIVATE_RANGES, vendorCookies, type IpOptions } from "@olanva/cookies";
+import { clientIp, within, parseCookies, PRIVATE_RANGES, vendorCookies, type IpOptions } from "@olanva/cookies";
 import { deriveEventId, uuidv7 } from "@olanva/ids";
 import { connectors, type SourceEvent } from "@olanva/sources";
 import { browserParts, catalogue } from "@olanva/destinations";
@@ -18,7 +18,8 @@ import { batchSchema, connectorEventSchema, eventSchema, lineAad, newEventId, pa
 import { isbot } from "isbot";
 import { countryOf } from "./country.js";
 import { Writer } from "./writer.js";
-import { clicksOf, cookie, idCookie, readCookies, sessionOf, touch, withClicks } from "./identity.js";
+import { clicksOf, consentCookie, cookie, idCookie, readCookies, sessionOf, touch, withClicks, withClicksOf } from "./identity.js";
+import { familiesOf, openPass, passOf, type Family } from "./sites.js";
 
 // ip: which proxies' X-Forwarded-For to believe (OLANVA_TRUSTED_PROXIES).
 // secretKey: OLANVA_SECRET_KEY, to read a connector's signing secret (D19).
@@ -26,7 +27,7 @@ import { clicksOf, cookie, idCookie, readCookies, sessionOf, touch, withClicks }
 // dropBots: leave out what bots send. Off, so a test's own browser counts.
 // perSource: the most events a second one source may send this process, over any ten seconds. None by default.
 export type IngestOptions = { now?: () => Date; ip?: IpOptions; secretKey?: Buffer; cacheMs?: number; perSource?: number; dropBots?: boolean };
-type Published = { config: Config; version: number; policy: Policy; at: number };
+type Published = { config: Config; version: number; policy: Policy; families: Family[]; at: number };
 // configs: the published config per workspace, parsed once a version so plan schemas compile once (D15).
 type Deps = { db: Db; now: () => Date; ip: IpOptions; configs: Map<string, Published>; sources: Map<string, { source: Source | undefined; at: number }>; cacheMs: number; reading: Map<string, Promise<unknown>>; writer: Writer; dropBots: boolean; pace?: Pace; secretKey?: Buffer };
 
@@ -116,17 +117,26 @@ async function readPublished(deps: Deps, workspaceId: string): Promise<Published
     const where = eq(configVersions.workspaceId, workspaceId);
     const [v] = await tx.select({ version: configVersions.version }).from(configVersions).where(where).orderBy(desc(configVersions.version)).limit(1);
     const version = v?.version ?? 0;
+    const sites = await tx.select({ origins: sources.origins }).from(sources).where(and(eq(sources.workspaceId, workspaceId), eq(sources.type, "browser")));
+    const families = familiesOf(sites.flatMap((s) => s.origins));
     const hit = deps.configs.get(workspaceId);
     if (hit?.version === version) {
-      hit.at = performance.now();
+      Object.assign(hit, { families, at: performance.now() });
       return hit;
     }
     const [row] = version ? await tx.select({ body: configVersions.body }).from(configVersions).where(sql`${where} and ${configVersions.version} = ${version}`) : [];
     const config = row ? configSchema.parse(row.body) : EMPTY_CONFIG;
-    const out = { config, version, policy: consentPolicy(config), at: performance.now() };
+    const out = { config, version, policy: consentPolicy(config), families, at: performance.now() };
     deps.configs.set(workspaceId, out);
     return out;
   });
+}
+
+// B330: the domain this site's cookies are shared on. Only for a page posting to its own site, as the
+// browser says it is, since one set for another domain is dropped.
+function domainOf(c: Context, families: Family[]): string | undefined {
+  const name = c.req.header("sec-fetch-site") === "same-origin" ? URL.parse(c.req.header("origin") ?? "")?.hostname : undefined;
+  return name === undefined ? undefined : families.find((f) => f.hosts.includes(name))?.domain;
 }
 
 const gpcOn = (c: Context) => c.req.header("sec-gpc") === "1";
@@ -142,9 +152,10 @@ const withGpc = (policy: Policy, signals: Record<string, any> = {}) => ({
 // of the identity cookie on the events that carry its id (B6, B10). The response refreshes
 // the cookie (B5).
 async function fromBrowser(deps: Deps, c: Context, source: Source, events: (Event & { messageId: string })[]) {
-  const { policy } = await published(deps, source.workspaceId);
+  const { policy, families } = await published(deps, source.workspaceId);
   const gpc = gpcOn(c);
-  const { id, consent } = readCookies(c.req.header("cookie"));
+  const domain = domainOf(c, families);
+  const { id, consent, clear, others } = readCookies(c.req.header("cookie"), domain);
   const now = deps.now().getTime();
   const seen = id && consent?.p.includes(policy.identity.purpose) ? touch(id, now) : undefined;
   const clicks = seen && consent!.p.includes(policy.identity.clickIds.purpose) ? clicksOf(seen, now) : undefined;
@@ -173,7 +184,11 @@ async function fromBrowser(deps: Deps, c: Context, source: Source, events: (Even
     // visitor (B5, B134). Other clients keep their own ids.
     else if (ctx?.["consent"] && e.anonymousId && !ctx["ephemeral"]) e.context = { ...ctx, ephemeral: true };
   }
-  if (seen) c.header("set-cookie", idCookie(seen), { append: true });
+  if (!seen) return;
+  c.header("set-cookie", idCookie(seen, domain), { append: true });
+  // Moved from the host alone to the shared domain. Another id there waits for the page's next answer,
+  // which joins the two, and the consent kept there is moved then too.
+  if (!others.length) for (const v of clear) if (v.startsWith("ol_id=")) c.header("set-cookie", v, { append: true });
 }
 
 // B315: whose events count for nothing: a crawler, a monitor or a script, which has no money to spend,
@@ -247,9 +262,10 @@ async function enqueue(deps: Deps, c: Context | undefined, source: Source, event
   const byId = new Map<string, Event & { messageId: string }>();
   for (const e of events) {
     const event = { ...e, messageId: e.messageId ?? newEventId() };
-    // Only the collector says an event came from a connected app (B186, B187).
-    if (source.type !== "connector" && event.context && "connector" in event.context) {
-      const { connector: _, ...context } = event.context;
+    // Only the collector says an event came from a connected app (B186, B187), or that two ids are one
+    // visitor's (B330).
+    if (source.type !== "connector" && event.context && ("connector" in event.context || "sameAs" in event.context)) {
+      const { connector: _, sameAs: __, ...context } = event.context;
       event.context = context;
     }
     if (!byId.has(event.messageId)) byId.set(event.messageId, event);
@@ -314,6 +330,8 @@ const consentSchema = z.object({
   signals: z.record(z.string(), z.unknown()).optional(),
   // The landing URL's click ids (B10).
   clickIds: z.record(z.string(), z.string().max(500)).optional(),
+  // What a link from another of the business's domains carried (B330).
+  from: z.string().max(8000).optional(),
 });
 
 // collect.shop.com gives shop.com. An address or a bare name keeps its cookies host only.
@@ -366,12 +384,12 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
     const source = await sourceOf(deps, key);
     if (!source) return undefined;
     // The parts this source's published destinations run on the page, then the core (B11, B120).
-    const { config: published_, policy } = await published(deps, source.workspaceId);
+    const { config: published_, policy, families } = await published(deps, source.workspaceId);
     const destinations = source.type === "browser" ? browserPlan(published_, catalogue) : [];
     const parts = [...new Set(destinations.map((d) => d.module))].map(part);
     const rules = source.type === "browser" ? pageRules(published_) : [];
     const formFields = source.type === "browser" ? await visitorFields(db, source.workspaceId) : [];
-    const config = JSON.stringify(JSON.stringify({ workspaceId: source.workspaceId, destinations, consent: policy, rules, formFields, ...(source.currency && { currency: source.currency }) }));
+    const config = JSON.stringify(JSON.stringify({ workspaceId: source.workspaceId, destinations, consent: policy, rules, formFields, ...(families.length > 1 && { sites: families.map((f) => f.hosts) }), ...(source.currency && { currency: source.currency }) }));
     const body = [...parts, sdk.replace(/(["'`])%%OLANVA_CONFIG%%\1/, () => config)].join("\n");
     const etag = `"${createHash("sha256").update(body).digest("base64url").slice(0, 22)}"`;
     const at = performance.now();
@@ -470,40 +488,52 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
       await turnedAway(deps, source, c.req.header("origin"));
       return c.json({ error: "origin not allowed for this source" }, 403);
     }
-    const { policy, version } = await published(deps, source.workspaceId);
+    const { policy, version, families } = await published(deps, source.workspaceId);
+    const domain = domainOf(c, families);
     const now = deps.now().getTime();
     const purposes = granted(policy, parsed.data.purposes, gpcOn(c));
-    const { id, consent } = readCookies(c.req.header("cookie"));
-    if (consent?.p.join() !== purposes.join()) {
-      c.header("set-cookie", cookie("ol_consent", encodeOlConsent({ p: purposes, t: now, cv: String(version) })), { append: true });
-      // D31: a known visitor's changed answer reaches their profile even if no event follows,
-      // as when a denial clears ol_id. The router applies it and sends it nowhere.
-      const signals: Record<string, any> = gpcOn(c) ? withGpc(policy, parsed.data.signals) : (parsed.data.signals ?? {});
-      if (id && (signals["answered"] === true || signals["optedOut"]?.length > 0)) {
-        const over = tooMany(deps, c, source, 1);
-        if (over) return over;
-        const eventId = uuidv7();
-        await asSystem(db, (tx) =>
-          tx.insert(ingestQueue).values({
-            workspaceId: source.workspaceId,
-            sourceId: source.id,
-            eventId,
-            receivedAt: deps.now(),
-            body: { type: "consent", messageId: eventId, anonymousId: id.a, timestamp: deps.now().toISOString(), context: { consent: { purposes, signals } } },
-            ownOrigin: null,
-          }),
-        );
-      }
+    const { id, consent, clear, others } = readCookies(c.req.header("cookie"), domain);
+    for (const v of clear) c.header("set-cookie", v, { append: true });
+    const same = consent?.p.join() === purposes.join();
+    // The same answer keeps when it was given, wherever it is kept from now on.
+    if (!same || consent!.d !== domain) c.header("set-cookie", consentCookie(same ? consent! : { p: purposes, t: now, cv: String(version) }, domain), { append: true });
+
+    const allowed = purposes.includes(policy.identity.purpose);
+    // B330: they came from another of the business's domains, where they have an id already.
+    const from = allowed && parsed.data.from && deps.secretKey ? openPass(deps.secretKey, source.workspaceId, parsed.data.from, now) : undefined;
+    const known = id && from ? withClicksOf(id, from) : (id ?? from);
+    const sameAs = allowed && known ? [...new Set([...others, ...(from ? [from.a] : [])])].filter((a) => a !== known.a) : [];
+
+    // D31: a known visitor's changed answer reaches their profile even if no event follows, as when a
+    // denial clears ol_id. So does another id of theirs, at once, as a cookie saying so could be
+    // written over by a page still leaving. The router applies it and sends it nowhere.
+    const signals: Record<string, any> = gpcOn(c) ? withGpc(policy, parsed.data.signals) : (parsed.data.signals ?? {});
+    if ((known && sameAs.length) || (!same && id && (signals["answered"] === true || signals["optedOut"]?.length > 0))) {
+      const over = tooMany(deps, c, source, 1);
+      if (over) return over;
+      const eventId = uuidv7();
+      const at = same ? { at: new Date(consent!.t).toISOString() } : {};
+      await asSystem(db, (tx) =>
+        tx.insert(ingestQueue).values({
+          workspaceId: source.workspaceId,
+          sourceId: source.id,
+          eventId,
+          receivedAt: deps.now(),
+          body: { type: "consent", messageId: eventId, anonymousId: known!.a, timestamp: deps.now().toISOString(), context: { consent: { purposes, signals, ...at }, ...(sameAs.length && { sameAs }) } },
+          ownOrigin: null,
+        }),
+      );
     }
-    if (!purposes.includes(policy.identity.purpose)) {
-      if (id) c.header("set-cookie", cookie("ol_id", "", 0), { append: true });
+    if (!allowed) {
+      if (id) c.header("set-cookie", cookie("ol_id", "", 0, domain), { append: true });
       return c.json({ purposes, anonymousId: null, session: null });
     }
     // Minted here, never the page's ephemeral id (D5).
     const clicks = purposes.includes(policy.identity.clickIds.purpose);
-    const seen = withClicks(touch(id ?? { a: uuidv7() }, now), parsed.data.clickIds ?? {}, clicks, now);
-    c.header("set-cookie", idCookie(seen), { append: true });
-    return c.json({ purposes, anonymousId: seen.a, session: sessionOf(seen) ?? null });
+    const seen = withClicks(touch(known ?? { a: uuidv7() }, now), parsed.data.clickIds ?? {}, clicks, now);
+    c.header("set-cookie", idCookie(seen, domain), { append: true });
+    const pass = families.length > 1 && deps.secretKey ? { pass: passOf(deps.secretKey, source.workspaceId, seen, now) } : {};
+    return c.json({ purposes, anonymousId: seen.a, session: sessionOf(seen) ?? null, ...pass });
   });
 
   // What browser parts did on the page (B30). The worker matches them to deliveries.

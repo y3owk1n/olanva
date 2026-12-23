@@ -98,6 +98,7 @@ context.clickIds  { gclid?, gbraid?, wbraid?, fbclid?, ttclid?, msclkid?, li_fat
 context.clickSeen { <click id>: <ms when first seen> }, for Meta's fbc (B47)
 context.cookies   { _fbp?, _fbc?, _ttp?, _scid?, _epik?, _ga?, "_ga_<id>"?, _gcl_aw? }
 context.ip, context.userAgent
+context.sameAs    other anonymous ids of this browser, only ever from the collector, on a consent record (B330)
 context.rule      the codeless rule that emitted the event (B164)
 ```
 
@@ -131,6 +132,8 @@ and are bound to the origins the config allows.
 - Waits for consent. Events before the answer wait in page memory and leave
   once it arrives, with the answer attached. They all reach the collector,
   and the router gates them per destination (D11).
+- With several domains in the workspace, adds `ol_from` to a link between them as it is
+  clicked, and takes it from the address on arrival (B330).
 - Runs the browser part of each destination the event's path includes, with
   the same `map` output and event id.
 - Opened from a console link with `#ol-tagger=<token>`, it moves the token
@@ -171,13 +174,16 @@ has no peer address, so pass `{ remoteAddress }` or use `trusted: "all"`.
 Set by the collector from step 4 (D5), read by the server SDK from step 2.
 Host-only on the own-origin path. Through a collect host they carry
 `Domain=` its parent, so the site's own server gets them too.
+On the own-origin path they carry `Domain=` too when the workspace has a site and
+its subdomains (B330), and then say so in `d`, which tells them from one left on the
+host alone. That one is taken in and cleared.
 Both are `1.` then base64url of JSON, so a later version can change the
 shape. They hold identifiers and choices, not credentials, so they are not
 signed.
 
 ```
-ol_id       { a: anonymousId, s: { id, st: startedAtMs, at: lastSeenMs }, c: { gclid: { v, t: capturedAtMs }, ... } }
-ol_consent  { p: [granted purposes], t: decidedAtMs, cv: configVersion }
+ol_id       { a: anonymousId, s: { id, st: startedAtMs, at: lastSeenMs }, c: { gclid: { v, t: capturedAtMs }, ... }, d?: domain }
+ol_consent  { p: [granted purposes], t: decidedAtMs, cv: configVersion, d?: domain }
 ```
 
 ## Config

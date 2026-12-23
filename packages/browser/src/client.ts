@@ -3,6 +3,7 @@ import { deriveEventId, uuidv7 } from "@olanva/ids";
 import { watchCmp } from "./cmp.js";
 import { startCodeless, type CodelessRule } from "./codeless.js";
 import { onPage } from "./navigation.js";
+import { arrived, carry } from "./sites.js";
 import { fillVisitorFields } from "./visitor-field.js";
 
 export const VERSION = "0.0.0";
@@ -26,6 +27,8 @@ export type ClientOptions = {
   formFields?: string[];
   // Counts each page by itself (B328).
   pages?: boolean;
+  // Every host of the business, by who can share a cookie, when there are several (B330).
+  sites?: string[][];
 };
 
 // As @olanva/config's browserPlan gives it.
@@ -115,6 +118,9 @@ function adopt(store: Storage | undefined): Queued[] {
 
 export function createClient(opts: ClientOptions) {
   const opts_ = opts;
+  // Before anything reads the address.
+  let from = arrived(opts.sites);
+  let pass: string | undefined;
   const flushAt = opts.flushAt ?? 10;
   const interval = opts.flushInterval ?? 2000;
   const url = `${opts.endpoint.replace(/\/$/, "")}/v1/batch`;
@@ -386,18 +392,20 @@ export function createClient(opts: ClientOptions) {
       await sending;
       // Events tracked before this answer leave first, under the cookie they were tracked with (B55).
       while (await flush(true));
-      let reply: { purposes: string[]; anonymousId: string | null } = {
+      let reply: { purposes: string[]; anonymousId: string | null; pass?: string } = {
         purposes: granted(rules, purposes, (navigator as { globalPrivacyControl?: boolean }).globalPrivacyControl === true),
         anonymousId: null,
       };
       try {
-        const res = await fetch(consentUrl, { method: "POST", credentials: "include", headers: { "content-type": "text/plain" }, body: JSON.stringify({ writeKey: opts.writeKey, purposes, signals, clickIds }) });
+        const res = await fetch(consentUrl, { method: "POST", credentials: "include", headers: { "content-type": "text/plain" }, body: JSON.stringify({ writeKey: opts.writeKey, purposes, signals, clickIds, ...(from && { from }) }) });
         if (res.ok) reply = (await res.json()) as typeof reply;
       } catch {
         // offline, the page's own reading stands
       }
       answering = false;
       answer = { purposes: reply.purposes, signals };
+      pass = reply.pass;
+      if (reply.anonymousId) from = undefined;
       // Loaded vendor tags hear each answer, so their own automatic events stop on a withdrawal (B55).
       for (const d of opts.destinations ?? []) if (loaded.has(d.name)) parts()[d.module]?.consent?.(allows(reply.purposes, d.purposes), d.settings);
       who = reply.anonymousId ? { anonymousId: reply.anonymousId, ephemeral: false } : { anonymousId: pageId, ephemeral: true };
@@ -470,6 +478,7 @@ export function createClient(opts: ClientOptions) {
       if (f) enqueue(f(args), timestamp, method === "track" ? eventId(String(args[0]), args[2] as TrackOptions | undefined) : uuidv7());
     },
   };
+  carry(opts.sites, () => pass);
   // A page is its path, or its #/path in an app that routes by one. What follows a ? sorts and filters.
   if (opts.pages)
     onPage(

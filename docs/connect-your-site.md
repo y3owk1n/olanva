@@ -92,6 +92,23 @@ Call it **on every page**: as the visitor answers, and again from the answer you
 banner remembers on each page after that. Events wait until it is called, so a
 page that never does looks as if it sends nothing.
 
+## Several sites
+
+A shop, its landing pages and a second brand site can share one workspace. Add each address
+to the website under Sources, put the same tag on each, and forward `/_e/` on each. Performance
+then compares them, and an ad that opens one gets the credit for a sale on another.
+
+- **Subdomains**, such as `lp.shop.example` and `shop.example`, know a visitor as one by
+  themselves, as long as both are listed.
+- **Another domain** gets the visitor through the link. Clicking an ordinary link from one
+  of your sites to another is enough. A button that opens the page with JavaScript, or a form
+  that posts there, isn't followed.
+- Don't set `Referrer-Policy: no-referrer` on them. The next site checks where a visitor
+  came from before it takes their id.
+- Each site asks for consent as usual. Without a yes on both, nothing is carried over.
+
+Every site's script lists the addresses of the others.
+
 ## Events from your server
 
 Add a server source. You get a write key and a secret, shown once.

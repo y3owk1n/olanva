@@ -7,9 +7,11 @@ export type OlId = {
   a: string;
   s?: { id: string; st: number; at: number };
   c?: Partial<Record<keyof ClickIds, { v: string; t: number }>>;
+  // The domain it is shared on by the business's sites (B330).
+  d?: string;
 };
 
-export type OlConsent = { p: string[]; t: number; cv: string };
+export type OlConsent = { p: string[]; t: number; cv: string; d?: string };
 
 function toBase64Url(s: string): string {
   let bin = "";
@@ -47,6 +49,11 @@ export function decodeOlId(raw: string | undefined): OlId | undefined {
 export function decodeOlConsent(raw: string | undefined): OlConsent | undefined {
   const v = decode(raw) as OlConsent | undefined;
   return v && Array.isArray(v.p) && v.p.every((p) => typeof p === "string") ? v : undefined;
+}
+
+// Every value a cookie was sent with. One set for a host and one for its domain both come.
+export function cookieValues(header: string | null | undefined, name: string): string[] {
+  return (header ?? "").split(";").flatMap((part) => (part.slice(0, part.indexOf("=")).trim() === name ? [part.slice(part.indexOf("=") + 1).trim()] : []));
 }
 
 export function parseCookies(header: string | null | undefined): Record<string, string> {

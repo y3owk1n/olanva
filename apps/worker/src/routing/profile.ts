@@ -223,7 +223,8 @@ export async function touch(c: Pick<Ctx, "tx" | "ws">, profile: string): Promise
 // Whether an event may link anything: its visitor allowed being remembered, or no browser asked.
 export function links(body: Body, config: Config | undefined): boolean {
   const purposes = body["context"]?.["consent"]?.["purposes"];
-  return body["type"] !== "consent" && (!Array.isArray(purposes) || purposes.includes(config?.identity?.purpose ?? "analytics"));
+  // The record of an answer links only when it says two ids are one browser's (B330).
+  return (body["type"] !== "consent" || Array.isArray(body["context"]?.["sameAs"])) && (!Array.isArray(purposes) || purposes.includes(config?.identity?.purpose ?? "analytics"));
 }
 
 // The daily row an event adds one to (D25), by its own day. Counted by the properties the config
