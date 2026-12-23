@@ -317,6 +317,8 @@ Each vendor's API, read 2026-12-21 from its own docs, with every URL, in
 - `sms-whatsapp-channels.md`: Twilio, Vonage, WhatsApp Cloud API
 
 Umami's features, read 2026-12-23 and set against ours, are in `umami.md` there.
+The attribution tools marketers would weigh against Olanva, and its gaps beside them, are
+in `attribution-tools.md`.
 
 What shapes the build:
 

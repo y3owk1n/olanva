@@ -1,7 +1,7 @@
 # Product Marketing Context
 
-**Document version:** v1
-**Last updated:** 2026-12-22
+**Document version:** v2
+**Last updated:** 2026-12-23
 
 Agreed with the owner: the category, the one-liner and agencies first (D41).
 Everything marked *guess* is ours, and no customer has confirmed it yet.
@@ -82,6 +82,13 @@ happens somewhere the ad platform can't see.
 
 **Direct:** Triple Whale, Northbeam, Hyros. They have more attribution models, and
 real customers. They are closed, hosted and paid.
+
+**Open source:** Virling. Revenue by channel, on your own server, and easier to install.
+Young. It names no ad costs, no CRM or offline sales, and nothing sent back to ad tools.
+So never say Olanva is the only open source one.
+
+**Leads:** Ruler, WhatConverts, CallRail. They have phone calls and a list of leads to mark,
+which Olanva doesn't. Hosted and paid.
 
 **Secondary:** Stape, Elevar, server-side GTM. They get events to ad tools, and
 don't say what made the sale.
@@ -178,4 +185,5 @@ manager means it doesn't.
 
 ## Changelog
 
+- v2 (2026-12-23): Added Virling and the lead tools to the competitors, after reading their pages. Olanva is not the only open source one.
 - v1 (2026-12-22): Moved from "customer data platform" to "marketing attribution that also feeds your ad tools", with small agencies first. Judgement and desk research, no interviews.
