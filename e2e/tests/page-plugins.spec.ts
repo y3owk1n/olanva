@@ -172,6 +172,18 @@ test("B347 a buyer is asked once how they heard, right after the order or on the
   await expect.poll(() => said("page").length, { timeout: 10_000 }).toBe(2);
   await expect(card).toHaveCount(0);
 
+  // A site that says thank you in a window of its own. The card is over it, and stays when it closes.
+  page_("/popup", `<dialog id="d" style="width:300px">Thank you<button onclick="this.closest('dialog').close()">Done</button></dialog><button id="buy" onclick="d.showModal(); olanva.track('Order Completed')">Buy</button>`);
+  const third = await (await browser.newContext()).newPage();
+  const heard = sent(third);
+  await third.goto(`${site.origin}/popup`);
+  await third.locator("#buy").click();
+  const over = third.getByRole("dialog", { name: "How did you hear about us?" });
+  await over.getByRole("button", { name: "Autre" }).click();
+  await third.getByRole("button", { name: "Done" }).click();
+  await over.getByRole("button", { name: "A friend" }).click();
+  await expect.poll(() => heard("track", "Heard About Us").map((e) => e.properties["answer"]), { timeout: 10_000 }).toEqual(["A friend"]);
+
   // Someone else, with words of their own, by the page alone.
   const other = await (await browser.newContext()).newPage();
   const theirs = sent(other);

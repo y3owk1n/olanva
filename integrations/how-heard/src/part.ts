@@ -4,8 +4,8 @@ import type { Settings } from "./index.js";
 // Set once someone answered or closed it, so they are never asked again.
 const DONE = "ol_heard";
 const STYLE = `
-:host { all: initial; }
-.card { position: fixed; z-index: 2147483000; right: 20px; bottom: 20px; box-sizing: border-box; width: min(340px, calc(100vw - 24px)); padding: 18px; border-radius: 16px; background: #fff; color: #2f2428; font: 15px/1.45 system-ui, sans-serif; box-shadow: 0 1px 2px rgb(47 36 40 / .12), 0 12px 32px rgb(47 36 40 / .18); animation: in 240ms cubic-bezier(.23, 1, .32, 1); }
+:host { all: initial; position: fixed; z-index: 2147483000; inset: auto 20px 20px auto; }
+.card { position: relative; box-sizing: border-box; width: min(340px, calc(100vw - 24px)); padding: 18px; border-radius: 16px; background: #fff; color: #2f2428; font: 15px/1.45 system-ui, sans-serif; box-shadow: 0 1px 2px rgb(47 36 40 / .12), 0 12px 32px rgb(47 36 40 / .18); animation: in 240ms cubic-bezier(.23, 1, .32, 1); }
 @keyframes in { from { opacity: 0; transform: translateY(10px); } }
 p { margin: 0 32px 14px 0; font-weight: 600; }
 .list { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -17,7 +17,7 @@ form { display: flex; gap: 8px; margin-top: 10px; }
 input { box-sizing: border-box; flex: 1; min-width: 0; min-height: 38px; padding: 7px 12px; border: 1px solid #b9aeb3; border-radius: 10px; background: #fff; color: inherit; font: inherit; font-size: 16px; }
 form button { border-color: #2f2428; border-radius: 10px; background: #2f2428; color: #fff; }
 form button:hover { background: #4a3c41; }
-@media (max-width: 480px) { .card { right: 12px; bottom: 12px; } }
+@media (max-width: 480px) { :host { inset: auto 12px 12px auto; } }
 @media (prefers-reduced-motion: reduce) { .card { animation: none; } }`;
 
 const once = (set?: true): boolean => {
@@ -34,6 +34,17 @@ const make = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, more
   if (text !== undefined) el.textContent = text;
   return el;
 };
+// Puts it above everything. While the site has a window of its own open, as many do to say thank you,
+// nothing outside that window can be clicked, so it goes inside, and back out when that closes.
+function place(at: HTMLElement): void {
+  const open = [...document.querySelectorAll<HTMLDialogElement>("dialog[open]")].filter((d) => d.matches(":modal")).at(-1);
+  (open ?? document.body).append(at);
+  if (typeof at.showPopover === "function") {
+    at.popover = "manual";
+    at.showPopover();
+  }
+  open?.addEventListener("close", () => at.isConnected && place(at), { once: true });
+}
 const shuffled = <T>(list: T[]): T[] => list.map((x) => [Math.random(), x] as const).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
 
 function ask(page: Page, s: Settings, of: string | undefined): void {
@@ -79,7 +90,7 @@ function ask(page: Page, s: Settings, of: string | undefined): void {
   list.append(other);
   card.append(close, make("p", s.question), list);
   root.append(card);
-  document.body.append(at);
+  place(at);
 }
 
 const part: PagePart<Settings> = {
