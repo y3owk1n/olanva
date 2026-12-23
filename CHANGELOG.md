@@ -2,15 +2,25 @@
 
 ## 0.1.0 (2026-12-23)
 
+The first release. Olanva is in alpha, so back up before you upgrade, and run it beside what you have.
+No connection has been tried on a live account yet.
 
-### Features
+### What it does
 
-* **deploy:** install from published images ([29e45dc](https://github.com/y3owk1n/olanva/commit/29e45dc6542db5b1f1cb0dcf5debc3fd66ce6e35))
+* **Which marketing made the sale.** Sales, leads and profit by campaign, ad and landing page, with the
+  ad costs beside them. A deal closed weeks later or a sale in a store still counts for the ad that brought it.
+* **Your ad tools learn from real sales.** Orders, good leads and closed deals go back to Google, Meta,
+  TikTok, LinkedIn and more, once each, and you see what arrived.
+* **39 tools built in.** Ad platforms, shops, CRMs, forms, bookings, WhatsApp, email tools and warehouses.
+  Add another as a plugin, or make one with no code.
+* **One install for every client.** A workspace each, with roles, approvals, two-step and company sign-in.
+* **Consent and erasure.** A tool gets only the visitors who allowed it, and one request erases a person.
+* **One command to install**, on your own server or your own machine. See
+  [Install](https://github.com/y3owk1n/olanva/blob/main/docs/install.md).
 
+### Since the code went public
 
-### Bug Fixes
-
-* **browser:** keep page objects as they were ([6ec77c0](https://github.com/y3owk1n/olanva/commit/6ec77c0fd6a79212dca0e47b01c3e816e629346d))
-* **goals:** say when slightly over ([f110000](https://github.com/y3owk1n/olanva/commit/f110000594543715630cd094c6d8bb726cea4250))
-* **uploads:** refuse overlong amounts and dates ([b59f6fd](https://github.com/y3owk1n/olanva/commit/b59f6fd0808a3c98b9798643c5e9b377d62a9469))
-* **whatsapp:** drop empty test command ([32659e7](https://github.com/y3owk1n/olanva/commit/32659e72fcd226cd69c50f2c15babf4931d55bb2))
+* Install from published images, with nothing to build
+* Uploads refuse amounts and dates that are far too long
+* Goals say when you are slightly over
+* The website tag leaves the page's own objects as they were
