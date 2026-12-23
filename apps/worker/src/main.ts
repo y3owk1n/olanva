@@ -21,6 +21,7 @@ import { applyReceipts } from "./routing/receipts.js";
 import { rateReader } from "./rates.js";
 import { streamLog } from "./log-stream.js";
 import { runReplay } from "./routing/replay.js";
+import { settleRequests } from "./routing/settle.js";
 import { routeBatch } from "./routing/router.js";
 import { VersionCache } from "./routing/versions.js";
 import { runWarehouses } from "./warehouse.js";
@@ -50,6 +51,7 @@ const loops = [
   routing,
   startDelivery(deps),
   every("receipts", 5000, async () => void (await applyReceipts(db, systemClock()))),
+  every("late answers", 5 * 60_000, () => settleRequests(deps)),
   every("replay", 2000, () => runReplay({ ...deps, s3, bucket })),
   // Within B104's 15 minutes for a profile, sooner for events.
   every("warehouse loads", 60_000, () => runWarehouses({ ...deps, s3, bucket })),

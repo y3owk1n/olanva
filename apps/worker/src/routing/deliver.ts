@@ -6,6 +6,7 @@ import { asSystem, connections, deliveries, destinationState, destinationValues,
 import { toolsOf } from "@olanva/plugins";
 import type { Clock } from "./clock.js";
 import { eventTime, fromProfiles } from "./enrich.js";
+import { noBrowserConsent } from "./profile.js";
 import type { VersionCache } from "./versions.js";
 
 const RETRY_FOR_MS = 24 * 3_600_000;
@@ -242,7 +243,9 @@ async function sendAll(deps: DeliverDeps, group: Due[], now: Date): Promise<{ ou
     // A connector's event may name the person only by email or a CRM id. Vendors that key on an
     // id get the profile's, the same one for every event of that person (D27).
     const sent = bodies[n]!;
-    const body = sent["userId"] || sent["anonymousId"] || !d.profileId ? sent : { ...sent, anonymousId: d.profileId };
+    const named = sent["userId"] || sent["anonymousId"] || !d.profileId ? sent : { ...sent, anonymousId: d.profileId };
+    // An event no browser collected got here on what the person chose before (B58), which an ad tool asks for.
+    const body = module.category === "ads" && dest.purposes.length && noBrowserConsent(named) ? { ...named, context: { ...(named["context"] as object), consent: { purposes: dest.purposes } } } : named;
     const from = (sent["context"] as { connector?: { name?: string; account?: string } } | undefined)?.connector;
     if (module.app && from?.name === module.name && from.account === account) {
       say(d, { status: "skipped", skipReason: "own account" });

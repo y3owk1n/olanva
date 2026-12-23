@@ -5,7 +5,7 @@ import { catalogue } from "@olanva/destinations";
 import { asSystem, deliveries, events, sources } from "@olanva/db";
 import { createIngest } from "@olanva/ingest";
 import { fakeVendor, freshDatabase, seedConfig, seedSource, via, type FakeVendor, type TestDatabase } from "@olanva/testkit";
-import { applyReceipts, deliverDue, routeBatch, VersionCache } from "../src/index.js";
+import { applyReceipts, deliverDue, routeBatch, settleRequests, VersionCache } from "../src/index.js";
 
 let t: TestDatabase;
 let now = new Date();
@@ -44,6 +44,7 @@ async function setup(config: (url: string) => unknown, extra: { version: number;
       ingest.request("/v1/batch", { method: "POST", headers: { authorization: `Basic ${btoa(`${api.writeKey}:${api.secret}`)}` }, body: JSON.stringify({ batch }) }),
     route: () => routeBatch(deps),
     deliver: () => deliverDue(deps),
+    settle: () => settleRequests(deps),
     deliveries: () =>
       asSystem(t.db, (tx) => tx.select().from(deliveries).where(eq(deliveries.workspaceId, web.workspaceId)).orderBy(asc(deliveries.id))),
   };
@@ -342,4 +343,35 @@ test("B365 events wait up to three days for a new key when the tool turns the ol
   advance(16 * 60_000);
   await s.deliver();
   expect(new Set((await s.deliveries()).map((d) => d.status))).toEqual(new Set(["sent"]));
+});
+
+test("B367 what Google throws away after taking it is shown as not delivered, with why, and one bad event takes no others with it", async () => {
+  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const key = JSON.stringify({ client_email: "late@p.iam.gserviceaccount.com", private_key: privateKey.export({ type: "pkcs8", format: "pem" }) });
+  const s = await setup(() => ({ v: 1, destinations: { ads: { module: "google-ads", settings: { conversionId: "AW-123456789", conversionLabel: "AbC-dEf", customerId: "123-456-7890", conversionActionId: "987654321", serviceAccountKey: key }, purposes: ["necessary"] } } }));
+  const refused = { error: { status: "INVALID_ARGUMENT", message: "bad", details: [{ fieldViolations: [{ field: "events.events[1].event_timestamp", description: "too old" }] }] } };
+  s.vendor.respond({ status: 200, body: { access_token: "tok", expires_in: 3600 } }, { status: 400, body: refused }, { status: 200, body: { requestId: "r-late" } });
+  await s.api([0, 1, 2, 3].map((i) => track("Order Completed", `b367-${i}`, { userId: `u${i}`, traits: { email: `p${i}@shop.example` }, properties: { order_id: `L-${i}`, revenue: 5, currency: "USD" } })));
+  await s.route();
+  await s.deliver();
+  const state = async () => Object.fromEntries((await s.deliveries()).map((d) => [d.eventId, [d.status, (d.lastError as { message?: string } | null)?.message ?? null]]));
+  expect(s.vendor.requests).toHaveLength(3);
+  expect(await state()).toMatchObject({ "b367-0": ["sent", null], "b367-1": ["dead", expect.stringContaining("too old")], "b367-2": ["sent", null], "b367-3": ["sent", null] });
+
+  // Not asked at once, and asked again while Google is still at it.
+  await s.settle();
+  expect(s.vendor.requests).toHaveLength(3);
+  advance(31 * 60_000);
+  s.vendor.respond({ status: 200, body: { requestStatusPerDestination: [{ requestStatus: "PROCESSING" }] } });
+  await s.settle();
+  advance(31 * 60_000);
+  const counts = [{ recordCount: "1", reason: "PROCESSING_ERROR_REASON_INVALID_GCLID", recordIndices: [1] }, { recordCount: "1", reason: "PROCESSING_ERROR_REASON_DUPLICATE_TRANSACTION_ID", recordIndices: [2] }];
+  s.vendor.respond({ status: 200, body: { access_token: "tok", expires_in: 3600 } }, { status: 200, body: { requestStatusPerDestination: [{ requestStatus: "PARTIAL_SUCCESS", errorInfo: { errorCounts: counts } }] } });
+  await s.settle();
+  expect(s.vendor.requests.at(-1)!.path).toBe("/v1/requestStatus:retrieve?requestId=r-late");
+  expect(await state()).toMatchObject({ "b367-0": ["sent", null], "b367-2": ["dead", "Google couldn't read the click id"], "b367-3": ["sent", null] });
+  const asked = s.vendor.requests.length;
+  advance(31 * 60_000);
+  await s.settle();
+  expect(s.vendor.requests).toHaveLength(asked);
 });
