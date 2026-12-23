@@ -1286,6 +1286,11 @@ connects it. The question of how buyers heard is the one built in. The report ne
 site can ask in a form of its own and connect nothing. The tagger shows on the site to the workspace's
 own people alone, so it isn't a case of this.
 
+What a plugin draws can take the business's words, one colour, a corner and light or dark, so it doesn't
+look out of place. No styles of their own and no editor. A site that wants more asks in its own form.
+A banner was asked about again and stays out: one that holds back only what goes through Olanva would
+look like it covers the whole site.
+
 ## D66. Profit is a share of the sale, not an accounting system
 
 A return of 3 says nothing of whether an ad made money. What it takes to know is what the goods cost,
