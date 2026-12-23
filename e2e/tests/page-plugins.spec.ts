@@ -152,7 +152,7 @@ test("B346 a WhatsApp link opens with a short code in its message, counted once 
 
 test("B347 a buyer is asked once how they heard, right after the order or on the thank you page", async ({ page, browser }) => {
   await publish(consent(["analytics"]));
-  await connect("how-heard", { page: "/thank-you", answers: "A podcast\nA friend", other: "Autre", question: "How did you hear about us?" });
+  await connect("how-heard", { page: "/thank-you", answers: "A podcast\nA friend", other: "Autre", question: "How did you hear about us?", colour: "#ffd54a", corner: "Bottom left", look: "Dark" });
   // A site that allows no inline styles still shows it.
   site.files.set("/buy", { type: "text/html", headers: { "content-security-policy": "style-src 'self'" }, body: `<!doctype html><title>Shop</title><style>button { display: none !important }</style><a id="buy" href="#" onclick="olanva.track('Order Completed', { order_id: '1' }, { dedupKey: '1' })">Buy</a>${snippet(site.writeKey)}` });
   page_("/thank-you", "<h1>Thanks</h1>");
@@ -163,6 +163,13 @@ test("B347 a buyer is asked once how they heard, right after the order or on the
   await expect(card).toHaveCount(0);
   await page.locator("#buy").click();
   await expect(card.getByRole("button")).toHaveCount(4);
+  // As the business picked, with words that can be read on its colour.
+  const box = (await card.boundingBox())!;
+  expect(box.x).toBeLessThan(40);
+  await expect(card).toHaveCSS("background-color", "rgb(36, 28, 31)");
+  await card.getByRole("button", { name: "A friend" }).hover();
+  await expect(card.getByRole("button", { name: "A friend" })).toHaveCSS("background-color", "rgb(255, 213, 74)");
+  await expect(card.getByRole("button", { name: "A friend" })).toHaveCSS("color", "rgb(0, 0, 0)");
   await card.getByRole("button", { name: "A podcast" }).click();
   await expect(card.getByRole("status")).toHaveText("Thank you!");
   await expect.poll(() => said("track", "Heard About Us").length, { timeout: 10_000 }).toBe(1);

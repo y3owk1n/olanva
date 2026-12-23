@@ -5,20 +5,34 @@ import type { Settings } from "./index.js";
 const DONE = "ol_heard";
 const STYLE = `
 :host { all: initial; position: fixed; z-index: 2147483000; inset: auto 20px 20px auto; }
-.card { position: relative; box-sizing: border-box; width: min(340px, calc(100vw - 24px)); padding: 18px; border-radius: 16px; background: #fff; color: #2f2428; font: 15px/1.45 system-ui, sans-serif; box-shadow: 0 1px 2px rgb(47 36 40 / .12), 0 12px 32px rgb(47 36 40 / .18); animation: in 240ms cubic-bezier(.23, 1, .32, 1); }
+:host([data-corner="left"]) { inset: auto auto 20px 20px; }
+.card { position: relative; box-sizing: border-box; width: min(340px, calc(100vw - 24px)); padding: 18px; border-radius: 16px; background: var(--ground); color: var(--ink); font: 15px/1.45 system-ui, sans-serif; box-shadow: 0 1px 2px rgb(47 36 40 / .12), 0 12px 32px rgb(47 36 40 / .18); animation: in 240ms cubic-bezier(.23, 1, .32, 1); }
 @keyframes in { from { opacity: 0; transform: translateY(10px); } }
 p { margin: 0 32px 14px 0; font-weight: 600; }
 .list { display: flex; flex-wrap: wrap; gap: 8px; }
-button { box-sizing: border-box; min-height: 38px; padding: 7px 14px; border: 1px solid #d9d2d5; border-radius: 999px; background: #fff; color: inherit; font: inherit; font-size: 14px; cursor: pointer; }
-button:hover { background: #f5f1f2; }
+button { box-sizing: border-box; min-height: 38px; padding: 7px 14px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: inherit; font: inherit; font-size: 14px; cursor: pointer; }
+.list button { border-color: color-mix(in srgb, var(--colour) 60%, var(--line)); }
+.list button:hover { border-color: var(--colour); background: var(--colour); color: var(--on-colour); }
+.close:hover { background: var(--line); }
 button:focus-visible, input:focus-visible { outline: 3px solid #8fa8c8; outline-offset: 1px; }
 .close { position: absolute; top: 10px; right: 10px; display: grid; place-items: center; width: 32px; min-height: 32px; padding: 0; border: 0; font-size: 20px; line-height: 1; }
 form { display: flex; gap: 8px; margin-top: 10px; }
-input { box-sizing: border-box; flex: 1; min-width: 0; min-height: 38px; padding: 7px 12px; border: 1px solid #b9aeb3; border-radius: 10px; background: #fff; color: inherit; font: inherit; font-size: 16px; }
-form button { border-color: #2f2428; border-radius: 10px; background: #2f2428; color: #fff; }
-form button:hover { background: #4a3c41; }
-@media (max-width: 480px) { :host { inset: auto 12px 12px auto; } }
+input { box-sizing: border-box; flex: 1; min-width: 0; min-height: 38px; padding: 7px 12px; border: 1px solid var(--edge); border-radius: 10px; background: transparent; color: inherit; font: inherit; font-size: 16px; }
+form button { border-color: var(--colour); border-radius: 10px; background: var(--colour); color: var(--on-colour); }
+form button:hover { opacity: .88; }
+@media (max-width: 480px) { :host, :host([data-corner="left"]) { inset: auto 12px 12px auto; } }
 @media (prefers-reduced-motion: reduce) { .card { animation: none; } }`;
+
+const LIGHT = { ground: "#fff", ink: "#2f2428", line: "#d9d2d5", edge: "#8f8388" };
+const DARK = { ground: "#241c1f", ink: "#fdf7f6", line: "#55474c", edge: "#94868b" };
+// Black or white, whichever is easier to read on a colour (WCAG's contrast).
+function readable(hex: string): string {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = Number.parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  }) as [number, number, number];
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? "#000" : "#fff";
+}
 
 const once = (set?: true): boolean => {
   try {
@@ -63,6 +77,10 @@ function ask(page: Page, s: Settings, of: string | undefined): void {
   sheet.replaceSync(STYLE);
   root.adoptedStyleSheets = [sheet];
   const card = make("div", undefined, { className: "card" });
+  const dark = s.look === "Dark" || (s.look !== "Light" && matchMedia("(prefers-color-scheme: dark)").matches);
+  // Set by script, so a site's rules on inline styles don't stop it.
+  for (const [k, v] of Object.entries({ ...(dark ? DARK : LIGHT), colour: s.colour, "on-colour": readable(s.colour) })) card.style.setProperty(`--${k}`, v);
+  if (s.corner === "Bottom left") at.dataset["corner"] = "left";
   card.setAttribute("role", "dialog");
   card.setAttribute("aria-label", s.question);
   const close = make("button", "\u00d7", { className: "close", type: "button" });

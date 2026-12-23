@@ -839,6 +839,7 @@ payload a destination module produces. The tag is the build order step in
 - B347 [12] Buyers or leads can be asked, once, how they heard, right after the order or on the thank
   you page. Performance sets what they said beside what their clicks say, and changes neither.
   An answer goes to no tool unless it is named there. Someone who closes it isn't asked again.
+  Its words, its colour, its corner and light or dark are the business's to pick.
 - B348 [12] A business says what it keeps of each sale once the goods are paid for, or an order says what
   its goods cost. Performance then shows profit after ads, and whether each ad campaign made or lost
   money. With neither said, or only some orders saying, it shows no profit. A client's link never does.

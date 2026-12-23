@@ -270,7 +270,7 @@ export const olanva: Plugin = {
       title: "Acme Booking",
       kind: "page",
       about: "Counts each booking made on your site",
-      // The marketer picks the event from a list.
+      // The marketer picks the event from a list. colourSetting asks for a colour the same way.
       settings: z.object({ event: eventSetting("Lead Created") }),
       secrets: [],
     }),

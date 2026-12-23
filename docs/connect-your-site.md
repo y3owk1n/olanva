@@ -94,7 +94,8 @@ your number, such as `https://wa.me/60123456789`.
 Connect **How did you hear about us?** under **Sources**, and a small card asks each buyer
 once, right after they buy. Performance then shows what they said beside what their clicks
 say. If your site doesn't track the order on the page, give the address of your thank you
-page. The question, the answers and the other words are yours to change.
+page. The question, the answers, the colour, the corner
+and light or dark are yours to change.
 
 It is the only thing Olanva ever shows on your site, and only if you connect it. To ask in a
 form of your own, leave it out and send the answer:

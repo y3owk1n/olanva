@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { defineSource, eventSetting, type Plugin } from "@olanva/plugin-kit";
+import { colourSetting, defineSource, eventSetting, type Plugin } from "@olanva/plugin-kit";
 
 const words = (title: string, fallback: string, max = 60) => z.string().trim().min(1).max(max).default(fallback).meta({ title });
 const settings = z.object({
@@ -15,6 +15,9 @@ const settings = z.object({
     .meta({ title: "Answers", description: "One on each line, up to eight. They are shown in a new order each time, so the first isn't picked for being first.", lines: true }),
   other: words("Words for anything else", "Something else"),
   thanks: words("Words for thank you", "Thank you!"),
+  colour: colourSetting("#2f2428", "Button colour"),
+  corner: z.enum(["Bottom right", "Bottom left"]).default("Bottom right").meta({ title: "Corner", description: "Pick the one your chat button isn't in." }),
+  look: z.enum(["Light", "Dark", "Same as the visitor's device"]).default("Light").meta({ title: "Light or dark" }),
 });
 export type Settings = z.infer<typeof settings>;
 

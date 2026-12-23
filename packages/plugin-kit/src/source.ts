@@ -122,6 +122,9 @@ export function defineSource<S>(m: SourceModule<S>): SourceModule<S> {
 // A setting that names an event. It is picked from a list, never typed.
 export const eventSetting = (fallback: string, title = "Counts as") => z.string().trim().min(1).max(200).default(fallback).meta({ title, pick: "event" });
 
+// A setting that is a colour, picked and kept as #rrggbb.
+export const colourSetting = (fallback: string, title: string) => z.string().trim().toLowerCase().regex(/^#[0-9a-f]{6}$/, "a colour such as #2f2428").default(fallback).meta({ title, pick: "colour" });
+
 // A value at a dotted path, as "customer.email".
 export function at(value: unknown, path: string): unknown {
   let v = value;

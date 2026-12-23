@@ -190,8 +190,8 @@ export type JsonSchema = {
   format?: string;
   enum?: unknown[];
   examples?: unknown[];
-  // Picked from the workspace's events (D60).
-  pick?: "event";
+  // Picked from the workspace's events, or a colour (D60).
+  pick?: "event" | "colour";
   // Text of several lines.
   lines?: boolean;
   properties?: Record<string, JsonSchema>;

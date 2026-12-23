@@ -70,6 +70,14 @@ function SettingFields({ schema, current = {} }: { schema: JsonSchema; current?:
         const label = p.title ?? words(k);
         const value = current[k] ?? p.default;
         if (p.pick === "event") return <EventField key={k} label={label} name={k} initial={String(value ?? "")} {...(p.description ? { hint: p.description } : {})} />;
+        if (p.pick === "colour")
+          return (
+            <Field key={k}>
+              <FieldLabel htmlFor={`s-${k}`}>{label}</FieldLabel>
+              <Input id={`s-${k}`} name={k} type="color" defaultValue={String(value ?? "#000000")} className="w-20! cursor-pointer p-1" />
+              {p.description && <FieldDescription>{p.description}</FieldDescription>}
+            </Field>
+          );
         if (p.lines)
           return (
             <Field key={k}>
@@ -225,7 +233,7 @@ export function SourcePage() {
   if (sources.error) return <Failed error={sources.error} retry={() => sources.refetch()} />;
   if (!sources.data) return null;
   if (!source) return <p className="text-muted-foreground">No such source.</p>;
-  const lede = source.type === "browser" ? `Your website, ${source.origins.map((o) => o.replace(/^https?:\/\//, "")).join(", ")}` : source.type === "server" ? "Your server" : module && (module.kind === "pull" ? `${module.title}, read every five minutes` : module.kind === "costs" ? `${module.title}, read every hour` : module.kind === "page" ? `${module.title}, on your website` : `${module.title}, sending to its own address`);
+  const lede = source.type === "browser" ? `Your website, ${source.origins.map((o) => o.replace(/^https?:\/\//, "")).join(", ")}` : source.type === "server" ? "Your server" : module && (module.kind === "pull" ? `${module.title}, read every five minutes` : module.kind === "costs" ? `${module.title}, read every hour` : module.kind === "page" ? `${module.title.replace(/\?$/, "")}, on your website` : `${module.title}, sending to its own address`);
   return (
     <>
       <Link to="../../sources" relative="path" className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
@@ -505,7 +513,7 @@ function AppBody({ source, module }: { source: Source; module: Connector | undef
                 {Object.entries(module.settings.properties ?? {}).map(([k, p]) => (
                   <div key={k} className="contents">
                     <dt className="text-muted-foreground">{p.title ?? words(k)}</dt>
-                    <dd className="break-all">{shown(source.settings[k])}</dd>
+                    <dd className="break-all">{shown(source.settings[k] ?? p.default, p.pick)}</dd>
                   </div>
                 ))}
               </dl>
@@ -539,7 +547,8 @@ function OnPage({ source, module, days }: { source: Source; module: Connector; d
 }
 
 // A saved setting in words: text as it is, a list or map as lines.
-function shown(v: unknown): React.ReactNode {
+function shown(v: unknown, pick?: JsonSchema["pick"]): React.ReactNode {
+  if (pick === "colour" && typeof v === "string") return <span className="inline-flex items-center gap-2"><span aria-hidden className="size-4 rounded-sm border" style={{ background: v }} /> {v}</span>;
   if (v === undefined || v === null || v === "") return <span className="text-muted-foreground">Not set</span>;
   if (typeof v === "boolean") return v ? "Yes" : "No";
   if (typeof v === "object")
