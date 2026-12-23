@@ -136,6 +136,5 @@ jobs:
       - name: Attach what an install needs and show the release
         if: env.TAG
         run: |
-          scripts/pack-install.sh packed
-          gh release upload "$TAG" packed/* --clobber
+          gh release upload "$TAG" deploy/compose.yaml --clobber
           [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" != true ] || gh release edit "$TAG" --draft=false
