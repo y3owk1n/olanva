@@ -227,10 +227,10 @@ export async function routeTogether(deps: RouterDeps, tx: Tx, ws: string, rows: 
 }
 
 // An event on the site by someone who can be told from another is part of a visit (B247). One the
-// platform made isn't something they did.
+// platform made isn't something they did, nor is the record of an answer to the banner.
 export function visitOf(source: Pick<RouterSource, "type">, body: Body, profile: string | null, at: Date): Seen[] {
   const person = profile ?? (typeof body["anonymousId"] === "string" ? body["anonymousId"] : null);
-  return source.type === "browser" && person && body["context"]?.ephemeral !== true && !system(body) ? [{ person, at, body }] : [];
+  return source.type === "browser" && person && body["type"] !== "consent" && body["context"]?.ephemeral !== true && !system(body) ? [{ person, at, body }] : [];
 }
 
 // A statement takes 65,535 values, and a delivery has 18.

@@ -144,7 +144,7 @@ export async function visitsAgain(tx: Tx, ws: string, roots: string[]): Promise<
       .select({ at: events.receivedAt, body: sql<Body>`jsonb_build_object('type', ${events.type}, 'context', ${said(sql`${events.body}`)})` })
       .from(events)
       .innerJoin(sources, and(eq(sources.id, events.sourceId), eq(sources.type, "browser")))
-      .where(and(eq(events.workspaceId, ws), inArray(events.profileId, ids), eq(events.ephemeral, false), sql`${events.name} is distinct from 'Profile Merged'`))
+      .where(and(eq(events.workspaceId, ws), inArray(events.profileId, ids), eq(events.ephemeral, false), sql`${events.type} <> 'consent' and ${events.name} is distinct from 'Profile Merged'`))
       .orderBy(asc(events.receivedAt), asc(events.id));
     const list: Visit[] = [];
     let last: Visit | undefined;
@@ -175,7 +175,7 @@ export async function workOut(db: Db, ws: string): Promise<number> {
     await tx.execute(sql`declare seen no scroll cursor for
       select coalesce(p.merged_into::text, p.id::text, e.anonymous_id) as person, e.received_at as at, e.type, ${said(sql`e.body`)} as context
       from events e join sources s on s.id = e.source_id and s.type = 'browser' left join profiles p on p.id = e.profile_id and p.workspace_id = e.workspace_id
-      where e.workspace_id = ${ws} and not e.ephemeral and e.name is distinct from 'Profile Merged' and (e.profile_id is not null or e.anonymous_id is not null) order by 1, e.received_at, e.id`);
+      where e.workspace_id = ${ws} and not e.ephemeral and e.type <> 'consent' and e.name is distinct from 'Profile Merged' and (e.profile_id is not null or e.anonymous_id is not null) order by 1, e.received_at, e.id`);
     const own = await sitesOf(tx, ws);
     let last: Visit | undefined;
     for (;;) {
