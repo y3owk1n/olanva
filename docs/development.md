@@ -125,8 +125,8 @@ does. To compare two versions, run them in turn.
 Release Please keeps a pull request open with the next version and its notes, from the `feat` and
 `fix` commits since the last one. Merging it tags the version and builds its image for both kinds of
 processor, at `ghcr.io/y3owk1n/olanva`. `deploy/compose.yaml` names that version, so an install
-downloads the release it sits beside. Its checks wait for a maintainer to
-allow them, on the pull request.
+downloads the release it sits beside. No checks run on that pull request, so see
+that `main` passed first.
 
 While versions start with 0, a new feature or a breaking change raises the middle number, and a fix the last.
 
