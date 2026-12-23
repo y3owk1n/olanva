@@ -32,6 +32,7 @@ const CLICK_WORDS: Record<string, string> = {
   msclkid: "Microsoft Ads click",
   li_fat_id: "LinkedIn click",
   ScCid: "Snapchat click",
+  ctwa_clid: "WhatsApp ad click",
   oppref: "ChatGPT click",
   epik: "Pinterest click",
 };

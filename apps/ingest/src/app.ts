@@ -16,6 +16,7 @@ import { auth as basicAuth } from "hono/utils/basic-auth";
 import { access, anchorKeys, asSystem, CAN, configVersions, idHash, seal, suppressed, connections, cspReports, sourceDays, sourceRejections, sourceState, drafts, hashSecret, inWorkspace, ingestDedup, ingestQueue, rawOutbox, receipts, shortLinkDays, shortLinks, sources, taggerSessions, violations, type Db, type Tx } from "@olanva/db";
 import { batchSchema, connectorEventSchema, eventSchema, lineAad, newEventId, pathTypes, TAIL_CHANNEL, toRawLogLine, type Event, type TailSummary } from "@olanva/spec";
 import { isbot } from "isbot";
+import { fromCodes, withCampaigns } from "./chat.js";
 import { countryOf } from "./country.js";
 import { Writer } from "./writer.js";
 import { clicksOf, consentCookie, cookie, idCookie, readCookies, sessionOf, touch, withClicks, withClicksOf } from "./identity.js";
@@ -24,9 +25,10 @@ import { familiesOf, openPass, passOf, type Family } from "./sites.js";
 // ip: which proxies' X-Forwarded-For to believe (OLANVA_TRUSTED_PROXIES).
 // secretKey: OLANVA_SECRET_KEY, to read a connector's signing secret (D19).
 // cacheMs: how long a source and the published config are taken as unchanged.
+// fetch: how an ad's campaign is asked for (B355).
 // dropBots: leave out what bots send. Off, so a test's own browser counts.
 // perSource: the most events a second one source may send this process, over any ten seconds. None by default.
-export type IngestOptions = { now?: () => Date; ip?: IpOptions; secretKey?: Buffer; cacheMs?: number; perSource?: number; dropBots?: boolean };
+export type IngestOptions = { now?: () => Date; ip?: IpOptions; secretKey?: Buffer; cacheMs?: number; perSource?: number; dropBots?: boolean; fetch?: typeof fetch };
 type Published = { config: Config; version: number; policy: Policy; families: Family[]; pages: PageSource[]; at: number };
 // A source whose script runs on the sites (D60).
 type PageSource = { id: string; module: string; settings: unknown };
@@ -469,6 +471,18 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
     c.header("cache-control", "private, no-store");
   });
 
+  // B354: some vendors ask an address to prove itself before they send to it.
+  app.get("/v1/hooks/:source", async (c) => {
+    const id = c.req.param("source");
+    const [source] = z.uuid().safeParse(id).success ? await asSystem(db, (tx) => tx.select().from(sources).where(and(eq(sources.id, id), isNull(sources.removedAt)))) : [];
+    const module = source?.type === "connector" ? connectors[source.module ?? ""] : undefined;
+    if (!source || module?.kind !== "webhook" || !module.greet) return c.json({ error: "no such webhook" }, 404);
+    const [conn] = deps.secretKey && source.connection ? await inWorkspace(db, source.workspaceId, (tx) => tx.select().from(connections).where(and(eq(connections.workspaceId, source.workspaceId), eq(connections.name, source.connection!), isNull(connections.deletedAt)))) : [];
+    const answer = module.greet(c.req.query() as Record<string, string>, module.settings.parse(source.settings), conn ? decryptSecrets(deps.secretKey!, conn.secrets) : {});
+    if (answer === undefined) return c.json({ error: "refused" }, 403);
+    return c.body(answer, 200, { "content-type": "text/plain; charset=utf-8", "x-content-type-options": "nosniff", "cache-control": "no-store" });
+  });
+
   // A connector's webhook (D27). Only a request the vendor signed gets in (B180). Each request is
   // counted received or rejected, with the reason, for the source's health (B189).
   app.post("/v1/hooks/:source", bodyLimit({ maxSize: 1024 * 1024, onError: (c) => c.json({ error: "body too large" }, 413) }), async (c) => {
@@ -501,7 +515,8 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
       await tally();
       return c.json({ ok: true, ignored: mapped.ignored });
     }
-    const events = mapped.events.map((e) => connectorEvent(source, e, now));
+    const whole = await withCampaigns(db, source.workspaceId, await fromCodes(db, source.workspaceId, mapped.events, now), { secretKey: deps.secretKey, fetch: opts.fetch ?? fetch, now });
+    const events = whole.map((e) => connectorEvent(source, e, now));
     if (events.some((e) => !e)) {
       await tally("the connector made an event that is not valid");
       return c.json({ ok: false, rejected: "the connector made an event that is not valid" });
@@ -730,7 +745,7 @@ function apartFrom<E extends Pick<SourceEvent, "properties" | "context">>(e: E, 
 // A connector's event on the wire. A key the site's own event also uses (shared) gives the same
 // id as that event (B22). Otherwise the key is the source's own, so two sources never collide.
 // Consent a record field gives rides as context.sourceConsent, dated when the field changed (B59).
-function connectorEvent(source: Source, { dedupKey, shared, consent, record: _, ...e }: SourceEvent, now: Date, account?: string): Event | undefined {
+function connectorEvent(source: Source, { dedupKey, shared, consent, record: _, code: _c, ad: _a, ...e }: SourceEvent, now: Date, account?: string): Event | undefined {
   const module = connectors[source.module ?? ""];
   if (source.apart) e = apartFrom(e, source.apart, module?.ownIds ?? []);
   const key = shared ? (source.apart ? `${source.apart}-${dedupKey}` : dedupKey) : `${source.id}:${dedupKey}`;
@@ -748,8 +763,8 @@ function connectorEvent(source: Source, { dedupKey, shared, consent, record: _, 
 export function connectorQueue(db: Db, opts: { now?: () => Date } = {}) {
   const deps: Deps = { db, now: opts.now ?? (() => new Date()), ip: { trusted: PRIVATE_RANGES }, configs: new Map(), sources: new Map(), reading: new Map(), cacheMs: 0, dropBots: false, writer: new Writer(db, 0) };
   // invalid: how many events the connector made that are not valid ones.
-  return (source: Source, events: SourceEvent[], also: (tx: Tx, invalid: number) => Promise<void>, account?: string): Promise<void> => {
-    const made = events.map((e) => connectorEvent(source, e, deps.now(), account));
+  return async (source: Source, events: SourceEvent[], also: (tx: Tx, invalid: number) => Promise<void>, account?: string): Promise<void> => {
+    const made = (await fromCodes(db, source.workspaceId, events, deps.now())).map((e) => connectorEvent(source, e, deps.now(), account));
     const valid = made.filter((e): e is Event => e !== undefined);
     return enqueue(deps, undefined, source, valid, (tx) => also(tx, made.length - valid.length));
   };

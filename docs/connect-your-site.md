@@ -78,6 +78,14 @@ message with a short code, such as `(Ref K7P2Q)`. When someone writes, open **Le
 choose **Add from a chat** and type the code. The lead gets the campaign that brought
 them, and your ad tools are told of it.
 
+**By itself.** If your number is on the WhatsApp Business Platform (the API), connect
+**WhatsApp Business** too. A message with a code is then added by itself. So is one from
+an ad that opens WhatsApp, which never touches your site, with its campaign when Meta's ad
+costs are connected. Meta has to reach your collector over public HTTPS. To tell Meta how
+those chats went, add **WhatsApp ad results** under Destinations.
+
+What people write isn't kept.
+
 WhatsApp's own short links (`wa.me/message/...`) can't carry a code, so use a link with
 your number, such as `https://wa.me/60123456789`.
 

@@ -230,7 +230,10 @@ export async function routeTogether(deps: RouterDeps, tx: Tx, ws: string, rows: 
 // platform made isn't something they did, nor is the record of an answer to the banner.
 export function visitOf(source: Pick<RouterSource, "type">, body: Body, profile: string | null, at: Date): Seen[] {
   const person = profile ?? (typeof body["anonymousId"] === "string" ? body["anonymousId"] : null);
-  return source.type === "browser" && person && body["type"] !== "consent" && body["context"]?.ephemeral !== true && !system(body) ? [{ person, at, body }] : [];
+  // By a chat and not by the site, as an app said, and when it said (B355).
+  const arrived = source.type === "connector" && body["context"]?.["arrived"] === true;
+  if (arrived) at = new Date(Math.min(eventTime(body, at).getTime(), at.getTime()));
+  return (source.type === "browser" || arrived) && person && body["type"] !== "consent" && body["context"]?.ephemeral !== true && !system(body) ? [{ person, at, body }] : [];
 }
 
 // A statement takes 65,535 values, and a delivery has 18.

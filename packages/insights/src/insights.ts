@@ -706,7 +706,7 @@ export async function story(tx: Tx, ws: string, id: string) {
     const body = r.body as Body;
     const context = body.context as { offline?: string; connector?: { title?: string } } | undefined;
     const place = context?.offline ?? (r.source === MARKED ? "marked" : r.module === "csv" ? "file" : r.from === "connector" ? (context?.connector?.title ?? r.source) : null);
-    const came = r.from === "browser" ? cameBy(body.context, own) : undefined;
+    const came = r.from === "browser" || (r.from === "connector" && (body.context as { arrived?: unknown } | undefined)?.arrived === true) ? cameBy(body.context, own) : undefined;
     // Won back by another campaign, it is another visit, as Performance counts it.
     const back = !!visit && !!came?.by && landed.has(visit) && came.by !== by;
     // What happened in a store is no part of a visit to the site.

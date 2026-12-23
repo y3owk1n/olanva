@@ -11,7 +11,7 @@ import { published } from "./drafts.js";
 const DAY = 86_400_000;
 // How long ad platforms remember a click.
 const CLICK_DAYS = 90;
-export const CLICK_NAMES: Record<string, string> = { gclid: "Google", gbraid: "Google", wbraid: "Google", fbclid: "Meta", msclkid: "Microsoft", ttclid: "TikTok", li_fat_id: "LinkedIn", ScCid: "Snapchat", epik: "Pinterest", oppref: "ChatGPT" };
+export const CLICK_NAMES: Record<string, string> = { gclid: "Google", gbraid: "Google", wbraid: "Google", fbclid: "Meta", msclkid: "Microsoft", ttclid: "TikTok", li_fat_id: "LinkedIn", ScCid: "Snapchat", epik: "Pinterest", oppref: "ChatGPT", ctwa_clid: "Meta" };
 
 export type Known = { profile: string | null; clicks: string[] };
 const pairs = <T,>(list: T[], size: number) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));

@@ -55,7 +55,7 @@ export const destinationShape = z.object({
 });
 
 export const sourceShape = z
-  .object({ plain: z.object({ ...common, kind: z.enum(["webhook", "pull", "costs", "page"]), about: z.string().max(200).optional(), ownIds: words.optional(), codes: z.literal(true).optional(), crm: z.literal(true).optional(), platform: z.string().regex(/^[a-z][a-z0-9_-]{0,40}$/).optional() }), has: has("verify", "hook", "pull", "costs"), fields, refined: z.boolean() })
+  .object({ plain: z.object({ ...common, kind: z.enum(["webhook", "pull", "costs", "page"]), about: z.string().max(200).optional(), ownIds: words.optional(), codes: z.literal(true).optional(), tryIt: z.string().max(500).optional(), crm: z.literal(true).optional(), platform: z.string().regex(/^[a-z][a-z0-9_-]{0,40}$/).optional() }), has: has("verify", "greet", "hook", "pull", "campaignOf", "costs"), fields, refined: z.boolean() })
   .refine((s) => (s.plain.kind === "webhook" ? s.has.includes("verify") && s.has.includes("hook") : s.plain.kind === "page" || s.has.includes(s.plain.kind)), "a function its kind needs is missing")
   .refine((s) => s.plain.kind !== "costs" || !!s.plain.platform, "it doesn't say whose ads it reads");
 
@@ -71,6 +71,8 @@ const event = z.looseObject({
   event: z.string().max(500).optional(),
   shared: z.boolean().optional(),
   record: z.string().max(500).optional(),
+  code: word.optional(),
+  ad: z.object({ platform: word, id: word }).optional(),
   consent: z.array(z.object({ purpose: word, granted: z.boolean(), at: word, since: word.optional() })).max(50).optional(),
   traits: plainObject.optional(),
   properties: plainObject.optional(),
@@ -101,6 +103,8 @@ export const ANSWERS: Record<string, z.ZodType> = {
   "app.write": z.object({ key: z.string().max(1000), values: plainObject }),
   // Only nothing says a request is the vendor's.
   verify: reason.optional(),
+  greet: z.string().max(1000).optional(),
+  campaignOf: z.object({ id: z.string().max(500), name: z.string().max(1000) }).optional(),
   hook: z.union([z.object({ events }), z.object({ ignored: reason }), z.object({ rejected: reason })]),
   pull: z.object({ done: z.boolean().optional(), value: z.object({ events, rejected: z.array(z.object({ reason, sample: cut(20_000) })).max(10_000), cursor: z.unknown(), account: z.string().max(1000).optional() }).optional() }),
   costs: z

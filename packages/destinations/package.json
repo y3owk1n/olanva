@@ -38,7 +38,8 @@
     "@olanva/snapchat": "workspace:*",
     "@olanva/snowflake": "workspace:*",
     "@olanva/tiktok": "workspace:*",
-    "@olanva/webhook": "workspace:*"
+    "@olanva/webhook": "workspace:*",
+    "@olanva/whatsapp": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "26.6.12"

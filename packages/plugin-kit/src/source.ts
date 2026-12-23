@@ -22,6 +22,12 @@ export type SourceEvent = {
   record?: string;
   anonymousId?: string;
   consent?: { purpose: string; granted: boolean; at: string; since?: string }[];
+  // A code page.code() gave a visitor, who passed it on, as in a chat. The event is then of the visit
+  // that made it, and the site's own answer on consent stands in place of any here (B354).
+  code?: string;
+  // The ad that brought them, by its platform's own id. Its campaign is filled in when that
+  // platform's costs are connected (B355).
+  ad?: { platform: string; id: string };
   timestamp?: string;
   userId?: string;
   traits?: Record<string, unknown>;
@@ -46,6 +52,8 @@ export type PullInput<S> = { cursor: unknown; start: Date; settings: S; secrets:
 export type Cost = { day: string; campaignId: string; campaign: string; channel: "Paid search" | "Paid social" | "Display ads"; spend: number; currency: string; clicks?: number; impressions?: number };
 // from and to are days, both included.
 export type CostInput<S> = { from: string; to: string; settings: S; secrets: Record<string, string>; now: Date; fetch: typeof fetch };
+
+export type AdInput<S> = { settings: S; secrets: Record<string, string>; now: Date; fetch: typeof fetch };
 
 type Common<S> = {
   name: string;
@@ -73,7 +81,10 @@ export type SourceModule<S = Record<string, unknown>> = Common<S> &
         kind: "webhook";
         // Undefined when the request is the vendor's, else why not (B180).
         verify(hook: Hook, settings: S, secrets: Record<string, string>, now: Date): string | undefined;
-        // Pure: the events one webhook request becomes.
+        // The answer to a vendor that asks an address to prove itself with a GET, or undefined to refuse.
+        greet?(query: Readonly<Record<string, string>>, settings: S, secrets: Record<string, string>): string | undefined;
+        // Pure: the events one webhook request becomes. context.arrived says someone came to the
+        // business by this and not by its site, so it is a visit with the campaign it names (B355).
         hook(hook: Hook, settings: S): Mapped;
       }
     | {
@@ -88,6 +99,8 @@ export type SourceModule<S = Record<string, unknown>> = Common<S> &
         platform: string;
         // Every campaign's cost for each day asked. Read again hourly, as platforms correct past days.
         costs(input: CostInput<S>): Promise<Cost[]>;
+        // The campaign an ad is in, or undefined when it can't be read.
+        campaignOf?(ad: string, input: AdInput<S>): Promise<{ id: string; name: string } | undefined>;
       }
     | {
         // Its script runs on the workspace's websites and tracks what happens there (D60). The script is
@@ -97,6 +110,8 @@ export type SourceModule<S = Record<string, unknown>> = Common<S> &
         // Its event carries page.code() as code, which the visitor passes on, as in a chat. Leads
         // then finds their visit by it (B346).
         codes?: true;
+        // How the business sees it work for itself, shown until the first one is counted.
+        tryIt?: string;
       }
   );
 

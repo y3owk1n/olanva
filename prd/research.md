@@ -742,3 +742,18 @@ TikTok: `analytics.tiktok.com` (script, img, connect). Google: `www.googletagman
   `limit` up to 2,000 and `after` with `last_id`. The currency and time zone are on `/ad_account`.
 - Links can carry `{campaign_id}`, `{ad_id}` and `{oppref}`. The docs tag them `utm_source=openai` and
   `utm_medium=paid`. No macro for the campaign's name was found, so campaigns are matched by id.
+
+**WhatsApp Business Platform** (primary, developers.facebook.com, read 2026-12-23).
+- An address is checked with `GET ?hub.mode=subscribe&hub.verify_token=&hub.challenge=`, answered 200
+  with the challenge. Posts are signed `X-Hub-Signature-256: sha256=<hex>`, HMAC-SHA256 of the body with
+  the app secret. Anything but 200 is tried again for up to 7 days, and can come twice.
+- Messages are in `entry[].changes[].value.messages[]` with `from`, `from_user_id`, `id`, `timestamp` in
+  seconds as text, and `text.body`. Names are in `contacts[].profile.name`. Since April 2026 someone
+  with a username may come with `from_user_id` and no `from`.
+- A message from an ad has `referral` with `source_type`, `source_id` (the ad), `headline` and
+  `ctwa_clid`. The full list of its fields, and when `ctwa_clid` is missing, wasn't found.
+- Conversions for these go to `/{dataset}/events` with `action_source` `business_messaging`,
+  `messaging_channel` `whatsapp`, `whatsapp_business_account_id` and `ctwa_clid`, under names such as
+  `LeadSubmitted`, `QualifiedLead` and `Purchase`. It needs `whatsapp_business_manage_events`. Whether a
+  website's dataset takes them, and how old they may be, isn't stated.
+- An ad's `campaign` is a field of the ad. Which permission reads it isn't stated.

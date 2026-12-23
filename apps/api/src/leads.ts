@@ -1,9 +1,9 @@
-import { and, asc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { events, leadMarks, newWriteKey, profiles, sources, withdrawnEvents, type Tx } from "@olanva/db";
-import { connectorQueue } from "@olanva/ingest";
-import { connectors, type SourceEvent } from "@olanva/sources";
+import { CODE_DAYS, codeEvents, connectorQueue, tapOf } from "@olanva/ingest";
+import type { SourceEvent } from "@olanva/sources";
 import { deriveEventId } from "@olanva/spec";
 import { LEADS_SHOWN, leadsOf, MARKED, markEvent, PASSING, STATUSES } from "@olanva/insights";
 import { audit } from "./audit.js";
@@ -56,39 +56,27 @@ export function leadRoutes(deps: ApiDeps) {
     const code = (/\bref\s*:?\s*([a-z0-9]{5})\b/i.exec(b.code)?.[1] ?? b.code).toUpperCase();
     if (!/^[2-9A-HJKMNP-Z]{5}$/.test(code)) throw new ApiError(400, "a code is five letters and digits, such as K7P2Q, after Ref in the first message");
     const found = await c.get("ws")(async (tx) => {
-      const names = await codeEvents(tx, m.workspaceId);
-      const [tap] = names.length
-        ? await tx
-            .select()
-            .from(events)
-            .where(and(eq(events.workspaceId, m.workspaceId), inArray(events.name, names), gte(events.receivedAt, new Date(deps.now().getTime() - CODE_DAYS * 86_400_000)), sql`${events.body}->'properties'->>'code' = ${code}`))
-            .orderBy(asc(events.id))
-            .limit(1)
-        : [];
+      const tap = await tapOf(tx, m.workspaceId, code, deps.now());
       if (!tap) throw new ApiError(404, `no visit has the code ${code}. Check it against the message. It works for ${CODE_DAYS} days`);
       const id = await markedSource(tx, m.workspaceId, deps.now());
       const [source] = await tx.select().from(sources).where(eq(sources.id, id));
       const key = `chat:${code}`;
-      const lead = tap.name === "Lead Created" ? tap.eventId : deriveEventId(m.workspaceId, "Lead Created", `${id}:${key}`);
+      const lead = tap.name === "Lead Created" ? tap.eventId : deriveEventId(m.workspaceId, "Lead Created", key);
       const [had] = await tx.select({ id: events.id }).from(events).where(and(eq(events.workspaceId, m.workspaceId), eq(events.eventId, lead))).limit(1);
       if (!had) await audit(tx, m.workspaceId, c.get("actor"), deps.now(), "lead.add", code, {});
       return { tap, source: source!, key, lead, had: !!had };
     });
     const { tap, source, key } = found;
     const traits = { ...(b.name && { name: b.name }), ...(b.phone && { phone: b.phone }), ...(b.email && { email: b.email }) };
-    // Someone who allowed no id told the business who they are, and not that they may be followed. So
-    // the two are never joined, and the lead comes from nowhere known.
-    const who = tap.ephemeral ? {} : { ...(tap.anonymousId && { anonymousId: tap.anonymousId }), ...(tap.userId && { userId: tap.userId }) };
     if (tap.ephemeral && !b.phone && !b.email) throw new ApiError(400, "this visitor didn't allow being followed, so add their phone or email to have the lead");
     const at = tap.receivedAt.toISOString();
-    const ctx = tap.body as { context?: { page?: { url?: string }; userAgent?: string } };
-    // As the tap was, a visit to the site, so ad tools match it as one.
-    const context = { traits, ...(!tap.ephemeral && { ...(ctx.context?.page && { page: ctx.context.page }), ...(ctx.context?.userAgent && { userAgent: ctx.context.userAgent }) }) };
+    // The collector finds the visit by the code, as it does for a chat it hears itself (B354). The key is
+    // the code's own, so the two are one lead.
     const list: SourceEvent[] = [
-      ...(Object.keys(traits).length ? [{ type: "identify" as const, dedupKey: `${key}:${JSON.stringify(traits)}`, timestamp: at, ...who, traits }] : []),
-      ...(tap.name === "Lead Created" ? [] : [{ type: "track" as const, event: "Lead Created", dedupKey: key, timestamp: at, ...who, properties: { form: "WhatsApp", code }, context }]),
+      ...(Object.keys(traits).length ? [{ type: "identify" as const, dedupKey: `${key}:${JSON.stringify(traits)}`, timestamp: at, code, traits }] : []),
+      { type: "track", event: "Lead Created", dedupKey: key, shared: true, timestamp: at, code, properties: { form: "WhatsApp", code }, context: { traits } },
     ];
-    if (list.length) await connectorQueue(deps.db, { now: deps.now })(source, list, async () => undefined);
+    await connectorQueue(deps.db, { now: deps.now })(source, list, async () => undefined);
     return c.json({ eventId: found.lead, had: found.had, followed: !tap.ephemeral }, found.had ? 200 : 201);
   });
 
@@ -124,21 +112,6 @@ export function leadRoutes(deps: ApiDeps) {
     return c.json({ status: out.status, value: out.value, currency: out.currency, sendAt: out.sendAt, told: out.sent !== null });
   });
   return w;
-}
-
-const CODE_DAYS = 90;
-// The events that carry a code, as each page source that hands them out is set to track.
-async function codeEvents(tx: Tx, ws: string): Promise<string[]> {
-  const rows = await tx.select({ module: sources.module, settings: sources.settings }).from(sources).where(and(eq(sources.workspaceId, ws), isNull(sources.removedAt)));
-  return [
-    ...new Set(
-      rows.flatMap((s) => {
-        const module = connectors[s.module ?? ""];
-        const event = module?.kind === "page" && module.codes ? (s.settings as { event?: unknown }).event : undefined;
-        return typeof event === "string" ? [event] : [];
-      }),
-    ),
-  ];
 }
 
 async function markedSource(tx: Tx, ws: string, now: Date): Promise<string> {

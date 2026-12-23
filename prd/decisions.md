@@ -1306,3 +1306,19 @@ have its own address or proxy.
 The installer is a shell script that writes one file and starts Compose, so what it does can be read
 in a minute and undone by hand. It is run from the code beside it. A line that pipes a script from the web
 waits until there is a published image and a public repo to point at.
+
+## D68. A chat can be how someone arrived
+
+Until now only a page began a visit, so a sale from an ad that opens WhatsApp had nothing to be credited
+to. An app can now say that someone came to the business by it (`context.arrived`), with the campaign,
+and that is a visit like any other. Only a connected app may say so.
+
+The collector asks Meta which campaign an ad is in while Meta waits for its answer, for three seconds at
+most, with the key that reads ad costs. A slow answer costs the campaign's name and never the lead.
+
+Chats with no code and no ad are left out. They hold suppliers, friends and customers already served,
+and a list of leads with those in it teaches ad tools the wrong thing. The text of a message is read
+for its code and then dropped, as nobody who writes to a shop expects a marketing tool to keep it.
+
+It reads Meta's own platform. Providers such as Twilio and WATI send messages in shapes of their own, and
+each can be a plugin the same way.

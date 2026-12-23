@@ -50,6 +50,8 @@ export async function startConsole(vendorFetch?: typeof fetch, company?: string)
   const hook = (address: string, headers: Record<string, string>, body: string) =>
     ingest.request(new URL(address).pathname, { method: "POST", headers: { "content-type": "application/json", ...headers }, body });
 
+  const ask = (path: string) => ingest.request(path);
+
   async function user(name: string, opts: { admin?: boolean } = {}) {
     const email = `${name}-${randomBytes(3).toString("hex")}@shop.example`;
     const password = randomBytes(12).toString("hex");
@@ -144,6 +146,7 @@ export async function startConsole(vendorFetch?: typeof fetch, company?: string)
     sources,
     batch,
     hook,
+    ask,
     work,
     pull, replay,
     advance: (ms: number) => void (offset += ms),

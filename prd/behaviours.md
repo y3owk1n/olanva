@@ -857,6 +857,14 @@ payload a destination module produces. The tag is the build order step in
 - B352 [12] One command installs Olanva on a server with Docker: it makes the keys, starts everything
   behind HTTPS on one address and makes the first admin. Run again it keeps every setting and brings
   what runs up to date. It touches nothing of another project's, and says what to fix when it stops.
+- B354 [12] With WhatsApp Business connected, a message carrying a site's code becomes that visit's lead
+  by itself, once, whether it is also added by hand or sent twice. Its address answers Meta's check only
+  with the right word, and takes only what Meta signed. What people write is never kept, and a chat
+  with no code and no ad is left out.
+- B355 [12] Someone who writes from an ad that opens WhatsApp is a lead of that ad, though they never saw
+  the site, with its campaign when Meta's costs are connected. A marketer may say that their notice
+  covers telling ad tools, and it speaks for no one who answered on the site. How the lead turned
+  out goes back to Meta under the ad's click, weeks later too.
 - B343 [12] A tool can take events only from the sites and sources ticked for it, on the page and
   from the server, so each site can have its own pixel. An event it leaves out says why.
 - B344 [12] A workspace can have two of the same app or ad account, each under its own name. Two

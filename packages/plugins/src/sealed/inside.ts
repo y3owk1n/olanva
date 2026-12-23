@@ -229,6 +229,7 @@ const hook = (h) => { const headers = new Headers(h.headers); return { header: (
 const given = (path, args, call) => {
   if (path === "verify" || path === "hook") return [hook(args[0]), ...args.slice(1)];
   if (path === "pull" || path === "costs") return [{ ...args[0], fetch: fetcher(call) }];
+  if (path === "campaignOf") return [args[0], { ...args[1], fetch: fetcher(call) }];
   const last = args.at(-1);
   return last && typeof last === "object" && last.$context ? [...args.slice(0, -1), context(call, last.$context)] : args;
 };

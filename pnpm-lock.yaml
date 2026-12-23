@@ -1089,6 +1089,9 @@ importers:
       tsdown:
         specifier: 0.23.11
         version: 0.23.11(tsx@4.23.16)(typescript@7.1.2)
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16))
 
   integrations/woocommerce:
     dependencies:
@@ -1297,6 +1300,9 @@ importers:
       '@olanva/webhook':
         specifier: workspace:*
         version: link:../../integrations/webhook
+      '@olanva/whatsapp':
+        specifier: workspace:*
+        version: link:../../integrations/whatsapp
     devDependencies:
       '@types/node':
         specifier: 26.6.12

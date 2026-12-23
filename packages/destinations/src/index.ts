@@ -24,6 +24,7 @@ import { olanva as snapchat } from "@olanva/snapchat";
 import { olanva as snowflake } from "@olanva/snowflake";
 import { olanva as tiktok } from "@olanva/tiktok";
 import { olanva as webhook } from "@olanva/webhook";
+import { olanva as whatsapp } from "@olanva/whatsapp";
 
 export * from "@olanva/plugin-kit";
 export type { BrowserPart } from "@olanva/plugin-kit/browser";
@@ -54,10 +55,11 @@ export const builtIns: Record<string, Plugin> = {
   "@olanva/snowflake": snowflake,
   "@olanva/tiktok": tiktok,
   "@olanva/webhook": webhook,
+  "@olanva/whatsapp": whatsapp,
 };
 
 // The order the console lists them in. One not named here comes last.
-const ORDER = ["webhook", "posthog", "mixpanel", "amplitude", "meta", "tiktok", "linkedin", "snapchat", "pinterest", "microsoft-ads", "chatgpt", "ga4", "google-ads", "hubspot", "postgres", "clickhouse", "bigquery", "snowflake", "meta-audiences", "google-audiences", "tiktok-audiences", "klaviyo", "customerio", "braze", "mailchimp", "brevo", "dittofeed"];
+const ORDER = ["webhook", "posthog", "mixpanel", "amplitude", "meta", "tiktok", "linkedin", "snapchat", "pinterest", "microsoft-ads", "chatgpt", "whatsapp-results", "ga4", "google-ads", "hubspot", "postgres", "clickhouse", "bigquery", "snowflake", "meta-audiences", "google-audiences", "tiktok-audiences", "klaviyo", "customerio", "braze", "mailchimp", "brevo", "dittofeed"];
 const rank = (name: string) => (ORDER.includes(name) ? ORDER.indexOf(name) : ORDER.length);
 
 // Every module a config can name, by its module name. Plugins add theirs while running (D30).

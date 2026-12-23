@@ -1290,6 +1290,22 @@ test("B340 a booking tool is connected with no key, counts as an event picked fr
   expect(await sdk()).toContain(via);
 });
 
+test("B354 an owner connects WhatsApp Business with a secret and a word of their own, and gets the address to paste", async ({ page }) => {
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("Kitchens", [[mia, "owner"]]);
+  await signIn(page, mia);
+  await page.goto(`${app.url}/w/${ws}/sources?add=whatsapp-business`);
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("App secret", { exact: true }).fill("app-secret");
+  await dialog.getByLabel("Verify token", { exact: true }).fill("a-long-word");
+  await expect(dialog.getByRole("combobox", { name: "A chat counts as" })).toHaveText("Lead Created");
+  await dialog.getByRole("button", { name: "Connect", exact: true }).click();
+  await page.waitForURL(/\/sources\/[0-9a-f-]+$/);
+  const address = new URL(await page.getByRole("textbox", { name: "Webhook address" }).inputValue());
+  const hello = await app.ask(`${address.pathname}?hub.mode=subscribe&hub.verify_token=a-long-word&hub.challenge=42`);
+  expect([hello.status, await hello.text()]).toEqual([200, "42"]);
+});
+
 test("B343 a marketer gives each site its own pixel by unticking where the other's events come from", async ({ page }) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("Two brands", [[mia, "owner"]]);

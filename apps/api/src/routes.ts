@@ -132,7 +132,7 @@ export function routes(deps: ApiDeps) {
   api.get("/source-catalogue", async (c) => {
     const { pluginOf } = await installedPlugins(c.get("actor"));
     return c.json({
-      connectors: Object.values(connectors).map((m) => ({ plugin: pluginOf("source", m.name), name: m.name, title: m.title, kind: m.kind, about: m.about ?? null, secrets: m.secrets, guide: m.guide ?? [], settings: z.toJSONSchema(m.settings, { io: "input", unrepresentable: "any" }) })),
+      connectors: Object.values(connectors).map((m) => ({ plugin: pluginOf("source", m.name), name: m.name, title: m.title, kind: m.kind, about: m.about ?? null, tryIt: (m.kind === "page" && m.tryIt) || null, secrets: m.secrets, guide: m.guide ?? [], settings: z.toJSONSchema(m.settings, { io: "input", unrepresentable: "any" }) })),
     });
   });
 

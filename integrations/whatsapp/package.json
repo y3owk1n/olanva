@@ -2,7 +2,7 @@
   "name": "@olanva/whatsapp",
   "version": "0.0.0",
   "private": true,
-  "description": "WhatsApp: ties a chat to the visit it came from, by a short code in the first message.",
+  "description": "WhatsApp: ties each chat to the visit or ad it came from, by hand or by the WhatsApp Business Platform, and tells Meta how it went.",
   "type": "module",
   "exports": {
     ".": {
@@ -13,7 +13,8 @@
   },
   "scripts": {
     "build": "tsdown && tsc -p tsconfig.build.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "pnpm run typecheck && vitest run"
   },
   "dependencies": {
     "@olanva/plugin-kit": "workspace:*",
@@ -21,7 +22,8 @@
   },
   "devDependencies": {
     "@types/node": "26.6.12",
-    "tsdown": "0.23.11"
+    "tsdown": "0.23.11",
+    "vitest": "5.1.2"
   },
   "olanva": {
     "kit": "^0.1.0",
@@ -33,6 +35,24 @@
         "hosts": [],
         "purposes": [],
         "browser": "dist/browser/whatsapp.iife.js"
+      },
+      {
+        "kind": "source",
+        "name": "whatsapp-business",
+        "title": "WhatsApp Business",
+        "hosts": [],
+        "purposes": []
+      },
+      {
+        "kind": "destination",
+        "name": "whatsapp-results",
+        "title": "WhatsApp ad results",
+        "hosts": [
+          "graph.facebook.com"
+        ],
+        "purposes": [
+          "marketing"
+        ]
       }
     ]
   }

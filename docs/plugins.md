@@ -297,6 +297,19 @@ register("acme-booking", {
 number or a name, only for a visitor who allows an id. Bundle it as one script that runs by
 itself, as [Tally](../integrations/tally) does.
 
+### Hear from an app
+
+A source of the kind `webhook` gets what an app sends. Beside `verify` and `hook`:
+
+- **`greet`** answers an app that checks an address with a GET first, as Meta does.
+- **`code`** on an event is a code from `page.code()` that someone passed on. The event becomes
+  that visitor's.
+- **`context.arrived: true`** says someone came by the app and not by a site, with
+  `context.campaign`. **`ad`** names the ad, and its campaign is filled in when that platform's costs
+  are connected.
+
+[WhatsApp](../integrations/whatsapp) uses all of them.
+
 ### What it runs in
 
 Your code, but for a script on the page, runs in a sealed JavaScript engine, not in Node:

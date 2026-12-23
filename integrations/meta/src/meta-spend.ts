@@ -31,6 +31,14 @@ export const metaSpend = defineSource({
     "Choose Generate token for it, pick your app, and tick ads_read. Copy the token.",
     "In Ads Manager, copy the ad account's id from the account menu.",
   ],
+  // B355: an ad's id is all a chat it opened says.
+  async campaignOf(ad, { secrets, fetch }) {
+    const token = secrets["accessToken"];
+    if (!token || !/^\d{5,30}$/.test(ad)) return undefined;
+    const res = await fetch(`${GRAPH}/${ad}?${new URLSearchParams({ fields: "campaign{id,name}", access_token: token })}`);
+    const { campaign } = (await res.json().catch(() => ({}))) as { campaign?: { id?: string; name?: string } };
+    return res.ok && campaign?.id && campaign.name ? { id: campaign.id, name: campaign.name } : undefined;
+  },
   async costs({ from, to, settings: s, secrets, fetch }) {
     const token = secrets["accessToken"];
     if (!token) throw new Error("no Meta access token saved");

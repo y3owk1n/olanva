@@ -12,7 +12,7 @@ type Read = { ok: true; data: unknown } | { ok: false; issues: { path: (string |
 type Spec = Manifest["modules"][number];
 
 // Every other function answers with a promise.
-const AT_ONCE = new Set(["filter", "skip", "map", "validate", "csp", "audience.traits", "app.write", "app.only", "verify", "hook"]);
+const AT_ONCE = new Set(["filter", "skip", "map", "validate", "csp", "audience.traits", "app.write", "app.only", "verify", "greet", "hook"]);
 
 export function remotePlugin(box: Box, manifest: Manifest): Plugin {
   const said = describedShape.safeParse(box.sync("__describe"));
@@ -74,9 +74,9 @@ function at(box: Box, kind: Kind, name: string, spec: Spec | undefined): Ask {
     later: async (path, args) => {
       // A source's input holds its own fetch and time. A destination's come last, as its context.
       const last = args.at(-1) as SendContext & { settings?: unknown };
-      const source = path === "costs";
+      const source = path === "costs" || path === "campaignOf";
       const out: Outside = { fetch: last.fetch, now: source ? () => new Date() : last.now, ...(last.signal && { signal: last.signal }), hosts: ownHosts(spec, source ? last.settings : args.at(-2)) };
-      const sent = source ? [withoutFetch(last)] : [...args.slice(0, -1), { $context: { at: last.now().getTime(), ...(last.test && { test: last.test }) } }];
+      const sent = source ? [...args.slice(0, -1), withoutFetch(last)] : [...args.slice(0, -1), { $context: { at: last.now().getTime(), ...(last.test && { test: last.test }) } }];
       return answered(path, await box.async(kind, name, path, sent, out));
     },
   };

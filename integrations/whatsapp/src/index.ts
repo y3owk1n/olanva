@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { defineSource, eventSetting, type Plugin } from "@olanva/plugin-kit";
+import { whatsappBusiness } from "./business.js";
+import { fixtures as resultsFixtures, whatsappResults } from "./results.js";
 
 const settings = z.object({
   event: eventSetting("WhatsApp Opened", "A tap counts as"),
@@ -15,10 +17,11 @@ const whatsapp = defineSource<Settings>({
   settings,
   secrets: [],
   codes: true,
+  tryIt: "Tap a WhatsApp link on your site. The message ends with a code. Olanva adds no button, so your site needs a link such as https://wa.me/60123456789.",
   guide: [
     "Nothing changes on your site. A tap on any WhatsApp link there adds a short code to the message, such as (Ref K7P2Q).",
-    "When someone writes and is worth following up, open Leads, choose Add from a chat and type the code. Olanva then knows which visit and ad brought them.",
+    "When someone writes and is worth following up, open Leads, choose Add from a chat and type the code. Olanva then knows which visit and ad brought them. With WhatsApp Business connected too, this happens by itself.",
   ],
 });
 
-export const olanva: Plugin = { sources: [whatsapp] };
+export const olanva: Plugin = { sources: [whatsapp, whatsappBusiness], destinations: [whatsappResults], fixtures: { "whatsapp-results": resultsFixtures } };

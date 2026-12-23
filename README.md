@@ -34,7 +34,8 @@ them. It runs on your own server.
 - **Off your site, too.** Upload what a store or a phone sold, or write one down,
   and see which ads came before it.
 - **Bookings, forms and chats.** Calendly, Cal.com, Typeform, Tally and HubSpot forms
-  count by themselves. A WhatsApp chat is tied to its ad by a short code.
+  count by themselves. A WhatsApp chat is tied to its ad, by a short code or by
+  WhatsApp Business.
 - **What buyers say, too.** Ask how they heard about you, and read it beside what their
   clicks say. Clicks miss a podcast or a friend.
 - **Your numbers, in plain words.** Sales, visitors and what brought them, next to
@@ -114,9 +115,9 @@ one to fill a warehouse with, look at [Jitsu](https://jitsu.com) or
 | Analytics | Amplitude, Google Analytics 4, Mixpanel, PostHog |
 | Messaging | Braze, Brevo, Customer.io, Dittofeed, Klaviyo, Mailchimp |
 | Warehouses | BigQuery, ClickHouse, Postgres, Snowflake |
-| CRM and other | HubSpot, any webhook |
+| CRM and other | HubSpot, WhatsApp ad results, any webhook |
 | Ad costs | ChatGPT Ads, Google Ads, LinkedIn, Meta, TikTok, and any export |
-| Sources | Your site, your server, HubSpot, Pipedrive, Salesforce, Shopify, Stripe, WooCommerce, signed webhooks, CSV files |
+| Sources | Your site, your server, HubSpot, Pipedrive, Salesforce, Shopify, Stripe, WhatsApp Business, WooCommerce, signed webhooks, CSV files |
 | Bookings, forms and chats on your site | Calendly, Cal.com, HubSpot forms, Tally, Typeform, WhatsApp, and asking buyers how they heard |
 
 Missing one? [Make it yourself](docs/plugins.md) with no code, from the example in

@@ -2,7 +2,8 @@ import { adCosts, asSystem, events, fxRates, identifiers, pageTests, profiles, s
 import { channelOf, verdict, workOut } from "@olanva/insights";
 import { seedSource } from "@olanva/testkit";
 import { and, eq, sql } from "drizzle-orm";
-import { generateKeyPairSync } from "node:crypto";
+import { createHmac, generateKeyPairSync } from "node:crypto";
+import { createIngest } from "@olanva/ingest";
 import { route } from "@olanva/config";
 import { catalogue } from "@olanva/destinations";
 import { checkAlerts, pullSources, routeBatch, runPrivacy, sendMarks, sendSummaries, VersionCache } from "@olanva/worker";
@@ -838,6 +839,79 @@ test("B347 what buyers say brought them is set beside what their clicks say, and
   const from = { name: "web", type: "browser" };
   expect(route(hook, catalogue["webhook"], quiet, from)).toEqual({ skip: "not listed" });
   expect(route({ ...hook, events: { "Heard About Us": {} } }, catalogue["webhook"], quiet, from)).toEqual({ rule: {} });
+});
+
+test("B354 B355 WhatsApp Business adds the lead by itself, from a code on the site or from an ad that opened the chat", async () => {
+  const s = await setup();
+  await s.mia.put(`${s.path}/settings`, { kind: "leads", currency: "USD" });
+  await s.mia.post(`${s.path}/sources`, { name: "whatsapp", type: "connector", module: "whatsapp" });
+  await s.mia.put(`${s.path}/connections/wa`, { module: "whatsapp-business", secrets: { appSecret: "app-secret", verifyToken: "a-long-word" } });
+  const made = await s.mia.post(`${s.path}/sources`, { name: "chats", type: "connector", module: "whatsapp-business", connection: "wa", settings: { told: true } });
+  expect(made.status).toBe(201);
+  await s.mia.put(`${s.path}/connections/costs`, { module: "meta-ads-spend", secrets: { accessToken: "EAAB-token" } });
+  await s.mia.post(`${s.path}/sources`, { name: "meta-costs", type: "connector", module: "meta-ads-spend", connection: "costs", settings: { accountId: "1234567890" } });
+
+  let asked = 0;
+  const graph = (async (url: string) => {
+    asked++;
+    expect(String(url)).toContain("/120210000000000000?");
+    return new Response(JSON.stringify({ id: "120210000000000000", campaign: { id: "777", name: "Kitchen chats" } }));
+  }) as unknown as typeof fetch;
+  const ingest = createIngest(h.t.db, { now: () => new Date(now), secretKey: h.secretKey, fetch: graph });
+  const at = `/v1/hooks/${made.body.source.id}`;
+  // Meta asks the address to prove itself, and only the right word does.
+  const hello = (token: string) => ingest.request(`${at}?hub.mode=subscribe&hub.challenge=1158201444&hub.verify_token=${token}`);
+  expect((await hello("wrong")).status).toBe(403);
+  expect(await (await hello("a-long-word")).text()).toBe("1158201444");
+
+  const send = (messages: object[], secret = "app-secret") => {
+    const body = JSON.stringify({ object: "whatsapp_business_account", entry: [{ id: "1", changes: [{ field: "messages", value: { messaging_product: "whatsapp", contacts: [{ wa_id: "60123456789", user_id: "MY.1", profile: { name: "Ann Lim" } }, { wa_id: "60198765432", user_id: "MY.2", profile: { name: "Bo Tan" } }], messages } }] }] });
+    return ingest.request(at, { method: "POST", headers: { "x-hub-signature-256": `sha256=${createHmac("sha256", secret).update(body).digest("hex")}` }, body });
+  };
+  const message = (from: string, user: string, id: string, body: string, more: object = {}) => ({ from, from_user_id: user, id, timestamp: String(Math.floor(now / 1000) - 60), type: "text", text: { body }, ...more });
+  const run = async () => {
+    const versions = new VersionCache(h.t.db);
+    await versions.refresh();
+    await routeBatch({ db: h.t.db, versions, catalogue, now: () => new Date(now) });
+  };
+
+  await s.visit("ann", 1, { url: "https://shop.example/kitchens", campaign: { source: "google", medium: "cpc", name: "kitchens" } }, [{ event: "WhatsApp Opened", id: "tap", properties: { code: "K7P2Q" } }]);
+  await asSystem(h.t.db, async (tx) => {
+    const [p] = await tx.insert(profiles).values({ workspaceId: s.ws, createdAt: new Date(now) }).returning();
+    await tx.insert(identifiers).values({ workspaceId: s.ws, type: "anonymous_id", value: "ann", profileId: p!.id, firstSeen: new Date(now), lastSeen: new Date(now), eventId: "ann-1" });
+    await tx.update(events).set({ profileId: p!.id }).where(and(eq(events.workspaceId, s.ws), eq(events.anonymousId, "ann")));
+  });
+  await workOut(h.t.db, s.ws);
+
+  expect((await send([message("60123456789", "MY.1", "m1", "Hi (Ref K7P2Q)")], "other")).status).toBe(401);
+  // A chat with no code and no ad is nobody's lead.
+  expect(await (await send([message("60111111111", "MY.9", "m0", "Your invoice is ready")])).json()).toMatchObject({ ignored: "no code and no ad in it" });
+  const referral = { source_type: "ad", source_id: "120210000000000000", source_url: "https://fb.me/x", headline: "New kitchens", ctwa_clid: "ARAk" };
+  expect((await send([message("60123456789", "MY.1", "m1", "Hi (Ref K7P2Q)"), message("60198765432", "MY.2", "m2", "How much?", { referral })])).status).toBe(200);
+  // Meta sends one again, and the marketer adds the first by hand too.
+  await send([message("60198765432", "MY.2", "m2", "How much?", { referral })]);
+  await run();
+  expect((await s.mia.post(`${s.path}/leads/from-chat`, { code: "K7P2Q", email: "ann@shop.example" })).body).toMatchObject({ had: true });
+  await run();
+
+  const check = async () => {
+    const { leads } = (await s.mia.get(`${s.path}/leads?days=7`)).body;
+    expect(leads.map((l: any) => [l.person?.name, l.person?.phone, l.came?.channel, l.came?.campaign]).sort()).toEqual([
+      ["Ann Lim", "+60123456789", "Paid search", "kitchens"],
+      ["Bo Tan", "+60198765432", "Paid social", "Kitchen chats"],
+    ]);
+  };
+  await check();
+  expect(asked).toBe(1);
+  // What people write is kept nowhere.
+  const [row] = (await asSystem(h.t.db, (tx) => tx.execute<{ n: number }>(sql`select count(*)::int as n from events where workspace_id = ${s.ws} and body::text ilike '%how much%'`))).rows;
+  expect(row!.n).toBe(0);
+  // Worked out again from the events, it is the same.
+  await workOut(h.t.db, s.ws);
+  await check();
+  // Only the one an ad brought said yes by writing. Ann's own answer on the site stands.
+  const said = (await asSystem(h.t.db, (tx) => tx.execute<{ name: string; granted: boolean }>(sql`select t.value #>> '{}' as name, c.granted from profile_consent c join traits t on t.profile_id = c.profile_id and t.name = 'name' where c.workspace_id = ${s.ws} and c.purpose = 'marketing'`))).rows;
+  expect(said).toEqual([{ name: "Bo Tan", granted: true }]);
 });
 
 test("B346 a chat is a lead of the visit whose code it carries, once, and nobody who said no is tied to theirs", async () => {

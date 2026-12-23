@@ -1,7 +1,12 @@
-import { and, asc, eq, inArray, or, sql, type SQL } from "drizzle-orm";
-import { asSystem, events, profiles, sources, visits, type Db, type Tx } from "@olanva/db";
+import { and, eq, or, sql, type SQL } from "drizzle-orm";
+import { asSystem, profiles, visits, type Db, type Tx } from "@olanva/db";
 import { hostOf } from "./channels.js";
 import { sitesOf } from "./sites.js";
+
+// Someone came to the business by a chat and not by its site, as an app said (B355). When it happened,
+// as what an app tells can come late.
+const ARRIVED = sql`(s.type = 'connector' and e.body->'context'->>'arrived' = 'true')`;
+const CAME_AT = sql`case when ${ARRIVED} and e.body->>'timestamp' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z$' then least((e.body->>'timestamp')::timestamptz, e.received_at) else e.received_at end`;
 
 // A visit is what someone does on the site until they are quiet for 30 minutes, or come again by
 // another campaign, as someone does who leaves and is won back by an ad. Its first event that
@@ -142,16 +147,13 @@ export async function visitsAgain(tx: Tx, ws: string, roots: string[]): Promise<
     const ids = (await tx.select({ id: profiles.id }).from(profiles).where(and(eq(profiles.workspaceId, ws), or(eq(profiles.id, root), eq(profiles.mergedInto, root))))).map((p) => p.id);
     await tx.delete(visits).where(and(eq(visits.workspaceId, ws), sql`${visits.person} = any(${sql.param([...new Set([root, ...ids])])}::text[])`));
     if (!ids.length) continue;
-    const rows = await tx
-      .select({ at: events.receivedAt, body: sql<Body>`jsonb_build_object('type', ${events.type}, 'context', ${said(sql`${events.body}`)})` })
-      .from(events)
-      .innerJoin(sources, and(eq(sources.id, events.sourceId), eq(sources.type, "browser")))
-      .where(and(eq(events.workspaceId, ws), inArray(events.profileId, ids), eq(events.ephemeral, false), sql`${events.type} <> 'consent' and ${events.name} is distinct from 'Profile Merged'`))
-      .orderBy(asc(events.receivedAt), asc(events.id));
+    const { rows } = await tx.execute<{ at: string; body: Body }>(sql`
+      select ${CAME_AT} as at, jsonb_build_object('type', e.type, 'context', ${said(sql`e.body`)}) as body from events e join sources s on s.id = e.source_id and (s.type = 'browser' or ${ARRIVED})
+      where e.workspace_id = ${ws} and e.profile_id = any(${sql.param(ids)}::uuid[]) and not e.ephemeral and e.type <> 'consent' and e.name is distinct from 'Profile Merged' order by 1, e.id`);
     const list: Visit[] = [];
     let last: Visit | undefined;
     for (const r of rows) {
-      const v = onVisit(last, { person: root, at: r.at, body: r.body }, own);
+      const v = onVisit(last, { person: root, at: new Date(r.at), body: r.body }, own);
       if (v !== last) list.push((last = v));
     }
     await write(tx, ws, list);
@@ -175,9 +177,9 @@ export async function workOut(db: Db, ws: string): Promise<number> {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`route:${ws}`}, 0))`);
     await tx.delete(visits).where(eq(visits.workspaceId, ws));
     await tx.execute(sql`declare seen no scroll cursor for
-      select coalesce(p.merged_into::text, p.id::text, e.anonymous_id) as person, e.received_at as at, e.type, ${said(sql`e.body`)} as context
-      from events e join sources s on s.id = e.source_id and s.type = 'browser' left join profiles p on p.id = e.profile_id and p.workspace_id = e.workspace_id
-      where e.workspace_id = ${ws} and not e.ephemeral and e.type <> 'consent' and e.name is distinct from 'Profile Merged' and (e.profile_id is not null or e.anonymous_id is not null) order by 1, e.received_at, e.id`);
+      select coalesce(p.merged_into::text, p.id::text, e.anonymous_id) as person, ${CAME_AT} as at, e.type, ${said(sql`e.body`)} as context
+      from events e join sources s on s.id = e.source_id and (s.type = 'browser' or ${ARRIVED}) left join profiles p on p.id = e.profile_id and p.workspace_id = e.workspace_id
+      where e.workspace_id = ${ws} and not e.ephemeral and e.type <> 'consent' and e.name is distinct from 'Profile Merged' and (e.profile_id is not null or e.anonymous_id is not null) order by 1, 2, e.id`);
     const own = await sitesOf(tx, ws);
     let last: Visit | undefined;
     for (;;) {

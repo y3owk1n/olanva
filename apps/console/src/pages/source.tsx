@@ -387,7 +387,7 @@ function AppBody({ source, module }: { source: Source; module: Connector | undef
         {h && (
           <>
             {page ? (
-              <OnPage source={source} title={module!.title} days={h.days} />
+              <OnPage source={source} module={module!} days={h.days} />
             ) : pull ? (
               <Panel id="pull" title={`Reading from ${module!.title}`}>
                 <p className="text-sm">{h.lastOkAt ? `Last good read ${ago(h.lastOkAt)}.` : costs ? "Not read yet. The first read starts within a minute and takes the last 90 days." : "Not read yet. The first read starts within five minutes and takes only what changed since you connected."}</p>
@@ -517,7 +517,8 @@ function AppBody({ source, module }: { source: Source; module: Connector | undef
 }
 
 // B340: which sites it runs on, and how many it counted.
-function OnPage({ source, title, days }: { source: Source; title: string; days: SourceHealth["days"] }) {
+function OnPage({ source, module, days }: { source: Source; module: Connector; days: SourceHealth["days"] }) {
+  const { title } = module;
   const sites = useSources().data?.filter((s) => s.type === "browser").flatMap((s) => s.origins.map((o) => o.replace(/^https?:\/\//, "")));
   if (sites && !sites.length)
     return (
@@ -531,7 +532,8 @@ function OnPage({ source, title, days }: { source: Source; title: string; days: 
     );
   return (
     <Panel id="on-page" title={source.page?.month ? `${count(source.page.month)} in 30 days` : "None counted yet"} {...(sites && { lede: `Watching ${new Intl.ListFormat("en").format(sites)}.` })}>
-      {source.page?.month ? <DayCounts title="Counted" label="Counted per day" days={days.map((d) => ({ day: d.day, count: d.received }))} /> : <p className="text-sm">Open a page with it on your site and send one yourself. It shows here within a minute.</p>}
+      {source.page?.month ? <DayCounts title="Counted" label="Counted per day" days={days.map((d) => ({ day: d.day, count: d.received }))} /> : <p className="text-sm">{module.tryIt ?? "Open a page with it on your site and send one yourself."} It is counted here within a minute.</p>}
+      {!!source.page?.month && module.tryIt && <p className="mt-4 text-sm text-muted-foreground">To see it yourself: {module.tryIt.charAt(0).toLowerCase() + module.tryIt.slice(1)}</p>}
     </Panel>
   );
 }
