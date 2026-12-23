@@ -10,9 +10,11 @@ concurrency:
   group: check-${{ github.ref }}
   cancel-in-progress: true
 
+# Release Please's own pull request only raises the version, so nothing runs on it. A fork can't borrow its name.
 jobs:
   code:
     name: Layout, mistakes and types
+    if: &wanted ${{ !(startsWith(github.head_ref, 'release-please--') && github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -34,6 +36,7 @@ jobs:
 
   tests:
     name: Tests
+    if: *wanted
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -42,12 +45,17 @@ jobs:
       - *node
       - *install
       # One test runs the server SDK in these too.
-      - run: npm install -g bun@1.5.0 deno@2.9.9
+      - run: npm install -g --allow-scripts=bun,deno bun@1.5.0 deno@2.9.9
       - run: docker compose up -d --wait --quiet-pull
       - run: pnpm turbo run test --filter '!@olanva/e2e' --output-logs=errors-only
 
   browser:
-    name: Browser tests
+    name: Browser tests, part ${{ matrix.part }} of 3
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    if: *wanted
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -58,13 +66,25 @@ jobs:
       - run: pnpm --filter @olanva/e2e exec playwright install --with-deps chromium
       - run: docker compose up -d --wait --quiet-pull
       - run: pnpm turbo run build --output-logs=errors-only
-      - run: pnpm --filter @olanva/e2e exec playwright test --project=chromium
+      - run: pnpm --filter @olanva/e2e exec playwright test --project=chromium --shard=${{ matrix.part }}/3
 
   install:
     name: Install on a server
+    if: *wanted
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - *checkout
       - run: deploy/install.sh localhost --email check@shop.example --build
       - run: curl -fsS http://localhost:8081/readyz
+
+  # The one name the rules on main ask for, so a job above can change without them.
+  passed:
+    name: Checks passed
+    needs: [code, tests, browser, install]
+    if: ${{ always() && !(startsWith(github.head_ref, 'release-please--') && github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ubuntu-24.04
+    steps:
+      - run: test "$RESULTS" = "success success success success"
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
