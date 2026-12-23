@@ -9,7 +9,7 @@ const TEMPORARY = new Set([40100, 50000, 50002, 60001]);
 const settings: z.ZodType<TikTokSettings> = z.object({
   pixelCode: z.string().regex(/^[A-Z0-9]{10,40}$/, "the pixel code, capital letters and digits").meta({ title: "Pixel code", description: "In TikTok Events Manager under Web events. Capital letters and digits." }),
   accessToken: z.string().min(20).meta({ title: "Access token", description: "In TikTok Events Manager, the pixel's Settings tab: Generate access token." }),
-  crmEventSetId: z.string().regex(/^[A-Za-z0-9_-]{4,40}$/).optional().meta({ title: "CRM event set id", description: "Optional. In TikTok Events Manager under CRM events, for leads and deals from a connected CRM (B211)." }),
+  crmEventSetId: z.string().regex(/^[A-Za-z0-9_-]{4,40}$/).optional().meta({ title: "CRM event set id", description: "Optional. In TikTok Events Manager under CRM events, for leads and deals from a connected CRM." }),
   offlineEventSetId: z.string().regex(/^[0-9]{4,40}$/, "the offline event set's id, digits only").optional().meta({ title: "Offline event set id", description: "Optional. For sales in a store or by phone. In TikTok Events Manager, choose Connect data source, then Offline. The id is under its name." }),
   offlineAccessToken: z.string().min(20).optional().meta({ title: "Offline event set's access token", description: "Only if it has its own. In the offline event set's Settings tab: Generate access token." }),
 });

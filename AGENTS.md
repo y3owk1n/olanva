@@ -23,6 +23,8 @@ marketer (D41).
 - Never add amounts in two currencies.
 - A new workspace table needs row-level security, written by hand in its
   migration. Copy `packages/db/migrations/0002_rls.sql`.
+- After changing what an integration declares, run `pnpm readmes`. It rewrites its
+  README below the mark.
 - Run `pnpm test` in a package, not bare `vitest`, so types are checked too.
 
 ## Commits

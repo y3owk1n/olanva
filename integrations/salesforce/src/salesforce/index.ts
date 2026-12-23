@@ -25,7 +25,7 @@ const settings = z.object({
   // CurrencyIsoCode exists only in multi-currency orgs, and naming it elsewhere fails the query.
   multiCurrency: z.boolean().default(false).meta({ title: "Multi-currency org", description: "Read each opportunity's own currency" }),
   consent: z.record(z.string(), z.string().regex(FIELD)).default({}).meta({ title: "Consent fields", description: "One per line, purpose: a checkbox field on leads and contacts, such as marketing: Marketing_Opt_In__c" }),
-  visitorField: z.string().regex(FIELD).optional().meta({ title: "Visitor id field", description: "The lead and contact field holding the visitor's id, by its API name, such as Visitor_Id__c (B202)" }),
+  visitorField: z.string().regex(FIELD).optional().meta({ title: "Visitor id field", description: "The lead and contact field holding the visitor's id, by its API name, such as Visitor_Id__c" }),
   formField: z
     .string()
     .regex(/^[A-Za-z0-9_]{1,80}$/)

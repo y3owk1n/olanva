@@ -101,6 +101,13 @@ does. To compare two versions, run them in turn.
 | `deploy/` | What a real install runs |
 | `prd/` | The spec. Start with `product.md`, then `decisions.md` for why |
 
+## An integration's page
+
+Each folder in `integrations/` has a README. What it sends, its settings and how to set it up are
+made from its code by `pnpm readmes`, after a build. The words above the mark are written by hand:
+what it is for, what is particular about it, and how far it has been tested. A test fails when one is
+out of date.
+
 ## Commits
 
 One change each, written as `type(scope): short command`, such as

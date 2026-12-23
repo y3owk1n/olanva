@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -32,4 +33,9 @@ test("B39 B238 every built-in integration is a package with a plugin's manifest 
     for (const d of b.plugin.destinations ?? []) expect(catalogue[d.name], d.name).toBe(d);
     for (const s of b.plugin.sources ?? []) expect(connectors[s.name], s.name).toBe(s);
   }
+});
+
+test("B357 each built-in's page says what its code does now", () => {
+  const { status, stdout } = spawnSync(process.execPath, [fileURLToPath(new URL("../../../scripts/readmes.mjs", import.meta.url)), "--check"], { encoding: "utf8" });
+  expect([status, stdout]).toEqual([0, ""]);
 });

@@ -39,7 +39,7 @@ const settings = z.object({
     .string()
     .regex(/^[a-z0-9_]+$/)
     .optional()
-    .meta({ title: "Visitor id property", description: "The contact property your forms fill with the visitor's id (B202)" }),
+    .meta({ title: "Visitor id property", description: "The contact property your forms fill with the visitor's id" }),
 });
 type Settings = z.infer<typeof settings>;
 type Cursor = { contacts?: number; deals?: number };
