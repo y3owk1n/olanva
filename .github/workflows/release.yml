@@ -25,6 +25,7 @@ jobs:
       issues: write
       pull-requests: write
       statuses: write
+      actions: write
     outputs:
       created: ${{ steps.release.outputs.release_created }}
       tag: ${{ steps.release.outputs.tag_name }}
@@ -32,16 +33,25 @@ jobs:
       - id: release
         uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
       # Its checks are main's, which the rules can't see, so say so where they look.
-      - name: Let the release pull request be merged
+      - name: Let the release pull request be merged without checks
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          NEW: ${{ steps.release.outputs.prs_created }}
         run: |
           gh api "repos/$REPO/pulls?state=open&base=main&per_page=100" \
             --jq '.[] | select(.head.repo.full_name == env.REPO and (.head.ref | startswith("release-please--"))) | .head.sha' |
             while read -r sha; do
               gh api "repos/$REPO/statuses/$sha" -f state=success -f context="Checks passed" \
                 -f description="Only the version and its notes. See the checks on main."
+              # GitHub asks to approve a run that would skip everything. It takes a moment to appear.
+              for _ in 1 2 3 4 5 6; do
+                runs=$(gh api "repos/$REPO/actions/runs?head_sha=$sha&event=pull_request&status=action_required" --jq '.workflow_runs[].id')
+                for run in $runs; do gh api -X DELETE "repos/$REPO/actions/runs/$run"; done
+                [ -z "$runs" ] || break
+                [ "$NEW" = true ] || break
+                sleep 5
+              done
             done
 
   # Each on its own kind of processor, as pretending to be the other takes far longer.
