@@ -121,9 +121,9 @@ for (const [name, c] of Object.entries(CMPS)) {
 for (const name of Object.keys(CMPS)) {
   test(`B5 under ${name} a returning visitor keeps the same id on the next page`, async ({ page }) => {
     const site = sites.get(name)!;
-    const ids: (string | null)[] = [];
-    page.on("response", async (r) => {
-      if (r.url().endsWith("/v1/consent")) ids.push(((await r.json()) as { anonymousId: string | null }).anonymousId);
+    const answers: Promise<{ anonymousId: string | null }>[] = [];
+    page.on("response", (r) => {
+      if (r.url().endsWith("/v1/consent")) answers.push(r.json());
     });
     for (const path of ["/", "/next"]) {
       const granted = page.waitForResponse(
@@ -132,8 +132,12 @@ for (const name of Object.keys(CMPS)) {
       );
       await page.goto(`${site.origin}${path}`);
       await granted;
+      await page.waitForTimeout(800);
+      // An answer can't be read once its page is left.
+      await page.waitForLoadState("networkidle");
+      await Promise.all(answers);
     }
-    await page.waitForTimeout(800);
+    const ids = (await Promise.all(answers)).map((a) => a.anonymousId);
     const first = ids.find(Boolean);
     expect(first).toBeTruthy();
     expect(ids.slice(ids.indexOf(first!))).toEqual(ids.slice(ids.indexOf(first!)).map(() => first));
