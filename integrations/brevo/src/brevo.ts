@@ -18,6 +18,11 @@ const settings: z.ZodType<Settings> = z.object({
     .meta({ title: "Attributes", description: "A trait and the contact attribute it fills, one a line, such as first_name: FIRSTNAME. Each attribute must exist in Brevo." }),
 });
 
+// Brevo refuses a whole call in which nobody's place changes, with "Contact already in list and/or does not
+// exist". Its docs don't say so. Three production users of it handle the same words.
+const NOTHING = /already in list|does not exist|not in (the )?list/i;
+const changedNothing = (err: unknown) => (err as { nothing?: boolean } | undefined)?.nothing === true;
+
 async function call(path: string, init: { method?: string; json?: unknown }, s: Settings, fetcher: typeof fetch, allow404 = false): Promise<any> {
   const res = await fetcher(`${API}${path}`, {
     method: init.method ?? "GET",
@@ -26,7 +31,7 @@ async function call(path: string, init: { method?: string; json?: unknown }, s: 
   });
   if (allow404 && res.status === 404) return null;
   const b = await body(res);
-  if (!res.ok) throw new Error(`Brevo: ${b?.message ?? `HTTP ${res.status}`}`);
+  if (!res.ok) throw Object.assign(new Error(`Brevo: ${b?.message ?? `HTTP ${res.status}`}`), { nothing: res.status === 400 && NOTHING.test(b?.message ?? "") });
   return b;
 }
 
@@ -72,25 +77,39 @@ export const brevo = defineAudience<Settings>({
       const made = await call("/contacts/lists", { method: "POST", json: { name, folderId: folder } }, s, ctx.fetch);
       return String(made.id);
     },
-    // An update answers 404 for someone Brevo does not have, and makes no one.
+    // An update answers 404 for someone Brevo does not have, and makes no one. It puts them on the list too.
     async add(list, members, s, ctx) {
-      for (const m of members) {
+      const failed = new Set<string>();
+      const one = async (m: Member) => {
         const attributes = Object.fromEntries(Object.entries(s.attributes).flatMap(([trait, name]) => (m.traits?.[trait] == null ? [] : [[name, m.traits[trait]]])));
-        if (!Object.keys(attributes).length) continue;
-        for (const email of m.email ?? []) await call(`/contacts/${encodeURIComponent(email)}?identifierType=email_id`, { method: "PUT", json: { attributes } }, s, ctx.fetch, true);
-      }
-      const r = await call(`/contacts/lists/${list}/contacts/add`, { method: "POST", json: { emails: emails(members) } }, s, ctx.fetch);
-      const failed = new Set<string>(r?.contacts?.failure ?? []);
+        for (const email of m.email ?? [])
+          if ((await call(`/contacts/${encodeURIComponent(email)}?identifierType=email_id`, { method: "PUT", json: { ...(Object.keys(attributes).length && { attributes }), listIds: [Number(list)] } }, s, ctx.fetch, true)) === null) failed.add(email);
+      };
+      if (Object.keys(s.attributes).length) for (const m of members) await one(m);
+      else
+        try {
+          const r = await call(`/contacts/lists/${list}/contacts/add`, { method: "POST", json: { emails: emails(members) } }, s, ctx.fetch);
+          // Its reference has it in one place and its example in the other.
+          for (const e of r?.contacts?.failure ?? r?.failure ?? []) failed.add(e);
+        } catch (err) {
+          if (!changedNothing(err)) throw err;
+          // All were on it or aren't in Brevo, and it doesn't say which.
+          for (const m of members) await one(m);
+        }
       return { refused: members.flatMap((m, i) => (m.email?.length && m.email.every((e) => failed.has(e)) ? [i] : [])) };
     },
     async remove(list, members, s, ctx) {
-      await call(`/contacts/lists/${list}/contacts/remove`, { method: "POST", json: { emails: emails(members) } }, s, ctx.fetch, true);
+      await call(`/contacts/lists/${list}/contacts/remove`, { method: "POST", json: { emails: emails(members) } }, s, ctx.fetch, true).catch((err) => {
+        if (!changedNothing(err)) throw err;
+      });
     },
   },
   // B213: only for a contact Brevo has. Its docs do not say whether an event makes one, so the
   // contact is looked up first and a person it lacks is skipped.
   events: {
     batchSize: 50,
+    // Brevo takes ten requests a second, and each event is two.
+    lanes: 1,
     skip: (e) => (e.email ? undefined : "no email to find the person in Brevo by"),
     map: (e) => ({
       event_name: slug(e.name, 255),
