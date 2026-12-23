@@ -109,16 +109,16 @@ one to fill a warehouse with, look at [Jitsu](https://jitsu.com) or
 
 ## Tools
 
-| Kind                                   | Tools                                                                                                                                 |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Ad platforms                           | ChatGPT Ads, Google Ads, LinkedIn, Meta, Microsoft Ads, Pinterest, Snapchat, TikTok, and custom audiences for Google, Meta and TikTok |
-| Analytics                              | Amplitude, Google Analytics 4, Mixpanel, PostHog                                                                                      |
-| Messaging                              | Braze, Brevo, Customer.io, Dittofeed, Klaviyo, Mailchimp                                                                              |
-| Warehouses                             | BigQuery, ClickHouse, Postgres, Snowflake                                                                                             |
-| CRM and other                          | HubSpot, WhatsApp ad results, any webhook                                                                                             |
-| Ad costs                               | ChatGPT Ads, Google Ads, LinkedIn, Meta, TikTok, and any export                                                                       |
-| Sources                                | Your site, your server, HubSpot, Pipedrive, Salesforce, Shopify, Stripe, WhatsApp Business, WooCommerce, signed webhooks, CSV files   |
-| Bookings, forms and chats on your site | Calendly, Cal.com, HubSpot forms, Tally, Typeform, WhatsApp, and asking buyers how they heard                                         |
+| Kind                                   | Tools                                                                                                                                                                                         |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ad platforms                           | ChatGPT Ads, Google Ads, LinkedIn, Meta, Microsoft Ads, Pinterest, Reddit, Snapchat, TikTok, and custom audiences for Google, Meta and TikTok                                                 |
+| Analytics                              | Amplitude, Google Analytics 4, Mixpanel, PostHog                                                                                                                                              |
+| Messaging                              | Braze, Brevo, Customer.io, Dittofeed, Klaviyo, Mailchimp                                                                                                                                      |
+| Warehouses                             | BigQuery, ClickHouse, Postgres, Snowflake                                                                                                                                                     |
+| CRM and other                          | HubSpot, WhatsApp ad results, any webhook                                                                                                                                                     |
+| Ad costs                               | ChatGPT Ads, Google Ads, LinkedIn, Meta, Pinterest, Snapchat, TikTok, and any export                                                                                                          |
+| Sources                                | Your site, your server, CallRail, GoHighLevel, HubSpot, Pipedrive, Salesforce, Shopify, Stripe, WhatsApp Business, WooCommerce, the lead forms in Google and Meta ads, any webhook, CSV files |
+| Bookings, forms and chats on your site | Calendly, Cal.com, HubSpot forms, Tally, Typeform, WhatsApp, WordPress forms, a consent banner, and asking buyers how they heard                                                              |
 
 Missing one? [Make it yourself](docs/plugins.md) with no code, from the example in
 its docs, or add a plugin.
