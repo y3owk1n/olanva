@@ -1,7 +1,9 @@
 import { eq } from "drizzle-orm";
 import { asSystem, plugins, type Db } from "@olanva/db";
 import { isNewer, manifestSchema } from "@olanva/plugin-kit";
-import { fetchFile, inspectFile, type PluginIndex } from "./index.js";
+import { fetchFile } from "./fetch.js";
+import { inspectFile } from "./file.js";
+import type { PluginIndex } from "./plugin-index.js";
 
 // B289: looks where each plugin says its newest file is, or at the link it was added from, and
 // notes a newer version for an admin. It never adds one. A look that fails changes nothing.
