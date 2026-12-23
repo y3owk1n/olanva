@@ -488,3 +488,31 @@ test("B383 a dot says something is new until What's new is opened, and it links 
   await expect(news.getByRole("listitem").first()).toBeVisible();
   await expect(news.getByRole("link", { name: /^Open / })).toHaveCount(0);
 });
+
+test("B384 a new install takes someone from the link in its logs to their first workspace", async ({ page }) => {
+  const fresh = await startConsole();
+  try {
+    await page.goto(fresh.url);
+    await expect(page.getByRole("heading", { name: "Make the first account" })).toBeVisible();
+    await expect(page.getByText("docker compose logs setup")).toBeVisible();
+    await page.getByLabel("Code from the server").fill("ABCD-ABCD-ABCD");
+    await page.getByLabel("Your email").fill("ann@shop.example");
+    await page.getByLabel("New password").fill("a long password");
+    await page.getByRole("button", { name: "Make my account" }).click();
+    await expect(page.getByRole("alert")).toContainText("isn't the code");
+
+    // Opened from the link, the code is there.
+    await page.goto("about:blank");
+    await page.goto(`${fresh.url}/start#${fresh.firstCode}`);
+    await expect(page.getByLabel("Code from the server")).toHaveValue(fresh.firstCode);
+    await page.getByLabel("Your email").fill("ann@shop.example");
+    await page.getByLabel("New password").fill("a long password");
+    await page.getByRole("button", { name: "Make my account" }).click();
+    await expect(page.getByText("Create your first workspace")).toBeVisible();
+
+    await page.goto(`${fresh.url}/start`);
+    await expect(page).toHaveURL(`${fresh.url}/`);
+  } finally {
+    await fresh.close();
+  }
+});

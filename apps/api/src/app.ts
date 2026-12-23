@@ -11,6 +11,7 @@ import { signIn } from "./accounts.js";
 import { actor } from "./actor.js";
 import { ApiError, type ApiDeps, type Env } from "./context.js";
 import { installPage } from "./checklist.js";
+import { firstAccount } from "./first-account.js";
 import { headers } from "./guard.js";
 import { metrics } from "./metrics.js";
 import { routes } from "./routes.js";
@@ -40,8 +41,7 @@ export function createApi(deps: ApiDeps) {
   // Not the live view, which it knows to leave alone.
   app.use("*", compress());
   app.on(["GET", "POST"], "/api/auth/*", signIn(deps));
-  // What the sign-in page offers, before anyone has signed in.
-  app.get("/api/sign-in", (c) => c.json({ password: !deps.sso?.only, company: deps.sso?.name ?? null }));
+  app.route("/api", firstAccount(deps));
   if (deps.metricsToken) app.get("/metrics", metrics(deps.db, deps.metricsToken));
   app.route("/", installPage(deps));
   app.route("/api/v1/share", openShare(deps));

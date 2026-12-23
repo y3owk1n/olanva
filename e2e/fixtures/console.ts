@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
 import { createApi, Tail } from "@olanva/api";
-import { createAuth } from "@olanva/auth";
+import { createAuth, firstCode } from "@olanva/auth";
 import { asSystem, members, sourceState, workspaces, type Role } from "@olanva/db";
 import { catalogue } from "@olanva/catalogue";
 import { createIngest } from "@olanva/ingest";
@@ -226,6 +226,7 @@ export async function startConsole(vendorFetch?: typeof fetch, company?: string)
     warehouses,
     audiences,
     user,
+    firstCode: firstCode(auth.options.secret),
     workspace,
     sources,
     batch,

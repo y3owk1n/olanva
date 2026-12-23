@@ -69,7 +69,7 @@ export type Env = {
 
 export class ApiError extends Error {
   constructor(
-    readonly status: 400 | 401 | 403 | 404 | 409 | 422,
+    readonly status: 400 | 401 | 403 | 404 | 409 | 422 | 429,
     message: string,
     readonly issues?: unknown,
     // For the console to act on, where the words are for people.

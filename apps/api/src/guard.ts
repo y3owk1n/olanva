@@ -67,6 +67,8 @@ export const counted = {
   },
   // The second step, by the sign-in it finishes, so a stranger's wrong codes hold up nobody else.
   code: (pending: string): Counted => [{ key: hash(`code\n${pending}`), most: 8 }],
+  // The code for the first account.
+  first: (ip: string): Counted => [{ key: hash(`first\n${network(ip)}`), most: 8 }],
   // Someone signed in who is asked for their password again.
   self: (email: string): Counted => [{ key: hash(`self\n${email}`), most: 8 }],
 };
