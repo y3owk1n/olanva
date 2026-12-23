@@ -146,8 +146,16 @@ export const bigquery = defineWarehouse<S>({
       const select = names.map((c) => `${read(c, cols[c] as ColType)} AS ${q(c)}`).join(", ");
       const update = names.filter((c) => c !== "id").map((c) => `${q(c)} = S.${q(c)}`);
       const matched = upsert && update.length ? ` WHEN MATCHED THEN UPDATE SET ${update.join(", ")}` : "";
-      const sql = `MERGE ${table(s, t)} T USING (SELECT ${select} FROM UNNEST(JSON_QUERY_ARRAY(@rows)) AS r) S ON T.id = S.id${matched} WHEN NOT MATCHED THEN INSERT (${names.map(q).join(", ")}) VALUES (${names.map((c) => `S.${q(c)}`).join(", ")})`;
-      for (const part of chunks(rows, 10_000, 8_000_000)) await run(s, ctx, sql, [str("rows", JSON.stringify(part))]);
+      const sql = (near: string) => `MERGE ${table(s, t)} T USING (SELECT ${select} FROM UNNEST(JSON_QUERY_ARRAY(@rows)) AS r) S ON T.id = S.id${near}${matched} WHEN NOT MATCHED THEN INSERT (${names.map(q).join(", ")}) VALUES (${names.map((c) => `S.${q(c)}`).join(", ")})`;
+      // The rows go as text inside the request, so each quote in them takes two. BigQuery takes 10 MB in all.
+      const size = (r: unknown) => Buffer.byteLength(JSON.stringify(JSON.stringify(r)));
+      // It reads the whole id column to find each unless told which days to look in.
+      const days = !upsert && cols["received_at"] === "timestamp";
+      for (const part of chunks(rows, 10_000, 7_000_000, size)) {
+        const oldest = days ? part.map((r) => String((r as Record<string, unknown>)["received_at"] ?? "")).sort()[0] : undefined;
+        const near = oldest && !Number.isNaN(Date.parse(oldest)) ? ` AND T.received_at >= TIMESTAMP '${new Date(Date.parse(oldest)).toISOString()}'` : "";
+        await run(s, ctx, sql(near), [str("rows", JSON.stringify(part))]);
+      }
     },
     async remove(t, col, values, s, ctx) {
       for (const part of chunks(values, 10_000)) await run(s, ctx, `DELETE FROM ${table(s, t)} WHERE ${q(col)} IN UNNEST(@v)`, [strs("v", part)]);

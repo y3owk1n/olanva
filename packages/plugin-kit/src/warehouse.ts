@@ -65,13 +65,13 @@ export function readOnly(sql: string, limit: number): string {
   return `select * from (${body}) as q limit ${Math.floor(limit)}`;
 }
 
-// Rows in chunks of at most n rows and about max bytes of JSON.
-export function chunks<T>(rows: T[], n: number, max = 2_000_000): T[][] {
+// Rows in chunks of at most n rows and about max bytes of JSON. size: what a row takes, when it is sent some other way.
+export function chunks<T>(rows: T[], n: number, max = 2_000_000, sizeOf: (row: T) => number = (r) => Buffer.byteLength(JSON.stringify(r))): T[][] {
   const out: T[][] = [];
   let cur: T[] = [];
   let size = 0;
   for (const r of rows) {
-    const s = JSON.stringify(r).length;
+    const s = sizeOf(r);
     if (cur.length && (cur.length >= n || size + s > max)) {
       out.push(cur);
       cur = [];

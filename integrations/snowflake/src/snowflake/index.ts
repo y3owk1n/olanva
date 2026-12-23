@@ -27,13 +27,15 @@ function auth(s: S, ctx: SendContext): Record<string, string> {
   return { authorization: `Bearer ${jwt}`, "x-snowflake-authorization-token-type": "KEYPAIR_JWT" };
 }
 
-// Runs one statement and waits for it. Rows come back as arrays of strings.
-async function run(s: S, ctx: SendContext, statement: string, bindings: string[] = []): Promise<(string | null)[][]> {
+type Answer = { statementHandle: string; data?: (string | null)[][]; resultSetMetaData?: { rowType: { name: string; type: string }[]; partitionInfo?: unknown[] } };
+// Runs one statement, waits for it and reads every partition of its answer. Rows come back as arrays of
+// strings. One statement a request is Snowflake's default.
+async function ask(s: S, ctx: SendContext, statement: string, timeout: number, bindings: string[] = []): Promise<{ cols: { name: string; type: string }[]; rows: (string | null)[][] }> {
   const base = `https://${s.account.toLowerCase()}.snowflakecomputing.com`;
   const headers = { ...auth(s, ctx), "content-type": "application/json", accept: "application/json", "user-agent": "olanva/1" };
   const body = {
     statement,
-    timeout: 300,
+    timeout,
     database: s.database,
     schema: s.schema,
     warehouse: s.warehouse,
@@ -47,34 +49,20 @@ async function run(s: S, ctx: SendContext, statement: string, bindings: string[]
     res = await ctx.fetch(`${base}${statementStatusUrl}`, { headers });
   }
   if (!res.ok) throw await failure("Snowflake", res);
-  return ((await res.json()) as { data?: (string | null)[][] }).data ?? [];
-}
-
-// B113: a read-only query's rows by column name, each partition of them. One statement a request
-// is Snowflake's default.
-async function select(s: S, ctx: SendContext, statement: string): Promise<Record<string, unknown>[]> {
-  const base = `https://${s.account.toLowerCase()}.snowflakecomputing.com`;
-  const headers = { ...auth(s, ctx), "content-type": "application/json", accept: "application/json", "user-agent": "olanva/1" };
-  let res = await ctx.fetch(`${base}/api/v2/statements`, {
-    method: "POST",
-    headers,
-    body: JSON.stringify({ statement, timeout: 60, database: s.database, schema: s.schema, warehouse: s.warehouse, ...(s.role && { role: s.role }) }),
-  });
-  while (res.status === 202) {
-    const { statementStatusUrl } = (await res.json()) as { statementStatusUrl: string };
-    await new Promise((r) => setTimeout(r, 500));
-    res = await ctx.fetch(`${base}${statementStatusUrl}`, { headers });
-  }
-  if (!res.ok) throw await failure("Snowflake", res);
-  type Result = { statementHandle: string; data?: (string | null)[][]; resultSetMetaData?: { rowType: { name: string; type: string }[]; partitionInfo?: unknown[] } };
-  const first = (await res.json()) as Result;
-  const cols = first.resultSetMetaData?.rowType ?? [];
+  const first = (await res.json()) as Answer;
   const rows = [...(first.data ?? [])];
   for (let p = 1; p < (first.resultSetMetaData?.partitionInfo?.length ?? 1); p++) {
     const r = await ctx.fetch(`${base}/api/v2/statements/${first.statementHandle}?partition=${p}`, { headers });
     if (!r.ok) throw await failure("Snowflake", r);
-    rows.push(...(((await r.json()) as Result).data ?? []));
+    rows.push(...(((await r.json()) as Answer).data ?? []));
   }
+  return { cols: first.resultSetMetaData?.rowType ?? [], rows };
+}
+const run = async (s: S, ctx: SendContext, statement: string, bindings: string[] = []) => (await ask(s, ctx, statement, 300, bindings)).rows;
+
+// B113: a read-only query's rows by column name.
+async function select(s: S, ctx: SendContext, statement: string): Promise<Record<string, unknown>[]> {
+  const { cols, rows } = await ask(s, ctx, statement, 60);
   return rows.map((r) => Object.fromEntries(cols.map((c, i) => [c.name.toLowerCase(), typed(c.type, r[i] ?? null)])));
 }
 // Snowflake sends every value as text, and a timestamp as seconds since the epoch.
