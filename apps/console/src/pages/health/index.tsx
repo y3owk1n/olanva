@@ -13,7 +13,7 @@ import { Week, tone } from "@/components/week";
 import { type Health, type MatchShares, type PathCounts, type Traffic, call, get } from "@/lib/api";
 import { DayCounts } from "@/lib/day-counts";
 import { ago, count, deliveries, heldBecause, plural, sentence, statusWord } from "@/lib/format";
-import { ruleName } from "@/lib/tracking";
+import { ruleName } from "@/lib/format";
 import { Failed, can, showError, useWorkspace } from "@/lib/workspace";
 import { Alerts } from "@/pages/health/alerts";
 

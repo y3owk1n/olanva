@@ -27,7 +27,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAsked } from "@/lib/asked";
 import { ago, count, plural } from "@/lib/format";
-import { type Stage, type Tracked, means, ruleId, ruleName, track } from "@/lib/tracking";
+import { type Stage, type Tracked, means, ruleId, track } from "@/lib/tracking";
+import { ruleName } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Failed, can, useDraft, useWorkspace } from "@/lib/workspace";
 

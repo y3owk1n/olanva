@@ -164,5 +164,3 @@ export function ruleId(from: string, taken: string[]): string {
   while (taken.includes(`${base}-${n}`)) n++;
   return `${base}-${n}`;
 }
-// Read back as words, such as add-to-cart: Add to cart.
-export const ruleName = (id: string) => id.replace(/[-_]+/g, " ").replace(/^./, (c) => c.toUpperCase());

@@ -1,4 +1,3 @@
-import { ruleName } from "@/lib/tracking";
 const rtf = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
 const dtf = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" });
 
@@ -106,3 +105,6 @@ export function purposeLabel(p: string): string {
   const words = p.replaceAll("_", " ");
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
+
+// Read back as words, such as add-to-cart: Add to cart.
+export const ruleName = (id: string) => id.replace(/[-_]+/g, " ").replace(/^./, (c) => c.toUpperCase());

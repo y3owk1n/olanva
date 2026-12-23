@@ -14,7 +14,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import type { Config, Draft, PlanEntry } from "@/lib/api";
 import { ago, count } from "@/lib/format";
-import { arrival, means, ruleName, track, type Tracked } from "@/lib/tracking";
+import { arrival, means, track, type Tracked } from "@/lib/tracking";
+import { ruleName } from "@/lib/format";
 import { useReach } from "@/lib/reach";
 import { cn } from "@/lib/utils";
 import { can, Failed, useDraft, useWorkspace } from "@/lib/workspace";
