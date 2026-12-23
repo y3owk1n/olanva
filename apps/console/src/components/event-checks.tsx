@@ -21,7 +21,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { get, type PlanEntry, type PropertySchema, type ViolationRule } from "@/lib/api";
 import { DayCounts } from "@/lib/day-counts";
-import { ago, plural } from "@/lib/format";
+import { ago } from "@/lib/format";
 import { can, Failed, useDraft, useWorkspace } from "@/lib/workspace";
 
 export type Plan = Record<string, PlanEntry>;
