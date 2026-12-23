@@ -4,7 +4,7 @@
 **Last updated:** 2026-12-23
 
 Agreed with the owner: the category, the one-liner and agencies first (D41).
-Everything marked *guess* is ours, and no customer has confirmed it yet.
+Everything marked _guess_ is ours, and no customer has confirmed it yet.
 
 ## Product Overview
 
@@ -52,31 +52,33 @@ whoever answers for the ad budget.
 happens somewhere the ad platform can't see.
 
 **Jobs to be done:**
+
 - Decide where next month's budget goes, and defend it.
 - Get ad platforms to look for buyers, not form fillers.
 - Show a client what their money brought.
 
 ## Personas
 
-| Persona | Cares about | Challenge | Value we promise |
-| --- | --- | --- | --- |
-| Agency lead | Keeping clients by proving results | Every platform claims the same sale | One honest number a client, from one place |
-| Performance marketer | Return on each campaign | Sales close in a CRM, a shop or a call | The sale tied back to the click |
-| Whoever installs it | Not owning it for ever | Each new tool is another ticket | Install once, and marketing does the rest |
+| Persona              | Cares about                        | Challenge                              | Value we promise                           |
+| -------------------- | ---------------------------------- | -------------------------------------- | ------------------------------------------ |
+| Agency lead          | Keeping clients by proving results | Every platform claims the same sale    | One honest number a client, from one place |
+| Performance marketer | Return on each campaign            | Sales close in a CRM, a shop or a call | The sale tied back to the click            |
+| Whoever installs it  | Not owning it for ever             | Each new tool is another ticket        | Install once, and marketing does the rest  |
 
 ## Problems & Pain Points
 
 **Core problem:** Nobody can say which marketing made the sale.
 
 **Why alternatives fall short:**
+
 - Ad platforms mark their own homework.
 - GA4 stops where the website does.
 - Attribution tools are hosted, and built mostly around online shops.
 - A spreadsheet is out of date by the time it is done.
 
-**What it costs them:** Budget goes to the ad that claims loudest. *(guess)*
+**What it costs them:** Budget goes to the ad that claims loudest. _(guess)_
 
-**Emotional tension:** Being asked "is it working?" and not being sure. *(guess)*
+**Emotional tension:** Being asked "is it working?" and not being sure. _(guess)_
 
 ## Competitive Landscape
 
@@ -110,19 +112,19 @@ Check a competitor's own page before saying anything about it in public.
 
 ## Objections
 
-| Objection | Response |
-| --- | --- |
-| "I can't install that." | True for a marketer alone. It takes someone with a server and one command, once. |
-| "Only first and last visit?" | Yes. It credits what it can prove, and counts who else helped. It never splits a sale by a guess. |
-| "Is it ready?" | Not to rely on. Run it beside what you have, and compare. |
-| "It won't match Meta's number." | It won't. Meta counts views too, over its own days. |
+| Objection                       | Response                                                                                          |
+| ------------------------------- | ------------------------------------------------------------------------------------------------- |
+| "I can't install that."         | True for a marketer alone. It takes someone with a server and one command, once.                  |
+| "Only first and last visit?"    | Yes. It credits what it can prove, and counts who else helped. It never splits a sale by a guess. |
+| "Is it ready?"                  | Not to rely on. Run it beside what you have, and compare.                                         |
+| "It won't match Meta's number." | It won't. Meta counts views too, over its own days.                                               |
 
 **Anti-persona:** Anyone who wants a hosted tool today, modelled attribution, a
 place to send email from, or a pipeline to fill a warehouse.
 
 ## Switching Dynamics
 
-All *guess*, to be tested in the first conversations.
+All _guess_, to be tested in the first conversations.
 
 **Push:** Platform numbers that add up to more sales than there were.
 **Pull:** Seeing one real sale traced back to its ad.
@@ -147,17 +149,18 @@ Proposed from what the product already refuses. The owner hasn't confirmed them.
 
 **1. We say what we don't know.**
 A sale with no rate, or an ad we can't follow, is shown as that.
-*Costs us:* Our numbers look smaller than an ad platform's.
+_Costs us:_ Our numbers look smaller than an ad platform's.
 
 **2. No means no.**
 A visitor who refused is not sent anywhere, by any path.
-*Costs us:* Conversions other tools would have counted.
+_Costs us:_ Conversions other tools would have counted.
 
 **3. Your customers are yours.**
 It runs on your server, and we see none of it.
-*Costs us:* An easy sign-up, and any idea of how people use it.
+_Costs us:_ An easy sign-up, and any idea of how people use it.
 
 **Where each one is enforced:**
+
 1. Behaviours B257 and B265.
 2. "No consent workarounds" in `prd/product.md`.
 3. Self-hosted only (D36).
@@ -184,7 +187,7 @@ manager means it doesn't.
 ## Learnings
 
 | Date | Learning | Evidence | Applies to | Status |
-| --- | --- | --- | --- | --- |
+| ---- | -------- | -------- | ---------- | ------ |
 
 ## Changelog
 

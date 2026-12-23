@@ -4,8 +4,14 @@ dist
 coverage
 *.tsbuildinfo
 .env
+# The first login pnpm dev made
+.dev-login
 test-results
 playwright-report
 # Where a dev process installs plugins (OLANVA_PLUGIN_DIR)
 /plugins/
 apps/*/plugins/
+# Ours, though some people's own settings ignore them everywhere
+!.agents/
+!AGENTS.md
+!CLAUDE.md
