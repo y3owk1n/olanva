@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -18,6 +19,33 @@ import { currencyName, currencyWords, rate, useMoney, type Money } from "@/lib/m
 import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
 
 const ICON = { browser: Globe, server: Server, connector: Plug };
+
+// B348
+function Keep({ now, disabled, save }: { now: number | null; disabled: boolean; save: (margin: number | null) => Promise<boolean> }) {
+  const [text, setText] = useState(now === null ? "" : String(now));
+  const n = text.trim() === "" ? null : Number(text);
+  const ok = n === null || (n >= 1 && n <= 100);
+  return (
+    <form
+      className="flex flex-wrap items-center gap-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (ok) void save(n);
+      }}
+    >
+      <InputGroup className="w-32">
+        <InputGroupInput aria-label="What you keep of each sale" type="number" min={1} max={100} step="any" value={text} disabled={disabled} onChange={(e) => setText(e.target.value)} placeholder="45" />
+        <InputGroupAddon align="inline-end">%</InputGroupAddon>
+      </InputGroup>
+      {!disabled && n !== now && (
+        <Button type="submit" disabled={!ok}>
+          Save
+        </Button>
+      )}
+      {n !== null && ok && <p className="text-sm text-muted-foreground">An ad has to give back {(100 / n).toFixed(1)}x to pay for itself.</p>}
+    </form>
+  );
+}
 
 // D39: the one currency reports are in, a rate for each other, and what a source charges in when
 // its events don't say.
@@ -45,7 +73,7 @@ export function MoneySettings() {
   const silent = m.sources.filter((s) => s.silent && !s.currency);
 
   return (
-    <div className="grid max-w-3xl gap-6">
+    <div className="grid max-w-3xl grid-cols-[minmax(0,1fr)] gap-6">
       <section aria-labelledby="report" className="rounded-xl border bg-card p-5">
         <h2 id="report" className="text-lg font-semibold">
           What do you report in?
@@ -55,6 +83,14 @@ export function MoneySettings() {
           <CurrencyPicker label="What you report in" value={m.chosen ? m.currency : null} disabled={!owner} onChange={(c) => c && (m.chosen ? setNext(c) : void save(() => call("PUT", `${path}/settings`, { currency: c }), `You report in ${currencyWords(c)}`))} />
           {!m.chosen && m.currency && <p className="text-sm text-muted-foreground">Until you choose, {m.currency} is used, as it&apos;s what you&apos;re paid in most.</p>}
         </div>
+      </section>
+
+      <section aria-labelledby="keep" className="rounded-xl border bg-card p-5">
+        <h2 id="keep" className="text-lg font-semibold">
+          What do you keep of each sale?
+        </h2>
+        <p className="mt-0.5 mb-4 max-w-[62ch] text-sm text-muted-foreground">Out of 100, what is left once the goods, shipping and card fees are paid, and before ads. Performance then shows what you made after ads, and which campaigns make money. An order that says its own cost counts by that. Client links never show it.</p>
+        <Keep now={m.margin} disabled={!owner} save={(margin) => save(() => call("PUT", `${path}/settings`, { margin }), margin === null ? "Profit is no longer shown" : `You keep ${margin}% of each sale`)} />
       </section>
 
       <section aria-labelledby="sources-in" className="rounded-xl border bg-card p-5">

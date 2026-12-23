@@ -739,6 +739,40 @@ test("B337 B338 only a secure site may show a client's link, and a filter is sav
   expect((await s.mia.del(`${s.path}/filters/${filters[0].id}`)).status).toBe(204);
 });
 
+test("B348 B349 each campaign says what was left after the goods and the ads, and how many buyers were new", async () => {
+  const s = await setup();
+  await s.mia.put(`${s.path}/settings`, { currency: "USD" });
+  const ad = { campaign: { source: "facebook", medium: "paid_social", name: "spring" } };
+  await s.visit("old", 20, {}, [order(10, "n0")]);
+  await s.visit("old", 2, ad, [order(100, "n1")]);
+  await s.visit("new", 2, ad, [order(60, "n2")]);
+  const account = await seedSource(h.t.db, "server", [], s.ws, "meta-costs");
+  await asSystem(h.t.db, (tx) => tx.insert(adCosts).values({ workspaceId: s.ws, sourceId: account.sourceId, platform: "meta", channel: "Paid social", day: new Date(now - 2 * DAY).toISOString().slice(0, 10), campaignId: "1", campaign: "spring", spend: 50, currency: "USD" }));
+  const read = async (q = "days=7") => (await s.performance(q));
+  const before = await read();
+  expect(before.profit).toEqual({ margin: null, known: false });
+  expect(before.spend).toMatchObject({ made: null, fresh: 1, campaigns: [{ campaign: "spring", sales: 160, made: null, fresh: 1 }] });
+
+  expect((await s.mia.put(`${s.path}/settings`, { margin: 25 })).status).toBe(200);
+  const after = await read();
+  expect(after.totals).toMatchObject({ sales: 160, made: 40, spend: 50 });
+  expect(after.spend).toMatchObject({ made: 40, campaigns: [{ made: 40 }] });
+
+  // An order that says what its goods cost counts by that, whole or by the product.
+  await s.visit("third", 1, ad, [order(100, "n3", { cost: 30 }), order(40, "n4", { products: [{ product_id: "fig", price: 20, quantity: 2, cost: 5 }] })]);
+  expect((await read()).totals.made).toBeCloseTo(40 + 70 + 30);
+  // Half given back is half of what was kept given back.
+  await s.visit("third", 0.5, {}, [{ event: "Order Refunded", id: "back", properties: { order_id: "n1", value: 50, currency: "USD" } }]);
+  expect((await read()).totals.made).toBeCloseTo(140 - 12.5);
+
+  // A client's link says nothing of it.
+  const link = (await s.mia.post(`${s.path}/shares`, { name: "Client", spend: true })).body;
+  const shown = (await (await h.app.request(`${new URL(link.url).pathname.replace("/s/", "/api/v1/share/")}/performance?days=7`)).json()) as any;
+  expect(shown.spend.total).toBe(50);
+  expect(shown.profit).toEqual({ margin: null, known: false });
+  expect(JSON.stringify(shown)).not.toMatch(/"made":(?!null|0[,}])/);
+});
+
 test("B347 what buyers say brought them is set beside what their clicks say, and goes to no tool unless it is named there", async () => {
   const s = await setup();
   const say = (answer: string, of?: string) => ({ event: "Heard About Us", properties: { answer, ...(of && { of }) } });

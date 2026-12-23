@@ -263,10 +263,11 @@ export function routes(deps: ApiDeps) {
     need(m, "manage");
     const b = await body(
       c.req.raw,
-      z.object({ name: z.string().trim().min(1).max(100).optional(), approvals: z.enum(["off", "all", "protected"]).optional(), kind: z.enum(["shop", "leads", "both"]).optional(), buyers: z.enum(["people", "companies", "both"]).optional(), currency: CURRENCY.optional() }).refine((s) => Object.keys(s).length > 0, { message: "nothing to change" }),
+      z.object({ name: z.string().trim().min(1).max(100).optional(), approvals: z.enum(["off", "all", "protected"]).optional(), kind: z.enum(["shop", "leads", "both"]).optional(), buyers: z.enum(["people", "companies", "both"]).optional(), currency: CURRENCY.optional(), margin: z.number().min(1).max(100).nullable().optional() }).refine((s) => Object.keys(s).length > 0, { message: "nothing to change" }),
     );
     await c.get("ws")(async (tx) => {
-      const { currency, ...rest } = b;
+      const { currency, margin, ...given } = b;
+      const rest = { ...given, ...(margin !== undefined && { margin: margin === null ? null : String(margin) }) };
       const least = (await rulesFor(tx, m.workspaceId)).get(m.workspaceId)!.approvals;
       if (rest.approvals && stricter(rest.approvals, least) !== rest.approvals) throw new ApiError(409, `Your company asks for approval ${least === "all" ? "of every change" : "for ad platforms, conversion events and consent"}, so it can't ask for less here`);
       if (currency) await reportIn(tx, m.workspaceId, currency);

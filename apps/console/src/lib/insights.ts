@@ -46,6 +46,8 @@ export type Performance = {
   campaigns: ({ campaign: string; channel: string } & Brought)[];
   products: { id: string; name: string | null; units: number; sales: number }[];
   spend: Spend | null;
+  // What the business keeps of each 100 sold, when it said, and whether what every sale cost is known (B348).
+  profit: { margin: number | null; known: boolean };
 };
 export type Journeys = {
   days: number;

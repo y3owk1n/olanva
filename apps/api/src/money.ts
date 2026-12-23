@@ -86,9 +86,11 @@ export function moneyRoutes(deps: ApiDeps) {
           await published(tx, ws),
         ] as const;
         const silent = await silentOrders(tx, ws);
+        const [kept] = await tx.select({ margin: workspaces.margin }).from(workspaces).where(eq(workspaces.id, ws));
         return {
           currency,
           chosen,
+          margin: kept?.margin ? Number(kept.margin) : null,
           ratesOf: bank?.day ?? null,
           used: used.map((u) => ({ ...u, own: own.filter((r) => r.currency === u.currency).map((r) => ({ since: r.since === ALWAYS ? null : r.since, worth: Number(r.worth), in: r.inCurrency })) })),
           sources: list.map((s) => ({ ...s, silent: silent.find((x) => x.id === s.id)?.orders ?? 0 })),

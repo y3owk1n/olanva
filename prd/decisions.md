@@ -1285,3 +1285,13 @@ A plugin may draw when what it is for can't be had without asking the visitor, a
 connects it. The question of how buyers heard is the one built in. The report needs only the answer, so a
 site can ask in a form of its own and connect nothing. The tagger shows on the site to the workspace's
 own people alone, so it isn't a case of this.
+
+## D66. Profit is a share of the sale, not an accounting system
+
+A return of 3 says nothing of whether an ad made money. What it takes to know is what the goods cost,
+and most marketers can say that as one number, such as 45 kept of each 100. So that is what is asked.
+A shop that sends each order's cost is believed over it. We don't keep a price list of costs, as
+it would be another thing to look after and is wrong the day a supplier changes theirs.
+
+Money given back takes back the same share of it, so a refund never makes a campaign look worse than
+the sale made it look good.

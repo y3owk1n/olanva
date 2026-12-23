@@ -4,7 +4,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { decryptSecrets, encryptSecrets } from "@olanva/config";
 import { asSystem, hashSecret, inWorkspace, notes, savedFilters, shares, workspaces } from "@olanva/db";
-import { FACTS, isCost, type Goal } from "@olanva/insights";
+import { FACTS, isCost, type Goal, type Spend, type Totals } from "@olanva/insights";
 import { audit } from "./audit.js";
 import { body } from "./body.js";
 import { ApiError, need, type ApiDeps, type Env } from "./context.js";
@@ -132,6 +132,16 @@ export function openShare(deps: ApiDeps) {
     return next();
   });
   app.get("/:token/", (c) => c.json(c.get("about")));
+  // What the business keeps of a sale is nobody else's to know (B348).
+  app.use("/:token/performance", async (c, next) => {
+    await next();
+    if (c.res.status !== 200) return;
+    const p = (await c.res.json()) as { totals: Totals; previous: Totals | null; series: (Totals & { previous: Totals | null })[]; spend: Spend | null; profit: unknown };
+    p.profit = { margin: null, known: false };
+    for (const t of [p.totals, p.previous, ...p.series, ...p.series.map((d) => d.previous)]) if (t) t.made = 0;
+    if (p.spend) p.spend = { ...p.spend, made: null, campaigns: p.spend.campaigns.map((x) => ({ ...x, made: null })) };
+    c.res = c.json(p);
+  });
   // What the ads cost is taken out here, whatever the page would do with it.
   app.use("/:token/performance", async (c, next) => {
     await next();

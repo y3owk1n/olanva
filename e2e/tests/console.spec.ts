@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { and, eq, sql } from "drizzle-orm";
-import { asSystem, events, fxRates, pageTests, shortLinks, sources, workspaces } from "@olanva/db";
+import { adCosts, asSystem, events, fxRates, pageTests, shortLinks, sources, workspaces } from "@olanva/db";
 import { fakeVendor, freshWarehouseDatabase, via, type FakeVendor } from "@olanva/testkit";
 import { startConsole, type ConsoleApp } from "../fixtures/console.js";
 
@@ -2696,4 +2696,28 @@ test("B275 from anywhere, one box finds a page by another name, a person, an ord
   await box.fill("other shop");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("button", { name: "Workspace" })).toContainText("Other shop");
+});
+
+test("B348 an owner says what a sale leaves, and Performance shows what was made after ads", async ({ page }) => {
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("Margins", [[mia, "owner"]]);
+  const { fromWeb, consent, web } = await app.sources(ws);
+  const { cookie, anonymousId, context } = await consent(["analytics"]);
+  const from = { ...context, campaign: { source: "facebook", medium: "paid_social", name: "spring" }, page: { url: "https://shop.example/", referrer: "" } };
+  expect((await fromWeb([{ type: "page", messageId: "p1", anonymousId, context: from }, { type: "track", event: "Order Completed", messageId: "o1", anonymousId, context: from, properties: { order_id: "1", value: 100, currency: "USD" } }], cookie)).status).toBe(200);
+  await app.work();
+  await asSystem(app.t.db, (tx) => tx.insert(adCosts).values({ workspaceId: ws, sourceId: web.sourceId, platform: "meta", channel: "Paid social", day: new Date().toISOString().slice(0, 10), campaignId: "1", campaign: "spring", spend: 60, currency: "USD" }));
+  await signIn(page, mia);
+  await page.goto(`${app.url}/w/${ws}/performance`);
+  const ads = page.getByRole("list", { name: "Ad campaigns" });
+  await expect(ads).toContainText("1 new, $60 each");
+  await expect(ads).not.toContainText("Lost");
+  await page.getByRole("link", { name: "Say what a sale costs you" }).click();
+  await page.getByRole("spinbutton", { name: "What you keep of each sale" }).fill("40");
+  await expect(page.getByText("An ad has to give back 2.5x to pay for itself.")).toBeVisible();
+  await page.getByRole("region", { name: "What do you keep of each sale?" }).getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("You keep 40% of each sale", { exact: true })).toBeVisible();
+  await page.goto(`${app.url}/w/${ws}/performance`);
+  await expect(ads).toContainText("Lost $20");
+  await expect(page.getByRole("tab", { name: /^Profit after ads/ })).toContainText("-$20");
 });

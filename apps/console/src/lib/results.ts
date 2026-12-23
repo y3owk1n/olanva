@@ -20,7 +20,7 @@ export function useBrands(list: Workspace[], side: Side, days: string, currency:
   }).map((q, i) => ({ w: list[i]!, p: q.data, error: q.error }));
 }
 
-const KEYS = ["sales", "orders", "visitors", "buyers", "qualified", "won", "spend"] as const;
+const KEYS = ["sales", "orders", "visitors", "buyers", "qualified", "won", "spend", "made"] as const;
 const sum = (xs: Totals[]): Totals => Object.fromEntries(KEYS.map((k) => [k, xs.reduce((n, x) => n + x[k], 0)])) as Totals;
 
 // What was paid where no rate is known, which is in none of the sums (D39).
@@ -45,6 +45,7 @@ export function together(ps: Performance[]): Performance {
     campaigns: [],
     products: [],
     paid: [],
+    profit: { margin: null, known: all.length > 0 && all.every((p) => p.profit.known) },
     spend: spent.length ? { ...spent[0]!, total: spent.reduce((n, s) => n + s.total, 0), sales: spent.reduce((n, s) => n + s.sales, 0), orders: spent.reduce((n, s) => n + s.orders, 0), won: spent.reduce((n, s) => n + s.won, 0), previous: null, left: [], ended: [], elsewhere: null, campaigns: [] } : null,
   };
 }

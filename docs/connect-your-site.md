@@ -54,6 +54,9 @@ Always send `currency` with an amount, as what the customer was charged in. Ad
 tools such as Meta refuse a sale without one. Where a site can't, an owner says
 what it charges in under Settings, Money.
 
+To see profit by the order and not by one share for all, send what the goods cost too, as
+`cost` on the order or on each of its `products`, in the same currency.
+
 Use the standard names, such as `Product Added` and `Order Completed`. Each tool
 then gets its own version of them with nothing to map. Clicks and page visits
 don't need code. A marketer picks them on the page under Tracking.

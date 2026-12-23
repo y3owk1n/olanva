@@ -28,6 +28,8 @@ export type Money = {
   currency: string | null;
   // Chosen by its people, or only the one paid in most.
   chosen: boolean;
+  // What is left of 100 once the goods are paid for, when they said (B348).
+  margin: number | null;
   ratesOf: string | null;
   used: { currency: string; orders: number; ads: boolean; bank: number | null; now: number | null; own: { since: string | null; worth: number; in: string }[] }[];
   // silent: orders that came with an amount and no currency.

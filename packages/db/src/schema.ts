@@ -25,6 +25,8 @@ export const workspaces = pgTable(
     buyers: text({ enum: ["people", "companies", "both"] }).notNull().default("people"),
     // What its reports are in, chosen by its people (D39). Null until they have.
     currency: text(),
+    // What is left of 100 once the goods are paid for (B348). Null until its people say.
+    margin: numeric(),
     // Bumped by every change to the draft. A save must name the one it started from.
     draftRevision: integer().notNull().default(0),
     groupId: uuid().references(() => workspaceGroups.id, { onDelete: "set null" }),

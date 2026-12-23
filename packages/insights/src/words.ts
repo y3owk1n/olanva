@@ -1,8 +1,9 @@
 // Numbers and steps in a marketer's words, the same in the console, a message and an email.
 
 export type Side = "shop" | "leads";
+// made is what is left of the sales once the goods are paid for, before ads (B348).
 // orders is what the workspace counts: orders, or leads (B251). qualified and won come from its CRM.
-export type Totals = { sales: number; orders: number; visitors: number; buyers: number; qualified: number; won: number; spend: number };
+export type Totals = { sales: number; orders: number; visitors: number; buyers: number; qualified: number; won: number; spend: number; made: number };
 
 // A currency by its own sign where that is only its own, such as RM. $ is many countries' and kr is
 // three, so those stay told apart, as A$ or SEK.
@@ -35,12 +36,16 @@ export type Spend = {
   orders: number;
   won: number;
   sales: number;
+  // What was left of it once the goods were paid for, or null when nobody has said. fresh is how many
+  // orders were their buyer's first (B348, B349).
+  made: number | null;
+  fresh: number;
   // Platforms whose costs came by file and stop before these days do (B272).
   ended: { platform: string; day: string }[];
   // Campaigns that only bring the other side of a business that sells both ways, and their cost,
   // which is left out here.
   elsewhere: { campaigns: string[]; spend: number } | null;
-  campaigns: { campaign: string; platform: string; channel: string; spend: number; clicks: number; matched: boolean; orders: number; won: number; sales: number }[];
+  campaigns: { campaign: string; platform: string; channel: string; spend: number; clicks: number; matched: boolean; orders: number; won: number; sales: number; made: number | null; fresh: number }[];
 };
 // Whose ads they are, as people say it. Any other place money went is "other" (B272).
 export const PLATFORM: Record<string, string> = { google: "Google", meta: "Meta", linkedin: "LinkedIn", tiktok: "TikTok", microsoft: "Microsoft", pinterest: "Pinterest", snapchat: "Snapchat", other: "Something else" };
@@ -48,7 +53,14 @@ export const PLATFORM: Record<string, string> = { google: "Google", meta: "Meta"
 export function spendLine(side: Side, s: Spend): string {
   const cost = money(s.total, s.currency);
   const things = side === "leads" ? "lead" : "order";
-  if (s.sales > 0 && s.total > 0) return `You spent ${cost} on ads, and they brought ${money(s.sales, s.currency)}. That's ${money(Math.round((s.sales / s.total) * 100) / 100, s.currency)} back for every ${money(1, s.currency)}.`;
+  if (s.sales > 0 && s.total > 0)
+    return [
+      `You spent ${cost} on ads, and they brought ${money(s.sales, s.currency)}. That's ${money(Math.round((s.sales / s.total) * 100) / 100, s.currency)} back for every ${money(1, s.currency)}.`,
+      s.made !== null && s.made !== s.sales && `Once the goods are paid for, you ${s.made >= s.total ? "kept" : "lost"} ${money(Math.abs(s.made - s.total), s.currency)}.`,
+      side === "shop" && s.fresh > 0 && `${s.fresh.toLocaleString("en")} of the orders ${s.fresh === 1 ? "was a new buyer's" : "were new buyers'"}, at ${money(s.total / s.fresh, s.currency)} each.`,
+    ]
+      .filter(Boolean)
+      .join(" ");
   if (s.orders > 0) return `You spent ${cost} on ads, and they brought ${s.orders.toLocaleString("en")} ${things}${s.orders === 1 ? "" : "s"}, at ${money(s.total / s.orders, s.currency)} each.`;
   return `You spent ${cost} on ads, and no ${things} has come from them yet.`;
 }

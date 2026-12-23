@@ -10,9 +10,11 @@ import { cn } from "@/lib/utils";
 type Metric = { key: string; label: string; value: (t: Totals) => number; show: (n: number) => string; axis?: (n: number) => string; plain?: true };
 const compact = (n: number) => new Intl.NumberFormat("en", { notation: n >= 10_000 ? "compact" : "standard", maximumFractionDigits: 1 }).format(n);
 
-export function metricsOf(p: Pick<Performance, "kind" | "currency" | "totals" | "spend">): Metric[] {
+export function metricsOf(p: Pick<Performance, "kind" | "currency" | "totals" | "spend" | "profit" | "only">): Metric[] {
   // Spending more is neither good nor bad, so its move has no colour.
   const spend: Metric[] = p.spend ? [{ key: "spend", label: "Ad spend", value: (t) => t.spend, show: (n) => money(n, p.spend!.currency), axis: compact, plain: true }] : [];
+  // B348. What ads cost isn't known under a filter, so nor is this.
+  if (p.profit.known && !p.only) spend.push({ key: "profit", label: p.spend ? "Profit after ads" : "Profit", value: (t) => t.made - t.spend, show: (n) => money(n, p.currency), axis: compact });
   const leads = p.kind === "leads";
   const sales: Metric = { key: "sales", label: "Sales", value: (t) => t.sales, show: (n) => money(n, p.currency), axis: compact };
   const crm = p.totals.qualified > 0 || p.totals.won > 0;
@@ -43,7 +45,7 @@ export function metricsOf(p: Pick<Performance, "kind" | "currency" | "totals" | 
 
 // Whole weeks ending today, so the first few days can fall away.
 function weeks(series: Performance["series"]): Performance["series"] {
-  const add = (xs: Totals[]) => xs.reduce((a, x) => ({ sales: a.sales + x.sales, orders: a.orders + x.orders, visitors: a.visitors + x.visitors, buyers: a.buyers + x.buyers, qualified: a.qualified + x.qualified, won: a.won + x.won, spend: a.spend + x.spend }), { sales: 0, orders: 0, visitors: 0, buyers: 0, qualified: 0, won: 0, spend: 0 });
+  const add = (xs: Totals[]) => xs.reduce((a, x) => ({ sales: a.sales + x.sales, orders: a.orders + x.orders, visitors: a.visitors + x.visitors, made: a.made + x.made, buyers: a.buyers + x.buyers, qualified: a.qualified + x.qualified, won: a.won + x.won, spend: a.spend + x.spend }), { sales: 0, orders: 0, visitors: 0, buyers: 0, qualified: 0, won: 0, spend: 0, made: 0 });
   const out: Performance["series"] = [];
   for (let end = series.length; end >= 7; end -= 7) {
     const w = series.slice(end - 7, end);
@@ -89,7 +91,7 @@ export function Numbers({ p, faded = false, footer, height = "h-64", notes = [] 
             <span aria-hidden className="absolute inset-x-0 bottom-0 h-0.5 origin-left scale-x-0 bg-flow transition-transform duration-200 ease-out group-aria-selected:scale-x-100" />
             <span className="block text-sm text-muted-foreground">{x.label}</span>
             <Big text={x.show(x.value(p.totals))} />
-            <Moved now={x.value(p.totals)} before={p.previous ? x.value(p.previous) : null} {...(x.plain && { plain: true })} />
+            <Moved now={x.value(p.totals)} before={p.previous ? x.value(p.previous) : null} show={x.show} {...(x.plain && { plain: true })} />
             {x.key === "sales" && p.refunds.count > 0 && <span className="mt-1 block text-xs text-muted-foreground">after {money(p.refunds.amount, p.currency)} refunded</span>}
           </button>
         ))}
@@ -146,9 +148,11 @@ export function Numbers({ p, faded = false, footer, height = "h-64", notes = [] 
 }
 
 // How a number moved against the same time before.
-export function Moved({ now, before, plain = false }: { now: number; before: number | null; plain?: boolean }) {
+export function Moved({ now, before, plain = false, show }: { now: number; before: number | null; plain?: boolean; show?: (n: number) => string }) {
   if (before === null) return <span className="mt-2 block text-xs text-muted-foreground">Nothing earlier to compare</span>;
   if (before === 0) return <span className="mt-2 block text-xs text-muted-foreground">{now ? "None before" : "None, as before"}</span>;
+  // A share of a loss means nothing.
+  if (show && (now < 0 || before < 0)) return <span className="mt-2 block text-xs text-muted-foreground">{show(before)} before</span>;
   const change = now / before - 1;
   if (Math.abs(change) < 0.005) return <span className="mt-2 block text-xs text-muted-foreground">Same as before</span>;
   const up = change > 0;

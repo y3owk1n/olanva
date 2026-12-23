@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { count, plural } from "@/lib/format";
 import { money, PLATFORM, spendLine, type Performance, type Spend } from "@/lib/insights";
 import { cn } from "@/lib/utils";
+import { can, useWorkspace } from "@/lib/workspace";
 
 // The tag that lets a sale name the ad that brought it, for each platform's own link settings.
 const TAGS = [
@@ -61,8 +62,14 @@ export function Ads({ p }: { p: Performance }) {
               <span className="sm:text-right">
                 {back !== null ? (
                   <>
-                    <span className={cn("block text-lg leading-tight font-semibold", back < 1 && "text-fault")}>{back.toFixed(1)}x</span>
+                    <span className={cn("block text-lg leading-tight font-semibold", (r.made !== null ? r.made < r.spend : back < 1) && "text-fault")}>{back.toFixed(1)}x</span>
                     <span className="block text-xs text-muted-foreground">back, {plural(p.kind === "leads" ? r.won : r.orders, p.kind === "leads" ? "sale" : "order")}</span>
+                    {r.made !== null && (
+                      <span className={cn("block text-xs font-medium", r.made < r.spend ? "text-fault" : "text-flow")}>
+                        {r.made < r.spend ? "Lost" : "Kept"} {money(Math.abs(r.made - r.spend), s.currency)}
+                      </span>
+                    )}
+                    {p.kind === "shop" && r.orders > 0 && <span className="block text-xs text-muted-foreground">{r.fresh ? `${count(r.fresh)} new, ${money(r.spend / r.fresh, s.currency)} each` : "Nobody new"}</span>}
                   </>
                 ) : r.orders > 0 ? (
                   <>
@@ -79,6 +86,7 @@ export function Ads({ p }: { p: Performance }) {
           );
         })}
       </ol>
+      <Keep p={p} />
       {s.ended.length > 0 && (
         <p className="mt-5 text-sm text-muted-foreground">
           {s.ended.map((e) => `${PLATFORM[e.platform]}'s costs stop on ${new Date(`${e.day}T12:00:00`).toLocaleDateString("en", { month: "short", day: "numeric" })}`).join(", and ")}. If its ads ran on, what they gave back looks better than it is.{" "}
@@ -115,6 +123,28 @@ export function Ads({ p }: { p: Performance }) {
         </div>
       )}
     </>
+  );
+}
+
+// B348: a return of 3 can still lose money, which only the business can know.
+function Keep({ p }: { p: Performance }) {
+  const { ws } = useWorkspace();
+  const { margin, known } = p.profit;
+  if (margin !== null)
+    return (
+      <p className="mt-5 text-sm text-muted-foreground">
+        You keep {margin}% of each sale, so an ad has to give back {(100 / margin).toFixed(1)}x to pay for itself.
+      </p>
+    );
+  if (known || !can(ws, "manage") || !p.spend!.sales) return null;
+  return (
+    <p className="mt-5 text-sm text-muted-foreground print:hidden">
+      What they gave back isn&apos;t what you kept.{" "}
+      <Link to="../settings?tab=money" relative="path" className="font-medium text-foreground underline underline-offset-4">
+        Say what a sale costs you
+      </Link>{" "}
+      to see which campaigns make money.
+    </p>
   );
 }
 

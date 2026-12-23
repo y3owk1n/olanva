@@ -20,12 +20,13 @@ function day(back: number, side: Side, scale: number): { day: string } & Totals 
     won,
     sales: side === "leads" ? won * 1_600 : orders * 58,
     spend: Math.round((side === "leads" ? 240 : 95) * pace),
+    made: 0,
   };
 }
 const add = (days: Totals[]): Totals =>
   days.reduce(
-    (a, d) => ({ sales: a.sales + d.sales, orders: a.orders + d.orders, visitors: a.visitors + d.visitors, buyers: a.buyers + d.buyers, qualified: a.qualified + d.qualified, won: a.won + d.won, spend: a.spend + d.spend }),
-    { sales: 0, orders: 0, visitors: 0, buyers: 0, qualified: 0, won: 0, spend: 0 },
+    (a, d) => ({ sales: a.sales + d.sales, orders: a.orders + d.orders, visitors: a.visitors + d.visitors, made: 0, buyers: a.buyers + d.buyers, qualified: a.qualified + d.qualified, won: a.won + d.won, spend: a.spend + d.spend }),
+    { sales: 0, orders: 0, visitors: 0, buyers: 0, qualified: 0, won: 0, spend: 0, made: 0 },
   );
 
 const CHANNELS = [
@@ -65,6 +66,8 @@ export function examplePerformance(side: Side, currency: string | null): Perform
     orders: c.orders,
     won: c.won,
     sales: c.sales,
+    made: null,
+    fresh: 0,
   }));
   return {
     since: null,
@@ -102,10 +105,13 @@ export function examplePerformance(side: Side, currency: string | null): Perform
       orders: ads.reduce((n, a) => n + a.orders, 0),
       won: ads.reduce((n, a) => n + a.won, 0),
       sales: ads.reduce((n, a) => n + a.sales, 0),
+      made: null,
+      fresh: 0,
       ended: [],
       elsewhere: null,
       campaigns: ads,
     },
+    profit: { margin: null, known: false },
   };
 }
 

@@ -839,6 +839,11 @@ payload a destination module produces. The tag is the build order step in
 - B347 [12] Buyers or leads can be asked, once, how they heard, right after the order or on the thank
   you page. Performance sets what they said beside what their clicks say, and changes neither.
   An answer goes to no tool unless it is named there. Someone who closes it isn't asked again.
+- B348 [12] A business says what it keeps of each sale once the goods are paid for, or an order says what
+  its goods cost. Performance then shows profit after ads, and whether each ad campaign made or lost
+  money. With neither said, or only some orders saying, it shows no profit. A client's link never does.
+- B349 [12] Each ad campaign shows how many of its orders were their buyer's first, as far back as
+  Olanva knows, and what the ads cost for each.
 - B343 [12] A tool can take events only from the sites and sources ticked for it, on the page and
   from the server, so each site can have its own pixel. An event it leaves out says why.
 - B344 [12] A workspace can have two of the same app or ad account, each under its own name. Two
