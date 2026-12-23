@@ -11,7 +11,9 @@ export type BrowserPart<S = any> = {
 };
 
 // What a page source's script does (D60). start runs once a page load, whatever the visitor allowed.
-export type PagePart<S = any> = { start(page: Page, settings: S): void };
+// What it returns is for the site's own code, by olanva.plugin(name, use), so a site can draw in its own
+// design whatever the plugin would (D69).
+export type PagePart<S = any, Own = unknown> = { start(page: Page, settings: S): Own };
 
 // What it may do there.
 export type Page = {

@@ -13,6 +13,8 @@ export const manifestSchema = z.object({
     .optional(),
   // Where its newest file always is, such as the latest release on GitHub. Looked at daily (B289).
   updates: z.url({ protocol: /^https$/ }).max(2000).optional(),
+  // Where its code can be read. Its maker's word, as what runs is the file that was added (B357).
+  source: z.url({ protocol: /^https$/ }).max(2000).optional(),
   modules: z
     .array(
       z.object({

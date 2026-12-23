@@ -55,7 +55,7 @@ export const destinationShape = z.object({
 });
 
 export const sourceShape = z
-  .object({ plain: z.object({ ...common, kind: z.enum(["webhook", "pull", "costs", "page"]), about: z.string().max(200).optional(), ownIds: words.optional(), codes: z.literal(true).optional(), tryIt: z.string().max(500).optional(), crm: z.literal(true).optional(), platform: z.string().regex(/^[a-z][a-z0-9_-]{0,40}$/).optional() }), has: has("verify", "greet", "hook", "pull", "campaignOf", "costs"), fields, refined: z.boolean() })
+  .object({ plain: z.object({ ...common, kind: z.enum(["webhook", "pull", "costs", "page"]), about: z.string().max(200).optional(), ownIds: words.optional(), codes: z.literal(true).optional(), tryIt: z.string().max(500).optional(), ownCode: z.string().max(4000).optional(), crm: z.literal(true).optional(), platform: z.string().regex(/^[a-z][a-z0-9_-]{0,40}$/).optional() }), has: has("verify", "greet", "hook", "pull", "campaignOf", "costs"), fields, refined: z.boolean() })
   .refine((s) => (s.plain.kind === "webhook" ? s.has.includes("verify") && s.has.includes("hook") : s.plain.kind === "page" || s.has.includes(s.plain.kind)), "a function its kind needs is missing")
   .refine((s) => s.plain.kind !== "costs" || !!s.plain.platform, "it doesn't say whose ads it reads");
 

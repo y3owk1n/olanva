@@ -205,7 +205,7 @@ export const mayUse = (t: { plugin: PluginOf | null }, workspace: string) => !t.
 // What a plugin says one of its tools does (B201).
 export type Declared = { kind: "destination" | "source"; name: string; title: string; hosts: string[]; purposes: string[]; personal?: boolean; hostSettings?: string[]; browser?: string };
 // What one asks for, and where its updates are.
-export type Asked = { modules: Declared[]; updates?: string };
+export type Asked = { modules: Declared[]; updates?: string; source?: string };
 // Where a listed plugin's file is.
 export type Latest = { version: string; url: string; integrity: string };
 export type InstalledPlugin = {
@@ -243,6 +243,8 @@ export type PluginOf = { package: string; tier: Tier | null; description: string
 export type Module = {
   // The plugin that adds it, unless it comes with Olanva.
   plugin: PluginOf | null;
+  // Where its code can be read (B357).
+  code: string | null;
   name: string;
   title: string;
   category: "ads" | "analytics" | "messaging" | "warehouse" | "other";
@@ -392,7 +394,7 @@ export type Removal = { lastDay: number; alone: string[]; alerts: string[]; tool
 // B342: one that brings nothing in any more. canReturn: whether it can go on as it was.
 export type RemovedSource = { id: string; name: string; type: Source["type"]; module: string | null; removedAt: string; canReturn: boolean };
 // A source connector in the catalogue, its settings as JSON Schema.
-export type Connector = { plugin: PluginOf | null; name: string; title: string; kind: "webhook" | "pull" | "costs" | "page"; about: string | null; tryIt: string | null; secrets: string[]; guide: string[]; settings: JsonSchema };
+export type Connector = { plugin: PluginOf | null; code: string | null; name: string; title: string; kind: "webhook" | "pull" | "costs" | "page"; about: string | null; tryIt: string | null; ownCode: string | null; secrets: string[]; guide: string[]; settings: JsonSchema };
 // B189
 export type SourceHealth = {
   lastOkAt: string | null;

@@ -212,3 +212,62 @@ test("B347 a buyer is asked once how they heard, right after the order or on the
   await asked.getByRole("button", { name: "Send" }).click();
   await expect.poll(() => theirs("track", "Heard About Us").map((e) => e.properties), { timeout: 10_000 }).toEqual([{ answer: "My dentist", own: true }]);
 });
+
+test("B356 a site asks how they heard in its own design, before or after the script is there, and our card stays away", async ({ page, browser }) => {
+  await publish(consent(["analytics"]));
+  await connect("how-heard", { answers: "A podcast\nA friend", question: "Where from?" });
+  // The tag's own calls wait for the script, and so does this.
+  const own = `<div id="own" hidden><b></b><button>A friend</button></div><script>
+    window.asked = 0;
+    window.use = () => olanva.plugin("how-heard", (heard) => {
+      window.heard = heard;
+      heard.onAsk(() => {
+        window.asked++;
+        own.hidden = false;
+        own.querySelector("b").textContent = heard.question + " " + [...heard.answers].sort().join(", ");
+        own.querySelector("button").onclick = () => { heard.answer("A friend"); heard.answer("A podcast"); };
+      });
+    });
+    const buy = () => olanva.track("Order Completed", { order_id: "1" });
+  </script><button id="buy" onclick="buy()">Buy</button>`;
+  site.files.set("/early", { type: "text/html", body: `<!doctype html><title>Shop</title>${snippet(site.writeKey)}${own}<script>window.use(); olanva.plugin("nothing", () => { throw new Error("not connected") });</script>` });
+  site.files.set("/late", { type: "text/html", body: `<!doctype html><title>Shop</title>${snippet(site.writeKey)}${own}` });
+  const said = sent(page);
+  await page.goto(`${site.origin}/early`);
+  await expect.poll(() => said("page").length, { timeout: 10_000 }).toBe(1);
+  await page.locator("#buy").click();
+  await expect(page.locator("#own b")).toHaveText("Where from? A friend, A podcast");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.locator("#own button").click();
+  await expect.poll(() => said("track", "Heard About Us").length, { timeout: 10_000 }).toBe(1);
+  expect(said("track", "Heard About Us")[0].properties).toMatchObject({ answer: "A friend", of: said("track", "Order Completed")[0].messageId });
+  // Not asked again, on any page.
+  await page.goto(`${site.origin}/early`);
+  await expect.poll(() => said("page").length, { timeout: 10_000 }).toBe(2);
+  await page.locator("#buy").click();
+  await expect.poll(() => said("track", "Order Completed").length, { timeout: 10_000 }).toBe(2);
+  expect(await page.evaluate(() => [(window as any).asked, (window as any).heard.done])).toEqual([0, true]);
+
+  // Set to the site's own design, nothing of ours shows, and code that comes late is told at once.
+  await asSystem(site.t.db, (tx) => tx.update(sources).set({ settings: { answers: "A podcast\nA friend", question: "Where from?", show: "My site's own design" } }).where(sql`${sources.module} = 'how-heard'`));
+  const other = await (await browser.newContext()).newPage();
+  await other.goto(`${site.origin}/late`);
+  await other.waitForFunction(() => !Array.isArray((window as any).olanva));
+  await other.locator("#buy").click();
+  await other.waitForTimeout(300);
+  await expect(other.getByRole("dialog")).toHaveCount(0);
+  await other.evaluate(() => (window as any).use());
+  await expect(other.locator("#own b")).toHaveText("Where from? A friend, A podcast");
+});
+
+test("B356 a site gets the WhatsApp code for a QR code or a button of its own", async ({ page }) => {
+  await publish(consent(["analytics"]));
+  await connect("whatsapp");
+  page_("/", "");
+  const said = sent(page);
+  await page.goto(`${site.origin}/`);
+  await page.waitForFunction(() => !Array.isArray((window as any).olanva));
+  const [code, link] = await page.evaluate(() => new Promise<string[]>((done) => (window as any).olanva.plugin("whatsapp", (c: any) => (c.opened(), done([c.code, c.link("https://wa.me/60123456789")])))));
+  expect(new URL(link!).searchParams.get("text")).toBe(`Hi! I have a question. (Ref ${code})`);
+  await expect.poll(() => said("track", "WhatsApp Opened").map((e) => e.properties.code), { timeout: 10_000 }).toEqual([code]);
+});

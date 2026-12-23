@@ -1,4 +1,4 @@
-import { register, type Page, type PagePart } from "@olanva/plugin-kit/browser";
+import { register, type PagePart } from "@olanva/plugin-kit/browser";
 import type { Settings } from "./index.js";
 
 // Set once someone answered or closed it, so they are never asked again.
@@ -34,13 +34,15 @@ function readable(hex: string): string {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? "#000" : "#fff";
 }
 
+let here = false;
 const once = (set?: true): boolean => {
+  if (set) here = true;
   try {
     if (set) localStorage.setItem(DONE, "1");
-    return localStorage.getItem(DONE) !== null;
+    return here || localStorage.getItem(DONE) !== null;
   } catch {
-    // storage this browser refuses
-    return false;
+    // storage this browser refuses, so only this page knows
+    return here;
   }
 };
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, more: Partial<HTMLElementTagNameMap[K]> = {}): HTMLElementTagNameMap[K] => {
@@ -68,7 +70,7 @@ function keepOnTop(at: HTMLElement): () => void {
 }
 const shuffled = <T>(list: T[]): T[] => list.map((x) => [Math.random(), x] as const).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
 
-function ask(page: Page, s: Settings, of: string | undefined): void {
+function draw(heard: Heard, s: Settings): void {
   const at = make("div");
   // In a shadow root, so the site's styles and ours leave each other alone. The style is put on by script,
   // which a site that forbids inline styles allows.
@@ -82,53 +84,106 @@ function ask(page: Page, s: Settings, of: string | undefined): void {
   for (const [k, v] of Object.entries({ ...(dark ? DARK : LIGHT), colour: s.colour, "on-colour": readable(s.colour) })) card.style.setProperty(`--${k}`, v);
   if (s.corner === "Bottom left") at.dataset["corner"] = "left";
   card.setAttribute("role", "dialog");
-  card.setAttribute("aria-label", s.question);
+  card.setAttribute("aria-label", heard.question);
   const close = make("button", "\u00d7", { className: "close", type: "button" });
   close.setAttribute("aria-label", "Close");
   let gone = () => {};
-  close.onclick = () => (once(true), gone());
-  const answer = (text: string, own = false) => {
-    once(true);
-    page.track("Heard About Us", { answer: text, ...(own && { own }), ...(of && { of }) }, { dedupKey: of, quiet: true });
-    const thanks = make("p", s.thanks);
+  close.onclick = () => (heard.close(), gone());
+  const answer = (text: string) => {
+    heard.answer(text);
+    const thanks = make("p", heard.thanks);
     thanks.setAttribute("role", "status");
     thanks.style.margin = "0";
     card.replaceChildren(thanks);
     setTimeout(() => gone(), 2_500);
   };
   const list = make("div", undefined, { className: "list" });
-  for (const a of shuffled([...new Set(s.answers.split("\n").map((x) => x.trim()).filter(Boolean))].slice(0, 8))) list.append(make("button", a, { type: "button", onclick: () => answer(a) }));
-  const other = make("button", s.other, { type: "button" });
+  for (const a of heard.answers) list.append(make("button", a, { type: "button", onclick: () => answer(a) }));
+  const other = make("button", heard.other, { type: "button" });
   other.onclick = () => {
     const form = make("form");
     const field = make("input", undefined, { maxLength: 80, autocomplete: "off" });
-    field.setAttribute("aria-label", s.other);
+    field.setAttribute("aria-label", heard.other);
     form.append(field, make("button", "\u2192", { type: "submit" }));
     form.lastElementChild!.setAttribute("aria-label", "Send");
     form.onsubmit = (e) => {
       e.preventDefault();
-      if (field.value.trim()) answer(field.value.trim(), true);
+      if (field.value.trim()) answer(field.value);
     };
     other.replaceWith();
     card.append(form);
     field.focus();
   };
   list.append(other);
-  card.append(close, make("p", s.question), list);
+  card.append(close, make("p", heard.question), list);
   root.append(card);
   gone = keepOnTop(at);
 }
 
-const part: PagePart<Settings> = {
+// What the site's own code gets by olanva.plugin("how-heard", ...), and all the card above uses.
+export type Heard = {
+  question: string;
+  // In a new order each page.
+  answers: string[];
+  other: string;
+  thanks: string;
+  // Answered or closed in this browser before.
+  readonly done: boolean;
+  // One of the answers or words of their own. Only the first one a browser gives counts.
+  answer(text: string): void;
+  // They don't want to say, and aren't asked again.
+  close(): void;
+  // Called when it is time to ask, in place of the card.
+  onAsk(show: () => void): void;
+};
+
+const part: PagePart<Settings, Heard> = {
   start(page, s) {
+    const answers = [...new Set(s.answers.split("\n").map((x) => x.trim()).filter(Boolean))].slice(0, 8);
+    // The order or lead the answer is about.
+    let of: string | undefined;
+    // asked: it is time to. drawn: our card took it.
     let asked = false;
-    const go = (of?: string) => {
+    let time = false;
+    let drawn = false;
+    let show: (() => void) | undefined;
+    const heard: Heard = {
+      question: s.question,
+      answers: shuffled(answers),
+      other: s.other,
+      thanks: s.thanks,
+      get done() {
+        return once();
+      },
+      answer(text) {
+        const said = String(text).trim().slice(0, 80);
+        if (!said || once()) return;
+        once(true);
+        page.track("Heard About Us", { answer: said, ...(!answers.includes(said) && { own: true }), ...(of && { of }) }, { dedupKey: of, quiet: true });
+      },
+      close: () => void once(true),
+      onAsk(own) {
+        show = own;
+        if (time && !drawn && !once()) own();
+      },
+    };
+    const go = (id?: string) => {
       if (asked || once()) return;
       asked = true;
-      ask(page, s, of);
+      of = id;
+      // After the calls the page made while this loaded, one of which may be the site's own onAsk.
+      setTimeout(() => {
+        time = true;
+        if (show) show();
+        else if (s.show !== "My site's own design") {
+          drawn = true;
+          draw(heard, s);
+        }
+      });
     };
     page.onEvent((e) => e.event === s.after && go(e.id));
     if (s.page && (location.pathname + location.search).includes(s.page)) document.body ? go() : addEventListener("DOMContentLoaded", () => go());
+    return heard;
   },
 };
 

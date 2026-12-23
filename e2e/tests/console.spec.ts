@@ -1249,6 +1249,7 @@ test("B340 a booking tool is connected with no key, counts as an event picked fr
   await expect(dialog.getByRole("combobox", { name: "Counts as" })).toHaveText("Lead Created");
   await dialog.getByRole("button", { name: "Connect", exact: true }).click();
   await page.waitForURL(/\/sources\/[0-9a-f-]+$/);
+  await expect(page.getByRole("link", { name: "Read its code" })).toHaveAttribute("href", /\/integrations\/calendly$/);
   // It runs with a website's tag, so it says so while there is none.
   await expect(page.getByRole("heading", { name: "Add your website first" })).toBeVisible();
 

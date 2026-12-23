@@ -5,6 +5,7 @@ const words = (title: string, fallback: string, max = 60) => z.string().trim().m
 const settings = z.object({
   after: eventSetting("Order Completed", "Ask after"),
   page: z.string().trim().max(200).optional().meta({ title: "Or on this page", description: "Optional. Part of the address of your thank you page, such as /thank-you, for when your site doesn't tell of the order itself." }),
+  show: z.enum(["Olanva's card", "My site's own design"]).default("Olanva's card").meta({ title: "Shown as", description: "For a design of your own, give your developer the code on this page. The words below still come from here." }),
   question: words("Question", "How did you first hear about us?", 120),
   answers: z
     .string()
@@ -28,6 +29,13 @@ const howHeard = defineSource<Settings>({
   about: "Asks buyers right after they buy, to set beside what their clicks say",
   settings,
   secrets: [],
+  ownCode: `olanva.plugin("how-heard", (heard) => {
+  // Called when it is time to ask, once for each browser.
+  heard.onAsk(() => {
+    // Show heard.question and heard.answers in your own design.
+    // Then call heard.answer("A podcast"), or heard.close().
+  });
+});`,
   tryIt: "Buy something on your site, or open the thank you page you gave. The card shows then, and not before. Each browser is asked once, so use a private window to see it again.",
   guide: ["A small card asks one question in the corner of the page, once. Buyers can close it.", "Performance then shows what they said beside what their clicks say. Clicks miss podcasts, creators and friends."],
 });

@@ -18,6 +18,7 @@ import { audit } from "./audit.js";
 import { needTool } from "./availability.js";
 import { ApiError, need, type Actor, type ApiDeps, type Env } from "./context.js";
 import { body } from "./body.js";
+import { codeOf } from "./code.js";
 import { ends, groupRoutes, hasOwner } from "./groups.js";
 import { approve, discard, draftView, publish, published, putDraft, rebase, rollback } from "./drafts.js";
 import { insightRoutes } from "./insights.js";
@@ -82,7 +83,7 @@ export function routes(deps: ApiDeps) {
     const pluginOf = (kind: "destination" | "source", name: string) => {
       const r = from.get(`${kind}:${name}`);
       const entry = r ? deps.index?.entry(r.package) : undefined;
-      return r ? { package: r.package, tier: entry?.tier ?? null, description: entry?.description ?? null, workspaces: r.workspaces?.filter((id) => mine.includes(id)) ?? null } : null;
+      return r ? { package: r.package, code: manifestSchema.parse(r.modules).source ?? entry?.repo ?? null, tier: entry?.tier ?? null, description: entry?.description ?? null, workspaces: r.workspaces?.filter((id) => mine.includes(id)) ?? null } : null;
     };
     return { rows, pluginOf };
   }
@@ -101,6 +102,7 @@ export function routes(deps: ApiDeps) {
         .flatMap((e) => e.modules.map((m) => ({ package: e.package, kind: m.kind, name: m.name, title: m.title, category: m.category ?? "other", tier: e.tier, description: e.description, owner: e.owner, repo: e.repo, latest: e.latest ?? null }))),
       modules: Object.values(deps.catalogue).map((m) => ({
         plugin: pluginOf("destination", m.name),
+        code: codeOf("destination", m.name) ?? pluginOf("destination", m.name)?.code ?? null,
         name: m.name,
         title: m.title,
         category: m.category,
@@ -132,7 +134,7 @@ export function routes(deps: ApiDeps) {
   api.get("/source-catalogue", async (c) => {
     const { pluginOf } = await installedPlugins(c.get("actor"));
     return c.json({
-      connectors: Object.values(connectors).map((m) => ({ plugin: pluginOf("source", m.name), name: m.name, title: m.title, kind: m.kind, about: m.about ?? null, tryIt: (m.kind === "page" && m.tryIt) || null, secrets: m.secrets, guide: m.guide ?? [], settings: z.toJSONSchema(m.settings, { io: "input", unrepresentable: "any" }) })),
+      connectors: Object.values(connectors).map((m) => ({ plugin: pluginOf("source", m.name), code: codeOf("source", m.name) ?? pluginOf("source", m.name)?.code ?? null, name: m.name, title: m.title, kind: m.kind, about: m.about ?? null, tryIt: (m.kind === "page" && m.tryIt) || null, ownCode: (m.kind === "page" && m.ownCode) || null, secrets: m.secrets, guide: m.guide ?? [], settings: z.toJSONSchema(m.settings, { io: "input", unrepresentable: "any" }) })),
     });
   });
 

@@ -10,6 +10,7 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTi
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemSeparator, ItemTitle } from "@/components/ui/item";
 import { useAsked } from "@/lib/asked";
 import { cn } from "@/lib/utils";
+import { CodeLink } from "@/components/code-link";
 import { Confirm } from "@/components/confirm";
 import { Json, Reveal } from "@/components/reveal";
 import { Button } from "@/components/ui/button";
@@ -699,6 +700,7 @@ export function DestinationView() {
           {module.category !== "warehouse" && (!module.audience || module.events) && <Places d={d} edit={edit} update={update} />}
           <Purposes d={d} edit={edit} update={update} />
           {edit && module.category !== "warehouse" && !module.audience && <VendorTest name={name} module={module} />}
+          {module.code && <div className="px-5 py-4"><CodeLink url={module.code} added={!!module.plugin} /></div>}
         </aside>
       </div>
     </>

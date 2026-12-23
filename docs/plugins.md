@@ -241,7 +241,8 @@ release in your repo and give people its link.
 
 Beside `modules`, `updates` is a link where its newest file always is, such as
 `https://github.com/acme/order-alerts/releases/latest/download/order-alerts.tgz`. A
-tool file can have it too. For each module:
+tool file can have it too. `source` is a link to where its code can be read, which the
+console shows. For each module:
 
 | Field | Asks for |
 | --- | --- |
@@ -292,6 +293,12 @@ register("acme-booking", {
   },
 });
 ```
+
+**Let the site draw it.** If your plugin shows something, return what it does from `start`.
+The site's own code gets it by `olanva.plugin("acme-booking", (own) => ...)`, and can use
+its own design. Build what you draw on the same functions, and don't draw while the site
+does. `ownCode` in the source is the example its page shows for a developer.
+[How did you hear about us?](../integrations/how-heard) does all of this.
 
 `track` waits for the visitor's consent like any event. `identify` keeps an email, a phone
 number or a name, only for a visitor who allows an id. Bundle it as one script that runs by

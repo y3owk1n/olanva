@@ -23,14 +23,25 @@ function coded(href: string, hello: string, code: string): string | undefined {
   return url.href;
 }
 
-const part: PagePart<Settings> = {
+// What the site's own code gets by olanva.plugin("whatsapp", ...), for a button or a QR code it draws itself.
+export type Chat = {
+  // What the first message has to carry.
+  code: string;
+  // A WhatsApp link with the code in its message.
+  link(href: string): string;
+  // Says the chat was opened, for a way of opening it that isn't a link.
+  opened(): void;
+};
+
+const part: PagePart<Settings, Chat> = {
   start(page, { event, hello }) {
     const code = page.code();
+    // Once a page, however often it is tapped.
+    const tell = () => page.track(event, { code }, { dedupKey: code });
     const opened = (href: string): string => {
       const to = coded(href, hello, code);
       if (to === undefined) return href;
-      // Once a page, however often it is tapped.
-      page.track(event, { code }, { dedupKey: code });
+      tell();
       return to;
     };
     const tapped = (e: MouseEvent) => {
@@ -45,6 +56,7 @@ const part: PagePart<Settings> = {
     // A chat bubble often opens its link by script.
     const open = window.open;
     window.open = (url, ...rest) => open.call(window, url === undefined ? url : opened(String(url)), ...rest);
+    return { code, link: (href) => coded(href, hello, code) ?? href, opened: tell };
   },
 };
 

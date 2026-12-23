@@ -22,7 +22,8 @@ import { olanva as woocommerce } from "@olanva/woocommerce";
 
 export * from "@olanva/plugin-kit";
 
-const builtIns: Record<string, Plugin> = {
+// By package name, as the destinations' are.
+export const sourcePlugins: Record<string, Plugin> = {
   "@olanva/webhook": webhook,
   "@olanva/shopify": shopify,
   "@olanva/woocommerce": woocommerce,
@@ -46,13 +47,13 @@ const builtIns: Record<string, Plugin> = {
 // Every source connector, by name (D27), from the built-in plugins that have sources (D37), in
 // the order the console lists them.
 export const connectors: Record<string, SourceModule<any>> = Object.fromEntries(
-  Object.values(builtIns).flatMap((p) => (p.sources ?? []).map((s) => [s.name, s] as const)),
+  Object.values(sourcePlugins).flatMap((p) => (p.sources ?? []).map((s) => [s.name, s] as const)),
 );
 
 // The script of each built-in that runs on the page (D60), as a file on disk.
 export const pageParts = new Map<string, string>();
 const require = createRequire(import.meta.url);
-for (const pkg of Object.keys(builtIns)) {
+for (const pkg of Object.keys(sourcePlugins)) {
   const at = require.resolve(`${pkg}/package.json`);
   const { olanva } = require(at) as { olanva: Manifest };
   for (const m of olanva.modules) if (m.kind === "source" && m.browser) pageParts.set(m.name, join(dirname(at), m.browser));

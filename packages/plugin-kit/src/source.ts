@@ -112,6 +112,8 @@ export type SourceModule<S = Record<string, unknown>> = Common<S> &
         codes?: true;
         // How the business sees it work for itself, shown until the first one is counted.
         tryIt?: string;
+        // Code for a site's developer to use it in a design of their own (D69).
+        ownCode?: string;
       }
   );
 

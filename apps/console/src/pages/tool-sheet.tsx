@@ -5,6 +5,7 @@ import { ChevronDown, ChevronRight, Download, Power, ShieldCheck, SquarePen, Tri
 import { toast } from "sonner";
 import type { Permission } from "@olanva/plugin-kit/permissions";
 import { AllowTool, names, Permissions, titleOf } from "@/components/allow-tool";
+import { CodeLink } from "@/components/code-link";
 import { Confirm } from "@/components/confirm";
 import { CopyButton } from "@/components/copy-button";
 import { TIER, TierBadge } from "@/components/tier-badge";
@@ -222,6 +223,8 @@ function Body({ target, admin, workspaces, plugins, everywhere, onClose }: Shown
 
         {/* A plugin's own part is below. A built-in says what setting it up takes. */}
         {ready && tool && !plugin && <Needs tool={tool} />}
+
+        <CodeLink url={tool?.sends?.code ?? tool?.brings?.code ?? plugin?.modules.source ?? tool?.listed?.repo} added={!!pkg} />
 
         {!!tool?.uses.length && (
           <Section title="Used by">

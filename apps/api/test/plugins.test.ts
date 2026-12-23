@@ -139,7 +139,7 @@ test("B341 a plugin that watches the site brings nothing in until an admin allow
   const admin = w.users.owner!;
   const quiz = (page: object, module = "") =>
     pack({
-      "package.json": packageOf("olanva-quiz", "1.0.0", { kit: ">=0.1.0", modules: [{ kind: "source", name: "quiz", title: "Quiz", hosts: [], purposes: [], ...page }] }),
+      "package.json": packageOf("olanva-quiz", "1.0.0", { kit: ">=0.1.0", source: "https://code.example/quiz", modules: [{ kind: "source", name: "quiz", title: "Quiz", hosts: [], purposes: [], ...page }] }),
       "index.js": `import { z } from "zod";
 import { eventSetting } from "@olanva/plugin-kit";
 export const olanva = { sources: [{ name: "quiz", title: "Quiz", kind: "page", settings: z.object({ event: eventSetting("Lead Created") }), secrets: [], ${module} }] };`,
@@ -158,6 +158,10 @@ export const olanva = { sources: [{ name: "quiz", title: "Quiz", kind: "page", s
   expect((await admin.patch("/api/v1/plugins", { package: "olanva-quiz", allow: ["bring", "script"] })).status).toBe(200);
   await running.sync();
   expect(await sdk()).not.toContain("the quiz part");
+  // B357: where each says its code is.
+  const { connectors } = (await admin.get("/api/v1/source-catalogue")).body;
+  const code = (name: string) => connectors.find((c: { name: string }) => c.name === name).code;
+  expect([code("quiz"), code("tally")]).toEqual(["https://code.example/quiz", "https://github.com/y3owk1n/olanva/tree/main/integrations/tally"]);
   const { body } = await connect();
   expect(await sdk()).toContain("the quiz part");
   expect(await sdk()).toContain(body.source.id);

@@ -1327,3 +1327,14 @@ for its code and then dropped, as nobody who writes to a shop expects a marketin
 
 It reads Meta's own platform. Providers such as Twilio and WATI send messages in shapes of their own, and
 each can be a plugin the same way.
+
+## D69. A plugin that draws can be used without its drawing
+
+There are two people here. A marketer wants it to work today, and gets the card. A developer with a design
+to keep wants when to ask and where to send the answer, and none of our looks. So a plugin on the page
+returns what it can do, and the site's own code gets it by `olanva.plugin(name, use)`. It is a callback, as the
+tag's stub can keep one until the script is there. It is never called for a plugin nobody connected.
+
+What we draw is built on those same functions, so the two can't come to differ. A site's own code wins over
+ours without a setting. The setting is for the marketer who wants nothing shown until the site's is ready.
+Any plugin that draws has to offer this. One that draws nothing may, as WhatsApp does for a QR code.

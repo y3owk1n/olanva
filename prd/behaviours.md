@@ -866,6 +866,12 @@ payload a destination module produces. The tag is the build order step in
   the site, with its campaign when Meta's costs are connected. A marketer may say that their notice
   covers telling ad tools, and it speaks for no one who answered on the site. How the lead turned
   out goes back to Meta under the ad's click, weeks later too.
+- B356 [12] What a plugin does on the site can be used in two ways: as it comes, or by the site's own code
+  in the site's own design. The code may run before Olanva's script is there. While a site asks how
+  buyers heard in its own way, our card isn't shown, and the answers count the same. The source's page
+  has the code to hand to a developer.
+- B357 [12] Every tool that comes with Olanva links to its code, from the tool, its source or its
+  destination. A plugin can name where its own is, shown as its maker's word.
 - B343 [12] A tool can take events only from the sites and sources ticked for it, on the page and
   from the server, so each site can have its own pixel. An event it leaves out says why.
 - B344 [12] A workspace can have two of the same app or ad account, each under its own name. Two

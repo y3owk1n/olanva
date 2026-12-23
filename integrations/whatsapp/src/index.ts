@@ -17,6 +17,11 @@ const whatsapp = defineSource<Settings>({
   settings,
   secrets: [],
   codes: true,
+  ownCode: `olanva.plugin("whatsapp", (chat) => {
+  // Links need nothing. This is for a QR code or a button that isn't a link.
+  const address = chat.link("https://wa.me/60123456789");
+  // Call chat.opened() when they open it.
+});`,
   tryIt: "Tap a WhatsApp link on your site. The message ends with a code. Olanva adds no button, so your site needs a link such as https://wa.me/60123456789.",
   guide: [
     "Nothing changes on your site. A tap on any WhatsApp link there adds a short code to the message, such as (Ref K7P2Q).",

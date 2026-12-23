@@ -5,6 +5,7 @@ import { ArrowLeft, Check, ChevronsUpDown, Circle, KeyRound, RefreshCw, Triangle
 import { toast } from "sonner";
 import { Reveal } from "@/components/reveal";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { CodeLink } from "@/components/code-link";
 import { Confirm } from "@/components/confirm";
 import { CopyButton } from "@/components/copy-button";
 import { Button } from "@/components/ui/button";
@@ -266,6 +267,7 @@ export function SourcePage() {
             </p>
           </Panel>
         )}
+        {module && <div className="px-5"><CodeLink url={module.code} added={!!module.plugin} /></div>}
         {source.module !== "csv" && <Stop source={source} title={module?.title} pull={module?.kind === "pull"} />}
       </div>
     </>
@@ -542,6 +544,15 @@ function OnPage({ source, module, days }: { source: Source; module: Connector; d
     <Panel id="on-page" title={source.page?.month ? `${count(source.page.month)} in 30 days` : "None counted yet"} {...(sites && { lede: `Watching ${new Intl.ListFormat("en").format(sites)}.` })}>
       {source.page?.month ? <DayCounts title="Counted" label="Counted per day" days={days.map((d) => ({ day: d.day, count: d.received }))} /> : <p className="text-sm">{module.tryIt ?? "Open a page with it on your site and send one yourself."} It is counted here within a minute.</p>}
       {!!source.page?.month && module.tryIt && <p className="mt-4 text-sm text-muted-foreground">To see it yourself: {module.tryIt.charAt(0).toLowerCase() + module.tryIt.slice(1)}</p>}
+      {module.ownCode && (
+        <Reveal label="Use your own design" className="mt-4">
+          <p className="mt-2 text-sm text-muted-foreground">For your developer. It goes anywhere on the site after the Olanva tag, and the plugin does the rest.</p>
+          <div className="mt-2 flex items-start gap-2 rounded-lg border bg-muted/50 py-2 pr-2 pl-3">
+            <pre className="min-w-0 flex-1 overflow-x-auto py-1 font-mono text-xs leading-relaxed">{module.ownCode}</pre>
+            <CopyButton value={module.ownCode} label="Copy the code" />
+          </div>
+        </Reveal>
+      )}
     </Panel>
   );
 }

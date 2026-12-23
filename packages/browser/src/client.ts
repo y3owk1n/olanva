@@ -51,7 +51,7 @@ const hostMatches = (declared: string, host: string) => (declared.startsWith("*.
 // As @olanva/destinations' BrowserPart defines it.
 type Part = { load?(settings: unknown): void | Promise<void>; consent?(allowed: boolean, settings: unknown): void; send(event: Props, settings: unknown): Promise<void> };
 // As @olanva/plugin-kit's PagePart defines it.
-type PagePart = { start(page: { track(event: string, properties?: Props, opts?: TrackOptions & { quiet?: boolean }): void; onEvent(hear: (e: { event: string; id: string; properties: Props }) => void): void; identify(who: Props): void; code(): string }, settings: unknown): void };
+type PagePart = { start(page: { track(event: string, properties?: Props, opts?: TrackOptions & { quiet?: boolean }): void; onEvent(hear: (e: { event: string; id: string; properties: Props }) => void): void; identify(who: Props): void; code(): string }, settings: unknown): unknown };
 type Receipt = { eventId: string; destination: string; outcome: "fired" | "failed"; error?: string };
 
 function parts(): Record<string, Part> {
@@ -457,10 +457,11 @@ export function createClient(opts: ClientOptions) {
   let code: string | undefined;
   const pageCode = () => (code ??= [...crypto.getRandomValues(new Uint8Array(5))].map((n) => LETTERS[n % LETTERS.length]).join(""));
   // B340: each on its own, so one that fails leaves the page and the rest as they were.
+  const offered = new Map<string, unknown>();
   for (const p of opts.plugins ?? []) {
     const context = { via: p.id };
     try {
-      (parts()[p.module] as unknown as PagePart | undefined)?.start(
+      const own = (parts()[p.module] as unknown as PagePart | undefined)?.start(
         {
           track: (event, properties = {}, o) => void enqueue({ type: "track", event, properties, context: { ...context, ...(o?.quiet && { quiet: true }) } }, undefined, eventId(event, o)),
           onEvent: (hear) => void hearing.push(hear),
@@ -472,6 +473,7 @@ export function createClient(opts: ClientOptions) {
         },
         p.settings,
       );
+      if (own !== undefined && !offered.has(p.module)) offered.set(p.module, own);
     } catch (err) {
       console.error(`olanva: ${p.module} could not start`, err);
     }
@@ -503,11 +505,23 @@ export function createClient(opts: ClientOptions) {
       userId = to;
       return enqueue({ type: "alias", previousId: from });
     },
+    // B356: what a connected plugin offers the site's own code. use is never called for one that isn't connected.
+    plugin: (name: string, use: (own: any) => void): void => {
+      if (offered.has(name)) use(offered.get(name));
+    },
     flush,
     // For calls a page made before the script loaded, with their own time.
     replay: (timestamp: string, method: string, args: unknown[]) => {
       if (method === "consent" && Array.isArray(args[0])) {
         if (rules.adapter.adapter === "api") void decide(args[0] as string[], { cmp: "api", answered: true });
+        return;
+      }
+      if (method === "plugin") {
+        try {
+          if (typeof args[1] === "function") client.plugin(String(args[0]), args[1] as (own: any) => void);
+        } catch (err) {
+          console.error("olanva: the site's own code for a plugin failed", err);
+        }
         return;
       }
       if (method === "identify" && typeof args[0] === "string") userId = args[0];

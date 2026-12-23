@@ -34,7 +34,7 @@ Put this on every page, with your source's write key:
 
 ```html
 <script>
-window.olanva=window.olanva||[];["track","page","identify","group","consent"].forEach(function(m){olanva[m]=olanva[m]||function(){olanva.push([new Date().toISOString(),m].concat([].slice.call(arguments)))}});
+window.olanva=window.olanva||[];["track","page","identify","group","consent","plugin"].forEach(function(m){olanva[m]=olanva[m]||function(){olanva.push([new Date().toISOString(),m].concat([].slice.call(arguments)))}});
 </script>
 <script async src="/_e/v1/sdk.js?k=YOUR_WRITE_KEY"></script>
 ```
@@ -97,12 +97,25 @@ say. If your site doesn't track the order on the page, give the address of your 
 page. The question, the answers, the colour, the corner
 and light or dark are yours to change.
 
-It is the only thing Olanva ever shows on your site, and only if you connect it. To ask in a
-form of your own, leave it out and send the answer:
+**In your own design.** It is the only thing Olanva ever shows on your site, and it doesn't
+have to be. Your developer can draw it instead, and our card stays away:
 
 ```js
-olanva.track("Heard About Us", { answer: "A podcast" });
+olanva.plugin("how-heard", (heard) => {
+  heard.onAsk(() => {
+    // Show heard.question and heard.answers your way, then:
+    // heard.answer("A podcast") or heard.close()
+  });
+});
 ```
+
+It still asks at the right moment, once for each browser, and ties the answer to the order.
+To place the question on a page yourself, use `heard.answers` and `heard.answer()` there and
+check `heard.done` first. Set **Shown as** to your own design, so our card never shows while
+yours is being made.
+
+If `olanva.plugin` isn't there, your tag is from before it. Copy the tag again from
+**Sources**.
 
 ### Short links
 
