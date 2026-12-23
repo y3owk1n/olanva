@@ -2,13 +2,13 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
-import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { browserPlan, check, decryptSecrets, identifiersOf, identityRules, pageRules, personalPaths, configSchema, consentPolicy, EMPTY_CONFIG, type Config, type Verdict } from "@olanva/config";
 import { granted, type Policy } from "@olanva/consent";
 import { clientIp, within, parseCookies, PRIVATE_RANGES, vendorCookies, type IpOptions } from "@olanva/cookies";
 import { cleanEvent, deriveEventId, uuidv7 } from "@olanva/ids";
-import { connectors, type SourceEvent } from "@olanva/sources";
+import { connectors, pageParts, type SourceEvent } from "@olanva/sources";
 import { browserParts, catalogue } from "@olanva/destinations";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -27,7 +27,9 @@ import { familiesOf, openPass, passOf, type Family } from "./sites.js";
 // dropBots: leave out what bots send. Off, so a test's own browser counts.
 // perSource: the most events a second one source may send this process, over any ten seconds. None by default.
 export type IngestOptions = { now?: () => Date; ip?: IpOptions; secretKey?: Buffer; cacheMs?: number; perSource?: number; dropBots?: boolean };
-type Published = { config: Config; version: number; policy: Policy; families: Family[]; at: number };
+type Published = { config: Config; version: number; policy: Policy; families: Family[]; pages: PageSource[]; at: number };
+// A source whose script runs on the sites (D60).
+type PageSource = { id: string; module: string; settings: unknown };
 // configs: the published config per workspace, parsed once a version so plan schemas compile once (D15).
 type Deps = { db: Db; now: () => Date; ip: IpOptions; configs: Map<string, Published>; sources: Map<string, { source: Source | undefined; at: number }>; cacheMs: number; reading: Map<string, Promise<unknown>>; writer: Writer; dropBots: boolean; pace?: Pace; secretKey?: Buffer };
 
@@ -112,21 +114,35 @@ function shared<T>(deps: Deps, key: string, read: () => Promise<T>): Promise<T> 
   return mine;
 }
 
+// Left off the page when its plugin isn't loaded or its settings no longer fit.
+function pageSource(s: Pick<Source, "id" | "module" | "settings">): PageSource[] {
+  const module = connectors[s.module ?? ""];
+  if (module?.kind !== "page") return [];
+  try {
+    const settings = module.settings.safeParse(s.settings);
+    return settings.success ? [{ id: s.id, module: module.name, settings: settings.data }] : [];
+  } catch {
+    // A plugin that can't be asked right now (B287).
+    return [];
+  }
+}
+
 async function readPublished(deps: Deps, workspaceId: string): Promise<Published> {
   return inWorkspace(deps.db, workspaceId, async (tx) => {
     const where = eq(configVersions.workspaceId, workspaceId);
     const [v] = await tx.select({ version: configVersions.version }).from(configVersions).where(where).orderBy(desc(configVersions.version)).limit(1);
     const version = v?.version ?? 0;
-    const sites = await tx.select({ origins: sources.origins }).from(sources).where(and(eq(sources.workspaceId, workspaceId), eq(sources.type, "browser")));
-    const families = familiesOf(sites.flatMap((s) => s.origins));
+    const all = await tx.select({ id: sources.id, type: sources.type, origins: sources.origins, module: sources.module, settings: sources.settings }).from(sources).where(and(eq(sources.workspaceId, workspaceId), inArray(sources.type, ["browser", "connector"]))).orderBy(sources.id);
+    const families = familiesOf(all.flatMap((s) => (s.type === "browser" ? s.origins : [])));
+    const pages = all.flatMap(pageSource);
     const hit = deps.configs.get(workspaceId);
     if (hit?.version === version) {
-      Object.assign(hit, { families, at: performance.now() });
+      Object.assign(hit, { families, pages, at: performance.now() });
       return hit;
     }
     const [row] = version ? await tx.select({ body: configVersions.body }).from(configVersions).where(sql`${where} and ${configVersions.version} = ${version}`) : [];
     const config = row ? configSchema.parse(row.body) : EMPTY_CONFIG;
-    const out = { config, version, policy: consentPolicy(config), families, at: performance.now() };
+    const out = { config, version, policy: consentPolicy(config), families, pages, at: performance.now() };
     deps.configs.set(workspaceId, out);
     return out;
   });
@@ -274,7 +290,9 @@ async function enqueue(deps: Deps, c: Context | undefined, source: Source, event
   // Text Postgres can't hold would fail the write every time the site tried again.
   for (const [id, e] of byId) if (BROKEN.test(JSON.stringify(e))) byId.set(id, mended(e) as Event & { messageId: string });
   // The plan's verdict on each event (D15). A violation never fails the request.
-  const { config } = await published(deps, source.workspaceId);
+  const { config, pages } = await published(deps, source.workspaceId);
+  // B340: which of the workspace's page sources tracked it. A page can say anything, so only one it has.
+  const viaOf = (e: Event) => (source.type === "browser" ? pages.find((p) => p.id === e.context?.["via"])?.id : undefined);
   // Each event's identifiers, hashed, for suppression (B91) and its raw log key (D12).
   const rules = identityRules(config);
   const hashed = (e: Event) => {
@@ -287,7 +305,7 @@ async function enqueue(deps: Deps, c: Context | undefined, source: Source, event
   };
 
   const ownOrigin = source.type === "browser" ? c?.req.header("sec-fetch-site") === "same-origin" : null;
-  const job = { source, receivedAt, ownOrigin, events: [...byId.values()].map((event) => ({ event, verdict: check(config.plan, event), personal: personalPaths(config.plan, event), ...hashed(event) })) };
+  const job = { source, receivedAt, ownOrigin, events: [...byId.values()].map((event) => ({ event, via: viaOf(event), verdict: check(config.plan, event), personal: personalPaths(config.plan, event), ...hashed(event) })) };
   if (also) await deps.writer.write([job], also);
   else await deps.writer.add(job);
 }
@@ -305,7 +323,7 @@ const tagger = readFileSync(fileURLToPath(import.meta.resolve("@olanva/browser/t
 // path of its version, so an upgrade reads the new file (D30).
 const partCache = new Map<string, string>();
 function part(module: string): string {
-  const path = browserParts.get(module);
+  const path = browserParts.get(module) ?? pageParts.get(module);
   if (!path) throw new Error(`${module} has no browser part`);
   let js = partCache.get(path);
   if (js === undefined) {
@@ -384,12 +402,13 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
     const source = await sourceOf(deps, key);
     if (!source) return undefined;
     // The parts this source's published destinations run on the page, then the core (B11, B120).
-    const { config: published_, policy, families } = await published(deps, source.workspaceId);
+    const { config: published_, policy, families, pages } = await published(deps, source.workspaceId);
+    const plugins = source.type === "browser" ? pages : [];
     const destinations = source.type === "browser" ? browserPlan(published_, catalogue) : [];
-    const parts = [...new Set(destinations.map((d) => d.module))].map(part);
+    const parts = [...new Set([...destinations, ...plugins].map((d) => d.module))].map(part);
     const rules = source.type === "browser" ? pageRules(published_) : [];
     const formFields = source.type === "browser" ? await visitorFields(db, source.workspaceId) : [];
-    const config = JSON.stringify(JSON.stringify({ workspaceId: source.workspaceId, destinations, consent: policy, rules, formFields, ...(families.length > 1 && { sites: families.map((f) => f.hosts) }), ...(source.currency && { currency: source.currency }) }));
+    const config = JSON.stringify(JSON.stringify({ workspaceId: source.workspaceId, destinations, consent: policy, rules, formFields, ...(plugins.length && { plugins }), ...(families.length > 1 && { sites: families.map((f) => f.hosts) }), ...(source.currency && { currency: source.currency }) }));
     const body = [...parts, sdk.replace(/(["'`])%%OLANVA_CONFIG%%\1/, () => config)].join("\n");
     const etag = `"${createHash("sha256").update(body).digest("base64url").slice(0, 22)}"`;
     const at = performance.now();

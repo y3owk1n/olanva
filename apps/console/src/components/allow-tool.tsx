@@ -28,6 +28,7 @@ function words(p: Permission, modules: Declared[]): { title: string; hint: strin
   }
   if (p === "bring") {
     const from = places(ins(modules));
+    if (ins(modules).every((m) => m.browser)) return { title: "Bring data into Olanva", hint: "It adds what it sees happen on your sites." };
     return { title: "Bring data into Olanva", hint: from.length ? `It reads from ${names(from)}.` : "It adds what is sent to it." };
   }
   if (p === "personal") return { title: "See personal details", hint: "Email, phone, name and address. Off, they are taken out of what it gets." };
@@ -85,8 +86,10 @@ export function AllowTool({ seen, heading, action, back, busy, wrong, onAllow }:
   const { plugin, here, before, allowed, taken } = seen;
   const title = titleOf(plugin.manifest.modules);
   const problem = taken ?? wrong;
-  const useful = on.includes("send") || on.includes("bring");
   const asks = asksFor(plugin.manifest.modules);
+  // Bringing in what happens on the sites takes a script there (B341).
+  const onPage = plugin.manifest.modules.every((m) => m.kind === "source" && m.browser);
+  const useful = onPage ? on.includes("bring") && on.includes("script") : on.includes("send") || on.includes("bring");
   return (
     <>
       <DialogHeader>
@@ -103,7 +106,7 @@ export function AllowTool({ seen, heading, action, back, busy, wrong, onAllow }:
           {problem}
         </p>
       )}
-      {!useful && !taken && <p className="text-sm font-medium">{asks.includes("send") ? (asks.includes("bring") ? "Let it send data or bring some in, or it has nothing to do." : "Let it send data, or it has nothing to do.") : "Let it bring data in, or it has nothing to do."}</p>}
+      {!useful && !taken && <p className="text-sm font-medium">{onPage ? "Turn on both, or it has nothing to do." : asks.includes("send") ? (asks.includes("bring") ? "Let it send data or bring some in, or it has nothing to do." : "Let it send data, or it has nothing to do.") : "Let it bring data in, or it has nothing to do."}</p>}
       <DialogFooter>
         {back}
         <Button disabled={busy || !!taken || !useful} onClick={() => onAllow(on)}>

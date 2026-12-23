@@ -638,6 +638,8 @@ payload a destination module produces. The tag is the build order step in
   runs sealed. It reaches only the hosts it asked for and the addresses given in
   the settings it named, over https, and no file, process or key of the machine. One
   that never stops is stopped, the rest goes on, and its panel says so.
+- B341 [12] A plugin can bring in what happens on the sites, by a script. It runs once an admin
+  allows both bringing data in and the script, and leaves the sites when either is taken back.
 - B288 [5] A tool gets a person's email, phone, name, address and IP only when it
   asked for them and an admin allows it. Without, they are taken out of each event
   first, and an email inside other text goes too. Ids and click ids stay.
@@ -818,6 +820,11 @@ payload a destination module produces. The tag is the build order step in
   credited to what brought the lead. One taken back stops counting here, marked again it is told
   once, and the page says when ad tools were told already. A CRM's own stages show in the same
   place. A lead who allowed no id is counted, and no tool that needs a yes is told.
+- B340 [12] A booking or a form made with Calendly, Cal.com, Typeform, Tally or HubSpot on the
+  workspace's sites counts once as the event picked for it, with the visit that brought it, and
+  nothing is added to the site. Who sent it is kept only for a visitor who allows an id, from the
+  tools that say. A message that isn't the tool's counts nothing. Its page shows how many came in
+  30 days, and it can be removed at any time, which keeps what it counted.
 - B321 [12] Performance says how many people did something on the site in the last five minutes,
   what they look at, how they came and from which countries.
 - B322 [12] Someone who may edit notes what happened on a day, and it stands on Performance's

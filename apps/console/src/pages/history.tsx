@@ -51,6 +51,7 @@ const DID: Record<string, string> = {
   "install-link.create": "Shared the setup steps",
   "source.create": "Added a source",
   "source.update": "Changed a source",
+  "source.remove": "Removed a source",
   "tagger.open": "Picked on the site",
   "tagger.test": "Tested something caught on the site",
   "warehouse.reload": "Loaded a warehouse again",

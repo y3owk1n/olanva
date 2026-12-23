@@ -46,6 +46,14 @@ const phone = (v: string) => {
   return /^\+?[\d\s().-]+$/.test(v) && /^\d{6,15}$/.test(digits) && !(digits.length >= 13 && luhn(digits));
 };
 
+// What a visitor told a form of who they are, keeping only what reads as it (B340).
+export function told(who: Record<string, unknown>): Record<string, string> {
+  const as = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+  const [email, tel] = [as(who["email"]), as(who["phone"])];
+  const names = ["firstName", "lastName"].flatMap((k) => (as(who[k]) && as(who[k]).length <= 100 ? [[k, as(who[k])]] : []));
+  return { ...(EMAIL.test(email) && { email }), ...(phone(tel) && { phone: tel }), ...(Object.fromEntries(names) as Record<string, string>) };
+}
+
 // A form field, or anything inside an editable region: what a visitor types or chooses.
 export const typed = (el: Element) => el.matches("input, textarea, select, option") || (el as HTMLElement).isContentEditable === true;
 

@@ -108,6 +108,7 @@ one to fill a warehouse with, look at [Jitsu](https://jitsu.com) or
 | CRM and other | HubSpot, any webhook |
 | Ad costs | Google Ads, LinkedIn, Meta, TikTok, and any export |
 | Sources | Your site, your server, HubSpot, Pipedrive, Salesforce, Shopify, Stripe, WooCommerce, signed webhooks, CSV files |
+| Bookings and forms on your site | Calendly, Cal.com, HubSpot forms, Tally, Typeform |
 
 Missing one? [Make it yourself](docs/plugins.md) with no code, from the example in
 its docs, or add a plugin.

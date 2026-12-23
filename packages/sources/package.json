@@ -15,6 +15,8 @@
     "watch": "tsc -p tsconfig.build.json --watch --preserveWatchOutput"
   },
   "dependencies": {
+    "@olanva/calcom": "workspace:*",
+    "@olanva/calendly": "workspace:*",
     "@olanva/google": "workspace:*",
     "@olanva/hubspot": "workspace:*",
     "@olanva/linkedin": "workspace:*",
@@ -24,7 +26,9 @@
     "@olanva/salesforce": "workspace:*",
     "@olanva/shopify": "workspace:*",
     "@olanva/stripe": "workspace:*",
+    "@olanva/tally": "workspace:*",
     "@olanva/tiktok": "workspace:*",
+    "@olanva/typeform": "workspace:*",
     "@olanva/webhook": "workspace:*",
     "@olanva/woocommerce": "workspace:*",
     "zod": "4.6.7"

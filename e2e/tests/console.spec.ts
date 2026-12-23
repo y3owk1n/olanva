@@ -1201,8 +1201,8 @@ test("B189 a connected app shows its webhook address, what arrived and what was 
   await page.goto(`${app.url}/w/${ws}/sources`);
   await page.getByRole("button", { name: "Add source" }).first().click();
   // An app that isn't listed leads to its webhook.
-  await page.getByPlaceholder("Search sources").fill("Typeform");
-  await expect(page.getByText("Typeform isn't listed yet.")).toBeVisible();
+  await page.getByPlaceholder("Search sources").fill("Jotform");
+  await expect(page.getByText("Jotform isn't listed yet.")).toBeVisible();
   await page.getByRole("button", { name: "Connect by webhook" }).click();
   await page.getByLabel("Name", { exact: true }).fill("forms");
   await page.getByLabel("Signing secret", { exact: true }).fill("whsec-forms");
@@ -1239,13 +1239,49 @@ test("B189 a connected app shows its webhook address, what arrived and what was 
   await expect(page.getByRole("list", { name: "Alerts" })).toContainText("Nothing comes from forms for a day");
 });
 
+test("B340 a booking tool is connected with no key, counts as an event picked from a list, and shows what it counted", async ({ page }) => {
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("Clinic", [[mia, "owner"]]);
+  await signIn(page, mia);
+  await page.goto(`${app.url}/w/${ws}/sources?add=calendly`);
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("heading", { name: "Connect Calendly" })).toBeVisible();
+  await expect(dialog.getByRole("combobox", { name: "Counts as" })).toHaveText("Lead Created");
+  await dialog.getByRole("button", { name: "Connect", exact: true }).click();
+  await page.waitForURL(/\/sources\/[0-9a-f-]+$/);
+  // It runs with a website's tag, so it says so while there is none.
+  await expect(page.getByRole("heading", { name: "Add your website first" })).toBeVisible();
+
+  const { sdk, fromWeb } = await app.sources(ws, "https://clinic.example");
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "None counted yet" })).toBeVisible();
+  await expect(page.getByText("Watching clinic.example.")).toBeVisible();
+  const via = page.url().split("/").pop()!;
+  expect(await sdk()).toContain(via);
+  const booked = (id: string, by: string) => ({ type: "track", event: "Lead Created", messageId: id, anonymousId: id, properties: { form: "acme/30min" }, context: { via: by, consent: { purposes: ["necessary", "analytics"] } } });
+  // A page can name any source it likes. Only one of the workspace's own is believed.
+  expect((await fromWeb([booked("b1", via), booked("b2", via), booked("b3", "0192f0c4-7d3e-7b1a-9c2d-3e4f5a6b7c8d")])).status).toBe(200);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "2 in 30 days" })).toBeVisible();
+  await page.getByRole("button", { name: "Change settings" }).click();
+  await page.getByRole("combobox", { name: "Counts as" }).click();
+  await page.getByRole("option", { name: /^Signed Up/ }).click();
+  await page.getByRole("button", { name: "Save settings" }).click();
+  await expect(page.getByRole("region", { name: "Settings" }).getByText("Signed Up", { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Remove it" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
+  await page.waitForURL(/\/sources$/);
+  expect(await sdk()).not.toContain(via);
+});
+
 test("B189 a CRM read on a schedule shows its last good read and why the last one failed", async ({ page }) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("CRM shop", [[mia, "owner"]]);
   await signIn(page, mia);
   await page.goto(`${app.url}/w/${ws}/sources`);
   await page.getByRole("button", { name: "Add source" }).first().click();
-  await page.getByRole("option", { name: /HubSpot/ }).click();
+  await page.getByRole("option", { name: /HubSpot Read/ }).click();
   await page.getByLabel("Name", { exact: true }).fill("crm");
   await page.getByLabel("Access token", { exact: true }).fill("pat-old");
   await page.getByRole("button", { name: "Connect" }).click();

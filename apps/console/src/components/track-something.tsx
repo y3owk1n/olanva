@@ -244,7 +244,7 @@ function Apps({ event, go, done }: { event: string; go: () => void; done: () => 
             You have <span className="font-medium">{apps.map((a) => a.name).join(", ")}</span> connected. If {event} is something it sends, it shows up here by itself.
           </>
         ) : (
-          "Connect the app where this happens, such as Shopify, Stripe or HubSpot. Its events then come in by themselves."
+          "Connect the app where this happens, such as Shopify, Stripe, Calendly or Typeform. Its events then come in by themselves."
         )}
       </p>
       <div className="flex flex-wrap justify-end gap-2">

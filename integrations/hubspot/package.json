@@ -2,7 +2,7 @@
   "name": "@olanva/hubspot",
   "version": "0.0.0",
   "private": true,
-  "description": "HubSpot: contacts and events in, and CRM records read on a schedule.",
+  "description": "HubSpot: contacts and events in, CRM records read on a schedule, and its forms on your site.",
   "type": "module",
   "exports": {
     ".": {
@@ -12,7 +12,7 @@
     "./package.json": "./package.json"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsdown && tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
@@ -20,7 +20,8 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@types/node": "26.6.12"
+    "@types/node": "26.6.12",
+    "tsdown": "0.23.11"
   },
   "olanva": {
     "kit": "^0.1.0",
@@ -43,6 +44,14 @@
           "api.hubapi.com"
         ],
         "purposes": []
+      },
+      {
+        "kind": "source",
+        "name": "hubspot-forms",
+        "title": "HubSpot forms",
+        "hosts": [],
+        "purposes": [],
+        "browser": "dist/browser/hubspot-forms.iife.js"
       }
     ]
   }

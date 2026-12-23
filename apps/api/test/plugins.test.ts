@@ -134,6 +134,43 @@ test("B201 installing a plugin shows the hosts it calls and the purposes it need
   expect((await admin.post(`${w.path}/publish`)).status).toBeLessThan(300);
 });
 
+test("B341 a plugin that watches the site brings nothing in until an admin allows both the data and its script", async () => {
+  const w = await h.workspace({});
+  const admin = w.users.owner!;
+  const quiz = (page: object, module = "") =>
+    pack({
+      "package.json": packageOf("olanva-quiz", "1.0.0", { kit: ">=0.1.0", modules: [{ kind: "source", name: "quiz", title: "Quiz", hosts: [], purposes: [], ...page }] }),
+      "index.js": `import { z } from "zod";
+import { eventSetting } from "@olanva/plugin-kit";
+export const olanva = { sources: [{ name: "quiz", title: "Quiz", kind: "page", settings: z.object({ event: eventSetting("Lead Created") }), secrets: [], ${module} }] };`,
+      "part.js": "/* the quiz part */\n",
+    });
+  const script = { browser: "part.js" };
+  // It has to say it runs a script, and can't hold a secret, as a page shows everything it has.
+  expect((await add(admin, quiz({}), ["bring"])).body.error.message).toMatch(/names no script for it/);
+  expect((await add(admin, quiz(script, 'secrets: ["key"]'), ["bring", "script"])).body.error.message).toMatch(/can't have secrets/);
+
+  const web = await seedSource(h.t.db, "browser", ["https://shop.example"], w.ws, "web");
+  const sdk = async () => (await createIngest(h.t.db).request(`/v1/sdk.js?k=${web.writeKey}`)).text();
+  const connect = () => admin.post(`${w.path}/sources`, { name: "quiz", type: "connector", module: "quiz" });
+  expect((await add(admin, quiz(script), ["bring"])).status).toBe(201);
+  expect((await connect()).body.error.message).toBe("no source connector named quiz");
+  expect((await admin.patch("/api/v1/plugins", { package: "olanva-quiz", allow: ["bring", "script"] })).status).toBe(200);
+  await running.sync();
+  expect(await sdk()).not.toContain("the quiz part");
+  const { body } = await connect();
+  expect(await sdk()).toContain("the quiz part");
+  expect(await sdk()).toContain(body.source.id);
+
+  // The script is taken back, and it is off the site at once.
+  expect((await admin.patch("/api/v1/plugins", { package: "olanva-quiz", allow: ["bring"] })).status).toBe(200);
+  await running.sync();
+  expect(await sdk()).not.toContain("the quiz part");
+  expect((await admin.del(`${w.path}/sources/${body.source.id}`)).status).toBeLessThan(300);
+  expect((await admin.del("/api/v1/plugins?package=olanva-quiz")).status).toBe(200);
+  await running.sync();
+});
+
 test("B284 a plugin is added from a link to its file, read once, and refused when the file has changed since it was shown", async () => {
   const admin = (await h.workspace({})).users.owner!;
   const url = "https://github.example/acme/releases/download/v1.0.0/bolt.tgz";

@@ -295,12 +295,15 @@ function modules(p: Given, plugin: Plugin, manifest: Manifest, files: Map<string
   const added: Added = { destinations: new Map(), sources: new Map(), parts: new Map() };
   for (const spec of manifest.modules) {
     if (coreName(spec.name)) throw new Error(`${spec.name} is a built-in module's name`);
-    if (spec.kind === "source") {
-      if (may("bring")) added.sources.set(spec.name, src.get(spec.name)!);
-      continue;
-    }
     const script = spec.browser && files.get(posix.normalize(spec.browser));
     if (spec.browser && !script) throw new Error(`its script ${spec.browser} isn't inside its file`);
+    if (spec.kind === "source") {
+      // One that runs on the page is nothing without its script (B341).
+      if (!may("bring") || (script && !may("script"))) continue;
+      added.sources.set(spec.name, src.get(spec.name)!);
+      if (script) added.parts.set(spec.name, script);
+      continue;
+    }
     if (!may("send")) continue;
     const whole = { ...dest.get(spec.name)!, purposes: spec.purposes };
     const module = spec.personal && may("personal") ? whole : unseeing(whole);

@@ -55,8 +55,8 @@ export const destinationShape = z.object({
 });
 
 export const sourceShape = z
-  .object({ plain: z.object({ ...common, kind: z.enum(["webhook", "pull", "costs"]), crm: z.literal(true).optional(), platform: z.string().regex(/^[a-z][a-z0-9_-]{0,40}$/).optional() }), has: has("verify", "hook", "pull", "costs"), fields, refined: z.boolean() })
-  .refine((s) => (s.plain.kind === "webhook" ? s.has.includes("verify") && s.has.includes("hook") : s.has.includes(s.plain.kind)), "a function its kind needs is missing")
+  .object({ plain: z.object({ ...common, kind: z.enum(["webhook", "pull", "costs", "page"]), about: z.string().max(200).optional(), crm: z.literal(true).optional(), platform: z.string().regex(/^[a-z][a-z0-9_-]{0,40}$/).optional() }), has: has("verify", "hook", "pull", "costs"), fields, refined: z.boolean() })
+  .refine((s) => (s.plain.kind === "webhook" ? s.has.includes("verify") && s.has.includes("hook") : s.plain.kind === "page" || s.has.includes(s.plain.kind)), "a function its kind needs is missing")
   .refine((s) => s.plain.kind !== "costs" || !!s.plain.platform, "it doesn't say whose ads it reads");
 
 const message = cut(2_000);

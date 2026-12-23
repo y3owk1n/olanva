@@ -43,7 +43,17 @@ export function check(olanvaField: unknown, plugin: Plugin): Checked {
     const d = m as DestinationModule<any>;
     if (spec.kind === "destination" && !spec.personal && (d.audience || d.hashed?.some((h) => h.kind !== "id"))) problems.push(`${spec.name} uses personal details, and its manifest does not ask for them (personal)`);
     if (spec.kind === "destination" && (m as DestinationModule<any>).browser && !spec.browser) problems.push(`${spec.name} has a browser part its manifest does not declare`);
+    if (spec.kind === "source") {
+      // D60: what runs on a page has a script, and nothing secret, as anyone can read it there.
+      const s = m as SourceModule<any>;
+      if (s.kind === "page" && !spec.browser) problems.push(`${spec.name} runs on the page, and its manifest names no script for it (browser)`);
+      if (s.kind === "page" && s.secrets.length) problems.push(`${spec.name} runs on the page, so it can't have secrets`);
+      if (s.kind !== "page" && spec.browser) problems.push(`${spec.name} has a script, and only a page source runs one`);
+    }
   }
+  // The page finds each script by its module's name.
+  const scripts = manifest.modules.filter((m) => m.browser).map((m) => m.name);
+  for (const name of new Set(scripts.filter((n, i) => scripts.indexOf(n) !== i))) problems.push(`it has two modules named ${name} with a script each`);
   return { manifest, problems };
 }
 

@@ -188,6 +188,8 @@ export type JsonSchema = {
   format?: string;
   enum?: unknown[];
   examples?: unknown[];
+  // Picked from the workspace's events (D60).
+  pick?: "event";
   properties?: Record<string, JsonSchema>;
   required?: string[];
 };
@@ -350,6 +352,8 @@ export type Replay = { id: number; requestedBy: string; destinations: string[]; 
 export type Source = {
   // An ad account's cost over 30 days, and how its last read went (B257).
   cost?: { spend: number | null; currency: string | null; readAt: string | null; error: string | null };
+  // One that runs on the websites: how many events it tracked in 30 days, and its last (B340).
+  page?: { month: number; at: string | null };
   id: string;
   name: string;
   type: "browser" | "server" | "connector";
@@ -376,7 +380,7 @@ export type Source = {
   collector?: string | null;
 };
 // A source connector in the catalogue, its settings as JSON Schema.
-export type Connector = { plugin: PluginOf | null; name: string; title: string; kind: "webhook" | "pull" | "costs"; secrets: string[]; guide: string[]; settings: JsonSchema };
+export type Connector = { plugin: PluginOf | null; name: string; title: string; kind: "webhook" | "pull" | "costs" | "page"; about: string | null; secrets: string[]; guide: string[]; settings: JsonSchema };
 // B189
 export type SourceHealth = {
   lastOkAt: string | null;

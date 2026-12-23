@@ -1213,3 +1213,18 @@ far more often than the 1 in 20 it claims. This is a mixture sequential test, wh
 often it is looked at. Tried on two equal pages looked at after every 20 people, it was wrong in
 under 3 of 100 runs. At an order rate of 3 in 100 it takes about 5,000 people to see that a page
 sells half as much again.
+
+## D60. What watches the site is a plugin too
+
+A booking calendar or a form is a vendor's own page inside the business's, so a click rule can't see
+it finish. Each vendor says so in its own way, and there will always be one more. So a source can be
+a script that runs with the Olanva tag, one plugin for each vendor, and the core knows none of them.
+
+The script is handed two things: track an event, and say who the visitor is. The tag decides the
+rest, so consent, the visit and the once-only id are the same as for any other event, and an email is
+left out for someone who said no. The event is the website's. Which plugin saw it is kept beside it,
+to show that the plugin works.
+
+Its settings are on the page for anyone to read, so it can hold no secret. Calendly, Cal.com and
+Typeform say that something was sent and not by whom. Asking them would take a key and a call to
+their servers for each, so for now the console says what they leave out.

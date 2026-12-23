@@ -1,4 +1,4 @@
-import type { z } from "zod";
+import { z } from "zod";
 
 // The source connector contract (D27), the mirror of a destination module.
 
@@ -56,6 +56,8 @@ type Common<S> = {
   // How many days its credentials last from when they are made, when they end by themselves. Home
   // warns before they do (B283).
   secretDays?: number;
+  // What it brings, in a few words beside its name.
+  about?: string;
   // Where in the vendor's own screens each setting comes from.
   guide?: readonly string[];
   // A CRM's records: its events go to ads as the CRM's own (B186).
@@ -84,11 +86,20 @@ export type SourceModule<S = Record<string, unknown>> = Common<S> &
         // Every campaign's cost for each day asked. Read again hourly, as platforms correct past days.
         costs(input: CostInput<S>): Promise<Cost[]>;
       }
+    | {
+        // Its script runs on the workspace's websites and tracks what happens there (D60). The script is
+        // a PagePart (browser.ts), named in the manifest. Its settings are on the page for anyone to
+        // read, so it has no secrets.
+        kind: "page";
+      }
   );
 
 export function defineSource<S>(m: SourceModule<S>): SourceModule<S> {
   return m;
 }
+
+// A setting that names an event. It is picked from a list, never typed.
+export const eventSetting = (fallback: string, title = "Counts as") => z.string().trim().min(1).max(200).default(fallback).meta({ title, pick: "event" });
 
 // A value at a dotted path, as "customer.email".
 export function at(value: unknown, path: string): unknown {

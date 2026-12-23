@@ -95,7 +95,7 @@ export function routes(deps: ApiDeps) {
     const installed = new Set(rows.map((r) => r.package));
     return c.json({
       // B242: tools of an installed plugin that isn't running.
-      stopped: rows.flatMap((r) => manifestSchema.parse(r.modules).modules.filter((m) => !(m.kind === "destination" ? deps.catalogue : connectors)[m.name]).map((m) => ({ kind: m.kind, name: m.name, title: m.title, package: r.package, off: !r.enabled || !r.allowed.includes(m.kind === "destination" ? "send" : "bring") }))),
+      stopped: rows.flatMap((r) => manifestSchema.parse(r.modules).modules.filter((m) => !(m.kind === "destination" ? deps.catalogue : connectors)[m.name]).map((m) => ({ kind: m.kind, name: m.name, title: m.title, package: r.package, off: !r.enabled || !r.allowed.includes(m.kind === "destination" ? "send" : "bring") || (m.kind === "source" && !!m.browser && !r.allowed.includes("script")) }))),
       listed: (deps.index?.entries ?? [])
         .filter((e) => e.tier !== "built-in" && e.latest && !installed.has(e.package))
         .flatMap((e) => e.modules.map((m) => ({ package: e.package, kind: m.kind, name: m.name, title: m.title, category: m.category ?? "other", tier: e.tier, description: e.description, owner: e.owner, repo: e.repo, latest: e.latest ?? null }))),
@@ -132,7 +132,7 @@ export function routes(deps: ApiDeps) {
   api.get("/source-catalogue", async (c) => {
     const { pluginOf } = await installedPlugins(c.get("actor"));
     return c.json({
-      connectors: Object.values(connectors).map((m) => ({ plugin: pluginOf("source", m.name), name: m.name, title: m.title, kind: m.kind, secrets: m.secrets, guide: m.guide ?? [], settings: z.toJSONSchema(m.settings, { io: "input", unrepresentable: "any" }) })),
+      connectors: Object.values(connectors).map((m) => ({ plugin: pluginOf("source", m.name), name: m.name, title: m.title, kind: m.kind, about: m.about ?? null, secrets: m.secrets, guide: m.guide ?? [], settings: z.toJSONSchema(m.settings, { io: "input", unrepresentable: "any" }) })),
     });
   });
 
@@ -415,6 +415,16 @@ export function routes(deps: ApiDeps) {
         )
       ).rows.map((r) => [r.id, r]),
     );
+    // What a page source tracked is the website's, so it is counted apart (B340).
+    const heard = new Map(
+      (
+        await c.get("ws")((tx) =>
+          tx.execute<{ id: string; at: string | null; n: number }>(sql`
+            select s.id, st.last_ok_at as at, coalesce((select sum(d.received) from source_days d where d.source_id = s.id and d.day > ${new Date(now.getTime() - 30 * 86_400_000).toISOString().slice(0, 10)}::date), 0)::int as n
+            from sources s left join source_state st on st.source_id = s.id where s.workspace_id = ${c.get("member").workspaceId} and s.type = 'connector'`),
+        )
+      ).rows.map((r) => [r.id, r]),
+    );
     // A website's collector address is what its collect host's DNS points at (B229).
     const collector = deps.collectorUrl ? new URL(deps.collectorUrl).hostname : null;
     return c.json({
@@ -425,6 +435,7 @@ export function routes(deps: ApiDeps) {
         everSent: sent.has(s.id),
         tag: s.type === "browser" ? snippet(s.writeKey, s.collectHost ? `https://${s.collectHost}` : undefined) : null,
         ...(s.type === "browser" && { collector }),
+        ...(connectors[s.module ?? ""]?.kind === "page" && { page: { month: heard.get(s.id)?.n ?? 0, at: heard.get(s.id)?.at ? new Date(heard.get(s.id)!.at!).toISOString() : null } }),
         ...((connectors[s.module ?? ""]?.kind === "costs" || costs.get(s.id)?.spend) && { cost: { spend: costs.get(s.id)?.spend ?? null, currency: costs.get(s.id)?.currency ?? null, readAt: costs.get(s.id)?.at ? new Date(costs.get(s.id)!.at!).toISOString() : null, error: costs.get(s.id)?.error ?? null } }),
       })),
     });
@@ -467,7 +478,7 @@ export function routes(deps: ApiDeps) {
           country: b.country ?? null,
           currency: b.currency ?? null,
           secretHash: secret ? hashSecret(secret) : null,
-          ...(connector && { module: connector.name, connection: await connectionFor(tx, m.workspaceId, connector, b.connection), settings }),
+          ...(connector && { module: connector.name, connection: connector.kind === "page" ? null : await connectionFor(tx, m.workspaceId, connector, b.connection), settings }),
         })
         .returning({ id: sources.id });
       await audit(tx, m.workspaceId, c.get("actor"), deps.now(), "source.create", b.name, { type: b.type });
@@ -517,6 +528,27 @@ export function routes(deps: ApiDeps) {
     });
     if (!s) throw new ApiError(404, "no such source");
     return c.json({ origins: s.origins, country: s.country, currency: s.currency, collectHost: s.collectHost, ignore: s.ignore, connection: s.connection, settings: s.settings });
+  });
+  // B340: only one nothing is kept from, as what came in names where it came from. What runs on the
+  // sites always can be, as its events are the website's.
+  w.delete("/sources/:id", async (c) => {
+    const m = c.get("member");
+    need(m, "manage");
+    const id = c.req.param("id");
+    if (!z.uuid().safeParse(id).success) throw new ApiError(404, "no such source");
+    const gone = await c.get("ws")(async (tx) => {
+      const [cur] = await tx.select({ name: sources.name }).from(sources).where(and(eq(sources.workspaceId, m.workspaceId), eq(sources.id, id)));
+      if (!cur) return undefined;
+      const { rows } = await tx.execute(sql`select 1 where exists (select 1 from events where workspace_id = ${m.workspaceId} and source_id = ${id}) or exists (select 1 from ad_costs where source_id = ${id})
+        or exists (select 1 from ingest_queue where source_id = ${id}) or exists (select 1 from raw_outbox where source_id = ${id})`);
+      if (rows.length) throw new ApiError(409, `${cur.name} has sent something, so it stays to say where that came from`);
+      await tx.execute(sql`delete from ingest_dedup where source_id = ${id}`);
+      await tx.delete(sources).where(eq(sources.id, id));
+      await audit(tx, m.workspaceId, c.get("actor"), deps.now(), "source.remove", cur.name, {});
+      return cur;
+    });
+    if (!gone) throw new ApiError(404, "no such source");
+    return c.json({ ok: true });
   });
 
   // An API key acts as its user, with their role in this workspace.

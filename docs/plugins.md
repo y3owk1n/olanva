@@ -127,7 +127,7 @@ conditions, audiences or a part on your site, write a plugin.
 ## Write a plugin
 
 A plugin is a package that adds a tool with code. Every built-in tool is made the
-same way, so [`integrations/`](../integrations) is 27 working examples.
+same way, so [`integrations/`](../integrations) has a working example of each kind.
 
 Olanva is in alpha and the kit's contract can still change. Until 1.0, a new minor
 version may break a plugin, and the version range a plugin names is what keeps a
@@ -251,9 +251,55 @@ tool file can have it too. For each module:
 | `purposes` | The consent a visitor has to give |
 | `browser` | Its script for the page, as a path in the file |
 
+### Watch the site
+
+A source of the kind `page` runs with the Olanva tag and tracks what happens there, such as a
+booking made in a calendar on the page. It needs `browser` in `package.json`, and an admin has
+to allow both bringing data in and the script. It has settings and no secrets, as a page shows
+everything it has.
+
+```ts
+// src/index.ts
+import { defineSource, eventSetting, type Plugin } from "@olanva/plugin-kit";
+import { z } from "zod";
+
+export const olanva: Plugin = {
+  sources: [
+    defineSource({
+      name: "acme-booking",
+      title: "Acme Booking",
+      kind: "page",
+      about: "Counts each booking made on your site",
+      // The marketer picks the event from a list.
+      settings: z.object({ event: eventSetting("Lead Created") }),
+      secrets: [],
+    }),
+  ],
+};
+```
+
+```ts
+// src/part.ts, bundled into the file package.json names
+import { onMessage, register } from "@olanva/plugin-kit/browser";
+
+register("acme-booking", {
+  start(page, settings) {
+    onMessage(["book.acme.example"], (data: any) => {
+      if (data?.type !== "booked") return;
+      page.identify({ email: data.email });
+      page.track(settings.event, { form: "Acme" }, { dedupKey: data.id });
+    });
+  },
+});
+```
+
+`track` waits for the visitor's consent like any event. `identify` keeps an email, a phone
+number or a name, only for a visitor who allows an id. Bundle it as one script that runs by
+itself, as [Tally](../integrations/tally) does.
+
 ### What it runs in
 
-Your code runs in a sealed JavaScript engine, not in Node:
+Your code, but for a script on the page, runs in a sealed JavaScript engine, not in Node:
 
 - **It is ES modules**, with everything it needs inside the file but the kit and zod.
 - **`ctx.fetch` is the only way out**, over https, to what you asked for. It sends

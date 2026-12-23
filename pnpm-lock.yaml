@@ -644,6 +644,38 @@ importers:
         specifier: 26.6.12
         version: 26.6.12
 
+  integrations/calcom:
+    dependencies:
+      '@olanva/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+      tsdown:
+        specifier: 0.23.11
+        version: 0.23.11(tsx@4.23.16)(typescript@7.1.2)
+
+  integrations/calendly:
+    dependencies:
+      '@olanva/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+      tsdown:
+        specifier: 0.23.11
+        version: 0.23.11(tsx@4.23.16)(typescript@7.1.2)
+
   integrations/clickhouse:
     dependencies:
       '@olanva/plugin-kit':
@@ -711,6 +743,9 @@ importers:
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
+      tsdown:
+        specifier: 0.23.11
+        version: 0.23.11(tsx@4.23.16)(typescript@7.1.2)
 
   integrations/klaviyo:
     dependencies:
@@ -937,6 +972,22 @@ importers:
         specifier: 26.6.12
         version: 26.6.12
 
+  integrations/tally:
+    dependencies:
+      '@olanva/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+      tsdown:
+        specifier: 0.23.11
+        version: 0.23.11(tsx@4.23.16)(typescript@7.1.2)
+
   integrations/tiktok:
     dependencies:
       '@olanva/plugin-kit':
@@ -955,6 +1006,22 @@ importers:
       vitest:
         specifier: 5.1.2
         version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16))
+
+  integrations/typeform:
+    dependencies:
+      '@olanva/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+      tsdown:
+        specifier: 0.23.11
+        version: 0.23.11(tsx@4.23.16)(typescript@7.1.2)
 
   integrations/webhook:
     dependencies:
@@ -1305,6 +1372,12 @@ importers:
 
   packages/sources:
     dependencies:
+      '@olanva/calcom':
+        specifier: workspace:*
+        version: link:../../integrations/calcom
+      '@olanva/calendly':
+        specifier: workspace:*
+        version: link:../../integrations/calendly
       '@olanva/google':
         specifier: workspace:*
         version: link:../../integrations/google
@@ -1332,9 +1405,15 @@ importers:
       '@olanva/stripe':
         specifier: workspace:*
         version: link:../../integrations/stripe
+      '@olanva/tally':
+        specifier: workspace:*
+        version: link:../../integrations/tally
       '@olanva/tiktok':
         specifier: workspace:*
         version: link:../../integrations/tiktok
+      '@olanva/typeform':
+        specifier: workspace:*
+        version: link:../../integrations/typeform
       '@olanva/webhook':
         specifier: workspace:*
         version: link:../../integrations/webhook

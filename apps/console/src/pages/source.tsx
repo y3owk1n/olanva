@@ -20,13 +20,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { PageHeader } from "@/app/shell";
 import { call, get, type Connector, type JsonSchema, type Source, type SourceHealth } from "@/lib/api";
+import { EventPicker } from "@/components/event-picker";
 import { DayCounts } from "@/lib/day-counts";
 import { NotCounted } from "@/components/not-counted";
 import { ago, count } from "@/lib/format";
 import { money } from "@/lib/insights";
 import { cn } from "@/lib/utils";
 import { SendToEngineer } from "./home";
-import { Activity, SourceLogo } from "./sources";
+import { Activity, SourceLogo, useSources } from "./sources";
 import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
 import { TextField } from "@/components/text-field";
 
@@ -68,6 +69,7 @@ function SettingFields({ schema, current = {} }: { schema: JsonSchema; current?:
       {Object.entries(schema.properties ?? {}).map(([k, p]) => {
         const label = p.title ?? words(k);
         const value = current[k] ?? p.default;
+        if (p.pick === "event") return <EventField key={k} label={label} name={k} initial={String(value ?? "")} {...(p.description ? { hint: p.description } : {})} />;
         if (p.type === "boolean")
           return (
             <Field key={k} orientation="horizontal">
@@ -118,6 +120,19 @@ function SettingFields({ schema, current = {} }: { schema: JsonSchema; current?:
   );
 }
 
+// An event is picked, never typed. The hidden field is what the form reads.
+function EventField({ label, name, initial, hint }: { label: string; name: string; initial: string; hint?: string }) {
+  const [value, setValue] = useState(initial);
+  return (
+    <Field>
+      <FieldLabel>{label}</FieldLabel>
+      <input type="hidden" name={name} value={value} />
+      <EventPicker value={value} onChange={setValue} label={label} className="w-full" />
+      {hint && <FieldDescription>{hint}</FieldDescription>}
+    </Field>
+  );
+}
+
 // D27: an app that sends its own records, with its secret saved in a new connection (D32).
 export function AppForm({ module, onBack, onDone }: { module: Connector; onBack: () => void; onDone: () => void }) {
   const { path } = useWorkspace();
@@ -134,8 +149,8 @@ export function AppForm({ module, onBack, onDone }: { module: Connector; onBack:
     const connection = `${name}-${Date.now().toString(36)}`;
     setBusy(true);
     try {
-      await call("PUT", `${path}/connections/${connection}`, { module: module.name, secrets });
-      const r = await call<{ source: { id: string } }>("POST", `${path}/sources`, { name, type: "connector", module: module.name, connection, settings: readSettings(module.settings, f) });
+      if (module.kind !== "page") await call("PUT", `${path}/connections/${connection}`, { module: module.name, secrets });
+      const r = await call<{ source: { id: string } }>("POST", `${path}/sources`, { name, type: "connector", module: module.name, ...(module.kind !== "page" && { connection }), settings: readSettings(module.settings, f) });
       await qc.invalidateQueries({ queryKey: ["sources", path] });
       onDone();
       navigate(`../sources/${r.source.id}`, { relative: "path" });
@@ -150,7 +165,7 @@ export function AppForm({ module, onBack, onDone }: { module: Connector; onBack:
     <form onSubmit={submit} className="grid gap-5">
       <DialogHeader>
         <DialogTitle>{module.name === "signed-webhook" ? "Connect an app by webhook" : `Connect ${module.title}`}</DialogTitle>
-        <DialogDescription>{module.kind === "costs" ? "What each campaign costs, next to what it brought. Olanva only reads, and changes nothing there." : "Its records arrive as events, like any other source."}</DialogDescription>
+        <DialogDescription>{module.kind === "costs" ? "What each campaign costs, next to what it brought. Olanva only reads, and changes nothing there." : module.kind === "page" ? "Your Olanva tag does this by itself on every page. There is nothing else to add." : "Its records arrive as events, like any other source."}</DialogDescription>
       </DialogHeader>
       <FieldGroup>
         {module.guide.length > 0 && (
@@ -200,7 +215,7 @@ export function SourcePage() {
   if (sources.error) return <Failed error={sources.error} retry={() => sources.refetch()} />;
   if (!sources.data) return null;
   if (!source) return <p className="text-muted-foreground">No such source.</p>;
-  const lede = source.type === "browser" ? `Your website, ${source.origins.map((o) => o.replace(/^https?:\/\//, "")).join(", ")}` : source.type === "server" ? "Your server" : module && (module.kind === "pull" ? `${module.title}, read every five minutes` : module.kind === "costs" ? `${module.title}, read every hour` : `${module.title}, sending to its own address`);
+  const lede = source.type === "browser" ? `Your website, ${source.origins.map((o) => o.replace(/^https?:\/\//, "")).join(", ")}` : source.type === "server" ? "Your server" : module && (module.kind === "pull" ? `${module.title}, read every five minutes` : module.kind === "costs" ? `${module.title}, read every hour` : module.kind === "page" ? `${module.title}, on your website` : `${module.title}, sending to its own address`);
   return (
     <>
       <Link to="../../sources" relative="path" className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
@@ -225,7 +240,7 @@ export function SourcePage() {
             </Panel>
           </>
         ) : source.type === "server" ? <ServerSetup source={source} /> : <AppBody source={source} module={module} />}
-        <PhoneCountry source={source} />
+        {!source.page && <PhoneCountry source={source} />}
       </div>
     </>
   );
@@ -235,6 +250,7 @@ export function SourcePage() {
 function AppBody({ source, module }: { source: Source; module: Connector | undefined }) {
   const { ws, path } = useWorkspace();
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const health = useQuery({ queryKey: ["source-health", path, source.id], queryFn: () => get<SourceHealth>(`${path}/sources/${source.id}/health`), refetchInterval: 30_000 });
   const [editing, setEditing] = useState(false);
 
@@ -250,15 +266,29 @@ function AppBody({ source, module }: { source: Source; module: Connector | undef
     }
   }
 
+  async function remove() {
+    try {
+      await call("DELETE", `${path}/sources/${source.id}`);
+      await qc.invalidateQueries({ queryKey: ["sources", path] });
+      navigate("../../sources", { relative: "path" });
+      toast.success(`${source.name} removed`);
+    } catch (err) {
+      showError(err);
+    }
+  }
+
   const h = health.data;
   const costs = module?.kind === "costs";
   const pull = module?.kind === "pull" || costs;
+  const page = module?.kind === "page";
   return (
     <>
       {health.error && <Failed error={health.error} retry={() => health.refetch()} />}
         {h && (
           <>
-            {pull ? (
+            {page ? (
+              <OnPage source={source} title={module!.title} days={h.days} />
+            ) : pull ? (
               <Panel id="pull" title={`Reading from ${module!.title}`}>
                 <p className="text-sm">{h.lastOkAt ? `Last good read ${ago(h.lastOkAt)}.` : costs ? "Not read yet. The first read starts within a minute and takes the last 90 days." : "Not read yet. The first read starts within five minutes and takes only what changed since you connected."}</p>
                 {h.lastError && (
@@ -306,7 +336,7 @@ function AppBody({ source, module }: { source: Source; module: Connector | undef
                 </p>
               </Panel>
             )}
-            {!costs && <Panel id="received" title="What arrived">
+            {!costs && !page && <Panel id="received" title="What arrived">
               <div className="grid gap-5 sm:grid-cols-2">
                 {!pull && <p className="text-sm sm:col-span-2">{h.lastOkAt ? `Last good webhook ${ago(h.lastOkAt)}.` : "Nothing has arrived yet."}</p>}
                 {pull && h.days.length === 0 && <p className="text-sm sm:col-span-2">Nothing has changed in {module!.title} since you connected.</p>}
@@ -319,7 +349,7 @@ function AppBody({ source, module }: { source: Source; module: Connector | undef
                 )}
               </div>
             </Panel>}
-            {!costs && <Panel id="rejected" title="Turned away">
+            {!costs && !page && <Panel id="rejected" title="Turned away">
               {h.rejections.length === 0 ? (
                 <p className="text-sm text-muted-foreground">Nothing has been turned away.</p>
               ) : (
@@ -382,7 +412,35 @@ function AppBody({ source, module }: { source: Source; module: Connector | undef
             )}
           </Panel>
         )}
+        {/* One that sent something stays, to say where that came from. */}
+        {can(ws, "manage") && !source.everSent && !source.cost && (
+          <Confirm title={`Remove ${module?.title ?? source.name}?`} description={source.page ? "It stops counting on your site at once. What it counted stays." : "Nothing has come from it yet."} action="Remove" onConfirm={() => void remove()}>
+            <Button variant="ghost" size="sm" className="justify-self-start text-muted-foreground">
+              Remove it
+            </Button>
+          </Confirm>
+        )}
     </>
+  );
+}
+
+// B340: which sites it runs on, and how many it counted.
+function OnPage({ source, title, days }: { source: Source; title: string; days: SourceHealth["days"] }) {
+  const sites = useSources().data?.filter((s) => s.type === "browser").flatMap((s) => s.origins.map((o) => o.replace(/^https?:\/\//, "")));
+  if (sites && !sites.length)
+    return (
+      <Panel id="on-page" title="Add your website first" lede={`${title} is counted by the Olanva tag, and no website has one yet.`}>
+        <Button asChild>
+          <Link to="../../sources?do=add" relative="path">
+            Add your website
+          </Link>
+        </Button>
+      </Panel>
+    );
+  return (
+    <Panel id="on-page" title={source.page?.month ? `${count(source.page.month)} in 30 days` : "None counted yet"} {...(sites && { lede: `Watching ${new Intl.ListFormat("en").format(sites)}.` })}>
+      {source.page?.month ? <DayCounts title="Counted" label="Counted per day" days={days.map((d) => ({ day: d.day, count: d.received }))} /> : <p className="text-sm">Open a page with it on your site and send one yourself. It shows here within a minute.</p>}
+    </Panel>
   );
 }
 

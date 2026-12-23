@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { anchorKeys, inWorkspace, seal, sourceDays, suppressed, violations, type Db, type Tx } from "@olanva/db";
+import { anchorKeys, inWorkspace, seal, sourceDays, sourceState, suppressed, violations, type Db, type Tx } from "@olanva/db";
 import type { Verdict } from "@olanva/config";
 import { lineAad, TAIL_CHANNEL, TAIL_LOCK, toRawLogLine, type Event, type TailSummary } from "@olanva/spec";
 
@@ -16,6 +16,8 @@ export type Ready = {
   anchor: { type: string; value: string };
   // The fields its line keeps sealed (B93).
   personal: readonly string[];
+  // The page source that tracked it (B340).
+  via?: string | undefined;
 };
 export type Job = { source: { id: string; workspaceId: string }; receivedAt: Date; ownOrigin: boolean | null; events: Ready[] };
 type Waiting = { job: Job; done: () => void; failed: (err: unknown) => void };
@@ -128,6 +130,7 @@ export class Writer {
       await tx.execute(sql`insert into raw_outbox (workspace_id, source_id, received_at, line)
         select ${ws}, s, a, l::jsonb from unnest(${common(kept)}, ${texts(lines.map((l) => JSON.stringify(l)))}) with ordinality x(s, a, l, n) order by n`);
       await record(tx, ws, kept.map((r, n) => ({ event: r.event.type === "track" ? r.event.event : "", sample: lines[n]!.event, verdict: r.verdict, at: r.job.receivedAt })));
+      await heard(tx, ws, kept.flatMap((r) => (r.via ? [{ id: r.via, at: r.job.receivedAt }] : [])));
       await this.show(tx, kept);
     });
   }
@@ -146,6 +149,16 @@ export class Writer {
     const watched = await tx.execute(sql`select pg_notify(${TAIL_CHANNEL}, s) from unnest(${sql.param(said)}::text[]) s
       where exists (select 1 from pg_locks where locktype = 'advisory' and database = (select oid from pg_database where datname = current_database()) and classid = ${TAIL_LOCK[0]} and objid = ${TAIL_LOCK[1]} and objsubid = 2 and granted)`);
     if (!watched.rowCount) this.idleAt = performance.now();
+  }
+}
+
+// B340: what each page source tracked, as its page shows. The events themselves are the website's.
+async function heard(tx: Tx, workspaceId: string, from: { id: string; at: Date }[]) {
+  for (const id of [...new Set(from.map((f) => f.id))].sort()) {
+    const ats = from.filter((f) => f.id === id).map((f) => f.at);
+    const at = ats.reduce((a, b) => (a > b ? a : b));
+    await tx.insert(sourceDays).values({ workspaceId, sourceId: id, day: at.toISOString().slice(0, 10), received: ats.length }).onConflictDoUpdate({ target: [sourceDays.sourceId, sourceDays.day], set: { received: sql`${sourceDays.received} + excluded.received` } });
+    await tx.insert(sourceState).values({ workspaceId, sourceId: id, lastOkAt: at }).onConflictDoUpdate({ target: sourceState.sourceId, set: { lastOkAt: at } });
   }
 }
 

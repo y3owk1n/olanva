@@ -344,7 +344,9 @@ API route, and roles are checked there (D19).
   connected app's page shows its webhook address, last good webhook, what
   it received and turned away per day with reasons, and its settings (B189).
   A CRM read on a schedule shows its last good read and why the last one
-  failed. `GET /api/v1/source-catalogue` lists the connectors.
+  failed. `GET /api/v1/source-catalogue` lists the connectors. One that runs
+  on the sites (kind `page`, D60) shows which sites and how many it counted
+  in 30 days, and can be removed (B340).
 - **Import** (under Settings): a CSV file, each column mapped to an id,
   an identifier, a trait, a property, the time, the event name or a
   consent purpose. `POST /w/:ws/imports/preview` maps the first 100 rows

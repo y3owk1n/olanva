@@ -58,6 +58,16 @@ Use the standard names, such as `Product Added` and `Order Completed`. Each tool
 then gets its own version of them with nothing to map. Clicks and page visits
 don't need code. A marketer picks them on the page under Tracking.
 
+### Bookings and forms
+
+If your site has a Calendly or Cal.com calendar, or a Typeform, Tally or HubSpot form,
+connect it under **Sources**. Each booking or form sent then counts as a lead, or as any
+event you pick, with the campaign that brought it. There is nothing to add to the site.
+
+It has to be on your page, by the tool's own embed code. A link that opens the tool's own
+site can't be counted. Tally and HubSpot say who sent it. Calendly, Cal.com and Typeform
+don't.
+
 ### Short links
 
 **Campaign links, Make it short** gives a link such as `shop.example/_e/l/k7mqx2p`. It

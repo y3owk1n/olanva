@@ -1,7 +1,7 @@
 import { allows, granted, policy, type Policy } from "@olanva/consent";
 import { cleanEvent, deriveEventId, uuidv7 } from "@olanva/ids";
 import { watchCmp } from "./cmp.js";
-import { startCodeless, type CodelessRule } from "./codeless.js";
+import { startCodeless, told, type CodelessRule } from "./codeless.js";
 import { onPage } from "./navigation.js";
 import { arrived, carry } from "./sites.js";
 import { fillVisitorFields } from "./visitor-field.js";
@@ -23,6 +23,8 @@ export type ClientOptions = {
   consent?: Policy;
   // The published codeless rules (D24).
   rules?: CodelessRule[];
+  // The page sources that run here (D60).
+  plugins?: { id: string; module: string; settings: unknown }[];
   // Hidden form fields to fill with the visitor's id (B202).
   formFields?: string[];
   // Counts each page by itself (B328).
@@ -48,6 +50,8 @@ type CspReport = { destination: string; host: string; directive: string };
 const hostMatches = (declared: string, host: string) => (declared.startsWith("*.") ? host.endsWith(declared.slice(1)) : declared === host);
 // As @olanva/destinations' BrowserPart defines it.
 type Part = { load?(settings: unknown): void | Promise<void>; consent?(allowed: boolean, settings: unknown): void; send(event: Props, settings: unknown): Promise<void> };
+// As @olanva/plugin-kit's PagePart defines it.
+type PagePart = { start(page: { track(event: string, properties?: Props, opts?: TrackOptions): void; identify(who: Props): void }, settings: unknown): void };
 type Receipt = { eventId: string; destination: string; outcome: "fired" | "failed"; error?: string };
 
 function parts(): Record<string, Part> {
@@ -426,12 +430,31 @@ export function createClient(opts: ClientOptions) {
   if (rules.adapter.adapter === "none") void decide(rules.adapter.granted, { cmp: "none" });
   else if (rules.adapter.adapter !== "api") watchCmp(rules, (purposes, signals) => void decide(purposes, signals));
 
+  const known = () => answer?.purposes.includes(rules.identity.purpose) ?? false;
   startCodeless(opts.rules ?? [], {
     // The rule id lets health count how often each rule fires (B164).
     track: (rule, event, properties) => void enqueue({ type: "track", event, properties, context: { rule } }),
     identify: (traits) => void enqueue({ type: "identify", traits }),
-    identityGranted: () => answer?.purposes.includes(rules.identity.purpose) ?? false,
+    identityGranted: known,
   });
+  // B340: each on its own, so one that fails leaves the page and the rest as they were.
+  for (const p of opts.plugins ?? []) {
+    const context = { via: p.id };
+    try {
+      (parts()[p.module] as unknown as PagePart | undefined)?.start(
+        {
+          track: (event, properties = {}, o) => void enqueue({ type: "track", event, properties, context }, undefined, eventId(event, o)),
+          identify: (who) => {
+            const traits = known() ? told(who) : {};
+            if (Object.keys(traits).length) enqueue({ type: "identify", traits, context });
+          },
+        },
+        p.settings,
+      );
+    } catch (err) {
+      console.error(`olanva: ${p.module} could not start`, err);
+    }
+  }
   fillVisitorFields(opts.formFields ?? [], () => (!who.ephemeral && answer?.purposes.includes(rules.identity.purpose) ? who.anonymousId : undefined));
 
   const page = (name?: unknown, properties?: Props): Props => ({ type: "page", ...(name === undefined ? {} : { name }), properties: { ...context().page, ...properties } });
