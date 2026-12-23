@@ -24,8 +24,8 @@ import { published } from "./drafts.js";
 // What to call each profile: its name trait, email, phone and user id, in the order given.
 export async function labels(tx: Tx, ws: string, ids: string[]) {
   if (ids.length === 0) return [];
-  const [known, named] = await Promise.all([
-    tx
+  const [known, named] = [
+    await tx
       .select()
       .from(identifiers)
       .where(
@@ -35,7 +35,7 @@ export async function labels(tx: Tx, ws: string, ids: string[]) {
           inArray(identifiers.type, ["email", "phone", "user_id"]),
         ),
       ),
-    tx
+    await tx
       .select()
       .from(traits)
       .where(
@@ -45,7 +45,7 @@ export async function labels(tx: Tx, ws: string, ids: string[]) {
           inArray(traits.name, ["name", "first_name", "last_name", "firstName", "lastName"]),
         ),
       ),
-  ]);
+  ];
   const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
   return ids.map((p) => {
     const t = (n: string) => named.find((x) => x.profileId === p && x.name === n)?.value;
@@ -217,8 +217,8 @@ export function profileRoutes(deps: ApiDeps) {
       // Each day's money in what the workspace reports in (D39).
       const { currency } = await reportingCurrency(tx, ws);
       const worth = sql`ol_convert(${ws}, ${rollups.valueSum}::numeric, nullif(${rollups.currency}, ''), ${currency}, ${rollups.day})`;
-      const [counts, recent, member] = await Promise.all([
-        tx
+      const [counts, recent, member] = [
+        await tx
           .select({
             event: rollups.event,
             count: sql<number>`sum(${rollups.count})::int`,
@@ -232,7 +232,7 @@ export function profileRoutes(deps: ApiDeps) {
           .where(and(eq(rollups.workspaceId, ws), eq(rollups.profileId, root)))
           .groupBy(rollups.event)
           .orderBy(desc(sql`max(${rollups.day})`), rollups.event),
-        tx
+        await tx
           .select({
             eventId: events.eventId,
             receivedAt: events.receivedAt,
@@ -245,7 +245,7 @@ export function profileRoutes(deps: ApiDeps) {
           .where(and(eq(events.workspaceId, ws), inArray(events.profileId, all)))
           .orderBy(desc(events.receivedAt))
           .limit(25),
-        tx
+        await tx
           .select({ audience: audienceMembers.audience, joinedAt: audienceMembers.joinedAt })
           .from(audienceMembers)
           .where(
@@ -256,7 +256,7 @@ export function profileRoutes(deps: ApiDeps) {
             ),
           )
           .orderBy(audienceMembers.audience),
-      ]);
+      ];
       return {
         id: root,
         currency,
@@ -279,12 +279,12 @@ async function view(tx: Tx, ws: string, id: string) {
   if (!p) return null;
   const mine = <T extends typeof identifiers | typeof traits | typeof profileConsent | typeof profileClickIds>(t: T) =>
     and(eq(t.workspaceId, ws), eq(t.profileId, id));
-  const [ids, ts, cs, ks] = await Promise.all([
-    tx.select().from(identifiers).where(mine(identifiers)),
-    tx.select().from(traits).where(mine(traits)),
-    tx.select().from(profileConsent).where(mine(profileConsent)),
-    tx.select().from(profileClickIds).where(mine(profileClickIds)),
-  ]);
+  const [ids, ts, cs, ks] = [
+    await tx.select().from(identifiers).where(mine(identifiers)),
+    await tx.select().from(traits).where(mine(traits)),
+    await tx.select().from(profileConsent).where(mine(profileConsent)),
+    await tx.select().from(profileClickIds).where(mine(profileClickIds)),
+  ];
   return {
     id: p.id,
     createdAt: p.createdAt,

@@ -72,22 +72,23 @@ export function alertRoutes(deps: ApiDeps) {
   w.get("/alerts", async (c) => {
     const ws = c.get("member").workspaceId;
     // Every open alert (one per rule at most), however old, then the latest closed ones.
-    const [rules, open, closed, { currency }] = await c.get("ws")((tx) =>
-      Promise.all([
-        tx.select(shown).from(alertRules).where(eq(alertRules.workspaceId, ws)),
-        tx
-          .select()
-          .from(alerts)
-          .where(and(eq(alerts.workspaceId, ws), isNull(alerts.closedAt)))
-          .orderBy(desc(alerts.openedAt)),
-        tx
-          .select()
-          .from(alerts)
-          .where(and(eq(alerts.workspaceId, ws), isNotNull(alerts.closedAt)))
-          .orderBy(desc(alerts.openedAt))
-          .limit(50),
-        reportingCurrency(tx, ws),
-      ]),
+    const [rules, open, closed, { currency }] = await c.get("ws")(
+      async (tx) =>
+        [
+          await tx.select(shown).from(alertRules).where(eq(alertRules.workspaceId, ws)),
+          await tx
+            .select()
+            .from(alerts)
+            .where(and(eq(alerts.workspaceId, ws), isNull(alerts.closedAt)))
+            .orderBy(desc(alerts.openedAt)),
+          await tx
+            .select()
+            .from(alerts)
+            .where(and(eq(alerts.workspaceId, ws), isNotNull(alerts.closedAt)))
+            .orderBy(desc(alerts.openedAt))
+            .limit(50),
+          await reportingCurrency(tx, ws),
+        ] as const,
     );
     return c.json({ rules, alerts: [...open, ...closed], currency });
   });

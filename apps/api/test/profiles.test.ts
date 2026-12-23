@@ -729,16 +729,14 @@ test("B225 the audit log and privacy requests come a page at a time, with none r
   const s = await shop();
   // Privacy requests are an owner's to see.
   const mia = s.users.owner!;
-  await asSystem(h.t.db, (tx) =>
-    Promise.all([
-      tx.execute(
-        sql`insert into audit_log (workspace_id, actor, action, target, at) select ${s.ws}, 'mia', 'draft.save', 'x' || g, now() from generate_series(1, 70) g`,
-      ),
-      tx.execute(
-        sql`insert into privacy_requests (workspace_id, kind, type, value, actor, status, created_at) select ${s.ws}, 'erase', 'email', 'p' || g || '@shop.example', 'mia', 'done', now() from generate_series(1, 70) g`,
-      ),
-    ]),
-  );
+  await asSystem(h.t.db, async (tx) => {
+    await tx.execute(
+      sql`insert into audit_log (workspace_id, actor, action, target, at) select ${s.ws}, 'mia', 'draft.save', 'x' || g, now() from generate_series(1, 70) g`,
+    );
+    await tx.execute(
+      sql`insert into privacy_requests (workspace_id, kind, type, value, actor, status, created_at) select ${s.ws}, 'erase', 'email', 'p' || g || '@shop.example', 'mia', 'done', now() from generate_series(1, 70) g`,
+    );
+  });
   const all = async (list: string, key: string, id: (r: any) => string) => {
     const seen: string[] = [];
     let next: string | null = "";

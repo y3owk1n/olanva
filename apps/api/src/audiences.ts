@@ -107,8 +107,8 @@ export function audienceRoutes(deps: ApiDeps) {
             at && id && /^\d{4}-\d\d-\d\d[ T][\d:.]+([+-]\d\d(:?\d\d)?|Z)?$/.test(at) && z.uuid().safeParse(id).success
               ? sql`(${audienceMembers.joinedAt}, ${audienceMembers.profileId}) < (${at}::timestamptz, ${id}::uuid)`
               : undefined;
-          const [rows, [total]] = await Promise.all([
-            tx
+          const [rows, [total]] = [
+            await tx
               .select({
                 id: audienceMembers.profileId,
                 joinedAt: audienceMembers.joinedAt,
@@ -118,11 +118,11 @@ export function audienceRoutes(deps: ApiDeps) {
               .where(and(current, after))
               .orderBy(desc(audienceMembers.joinedAt), desc(audienceMembers.profileId))
               .limit(PAGE),
-            tx
+            await tx
               .select({ n: sql<number>`count(*)::int` })
               .from(audienceMembers)
               .where(current),
-          ]);
+          ];
           const named = await labels(
             tx,
             ws,

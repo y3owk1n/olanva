@@ -205,38 +205,37 @@ export function observe(deps: ApiDeps) {
   w.get("/events/:eventId", async (c) => {
     const ws = c.get("member").workspaceId;
     const id = c.req.param("eventId");
-    const [copies, rows] = await c.get("ws")((tx) =>
-      Promise.all([
-        tx
-          .select({
-            source: sources.name,
-            type: sources.type,
-            receivedAt: events.receivedAt,
-            configVersion: events.configVersion,
-            profileId: events.profileId,
-            body: events.body,
-          })
-          .from(events)
-          .innerJoin(sources, eq(sources.id, events.sourceId))
-          .where(and(eq(events.workspaceId, ws), eq(events.eventId, id)))
-          .orderBy(asc(events.id)),
-        tx
-          .select()
-          .from(deliveries)
-          .where(and(eq(deliveries.workspaceId, ws), eq(deliveries.eventId, id)))
-          .orderBy(asc(deliveries.id)),
-      ]),
+    const [copies, rows] = await c.get("ws")(
+      async (tx) =>
+        [
+          await tx
+            .select({
+              source: sources.name,
+              type: sources.type,
+              receivedAt: events.receivedAt,
+              configVersion: events.configVersion,
+              profileId: events.profileId,
+              body: events.body,
+            })
+            .from(events)
+            .innerJoin(sources, eq(sources.id, events.sourceId))
+            .where(and(eq(events.workspaceId, ws), eq(events.eventId, id)))
+            .orderBy(asc(events.id)),
+          await tx
+            .select()
+            .from(deliveries)
+            .where(and(eq(deliveries.workspaceId, ws), eq(deliveries.eventId, id)))
+            .orderBy(asc(deliveries.id)),
+        ] as const,
     );
     if (copies.length === 0) throw new ApiError(404, "no event with that id in the last retention window");
     // The first copy is the one routed, by the version live when it arrived.
     const first = copies[0]!;
     const routedBody = first.body as Record<string, unknown>;
-    const [{ config }, routedBy] = await c.get("ws")((tx) =>
-      Promise.all([
-        published(tx, ws),
-        first.configVersion == null ? undefined : versionConfig(tx, ws, first.configVersion),
-      ]),
-    );
+    const [{ config }, routedBy] = await c.get("ws")(async (tx) => [
+      await published(tx, ws),
+      first.configVersion == null ? undefined : await versionConfig(tx, ws, first.configVersion),
+    ]);
     const taken = new Set(rows.map((d) => d.destination));
     const notSent: { destination: string; module: string; why: Unrouted | "later"; reason: string }[] = [];
     // A consent record only updates the person, so no destination is meant to take it.

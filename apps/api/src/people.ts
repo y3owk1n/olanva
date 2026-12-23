@@ -75,22 +75,22 @@ async function cards(tx: Tx, ws: string, ids: string[]) {
     ids.map((i) => sql`${i}::uuid`),
     sql`, `,
   );
-  const [names, worth, seen] = await Promise.all([
-    labels(tx, ws, ids),
-    tx.execute<{
+  const [names, worth, seen] = [
+    await labels(tx, ws, ids),
+    await tx.execute<{
       id: string;
       spent: number;
       orders: number;
     }>(sql`select r.profile_id::text as id, coalesce(sum(${kept(ws, currency)}), 0)::float8 as spent, coalesce(sum(r.count) filter (where r.event <> 'Order Refunded'), 0)::int as orders
       from rollups r where r.workspace_id = ${ws} and r.profile_id in (${list}) and r.event in ${MONEY} group by 1`),
-    tx.execute<{
+    await tx.execute<{
       id: string;
       at: string;
       emails: string[] | null;
       browsers: number;
     }>(sql`select i.profile_id::text as id, max(i.last_seen) as at, array_agg(i.value order by i.value) filter (where i.type = 'email') as emails, count(*) filter (where i.type = 'anonymous_id')::int as browsers
       from identifiers i where i.workspace_id = ${ws} and i.profile_id in (${list}) group by 1`),
-  ]);
+  ];
   return {
     currency,
     people: new Map(
@@ -127,8 +127,8 @@ export function peopleRoutes(deps: ApiDeps) {
     need(c.get("member"), "read");
     const ws = c.get("member").workspaceId;
     const out = await c.get("ws")(async (tx) => {
-      const [n, pairs, apart] = await Promise.all([
-        tx.execute<{
+      const [n, pairs, apart] = [
+        await tx.execute<{
           known: number;
           visitors: number;
           emails: number;
@@ -142,9 +142,9 @@ export function peopleRoutes(deps: ApiDeps) {
           select count(*) filter (where emails + phones + accounts > 0)::int as known, count(*) filter (where emails + phones + accounts = 0)::int as visitors,
             coalesce(sum(emails), 0)::int as emails, coalesce(sum(phones), 0)::int as phones, coalesce(sum(accounts), 0)::int as accounts,
             coalesce(sum(browsers) filter (where emails + phones + accounts > 0), 0)::int as browsers, count(*) filter (where emails + phones + accounts > 0 and browsers > 1)::int as several from p`),
-        alike(tx, ws),
-        tx.execute<{ n: number }>(sql`select count(*)::int as n from kept_apart where workspace_id = ${ws}`),
-      ]);
+        await alike(tx, ws),
+        await tx.execute<{ n: number }>(sql`select count(*)::int as n from kept_apart where workspace_id = ${ws}`),
+      ];
       const shown = pairs.slice(0, SHOWN);
       const { currency, people } = await cards(tx, ws, [...new Set(shown.flatMap((p) => [p.a, p.b]))]);
       return {

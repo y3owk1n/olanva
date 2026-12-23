@@ -18,17 +18,19 @@ export function taggerRoutes(app: Hono, deps: Deps): void {
     if (!row || row.expiresAt.getTime() <= deps.now().getTime()) return c.json({ error: EXPIRED }, 401);
     if (c.req.header("origin") !== row.origin)
       return c.json({ error: "this tagger session belongs to another site" }, 403);
-    const [source, member] = await asSystem(db, (tx) =>
-      Promise.all([
-        tx
-          .select({ origins: sources.origins })
-          .from(sources)
-          .where(and(eq(sources.id, row.sourceId), isNull(sources.removedAt))),
-        tx
-          .select({ role: access.role })
-          .from(access)
-          .where(and(eq(access.workspaceId, row.workspaceId), eq(access.userId, row.userId))),
-      ]),
+    const [source, member] = await asSystem(
+      db,
+      async (tx) =>
+        [
+          await tx
+            .select({ origins: sources.origins })
+            .from(sources)
+            .where(and(eq(sources.id, row.sourceId), isNull(sources.removedAt))),
+          await tx
+            .select({ role: access.role })
+            .from(access)
+            .where(and(eq(access.workspaceId, row.workspaceId), eq(access.userId, row.userId))),
+        ] as const,
     );
     if (!source[0]?.origins.includes(row.origin))
       return c.json({ error: "this site is no longer one of the workspace's addresses" }, 403);

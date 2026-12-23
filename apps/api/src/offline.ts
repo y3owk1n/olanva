@@ -125,17 +125,18 @@ export function offlineRoutes(deps: ApiDeps) {
     // Marked as such, or a sale from a CRM or a file with no word on where. Not a CRM's other stages.
     const off = sql`e.type = 'track' and e.name <> 'Order Refunded' and (e.body->'context'->>'offline' is not null or (e.name in ('Order Completed', 'Deal Won') and (e.body->'context'->'connector'->>'crm' = 'true' or e.body->'context'->'connector'->>'name' = 'csv')))`;
     const { currency } = await c.get("ws")((tx) => reportingCurrency(tx, ws));
-    const [rows, sent, files] = await c.get("ws")((tx) =>
-      Promise.all([
-        tx.execute<{
-          place: string;
-          currency: string | null;
-          n: number;
-          value: number;
-          worth: number | null;
-          known: number;
-          clicked: number;
-        }>(sql`
+    const [rows, sent, files] = await c.get("ws")(
+      async (tx) =>
+        [
+          await tx.execute<{
+            place: string;
+            currency: string | null;
+            n: number;
+            value: number;
+            worth: number | null;
+            known: number;
+            clicked: number;
+          }>(sql`
           with sold as (
             select distinct on (e.event_id) e.event_id, coalesce(e.body->'context'->>'offline', 'other') as place, case when e.body->'context'->'connector'->>'crm' = 'true' then e.body->'context'->'connector'->>'title' end as crm,
               coalesce(p.merged_into, p.id) as profile, coalesce(case when e.body->>'timestamp' ~ ${WHEN} then (e.body->>'timestamp')::timestamptz end, e.received_at) as at,
@@ -151,25 +152,25 @@ export function offlineRoutes(deps: ApiDeps) {
             (count(*) filter (where exists (select 1 from events v join sources s on s.id = v.source_id and s.type = 'browser' join profiles vp on vp.id = v.profile_id where v.workspace_id = ${ws} and coalesce(vp.merged_into, vp.id) = sold.profile)))::int as known,
             (count(*) filter (where own or exists (select 1 from profile_click_ids k where k.workspace_id = ${ws} and k.profile_id = sold.profile and k.captured_at <= sold.at and k.captured_at > sold.at - make_interval(days => ${CLICK_DAYS}))))::int as clicked
           from sold group by 1, 2 order by n desc`),
-        tx.execute<{ destination: string; status: string; n: number }>(sql`
+          await tx.execute<{ destination: string; status: string; n: number }>(sql`
           select d.destination, case when bool_or(d.status in ('sent', 'fired')) then 'sent' when bool_or(d.status in ('dead', 'failed')) then 'failed' when bool_or(d.status in ('pending', 'retrying')) then 'waiting' else 'held' end as status, d.event_id
           from events e join ${deliveries} d on d.event_row = e.id where e.workspace_id = ${ws} and e.received_at >= ${since}::timestamptz and ${off} group by d.destination, d.event_id`),
-        tx
-          .select({
-            id: imports.id,
-            file: imports.file,
-            event: sql<string | null>`${imports.spec}->>'event'`,
-            actor: imports.actor,
-            rows: imports.rows,
-            imported: imports.imported,
-            skipped: imports.skipped,
-            createdAt: imports.createdAt,
-          })
-          .from(imports)
-          .where(and(eq(imports.workspaceId, ws), sql`${imports.spec}->>'type' = 'track'`))
-          .orderBy(sql`${imports.createdAt} desc`)
-          .limit(10),
-      ]),
+          await tx
+            .select({
+              id: imports.id,
+              file: imports.file,
+              event: sql<string | null>`${imports.spec}->>'event'`,
+              actor: imports.actor,
+              rows: imports.rows,
+              imported: imports.imported,
+              skipped: imports.skipped,
+              createdAt: imports.createdAt,
+            })
+            .from(imports)
+            .where(and(eq(imports.workspaceId, ws), sql`${imports.spec}->>'type' = 'track'`))
+            .orderBy(sql`${imports.createdAt} desc`)
+            .limit(10),
+        ] as const,
     );
     const { config } = await c.get("ws")((tx) => published(tx, ws));
     const tools = Object.entries(config.destinations)
