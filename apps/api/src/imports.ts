@@ -4,7 +4,7 @@ import { z } from "zod";
 import { check } from "@olanva/config";
 import { imports, newWriteKey, sources, type Tx } from "@olanva/db";
 import { reportingCurrency } from "@olanva/insights";
-import { connectorQueue } from "@olanva/ingest";
+import { connectorQueue } from "@olanva/intake";
 import { importSpec, parseCsv, readingOf, rowEvent, type ImportSpec, type RowIssue } from "@olanva/files";
 import type { SourceEvent } from "@olanva/plugin-kit";
 import { audit } from "./audit.js";

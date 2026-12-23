@@ -12,7 +12,7 @@ import {
   type Db,
   type Tx,
 } from "@olanva/db";
-import { connectorQueue } from "@olanva/ingest";
+import { connectorQueue } from "@olanva/intake";
 import { connectors } from "@olanva/catalogue";
 import type { Cost, SourceEvent, SourceModule } from "@olanva/plugin-kit";
 

@@ -242,12 +242,12 @@ importers:
       '@olanva/ids':
         specifier: workspace:*
         version: link:../../packages/ids
-      '@olanva/ingest':
-        specifier: workspace:*
-        version: link:../ingest
       '@olanva/insights':
         specifier: workspace:*
         version: link:../../packages/insights
+      '@olanva/intake':
+        specifier: workspace:*
+        version: link:../../packages/intake
       '@olanva/platforms':
         specifier: workspace:*
         version: link:../../packages/platforms
@@ -285,6 +285,9 @@ importers:
       '@modelcontextprotocol/client':
         specifier: 2.6.0
         version: 2.6.0
+      '@olanva/ingest':
+        specifier: workspace:*
+        version: link:../ingest
       '@olanva/testkit':
         specifier: workspace:*
         version: link:../../packages/testkit
@@ -412,12 +415,9 @@ importers:
       '@olanva/ids':
         specifier: workspace:*
         version: link:../../packages/ids
-      '@olanva/platforms':
+      '@olanva/intake':
         specifier: workspace:*
-        version: link:../../packages/platforms
-      '@olanva/plugin-kit':
-        specifier: workspace:*
-        version: link:../../packages/plugin-kit
+        version: link:../../packages/intake
       '@olanva/plugins':
         specifier: workspace:*
         version: link:../../packages/plugins
@@ -506,12 +506,12 @@ importers:
       '@olanva/db':
         specifier: workspace:*
         version: link:../../packages/db
-      '@olanva/ingest':
-        specifier: workspace:*
-        version: link:../ingest
       '@olanva/insights':
         specifier: workspace:*
         version: link:../../packages/insights
+      '@olanva/intake':
+        specifier: workspace:*
+        version: link:../../packages/intake
       '@olanva/plugin-kit':
         specifier: workspace:*
         version: link:../../packages/plugin-kit
@@ -528,6 +528,9 @@ importers:
         specifier: 10.6.8
         version: 10.6.8
     devDependencies:
+      '@olanva/ingest':
+        specifier: workspace:*
+        version: link:../ingest
       '@olanva/testkit':
         specifier: workspace:*
         version: link:../../packages/testkit
@@ -1471,6 +1474,40 @@ importers:
       '@olanva/platforms':
         specifier: workspace:*
         version: link:../platforms
+      '@olanva/spec':
+        specifier: workspace:*
+        version: link:../spec
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@cloudflare/workers-types@5.20261216.1)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(kysely@0.29.10)(pg@8.23.1)
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+
+  packages/intake:
+    dependencies:
+      '@olanva/catalogue':
+        specifier: workspace:*
+        version: link:../catalogue
+      '@olanva/config':
+        specifier: workspace:*
+        version: link:../config
+      '@olanva/consent':
+        specifier: workspace:*
+        version: link:../consent
+      '@olanva/db':
+        specifier: workspace:*
+        version: link:../db
+      '@olanva/ids':
+        specifier: workspace:*
+        version: link:../ids
+      '@olanva/platforms':
+        specifier: workspace:*
+        version: link:../platforms
+      '@olanva/plugin-kit':
+        specifier: workspace:*
+        version: link:../plugin-kit
       '@olanva/spec':
         specifier: workspace:*
         version: link:../spec

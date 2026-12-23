@@ -2,7 +2,7 @@ import { and, eq, inArray, lte, sql } from "drizzle-orm";
 import { siteOf } from "@olanva/config";
 import { asSystem, events, identifiers, leadMarks, profiles, sources, withdrawnEvents, type Db } from "@olanva/db";
 import { MARKED, markEvent, PASSING } from "@olanva/insights";
-import { connectorQueue } from "@olanva/ingest";
+import { connectorQueue } from "@olanva/intake";
 import type { SourceEvent } from "@olanva/plugin-kit";
 
 const MOST = 100;
