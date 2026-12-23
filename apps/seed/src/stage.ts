@@ -35,9 +35,9 @@ const { values: args } = parseArgs({
 const workspace = args.workspace;
 export const days = Number(args.days);
 if (!workspace || !Number.isInteger(days) || days < 1 || days > 85)
-  fail("usage: seed --workspace <id> [--days 1-85] [--add leads|spend|offline|refunds]");
-if (args.add !== undefined && !["leads", "spend", "offline", "refunds"].includes(args.add))
-  fail("--add takes leads, spend, offline or refunds");
+  fail("usage: seed --workspace <id> [--days 1-85] [--add leads|spend|ads|offline|refunds]");
+if (args.add !== undefined && !["leads", "spend", "ads", "offline", "refunds"].includes(args.add))
+  fail("--add takes leads, spend, ads, offline or refunds");
 export const ws = workspace;
 export const add = args.add;
 export const adding = add !== undefined;

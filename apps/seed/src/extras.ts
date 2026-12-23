@@ -45,6 +45,33 @@ export async function seedSpend() {
         }),
       );
   });
+  await seedAds();
+}
+
+// What each ad in those campaigns cost, by the names their links carry (facts.ts). Some of the first
+// one's cost is no ad's.
+const ADS: Record<string, [group: string, ad: string, part: number][]> = {
+  Houseplants: [
+    ["Indoor plants", "carousel-monstera", 0.45],
+    ["Indoor plants", "video-repotting", 0.3],
+    ["Beginners", "offer-10-off", 0.2],
+  ],
+  "Workflow software": [
+    ["Approvals", "demo-short", 0.5],
+    ["Approvals", "checklist", 0.3],
+    ["Audit", "customer-story", 0.2],
+  ],
+};
+export async function seedAds() {
+  await asSystem(db, async (tx) => {
+    for (const [campaign, ads] of Object.entries(ADS))
+      for (const [i, [group, ad, part]] of ads.entries())
+        await tx.execute(
+          sql`insert into ad_splits (workspace_id, source_id, day, platform, campaign_id, group_id, "group", ad_id, ad, spend, currency, clicks, impressions)
+            select workspace_id, source_id, day, platform, campaign_id, ${group}, ${group}, campaign_id || ${`-${i}`}, ${ad}, round((spend * ${part}::float8)::numeric, 2)::float8, currency, round(clicks * ${part}::float8), round(impressions * ${part}::float8)
+            from ad_costs where workspace_id = ${ws} and campaign = ${campaign} on conflict do nothing`,
+        );
+  });
 }
 
 // Store and phone sales from a till's file, by people the site knows and a few it doesn't.

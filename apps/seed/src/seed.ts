@@ -3,13 +3,14 @@
 // by day, so history lands where it would have. For development only. Stop pnpm dev first, or
 // its worker takes the events and stamps them today.
 //
-//   node apps/seed/src/seed.ts --workspace <id> [--days 60] [--add leads|spend|offline|refunds]
+//   node apps/seed/src/seed.ts --workspace <id> [--days 60] [--add leads|spend|ads|offline|refunds]
 //
 // --add leads gives a workspace that already has its traffic a leads side: visitors from companies,
 // and a CRM that closes deals. Its config and draft stay as they are.
 // --add refunds gives money back on some of its orders.
 // --add offline gives it store and phone sales, most by people who came to the site first.
 // --add spend gives it what its Google and Meta ads would have cost, and nothing else.
+// --add ads splits what they already cost by ad.
 //
 // Reads dev.env's settings from the environment. Sends nothing to a real vendor: the webhook
 // goes to OLANVA_SEED_WEBHOOK (the demo shop's /hook by default, shop/server.ts) and the warehouse is a
@@ -17,7 +18,7 @@
 import type { Config } from "@olanva/config";
 import { makeBuyers } from "./buyers.ts";
 import { addFacts } from "./facts.ts";
-import { seedOffline, seedRefunds, seedSpend } from "./extras.ts";
+import { seedAds, seedOffline, seedRefunds, seedSpend } from "./extras.ts";
 import { laterPlan, leadsPlan, shopPlan } from "./plans.ts";
 import { makeShoppers } from "./shoppers.ts";
 import {
@@ -42,6 +43,7 @@ import {
 
 const alone: Record<string, { run: () => Promise<void>; said: string }> = {
   spend: { run: seedSpend, said: `${days} days of ad costs` },
+  ads: { run: seedAds, said: "costs by ad" },
   offline: { run: seedOffline, said: "offline sales" },
   refunds: { run: seedRefunds, said: "refunds" },
 };
