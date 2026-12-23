@@ -15,6 +15,7 @@
         "destructuredArrayIgnorePattern": "^_"
       }
     ],
+    "import/no-cycle": "error",
     "eslint/no-unused-expressions": "off",
     "eslint/no-control-regex": "off",
     "typescript/no-base-to-string": "off",
