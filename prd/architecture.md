@@ -50,6 +50,9 @@ packages/catalogue/     every built-in tool, in and out      @olanva/catalogue
 packages/platforms/     what is known of each ad platform    @olanva/platforms
 packages/files/         customers, sales and costs from a file   @olanva/files
 packages/insights/      sales, channels and journeys (D38)      @olanva/insights
+packages/intake/        taking events in: the queue, the raw log, a connector's events   @olanva/intake
+packages/people/        who each person is: found, joined, apart, in which audience   @olanva/people
+packages/api-types/     what the admin API answers with, for it and the console   @olanva/api-types
 packages/plugins/       installs and loads plugins (D30)      @olanva/plugins
 index/                  the plugin index, one file per plugin (D37)
 packages/config/        defineConfig, config schema, build   @olanva/config
@@ -62,6 +65,9 @@ e2e/                    Playwright (Chromium, Firefox, WebKit) against a page an
 packages/recipes/       own-origin proxy snippets per platform, and the tag
 deploy/                 compose.yaml, one-click host templates
 ```
+
+Apps use packages and never each other, a built-in tool uses the plugin kit alone, and the console's
+shared parts never use a page. The linter refuses anything else (D72).
 
 `ingest`, `api` and `worker` build into one image with a role flag. The
 stack is D28.

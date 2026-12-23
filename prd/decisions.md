@@ -1367,3 +1367,24 @@ always there. Those aren't settings.
 
 It shows only while Consent hears its answers from the site. That is published like the rest, so connecting
 the banner can't take the place of one that works.
+
+## D72. One place for each thing, and one way round
+
+The parts had grown into each other. Adding Reddit changed 25 files, as ten of them each knew the ad
+platforms. Seven vendors were listed in two catalogues. The API borrowed from the worker and both from
+the collector, so none could be changed alone. The console kept its own copy of what the API answers
+with, which nothing checked, and the copy had drifted.
+
+So each kind of thing is said once, and the rest is worked out from it:
+
+- **An ad platform** is an entry in `packages/platforms`: its names, click ids, channel and link tags.
+- **A built-in tool** is its folder and a line in the catalogue's dependencies. The core names none. What
+  a tool needs from the core, such as the visitor's id on a Shopify cart, is a part of the kit any plugin
+  can use.
+- **An answer of the API** is a type in `packages/api-types`. The route is held to it when it compiles, and
+  the console reads the same one. A config item's type comes from its schema.
+- **What two apps need** is a package. `intake` takes events in and `people` knows who is who.
+
+Use goes one way: apps use packages, pages use components, a built-in uses the kit. The linter refuses the
+rest, as a rule nobody checks is gone in a month. Folders follow what a thing is about, and a file is split
+when two people would change it for two reasons, not at a length.

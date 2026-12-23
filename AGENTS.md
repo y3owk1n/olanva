@@ -25,6 +25,10 @@ marketer (D41).
   migration. Copy `packages/db/migrations/0002_rls.sql`.
 - After changing what an integration declares, run `pnpm readmes`. It rewrites its
   README below the mark.
+- Each thing is said once (D72): an ad platform in `packages/platforms`, a built-in tool in
+  `packages/catalogue/package.json`, an API answer in `packages/api-types`. `CONTRIBUTING.md`
+  says where anything new goes.
+- Apps never import each other, and shared console code never imports a page. Lint refuses it.
 - `pnpm format` lays the code out (Oxfmt) and `pnpm lint` finds mistakes (Oxlint). Don't
   format by hand. A rule turned off for one line says why.
 - Run `pnpm test` in a package, not bare `vitest`, so types are checked too.

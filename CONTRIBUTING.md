@@ -107,10 +107,31 @@ does. To compare two versions, run them in turn.
 | `apps/console`        | The console, in React                                          |
 | `integrations/`       | One package for each built-in tool                             |
 | `packages/plugin-kit` | What every tool is built on                                    |
-| `packages/`           | Everything shared, and the SDKs                                |
+| `packages/catalogue`  | The list of built-in tools                                     |
+| `packages/platforms`  | What Olanva knows of each ad platform                          |
+| `packages/intake`     | Taking events in, whoever brings them                          |
+| `packages/people`     | Who each person is, and what is known of them                  |
+| `packages/insights`   | The numbers                                                    |
+| `packages/api-types`  | What the API answers with, for it and the console alike        |
+| `packages/`           | The rest that is shared, and the SDKs                          |
 | `index/`              | The plugin index                                               |
 | `deploy/`             | What a real install runs                                       |
 | `prd/`                | The spec. Start with `product.md`, then `decisions.md` for why |
+
+An app is used by no other app. What two need goes in a package. In the console, `lib` and
+`components` never use a page, and a big page has a folder of its own. `pnpm lint` holds to this.
+
+## Add something
+
+|                          |                                                                                                     |
+| ------------------------ | --------------------------------------------------------------------------------------------------- |
+| A built-in tool          | `pnpm new-tool acme "Acme"`, then fill in its folder as [plugins](docs/plugins.md) says             |
+| An ad platform           | One entry in `packages/platforms/src/index.ts`. Its click ids, link tags and channel follow from it |
+| A page in the console    | A file or folder in `apps/console/src/pages`, a route in `main.tsx`, a line in `app/nav.ts`         |
+| Something the API serves | A file in `apps/api/src`, added in `routes.ts`. Its answer's shape goes in `packages/api-types`     |
+| Something the worker does | A file in `apps/worker/src`, and how often it runs in `main.ts`                                    |
+| A table                  | Its area's file in `packages/db/src/schema`, then a migration with row-level security by hand       |
+| A route on the collector | A file in `apps/ingest/src`, added in `app.ts`                                                      |
 
 ## An integration's page
 
