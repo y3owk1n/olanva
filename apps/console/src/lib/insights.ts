@@ -21,6 +21,9 @@ export type Performance = {
   only: Only | null;
   // How many sites the business has (B329).
   sites: number;
+  // The time before is the one just before, or last year's same days when there are any (B336).
+  against: "year" | null;
+  year: boolean;
   kind: Side;
   // The sides the workspace sells by, and one it gets events for but does not show (B251).
   views: Side[];
@@ -122,13 +125,13 @@ export function useRange(usual = "30") {
   const only = Object.fromEntries((Object.keys(FACTS) as Fact[]).flatMap((f) => (params.has(`only.${f}`) ? [[f, params.get(`only.${f}`)!]] : []))) as Only;
   // Narrowed to one fact more, or back out of it with null.
   const narrow = (fact: Fact, value: string | null, along: Only = {}) => set({ [`only.${fact}`]: value, ...Object.fromEntries(Object.entries(along).map(([f, v]) => [`only.${f}`, v])) });
-  return { only, narrow, days: known(range) ? range : usual, model: (params.get("credit") === "first" ? "first" : "last") as Model, steps: params.getAll("step"), view: (params.get("side") === "leads" ? "leads" : "shop") as Side, set };
+  return { only, narrow, year: params.get("against") === "year", days: known(range) ? range : usual, model: (params.get("credit") === "first" ? "first" : "last") as Model, steps: params.getAll("step"), view: (params.get("side") === "leads" ? "leads" : "shop") as Side, set };
 }
 
-export function usePerformance(days: string, model: Model = "last", view: Side = "shop", only: Only = {}) {
+export function usePerformance(days: string, model: Model = "last", view: Side = "shop", only: Only = {}, year = false) {
   const { path } = useWorkspace();
   // The last picture stays while the next one is worked out.
-  return useQuery({ queryKey: ["performance", path, days, model, view, only], queryFn: () => get<Performance>(`${path}/performance?${new URLSearchParams({ ...asked(days), model, view, tz, ...only })}`), placeholderData: keepPreviousData, staleTime: 60_000, refetchInterval: 120_000 });
+  return useQuery({ queryKey: ["performance", path, days, model, view, only, year], queryFn: () => get<Performance>(`${path}/performance?${new URLSearchParams({ ...asked(days), model, view, tz, ...only, ...(year && { against: "year" }) })}`), placeholderData: keepPreviousData, staleTime: 60_000, refetchInterval: 120_000 });
 }
 export function useJourneys(days: string, model: Model, steps: string[], view: Side = "shop") {
   const { path } = useWorkspace();

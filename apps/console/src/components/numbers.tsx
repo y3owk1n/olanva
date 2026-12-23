@@ -121,7 +121,7 @@ export function Numbers({ p, faded = false, footer, height = "h-64", notes = [] 
                 <span className="h-0.5 w-4 rounded-full bg-flow" aria-hidden /> {p.days === 1 ? "This day" : `These ${p.days} days`}
               </span>
               <span className="flex items-center gap-2">
-                <span className="h-0.5 w-4 rounded-full bg-muted-foreground/45" aria-hidden /> {before(p.days).replace(/^t/, "T")}
+                <span className="h-0.5 w-4 rounded-full bg-muted-foreground/45" aria-hidden /> {before(p.days, p.against).replace(/^t/, "T")}
               </span>
             </>
           )}

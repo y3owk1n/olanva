@@ -105,8 +105,8 @@ export function NothingYet({ title, page, example, children }: { title: string; 
 // B246, B247: how sales are doing and where they come from.
 export function PerformancePage() {
   const { ws } = useWorkspace();
-  const { days, model, view, only, narrow, set } = useRange();
-  const q = usePerformance(days, model, view, only);
+  const { days, model, view, only, narrow, set, year } = useRange();
+  const q = usePerformance(days, model, view, only, year);
   const narrowed = Object.keys(only).length > 0;
   const notes = useNotes(q.data?.from).data ?? [];
   if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
@@ -115,7 +115,7 @@ export function PerformancePage() {
     <>
       <PageHeader title="Performance" lede={(p && whatChanged(p)) ?? "How it's going, and what brought it."}>
         {p && <SidePicker views={p.views} side={view} onChange={(v) => set({ side: v === "leads" ? v : null })} />}
-        <RangePicker days={days} onChange={(d) => set({ days: d })} />
+        <RangePicker days={days} onChange={(d) => set({ days: d })} against={p?.year || year ? { year, onChange: (y) => set({ against: y ? "year" : null }) } : undefined} />
         {!ws.shared && <WeeklySummary />}
         {p && (p.totals.visitors > 0 || p.totals.orders > 0) && <ShareNumbers p={p} />}
         {!ws.shared && can(ws, "edit") && <ClientLinks />}

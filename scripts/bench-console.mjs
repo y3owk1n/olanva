@@ -84,6 +84,9 @@ const PAGES = {
   "Workspaces": ["/api/v1/overview"],
   "Home": [`${w}/checklist`, `${w}/attention`, `${w}/draft`, `${w}/alerts`],
   "Performance": [`${w}/performance?days=30`, `${w}/performance?days=90`],
+  "Look closer": [`${w}/breakdown?by=page&days=30`, `${w}/breakdown?by=page&days=90`, `${w}/breakdown?by=site&days=30`, `${w}/times?days=30`, `${w}/returning?days=30`],
+  "Landing pages": [`${w}/landing-pages?days=30`, `${w}/landing-pages?days=90`, `${w}/page-tests`],
+  "Goals": [`${w}/goals`],
   "Journeys": [`${w}/journeys?days=30`],
   "People": [`${w}/profiles/recent`, `${w}/profiles/recent?show=spent`, `${w}/profiles/recent?q=p77`],
   "A person": [`${w}/profiles/PERSON`, `${w}/profiles/PERSON/activity`, `${w}/profiles/PERSON/story`],
@@ -98,6 +101,9 @@ const PAGES = {
   "Money": [`${w}/money`],
   "Preview": [`${w}/preview`],
 };
+await db.query("update sources set origins = '{https://shop.example,https://lp.example}' where id = $1", [src]);
+await db.query("insert into landing_pages (workspace_id, name, url, site, path, created_by, created_at) select $1, 'Page ' || i, 'https://shop.example/p/' || i, 'shop.example', '/p/' || i, 'bench', now() from generate_series(0, 9) i on conflict do nothing", [ws]);
+await db.query("insert into goals (workspace_id, measure, amount, currency, tz, set_by, set_at) values ($1, 'sales', 1e6, 'USD', 'UTC', 'bench', now()), ($1, 'orders', 1e5, null, 'UTC', 'bench', now()), ($1, 'leads', 1e5, null, 'UTC', 'bench', now()) on conflict do nothing", [ws]);
 const person = (await db.query("select md5('p5')::uuid id")).rows[0].id;
 for (const [page, paths] of Object.entries(PAGES)) {
   if (a.only && !page.toLowerCase().includes(a.only.toLowerCase())) continue;

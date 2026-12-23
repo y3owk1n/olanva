@@ -98,22 +98,22 @@ export function leakLine(side: Side, steps: readonly string[], at: { step: numbe
 // What moved sales the most, in a sentence. Sales are visitors, times orders each, times what an
 // order is worth, so the biggest of the three changes is the reason.
 // The time just as long before it.
-export const before = (days: number) => (days === 1 ? "the day before" : `the ${days} days before`);
-export function whatChanged(p: { kind: Side; days: number; totals: Totals; previous: Totals | null }): string | undefined {
+export const before = (days: number, against?: "year" | null) => (against === "year" ? (days === 1 ? "the same day last year" : "the same days last year") : days === 1 ? "the day before" : `the ${days} days before`);
+export function whatChanged(p: { kind: Side; days: number; against?: "year" | null; totals: Totals; previous: Totals | null }): string | undefined {
   const [now, was] = [p.totals, p.previous];
   if (!was || !now.orders || !was.orders || !now.visitors || !was.visitors) return undefined;
   const leads = p.kind === "leads";
   const things = leads ? "Leads are" : "Sales are";
   const paid = !leads && now.sales > 0 && was.sales > 0;
   const change = paid ? now.sales / was.sales - 1 : now.orders / was.orders - 1;
-  if (Math.abs(change) < 0.02) return `${things} about the same as ${before(p.days)}.`;
+  if (Math.abs(change) < 0.02) return `${things} about the same as ${before(p.days, p.against)}.`;
   const up = change > 0;
   const reasons = [
     { by: Math.log(now.visitors / was.visitors), more: "more people visited", fewer: "fewer people visited" },
     { by: Math.log(now.orders / now.visitors / (was.orders / was.visitors)), more: leads ? "more visitors became leads" : "visitors bought more often", fewer: leads ? "fewer visitors became leads" : "visitors bought less often" },
     ...(paid ? [{ by: Math.log(now.sales / now.orders / (was.sales / was.orders)), more: "each order was bigger", fewer: "each order was smaller" }] : []),
   ].sort((a, b) => (up ? b.by - a.by : a.by - b.by));
-  return `${things} ${up ? "up" : "down"} ${percent(Math.abs(change))} on ${before(p.days)}, mostly because ${up ? reasons[0]!.more : reasons[0]!.fewer}.`;
+  return `${things} ${up ? "up" : "down"} ${percent(Math.abs(change))} on ${before(p.days, p.against)}, mostly because ${up ? reasons[0]!.more : reasons[0]!.fewer}.`;
 }
 
 // B333: what a business wants of a month, and whether it is on its way there. The costs are the most

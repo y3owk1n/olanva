@@ -10,7 +10,8 @@ import { cn } from "@/lib/utils";
 const DAY = 86_400_000;
 
 // The time everything on a page is for: a tap for the usual ones, and any days behind the calendar (B319).
-export function RangePicker({ days, onChange }: { days: string; onChange: (d: string) => void }) {
+// against is given where the numbers can be put beside last year's, and there are any (B336).
+export function RangePicker({ days, onChange, against }: { days: string; onChange: (d: string) => void; against?: { year: boolean; onChange: (year: boolean) => void } | undefined }) {
   const [open, setOpen] = useState(false);
   const own = !(days in RANGES);
   const q = asked(days);
@@ -61,6 +62,18 @@ export function RangePicker({ days, onChange }: { days: string; onChange: (d: st
               Show these days
             </Button>
           </form>
+          {against && (
+            <div className="mt-4 border-t pt-4">
+              <p className="mb-2 text-sm text-muted-foreground">Compare with</p>
+              <div className="grid grid-cols-2 gap-1.5">
+                {[false, true].map((y) => (
+                  <Button key={String(y)} variant={against.year === y ? "secondary" : "outline"} size="sm" aria-pressed={against.year === y} onClick={() => (setOpen(false), against.onChange(y))}>
+                    {y ? "Last year" : "The time before"}
+                  </Button>
+                ))}
+              </div>
+            </div>
+          )}
         </PopoverContent>
       </Popover>
     </div>

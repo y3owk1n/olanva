@@ -155,7 +155,7 @@ const pick = (model: Model) => (model === "last" ? sql`direct, v.at desc` : sql`
 // kind is the side shown. A workspace that sells both ways has two, and also is one it gets
 // events for but does not show (B251).
 export type Model = "last" | "first";
-export type Window = { ws: string; conversion: string; kind: "shop" | "leads"; money: Reporting; views: ("shop" | "leads")[]; also: "shop" | "leads" | null; tz: string; days: number; from: number; to: number; only?: Only };
+export type Window = { ws: string; conversion: string; kind: "shop" | "leads"; money: Reporting; views: ("shop" | "leads")[]; also: "shop" | "leads" | null; tz: string; days: number; from: number; to: number; only?: Only; against?: "year" };
 
 // B318: only the visits, and what they brought, that came by one channel, began on one page and so on.
 // An empty value is the ones that don't say.
@@ -164,7 +164,7 @@ export type Fact = (typeof FACTS)[number];
 export type Only = Partial<Record<Fact, string>>;
 
 // view is the side asked for, taken only when the workspace has it.
-export async function windowOf(tx: Tx, ws: string, q: { days: number; tz: string; view?: string | undefined; between?: { from: string; to: string } | undefined; only?: Only | undefined }, now: number): Promise<Window> {
+export async function windowOf(tx: Tx, ws: string, q: { days: number; tz: string; view?: string | undefined; between?: { from: string; to: string } | undefined; only?: Only | undefined; against?: "year" | undefined }, now: number): Promise<Window> {
   const { tz, between } = q;
   // B319: whole days where the viewer is, the last one up to now when it is today.
   const [span] = between ? (await tx.execute<{ from: string; to: string; days: number }>(sql`select (${between.from}::date::timestamp at time zone ${tz}) as from, ((${between.to}::date + 1)::timestamp at time zone ${tz}) as to, (${between.to}::date - ${between.from}::date + 1)::int as days`)).rows : [];
@@ -176,13 +176,21 @@ export async function windowOf(tx: Tx, ws: string, q: { days: number; tz: string
   const kind = views.find((v) => v === q.view) ?? views[0]!;
   const hidden = w!.kind === "both" ? null : w!.kind === "shop" ? "leads" : "shop";
   const [seen] = hidden ? (await tx.execute(sql`select 1 from events where workspace_id = ${ws} and name in (${hidden === "leads" ? sql`'Lead Created', 'Deal Won'` : sql`'Order Completed'`}) and received_at > ${iso(now - 30 * DAY)} limit 1`)).rows : [];
-  return { ws, tz, days, kind, money: await reportingCurrency(tx, ws), views, also: seen ? hidden : null, conversion: kind === "leads" ? "Lead Created" : "Order Completed", from: new Date(span?.from ?? start!.at).getTime(), to: span ? Math.min(now, new Date(span.to).getTime()) : now, ...(q.only && Object.keys(q.only).length && { only: q.only }) };
+  return { ws, tz, days, kind, money: await reportingCurrency(tx, ws), views, also: seen ? hidden : null, conversion: kind === "leads" ? "Lead Created" : "Order Completed", from: new Date(span?.from ?? start!.at).getTime(), to: span ? Math.min(now, new Date(span.to).getTime()) : now, ...(q.only && Object.keys(q.only).length && { only: q.only }), ...(q.against && { against: q.against }) };
 }
 
 
 export async function performance(tx: Tx, w: Window, model: Model) {
   const { ws, tz } = w;
-  const before = w.from - w.days * DAY;
+  // B336: how far back the time compared with is: just before, or the same dates a year ago.
+  const lastYear = (at: number) => {
+    const d = new Date(at + 12 * 3_600_000);
+    const back = new Date(d);
+    back.setUTCFullYear(d.getUTCFullYear() - 1);
+    return Math.round((d.getTime() - back.getTime()) / DAY);
+  };
+  const back = w.against === "year" ? Math.max(w.days, lastYear(w.from)) : w.days;
+  const before = w.from - back * DAY;
   const [first] = (await tx.execute<{ at: string | null }>(sql`select min(received_at) as at from events where workspace_id = ${ws}`)).rows;
   const since = first?.at ? new Date(first.at) : null;
   // Compared only when events go back that far, and up to the same moment (B246).
@@ -210,16 +218,16 @@ export async function performance(tx: Tx, w: Window, model: Model) {
   const at_ = (days: Map<string, Totals>, d: string) => days.get(d) ?? days.set(d, { ...none }).get(d)!;
   // The period, and the one before it up to the same moment. A day of the one before is put under
   // the day it is drawn beside.
-  const spans = [{ past: false, from: w.from, to: w.to }, ...(compare ? [{ past: true, from: before, to: w.to - w.days * DAY }] : [])];
+  const spans = [{ past: false, from: w.from, to: w.to }, ...(compare ? [{ past: true, from: before, to: w.to - back * DAY }] : [])];
   const span = () => ({ byDay: new Map<string, Totals>(), totals: { ...none } });
   const [now, then] = [span(), compare ? span() : undefined];
   // The row for a day, or for the whole period when d is null.
   const into = (r: { past: boolean; d: string | null }) => (r.d === null ? (r.past ? then! : now).totals : at_((r.past ? then! : now).byDay, r.d));
-  const shown = (past: SQL, d: SQL) => sql`${past} as past, (${d} + case when ${past} then ${w.days}::int else 0 end)::text as d`;
+  const shown = (past: SQL, d: SQL) => sql`${past} as past, (${d} + case when ${past} then ${back}::int else 0 end)::text as d`;
   const counted = (
     await tx.execute<{ kind: Kind; past: boolean; d: string | null; sales: number; n: number }>(sql`
       select kind, ${shown(sql`past`, sql`d`)}, ${money} as sales, sum(n)::int as n
-      from (select kind, at < ${iso(w.from)} as past, ${day(sql`at`)} as d, value, n from ol_sold where at >= ${iso(w.from)} or at < ${iso(w.to - w.days * DAY)}) s
+      from (select kind, at < ${iso(w.from)} as past, ${day(sql`at`)} as d, value, n from ol_sold where at >= ${iso(w.from)} or at < ${iso(w.to - back * DAY)}) s
       group by grouping sets ((kind, past, d), (kind, past))`)
   ).rows;
   for (const r of counted) {
@@ -232,7 +240,7 @@ export async function performance(tx: Tx, w: Window, model: Model) {
   const came = (
     await tx.execute<{ past: boolean; d: string | null; visitors: number; buyers: number }>(sql`
       with came as (${sql.join(spans.map((s) => sql`select ${s.past}::boolean as past, ${who} as person, ${day(sql`greatest(at, ${iso(s.from)})`)} as d from visits v where workspace_id = ${ws} and until >= ${iso(s.from)} and at < ${iso(s.to)} and ${keep} group by 2, 3`), sql` union all `)}),
-      bought as (select at < ${iso(w.from)} as past, ${who} as person, ${day(sql`at`)} as d from ol_sold where kind = ${main} and n = 1 and person is not null and (at >= ${iso(w.from)} or at < ${iso(w.to - w.days * DAY)}) group by 1, 2, 3)
+      bought as (select at < ${iso(w.from)} as past, ${who} as person, ${day(sql`at`)} as d from ol_sold where kind = ${main} and n = 1 and person is not null and (at >= ${iso(w.from)} or at < ${iso(w.to - back * DAY)}) group by 1, 2, 3)
       select ${shown(sql`past`, sql`d`)}, count(*)::int as visitors, count(b.person)::int as buyers from came c left join bought b using (past, person, d) group by past, d
       union all
       select past, null, count(*)::int, count(b.person)::int from (select past, person from came group by 1, 2) c left join (select past, person from bought group by 1, 2) b using (past, person) group by past`)
@@ -321,7 +329,7 @@ export async function performance(tx: Tx, w: Window, model: Model) {
     select a.platform, max(a.day)::text as day from ad_costs a join sources s on s.id = a.source_id where a.workspace_id = ${ws} and a.platform <> 'other' group by 1
     having bool_and(${fromFile}) and max(a.day) >= ${list[0]!}::date and max(a.day) < ${list.at(-1)!}::date - 2 order by 1`)).rows;
   const paidNow = await costsOf(tx, ws, currency, list[0]!, list.at(-1)!);
-  const paidThen = then ? await costsOf(tx, ws, currency, local(before + DAY / 2), local(w.from - DAY / 2)) : [];
+  const paidThen = then ? await costsOf(tx, ws, currency, local(before + DAY / 2), local(before + (w.days - 0.5) * DAY)) : [];
   // What the other side of the business got from each campaign, by name.
   const other_ = new Set(earned.flatMap((r) => (r.campaign && w.views.length > 1 && (leads ? r.kind === "order" : r.kind === "lead" || r.kind === "won") ? [r.campaign] : [])));
   // What an ad cost can't be split by page or country, so with a filter none is said.
@@ -331,7 +339,7 @@ export async function performance(tx: Tx, w: Window, model: Model) {
     now.totals.spend = spend.total;
     if (then) then.totals.spend = spend.previous ?? 0;
     for (const c of paidNow) if (mine(c)) at_(now.byDay, c.day).spend += c.spend!;
-    for (const c of paidThen) if (then && mine(c)) at_(then.byDay, local(Date.parse(`${c.day}T12:00:00Z`) + w.days * DAY)).spend += c.spend!;
+    for (const c of paidThen) if (then && mine(c)) at_(then.byDay, local(Date.parse(`${c.day}T12:00:00Z`) + back * DAY)).spend += c.spend!;
   }
 
   return {
@@ -341,6 +349,9 @@ export async function performance(tx: Tx, w: Window, model: Model) {
     from: list[0]!,
     to: list.at(-1)!,
     only: w.only ?? null,
+    // What the time before is, and whether there is a last year to compare with.
+    against: w.against ?? null,
+    year: since !== null && since.getTime() <= w.from - (lastYear(w.from) - 1) * DAY,
     // How many sites the business has, as one needs no telling apart (B329).
     sites: (await sitesOf(tx, ws)).size,
     kind: w.kind,

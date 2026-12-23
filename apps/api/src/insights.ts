@@ -30,7 +30,7 @@ export function windowFor(deps: ApiDeps) {
     // B318
     const only: Only = {};
     for (const f of FACTS) if (q[f] !== undefined) only[f] = q[f]!.slice(0, 500);
-    const win = await windowOf(tx, ws, { days, tz: timeZone(q["tz"] ?? "UTC"), view: q["view"], between, only }, deps.now().getTime());
+    const win = await windowOf(tx, ws, { days, tz: timeZone(q["tz"] ?? "UTC"), view: q["view"], between, only, ...(q["against"] === "year" && { against: "year" as const }) }, deps.now().getTime());
     // B311: in another currency than its own, to be added to other workspaces' numbers.
     if (q["currency"] === undefined) return win;
     const currency = CURRENCY.safeParse(q["currency"]);

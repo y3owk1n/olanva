@@ -23,7 +23,7 @@ run `docker compose up -d` to apply them.
 | `OLANVA_TRUSTED_PROXIES` | private addresses | Whose `X-Forwarded-For` to believe. A list of ranges, or `all` when a platform such as Vercel forwards to the collector. The console never believes `all`. If people reach it from a private network, list your proxy's own address here, or its limit on wrong passwords can be fooled. |
 | `OLANVA_SMTP_URL`, `OLANVA_MAIL_FROM` | none | Sends alerts by email. Without them, alerts go to Slack only. |
 | `OLANVA_RATES_URL` | the European Central Bank | Where daily exchange rates are read from, for sales in other currencies. A mirror of its file, or `off`. |
-| `OLANVA_EVENT_RETENTION_DAYS` | `90` | How long the console keeps events and what was sent. Performance and Journeys go back this far. |
+| `OLANVA_EVENT_RETENTION_DAYS` | `90` | How long the console keeps events and what was sent. Performance and Journeys go back this far. Keep 400 to compare with last year. |
 | `OLANVA_RAW_RETENTION_DAYS` | `90` | How long the raw log is kept. It is what a replay past the console's events reads. |
 | `OLANVA_ROLLUP_DAYS` | `90` | How far back an audience can look. |
 | `OLANVA_SSO_ISSUER`, `OLANVA_SSO_CLIENT_ID`, `OLANVA_SSO_CLIENT_SECRET` | none | [Your company's sign-in](accounts.md#your-companys-sign-in). Set all three. |
