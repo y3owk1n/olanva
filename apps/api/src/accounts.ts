@@ -144,7 +144,7 @@ export function signIn(deps: ApiDeps) {
         { "retry-after": String(wait * 60) },
       );
     const res = await deps.auth.handler(c.req.raw);
-    const say = (action: string, actor: string | null, detail?: Record<string, unknown> | undefined) =>
+    const say = (action: string, actor: string | null, detail?: Record<string, unknown>) =>
       asSystem(deps.db, (tx) => logged(tx, { at: deps.now(), actor, action, ip: from, detail }));
     if (by && (res.ok || res.status >= 500)) await guard.right(by);
     else if (by && before) await say("password.wrong", before);
@@ -180,13 +180,7 @@ export function accountRoutes(deps: ApiDeps) {
   const admin = (c: Context<Env>) => {
     if (!c.get("actor").instanceAdmin) throw new ApiError(403, "only an instance admin manages accounts");
   };
-  const note = (
-    c: Context<Env>,
-    tx: Tx,
-    action: string,
-    target: string | null,
-    detail?: Record<string, unknown> | undefined,
-  ) =>
+  const note = (c: Context<Env>, tx: Tx, action: string, target: string | null, detail?: Record<string, unknown>) =>
     logged(tx, {
       at: deps.now(),
       actor: c.get("actor").email,
