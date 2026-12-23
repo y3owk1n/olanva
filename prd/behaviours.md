@@ -54,6 +54,8 @@ payload a destination module produces. The tag is the build order step in
   that browser for 90 days, when the click id purpose is granted on the
   landing page. Granted on a later page, they are gone and later events carry
   none.
+- B381 [5] A tool that names a click id of its own, as a plugin can, has it kept the same way in each
+  workspace that sends to it.
 - B11 [3] `/v1/sdk.js` for a source whose published destinations are all
   `server` path contains no destination browser code.
 - B12 [1] `olanva tail` prints events as the collector accepts them, filtered by

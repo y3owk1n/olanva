@@ -1,3 +1,4 @@
+import { keptClicks } from "@olanva/platforms";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -315,7 +316,7 @@ const ROLES = [
     id: "click",
     label: "Ad click id",
     target: "click",
-    like: /gclid|gbraid|wbraid|msclkid|ttclid|li_fat_id|oppref|click.?id/i,
+    like: new RegExp(`${keptClicks.map((k) => k.id).join("|")}|click.?id`, "i"),
   },
   { id: "when", label: "Date", target: "timestamp", like: /date|when|time|closed|sold/i },
   { id: "amount", label: "Amount", target: "amount", like: /amount|total|value|price|revenue|sum/i },
@@ -324,16 +325,6 @@ const ROLES = [
 ] as const;
 type Role = (typeof ROLES)[number]["id"];
 const NONE = " none";
-const CLICKS = ["gclid", "gbraid", "wbraid", "msclkid", "ttclid", "li_fat_id", "oppref"] as const;
-const CLICK_LABEL: Record<(typeof CLICKS)[number], string> = {
-  gclid: "Google (gclid)",
-  gbraid: "Google, iOS app (gbraid)",
-  wbraid: "Google, iOS web (wbraid)",
-  msclkid: "Microsoft (msclkid)",
-  ttclid: "TikTok (ttclid)",
-  li_fat_id: "LinkedIn (li_fat_id)",
-  oppref: "ChatGPT (oppref)",
-};
 
 // The first line's columns, quotes and all. The server reads the rest.
 function columnsOf(text: string): string[] {
@@ -472,7 +463,7 @@ function FromFile({ close }: { close: () => void }) {
   const [place, setPlace] = useState<Place>();
   const [event, setEvent] = useState(usual.event);
   const [roles, setRoles] = useState<Partial<Record<Role, string>>>({});
-  const [click, setClick] = useState<(typeof CLICKS)[number]>("gclid");
+  const [click, setClick] = useState("gclid");
   const [currency, setCurrency] = useState<string>();
   const [yes, setYes] = useState<Yes>();
   const [yesColumn, setYesColumn] = useState<string>();
@@ -497,7 +488,7 @@ function FromFile({ close }: { close: () => void }) {
       const c = columns.find((x) => !taken.has(x) && r.like.test(x));
       if (c) taken.add((guess[r.id] = c));
     }
-    setClick(CLICKS.find((k) => guess.click?.toLowerCase().includes(k)) ?? "gclid");
+    setClick(keptClicks.find((k) => guess.click?.toLowerCase().includes(k.id))?.id ?? "gclid");
     setFile({ name: f.name, text, columns });
     setRoles(guess);
     setDates(undefined);
@@ -710,14 +701,14 @@ function FromFile({ close }: { close: () => void }) {
                       </SelectContent>
                     </Select>
                     {r.id === "click" && roles.click && (
-                      <Select value={click} onValueChange={(v) => setClick(v as typeof click)}>
+                      <Select value={click} onValueChange={setClick}>
                         <SelectTrigger size="sm" aria-label="Whose click id" className="w-44">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          {CLICKS.map((k) => (
-                            <SelectItem key={k} value={k}>
-                              {CLICK_LABEL[k]}
+                          {keptClicks.map((k) => (
+                            <SelectItem key={k.id} value={k.id}>
+                              {[k.platform.name, k.from].filter(Boolean).join(", ")} ({k.id})
                             </SelectItem>
                           ))}
                         </SelectContent>

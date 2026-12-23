@@ -23,8 +23,8 @@
     "watch": "tsc -p tsconfig.json --watch --preserveWatchOutput"
   },
   "dependencies": {
-    "@olanva/cookies": "workspace:*",
     "@olanva/db": "workspace:*",
+    "@olanva/platforms": "workspace:*",
     "@olanva/spec": "workspace:*",
     "drizzle-orm": "0.45.4"
   },

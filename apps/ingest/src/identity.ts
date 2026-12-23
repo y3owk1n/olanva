@@ -1,5 +1,4 @@
 import {
-  CLICK_PARAMS,
   cookieValues,
   decodeOlConsent,
   decodeOlId,
@@ -41,8 +40,7 @@ export function readCookies(header: string | undefined, domain?: string) {
 // One id with the ad clicks of another this browser turned out to have, the later of each.
 export function withClicksOf(id: OlId, other: OlId): OlId {
   const c = { ...id.c };
-  for (const [k, v] of Object.entries(other.c ?? {}) as [keyof ClickIds, { v: string; t: number }][])
-    if (!c[k] || v.t > c[k].t) c[k] = v;
+  for (const [k, v] of Object.entries(other.c ?? {})) if (!c[k] || v.t > c[k].t) c[k] = v;
   return { ...id, ...(Object.keys(c).length && { c }) };
 }
 
@@ -55,15 +53,21 @@ export function touch(id: OlId, now: number): OlId {
 // B10: a landing page's click ids last 90 days.
 const CLICK_TTL = 90 * 24 * 60 * 60 * 1000;
 
-// The id with the landing page's click ids added (granted) or all of them dropped (not).
-export function withClicks(id: OlId, clicks: Record<string, string>, allowed: boolean, now: number): OlId {
+// The id with the landing page's click ids added (granted) or all of them dropped (not). names: the ones kept.
+export function withClicks(
+  id: OlId,
+  clicks: Record<string, string>,
+  names: readonly string[],
+  allowed: boolean,
+  now: number,
+): OlId {
   if (!allowed) {
     const { c: _, ...rest } = id;
     return rest;
   }
   const c = { ...id.c };
   // The time a value was first seen stays, since Meta's fbc needs it (B47).
-  for (const k of CLICK_PARAMS) {
+  for (const k of names) {
     const v = clicks[k]?.slice(0, 500);
     if (v && c[k]?.v !== v) c[k] = { v, t: now };
   }
@@ -76,7 +80,7 @@ export function clicksOf(id: OlId, now: number): { clickIds: ClickIds; clickSeen
   const clickSeen: Record<string, number> = {};
   for (const [k, v] of Object.entries(id.c ?? {})) {
     if (v && now - v.t <= CLICK_TTL) {
-      clickIds[k as keyof ClickIds] = v.v;
+      clickIds[k] = v.v;
       clickSeen[k] = v.t;
     }
   }

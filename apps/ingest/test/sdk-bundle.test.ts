@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { browserParts } from "@olanva/destinations";
+import { decodeOlId } from "@olanva/cookies";
+import { browserParts, catalogue } from "@olanva/destinations";
 import { freshDatabase, seedConfig, seedSource, type TestDatabase } from "@olanva/testkit";
 import { createIngest } from "../src/app.js";
 
@@ -59,4 +60,36 @@ test("B120 a published browser destination is in sdk.js right away, cached for a
   expect(body).not.toContain(partOf("mixpanel"));
   expect(body).toContain(JSON.stringify(JSON.stringify({ name: "ph", module: "posthog" })).slice(1, -3));
   expect(body).not.toContain("Lead Created");
+});
+
+test("B381 a tool's own click id is kept for a workspace that sends to it, and any other name is not", async () => {
+  // As a plugin's tool is once it is loaded.
+  catalogue["quora:quora"] = {
+    ...catalogue["webhook"]!,
+    name: "quora:quora",
+    match: { clickIds: ["qclid"], cookies: [] },
+  };
+  const web = await seedSource(t.db, "browser", ["https://shop.example"]);
+  const ingest = createIngest(t.db);
+  const kept = async () => {
+    const res = await ingest.request("/v1/consent", {
+      method: "POST",
+      headers: { origin: "https://shop.example", "content-type": "application/json" },
+      body: JSON.stringify({
+        writeKey: web.writeKey,
+        purposes: ["analytics", "marketing"],
+        signals: { answered: true },
+        clickIds: { gclid: "G1", qclid: "Q1", junk: "J1" },
+      }),
+    });
+    const id = res.headers.getSetCookie().find((c) => c.startsWith("ol_id="))!;
+    return Object.keys(decodeOlId(id.slice(6).split(";")[0])!.c ?? {});
+  };
+  expect(await kept()).toEqual(["gclid"]);
+  const quora = { module: "quora:quora", settings: { url: "https://h.example/in" }, purposes: ["marketing"] };
+  await seedConfig(t.db, web.workspaceId, 1, { v: 1, destinations: { quora } }, new Date());
+  expect(await kept()).toEqual(["gclid", "qclid"]);
+  // The page is told to look for it.
+  expect(await (await ingest.request(`/v1/sdk.js?k=${web.writeKey}`)).text()).toContain("qclid");
+  delete catalogue["quora:quora"];
 });

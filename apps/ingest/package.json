@@ -27,6 +27,7 @@
     "@olanva/db": "workspace:*",
     "@olanva/destinations": "workspace:*",
     "@olanva/ids": "workspace:*",
+    "@olanva/platforms": "workspace:*",
     "@olanva/plugins": "workspace:*",
     "@olanva/sources": "workspace:*",
     "@olanva/spec": "workspace:*",

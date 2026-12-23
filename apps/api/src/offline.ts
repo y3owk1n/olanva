@@ -1,6 +1,7 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { identifiersOf, identityRules, route, type Config } from "@olanva/config";
+import { adPlatforms, clickOf } from "@olanva/platforms";
 import { deliveries, identifiers, imports, profileClickIds, profiles, type Tx } from "@olanva/db";
 import { maxAge } from "@olanva/destinations";
 import { paidIn, reportingCurrency, WHEN } from "@olanva/insights";
@@ -11,21 +12,6 @@ import { published } from "./drafts.js";
 const DAY = 86_400_000;
 // How long ad platforms remember a click.
 const CLICK_DAYS = 90;
-export const CLICK_NAMES: Record<string, string> = {
-  gclid: "Google",
-  gbraid: "Google",
-  wbraid: "Google",
-  fbclid: "Meta",
-  msclkid: "Microsoft",
-  ttclid: "TikTok",
-  li_fat_id: "LinkedIn",
-  ScCid: "Snapchat",
-  epik: "Pinterest",
-  rdt_cid: "Reddit",
-  oppref: "ChatGPT",
-  ctwa_clid: "Meta",
-};
-
 export type Known = { profile: string | null; clicks: string[] };
 const pairs = <T>(list: T[], size: number) =>
   Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
@@ -104,7 +90,10 @@ export async function knownPeople(
       .filter((c) => c.at <= at && at - c.at <= CLICK_DAYS * DAY)
       .map((c) => c.type);
     if (!named[i]!.length && profile && visitor.has(profile)) e.anonymousId = visitor.get(profile)!;
-    return { profile, clicks: [...new Set([...own[i]!.map(([t]) => t), ...seen].map((t) => CLICK_NAMES[t] ?? t))] };
+    return {
+      profile,
+      clicks: [...new Set([...own[i]!.map(([t]) => t), ...seen].map((t) => clickOf(t)?.platform.name ?? t))],
+    };
   });
 }
 
@@ -131,7 +120,7 @@ export function offlineRoutes(deps: ApiDeps) {
   w.get("/offline", async (c) => {
     const ws = c.get("member").workspaceId;
     const since = new Date(deps.now().getTime() - CLICK_DAYS * DAY).toISOString();
-    const types = Object.keys(CLICK_NAMES);
+    const types = adPlatforms.flatMap((p) => p.clicks.map((k) => k.id));
     // Marked as such, or a sale from a CRM or a file with no word on where. Not a CRM's other stages.
     const off = sql`e.type = 'track' and e.name <> 'Order Refunded' and (e.body->'context'->>'offline' is not null or (e.name in ('Order Completed', 'Deal Won') and (e.body->'context'->'connector'->>'crm' = 'true' or e.body->'context'->'connector'->>'name' = 'csv')))`;
     const { currency } = await c.get("ws")((tx) => reportingCurrency(tx, ws));

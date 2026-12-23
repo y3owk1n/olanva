@@ -245,6 +245,9 @@ importers:
       '@olanva/insights':
         specifier: workspace:*
         version: link:../../packages/insights
+      '@olanva/platforms':
+        specifier: workspace:*
+        version: link:../../packages/platforms
       '@olanva/plugins':
         specifier: workspace:*
         version: link:../../packages/plugins
@@ -310,6 +313,9 @@ importers:
       '@olanva/insights':
         specifier: workspace:*
         version: link:../../packages/insights
+      '@olanva/platforms':
+        specifier: workspace:*
+        version: link:../../packages/platforms
       '@olanva/plugin-kit':
         specifier: workspace:*
         version: link:../../packages/plugin-kit
@@ -403,6 +409,9 @@ importers:
       '@olanva/ids':
         specifier: workspace:*
         version: link:../../packages/ids
+      '@olanva/platforms':
+        specifier: workspace:*
+        version: link:../../packages/platforms
       '@olanva/plugins':
         specifier: workspace:*
         version: link:../../packages/plugins
@@ -1213,9 +1222,6 @@ importers:
       '@olanva/consent':
         specifier: workspace:*
         version: link:../consent
-      '@olanva/cookies':
-        specifier: workspace:*
-        version: link:../cookies
       '@olanva/ids':
         specifier: workspace:*
         version: link:../ids
@@ -1398,12 +1404,12 @@ importers:
 
   packages/insights:
     dependencies:
-      '@olanva/cookies':
-        specifier: workspace:*
-        version: link:../cookies
       '@olanva/db':
         specifier: workspace:*
         version: link:../db
+      '@olanva/platforms':
+        specifier: workspace:*
+        version: link:../platforms
       '@olanva/spec':
         specifier: workspace:*
         version: link:../spec
@@ -1414,6 +1420,8 @@ importers:
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
+
+  packages/platforms: {}
 
   packages/plugin-kit:
     dependencies:
@@ -1560,6 +1568,9 @@ importers:
       '@olanva/pipedrive':
         specifier: workspace:*
         version: link:../../integrations/pipedrive
+      '@olanva/platforms':
+        specifier: workspace:*
+        version: link:../platforms
       '@olanva/plugin-kit':
         specifier: workspace:*
         version: link:../plugin-kit

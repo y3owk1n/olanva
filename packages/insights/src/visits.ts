@@ -1,6 +1,6 @@
 import { and, eq, or, sql, type SQL } from "drizzle-orm";
-import { CLICK_PARAMS } from "@olanva/cookies";
 import { asSystem, profiles, visits, type Db, type Tx } from "@olanva/db";
+import { clickIn } from "@olanva/platforms";
 import { hostOf } from "./channels.js";
 import { sitesOf } from "./sites.js";
 
@@ -17,7 +17,6 @@ const CAME_AT = sql`case when ${ARRIVED} and e.body->>'timestamp' ~ '^[0-9]{4}-[
 // event. When people are joined or taken apart, theirs are worked out again from their events.
 
 const QUIET = 30 * 60_000;
-const CLICK = new RegExp(`[?&](${CLICK_PARAMS.join("|")})=`);
 
 type Came = {
   source: string | null;
@@ -61,7 +60,7 @@ export function cameWith(
     utm("content", "content"),
     utm("term", "term"),
   ];
-  const click = CLICK.exec(address)?.[1] ?? null;
+  const click = clickIn(address);
   const test = /^[a-z0-9]{4,20}\.[ab]$/.exec(tags.get("ol_test") ?? "")?.[0] ?? null;
   // The site's own address is not where someone came from.
   const [from, here] = [hostOf(text(page["referrer"]) ?? undefined), hostOf(text(page["url"]) ?? undefined)];

@@ -1,4 +1,3 @@
-import { CLICK_PARAMS } from "@olanva/cookies";
 import { allows, granted, policy, type Policy } from "@olanva/consent";
 import { cleanEvent, deriveEventId, uuidv7 } from "@olanva/ids";
 import { watchCmp } from "./cmp.js";
@@ -29,6 +28,8 @@ export type ClientOptions = {
   plugins?: { id: string; module: string; settings: unknown }[];
   // Hidden form fields to fill with the visitor's id (B202).
   formFields?: string[];
+  // What ad platforms call the click id they add to a link (B10).
+  clicks?: readonly string[];
   // Connected apps whose orders carry the visitor's id (B373).
   carry?: string[];
   // Counts each page by itself (B328).
@@ -186,7 +187,7 @@ export function createClient(opts: ClientOptions) {
   // param stands in for gclid, which Safari strips.
   const clickIds: Record<string, string> = {};
   const query = new URLSearchParams(location.search);
-  for (const k of CLICK_PARAMS) {
+  for (const k of opts.clicks ?? []) {
     const v = query.get(k);
     if (v) clickIds[k] = v;
   }

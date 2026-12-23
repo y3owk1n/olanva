@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { keptClicks } from "@olanva/platforms";
 import type { SourceEvent } from "@olanva/plugin-kit";
 import { amountOf, dayOrderOf, decimalOf, momentOf, type DayOrder } from "./reading.js";
 
@@ -30,7 +31,6 @@ export function parseCsv(text: string, comma = ","): string[][] {
 }
 
 const NAME = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
-export const CLICKS = ["gclid", "gbraid", "wbraid", "msclkid", "ttclid", "li_fat_id", "oppref"] as const;
 // What a column becomes. Names after a dot: trait.plan, property.total, externalId.crm_id, consent.marketing.
 export const target = z.union([
   z.enum([
@@ -47,7 +47,7 @@ export const target = z.union([
     "currency",
   ]),
   // The ad click a team kept next to its lead (B264).
-  z.enum(CLICKS.map((c) => `click.${c}` as const)),
+  z.enum(keptClicks.map((c) => `click.${c.id}`)),
   z.string().regex(/^(trait|property|externalId|consent)\.[A-Za-z][A-Za-z0-9_]{0,63}$/),
 ]);
 

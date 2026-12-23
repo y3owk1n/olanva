@@ -1,10 +1,9 @@
-import { CLICK_PARAMS } from "@olanva/cookies";
+import { adPlatforms, clickIn, clickOf } from "@olanva/platforms";
 
 // D38: the channel a visit came by, in the words marketers use. From the campaign on the link,
 // else the ad click id, else the site it came from.
 export type Touch = { source: string | null; medium: string | null; host: string | null; click: string | null };
 
-const CLICK = new RegExp(`[?&](${CLICK_PARAMS.join("|")})=`);
 const SEARCH = /(^|\.)(google|bing|duckduckgo|yahoo|ecosia|baidu|yandex|qwant|startpage|naver|brave)\./;
 const SOCIAL =
   /(^|\.)(facebook|instagram|threads|tiktok|pinterest|reddit|linkedin|youtube|snapchat|twitter|x|t|whatsapp|telegram|discord)(\.|$)/;
@@ -23,9 +22,8 @@ export function channelOf(t: Touch): string {
   if (medium === "sms" || medium === "whatsapp") return "SMS";
   if (/^affiliates?$/.test(medium)) return "Affiliates";
   if (/^(qr|print)$/.test(medium)) return "Print and QR";
-  // fbclid is on every link out of Facebook, paid or not, so it only says social.
-  if (t.click && /^(gclid|gbraid|wbraid|msclkid|oppref)$/i.test(t.click)) return "Paid search";
-  if (t.click && /^(ttclid|rdt_cid)$/i.test(t.click)) return "Paid social";
+  const click = t.click ? clickOf(t.click) : undefined;
+  if (click?.says === "ad") return click.platform.channel;
   if (social || t.click) return "Social";
   if (ASSISTANT.test(source) || ASSISTANT.test(host)) return "AI assistants";
   if (medium === "organic" || SEARCH.test(host)) return "Search";
@@ -34,27 +32,14 @@ export function channelOf(t: Touch): string {
   return "Direct";
 }
 
-// Whose paid ad a visit came by, or null (B257). fbclid is on unpaid links too, so Meta's ads need
-// a paid tag. The others put their own click id only on ads.
-const PLATFORMS: [name: string, sources: RegExp, clicks: RegExp][] = [
-  ["google", /^(google|youtube|gads|adwords|google[_ -]?ads)$/, /^(gclid|gbraid|wbraid)$/i],
-  ["meta", /^(facebook|fb|instagram|ig|meta|an|messenger|threads|facebook[_ -]?ads|meta[_ -]?ads)$/, /^$/],
-  ["microsoft", /^(bing|microsoft|msn|bing[_ -]?ads)$/, /^msclkid$/i],
-  ["tiktok", /^(tiktok|tiktok[_ -]?ads)$/, /^ttclid$/i],
-  ["linkedin", /^(linkedin|linkedin[_ -]?ads)$/, /^li_fat_id$/i],
-  ["pinterest", /^(pinterest|pinterest[_ -]?ads)$/, /^epik$/i],
-  // Its answers link with chatgpt.com, which is not an ad.
-  ["openai", /^(openai|chatgpt|(openai|chatgpt)[_ -]?ads)$/, /^oppref$/i],
-  ["snapchat", /^(snapchat|snap|snapchat[_ -]?ads)$/, /^sccid$/i],
-  ["reddit", /^(reddit|reddit[_ -]?ads)$/, /^rdt_cid$/i],
-];
 // Whose site the link names, paid or not. A tag of plain social on an ad still says whose.
 export const siteOf = (t: Touch): string | null =>
-  PLATFORMS.find(([, s]) => s.test((t.source ?? "").toLowerCase()))?.[0] ?? null;
+  adPlatforms.find((p) => p.source.test((t.source ?? "").toLowerCase()))?.id ?? null;
+// Whose paid ad a visit came by, or null (B257). fbclid is on unpaid links too, so Meta's ads need a paid tag.
 export function platformOf(t: Touch): string | null {
-  const source = (t.source ?? "").toLowerCase();
-  const paid = PAID.test((t.medium ?? "").toLowerCase());
-  return PLATFORMS.find(([, s, c]) => (t.click && c.test(t.click)) || (paid && s.test(source)))?.[0] ?? null;
+  const click = t.click ? clickOf(t.click) : undefined;
+  if (click && click.says !== "social") return click.platform.id;
+  return PAID.test((t.medium ?? "").toLowerCase()) ? siteOf(t) : null;
 }
 
 export const hostOf = (url: string | undefined) => {
@@ -84,7 +69,7 @@ export function cameBy(
     source: c["source"] || null,
     medium: c["medium"] || null,
     host: !host || host === hostOf(page?.url) || own.has(host) ? null : host,
-    click: CLICK.exec(at)?.[1] ?? null,
+    click: clickIn(at),
   };
   return {
     channel: channelOf(touch),

@@ -28,6 +28,7 @@
     "@olanva/meta": "workspace:*",
     "@olanva/pinterest": "workspace:*",
     "@olanva/pipedrive": "workspace:*",
+    "@olanva/platforms": "workspace:*",
     "@olanva/plugin-kit": "workspace:*",
     "@olanva/salesforce": "workspace:*",
     "@olanva/shopify": "workspace:*",

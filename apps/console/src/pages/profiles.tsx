@@ -1,3 +1,4 @@
+import { clickName } from "@olanva/platforms";
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
@@ -22,21 +23,6 @@ import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
 import { useMatchingPage } from "./matching";
 
 const ID_ORDER = ["email", "phone", "user_id"];
-const CLICK_WORDS: Record<string, string> = {
-  gclid: "Google Ads click",
-  gbraid: "Google Ads click",
-  wbraid: "Google Ads click",
-  fbclid: "Meta click",
-  fbc: "Meta click",
-  ttclid: "TikTok click",
-  msclkid: "Microsoft Ads click",
-  li_fat_id: "LinkedIn click",
-  ScCid: "Snapchat click",
-  ctwa_clid: "WhatsApp ad click",
-  oppref: "ChatGPT click",
-  epik: "Pinterest click",
-  rdt_cid: "Reddit click",
-};
 const words = (k: string) =>
   k
     .replace(/([a-z])([A-Z])/g, "$1 $2")
@@ -461,7 +447,7 @@ export function ProfileView() {
                 {last && last.at !== first?.at && <Touch label="Latest visit" t={last} />}
                 {clicks.map(([type, k]) => (
                   <div key={type} className="min-w-0">
-                    <dt className="text-muted-foreground">{CLICK_WORDS[type] ?? words(type)}</dt>
+                    <dt className="text-muted-foreground">{clickName(type) ?? words(type)}</dt>
                     <dd title={k.value}>{ago(k.capturedAt)}</dd>
                   </div>
                 ))}

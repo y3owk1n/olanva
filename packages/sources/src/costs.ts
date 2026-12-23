@@ -1,34 +1,13 @@
 import { z } from "zod";
+import { adPlatform, adPlatforms } from "@olanva/platforms";
 import { parseCsv } from "./csv.js";
 import { amountOf, dayOrderOf, decimalOf, momentOf } from "./reading.js";
 
 // B272: what ads cost, from the file an ad tool exports. Exports carry lines above the column
 // names, a total below the rows, tabs for commas and the currency in a column's name.
-export const PLATFORMS = [
-  "google",
-  "meta",
-  "linkedin",
-  "tiktok",
-  "microsoft",
-  "pinterest",
-  "snapchat",
-  "reddit",
-  "openai",
-  "other",
-] as const;
+export const PLATFORMS = [...adPlatforms.map((p) => p.id), "other"];
 // The channel its ads count under. Another place's cost has none of the usual ones.
-export const CHANNEL: Record<(typeof PLATFORMS)[number], string> = {
-  google: "Paid search",
-  microsoft: "Paid search",
-  openai: "Paid search",
-  meta: "Paid social",
-  linkedin: "Paid social",
-  tiktok: "Paid social",
-  pinterest: "Paid social",
-  snapchat: "Paid social",
-  reddit: "Paid social",
-  other: "Other campaigns",
-};
+export const channelOfAds = (platform: string): string => adPlatform(platform)?.channel ?? "Other campaigns";
 
 // Every role a column can have, with the names tools give it, the surest first.
 const ROLES = {

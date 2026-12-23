@@ -29,6 +29,7 @@
     "@olanva/ids": "workspace:*",
     "@olanva/ingest": "workspace:*",
     "@olanva/insights": "workspace:*",
+    "@olanva/platforms": "workspace:*",
     "@olanva/plugins": "workspace:*",
     "@olanva/recipes": "workspace:*",
     "@olanva/sources": "workspace:*",

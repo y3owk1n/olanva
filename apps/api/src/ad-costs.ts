@@ -3,7 +3,16 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { adCosts, newWriteKey, sources, type Tx } from "@olanva/db";
 import { fromFile, reportingCurrency } from "@olanva/insights";
-import { amountOf, CHANNEL, connectors, costSpec, PLATFORMS, readCosts, spread, type CostRow } from "@olanva/sources";
+import {
+  amountOf,
+  channelOfAds,
+  connectors,
+  costSpec,
+  PLATFORMS,
+  readCosts,
+  spread,
+  type CostRow,
+} from "@olanva/sources";
 import { audit } from "./audit.js";
 import { body } from "./body.js";
 import { ApiError, need, type ApiDeps, type Env } from "./context.js";
@@ -11,7 +20,6 @@ import { ApiError, need, type ApiDeps, type Env } from "./context.js";
 const DAY = 86_400_000;
 const iso = (at: number) => new Date(at).toISOString().slice(0, 10);
 const request = z.object({ csv: z.string().max(20_000_000), file: z.string().max(200).optional(), spec: costSpec });
-type Platform = (typeof PLATFORMS)[number];
 
 // Sum of each day in what the workspace reports in, at that day's own rate (D39).
 async function worth(tx: Tx, ws: string, rows: CostRow[], currency: string | null) {
@@ -28,7 +36,7 @@ async function worth(tx: Tx, ws: string, rows: CostRow[], currency: string | nul
 }
 
 // Days a connected account already has costs for. Its own numbers count there, not a file's.
-async function covered(tx: Tx, ws: string, platform: Platform, days: string[]) {
+async function covered(tx: Tx, ws: string, platform: string, days: string[]) {
   if (!days.length) return [];
   const { rows } = await tx.execute<{ day: string }>(
     sql`select distinct a.day::text as day from ad_costs a join sources s on s.id = a.source_id where a.workspace_id = ${ws} and a.platform = ${platform} and not ${fromFile} and a.day between ${days[0]!}::date and ${days.at(-1)!}::date order by 1`,
@@ -43,7 +51,7 @@ export function adCostRoutes(deps: ApiDeps) {
 
   // Each platform's costs added by hand or by file are a source of their own. What a campaign had
   // on these days is replaced, so the same file twice counts once.
-  async function save(tx: Tx, ws: string, actor: Env["Variables"]["actor"], platform: Platform, rows: CostRow[]) {
+  async function save(tx: Tx, ws: string, actor: Env["Variables"]["actor"], platform: string, rows: CostRow[]) {
     const name = `ad-costs-${platform}`;
     let [s] = await tx
       .select()
@@ -77,7 +85,7 @@ export function adCostRoutes(deps: ApiDeps) {
           workspaceId: ws,
           sourceId: s!.id,
           platform,
-          channel: CHANNEL[platform],
+          channel: channelOfAds(platform),
           ...r,
           clicks: Math.round(r.clicks),
           impressions: Math.round(r.impressions),

@@ -1,3 +1,5 @@
+import { adPlatforms } from "@olanva/platforms";
+
 // Numbers and steps in a marketer's words, the same in the console, a message and an email.
 
 export type Side = "shop" | "leads";
@@ -78,15 +80,7 @@ export type Spend = {
 };
 // Whose ads they are, as people say it. Any other place money went is "other" (B272).
 export const PLATFORM: Record<string, string> = {
-  google: "Google",
-  meta: "Meta",
-  linkedin: "LinkedIn",
-  tiktok: "TikTok",
-  microsoft: "Microsoft",
-  pinterest: "Pinterest",
-  snapchat: "Snapchat",
-  reddit: "Reddit",
-  openai: "ChatGPT",
+  ...Object.fromEntries(adPlatforms.map((p) => [p.id, p.name])),
   other: "Something else",
 };
 // What the ads gave back, in a sentence.

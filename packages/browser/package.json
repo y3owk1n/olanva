@@ -17,7 +17,6 @@
   },
   "devDependencies": {
     "@olanva/consent": "workspace:*",
-    "@olanva/cookies": "workspace:*",
     "@olanva/ids": "workspace:*",
     "tsdown": "0.23.11"
   }

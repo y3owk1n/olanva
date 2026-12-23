@@ -1,3 +1,4 @@
+import { adPlatforms } from "@olanva/platforms";
 import { useState, type ReactNode } from "react";
 import {
   BookOpen,
@@ -47,17 +48,13 @@ const POSTS: Place[] = [
   { id: "partner", label: "Partner", icon: Handshake, source: "partner", medium: "affiliate" },
   { id: "other", label: "Another site", icon: BookOpen, source: "", medium: "referral" },
 ];
-const ADS: Place[] = [
-  { id: "google-ad", label: "Google ad", icon: Search, source: "google", medium: "cpc", ad: true },
-  { id: "meta-ad", label: "Meta ad", icon: Megaphone, source: "facebook", medium: "paid_social", ad: true },
-  { id: "linkedin-ad", label: "LinkedIn ad", icon: Megaphone, source: "linkedin", medium: "paid_social", ad: true },
-  { id: "tiktok-ad", label: "TikTok ad", icon: Megaphone, source: "tiktok", medium: "paid_social", ad: true },
-  { id: "pinterest-ad", label: "Pinterest ad", icon: Megaphone, source: "pinterest", medium: "paid_social", ad: true },
-  { id: "snapchat-ad", label: "Snapchat ad", icon: Megaphone, source: "snapchat", medium: "paid_social", ad: true },
-  { id: "reddit-ad", label: "Reddit ad", icon: Megaphone, source: "reddit", medium: "paid_social", ad: true },
-  { id: "microsoft-ad", label: "Microsoft ad", icon: Search, source: "bing", medium: "cpc", ad: true },
-  { id: "chatgpt-ad", label: "ChatGPT ad", icon: Search, source: "openai", medium: "paid", ad: true },
-];
+const ADS: Place[] = adPlatforms.map((p) => ({
+  id: `${p.id}-ad`,
+  label: `${p.name} ad`,
+  icon: p.channel === "Paid search" ? Search : Megaphone,
+  ...p.link,
+  ad: true,
+}));
 
 const slug = (s: string) =>
   s

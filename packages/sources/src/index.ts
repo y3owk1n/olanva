@@ -73,7 +73,7 @@ for (const pkg of Object.keys(sourcePlugins)) {
 }
 export { BASES, importSpec, parseCsv, readingOf, rowEvent, type ImportSpec, type RowIssue } from "./csv.js";
 export {
-  CHANNEL,
+  channelOfAds,
   costSpec,
   PLATFORMS,
   readCosts,

@@ -18,6 +18,7 @@ import {
   type Config,
 } from "@olanva/config";
 import { granted, type Policy } from "@olanva/consent";
+import { clickParams } from "@olanva/platforms";
 import { clientIp, within, parseCookies, PRIVATE_RANGES, vendorCookies, type IpOptions } from "@olanva/cookies";
 import { cleanEvent, deriveEventId, uuidv7 } from "@olanva/ids";
 import { connectors, pageParts, type SourceEvent } from "@olanva/sources";
@@ -88,6 +89,7 @@ type Published = {
   families: Family[];
   pages: PageSource[];
   carry: string[];
+  clicks: string[];
   at: number;
 };
 // A source whose script runs on the sites (D60).
@@ -221,6 +223,17 @@ function pageSource(s: Pick<Source, "id" | "module" | "settings">): PageSource[]
 // Apps whose orders carry the visitor's id from the page (B373).
 const CARRIED = new Set(["shopify", "stripe"]);
 
+// The click ids kept for a workspace: every platform's, and those of the tools it sends to, as a plugin's may be
+// one no other tool knows (B381).
+const clicksFor = (config: Config): string[] => [
+  ...new Set([
+    ...clickParams,
+    ...Object.values(config.destinations).flatMap((d) =>
+      d.enabled ? (catalogue[d.module]?.match?.clickIds ?? []) : [],
+    ),
+  ]),
+];
+
 async function readPublished(deps: Deps, workspaceId: string): Promise<Published> {
   return inWorkspace(deps.db, workspaceId, async (tx) => {
     const where = eq(configVersions.workspaceId, workspaceId);
@@ -256,7 +269,7 @@ async function readPublished(deps: Deps, workspaceId: string): Promise<Published
     ];
     const hit = deps.configs.get(workspaceId);
     if (hit?.version === version) {
-      Object.assign(hit, { families, pages, carry, at: performance.now() });
+      Object.assign(hit, { families, pages, carry, clicks: clicksFor(hit.config), at: performance.now() });
       return hit;
     }
     const [row] = version
@@ -266,7 +279,16 @@ async function readPublished(deps: Deps, workspaceId: string): Promise<Published
           .where(sql`${where} and ${configVersions.version} = ${version}`)
       : [];
     const config = row ? configSchema.parse(row.body) : EMPTY_CONFIG;
-    const out = { config, version, policy: consentPolicy(config), families, pages, carry, at: performance.now() };
+    const out = {
+      config,
+      version,
+      policy: consentPolicy(config),
+      families,
+      pages,
+      carry,
+      clicks: clicksFor(config),
+      at: performance.now(),
+    };
     deps.configs.set(workspaceId, out);
     return out;
   });
@@ -643,7 +665,7 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
       return { body, zipped: gzipSync(body), etag: '"paused"', at: performance.now() };
     }
     // The parts this source's published destinations run on the page, then the core (B11, B120).
-    const { config: published_, policy, families, pages, carry } = await published(deps, source.workspaceId);
+    const { config: published_, policy, families, pages, carry, clicks } = await published(deps, source.workspaceId);
     const plugins = source.type === "browser" ? pages : [];
     const destinations = source.type === "browser" ? browserPlan(published_, catalogue) : [];
     const parts = [...new Set([...destinations, ...plugins].map((d) => d.module))].map(part);
@@ -656,6 +678,7 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
         consent: policy,
         rules,
         formFields,
+        clicks,
         ...(carry.length && { carry }),
         ...(plugins.length && { plugins }),
         ...(families.length > 1 && { sites: families.map((f) => f.hosts) }),
@@ -859,7 +882,7 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
       await turnedAway(deps, source, c.req.header("origin"));
       return c.json({ error: "origin not allowed for this source" }, 403);
     }
-    const { policy, version, families } = await published(deps, source.workspaceId);
+    const { policy, version, families, clicks: kept } = await published(deps, source.workspaceId);
     const domain = domainOf(c, families);
     const now = deps.now().getTime();
     const purposes = granted(policy, parsed.data.purposes, gpcOn(c));
@@ -921,6 +944,7 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
     const seen = withClicks(
       touch(known ?? { a: uuidv7() }, now),
       fresh ? {} : (parsed.data.clickIds ?? {}),
+      kept,
       clicks,
       now,
     );

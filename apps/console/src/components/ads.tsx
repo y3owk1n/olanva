@@ -1,3 +1,4 @@
+import { adPlatforms } from "@olanva/platforms";
 import { Link } from "react-router";
 import { Megaphone } from "lucide-react";
 import { CopyButton } from "@/components/copy-button";
@@ -10,63 +11,13 @@ import { cn } from "@/lib/utils";
 import { can, useWorkspace } from "@/lib/workspace";
 
 // The tag that lets a sale name the ad that brought it, for each platform's own link settings.
-const TAGS = [
-  {
-    platform: "meta",
-    name: "Meta",
-    where: "In each ad, under Tracking, URL parameters",
-    tag: "utm_source=facebook&utm_medium=paid_social&utm_campaign={{campaign.name}}",
-  },
-  {
-    platform: "google",
-    name: "Google Ads",
-    where: "In Account settings, under Tracking, Final URL suffix",
-    tag: "utm_source=google&utm_medium=cpc&utm_campaign={campaignid}",
-  },
-  {
-    platform: "linkedin",
-    name: "LinkedIn",
-    where: "In each campaign, under URL parameters",
-    tag: "utm_source=linkedin&utm_medium=paid_social&utm_campaign={{CAMPAIGN_NAME}}",
-  },
-  {
-    platform: "tiktok",
-    name: "TikTok",
-    where: "In each ad, under URL, Build URL parameters",
-    tag: "utm_source=tiktok&utm_medium=paid_social&utm_campaign=__CAMPAIGN_NAME__",
-  },
-  {
-    platform: "snapchat",
-    name: "Snapchat",
-    where: "At the end of each ad's website address",
-    tag: "utm_source=snapchat&utm_medium=paid_social&utm_campaign={{campaign.name}}",
-  },
-  {
-    platform: "pinterest",
-    name: "Pinterest",
-    where: "At the end of each ad's destination link",
-    tag: "utm_source=pinterest&utm_medium=paid_social&utm_campaign={campaignname}",
-  },
-  {
-    platform: "reddit",
-    name: "Reddit",
-    where: "In each ad, under URL parameters",
-    tag: "utm_source=reddit&utm_medium=paid_social&utm_campaign={{CAMPAIGN_ID}}",
-  },
-  {
-    platform: "openai",
-    name: "ChatGPT Ads",
-    where: "In each campaign, in the landing page's query string",
-    tag: "utm_source=openai&utm_medium=paid&utm_campaign={campaign_id}",
-  },
-  // It writes its own.
-  {
-    platform: "microsoft",
-    name: "Microsoft Ads",
-    where: "In Account settings, turn on auto-tagging with UTM tags",
-    tag: null,
-  },
-];
+const TAGS = adPlatforms.map((p) => ({
+  platform: p.id,
+  name: p.ads,
+  where: p.tag.where,
+  // One that has none writes its own.
+  tag: p.tag.campaign && `utm_source=${p.link.source}&utm_medium=${p.link.medium}&utm_campaign=${p.tag.campaign}`,
+}));
 
 type Row = Spend["campaigns"][number];
 const gave = (r: Row) => (r.sales > 0 && r.spend > 0 ? r.sales / r.spend : null);
