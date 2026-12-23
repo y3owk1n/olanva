@@ -33,6 +33,15 @@
         "hosts": [],
         "purposes": [],
         "browser": "dist/browser/calendly.iife.js"
+      },
+      {
+        "kind": "source",
+        "name": "calendly-people",
+        "title": "Calendly, who booked",
+        "hosts": [
+          "api.calendly.com"
+        ],
+        "purposes": []
       }
     ]
   }

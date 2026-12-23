@@ -854,6 +854,15 @@ payload a destination module produces. The tag is the build order step in
   nothing is added to the site. Who sent it is kept only for a visitor who allows an id, from the
   tools that say. A message that isn't the tool's counts nothing. Its page shows how many came in
   30 days.
+- B375 [12] One thing told of twice, as a booking is by the page and by the calendar app, is one
+  event about one person. Each copy takes the email, phone or visitor the other has, in whichever order they
+  come, unless the visitor allowed no id.
+- B376 [12] A lead who never came to the site counts with the ad or link that brought them: from
+  a form in a Google ad, a call CallRail tracked, or a Calendly, Cal.com or Typeform link
+  shared elsewhere. Test leads, repeat callers and moved bookings aren't new ones. Calendly is told where
+  to send by itself, and what it refuses is shown.
+- B377 [12] A form of Contact Form 7, Gravity Forms, WPForms or Elementor counts once the site says it
+  was sent, so one with a mistake in it doesn't.
 - B342 [12] An owner can remove any source. From then on nothing comes in from it, whatever still
   sends, its saved key is deleted and an alert on it going quiet goes too. Everything it brought
   stays in every report. A website, a server or a tool on the site can be put back as it was, and

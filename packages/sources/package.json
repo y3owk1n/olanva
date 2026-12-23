@@ -17,6 +17,7 @@
   "dependencies": {
     "@olanva/calcom": "workspace:*",
     "@olanva/calendly": "workspace:*",
+    "@olanva/callrail": "workspace:*",
     "@olanva/chatgpt": "workspace:*",
     "@olanva/google": "workspace:*",
     "@olanva/consent-banner": "workspace:*",
@@ -35,6 +36,7 @@
     "@olanva/webhook": "workspace:*",
     "@olanva/whatsapp": "workspace:*",
     "@olanva/woocommerce": "workspace:*",
+    "@olanva/wordpress-forms": "workspace:*",
     "zod": "4.6.7"
   },
   "devDependencies": {

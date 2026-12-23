@@ -428,3 +428,33 @@ test("B373 the visitor's id goes along on a Shopify cart and a Stripe payment li
   await page.locator("#pay").click();
   await expect(page).toHaveURL(`https://buy.stripe.com/abc?prefilled_email=a&client_reference_id=${again}`);
 });
+
+test("B377 a WordPress form counts once the site says it was sent, with who sent it, and not one that failed", async ({ page }) => {
+  await publish(consent(["analytics"]));
+  await connect("wordpress-forms");
+  const said = sent(page);
+  // A stand-in for jQuery's own events, which no browser event tells of.
+  page_("/", `<script>
+    const heard = {};
+    window.jQuery = (at) => ({ on: (n, f) => (heard[n] ??= []).push(f) });
+    window.trigger = (n, target, ...rest) => (heard[n] ?? []).forEach((f) => f({ target }, ...rest));
+  </script>
+  <div class="wpcf7"><form id="cf"><input type="email" name="your-email"><button>Send CF7</button></form></div>
+  <form id="gform_4"><input type="email" name="input_1"><input type="tel" name="input_2"><button>Send GF</button></form>
+  <form class="elementor-form" name="Quote"><input name="form_fields[email]"><button>Send Elementor</button></form>
+  <script>for (const f of document.forms) f.addEventListener("submit", (e) => { e.preventDefault(); });</script>`);
+  await page.goto(`${site.origin}/`);
+  await page.waitForLoadState("load");
+  await page.locator("#cf input").fill("ann@shop.example");
+  await page.getByRole("button", { name: "Send CF7" }).click();
+  await page.waitForTimeout(300);
+  expect(said("track")).toEqual([]);
+  await page.evaluate(() => document.querySelector(".wpcf7")!.dispatchEvent(new CustomEvent("wpcf7mailsent", { bubbles: true, detail: { contactFormId: 12 } })));
+  await page.locator("#gform_4 input[type=email]").fill("bo@shop.example");
+  await page.getByRole("button", { name: "Send GF" }).click();
+  await page.evaluate(() => (document.querySelector("#gform_4")!.remove(), (window as any).trigger("gform_confirmation_loaded", document, 4)));
+  await page.getByRole("button", { name: "Send Elementor" }).click();
+  await page.evaluate(() => (window as any).trigger("submit_success", document.querySelector(".elementor-form")));
+  await expect.poll(() => said("track", "Lead Created").map((e) => e.properties), { timeout: 10_000 }).toEqual([{ form: "Contact Form 7", form_id: "12" }, { form: "Gravity Forms", form_id: "4" }, { form: "Quote" }]);
+  expect(said("identify").map((e) => e.traits.email)).toEqual(["ann@shop.example", "bo@shop.example"]);
+});

@@ -77,6 +77,7 @@ export async function routeTogether(deps: RouterDeps, tx: Tx, ws: string, rows: 
   const eventIds = [...new Set(items.map((i) => i.row.eventId))];
   const before = await tx.select({ sourceId: events.sourceId, eventId: events.eventId, counted: events.counted }).from(events).where(and(eq(events.workspaceId, ws), sql`${events.eventId} = any(${sql.param(eventIds)}::text[])`));
   const seen = new Set(before.map((e) => `${e.sourceId}\n${e.eventId}`));
+  const elsewhere = new Set(before.map((e) => e.eventId));
   const counted = new Set(before.filter((e) => e.counted).map((e) => e.eventId));
   items = items.filter((i) => !seen.has(`${i.row.sourceId}\n${i.row.eventId}`));
   if (!items.length) return [];
@@ -89,7 +90,8 @@ export async function routeTogether(deps: RouterDeps, tx: Tx, ws: string, rows: 
   for (const i of items) {
     const again = once.has(i.row.eventId);
     once.add(i.row.eventId);
-    if (again || i.version?.config.plan[eventKey(i.body)]?.routeFrom) careful.add(of(i));
+    // A second copy by another source learns who it is about from the first (B375).
+    if (again || elsewhere.has(i.row.eventId) || i.version?.config.plan[eventKey(i.body)]?.routeFrom) careful.add(of(i));
   }
 
   // Who each identifier belongs to, locked in one order against a person joining or splitting people.

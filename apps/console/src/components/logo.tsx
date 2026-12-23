@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 // Whose mark a tool, an app or an ad platform carries, where its name isn't the mark's own.
 const OF: Record<string, string> = { google: "googleads", ga4: "googleanalytics", bigquery: "googlebigquery", postgres: "postgresql" };
 export function markOf(name: string) {
-  const vendor = name.replace(/-(audiences|ads-spend|ads|ad|forms|business|results)$/, "");
+  const vendor = name.replace(/-(audiences|ads-spend|ads|ad|forms|business|results|people|lead-forms|spend)$/, "");
   return MARKS[OF[vendor] ?? vendor];
 }
 // Too light to be drawn on white, so these fill their tile.

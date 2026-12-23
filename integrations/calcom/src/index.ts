@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { defineSource, eventSetting, type Plugin } from "@olanva/plugin-kit";
 
+import { calcomPeople } from "./people.js";
+
 const settings = z.object({
   event: eventSetting("Lead Created"),
   address: z
@@ -21,7 +23,7 @@ const calcom = defineSource<Settings>({
   about: "Counts each booking made on your site",
   settings,
   secrets: [],
-  guide: ["Put your calendar on your site with Cal.com's own embed code. A link that opens cal.com can't be counted.", "Cal.com doesn't tell your site who booked, so ask for an email on the page too if you want to know."],
+  guide: ["Put your calendar on your site with Cal.com's own embed code. A link that opens cal.com can't be counted.", "Cal.com doesn't tell your site who booked. Connect Cal.com, who booked too, and it does."],
 });
 
-export const olanva: Plugin = { sources: [calcom] };
+export const olanva: Plugin = { sources: [calcom, calcomPeople] };

@@ -22,7 +22,7 @@ export async function harness(now: () => Date = () => new Date(), vendorFetch?: 
   const auth = createAuth({ pool: t.db.$client, secret: randomBytes(32).toString("hex"), baseURL: ORIGIN });
   const secretKey = randomBytes(32);
   const tail = new Tail(t.db);
-  const app = createApi({ db: t.db, auth, catalogue, secretKey, publicUrl: ORIGIN, now, tail, ...(vendorFetch && { fetch: vendorFetch }), ...(plugins && { plugins: plugins(t.db) }), ...(index && { index }), ...(remember && { remember }) });
+  const app = createApi({ db: t.db, auth, catalogue, secretKey, publicUrl: ORIGIN, collectorUrl: "https://collect.test", now, tail, ...(vendorFetch && { fetch: vendorFetch }), ...(plugins && { plugins: plugins(t.db) }), ...(index && { index }), ...(remember && { remember }) });
 
   const call = (headers: Record<string, string>) => async (method: string, path: string, body?: unknown) => {
     const res = await app.request(path, {

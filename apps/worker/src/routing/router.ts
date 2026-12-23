@@ -156,8 +156,31 @@ async function ofOrder(tx: Tx, ws: string, body: Body): Promise<Body> {
   return { ...body, ...who, properties: { ...body["properties"], ...all, ...(order.orderId && { order_id: order.orderId }) }, context: { ...body["context"], ...(!named && traits && { traits }), ...(!named && externalIds && { externalIds }) } };
 }
 
+// B375: one thing told of twice, such as a booking by the page it was made on and by the calendar app, is
+// about one person. The page knows the visit and the app who it was, so each copy takes what the
+// other has and it lacks. Nothing goes to or from a page whose visitor allowed no id.
+async function ofCopy(tx: Tx, row: Row, body: Body): Promise<Body> {
+  if (!["track", "identify"].includes(String(body["type"])) || body["context"]?.["ephemeral"] === true) return body;
+  const copies = await tx.select({ body: events.body, ephemeral: events.ephemeral }).from(events).where(and(eq(events.workspaceId, row.workspaceId), eq(events.eventId, row.eventId), ne(events.sourceId, row.sourceId))).limit(5);
+  let out = body;
+  for (const { body: b, ephemeral } of copies) {
+    if (ephemeral) continue;
+    const o = b as Body;
+    const [mine, theirs] = [(out["context"] ?? {}) as Body, (o["context"] ?? {}) as Body];
+    const traits = { ...Object.fromEntries(Object.entries({ ...theirs["traits"], ...o["traits"] }).filter(([k]) => k === "email" || k === "phone")), ...mine["traits"] };
+    const externalIds = [...(mine["externalIds"] ?? []), ...(theirs["externalIds"] ?? []).filter((x: { type: string }) => !(mine["externalIds"] ?? []).some((y: { type: string }) => y.type === x.type))];
+    out = {
+      ...out,
+      ...(!out["userId"] && o["userId"] && { userId: o["userId"] }),
+      ...(!out["anonymousId"] && o["anonymousId"] && { anonymousId: o["anonymousId"] }),
+      context: { ...mine, ...(Object.keys(traits).length && { traits }), ...(externalIds.length && { externalIds }) },
+    };
+  }
+  return out;
+}
+
 async function routeOne(deps: RouterDeps, tx: Tx, row: Row, source: RouterSource, now: Date): Promise<void> {
-  const body = await ofOrder(tx, row.workspaceId, row.body as Body);
+  const body = await ofCopy(tx, row, await ofOrder(tx, row.workspaceId, row.body as Body));
   const v = deps.versions.at(row.workspaceId, row.receivedAt);
   // Queued before its person was erased: dropped and counted, as the collector does (B91).
   const ids = identifiersOf(body, identityRules(v?.config ?? EMPTY_CONFIG), source.country ?? undefined).map((i) => idHash(i.type, i.value));

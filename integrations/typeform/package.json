@@ -33,6 +33,13 @@
         "hosts": [],
         "purposes": [],
         "browser": "dist/browser/typeform.iife.js"
+      },
+      {
+        "kind": "source",
+        "name": "typeform-people",
+        "title": "Typeform, who answered",
+        "hosts": [],
+        "purposes": []
       }
     ]
   }

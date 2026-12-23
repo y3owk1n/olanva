@@ -70,9 +70,17 @@ If your site has a Calendly or Cal.com calendar, or a Typeform, Tally or HubSpot
 connect it under **Sources**. Each booking or form sent then counts as a lead, or as any
 event you pick, with the campaign that brought it. There is nothing to add to the site.
 
-It has to be on your page, by the tool's own embed code. A link that opens the tool's own
-site can't be counted. Tally and HubSpot say who sent it. Calendly, Cal.com and Typeform
-don't.
+It has to be on your page, by the tool's own embed code. Tally and HubSpot say who sent it.
+Calendly, Cal.com and Typeform don't, so connect **Calendly, who booked** (or the same for the
+other two) as well. The two are one lead, and it hears of bookings from a shared link too.
+
+**WordPress.** Connect **WordPress forms** for Contact Form 7, Gravity Forms, WPForms and
+Elementor. A form counts once your site says it was sent.
+
+### Leads that never come to the site
+
+Connect **Google Ads lead forms** for the form inside a Google ad, and **CallRail** for calls. Each
+comes with the campaign that brought it, and later wins go back to the ad tool.
 
 ### WhatsApp
 

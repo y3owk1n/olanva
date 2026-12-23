@@ -74,7 +74,7 @@ const event = z.looseObject({
   shared: z.boolean().optional(),
   record: z.string().max(500).optional(),
   code: word.optional(),
-  ad: z.object({ platform: word, id: word }).optional(),
+  ad: z.object({ platform: word, id: word.optional(), campaign: word.optional() }).optional(),
   consent: z.array(z.object({ purpose: word, granted: z.boolean(), at: word, since: word.optional() })).max(50).optional(),
   traits: plainObject.optional(),
   properties: plainObject.optional(),

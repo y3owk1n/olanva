@@ -26,8 +26,8 @@ export type SourceEvent = {
   // that made it, and the site's own answer on consent stands in place of any here (B354).
   code?: string;
   // The ad that brought them, by its platform's own id. Its campaign is filled in when that
-  // platform's costs are connected (B355).
-  ad?: { platform: string; id: string };
+  // platform's costs are connected (B355). campaign: its id, when the vendor says that and not the ad.
+  ad?: { platform: string; id?: string; campaign?: string };
   timestamp?: string;
   userId?: string;
   traits?: Record<string, unknown>;
@@ -84,6 +84,10 @@ export type SourceModule<S = Record<string, unknown>> = Common<S> &
         verify(hook: Hook, settings: S, secrets: Record<string, string>, now: Date): string | undefined;
         // The answer to a vendor that asks an address to prove itself with a GET, or undefined to refuse.
         greet?(query: Readonly<Record<string, string>>, settings: S, secrets: Record<string, string>): string | undefined;
+        // Tells the vendor this source's address, for one whose screens have no place to paste it. Run once, as
+        // the source is connected, and what it throws is shown and the source isn't made. It is given what
+        // verify will be, so a signing key can be worked out from the secrets.
+        subscribe?(input: { url: string; settings: S; secrets: Record<string, string>; fetch: typeof fetch }): Promise<void>;
         // Pure: the events one webhook request becomes. context.arrived says someone came to the
         // business by this and not by its site, so it is a visit with the campaign it names (B355).
         hook(hook: Hook, settings: S): Mapped;

@@ -1,6 +1,6 @@
-import { and, asc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import { decryptSecrets } from "@olanva/config";
-import { connections, events, inWorkspace, sources, type Db, type Tx } from "@olanva/db";
+import { adCosts, connections, events, inWorkspace, sources, type Db, type Tx } from "@olanva/db";
 import { connectors, type SourceEvent } from "@olanva/sources";
 
 // How long a code someone passed on still finds their visit (B346).
@@ -81,10 +81,19 @@ export async function withCampaigns(db: Db, ws: string, list: SourceEvent[], opt
       out.push(rest);
       continue;
     }
+    if (ad.campaign) {
+      const [cost] = await inWorkspace(db, ws, (tx) => tx.select({ name: adCosts.campaign }).from(adCosts).where(and(eq(adCosts.workspaceId, ws), eq(adCosts.platform, ad.platform), eq(adCosts.campaignId, ad.campaign!))).orderBy(desc(adCosts.day)).limit(1));
+      out.push({ ...rest, context: { ...rest.context, campaign: { ...(rest.context?.["campaign"] as object | undefined), id: ad.campaign, ...(cost && { name: cost.name }) } } });
+      continue;
+    }
+    if (!ad.id) {
+      out.push(rest);
+      continue;
+    }
     const key = `${ws}\n${ad.platform}\n${ad.id}`;
     let found = known.get(key);
     if (found === undefined) {
-      const asked = await ask(db, ws, ad, opts).catch(() => undefined);
+      const asked = await ask(db, ws, { platform: ad.platform, id: ad.id }, opts).catch(() => undefined);
       found = asked ?? null;
       if (known.size > 5_000) known.clear();
       // A platform that couldn't be asked just now is asked again next time.

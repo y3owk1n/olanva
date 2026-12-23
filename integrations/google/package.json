@@ -78,6 +78,13 @@
           "oauth2.googleapis.com"
         ],
         "purposes": []
+      },
+      {
+        "kind": "source",
+        "name": "google-lead-forms",
+        "title": "Google Ads lead forms",
+        "hosts": [],
+        "purposes": []
       }
     ]
   }

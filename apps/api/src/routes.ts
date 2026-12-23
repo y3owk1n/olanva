@@ -504,6 +504,16 @@ export function routes(deps: ApiDeps) {
         })
         .returning({ id: sources.id });
       await audit(tx, m.workspaceId, c.get("actor"), deps.now(), "source.create", b.name, { type: b.type });
+      // The vendor is told the address here. If it won't have it, the source isn't made, and what it said is shown.
+      if (connector?.kind === "webhook" && connector.subscribe) {
+        if (!deps.collectorUrl) throw new ApiError(400, `${connector.title} has to be told this Olanva's address, and it doesn't know its own. Ask whoever runs it to set OLANVA_COLLECTOR_URL`);
+        const [conn] = await tx.select().from(connections).where(and(eq(connections.workspaceId, m.workspaceId), eq(connections.name, b.connection ?? ""), isNull(connections.deletedAt)));
+        try {
+          await connector.subscribe({ url: `${deps.collectorUrl.replace(/\/$/, "")}/v1/hooks/${r[0]!.id}`, settings: settings as never, secrets: conn ? decryptSecrets(deps.secretKey, conn.secrets) : {}, fetch: deps.fetch ?? fetch });
+        } catch (err) {
+          throw new ApiError(400, err instanceof Error ? err.message : String(err));
+        }
+      }
       return r;
     });
     return c.json({ source: { id: s!.id, name: b.name, type: b.type, writeKey, ...(secret ? { secret } : {}) } }, 201);

@@ -33,6 +33,13 @@
         "hosts": [],
         "purposes": [],
         "browser": "dist/browser/calcom.iife.js"
+      },
+      {
+        "kind": "source",
+        "name": "calcom-people",
+        "title": "Cal.com, who booked",
+        "hosts": [],
+        "purposes": []
       }
     ]
   }

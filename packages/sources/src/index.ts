@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import type { Manifest, Plugin, SourceModule } from "@olanva/plugin-kit";
 import { olanva as calcom } from "@olanva/calcom";
 import { olanva as calendly } from "@olanva/calendly";
+import { olanva as callrail } from "@olanva/callrail";
 import { olanva as chatgpt } from "@olanva/chatgpt";
 import { olanva as consentBanner } from "@olanva/consent-banner";
 import { olanva as google } from "@olanva/google";
@@ -20,6 +21,7 @@ import { olanva as typeform } from "@olanva/typeform";
 import { olanva as webhook } from "@olanva/webhook";
 import { olanva as whatsapp } from "@olanva/whatsapp";
 import { olanva as woocommerce } from "@olanva/woocommerce";
+import { olanva as wordpressForms } from "@olanva/wordpress-forms";
 
 export * from "@olanva/plugin-kit";
 
@@ -41,6 +43,8 @@ export const sourcePlugins: Record<string, Plugin> = {
   "@olanva/calcom": calcom,
   "@olanva/typeform": typeform,
   "@olanva/tally": tally,
+  "@olanva/wordpress-forms": wordpressForms,
+  "@olanva/callrail": callrail,
   "@olanva/whatsapp": whatsapp,
   "@olanva/how-heard": howHeard,
   "@olanva/consent-banner": consentBanner,

@@ -1,6 +1,6 @@
 # Google
 
-Three things in one: Analytics 4, Google Ads conversions and Customer Match, and what the ads cost. The Google tag runs in a data layer of its own, so it never mixes with one your site has.
+Four things in one: Analytics 4, Google Ads conversions and Customer Match, what the ads cost, and the leads of forms inside them. The Google tag runs in a data layer of its own, so it never mixes with one your site has.
 
 > **How far it's tested:** Built from the vendor's own docs, and not tried against a real account yet.
 
@@ -94,6 +94,25 @@ Three things in one: Analytics 4, Google Ads conversions and Customer Match, and
 3. In Google Ads, open Admin, then Access and security, and add the service account's email as a user. Read only is enough.
 4. Paste the whole JSON key here, with your account number from the top right.
 
+## Google Ads lead forms
+
+Adds each person who sends the form in your Google ad, with its campaign.
+
+- **How:** Sends its records as they happen, to an address Olanva gives you.
+
+| Setting | |
+| --- | --- |
+| Key | Secret, kept encrypted. |
+| Counts as | `Lead Created` unless changed. |
+| My form's privacy notice says my ad tools hear how a lead turned out |  |
+
+**Setting it up**
+
+1. Make up a key, any long word of up to 50 letters. You type the same one in both places.
+2. Connect here first. The next page shows this source's address.
+3. In Google Ads, open the lead form, then Lead delivery option, Webhook integration. Paste the address and the key, and send test data.
+4. Connect Google Ads spend too, and each campaign goes by its name.
+
 ## Its code
 
-In [`src`](src): `ga4/`, `google-ads/`, `google-audiences.ts`, `google-spend.ts`, `google/`, and `index.ts`. It is made the same way as any [plugin](../../docs/plugins.md), so it is also an example to start from.
+In [`src`](src): `ga4/`, `google-ads/`, `google-audiences.ts`, `google-lead-forms.ts`, `google-spend.ts`, `google/`, and `index.ts`. It is made the same way as any [plugin](../../docs/plugins.md), so it is also an example to start from.
