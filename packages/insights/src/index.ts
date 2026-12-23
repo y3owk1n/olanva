@@ -7,6 +7,7 @@ export { BY, breakdown, FACTS, here, journeys, performance, returning, story, ti
 export * from "./goals.js";
 export { falls, short, wasted, type News } from "./news.js";
 export { landings, type Bringer, type Landing, type Watched } from "./landing.js";
+export { testOf, verdict, type Arm, type Verdict } from "./tests.js";
 export { sitesOf } from "./sites.js";
 export * from "./summary.js";
 export { fillVisits, pathOf, keepVisits, visitsAgain, workOut, type Seen } from "./visits.js";

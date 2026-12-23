@@ -3,8 +3,8 @@ import { createHmac } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { and, eq } from "drizzle-orm";
-import { asSystem, events, fxRates, sources, workspaces } from "@olanva/db";
+import { and, eq, sql } from "drizzle-orm";
+import { asSystem, events, fxRates, pageTests, shortLinks, sources, workspaces } from "@olanva/db";
 import { fakeVendor, freshWarehouseDatabase, via, type FakeVendor } from "@olanva/testkit";
 import { startConsole, type ConsoleApp } from "../fixtures/console.js";
 
@@ -2351,6 +2351,49 @@ test("B333 B334 a marketer sets a goal, sees how the month is going, and asks to
   await form.getByLabel("How much").fill("200");
   await form.getByRole("button", { name: "Add the alert" }).click();
   await expect(page.getByText("An ad costs $200 in a week and brings nothing")).toBeVisible();
+});
+
+test("B335 a marketer tests two pages behind one link, and keeps the better one", async ({ page }) => {
+  const ivy = await app.user("Ivy");
+  const ws = await app.workspace("Ivy's shop", [[ivy, "owner"]]);
+  await app.sources(ws);
+  const shot = (name: string) => (process.env["SHOTS"] ? page.screenshot({ path: `${process.env["SHOTS"]}/${name}.png` }) : undefined);
+  const add = async (url: string, name: string) => {
+    await page.getByRole("button", { name: "Add a page" }).click();
+    await page.getByLabel("Its address").fill(url);
+    await page.getByLabel("What you call it").fill(name);
+    await page.getByRole("button", { name: "Add it" }).click();
+    await expect(page.getByRole("listitem", { name, exact: true })).toBeVisible();
+  };
+  await signIn(page, ivy);
+  await page.goto(`${app.url}/w/${ws}/landing`);
+  await add("shop.example/spring", "Spring");
+  await page.getByRole("button", { name: "More for Spring" }).click();
+  await page.getByRole("menuitem", { name: "Test it against another page" }).click();
+  await page.getByLabel("Its address").fill("shop.example/spring-2");
+  await page.getByRole("button", { name: "Start the test" }).click();
+  const run = page.getByRole("listitem", { name: "Spring or shop.example/spring-2" });
+  await expect(run).toContainText("Half of the people who open it get each page");
+  await expect(run).toContainText("shop.example/_e/l/");
+
+  // A hundred and fifty people on each, and the second does much better.
+  const [t] = await asSystem(app.t.db, (tx) => tx.select({ code: shortLinks.code }).from(pageTests).innerJoin(shortLinks, eq(shortLinks.id, pageTests.linkId)).where(eq(pageTests.workspaceId, ws)));
+  await asSystem(app.t.db, async (tx) => {
+    const [web] = await tx.select().from(sources).where(and(eq(sources.workspaceId, ws), eq(sources.type, "browser")));
+    await tx.execute(sql`insert into visits (workspace_id, person, at, until, page, site, test, landed, said) select ${ws}, 'p' || i, now(), now(), '/spring', 'shop.example', ${t!.code} || case when i % 2 = 0 then '.a' else '.b' end, true, true from generate_series(1, 300) i`);
+    await tx.execute(sql`insert into events (workspace_id, source_id, event_id, received_at, type, name, anonymous_id, ephemeral, counted, body) select ${ws}, ${web!.id}, 'ivy' || i, now(), 'track', 'Order Completed', 'p' || i, false, true, '{"type":"track","event":"Order Completed","properties":{"value":20,"currency":"USD"}}'::jsonb from generate_series(1, 300) i where (i % 2 = 0 and i <= 12) or (i % 2 = 1 and i <= 99)`);
+  });
+  await page.reload();
+  await expect(run).toContainText("shop.example/spring-2 does better");
+  await expect(run).toContainText("50 of 150 visitors bought, $1,000");
+  await shot("test-won");
+  await page.setViewportSize({ width: 390, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await shot("test-phone");
+  await run.getByRole("button", { name: "Keep shop.example/spring-2" }).click();
+  await page.getByRole("button", { name: "Keep this page", exact: true }).last().click();
+  await expect(run).toContainText("Ended");
+  await expect(run).toContainText("kept");
 });
 
 test("B322 B323 a marketer notes what happened, and sends a client a link that needs no account", async ({ page, browser }) => {

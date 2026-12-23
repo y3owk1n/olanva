@@ -42,6 +42,8 @@ them. It runs on your own server.
   every number is of just that. For any days you like.
 - **Every site, one customer.** An ad opens a landing page, the sale is on your shop,
   even on another domain, and the ad still gets the credit. See what each page brought.
+- **Which page sells more?** Put two behind one link. Olanva says when one is truly
+  better, and one tap sends everyone there.
 - **Do they come back?** See what first orders brought, what later ones did, and how
   many buyers return.
 - **A link for your client.** They see the numbers live, with no account. Never who

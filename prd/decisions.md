@@ -1200,3 +1200,16 @@ added, as a shop has thousands that visits begin on.
 An ad account says what a campaign cost, not what a page did. A cost is shown for a page only when
 everyone the campaign brought began there. Shared with other pages, it says so and leaves the sum
 out, for the same reason a filter hides ad spend (D54).
+
+## D59. A page test needs no cookie and can be looked at every day
+
+Remembering which page someone got would take a cookie, and one for testing needs a yes first. So
+the page is worked out from the request each time, by its address, browser and language, and
+nothing is kept. Someone who changes network may see the other page, so each person counts for the
+first one they were given.
+
+Marketers look at a test daily. A plain test looked at daily names a winner between two equal pages
+far more often than the 1 in 20 it claims. This is a mixture sequential test, which holds however
+often it is looked at. Tried on two equal pages looked at after every 20 people, it was wrong in
+under 3 of 100 runs. At an order rate of 3 in 100 it takes about 5,000 people to see that a page
+sells half as much again.

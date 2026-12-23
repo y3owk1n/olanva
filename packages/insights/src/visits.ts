@@ -13,7 +13,7 @@ import { sitesOf } from "./sites.js";
 const QUIET = 30 * 60_000;
 const CLICK = /[?&](gclid|gbraid|wbraid|msclkid|fbclid|ttclid|li_fat_id|ScCid|epik)=/;
 
-type Came = { source: string | null; medium: string | null; campaign: string | null; click: string | null; host: string | null; content: string | null; term: string | null };
+type Came = { source: string | null; medium: string | null; campaign: string | null; click: string | null; host: string | null; content: string | null; term: string | null; test: string | null };
 type Body = Record<string, any>;
 
 // How one event's link came: its campaign, ad click and the site before it. by tells one campaign
@@ -30,11 +30,12 @@ export function cameWith(body: Body, own: ReadonlySet<string> = new Set()): Came
   const utm = (field: string, tag: string) => (text((ctx["campaign"] as Body | undefined)?.[field]) ?? text(tags.get(`utm_${tag}`)))?.slice(0, 500) ?? null;
   const [source, medium, campaign, content, term] = [utm("source", "source"), utm("medium", "medium"), utm("name", "campaign"), utm("content", "content"), utm("term", "term")];
   const click = CLICK.exec(address)?.[1] ?? null;
+  const test = /^[a-z0-9]{4,20}\.[ab]$/.exec(tags.get("ol_test") ?? "")?.[0] ?? null;
   // The site's own address is not where someone came from.
   const [from, here] = [hostOf(text(page["referrer"]) ?? undefined), hostOf(text(page["url"]) ?? undefined)];
   // A campaign is enough on its own, as the click id is only on the page the ad opened.
   const by = [source, medium, campaign].filter(Boolean).join("|") || (click ? `click ${click}` : null);
-  return { source, medium, campaign, content, term, click, host: from && from !== here && !own.has(from) ? from.slice(0, 253) : null, says: ctx["page"] !== undefined || ctx["campaign"] !== undefined, by };
+  return { source, medium, campaign, content, term, click, test, host: from && from !== here && !own.has(from) ? from.slice(0, 253) : null, says: ctx["page"] !== undefined || ctx["campaign"] !== undefined, by };
 }
 
 // What is known of the visit itself, and not of how it came.
@@ -87,6 +88,7 @@ export function onVisit(last: Visit | undefined, e: Seen, own?: ReadonlySet<stri
   last.country ??= now.country;
   if (now.exit) [last.exitSite, last.exit] = [now.exitSite, now.exit];
   last.pages += now.pages;
+  last.test ??= came.test;
   if (says && !last.landed) Object.assign(last, how, { landed: true });
   if (e.at > last.until) last.until = e.at;
   last.said = says;
@@ -117,15 +119,15 @@ export async function keepVisits(tx: Tx, ws: string, seen: Seen[]): Promise<void
 async function write(tx: Tx, ws: string, list: Visit[]): Promise<void> {
   const col = <T>(l: Visit[], f: (v: Visit) => T, type: string) => sql`${sql.param(l.map(f))}::${sql.raw(type)}[]`;
   const all = (l: Visit[]): SQL =>
-    sql.join([col(l, (v) => v.until.toISOString(), "timestamptz"), col(l, (v) => v.source, "text"), col(l, (v) => v.medium, "text"), col(l, (v) => v.campaign, "text"), col(l, (v) => v.click, "text"), col(l, (v) => v.host, "text"), col(l, (v) => v.content, "text"), col(l, (v) => v.term, "text"), col(l, (v) => v.page, "text"), col(l, (v) => v.exit, "text"), col(l, (v) => v.pages, "int"), col(l, (v) => v.site, "text"), col(l, (v) => v.exitSite, "text"), col(l, (v) => v.device, "text"), col(l, (v) => v.country, "text"), col(l, (v) => v.landed, "boolean"), col(l, (v) => v.said, "boolean"), col(l, (v) => v.held, "text")], sql`, `);
+    sql.join([col(l, (v) => v.until.toISOString(), "timestamptz"), col(l, (v) => v.source, "text"), col(l, (v) => v.medium, "text"), col(l, (v) => v.campaign, "text"), col(l, (v) => v.click, "text"), col(l, (v) => v.host, "text"), col(l, (v) => v.content, "text"), col(l, (v) => v.term, "text"), col(l, (v) => v.page, "text"), col(l, (v) => v.exit, "text"), col(l, (v) => v.pages, "int"), col(l, (v) => v.site, "text"), col(l, (v) => v.exitSite, "text"), col(l, (v) => v.test, "text"), col(l, (v) => v.device, "text"), col(l, (v) => v.country, "text"), col(l, (v) => v.landed, "boolean"), col(l, (v) => v.said, "boolean"), col(l, (v) => v.held, "text")], sql`, `);
   const old = list.filter((v) => v.id !== null);
   if (old.length)
-    await tx.execute(sql`update visits v set until = x.until, source = x.source, medium = x.medium, campaign = x.campaign, click = x.click, host = x.host, content = x.content, term = x.term, page = x.page, exit = x.exit, pages = x.pages, site = x.site, exit_site = x.exit_site, device = x.device, country = x.country, landed = x.landed, said = x.said, held = x.held
-      from unnest(${col(old, (v) => v.id, "bigint")}, ${all(old)}) x(id, until, source, medium, campaign, click, host, content, term, page, exit, pages, site, exit_site, device, country, landed, said, held) where v.id = x.id`);
+    await tx.execute(sql`update visits v set until = x.until, source = x.source, medium = x.medium, campaign = x.campaign, click = x.click, host = x.host, content = x.content, term = x.term, page = x.page, exit = x.exit, pages = x.pages, site = x.site, exit_site = x.exit_site, test = x.test, device = x.device, country = x.country, landed = x.landed, said = x.said, held = x.held
+      from unnest(${col(old, (v) => v.id, "bigint")}, ${all(old)}) x(id, until, source, medium, campaign, click, host, content, term, page, exit, pages, site, exit_site, test, device, country, landed, said, held) where v.id = x.id`);
   const made = list.filter((v) => v.id === null);
   for (let i = 0; i < made.length; i += 5_000) {
     const part = made.slice(i, i + 5_000);
-    await tx.execute(sql`insert into visits (workspace_id, person, at, until, source, medium, campaign, click, host, content, term, page, exit, pages, site, exit_site, device, country, landed, said, held)
+    await tx.execute(sql`insert into visits (workspace_id, person, at, until, source, medium, campaign, click, host, content, term, page, exit, pages, site, exit_site, test, device, country, landed, said, held)
       select ${ws}, x.* from unnest(${col(part, (v) => v.person, "text")}, ${col(part, (v) => v.at.toISOString(), "timestamptz")}, ${all(part)}) x`);
   }
 }

@@ -1,5 +1,5 @@
-import { adCosts, asSystem, events, fxRates, sources } from "@olanva/db";
-import { channelOf, workOut } from "@olanva/insights";
+import { adCosts, asSystem, events, fxRates, pageTests, sources } from "@olanva/db";
+import { channelOf, verdict, workOut } from "@olanva/insights";
 import { seedSource } from "@olanva/testkit";
 import { and, eq, sql } from "drizzle-orm";
 import { generateKeyPairSync } from "node:crypto";
@@ -667,6 +667,41 @@ test("B334 someone is told once when orders fall well under their usual, when an
   at = Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth() + 1, 20);
   await check();
   expect(mails.at(-1)).toMatch(/of 1,000,000 in orders this month\. At this pace it ends at .*, short of your goal\.$/);
+});
+
+test("B335 two pages behind one link are compared by what people went on to do, and the better one is kept", async () => {
+  const s = await setup();
+  await s.mia.put(`${s.path}/settings`, { currency: "USD" });
+  const made = await s.mia.post(`${s.path}/page-tests`, { name: "Spring", a: "https://shop.example/a", b: "https://shop.example/b" });
+  expect(made.status).toBe(201);
+  const code = made.body.url.split("/l/")[1];
+  const list = async () => (await s.mia.get(`${s.path}/page-tests`)).body.tests;
+  // It started a while ago.
+  await asSystem(h.t.db, (tx) => tx.update(pageTests).set({ startedAt: new Date(now - 10 * DAY) }).where(eq(pageTests.workspaceId, s.ws)));
+  const shown = (arm: string) => `https://shop.example/${arm}?ol_test=${code}.${arm}`;
+  await s.visit("one", 5, { url: shown("a") }, [order(20, "t1")]);
+  // Saw the other one later, and still counts for the first.
+  await s.visit("one", 4, { url: shown("b") }, [order(5, "t2")]);
+  await s.visit("two", 5, { url: shown("b") });
+  // Bought before they were shown anything.
+  await s.visit("three", 6, {}, [order(50, "t3")]);
+  await s.visit("three", 5, { url: shown("b") });
+  expect(await list()).toMatchObject([{ state: "early", a: { visitors: 1, did: 1, sales: 25 }, b: { visitors: 2, did: 0, sales: 0 } }]);
+
+  const [link] = (await s.mia.get(`${s.path}/short-links`)).body.links;
+  expect((await s.mia.patch(`${s.path}/short-links/${link.id}`, { to: "https://shop.example/c" })).status).toBe(409);
+  const [{ id }] = await list();
+  expect((await s.mia.del(`${s.path}/page-tests/${id}`)).status).toBe(409);
+  expect((await s.mia.post(`${s.path}/page-tests/${id}/end`, { keep: "b" })).status).toBe(204);
+  expect(await list()).toMatchObject([{ kept: "b" }]);
+  expect((await s.mia.get(`${s.path}/short-links`)).body.links[0].to).toBe("https://shop.example/b");
+  expect((await s.mia.del(`${s.path}/page-tests/${id}`)).status).toBe(204);
+
+  const arm = (visitors: number, did: number) => ({ visitors, did, sales: 0 });
+  expect(verdict(arm(90, 40), arm(5000, 40)).state).toBe("early");
+  expect(verdict(arm(3000, 90), arm(3000, 100)).state).toBe("close");
+  expect(verdict(arm(3000, 90), arm(3000, 150)).state).toBe("b");
+  expect(verdict(arm(3000, 150), arm(3000, 90)).state).toBe("a");
 });
 
 test("B319 B321 any whole days can be asked for, where the viewer is, and who is here now", async () => {

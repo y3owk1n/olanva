@@ -721,10 +721,30 @@ export const shortLinks = pgTable(
     base: text().notNull(),
     name: text().notNull(),
     to: text().notNull(),
+    // The other page, while the link is testing the two (B335).
+    other: text(),
     createdBy: text().notNull(),
     createdAt: timestamp({ withTimezone: true }).notNull(),
   },
   (t) => [uniqueIndex().on(t.code), index().on(t.workspaceId)],
+);
+// B335: two pages behind a short link. kept is the one everyone gets since it ended.
+export const pageTests = pgTable(
+  "page_tests",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    workspaceId: uuid().notNull().references(() => workspaces.id),
+    linkId: uuid().notNull().references(() => shortLinks.id, { onDelete: "cascade" }),
+    name: text().notNull(),
+    a: text().notNull(),
+    b: text().notNull(),
+    side: text({ enum: ["shop", "leads"] }).notNull(),
+    startedAt: timestamp({ withTimezone: true }).notNull(),
+    endedAt: timestamp({ withTimezone: true }),
+    kept: text({ enum: ["a", "b"] }),
+    createdBy: text().notNull(),
+  },
+  (t) => [index().on(t.workspaceId), index().on(t.linkId)],
 );
 export const shortLinkDays = pgTable(
   "short_link_days",
@@ -889,6 +909,8 @@ export const visits = pgTable(
     // Which of the business's own sites it began on, and which it was last on (B329).
     site: text(),
     exitSite: text(),
+    // The test whose link they came by and the page it gave them, as code.a (B335).
+    test: text(),
     // phone, tablet or computer, and a country as two letters (B317).
     device: text(),
     country: text(),

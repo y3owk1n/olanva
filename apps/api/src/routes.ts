@@ -8,6 +8,7 @@ import { access, apiKeys, asSystem, auditLog, configVersions, connections, hashS
 import { manifestSchema } from "@olanva/plugins";
 import { goalRoutes } from "./goals.js";
 import { landingRoutes } from "./landing.js";
+import { pageTestRoutes } from "./page-tests.js";
 import { linkRoutes } from "./links.js";
 import { shareRoutes } from "./shares.js";
 import { snippet } from "@olanva/recipes";
@@ -194,7 +195,7 @@ export function routes(deps: ApiDeps) {
       return r?.at ?? "";
     });
     w.use("*", changes);
-    for (const page of ["performance", "breakdown", "returning", "times", "journeys", "landing-pages", "goals", "companies", "reach", "health", "matching", "event-names", "trait-names"]) w.use(`/${page}`, answers);
+    for (const page of ["performance", "breakdown", "returning", "times", "journeys", "landing-pages", "page-tests", "goals", "companies", "reach", "health", "matching", "event-names", "trait-names"]) w.use(`/${page}`, answers);
   }
 
   w.get("/draft", async (c) => c.json(await c.get("ws")((tx) => draftView(deps, tx, c.get("member").workspaceId))));
@@ -583,6 +584,7 @@ export function routes(deps: ApiDeps) {
   w.route("/", shareRoutes(deps));
   w.route("/", linkRoutes(deps));
   w.route("/", landingRoutes(deps));
+  w.route("/", pageTestRoutes(deps));
   w.route("/", goalRoutes(deps));
   api.route("/w/:ws", w);
   return api;

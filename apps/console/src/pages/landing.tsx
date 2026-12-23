@@ -8,6 +8,7 @@ import { Confirm } from "@/components/confirm";
 import { CopyButton } from "@/components/copy-button";
 import { SidePicker } from "@/components/kind-picker";
 import { Mark, markOf } from "@/components/logo";
+import { PageTests, StartTest } from "@/components/page-tests";
 import { RangePicker } from "@/components/range-picker";
 import { TextField } from "@/components/text-field";
 import { Button } from "@/components/ui/button";
@@ -34,6 +35,7 @@ export function LandingPages() {
   const { days, view, set } = useRange();
   const q = useLanding(days, view);
   const [adding, setAdding] = useAsked("add");
+  const [testing, setTesting] = useState<string>();
   const edit = can(ws, "edit");
   if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
   const r = q.data;
@@ -79,11 +81,15 @@ export function LandingPages() {
           )}
         </Empty>
       ) : (
+        <>
+        <PageTests />
         <ul aria-label="Landing pages" className={cn("divide-y rounded-xl border bg-card transition-opacity duration-200", q.isPlaceholderData && "opacity-60")}>
           {r.pages.map((p) => (
-            <Row key={p.id} p={p} kind={r.kind} currency={r.currency} days={days} span={spanOf(r)} again={again} />
+            <Row key={p.id} p={p} kind={r.kind} currency={r.currency} days={days} span={spanOf(r)} again={again} test={() => setTesting(p.id)} />
           ))}
         </ul>
+        <StartTest key={testing} page={r.pages.find((p) => p.id === testing)} pages={r.pages} onClose={() => setTesting(undefined)} />
+        </>
       )}
       {edit && r && r.ideas.length > 0 && (
         <section aria-labelledby="ideas" className="mt-6 rounded-xl border bg-card p-5 md:p-6">
@@ -136,8 +142,8 @@ function AddPage({ open, onOpenChange, add }: { open: boolean; onOpenChange: (o:
   );
 }
 
-type RowProps = { p: LandingPage; kind: "shop" | "leads"; currency: string | null; days: string; span: string; again: () => Promise<unknown> };
-function Row({ p, kind, currency, days, span, again }: RowProps) {
+type RowProps = { p: LandingPage; kind: "shop" | "leads"; currency: string | null; days: string; span: string; again: () => Promise<unknown>; test: () => void };
+function Row({ p, kind, currency, days, span, again, test }: RowProps) {
   const { ws, path } = useWorkspace();
   const [renaming, setRenaming] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -177,6 +183,7 @@ function Row({ p, kind, currency, days, span, again }: RowProps) {
                 <DropdownMenuItem asChild>
                   <Link to={`/w/${ws.id}/tracking?${new URLSearchParams({ do: "track", page: p.url })}`}>Track something on it</Link>
                 </DropdownMenuItem>
+                <DropdownMenuItem onSelect={test}>Test it against another page</DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onSelect={() => setRenaming(true)}>Rename</DropdownMenuItem>
                 <DropdownMenuItem variant="destructive" onSelect={() => setRemoving(true)}>

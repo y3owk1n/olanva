@@ -117,3 +117,24 @@ test("B332 an email, a phone or a password in a page's address is hidden, and wh
   // Given on purpose, it is what the site meant to send.
   expect((await kept(`${shop}/`, { email: "ada@mail.example", seen: `${shop}/?email=ada@mail.example` })).properties).toMatchObject({ email: "ada@mail.example", seen: `${shop}/?email=hidden` });
 });
+
+test("B335 a link testing two pages gives one person the same one each time, half of them each, and keeps what an ad added", async () => {
+  const { workspaceId } = await seedSource(t.db, "browser", ["https://shop.example"]);
+  await asSystem(t.db, (tx) => tx.insert(shortLinks).values({ workspaceId, code: "splitab", base: "https://shop.example/_e", name: "t", to: "https://shop.example/a?x=1", other: "https://lp.example/b", createdBy: "mia", createdAt: new Date() }));
+  const app = createIngest(t.db);
+  const open = async (agent: string) => new URL((await app.request("/l/splitab?gclid=g1", { headers: { "user-agent": agent } })).headers.get("location")!);
+  // No address to tell people apart by here, as there is no connection, so one is given.
+  const from = async (ip: string) => new URL((await app.request("/l/splitab?gclid=g1", { headers: { "user-agent": "Mozilla/5.0", "x-forwarded-for": ip } }, { incoming: { socket: { remoteAddress: "10.0.0.1" } } })).headers.get("location")!);
+  const arms = { a: 0, b: 0 };
+  for (let i = 0; i < 200; i++) {
+    const ip = `203.0.113.${i}`;
+    const to = await from(ip);
+    const arm = to.searchParams.get("ol_test")!.split(".")[1] as "a" | "b";
+    arms[arm]++;
+    expect(to.searchParams.get("gclid")).toBe("g1");
+    expect(`${to.origin}${to.pathname}`).toBe(arm === "a" ? "https://shop.example/a" : "https://lp.example/b");
+    if (i < 20) expect((await from(ip)).href).toBe(to.href);
+  }
+  expect(Math.min(arms.a, arms.b)).toBeGreaterThan(60);
+  expect((await open("Mozilla/5.0")).searchParams.get("ol_test")).toMatch(/^splitab\.[ab]$/);
+});

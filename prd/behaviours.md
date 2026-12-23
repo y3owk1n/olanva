@@ -800,6 +800,11 @@ payload a destination module produces. The tag is the build order step in
   the week usually bring, beyond chance, a campaign that cost a given amount in a week and brought
   nothing, and a goal the month is heading short of. Each is looked at once a day, in the morning
   where the business is, and told once while it lasts. Something new is told again.
+- B335 [12] Two landing pages can be tested behind one short link. Half of the people who open it
+  get each, the same person gets the same one, and nothing is kept to do that. Each person counts
+  for the page they were given first, by whether they bought or became a lead after. It names a
+  better page only when chance would do it less than 1 time in 20, however often it is looked
+  at. Keeping one ends the test, and the link goes on working.
 - B321 [12] Performance says how many people did something on the site in the last five minutes,
   what they look at, how they came and from which countries.
 - B322 [12] Someone who may edit notes what happened on a day, and it stands on Performance's
