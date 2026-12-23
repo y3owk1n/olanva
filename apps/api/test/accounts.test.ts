@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
-import { createAuth, ssoFromEnv } from "@olanva/auth";
+import { createAuth, firstCode, ssoFromEnv } from "@olanva/auth";
 import { asSystem, instanceSettings } from "@olanva/db";
 import { catalogue } from "@olanva/catalogue";
 import { createApi, Tail } from "../src/index.js";
@@ -376,7 +376,11 @@ test("B301 people sign in through their company, only into an account they have,
       tail: new Tail(h.t.db),
       sso,
     });
-    expect(await (await app.request("/api/sign-in")).json()).toEqual({ password: false, company: "Acme" });
+    expect(await (await app.request("/api/sign-in")).json()).toEqual({
+      password: false,
+      company: "Acme",
+      first: false,
+    });
     const zoe = await add("zoe");
     expect(
       (await post(app, "/api/auth/sign-in/email", { email: zoe.email, password: zoe.password })).status,
@@ -523,4 +527,35 @@ test("B304 monitoring reads what is waiting with its own token, and nothing else
   expect(ok.status).toBe(200);
   expect(await ok.text()).toMatch(/^olanva_events_waiting \d+$/m);
   expect((await createApi(deps).request("/metrics", { headers: { authorization: "Bearer s3cret" } })).status).toBe(404);
+});
+
+test("B384 while nobody has an account, the code from the logs makes the first one, once, and tries are counted", async () => {
+  const fresh = await harness(() => new Date(clock));
+  try {
+    const code = firstCode(fresh.auth.options.secret);
+    const make = (b: object) =>
+      post(fresh.app, "/api/first-account", { code, email: "ann@shop.example", password: "a long password", ...b });
+    const first = async () => ((await (await fresh.app.request("/api/sign-in")).json()) as { first: boolean }).first;
+    expect(await first()).toBe(true);
+    expect((await make({ code: "0000-0000-0000" })).status).toBe(403);
+    expect((await make({ password: "short" })).status).toBe(400);
+    expect(
+      (await fresh.app.request("/api/first-account", { method: "POST", body: JSON.stringify({ code }) })).status,
+    ).toBe(400);
+
+    // Two at once with the code, typed as people do. One is first.
+    const both = await Promise.all([make({ code: code.toLowerCase() }), make({ email: "bob@shop.example" })]);
+    expect(both.map((r) => r.status).sort()).toEqual([201, 409]);
+    expect(await first()).toBe(false);
+    const { rows } = await fresh.t.db.$client.query(`select email, role from auth."user"`);
+    expect(rows).toEqual([{ email: expect.any(String), role: "admin" }]);
+    const [one] = rows as { email: string }[];
+    const inside = await post(fresh.app, "/api/auth/sign-in/email", { email: one!.email, password: "a long password" });
+    expect(inside.status).toBe(200);
+
+    for (let i = 0; i < 8; i++) await make({ code: "0000-0000-0000" });
+    expect((await make({})).status).toBe(429);
+  } finally {
+    await fresh.close();
+  }
 });

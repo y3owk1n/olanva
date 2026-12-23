@@ -104,6 +104,9 @@ export type Reach = {
   batches: { destination: string; through: string | null; error: string | null }[];
 };
 
+// What the sign-in page offers. first: nobody has an account yet (B384).
+export type SignInWays = { password: boolean; company: string | null; first: boolean };
+
 export type Account = {
   id: string;
   email: string;

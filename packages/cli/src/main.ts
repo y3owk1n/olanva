@@ -288,7 +288,7 @@ async function main(argv: string[]): Promise<void> {
 
   try {
     if (noun === "admin" && verb === "create") {
-      // The first instance admin comes from the server, so nobody can claim a new console from the web.
+      // Another instance admin, or one again when none can sign in. The first is made in the browser (B384).
       const email = values.email ?? fail("--email is required");
       const auth = createAuth({
         pool: db.$client,

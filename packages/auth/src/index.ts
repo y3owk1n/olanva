@@ -6,6 +6,8 @@ import { twoFactor } from "better-auth/plugins/two-factor";
 import { PostgresDialect } from "kysely";
 import type { Pool } from "pg";
 
+export * from "./first.js";
+
 export type AuthSettings = {
   pool: Pool;
   // OLANVA_AUTH_SECRET
