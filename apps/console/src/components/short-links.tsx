@@ -17,7 +17,7 @@ import { call, get } from "@/lib/api";
 import { count } from "@/lib/format";
 import { can, showError, useWorkspace } from "@/lib/workspace";
 
-export type ShortLink = {
+type ShortLink = {
   id: string;
   url: string;
   name: string;

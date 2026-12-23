@@ -1,17 +1,21 @@
-import { BuyersPicker, KindPicker } from "@/components/kind-picker";
-import { SetupSettings } from "@/components/setup";
-import { MoneySettings } from "@/components/money-settings";
-import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Navigate, useSearchParams } from "react-router";
 import { KeyRound } from "lucide-react";
+import { type FormEvent, useState } from "react";
+import { Navigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
+import { PageHeader } from "@/app/shell";
+import { AccessList, AddPerson, type Given } from "@/components/access-list";
+import { AskAssistant } from "@/components/ask-assistant";
 import { Confirm } from "@/components/confirm";
-import { CopyButton } from "@/components/copy-button";
+import { BuyersPicker, KindPicker } from "@/components/kind-picker";
+import { MoneySettings } from "@/components/money-settings";
+import { atLeast } from "@/components/rules";
+import { Section, Shown } from "@/components/section";
+import { SetupSettings } from "@/components/setup";
+import { TextField } from "@/components/text-field";
 import { Button } from "@/components/ui/button";
-import { FieldDescription, FieldGroup, Field as UiField, FieldLabel } from "@/components/ui/field";
+import { FieldDescription, FieldGroup, FieldLabel, Field as UiField } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import {
   Item,
   ItemActions,
@@ -24,14 +28,9 @@ import {
 } from "@/components/ui/item";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { PageHeader } from "@/app/shell";
-import { call, get, type ApiKey, type MemberRow, type Workspace } from "@/lib/api";
+import { type ApiKey, type MemberRow, type Workspace, call, get } from "@/lib/api";
 import { ago } from "@/lib/format";
-import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
-import { atLeast } from "@/components/rules";
-import { TextField } from "@/components/text-field";
-import { AskAssistant } from "@/components/ask-assistant";
-import { AccessList, AddPerson, type Given } from "@/components/access-list";
+import { Failed, can, showError, useWorkspace } from "@/lib/workspace";
 
 export function Settings() {
   const [params, setParams] = useSearchParams();
@@ -65,36 +64,6 @@ export function Settings() {
         </TabsContent>
       </Tabs>
     </>
-  );
-}
-
-export function Section({
-  id,
-  title,
-  lede,
-  action,
-  children,
-}: {
-  id: string;
-  title: string;
-  lede?: string | undefined;
-  action?: React.ReactNode;
-  children: React.ReactNode;
-}) {
-  return (
-    <section aria-labelledby={id}>
-      {/* The tab already names the section on screen. */}
-      <h2 id={id} className="sr-only">
-        {title}
-      </h2>
-      {(lede || action) && (
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          {lede ? <p className="max-w-[62ch] text-sm text-muted-foreground">{lede}</p> : <span />}
-          {action}
-        </div>
-      )}
-      {children}
-    </section>
   );
 }
 
@@ -200,27 +169,6 @@ function Members() {
         remove={(m) => void tell(() => call("DELETE", `${path}/members/${m.userId}`))}
       />
     </Section>
-  );
-}
-
-export function Shown({ title, value, note }: { title: string; value: string; note: string }) {
-  return (
-    <UiField>
-      <FieldLabel>{title}</FieldLabel>
-      <InputGroup>
-        <InputGroupInput
-          readOnly
-          value={value}
-          aria-label={title}
-          onFocus={(e) => e.currentTarget.select()}
-          className="font-mono text-xs"
-        />
-        <InputGroupAddon align="inline-end">
-          <CopyButton value={value} label={`Copy the ${title.toLowerCase()}`} />
-        </InputGroupAddon>
-      </InputGroup>
-      <FieldDescription>{note}</FieldDescription>
-    </UiField>
   );
 }
 

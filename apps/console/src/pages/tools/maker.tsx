@@ -1,10 +1,10 @@
-import { useMemo, useState, type ReactNode } from "react";
-import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
+import { STANDARD_EVENTS } from "@olanva/plugin-kit/standard";
+import { type ToolFile, VALUES, type ValueId, hostOf, sampleBody, toolFileSchema } from "@olanva/plugin-kit/tool-file";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ClipboardPaste, Plus, X } from "lucide-react";
+import { type ReactNode, useMemo, useState } from "react";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
-import { hostOf, sampleBody, toolFileSchema, VALUES, type ToolFile, type ValueId } from "@olanva/plugin-kit/tool-file";
-import { STANDARD_EVENTS } from "@olanva/plugin-kit/standard";
 import { Bare } from "@/app/bare";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -26,12 +26,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { purposeLabel } from "@/lib/format";
 import { addFile, openFile, ownWork, readFile } from "@/lib/plugin-file";
-import { BLANK, fromExample, fromFile, nameOf, toFile, type Draft, type FieldRow, type Holds } from "@/lib/tool-maker";
+import { BLANK, type Draft, type FieldRow, type Holds, fromExample, fromFile, nameOf, toFile } from "@/lib/tool-maker";
+import { CATEGORY } from "@/lib/tools";
 import { cn } from "@/lib/utils";
 import { showError, useMe } from "@/lib/workspace";
-import { CATEGORY } from "./destinations";
 
 const GROUPS = [...new Set(VALUES.map((v) => v.group))];
+
 const bump = (v: string) => v.replace(/\d+$/, (n) => String(Number(n) + 1));
 
 // B285: a tool made with no code: where it takes events, its key, and what it gets, with what
@@ -366,6 +367,7 @@ function Example({ onRead }: { onRead: (d: Partial<Draft>) => void }) {
 }
 
 const pickOf = (h: Holds) => (h.kind === "value" ? h.value : h.kind);
+
 function Fields({ rows, onChange, tried }: { rows: FieldRow[]; onChange: (r: FieldRow[]) => void; tried: boolean }) {
   const change = (i: number, x: Partial<FieldRow>) => onChange(rows.map((r, k) => (k === i ? { ...r, ...x } : r)));
   return (

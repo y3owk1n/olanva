@@ -46,7 +46,57 @@
   },
   "overrides": [
     // shadcn's own.
-    { "files": ["apps/console/src/components/ui/**"], "rules": { "jsx-a11y/click-events-have-key-events": "off" } }
+    { "files": ["apps/console/src/components/ui/**"], "rules": { "jsx-a11y/click-events-have-key-events": "off" } },
+    // Who may use whom (D72). Tests may use anything.
+    {
+      "files": ["apps/*/src/**", "packages/*/src/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@olanva/api", "@olanva/ingest", "@olanva/worker", "@olanva/console"],
+                "message": "An app is used by nobody. Move what both need to a package."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    { "files": ["apps/seed/src/**"], "rules": { "eslint/no-restricted-imports": "off" } },
+    {
+      "files": ["apps/console/src/{app,components,lib}/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@/pages/*"],
+                "message": "Pages use these, never the other way. Move it to components or lib."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["integrations/*/src/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@olanva/*", "!@olanva/plugin-kit"],
+                "message": "A built-in tool is made as any plugin is, with the kit alone (D37)."
+              }
+            ]
+          }
+        ]
+      }
+    }
   ],
   "ignorePatterns": ["**/dist/**", "packages/db/migrations/**", "apps/seed/shop/**"]
 }

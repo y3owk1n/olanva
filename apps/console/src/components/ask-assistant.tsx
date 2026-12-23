@@ -5,7 +5,7 @@ import { CopyButton } from "@/components/copy-button";
 import { Button } from "@/components/ui/button";
 import { call } from "@/lib/api";
 import { showError, useWorkspace } from "@/lib/workspace";
-import { Section, Shown } from "@/pages/settings";
+import { Section, Shown } from "@/components/section";
 
 const ASK = [
   "Which campaign paid off best last month?",

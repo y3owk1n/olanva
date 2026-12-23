@@ -12,7 +12,7 @@ import { ago, plural } from "@/lib/format";
 import { money, useCompanies, useRange, type Company } from "@/lib/insights";
 import { cn } from "@/lib/utils";
 import { Failed } from "@/lib/workspace";
-import { RangePicker } from "./performance";
+import { RangePicker } from "@/components/range-picker";
 import { Face } from "@/components/face";
 
 const STAGE: Record<NonNullable<Company["stage"]>, { label: string; tone: string }> = {

@@ -6,8 +6,9 @@ import { get, type Health, type Source } from "@/lib/api";
 import { count, deliveries, sourceName } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useDraft, useWorkspace } from "@/lib/workspace";
-import { KindIcon, useCatalogue } from "@/pages/destinations";
-import { SourceLogo } from "@/pages/sources";
+import { KindIcon } from "@/components/tool-icon";
+import { useCatalogue } from "@/lib/tools";
+import { SourceLogo } from "@/components/source-logo";
 
 const ROW = 64;
 const SOURCE_KIND: Record<Source["type"], string> = {
@@ -26,7 +27,7 @@ type Route = {
 };
 
 // What the draft bar just published, so the map can light those routes.
-export type JustPublished = { items: string[]; at: number };
+type JustPublished = { items: string[]; at: number };
 
 // Sources into one stream that fans out to each destination, with the last 24 hours on each line.
 export function RouteMap() {

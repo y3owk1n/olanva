@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 import { useWorkspace } from "@/lib/workspace";
 
 // values: the few a trait has, when it has only a few.
-export type KnownTrait = { name: string; people: number; values: string[] | null };
+type KnownTrait = { name: string; people: number; values: string[] | null };
 export function useTraits() {
   const { path } = useWorkspace();
   return useQuery({

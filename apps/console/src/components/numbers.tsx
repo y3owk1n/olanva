@@ -18,9 +18,7 @@ type Metric = {
 const compact = (n: number) =>
   new Intl.NumberFormat("en", { notation: n >= 10_000 ? "compact" : "standard", maximumFractionDigits: 1 }).format(n);
 
-export function metricsOf(
-  p: Pick<Performance, "kind" | "currency" | "totals" | "spend" | "profit" | "only">,
-): Metric[] {
+function metricsOf(p: Pick<Performance, "kind" | "currency" | "totals" | "spend" | "profit" | "only">): Metric[] {
   // Spending more is neither good nor bad, so its move has no colour.
   const spend: Metric[] = p.spend
     ? [
@@ -322,7 +320,7 @@ export function Numbers({
 }
 
 // How a number moved against the same time before.
-export function Moved({
+function Moved({
   now,
   before,
   plain = false,

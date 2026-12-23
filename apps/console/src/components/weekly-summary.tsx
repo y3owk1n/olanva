@@ -63,7 +63,7 @@ const chatOf = (url: string): keyof typeof CHAT | undefined =>
 const onItsWay = (s: Saved | null | undefined) =>
   !!s && (s.asked || (s.lastResult !== null && !Object.keys(s.lastResult).length));
 
-export function useSummary() {
+function useSummary() {
   const { path, ws } = useWorkspace();
   // Only shown to someone who may change it.
   return useQuery({

@@ -13,7 +13,7 @@ type Answer = {
   everywhere?: Rules;
   behind: { id: string; name: string; tools: string[]; approvers: number }[];
 };
-export const APPROVALS: Record<Rules["approvals"], string> = {
+const APPROVALS: Record<Rules["approvals"], string> = {
   off: "Up to each workspace",
   protected: "For ad platforms, conversion events and consent",
   all: "For every change",

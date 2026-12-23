@@ -1,9 +1,9 @@
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { AtSign, Check, Globe, IdCard, Phone, Plus, UsersRound, X, type LucideIcon } from "lucide-react";
 import { DEFAULT_IDENTITY } from "@olanva/consent";
+import { AtSign, Check, Globe, IdCard, type LucideIcon, Phone, Plus, UsersRound, X } from "lucide-react";
+import { useState } from "react";
 import { PageHeader } from "@/app/shell";
-import { called, PersonCard, useMatching, type Id, type Matched } from "@/components/people-match";
+import { Card } from "@/components/card";
+import { type Id, PersonCard, called, useMatching } from "@/components/people-match";
 import { TraitPicker } from "@/components/trait-picker";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
@@ -11,37 +11,13 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { get, type Config } from "@/lib/api";
+import type { Config } from "@/lib/api";
 import { count, plural, sourceName } from "@/lib/format";
+import { type Alike, type Matching, type Why, useMatchingPage } from "@/lib/matching";
 import { traitName } from "@/lib/rule-words";
+import { useSources } from "@/lib/sources";
 import { cn } from "@/lib/utils";
-import { can, Failed, showError, useDraft, useWorkspace } from "@/lib/workspace";
-import { Card } from "./performance";
-import { useSources } from "./sources";
-
-type Why = { kind: "email" | "phone" | "id" | "name" | "browser"; value: string };
-type Alike = { why: Why; a: Matched; b: Matched };
-export type Matching = {
-  known: number;
-  visitors: number;
-  emails: number;
-  phones: number;
-  accounts: number;
-  browsers: number;
-  several: number;
-  apart: number;
-  currency: string | null;
-  more: number;
-  alike: Alike[];
-};
-export function useMatchingPage() {
-  const { path } = useWorkspace();
-  return useQuery({
-    queryKey: ["matching", path],
-    queryFn: () => get<Matching>(`${path}/matching`),
-    staleTime: 60_000,
-  });
-}
+import { Failed, can, showError, useDraft, useWorkspace } from "@/lib/workspace";
 
 const WHY: Record<Why["kind"], (v: string) => string> = {
   email: (v) => `Both used ${v}`,
@@ -104,6 +80,7 @@ const LEFT: { key: "emails" | "phones" | "accounts" | "browsers"; one: string; i
   { key: "accounts", one: "account", icon: IdCard },
   { key: "browsers", one: "browser", icon: Globe },
 ];
+
 const ROW = 60;
 
 // Everything people were known by, flowing into the people they are.
@@ -266,7 +243,9 @@ function Two({ p, currency, edit }: { p: Alike; currency: string | null; edit: b
 }
 
 type Identity = Partial<NonNullable<Config["identity"]>>;
+
 const USUAL = 5;
+
 const HOW_MANY = [1, 2, USUAL, 10];
 
 // B281: what joins people by itself, in the draft as every other setting is.

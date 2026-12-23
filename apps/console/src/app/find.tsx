@@ -40,8 +40,8 @@ import { setLook, useDark } from "@/lib/look";
 import { fit, SLIP } from "@/lib/match";
 import { Mark, markOf } from "@/components/logo";
 import { can, useDraft, useWorkspace } from "@/lib/workspace";
-import { useCatalogue } from "@/pages/destinations";
-import { useSources } from "@/pages/sources";
+import { useCatalogue } from "@/lib/tools";
+import { useSources } from "@/lib/sources";
 import { NAV, pagesOf } from "./nav";
 
 // B275. Something to go to or do. to is a place in the workspace, or from the start with a slash.

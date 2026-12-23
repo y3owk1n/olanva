@@ -19,7 +19,8 @@ import { heldWords, legOf, SPANS, useReach, type Leg } from "@/lib/reach";
 import { means, send } from "@/lib/tracking";
 import { cn } from "@/lib/utils";
 import { can, Failed, showError, useDraft, useWorkspace } from "@/lib/workspace";
-import { KindIcon, useCatalogue } from "./destinations";
+import { KindIcon } from "@/components/tool-icon";
+import { useCatalogue } from "@/lib/tools";
 
 // B263: every event against every tool, with how many got there and why the rest didn't.
 export function FlowPage() {

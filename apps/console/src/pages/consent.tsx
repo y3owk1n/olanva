@@ -1,15 +1,9 @@
-import { useState, type FormEvent } from "react";
+import { type ConsentItem, DEFAULT_CONSENT, DEFAULT_IDENTITY, type IdentityItem, startAdapter } from "@olanva/consent";
+import { Check, X } from "lucide-react";
+import { type FormEvent, useState } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
-import {
-  DEFAULT_CONSENT,
-  DEFAULT_IDENTITY,
-  startAdapter,
-  type Adapter,
-  type ConsentItem,
-  type IdentityItem,
-} from "@olanva/consent";
-import { Check, X } from "lucide-react";
+import { PageHeader } from "@/app/shell";
 import { Reveal } from "@/components/reveal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,51 +12,13 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/c
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { PageHeader } from "@/app/shell";
 import type { Config } from "@/lib/api";
-import { SavedInput } from "@/lib/saved-input";
+import { type Kind, TOOLS } from "@/lib/consent-tools";
 import { purposeLabel } from "@/lib/format";
 import { useItemNames } from "@/lib/item-names";
-import { useSources } from "@/pages/sources";
-import { can, Failed, useDraft, useWorkspace } from "@/lib/workspace";
-
-type Kind = Adapter["adapter"];
-
-export const TOOLS: Record<Kind, { label: string; help: string; ids?: string }> = {
-  none: {
-    label: "No consent banner",
-    help: "Every visitor gets the purposes ticked here as the page loads. Only for sites where no law asks for consent.",
-  },
-  api: {
-    label: "Olanva's banner, or our own",
-    help: "Olanva shows a banner for you, or your site's own tells Olanva what each visitor chose.",
-  },
-  tcf: {
-    label: "An IAB TCF banner",
-    help: "Read from the banner's __tcfapi. A purpose here is granted when the visitor consents to every TCF purpose listed for it.",
-    ids: "TCF purpose numbers, such as 1, 8",
-  },
-  gpp: {
-    label: "An IAB GPP banner",
-    help: "Read from the banner's __gpp. European visitors use the TCF numbers. A US visitor's opt-out of sale, sharing or targeted ads withdraws the purposes ticked below.",
-    ids: "TCF purpose numbers, such as 1, 8",
-  },
-  gcm: {
-    label: "Google consent mode",
-    help: "Read from the consent calls your banner makes with gtag. A purpose here is granted when every signal listed for it is granted.",
-    ids: "analytics_storage, ad_storage, ad_user_data, ad_personalization, functionality_storage, personalization_storage, security_storage",
-  },
-  onetrust: {
-    label: "OneTrust",
-    help: "Read from OneTrust's active groups. A purpose here is granted when the visitor allows every group listed for it.",
-    ids: "Group ids, such as C0002",
-  },
-  cookiebot: {
-    label: "Cookiebot",
-    help: "Read from Cookiebot's consent. A purpose here is granted when every category listed for it is allowed.",
-    ids: "preferences, statistics, marketing",
-  },
-};
+import { SavedInput } from "@/lib/saved-input";
+import { useSources } from "@/lib/sources";
+import { Failed, can, useDraft, useWorkspace } from "@/lib/workspace";
 
 const PURPOSE = /^[a-z][a-z0-9_]{0,39}$/;
 

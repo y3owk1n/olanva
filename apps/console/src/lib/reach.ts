@@ -5,7 +5,7 @@ import { arrival, type Arrival } from "@/lib/tracking";
 import { useWorkspace } from "@/lib/workspace";
 
 // B263: what came in, and how much of it reached each destination.
-export type Cell = {
+type Cell = {
   event: string;
   destination: string;
   sent: number;
@@ -15,7 +15,7 @@ export type Cell = {
   held: { purposes: string[] | null; why: string; n: number }[];
   problem: { eventId: string; message: string | null; fix: string | null; at: string } | null;
 };
-export type Reach = {
+type Reach = {
   days: number;
   events: { name: string; count: number; lastSeenAt: string }[];
   cells: Cell[];

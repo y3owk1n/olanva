@@ -25,7 +25,10 @@ import {
 } from "@/lib/insights";
 import { cn } from "@/lib/utils";
 import { can, Failed, useWorkspace } from "@/lib/workspace";
-import { Card, CreditPicker, NothingYet, RangePicker } from "./performance";
+import { Card } from "@/components/card";
+import { CreditPicker } from "@/components/credit-picker";
+import { NothingYet } from "@/components/nothing-yet";
+import { RangePicker } from "@/components/range-picker";
 
 // B248: the way from arriving to buying, and where people leave it.
 export function JourneysPage() {

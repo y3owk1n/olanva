@@ -1,5 +1,5 @@
 import { useDraft } from "@/lib/workspace";
-import { useCatalogue } from "@/pages/destinations";
+import { useCatalogue } from "@/lib/tools";
 
 // What people called each thing a change names, by its path, for itemLabel.
 export function useItemNames(): Record<string, string> {

@@ -1,6 +1,6 @@
 import { Link } from "react-router";
-import { useConnectors } from "@/pages/source";
-import { useSources } from "@/pages/sources";
+import { useConnectors } from "@/lib/tools";
+import { useSources } from "@/lib/sources";
 import { mayUse } from "@/lib/api";
 import { count, plural } from "@/lib/format";
 import { money, percent, share, useHeard, type Model, type Only, type Performance, type Side } from "@/lib/insights";

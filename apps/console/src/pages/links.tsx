@@ -31,7 +31,7 @@ import { call } from "@/lib/api";
 import { Mark, markOf } from "@/components/logo";
 import { can, showError, useWorkspace } from "@/lib/workspace";
 import { homeOf } from "@/lib/format";
-import { useSources } from "./sources";
+import { useSources } from "@/lib/sources";
 
 type Place = { id: string; label: string; icon: LucideIcon; source: string; medium: string; ad?: true };
 

@@ -24,7 +24,7 @@ import { cn } from "@/lib/utils";
 import { can, showError, useWorkspace } from "@/lib/workspace";
 
 type Arm = { url: string; visitors: number; did: number; sales: number };
-export type PageTest = {
+type PageTest = {
   id: string;
   name: string;
   url: string;

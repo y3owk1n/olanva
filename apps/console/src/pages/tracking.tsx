@@ -1,5 +1,3 @@
-import { useEffect, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
 import {
   ArrowRight,
   Check,
@@ -8,35 +6,30 @@ import {
   CircleDashed,
   Clock,
   ListChecks,
+  type LucideIcon,
   MousePointerClick,
   Plus,
   Radio,
   Send,
-  type LucideIcon,
 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { PageHeader } from "@/app/shell";
-import { PersonalTraits, Problems, UNPLANNED, useProblems, type Plan } from "@/components/event-checks";
+import { PersonalTraits, type Plan, Problems, UNPLANNED, useProblems } from "@/components/event-checks";
 import { useEventNames } from "@/components/event-picker";
 import { SiteChoice } from "@/components/site-choice";
-import { decode, describe, onSite, openSite, source, type Handed } from "@/components/site-rules";
-import { SitePage, TrackSomething } from "@/components/track-something";
+import { type Handed, decode, describe, onSite, source } from "@/components/site-rules";
+import { TrackSomething } from "@/components/track-something";
+import { TryIt } from "@/components/try-it";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ago, count, plural } from "@/lib/format";
-import { means, ruleId, ruleName, track, type Stage, type Tracked } from "@/lib/tracking";
 import { useAsked } from "@/lib/asked";
+import { ago, count, plural } from "@/lib/format";
+import { type Stage, type Tracked, means, ruleId, ruleName, track } from "@/lib/tracking";
 import { cn } from "@/lib/utils";
-import { can, Failed, useDraft, useWorkspace } from "@/lib/workspace";
+import { Failed, can, useDraft, useWorkspace } from "@/lib/workspace";
 
 const STAGE: Record<Stage, { icon: LucideIcon; tone: string; text: (t: Tracked) => string; next?: string }> = {
   missing: {
@@ -326,34 +319,6 @@ function Group({
         })}
       </ul>
     </section>
-  );
-}
-
-// B163: what the draft's rules would send on a page, without sending it.
-export function TryIt() {
-  const { path } = useWorkspace();
-  const [open, setOpen] = useState(false);
-  return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button variant="outline">
-          <MousePointerClick /> Try it on your site
-        </Button>
-      </DialogTrigger>
-      <DialogContent className="sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>Try it on your site</DialogTitle>
-          <DialogDescription>
-            Use your site as a visitor would, and see what would be sent. Nothing really is.
-          </DialogDescription>
-        </DialogHeader>
-        <SitePage
-          action="Try it there"
-          hint="Opens in a new tab. The link works once, for 10 minutes."
-          onOpen={async (url) => (await openSite(path, { mode: "test", url })) && setOpen(false)}
-        />
-      </DialogContent>
-    </Dialog>
   );
 }
 

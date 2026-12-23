@@ -22,7 +22,7 @@ import type { CodelessRule, PlanEntry } from "@/lib/api";
 import { count, homeOf } from "@/lib/format";
 import { COMMON, FROM_BACKEND, means, ruleId } from "@/lib/tracking";
 import { useDraft, useWorkspace } from "@/lib/workspace";
-import { useSources } from "@/pages/sources";
+import { useSources } from "@/lib/sources";
 
 type Way = "point" | "page" | "app" | "developer" | "gtm" | "hand";
 const NAME = /^\S(.{0,198}\S)?$/;

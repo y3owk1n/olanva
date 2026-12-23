@@ -15,7 +15,7 @@ import { heldBecause, itemLabel, plural } from "@/lib/format";
 import { useItemNames } from "@/lib/item-names";
 import { cn } from "@/lib/utils";
 import { can, showError, useDraft, useWorkspace } from "@/lib/workspace";
-import { useCatalogue } from "@/pages/destinations";
+import { useCatalogue } from "@/lib/tools";
 
 // Every leaf of a config item, by its dotted path.
 function leaves(v: unknown, at = "", out = new Map<string, unknown>()): Map<string, unknown> {

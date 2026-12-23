@@ -39,8 +39,8 @@ import {
 } from "@/lib/insights";
 import { cn } from "@/lib/utils";
 import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
-import { SendToEngineer } from "./home";
-import { useSources } from "./sources";
+import { SendToEngineer } from "@/components/send-to-engineer";
+import { useSources } from "@/lib/sources";
 
 const address = (p: Pick<LandingPage, "site" | "path">) => `${p.site}${p.path === "/" ? "" : p.path}`;
 

@@ -30,7 +30,8 @@ import { ago, eventLabel, sentence, statusWord, when, heldBecause, sourceName } 
 import { Failed, useDraft, useWorkspace } from "@/lib/workspace";
 import { useEventNames } from "@/components/event-picker";
 import { ShowMore } from "@/components/show-more";
-import { KindIcon, useCatalogue } from "@/pages/destinations";
+import { KindIcon } from "@/components/tool-icon";
+import { useCatalogue } from "@/lib/tools";
 
 type Tailed = {
   src: string;

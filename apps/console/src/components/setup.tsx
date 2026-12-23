@@ -96,7 +96,7 @@ export function SetupParts({
   );
 }
 
-export async function openSetup(file: File): Promise<Setup> {
+async function openSetup(file: File): Promise<Setup> {
   let raw: unknown;
   try {
     raw = JSON.parse(await file.text());

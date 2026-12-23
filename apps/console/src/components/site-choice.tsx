@@ -1,7 +1,7 @@
 import { hostOf } from "@olanva/insights/channels";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useSources } from "@/pages/sources";
+import { useSources } from "@/lib/sources";
 
 // B329: the business's sites, by name and without www.
 export function useSites(): string[] {

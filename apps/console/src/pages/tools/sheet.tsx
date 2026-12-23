@@ -1,10 +1,10 @@
-import { useState, type ReactNode } from "react";
-import { Link } from "react-router";
+import type { Permission } from "@olanva/plugin-kit/permissions";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, Download, Power, ShieldCheck, SquarePen, TriangleAlert } from "lucide-react";
+import { type ReactNode, useState } from "react";
+import { Link } from "react-router";
 import { toast } from "sonner";
-import type { Permission } from "@olanva/plugin-kit/permissions";
-import { AllowTool, names, Permissions, titleOf } from "@/components/allow-tool";
+import { AllowTool, Permissions, names, titleOf } from "@/components/allow-tool";
 import { CodeLink } from "@/components/code-link";
 import { Confirm } from "@/components/confirm";
 import { CopyButton } from "@/components/copy-button";
@@ -25,13 +25,14 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
-import { call, mayUse, type InstalledPlugin, type Latest, type Workspace } from "@/lib/api";
+import { type InstalledPlugin, type Latest, type Workspace, call, mayUse } from "@/lib/api";
 import { when } from "@/lib/format";
-import { addLink, fileUrl, openLink, type Opened } from "@/lib/plugin-file";
+import { type Opened, addLink, fileUrl, openLink } from "@/lib/plugin-file";
 import { can, showError } from "@/lib/workspace";
-import { Port, type Tool } from "./tools";
+import { Port, type Tool } from "@/pages/tools/tool";
 
 type Target = { tool: Tool; package?: undefined } | { tool?: undefined; package: string };
+
 type Shown = {
   target: Target;
   admin: boolean;

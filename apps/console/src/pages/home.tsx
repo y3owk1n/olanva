@@ -1,44 +1,22 @@
+import { useQuery } from "@tanstack/react-query";
+import { Check, Circle } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { useQuery } from "@tanstack/react-query";
-import { Check, Circle, Send } from "lucide-react";
-import { Reveal } from "@/components/reveal";
-import { Attention } from "@/components/attention";
-import { CopyButton } from "@/components/copy-button";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
-import { Progress } from "@/components/ui/progress";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PageHeader } from "@/app/shell";
-import { RouteMap } from "@/pages/route-map";
-import { useSources } from "@/pages/sources";
-import { Numbers } from "@/components/numbers";
+import { Attention } from "@/components/attention";
 import { AlsoSells, SidePicker } from "@/components/kind-picker";
-import { usePerformance, whatChanged, type Side } from "@/lib/insights";
-import { call, get, type Checklist, type ChecklistItem } from "@/lib/api";
-import { ago, when } from "@/lib/format";
+import { Numbers } from "@/components/numbers";
+import { Reveal } from "@/components/reveal";
+import { SendToEngineer } from "@/components/send-to-engineer";
+import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
+import { type Checklist, type ChecklistItem, get } from "@/lib/api";
+import { ago } from "@/lib/format";
+import { type Side, usePerformance, whatChanged } from "@/lib/insights";
+import { useSources } from "@/lib/sources";
 import { cn } from "@/lib/utils";
-import { can, Failed, showError, useDraft, useWorkspace } from "@/lib/workspace";
-
-const PLATFORMS = {
-  auto: "Detect from the site",
-  nextjs: "Next.js",
-  vercel: "Vercel",
-  netlify: "Netlify",
-  cloudflare: "Cloudflare",
-  nginx: "nginx",
-  caddy: "Caddy",
-};
+import { Failed, can, useDraft, useWorkspace } from "@/lib/workspace";
+import { RouteMap } from "@/components/route-map";
 
 export function Home() {
   const { ws, path } = useWorkspace();
@@ -184,30 +162,35 @@ export function Home() {
 // The marketer's next step, as one action, with how far setup has come.
 // Add the site and its tag, track something, add a tool, test it, publish it, then consent. After that they wait on the developer.
 type Next = { title: string; why: string; action?: string; to?: string };
+
 const SITE: Next = {
   title: "Add your website",
   why: "Everything starts with your site's visits. Add it, then put its tag on your pages.",
   action: "Add your website",
   to: "sources",
 };
+
 const TAG: Next = {
   title: "Put the tag on your site",
   why: "One line on every page, and visits start to show. Paste it yourself, or send your developer the link below.",
   action: "Get the tag",
   to: "sources",
 };
+
 const TRACK: Next = {
   title: "Track what matters",
   why: "Pick what you want to know, such as who adds to their cart or gets in touch. Olanva walks you through catching it.",
   action: "Track something",
   to: "tracking",
 };
+
 const ADD: Next = {
   title: "Add your first tool",
   why: "Pick where your events should go, such as Meta or Google Analytics.",
   action: "Add a destination",
   to: "destinations",
 };
+
 const NEXT: Record<string, Next> = {
   tested: {
     title: "Send a test",
@@ -361,89 +344,5 @@ function Steps({ items, fold = false, edit = false }: { items: ChecklistItem[]; 
         </li>
       ))}
     </ol>
-  );
-}
-
-// B171: a link to the install page with the keys and the platform's snippet filled in.
-export function SendToEngineer() {
-  const { path } = useWorkspace();
-  const [platform, setPlatform] = useState("auto");
-  const [link, setLink] = useState<{ url: string; platform: string | null; expiresAt: string }>();
-  const [busy, setBusy] = useState(false);
-
-  async function create() {
-    setBusy(true);
-    try {
-      setLink(await call("POST", `${path}/install-links`, platform === "auto" ? {} : { platform }));
-    } catch (err) {
-      showError(err);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Dialog onOpenChange={(o) => !o && setLink(undefined)}>
-      <DialogTrigger asChild>
-        <Button variant="outline" size="sm">
-          <Send aria-hidden />
-          Send to developer
-        </Button>
-      </DialogTrigger>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Send the install steps</DialogTitle>
-          <DialogDescription>
-            Anyone with the link can see the install steps and write keys for 7 days. It holds no secrets.
-          </DialogDescription>
-        </DialogHeader>
-        {link ? (
-          <Field>
-            <FieldLabel htmlFor="install-url">Install page</FieldLabel>
-            <InputGroup>
-              <InputGroupInput
-                id="install-url"
-                readOnly
-                value={link.url}
-                onFocus={(e) => e.currentTarget.select()}
-                className="font-mono text-xs"
-              />
-              <InputGroupAddon align="inline-end">
-                <CopyButton value={link.url} label={"Copy the link"} />
-              </InputGroupAddon>
-            </InputGroup>
-            <FieldDescription>
-              {link.platform
-                ? `Filled in for ${PLATFORMS[link.platform as keyof typeof PLATFORMS] ?? link.platform}.`
-                : "The platform was not detected, so the page shows every platform."}{" "}
-              Works until {when(link.expiresAt)}.
-            </FieldDescription>
-          </Field>
-        ) : (
-          <>
-            <Field>
-              <FieldLabel htmlFor="platform">Site platform</FieldLabel>
-              <Select value={platform} onValueChange={setPlatform}>
-                <SelectTrigger id="platform" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {Object.entries(PLATFORMS).map(([k, v]) => (
-                    <SelectItem key={k} value={k}>
-                      {v}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-            <DialogFooter>
-              <Button onClick={create} disabled={busy}>
-                Create link
-              </Button>
-            </DialogFooter>
-          </>
-        )}
-      </DialogContent>
-    </Dialog>
   );
 }

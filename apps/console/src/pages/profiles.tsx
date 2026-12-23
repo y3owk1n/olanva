@@ -20,7 +20,7 @@ import { channelOf } from "@olanva/insights/channels";
 import { did, money } from "@/lib/insights";
 import { cn } from "@/lib/utils";
 import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
-import { useMatchingPage } from "./matching";
+import { useMatchingPage } from "@/lib/matching";
 
 const ID_ORDER = ["email", "phone", "user_id"];
 const words = (k: string) =>

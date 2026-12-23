@@ -18,9 +18,9 @@ import { arrival, means, ruleName, track, type Tracked } from "@/lib/tracking";
 import { useReach } from "@/lib/reach";
 import { cn } from "@/lib/utils";
 import { can, Failed, useDraft, useWorkspace } from "@/lib/workspace";
-import { useCatalogue } from "./destinations";
-import { useSources } from "./sources";
-import { TryIt } from "./tracking";
+import { useCatalogue } from "@/lib/tools";
+import { useSources } from "@/lib/sources";
+import { TryIt } from "@/components/try-it";
 
 // B261: one event's whole way, from what a person does to the tools that hear of it.
 export function TrackedEventPage() {
