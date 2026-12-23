@@ -56,19 +56,28 @@ export function commerce(props: Record<string, unknown> = {}): Commerce {
   return { products, ...(value !== undefined && { value }), ...(currency && { currency }), ...(orderId && { orderId }), ...(query && { query }) };
 }
 
-// Where a person's email and phone are on an event until profiles exist (D14).
-export function contact(e: Record<string, any>): { email?: string; phone?: string; firstName?: string; lastName?: string } {
-  const from = (k: string): string | undefined => str(e["traits"]?.[k]) ?? str(e["context"]?.["traits"]?.[k]) ?? str(e["properties"]?.[k]);
-  const out: { email?: string; phone?: string; firstName?: string; lastName?: string } = {};
-  const email = from("email");
-  const phone = from("phone");
-  const firstName = from("firstName") ?? from("first_name");
-  const lastName = from("lastName") ?? from("last_name");
-  if (email) out.email = email;
-  if (phone) out.phone = phone;
-  if (firstName) out.firstName = firstName;
-  if (lastName) out.lastName = lastName;
-  return out;
+// What an event says of the person: its own traits, then its context's, then its properties. The address is
+// a traits.address, as Segment has it.
+export type Contact = { email?: string; phone?: string; firstName?: string; lastName?: string; city?: string; state?: string; zip?: string; country?: string };
+export function contact(e: Record<string, any>): Contact {
+  const from = (...keys: string[]) => keys.map((k) => str(e["traits"]?.[k]) ?? str(e["context"]?.["traits"]?.[k]) ?? str(e["properties"]?.[k])).find(Boolean);
+  const home = (e["traits"]?.["address"] ?? e["context"]?.["traits"]?.["address"]) as Record<string, unknown> | undefined;
+  const at = (...keys: string[]) => (home && typeof home === "object" ? keys.map((k) => str(home[k])).find(Boolean) : undefined);
+  const country = at("country");
+  const state = at("state");
+  const found = {
+    email: from("email"),
+    phone: from("phone"),
+    firstName: from("firstName", "first_name"),
+    lastName: from("lastName", "last_name"),
+    city: at("city"),
+    // In the US every vendor wants the two letters.
+    state: state && (state.length === 2 || (country && !/^us/i.test(country))) ? state : undefined,
+    zip: at("postalCode", "postal_code", "zip"),
+    // By its two letters. A name in words is no use to them.
+    country: country?.length === 2 ? country : undefined,
+  };
+  return Object.fromEntries(Object.entries(found).filter(([, v]) => v)) as Contact;
 }
 
 // Where a sale made off the site happened, as context.offline says (B264).

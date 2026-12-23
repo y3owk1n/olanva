@@ -66,6 +66,6 @@ export function cameBy(context: Came | undefined, own: ReadonlySet<string> = new
   const tags = new URLSearchParams(at.slice(at.indexOf("?") + 1).split("#")[0]);
   const c = context?.campaign ?? { source: tags.get("utm_source") ?? "", medium: tags.get("utm_medium") ?? "", name: tags.get("utm_campaign") ?? "" };
   const host = hostOf(page?.referrer);
-  const touch = { source: c["source"] || null, medium: c["medium"] || null, host: !host || host === hostOf(page?.url) || own.has(host) ? null : host, click: /[?&](gclid|gbraid|wbraid|msclkid|fbclid|ttclid|li_fat_id|ScCid|epik)=/.exec(at)?.[1] ?? null };
+  const touch = { source: c["source"] || null, medium: c["medium"] || null, host: !host || host === hostOf(page?.url) || own.has(host) ? null : host, click: /[?&](gclid|gbraid|wbraid|msclkid|fbclid|ttclid|li_fat_id|ScCid|epik|oppref)=/.exec(at)?.[1] ?? null };
   return { channel: channelOf(touch), campaign: c["name"] || null, site: platformOf(touch) ?? siteOf(touch), by: [c["source"], c["medium"], c["name"]].filter(Boolean).join("|") || touch.click };
 }

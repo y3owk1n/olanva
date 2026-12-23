@@ -11,7 +11,7 @@ Tells Snapchat about sales and leads by its Conversions API. Snapchat takes only
 - **What it is:** Ad platform.
 - **Sends to:** `tr.snapchat.com`.
 - **Only about people who allow:** marketing.
-- **Hashed before it leaves:** email, phone, name, and your own id for them.
+- **Hashed before it leaves:** email, phone, name, city, state, postcode, country, and your own id for them.
 - **Ad clicks it is matched by:** `ScCid`.
 - **Oldest event it takes:** 7 days.
 - **Tests:** checked by the tool and not counted.

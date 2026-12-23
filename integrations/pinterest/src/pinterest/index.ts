@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { commerce, contact } from "@olanva/plugin-kit/standard";
+import { commerce, contact, offlineOf } from "@olanva/plugin-kit/standard";
 import { defineDestination, retryAfter, type Issue, type Result, type RoutedEvent } from "@olanva/plugin-kit";
 
 // Field names from Pinterest's v5 OpenAPI, events/create (prd/research.md, read 2026-12-22).
@@ -58,6 +58,10 @@ function mapPinterest(e: RoutedEvent): PinterestEvent | null {
     ...(who.phone && { ph: [who.phone] }),
     ...(who.firstName && { fn: [who.firstName] }),
     ...(who.lastName && { ln: [who.lastName] }),
+    ...(who.city && { ct: [who.city] }),
+    ...(who.state && { st: [who.state] }),
+    ...(who.zip && { zp: [who.zip] }),
+    ...(who.country && { country: [who.country] }),
     // A user id only. An anonymous id may be ephemeral and is never an external id (D14).
     ...(typeof ev["userId"] === "string" && { external_id: [ev["userId"]] }),
     ...(ctx["ip"] && { client_ip_address: ctx["ip"] }),
@@ -78,14 +82,16 @@ function mapPinterest(e: RoutedEvent): PinterestEvent | null {
       num_items: products.reduce((n, p) => n + (p.quantity ?? 1), 0),
     }),
   };
+  const web = !!url && !offlineOf(ev);
   // B56: Global Privacy Control as an opt out.
   const optOut = ctx["consent"]?.["signals"]?.["gpc"] === true;
   return {
     event_name: name,
-    action_source: url ? "web" : "offline",
+    // Pinterest never matches an offline event with the tag's copy, so only a sale made off the site is one.
+    action_source: web ? "web" : "offline",
     event_time: Math.floor((Number.isNaN(at) ? Date.now() : at) / 1000),
     event_id: e.messageId,
-    ...(url && { event_source_url: url }),
+    ...(web && { event_source_url: url }),
     ...(optOut && { opt_out: true }),
     user_data,
     ...(Object.keys(custom_data).length && { custom_data }),
@@ -115,9 +121,13 @@ export const pinterest = defineDestination<PinterestSettings>({
     { path: "user_data.ph", kind: "phone_digits" },
     { path: "user_data.fn", kind: "name" },
     { path: "user_data.ln", kind: "name" },
+    { path: "user_data.ct", kind: "city" },
+    { path: "user_data.st", kind: "state" },
+    { path: "user_data.zp", kind: "zip" },
+    { path: "user_data.country", kind: "country" },
     { path: "user_data.external_id", kind: "id" },
   ],
-  match: { clickIds: ["epik"], cookies: ["_epik"] },
+  match: { clickIds: ["epik"], cookies: ["_epik"], profile: { clickWindowMs: 60 * 86_400_000, ids: ["email", "phone"] } },
   testMode: "validation_endpoint",
   guide: [
     "Find your ad account's id in Pinterest Ads Manager. It is digits only.",
@@ -134,6 +144,8 @@ export const pinterest = defineDestination<PinterestSettings>({
   },
   // Pinterest states no age limit. Kept to 7 days, as other ad platforms, until verified.
   maxEventAgeMs: 7 * 86_400_000,
+  // A sale in a store is told late more often, and Pinterest doesn't say how late is too late.
+  offlineMaxEventAgeMs: { store: 62 * 86_400_000, phone: 62 * 86_400_000, other: 62 * 86_400_000 },
   sentLabel: "received by Pinterest",
   errors: [
     { match: /token|authenticat|authoriz|HTTP 401|HTTP 403/i, field: "accessToken", fix: "Generate a new conversion token in Pinterest Ads Manager, under Conversions API." },

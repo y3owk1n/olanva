@@ -9,6 +9,9 @@ import { eventTime, fromProfiles } from "./enrich.js";
 import type { VersionCache } from "./versions.js";
 
 const RETRY_FOR_MS = 24 * 3_600_000;
+// B365: how long events wait for a key that works, and how often it is tried.
+const KEY_FOR_MS = 72 * 3_600_000;
+const KEY_EVERY_MS = 15 * 60_000;
 const BACKOFF_BASE_MS = 30_000;
 const BACKOFF_MAX_MS = 3_600_000;
 const SEND_TIMEOUT_MS = 30_000;
@@ -297,7 +300,7 @@ async function sendAll(deps: DeliverDeps, group: Due[], now: Date): Promise<{ ou
     let results: (Result | undefined)[] = await send(chunk.map((c) => c.payload));
     // Some vendors refuse a whole request for one bad event. Then each goes alone, so only it fails.
     const back: Due[] = [];
-    if (chunk.length > 1 && results.every((r) => r && !r.ok && !r.retryable)) {
+    if (chunk.length > 1 && results.every((r) => r && !r.ok && !r.retryable && !refusedKey(r))) {
       results = new Array(chunk.length);
       let next = 0;
       const lane = async () => {
@@ -310,6 +313,7 @@ async function sendAll(deps: DeliverDeps, group: Due[], now: Date): Promise<{ ou
     for (const [n, { d, payload, write }] of chunk.entries()) {
       if (back.includes(d)) continue;
       const r = results[n] ?? { ok: false, retryable: true, error: { message: "module returned no result" } };
+      if (refusedKey(r)) Object.assign(r, { retryable: true, retryAfter: new Date(now.getTime() + KEY_EVERY_MS) });
       if (!r.ok && r.retryAfter) {
         r.retryAfter = new Date(Math.min(r.retryAfter.getTime(), now.getTime() + MAX_PAUSE_MS));
         if (!until || r.retryAfter > until) until = r.retryAfter;
@@ -334,13 +338,16 @@ async function sendAll(deps: DeliverDeps, group: Due[], now: Date): Promise<{ ou
   return { outcomes };
 }
 
+// Whether a vendor turned the key away and not the event.
+const refusedKey = (r: Result): r is Extract<Result, { ok: false }> => !r.ok && (r.signIn ?? r.error.status === 401);
+
 // Exponential backoff with jitter for 24 hours, then dead (B31). Retry-After sets the time (B33).
 function retry(deps: DeliverDeps, d: Due, now: Date, r: Extract<Result, { ok: false }>, payload?: unknown): Outcome {
   const firstAt = d.firstAttemptAt ?? now;
   const attempts = d.attempts + 1;
   const backoff = Math.min(BACKOFF_BASE_MS * 2 ** (attempts - 1), BACKOFF_MAX_MS) * (0.5 + (deps.random ?? Math.random)() / 2);
   const nextAt = r.retryAfter ?? new Date(now.getTime() + backoff);
-  const expired = nextAt.getTime() - firstAt.getTime() > RETRY_FOR_MS;
+  const expired = nextAt.getTime() - firstAt.getTime() > (refusedKey(r) ? KEY_FOR_MS : RETRY_FOR_MS);
   return { d, set: { status: expired ? "dead" : "retrying", attempts, firstAttemptAt: firstAt, nextAt: expired ? null : nextAt, lastError: r.error, ...(payload === undefined ? {} : { payload }) } };
 }
 

@@ -1,10 +1,13 @@
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { defineDestination, retryAfter, type Issue, type KnownError, type Result } from "@olanva/plugin-kit";
 import { mapMeta, META_EVENTS, type MetaEvent, type MetaSettings } from "./map.js";
 
 const GRAPH = "https://graph.facebook.com/v27.0";
 // Graph error codes Meta calls temporary or throttling (graph-api/guides/error-handling).
-const TEMPORARY = new Set([1, 2, 4, 17, 341, 368]);
+const TEMPORARY = new Set([1, 2, 4, 17, 341, 368, 613, 80000, 80003, 80004, 80014]);
+// The token ended or was taken back.
+const BAD_TOKEN = 190;
 
 const ERRORS: KnownError[] = [
   { match: /access token|OAuthException|session has expired/i, field: "accessToken", fix: "Generate a new access token in Events Manager, under the dataset's Settings tab, and paste it into the connection." },
@@ -30,11 +33,15 @@ export const meta = defineDestination<MetaSettings>({
   hashed: [
     { path: "user_data.em", kind: "email" },
     { path: "user_data.ph", kind: "phone_digits" },
-    { path: "user_data.fn", kind: "name" },
-    { path: "user_data.ln", kind: "name" },
+    { path: "user_data.fn", kind: "name_plain" },
+    { path: "user_data.ln", kind: "name_plain" },
+    { path: "user_data.ct", kind: "city" },
+    { path: "user_data.st", kind: "state" },
+    { path: "user_data.zp", kind: "zip" },
+    { path: "user_data.country", kind: "country" },
     { path: "user_data.external_id", kind: "id" },
   ],
-  // A CRM's event borrows the person's email, phone, lead id and last click (B186). 90 days is
+  // An event borrows the person's email, phone, lead id and last click (B186, B363). 90 days is
   // the pixel's own _fbc cookie lifetime.
   match: { clickIds: ["fbclid"], cookies: ["_fbp", "_fbc"], profile: { clickWindowMs: 90 * 86_400_000, ids: ["email", "phone", "meta_lead_id"] } },
   testMode: "test_event_code",
@@ -59,7 +66,6 @@ export const meta = defineDestination<MetaSettings>({
     const p = payload as MetaEvent;
     const issues: Issue[] = [];
     if (!p.event_name || p.event_name.length > 200) issues.push({ field: "event_name", message: "an event name of 1 to 200 characters" });
-    if (p.action_source === "website" && !p.user_data["client_user_agent"]) issues.push({ field: "user_data.client_user_agent", message: "a website event needs the browser's user agent" });
     if (Object.keys(p.user_data).length === 0) issues.push({ field: "user_data", message: "at least one customer field, such as an email, IP address or fbp" });
     if (p.event_name === "Purchase" && (p.custom_data?.["value"] === undefined || !p.custom_data?.["currency"])) {
       issues.push({ field: "custom_data.value", message: "a purchase needs a value and a currency" });
@@ -111,9 +117,10 @@ async function graphResult(res: Response, now: Date): Promise<Result> {
   const retryable = res.status >= 500 || res.status === 429 || (code !== undefined && TEMPORARY.has(code));
   const after = res.status === 429 ? retryAfter(res.headers.get("retry-after"), now) : undefined;
   const message = [e.error_user_title, e.error_user_msg ?? e.message].filter(Boolean).join(": ") || `HTTP ${res.status}`;
-  return { ok: false, retryable, ...(after && { retryAfter: after }), error: { message, status: res.status, body } };
+  return { ok: false, retryable, ...(code === BAD_TOKEN && { signIn: true }), ...(after && { retryAfter: after }), error: { message, status: res.status, body } };
 }
 
+const sha = (v: string) => createHash("sha256").update(v).digest("hex");
 // SHA-256 of the normalised values, as Meta receives them.
 const H = {
   ann: "6a0bf011a1fc1e9a8add1728704b8ddb5d9d2701ae295a65452d9f1f1cf91be5",
@@ -158,7 +165,7 @@ export const fixtures = [
       action_source: "website",
       event_source_url: "https://shop.example/thanks",
       user_data: { em: H.ann, ph: H.usPhone, external_id: H.u1, ...visitor, fbp: "fb.1.1764583200000.1234567890", fbc: "fb.1.1764583100000.AbCdEf" },
-      custom_data: { value: 59.5, currency: "USD", order_id: "o-1", content_type: "product", content_ids: ["sku-1", "sku-2"], contents: [{ id: "sku-1", quantity: 2, item_price: 20 }, { id: "sku-2", item_price: 19.5 }], num_items: 3 },
+      custom_data: { value: 59.5, currency: "USD", order_id: "o-1", content_type: "product", content_ids: ["sku-1", "sku-2"], contents: [{ id: "sku-1", quantity: 2, item_price: 20 }, { id: "sku-2", quantity: 1, item_price: 19.5 }], num_items: 3 },
     },
   },
   {
@@ -166,6 +173,20 @@ export const fixtures = [
     settings: s,
     event: { type: "track", event: "Lead Created", messageId: "m-2", anonymousId: "a1", ...at, context: { ...web, clickIds: { fbclid: "IwAR0_x-Y" }, clickSeen: { fbclid: 1764500000123 } } },
     expected: { event_name: "Lead", event_time: 1796119200, event_id: "m-2", action_source: "website", event_source_url: "https://shop.example/p/1", user_data: { ...visitor, fbc: "fb.1.1764500000123.IwAR0_x-Y" } },
+  },
+  {
+    name: "B47 an ad clicked after the one its cookie is of takes its place, and a name and address go as Meta reads them",
+    settings: s,
+    event: { type: "track", event: "Lead Created", messageId: "m-7", ...at, context: { ...web, cookies: { _fbc: "fb.1.1764400000000.OLD" }, clickIds: { fbclid: "NEW" }, clickSeen: { fbclid: 1764500000123 }, traits: { firstName: "Mary-Jane ", lastName: "O'Brien", address: { city: "San Francisco", state: "CA", postalCode: "94103-1234", country: "US" } } } },
+    country: "US",
+    expected: {
+      event_name: "Lead",
+      event_time: 1796119200,
+      event_id: "m-7",
+      action_source: "website",
+      event_source_url: "https://shop.example/p/1",
+      user_data: { ...visitor, fbc: "fb.1.1764500000123.NEW", fn: sha("maryjane"), ln: sha("obrien"), ct: sha("sanfrancisco"), st: sha("ca"), zp: sha("94103"), country: sha("us") },
+    },
   },
   {
     name: "B128 a standard event with no mapping goes as Meta's standard event, with value, currency and item ids",

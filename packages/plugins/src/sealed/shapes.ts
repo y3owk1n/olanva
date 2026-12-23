@@ -21,8 +21,8 @@ export const destinationShape = z.object({
     category: z.enum(["ads", "analytics", "messaging", "warehouse", "other"]),
     defaultPath: z.enum(["server", "browser"]),
     purposes: words.optional(),
-    hashed: z.array(z.object({ path, kind: z.enum(["email", "email_google", "email_google_dm", "email_bare", "phone", "phone_digits", "name", "name_bare", "city", "state", "zip", "country", "id"]) })).max(100).optional(),
-    match: z.object({ clickIds: words, cookies: words, profile: z.object({ clickWindowMs: span.optional(), ids: words, always: z.literal(true).optional() }).optional() }).optional(),
+    hashed: z.array(z.object({ path, kind: z.enum(["email", "email_google", "email_google_dm", "email_bare", "phone", "phone_digits", "name", "name_plain", "name_bare", "city", "state", "zip", "country", "id"]) })).max(100).optional(),
+    match: z.object({ clickIds: words, cookies: words, profile: z.object({ clickWindowMs: span.optional(), ids: words }).optional() }).optional(),
     names: words.optional(),
     testMode: z.enum(["test_event_code", "validation_endpoint", "validate_only", "marked"]).optional(),
     // JSON has no word for no limit.
@@ -62,7 +62,7 @@ export const sourceShape = z
 const message = cut(2_000);
 const result = z.union([
   z.object({ ok: z.literal(true), response: z.unknown().optional(), skipped: cut(200).optional() }),
-  z.object({ ok: z.literal(false), retryable: z.boolean().catch(true), retryAfter: z.date().optional().catch(undefined), error: z.object({ message, field: word.optional().catch(undefined), status: z.number().optional().catch(undefined), body: z.unknown().optional() }) }),
+  z.object({ ok: z.literal(false), retryable: z.boolean().catch(true), signIn: z.boolean().optional().catch(undefined), retryAfter: z.date().optional().catch(undefined), error: z.object({ message, field: word.optional().catch(undefined), status: z.number().optional().catch(undefined), body: z.unknown().optional() }) }),
 ]);
 const erasure = z.object({ status: z.enum(["requested", "confirmed", "failed"]), ref: z.string().max(1000).optional(), message: message.optional() });
 const event = z.looseObject({

@@ -3,8 +3,10 @@ import { defineDestination, retryAfter, type Issue, type Result } from "@olanva/
 import { mapTikTok, offlineSkip, TIKTOK_EVENTS, type TikTokEvent, type TikTokSettings } from "./map.js";
 
 const TRACK = "https://business-api.tiktok.com/open_api/v1.3/event/track/";
-// Rate limited, system error, system error, maintenance.
-const TEMPORARY = new Set([40100, 50000, 50002, 60001]);
+// Rate limits and time-outs. Every code from 50000 up is TikTok's own trouble.
+const TEMPORARY = new Set([40016, 40100, 40133, 40700]);
+// The access token is wrong, ended or was taken back.
+const BAD_TOKEN = new Set([40104, 40105]);
 
 const settings: z.ZodType<TikTokSettings> = z.object({
   pixelCode: z.string().regex(/^[A-Z0-9]{10,40}$/, "the pixel code, capital letters and digits").meta({ title: "Pixel code", description: "In TikTok Events Manager under Web events. Capital letters and digits." }),
@@ -32,9 +34,12 @@ export const tiktok = defineDestination<TikTokSettings>({
   hashed: [
     { path: "user.email", kind: "email" },
     { path: "user.phone", kind: "phone" },
+    { path: "user.first_name", kind: "name_plain" },
+    { path: "user.last_name", kind: "name_plain" },
+    { path: "user.zip_code", kind: "zip" },
     { path: "user.external_id", kind: "id" },
   ],
-  // A CRM's event borrows the person's email, phone, TikTok lead id and a click from the 90 days
+  // An event borrows the person's email, phone, TikTok lead id and a click from the 90 days
   // before it, the window TikTok matches CRM events in.
   match: { clickIds: ["ttclid"], cookies: ["_ttp"], profile: { clickWindowMs: 90 * 86_400_000, ids: ["email", "phone", "tiktok_lead_id"] } },
   testMode: "test_event_code",
@@ -105,9 +110,9 @@ async function tiktokResult(res: Response, now: Date): Promise<Result> {
   }
   const code = typeof body?.code === "number" ? body.code : undefined;
   if (res.ok && code === 0) return { ok: true, response: body };
-  const retryable = res.status >= 500 || res.status === 429 || (code !== undefined && TEMPORARY.has(code));
+  const retryable = res.status >= 500 || res.status === 429 || (code !== undefined && (TEMPORARY.has(code) || code >= 50000));
   const after = res.status === 429 ? retryAfter(res.headers.get("retry-after"), now) : undefined;
-  return { ok: false, retryable, ...(after && { retryAfter: after }), error: { message: body?.message ?? `HTTP ${res.status}`, status: res.status, body } };
+  return { ok: false, retryable, ...(code !== undefined && BAD_TOKEN.has(code) && { signIn: true }), ...(after && { retryAfter: after }), error: { message: body?.message ?? `HTTP ${res.status}`, status: res.status, body } };
 }
 
 const H = {

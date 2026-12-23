@@ -79,7 +79,7 @@ export function defineAudience<S>({ events, ...d }: Def<S>): DestinationModule<S
         return p ? events.skip(p, s) : "only tracked events go to an engagement tool";
       },
       server: { batchSize: events.batchSize, send: events.send },
-      match: { clickIds: [], cookies: [], profile: { ids: ["email", "phone", "user_id"], always: true as const } },
+      match: { clickIds: [], cookies: [], profile: { ids: ["email", "phone", "user_id"] } },
     }),
     validate: () => [],
     maxEventAgeMs: Number.POSITIVE_INFINITY,

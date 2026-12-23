@@ -305,3 +305,41 @@ test("B138 an override's field rules set vendor fields before hashing, and its c
   const rows = await s.deliveries();
   expect(rows.find((d) => d.eventId === "d21-b")).toMatchObject({ status: "skipped", skipReason: "condition" });
 });
+
+test("B363 a sale carries the email its buyer gave before, and a server's sale the page or at least the site it was on", async () => {
+  const s = await setup(() => ({ v: 1, consent: { purposes: ["analytics", "marketing"], adapter: { adapter: "none", granted: [] } }, destinations: { meta } }));
+  const yes = { consent: { purposes: ["necessary", "analytics", "marketing"], signals: { answered: true } } };
+  const visitor = { ...yes, ip: "203.0.113.9", userAgent: "Mozilla/5.0" };
+  const sale = (id: string, context: object, extra: object = {}) => track("Order Completed", id, { userId: "u-363", properties: { revenue: 10, currency: "USD" }, context, ...extra });
+  await s.web([{ type: "identify", messageId: "b363-0", anonymousId: "a363", userId: "u-363", traits: { email: "Ann@Shop.Example" }, context: yes }]);
+  await s.web([sale("b363-1", { ...yes, page: { url: "https://shop.example/thanks" } }, { anonymousId: "a363" })]);
+  await s.api([sale("b363-2", visitor), sale("b363-3", { ...visitor, offline: "store" }), sale("b363-4", { ...visitor, page: { url: "https://shop.example/paid" } })]);
+  await s.route();
+  await s.deliver();
+  const got = new Map(s.vendor.requests.flatMap((r) => r.body.data as any[]).map((e) => [e.event_id, e]));
+  const em = createHash("sha256").update("ann@shop.example").digest("hex");
+  expect([1, 2, 3, 4].map((n) => got.get(`b363-${n}`).user_data.em)).toEqual([em, em, em, em]);
+  expect([2, 3, 4].map((n) => [got.get(`b363-${n}`).action_source, got.get(`b363-${n}`).event_source_url])).toEqual([
+    ["website", "https://shop.example/"],
+    ["physical_store", undefined],
+    ["website", "https://shop.example/paid"],
+  ]);
+});
+
+test("B365 events wait up to three days for a new key when the tool turns the old one away, and nothing hammers it", async () => {
+  const s = await setup(() => ({ v: 1, destinations: { meta } }));
+  const refused = { status: 400, body: { error: { message: "Session has expired", code: 190 } } };
+  s.vendor.respond(refused, refused);
+  await s.api(Array.from({ length: 20 }, (_, i) => track("Signed Up", `b365-${i}`, { userId: `u${i}` })));
+  await s.route();
+  await s.deliver();
+  // Once for all of them, and not each alone.
+  expect(s.vendor.requests).toHaveLength(1);
+  expect(new Set((await s.deliveries()).map((d) => d.status))).toEqual(new Set(["retrying"]));
+  advance(30 * 3_600_000);
+  await s.deliver();
+  expect(s.vendor.requests).toHaveLength(2);
+  advance(16 * 60_000);
+  await s.deliver();
+  expect(new Set((await s.deliveries()).map((d) => d.status))).toEqual(new Set(["sent"]));
+});

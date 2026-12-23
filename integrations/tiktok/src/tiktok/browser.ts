@@ -33,7 +33,7 @@ export const part: BrowserPart<TikTokSettings> = {
     q["_i"][s.pixelCode] = [];
     q["_i"][s.pixelCode]._u = SCRIPT;
     q["_t"] = { ...q["_t"], [s.pixelCode]: Date.now() };
-    q["_o"] = { ...q["_o"], [s.pixelCode]: { historyObserver: false } };
+    q["_o"] = { ...q["_o"], [s.pixelCode]: { historyObserver: false, ...((navigator as { globalPrivacyControl?: boolean }).globalPrivacyControl && { limited_data_use: true }) } };
     await loadScript(`${SCRIPT}?sdkid=${encodeURIComponent(s.pixelCode)}&lib=ttq`);
   },
   consent(allowed) {

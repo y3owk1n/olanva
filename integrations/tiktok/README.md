@@ -11,7 +11,7 @@ The Events API and the Pixel under one event id, custom audiences, and what the 
 - **What it is:** Ad platform.
 - **Sends to:** `business-api.tiktok.com` and `analytics.tiktok.com`.
 - **Only about people who allow:** marketing.
-- **Hashed before it leaves:** email, phone, and your own id for them.
+- **Hashed before it leaves:** email, phone, name, postcode, and your own id for them.
 - **Ad clicks it is matched by:** `ttclid`.
 - **On your pages:** it can run there too, under the same event id, so nothing counts twice.
 - **Oldest event it takes:** 7 days.
@@ -59,7 +59,7 @@ The Events API and the Pixel under one event id, custom audiences, and what the 
 **Setting it up**
 
 1. In the TikTok API for Business portal, make an app with audience management, and authorise it for your advertiser.
-2. Paste its access token and the advertiser id here. TikTok refuses a list under 1,000 people.
+2. Paste its access token and the advertiser id here. TikTok shows ads to a list once 1,000 of its people are on TikTok.
 
 ## TikTok Ads spend
 

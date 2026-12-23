@@ -77,11 +77,14 @@ payload a destination module produces. The tag is the build order step in
   visit without `utm_` parameters carry the landing campaign. A denial
   forgets it.
 
+- B364 [2] An event from a device whose clock is wrong is dated by how long before
+  sending it happened. None is dated in the future.
+
 ## Browser and server as one stream
 
 - B20 [2] An event sent with `olanva.fromRequest(req)` carries the anonymous
   id, session, consent state, click ids and vendor cookies of the browser that
-  made the request.
+  made the request, and the page it was on.
 - B21 [2] `fromRequest` takes the client IP from the configured trusted proxy
   headers and ignores those headers from an untrusted hop.
 - B22 [2] The browser and the server SDK, given the same event name and
@@ -118,6 +121,8 @@ payload a destination module produces. The tag is the build order step in
   408 and 429) goes to `dead` without retrying.
 - B33 [3] A 429 with `Retry-After` delays that destination's deliveries until
   the given time.
+- B365 [3] When a tool turns the key away and not the event, its events wait up to
+  three days for one that works, and it is asked every 15 minutes.
 - B34 [3] The console shows, for one event, each destination's status, the
   payload sent and the vendor's response.
 - B234 [3] For one event, the console also lists each destination that took
@@ -167,9 +172,13 @@ payload a destination module produces. The tag is the build order step in
 - B46 [5] A personal field never leaves the deployment unhashed for a
   destination whose module marks it hashed.
 - B47 [5] A Meta delivery for an event with a captured `fbclid` and no
-  `_fbc` cookie carries `fbc` as `fb.1.<ms when first seen>.<fbclid>` with the
+  `_fbc` cookie, or one of an earlier click, carries `fbc` as `fb.1.<ms when first seen>.<fbclid>` with the
   `fbclid` unchanged. A Meta delivery never carries an `fbp` the platform made
   up.
+- B363 [5] An event that lacks the person's email, phone or ad click gets what is known of
+  them, for the tools that match on it, so a shopper gives an email once. A sale on the
+  site told by a server with no page gets the site's address, as an ad tool takes no
+  website sale without one.
 - B217 [5] LinkedIn receives an event only when the destination names a
   conversion rule for it, as that rule's conversion with the event id as
   `eventId`, the time in milliseconds, the order value as a decimal string,
@@ -387,7 +396,8 @@ payload a destination module produces. The tag is the build order step in
 - B111 [11] Joining and leaving members sync to Meta custom audiences, Google
   Data Manager audiences and TikTok audiences, as add and remove deltas or a
   full replace as each module declares, with identifiers normalised and
-  hashed per vendor (D14). Delta modules also reconcile in full daily.
+  hashed per vendor (D14). Delta modules also reconcile in full daily. A tool that
+  refuses to let someone go doesn't stop others joining.
 - B112 [11] An audience never syncs a profile whose consent lacks the
   destination's purposes.
 - B113 [11] A trait read from a warehouse query on a schedule is set on the
@@ -1043,6 +1053,8 @@ payload a destination module produces. The tag is the build order step in
   whose link or click came from that platform's ads: what came back for each
   unit spent, or what an order or a lead cost, in all and for each campaign.
   A campaign no sale names is shown as such, with the tag that links it.
+- B366 [12] What a campaign cost stays in the numbers after it is archived or deleted.
+  What Meta's account spent on campaigns put away before is one line.
 - B271 [12] LinkedIn's and TikTok's costs are read the same way as Meta's and
   Google's. When campaigns on two platforms share a name, a sale goes to the
   one its link says it came by, and to neither when the link can't say.

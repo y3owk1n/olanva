@@ -11,7 +11,7 @@ Facebook and Instagram ads: the Conversions API and the Pixel under one event id
 - **What it is:** Ad platform.
 - **Sends to:** `graph.facebook.com` and `connect.facebook.net`.
 - **Only about people who allow:** marketing.
-- **Hashed before it leaves:** email, phone, name, and your own id for them.
+- **Hashed before it leaves:** email, phone, name, city, state, postcode, country, and your own id for them.
 - **Ad clicks it is matched by:** `fbclid`.
 - **On your pages:** it can run there too, under the same event id, so nothing counts twice.
 - **Oldest event it takes:** 7 days.

@@ -75,6 +75,8 @@ export function tiktokProperties(props: Record<string, unknown>): Record<string,
   };
 }
 
+const bare = (v: string) => v.toLowerCase().replace(/\s/g, "");
+
 // Track events only. TikTok's server events list no page view, so pages go by the pixel alone.
 export function mapTikTok(e: RoutedEvent, _s: TikTokSettings): TikTokEvent | null {
   if (e.type !== "track") return null;
@@ -88,6 +90,13 @@ export function mapTikTok(e: RoutedEvent, _s: TikTokSettings): TikTokEvent | nul
   const user: Record<string, unknown> = {
     ...(who.email && { email: who.email }),
     ...(who.phone && { phone: who.phone }),
+    ...(who.firstName && { first_name: who.firstName }),
+    ...(who.lastName && { last_name: who.lastName }),
+    ...(who.zip && { zip_code: who.zip }),
+    // Told as they are, in small letters with no spaces.
+    ...(who.city && { city: bare(who.city) }),
+    ...(who.state && { state: bare(who.state) }),
+    ...(who.country && { country: bare(who.country) }),
     // A user id only. An anonymous id may be ephemeral and is never an external id (D14).
     ...(typeof ev["userId"] === "string" && { external_id: ev["userId"] }),
     ...(ctx["clickIds"]?.["ttclid"] && { ttclid: ctx["clickIds"]["ttclid"] }),

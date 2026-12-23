@@ -14,7 +14,7 @@ const DAY = 86_400_000;
 const age = (ms) => (ms >= 730 * DAY ? `${Math.round(ms / DAY / 365)} years` : `${Math.round(ms / DAY)} days`);
 // Each a sentence, so they read on from one another.
 const sentence = (s) => (typeof s === "string" && s && !/[.!?]$/.test(s.trim()) ? `${s.trim()}.` : s);
-const HASHED = { email: "email", email_google: "email", email_google_dm: "email", email_bare: "email", phone: "phone", phone_digits: "phone", name: "name", name_bare: "name", city: "city", state: "state", zip: "postcode", country: "country", id: "your own id for them" };
+const HASHED = { email: "email", email_google: "email", email_google_dm: "email", email_bare: "email", phone: "phone", phone_digits: "phone", name: "name", name_plain: "name", name_bare: "name", city: "city", state: "state", zip: "postcode", country: "country", id: "your own id for them" };
 const TEST = { test_event_code: "with a test code from the tool", validation_endpoint: "checked by the tool and not counted", validate_only: "checked by the tool and not counted", marked: "sent as a test event" };
 const CATEGORY = { ads: "Ad platform", analytics: "Analytics", messaging: "Messaging", warehouse: "Warehouse", other: "Other" };
 const COMES = { webhook: "Sends its records as they happen, to an address Olanva gives you.", pull: "Read every five minutes, for what changed.", costs: "What each campaign cost each day, read every hour.", page: "Runs on your website with the Olanva tag. Nothing is added to your pages by hand." };

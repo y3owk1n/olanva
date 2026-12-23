@@ -24,7 +24,8 @@ export type SendError = {
 export type Result =
   // skipped: the vendor does not have the person, so nothing was sent and nothing is retried.
   | { ok: true; response?: unknown; skipped?: string }
-  | { ok: false; retryable: boolean; retryAfter?: Date; error: SendError };
+  // signIn: the key or token is no good, so nothing gets through until someone gives another (B365).
+  | { ok: false; retryable: boolean; signIn?: boolean; retryAfter?: Date; error: SendError };
 
 // test: a test send through the vendor's test facility (B127), with the code the vendor gave.
 export type SendContext = { fetch: typeof fetch; now: () => Date; signal?: AbortSignal; test?: { code?: string } };
@@ -107,10 +108,9 @@ export type DestinationModule<S = Record<string, unknown>> = {
   // Payload paths the platform normalises and hashes after map (D14, B46).
   hashed?: readonly Hashed[];
   // The click ids and vendor cookies that help this vendor match a conversion (B130).
-  // profile: what an event from a connected app borrows from its profile (B185, B186). The click id
+  // profile: what an event borrows from its profile when it lacks it (B185, B186, B363). The click id
   // last seen inside clickWindowMs before the event, and identifiers of these types it lacks.
-  // always: for every event, not only a connected app's, as an engagement tool keys every event on the person (D29).
-  match?: { clickIds: readonly string[]; cookies: readonly string[]; profile?: { clickWindowMs?: number; ids: readonly string[]; always?: true } };
+  match?: { clickIds: readonly string[]; cookies: readonly string[]; profile?: { clickWindowMs?: number; ids: readonly string[] } };
   // Where in the vendor's own screens each setting comes from, shown when connecting (D19).
   guide?: readonly string[];
   // B90: asks the vendor to delete everything it holds on a person. Absent means not offered.

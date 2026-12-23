@@ -36,11 +36,13 @@ export const META_STANDARD = new Set([...Object.values(META_EVENTS), "PageView",
 
 // fbc as the pixel would have made it from the landing page's fbclid (B47).
 export function fbcOf(ctx: Record<string, any>): string | undefined {
-  const cookie = ctx["cookies"]?.["_fbc"];
-  if (typeof cookie === "string" && cookie) return cookie;
+  const cookie = typeof ctx["cookies"]?.["_fbc"] === "string" ? (ctx["cookies"]["_fbc"] as string) : "";
   const fbclid = ctx["clickIds"]?.["fbclid"];
   const seen = ctx["clickSeen"]?.["fbclid"];
-  return typeof fbclid === "string" && typeof seen === "number" ? `fb.1.${seen}.${fbclid}` : undefined;
+  const [, , when, ...click] = cookie.split(".");
+  // The cookie can be of an ad clicked before this one, where the pixel hasn't run since.
+  if (cookie && !(typeof seen === "number" && click.join(".") !== fbclid && seen > Number(when))) return cookie;
+  return typeof fbclid === "string" && typeof seen === "number" ? `fb.1.${seen}.${fbclid}` : cookie || undefined;
 }
 
 export function mapMeta(e: RoutedEvent, _s: MetaSettings): MetaEvent | null {
@@ -60,6 +62,10 @@ export function mapMeta(e: RoutedEvent, _s: MetaSettings): MetaEvent | null {
     ...(who.phone && { ph: who.phone }),
     ...(who.firstName && { fn: who.firstName }),
     ...(who.lastName && { ln: who.lastName }),
+    ...(who.city && { ct: who.city }),
+    ...(who.state && { st: who.state }),
+    ...(who.zip && { zp: who.zip }),
+    ...(who.country && { country: who.country }),
     // A user id only. An anonymous id may be ephemeral and is never an external id (D14).
     ...(typeof ev["userId"] === "string" && { external_id: ev["userId"] }),
     ...(ctx["ip"] && { client_ip_address: ctx["ip"] }),
@@ -77,6 +83,8 @@ export function mapMeta(e: RoutedEvent, _s: MetaSettings): MetaEvent | null {
   if (crm && lead && /^\d{1,20}$/.test(lead)) user_data["lead_id"] = lead;
 
   const offline = offlineOf(ev);
+  // Meta takes no website event without its page and the browser that was on it.
+  const web = !!url && !!ctx["userAgent"] && !crm && !offline;
   const c = commerce(props);
   const products = c.products.filter((p) => p.id);
   const custom_data: Record<string, unknown> = {
@@ -88,7 +96,7 @@ export function mapMeta(e: RoutedEvent, _s: MetaSettings): MetaEvent | null {
     ...(products.length && {
       content_type: "product",
       content_ids: products.map((p) => p.id),
-      contents: products.map((p) => ({ id: p.id, ...(p.quantity !== undefined && { quantity: p.quantity }), ...(p.price !== undefined && { item_price: p.price }) })),
+      contents: products.map((p) => ({ id: p.id, quantity: p.quantity ?? 1, ...(p.price !== undefined && { item_price: p.price }) })),
       num_items: products.reduce((n, p) => n + (p.quantity ?? 1), 0),
     }),
   };
@@ -98,8 +106,8 @@ export function mapMeta(e: RoutedEvent, _s: MetaSettings): MetaEvent | null {
     event_name: name,
     event_time: Math.floor((Number.isNaN(at) ? Date.now() : at) / 1000),
     event_id: e.messageId,
-    action_source: offline ? { store: "physical_store" as const, phone: "phone_call" as const, other: "other" as const }[offline] : crm ? "system_generated" : url ? "website" : "other",
-    ...(url && !crm && !offline && { event_source_url: url }),
+    action_source: offline ? { store: "physical_store" as const, phone: "phone_call" as const, other: "other" as const }[offline] : crm ? "system_generated" : web ? "website" : "other",
+    ...(web && { event_source_url: url }),
     user_data,
     ...(Object.keys(custom_data).length && { custom_data }),
     ...(ldu && { data_processing_options: ["LDU"], data_processing_options_country: 0, data_processing_options_state: 0 }),

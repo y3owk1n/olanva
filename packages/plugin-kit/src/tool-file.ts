@@ -212,7 +212,7 @@ export function toolModule(f: ToolFile): DestinationModule<Settings> {
     maxEventAgeMs: 7 * 86_400_000,
     ...(named && { names: [...new Set(named.values())] }),
     // An event that says too little borrows the person's own email or phone, as for a messaging tool (D29).
-    ...(ids.length && { match: { clickIds: [], cookies: [], profile: { ids, always: true as const } } }),
+    ...(ids.length && { match: { clickIds: [], cookies: [], profile: { ids } } }),
     ...(hashed.length && { hashed }),
     skip(e) {
       if (e.type !== "track" || nameOf(String(e.event)) === undefined) return undefined;
