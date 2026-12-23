@@ -30,6 +30,7 @@
     "@olanva/tiktok": "workspace:*",
     "@olanva/typeform": "workspace:*",
     "@olanva/webhook": "workspace:*",
+    "@olanva/whatsapp": "workspace:*",
     "@olanva/woocommerce": "workspace:*",
     "zod": "4.6.7"
   },

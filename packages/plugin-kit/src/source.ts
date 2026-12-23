@@ -94,6 +94,9 @@ export type SourceModule<S = Record<string, unknown>> = Common<S> &
         // a PagePart (browser.ts), named in the manifest. Its settings are on the page for anyone to
         // read, so it has no secrets.
         kind: "page";
+        // Its event carries page.code() as code, which the visitor passes on, as in a chat. Leads
+        // then finds their visit by it (B346).
+        codes?: true;
       }
   );
 

@@ -124,3 +124,28 @@ test("B340 a message from a page that isn't the vendor's counts nothing", async 
   await page.evaluate(() => (window as unknown as { olanva: { track(e: string): void } }).olanva.track("Marker"));
   await expect.poll(() => said("track").map((e) => e.event), { timeout: 10_000 }).toEqual(["Marker"]);
 });
+
+test("B346 a WhatsApp link opens with a short code in its message, counted once a page", async ({ page }) => {
+  await publish(consent(["analytics"]));
+  await connect("whatsapp", { hello: "Hello there" });
+  page_(
+    "/",
+    `<a id="own" href="https://wa.me/60123456789?text=I%20like%20it">Chat</a><a id="bare" href="https://api.whatsapp.com/send?phone=60123456789"><b>Chat</b></a>
+    <a id="friend" href="https://wa.me/?text=Look%20at%20this">Share</a><button onclick="window.open('https://wa.me/60123456789')">Bubble</button>
+    <script>window.went = []; window.open = (u) => (went.push(u), null); addEventListener("click", (e) => { const a = e.target.closest("a"); if (a) { e.preventDefault(); went.push(a.href); } });</script>`,
+  );
+  const said = sent(page);
+  await page.goto(`${site.origin}/`);
+  await expect.poll(() => said("page").length, { timeout: 10_000 }).toBe(1);
+  await page.locator("#friend").click();
+  await page.locator("#own").click();
+  await page.locator("#own").click();
+  await page.locator("#bare b").click();
+  await page.getByRole("button", { name: "Bubble" }).click();
+  await expect.poll(() => said("track", "WhatsApp Opened").length, { timeout: 10_000 }).toBe(1);
+  const { code } = said("track", "WhatsApp Opened")[0].properties;
+  expect(code).toMatch(/^[2-9A-HJKMNP-Z]{5}$/);
+  const went = (await page.evaluate(() => (window as unknown as { went: string[] }).went)).map((u) => [new URL(u).pathname, new URL(u).searchParams.get("text")]);
+  expect(went).toEqual([["/", "Look at this"], ["/60123456789", `I like it (Ref ${code})`], ["/60123456789", `I like it (Ref ${code})`], ["/send", `Hello there (Ref ${code})`], ["/60123456789", `Hello there (Ref ${code})`]]);
+  expect(await page.locator("#own").getAttribute("href")).toContain("I%20like%20it%20(Ref%20");
+});

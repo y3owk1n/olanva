@@ -18,6 +18,8 @@ export type Page = {
   // An event of this visit. It waits for the visitor's answer on consent like any other.
   // dedupKey: what the vendor calls this one, so hearing of it twice counts once.
   track(event: string, properties?: Record<string, unknown>, opts?: { dedupKey?: string | undefined }): void;
+  // Five letters and digits for this page load, short enough to type, to find the visit by later.
+  code(): string;
   // Who the visitor says they are. Left out unless they allowed being known, or when it isn't an
   // email or a phone number.
   identify(who: { email?: unknown; phone?: unknown; firstName?: unknown; lastName?: unknown }): void;

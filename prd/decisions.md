@@ -1252,3 +1252,13 @@ need it, and each says which it is (`ownIds`).
 
 A tool takes everything until told otherwise. Which site an event is from is read from its page. An
 event from a server or an app goes by the source's name, as it may have no page.
+
+## D63. A chat is tied to its visit by a code someone types
+
+WhatsApp doesn't tell a site who wrote. Its Business API would, at the price of a Meta account, a
+number moved to it and a server that answers for it, which a small business with a phone won't do. So
+the code travels in the message, where the person can see it, and whoever answers types it into Leads.
+
+A tap isn't a lead, as many never write. A marketer who wants taps counted can say so. The code is
+made for the page and kept nowhere, so it needs no consent. Someone who allowed no id gave the business
+their number and not their browsing, so the two are not joined.

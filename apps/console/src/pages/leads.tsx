@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BadgeCheck, CircleDollarSign, CircleSlash, Inbox, type LucideIcon } from "lucide-react";
+import { BadgeCheck, CircleDollarSign, CircleSlash, Inbox, MessageCircle, type LucideIcon } from "lucide-react";
 import { Link } from "react-router";
 import { toast } from "sonner";
 import { PageHeader } from "@/app/shell";
@@ -10,7 +10,7 @@ import { ANON, Face } from "@/components/face";
 import { RangePicker } from "@/components/range-picker";
 import { TextField } from "@/components/text-field";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -37,7 +37,7 @@ type Lead = {
   came: { channel: string; campaign: string | null; site: string | null; page: string | null } | null;
   said: [string, string][];
 };
-type Answer = { counts: Record<Status, number>; leads: Lead[]; more: boolean; shown: number; currency: string | null; days: number; from: string; to: string };
+type Answer = { codes: boolean; counts: Record<Status, number>; leads: Lead[]; more: boolean; shown: number; currency: string | null; days: number; from: string; to: string };
 
 const TABS: [Status | "all", string][] = [
   ["new", "New"],
@@ -57,7 +57,7 @@ const nameOf = (l: Lead) => l.person?.name ?? l.person?.email ?? l.person?.phone
 
 // B339: each lead, what brought it, and one tap to say how it turned out.
 export function LeadsPage() {
-  const { path } = useWorkspace();
+  const { ws, path } = useWorkspace();
   const { days, set } = useRange("30");
   const [tab, setTab] = useState<Status | "all">("new");
   const [skip, setSkip] = useState(0);
@@ -75,6 +75,7 @@ export function LeadsPage() {
   return (
     <>
       <PageHeader title="Leads" lede="Say how each one turned out. Your ad tools learn to find more like the good ones.">
+        {r?.codes && can(ws, "edit") && <FromChat />}
         <RangePicker days={days} onChange={(d) => (set({ days: d }), setSkip(0))} />
       </PageHeader>
       {!r ? (
@@ -124,6 +125,59 @@ export function LeadsPage() {
         </>
       )}
     </>
+  );
+}
+
+// B346: someone who wrote, found by the code in their first message.
+function FromChat() {
+  const { path } = useWorkspace();
+  const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    setBusy(true);
+    try {
+      const r = await call<{ had: boolean; followed: boolean }>("POST", `${path}/leads/from-chat`, Object.fromEntries(["code", "name", "phone", "email"].map((k) => [k, String(f.get(k) ?? "")])));
+      setOpen(false);
+      const who = String(f.get("name") ?? "").trim() || "The lead";
+      toast.success(r.had ? `${who} was here already. What you typed is added` : `${who} is added`, r.followed ? {} : { description: "They didn't allow being followed on your site, so what brought them isn't known." });
+      // It goes in like any event, which takes a moment.
+      for (const ms of [1_500, 5_000]) setTimeout(() => void qc.invalidateQueries({ queryKey: ["leads", path] }), ms);
+    } catch (err) {
+      showError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button variant="outline">
+          <MessageCircle aria-hidden /> Add from a chat
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Add a lead from a chat</DialogTitle>
+          <DialogDescription>The code in their first message tells which visit and ad brought them.</DialogDescription>
+        </DialogHeader>
+        <form onSubmit={submit} className="grid gap-4">
+          <TextField label="Code" name="code" required autoFocus autoComplete="off" placeholder="K7P2Q" hint="After Ref, at the end of their message. You can paste the whole message." />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <TextField label="Name" name="name" autoComplete="off" />
+            <TextField label="Phone" name="phone" type="tel" autoComplete="off" placeholder="+60 12 345 6789" />
+          </div>
+          <TextField label="Email" name="email" type="email" autoComplete="off" hint="A phone or email helps your ad tools match them." />
+          <DialogFooter>
+            <Button type="submit" disabled={busy}>
+              Add lead
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 

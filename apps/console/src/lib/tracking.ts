@@ -26,6 +26,7 @@ const MEANS: Record<string, string> = {
   "Subscription Started": "Someone starts paying",
   "Demo Booked": "Someone books a demo",
   "Pricing Viewed": "Someone looks at your prices",
+  "WhatsApp Opened": "Someone opens a WhatsApp chat with you",
 };
 export const means = (event: string): string | undefined => MEANS[event];
 

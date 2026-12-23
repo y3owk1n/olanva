@@ -51,7 +51,7 @@ const hostMatches = (declared: string, host: string) => (declared.startsWith("*.
 // As @olanva/destinations' BrowserPart defines it.
 type Part = { load?(settings: unknown): void | Promise<void>; consent?(allowed: boolean, settings: unknown): void; send(event: Props, settings: unknown): Promise<void> };
 // As @olanva/plugin-kit's PagePart defines it.
-type PagePart = { start(page: { track(event: string, properties?: Props, opts?: TrackOptions): void; identify(who: Props): void }, settings: unknown): void };
+type PagePart = { start(page: { track(event: string, properties?: Props, opts?: TrackOptions): void; identify(who: Props): void; code(): string }, settings: unknown): void };
 type Receipt = { eventId: string; destination: string; outcome: "fired" | "failed"; error?: string };
 
 function parts(): Record<string, Part> {
@@ -440,6 +440,10 @@ export function createClient(opts: ClientOptions) {
     identify: (traits) => void enqueue({ type: "identify", traits }),
     identityGranted: known,
   });
+  // With no 0, O, 1, I or L, which look alike when typed over.
+  const LETTERS = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+  let code: string | undefined;
+  const pageCode = () => (code ??= [...crypto.getRandomValues(new Uint8Array(5))].map((n) => LETTERS[n % LETTERS.length]).join(""));
   // B340: each on its own, so one that fails leaves the page and the rest as they were.
   for (const p of opts.plugins ?? []) {
     const context = { via: p.id };
@@ -451,6 +455,7 @@ export function createClient(opts: ClientOptions) {
             const traits = known() ? told(who) : {};
             if (Object.keys(traits).length) enqueue({ type: "identify", traits, context });
           },
+          code: pageCode,
         },
         p.settings,
       );

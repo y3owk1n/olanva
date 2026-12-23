@@ -738,6 +738,52 @@ test("B337 B338 only a secure site may show a client's link, and a filter is sav
   expect((await s.mia.del(`${s.path}/filters/${filters[0].id}`)).status).toBe(204);
 });
 
+test("B346 a chat is a lead of the visit whose code it carries, once, and nobody who said no is tied to theirs", async () => {
+  const s = await setup();
+  await s.mia.put(`${s.path}/settings`, { kind: "leads", currency: "USD" });
+  const add = (b: object) => s.mia.post(`${s.path}/leads/from-chat`, b);
+  const list = async () => (await s.mia.get(`${s.path}/leads?days=7`)).body;
+  expect((await list()).codes).toBe(false);
+  await s.mia.post(`${s.path}/sources`, { name: "whatsapp", type: "connector", module: "whatsapp" });
+  const tap = (code: string) => ({ event: "WhatsApp Opened", id: `tap-${code}`, properties: { code } });
+  await s.visit("ann", 2, { url: "https://shop.example/kitchens", campaign: { source: "facebook", medium: "paid_social", name: "kitchens" } }, [tap("K7P2Q")]);
+  await s.visit("cat", 1, { campaign: { source: "google", medium: "cpc", name: "brand" } }, [tap("ZZ234")]);
+  await asSystem(h.t.db, async (tx) => {
+    const [p] = await tx.insert(profiles).values({ workspaceId: s.ws, createdAt: new Date(now) }).returning();
+    await tx.insert(identifiers).values({ workspaceId: s.ws, type: "anonymous_id", value: "ann", profileId: p!.id, firstSeen: new Date(now), lastSeen: new Date(now), eventId: "ann-1" });
+    await tx.update(events).set({ profileId: p!.id }).where(and(eq(events.workspaceId, s.ws), eq(events.anonymousId, "ann")));
+    await tx.update(events).set({ ephemeral: true }).where(and(eq(events.workspaceId, s.ws), eq(events.anonymousId, "cat")));
+  });
+  await workOut(h.t.db, s.ws);
+  const run = async () => {
+    const versions = new VersionCache(h.t.db);
+    await versions.refresh();
+    await routeBatch({ db: h.t.db, versions, catalogue, now: () => new Date(now) });
+  };
+  expect(await list()).toMatchObject({ codes: true, leads: [] });
+
+  expect((await add({ code: "hello there" })).status).toBe(400);
+  expect((await add({ code: "K7P2R" })).body.error.message).toBe("no visit has the code K7P2R. Check it against the message. It works for 90 days");
+  // The whole message pasted, and typed again in small letters with a name.
+  expect((await add({ code: "Hi! I have a question. (Ref K7P2Q)", phone: "+60 12 345 6789" })).status).toBe(201);
+  await run();
+  expect((await add({ code: "k7p2q", name: "Ann Lim" })).body).toMatchObject({ had: true });
+  await run();
+  const after = await list();
+  expect(after.leads).toHaveLength(1);
+  expect(after.leads[0]).toMatchObject({ came: { channel: "Paid social", campaign: "kitchens", page: "/kitchens" }, person: { name: "Ann Lim", phone: "+60123456789" }, said: [["code", "K7P2Q"], ["form", "WhatsApp"]] });
+
+  // Cat said no. The lead counts, with nothing of the visit on it.
+  expect((await add({ code: "ZZ234" })).status).toBe(400);
+  expect((await add({ code: "ZZ234", email: "cat@shop.example" })).body).toMatchObject({ followed: false });
+  await run();
+  const cat = (await list()).leads.find((l: any) => l.person?.email === "cat@shop.example");
+  expect(cat.came).toBeNull();
+  const [kept] = await asSystem(h.t.db, (tx) => tx.select({ body: events.body, anon: events.anonymousId }).from(events).where(and(eq(events.workspaceId, s.ws), eq(events.eventId, cat.eventId))));
+  expect(kept!.anon).toBeNull();
+  expect(kept!.body).not.toHaveProperty("context.page");
+});
+
 test("B339 a lead marked as good or won counts and is told on after five minutes, and one taken back counts no more", async () => {
   const s = await setup();
   await s.mia.put(`${s.path}/settings`, { kind: "leads", currency: "USD" });

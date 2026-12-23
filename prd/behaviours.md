@@ -832,6 +832,10 @@ payload a destination module produces. The tag is the build order step in
   One an event is set to be taken from is refused until the event is changed.
   Before it is removed the owner is told what would change for that one: whether it still sends,
   which sales or leads come from nowhere else, and which tools, alerts and tools on the site stop.
+- B346 [12] With WhatsApp connected, a tap on a WhatsApp link on the site puts a short code at the end
+  of the first message. When that person writes, a marketer adds them as a lead by the code, with a
+  name, phone or email, and the lead has the visit and ad that brought it. The same code twice is one
+  lead. Someone who allowed no id is a lead tied to no visit.
 - B343 [12] A tool can take events only from the sites and sources ticked for it, on the page and
   from the server, so each site can have its own pixel. An event it leaves out says why.
 - B344 [12] A workspace can have two of the same app or ad account, each under its own name. Two

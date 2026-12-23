@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { BadgeCheck, Undo2, Eye, Handshake, Heart, LogIn, Mail, MousePointer2, ShoppingBag, ShoppingCart, WalletCards, type LucideIcon } from "lucide-react";
+import { BadgeCheck, Undo2, Eye, Handshake, Heart, LogIn, Mail, MessageCircle, MousePointer2, ShoppingBag, ShoppingCart, WalletCards, type LucideIcon } from "lucide-react";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { get } from "@/lib/api";
@@ -21,6 +21,7 @@ export const KNOWN: Record<string, { icon: LucideIcon; text: string }> = {
   "Order Completed": { icon: ShoppingBag, text: "Bought" },
   "Order Refunded": { icon: Undo2, text: "Got money back" },
   "Signed Up": { icon: LogIn, text: "Signed up" },
+  "WhatsApp Opened": { icon: MessageCircle, text: "Opened a WhatsApp chat" },
   "Lead Created": { icon: Mail, text: "Became a lead" },
   "Lead Qualified": { icon: BadgeCheck, text: "Was qualified" },
   "Lead Converted": { icon: BadgeCheck, text: "Was qualified" },

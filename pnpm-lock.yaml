@@ -1039,6 +1039,22 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16))
 
+  integrations/whatsapp:
+    dependencies:
+      '@olanva/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+      tsdown:
+        specifier: 0.23.11
+        version: 0.23.11(tsx@4.23.16)(typescript@7.1.2)
+
   integrations/woocommerce:
     dependencies:
       '@olanva/plugin-kit':
@@ -1417,6 +1433,9 @@ importers:
       '@olanva/webhook':
         specifier: workspace:*
         version: link:../../integrations/webhook
+      '@olanva/whatsapp':
+        specifier: workspace:*
+        version: link:../../integrations/whatsapp
       '@olanva/woocommerce':
         specifier: workspace:*
         version: link:../../integrations/woocommerce

@@ -15,6 +15,7 @@ import { olanva as tally } from "@olanva/tally";
 import { olanva as tiktok } from "@olanva/tiktok";
 import { olanva as typeform } from "@olanva/typeform";
 import { olanva as webhook } from "@olanva/webhook";
+import { olanva as whatsapp } from "@olanva/whatsapp";
 import { olanva as woocommerce } from "@olanva/woocommerce";
 
 export * from "@olanva/plugin-kit";
@@ -35,6 +36,7 @@ const builtIns: Record<string, Plugin> = {
   "@olanva/calcom": calcom,
   "@olanva/typeform": typeform,
   "@olanva/tally": tally,
+  "@olanva/whatsapp": whatsapp,
 };
 
 // Every source connector, by name (D27), from the built-in plugins that have sources (D37), in

@@ -68,6 +68,16 @@ It has to be on your page, by the tool's own embed code. A link that opens the t
 site can't be counted. Tally and HubSpot say who sent it. Calendly, Cal.com and Typeform
 don't.
 
+### WhatsApp
+
+Connect WhatsApp under **Sources**. Each WhatsApp link on your site then ends the first
+message with a short code, such as `(Ref K7P2Q)`. When someone writes, open **Leads**,
+choose **Add from a chat** and type the code. The lead gets the campaign that brought
+them, and your ad tools are told of it.
+
+WhatsApp's own short links (`wa.me/message/...`) can't carry a code, so use a link with
+your number, such as `https://wa.me/60123456789`.
+
 ### Short links
 
 **Campaign links, Make it short** gives a link such as `shop.example/_e/l/k7mqx2p`. It
