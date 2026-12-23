@@ -379,7 +379,7 @@ export function Problems({
           <div role="listitem" key={`${r.event}\n${r.rule}`}>
             {i > 0 && <ItemSeparator />}
             <Item className="flex-nowrap items-start rounded-none max-sm:flex-wrap">
-              <ItemContent className="min-w-0">
+              <ItemContent className="min-w-0 max-sm:basis-full">
                 <ItemTitle className="text-base">
                   {r.event}: {r.rule === "unplanned" ? "not on your list" : r.message}
                 </ItemTitle>
