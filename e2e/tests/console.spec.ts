@@ -2569,7 +2569,7 @@ test("B275 from anywhere, one box finds a page by another name, a person, an ord
   await find("audeinces", /^Audiences/);
   await expect(page).toHaveURL(/\/audiences$/);
   // Something to do opens where it is done, once.
-  await find("told when", /^Get told when something breaks/);
+  await find("told when", /^Get told when something changes or breaks/);
   await expect(page.getByRole("dialog", { name: "Tell me when" })).toBeVisible();
   await expect(page).toHaveURL(/\/health$/);
   // What is half done is not left by accident.
