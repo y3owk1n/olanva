@@ -22,7 +22,7 @@ export const hubspot = defineDestination<Settings>({
   settings,
   secrets: ["accessToken"],
   defaultPath: "server",
-  guide: ["In HubSpot, Settings, Integrations, Private apps, create an app with the scopes crm.objects.contacts.read and crm.objects.contacts.write", "Copy its access token"],
+  guide: ["In HubSpot, Development, Legacy apps, create an app with the scopes crm.objects.contacts.read and crm.objects.contacts.write", "Copy its access token"],
   // An identify's traits, named as the settings say, on the contact with its email.
   map(event, s) {
     if (event.type !== "identify") return null;
@@ -58,7 +58,7 @@ export const hubspot = defineDestination<Settings>({
   },
   maxEventAgeMs: 365 * 86_400_000,
   sentLabel: "saved in HubSpot",
-  errors: [{ match: /authentication|expired|invalid.*token|401/i, field: "accessToken", fix: "Create a new access token for the private app in HubSpot, under Settings, Integrations, Private apps." }],
+  errors: [{ match: /authentication|expired|invalid.*token|401/i, field: "accessToken", fix: "Create a new access token for the private app in HubSpot, under Development, Legacy apps." }],
   app: {
     async account(s, ctx) {
       const res = await ctx.fetch(`${API}/account-info/v3/details`, { headers: { authorization: `Bearer ${s.accessToken}` }, ...(ctx.signal ? { signal: ctx.signal } : {}) });

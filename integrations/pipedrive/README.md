@@ -17,6 +17,8 @@ Reads people and won deals, so a sale your team closes is credited to the ad tha
 | Company domain | The part before .pipedrive.com in your Pipedrive address, such as acme for acme.pipedrive.com. |
 | Read people |  |
 | Read deals |  |
+| Visitor id field | Optional. The API key of the person field your forms fill with the visitor's id. In Pipedrive under Company settings, Data fields, it is in the field's menu. |
+| Visitor id form field | The hidden input's name in your forms, when it differs from the field's API key. Optional. |
 | Won deal event | The event a deal won after connecting becomes. `Deal Won` unless changed. |
 
 **Setting it up**

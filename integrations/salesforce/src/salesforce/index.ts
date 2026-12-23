@@ -50,6 +50,12 @@ const iso = (ms: number) => new Date(ms).toISOString();
 // SOQL takes datetimes unquoted, to the second.
 const literal = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
 
+const DAY = 86_400_000;
+// ConvertedDate has no time. Taken as the start of its day, a lead who clicked and converted on one day would
+// have converted first, and no ad could be given it. The record's last change is it when that was soon after,
+// else the day's end.
+const convertedAt = (day: number, changed: number) => (changed >= day && changed < day + 1.5 * DAY ? changed : Math.min(day + DAY - 1000, changed));
+
 async function get(api: Api, path: string): Promise<any> {
   const res = await api.fetch(`${api.base}${path}`, { headers: { authorization: `Bearer ${api.token}` } });
   const body: any = await res.json().catch(() => ({}));
@@ -130,31 +136,27 @@ export const salesforce = defineSource({
       yield* read("Lead", ["Email", "Phone", "FirstName", "LastName", "Company", "Status", "IsConverted", "ConvertedDate", "ConvertedContactId", ...extra], (rows) =>
         only(rows.flatMap((r) => {
           const out = [person(r, "lead", s)];
-          // ConvertedDate is a date with no time: the start of that day.
           const day = time(r["ConvertedDate"]);
-          if (s.converted && r["IsConverted"] === true && day !== undefined && day >= begin - 86_400_000)
-            out.push({ type: "track", event: s.converted, dedupKey: `lead:${r.Id}:converted`, timestamp: iso(day), properties: { lead_id: r.Id }, context: { externalIds: [{ type: "salesforce_lead_id", id: r.Id }] } });
+          if (s.converted && r["IsConverted"] === true && day !== undefined && day >= begin - DAY)
+            out.push({ type: "track", event: s.converted, dedupKey: `lead:${r.Id}:converted`, timestamp: iso(convertedAt(day, time(r.SystemModstamp)!)), properties: { lead_id: r.Id }, context: { externalIds: [{ type: "salesforce_lead_id", id: r.Id }] } });
           return out;
         })),
       );
     }
     if (s.contacts) yield* read("Contact", ["Email", "Phone", "FirstName", "LastName", ...extra], (rows) => only(rows.map((r) => person(r, "contact", s))));
     if (s.opportunities) {
-      // An opportunity's events belong to its primary contact. A stage counts once, when entered
+      // An opportunity's events belong to its primary contact, or the first. A stage counts once, when entered
       // after the source was connected.
-      const fields = ["StageName", "Amount", "LastStageChangeDate", ...(s.multiCurrency ? ["CurrencyIsoCode"] : []), "(SELECT ContactId FROM OpportunityContactRoles WHERE IsPrimary = true LIMIT 1)"];
+      const fields = ["StageName", "IsWon", "Amount", "LastStageChangeDate", ...(s.multiCurrency ? ["CurrencyIsoCode"] : []), "(SELECT ContactId FROM OpportunityContactRoles ORDER BY IsPrimary DESC LIMIT 1)"];
       yield* read("Opportunity", fields, (rows) => {
         const events: SourceEvent[] = [];
-        const rejected: Page["rejected"] = [];
         for (const r of rows) {
-          const event = s.stages[String(r["StageName"])];
-          const at = time(r["LastStageChangeDate"]);
+          // A won stage may be called anything. IsWon says it is one.
+          const event = s.stages[String(r["StageName"])] ?? (r["IsWon"] === true ? s.stages["Closed Won"] : undefined);
+          // Empty on one made in the stage it is still in.
+          const at = time(r["LastStageChangeDate"]) ?? time(r["CreatedDate"]);
           if (!event || at === undefined || at < begin) continue;
           const contact = text(r["OpportunityContactRoles"]?.records?.[0]?.ContactId);
-          if (!contact) {
-            rejected.push({ reason: "an opportunity with no primary contact", sample: JSON.stringify({ Id: r.Id }) });
-            continue;
-          }
           const value = typeof r["Amount"] === "number" ? r["Amount"] : undefined;
           const currency = (s.multiCurrency && text(r["CurrencyIsoCode"])) || s.currency;
           events.push({
@@ -163,10 +165,11 @@ export const salesforce = defineSource({
             dedupKey: `opportunity:${r.Id}:${r["StageName"]}`,
             timestamp: iso(at),
             properties: { deal_id: r.Id, order_id: r.Id, stage: r["StageName"], ...(value !== undefined && { value }), ...(currency && { currency }) },
-            context: { externalIds: [{ type: "salesforce_id", id: contact }], deal: { salesforce_id: r.Id } },
+            // With nobody on it, it is still money won.
+            context: { externalIds: contact ? [{ type: "salesforce_id", id: contact }] : [], deal: { salesforce_id: r.Id } },
           });
         }
-        return { events, rejected };
+        return { events, rejected: [] };
       });
     }
   },

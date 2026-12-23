@@ -14,6 +14,8 @@ const settings = z.object({
     .meta({ title: "Company domain", description: "The part before .pipedrive.com in your Pipedrive address, such as acme for acme.pipedrive.com." }),
   persons: z.boolean().default(true).meta({ title: "Read people" }),
   deals: z.boolean().default(true).meta({ title: "Read deals" }),
+  visitorField: z.string().regex(/^[a-z0-9_]{1,60}$/).optional().meta({ title: "Visitor id field", description: "Optional. The API key of the person field your forms fill with the visitor's id. In Pipedrive under Company settings, Data fields, it is in the field's menu." }),
+  formField: z.string().regex(/^[A-Za-z0-9_\[\].-]{1,80}$/).optional().meta({ title: "Visitor id form field", description: "The hidden input's name in your forms, when it differs from the field's API key." }),
   won: z.string().min(1).max(200).default("Deal Won").meta({ title: "Won deal event", description: "The event a deal won after connecting becomes." }),
 });
 type Settings = z.infer<typeof settings>;
@@ -57,7 +59,7 @@ async function* changed(base: string, token: string, fetch: typeof globalThis.fe
   } while (cursor);
 }
 
-function personEvent(p: Item, start: number): SourceEvent | undefined {
+function personEvent(p: Item, s: Settings, start: number): SourceEvent | undefined {
   const id = text(p["id"]);
   if (!id) return undefined;
   const modified = time(p["update_time"]) ?? start;
@@ -65,15 +67,15 @@ function personEvent(p: Item, start: number): SourceEvent | undefined {
     Object.entries({ email: primary(p["emails"]), phone: primary(p["phones"]), firstName: text(p["first_name"]), lastName: text(p["last_name"]), name: text(p["name"]) }).filter(([, v]) => v),
   );
   const record = `person:${id}`;
-  return { type: "identify", dedupKey: `${record}:${modified}`, record, timestamp: iso(modified), traits, context: { externalIds: [{ type: "pipedrive_id", id }] } };
+  const visitor = s.visitorField ? text(p["custom_fields"]?.[s.visitorField]) : undefined;
+  return { type: "identify", dedupKey: `${record}:${modified}`, record, timestamp: iso(modified), ...(visitor && { anonymousId: visitor }), traits, context: { externalIds: [{ type: "pipedrive_id", id }] } };
 }
 
-function dealEvent(d: Item, s: Settings, start: number): SourceEvent | "no person" | undefined {
+function dealEvent(d: Item, s: Settings, start: number): SourceEvent | undefined {
   const id = text(d["id"]);
   const won = time(d["won_time"]);
   if (!id || d["status"] !== "won" || won === undefined || won < start) return undefined;
   const person = text(d["person_id"]);
-  if (!person) return "no person";
   const value = typeof d["value"] === "number" ? d["value"] : Number(d["value"]);
   return {
     type: "track",
@@ -81,7 +83,8 @@ function dealEvent(d: Item, s: Settings, start: number): SourceEvent | "no perso
     dedupKey: `deal:${id}:won`,
     timestamp: iso(won),
     properties: { deal_id: id, order_id: id, ...(text(d["title"]) && { name: d["title"] }), ...(Number.isFinite(value) && { value }), ...(text(d["currency"]) && { currency: d["currency"] }), ...(text(d["pipeline_id"]) && { pipeline: text(d["pipeline_id"]) }) },
-    context: { externalIds: [{ type: "pipedrive_id", id: person }], deal: { pipedrive_id: id } },
+    // With nobody on it, it is still money won.
+    context: { externalIds: person ? [{ type: "pipedrive_id", id: person }] : [], deal: { pipedrive_id: id } },
   };
 }
 
@@ -110,31 +113,29 @@ export const pipedrive = defineSource({
       for await (const items of changed(base, token, fetch, "persons", at.persons ?? begin)) {
         at.persons = newest(items, at.persons ?? begin);
         for (const p of items) if (text(p["id"])) seen.add(text(p["id"])!);
-        yield { events: items.map((p) => personEvent(p, begin)).filter((e): e is SourceEvent => !!e), rejected: [], cursor: { ...at }, account };
+        yield { events: items.map((p) => personEvent(p, s, begin)).filter((e): e is SourceEvent => !!e), rejected: [], cursor: { ...at }, account };
       }
     }
     if (s.deals) {
       for await (const items of changed(base, token, fetch, "deals", at.deals ?? begin)) {
         at.deals = newest(items, at.deals ?? begin);
         const events: SourceEvent[] = [];
-        const rejected: Page["rejected"] = [];
         for (const d of items) {
           const e = dealEvent(d, s, begin);
-          if (e === "no person") rejected.push({ reason: "a won deal with no person", sample: JSON.stringify({ id: d["id"] }) });
-          else if (e) events.push(e);
+          if (e) events.push(e);
         }
-        const missing = [...new Set(items.filter((d) => events.some((e) => e.dedupKey === `deal:${text(d["id"])}:won`)).map((d) => text(d["person_id"])!))].filter((id) => !seen.has(id));
+        const missing = [...new Set(items.filter((d) => events.some((e) => e.dedupKey === `deal:${text(d["id"])}:won`)).flatMap((d) => text(d["person_id"]) ?? []))].filter((id) => !seen.has(id));
         const people: SourceEvent[] = [];
         // The v2 list takes up to 100 ids at a time.
         for (let i = 0; i < missing.length; i += 100) {
           const r = await call(base, token, fetch, `/api/v2/persons?${new URLSearchParams({ ids: missing.slice(i, i + 100).join(",") })}`);
           for (const p of Array.isArray(r.data) ? (r.data as Item[]) : []) {
-            const e = personEvent(p, begin);
+            const e = personEvent(p, s, begin);
             if (e) people.push(e);
           }
         }
         for (const id of missing) seen.add(id);
-        yield { events: [...people, ...events], rejected, cursor: { ...at }, account };
+        yield { events: [...people, ...events], rejected: [], cursor: { ...at }, account };
       }
     }
   },

@@ -20,7 +20,7 @@ Sends people and events to HubSpot, reads its contacts and deals so a closed dea
 
 **Setting it up**
 
-1. In HubSpot, Settings, Integrations, Private apps, create an app with the scopes crm.objects.contacts.read and crm.objects.contacts.write.
+1. In HubSpot, Development, Legacy apps, create an app with the scopes crm.objects.contacts.read and crm.objects.contacts.write.
 2. Copy its access token.
 
 ## HubSpot, bringing in
@@ -42,7 +42,7 @@ Sends people and events to HubSpot, reads its contacts and deals so a closed dea
 
 **Setting it up**
 
-1. In HubSpot, Settings, Integrations, Private apps, create an app with the scopes crm.objects.contacts.read and crm.objects.deals.read.
+1. In HubSpot, open Development, then Legacy apps, and create a private app with the scopes crm.objects.contacts.read and crm.objects.deals.read.
 2. Copy its access token.
 
 ## HubSpot forms
