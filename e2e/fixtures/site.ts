@@ -20,6 +20,8 @@ export type Site = {
   files: Map<string, { type: string; body: string; headers?: Record<string, string> }>;
   // The site's own backend: POST handlers by path, which get the browser's cookies.
   backend: Map<string, (req: Request) => Promise<Response>>;
+  // The site and its collector, to serve under another name.
+  fetch: (req: Request) => Response | Promise<Response>;
   rawLog: () => Promise<Record<string, unknown>[]>;
   close: () => Promise<void>;
 };
@@ -51,6 +53,7 @@ export async function startSite(opts: { now?: () => Date } = {}): Promise<Site> 
     t,
     files,
     backend,
+    fetch: (req) => app.fetch(req),
     rawLog: async () => {
       await flushRawLog({ db: t.db, s3, bucket, instance: "e2e" });
       const list = await s3.send(new ListObjectsV2Command({ Bucket: bucket }));

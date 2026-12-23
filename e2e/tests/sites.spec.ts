@@ -2,8 +2,10 @@ import { expect, test, type Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { catalogue } from "@olanva/destinations";
 import { asSystem, events, profileClickIds, profiles, sources, visits } from "@olanva/db";
+import { createIngest } from "@olanva/ingest";
 import { seedConfig } from "@olanva/testkit";
 import { routeBatch, VersionCache } from "@olanva/worker";
+import { underNames } from "../fixtures/names.js";
 import { snippet } from "../fixtures/snippet.js";
 import { startSite, type Site } from "../fixtures/site.js";
 
@@ -84,6 +86,32 @@ test("B330 a shop and its landing pages know a visitor as one, and an id from be
   expect(ids.map((k) => k.domain)).toEqual([".shop.localhost"]);
   const [first] = (await asSystem(site.t.db, (tx) => tx.select().from(visits))).filter((v) => v.campaign === "sale");
   expect(first).toMatchObject({ site: "lp.shop.localhost", exitSite: "lp.shop.localhost" });
+});
+
+test("B330 B229 a landing page that collects through a subdomain and a shop that forwards the path know a visitor as one", async ({ browser }) => {
+  const [shop, built, collect] = ["www.shop.example", "lp.shop.example", "collect.shop.example"];
+  const collector = createIngest(site.t.db);
+  const names = await underNames([shop, built, collect], (req, host) => (host === collect ? collector.fetch(req) : site.fetch(req)));
+  const context = await browser.newContext({ proxy: names.proxy, ignoreHTTPSErrors: true });
+  try {
+    await asSystem(site.t.db, (tx) => tx.update(sources).set({ origins: [`https://${shop}`, `https://${built}`], collectHost: collect }).where(eq(sources.id, site.sourceId)));
+    site.files.set("/built", { type: "text/html", body: `<!doctype html><title>Built</title>${snippet(site.writeKey, `https://${collect}`)}` });
+    const page = await context.newPage();
+    await page.goto(`https://${built}/built?utm_source=google&utm_medium=cpc&utm_campaign=sale&gclid=g3`);
+    const ad = await did(page, "Landed");
+    await page.goto(`https://${shop}/cart`);
+    const bought = await did(page, "Order Completed");
+    await page.goto(`https://${built}/built`);
+    const again = await did(page, "Back");
+    const [a, b, c] = await routed([ad, bought, again]);
+    expect([b!.anonymousId, c!.anonymousId]).toEqual([a!.anonymousId, a!.anonymousId]);
+    expect((b!.body as { context: { clickIds?: object } }).context.clickIds).toMatchObject({ gclid: "g3" });
+    const ids = (await context.cookies()).filter((k) => k.name === "ol_id");
+    expect(ids.map((k) => [k.domain, k.secure, k.httpOnly])).toEqual([[".shop.example", true, true]]);
+  } finally {
+    await context.close();
+    await names.close();
+  }
 });
 
 test("B330 a link to the business's other domain carries the visitor, and leaves no trace in either address", async ({ page }) => {
