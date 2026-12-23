@@ -85,6 +85,13 @@ once, right after they buy. Performance then shows what they said beside what th
 say. If your site doesn't track the order on the page, give the address of your thank you
 page. The question, the answers and the other words are yours to change.
 
+It is the only thing Olanva ever shows on your site, and only if you connect it. To ask in a
+form of your own, leave it out and send the answer:
+
+```js
+olanva.track("Heard About Us", { answer: "A podcast" });
+```
+
 ### Short links
 
 **Campaign links, Make it short** gives a link such as `shop.example/_e/l/k7mqx2p`. It

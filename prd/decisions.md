@@ -1272,3 +1272,16 @@ clicks say of those same sales, and credit stays where it was.
 
 The answers are shown in a new order each time, as the first in a list is picked more often. An
 answer is only for the business's own reports, so no tool gets it by default.
+
+## D65. Olanva draws nothing on a customer's site
+
+No banner, popup, chat bubble or form. Whatever we drew we would have to make fit every site, in every
+language, for every reader, against tools that do only that. The tag is there to listen.
+
+The consent banner stays out for good. What it has to say depends on the country, good ones exist,
+and we would be asking for leave to collect our own data. We read what it says.
+
+A plugin may draw when what it is for can't be had without asking the visitor, and only once an owner
+connects it. The question of how buyers heard is the one built in. The report needs only the answer, so a
+site can ask in a form of its own and connect nothing. The tagger shows on the site to the workspace's
+own people alone, so it isn't a case of this.
