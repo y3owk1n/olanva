@@ -4,7 +4,8 @@
 // No amount or date is longer. Reading one that is could take minutes.
 const LONGEST = 100;
 
-const marks = (v: string) => (v.length > LONGEST ? "" : v).replace(/[^\d.,]/g, "").replace(/^[.,]+(?=\d+[.,])|[.,]+$/g, "");
+const marks = (v: string) =>
+  (v.length > LONGEST ? "" : v).replace(/[^\d.,]/g, "").replace(/^[.,]+(?=\d+[.,])|[.,]+$/g, "");
 // The decimal mark one amount shows by itself. 1,200 could be either, 12.50 and 1.200,50 can't.
 function markOf(v: string): "." | "," | undefined {
   const s = marks(v);
