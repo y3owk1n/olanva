@@ -23,4 +23,4 @@ Brings in payments and refunds as they happen. Signatures older than five minute
 
 ## Its code
 
-In [`src`](src): `index.ts` and `stripe/`. It is made the same way as any [plugin](../../docs/plugins.md), so it is also an example to start from.
+In [`src`](src): `index.ts`, `part.ts`, and `stripe/`. It is made the same way as any [plugin](../../docs/plugins.md), so it is also an example to start from.

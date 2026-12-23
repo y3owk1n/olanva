@@ -248,6 +248,9 @@ importers:
       '@olanva/intake':
         specifier: workspace:*
         version: link:../../packages/intake
+      '@olanva/people':
+        specifier: workspace:*
+        version: link:../../packages/people
       '@olanva/platforms':
         specifier: workspace:*
         version: link:../../packages/platforms
@@ -263,9 +266,6 @@ importers:
       '@olanva/spec':
         specifier: workspace:*
         version: link:../../packages/spec
-      '@olanva/worker':
-        specifier: workspace:*
-        version: link:../worker
       better-auth:
         specifier: 1.7.31
         version: 1.7.31(@opentelemetry/api@1.9.1)(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261216.1)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(kysely@0.29.10)(pg@8.23.1))(pg@8.23.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)))
@@ -291,6 +291,9 @@ importers:
       '@olanva/testkit':
         specifier: workspace:*
         version: link:../../packages/testkit
+      '@olanva/worker':
+        specifier: workspace:*
+        version: link:../worker
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
@@ -512,6 +515,9 @@ importers:
       '@olanva/intake':
         specifier: workspace:*
         version: link:../../packages/intake
+      '@olanva/people':
+        specifier: workspace:*
+        version: link:../../packages/people
       '@olanva/plugin-kit':
         specifier: workspace:*
         version: link:../../packages/plugin-kit
@@ -1043,6 +1049,9 @@ importers:
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
+      tsdown:
+        specifier: 0.23.11
+        version: 0.23.11(tsx@4.23.16)(typescript@7.1.2)
 
   integrations/snapchat:
     dependencies:
@@ -1085,6 +1094,9 @@ importers:
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
+      tsdown:
+        specifier: 0.23.11
+        version: 0.23.11(tsx@4.23.16)(typescript@7.1.2)
 
   integrations/tally:
     dependencies:
@@ -1225,12 +1237,18 @@ importers:
 
   packages/browser:
     devDependencies:
+      '@olanva/config':
+        specifier: workspace:*
+        version: link:../config
       '@olanva/consent':
         specifier: workspace:*
         version: link:../consent
       '@olanva/ids':
         specifier: workspace:*
         version: link:../ids
+      '@olanva/plugin-kit':
+        specifier: workspace:*
+        version: link:../plugin-kit
       tsdown:
         specifier: 0.23.11
         version: 0.23.11(tsx@4.23.16)(typescript@7.1.2)
@@ -1505,6 +1523,31 @@ importers:
       '@olanva/platforms':
         specifier: workspace:*
         version: link:../platforms
+      '@olanva/plugin-kit':
+        specifier: workspace:*
+        version: link:../plugin-kit
+      '@olanva/spec':
+        specifier: workspace:*
+        version: link:../spec
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@cloudflare/workers-types@5.20261216.1)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(kysely@0.29.10)(pg@8.23.1)
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+
+  packages/people:
+    dependencies:
+      '@olanva/config':
+        specifier: workspace:*
+        version: link:../config
+      '@olanva/db':
+        specifier: workspace:*
+        version: link:../db
+      '@olanva/insights':
+        specifier: workspace:*
+        version: link:../insights
       '@olanva/plugin-kit':
         specifier: workspace:*
         version: link:../plugin-kit

@@ -1,7 +1,9 @@
+import type { BrowserDestination } from "@olanva/config";
+import type { RoutedEvent } from "@olanva/plugin-kit";
+import type { BrowserPart, PagePart } from "@olanva/plugin-kit/browser";
 import { allows, granted, policy, type Policy } from "@olanva/consent";
 import { cleanEvent, deriveEventId, uuidv7 } from "@olanva/ids";
 import { watchCmp } from "./cmp.js";
-import { carryInto } from "./carry.js";
 import { startCodeless, told, type CodelessRule } from "./codeless.js";
 import { onPage } from "./navigation.js";
 import { arrived, carry } from "./sites.js";
@@ -24,34 +26,19 @@ export type ClientOptions = {
   consent?: Policy;
   // The published codeless rules (D24).
   rules?: CodelessRule[];
-  // The page sources that run here (D60).
+  // The sources whose scripts run here (D60).
   plugins?: { id: string; module: string; settings: unknown }[];
   // Hidden form fields to fill with the visitor's id (B202).
   formFields?: string[];
   // What ad platforms call the click id they add to a link (B10).
   clicks?: readonly string[];
-  // Connected apps whose orders carry the visitor's id (B373).
-  carry?: string[];
   // Counts each page by itself (B328).
   pages?: boolean;
   // Every host of the business, by who can share a cookie, when there are several (B330).
   sites?: string[][];
 };
 
-// As @olanva/config's browserPlan gives it.
-// when: a mapping override's condition (D21), as @olanva/config checks it on the server.
-type Condition = { path: string; op: "equals" | "in" | "exists" | "missing"; value?: unknown; values?: unknown[] };
-export type BrowserDestination = {
-  name: string;
-  module: string;
-  settings: unknown;
-  purposes: string[];
-  all: boolean;
-  events: Record<string, { as?: string; when?: Condition } | false>;
-  hosts?: string[];
-  sites?: string[];
-  early?: true;
-};
+type Condition = Exclude<BrowserDestination["events"][string], false>["when"] & {};
 
 function holds(c: Condition, event: Props): boolean {
   let v: unknown = event;
@@ -60,7 +47,7 @@ function holds(c: Condition, event: Props): boolean {
   return c.op === "equals"
     ? v === c.value
     : c.op === "in"
-      ? (c.values ?? []).includes(v)
+      ? (c.values as unknown[]).includes(v)
       : c.op === "exists"
         ? !missing
         : missing;
@@ -70,29 +57,10 @@ type CspReport = { destination: string; host: string; directive: string };
 // A declared host matches itself, and *.x matches any subdomain of x.
 const hostMatches = (declared: string, host: string) =>
   declared.startsWith("*.") ? host.endsWith(declared.slice(1)) : declared === host;
-// As the plugin kit's BrowserPart defines it.
-type Part = {
-  load?(settings: unknown, purposes: readonly string[]): void | Promise<void>;
-  consent?(allowed: boolean, settings: unknown, purposes: readonly string[]): void;
-  send(event: Props, settings: unknown): Promise<void>;
-};
-// As @olanva/plugin-kit's PagePart defines it.
-type PagePart = {
-  start(
-    page: {
-      track(event: string, properties?: Props, opts?: TrackOptions & { quiet?: boolean }): void;
-      onEvent(hear: (e: { event: string; id: string; properties: Props }) => void): void;
-      identify(who: Props): void;
-      code(): string;
-      consent?: { purposes: string[]; refused: string[]; answer(purposes: string[]): Promise<void> };
-    },
-    settings: unknown,
-  ): unknown;
-};
 type Receipt = { eventId: string; destination: string; outcome: "fired" | "failed"; error?: string };
 
-function parts(): Record<string, Part> {
-  return (globalThis as { __ol_parts?: Record<string, Part> }).__ol_parts ?? {};
+function parts(): Record<string, BrowserPart> {
+  return (globalThis as { __ol_parts?: Record<string, BrowserPart> }).__ol_parts ?? {};
 }
 
 type Props = Record<string, unknown>;
@@ -360,7 +328,7 @@ export function createClient(opts: ClientOptions) {
         copy["properties"] = { ...props, currency: opts.currency };
       if (rule.when && !holds(rule.when, copy)) continue;
       ready(d, purposes)
-        .then(() => parts()[d.module]!.send(copy, d.settings))
+        .then(() => parts()[d.module]!.send(copy as unknown as RoutedEvent, d.settings))
         .then(
           () => receipt({ eventId: event.messageId, destination: d.name, outcome: "fired" }),
           (err: unknown) =>
@@ -434,7 +402,7 @@ export function createClient(opts: ClientOptions) {
     locale: navigator.language,
   });
 
-  function eventId(name: string, opts?: TrackOptions): string {
+  function eventId(name: string, opts?: { dedupKey?: string | undefined }): string {
     if (opts?.dedupKey === undefined) return uuidv7();
     if (!opts_.workspaceId) throw new Error("olanva: a dedupKey needs the workspaceId option");
     return deriveEventId(opts_.workspaceId, name, opts.dedupKey);
@@ -456,6 +424,14 @@ export function createClient(opts: ClientOptions) {
     else schedule(interval);
   }
 
+  // One plugin that fails leaves the page and the rest as they were (B340).
+  const attempt = (run: () => void) => {
+    try {
+      run();
+    } catch (err) {
+      console.error("olanva: a plugin failed", err);
+    }
+  };
   // The page sources that hear each event (D60).
   const hearing: ((e: { event: string; id: string; properties: Props }) => void)[] = [];
 
@@ -472,15 +448,13 @@ export function createClient(opts: ClientOptions) {
     else held.push(event);
     if (event["type"] === "track")
       for (const hear of hearing) {
-        try {
+        attempt(() =>
           hear({
             event: String(event["event"]),
             id: event.messageId,
             properties: (event["properties"] ?? {}) as Props,
-          });
-        } catch (err) {
-          console.error("olanva: a plugin failed on an event", err);
-        }
+          }),
+        );
       }
     return event.messageId;
   }
@@ -489,7 +463,8 @@ export function createClient(opts: ClientOptions) {
   // id to use (D5). Unreachable, the page uses its own reading and stays ephemeral.
   const visitorId = () =>
     !who.ephemeral && answer?.purposes.includes(rules.identity.purpose) ? who.anonymousId : undefined;
-  const alongOrders = carryInto(opts.carry ?? [], visitorId);
+  // The scripts told of each answer about who the visitor is (B373).
+  const meeting: ((id: string | undefined) => void)[] = [];
   let last = "";
   function decide(purposes: string[], signals: Props = {}): Promise<void> {
     if ((navigator as { globalPrivacyControl?: boolean }).globalPrivacyControl === true)
@@ -552,7 +527,7 @@ export function createClient(opts: ClientOptions) {
       } catch {
         // storage full or blocked, later pages carry only their own campaign
       }
-      alongOrders();
+      for (const meet of meeting) attempt(() => meet(visitorId()));
       const waiting = held;
       held = [];
       for (const e of waiting) release(e);
@@ -590,6 +565,7 @@ export function createClient(opts: ClientOptions) {
               eventId(event, o),
             ),
           onEvent: (hear) => void hearing.push(hear),
+          onVisitor: (meet) => void meeting.push(meet),
           identify: (who) => {
             const traits = known() ? told(who) : {};
             if (Object.keys(traits).length) enqueue({ type: "identify", traits, context });

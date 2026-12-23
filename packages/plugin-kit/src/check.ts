@@ -75,8 +75,8 @@ export function check(olanvaField: unknown, plugin: Plugin): Checked {
         problems.push(`${spec.name} runs on the page, and its manifest names no script for it (browser)`);
       if (s.kind === "page" && s.secrets.length)
         problems.push(`${spec.name} runs on the page, so it can't have secrets`);
-      if (s.kind !== "page" && spec.browser)
-        problems.push(`${spec.name} has a script, and only a page source runs one`);
+      if (s.kind !== "page" && s.kind !== "webhook" && spec.browser)
+        problems.push(`${spec.name} has a script, and only a page source or a webhook runs one`);
     }
   }
   // The page finds each script by its module's name.

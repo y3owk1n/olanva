@@ -3,7 +3,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import type { IpOptions } from "@olanva/cookies";
 import { inWorkspace } from "@olanva/db";
 import { type Intake, type Source, sourceOf } from "@olanva/intake";
-import { and, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import type { Context } from "hono";
 import { auth as basicAuth } from "hono/utils/basic-auth";
 

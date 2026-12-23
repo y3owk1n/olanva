@@ -63,7 +63,7 @@ export function scriptRoutes(app: Hono, deps: Deps): void {
       return { body, zipped: gzipSync(body), etag: '"paused"', at: performance.now() };
     }
     // The parts this source's published destinations run on the page, then the core (B11, B120).
-    const { config: published_, policy, families, pages, carry, clicks } = await published(deps, source.workspaceId);
+    const { config: published_, policy, families, pages, clicks } = await published(deps, source.workspaceId);
     const plugins = source.type === "browser" ? pages : [];
     const destinations = source.type === "browser" ? browserPlan(published_, catalogue) : [];
     const parts = [...new Set([...destinations, ...plugins].map((d) => d.module))].map(part);
@@ -77,7 +77,6 @@ export function scriptRoutes(app: Hono, deps: Deps): void {
         rules,
         formFields,
         clicks,
-        ...(carry.length && { carry }),
         ...(plugins.length && { plugins }),
         ...(families.length > 1 && { sites: families.map((f) => f.hosts) }),
         ...(source.currency && { currency: source.currency }),

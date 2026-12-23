@@ -6,7 +6,7 @@ import type { Context } from "hono";
 import { isbot } from "isbot";
 import { countryOf } from "./country.js";
 import { type Deps, peerOf } from "./deps.js";
-import { clicksOf, cookie, idCookie, readCookies, sessionOf, touch } from "./identity.js";
+import { clicksOf, idCookie, readCookies, sessionOf, touch } from "./identity.js";
 
 // B330: the domain this site's cookies are shared on. Only for a page posting to its own site, as the
 // browser says it is, since one set for another domain is dropped.

@@ -10,7 +10,7 @@ const script = document.currentScript as HTMLScriptElement | null;
 const injected = "%%OLANVA_CONFIG%%";
 const config = (injected.startsWith("%%") ? {} : JSON.parse(injected)) as Pick<
   ClientOptions,
-  "workspaceId" | "destinations" | "consent" | "rules" | "plugins" | "formFields" | "sites" | "clicks" | "carry"
+  "workspaceId" | "destinations" | "consent" | "rules" | "plugins" | "formFields" | "sites" | "clicks"
 >;
 
 const OWN = "ol_own";

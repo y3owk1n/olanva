@@ -1,4 +1,4 @@
-import { catalogue, connectors } from "@olanva/catalogue";
+import { browserParts, catalogue, connectors } from "@olanva/catalogue";
 import { type Config, EMPTY_CONFIG, configSchema, consentPolicy } from "@olanva/config";
 import type { Policy } from "@olanva/consent";
 import { type Db, asSystem, configVersions, inWorkspace, sources } from "@olanva/db";
@@ -15,7 +15,6 @@ export type Published = {
   policy: Policy;
   families: Family[];
   pages: PageSource[];
-  carry: string[];
   clicks: string[];
   at: number;
 };
@@ -91,10 +90,12 @@ export function shared<T>(deps: Intake, key: string, read: () => Promise<T>): Pr
   return mine;
 }
 
-// Left off the page when its plugin isn't loaded or its settings no longer fit.
+// Left off the page when its plugin isn't loaded or its settings no longer fit. An app's script beside its webhook
+// is given no settings, as anyone can read what is on the page (B373).
 function pageSource(s: Pick<Source, "id" | "module" | "settings">): PageSource[] {
   const module = connectors[s.module ?? ""];
-  if (module?.kind !== "page") return [];
+  if (!module || !browserParts.has(module.name)) return [];
+  if (module.kind !== "page") return [{ id: s.id, module: module.name, settings: {} }];
   try {
     const settings = module.settings.safeParse(s.settings);
     return settings.success ? [{ id: s.id, module: module.name, settings: settings.data }] : [];
@@ -103,9 +104,6 @@ function pageSource(s: Pick<Source, "id" | "module" | "settings">): PageSource[]
     return [];
   }
 }
-
-// Apps whose orders carry the visitor's id from the page (B373).
-const CARRIED = new Set(["shopify", "stripe"]);
 
 // The click ids kept for a workspace: every platform's, and those of the tools it sends to, as a plugin's may be
 // one no other tool knows (B381).
@@ -148,12 +146,9 @@ async function readPublished(deps: Intake, workspaceId: string): Promise<Publish
       .orderBy(sources.id);
     const families = familiesOf(all.flatMap((s) => (s.type === "browser" ? s.origins : [])));
     const pages = all.filter((s) => !s.pausedAt).flatMap(pageSource);
-    const carry = [
-      ...new Set(all.flatMap((s) => (!s.pausedAt && s.module && CARRIED.has(s.module) ? [s.module] : []))),
-    ];
     const hit = deps.configs.get(workspaceId);
     if (hit?.version === version) {
-      Object.assign(hit, { families, pages, carry, clicks: clicksFor(hit.config), at: performance.now() });
+      Object.assign(hit, { families, pages, clicks: clicksFor(hit.config), at: performance.now() });
       return hit;
     }
     const [row] = version
@@ -169,7 +164,6 @@ async function readPublished(deps: Intake, workspaceId: string): Promise<Publish
       policy: consentPolicy(config),
       families,
       pages,
-      carry,
       clicks: clicksFor(config),
       at: performance.now(),
     };

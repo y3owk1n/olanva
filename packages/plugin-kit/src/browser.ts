@@ -12,7 +12,7 @@ export type BrowserPart<S = any> = {
   send(event: RoutedEvent, settings: S): Promise<void>;
 };
 
-// What a page source's script does (D60). start runs once a page load, whatever the visitor allowed.
+// What a source's script does on the page (D60). start runs once a page load, whatever the visitor allowed.
 // What it returns is for the site's own code, by olanva.plugin(name, use), so a site can draw in its own
 // design whatever the plugin would (D69).
 export type PagePart<S = any, Own = unknown> = { start(page: Page, settings: S): Own };
@@ -29,6 +29,9 @@ export type Page = {
   ): void;
   // Each event the site or a plugin tracks from here on, as it is tracked. id is its event id.
   onEvent(hear: (e: { event: string; id: string; properties: Record<string, unknown> }) => void): void;
+  // Who the visitor is, each time they answer: an id that lasts, or undefined for one who allows none or takes it
+  // back. For an app that tells of a sale and not of the visit, whose script puts the id on the way there (B373).
+  onVisitor(meet: (id: string | undefined) => void): void;
   // Five letters and digits for this page load, short enough to type, to find the visit by later.
   code(): string;
   // Who the visitor says they are. Left out unless they allowed being known, or when it isn't an

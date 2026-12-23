@@ -319,6 +319,12 @@ A source of the kind `webhook` gets what an app sends. Beside `verify` and `hook
 
 [WhatsApp](../integrations/whatsapp) uses all of them.
 
+**An app that tells of a sale and not of the visit.** The source can have a script beside its webhook,
+named by `browser` like a page source's. `page.onVisitor((id) => ...)` tells it who the visitor is each
+time they answer, or `undefined` for one who allows no id. Put the id where the app gives it back, and
+use it as `anonymousId` in `hook`. The script is given no settings. [Stripe](../integrations/stripe) does
+this with a payment link.
+
 ### What it runs in
 
 Your code, but for a script on the page, runs in a sealed JavaScript engine, not in Node:

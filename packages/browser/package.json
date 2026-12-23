@@ -16,8 +16,10 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {
+    "@olanva/config": "workspace:*",
     "@olanva/consent": "workspace:*",
     "@olanva/ids": "workspace:*",
+    "@olanva/plugin-kit": "workspace:*",
     "tsdown": "0.23.11"
   }
 }

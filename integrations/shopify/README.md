@@ -25,4 +25,4 @@ Brings in orders and refunds as they happen. An order has the same id the storef
 
 ## Its code
 
-In [`src`](src): `index.ts` and `shopify/`. It is made the same way as any [plugin](../../docs/plugins.md), so it is also an example to start from.
+In [`src`](src): `index.ts`, `part.ts`, and `shopify/`. It is made the same way as any [plugin](../../docs/plugins.md), so it is also an example to start from.

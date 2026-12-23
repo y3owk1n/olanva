@@ -4,7 +4,7 @@ import { deriveEventId } from "@olanva/ids";
 import type { SourceEvent } from "@olanva/plugin-kit";
 import { type Event, connectorEventSchema } from "@olanva/spec";
 import { fromCodes } from "./codes.js";
-import { type Source, shared, startIntake } from "./published.js";
+import { type Source, startIntake } from "./published.js";
 import { MAX_EVENT_BYTES, enqueue } from "./queue.js";
 
 // B344: two shops both have an order 101 and a customer 5. The second's carry its name.
