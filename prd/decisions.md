@@ -1476,11 +1476,13 @@ A release is a draft until its image is built, so the newest one can always be i
 
 ## D79. The database changes in a step of its own, before the new version
 
-Medusa and most others run migrations as a step before the start, never as each process boots, and so did we.
-What was missing is what happens when it goes wrong. Everything new goes in as one transaction. Compose
-starts the rest only after it, so a failure leaves the old version running on the old database.
+Medusa and most others run migrations as a command before the start, never as each process boots. We had
+the step, `setup`, but only inside `docker compose up`, which takes the old version down before it runs
+anything. A long change was a long gap in collecting, and a failed one left nothing running. So an upgrade is
+`setup` first, then `up`. Everything new goes in as one transaction, so a failure leaves the old version on the
+old database. `up` alone still works, for whoever upgrades from a panel, with that gap.
 
-The old version works on the new database for a moment on every upgrade. So a migration only adds, and what
+The old version works on the new database until the restart. So a migration only adds, and what
 the code stopped using goes a release later. The checks upgrade the last release while orders come in, as a rule
 nobody tries is not kept.
 

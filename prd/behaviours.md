@@ -777,9 +777,10 @@ payload a destination module produces. The tag is the build order step in
   for good once an account exists.
 - B385 [12] An install makes its own passwords and keys on the first start and keeps them. One that is
   set is used, and kept from then on. When a key can't open what is saved, the start stops and says so.
-- B386 [12] An upgrade changes the database in one step, all or nothing, before the new version starts and
-  while the one before still collects. When it can't, the one before goes on. Two at once take turns,
-  a busy table is waited for without holding others up, and an older version refuses a newer database.
+- B386 [12] An upgrade changes the database in a step of its own, all or nothing, while the version
+  before still collects. When it can't, it says why and that version goes on. Two at once take
+  turns, a busy table is waited for without holding others up, and an older version refuses a newer
+  database.
 - B306 [12] An admin puts workspaces in a group, such as a brand, a region or a client. A
   role on the group is that role in each of its workspaces, and in one added later. A role
   given in a workspace itself wins there, save that a group's owner is an owner in all of it

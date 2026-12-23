@@ -11,12 +11,15 @@ under **What's new** in the account menu.
 
 ```sh
 curl -fsSLO https://github.com/y3owk1n/olanva/releases/latest/download/compose.yaml
-docker compose up -d
+docker compose run --rm setup && docker compose up -d
 ```
 
-`setup` changes the database first, while the version before goes on collecting. It is all or
-nothing: when it can't, nothing has changed, the version before still runs, and
-`docker compose logs setup` says why. Then the rest restart, in a few seconds.
+The first command changes the database while the version you have goes on collecting. It is all or nothing:
+when it can't, it says why, nothing has changed, and what you have still runs. The second restarts
+everything on the new version, and collecting pauses for a few seconds.
+
+`docker compose up -d` alone upgrades too, as it runs `setup` by itself. But it stops the version you have first,
+so nothing is collected until the database is done, or at all if it can't be.
 
 To choose a version, put `download/v0.2.0` in place of `latest/download`.
 
@@ -37,9 +40,16 @@ docker compose up -d
 
 ### From 0.1.0
 
-That was a clone, with its keys in `deploy/.env`. Back up that file and Postgres, run `git pull`, then `docker compose up -d` in `deploy/`. Your
-`.env` still works, and the keys in it are kept from then on. To leave the clone, move `.env` to a
-new folder and follow the steps above there.
+That was a clone, with its keys in `deploy/.env`. Back up that file and Postgres, then:
+
+```sh
+git fetch --tags && git checkout v0.2.0
+cd deploy
+docker compose run --rm setup && docker compose up -d
+```
+
+This once, the database restarts too, so collecting pauses for longer. Your `.env` still works, and the keys in it are
+kept from then on. To leave the clone, move `.env` to a new folder and upgrade there as above.
 
 ## Back up
 
