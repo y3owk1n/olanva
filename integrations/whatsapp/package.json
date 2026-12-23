@@ -13,8 +13,7 @@
   },
   "scripts": {
     "build": "tsdown && tsc -p tsconfig.build.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "pnpm run typecheck && vitest run"
+    "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
     "@olanva/plugin-kit": "workspace:*",
@@ -22,8 +21,7 @@
   },
   "devDependencies": {
     "@types/node": "26.6.12",
-    "tsdown": "0.23.11",
-    "vitest": "5.1.2"
+    "tsdown": "0.23.11"
   },
   "olanva": {
     "kit": "^0.1.0",
