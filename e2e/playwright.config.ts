@@ -4,7 +4,7 @@ import { defineConfig, devices } from "@playwright/test";
 // tried in one, and in all three with ALL_BROWSERS=1, before a release or after changing how its
 // pages load, print or download.
 const all = !!process.env["ALL_BROWSERS"];
-const others = all ? {} : { testIgnore: "console.spec.ts" };
+const others = all ? {} : { testIgnore: "console/**" };
 
 export default defineConfig({
   testDir: "tests",
