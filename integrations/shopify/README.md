@@ -20,7 +20,8 @@ Brings in orders and refunds as they happen. An order has the same id the storef
 1. For webhooks you add in Shopify admin under Settings, Notifications, Webhooks: the key shown there that your webhooks are signed with.
 2. For an app's webhooks: the app's client secret.
 3. Subscribe to orders/create, in JSON, sending to this source's address.
-4. Subscribe to refunds/create the same way, so refunds come off your sales.
+4. Subscribe to refunds/create and orders/cancelled the same way, so refunds and cancelled orders come off your sales.
+5. With the Olanva tag on your store, each order carries the visit that made it.
 
 ## Its code
 

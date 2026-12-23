@@ -31,7 +31,7 @@ export const system = (body: Body) => (body["context"] as { library?: { name?: s
 const quiet = (body: Body) => (body["context"] as { quiet?: unknown } | undefined)?.quiet === true;
 
 // Why a destination takes no copy of an event (B234).
-export type Unrouted = "off" | "warehouse" | "audiences" | "not listed" | "elsewhere";
+export type Unrouted = "off" | "warehouse" | "audiences" | "not listed" | "elsewhere" | "renewal";
 // The source an event came by.
 export type From = { name: string; type: string };
 
@@ -65,6 +65,8 @@ export function route(d: DestinationConfig, module: DestinationModule<any> | und
   const own = { ...d, events: eventsOf(d, module) };
   const rule = system(body) || quiet(body) ? own.events?.[key] && ruleFor(own, key) : module?.audience ? own.events && ruleFor(own, key) : ruleFor(own, key);
   if (!rule) return { skip: "not listed" };
+  // A subscription's next payment is money, but no ad brought it this month (B374).
+  if (module?.category === "ads" && (body["properties"] as { renewal?: unknown } | undefined)?.renewal === true) return { skip: "renewal" };
   return comesFrom(d, body, source) ? { rule } : { skip: "elsewhere" };
 }
 

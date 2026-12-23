@@ -406,6 +406,16 @@ test("B269 a refund from Shopify, Stripe or WooCommerce is its own event, about 
   await route();
   expect(await taken(shopify)).toEqual([expect.objectContaining({ properties: { order_id: "820982911946154508", refund_id: "1", total: 100, currency: "USD" }, context: expect.objectContaining({ traits: { email: "jon@example.com" } }) })]);
   expect(await sales(shopify)).toBeCloseTo(304.95, 6);
+  // One paid on delivery, cancelled before any money was taken. A paid one waits for its refund.
+  const cod = (status: string, more = "") => `{"id":77,"email":"mo@example.com","created_at":"${today}","cancelled_at":"${today}","currency":"USD","total_price":"50.00","financial_status":"${status}","line_items":[]${more}}`;
+  await push("orders/create", cod("pending"));
+  await expect((await push("orders/create", cod("paid", `,"test":true`))).json()).resolves.toMatchObject({ ignored: "a test order" });
+  await route();
+  expect(await sales(shopify)).toBeCloseTo(354.95, 6);
+  await expect((await push("orders/cancelled", cod("refunded"))).json()).resolves.toMatchObject({ ignored: expect.any(String) });
+  await push("orders/cancelled", cod("pending"));
+  await route();
+  expect(await sales(shopify)).toBeCloseTo(304.95, 6);
 
   // Stripe's names only the payment.
   const stripe = await app("stripe", { signingSecret: "whsec_test" });
@@ -422,6 +432,14 @@ test("B269 a refund from Shopify, Stripe or WooCommerce is its own event, about 
   expect(await taken(stripe)).toEqual([expect.objectContaining({ properties: { order_id: "cs_9", refund_id: "re_1", payment_id: "pi_9", total: 12.5, currency: "USD" } })]);
   expect(await sales(stripe)).toBeCloseTo(37.5, 6);
   expect((await stripe.mia.get(`${stripe.path}/profiles?email=kim@shop.example`)).status).toBe(200);
+  // An invoice doesn't say how it was paid, and Stripe says that apart.
+  await signed("invoice.paid", { id: "in_9", amount_paid: 9000, currency: "usd", customer: "cus_9", billing_reason: "subscription_create" });
+  await signed("invoice_payment.paid", { id: "inpay_9", invoice: "in_9", payment: { type: "payment_intent", payment_intent: "pi_10" } });
+  await route();
+  await signed("refund.created", { id: "re_3", amount: 9000, currency: "usd", payment_intent: "pi_10", status: "succeeded" });
+  await route();
+  expect((await taken(stripe)).map((e) => e.properties.order_id).sort()).toEqual(["cs_9", "in_9"]);
+  expect(await sales(stripe)).toBeCloseTo(37.5, 6);
 
   // WooCommerce lists every refund on the order each time it changes, as a minus.
   const woo = await app("woocommerce", { webhookSecret: "wc-key" });
@@ -435,6 +453,80 @@ test("B269 a refund from Shopify, Stripe or WooCommerce is its own event, about 
   await route();
   expect((await taken(woo)).map((e) => e.properties.total).sort()).toEqual([10, 20]);
   expect(await sales(woo)).toBeCloseTo(0, 6);
+  // One nobody paid for never counted, so nothing comes off for it.
+  const body = JSON.stringify({ id: 728, status: "cancelled", payment_method: "bacs", currency: "EUR", total: "12.00", date_paid_gmt: null, billing: {}, line_items: [], refunds: [] });
+  const sent = await woo.send(body, { "x-wc-webhook-topic": "order.updated", "x-wc-webhook-signature": createHmac("sha256", "wc-key").update(body).digest("base64") });
+  expect(await sent.json()).toMatchObject({ ignored: expect.any(String) });
+});
+
+test("B373 an order from Shopify, Stripe or WooCommerce is of the visit that made it, by the visitor's id it carries or by how the shop says they came", async () => {
+  const today = new Date(clock.getTime() - 3_600_000).toISOString();
+  const id = "0192f0c4-7d3e-7b1a-9c2d-3e4f5a6b7c8d";
+  const last = async (s: Awaited<ReturnType<typeof app>>, name = "Order Completed") => (await s.body((await s.events(name))[0]!.eventId)).copies[0].body;
+  const channels = async (s: Awaited<ReturnType<typeof app>>) => (await s.mia.get(`${s.path}/performance?days=7`)).body.channels.filter((c: any) => c.orders).map((c: any) => [c.channel, c.orders]);
+
+  const shopify = await app("shopify", { webhookSecret: "shpss_key" });
+  const push = (o: object) => {
+    const body = JSON.stringify({ created_at: today, currency: "USD", total_price: "20.00", line_items: [], ...o });
+    return shopify.send(body, { "x-shopify-topic": "orders/create", "x-shopify-shop-domain": "fern.myshopify.com", "x-shopify-hmac-sha256": createHmac("sha256", "shpss_key").update(body).digest("base64") });
+  };
+  await push({ id: 1, note_attributes: [{ name: "gift", value: "yes" }, { name: "__olanva", value: id }], browser_ip: "203.0.113.9", client_details: { user_agent: "Mozilla/5.0" }, landing_site: "/?utm_source=google" });
+  await route();
+  expect(await last(shopify)).toMatchObject({ anonymousId: id, context: { ip: "203.0.113.9", userAgent: "Mozilla/5.0", page: { url: "https://fern.myshopify.com/?utm_source=google" } } });
+  expect((await last(shopify)).context.arrived).toBeUndefined();
+  // With no id, the page they first came to says which campaign it was. A sale at the till is one.
+  await push({ id: 2, email: "li@example.com", landing_site: "/products/fern?utm_source=facebook&utm_medium=paid_social&utm_campaign=Spring", referring_site: "https://www.facebook.com/" });
+  await push({ id: 3, email: "mo@example.com", source_name: "pos", landing_site: "/" });
+  await route();
+  expect(await channels(shopify)).toEqual(expect.arrayContaining([["Paid social", 1]]));
+  const till = (await Promise.all((await shopify.events("Order Completed")).map(async (e) => (await shopify.body(e.eventId)).copies[0].body))).find((b) => b.properties.order_id === "3");
+  expect(till.context).toMatchObject({ offline: "store" });
+  expect(till.context.page).toBeUndefined();
+
+  const stripe = await app("stripe", { signingSecret: "whsec_test" });
+  const now = Math.floor(clock.getTime() / 1000);
+  const signed = async (type: string, object: object) => {
+    const body = JSON.stringify({ id: `evt_${type}`, type, created: now, data: { object } });
+    return (await stripe.send(body, { "stripe-signature": `t=${now},v1=${createHmac("sha256", "whsec_test").update(`${now}.${body}`).digest("hex")}` })).json();
+  };
+  const session = { payment_status: "paid", amount_total: 5000, currency: "usd" };
+  // The checkout of a subscription says who, and its invoice how much.
+  await signed("checkout.session.completed", { ...session, id: "cs_1", mode: "subscription", customer: "cus_1", client_reference_id: id, customer_details: { email: "kim@shop.example" } });
+  await signed("invoice.paid", { id: "in_1", amount_paid: 5000, currency: "usd", customer: "cus_1" });
+  await route();
+  const kim = (await stripe.mia.get(`${stripe.path}/profiles?anonymous_id=${id}`)).body.profile;
+  expect(kim.identifiers.map((i: any) => i.type).sort()).toEqual(["anonymous_id", "email", "stripe_customer_id"]);
+  // A shop's own reference is no visitor. A card saved and a free trial's invoice are no sale, and a bank payment is once it is through.
+  expect(await signed("checkout.session.completed", { id: "cs_2", mode: "setup", payment_status: "no_payment_required" })).toMatchObject({ ignored: expect.any(String) });
+  expect(await signed("invoice.paid", { id: "in_2", amount_paid: 0, currency: "usd", customer: "cus_2" })).toMatchObject({ ignored: expect.any(String) });
+  expect(await signed("checkout.session.completed", { ...session, id: "cs_3", mode: "payment", payment_status: "unpaid" })).toMatchObject({ ignored: "not paid yet" });
+  await signed("checkout.session.async_payment_succeeded", { ...session, id: "cs_3", mode: "payment", client_reference_id: "cart 42", customer_details: { email: "lu@shop.example" } });
+  await route();
+  const orders = await Promise.all((await stripe.events("Order Completed")).map(async (e) => (await stripe.body(e.eventId)).copies[0].body));
+  expect(orders.map((o) => [o.properties.order_id, o.anonymousId]).sort()).toEqual([["cs_3", undefined], ["in_1", undefined]]);
+
+  const woo = await app("woocommerce", { webhookSecret: "wc-key" });
+  const body = JSON.stringify({ id: 9, status: "processing", currency: "EUR", total: "30.00", date_created_gmt: today.slice(0, 19), billing: { email: "ida@shop.example", city: "Rome", country: "IT" }, line_items: [], refunds: [], customer_ip_address: "203.0.113.7", customer_user_agent: "Mozilla/5.0", meta_data: [["utm_source", "google"], ["utm_medium", "cpc"], ["utm_campaign", "Spring"], ["session_entry", "https://fern.example/"], ["referrer", "https://www.google.com/"]].map(([k, value]) => ({ key: `_wc_order_attribution_${k}`, value })) });
+  await woo.send(body, { "x-wc-webhook-topic": "order.created", "x-wc-webhook-signature": createHmac("sha256", "wc-key").update(body).digest("base64") });
+  await route();
+  expect(await channels(woo)).toEqual([["Paid search", 1]]);
+});
+
+test("B374 a subscription's next payment counts as money and goes to no ad tool, and one of no amount is nothing", async () => {
+  const s = await app("stripe", { signingSecret: "whsec_test" });
+  await s.mia.put(`${s.path}/connections/meta`, { module: "meta", secrets: { accessToken: "EAAB".padEnd(30, "x") } });
+  const destinations = { hook: { module: "webhook", settings: { url: vendor.url } }, meta: { module: "meta", settings: { pixelId: "1234567890" }, connection: "meta", purposes: [] } };
+  expect((await s.mia.put(`${s.path}/draft`, { config: { v: 1, destinations } })).status).toBe(200);
+  expect((await s.mia.post(`${s.path}/publish`)).status).toBe(200);
+  const now = Math.floor(clock.getTime() / 1000);
+  for (const [id, billing_reason] of [["in_1", "subscription_create"], ["in_2", "subscription_cycle"]]) {
+    const body = JSON.stringify({ type: "invoice.paid", created: now, data: { object: { id, billing_reason, amount_paid: 900, currency: "usd", customer: "cus_1", customer_email: "kim@shop.example" } } });
+    await s.send(body, { "stripe-signature": `t=${now},v1=${createHmac("sha256", "whsec_test").update(`${now}.${body}`).digest("hex")}` });
+  }
+  await route();
+  expect((await s.mia.get(`${s.path}/performance?days=7`)).body.totals.sales).toBeCloseTo(18, 6);
+  const went = Object.fromEntries(await Promise.all((await s.events("Order Completed")).map(async (e) => { const b = await s.body(e.eventId); return [b.copies[0].body.properties.order_id, b.deliveries.map((d: any) => d.destination).sort()]; })));
+  expect(went).toEqual({ in_1: ["hook", "meta"], in_2: ["hook"] });
 });
 
 // HubSpot at its HTTP boundary: search filtered, sorted and paged as the real one does it.
@@ -518,11 +610,11 @@ test("B183 a HubSpot pull fetches only what changed since its cursor, and a rest
   const after = await s.ids();
   expect(after.length).toBe(150);
   expect(after.every((r) => r.n === 1)).toBe(true);
-  // Received counts records read: the six inside the margin were read twice.
+  // Those inside the margin were read twice, and count once.
   const health = (await s.mia.get(`${s.path}/sources/${s.id}/health`)).body;
   expect(health.lastError).toBeNull();
   // Summed, as the clock may cross midnight.
-  expect(health.days.reduce((n: number, d: any) => n + d.received, 0)).toBe(156);
+  expect(health.days.reduce((n: number, d: any) => n + d.received, 0)).toBe(150);
   expect(health.days.every((d: any) => d.rejected === 0)).toBe(true);
 
   // Nothing new: the overlap is read again, as the same events. Then one contact changes.
@@ -790,12 +882,14 @@ test("B184 Salesforce leads and contacts become identifies with their ids, and a
   expect(ola.identifiers.map((i: any) => `${i.type}:${i.value}`).sort()).toEqual(["email:ola@shop.example", "phone:+14155550199", "salesforce_id:0031", "salesforce_lead_id:00Q1"]);
   const named = async (name: string) => (await mia.get(`${w.path}/events?name=${encodeURIComponent(name)}`)).body.events as any[];
   expect(await named("Lead Converted")).toHaveLength(1);
-  const won = await named("Deal Won");
-  expect(won).toHaveLength(1);
-  const body = (await mia.get(`${w.path}/events/${won[0].eventId}`)).body.copies[0].body;
+  // One with nobody on it is money won too, about no one.
+  const won = (await named("Deal Won")).sort((a, b) => a.receivedAt.localeCompare(b.receivedAt));
+  expect(won).toHaveLength(2);
+  const [body, alone] = (await Promise.all(won.map(async (e) => (await mia.get(`${w.path}/events/${e.eventId}`)).body.copies[0].body))).sort((a, b) => a.properties.deal_id.localeCompare(b.properties.deal_id));
+  expect(alone).toMatchObject({ properties: { deal_id: "0062", order_id: "0062", value: 10 }, context: { externalIds: [] } });
   expect(body).toMatchObject({ timestamp: new Date(t0 + 30 * 60_000).toISOString(), properties: { deal_id: "0061", value: 2500, currency: "USD" }, context: { connector: { name: "salesforce", crm: true, account: "00Dacme" } } });
   const health = (await mia.get(`${w.path}/sources/${made.body.source.id}/health`)).body;
-  expect(health).toMatchObject({ lastError: null, rejections: [{ reason: "an opportunity with no primary contact" }] });
+  expect(health).toMatchObject({ lastError: null, rejections: [] });
   // The retry asked only for opportunities from the kept batch's newest change, less five minutes.
   expect(sf.starts.filter((s) => s.startsWith("Opportunity"))[1]).toBe(`Opportunity ${new Date(t0 + 31 * 60_000 - 5 * 60_000).toISOString().replace(/\.\d{3}Z$/, "Z")}`);
 });

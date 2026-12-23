@@ -29,7 +29,7 @@ import { familiesOf, openPass, passOf, type Family } from "./sites.js";
 // dropBots: leave out what bots send. Off, so a test's own browser counts.
 // perSource: the most events a second one source may send this process, over any ten seconds. None by default.
 export type IngestOptions = { now?: () => Date; ip?: IpOptions; secretKey?: Buffer; cacheMs?: number; perSource?: number; dropBots?: boolean; fetch?: typeof fetch };
-type Published = { config: Config; version: number; policy: Policy; families: Family[]; pages: PageSource[]; at: number };
+type Published = { config: Config; version: number; policy: Policy; families: Family[]; pages: PageSource[]; carry: string[]; at: number };
 // A source whose script runs on the sites (D60).
 type PageSource = { id: string; module: string; settings: unknown };
 // configs: the published config per workspace, parsed once a version so plan schemas compile once (D15).
@@ -129,6 +129,9 @@ function pageSource(s: Pick<Source, "id" | "module" | "settings">): PageSource[]
   }
 }
 
+// Apps whose orders carry the visitor's id from the page (B373).
+const CARRIED = new Set(["shopify", "stripe"]);
+
 async function readPublished(deps: Deps, workspaceId: string): Promise<Published> {
   return inWorkspace(deps.db, workspaceId, async (tx) => {
     const where = eq(configVersions.workspaceId, workspaceId);
@@ -137,14 +140,15 @@ async function readPublished(deps: Deps, workspaceId: string): Promise<Published
     const all = await tx.select({ id: sources.id, type: sources.type, origins: sources.origins, module: sources.module, settings: sources.settings, pausedAt: sources.pausedAt }).from(sources).where(and(eq(sources.workspaceId, workspaceId), isNull(sources.removedAt), inArray(sources.type, ["browser", "connector"]))).orderBy(sources.id);
     const families = familiesOf(all.flatMap((s) => (s.type === "browser" ? s.origins : [])));
     const pages = all.filter((s) => !s.pausedAt).flatMap(pageSource);
+    const carry = [...new Set(all.flatMap((s) => (!s.pausedAt && s.module && CARRIED.has(s.module) ? [s.module] : [])))];
     const hit = deps.configs.get(workspaceId);
     if (hit?.version === version) {
-      Object.assign(hit, { families, pages, at: performance.now() });
+      Object.assign(hit, { families, pages, carry, at: performance.now() });
       return hit;
     }
     const [row] = version ? await tx.select({ body: configVersions.body }).from(configVersions).where(sql`${where} and ${configVersions.version} = ${version}`) : [];
     const config = row ? configSchema.parse(row.body) : EMPTY_CONFIG;
-    const out = { config, version, policy: consentPolicy(config), families, pages, at: performance.now() };
+    const out = { config, version, policy: consentPolicy(config), families, pages, carry, at: performance.now() };
     deps.configs.set(workspaceId, out);
     return out;
   });
@@ -288,7 +292,7 @@ function mended(v: unknown): unknown {
 // Queues events from a source: dedup, the plan's verdict, the raw log and the tail (B1, B4, B7).
 // Connector events come here already mapped (D27). also: more work in the same transaction, as a
 // pull's cursor, kept only if the events are (B183).
-async function enqueue(deps: Deps, c: Context | undefined, source: Source, events: Event[], also?: (tx: Tx) => Promise<void>): Promise<void> {
+async function enqueue(deps: Deps, c: Context | undefined, source: Source, events: Event[], also?: (tx: Tx, fresh: number) => Promise<void>): Promise<void> {
   const db = deps.db;
   const receivedAt = deps.now();
   const rcv = receivedAt.toISOString();
@@ -427,13 +431,13 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
       return { body, zipped: gzipSync(body), etag: '"paused"', at: performance.now() };
     }
     // The parts this source's published destinations run on the page, then the core (B11, B120).
-    const { config: published_, policy, families, pages } = await published(deps, source.workspaceId);
+    const { config: published_, policy, families, pages, carry } = await published(deps, source.workspaceId);
     const plugins = source.type === "browser" ? pages : [];
     const destinations = source.type === "browser" ? browserPlan(published_, catalogue) : [];
     const parts = [...new Set([...destinations, ...plugins].map((d) => d.module))].map(part);
     const rules = source.type === "browser" ? pageRules(published_) : [];
     const formFields = source.type === "browser" ? await visitorFields(db, source.workspaceId) : [];
-    const config = JSON.stringify(JSON.stringify({ workspaceId: source.workspaceId, destinations, consent: policy, rules, formFields, ...(plugins.length && { plugins }), ...(families.length > 1 && { sites: families.map((f) => f.hosts) }), ...(source.currency && { currency: source.currency }) }));
+    const config = JSON.stringify(JSON.stringify({ workspaceId: source.workspaceId, destinations, consent: policy, rules, formFields, ...(carry.length && { carry }), ...(plugins.length && { plugins }), ...(families.length > 1 && { sites: families.map((f) => f.hosts) }), ...(source.currency && { currency: source.currency }) }));
     const body = [...parts, sdk.replace(/(["'`])%%OLANVA_CONFIG%%\1/, () => config)].join("\n");
     const etag = `"${createHash("sha256").update(body).digest("base64url").slice(0, 22)}"`;
     const at = performance.now();
@@ -779,11 +783,11 @@ function connectorEvent(source: Source, { dedupKey, shared, consent, record: _, 
 // with the page's own bookkeeping (cursor, counts) in the same transaction.
 export function connectorQueue(db: Db, opts: { now?: () => Date } = {}) {
   const deps: Deps = { db, now: opts.now ?? (() => new Date()), ip: { trusted: PRIVATE_RANGES }, configs: new Map(), sources: new Map(), reading: new Map(), cacheMs: 0, dropBots: false, writer: new Writer(db, 0) };
-  // invalid: how many events the connector made that are not valid ones.
-  return async (source: Source, events: SourceEvent[], also: (tx: Tx, invalid: number) => Promise<void>, account?: string): Promise<void> => {
+  // invalid: how many events the connector made that are not valid ones. fresh: how many weren't here before.
+  return async (source: Source, events: SourceEvent[], also: (tx: Tx, invalid: number, fresh: number) => Promise<void>, account?: string): Promise<void> => {
     const made = (await fromCodes(db, source.workspaceId, events, deps.now())).map((e) => connectorEvent(source, e, deps.now(), account));
     const valid = made.filter((e): e is Event => e !== undefined);
-    return enqueue(deps, undefined, source, valid, (tx) => also(tx, made.length - valid.length));
+    return enqueue(deps, undefined, source, valid, (tx, fresh) => also(tx, made.length - valid.length, fresh));
   };
 }
 

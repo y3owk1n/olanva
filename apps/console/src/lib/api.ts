@@ -299,7 +299,7 @@ export type Delivery = {
 };
 export type EventDetail = { eventId: string; copies: { source: string; receivedAt: string; configVersion: number; profileId: string | null; body: Record<string, unknown> }[]; deliveries: Delivery[]; notSent: NotSent[] };
 // B234: a destination that took no copy, and why.
-export type NotSent = { destination: string; module: string; why: "off" | "not listed" | "elsewhere" | "warehouse" | "audiences" | "later"; reason: string };
+export type NotSent = { destination: string; module: string; why: "off" | "not listed" | "elsewhere" | "renewal" | "warehouse" | "audiences" | "later"; reason: string };
 
 export type Profile = {
   id: string;

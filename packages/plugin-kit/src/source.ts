@@ -124,6 +124,10 @@ export function defineSource<S>(m: SourceModule<S>): SourceModule<S> {
   return m;
 }
 
+// Which payment was for which order, for an app whose refund names only the payment (B269). Quiet, with order_id
+// and payment_id.
+export const PAYMENT_KNOWN = "Payment Known";
+
 // A setting that names an event. It is picked from a list, never typed.
 export const eventSetting = (fallback: string, title = "Counts as") => z.string().trim().min(1).max(200).default(fallback).meta({ title, pick: "event" });
 

@@ -72,67 +72,73 @@ export class Writer {
   }
 
   // Jobs of one workspace in one transaction, so 200 means every event is queued and bound for the
-  // raw log. also: more work in it, as a pull's cursor, kept only if the events are (B183).
-  async write(jobs: Job[], also?: (tx: Tx) => Promise<void>): Promise<void> {
+  // raw log. also: more work in it, as a pull's cursor, kept only if the events are (B183). It is told how many
+  // were new, as a pull reads the last few minutes again each time.
+  async write(jobs: Job[], also?: (tx: Tx, fresh: number) => Promise<void>): Promise<void> {
     const ws = jobs[0]!.source.workspaceId;
     await inWorkspace(this.db, ws, async (tx) => {
-      await also?.(tx);
-      let rows = jobs.flatMap((job) => job.events.map((r) => ({ ...r, job })));
-      // An erased person's events go nowhere, counted (B91).
-      const erased = await suppressed(tx, ws, rows.flatMap((r) => r.hashes));
-      if (erased.size) {
-        const dropped = new Map<string, { sourceId: string; day: string; n: number }>();
-        rows = rows.filter((r) => {
-          if (!r.hashes.some((h) => erased.has(h))) return true;
-          const day = r.job.receivedAt.toISOString().slice(0, 10);
-          const k = `${r.job.source.id}\n${day}`;
-          dropped.set(k, { sourceId: r.job.source.id, day, n: (dropped.get(k)?.n ?? 0) + 1 });
-          return false;
-        });
-        await tx
-          .insert(sourceDays)
-          .values([...dropped.values()].map(({ sourceId, day, n }) => ({ workspaceId: ws, sourceId, day, suppressed: n })))
-          .onConflictDoUpdate({ target: [sourceDays.sourceId, sourceDays.day], set: { suppressed: sql`${sourceDays.suppressed} + excluded.suppressed` } });
-      }
-      // The first of an id a source sends counts, within these too.
-      const key = (source: string, id: string) => `${source}\n${id}`;
-      const first = new Map<string, (typeof rows)[number]>();
-      for (const r of rows) if (!first.has(key(r.job.source.id, r.event.messageId))) first.set(key(r.job.source.id, r.event.messageId), r);
-      if (!first.size) return;
-      // An id seen from this source in the last 24 hours is accepted and dropped (B7). In one order,
-      // so two writes with the same ids wait for each other instead of deadlocking.
-      const ids = [...first.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, r]) => r);
-      const texts = (l: unknown[]) => sql`${sql.param(l)}::text[]`;
-      const uuids = (l: string[]) => sql`${sql.param(l)}::uuid[]`;
-      const times = (l: Date[]) => sql`${sql.param(l.map((d) => d.toISOString()))}::timestamptz[]`;
-      const fresh = await tx.execute<{ source_id: string; event_id: string }>(sql`
-        insert into ingest_dedup (workspace_id, source_id, event_id, received_at)
-        select ${ws}, * from unnest(${uuids(ids.map((r) => r.job.source.id))}, ${texts(ids.map((r) => r.event.messageId))}, ${times(ids.map((r) => r.job.receivedAt))})
-        on conflict (source_id, event_id) do update set received_at = excluded.received_at where ingest_dedup.received_at < now() - interval '24 hours'
-        returning source_id, event_id`);
-      if (!fresh.rows.length) return;
-      const isFresh = new Set(fresh.rows.map((r) => key(r.source_id, r.event_id)));
-      // In the order the events came, which RETURNING does not promise (B9).
-      const kept = [...first.values()].filter((r) => isFresh.has(key(r.job.source.id, r.event.messageId)));
-      // Personal fields sealed with the anchor's key, so erasure can shred them (D12, B93).
-      const keys = await anchorKeys(tx, ws, kept.map((r) => r.anchor.value));
-      const lines = kept.map((r) => {
-        const line = toRawLogLine(r.event, ws, r.job.source.id, r.job.receivedAt.toISOString(), r.anchor, r.personal);
-        if (line.pii.enc === "none" && Object.keys(line.pii.data).length) line.pii = seal(line.pii.data, keys.get(r.anchor.value)!, lineAad(line));
-        return line;
-      });
-      const common = (l: typeof kept) => sql`${uuids(l.map((r) => r.job.source.id))}, ${times(l.map((r) => r.job.receivedAt))}`;
-      // A blocked event goes to the raw log only, so the router never sees it (B60).
-      const routed = kept.filter((r) => r.verdict.action !== "block");
-      if (routed.length)
-        await tx.execute(sql`insert into ingest_queue (workspace_id, source_id, received_at, event_id, body, own_origin)
-          select ${ws}, s, a, e, b::jsonb, o from unnest(${common(routed)}, ${texts(routed.map((r) => r.event.messageId))}, ${texts(routed.map((r) => JSON.stringify(r.event)))}, ${sql.param(routed.map((r) => r.job.ownOrigin))}::boolean[]) with ordinality x(s, a, e, b, o, n) order by n`);
-      await tx.execute(sql`insert into raw_outbox (workspace_id, source_id, received_at, line)
-        select ${ws}, s, a, l::jsonb from unnest(${common(kept)}, ${texts(lines.map((l) => JSON.stringify(l)))}) with ordinality x(s, a, l, n) order by n`);
-      await record(tx, ws, kept.map((r, n) => ({ event: r.event.type === "track" ? r.event.event : "", sample: lines[n]!.event, verdict: r.verdict, at: r.job.receivedAt })));
-      await heard(tx, ws, kept.flatMap((r) => (r.via ? [{ id: r.via, at: r.job.receivedAt }] : [])));
-      await this.show(tx, kept);
+      const fresh = await this.keep(tx, ws, jobs);
+      await also?.(tx, fresh);
     });
+  }
+
+  private async keep(tx: Tx, ws: string, jobs: Job[]): Promise<number> {
+    let rows = jobs.flatMap((job) => job.events.map((r) => ({ ...r, job })));
+    // An erased person's events go nowhere, counted (B91).
+    const erased = await suppressed(tx, ws, rows.flatMap((r) => r.hashes));
+    if (erased.size) {
+      const dropped = new Map<string, { sourceId: string; day: string; n: number }>();
+      rows = rows.filter((r) => {
+        if (!r.hashes.some((h) => erased.has(h))) return true;
+        const day = r.job.receivedAt.toISOString().slice(0, 10);
+        const k = `${r.job.source.id}\n${day}`;
+        dropped.set(k, { sourceId: r.job.source.id, day, n: (dropped.get(k)?.n ?? 0) + 1 });
+        return false;
+      });
+      await tx
+        .insert(sourceDays)
+        .values([...dropped.values()].map(({ sourceId, day, n }) => ({ workspaceId: ws, sourceId, day, suppressed: n })))
+        .onConflictDoUpdate({ target: [sourceDays.sourceId, sourceDays.day], set: { suppressed: sql`${sourceDays.suppressed} + excluded.suppressed` } });
+    }
+    // The first of an id a source sends counts, within these too.
+    const key = (source: string, id: string) => `${source}\n${id}`;
+    const first = new Map<string, (typeof rows)[number]>();
+    for (const r of rows) if (!first.has(key(r.job.source.id, r.event.messageId))) first.set(key(r.job.source.id, r.event.messageId), r);
+    if (!first.size) return 0;
+    // An id seen from this source in the last 24 hours is accepted and dropped (B7). In one order,
+    // so two writes with the same ids wait for each other instead of deadlocking.
+    const ids = [...first.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, r]) => r);
+    const texts = (l: unknown[]) => sql`${sql.param(l)}::text[]`;
+    const uuids = (l: string[]) => sql`${sql.param(l)}::uuid[]`;
+    const times = (l: Date[]) => sql`${sql.param(l.map((d) => d.toISOString()))}::timestamptz[]`;
+    const fresh = await tx.execute<{ source_id: string; event_id: string }>(sql`
+      insert into ingest_dedup (workspace_id, source_id, event_id, received_at)
+      select ${ws}, * from unnest(${uuids(ids.map((r) => r.job.source.id))}, ${texts(ids.map((r) => r.event.messageId))}, ${times(ids.map((r) => r.job.receivedAt))})
+      on conflict (source_id, event_id) do update set received_at = excluded.received_at where ingest_dedup.received_at < now() - interval '24 hours'
+      returning source_id, event_id`);
+    if (!fresh.rows.length) return 0;
+    const isFresh = new Set(fresh.rows.map((r) => key(r.source_id, r.event_id)));
+    // In the order the events came, which RETURNING does not promise (B9).
+    const kept = [...first.values()].filter((r) => isFresh.has(key(r.job.source.id, r.event.messageId)));
+    // Personal fields sealed with the anchor's key, so erasure can shred them (D12, B93).
+    const keys = await anchorKeys(tx, ws, kept.map((r) => r.anchor.value));
+    const lines = kept.map((r) => {
+      const line = toRawLogLine(r.event, ws, r.job.source.id, r.job.receivedAt.toISOString(), r.anchor, r.personal);
+      if (line.pii.enc === "none" && Object.keys(line.pii.data).length) line.pii = seal(line.pii.data, keys.get(r.anchor.value)!, lineAad(line));
+      return line;
+    });
+    const common = (l: typeof kept) => sql`${uuids(l.map((r) => r.job.source.id))}, ${times(l.map((r) => r.job.receivedAt))}`;
+    // A blocked event goes to the raw log only, so the router never sees it (B60).
+    const routed = kept.filter((r) => r.verdict.action !== "block");
+    if (routed.length)
+      await tx.execute(sql`insert into ingest_queue (workspace_id, source_id, received_at, event_id, body, own_origin)
+        select ${ws}, s, a, e, b::jsonb, o from unnest(${common(routed)}, ${texts(routed.map((r) => r.event.messageId))}, ${texts(routed.map((r) => JSON.stringify(r.event)))}, ${sql.param(routed.map((r) => r.job.ownOrigin))}::boolean[]) with ordinality x(s, a, e, b, o, n) order by n`);
+    await tx.execute(sql`insert into raw_outbox (workspace_id, source_id, received_at, line)
+      select ${ws}, s, a, l::jsonb from unnest(${common(kept)}, ${texts(lines.map((l) => JSON.stringify(l)))}) with ordinality x(s, a, l, n) order by n`);
+    await record(tx, ws, kept.map((r, n) => ({ event: r.event.type === "track" ? r.event.event : "", sample: lines[n]!.event, verdict: r.verdict, at: r.job.receivedAt })));
+    await heard(tx, ws, kept.flatMap((r) => (r.via ? [{ id: r.via, at: r.job.receivedAt }] : [])));
+    await this.show(tx, kept);
+    return kept.length;
   }
 
   // For `olanva tail` and Live events (B12), sent on commit. Telling the database makes every write

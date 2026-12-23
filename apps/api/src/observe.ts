@@ -30,6 +30,7 @@ const UNROUTED_WORDS: Record<Unrouted | "later", string> = {
   off: "It was turned off.",
   "not listed": "This event isn't one it sends.",
   elsewhere: "It takes events from other sites or sources only.",
+  renewal: "A subscription's next payment. Ad tools get the first one only, as that is the one an ad can bring.",
   warehouse: "It loads events in batches, only those its purposes allow.",
   audiences: "It syncs audiences, not events.",
   later: "It was published after this event arrived.",

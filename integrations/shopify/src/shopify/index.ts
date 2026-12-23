@@ -33,6 +33,20 @@ function refund(body: string): Mapped {
   return { events: [{ type: "track", event: "Order Refunded", dedupKey: `refund:${id}`, ...(!Number.isNaN(at) && { timestamp: new Date(at).toISOString() }), properties: { order_id: order, refund_id: id, total, currency: text(back[0]!["currency"]) } }] };
 }
 
+const when = (v: unknown) => (text(v) && !Number.isNaN(Date.parse(String(v))) ? { timestamp: new Date(String(v)).toISOString() } : {});
+// The page they first came to, with the campaign in it. Shopify gives its path alone.
+function landed(site: unknown, shop: string | undefined): string | undefined {
+  const at = text(site);
+  if (!at) return undefined;
+  if (/^https?:\/\//.test(at)) return URL.canParse(at) ? at : undefined;
+  return shop && URL.canParse(at, `https://${shop}`) ? new URL(at, `https://${shop}`).href : undefined;
+}
+function placed(a: unknown): Record<string, string> | undefined {
+  const b = (a ?? {}) as Record<string, unknown>;
+  const out = Object.fromEntries(Object.entries({ city: text(b["city"]), state: text(b["province_code"]), postalCode: text(b["zip"]), country: text(b["country_code"]) }).filter(([, v]) => v)) as Record<string, string>;
+  return Object.keys(out).length ? out : undefined;
+}
+
 export const shopify = defineSource({
   name: "shopify",
   title: "Shopify",
@@ -43,7 +57,8 @@ export const shopify = defineSource({
     "For webhooks you add in Shopify admin under Settings, Notifications, Webhooks: the key shown there that your webhooks are signed with",
     "For an app's webhooks: the app's client secret",
     "Subscribe to orders/create, in JSON, sending to this source's address",
-    "Subscribe to refunds/create the same way, so refunds come off your sales",
+    "Subscribe to refunds/create and orders/cancelled the same way, so refunds and cancelled orders come off your sales",
+    "With the Olanva tag on your store, each order carries the visit that made it",
   ],
   verify(h, _s, secrets) {
     const secret = secrets["webhookSecret"];
@@ -55,7 +70,8 @@ export const shopify = defineSource({
   hook(h, s) {
     const topic = h.header("x-shopify-topic") ?? "";
     if (topic === "refunds/create") return refund(h.body);
-    const event = s.events[topic as keyof typeof s.events];
+    const cancelled = topic === "orders/cancelled";
+    const event = cancelled ? "Order Refunded" : s.events[topic as keyof typeof s.events];
     if (!event) return { ignored: `topic ${topic || "missing"} is not mapped` };
     let order: Record<string, any>;
     try {
@@ -65,6 +81,13 @@ export const shopify = defineSource({
     }
     const id = text(order["id"]);
     if (!id) return { rejected: "no order id" };
+    if (order["test"] === true) return { ignored: "a test order" };
+    if (cancelled) {
+      // Money that was taken comes back as a refund, with its own amount. With none taken, as with cash on
+      // delivery, the whole order is off (B269).
+      if (!["pending", "authorized", "voided", "expired"].includes(String(order["financial_status"]))) return { ignored: "its refund says what was paid back" };
+      return { events: [{ type: "track", event, dedupKey: `cancel:${id}`, ...when(order["cancelled_at"]), properties: { order_id: id } }] };
+    }
     const customer = order["customer"] ?? {};
     const email = text(order["email"]) ?? text(customer["email"]);
     const phone = text(order["phone"]) ?? text(customer["phone"]);
@@ -74,15 +97,29 @@ export const shopify = defineSource({
       return Object.fromEntries(Object.entries(p).filter(([, v]) => v !== undefined));
     });
     const customerId = text(customer["id"]);
+    // Put on the cart by the site's tag, so the order is of the visit that made it.
+    const noted = (Array.isArray(order["note_attributes"]) ? (order["note_attributes"] as { name?: unknown; value?: unknown }[]) : []).find((n) => n.name === "__olanva");
+    const visitor = text(noted?.value);
+    const till = order["source_name"] === "pos";
+    const [ip, userAgent] = [text(order["browser_ip"]) ?? text(order["client_details"]?.["browser_ip"]), text(order["client_details"]?.["user_agent"])];
+    const landing = till ? undefined : landed(order["landing_site"], h.header("x-shopify-shop-domain"));
+    const from = text(order["referring_site"]);
+    const names = { firstName: text(customer["first_name"]) ?? text(order["billing_address"]?.["first_name"]), lastName: text(customer["last_name"]) ?? text(order["billing_address"]?.["last_name"]) };
+    const address = placed(order["billing_address"] ?? order["shipping_address"]);
+    const traits = Object.fromEntries(Object.entries({ email, phone, ...names, address }).filter(([, v]) => v));
     const e: SourceEvent = {
       type: "track",
       event,
       dedupKey: id,
       shared: true,
-      ...(text(order["created_at"]) && !Number.isNaN(Date.parse(order["created_at"])) && { timestamp: new Date(order["created_at"]).toISOString() }),
+      ...when(order["created_at"]),
+      ...(visitor && { anonymousId: visitor }),
       properties: { order_id: id, total: num(order["total_price"]), currency: text(order["currency"]), products },
       context: {
-        ...((email || phone) && { traits: { ...(email && { email }), ...(phone && { phone }) } }),
+        ...(Object.keys(traits).length && { traits }),
+        ...(till ? { offline: "store" } : { ...(ip && { ip }), ...(userAgent && { userAgent }), ...(landing && { page: { url: landing, ...(from && { referrer: from }) } }) }),
+        // With no visit of theirs to go by, how Shopify says they came is the visit.
+        ...(!visitor && landing && { arrived: true }),
         ...(customerId && { externalIds: [{ type: "shopify_customer_id", id: customerId }] }),
       },
     };

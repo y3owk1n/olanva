@@ -4,6 +4,7 @@ import { parseDuration, type DestinationModule } from "@olanva/destinations";
 import { asSystem, deliveries, events, idHash, ingestQueue, sourceDays, sources, suppressed, type Tx } from "@olanva/db";
 import { commerce } from "@olanva/spec/standard";
 import { keepVisits } from "@olanva/insights";
+import { PAYMENT_KNOWN } from "@olanva/sources";
 import { routeTogether, visitOf } from "./batch.js";
 import type { Clock } from "./clock.js";
 import { noBrowserConsent, profilePurposes, profileStep } from "./profile.js";
@@ -136,10 +137,14 @@ async function ofOrder(tx: Tx, ws: string, body: Body): Promise<Body> {
   const [id, payment] = [orderId(body), body["properties"]?.["payment_id"]];
   const named = isNamed(body);
   const silent = commerce(body["properties"] ?? {}).value === undefined;
+  const paidBy = sql`${events.body}->'properties'->>'payment_id' = ${payment}`;
+  // An app that names no order either may have said before which one the payment was for.
+  const [known] = id ? [] : await tx.select({ orderId: events.orderId }).from(events).where(and(eq(events.workspaceId, ws), eq(events.name, PAYMENT_KNOWN), paidBy)).limit(1);
+  const its = id ?? known?.orderId;
   const [order] = await tx
     .select({ body: events.body, orderId: events.orderId })
     .from(events)
-    .where(and(eq(events.workspaceId, ws), eq(events.name, "Order Completed"), id ? eq(events.orderId, id) : sql`${events.body}->'properties'->>'payment_id' = ${payment}`))
+    .where(and(eq(events.workspaceId, ws), eq(events.name, "Order Completed"), its ? eq(events.orderId, its) : paidBy))
     .orderBy(sql`${events.profileId} is null`, asc(events.receivedAt), asc(events.id))
     .limit(1);
   if (!order) return body;

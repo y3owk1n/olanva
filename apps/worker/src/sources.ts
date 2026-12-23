@@ -105,13 +105,13 @@ async function run(deps: PullDeps, source: Source, module: Pull, cursor: unknown
     const pages = module.pull({ cursor, start: source.createdAt, settings: module.settings.parse(source.settings), secrets: decryptSecrets(deps.secretKey, conn.secrets), now, fetch: deps.fetch ?? fetch });
     for await (const page of pages) {
       const { events, seen } = await changedConsent(deps.db, source, page.events);
-      await queue(source, events, async (tx, invalid) => {
+      await queue(source, events, async (tx, invalid, fresh) => {
         await tx.update(sourceState).set({ cursor: page.cursor as object, lastOkAt: now, lastError: null, lastErrorAt: null }).where(state);
         for (const [record, consent] of seen) {
           await tx.insert(sourceRecords).values({ workspaceId: source.workspaceId, sourceId: source.id, record, consent }).onConflictDoUpdate({ target: [sourceRecords.sourceId, sourceRecords.record], set: { consent } });
         }
         const rejected = [...page.rejected, ...Array.from({ length: invalid }, () => ({ reason: "the connector made an event that is not valid", sample: "" }))];
-        await count(tx, source, now, page.events.length + page.rejected.length, rejected);
+        await count(tx, source, now, fresh + invalid, rejected);
       }, page.account);
     }
     // A run that read nothing new is still a good one: the app answered.
@@ -144,16 +144,21 @@ async function changedConsent(db: Db, source: Source, events: SourceEvent[]) {
 
 // B189, as the collector counts a webhook.
 async function count(tx: Tx, source: Source, at: Date, received: number, rejected: { reason: string; sample: string }[]) {
-  if (received === 0 && rejected.length === 0) return;
-  const day = at.toISOString().slice(0, 10);
-  await tx
-    .insert(sourceDays)
-    .values({ workspaceId: source.workspaceId, sourceId: source.id, day, received, rejected: rejected.length })
-    .onConflictDoUpdate({ target: [sourceDays.sourceId, sourceDays.day], set: { received: sql`${sourceDays.received} + excluded.received`, rejected: sql`${sourceDays.rejected} + excluded.rejected` } });
+  // The last few minutes are read again each time, and a record refused then is refused once.
+  let refused = 0;
   for (const r of rejected) {
+    const sample = r.sample.slice(0, 2000) || null;
+    const [had] = await tx.select({ sample: sourceRejections.sample }).from(sourceRejections).where(and(eq(sourceRejections.sourceId, source.id), eq(sourceRejections.reason, r.reason)));
+    if (sample && had?.sample === sample) continue;
+    refused++;
     await tx
       .insert(sourceRejections)
-      .values({ workspaceId: source.workspaceId, sourceId: source.id, reason: r.reason, count: 1, lastSeenAt: at, sample: r.sample.slice(0, 2000) || null })
+      .values({ workspaceId: source.workspaceId, sourceId: source.id, reason: r.reason, count: 1, lastSeenAt: at, sample })
       .onConflictDoUpdate({ target: [sourceRejections.sourceId, sourceRejections.reason], set: { count: sql`${sourceRejections.count} + 1`, lastSeenAt: at, sample: sql`excluded.sample` } });
   }
+  if (received + refused === 0) return;
+  await tx
+    .insert(sourceDays)
+    .values({ workspaceId: source.workspaceId, sourceId: source.id, day: at.toISOString().slice(0, 10), received: received + refused, rejected: refused })
+    .onConflictDoUpdate({ target: [sourceDays.sourceId, sourceDays.day], set: { received: sql`${sourceDays.received} + excluded.received`, rejected: sql`${sourceDays.rejected} + excluded.rejected` } });
 }

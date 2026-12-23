@@ -17,8 +17,9 @@ Brings in payments and refunds as they happen. Signatures older than five minute
 
 **Setting it up**
 
-1. In Stripe, Developers, Webhooks, add an endpoint with this source's address and the events checkout.session.completed, invoice.paid and refund.created.
-2. Copy the endpoint's signing secret, which starts with whsec_.
+1. In Stripe, Developers, Webhooks, add an endpoint with this source's address and the events checkout.session.completed, checkout.session.async_payment_succeeded, invoice.paid, invoice_payment.paid and refund.created.
+2. A Payment Link on your site carries the visit by itself. If your server makes the checkout, give it client_reference_id, and subscription_data.metadata.olanva_id for a subscription, with the visitor's id from olanva.fromRequest(req).anonymousId.
+3. Copy the endpoint's signing secret, which starts with whsec_.
 
 ## Its code
 

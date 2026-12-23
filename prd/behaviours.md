@@ -583,13 +583,21 @@ payload a destination module produces. The tag is the build order step in
   answered 2xx.
 - B182 [8] A Stripe `invoice.paid` or `checkout.session.completed` webhook
   becomes the mapped standard event with the Stripe customer id as an
-  identifier.
+  identifier. A bank payment is an order once it is through. A card saved, an invoice of
+  nothing and a shop's test order are none.
 - B183 [8] A pull source (HubSpot, Salesforce, Pipedrive) fetches only records changed
   since its stored cursor, and a restart resumes from the cursor without
   gaps or repeats of the same change.
 - B184 [8] A CRM record becomes an `identify` with its email, phone and CRM
   id as identifiers, and a configured stage change becomes the mapped event,
-  such as `Lead Qualified` or `Deal Won`.
+  such as `Lead Qualified` or `Deal Won`. A deal is won when the CRM says so, whatever the
+  stage is called, and one with nobody on it still counts.
+- B373 [8] An order told of by Shopify, Stripe or WooCommerce is of the visit that made it. The
+  site's tag puts the visitor's id on a Shopify cart, hidden from the buyer, and on a Stripe
+  Payment Link, once the visitor allows an id. With none, how Shopify or WooCommerce says
+  they came is the visit. A sale at Shopify's till is one in a store.
+- B374 [8] A subscription's next payment counts as money and goes to no ad tool, as no ad
+  brought it.
 - B221 [8] A Pipedrive pull turns each person changed since its cursor into
   an `identify` with their email, phone and Pipedrive id, and a deal won
   after connecting into one `Deal Won` with its value and currency on the
@@ -1055,7 +1063,8 @@ payload a destination module produces. The tag is the build order step in
   come to more than it. One that names no amount is the whole order. Orders
   still count. What a person spent, and an audience's amount, are what they
   kept. A refund that names only its order or payment is about whoever that
-  order was. Shopify's `refunds/create`, Stripe's `refund.created` and each
+  order was, also when Stripe says which invoice the payment was for apart. An order
+  cancelled before any money was taken, as one paid on delivery, comes off whole. Shopify's `refunds/create`, Stripe's `refund.created` and each
   refund on a WooCommerce order become one `Order Refunded`, and so does a row
   of a file with an order number.
 - B266 [12] The European Central Bank's rates are read a few times a day, from a

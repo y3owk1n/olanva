@@ -28,6 +28,12 @@ const settings: z.ZodType<Settings> = z.object({
 
 const click = (e: RoutedEvent) => (e["context"] as { clickIds?: Record<string, unknown> } | undefined)?.clickIds?.["ctwa_clid"];
 
+// An order a shop or a payment app told of. Meta takes those as the website's.
+const fromShop = (e: RoutedEvent) => {
+  const app = (e["context"] as { connector?: { name?: string; crm?: boolean } } | undefined)?.connector;
+  return ["shopify", "woocommerce", "stripe"].includes(app?.name ?? "");
+};
+
 function map(e: RoutedEvent, s: Settings): Sent | null {
   const name = e.type === "track" ? NAMES[String(e.event)] : undefined;
   const clid = click(e);
@@ -54,7 +60,7 @@ export const whatsappResults = defineDestination<Settings>({
   secrets: ["accessToken"],
   defaultPath: "server",
   purposes: ["marketing"],
-  skip: (e) => (typeof click(e) !== "string" ? "it isn't about someone who came by an ad that opens WhatsApp" : e.type === "track" && !NAMES[String(e.event)] ? `Meta has no name for ${String(e.event)} in a chat` : undefined),
+  skip: (e) => (fromShop(e) ? "Meta wants only what happened in the chat here, and this was bought in a shop" : typeof click(e) !== "string" ? "it isn't about someone who came by an ad that opens WhatsApp" : e.type === "track" && !NAMES[String(e.event)] ? `Meta has no name for ${String(e.event)} in a chat` : undefined),
   map,
   // The ad's click is kept with the person, so a sale weeks later still names it.
   match: { clickIds: ["ctwa_clid"], cookies: [], profile: { clickWindowMs: 90 * 86_400_000, ids: [] } },
