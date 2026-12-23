@@ -23,6 +23,8 @@ marketer (D41).
 - Never add amounts in two currencies.
 - A new workspace table needs row-level security, written by hand in its
   migration. Copy `packages/db/migrations/0002_rls.sql`.
+- Queries in one transaction run one after another. `Promise.all` on a `tx` breaks with the next
+  `pg`.
 - After changing what an integration declares, run `pnpm readmes`. It rewrites its
   README below the mark.
 - Each thing is said once (D72): an ad platform in `packages/platforms`, a built-in tool in
