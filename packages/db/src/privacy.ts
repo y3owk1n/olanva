@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
-import { identifierKeys, suppressions } from "./schema.js";
+import { identifierKeys, suppressions } from "./schema/index.js";
 import type { Tx } from "./index.js";
 
 // An identifier as suppressions and raw log keys know it (D12, B90). type and value as the
