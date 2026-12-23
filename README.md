@@ -130,7 +130,7 @@ its docs, or add a plugin.
 You need Docker with Compose. This starts a local copy.
 
 ```sh
-git clone git@github.com:y3owk1n/olanva.git
+git clone https://github.com/y3owk1n/olanva.git
 olanva/deploy/install.sh localhost --email you@example.com
 ```
 
@@ -153,7 +153,8 @@ On a server, give its address in place of `localhost`, and it comes with HTTPS. 
 | [Setups](docs/setups.md)                       | Start one client from another                                      |
 | [Command line](docs/cli.md)                    | The `olanva` command                                               |
 | [Brand](docs/brand.md)                         | How it looks and sounds, for anyone changing a screen              |
-| [Contributing](CONTRIBUTING.md)                | Run it from source, and how the code is laid out                   |
+| [Contributing](CONTRIBUTING.md)                | Run it from source and send a first change                         |
+| [Development](docs/development.md)             | How the code is laid out, all the tests, and measuring its speed   |
 | [Security](SECURITY.md)                        | Report a problem in private                                        |
 
 ## How it works

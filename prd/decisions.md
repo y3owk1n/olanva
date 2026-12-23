@@ -1427,3 +1427,15 @@ the workspace is asked for less there too.
 
 Tried and left out: reading the visits once into a table for the page, which took as long as it saved, and
 letting Postgres use a second processor, which gave nothing on a small server.
+
+## D75. A newcomer needs Node, pnpm and Docker, and pnpm runs everything
+
+Commands live in `package.json` alone. A Makefile or a justfile would be the same list again, and one more
+thing to install or keep in step.
+
+The guide asked for oku first, which few people have. It is a shortcut now. `pnpm dev` and the tests say
+what a machine lacks before they start, all of it at once, as an error from Docker or an old Node halfway
+through helps nobody. `CONTRIBUTING.md` holds only what a first change needs.
+
+It starts empty but for one workspace the demo shop sends to, so the first click shows up. Filling the demos
+took half of the first start, and most changes need none of it, so it is asked for by `pnpm demos`.

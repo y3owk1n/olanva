@@ -12,7 +12,7 @@ marketer (D41).
   a person sees.
 - **What we say about it:** `.agents/product-marketing.md`. Read it before writing
   a page, a post or a pitch.
-- **Running it:** `CONTRIBUTING.md`.
+- **Running it:** `CONTRIBUTING.md`. Where things are and go: `docs/development.md`.
 
 ## Rules that aren't obvious
 
@@ -30,7 +30,7 @@ marketer (D41).
 - After changing what an integration declares, run `pnpm readmes`. It rewrites its
   README below the mark.
 - Each thing is said once (D72): an ad platform in `packages/platforms`, a built-in tool in
-  `packages/catalogue/package.json`, an API answer in `packages/api-types`. `CONTRIBUTING.md`
+  `packages/catalogue/package.json`, an API answer in `packages/api-types`. `docs/development.md`
   says where anything new goes.
 - Apps never import each other, and shared console code never imports a page. Lint refuses it.
 - `pnpm format` lays the code out (Oxfmt) and `pnpm lint` finds mistakes (Oxlint). Don't

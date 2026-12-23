@@ -104,7 +104,7 @@ Pages, with 5 million events and 500,000 people in one workspace, on 2026-12-23:
 | Everything else          | under 2 seconds, most far less |                        |
 
 A small shop's pages open in well under half a second. To measure a machine of your
-own, see [Contributing](../CONTRIBUTING.md#measure-its-speed).
+own, see [Development](development.md#measure-its-speed).
 
 ## Scale
 

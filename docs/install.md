@@ -14,7 +14,7 @@ This puts Olanva on one server, behind HTTPS, with one command.
 ## Install it
 
 ```sh
-git clone git@github.com:y3owk1n/olanva.git
+git clone https://github.com/y3owk1n/olanva.git
 olanva/deploy/install.sh olanva.shop.example --email you@shop.example
 ```
 
