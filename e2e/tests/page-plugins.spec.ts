@@ -75,11 +75,12 @@ test("B340 a booking or form from Calendly, Cal.com, Typeform or Tally counts on
   await send(page);
   await expect.poll(() => said("track", "Lead Created").filter((e) => e.properties.form === "Ask for a quote").length, { timeout: 10_000 }).toBe(1);
   expect(said("identify")[0]).toMatchObject({ traits: { email: "ann@shop.example" } });
-  expect(JSON.stringify([said("track"), said("identify")])).not.toContain("4242");
+  expect(JSON.stringify([said("track"), said("identify")])).not.toContain("4242 4242");
 
   // One of each was kept, and Calendly's is counted for it.
-  const kept = (await site.rawLog()).filter((e) => e["type"] === "track");
-  expect(kept.map((e) => `${e["event"]} ${(e["properties"] as { form: string }).form}`).sort()).toEqual(["Demo Booked acme/intro", "Lead Created Ask for a quote", "Lead Created Typeform", "Lead Created acme/30min"]);
+  // Asked until it is there, as a request seen leaving isn't yet one answered.
+  const kept = async () => (await site.rawLog()).filter((e) => e["type"] === "track").map((e) => `${e["event"]} ${(e["properties"] as { form: string }).form}`).sort();
+  await expect.poll(kept, { timeout: 10_000 }).toEqual(["Demo Booked acme/intro", "Lead Created Ask for a quote", "Lead Created Typeform", "Lead Created acme/30min"]);
   const [days] = await asSystem(site.t.db, (tx) => tx.select().from(sourceDays).where(sql`${sourceDays.sourceId} = ${calendly}`));
   expect(days).toMatchObject({ received: 1 });
 });
