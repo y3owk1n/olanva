@@ -14,7 +14,7 @@
 - **Context**: everything about where an event came from: page, user agent,
   IP, locale, campaign, click ids, vendor cookies, consent, session.
 - **Click id**: an ad platform's id on the landing URL (`gclid`, `gbraid`,
-  `wbraid`, `fbclid`, `ttclid`, `msclkid`, `li_fat_id`, `ScCid`, `epik`). The SDK sends it to
+  `wbraid`, `fbclid`, `ttclid`, `msclkid`, `li_fat_id`, `ScCid`, `epik`, `oppref`, `rdt_cid`). The SDK sends it to
   the collector, which stores it in `ol_id` so later events carry it.
 - **Vendor cookie**: a cookie a vendor's tag sets that its server API wants
   back (`_fbp`, `_fbc`, `_ttp`, `_scid`, `_epik`, `_ga`, `_ga_<id>`, `_gcl_aw`).

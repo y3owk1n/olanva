@@ -35,6 +35,7 @@
     "@olanva/plugin-kit": "workspace:*",
     "@olanva/postgres": "workspace:*",
     "@olanva/posthog": "workspace:*",
+    "@olanva/reddit": "workspace:*",
     "@olanva/snapchat": "workspace:*",
     "@olanva/snowflake": "workspace:*",
     "@olanva/tiktok": "workspace:*",

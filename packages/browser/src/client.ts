@@ -1,3 +1,4 @@
+import { CLICK_PARAMS } from "@olanva/cookies";
 import { allows, granted, policy, type Policy } from "@olanva/consent";
 import { cleanEvent, deriveEventId, uuidv7 } from "@olanva/ids";
 import { watchCmp } from "./cmp.js";
@@ -185,18 +186,7 @@ export function createClient(opts: ClientOptions) {
   // param stands in for gclid, which Safari strips.
   const clickIds: Record<string, string> = {};
   const query = new URLSearchParams(location.search);
-  for (const k of [
-    "gclid",
-    "gbraid",
-    "wbraid",
-    "fbclid",
-    "ttclid",
-    "msclkid",
-    "li_fat_id",
-    "ScCid",
-    "epik",
-    "oppref",
-  ]) {
+  for (const k of CLICK_PARAMS) {
     const v = query.get(k);
     if (v) clickIds[k] = v;
   }

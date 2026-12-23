@@ -35,6 +35,7 @@ const CLICK_WORDS: Record<string, string> = {
   ctwa_clid: "WhatsApp ad click",
   oppref: "ChatGPT click",
   epik: "Pinterest click",
+  rdt_cid: "Reddit click",
 };
 const words = (k: string) =>
   k

@@ -12,6 +12,7 @@ export const PLATFORMS = [
   "microsoft",
   "pinterest",
   "snapchat",
+  "reddit",
   "openai",
   "other",
 ] as const;
@@ -25,6 +26,7 @@ export const CHANNEL: Record<(typeof PLATFORMS)[number], string> = {
   tiktok: "Paid social",
   pinterest: "Paid social",
   snapchat: "Paid social",
+  reddit: "Paid social",
   other: "Other campaigns",
 };
 

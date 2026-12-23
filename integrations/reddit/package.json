@@ -1,0 +1,42 @@
+{
+  "name": "@olanva/reddit",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Reddit: the Conversions API.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@olanva/plugin-kit": "workspace:*",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12"
+  },
+  "olanva": {
+    "kit": "^0.1.0",
+    "modules": [
+      {
+        "kind": "destination",
+        "name": "reddit",
+        "title": "Reddit",
+        "hosts": [
+          "ads-api.reddit.com"
+        ],
+        "purposes": [
+          "marketing"
+        ],
+        "personal": true
+      }
+    ]
+  }
+}

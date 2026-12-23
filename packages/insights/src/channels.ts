@@ -1,7 +1,10 @@
+import { CLICK_PARAMS } from "@olanva/cookies";
+
 // D38: the channel a visit came by, in the words marketers use. From the campaign on the link,
 // else the ad click id, else the site it came from.
 export type Touch = { source: string | null; medium: string | null; host: string | null; click: string | null };
 
+const CLICK = new RegExp(`[?&](${CLICK_PARAMS.join("|")})=`);
 const SEARCH = /(^|\.)(google|bing|duckduckgo|yahoo|ecosia|baidu|yandex|qwant|startpage|naver|brave)\./;
 const SOCIAL =
   /(^|\.)(facebook|instagram|threads|tiktok|pinterest|reddit|linkedin|youtube|snapchat|twitter|x|t|whatsapp|telegram|discord)(\.|$)/;
@@ -22,7 +25,7 @@ export function channelOf(t: Touch): string {
   if (/^(qr|print)$/.test(medium)) return "Print and QR";
   // fbclid is on every link out of Facebook, paid or not, so it only says social.
   if (t.click && /^(gclid|gbraid|wbraid|msclkid|oppref)$/i.test(t.click)) return "Paid search";
-  if (t.click && /^ttclid$/i.test(t.click)) return "Paid social";
+  if (t.click && /^(ttclid|rdt_cid)$/i.test(t.click)) return "Paid social";
   if (social || t.click) return "Social";
   if (ASSISTANT.test(source) || ASSISTANT.test(host)) return "AI assistants";
   if (medium === "organic" || SEARCH.test(host)) return "Search";
@@ -43,6 +46,7 @@ const PLATFORMS: [name: string, sources: RegExp, clicks: RegExp][] = [
   // Its answers link with chatgpt.com, which is not an ad.
   ["openai", /^(openai|chatgpt|(openai|chatgpt)[_ -]?ads)$/, /^oppref$/i],
   ["snapchat", /^(snapchat|snap|snapchat[_ -]?ads)$/, /^sccid$/i],
+  ["reddit", /^(reddit|reddit[_ -]?ads)$/, /^rdt_cid$/i],
 ];
 // Whose site the link names, paid or not. A tag of plain social on an ad still says whose.
 export const siteOf = (t: Touch): string | null =>
@@ -80,7 +84,7 @@ export function cameBy(
     source: c["source"] || null,
     medium: c["medium"] || null,
     host: !host || host === hostOf(page?.url) || own.has(host) ? null : host,
-    click: /[?&](gclid|gbraid|wbraid|msclkid|fbclid|ttclid|li_fat_id|ScCid|epik|oppref)=/.exec(at)?.[1] ?? null,
+    click: CLICK.exec(at)?.[1] ?? null,
   };
   return {
     channel: channelOf(touch),

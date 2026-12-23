@@ -36,6 +36,24 @@ const TAGS = [
     tag: "utm_source=tiktok&utm_medium=paid_social&utm_campaign=__CAMPAIGN_NAME__",
   },
   {
+    platform: "snapchat",
+    name: "Snapchat",
+    where: "At the end of each ad's website address",
+    tag: "utm_source=snapchat&utm_medium=paid_social&utm_campaign={{campaign.name}}",
+  },
+  {
+    platform: "pinterest",
+    name: "Pinterest",
+    where: "At the end of each ad's destination link",
+    tag: "utm_source=pinterest&utm_medium=paid_social&utm_campaign={campaignname}",
+  },
+  {
+    platform: "reddit",
+    name: "Reddit",
+    where: "In each ad, under URL parameters",
+    tag: "utm_source=reddit&utm_medium=paid_social&utm_campaign={{CAMPAIGN_ID}}",
+  },
+  {
     platform: "openai",
     name: "ChatGPT Ads",
     where: "In each campaign, in the landing page's query string",

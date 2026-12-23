@@ -85,6 +85,7 @@ export const PLATFORM: Record<string, string> = {
   microsoft: "Microsoft",
   pinterest: "Pinterest",
   snapchat: "Snapchat",
+  reddit: "Reddit",
   openai: "ChatGPT",
   other: "Something else",
 };

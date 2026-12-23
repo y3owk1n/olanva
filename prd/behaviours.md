@@ -49,7 +49,7 @@ payload a destination module produces. The tag is the build order step in
   in order, with their original timestamps. Events tracked just before
   `pagehide` reach the collector.
 - B10 [4] Click ids on the landing URL (`gclid`, `gbraid`, `wbraid`,
-  `fbclid`, `ttclid`, `msclkid`, `li_fat_id`, `ScCid`, `epik`, and the configured `gclid`
+  `fbclid`, `ttclid`, `msclkid`, `li_fat_id`, `ScCid`, `epik`, `oppref`, `rdt_cid`, and the configured `gclid`
   fallback param) appear under `context.clickIds` on every later event from
   that browser for 90 days, when the click id purpose is granted on the
   landing page. Granted on a later page, they are gone and later events carry
@@ -212,6 +212,9 @@ payload a destination module produces. The tag is the build order step in
   list. An event Pinterest has no name for, and no rule names one, is
   skipped with that reason. A rule picks the name from Pinterest's list. An event Pinterest's answer marks as failed goes
   dead alone and the others count as sent. A test is sent with `test=true`.
+- B380 [5] Reddit receives each standard event as Reddit's event type, and others as custom
+  ones, with the event id, the `rdt_cid` click id and who it was, hashed. An amount goes only
+  where Reddit takes one.
 - B219 [5] Amplitude receives each event with the event id as `insert_id`,
   the user id and anonymous id as `user_id` and `device_id`, time in
   milliseconds, and an identify as `$identify` setting the traits. An event

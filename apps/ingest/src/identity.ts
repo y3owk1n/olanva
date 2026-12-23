@@ -1,4 +1,5 @@
 import {
+  CLICK_PARAMS,
   cookieValues,
   decodeOlConsent,
   decodeOlId,
@@ -53,18 +54,6 @@ export function touch(id: OlId, now: number): OlId {
 
 // B10: a landing page's click ids last 90 days.
 const CLICK_TTL = 90 * 24 * 60 * 60 * 1000;
-export const CLICK_PARAMS = [
-  "gclid",
-  "gbraid",
-  "wbraid",
-  "fbclid",
-  "ttclid",
-  "msclkid",
-  "li_fat_id",
-  "ScCid",
-  "epik",
-  "oppref",
-] as const;
 
 // The id with the landing page's click ids added (granted) or all of them dropped (not).
 export function withClicks(id: OlId, clicks: Record<string, string>, allowed: boolean, now: number): OlId {

@@ -1,12 +1,21 @@
 // ol_id and ol_consent (prd/architecture.md, Cookies). Dependency free so the
 // collector and the server SDK share it in any runtime.
 
-export type ClickIds = Partial<
-  Record<
-    "gclid" | "gbraid" | "wbraid" | "fbclid" | "ttclid" | "msclkid" | "li_fat_id" | "ScCid" | "epik" | "oppref",
-    string
-  >
->;
+// What ad platforms add to a link to know the click by. The only list of them (B10).
+export const CLICK_PARAMS = [
+  "gclid",
+  "gbraid",
+  "wbraid",
+  "fbclid",
+  "ttclid",
+  "msclkid",
+  "li_fat_id",
+  "ScCid",
+  "epik",
+  "oppref",
+  "rdt_cid",
+] as const;
+export type ClickIds = Partial<Record<(typeof CLICK_PARAMS)[number], string>>;
 
 export type OlId = {
   a: string;

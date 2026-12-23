@@ -1,4 +1,5 @@
 import { and, eq, or, sql, type SQL } from "drizzle-orm";
+import { CLICK_PARAMS } from "@olanva/cookies";
 import { asSystem, profiles, visits, type Db, type Tx } from "@olanva/db";
 import { hostOf } from "./channels.js";
 import { sitesOf } from "./sites.js";
@@ -16,7 +17,7 @@ const CAME_AT = sql`case when ${ARRIVED} and e.body->>'timestamp' ~ '^[0-9]{4}-[
 // event. When people are joined or taken apart, theirs are worked out again from their events.
 
 const QUIET = 30 * 60_000;
-const CLICK = /[?&](gclid|gbraid|wbraid|msclkid|fbclid|ttclid|li_fat_id|ScCid|epik|oppref)=/;
+const CLICK = new RegExp(`[?&](${CLICK_PARAMS.join("|")})=`);
 
 type Came = {
   source: string | null;

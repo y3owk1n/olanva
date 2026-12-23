@@ -21,6 +21,7 @@ export const CLICK_NAMES: Record<string, string> = {
   li_fat_id: "LinkedIn",
   ScCid: "Snapchat",
   epik: "Pinterest",
+  rdt_cid: "Reddit",
   oppref: "ChatGPT",
   ctwa_clid: "Meta",
 };

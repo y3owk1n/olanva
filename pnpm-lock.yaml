@@ -772,6 +772,19 @@ importers:
         specifier: 26.6.12
         version: 26.6.12
 
+  integrations/gohighlevel:
+    dependencies:
+      '@olanva/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+
   integrations/google:
     dependencies:
       '@olanva/plugin-kit':
@@ -976,6 +989,19 @@ importers:
       tsdown:
         specifier: 0.23.11
         version: 0.23.11(tsx@4.23.16)(typescript@7.1.2)
+
+  integrations/reddit:
+    dependencies:
+      '@olanva/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
 
   integrations/salesforce:
     dependencies:
@@ -1187,6 +1213,9 @@ importers:
       '@olanva/consent':
         specifier: workspace:*
         version: link:../consent
+      '@olanva/cookies':
+        specifier: workspace:*
+        version: link:../cookies
       '@olanva/ids':
         specifier: workspace:*
         version: link:../ids
@@ -1342,6 +1371,9 @@ importers:
       '@olanva/posthog':
         specifier: workspace:*
         version: link:../../integrations/posthog
+      '@olanva/reddit':
+        specifier: workspace:*
+        version: link:../../integrations/reddit
       '@olanva/snapchat':
         specifier: workspace:*
         version: link:../../integrations/snapchat
@@ -1366,6 +1398,9 @@ importers:
 
   packages/insights:
     dependencies:
+      '@olanva/cookies':
+        specifier: workspace:*
+        version: link:../cookies
       '@olanva/db':
         specifier: workspace:*
         version: link:../db
@@ -1501,6 +1536,9 @@ importers:
       '@olanva/consent-banner':
         specifier: workspace:*
         version: link:../../integrations/consent-banner
+      '@olanva/gohighlevel':
+        specifier: workspace:*
+        version: link:../../integrations/gohighlevel
       '@olanva/google':
         specifier: workspace:*
         version: link:../../integrations/google
@@ -1516,6 +1554,9 @@ importers:
       '@olanva/meta':
         specifier: workspace:*
         version: link:../../integrations/meta
+      '@olanva/pinterest':
+        specifier: workspace:*
+        version: link:../../integrations/pinterest
       '@olanva/pipedrive':
         specifier: workspace:*
         version: link:../../integrations/pipedrive
@@ -1528,6 +1569,9 @@ importers:
       '@olanva/shopify':
         specifier: workspace:*
         version: link:../../integrations/shopify
+      '@olanva/snapchat':
+        specifier: workspace:*
+        version: link:../../integrations/snapchat
       '@olanva/stripe':
         specifier: workspace:*
         version: link:../../integrations/stripe

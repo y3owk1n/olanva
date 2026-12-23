@@ -20,6 +20,7 @@ import { olanva as mixpanel } from "@olanva/mixpanel";
 import { olanva as pinterest } from "@olanva/pinterest";
 import { olanva as postgres } from "@olanva/postgres";
 import { olanva as posthog } from "@olanva/posthog";
+import { olanva as reddit } from "@olanva/reddit";
 import { olanva as snapchat } from "@olanva/snapchat";
 import { olanva as snowflake } from "@olanva/snowflake";
 import { olanva as tiktok } from "@olanva/tiktok";
@@ -49,6 +50,7 @@ export const builtIns: Record<string, Plugin> = {
   "@olanva/microsoft-ads": microsoftAds,
   "@olanva/mixpanel": mixpanel,
   "@olanva/pinterest": pinterest,
+  "@olanva/reddit": reddit,
   "@olanva/postgres": postgres,
   "@olanva/posthog": posthog,
   "@olanva/snapchat": snapchat,
@@ -69,6 +71,7 @@ const ORDER = [
   "linkedin",
   "snapchat",
   "pinterest",
+  "reddit",
   "microsoft-ads",
   "chatgpt",
   "whatsapp-results",
