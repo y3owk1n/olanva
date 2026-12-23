@@ -1,0 +1,70 @@
+# What a change has to pass. It runs strangers' code, so it can only read and holds no secret.
+name: Check
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  code:
+    name: Layout, mistakes and types
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - &node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - &install
+        run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm turbo run typecheck build --output-logs=errors-only
+
+  tests:
+    name: Tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - *checkout
+      - *pnpm
+      - *node
+      - *install
+      # One test runs the server SDK in these too.
+      - run: npm install -g bun@1.5.0 deno@2.9.9
+      - run: docker compose up -d --wait --quiet-pull
+      - run: pnpm turbo run test --filter '!@olanva/e2e' --output-logs=errors-only
+
+  browser:
+    name: Browser tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - *checkout
+      - *pnpm
+      - *node
+      - *install
+      - run: pnpm --filter @olanva/e2e exec playwright install --with-deps chromium
+      - run: docker compose up -d --wait --quiet-pull
+      - run: pnpm turbo run build --output-logs=errors-only
+      - run: pnpm --filter @olanva/e2e exec playwright test --project=chromium
+
+  install:
+    name: Install on a server
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - *checkout
+      - run: deploy/install.sh localhost --email check@shop.example --build
+      - run: curl -fsS http://localhost:8081/readyz

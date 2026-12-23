@@ -74,6 +74,7 @@ Olanva does, change that line and its test together. Nothing else needs a test.
 
 Open a pull request against `main` that says what changed and why. One change each, with commits
 written as `type(scope): short command`, such as `fix(links): keep pasted url`.
+The same checks run on your pull request by themselves, with the browser tests and an install.
 
 By sending it you agree to share it under the [Apache 2.0 licence](LICENSE).
 
