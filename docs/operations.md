@@ -16,7 +16,8 @@ docker compose run --rm setup && docker compose up -d
 
 The first command changes the database while the version you have goes on collecting. It is all or nothing:
 when it can't, it says why, nothing has changed, and what you have still runs. The second restarts
-everything on the new version, and collecting pauses for a few seconds.
+everything on the new version, and collecting pauses for a few seconds. The site's tag and the server library send
+again what they couldn't. If you call the API yourself, retry too.
 
 `docker compose up -d` alone upgrades too, as it runs `setup` by itself. But it stops the version you have first,
 so nothing is collected until the database is done, or at all if it can't be.
