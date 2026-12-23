@@ -134,7 +134,6 @@ for (const name of Object.keys(CMPS)) {
       await granted;
       await page.waitForTimeout(800);
       // An answer can't be read once its page is left.
-      await page.waitForLoadState("networkidle");
       await Promise.all(answers);
     }
     const ids = (await Promise.all(answers)).map((a) => a.anonymousId);
