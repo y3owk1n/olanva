@@ -16,6 +16,7 @@
     "bench": "node scripts/bench.mjs",
     "readmes": "node scripts/readmes.mjs",
     "new-tool": "node scripts/new-tool.mjs",
+    "demos": "sh -c 'set -a; . ./dev.env; set +a; exec node apps/seed/src/demos.ts \"$@\"' demos",
     "seed": "sh -c 'set -a; . ./dev.env; set +a; exec node apps/seed/src/seed.ts \"$@\"' seed"
   },
   "devDependencies": {

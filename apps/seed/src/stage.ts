@@ -6,12 +6,15 @@ import { createAuth } from "@olanva/auth";
 import { secretKey as readKey, type Config } from "@olanva/config";
 import {
   access,
+  adCosts,
   apiKeys,
   asSystem,
   configVersions,
   connect,
   hashSecret,
   newApiKey,
+  newSecret,
+  sources,
   workspaces,
   type Db,
 } from "@olanva/db";
@@ -22,22 +25,27 @@ import {
   evaluateAudiences,
   flushRawLog,
   routeBatch,
+  checkAlerts,
+  sendMarks,
   runTraitQueries,
   runWarehouses,
   VersionCache,
 } from "@olanva/worker";
-import { and, eq } from "drizzle-orm";
+import { and, eq, max } from "drizzle-orm";
 import pg from "pg";
 
 const { values: args } = parseArgs({
   options: { workspace: { type: "string" }, days: { type: "string", default: "60" }, add: { type: "string" } },
 });
 const workspace = args.workspace;
-export const days = Number(args.days);
-if (!workspace || !Number.isInteger(days) || days < 1 || days > 85)
-  fail("usage: seed --workspace <id> [--days 1-85] [--add leads|spend|ads|offline|refunds]");
-if (args.add !== undefined && !["leads", "spend", "ads", "offline", "refunds"].includes(args.add))
-  fail("--add takes leads, spend, ads, offline or refunds");
+const asked = Number(args.days);
+if (!workspace || !Number.isInteger(asked) || asked < 1 || asked > 85)
+  fail("usage: seed --workspace <id> [--days 1-85] [--add leads|spend|ads|offline|refunds|recent|more|features]");
+if (
+  args.add !== undefined &&
+  !["leads", "spend", "ads", "offline", "refunds", "recent", "more", "features"].includes(args.add)
+)
+  fail("--add takes leads, spend, ads, offline, refunds, recent, more or features");
 export const ws = workspace;
 export const add = args.add;
 export const adding = add !== undefined;
@@ -54,15 +62,12 @@ function fail(message: string): never {
 
 export const DAY = 86_400_000;
 export const realNow = Date.now();
-export const start = Math.floor(realNow / DAY) * DAY - days * DAY;
-// Moved on by whoever runs the days.
-export const clock = { at: start };
-export const now = () => new Date(clock.at);
-
 const databaseUrl = env("DATABASE_URL");
 export const db: Db = connect(databaseUrl);
 const secretKey = readKey(env("OLANVA_SECRET_KEY"));
 export const publicUrl = env("OLANVA_PUBLIC_URL");
+// Where the demo sites are opened, when it is not by this machine's own name.
+export const site = (process.env["OLANVA_DEMO_URL"] ?? "http://localhost:8070").replace(/\/$/, "");
 export const webhookUrl = process.env["OLANVA_SEED_WEBHOOK"] ?? "http://localhost:8070/hook";
 export const warehouseUrl = Object.assign(new URL(databaseUrl), { pathname: "/olanva_wh" }).toString();
 const s3 = new S3Client({
@@ -90,10 +95,41 @@ if (!owner) fail(`workspace ${ws} has no owner to act as`);
 
 // A shop, a company that sells through leads, or both (B251). Each has its own visitors.
 const [space] = await asSystem(db, (tx) =>
-  tx.select({ kind: workspaces.kind }).from(workspaces).where(eq(workspaces.id, ws)),
+  tx
+    .select({
+      kind: workspaces.kind,
+      buyers: workspaces.buyers,
+      currency: workspaces.currency,
+      margin: workspaces.margin,
+    })
+    .from(workspaces)
+    .where(eq(workspaces.id, ws)),
 );
-export const kind = space!.kind;
-export const [online, b2b] = [kind !== "leads" && !adding, kind !== "shop" || add === "leads"];
+export const { kind, buyers, margin } = space!;
+// What it charges and pays in, whatever its reports are in. The school is in Britain.
+export const currency = kind === "leads" && buyers === "people" ? "GBP" : "USD";
+export const online = kind !== "leads" && (!adding || add === "recent" || add === "more");
+export const leads = add === "leads" || (kind !== "shop" && add !== "more");
+
+// recent goes on from the day of the last run, which filled up to the day before it, so a demo left for a while
+// is up to date again. Every run writes ad costs up to its own day, and nobody else writes to that source.
+const day = (at: number) => Math.floor(at / DAY);
+const [last] = await asSystem(db, (tx) =>
+  tx
+    .select({ day: max(adCosts.day) })
+    .from(adCosts)
+    .innerJoin(sources, eq(sources.id, adCosts.sourceId))
+    .where(and(eq(adCosts.workspaceId, ws), eq(sources.name, "ads"))),
+);
+const since = last?.day ? day(realNow) - day(Date.parse(last.day)) : asked;
+export const days = add === "recent" ? Math.min(85, since) : asked;
+export const start = (day(realNow) - days) * DAY;
+// Other people than the runs before had.
+export const run = add === "recent" ? day(start) * 1000 : add === "more" ? 500_000 : 0;
+// Moved on by whoever runs the days.
+export const clock = { at: start };
+export const now = () => new Date(clock.at);
+
 if (add === "leads" && kind === "shop")
   await asSystem(db, (tx) => tx.update(workspaces).set({ kind: "both", buyers: "both" }).where(eq(workspaces.id, ws)));
 
@@ -157,6 +193,30 @@ export async function call<T = any>(method: string, path: string, body?: unknown
   return (text ? JSON.parse(text) : undefined) as T;
 }
 
+// The workspace's own backend or CRM, with a secret of this run's, as a kept one is never shown again.
+export async function backendOf(name: string): Promise<{ writeKey: string; secret: string }> {
+  const [had] = await asSystem(db, (tx) =>
+    tx
+      .select()
+      .from(sources)
+      .where(and(eq(sources.workspaceId, ws), eq(sources.name, name), eq(sources.type, "server"))),
+  );
+  if (!had)
+    return (await call<{ source: { writeKey: string; secret: string } }>("POST", "/sources", { name, type: "server" }))
+      .source;
+  const secret = newSecret();
+  await asSystem(db, (tx) =>
+    tx
+      .update(sources)
+      .set({ secretHash: hashSecret(secret) })
+      .where(eq(sources.id, had.id)),
+  );
+  return { writeKey: had.writeKey, secret };
+}
+
+// Looks for what an alert would tell of today.
+export const lookForAlerts = () => checkAlerts({ db, now, secretKey, fetch: vendor });
+
 // A call to the collector, as a browser or a server makes it.
 export const collect = async (path: string, init: RequestInit): Promise<Response> => ingest.request(path, init);
 
@@ -171,6 +231,7 @@ export async function publish(change: (c: Config) => void, note: string) {
 // What the worker does between days: route the queue, deliver what is due, and load the warehouse.
 export async function work() {
   await versions.refresh();
+  while ((await sendMarks({ db, now })) > 0);
   while ((await routeBatch({ db, versions, catalogue, now })) > 0);
   while ((await deliverDue({ db, versions, catalogue, now, secretKey, fetch: vendor })) > 0);
   while ((await flushRawLog({ db, s3, bucket, instance: "seed" })) > 0);

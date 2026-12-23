@@ -7,6 +7,8 @@ export function leadsPlan(c: Config) {
     "*": { unplanned: "flag" },
     "Lead Created": { conversion: true, properties: { type: "object", properties: { form: { type: "string" } } } },
     "Lead Qualified": {},
+    "Heard About Us": {},
+    "WhatsApp Opened": {},
     "Deal Won": {
       conversion: true,
       properties: {
@@ -71,6 +73,9 @@ export function shopPlan(c: Config) {
       },
     },
     "Signed Up": {},
+    "Heard About Us": {},
+    "WhatsApp Opened": {},
+    "Order Refunded": {},
   };
   c.destinations = {
     events: {

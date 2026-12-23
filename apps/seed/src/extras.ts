@@ -1,52 +1,76 @@
 // What a workspace can be given on top of its traffic.
 import { randomUUID } from "node:crypto";
 import { adCosts, asSystem, sources } from "@olanva/db";
-import { sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { chance, rand } from "./random.ts";
-import { call, clock, DAY, days, db, kind, realNow, ws } from "./stage.ts";
+import { buyers, call, clock, currency, DAY, days, db, kind, realNow, ws } from "./stage.ts";
 
 // What the shop's ads would have cost: Google's campaigns, which its visitors' links name, and one
 // of Meta's that no link does. Held by a source that reads nothing, so no platform is asked.
 export async function seedSpend() {
   const ads = [
+    { platform: "linkedin", id: "4417", campaign: "Ops leaders", channel: "Paid social", perDay: 58 },
+    { platform: "meta", id: "2207", campaign: "Learn to swim", channel: "Paid social", perDay: 11 },
+    { platform: "google", id: "30811", campaign: "Swimming lessons", channel: "Paid search", perDay: 14 },
+    { platform: "meta", id: "1188", campaign: "Spring greens", channel: "Paid social", perDay: 8 },
     { platform: "google", id: "20417", campaign: "Houseplants", channel: "Paid search", perDay: 9 },
     { platform: "google", id: "20655", campaign: "Workflow software", channel: "Paid search", perDay: 74 },
     { platform: "meta", id: "1202", campaign: "Retargeting, all products", channel: "Paid social", perDay: 12 },
-  ].filter((a) => (a.campaign === "Workflow software" ? kind !== "shop" : kind !== "leads"));
+  ].filter((a) => WHOSE[a.campaign]!());
   await asSystem(db, async (tx) => {
-    const [src] = await tx
-      .insert(sources)
-      .values({
-        workspaceId: ws,
-        name: "ads",
-        type: "connector",
-        module: "csv",
-        writeKey: `wk_${randomUUID()}`,
-        origins: [],
-      })
-      .returning({ id: sources.id });
-    for (const a of ads)
-      await tx.insert(adCosts).values(
-        Array.from({ length: days }, (_, i) => {
-          const spend = Math.round(a.perDay * (0.6 + rand() * 0.8) * 100) / 100;
-          return {
+    const [had] = await tx
+      .select({ id: sources.id })
+      .from(sources)
+      .where(and(eq(sources.workspaceId, ws), eq(sources.name, "ads")));
+    const [src] = had
+      ? [had]
+      : await tx
+          .insert(sources)
+          .values({
             workspaceId: ws,
-            sourceId: src!.id,
-            day: new Date(realNow - i * DAY).toISOString().slice(0, 10),
-            campaignId: a.id,
-            campaign: a.campaign,
-            platform: a.platform,
-            channel: a.channel,
-            spend,
-            currency: "USD",
-            clicks: Math.round(spend / (a.perDay > 50 ? 6 : 0.8)),
-            impressions: Math.round(spend * 40),
-          };
-        }),
-      );
+            name: "ads",
+            type: "connector",
+            module: "csv",
+            writeKey: `wk_${randomUUID()}`,
+            origins: [],
+          })
+          .returning({ id: sources.id });
+    for (const a of ads)
+      await tx
+        .insert(adCosts)
+        .values(
+          Array.from({ length: days }, (_, i) => {
+            const spend = Math.round(a.perDay * (0.6 + rand() * 0.8) * 100) / 100;
+            return {
+              workspaceId: ws,
+              sourceId: src!.id,
+              day: new Date(realNow - i * DAY).toISOString().slice(0, 10),
+              campaignId: a.id,
+              campaign: a.campaign,
+              platform: a.platform,
+              channel: a.channel,
+              spend,
+              currency,
+              clicks: Math.round(spend / (a.perDay > 50 ? 6 : 0.8)),
+              impressions: Math.round(spend * 40),
+            };
+          }),
+        )
+        .onConflictDoNothing();
   });
   await seedAds();
 }
+
+const [sells, swims] = [() => kind !== "shop" && buyers !== "people", () => kind !== "shop" && buyers === "people"];
+const WHOSE: Record<string, () => boolean> = {
+  "Ops leaders": sells,
+  "Workflow software": sells,
+  "Learn to swim": swims,
+  "Swimming lessons": swims,
+  Houseplants: () => kind !== "leads",
+  "Spring greens": () => kind !== "leads",
+  "Retargeting, all products": () => kind !== "leads",
+};
 
 // What each ad in those campaigns cost, by the names their links carry (facts.ts). Some of the first
 // one's cost is no ad's.
@@ -56,10 +80,23 @@ const ADS: Record<string, [group: string, ad: string, part: number][]> = {
     ["Indoor plants", "video-repotting", 0.3],
     ["Beginners", "offer-10-off", 0.2],
   ],
+  "Spring greens": [
+    ["Plant owners", "shelf-makeover", 0.4],
+    ["Plant owners", "before-and-after", 0.35],
+    ["New homes", "first-plant", 0.25],
+  ],
   "Workflow software": [
     ["Approvals", "demo-short", 0.5],
     ["Approvals", "checklist", 0.3],
     ["Audit", "customer-story", 0.2],
+  ],
+  "Learn to swim": [
+    ["Adults", "never-too-late", 0.6],
+    ["Parents", "small-classes", 0.4],
+  ],
+  "Swimming lessons": [
+    ["Adults", "first-lesson-free", 0.7],
+    ["Children", "saturday-lanes", 0.3],
   ],
 };
 export async function seedAds() {

@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { answerConsent, fromBackend, fromBrowser, type Action, type Browser, type Ctx } from "./collector.ts";
 import { FIRST, LAST } from "./names.ts";
 import { chance, pick, rand } from "./random.ts";
-import { DAY, start } from "./stage.ts";
+import { DAY, run, site, start } from "./stage.ts";
 
 const PRODUCTS = [
   { id: "monstera", name: "Monstera", category: "plants", price: 42 },
@@ -19,18 +19,21 @@ const CAMPAIGNS = [
   { source: "instagram", medium: "social", name: "spring-repot" },
   { source: "google", medium: "cpc", name: "houseplants" },
   { source: "newsletter", medium: "email", name: "weekly-greens" },
+  { source: "facebook", medium: "paid_social", name: "spring-greens" },
+  { source: "google", medium: "cpc", name: "houseplants" },
 ] as const;
 
 // Shoppers arrive more each week. Each picks a consent answer once, then visits a few times.
 export function makeShoppers(days: number) {
   const out: { actions: Action[] }[] = [];
-  for (let i = 0; i < days * 6; i++) {
+  for (let n = 0; n < days * 6; n++) {
+    const i = run + n;
     const first = Math.floor(Math.sqrt(rand()) * days);
     const name = { first: pick(FIRST), last: pick(LAST) };
     const email = `${name.first}.${name.last}${i}@example.com`.toLowerCase();
     const userId = `cus_${createHash("sha256").update(email).digest("hex").slice(0, 10)}`;
     const purposes = chance(0.7) ? ["analytics", "marketing", "personalization"] : chance(0.65) ? ["analytics"] : [];
-    const campaign = chance(0.4) ? pick(CAMPAIGNS) : undefined;
+    const campaign = chance(0.5) ? pick(CAMPAIGNS) : undefined;
     const keen = rand();
     let browser: Browser | undefined;
     let known = false;
@@ -51,7 +54,7 @@ export function makeShoppers(days: number) {
             consent: browser!.consent,
             ...(browser!.anonymousId ? {} : { ephemeral: true }),
             ...(from ? { campaign: from } : {}),
-            page: { url: "http://localhost:8070/" },
+            page: { url: `${site}/` },
           },
         });
       };
