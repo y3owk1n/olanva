@@ -22,7 +22,7 @@ right() { printf 'ok: %s\n' "$*"; }
 call() { curl -sS -b "$box/jar" -c "$box/jar" -H 'content-type: application/json' -H "origin: $api" "$@"; }
 status() { call -o /dev/null -w '%{http_code}' "$@"; }
 pick() { sed -n "s/.*\"$1\":\"\([^\"]*\)\".*/\1/p" | head -1; }
-ready() { curl -fsS -o /dev/null --retry 40 --retry-delay 1 --retry-all-errors "$api/readyz" "$collector/readyz" 2>/dev/null || wrong "it isn't answering"; }
+ready() { curl -fsS -o /dev/null -o /dev/null --retry 40 --retry-delay 1 --retry-all-errors "$api/readyz" "$collector/readyz" 2>/dev/null || wrong "it isn't answering"; }
 sign_in() { [ "$(status "$api/api/auth/sign-in/email" -d "{\"email\":\"try@shop.example\",\"password\":\"$1\"}")" = 200 ] || wrong "the admin can't sign in"; }
 order() { # order <write key>:<secret> <id>
   [ "$(curl -sS -o /dev/null -w '%{http_code}' -u "$1" -H 'content-type: application/json' "$collector/v1/batch" \
@@ -34,6 +34,23 @@ shows() { # shows <workspace> <order>
     sleep 1
   done
   wrong "order $2 isn't in the console"
+}
+# Orders keep coming until orders_stop, which sets how many were $sent and $missed.
+orders_start() {
+  rm -f "$box/stop"
+  (
+    sent=0 missed=0
+    while [ -d "$box" ] && [ ! -f "$box/stop" ]; do
+      if order "$key" "$(cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen)" 2>/dev/null; then sent=$((sent + 1)); else missed=$((missed + 1)); fi
+      echo "$sent $missed" 2>/dev/null >"$box/count" || true
+      sleep 0.2
+    done
+  ) &
+}
+orders_stop() {
+  touch "$box/stop"
+  wait
+  read -r sent missed <"$box/count"
 }
 link() { docker compose logs --no-log-prefix setup | sed -n 's/.*start#\([0-9A-Z-]*\).*/\1/p' | tail -1; }
 
@@ -71,25 +88,17 @@ shows "$ws" 11111111-1111-4111-8111-111111111111
 right "$last runs, with an order in it"
 
 # 2. The upgrade, with orders coming in all the while.
-(
-  sent=0 missed=0
-  while [ -d "$box" ] && [ ! -f "$box/stop" ]; do
-    if order "$key" "$(cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen)" 2>/dev/null; then sent=$((sent + 1)); else missed=$((missed + 1)); fi
-    echo "$sent $missed" 2>/dev/null >"$box/count" || true
-    sleep 0.2
-  done
-) &
+orders_start
 export OLANVA_IMAGE=$new
 cp "$code/deploy/compose.yaml" .
 docker compose up -d --quiet-pull 2>"$box/said" || { cat "$box/said"; wrong "the upgrade didn't start"; }
 ready
-touch "$box/stop"
-wait
+orders_stop
 sign_in "$password"
 shows "$ws" 11111111-1111-4111-8111-111111111111
 order "$key" 22222222-2222-4222-8222-222222222222 || wrong "an order after the upgrade wasn't taken"
 shows "$ws" 22222222-2222-4222-8222-222222222222
-right "it upgrades from $last, keeping everything ($(cut -d' ' -f1 count) orders taken meanwhile, $(cut -d' ' -f2 count) while it restarted)"
+right "it upgrades from $last, keeping everything ($sent orders taken meanwhile, $missed missed while it restarted)"
 
 # 3. Its keys are kept, so it no longer needs them in .env.
 rm -f .env
@@ -100,15 +109,32 @@ docker compose run --rm -T keys show </dev/null 2>/dev/null | grep -q '^OLANVA_S
 right "it keeps its own keys"
 
 # 4. An upgrade that fails leaves what ran before running.
+docker compose exec -T postgres pg_dump -U olanva -Fc olanva >olanva.dump </dev/null
 db() { docker compose exec -T postgres psql -U olanva -qtAc "$1" </dev/null; }
 before=$(docker compose ps -q api)
 db "insert into drizzle.__drizzle_migrations (hash, created_at) values ('later', 9999999999999)"
+orders_start
 ! OLANVA_SESSION_HOURS=100 docker compose up -d >"$box/said" 2>&1 || wrong "an older version started on a newer database"
+sleep 1
+orders_stop
 docker compose logs --no-log-prefix setup | grep -q "A newer Olanva has used this database" || wrong "it didn't say why"
-[ "$(docker compose ps -q api)" = "$before" ] && ready
-right "one that can't go on leaves what ran before running"
+[ "$(docker compose ps -q api)" = "$before" ] || wrong "it replaced what was running"
+[ "$sent" -gt 0 ] && [ "$missed" = 0 ] || wrong "it took $sent orders meanwhile and missed $missed"
+right "one that can't go on leaves what ran before running ($sent orders taken meanwhile, none missed)"
 
-# 5. From nothing, with the one file.
+# 5. Going back, as docs/operations.md says.
+docker compose down >/dev/null 2>&1
+docker volume rm "${COMPOSE_PROJECT_NAME}_postgres" >/dev/null
+docker compose up -d --wait postgres rustfs >"$box/said" 2>&1 || { cat "$box/said"; wrong "the database didn't start"; }
+docker compose run --rm -T setup >"$box/said" 2>&1 </dev/null || { cat "$box/said"; wrong "setup didn't run"; }
+docker compose exec -T postgres pg_restore -U olanva -d olanva --clean --if-exists <olanva.dump || wrong "the backup didn't go in"
+docker compose up -d >"$box/said" 2>&1 || { cat "$box/said"; wrong "it didn't start on the backup"; }
+ready
+sign_in "$password"
+shows "$ws" 22222222-2222-4222-8222-222222222222
+right "it goes back to a backup"
+
+# 6. From nothing, with the one file.
 docker compose down -v >/dev/null 2>&1
 rm -f jar
 docker compose up -d --quiet-pull 2>"$box/said" || { cat "$box/said"; wrong "it didn't start"; }
