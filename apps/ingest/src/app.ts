@@ -222,7 +222,7 @@ function tooMany(deps: Deps, c: Context, source: Source, events: number): Respon
   return wait ? c.json({ error: "this source is sending too many events" }, 429, { "retry-after": String(wait) }) : undefined;
 }
 
-async function accept(deps: Deps, c: Context, writeKey: unknown, raws: unknown[]): Promise<Response> {
+async function accept(deps: Deps, c: Context, writeKey: unknown, raws: unknown[], sentAt?: unknown): Promise<Response> {
   const db = deps.db;
   const source = await authenticate(deps, c.req.raw, writeKey);
   if (!source) return c.json({ error: "unknown write key or bad secret" }, 401);
@@ -258,8 +258,22 @@ async function accept(deps: Deps, c: Context, writeKey: unknown, raws: unknown[]
     else if (typeof dedupKey !== "string" || !dedupKey || dedupKey.length > 200) return c.json({ error: "dedupKey is text of 1 to 200 characters", index }, 400);
     else events.push({ ...event, messageId: event.messageId ?? deriveEventId(source.workspaceId, event.type === "track" ? String(event["event"]) : event.type, dedupKey) });
   }
-  await enqueue(deps, c, source, events);
+  await enqueue(deps, c, source, onTime(events, sentAt, deps.now()));
   return c.json({ ok: true });
+}
+
+// B364: a visitor's clock can be wrong by days, and an ad tool refuses what seems too old or hasn't
+// happened. The sender says when it sent this, so how far off its clock is, is known.
+const OFF = 60_000;
+function onTime(events: Event[], sentAt: unknown, now: Date): Event[] {
+  const sent = typeof sentAt === "string" ? Date.parse(sentAt) : Number.NaN;
+  const off = now.getTime() - sent;
+  const by = Math.abs(off) > OFF ? off : 0;
+  return events.map((e) => {
+    const at = typeof e.timestamp === "string" ? Date.parse(e.timestamp) : Number.NaN;
+    if (Number.isNaN(at) || (!by && at <= now.getTime())) return e;
+    return { ...e, timestamp: new Date(Math.min(at + by, now.getTime())).toISOString() };
+  });
 }
 
 // A zero character, or half of a character that takes two, as JSON.stringify writes them.
@@ -673,7 +687,7 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
     app.post(path, async (c) => {
       const batch = batchSchema.safeParse(await readJson(c));
       if (!batch.success) return c.json({ error: "invalid batch", issues: batch.error.issues }, 400);
-      return accept(deps, c, batch.data.writeKey, batch.data.batch);
+      return accept(deps, c, batch.data.writeKey, batch.data.batch, batch.data.sentAt);
     });
   }
 
@@ -683,7 +697,7 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
       const body = await readJson(c);
       if (typeof body !== "object" || body === null || Array.isArray(body)) return c.json({ error: "invalid event", index: 0 }, 400);
       const event = { type, ...body } as Record<string, unknown>;
-      return accept(deps, c, event["writeKey"], [event]);
+      return accept(deps, c, event["writeKey"], [event], event["sentAt"]);
     });
   }
 

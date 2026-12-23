@@ -138,3 +138,21 @@ test("B335 a link testing two pages gives one person the same one each time, hal
   expect(Math.min(arms.a, arms.b)).toBeGreaterThan(60);
   expect((await open("Mozilla/5.0")).searchParams.get("ol_test")).toMatch(/^splitab\.[ab]$/);
 });
+
+test("B364 an event from a device whose clock is wrong is dated by when it was sent, and none is in the future", async () => {
+  const { writeKey } = await seedSource(t.db, "browser", ["https://shop.example"]);
+  const app = createIngest(t.db);
+  const DAY = 86_400_000;
+  const dated = async (timestamp: number, sentAt?: number) => {
+    const messageId = crypto.randomUUID();
+    await post(app, { writeKey, ...(sentAt && { sentAt: new Date(sentAt).toISOString() }), batch: [{ type: "track", event: "Order Completed", anonymousId: "a1", messageId, timestamp: new Date(timestamp).toISOString() }] });
+    const [row] = await asSystem(t.db, (tx) => tx.select().from(ingestQueue).where(eq(ingestQueue.eventId, messageId)));
+    return (Date.now() - Date.parse((row!.body as { timestamp: string }).timestamp)) / 1000;
+  };
+  const now = Date.now();
+  // Ten days slow, and two days fast. Each happened five minutes before it was sent.
+  for (const off of [-10 * DAY, 2 * DAY]) expect(await dated(now + off - 300_000, now + off)).toBeCloseTo(300, -1);
+  // A right clock is left alone, and so is an old event sent late.
+  expect(await dated(now - 3 * DAY, now)).toBeCloseTo((3 * DAY) / 1000, -1);
+  expect(await dated(now + DAY)).toBeLessThan(10);
+});
