@@ -1,7 +1,10 @@
 // Amounts and dates as people and tools write them in a file. One value can be read two ways, so a
 // whole column is looked at first, and what it settles goes for all of it (B270).
 
-const marks = (v: string) => v.replace(/[^\d.,]/g, "").replace(/^[.,]+(?=\d+[.,])|[.,]+$/g, "");
+// No amount or date is longer. Reading one that is could take minutes.
+const LONGEST = 100;
+
+const marks = (v: string) => (v.length > LONGEST ? "" : v).replace(/[^\d.,]/g, "").replace(/^[.,]+(?=\d+[.,])|[.,]+$/g, "");
 // The decimal mark one amount shows by itself. 1,200 could be either, 12.50 and 1.200,50 can't.
 function markOf(v: string): "." | "," | undefined {
   const s = marks(v);
@@ -51,6 +54,7 @@ export function dayOrderOf(values: string[]): { order?: DayOrder; ask?: string }
 // A moment, or undefined. One that names no time zone is in UTC, wherever this runs.
 export function momentOf(v: string, order: DayOrder = "mdy"): Date | undefined {
   const s = v.trim();
+  if (s.length > LONGEST) return undefined;
   const m = SLASHED.exec(s);
   if (m) {
     const [a, b] = [Number(m[1]), Number(m[3])];
