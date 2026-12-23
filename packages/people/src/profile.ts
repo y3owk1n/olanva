@@ -129,9 +129,10 @@ export async function resolve(c: Ctx, ids: Id[], lookup: boolean): Promise<strin
     }
     // Two profiles: one, if together they keep within every limit.
     const [a, b] = [await counts(target), await counts(has)];
-    const over = [...new Set([...a.keys(), ...b.keys()])].find(
-      (t) => (a.get(t) ?? 0) + (b.get(t) ?? 0) > c.rules.limit(t),
-    );
+    // Over several at once, the strongest is the reason, whatever order they were counted in.
+    const over = [...new Set([...a.keys(), ...b.keys()])]
+      .sort((x, y) => c.rules.rank(x) - c.rules.rank(y) || x.localeCompare(y))
+      .find((t) => (a.get(t) ?? 0) + (b.get(t) ?? 0) > c.rules.limit(t));
     if (over) {
       await refuse(
         c,
