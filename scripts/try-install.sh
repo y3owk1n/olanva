@@ -153,6 +153,6 @@ first=$(link)
 [ -n "$first" ] || wrong "setup didn't print a link"
 [ "$(status "$api/api/first-account" -d "{\"code\":\"$first\",\"email\":\"try@shop.example\",\"password\":\"a long password\"}")" = 201 ] || wrong "the first account wasn't made"
 sign_in "a long password"
-docker compose up -d 2>/dev/null
-[ -z "$(docker compose logs --no-log-prefix --since 5s setup | grep 'start#')" ] || wrong "it still offers the first account"
+docker compose run --rm -T setup >"$box/said" 2>&1 </dev/null || { cat "$box/said"; wrong "setup didn't run again"; }
+! grep -q 'start#' "$box/said" || wrong "it still offers the first account"
 right "it installs from one file"
