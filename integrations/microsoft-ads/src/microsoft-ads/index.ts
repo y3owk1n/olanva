@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { commerce, contact } from "@olanva/plugin-kit/standard";
-import { defineDestination, resultFromResponse, type Issue, type Result, type RoutedEvent } from "@olanva/plugin-kit";
+import { defineDestination, resultFromResponse, type Issue, type Result, type RoutedEvent, type SendContext } from "@olanva/plugin-kit";
 
 // Field names from Microsoft Advertising's Conversions API guide on learn.microsoft.com, read
 // 2026-12-21 (updated 2026-12-04). Not verified against a live UET tag.
@@ -135,30 +135,39 @@ export const microsoftAds = defineDestination<MicrosoftSettings>({
     // Microsoft takes 1,000 events a request.
     batchSize: 500,
     // With continueOnValidationError, Microsoft keeps the valid events and names the refused ones.
-    async send(payloads, s, ctx) {
-      let r: Result;
-      try {
-        const res = await ctx.fetch(`https://capi.uet.microsoft.com/v1/${s.tagId}/events`, {
-          method: "POST",
-          headers: { authorization: `Bearer ${s.apiToken}`, "content-type": "application/json" },
-          body: JSON.stringify({ data: payloads, continueOnValidationError: true, dataProvider: "olanva" }),
-          ...(ctx.signal ? { signal: ctx.signal } : {}),
-        });
-        r = await resultFromResponse(res, ctx.now);
-      } catch (err) {
-        r = { ok: false, retryable: true, error: { message: `could not reach Microsoft: ${String(err)}` } };
-      }
-      const named = refused(r.ok ? r.response : r.error);
-      if (named.size === 0) return payloads.map(() => r);
-      // A 200 kept every event it did not name. A 400 kept none, and names at most 10.
-      return payloads.map((_, i): Result => {
-        const why = named.get(i);
-        if (why) return { ok: false, retryable: false, error: { message: why, ...(!r.ok && { status: r.error.status, body: r.error.body }) } };
-        return r;
-      });
-    },
+    send: (payloads, s, ctx) => post(payloads, s, ctx),
   },
 });
+
+async function post(payloads: unknown[], s: MicrosoftSettings, ctx: SendContext): Promise<Result[]> {
+  let r: Result;
+  try {
+    const res = await ctx.fetch(`https://capi.uet.microsoft.com/v1/${s.tagId}/events`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${s.apiToken}`, "content-type": "application/json" },
+      body: JSON.stringify({ data: payloads, continueOnValidationError: true, dataProvider: "olanva" }),
+      ...(ctx.signal ? { signal: ctx.signal } : {}),
+    });
+    r = await resultFromResponse(res, ctx.now);
+  } catch (err) {
+    r = { ok: false, retryable: true, error: { message: `could not reach Microsoft: ${String(err)}` } };
+  }
+  const named = refused(r.ok ? r.response : r.error);
+  const rest = payloads.flatMap((_, i) => (named.has(i) ? [] : [i]));
+  let results: Result[] = rest.map(() => r);
+  // It names ten at most, and says how many it took. When that is fewer than it didn't name, the rest go again
+  // in halves, which their ids make safe, until each it left out is named.
+  const took = r.ok ? (r.response as { body?: { eventsReceived?: unknown } } | undefined)?.body?.eventsReceived : undefined;
+  if (typeof took === "number" && took < rest.length && payloads.length > 1) {
+    const again = rest.map((i) => payloads[i]);
+    const half = Math.ceil(again.length / 2);
+    results = [...(await post(again.slice(0, half), s, ctx)), ...(again.length > 1 ? await post(again.slice(half), s, ctx) : [])];
+  }
+  const out: Result[] = new Array(payloads.length);
+  for (const [i, why] of named) if (i < out.length) out[i] = { ok: false, retryable: false, error: { message: why, ...(!r.ok && { status: r.error.status, body: r.error.body }) } };
+  for (const [n, i] of rest.entries()) out[i] = results[n]!;
+  return out;
+}
 
 const at = { timestamp: "2026-12-01T10:00:00.000Z" };
 const s = { tagId: "123456789", apiToken: "mt".padEnd(30, "x") };
