@@ -506,6 +506,9 @@ importers:
       '@aws-sdk/client-s3':
         specifier: 3.1194.0
         version: 3.1194.0
+      '@olanva/auth':
+        specifier: workspace:*
+        version: link:../../packages/auth
       '@olanva/catalogue':
         specifier: workspace:*
         version: link:../../packages/catalogue
