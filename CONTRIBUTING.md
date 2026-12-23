@@ -16,17 +16,23 @@ pnpm dev
 ```
 
 `pnpm dev` starts Postgres and object storage in Docker and restarts each part
-when you save. On its first run it prints an admin's password, and fills a
-workspace with two months of a small shop's traffic.
+when you save. On its first run it prints an admin's password, and fills
+three demo clients.
 
 |                               |                                                          |
 | ----------------------------- | -------------------------------------------------------- |
 | http://localhost:5173         | The console                                              |
-| http://localhost:8070         | A demo shop, showing what each click sends               |
+| http://localhost:8070         | A demo shop, with what to try and what each click sends  |
+| http://localhost:8070/spring  | Its landing page, one of two a page test compares        |
 | http://localhost:8070/company | The same for one that sells to companies, through a form |
 | http://localhost:8070/school  | The same for one that sells to people, through a form    |
 | http://localhost:8081         | The API                                                  |
 | http://localhost:8082         | The collector                                            |
+
+Each demo site is a client of its own, in one group: a shop, a company that sells to companies and a
+school that sells to people. The first `pnpm dev` fills all three with two months of traffic, which takes
+a few minutes. Later, stop it and run `pnpm demos` to bring them up to yesterday, and to add what an older
+one lacks.
 
 The demos' WhatsApp link opens a number kept for examples. To send a real message, start with
 `DEMO_WHATSAPP=<your number, with its country code>`.
@@ -43,7 +49,8 @@ OLANVA_PUBLIC_URL=$H OLANVA_COLLECTOR_URL=$H:8444 pnpm dev
 ```
 
 Then add `$H:8443` to the website's addresses under Sources, so the demo's visits
-count. `tailscale serve reset` undoes the first part.
+count. For new demo clients, set `OLANVA_DEMO_URL=$H:8443` too and it is there from the start.
+`tailscale serve reset` undoes the first part.
 
 To fill another workspace, stop it and run `pnpm seed --workspace <id>`. Settings
 are in `dev.env`.
