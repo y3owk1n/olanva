@@ -23,6 +23,7 @@ test.beforeAll(async () => {
   vendor = await fakeVendor();
   const meta = { module: "meta", settings: { pixelId: "1234567890", accessToken: token }, purposes: ["necessary"], events: { "Order Completed": { path: "both" } } };
   const tiktok = { module: "tiktok", settings: { pixelCode: "C9ABCDEF1234567890", accessToken: token }, purposes: ["necessary"], events: { "Order Completed": { path: "both" } } };
+  const chatgpt = { module: "chatgpt", settings: { pixelId: "px_123456", apiKey: token }, purposes: ["necessary"], events: { "Order Completed": { path: "both" } } };
   const ga4 = { module: "ga4", settings: { measurementId: "G-ABC123", apiSecret: "secret-123456" }, purposes: ["necessary"], events: { "Order Completed": {} } };
   const ads = {
     module: "google-ads",
@@ -32,7 +33,7 @@ test.beforeAll(async () => {
   };
   // Sign ups go to a second pixel, only for the pro plan.
   const pro = { module: "meta", settings: { pixelId: "9999999999" }, purposes: ["necessary"], events: { "Signed Up": { path: "browser", when: { path: "properties.plan", op: "equals", value: "pro" } } } };
-  await seedConfig(site.t.db, site.workspaceId, 1, { v: 1, destinations: { meta, tiktok, ga4, ads, pro } }, new Date(Date.now() - 1000));
+  await seedConfig(site.t.db, site.workspaceId, 1, { v: 1, destinations: { meta, tiktok, chatgpt, ga4, ads, pro } }, new Date(Date.now() - 1000));
   site.files.set("/", { type: "text/html", body: `<!doctype html><title>Shop</title>${snippet(site.writeKey)}` });
 });
 test.afterAll(async () => {
@@ -46,6 +47,7 @@ test("B40 a both-path event goes through the pixel and the Conversions API under
   await page.route("https://connect.facebook.net/**", (r) => r.fulfill({ contentType: "application/javascript", body: FBEVENTS }));
   // TikTok's script, stood in for by nothing: calls stay in the pixel's queue, where the test reads them.
   await page.route("https://analytics.tiktok.com/**", (r) => r.fulfill({ contentType: "application/javascript", body: "" }));
+  await page.route("https://bzrcdn.openai.com/**", (r) => r.fulfill({ contentType: "application/javascript", body: "" }));
   let gtagLoads = 0;
   await page.route("https://www.googletagmanager.com/**", (r) => {
     gtagLoads++;
@@ -63,6 +65,9 @@ test("B40 a both-path event goes through the pixel and the Conversions API under
   expect(await calls()).toContainEqual(["set", "autoConfig", false, "1234567890"]);
   const tt = () => page.evaluate(() => (window as unknown as { ttq: { _i: Record<string, unknown[]> } }).ttq._i["C9ABCDEF1234567890"]!.slice());
   await expect.poll(tt).toContainEqual(["track", "Purchase", { value: 30, currency: "USD", order_id: "o-1" }, { event_id: id }]);
+  const gpt = () => page.evaluate(() => ((window as unknown as { oaiq?: { q: IArguments[] } }).oaiq?.q ?? []).map((a) => Array.from(a)));
+  await expect.poll(gpt).toContainEqual(["measure", "order_created", { type: "contents", amount: 3000, currency: "USD" }, { event_id: id }]);
+  expect((await gpt()).slice(0, 2)).toEqual([["consent", true], ["init", { pixelId: "px_123456" }]]);
   // GA4 is on the page only, by default, in a data layer of its own.
   const gtag = () => page.evaluate(() => ((window as unknown as { olDataLayer?: IArguments[] }).olDataLayer ?? []).map((a) => Array.from(a)));
   await expect.poll(gtag).toContainEqual(["event", "purchase", { currency: "USD", value: 30, transaction_id: "o-1", send_to: "G-ABC123" }]);
@@ -89,11 +94,12 @@ test("B40 a both-path event goes through the pixel and the Conversions API under
   };
   // An answer both take as success (TikTok needs code 0, Meta any 2xx).
   const ok = { status: 200, body: { code: 0, message: "OK", events_received: 1 } };
-  vendor.respond(ok, ok);
-  await expect.poll(statuses, { timeout: 15_000 }).toEqual({ "meta browser": "fired", "meta server": "sent", "tiktok browser": "fired", "tiktok server": "sent", "ga4 browser": "fired", "ads browser": "fired" });
-  const sent = vendor.requests.map((r) => r.body.data[0]);
+  vendor.respond(ok, ok, ok);
+  await expect.poll(statuses, { timeout: 15_000 }).toEqual({ "meta browser": "fired", "meta server": "sent", "tiktok browser": "fired", "tiktok server": "sent", "chatgpt browser": "fired", "chatgpt server": "sent", "ga4 browser": "fired", "ads browser": "fired" });
+  const sent = vendor.requests.map((r) => (r.body.data ?? r.body.events)[0]);
   expect(sent).toContainEqual(expect.objectContaining({ event_name: "Purchase", event_id: id }));
   expect(sent).toContainEqual(expect.objectContaining({ event: "Purchase", event_id: id }));
+  expect(sent).toContainEqual(expect.objectContaining({ type: "order_created", id }));
 });
 
 test("B133 a host a part needs that the site's CSP blocks is reported, named with the directive to add it to", async ({ page }) => {

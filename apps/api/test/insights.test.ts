@@ -739,6 +739,18 @@ test("B337 B338 only a secure site may show a client's link, and a filter is sav
   expect((await s.mia.del(`${s.path}/filters/${filters[0].id}`)).status).toBe(204);
 });
 
+test("B353 a click on a ChatGPT ad is a paid visit of ChatGPT's, and a link in its answer isn't", async () => {
+  const s = await setup();
+  await s.visit("ad", 2, { url: "https://shop.example/?utm_source=chatgpt.com&oppref=op_1", referrer: "https://chatgpt.com/" }, [order(70, "g1")]);
+  await s.visit("answer", 1, { url: "https://shop.example/?utm_source=chatgpt.com", referrer: "https://chatgpt.com/", campaign: { source: "chatgpt.com" } }, [order(30, "g2")]);
+  await s.visit("tagged", 1, { campaign: { source: "openai", medium: "paid", name: "cmpn_1" } }, [order(50, "g3")]);
+  const account = await seedSource(h.t.db, "server", [], s.ws, "gpt-costs");
+  await asSystem(h.t.db, (tx) => tx.insert(adCosts).values({ workspaceId: s.ws, sourceId: account.sourceId, platform: "openai", channel: "Paid search", day: new Date(now - DAY).toISOString().slice(0, 10), campaignId: "cmpn_1", campaign: "Spring", spend: 40, currency: "USD" }));
+  const p = await s.performance();
+  expect(Object.fromEntries(p.channels.map((c: any) => [c.channel, c.sales]))).toEqual({ "Paid search": 120, "AI assistants": 30 });
+  expect(p.spend).toMatchObject({ total: 40, sales: 120, campaigns: [{ campaign: "Spring", platform: "openai", sales: 50 }] });
+});
+
 test("B350 a channel is said to have helped a sale it had a visit in and got no credit for, and never as a share", async () => {
   const s = await setup();
   const by = (source: string, medium: string) => ({ campaign: { source, medium, name: "x" } });

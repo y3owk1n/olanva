@@ -32,6 +32,7 @@ const CLICK_WORDS: Record<string, string> = {
   msclkid: "Microsoft Ads click",
   li_fat_id: "LinkedIn click",
   ScCid: "Snapchat click",
+  oppref: "ChatGPT click",
   epik: "Pinterest click",
 };
 const words = (k: string) => k.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());

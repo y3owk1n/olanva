@@ -1,0 +1,56 @@
+{
+  "name": "@olanva/chatgpt",
+  "version": "0.0.0",
+  "private": true,
+  "description": "ChatGPT Ads: the Conversions API and pixel, and what the ads cost.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsdown && tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "pnpm run typecheck && vitest run"
+  },
+  "dependencies": {
+    "@olanva/plugin-kit": "workspace:*",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "tsdown": "0.23.11",
+    "vitest": "5.1.2"
+  },
+  "olanva": {
+    "kit": "^0.1.0",
+    "modules": [
+      {
+        "kind": "destination",
+        "name": "chatgpt",
+        "title": "ChatGPT Ads",
+        "hosts": [
+          "bzr.openai.com",
+          "bzrcdn.openai.com"
+        ],
+        "purposes": [
+          "marketing"
+        ],
+        "personal": true,
+        "browser": "dist/browser/chatgpt.iife.js"
+      },
+      {
+        "kind": "source",
+        "name": "chatgpt-ads-spend",
+        "title": "ChatGPT Ads spend",
+        "hosts": [
+          "api.ads.openai.com"
+        ],
+        "purposes": []
+      }
+    ]
+  }
+}

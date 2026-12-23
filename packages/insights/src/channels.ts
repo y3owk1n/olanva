@@ -19,7 +19,7 @@ export function channelOf(t: Touch): string {
   if (/^affiliates?$/.test(medium)) return "Affiliates";
   if (/^(qr|print)$/.test(medium)) return "Print and QR";
   // fbclid is on every link out of Facebook, paid or not, so it only says social.
-  if (t.click && /^(gclid|gbraid|wbraid|msclkid)$/i.test(t.click)) return "Paid search";
+  if (t.click && /^(gclid|gbraid|wbraid|msclkid|oppref)$/i.test(t.click)) return "Paid search";
   if (t.click && /^ttclid$/i.test(t.click)) return "Paid social";
   if (social || t.click) return "Social";
   if (ASSISTANT.test(source) || ASSISTANT.test(host)) return "AI assistants";
@@ -38,6 +38,8 @@ const PLATFORMS: [name: string, sources: RegExp, clicks: RegExp][] = [
   ["tiktok", /^(tiktok|tiktok[_ -]?ads)$/, /^ttclid$/i],
   ["linkedin", /^(linkedin|linkedin[_ -]?ads)$/, /^li_fat_id$/i],
   ["pinterest", /^(pinterest|pinterest[_ -]?ads)$/, /^epik$/i],
+  // Its answers link with chatgpt.com, which is not an ad.
+  ["openai", /^(openai|chatgpt|(openai|chatgpt)[_ -]?ads)$/, /^oppref$/i],
   ["snapchat", /^(snapchat|snap|snapchat[_ -]?ads)$/, /^sccid$/i],
 ];
 // Whose site the link names, paid or not. A tag of plain social on an ad still says whose.

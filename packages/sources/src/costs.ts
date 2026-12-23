@@ -4,9 +4,9 @@ import { amountOf, dayOrderOf, decimalOf, momentOf } from "./reading.js";
 
 // B272: what ads cost, from the file an ad tool exports. Exports carry lines above the column
 // names, a total below the rows, tabs for commas and the currency in a column's name.
-export const PLATFORMS = ["google", "meta", "linkedin", "tiktok", "microsoft", "pinterest", "snapchat", "other"] as const;
+export const PLATFORMS = ["google", "meta", "linkedin", "tiktok", "microsoft", "pinterest", "snapchat", "openai", "other"] as const;
 // The channel its ads count under. Another place's cost has none of the usual ones.
-export const CHANNEL: Record<(typeof PLATFORMS)[number], string> = { google: "Paid search", microsoft: "Paid search", meta: "Paid social", linkedin: "Paid social", tiktok: "Paid social", pinterest: "Paid social", snapchat: "Paid social", other: "Other campaigns" };
+export const CHANNEL: Record<(typeof PLATFORMS)[number], string> = { google: "Paid search", microsoft: "Paid search", openai: "Paid search", meta: "Paid social", linkedin: "Paid social", tiktok: "Paid social", pinterest: "Paid social", snapchat: "Paid social", other: "Other campaigns" };
 
 // Every role a column can have, with the names tools give it, the surest first.
 const ROLES = {

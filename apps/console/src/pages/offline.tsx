@@ -213,7 +213,7 @@ function Chain({ o }: { o: Offline }) {
 const ROLES = [
   { id: "email", label: "Email", target: "email", like: /e-?mail/i },
   { id: "phone", label: "Phone", target: "phone", like: /phone|mobile|\btel\b/i },
-  { id: "click", label: "Ad click id", target: "click", like: /gclid|gbraid|wbraid|msclkid|ttclid|li_fat_id|click.?id/i },
+  { id: "click", label: "Ad click id", target: "click", like: /gclid|gbraid|wbraid|msclkid|ttclid|li_fat_id|oppref|click.?id/i },
   { id: "when", label: "Date", target: "timestamp", like: /date|when|time|closed|sold/i },
   { id: "amount", label: "Amount", target: "amount", like: /amount|total|value|price|revenue|sum/i },
   { id: "currency", label: "Currency", target: "currency", like: /currency/i },
@@ -221,8 +221,8 @@ const ROLES = [
 ] as const;
 type Role = (typeof ROLES)[number]["id"];
 const NONE = " none";
-const CLICKS = ["gclid", "gbraid", "wbraid", "msclkid", "ttclid", "li_fat_id"] as const;
-const CLICK_LABEL: Record<(typeof CLICKS)[number], string> = { gclid: "Google (gclid)", gbraid: "Google, iOS app (gbraid)", wbraid: "Google, iOS web (wbraid)", msclkid: "Microsoft (msclkid)", ttclid: "TikTok (ttclid)", li_fat_id: "LinkedIn (li_fat_id)" };
+const CLICKS = ["gclid", "gbraid", "wbraid", "msclkid", "ttclid", "li_fat_id", "oppref"] as const;
+const CLICK_LABEL: Record<(typeof CLICKS)[number], string> = { gclid: "Google (gclid)", gbraid: "Google, iOS app (gbraid)", wbraid: "Google, iOS web (wbraid)", msclkid: "Microsoft (msclkid)", ttclid: "TikTok (ttclid)", li_fat_id: "LinkedIn (li_fat_id)", oppref: "ChatGPT (oppref)" };
 
 // The first line's columns, quotes and all. The server reads the rest.
 function columnsOf(text: string): string[] {

@@ -101,12 +101,12 @@ one to fill a warehouse with, look at [Jitsu](https://jitsu.com) or
 
 | Kind | Tools |
 | --- | --- |
-| Ad platforms | Google Ads, LinkedIn, Meta, Microsoft Ads, Pinterest, Snapchat, TikTok, and custom audiences for Google, Meta and TikTok |
+| Ad platforms | ChatGPT Ads, Google Ads, LinkedIn, Meta, Microsoft Ads, Pinterest, Snapchat, TikTok, and custom audiences for Google, Meta and TikTok |
 | Analytics | Amplitude, Google Analytics 4, Mixpanel, PostHog |
 | Messaging | Braze, Brevo, Customer.io, Dittofeed, Klaviyo, Mailchimp |
 | Warehouses | BigQuery, ClickHouse, Postgres, Snowflake |
 | CRM and other | HubSpot, any webhook |
-| Ad costs | Google Ads, LinkedIn, Meta, TikTok, and any export |
+| Ad costs | ChatGPT Ads, Google Ads, LinkedIn, Meta, TikTok, and any export |
 | Sources | Your site, your server, HubSpot, Pipedrive, Salesforce, Shopify, Stripe, WooCommerce, signed webhooks, CSV files |
 | Bookings, forms and chats on your site | Calendly, Cal.com, HubSpot forms, Tally, Typeform, WhatsApp, and asking buyers how they heard |
 

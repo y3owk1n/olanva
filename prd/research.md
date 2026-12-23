@@ -724,3 +724,21 @@ TikTok: `analytics.tiktok.com` (script, img, connect). Google: `www.googletagman
 - Link tags. LinkedIn fills `{{CAMPAIGN_NAME}}` (linkedin.com/help/lms/answer/a5968064) and TikTok
   `__CAMPAIGN_NAME__` (ads.tiktok.com, About UTM Parameters). Microsoft's auto-tagging adds five utm
   tags by itself (help.ads.microsoft.com 60125).
+
+**ChatGPT Ads** (primary, developers.openai.com/ads and its openapi.json, read 2026-12-23).
+- `POST https://bzr.openai.com/v1/events?pid=` with a bearer key made for the pixel. Up to 1,000
+  events, and one bad event fails them all. `validate_only: true` checks without saving. Events are at
+  most 7 days old and 10 minutes ahead. The answers, errors and limits aren't documented.
+- Amounts are whole numbers in the currency's smallest unit. `data.type` is `contents` for shopping,
+  `customer_action` for leads and sign ups, `plan_enrollment` for trials and subscriptions. There is
+  no order id field. A custom event has a lowercase name of up to 64 characters.
+- Matching lists hold at most 3 values, hashed after trimming: emails lowercase, phones as digits with
+  no plus, names with no spaces or punctuation, ids as they are. `obref` is the `__obref` cookie, unhashed.
+- `oppref` is the click id, on the address and in `__oppref` for 30 days. Duplicates are told by pixel,
+  event name and event id, and the first counts.
+- The pixel is `oaiq`, a queue with `q`. It takes `consent`, `init` and `measure`, and tracks nothing by
+  itself that is documented.
+- Costs: `GET https://api.ads.openai.com/v1/ad_account/insights`, `spend` in whole currency units,
+  `limit` up to 2,000 and `after` with `last_id`. The currency and time zone are on `/ad_account`.
+- Links can carry `{campaign_id}`, `{ad_id}` and `{oppref}`. The docs tag them `utm_source=openai` and
+  `utm_medium=paid`. No macro for the campaign's name was found, so campaigns are matched by id.

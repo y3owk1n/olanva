@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import type { Manifest, Plugin, SourceModule } from "@olanva/plugin-kit";
 import { olanva as calcom } from "@olanva/calcom";
 import { olanva as calendly } from "@olanva/calendly";
+import { olanva as chatgpt } from "@olanva/chatgpt";
 import { olanva as google } from "@olanva/google";
 import { olanva as howHeard } from "@olanva/how-heard";
 import { olanva as hubspot } from "@olanva/hubspot";
@@ -33,6 +34,7 @@ const builtIns: Record<string, Plugin> = {
   "@olanva/google": google,
   "@olanva/linkedin": linkedin,
   "@olanva/tiktok": tiktok,
+  "@olanva/chatgpt": chatgpt,
   "@olanva/calendly": calendly,
   "@olanva/calcom": calcom,
   "@olanva/typeform": typeform,

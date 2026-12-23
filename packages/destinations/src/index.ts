@@ -5,6 +5,7 @@ import { olanva as amplitude } from "@olanva/amplitude";
 import { olanva as bigquery } from "@olanva/bigquery";
 import { olanva as braze } from "@olanva/braze";
 import { olanva as brevo } from "@olanva/brevo";
+import { olanva as chatgpt } from "@olanva/chatgpt";
 import { olanva as clickhouse } from "@olanva/clickhouse";
 import { olanva as customerio } from "@olanva/customerio";
 import { olanva as dittofeed } from "@olanva/dittofeed";
@@ -34,6 +35,7 @@ export const builtIns: Record<string, Plugin> = {
   "@olanva/bigquery": bigquery,
   "@olanva/braze": braze,
   "@olanva/brevo": brevo,
+  "@olanva/chatgpt": chatgpt,
   "@olanva/clickhouse": clickhouse,
   "@olanva/customerio": customerio,
   "@olanva/dittofeed": dittofeed,
@@ -55,7 +57,7 @@ export const builtIns: Record<string, Plugin> = {
 };
 
 // The order the console lists them in. One not named here comes last.
-const ORDER = ["webhook", "posthog", "mixpanel", "amplitude", "meta", "tiktok", "linkedin", "snapchat", "pinterest", "microsoft-ads", "ga4", "google-ads", "hubspot", "postgres", "clickhouse", "bigquery", "snowflake", "meta-audiences", "google-audiences", "tiktok-audiences", "klaviyo", "customerio", "braze", "mailchimp", "brevo", "dittofeed"];
+const ORDER = ["webhook", "posthog", "mixpanel", "amplitude", "meta", "tiktok", "linkedin", "snapchat", "pinterest", "microsoft-ads", "chatgpt", "ga4", "google-ads", "hubspot", "postgres", "clickhouse", "bigquery", "snowflake", "meta-audiences", "google-audiences", "tiktok-audiences", "klaviyo", "customerio", "braze", "mailchimp", "brevo", "dittofeed"];
 const rank = (name: string) => (ORDER.includes(name) ? ORDER.indexOf(name) : ORDER.length);
 
 // Every module a config can name, by its module name. Plugins add theirs while running (D30).

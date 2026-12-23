@@ -15,6 +15,7 @@ const TAGS = [
   { platform: "google", name: "Google Ads", where: "In Account settings, under Tracking, Final URL suffix", tag: "utm_source=google&utm_medium=cpc&utm_campaign={campaignid}" },
   { platform: "linkedin", name: "LinkedIn", where: "In each campaign, under URL parameters", tag: "utm_source=linkedin&utm_medium=paid_social&utm_campaign={{CAMPAIGN_NAME}}" },
   { platform: "tiktok", name: "TikTok", where: "In each ad, under URL, Build URL parameters", tag: "utm_source=tiktok&utm_medium=paid_social&utm_campaign=__CAMPAIGN_NAME__" },
+  { platform: "openai", name: "ChatGPT Ads", where: "In each campaign, in the landing page's query string", tag: "utm_source=openai&utm_medium=paid&utm_campaign={campaign_id}" },
   // It writes its own.
   { platform: "microsoft", name: "Microsoft Ads", where: "In Account settings, turn on auto-tagging with UTM tags", tag: null },
 ];

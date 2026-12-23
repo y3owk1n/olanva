@@ -11,7 +11,7 @@ import { sitesOf } from "./sites.js";
 // event. When people are joined or taken apart, theirs are worked out again from their events.
 
 const QUIET = 30 * 60_000;
-const CLICK = /[?&](gclid|gbraid|wbraid|msclkid|fbclid|ttclid|li_fat_id|ScCid|epik)=/;
+const CLICK = /[?&](gclid|gbraid|wbraid|msclkid|fbclid|ttclid|li_fat_id|ScCid|epik|oppref)=/;
 
 type Came = { source: string | null; medium: string | null; campaign: string | null; click: string | null; host: string | null; content: string | null; term: string | null; test: string | null };
 type Body = Record<string, any>;

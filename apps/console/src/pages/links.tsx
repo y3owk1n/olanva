@@ -39,6 +39,7 @@ const ADS: Place[] = [
   { id: "linkedin-ad", label: "LinkedIn ad", icon: Megaphone, source: "linkedin", medium: "paid_social", ad: true },
   { id: "tiktok-ad", label: "TikTok ad", icon: Megaphone, source: "tiktok", medium: "paid_social", ad: true },
   { id: "microsoft-ad", label: "Microsoft ad", icon: Search, source: "bing", medium: "cpc", ad: true },
+  { id: "chatgpt-ad", label: "ChatGPT ad", icon: Search, source: "openai", medium: "paid", ad: true },
 ];
 
 const slug = (s: string) => s.toLowerCase().normalize("NFC").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");

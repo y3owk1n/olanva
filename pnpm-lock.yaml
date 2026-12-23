@@ -676,6 +676,25 @@ importers:
         specifier: 0.23.11
         version: 0.23.11(tsx@4.23.16)(typescript@7.1.2)
 
+  integrations/chatgpt:
+    dependencies:
+      '@olanva/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+      tsdown:
+        specifier: 0.23.11
+        version: 0.23.11(tsx@4.23.16)(typescript@7.1.2)
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16))
+
   integrations/clickhouse:
     dependencies:
       '@olanva/plugin-kit':
@@ -1218,6 +1237,9 @@ importers:
       '@olanva/brevo':
         specifier: workspace:*
         version: link:../../integrations/brevo
+      '@olanva/chatgpt':
+        specifier: workspace:*
+        version: link:../../integrations/chatgpt
       '@olanva/clickhouse':
         specifier: workspace:*
         version: link:../../integrations/clickhouse
@@ -1410,6 +1432,9 @@ importers:
       '@olanva/calendly':
         specifier: workspace:*
         version: link:../../integrations/calendly
+      '@olanva/chatgpt':
+        specifier: workspace:*
+        version: link:../../integrations/chatgpt
       '@olanva/google':
         specifier: workspace:*
         version: link:../../integrations/google

@@ -30,7 +30,7 @@ export function parseCsv(text: string, comma = ","): string[][] {
 }
 
 const NAME = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
-export const CLICKS = ["gclid", "gbraid", "wbraid", "msclkid", "ttclid", "li_fat_id"] as const;
+export const CLICKS = ["gclid", "gbraid", "wbraid", "msclkid", "ttclid", "li_fat_id", "oppref"] as const;
 // What a column becomes. Names after a dot: trait.plan, property.total, externalId.crm_id, consent.marketing.
 export const target = z.union([
   z.enum(["skip", "id", "email", "phone", "userId", "anonymousId", "timestamp", "event", "consentAt", "amount", "currency"]),

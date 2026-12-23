@@ -19,6 +19,7 @@
     "@olanva/bigquery": "workspace:*",
     "@olanva/braze": "workspace:*",
     "@olanva/brevo": "workspace:*",
+    "@olanva/chatgpt": "workspace:*",
     "@olanva/clickhouse": "workspace:*",
     "@olanva/customerio": "workspace:*",
     "@olanva/dittofeed": "workspace:*",

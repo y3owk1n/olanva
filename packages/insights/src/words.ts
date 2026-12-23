@@ -48,7 +48,7 @@ export type Spend = {
   campaigns: { campaign: string; platform: string; channel: string; spend: number; clicks: number; matched: boolean; orders: number; won: number; sales: number; made: number | null; fresh: number }[];
 };
 // Whose ads they are, as people say it. Any other place money went is "other" (B272).
-export const PLATFORM: Record<string, string> = { google: "Google", meta: "Meta", linkedin: "LinkedIn", tiktok: "TikTok", microsoft: "Microsoft", pinterest: "Pinterest", snapchat: "Snapchat", other: "Something else" };
+export const PLATFORM: Record<string, string> = { google: "Google", meta: "Meta", linkedin: "LinkedIn", tiktok: "TikTok", microsoft: "Microsoft", pinterest: "Pinterest", snapchat: "Snapchat", openai: "ChatGPT", other: "Something else" };
 // What the ads gave back, in a sentence.
 export function spendLine(side: Side, s: Spend): string {
   const cost = money(s.total, s.currency);
