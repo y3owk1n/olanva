@@ -1,4 +1,4 @@
-# Keeps a pull request open with the next version and its notes. Merging it makes the release and its image.
+# Keeps a pull request open with the next version and its notes. Merging it builds the image, then shows the release.
 # Run by hand, it builds main as the image "edge", or a release again when its build failed.
 name: Release
 on:
@@ -103,8 +103,16 @@ jobs:
     if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-24.04
     permissions:
+      contents: write
       packages: write
+    env:
+      TAG: ${{ needs.release.outputs.tag || inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TAG || github.sha }}
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: digest-*
@@ -117,13 +125,17 @@ jobs:
           password: ${{ github.token }}
       - name: Name the two as one image
         working-directory: digests
-        env:
-          TAG: ${{ needs.release.outputs.tag || inputs.tag }}
-          NEW: ${{ needs.release.outputs.created }}
         run: |
           version=${TAG#v}
           set -- -t "$IMAGE:${version:-edge}"
-          # Only a new release is the latest. An old one built again isn't.
-          [ "$NEW" != true ] || set -- "$@" -t "$IMAGE:latest"
+          # Only a release nobody has seen yet is the latest. An old one built again isn't.
+          [ -z "$TAG" ] || [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" != true ] || set -- "$@" -t "$IMAGE:latest"
           docker buildx imagetools create "$@" $(printf "$IMAGE@sha256:%s " *)
           docker buildx imagetools inspect "$IMAGE:${version:-edge}"
+      # A release is a draft until here, so nobody finds one that can't be installed yet.
+      - name: Attach what an install needs and show the release
+        if: env.TAG
+        run: |
+          scripts/pack-install.sh packed
+          gh release upload "$TAG" packed/* --clobber
+          [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" != true ] || gh release edit "$TAG" --draft=false
