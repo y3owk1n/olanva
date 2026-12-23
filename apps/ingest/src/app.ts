@@ -354,6 +354,8 @@ const consentSchema = z.object({
   clickIds: z.record(z.string(), z.string().max(500)).optional(),
   // What a link from another of the business's domains carried (B330).
   from: z.string().max(8000).optional(),
+  // The person signed out, so whoever is here next is someone else (B358).
+  fresh: z.boolean().optional(),
 });
 
 // collect.shop.com gives shop.com. An address or a bare name keeps its cookies host only.
@@ -549,8 +551,9 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
 
     const allowed = purposes.includes(policy.identity.purpose);
     // B330: they came from another of the business's domains, where they have an id already.
-    const from = allowed && parsed.data.from && deps.secretKey ? openPass(deps.secretKey, source.workspaceId, parsed.data.from, now) : undefined;
-    const known = id && from ? withClicksOf(id, from) : (id ?? from);
+    const { fresh } = parsed.data;
+    const from = allowed && !fresh && parsed.data.from && deps.secretKey ? openPass(deps.secretKey, source.workspaceId, parsed.data.from, now) : undefined;
+    const known = fresh ? undefined : id && from ? withClicksOf(id, from) : (id ?? from);
     const sameAs = allowed && known ? [...new Set([...others, ...(from ? [from.a] : [])])].filter((a) => a !== known.a) : [];
 
     // D31: a known visitor's changed answer reaches their profile even if no event follows, as when a
@@ -568,7 +571,7 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
           sourceId: source.id,
           eventId,
           receivedAt: deps.now(),
-          body: { type: "consent", messageId: eventId, anonymousId: known!.a, timestamp: deps.now().toISOString(), context: { consent: { purposes, signals, ...at }, ...(sameAs.length && { sameAs }) } },
+          body: { type: "consent", messageId: eventId, anonymousId: (known ?? id)!.a, timestamp: deps.now().toISOString(), context: { consent: { purposes, signals, ...at }, ...(sameAs.length && { sameAs }) } },
           ownOrigin: null,
         }),
       );
@@ -579,7 +582,7 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
     }
     // Minted here, never the page's ephemeral id (D5).
     const clicks = purposes.includes(policy.identity.clickIds.purpose);
-    const seen = withClicks(touch(known ?? { a: uuidv7() }, now), parsed.data.clickIds ?? {}, clicks, now);
+    const seen = withClicks(touch(known ?? { a: uuidv7() }, now), fresh ? {} : (parsed.data.clickIds ?? {}), clicks, now);
     c.header("set-cookie", idCookie(seen, domain), { append: true });
     const pass = families.length > 1 && deps.secretKey ? { pass: passOf(deps.secretKey, source.workspaceId, seen, now) } : {};
     return c.json({ purposes, anonymousId: seen.a, session: sessionOf(seen) ?? null, ...pass });

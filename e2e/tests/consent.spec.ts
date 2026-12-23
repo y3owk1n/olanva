@@ -258,3 +258,34 @@ test("B10 the configured param stands in for gclid, and click ids granted only o
   await expect.poll(async () => (await stored([later])).length, { timeout: 10_000 }).toBe(1);
   expect((await ctxOf(later)).clickIds).toBeUndefined();
 });
+
+test("B358 what is done after someone signs out is someone new's, on this page and the next", async ({ page }) => {
+  await open(page, "/?gclid=g-1&utm_source=google&utm_campaign=spring");
+  await ol(page).consent(["analytics", "marketing"]);
+  // In one go, as an app does it, so nothing waits for the new id.
+  const [before, after] = await page.evaluate(() => {
+    const o = (window as unknown as { olanva: Fw & { identify(id: string): string; reset(): Promise<void> } }).olanva;
+    o.identify("u-1");
+    const first = o.track("Before");
+    void o.reset();
+    return [first, o.track("After")];
+  });
+  await expect.poll(async () => (await stored([before!, after!])).length, { timeout: 10_000 }).toBe(2);
+  await open(page, "/next");
+  await ol(page).consent(["analytics", "marketing"]);
+  const later = await ol(page).track("Later");
+  await expect.poll(async () => (await stored([later])).length, { timeout: 10_000 }).toBe(1);
+
+  const [b, a, l] = await Promise.all([before!, after!, later].map(async (id) => (await stored([id]))[0]!));
+  const ctx = (e: typeof b) => e!.body as { context: { clickIds?: unknown; campaign?: unknown; consent: { purposes: string[] } } };
+  expect([b!.userId, a!.userId, l!.userId]).toEqual(["u-1", null, null]);
+  expect(a!.anonymousId).toBeTruthy();
+  expect(a!.anonymousId).not.toBe(b!.anonymousId);
+  expect(l!.anonymousId).toBe(a!.anonymousId);
+  // Their answer stands, and the ad that brought the one before brought nobody since.
+  expect(ctx(a).context.consent.purposes).toEqual(ctx(b).context.consent.purposes);
+  expect(ctx(b).context.clickIds).toEqual({ gclid: "g-1" });
+  expect(ctx(l).context.clickIds).toBeUndefined();
+  expect(ctx(l).context.campaign).toBeUndefined();
+  expect(a!.profileId).not.toBe(b!.profileId);
+});

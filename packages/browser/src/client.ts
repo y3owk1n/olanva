@@ -158,6 +158,9 @@ export function createClient(opts: ClientOptions) {
   let held: Queued[] = [];
   let deciding: Promise<void> = Promise.resolve();
   let userId: string | undefined;
+  // The page's last answer on consent, and whether the next is for someone new (B358).
+  let chosen: [purposes: string[], signals: Props] | undefined;
+  let fresh = false;
   let queue = adopt(store);
   let inflight = false;
   // A batch and a consent answer are never in flight together, so a batch response
@@ -341,7 +344,7 @@ export function createClient(opts: ClientOptions) {
     const kept = visit()?.getItem(CAMPAIGN_KEY);
     return kept ? { campaign: JSON.parse(kept) as Record<string, string> } : {};
   };
-  const landing = campaign().campaign;
+  let landing = campaign().campaign;
   const context = () => ({
     library: { name: "@olanva/browser", version: VERSION },
     ...campaign(),
@@ -404,8 +407,9 @@ export function createClient(opts: ClientOptions) {
     if ((navigator as { globalPrivacyControl?: boolean }).globalPrivacyControl === true) signals = { ...signals, gpc: true };
     // A CMP may report the same state twice (an event and a first read).
     const key = JSON.stringify([purposes, signals]);
-    if (key === last) return deciding;
+    if (key === last && !fresh) return deciding;
     last = key;
+    chosen = [purposes, signals];
     deciding = deciding.then(async () => {
       answering = true;
       await sending;
@@ -416,8 +420,11 @@ export function createClient(opts: ClientOptions) {
         anonymousId: null,
       };
       try {
-        const res = await fetch(consentUrl, { method: "POST", credentials: "include", headers: { "content-type": "text/plain" }, body: JSON.stringify({ writeKey: opts.writeKey, purposes, signals, clickIds, ...(from && { from }) }) });
-        if (res.ok) reply = (await res.json()) as typeof reply;
+        const res = await fetch(consentUrl, { method: "POST", credentials: "include", headers: { "content-type": "text/plain" }, body: JSON.stringify({ writeKey: opts.writeKey, purposes, signals, clickIds, ...(from && { from }), ...(fresh && { fresh }) }) });
+        if (res.ok) {
+          reply = (await res.json()) as typeof reply;
+          fresh = false;
+        }
       } catch {
         // offline, the page's own reading stands
       }
@@ -500,6 +507,23 @@ export function createClient(opts: ClientOptions) {
     group: (groupId: string, traits: Props = {}) => enqueue({ type: "group", groupId, traits }),
     // For the api adapter: the site's own banner gives the purposes granted.
     consent: (purposes: string[]) => (rules.adapter.adapter === "api" ? decide(purposes, { cmp: "api", answered: true }) : Promise.resolve()),
+    // B358: the person signed out. What was tracked before leaves as theirs, and what comes after is
+    // someone new's, who came by no ad.
+    reset: (): Promise<void> => {
+      userId = undefined;
+      code = undefined;
+      landing = undefined;
+      try {
+        visit()?.removeItem(CAMPAIGN_KEY);
+      } catch {
+        // storage this browser refuses
+      }
+      fresh = true;
+      if (!chosen) return Promise.resolve();
+      // Held from here on, until the new id is back.
+      answering = true;
+      return decide(...chosen);
+    },
     alias: (to: string, previousId?: string) => {
       const from = previousId ?? userId ?? who.anonymousId;
       userId = to;
@@ -516,6 +540,7 @@ export function createClient(opts: ClientOptions) {
         if (rules.adapter.adapter === "api") void decide(args[0] as string[], { cmp: "api", answered: true });
         return;
       }
+      if (method === "reset") return void client.reset();
       if (method === "plugin") {
         try {
           if (typeof args[1] === "function") client.plugin(String(args[0]), args[1] as (own: any) => void);

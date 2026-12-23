@@ -34,7 +34,7 @@ Put this on every page, with your source's write key:
 
 ```html
 <script>
-window.olanva=window.olanva||[];["track","page","identify","group","consent","plugin"].forEach(function(m){olanva[m]=olanva[m]||function(){olanva.push([new Date().toISOString(),m].concat([].slice.call(arguments)))}});
+window.olanva=window.olanva||[];["track","page","identify","group","consent","reset","plugin"].forEach(function(m){olanva[m]=olanva[m]||function(){olanva.push([new Date().toISOString(),m].concat([].slice.call(arguments)))}});
 </script>
 <script async src="/_e/v1/sdk.js?k=YOUR_WRITE_KEY"></script>
 ```
@@ -49,6 +49,9 @@ every page yourself, add `data-pages="off"` to the second script.
 olanva.identify("user-1", { email: "ada@example.com" });
 olanva.track("Order Completed", { order_id: "1001", value: 70, currency: "USD" });
 ```
+
+When someone signs out, call `olanva.reset()`. What comes after counts as someone new, so two
+people on one computer are never taken for one. Signing in again joins their visits.
 
 Always send `currency` with an amount, as what the customer was charged in. Ad
 tools such as Meta refuse a sale without one. Where a site can't, an owner says

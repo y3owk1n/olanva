@@ -873,6 +873,9 @@ payload a destination module produces. The tag is the build order step in
 - B357 [12] Every tool that comes with Olanva links to its code, from the tool, its source or its
   destination. The page there says what it sends and where, whose yes it needs and how to set it up, as
   its code has it now. A plugin can name where its own is, shown as its maker's word.
+- B358 [4] A site says when someone signs out. What they did before is theirs, and what is done after
+  is by someone new, with a new id, no user id and no ad, on this page and the next. Their answer on
+  consent stands.
 - B343 [12] A tool can take events only from the sites and sources ticked for it, on the page and
   from the server, so each site can have its own pixel. An event it leaves out says why.
 - B344 [12] A workspace can have two of the same app or ad account, each under its own name. Two

@@ -55,7 +55,7 @@
 </div>
 <dialog id="product" aria-labelledby="p-name"><div class="pic" id="p-pic"></div><h2 id="p-name"></h2><p id="p-text"></p><div class="acts"><button class="btn" type="button" id="p-add">Add to cart</button><button class="btn quiet" type="button" id="p-save">Save for later</button><button class="btn quiet" type="button" data-close>Close</button></div></dialog>
 <dialog id="basket" aria-labelledby="b-title"><h2 id="b-title">Your cart</h2><div id="b-body"></div></dialog>
-<dialog id="account" aria-labelledby="a-title"><h2 id="a-title">Sign in</h2><p>Any email works. From then on, you're a person in Olanva and not only a visit.</p><form method="dialog" id="a-form"><input type="email" id="email" required placeholder="you@example.com" aria-label="Email"><button class="btn">Sign in</button></form></dialog>
+<dialog id="account" aria-labelledby="a-title"><h2 id="a-title">Sign in</h2><p id="a-text">Any email works. From then on, you're a person in Olanva and not only a visit.</p><div class="acts" id="a-out" hidden><button class="btn" type="button" id="leave">Sign out</button><button class="btn quiet" type="button" data-close>Close</button></div><form method="dialog" id="a-form"><input type="email" id="email" required placeholder="you@example.com" aria-label="Email"><button class="btn">Sign in</button></form></dialog>
 <script>
   // Each drawn from a few shapes: a pot, and what grows in it.
   const pot = (c) => `<path d="M70 128h60l-8 46H78z" fill="${c}"/><rect x="65" y="120" width="70" height="13" rx="3" fill="${c}"/><rect x="65" y="129" width="70" height="4" fill="#0002"/>`;
@@ -140,7 +140,18 @@
   $("cart").onclick = basket;
 
   const known = () => { const e = localStorage.getItem("demo-email"); $("who").textContent = e ? `Hi, ${e.split("@")[0]}` : "Sign in"; };
-  $("who").onclick = () => $("account").showModal();
+  $("who").onclick = () => {
+    const email = localStorage.getItem("demo-email");
+    $("a-title").textContent = email ? "Your account" : "Sign in";
+    $("a-text").textContent = email ? `You're signed in as ${email}.` : "Any email works. From then on, you're a person in Olanva and not only a visit.";
+    $("a-out").hidden = !email; $("a-form").hidden = !!email;
+    $("account").showModal();
+  };
+  $("leave").onclick = () => {
+    localStorage.removeItem("demo-email"); $("email").value = "";
+    olanva.reset();
+    known(); $("account").close();
+  };
   $("a-form").onsubmit = () => {
     const email = $("email").value.trim().toLowerCase();
     localStorage.setItem("demo-email", email); known();

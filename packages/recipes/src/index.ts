@@ -23,7 +23,7 @@ export function recipe(platform: Platform, collectorUrl?: string): string {
 // The tag a site pastes. Calls before the SDK loads wait with their time.
 export function snippet(writeKey: string, path = "/_e"): string {
   return `<script>
-window.olanva=window.olanva||[];["track","page","identify","group","consent","plugin"].forEach(function(m){olanva[m]=olanva[m]||function(){olanva.push([new Date().toISOString(),m].concat([].slice.call(arguments)))}});
+window.olanva=window.olanva||[];["track","page","identify","group","consent","reset","plugin"].forEach(function(m){olanva[m]=olanva[m]||function(){olanva.push([new Date().toISOString(),m].concat([].slice.call(arguments)))}});
 </script>
 <script async src="${path}/v1/sdk.js?k=${encodeURIComponent(writeKey)}"></script>`;
 }
