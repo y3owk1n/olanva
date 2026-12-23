@@ -3,12 +3,13 @@ import { decryptSecrets } from "@olanva/config";
 import {
   type Tx,
   asSystem,
-  connections,
   inWorkspace,
   sourceDays,
   sourceRejections,
   sourceState,
   sources,
+  savedConnection,
+  type Db,
 } from "@olanva/db";
 import { type Source, connectorEvent, enqueue, fromCodes, withCampaigns } from "@olanva/intake";
 import type { Event } from "@olanva/spec";
@@ -47,36 +48,27 @@ async function tallySource(tx: Tx, source: Source, at: Date, rejected: string | 
   }
 }
 
+async function sourceAt(db: Db, id: string) {
+  if (!z.uuid().safeParse(id).success) return undefined;
+  const [found] = await asSystem(db, (tx) =>
+    tx
+      .select()
+      .from(sources)
+      .where(and(eq(sources.id, id), isNull(sources.removedAt))),
+  );
+  return found;
+}
+
 export function hookRoutes(app: Hono, deps: Deps): void {
   const { db } = deps;
   // B354: some vendors ask an address to prove itself before they send to it.
   app.get("/v1/hooks/:source", async (c) => {
-    const id = c.req.param("source");
-    const [source] = z.uuid().safeParse(id).success
-      ? await asSystem(db, (tx) =>
-          tx
-            .select()
-            .from(sources)
-            .where(and(eq(sources.id, id), isNull(sources.removedAt))),
-        )
-      : [];
+    const source = await sourceAt(db, c.req.param("source"));
     const module = source?.type === "connector" ? connectors[source.module ?? ""] : undefined;
     if (!source || module?.kind !== "webhook" || !module.greet) return c.json({ error: "no such webhook" }, 404);
-    const [conn] =
-      deps.secretKey && source.connection
-        ? await inWorkspace(db, source.workspaceId, (tx) =>
-            tx
-              .select()
-              .from(connections)
-              .where(
-                and(
-                  eq(connections.workspaceId, source.workspaceId),
-                  eq(connections.name, source.connection!),
-                  isNull(connections.deletedAt),
-                ),
-              ),
-          )
-        : [];
+    const conn =
+      deps.secretKey &&
+      (await inWorkspace(db, source.workspaceId, (tx) => savedConnection(tx, source.workspaceId, source.connection)));
     const answer = module.greet(
       c.req.query() as Record<string, string>,
       module.settings.parse(source.settings),
@@ -96,15 +88,7 @@ export function hookRoutes(app: Hono, deps: Deps): void {
     "/v1/hooks/:source",
     bodyLimit({ maxSize: 1024 * 1024, onError: (c) => c.json({ error: "body too large" }, 413) }),
     async (c) => {
-      const id = c.req.param("source");
-      const [source] = z.uuid().safeParse(id).success
-        ? await asSystem(db, (tx) =>
-            tx
-              .select()
-              .from(sources)
-              .where(and(eq(sources.id, id), isNull(sources.removedAt))),
-          )
-        : [];
+      const source = await sourceAt(db, c.req.param("source"));
       const module = source?.type === "connector" ? connectors[source.module ?? ""] : undefined;
       if (!source || module?.kind !== "webhook") return c.json({ error: "no such webhook" }, 404);
       // Vendors drop an address that fails for a while, so a paused one still answers (B345).
@@ -115,21 +99,9 @@ export function hookRoutes(app: Hono, deps: Deps): void {
       const body = raw.toString("utf8");
       const tally = (rejected?: string) =>
         inWorkspace(db, source.workspaceId, (tx) => tallySource(tx, source, now, rejected, body));
-      const [conn] =
-        deps.secretKey && source.connection
-          ? await inWorkspace(db, source.workspaceId, (tx) =>
-              tx
-                .select()
-                .from(connections)
-                .where(
-                  and(
-                    eq(connections.workspaceId, source.workspaceId),
-                    eq(connections.name, source.connection!),
-                    isNull(connections.deletedAt),
-                  ),
-                ),
-            )
-          : [];
+      const conn =
+        deps.secretKey &&
+        (await inWorkspace(db, source.workspaceId, (tx) => savedConnection(tx, source.workspaceId, source.connection)));
       const hook = { header: (n: string) => c.req.header(n), headers: c.req.header(), raw, body };
       const settings = module.settings.parse(source.settings);
       const refused = module.verify(hook, settings, conn ? decryptSecrets(deps.secretKey!, conn.secrets) : {}, now);

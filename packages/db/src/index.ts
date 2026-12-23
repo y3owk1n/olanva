@@ -5,6 +5,7 @@ import { migrate as runMigrations } from "drizzle-orm/node-postgres/migrator";
 import pg from "pg";
 import * as schema from "./schema/index.js";
 
+export * from "./connection.js";
 export * from "./keys.js";
 export * from "./privacy.js";
 export * from "./process.js";

@@ -4,7 +4,6 @@ import {
   adCosts,
   adSplits,
   asSystem,
-  connections,
   sourceDays,
   sourceRecords,
   sourceRejections,
@@ -12,6 +11,7 @@ import {
   sourceState,
   type Db,
   type Tx,
+  savedConnection,
 } from "@olanva/db";
 import { connectorQueue } from "@olanva/intake";
 import { connectors } from "@olanva/catalogue";
@@ -219,20 +219,7 @@ async function readAds(
 }
 
 async function connectionOf(deps: PullDeps, source: Source) {
-  const [conn] = source.connection
-    ? await asSystem(deps.db, (tx) =>
-        tx
-          .select()
-          .from(connections)
-          .where(
-            and(
-              eq(connections.workspaceId, source.workspaceId),
-              eq(connections.name, source.connection!),
-              isNull(connections.deletedAt),
-            ),
-          ),
-      )
-    : [];
+  const conn = await asSystem(deps.db, (tx) => savedConnection(tx, source.workspaceId, source.connection));
   if (!conn) throw new Error(`the connection ${source.connection ?? ""} is gone. Connect the app again`);
   return conn;
 }

@@ -1,11 +1,10 @@
 import { eventTime, fromProfiles, noBrowserConsent } from "@olanva/people";
 import { createHash } from "node:crypto";
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
-import { decryptSecrets, payloadFor } from "@olanva/config";
+import { and, asc, eq, sql } from "drizzle-orm";
+import { payloadFor } from "@olanva/config";
 import { maxAge, type DestinationModule, type Result, type RoutedEvent, type SendContext } from "@olanva/plugin-kit";
 import {
   asSystem,
-  connections,
   deliveries,
   destinationState,
   destinationValues,
@@ -16,6 +15,7 @@ import {
   type Tx,
 } from "@olanva/db";
 import { toolsOf } from "@olanva/plugins";
+import { destinationSettings } from "../settings.js";
 import type { Clock } from "./clock.js";
 import type { VersionCache } from "./versions.js";
 
@@ -268,24 +268,7 @@ async function sendAll(
     return all((d) => say(d, { status: "dead", lastError: { message: "destination or its config version is gone" } }));
   let settings: unknown;
   try {
-    let secrets: Record<string, string> = {};
-    if (dest.connection) {
-      const [conn] = await asSystem(deps.db, (tx) =>
-        tx
-          .select()
-          .from(connections)
-          .where(
-            and(
-              eq(connections.workspaceId, first.workspaceId),
-              eq(connections.name, dest.connection!),
-              isNull(connections.deletedAt),
-            ),
-          ),
-      );
-      if (!conn) throw new Error(`connection ${dest.connection} is missing`);
-      secrets = decryptSecrets(deps.secretKey, conn.secrets);
-    }
-    settings = module.settings.parse({ ...dest.settings, ...secrets });
+    settings = await destinationSettings(deps, first.workspaceId, module, dest);
   } catch (err) {
     // Fixable by the marketer, so retry rather than lose the events.
     return all((d) => again(d, `settings: ${why(err)}`));

@@ -14,7 +14,7 @@ import {
 } from "@olanva/config";
 import { deliveries, events, idHash, identifiers, sourceDays, suppressed, type Tx } from "@olanva/db";
 import { keepVisits, type Seen } from "@olanva/insights";
-import { orderId, type Body, type NewDelivery, type RouterDeps, type Row, type RouterSource } from "./router.js";
+import { orderId, type Body, type NewDelivery, type RouterDeps, type Row, type RouterSource } from "./shapes.js";
 
 // Routes many events of one workspace with a few statements, where each needs no more than its own
 // profile. What takes a decision between people or copies is handed back, to go one at a time:

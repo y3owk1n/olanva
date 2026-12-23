@@ -1,7 +1,8 @@
+import { type Body, type Row, type RouterSource, type NewDelivery, orderId, type RouterDeps } from "./shapes.js";
 import { noBrowserConsent, profilePurposes, profileStep } from "@olanva/people";
 import { and, asc, eq, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { EMPTY_CONFIG, eventKey, identifiersOf, identityRules, renamed, route, sendable } from "@olanva/config";
-import { parseDuration, type DestinationModule, PAYMENT_KNOWN } from "@olanva/plugin-kit";
+import { parseDuration, PAYMENT_KNOWN } from "@olanva/plugin-kit";
 import {
   asSystem,
   deliveries,
@@ -16,30 +17,10 @@ import {
 import { commerce } from "@olanva/spec/standard";
 import { keepVisits } from "@olanva/insights";
 import { routeTogether, visitOf } from "./batch.js";
-import type { Clock } from "./clock.js";
-import type { VersionCache } from "./versions.js";
-
-export type Body = Record<string, any>;
-export type Row = typeof ingestQueue.$inferSelect;
-export type RouterSource = { id: string; name: string; type: string; country: string | null; currency: string | null };
-export type NewDelivery = typeof deliveries.$inferInsert;
 
 const DEFAULT_WAIT = "10m";
 
-// An order id is a string or a number in practice. Anything else is not searchable.
-export function orderId(body: Body): string | null {
-  const v = body["properties"]?.["order_id"];
-  return typeof v === "string" || typeof v === "number" ? String(v) : null;
-}
-
 export { eventKey };
-
-export type RouterDeps = {
-  db: Parameters<typeof asSystem>[0];
-  versions: VersionCache;
-  catalogue: Record<string, DestinationModule<any>>;
-  now: Clock;
-};
 
 // How many workspaces one worker routes at once.
 const LANES = 4;

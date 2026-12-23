@@ -1,7 +1,6 @@
-import { and, eq, isNull } from "drizzle-orm";
 import { decryptSecrets, type Config } from "@olanva/config";
 import type { DestinationModule } from "@olanva/plugin-kit";
-import { connections, inWorkspace, type Db } from "@olanva/db";
+import { inWorkspace, type Db, savedConnection } from "@olanva/db";
 
 // A destination's settings with its connection's secrets.
 export async function destinationSettings(
@@ -12,14 +11,7 @@ export async function destinationSettings(
 ): Promise<unknown> {
   let secrets: Record<string, string> = {};
   if (d.connection) {
-    const [conn] = await inWorkspace(deps.db, ws, (tx) =>
-      tx
-        .select()
-        .from(connections)
-        .where(
-          and(eq(connections.workspaceId, ws), eq(connections.name, d.connection!), isNull(connections.deletedAt)),
-        ),
-    );
+    const conn = await inWorkspace(deps.db, ws, (tx) => savedConnection(tx, ws, d.connection));
     if (!conn) throw new Error(`connection ${d.connection} is missing`);
     secrets = decryptSecrets(deps.secretKey, conn.secrets);
   }

@@ -1,6 +1,6 @@
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
-import { decryptSecrets } from "@olanva/config";
-import { asSystem, connections, deliveries } from "@olanva/db";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { asSystem, deliveries } from "@olanva/db";
+import { destinationSettings } from "../settings.js";
 import type { DeliverDeps } from "./deliver.js";
 
 // B367: some vendors take a request and say later what they threw away. Each is asked from half an hour
@@ -36,24 +36,7 @@ export async function settleRequests(deps: DeliverDeps): Promise<void> {
       const due = waiting.filter((r) => now.getTime() - (asked.get(r.id) ?? 0) >= EVERY);
       if (!due.length) continue;
       try {
-        const [conn] = d.connection
-          ? await asSystem(deps.db, (tx) =>
-              tx
-                .select()
-                .from(connections)
-                .where(
-                  and(
-                    eq(connections.workspaceId, ws),
-                    eq(connections.name, d.connection!),
-                    isNull(connections.deletedAt),
-                  ),
-                ),
-            )
-          : [];
-        const settings = module.settings.parse({
-          ...d.settings,
-          ...(conn && decryptSecrets(deps.secretKey, conn.secrets)),
-        });
+        const settings = await destinationSettings(deps, ws, module, d);
         for (const { id } of due) {
           asked.set(id, now.getTime());
           const bad = await module.server.settle(id, settings, {
