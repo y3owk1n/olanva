@@ -34,16 +34,23 @@ const make = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, more
   if (text !== undefined) el.textContent = text;
   return el;
 };
-// Puts it above everything. While the site has a window of its own open, as many do to say thank you,
-// nothing outside that window can be clicked, so it goes inside, and back out when that closes.
-function place(at: HTMLElement): void {
-  const open = [...document.querySelectorAll<HTMLDialogElement>("dialog[open]")].filter((d) => d.matches(":modal")).at(-1);
-  (open ?? document.body).append(at);
-  if (typeof at.showPopover === "function") {
-    at.popover = "manual";
-    at.showPopover();
-  }
-  open?.addEventListener("close", () => at.isConnected && place(at), { once: true });
+// Keeps it above everything until it is taken away. While the site has a window of its own open, as many
+// do for a cart or a thank you, nothing outside that window can be clicked, so it goes inside, and
+// back out when that closes.
+function keepOnTop(at: HTMLElement): () => void {
+  const place = () => {
+    const home = [...document.querySelectorAll<HTMLDialogElement>("dialog[open]")].filter((d) => d.matches(":modal")).at(-1) ?? document.body;
+    if (at.parentElement === home) return;
+    home.append(at);
+    if (typeof at.showPopover === "function") {
+      at.popover = "manual";
+      at.showPopover();
+    }
+  };
+  place();
+  const watch = new MutationObserver(place);
+  watch.observe(document.documentElement, { subtree: true, childList: true, attributeFilter: ["open"] });
+  return () => (watch.disconnect(), at.remove());
 }
 const shuffled = <T>(list: T[]): T[] => list.map((x) => [Math.random(), x] as const).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
 
@@ -60,7 +67,8 @@ function ask(page: Page, s: Settings, of: string | undefined): void {
   card.setAttribute("aria-label", s.question);
   const close = make("button", "\u00d7", { className: "close", type: "button" });
   close.setAttribute("aria-label", "Close");
-  close.onclick = () => (once(true), at.remove());
+  let gone = () => {};
+  close.onclick = () => (once(true), gone());
   const answer = (text: string, own = false) => {
     once(true);
     page.track("Heard About Us", { answer: text, ...(own && { own }), ...(of && { of }) }, { dedupKey: of, quiet: true });
@@ -68,7 +76,7 @@ function ask(page: Page, s: Settings, of: string | undefined): void {
     thanks.setAttribute("role", "status");
     thanks.style.margin = "0";
     card.replaceChildren(thanks);
-    setTimeout(() => at.remove(), 2_500);
+    setTimeout(() => gone(), 2_500);
   };
   const list = make("div", undefined, { className: "list" });
   for (const a of shuffled([...new Set(s.answers.split("\n").map((x) => x.trim()).filter(Boolean))].slice(0, 8))) list.append(make("button", a, { type: "button", onclick: () => answer(a) }));
@@ -90,7 +98,7 @@ function ask(page: Page, s: Settings, of: string | undefined): void {
   list.append(other);
   card.append(close, make("p", s.question), list);
   root.append(card);
-  place(at);
+  gone = keepOnTop(at);
 }
 
 const part: PagePart<Settings> = {

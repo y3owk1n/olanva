@@ -25,7 +25,7 @@ const howHeard = defineSource<Settings>({
   about: "Asks buyers right after they buy, to set beside what their clicks say",
   settings,
   secrets: [],
-  tryIt: "Buy something on your site, or open the thank you page you gave. The card shows then, once for each browser, and never on other pages.",
+  tryIt: "Buy something on your site, or open the thank you page you gave. The card shows then, and not before. Each browser is asked once, so use a private window to see it again.",
   guide: ["A small card asks one question in the corner of the page, once. Buyers can close it.", "Performance then shows what they said beside what their clicks say. Clicks miss podcasts, creators and friends."],
 });
 

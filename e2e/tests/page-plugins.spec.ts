@@ -184,6 +184,17 @@ test("B347 a buyer is asked once how they heard, right after the order or on the
   await over.getByRole("button", { name: "A friend" }).click();
   await expect.poll(() => heard("track", "Heard About Us").map((e) => e.properties["answer"]), { timeout: 10_000 }).toEqual(["A friend"]);
 
+  // The window opens after the card does, as a cart might.
+  page_("/later", `<dialog id="d" style="width:300px">Cart</dialog><button id="add" onclick="olanva.track('Order Completed')">Add</button><button id="cart" onclick="d.showModal()">Cart</button>`);
+  const fourth = await (await browser.newContext()).newPage();
+  await fourth.goto(`${site.origin}/later`);
+  await fourth.locator("#add").click();
+  const under = fourth.getByRole("dialog", { name: "How did you hear about us?" });
+  await expect(under).toBeVisible();
+  await fourth.locator("#cart").click();
+  await under.getByRole("button", { name: "Close" }).click();
+  await expect(under).toHaveCount(0);
+
   // Someone else, with words of their own, by the page alone.
   const other = await (await browser.newContext()).newPage();
   const theirs = sent(other);
