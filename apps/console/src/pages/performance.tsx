@@ -16,7 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { count, plural } from "@/lib/format";
 import { examplePerformance } from "@/lib/example";
-import { money, percent, productName, share, spanOf, useNotes, usePerformance, useRange, whatChanged, type Fact, type Model, type Note, type Performance } from "@/lib/insights";
+import { FACTS, money, percent, productName, share, spanOf, useNotes, usePerformance, useRange, whatChanged, type Fact, type Model, type Note, type Performance } from "@/lib/insights";
 import { ClientLinks } from "@/components/client-links";
 import { Closer } from "@/components/closer";
 import { Goals, SetGoals } from "@/components/goals";
@@ -127,7 +127,7 @@ export function PerformancePage() {
       )}
       <div className="-mt-2 mb-5 flex flex-wrap items-center gap-x-5 gap-y-2 empty:hidden">
         <HereNow />
-        <Narrowed only={only} narrow={narrow} />
+        <Narrowed only={only} narrow={narrow} pick={(o) => set(Object.fromEntries((Object.keys(FACTS) as Fact[]).map((f) => [`only.${f}`, o[f] ?? null])))} />
       </div>
       {p && !narrowed && <AlsoSells also={p.also} />}
       {p && <CurrencyNote p={p} />}

@@ -700,7 +700,8 @@ payload a destination module produces. The tag is the build order step in
 - B304 [12] With a token set, `/metrics` tells a team's own monitoring how many events and
   deliveries wait and for how long. It names no workspace, person or tool.
 - B296 [12] The console tells a browser to run only its own code, to send nothing
-  elsewhere, never to be framed by another site, and to keep nothing the api answers.
+  elsewhere, never to be framed by another site save as B337 says, and to keep nothing the
+  api answers.
   Only the sign-in endpoints the console uses exist.
 - B297 [12] After eight wrong tries from one address for one account in a quarter of an
   hour, that address waits. One address is held at 40 for all accounts, and one account
@@ -805,6 +806,12 @@ payload a destination module produces. The tag is the build order step in
   for the page they were given first, by whether they bought or became a lead after. It names a
   better page only when chance would do it less than 1 time in 20, however often it is looked
   at. Keeping one ends the test, and the link goes on working.
+- B336 [12] Performance can be put beside the same days last year in place of the time just before,
+  once a workspace has kept events that long.
+- B337 [12] A client's link can name one site that may show it inside a page. That site gets it
+  live, and no other can. The rest of Olanva is never shown inside another site.
+- B338 [12] What Performance is narrowed to can be saved under a name, for everyone in the
+  workspace to pick again.
 - B321 [12] Performance says how many people did something on the site in the last five minutes,
   what they look at, how they came and from which countries.
 - B322 [12] Someone who may edit notes what happened on a day, and it stands on Performance's

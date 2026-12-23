@@ -687,6 +687,8 @@ export const shares = pgTable(
     sealed: text().notNull(),
     // Whether what the ads cost is shown.
     spend: boolean().notNull(),
+    // The one site that may show it inside a page of its own, as an origin (B337).
+    site: text(),
     until: timestamp({ withTimezone: true }),
     createdBy: text().notNull(),
     createdAt: timestamp({ withTimezone: true }).notNull(),
@@ -709,6 +711,20 @@ export const landingPages = pgTable(
     createdAt: timestamp({ withTimezone: true }).notNull(),
   },
   (t) => [uniqueIndex().on(t.workspaceId, t.site, t.path)],
+);
+
+// B338: a filter someone named, to pick again. For everyone in the workspace.
+export const savedFilters = pgTable(
+  "saved_filters",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    workspaceId: uuid().notNull().references(() => workspaces.id),
+    name: text().notNull(),
+    only: jsonb().$type<Record<string, string>>().notNull(),
+    createdBy: text().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (t) => [uniqueIndex().on(t.workspaceId, t.name)],
 );
 
 // B325: a short link the collector sends on. base is the address it was made on, as it may be in print.

@@ -3,18 +3,21 @@ import type { Context, MiddlewareHandler } from "hono";
 import { sql } from "drizzle-orm";
 import { clientIp, network, type IpOptions } from "@olanva/cookies";
 import { asSystem, type Db } from "@olanva/db";
+import type { Env } from "./context.js";
 
 // B296: what a browser is told of the console, so a mistake in a page can't load someone else's
 // script, send what it holds elsewhere, or be framed by another site.
-export function headers(publicUrl: string): MiddlewareHandler {
+export function headers(publicUrl: string): MiddlewareHandler<Env> {
   const https = publicUrl.startsWith("https:");
-  const csp = ["default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:", "font-src 'self'", "connect-src 'self'", "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'", ...(https ? ["upgrade-insecure-requests"] : [])].join("; ");
+  const csp = ["default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:", "font-src 'self'", "connect-src 'self'", "object-src 'none'", "base-uri 'none'", "form-action 'self'", ...(https ? ["upgrade-insecure-requests"] : [])].join("; ");
   return async (c, next) => {
     await next();
     const set = (k: string, v: string) => c.res.headers.has(k) || c.res.headers.set(k, v);
-    set("content-security-policy", csp);
+    // B337: a client's link may name one site that shows it. Everything else is shown nowhere but here.
+    const by = c.get("framedBy");
+    set("content-security-policy", `${csp}; frame-ancestors ${by ?? "'none'"}`);
     set("x-content-type-options", "nosniff");
-    set("x-frame-options", "DENY");
+    if (!by) set("x-frame-options", "DENY");
     set("referrer-policy", "same-origin");
     set("permissions-policy", "camera=(), geolocation=(), microphone=(), payment=(), usb=()");
     set("cross-origin-opener-policy", "same-origin-allow-popups");

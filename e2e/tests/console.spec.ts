@@ -2396,6 +2396,47 @@ test("B335 a marketer tests two pages behind one link, and keeps the better one"
   await expect(run).toContainText("kept");
 });
 
+test("B337 B338 a client's numbers show inside one site alone, and a filter is saved to pick again", async ({ page }) => {
+  const oli = await app.user("Oli");
+  const ws = await app.workspace("Oli's shop", [[oli, "owner"]]);
+  const { fromWeb, consent } = await app.sources(ws);
+  const me = await consent(["analytics", "marketing"]);
+  const base = { anonymousId: me.anonymousId, context: { ...me.context, location: { country: "SG" }, page: { url: "https://shop.example/", referrer: "" } } };
+  expect((await fromWeb([{ type: "page", messageId: "oli-p", ...base }, { type: "track", event: "Order Completed", messageId: "oli-o", properties: { order_id: "oli", value: 40, currency: "USD" }, ...base }], me.cookie)).status).toBe(200);
+  await app.work();
+  await signIn(page, oli);
+  await page.goto(`${app.url}/w/${ws}/performance?only.country=SG`);
+  await page.getByRole("button", { name: "Save this filter" }).click();
+  await page.getByLabel("What you call it").fill("Singapore");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Singapore", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Stop showing only Singapore" }).click();
+  await page.getByRole("button", { name: "Saved filters" }).click();
+  await page.getByRole("menuitem", { name: "Singapore" }).click();
+  await expect(page).toHaveURL(/only\.country=SG/);
+
+  await page.getByRole("button", { name: "Client link" }).click();
+  const list = page.getByRole("list", { name: "Client links" });
+  for (const [name, site] of [["Portal", "portal.example/clients"], ["Plain", ""]] as const) {
+    await page.getByLabel("Who is it for").fill(name);
+    if (site) {
+      await page.getByRole("button", { name: "Show it inside your own site" }).click();
+      await page.getByLabel("Which site?").fill(site);
+    }
+    await page.getByRole("button", { name: "Make a link" }).click();
+    await expect(list).toContainText(name);
+  }
+  await expect(list).toContainText("shows on portal.example");
+  const made = await page.evaluate(async (path) => ((await (await fetch(path)).json()) as { shares: { name: string; url: string }[] }).shares, `/api/v1/w/${ws}/shares`);
+  const framed = async (url: string) => {
+    const h = (await page.request.get(`${app.url}${new URL(url).pathname}`)).headers();
+    return [/frame-ancestors ([^;]+)/.exec(h["content-security-policy"] ?? "")?.[1], h["x-frame-options"]];
+  };
+  expect(await framed(made.find((x) => x.name === "Portal")!.url)).toEqual(["https://portal.example", undefined]);
+  expect(await framed(made.find((x) => x.name === "Plain")!.url)).toEqual(["'none'", "DENY"]);
+  expect(await framed(`${app.url}/w/${ws}/performance`)).toEqual(["'none'", "DENY"]);
+});
+
 test("B322 B323 a marketer notes what happened, and sends a client a link that needs no account", async ({ page, browser }) => {
   const pip = await app.user("Pip");
   const ws = await app.workspace("Pip's shop", [[pip, "owner"]]);

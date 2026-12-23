@@ -62,6 +62,8 @@ export type Env = {
     member: Member;
     // Runs fn in the request's workspace (B140).
     ws: <T>(fn: (tx: Tx) => Promise<T>) => Promise<T>;
+    // The one other site that may show this answer in a page of its own (B337).
+    framedBy?: string;
   };
 };
 

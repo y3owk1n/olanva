@@ -3,8 +3,8 @@ import { and, asc, desc, eq, gte, isNull, lt, or } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { decryptSecrets, encryptSecrets } from "@olanva/config";
-import { asSystem, hashSecret, inWorkspace, notes, shares, workspaces } from "@olanva/db";
-import { isCost, type Goal } from "@olanva/insights";
+import { asSystem, hashSecret, inWorkspace, notes, savedFilters, shares, workspaces } from "@olanva/db";
+import { FACTS, isCost, type Goal } from "@olanva/insights";
 import { audit } from "./audit.js";
 import { body } from "./body.js";
 import { ApiError, need, type ApiDeps, type Env } from "./context.js";
@@ -29,6 +29,26 @@ export function noteList() {
 export function shareRoutes(deps: ApiDeps) {
   const w = new Hono<Env>();
   w.route("/", noteList());
+  // B338: filters someone named, to pick again.
+  w.get("/filters", async (c) => c.json({ filters: await c.get("ws")((tx) => tx.select({ id: savedFilters.id, name: savedFilters.name, only: savedFilters.only }).from(savedFilters).where(eq(savedFilters.workspaceId, c.get("member").workspaceId)).orderBy(asc(savedFilters.name))) }));
+  w.post("/filters", async (c) => {
+    const m = c.get("member");
+    need(m, "edit");
+    const b = await body(c.req.raw, z.object({ name: z.string().trim().min(1).max(60), only: z.partialRecord(z.enum(FACTS), z.string().max(500)).refine((o) => Object.keys(o).length > 0, "nothing to save") }));
+    await c.get("ws")(async (tx) => {
+      const only = b.only as Record<string, string>;
+      if ((await tx.$count(savedFilters, eq(savedFilters.workspaceId, m.workspaceId))) >= 100) throw new ApiError(400, "100 is the most. Remove one you no longer use");
+      await tx.insert(savedFilters).values({ workspaceId: m.workspaceId, name: b.name, only, createdBy: c.get("actor").email, createdAt: deps.now() }).onConflictDoUpdate({ target: [savedFilters.workspaceId, savedFilters.name], set: { only } });
+    });
+    return c.body(null, 201);
+  });
+  w.delete("/filters/:id", async (c) => {
+    const m = c.get("member");
+    need(m, "edit");
+    if (!z.uuid().safeParse(c.req.param("id")).success) throw new ApiError(404, "no such filter");
+    await c.get("ws")((tx) => tx.delete(savedFilters).where(and(eq(savedFilters.workspaceId, m.workspaceId), eq(savedFilters.id, c.req.param("id")))));
+    return c.body(null, 204);
+  });
   w.post("/notes", async (c) => {
     const m = c.get("member");
     need(m, "edit");
@@ -54,16 +74,16 @@ export function shareRoutes(deps: ApiDeps) {
   w.get("/shares", async (c) => {
     need(c.get("member"), "edit");
     const rows = await c.get("ws")((tx) => tx.select().from(shares).where(eq(shares.workspaceId, c.get("member").workspaceId)).orderBy(desc(shares.createdAt)));
-    return c.json({ shares: rows.map((s) => ({ id: s.id, name: s.name, url: link(decryptSecrets(deps.secretKey, s.sealed)["token"]!), spend: s.spend, until: s.until, createdBy: s.createdBy, seenAt: s.seenAt, over: !!s.until && s.until <= deps.now() })) });
+    return c.json({ shares: rows.map((s) => ({ id: s.id, name: s.name, url: link(decryptSecrets(deps.secretKey, s.sealed)["token"]!), spend: s.spend, site: s.site, until: s.until, createdBy: s.createdBy, seenAt: s.seenAt, over: !!s.until && s.until <= deps.now() })) });
   });
   w.post("/shares", async (c) => {
     const m = c.get("member");
     need(m, "edit");
-    const b = await body(c.req.raw, z.object({ name: z.string().trim().min(1).max(100), spend: z.boolean().default(false), until: z.iso.datetime({ offset: true }).nullable().default(null) }));
+    const b = await body(c.req.raw, z.object({ name: z.string().trim().min(1).max(100), spend: z.boolean().default(false), site: z.url({ protocol: /^https$/, message: "a site such as https://portal.example" }).nullable().default(null), until: z.iso.datetime({ offset: true }).nullable().default(null) }));
     const token = randomBytes(24).toString("base64url");
     await c.get("ws")(async (tx) => {
-      await tx.insert(shares).values({ workspaceId: m.workspaceId, name: b.name, spend: b.spend, until: ends(b.until, deps.now()), hash: hashSecret(token), sealed: encryptSecrets(deps.secretKey, { token }), createdBy: c.get("actor").email, createdAt: deps.now() });
-      await audit(tx, m.workspaceId, c.get("actor"), deps.now(), "share.add", b.name, { spend: b.spend, until: b.until });
+      await tx.insert(shares).values({ workspaceId: m.workspaceId, name: b.name, spend: b.spend, site: b.site && new URL(b.site).origin, until: ends(b.until, deps.now()), hash: hashSecret(token), sealed: encryptSecrets(deps.secretKey, { token }), createdBy: c.get("actor").email, createdAt: deps.now() });
+      await audit(tx, m.workspaceId, c.get("actor"), deps.now(), "share.add", b.name, { spend: b.spend, site: b.site, until: b.until });
     });
     return c.json({ url: link(token) }, 201);
   });
@@ -78,6 +98,13 @@ export function shareRoutes(deps: ApiDeps) {
     return c.body(null, 204);
   });
   return w;
+}
+
+// B337: the site a live link may be shown inside, or none.
+export async function framedBy(deps: ApiDeps, token: string): Promise<string | undefined> {
+  if (!/^[\w-]{32}$/.test(token)) return undefined;
+  const [s] = await asSystem(deps.db, (tx) => tx.select({ site: shares.site, until: shares.until }).from(shares).where(eq(shares.hash, hashSecret(token))));
+  return s?.site && (!s.until || s.until > deps.now()) ? s.site : undefined;
 }
 
 // B323: what a link opens, for someone with no account: Performance, its splits and its notes, and

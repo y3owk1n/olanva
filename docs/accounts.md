@@ -64,6 +64,9 @@ also says when it was last opened.
 
 Treat the link like a password. Anyone it is forwarded to can open it.
 
+To show it inside your own site, such as a client portal, name that site when you make
+the link. You get a piece of code to paste there. No other site can show it.
+
 ## Connect an AI assistant
 
 **Settings, AI assistant** makes a key and shows what to paste. The assistant can

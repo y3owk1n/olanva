@@ -704,6 +704,37 @@ test("B335 two pages behind one link are compared by what people went on to do, 
   expect(verdict(arm(3000, 150), arm(3000, 90)).state).toBe("a");
 });
 
+test("B336 these days are put beside the same ones last year, when there are any", async () => {
+  const s = await setup();
+  await s.mia.put(`${s.path}/settings`, { currency: "USD" });
+  await orders(s, 2, 3);
+  await orders(s, 9, 1);
+  await workOut(h.t.db, s.ws);
+  expect(await s.performance("days=7&against=year")).toMatchObject({ year: false, previous: null });
+  const d = new Date(now);
+  const ago = Math.round((now - new Date(d).setUTCFullYear(d.getUTCFullYear() - 1)) / DAY);
+  await orders(s, ago + 2, 5);
+  // Between the two, and in neither.
+  await orders(s, 100, 7);
+  await orders(s, ago + 9, 1);
+  await workOut(h.t.db, s.ws);
+  const year = await s.performance("days=7&against=year");
+  expect(year).toMatchObject({ against: "year", year: true, totals: { orders: 3, sales: 30, visitors: 3 }, previous: { orders: 5, sales: 50, visitors: 5 } });
+  const beside = year.series.find((x: any) => x.orders === 3);
+  expect(beside.previous.orders).toBe(5);
+  expect(await s.performance("days=7")).toMatchObject({ against: null, totals: { orders: 3 }, previous: { orders: 1 } });
+});
+
+test("B337 B338 only a secure site may show a client's link, and a filter is saved for everyone", async () => {
+  const s = await setup();
+  expect((await s.mia.post(`${s.path}/shares`, { name: "x", site: "http://portal.example" })).status).toBe(400);
+  expect((await s.mia.post(`${s.path}/filters`, { name: "Phones", only: { device: "phone", country: "MY" } })).status).toBe(201);
+  expect((await s.mia.post(`${s.path}/filters`, { name: "Bad", only: { password: "x" } })).status).toBe(400);
+  const { filters } = (await s.mia.get(`${s.path}/filters`)).body;
+  expect(filters).toMatchObject([{ name: "Phones", only: { device: "phone", country: "MY" } }]);
+  expect((await s.mia.del(`${s.path}/filters/${filters[0].id}`)).status).toBe(204);
+});
+
 test("B319 B321 any whole days can be asked for, where the viewer is, and who is here now", async () => {
   const s = await setup();
   await s.visit("v1", 3, {}, [order(100, "d1")]);
