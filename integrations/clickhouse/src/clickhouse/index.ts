@@ -4,20 +4,38 @@ import { chunks, defineWarehouse, failure, readOnly, type ColType } from "@olanv
 
 const settings = z.object({
   url: z.url().meta({ title: "URL", description: "The HTTP interface, such as https://abc.clickhouse.cloud:8443" }),
-  database: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/).default("default").meta({ title: "Database" }),
+  database: z
+    .string()
+    .regex(/^[A-Za-z_][A-Za-z0-9_]*$/)
+    .default("default")
+    .meta({ title: "Database" }),
   user: z.string().min(1).default("default").meta({ title: "User" }),
   password: z.string().default("").meta({ title: "Password" }),
 });
 type S = z.infer<typeof settings>;
 
-const TYPE: Record<ColType, string> = { text: "Nullable(String)", number: "Nullable(Float64)", boolean: "Nullable(Bool)", timestamp: "Nullable(DateTime64(3, 'UTC'))" };
-const BACK: Record<string, ColType> = Object.fromEntries([...Object.entries(TYPE).map(([k, v]) => [v, k]), ["String", "text"]]);
+const TYPE: Record<ColType, string> = {
+  text: "Nullable(String)",
+  number: "Nullable(Float64)",
+  boolean: "Nullable(Bool)",
+  timestamp: "Nullable(DateTime64(3, 'UTC'))",
+};
+const BACK: Record<string, ColType> = Object.fromEntries([
+  ...Object.entries(TYPE).map(([k, v]) => [v, k]),
+  ["String", "text"],
+]);
 
 const q = (name: string) => `\`${name.replaceAll("\\", "\\\\").replaceAll("`", "\\`")}\``;
 // An Array(String) parameter value.
-const list = (values: string[]) => `[${values.map((v) => `'${v.replaceAll("\\", "\\\\").replaceAll("'", "\\'")}'`).join(",")}]`;
+const list = (values: string[]) =>
+  `[${values.map((v) => `'${v.replaceAll("\\", "\\\\").replaceAll("'", "\\'")}'`).join(",")}]`;
 
-async function run(s: S, ctx: SendContext, sql: string, opts: { params?: Record<string, string>; body?: string; settings?: Record<string, string> } = {}): Promise<string> {
+async function run(
+  s: S,
+  ctx: SendContext,
+  sql: string,
+  opts: { params?: Record<string, string>; body?: string; settings?: Record<string, string> } = {},
+): Promise<string> {
   const url = new URL(s.url);
   for (const [k, v] of Object.entries(opts.settings ?? {})) url.searchParams.set(k, v);
   url.searchParams.set("database", s.database);
@@ -36,7 +54,8 @@ async function run(s: S, ctx: SendContext, sql: string, opts: { params?: Record<
   return res.text();
 }
 const json = async (s: S, ctx: SendContext, sql: string, params?: Record<string, string>) =>
-  (JSON.parse(await run(s, ctx, `${sql} FORMAT JSON`, params ? { params } : {})) as { data: Record<string, string>[] }).data;
+  (JSON.parse(await run(s, ctx, `${sql} FORMAT JSON`, params ? { params } : {})) as { data: Record<string, string>[] })
+    .data;
 
 export const clickhouse = defineWarehouse<S>({
   name: "clickhouse",
@@ -47,18 +66,27 @@ export const clickhouse = defineWarehouse<S>({
   warehouse: {
     // readonly=2 reads only and still takes this request's own settings.
     async query(sql, limit, s, ctx) {
-      const out = await run(s, ctx, `${readOnly(sql, limit)} FORMAT JSON`, { settings: { readonly: "2", max_execution_time: "60" } });
+      const out = await run(s, ctx, `${readOnly(sql, limit)} FORMAT JSON`, {
+        settings: { readonly: "2", max_execution_time: "60" },
+      });
       return (JSON.parse(out) as { data: Record<string, unknown>[] }).data;
     },
     async columns(s, ctx) {
       const out: Record<string, Record<string, string>> = {};
-      for (const r of await json(s, ctx, "SELECT table, name, type FROM system.columns WHERE database = {db:String}", { db: s.database })) (out[r["table"]!] ??= {})[r["name"]!] = BACK[r["type"]!] ?? r["type"]!;
+      for (const r of await json(s, ctx, "SELECT table, name, type FROM system.columns WHERE database = {db:String}", {
+        db: s.database,
+      }))
+        (out[r["table"]!] ??= {})[r["name"]!] = BACK[r["type"]!] ?? r["type"]!;
       return out;
     },
     async create(t, cols, s, ctx) {
       const defs = Object.entries(cols).map(([c, ty]) => `${q(c)} ${c === "id" ? "String" : TYPE[ty]}`);
       // Rows with one id collapse on merge. Reads that must see each once use FINAL.
-      await run(s, ctx, `CREATE TABLE IF NOT EXISTS ${q(t)} (${defs.join(", ")}) ENGINE = ReplacingMergeTree ORDER BY id`);
+      await run(
+        s,
+        ctx,
+        `CREATE TABLE IF NOT EXISTS ${q(t)} (${defs.join(", ")}) ENGINE = ReplacingMergeTree ORDER BY id`,
+      );
     },
     async add(t, cols, s, ctx) {
       const defs = Object.entries(cols).map(([c, ty]) => `ADD COLUMN IF NOT EXISTS ${q(c)} ${TYPE[ty]}`);
@@ -70,16 +98,23 @@ export const clickhouse = defineWarehouse<S>({
         // An id already there is skipped. One load per destination runs at a time (D34).
         if (!upsert) {
           const ids = part.map((r) => String(r["id"]));
-          const have = new Set((await json(s, ctx, `SELECT id FROM ${q(t)} WHERE id IN {ids:Array(String)}`, { ids: list(ids) })).map((r) => r["id"]));
+          const have = new Set(
+            (await json(s, ctx, `SELECT id FROM ${q(t)} WHERE id IN {ids:Array(String)}`, { ids: list(ids) })).map(
+              (r) => r["id"],
+            ),
+          );
           fresh = part.filter((r) => !have.has(String(r["id"])));
         }
         if (!fresh.length) continue;
         const names = Object.keys(cols).map(q).join(", ");
-        await run(s, ctx, `INSERT INTO ${q(t)} (${names}) FORMAT JSONEachRow`, { body: fresh.map((r) => JSON.stringify(r)).join("\n") });
+        await run(s, ctx, `INSERT INTO ${q(t)} (${names}) FORMAT JSONEachRow`, {
+          body: fresh.map((r) => JSON.stringify(r)).join("\n"),
+        });
       }
     },
     async remove(t, col, values, s, ctx) {
-      for (const part of chunks(values, 500)) await run(s, ctx, `DELETE FROM ${q(t)} WHERE ${q(col)} IN {v:Array(String)}`, { params: { v: list(part) } });
+      for (const part of chunks(values, 500))
+        await run(s, ctx, `DELETE FROM ${q(t)} WHERE ${q(col)} IN {v:Array(String)}`, { params: { v: list(part) } });
     },
   },
 });

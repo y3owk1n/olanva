@@ -52,7 +52,7 @@ function format(a: Addr): string {
   // RFC 5952: the longest run of two or more zero groups becomes ::
   let best = -1;
   let bestLen = 1;
-  for (let i = 0; i < 8; ) {
+  for (let i = 0; i < 8;) {
     let j = i;
     while (j < 8 && g[j] === "0") j++;
     if (j - i > bestLen) [best, bestLen] = [i, j - i];
@@ -81,7 +81,9 @@ export function within(ip: string, ranges: string[]): boolean {
 export const isRange = (s: string) => {
   const [base, bits, more] = s.split("/");
   const a = parse(base ?? "");
-  return !!a && more === undefined && (bits === undefined || (/^\d{1,3}$/.test(bits) && Number(bits) <= (a.v6 ? 128 : 32)));
+  return (
+    !!a && more === undefined && (bits === undefined || (/^\d{1,3}$/.test(bits) && Number(bits) <= (a.v6 ? 128 : 32)))
+  );
 };
 
 // Whose address it is, for counting: an IPv6 home or office has a whole /64 and can use any of it.
@@ -97,7 +99,11 @@ export type IpOptions = {
   trusted?: string[] | "all";
 };
 
-export function clientIp(get: (name: string) => string | undefined, peer: string | undefined, opts: IpOptions = {}): string | undefined {
+export function clientIp(
+  get: (name: string) => string | undefined,
+  peer: string | undefined,
+  opts: IpOptions = {},
+): string | undefined {
   const header = (opts.header ?? "x-forwarded-for").toLowerCase();
   const trusted = opts.trusted ?? [];
   const isTrusted = (a: Addr) => trusted === "all" || trusted.some((c) => inCidr(a, c));

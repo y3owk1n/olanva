@@ -5,7 +5,13 @@ import { defineSource, eventSetting, hmac, same, text } from "@olanva/plugin-kit
 // (typeform.com/developers/webhooks, read 2026-12-23). Not verified against a live form.
 const settings = z.object({
   event: eventSetting("Lead Created"),
-  form: z.string().trim().min(1).max(100).optional().meta({ title: "Only this form", description: "Optional. Its id, the letters after /to/ in its link." }),
+  form: z
+    .string()
+    .trim()
+    .min(1)
+    .max(100)
+    .optional()
+    .meta({ title: "Only this form", description: "Optional. Its id, the letters after /to/ in its link." }),
 });
 type Answer = { type?: string; field?: { ref?: string }; email?: unknown; phone_number?: unknown; text?: unknown };
 
@@ -31,7 +37,17 @@ export const typeformPeople = defineSource({
     return same(sent, `sha256=${hmac(secret, h.raw, "base64")}`) ? undefined : "bad signature";
   },
   hook(h, s) {
-    let body: { event_type?: string; form_response?: { form_id?: unknown; token?: unknown; submitted_at?: unknown; hidden?: Record<string, unknown>; definition?: { title?: unknown }; answers?: Answer[] } };
+    let body: {
+      event_type?: string;
+      form_response?: {
+        form_id?: unknown;
+        token?: unknown;
+        submitted_at?: unknown;
+        hidden?: Record<string, unknown>;
+        definition?: { title?: unknown };
+        answers?: Answer[];
+      };
+    };
     try {
       body = JSON.parse(h.body);
     } catch {
@@ -49,7 +65,15 @@ export const typeformPeople = defineSource({
     if (!email && !phone) return { ignored: "nothing in it says who it was" };
     // A form can be given the campaign in its link, as hidden fields.
     const utm = (k: string) => text(r.hidden?.[`utm_${k}`]);
-    const campaign = Object.fromEntries(Object.entries({ source: utm("source"), medium: utm("medium"), name: utm("campaign"), term: utm("term"), content: utm("content") }).filter(([, v]) => v));
+    const campaign = Object.fromEntries(
+      Object.entries({
+        source: utm("source"),
+        medium: utm("medium"),
+        name: utm("campaign"),
+        term: utm("term"),
+        content: utm("content"),
+      }).filter(([, v]) => v),
+    );
     const at = Date.parse(String(r.submitted_at ?? ""));
     return {
       events: [
@@ -59,7 +83,10 @@ export const typeformPeople = defineSource({
           dedupKey: token,
           shared: true,
           ...(!Number.isNaN(at) && { timestamp: new Date(at).toISOString() }),
-          properties: { form: text(r.definition?.title) ?? "Typeform", ...(text(r.form_id) && { form_id: text(r.form_id) }) },
+          properties: {
+            form: text(r.definition?.title) ?? "Typeform",
+            ...(text(r.form_id) && { form_id: text(r.form_id) }),
+          },
           context: { traits, ...(Object.keys(campaign).length && { campaign, arrived: true }) },
         },
       ],

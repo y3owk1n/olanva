@@ -18,14 +18,20 @@ export function ruleFor(d: DestinationConfig, key: string): EventRule | undefine
 }
 
 // A destination's rules as its module reads them.
-export function eventsOf(d: DestinationConfig, module: Pick<DestinationModule<any>, "onlyNamed" | "purchase"> | undefined): DestinationConfig["events"] {
+export function eventsOf(
+  d: DestinationConfig,
+  module: Pick<DestinationModule<any>, "onlyNamed" | "purchase"> | undefined,
+): DestinationConfig["events"] {
   if (!module?.onlyNamed || !module.purchase) return d.events;
   const named = Object.entries(d.events ?? {}).filter(([k]) => k !== "*");
-  return named.length || (d.events && !d.events["*"]) ? Object.fromEntries(named) : { [module.purchase.event]: d.events?.["*"] ?? {} };
+  return named.length || (d.events && !d.events["*"])
+    ? Object.fromEntries(named)
+    : { [module.purchase.event]: d.events?.["*"] ?? {} };
 }
 
 // An event the platform made itself, such as an audience entry.
-export const system = (body: Body) => (body["context"] as { library?: { name?: string } } | undefined)?.library?.name === "olanva";
+export const system = (body: Body) =>
+  (body["context"] as { library?: { name?: string } } | undefined)?.library?.name === "olanva";
 
 // One a plugin tracked for our own reports, such as an answer to a question (D60).
 const quiet = (body: Body) => (body["context"] as { quiet?: unknown } | undefined)?.quiet === true;
@@ -50,11 +56,19 @@ export function comesFrom(d: DestinationConfig, body: Body, source: From): boole
   if (!d.from || system(body)) return true;
   const ctx = body["context"] as { site?: unknown; page?: { url?: unknown } } | undefined;
   const site = (typeof ctx?.site === "string" && ctx.site) || siteOf(ctx?.page?.url);
-  return (!!site && d.from.includes(`site:${site}`)) || (source.type !== "browser" && d.from.includes(`source:${source.name}`));
+  return (
+    (!!site && d.from.includes(`site:${site}`)) ||
+    (source.type !== "browser" && d.from.includes(`source:${source.name}`))
+  );
 }
 
 // The rule routing an event to a destination, or why there is none.
-export function route(d: DestinationConfig, module: DestinationModule<any> | undefined, body: Body, source: From): { rule: EventRule } | { skip: Unrouted } {
+export function route(
+  d: DestinationConfig,
+  module: DestinationModule<any> | undefined,
+  body: Body,
+  source: From,
+): { rule: EventRule } | { skip: Unrouted } {
   if (!d.enabled) return { skip: "off" };
   // A warehouse loads from the raw log instead (D34), and an audience destination syncs audiences (D25).
   if (module?.warehouse) return { skip: "warehouse" };
@@ -63,20 +77,36 @@ export function route(d: DestinationConfig, module: DestinationModule<any> | und
   // An event the platform made goes only where the destination names it (B77). So does any event
   // to an engagement tool, which takes only the events chosen for it (D29).
   const own = { ...d, events: eventsOf(d, module) };
-  const rule = system(body) || quiet(body) ? own.events?.[key] && ruleFor(own, key) : module?.audience ? own.events && ruleFor(own, key) : ruleFor(own, key);
+  const rule =
+    system(body) || quiet(body)
+      ? own.events?.[key] && ruleFor(own, key)
+      : module?.audience
+        ? own.events && ruleFor(own, key)
+        : ruleFor(own, key);
   if (!rule) return { skip: "not listed" };
   // A subscription's next payment is money, but no ad brought it this month (B374).
-  if (module?.category === "ads" && (body["properties"] as { renewal?: unknown } | undefined)?.renewal === true) return { skip: "renewal" };
+  if (module?.category === "ads" && (body["properties"] as { renewal?: unknown } | undefined)?.renewal === true)
+    return { skip: "renewal" };
   return comesFrom(d, body, source) ? { rule } : { skip: "elsewhere" };
 }
 
 // B166: the ad destinations that get this event as their purchase.
-export function purchasesFor(config: Config, catalogue: Record<string, DestinationModule<any>>, event: string): string[] {
+export function purchasesFor(
+  config: Config,
+  catalogue: Record<string, DestinationModule<any>>,
+  event: string,
+): string[] {
   return Object.entries(config.destinations)
     .filter(([, d]) => {
       const p = catalogue[d.module]?.purchase;
       const rule = ruleFor({ ...d, events: eventsOf(d, catalogue[d.module]) }, event);
-      return d.enabled && p && catalogue[d.module]!.category === "ads" && rule && (rule.as ?? p.names[event] ?? event) === p.event;
+      return (
+        d.enabled &&
+        p &&
+        catalogue[d.module]!.category === "ads" &&
+        rule &&
+        (rule.as ?? p.names[event] ?? event) === p.event
+      );
     })
     .map(([name]) => name);
 }
@@ -89,7 +119,9 @@ export function renamed<T extends Body>(body: T, rule: { as?: string | undefined
 // The event with its source's currency, when it has an amount and names none.
 function priced<T extends Body>(body: T, currency: string | null | undefined): T {
   const props = (body["properties"] ?? {}) as Body;
-  return currency && body["type"] === "track" && !props["currency"] && commerce(props).value !== undefined ? { ...body, properties: { ...props, currency } } : body;
+  return currency && body["type"] === "track" && !props["currency"] && commerce(props).value !== undefined
+    ? { ...body, properties: { ...props, currency } }
+    : body;
 }
 
 // What a destination gets for a stored event: renamed by its rule, then the module's prepare
@@ -106,7 +138,12 @@ export function payloadFor(
 ): Promise<Prepared> {
   const rule = ruleFor(d, eventKey(body));
   // A field rule reads what the tool may see and no more.
-  const event = (module.sees ?? ((e) => e))(renamed({ ...priced(body, at.currency), ...(at.receivedAt ? { receivedAt: at.receivedAt.toISOString() } : {}) }, rule) as RoutedEvent);
+  const event = (module.sees ?? ((e) => e))(
+    renamed(
+      { ...priced(body, at.currency), ...(at.receivedAt ? { receivedAt: at.receivedAt.toISOString() } : {}) },
+      rule,
+    ) as RoutedEvent,
+  );
   if (!sendable(rule, event)) return Promise.resolve({ skip: "condition" });
   return prepare(module, event, settings, {
     ...(at.country && { country: at.country }),

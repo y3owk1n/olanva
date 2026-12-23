@@ -1,6 +1,26 @@
 import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
-import { ID_TYPE as TYPE, identifiersOf, identityRules, system, type Config, type Id, type IdentityRules } from "@olanva/config";
-import { events, identifiers, ingestQueue, keptApart, profileClickIds, profileConsent, profiles, refusedLinks, rollups, traits, type Tx } from "@olanva/db";
+import {
+  ID_TYPE as TYPE,
+  identifiersOf,
+  identityRules,
+  system,
+  type Config,
+  type Id,
+  type IdentityRules,
+} from "@olanva/config";
+import {
+  events,
+  identifiers,
+  ingestQueue,
+  keptApart,
+  profileClickIds,
+  profileConsent,
+  profiles,
+  refusedLinks,
+  rollups,
+  traits,
+  type Tx,
+} from "@olanva/db";
 import { visitsAgain } from "@olanva/insights";
 import { CAMPAIGN_TRAITS, Known } from "./known.js";
 import { commerce, deriveEventId } from "@olanva/spec";
@@ -34,7 +54,16 @@ function choices(body: Body, all: readonly string[]): [string, boolean][] {
 // B58: an event no browser collected carries no consent of its own.
 export const noBrowserConsent = (body: Body) => !Array.isArray(body["context"]?.["consent"]?.["purposes"]);
 
-export type Ctx = { tx: Tx; ws: string; rules: IdentityRules; at: Date; eventId: string; source: Source; receivedAt: Date; own?: boolean };
+export type Ctx = {
+  tx: Tx;
+  ws: string;
+  rules: IdentityRules;
+  at: Date;
+  eventId: string;
+  source: Source;
+  receivedAt: Date;
+  own?: boolean;
+};
 
 // Resolves the event's identifiers to the profile of its highest priority identifier, linking
 // and merging where the limits allow (D13). lookup: find a profile without linking anything.
@@ -45,7 +74,12 @@ export async function resolve(c: Ctx, ids: Id[], lookup: boolean): Promise<strin
   const rows = await tx
     .select()
     .from(identifiers)
-    .where(and(eq(identifiers.workspaceId, ws), or(...ids.map((i) => and(eq(identifiers.type, i.type), eq(identifiers.value, i.value))))))
+    .where(
+      and(
+        eq(identifiers.workspaceId, ws),
+        or(...ids.map((i) => and(eq(identifiers.type, i.type), eq(identifiers.value, i.value)))),
+      ),
+    )
     .for("update");
   const owner = new Map(rows.map((r) => [key(r), r.profileId]));
   if (lookup) return ids.map((i) => owner.get(key(i))).find(Boolean) ?? null;
@@ -64,7 +98,15 @@ export async function resolve(c: Ctx, ids: Id[], lookup: boolean): Promise<strin
     if (!has) {
       const n = (await counts(target)).get(id.type) ?? 0;
       if (n < c.rules.limit(id.type)) {
-        await tx.insert(identifiers).values({ workspaceId: ws, type: id.type, value: id.value, profileId: target, firstSeen: c.at, lastSeen: c.at, eventId: c.eventId });
+        await tx.insert(identifiers).values({
+          workspaceId: ws,
+          type: id.type,
+          value: id.value,
+          profileId: target,
+          firstSeen: c.at,
+          lastSeen: c.at,
+          eventId: c.eventId,
+        });
         await touch(c, target);
         owner.set(key(id), target);
         continue;
@@ -87,9 +129,16 @@ export async function resolve(c: Ctx, ids: Id[], lookup: boolean): Promise<strin
     }
     // Two profiles: one, if together they keep within every limit.
     const [a, b] = [await counts(target), await counts(has)];
-    const over = [...new Set([...a.keys(), ...b.keys()])].find((t) => (a.get(t) ?? 0) + (b.get(t) ?? 0) > c.rules.limit(t));
+    const over = [...new Set([...a.keys(), ...b.keys()])].find(
+      (t) => (a.get(t) ?? 0) + (b.get(t) ?? 0) > c.rules.limit(t),
+    );
     if (over) {
-      await refuse(c, via ?? ids[0]!, id, `the two profiles together would have more than ${c.rules.limit(over)} ${over}`);
+      await refuse(
+        c,
+        via ?? ids[0]!,
+        id,
+        `the two profiles together would have more than ${c.rules.limit(over)} ${over}`,
+      );
       continue;
     }
     const kept = await merge(c, target, has);
@@ -101,13 +150,33 @@ export async function resolve(c: Ctx, ids: Id[], lookup: boolean): Promise<strin
   await tx
     .update(identifiers)
     .set({ lastSeen: sql`greatest(${identifiers.lastSeen}, ${c.at})` })
-    .where(and(eq(identifiers.workspaceId, ws), or(...ids.filter((i) => owner.has(key(i))).map((i) => and(eq(identifiers.type, i.type), eq(identifiers.value, i.value))))));
+    .where(
+      and(
+        eq(identifiers.workspaceId, ws),
+        or(
+          ...ids
+            .filter((i) => owner.has(key(i)))
+            .map((i) => and(eq(identifiers.type, i.type), eq(identifiers.value, i.value))),
+        ),
+      ),
+    );
   return owner.get(key(ids[0]!)) ?? null;
 }
 
 async function create(c: Ctx, id: Id): Promise<string> {
-  const [p] = await c.tx.insert(profiles).values({ workspaceId: c.ws, createdAt: c.receivedAt }).returning({ id: profiles.id });
-  await c.tx.insert(identifiers).values({ workspaceId: c.ws, type: id.type, value: id.value, profileId: p!.id, firstSeen: c.at, lastSeen: c.at, eventId: c.eventId });
+  const [p] = await c.tx
+    .insert(profiles)
+    .values({ workspaceId: c.ws, createdAt: c.receivedAt })
+    .returning({ id: profiles.id });
+  await c.tx.insert(identifiers).values({
+    workspaceId: c.ws,
+    type: id.type,
+    value: id.value,
+    profileId: p!.id,
+    firstSeen: c.at,
+    lastSeen: c.at,
+    eventId: c.eventId,
+  });
   return p!.id;
 }
 
@@ -123,7 +192,14 @@ async function countsOf(tx: Tx, ws: string, profile: string): Promise<Map<string
 export const pairOf = (x: string, y: string) => (x < y ? { a: x, b: y } : { a: y, b: x });
 async function areApart(tx: Tx, ws: string, x: string, y: string): Promise<boolean> {
   const { a, b } = pairOf(x, y);
-  return (await tx.select({ a: keptApart.a }).from(keptApart).where(and(eq(keptApart.workspaceId, ws), eq(keptApart.a, a), eq(keptApart.b, b)))).length > 0;
+  return (
+    (
+      await tx
+        .select({ a: keptApart.a })
+        .from(keptApart)
+        .where(and(eq(keptApart.workspaceId, ws), eq(keptApart.a, a), eq(keptApart.b, b)))
+    ).length > 0
+  );
 }
 
 // B72: recorded once per pair, whichever side the event met first, counted each time it comes back.
@@ -131,9 +207,24 @@ async function refuse(c: Ctx, x: Id, y: Id, reason: string): Promise<void> {
   const [a, b] = `${x.type}\n${x.value}` < `${y.type}\n${y.value}` ? [x, y] : [y, x];
   await c.tx
     .insert(refusedLinks)
-    .values({ workspaceId: c.ws, aType: a.type, aValue: a.value, bType: b.type, bValue: b.value, reason, firstEventId: c.eventId, lastSeenAt: c.receivedAt })
+    .values({
+      workspaceId: c.ws,
+      aType: a.type,
+      aValue: a.value,
+      bType: b.type,
+      bValue: b.value,
+      reason,
+      firstEventId: c.eventId,
+      lastSeenAt: c.receivedAt,
+    })
     .onConflictDoUpdate({
-      target: [refusedLinks.workspaceId, refusedLinks.aType, refusedLinks.aValue, refusedLinks.bType, refusedLinks.bValue],
+      target: [
+        refusedLinks.workspaceId,
+        refusedLinks.aType,
+        refusedLinks.aValue,
+        refusedLinks.bType,
+        refusedLinks.bValue,
+      ],
       set: { count: sql`${refusedLinks.count} + 1`, reason, lastSeenAt: c.receivedAt },
     });
 }
@@ -142,9 +233,14 @@ async function refuse(c: Ctx, x: Id, y: Id, reason: string): Promise<void> {
 // choice and click id of each kind, and summed rollups. Then Profile Merged goes out (B77).
 export async function merge(c: Ctx, x: string, y: string): Promise<string> {
   const { tx, ws } = c;
-  const both = await tx.select().from(profiles).where(and(eq(profiles.workspaceId, ws), inArray(profiles.id, [x, y]))).orderBy(asc(profiles.seq));
+  const both = await tx
+    .select()
+    .from(profiles)
+    .where(and(eq(profiles.workspaceId, ws), inArray(profiles.id, [x, y])))
+    .orderBy(asc(profiles.seq));
   const [kept, gone] = [both[0]!.id, both[1]!.id];
-  const of = <T extends { workspaceId: unknown; profileId: unknown }>(t: T) => and(eq(t.workspaceId as never, ws), eq(t.profileId as never, gone));
+  const of = <T extends { workspaceId: unknown; profileId: unknown }>(t: T) =>
+    and(eq(t.workspaceId as never, ws), eq(t.profileId as never, gone));
 
   await tx.update(identifiers).set({ profileId: kept }).where(of(identifiers));
 
@@ -154,7 +250,14 @@ export async function merge(c: Ctx, x: string, y: string): Promise<string> {
   // B216: a campaign set moves whole, the earlier first and the later last.
   for (const prefix of ["first_utm_", "last_utm_"]) {
     const set = moved.filter((t) => t.name.startsWith(prefix));
-    if (set.length) held.keepCampaign(kept, prefix, Object.fromEntries(set.map((t) => [t.name.slice(prefix.length), t.value as string])), set[0]!.source, set[0]!.at);
+    if (set.length)
+      held.keepCampaign(
+        kept,
+        prefix,
+        Object.fromEntries(set.map((t) => [t.name.slice(prefix.length), t.value as string])),
+        set[0]!.source,
+        set[0]!.at,
+      );
   }
   await held.flush();
   await tx.delete(traits).where(of(traits));
@@ -177,18 +280,34 @@ export async function merge(c: Ctx, x: string, y: string): Promise<string> {
   await tx.delete(rollups).where(of(rollups));
 
   // Whoever was told apart from the absorbed one is apart from the survivor.
-  const apart = await tx.delete(keptApart).where(and(eq(keptApart.workspaceId, ws), or(eq(keptApart.a, gone), eq(keptApart.b, gone)))).returning();
+  const apart = await tx
+    .delete(keptApart)
+    .where(and(eq(keptApart.workspaceId, ws), or(eq(keptApart.a, gone), eq(keptApart.b, gone))))
+    .returning();
   const still = apart.map((r) => ({ ...r, ...pairOf(kept, r.a === gone ? r.b : r.a) })).filter((r) => r.a !== r.b);
   if (still.length) await tx.insert(keptApart).values(still).onConflictDoNothing();
 
   // One hop from any absorbed id to the survivor.
-  await tx.update(profiles).set({ mergedInto: kept, updatedAt: sql`now()` }).where(and(eq(profiles.workspaceId, ws), or(eq(profiles.id, gone), eq(profiles.mergedInto, gone))));
+  await tx
+    .update(profiles)
+    .set({ mergedInto: kept, updatedAt: sql`now()` })
+    .where(and(eq(profiles.workspaceId, ws), or(eq(profiles.id, gone), eq(profiles.mergedInto, gone))));
   await touch(c, kept);
   await visitsAgain(tx, ws, [kept]);
 
   // Keyed so destinations can tell profiles apart: the survivor's user id, else its first anonymous
   // id, else the profile id as delivery uses for a person known only by email or CRM id.
-  const ids = await tx.select().from(identifiers).where(and(eq(identifiers.workspaceId, ws), eq(identifiers.profileId, kept), inArray(identifiers.type, ["user_id", "anonymous_id"]))).orderBy(asc(identifiers.firstSeen), asc(identifiers.value));
+  const ids = await tx
+    .select()
+    .from(identifiers)
+    .where(
+      and(
+        eq(identifiers.workspaceId, ws),
+        eq(identifiers.profileId, kept),
+        inArray(identifiers.type, ["user_id", "anonymous_id"]),
+      ),
+    )
+    .orderBy(asc(identifiers.firstSeen), asc(identifiers.value));
   const userId = ids.find((i) => i.type === "user_id")?.value;
   const anonymousId = ids.find((i) => i.type === "anonymous_id")?.value;
   const eventId = deriveEventId(ws, "Profile Merged", gone);
@@ -217,19 +336,30 @@ const CAMPAIGN = /^(first|last)_utm_/;
 
 // The profile changed, for the warehouse's profiles table (B104).
 export async function touch(c: Pick<Ctx, "tx" | "ws">, profile: string): Promise<void> {
-  await c.tx.update(profiles).set({ updatedAt: sql`now()` }).where(and(eq(profiles.workspaceId, c.ws), eq(profiles.id, profile)));
+  await c.tx
+    .update(profiles)
+    .set({ updatedAt: sql`now()` })
+    .where(and(eq(profiles.workspaceId, c.ws), eq(profiles.id, profile)));
 }
 
 // Whether an event may link anything: its visitor allowed being remembered, or no browser asked.
 export function links(body: Body, config: Config | undefined): boolean {
   const purposes = body["context"]?.["consent"]?.["purposes"];
   // The record of an answer links only when it says two ids are one browser's (B330).
-  return (body["type"] !== "consent" || Array.isArray(body["context"]?.["sameAs"])) && (!Array.isArray(purposes) || purposes.includes(config?.identity?.purpose ?? "analytics"));
+  return (
+    (body["type"] !== "consent" || Array.isArray(body["context"]?.["sameAs"])) &&
+    (!Array.isArray(purposes) || purposes.includes(config?.identity?.purpose ?? "analytics"))
+  );
 }
 
 // The daily row an event adds one to (D25), by its own day. Counted by the properties the config
 // promotes for the event, as JSON with sorted keys, so a rule can filter by them.
-export function rowOf(body: Body, config: Config | undefined, source: Pick<Source, "currency">, at: Date): { event: string; day: string; dims: string; currency: string; value: number } {
+export function rowOf(
+  body: Body,
+  config: Config | undefined,
+  source: Pick<Source, "currency">,
+  at: Date,
+): { event: string; day: string; dims: string; currency: string; value: number } {
   const event = String(body["event"]);
   const paid = commerce(body["properties"] ?? {}).value ?? 0;
   const props = (body["properties"] ?? {}) as Record<string, unknown>;
@@ -237,9 +367,21 @@ export function rowOf(body: Body, config: Config | undefined, source: Pick<Sourc
   return {
     event,
     day: at.toISOString().slice(0, 10),
-    dims: promoted.length ? JSON.stringify(Object.fromEntries(promoted.map((p) => [p, props[p] === undefined || props[p] === null ? null : String(props[p]).slice(0, 500)]))) : "",
+    dims: promoted.length
+      ? JSON.stringify(
+          Object.fromEntries(
+            promoted.map((p) => [
+              p,
+              props[p] === undefined || props[p] === null ? null : String(props[p]).slice(0, 500),
+            ]),
+          ),
+        )
+      : "",
     // Kept as it was paid, and changed to another currency only when it is read (D39).
-    currency: (typeof props["currency"] === "string" && props["currency"].trim().slice(0, 10).toUpperCase()) || source.currency || "",
+    currency:
+      (typeof props["currency"] === "string" && props["currency"].trim().slice(0, 10).toUpperCase()) ||
+      source.currency ||
+      "",
     // Some write money given back as a minus and some don't (B269).
     value: event === "Order Refunded" ? Math.abs(paid) : paid,
   };
@@ -248,26 +390,44 @@ export function rowOf(body: Body, config: Config | undefined, source: Pick<Sourc
 // The traits an event could change, so only those are read.
 export function traitsIn(body: Body): string[] {
   const t = body["traits"];
-  const own = t && typeof t === "object" && (body["type"] === "identify" || body["type"] === "group") ? Object.keys(t as Body).slice(0, 200).map((k) => `${body["type"] === "group" ? "group." : ""}${k}`.slice(0, 100)) : [];
+  const own =
+    t && typeof t === "object" && (body["type"] === "identify" || body["type"] === "group")
+      ? Object.keys(t as Body)
+          .slice(0, 200)
+          .map((k) => `${body["type"] === "group" ? "group." : ""}${k}`.slice(0, 100))
+      : [];
   return [...own, ...(body["type"] === "group" ? ["group.id"] : []), ...(campaignOf(body) ? CAMPAIGN_TRAITS : [])];
 }
 
 // What a profile keeps from one of its events: choices, details, campaigns and ad clicks. Learning
 // the same event again changes nothing, so a split can go through them once more (B279).
-export function learn(k: Known, c: Pick<Ctx, "source" | "at" | "receivedAt">, profile: string, body: Body, config: Config | undefined, linking: boolean): void {
+export function learn(
+  k: Known,
+  c: Pick<Ctx, "source" | "at" | "receivedAt">,
+  profile: string,
+  body: Body,
+  config: Config | undefined,
+  linking: boolean,
+): void {
   const { source, at, receivedAt } = c;
   // The time of the choice when known, never later than the event.
   const given = Date.parse(body["context"]?.["consent"]?.["at"]);
   const when = Number.isFinite(given) && given < at.getTime() ? new Date(given) : at;
   const all = config?.consent?.purposes ?? DEFAULT_PURPOSES;
-  for (const [p, granted] of choices(body, all)) k.choose(profile, p, { granted, source: source.type === "browser" ? "browser" : "api", at: when });
+  for (const [p, granted] of choices(body, all))
+    k.choose(profile, p, { granted, source: source.type === "browser" ? "browser" : "api", at: when });
   // B59: a connector's record field grants or denies only its own purpose, under the source's
   // name, as of when the field changed (never later than the event arrived).
   const changes = source.type === "connector" ? body["context"]?.["sourceConsent"] : undefined;
   if (Array.isArray(changes)) {
     for (const x of changes) {
       const t = Date.parse(x?.at);
-      if (all.includes(x?.purpose) && typeof x.granted === "boolean" && Number.isFinite(t)) k.choose(profile, x.purpose, { granted: x.granted, source: source.name, at: new Date(Math.min(t, receivedAt.getTime())) });
+      if (all.includes(x?.purpose) && typeof x.granted === "boolean" && Number.isFinite(t))
+        k.choose(profile, x.purpose, {
+          granted: x.granted,
+          source: source.name,
+          at: new Date(Math.min(t, receivedAt.getTime())),
+        });
     }
   }
   if (!linking) return;
@@ -277,12 +437,15 @@ export function learn(k: Known, c: Pick<Ctx, "source" | "at" | "receivedAt">, pr
   if (t && typeof t === "object" && (body["type"] === "identify" || body["type"] === "group")) {
     const prefix = body["type"] === "group" ? "group." : "";
     if (prefix) k.keep(profile, "group.id", { value: String(body["groupId"]), source: source.name, at });
-    for (const [name, v] of Object.entries(t as Body).slice(0, 200)) if (v !== undefined && v !== null) k.keep(profile, `${prefix}${name}`.slice(0, 100), { value: v, source: source.name, at });
+    for (const [name, v] of Object.entries(t as Body).slice(0, 200))
+      if (v !== undefined && v !== null)
+        k.keep(profile, `${prefix}${name}`.slice(0, 100), { value: v, source: source.name, at });
   }
 
   // B216: the first and the latest campaign, each written as one set.
   const campaign = campaignOf(body);
-  if (campaign) for (const prefix of ["first_utm_", "last_utm_"]) k.keepCampaign(profile, prefix, campaign, source.name, at);
+  if (campaign)
+    for (const prefix of ["first_utm_", "last_utm_"]) k.keepCampaign(profile, prefix, campaign, source.name, at);
 
   const clicks = body["context"]?.["clickIds"];
   const seen = body["context"]?.["clickSeen"] ?? {};
@@ -303,7 +466,16 @@ export const countable = (body: Body) => body["type"] === "track" && typeof body
 // Router step 3 and 4 for one event: its profile, then what the profile learns from it.
 // copy: this event's row. A rollup counts one copy of an event id, so a browser and server
 // pair (D8) is one order whichever copy links first.
-export async function profileStep(tx: Tx, ws: string, config: Config | undefined, body: Body, source: Source, eventId: string, receivedAt: Date, copy: number): Promise<string | null> {
+export async function profileStep(
+  tx: Tx,
+  ws: string,
+  config: Config | undefined,
+  body: Body,
+  source: Source,
+  eventId: string,
+  receivedAt: Date,
+  copy: number,
+): Promise<string | null> {
   const rules = identityRules(config ?? ({} as Config));
   const at = eventTime(body, receivedAt);
   const c: Ctx = { tx, ws, rules, at, eventId, source, receivedAt, own: system(body) };
@@ -324,7 +496,13 @@ export async function profileStep(tx: Tx, ws: string, config: Config | undefined
 
   // D25: the daily rollup, by the event's own day.
   const [counted] =
-    body["type"] === "track" ? await tx.select({ id: events.id }).from(events).where(and(eq(events.workspaceId, ws), eq(events.eventId, eventId), eq(events.counted, true))).limit(1) : [];
+    body["type"] === "track"
+      ? await tx
+          .select({ id: events.id })
+          .from(events)
+          .where(and(eq(events.workspaceId, ws), eq(events.eventId, eventId), eq(events.counted, true)))
+          .limit(1)
+      : [];
   if (countable(body) && !counted) {
     await tx.update(events).set({ counted: true }).where(eq(events.id, copy));
     k.count(profile, rowOf(body, config, source, at));
@@ -333,7 +511,13 @@ export async function profileStep(tx: Tx, ws: string, config: Config | undefined
   return profile;
 }
 
-const UTM: Record<string, string> = { utm_source: "source", utm_medium: "medium", utm_campaign: "campaign", utm_term: "term", utm_content: "content" };
+const UTM: Record<string, string> = {
+  utm_source: "source",
+  utm_medium: "medium",
+  utm_campaign: "campaign",
+  utm_term: "term",
+  utm_content: "content",
+};
 
 // The campaign a track or page event came with, as trait names without their prefix:
 // context.campaign, or else the utm_ parameters of its page address.
@@ -342,24 +526,47 @@ function campaignOf(body: Body): Record<string, string> | undefined {
   const out: Record<string, string> = {};
   const given = body["context"]?.["campaign"];
   if (given && typeof given === "object") {
-    for (const [k, name] of [["source", "source"], ["medium", "medium"], ["name", "campaign"], ["term", "term"], ["content", "content"]] as const)
+    for (const [k, name] of [
+      ["source", "source"],
+      ["medium", "medium"],
+      ["name", "campaign"],
+      ["term", "term"],
+      ["content", "content"],
+    ] as const)
       if (typeof given[k] === "string" && given[k]) out[name] = given[k].slice(0, 500);
   } else {
     const page = body["context"]?.["page"] ?? {};
-    const search = typeof page["search"] === "string" ? page["search"] : typeof page["url"] === "string" ? (URL.parse(page["url"])?.search ?? "") : "";
-    for (const [k, v] of new URLSearchParams(search)) if (UTM[k] && v) out[UTM[k]] = v.replaceAll("\0", "").slice(0, 500);
+    const search =
+      typeof page["search"] === "string"
+        ? page["search"]
+        : typeof page["url"] === "string"
+          ? (URL.parse(page["url"])?.search ?? "")
+          : "";
+    for (const [k, v] of new URLSearchParams(search))
+      if (UTM[k] && v) out[UTM[k]] = v.replaceAll("\0", "").slice(0, 500);
   }
   return Object.keys(out).length ? out : undefined;
 }
 
 // The profile an event's identifiers have now, without linking anything.
-export async function profileOf(tx: Tx, ws: string, config: Config, body: Body, country: string | undefined): Promise<string | null> {
+export async function profileOf(
+  tx: Tx,
+  ws: string,
+  config: Config,
+  body: Body,
+  country: string | undefined,
+): Promise<string | null> {
   const ids = identifiersOf(body, identityRules(config), country);
   if (ids.length === 0) return null;
   const rows = await tx
     .select()
     .from(identifiers)
-    .where(and(eq(identifiers.workspaceId, ws), or(...ids.map((i) => and(eq(identifiers.type, i.type), eq(identifiers.value, i.value))))));
+    .where(
+      and(
+        eq(identifiers.workspaceId, ws),
+        or(...ids.map((i) => and(eq(identifiers.type, i.type), eq(identifiers.value, i.value)))),
+      ),
+    );
   // The highest priority identifier known, as the router resolves it.
   for (const i of ids) {
     const r = rows.find((x) => x.type === i.type && x.value === i.value);
@@ -371,6 +578,11 @@ export async function profileOf(tx: Tx, ws: string, config: Config, body: Body, 
 // D31: the purposes a profile's latest choices grant. None recorded means necessary only.
 export async function profilePurposes(tx: Tx, ws: string, profile: string | null): Promise<string[]> {
   if (!profile) return [];
-  const rows = await tx.select({ purpose: profileConsent.purpose }).from(profileConsent).where(and(eq(profileConsent.workspaceId, ws), eq(profileConsent.profileId, profile), eq(profileConsent.granted, true)));
+  const rows = await tx
+    .select({ purpose: profileConsent.purpose })
+    .from(profileConsent)
+    .where(
+      and(eq(profileConsent.workspaceId, ws), eq(profileConsent.profileId, profile), eq(profileConsent.granted, true)),
+    );
   return rows.map((r) => r.purpose);
 }

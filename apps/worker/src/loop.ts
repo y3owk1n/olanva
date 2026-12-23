@@ -1,6 +1,10 @@
 // Runs work again at once while it finds something, else after the interval.
 // ranAt: when it last came round, which says whether it is still working.
-export function every(name: string, intervalMs: number, work: () => Promise<number | void>): { stop: () => Promise<void>; ranAt: () => number } {
+export function every(
+  name: string,
+  intervalMs: number,
+  work: () => Promise<number | void>,
+): { stop: () => Promise<void>; ranAt: () => number } {
   let stopped = false;
   let timer: NodeJS.Timeout | undefined;
   let running: Promise<void> = Promise.resolve();

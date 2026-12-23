@@ -16,14 +16,31 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { PageHeader } from "@/app/shell";
 import { cn } from "@/lib/utils";
 import { CopyButton } from "@/components/copy-button";
-import { ApiFailure, get, type Delivery, type EventDetail, type EventRow, type Module, type NotSent, type Source } from "@/lib/api";
+import {
+  ApiFailure,
+  get,
+  type Delivery,
+  type EventDetail,
+  type EventRow,
+  type Module,
+  type NotSent,
+  type Source,
+} from "@/lib/api";
 import { ago, eventLabel, sentence, statusWord, when, heldBecause, sourceName } from "@/lib/format";
 import { Failed, useDraft, useWorkspace } from "@/lib/workspace";
 import { useEventNames } from "@/components/event-picker";
 import { ShowMore } from "@/components/show-more";
 import { KindIcon, useCatalogue } from "@/pages/destinations";
 
-type Tailed = { src: string; rcv: string; id: string; type: string; event?: string; anonymousId?: string; userId?: string };
+type Tailed = {
+  src: string;
+  rcv: string;
+  id: string;
+  type: string;
+  event?: string;
+  anonymousId?: string;
+  userId?: string;
+};
 
 const label = eventLabel;
 const ALL = "__all";
@@ -36,12 +53,18 @@ export function Events() {
   // B225: filters go to the server, so older pages match them too.
   const recent = useInfiniteQuery({
     queryKey: ["events", path, filter],
-    queryFn: ({ pageParam }) => get<{ events: EventRow[]; next: string | null }>(`${path}/events?${new URLSearchParams({ ...filter, ...(pageParam && { before: pageParam }) })}`),
+    queryFn: ({ pageParam }) =>
+      get<{ events: EventRow[]; next: string | null }>(
+        `${path}/events?${new URLSearchParams({ ...filter, ...(pageParam && { before: pageParam }) })}`,
+      ),
     initialPageParam: "",
     getNextPageParam: (last) => last.next,
     refetchInterval: 10_000,
   });
-  const sources = useQuery({ queryKey: ["sources", path], queryFn: () => get<{ sources: Source[] }>(`${path}/sources`).then((r) => r.sources) });
+  const sources = useQuery({
+    queryKey: ["sources", path],
+    queryFn: () => get<{ sources: Source[] }>(`${path}/sources`).then((r) => r.sources),
+  });
   const known = useEventNames();
   const names = new Map((sources.data ?? []).map((s) => [s.id, s.name]));
   const source = filter["source"] ?? ALL;
@@ -65,9 +88,15 @@ export function Events() {
   const query = `${path}?${params}`;
   const seen = useRef<{ query: string; keys: Set<string> }>(undefined);
   const keys = all.map((e) => `${e.eventId}-${e.source}`);
-  const fresh = new Set(recent.data && seen.current?.query === query ? keys.filter((k) => !seen.current!.keys.has(k)) : []);
+  const fresh = new Set(
+    recent.data && seen.current?.query === query ? keys.filter((k) => !seen.current!.keys.has(k)) : [],
+  );
   useEffect(() => {
-    if (recent.data) seen.current = { query, keys: new Set(recent.data.pages.flatMap((p) => p.events).map((e) => `${e.eventId}-${e.source}`)) };
+    if (recent.data)
+      seen.current = {
+        query,
+        keys: new Set(recent.data.pages.flatMap((p) => p.events).map((e) => `${e.eventId}-${e.source}`)),
+      };
   }, [recent.data, query]);
   const rows = all;
 
@@ -85,11 +114,21 @@ export function Events() {
             <InputGroupAddon>
               <Search />
             </InputGroupAddon>
-            <InputGroupInput name="q" defaultValue={filter["q"] ?? ""} placeholder="Find a person, order or event id" aria-label="Search events" />
+            <InputGroupInput
+              name="q"
+              defaultValue={filter["q"] ?? ""}
+              placeholder="Find a person, order or event id"
+              aria-label="Search events"
+            />
           </InputGroup>
         </form>
         {filter["profile"] && (
-          <Button variant="secondary" className="h-9" onClick={() => narrow("profile", undefined)} aria-label="Show everyone's events">
+          <Button
+            variant="secondary"
+            className="h-9"
+            onClick={() => narrow("profile", undefined)}
+            aria-label="Show everyone's events"
+          >
             One person
             <X />
           </Button>
@@ -113,11 +152,13 @@ export function Events() {
             <SelectItem value="type:page">Page views</SelectItem>
             <SelectItem value="type:identify">Gave their details</SelectItem>
             {/* Standard events never seen are left out. They would find nothing. */}
-            {(known.data ?? []).filter((n) => n.count > 0 || n.planned || n.codeless).map((n) => (
-              <SelectItem key={n.name} value={`name:${n.name}`}>
-                {n.name}
-              </SelectItem>
-            ))}
+            {(known.data ?? [])
+              .filter((n) => n.count > 0 || n.planned || n.codeless)
+              .map((n) => (
+                <SelectItem key={n.name} value={`name:${n.name}`}>
+                  {n.name}
+                </SelectItem>
+              ))}
           </SelectContent>
         </Select>
         <Select value={source} onValueChange={(v) => narrow("source", v === ALL ? undefined : v)}>
@@ -151,7 +192,11 @@ export function Events() {
               <Activity />
             </EmptyMedia>
             <EmptyTitle>{Object.keys(filter).length ? "No matching events" : "No events yet"}</EmptyTitle>
-            <EmptyDescription>{Object.keys(filter).length ? "Try other filters." : "Events show up a second or two after your site or server sends them."}</EmptyDescription>
+            <EmptyDescription>
+              {Object.keys(filter).length
+                ? "Try other filters."
+                : "Events show up a second or two after your site or server sends them."}
+            </EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : (
@@ -169,25 +214,57 @@ export function Events() {
               {rows.map((e, i) => {
                 const person = called(e);
                 const same = i > 0 && called(rows[i - 1]!) === person;
-                const Icon = KNOWN[e.name ?? ""]?.icon ?? (e.type === "page" ? FileText : e.type === "identify" ? UserRound : MousePointer2);
+                const Icon =
+                  KNOWN[e.name ?? ""]?.icon ??
+                  (e.type === "page" ? FileText : e.type === "identify" ? UserRound : MousePointer2);
                 return (
-                  <TableRow key={`${e.eventId}-${e.source}`} className={cn("relative", rows[i + 1] && called(rows[i + 1]!) === person && "border-b-0", fresh.has(`${e.eventId}-${e.source}`) && "animate-arrive")}>
+                  <TableRow
+                    key={`${e.eventId}-${e.source}`}
+                    className={cn(
+                      "relative",
+                      rows[i + 1] && called(rows[i + 1]!) === person && "border-b-0",
+                      fresh.has(`${e.eventId}-${e.source}`) && "animate-arrive",
+                    )}
+                  >
                     <TableCell className="max-w-80 pl-4 font-medium">
                       <span className="flex items-center gap-2.5">
-                        <Icon className={cn("size-4 shrink-0", e.name === "Order Completed" || e.name === "Deal Won" ? "text-flow" : "text-muted-foreground")} aria-hidden />
-                        <Link to={e.eventId} className="shrink-0 after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-ring">
+                        <Icon
+                          className={cn(
+                            "size-4 shrink-0",
+                            e.name === "Order Completed" || e.name === "Deal Won"
+                              ? "text-flow"
+                              : "text-muted-foreground",
+                          )}
+                          aria-hidden
+                        />
+                        <Link
+                          to={e.eventId}
+                          className="shrink-0 after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-ring"
+                        >
                           {label(e)}
                         </Link>
                         <About e={e} />
                       </span>
                     </TableCell>
                     <TableCell className="max-w-48 max-sm:pr-4">
-                      <span className={cn("block truncate", same ? "text-muted-foreground/50" : e.person || e.userId ? "" : "text-muted-foreground")}>{person}</span>
+                      <span
+                        className={cn(
+                          "block truncate",
+                          same ? "text-muted-foreground/50" : e.person || e.userId ? "" : "text-muted-foreground",
+                        )}
+                      >
+                        {person}
+                      </span>
                       {/* On a phone the time sits under the person, as the When column is hidden. */}
-                      <span className="block text-xs text-muted-foreground tabular-nums sm:hidden">{ago(e.receivedAt)}</span>
+                      <span className="block text-xs text-muted-foreground tabular-nums sm:hidden">
+                        {ago(e.receivedAt)}
+                      </span>
                     </TableCell>
                     <TableCell className="text-muted-foreground max-sm:hidden">{sourceName(e.source)}</TableCell>
-                    <TableCell className="pr-4 text-right text-muted-foreground tabular-nums max-sm:hidden" title={when(e.receivedAt)}>
+                    <TableCell
+                      className="pr-4 text-right text-muted-foreground tabular-nums max-sm:hidden"
+                      title={when(e.receivedAt)}
+                    >
                       {ago(e.receivedAt)}
                     </TableCell>
                   </TableRow>
@@ -220,13 +297,22 @@ function LiveTail({ names }: { names: Map<string, string> }) {
   return (
     <section aria-label="Live" className="mb-6 overflow-hidden rounded-xl border border-primary/25 bg-card">
       <p className="flex items-center gap-2 border-b px-4 py-2 text-sm" aria-live="polite">
-        <span className={`size-2 rounded-full ${state === "live" ? "animate-pulse bg-flow" : state === "lost" ? "bg-fault" : "bg-caution"}`} />
+        <span
+          className={`size-2 rounded-full ${state === "live" ? "animate-pulse bg-flow" : state === "lost" ? "bg-fault" : "bg-caution"}`}
+        />
         {state === "live" ? "Listening" : state === "lost" ? "Connection lost. Retrying" : "Connecting"}
       </p>
       <ol className="max-h-72 overflow-y-auto text-sm" aria-label="Live events">
-        {lines.length === 0 && <li className="px-4 py-3 text-muted-foreground">Waiting for the next event. Open your site in another tab to send one.</li>}
+        {lines.length === 0 && (
+          <li className="px-4 py-3 text-muted-foreground">
+            Waiting for the next event. Open your site in another tab to send one.
+          </li>
+        )}
         {lines.map((l) => (
-          <li key={`${l.id}-${l.rcv}`} className="grid animate-arrive grid-cols-[5.5rem_minmax(0,1fr)_minmax(0,1fr)] gap-4 border-b px-4 py-1.5 last:border-0">
+          <li
+            key={`${l.id}-${l.rcv}`}
+            className="grid animate-arrive grid-cols-[5.5rem_minmax(0,1fr)_minmax(0,1fr)] gap-4 border-b px-4 py-1.5 last:border-0"
+          >
             <span className="text-muted-foreground tabular-nums">{new Date(l.rcv).toLocaleTimeString()}</span>
             <span className="truncate font-medium">{label(l)}</span>
             <span className="truncate text-muted-foreground">
@@ -239,14 +325,17 @@ function LiveTail({ names }: { names: Map<string, string> }) {
   );
 }
 
-
 // B34: each copy received, and each destination's status, payload and vendor answer.
 export function EventView() {
   const { path } = useWorkspace();
   const { eventId } = useParams();
   const draft = useDraft();
   const catalogue = useCatalogue();
-  const q = useQuery({ queryKey: ["event", path, eventId], queryFn: () => get<EventDetail>(`${path}/events/${eventId}`), refetchInterval: 5_000 });
+  const q = useQuery({
+    queryKey: ["event", path, eventId],
+    queryFn: () => get<EventDetail>(`${path}/events/${eventId}`),
+    refetchInterval: 5_000,
+  });
 
   if (q.error instanceof ApiFailure && q.error.status === 404)
     return (
@@ -266,11 +355,16 @@ export function EventView() {
   // How the visit came, for an event off a page.
   const context = body["context"] as Parameters<typeof cameBy>[0];
   const came = context?.page ? cameBy(context) : undefined;
-  const module = (dest: string) => catalogue.data?.find((m) => m.name === draft.data?.config.destinations[dest]?.module);
+  const module = (dest: string) =>
+    catalogue.data?.find((m) => m.name === draft.data?.config.destinations[dest]?.module);
 
   return (
     <>
-      <Link to=".." relative="path" className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+      <Link
+        to=".."
+        relative="path"
+        className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+      >
         <ArrowLeft className="size-4" /> Events
       </Link>
       <PageHeader
@@ -279,7 +373,11 @@ export function EventView() {
           <>
             <span title={when(first.receivedAt)}>{ago(first.receivedAt)}</span>
             {first.profileId ? (
-              <Link to={`../../profiles/${first.profileId}`} relative="path" className="underline-offset-4 hover:text-foreground hover:underline">
+              <Link
+                to={`../../profiles/${first.profileId}`}
+                relative="path"
+                className="underline-offset-4 hover:text-foreground hover:underline"
+              >
                 {who({ userId: body["userId"] as string, anonymousId: body["anonymousId"] as string })}
               </Link>
             ) : (
@@ -324,7 +422,11 @@ export function EventView() {
               </p>
               {came.campaign && <p className="mt-0.5 text-sm text-muted-foreground">Campaign {came.campaign}</p>}
               {first.profileId && (
-                <Link to={`../../profiles/${first.profileId}`} relative="path" className="mt-2 inline-block text-sm font-medium underline underline-offset-4">
+                <Link
+                  to={`../../profiles/${first.profileId}`}
+                  relative="path"
+                  className="mt-2 inline-block text-sm font-medium underline underline-offset-4"
+                >
                   See all they did
                 </Link>
               )}
@@ -341,7 +443,11 @@ export function EventView() {
                 {props.map(([k, v]) => (
                   <div key={k}>
                     <dt className="text-muted-foreground">{k}</dt>
-                    <dd className="break-all">{typeof v === "object" && v !== null ? JSON.stringify(v) : (amount(k, v, body["properties"]) ?? String(v))}</dd>
+                    <dd className="break-all">
+                      {typeof v === "object" && v !== null
+                        ? JSON.stringify(v)
+                        : (amount(k, v, body["properties"]) ?? String(v))}
+                    </dd>
                   </div>
                 ))}
               </dl>
@@ -373,7 +479,8 @@ const AMOUNTS = new Set(["value", "revenue", "total", "subtotal", "price", "tax"
 function amount(key: string, v: unknown, props: unknown): string | undefined {
   const currency = (props as Record<string, unknown> | undefined)?.["currency"];
   const n = typeof v === "string" && v.trim() !== "" ? Number(v) : v;
-  if (!AMOUNTS.has(key) || typeof currency !== "string" || typeof n !== "number" || !Number.isFinite(n)) return undefined;
+  if (!AMOUNTS.has(key) || typeof currency !== "string" || typeof n !== "number" || !Number.isFinite(n))
+    return undefined;
   try {
     return new Intl.NumberFormat("en", { style: "currency", currency }).format(n);
   } catch {
@@ -381,7 +488,15 @@ function amount(key: string, v: unknown, props: unknown): string | undefined {
   }
 }
 
-const TONE: Record<string, string> = { sent: "bg-flow/10 text-flow", fired: "bg-flow/10 text-flow", dead: "bg-fault/10 text-fault", failed: "bg-fault/10 text-fault", retrying: "bg-caution/10 text-caution", pending: "bg-caution/10 text-caution", unconfirmed: "bg-caution/10 text-caution" };
+const TONE: Record<string, string> = {
+  sent: "bg-flow/10 text-flow",
+  fired: "bg-flow/10 text-flow",
+  dead: "bg-fault/10 text-fault",
+  failed: "bg-fault/10 text-fault",
+  retrying: "bg-caution/10 text-caution",
+  pending: "bg-caution/10 text-caution",
+  unconfirmed: "bg-caution/10 text-caution",
+};
 
 // B234: a destination with no delivery of its own, quieter than one with one.
 function NotSentRow({ n, module }: { n: NotSent; module: Module | undefined }) {

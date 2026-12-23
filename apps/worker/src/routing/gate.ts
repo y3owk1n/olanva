@@ -13,7 +13,9 @@ export type Gated =
 export async function gate(tx: Tx, ws: string, config: Config, lines: RawLogLine[]): Promise<Gated[]> {
   const opened = await openLines(tx, ws, lines);
   const rules = identityRules(config);
-  const ids = new Map(opened.map((o) => [o.line.id, identifiersOf(o.event, rules, undefined).map((i) => idHash(i.type, i.value))]));
+  const ids = new Map(
+    opened.map((o) => [o.line.id, identifiersOf(o.event, rules, undefined).map((i) => idHash(i.type, i.value))]),
+  );
   const gone = await suppressed(tx, ws, [...ids.values()].flat());
   const out: Gated[] = [];
   for (const { line, event, erased } of opened) {
@@ -30,7 +32,9 @@ export async function gate(tx: Tx, ws: string, config: Config, lines: RawLogLine
     }
     // B58: an event no browser collected goes by its profile's choices.
     const profile = await profileOf(tx, ws, config, body, undefined);
-    const purposes = noBrowserConsent(body) ? await profilePurposes(tx, ws, profile) : (body["context"].consent.purposes as string[]);
+    const purposes = noBrowserConsent(body)
+      ? await profilePurposes(tx, ws, profile)
+      : (body["context"].consent.purposes as string[]);
     out.push({ line, verdict: "pass", body, profile, granted: new Set(["necessary", ...purposes]) });
   }
   return out;

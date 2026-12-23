@@ -12,9 +12,18 @@ export function gtag(..._args: unknown[]): void {
 
 // The first tag id loads the script, with everything denied until a part grants its own
 // storage. A part loads only once its destination is allowed (B51).
-export function loadGtag(id: string, config: Record<string, unknown>, granted: Record<string, "granted">): Promise<void> {
+export function loadGtag(
+  id: string,
+  config: Record<string, unknown>,
+  granted: Record<string, "granted">,
+): Promise<void> {
   if (!w.__ol_gtag) {
-    gtag("consent", "default", { analytics_storage: "denied", ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied" });
+    gtag("consent", "default", {
+      analytics_storage: "denied",
+      ad_storage: "denied",
+      ad_user_data: "denied",
+      ad_personalization: "denied",
+    });
     gtag("js", new Date());
     w.__ol_gtag = loadScript(`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}&l=${LAYER}`);
   }

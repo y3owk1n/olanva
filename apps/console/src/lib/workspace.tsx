@@ -20,14 +20,18 @@ export function useWorkspace(): Ctx {
   return c;
 }
 
-export const can = (ws: Workspace, action: "edit" | "manage") => (action === "edit" ? ws.role === "owner" || ws.role === "marketer" : ws.role === "owner");
+export const can = (ws: Workspace, action: "edit" | "manage") =>
+  action === "edit" ? ws.role === "owner" || ws.role === "marketer" : ws.role === "owner";
 
 export function useMe() {
   return useQuery({ queryKey: ["me"], queryFn: () => get<Me>("/me"), retry: false });
 }
 
 export function useWorkspaces() {
-  return useQuery({ queryKey: ["workspaces"], queryFn: () => get<{ workspaces: Workspace[] }>("/workspaces").then((r) => r.workspaces) });
+  return useQuery({
+    queryKey: ["workspaces"],
+    queryFn: () => get<{ workspaces: Workspace[] }>("/workspaces").then((r) => r.workspaces),
+  });
 }
 
 // The workspace's one shared draft (B152). Every save names the revision it started from.
@@ -71,7 +75,9 @@ export function Failed({ error, retry }: { error: unknown; retry: () => void }) 
           <Unplug />
         </EmptyMedia>
         <EmptyTitle>{error instanceof ApiFailure ? "This page couldn't load" : "Can't reach Olanva"}</EmptyTitle>
-        <EmptyDescription>{error instanceof ApiFailure ? `${sentence(error.message)}.` : "Check your connection, then try again."}</EmptyDescription>
+        <EmptyDescription>
+          {error instanceof ApiFailure ? `${sentence(error.message)}.` : "Check your connection, then try again."}
+        </EmptyDescription>
       </EmptyHeader>
       <EmptyContent>
         <Button variant="outline" onClick={retry}>
@@ -84,6 +90,9 @@ export function Failed({ error, retry }: { error: unknown; retry: () => void }) 
 
 export function showError(err: unknown) {
   if (err instanceof ApiFailure) {
-    toast.error(err.message, err.issues.length ? { description: err.issues.map((i) => `${i.path}: ${i.message}`).join("\n") } : {});
+    toast.error(
+      err.message,
+      err.issues.length ? { description: err.issues.map((i) => `${i.path}: ${i.message}`).join("\n") } : {},
+    );
   } else toast.error((err as Error).message);
 }

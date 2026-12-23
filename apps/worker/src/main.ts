@@ -58,11 +58,34 @@ const loops = [
   every("privacy requests", 2000, () => runPrivacy({ ...deps, s3, bucket })),
   every("erasure status", 3_600_000, () => pollErasures(deps)),
   every("export expiry", 3_600_000, () => expireExports(db)),
-  every("alerts", 60_000, () => checkAlerts({ db, now: systemClock, secretKey: key, publicUrl: process.env["OLANVA_PUBLIC_URL"] ?? "", ...(mail ? { mail } : {}) })),
-  every("exchange rates", 5 * 60_000, rateReader({ db, now: systemClock, url: process.env["OLANVA_RATES_URL"] || undefined })),
+  every("alerts", 60_000, () =>
+    checkAlerts({
+      db,
+      now: systemClock,
+      secretKey: key,
+      publicUrl: process.env["OLANVA_PUBLIC_URL"] ?? "",
+      ...(mail ? { mail } : {}),
+    }),
+  ),
+  every(
+    "exchange rates",
+    5 * 60_000,
+    rateReader({ db, now: systemClock, url: process.env["OLANVA_RATES_URL"] || undefined }),
+  ),
   every("security log", 5000, () => streamLog({ db, now: systemClock, secretKey: key })),
   every("marked leads", 15_000, () => sendMarks({ db, now: systemClock })),
-  every("weekly summaries", 5000, async () => void (await sendSummaries({ db, now: systemClock, secretKey: key, publicUrl: process.env["OLANVA_PUBLIC_URL"] ?? "", ...(mail ? { mail } : {}) }))),
+  every(
+    "weekly summaries",
+    5000,
+    async () =>
+      void (await sendSummaries({
+        db,
+        now: systemClock,
+        secretKey: key,
+        publicUrl: process.env["OLANVA_PUBLIC_URL"] ?? "",
+        ...(mail ? { mail } : {}),
+      })),
+  ),
   every("dedup prune", 3_600_000, async () => void (await pruneIngestDedup(db))),
   every("event prune", 3_600_000, () => pruneEvents(db, retentionDays)),
   every("rollup prune", 3_600_000, () => pruneRollups(db, rollupDays)),
@@ -83,6 +106,8 @@ if (port)
   createServer((req, res) => {
     const known = req.url === "/healthz" || req.url === "/readyz";
     const well = Date.now() - routing.ranAt() < 120_000;
-    res.writeHead(!known ? 404 : well ? 200 : 503).end(!known ? "" : well ? "ok" : "routing has not come round for two minutes");
+    res
+      .writeHead(!known ? 404 : well ? 200 : 503)
+      .end(!known ? "" : well ? "ok" : "routing has not come round for two minutes");
   }).listen(port);
 process.stdout.write("worker started\n");

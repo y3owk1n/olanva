@@ -28,7 +28,17 @@ export const calcomPeople = defineSource({
     return same(sent.toLowerCase(), hmac(secret, h.raw, "hex")) ? undefined : "bad signature";
   },
   hook(h, s) {
-    let body: { triggerEvent?: string; createdAt?: string; payload?: { uid?: unknown; type?: unknown; attendees?: Person[]; smsReminderNumber?: unknown; rescheduleUid?: unknown } };
+    let body: {
+      triggerEvent?: string;
+      createdAt?: string;
+      payload?: {
+        uid?: unknown;
+        type?: unknown;
+        attendees?: Person[];
+        smsReminderNumber?: unknown;
+        rescheduleUid?: unknown;
+      };
+    };
     try {
       body = JSON.parse(h.body);
     } catch {
@@ -41,8 +51,27 @@ export const calcomPeople = defineSource({
     if (!uid) return { rejected: "a booking with no id" };
     const who = p.attendees?.[0];
     const [firstName, ...rest] = (text(who?.name) ?? "").split(" ");
-    const traits = Object.fromEntries(Object.entries({ email: text(who?.email), phone: text(who?.phoneNumber) ?? text(p.smsReminderNumber), firstName, lastName: rest.join(" ") }).filter(([, v]) => v));
+    const traits = Object.fromEntries(
+      Object.entries({
+        email: text(who?.email),
+        phone: text(who?.phoneNumber) ?? text(p.smsReminderNumber),
+        firstName,
+        lastName: rest.join(" "),
+      }).filter(([, v]) => v),
+    );
     const at = Date.parse(body.createdAt ?? "");
-    return { events: [{ type: "track", event: s.event, dedupKey: uid, shared: true, ...(!Number.isNaN(at) && { timestamp: new Date(at).toISOString() }), properties: { form: text(p.type) ?? "Cal.com" }, context: { traits } }] };
+    return {
+      events: [
+        {
+          type: "track",
+          event: s.event,
+          dedupKey: uid,
+          shared: true,
+          ...(!Number.isNaN(at) && { timestamp: new Date(at).toISOString() }),
+          properties: { form: text(p.type) ?? "Cal.com" },
+          context: { traits },
+        },
+      ],
+    };
   },
 });

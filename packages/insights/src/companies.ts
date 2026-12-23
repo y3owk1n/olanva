@@ -3,7 +3,8 @@ import type { Tx } from "@olanva/db";
 import { gather, iso, roomy, type Window } from "./insights.js";
 
 // Mailboxes anyone can open say nothing about where someone works.
-const FREE = "^(gmail|googlemail|yahoo|ymail|hotmail|outlook|live|msn|icloud|me|mac|aol|proton|protonmail|pm|gmx|web|mail|zoho|fastmail|hey|yandex|qq|163|126|naver|tutanota)[.]|^example[.](com|org|net)$";
+const FREE =
+  "^(gmail|googlemail|yahoo|ymail|hotmail|outlook|live|msn|icloud|me|mac|aol|proton|protonmail|pm|gmx|web|mail|zoho|fastmail|hey|yandex|qq|163|126|naver|tutanota)[.]|^example[.](com|org|net)$";
 const MOST = 200;
 // People named for each company. The rest are only counted.
 const NAMED = 50;
@@ -25,13 +26,21 @@ export type Company = {
   currency: string | null;
 };
 
-const word = (domain: string) => domain.split(".")[0]!.replace(/[-_]/g, " ").replace(/^./, (c) => c.toUpperCase());
+const word = (domain: string) =>
+  domain
+    .split(".")[0]!
+    .replace(/[-_]/g, " ")
+    .replace(/^./, (c) => c.toUpperCase());
 const time = (at: string | null) => (at ? new Date(at).toISOString() : null);
 
 // B252: known people gathered by the company they work at: their work email's domain, or the
 // company they gave. total is how many companies there are, of which the ones here most lately are
 // listed. find looks through them all, by company, name or email.
-export async function companies(tx: Tx, w: Window, find = ""): Promise<{ days: number; total: number; companies: Company[] }> {
+export async function companies(
+  tx: Tx,
+  w: Window,
+  find = "",
+): Promise<{ days: number; total: number; companies: Company[] }> {
   const { ws } = w;
   await roomy(tx);
   await gather(tx, ws, ["order", "lead", "qualified", "won"], 0, w.to, w.money.currency, false);
@@ -50,7 +59,10 @@ export async function companies(tx: Tx, w: Window, find = ""): Promise<{ days: n
     from staff s join profiles p on p.workspace_id = ${ws} and p.id = s.profile_id and p.merged_into is null left join named n on n.company = lower(s.company)
     where coalesce(s.domain, lower(s.company)) is not null`);
   await tx.execute(sql`analyze ol_staff`);
-  const like = `%${find.trim().toLowerCase().replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  const like = `%${find
+    .trim()
+    .toLowerCase()
+    .replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
   const found = find.trim()
     ? sql`and c.key in (select key from ol_staff s where lower(concat_ws(' ', s.key, s.company, s.email)) like ${like}
         or s.id in (select profile_id from traits where workspace_id = ${ws} and name in ('name', 'first_name', 'firstName', 'last_name', 'lastName') and lower(value#>>'{}') like ${like}))`
@@ -63,7 +75,17 @@ export async function companies(tx: Tx, w: Window, find = ""): Promise<{ days: n
     select s.id, s.key, coalesce(h.visits, 0) as visits, h.last, g.stage, g.value from ol_staff s left join here h using (person) left join got g using (person) where h.person is not null or g.person is not null`);
   await tx.execute(sql`analyze ol_here`);
   const top = (
-    await tx.execute<{ key: string; name: string | null; domain: string | null; known: number; visits: number; last: string | null; stage: number | null; value: number; total: number }>(sql`
+    await tx.execute<{
+      key: string;
+      name: string | null;
+      domain: string | null;
+      known: number;
+      visits: number;
+      last: string | null;
+      stage: number | null;
+      value: number;
+      total: number;
+    }>(sql`
       with c as (select key, sum(visits)::int as visits, max(last) as last, max(stage) as stage, coalesce(sum(value), 0)::float8 as value from ol_here group by 1),
       top as (select c.*, count(*) over ()::int as total from c where true ${found} order by last desc nulls last, visits desc, key limit ${MOST})
       select top.*, s.name, s.domain, s.known from top join (select key, max(company) as name, max(domain) as domain, count(*)::int as known from ol_staff where key in (select key from top) group by 1) s using (key)
@@ -76,9 +98,21 @@ export async function companies(tx: Tx, w: Window, find = ""): Promise<{ days: n
   await tx.execute(sql`create temp table ol_named on commit drop as
     select * from (select s.id, s.key, s.email, h.last, row_number() over (partition by s.key order by h.last desc nulls last, s.id) as nth from ol_staff s left join ol_here h using (id) where s.key in ${keys}) x where nth <= ${NAMED}`);
   await tx.execute(sql`analyze ol_named`);
-  const text = (...names: string[]) => sql`coalesce(${sql.join(names.map((n) => sql`max(case when t.name = ${n} then t.value#>>'{}' end)`), sql`, `)})`;
+  const text = (...names: string[]) =>
+    sql`coalesce(${sql.join(
+      names.map((n) => sql`max(case when t.name = ${n} then t.value#>>'{}' end)`),
+      sql`, `,
+    )})`;
   const people = (
-    await tx.execute<{ key: string; id: string; email: string | null; last: string | null; full: string | null; given: string | null; family: string | null }>(sql`
+    await tx.execute<{
+      key: string;
+      id: string;
+      email: string | null;
+      last: string | null;
+      full: string | null;
+      given: string | null;
+      family: string | null;
+    }>(sql`
       select n.key, n.id::text as id, n.email, n.last, ${text("name")} as full, ${text("first_name", "firstName")} as given, ${text("last_name", "lastName")} as family
       from ol_named n left join traits t on t.workspace_id = ${ws} and t.profile_id = n.id and t.name in ('name', 'first_name', 'firstName', 'last_name', 'lastName')
       group by n.key, n.id, n.email, n.last, n.nth order by n.key, n.nth`)
@@ -102,10 +136,29 @@ export async function companies(tx: Tx, w: Window, find = ""): Promise<{ days: n
   const out = new Map(
     top.map((c) => [
       c.key,
-      { key: c.key, name: c.name ?? word(c.domain ?? c.key), domain: c.domain, known: c.known, people: [], visits: c.visits, days: Array(w.days).fill(0), lastSeenAt: time(c.last), pages: [], stage: STAGES[c.stage ?? 0]!, value: c.value, currency: w.money.currency } as Company,
+      {
+        key: c.key,
+        name: c.name ?? word(c.domain ?? c.key),
+        domain: c.domain,
+        known: c.known,
+        people: [],
+        visits: c.visits,
+        days: Array(w.days).fill(0),
+        lastSeenAt: time(c.last),
+        pages: [],
+        stage: STAGES[c.stage ?? 0]!,
+        value: c.value,
+        currency: w.money.currency,
+      } as Company,
     ]),
   );
-  for (const p of people) out.get(p.key)!.people.push({ id: p.id, name: p.full ?? ([p.given, p.family].filter(Boolean).join(" ") || null), email: p.email, lastSeenAt: time(p.last) });
+  for (const p of people)
+    out.get(p.key)!.people.push({
+      id: p.id,
+      name: p.full ?? ([p.given, p.family].filter(Boolean).join(" ") || null),
+      email: p.email,
+      lastSeenAt: time(p.last),
+    });
   for (const d of days) if (d.day >= 0 && d.day < w.days) out.get(d.key)!.days[d.day] = d.n;
   for (const p of pages) out.get(p.key)!.pages.push(p.page);
   return { days: w.days, total: top[0]!.total, companies: [...out.values()] };

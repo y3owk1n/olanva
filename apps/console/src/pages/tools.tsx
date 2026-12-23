@@ -8,14 +8,31 @@ import { TextField } from "@/components/text-field";
 import { Logo } from "@/components/logo";
 import { MakerBadge } from "@/components/maker-badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Spinner } from "@/components/ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { Permission } from "@olanva/plugin-kit/permissions";
 import { AllowTool } from "@/components/allow-tool";
-import { ApiFailure, type Connector, type InstalledPlugin, type Listed, type Module, type Overview, type StoppedTool, type Workspace } from "@/lib/api";
+import {
+  ApiFailure,
+  type Connector,
+  type InstalledPlugin,
+  type Listed,
+  type Module,
+  type Overview,
+  type StoppedTool,
+  type Workspace,
+} from "@/lib/api";
 import { plural } from "@/lib/format";
 import { useOverview } from "@/lib/overview";
 import { addFile, addLink, openFile, openLink, usePlugins, type Opened } from "@/lib/plugin-file";
@@ -57,29 +74,89 @@ const FOR: Record<string, string> = {
   sources: "Bring orders, people and closed sales in.",
 };
 
-function build(q: { modules: Module[]; connectors: Connector[]; listed: Listed[]; stopped: StoppedTool[]; plugins: InstalledPlugin[]; overview: Overview[]; workspaces: Workspace[] }): Tool[] {
+function build(q: {
+  modules: Module[];
+  connectors: Connector[];
+  listed: Listed[];
+  stopped: StoppedTool[];
+  plugins: InstalledPlugin[];
+  overview: Overview[];
+  workspaces: Workspace[];
+}): Tool[] {
   const uses = (name: string, kind: "destinations" | "sources"): Use[] =>
     q.workspaces.flatMap((ws) => {
       const o = q.overview.find((x) => x.id === ws.id);
-      const hits = kind === "destinations" ? o?.destinations.filter((d) => d.module === name).map((d) => d.name) : o?.sources.filter((s) => s.module === name).map((s) => s.id);
+      const hits =
+        kind === "destinations"
+          ? o?.destinations.filter((d) => d.module === name).map((d) => d.name)
+          : o?.sources.filter((s) => s.module === name).map((s) => s.id);
       return (hits ?? []).map((h) => ({ ws, to: `/w/${ws.id}/${kind}/${h}` }));
     });
   const tools = new Map<string, Tool>();
   // By maker as well as title, as anyone can call theirs what a built-in is called (B359).
   const key = (title: string, pkg: string | undefined) => `${pkg ?? ""} ${title}`;
-  for (const m of q.modules) tools.set(key(m.title, m.plugin?.package), { id: m.name, title: m.title, about: m.plugin ? (m.plugin.description ?? "Added by an admin") : does(m), sends: m, categories: [m.category], state: "ready", uses: uses(m.name, "destinations"), ...(m.plugin && { package: m.plugin.package }) });
+  for (const m of q.modules)
+    tools.set(key(m.title, m.plugin?.package), {
+      id: m.name,
+      title: m.title,
+      about: m.plugin ? (m.plugin.description ?? "Added by an admin") : does(m),
+      sends: m,
+      categories: [m.category],
+      state: "ready",
+      uses: uses(m.name, "destinations"),
+      ...(m.plugin && { package: m.plugin.package }),
+    });
   for (const c of q.connectors) {
     const plugin = c.plugin;
     const both = tools.get(key(c.title, plugin?.package));
     // Some tools take events and give them, such as HubSpot.
     if (both) {
-      Object.assign(both, { brings: c, about: "Events go out, records come in", categories: [...both.categories, "sources"], uses: [...both.uses, ...uses(c.name, "sources")] });
+      Object.assign(both, {
+        brings: c,
+        about: "Events go out, records come in",
+        categories: [...both.categories, "sources"],
+        uses: [...both.uses, ...uses(c.name, "sources")],
+      });
       continue;
     }
-    tools.set(key(c.title, plugin?.package), { id: c.name, title: c.title, about: c.about ?? (c.kind === "pull" ? "Brings its records in, every five minutes" : c.kind === "costs" ? "Brings in what your ads cost, to set against what they sold" : "Brings its events in, as they happen"), brings: c, categories: ["sources"], state: "ready", uses: uses(c.name, "sources"), ...(plugin && { package: plugin.package }) });
+    tools.set(key(c.title, plugin?.package), {
+      id: c.name,
+      title: c.title,
+      about:
+        c.about ??
+        (c.kind === "pull"
+          ? "Brings its records in, every five minutes"
+          : c.kind === "costs"
+            ? "Brings in what your ads cost, to set against what they sold"
+            : "Brings its events in, as they happen"),
+      brings: c,
+      categories: ["sources"],
+      state: "ready",
+      uses: uses(c.name, "sources"),
+      ...(plugin && { package: plugin.package }),
+    });
   }
-  for (const s of q.stopped) tools.set(`stopped:${s.name}`, { id: s.name, title: s.title, about: s.off ? "Turned off" : s.kind === "source" ? "It brings nothing in" : "Its events wait for up to a day", categories: [s.kind === "source" ? "sources" : "other"], state: s.off ? "off" : "stopped", package: s.package, uses: uses(s.name, s.kind === "source" ? "sources" : "destinations") });
-  for (const l of q.listed) tools.set(`listed:${l.package}:${l.name}`, { id: l.name, title: l.title, about: l.description, categories: [l.kind === "source" ? "sources" : l.category], state: "missing", package: l.package, listed: l, uses: [] });
+  for (const s of q.stopped)
+    tools.set(`stopped:${s.name}`, {
+      id: s.name,
+      title: s.title,
+      about: s.off ? "Turned off" : s.kind === "source" ? "It brings nothing in" : "Its events wait for up to a day",
+      categories: [s.kind === "source" ? "sources" : "other"],
+      state: s.off ? "off" : "stopped",
+      package: s.package,
+      uses: uses(s.name, s.kind === "source" ? "sources" : "destinations"),
+    });
+  for (const l of q.listed)
+    tools.set(`listed:${l.package}:${l.name}`, {
+      id: l.name,
+      title: l.title,
+      about: l.description,
+      categories: [l.kind === "source" ? "sources" : l.category],
+      state: "missing",
+      package: l.package,
+      listed: l,
+      uses: [],
+    });
   const titles = [...tools.values()].map((t) => t.title);
   for (const t of tools.values()) {
     if (titles.indexOf(t.title) !== titles.lastIndexOf(t.title)) t.twin = true;
@@ -117,7 +194,15 @@ export function Tools() {
   const tools = useMemo(
     () =>
       catalogue.data && connectors.data && listed.data && stopped.data && workspaces.data
-        ? build({ modules: catalogue.data, connectors: connectors.data, listed: listed.data, stopped: stopped.data, plugins: plugins.data?.plugins ?? [], overview: overview.data ?? [], workspaces: workspaces.data })
+        ? build({
+            modules: catalogue.data,
+            connectors: connectors.data,
+            listed: listed.data,
+            stopped: stopped.data,
+            plugins: plugins.data?.plugins ?? [],
+            overview: overview.data ?? [],
+            workspaces: workspaces.data,
+          })
         : undefined,
     [catalogue.data, connectors.data, listed.data, stopped.data, plugins.data, overview.data, workspaces.data],
   );
@@ -125,7 +210,11 @@ export function Tools() {
   const wanted = params.get("package");
   const open = tools?.find((t) => t.id === params.get("tool")) ?? tools?.find((t) => wanted && t.package === wanted);
   // One just added has no tool until it loads.
-  const target = open ? { tool: open } : wanted && plugins.data?.plugins.some((p) => p.package === wanted) ? { package: wanted } : undefined;
+  const target = open
+    ? { tool: open }
+    : wanted && plugins.data?.plugins.some((p) => p.package === wanted)
+      ? { package: wanted }
+      : undefined;
   // Kept while the panel slides away.
   const last = useRef(target);
   if (target) last.current = target;
@@ -135,21 +224,43 @@ export function Tools() {
   const failed = catalogue.error ?? connectors.error ?? workspaces.error;
 
   const text = search.trim().toLowerCase();
-  const shown = (tools ?? []).filter((t) => (filter === "all" || t.categories.includes(filter)) && (!text || `${t.title} ${t.about} ${t.package ?? ""}`.toLowerCase().includes(text)));
+  const shown = (tools ?? []).filter(
+    (t) =>
+      (filter === "all" || t.categories.includes(filter)) &&
+      (!text || `${t.title} ${t.about} ${t.package ?? ""}`.toLowerCase().includes(text)),
+  );
   const groups: { title: string; lede?: string | undefined; tools: Tool[] }[] = [
     { title: "Needs a look", tools: shown.filter((t) => t.state === "stopped") },
-    { title: "Updates", lede: "Nothing changes until you allow it.", tools: shown.filter((t) => t.newer && t.state !== "stopped") },
+    {
+      title: "Updates",
+      lede: "Nothing changes until you allow it.",
+      tools: shown.filter((t) => t.newer && t.state !== "stopped"),
+    },
     { title: "In use", tools: shown.filter((t) => t.state === "ready" && t.uses.length && !t.newer) },
     // The rest by the job they do.
-    ...Object.entries(FILTERS).map(([k, title]) => ({ title, lede: FOR[k], tools: shown.filter((t) => t.state === "ready" && !t.uses.length && !t.newer && (filter === "all" ? t.categories[0] : filter) === k) })),
+    ...Object.entries(FILTERS).map(([k, title]) => ({
+      title,
+      lede: FOR[k],
+      tools: shown.filter(
+        (t) => t.state === "ready" && !t.uses.length && !t.newer && (filter === "all" ? t.categories[0] : filter) === k,
+      ),
+    })),
     { title: "Turned off", tools: shown.filter((t) => t.state === "off" && !t.newer) },
     { title: admin ? "Install to use" : "An admin can add these", tools: shown.filter((t) => t.state === "missing") },
   ];
 
   return (
-    <Bare email={me.data.email} title="Tools" lede="Where your events can go, and the apps they can come from." action={admin && <AddYourOwn onPick={(pkg) => setParams({ package: pkg })} />}>
+    <Bare
+      email={me.data.email}
+      title="Tools"
+      lede="Where your events can go, and the apps they can come from."
+      action={admin && <AddYourOwn onPick={(pkg) => setParams({ package: pkg })} />}
+    >
       {failed ? (
-        <Failed error={failed} retry={() => void Promise.all([catalogue.refetch(), connectors.refetch(), workspaces.refetch()])} />
+        <Failed
+          error={failed}
+          retry={() => void Promise.all([catalogue.refetch(), connectors.refetch(), workspaces.refetch()])}
+        />
       ) : !tools ? null : (
         <>
           <div className="mb-8 flex flex-wrap items-center gap-3">
@@ -157,9 +268,22 @@ export function Tools() {
               <InputGroupAddon>
                 <Search />
               </InputGroupAddon>
-              <InputGroupInput type="text" aria-label="Search tools" placeholder={`Search ${tools.length} tools`} value={search} onChange={(e) => setSearch(e.target.value)} />
+              <InputGroupInput
+                type="text"
+                aria-label="Search tools"
+                placeholder={`Search ${tools.length} tools`}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
             </InputGroup>
-            <ToggleGroup type="single" value={filter} onValueChange={(v) => setFilter(v || "all")} aria-label="Kind of tool" spacing={1} className="flex-wrap">
+            <ToggleGroup
+              type="single"
+              value={filter}
+              onValueChange={(v) => setFilter(v || "all")}
+              aria-label="Kind of tool"
+              spacing={1}
+              className="flex-wrap"
+            >
               {Object.entries({ all: "All", ...FILTERS }).map(([k, label]) => (
                 <ToggleGroupItem key={k} value={k} className="rounded-md px-3">
                   {label}
@@ -174,7 +298,12 @@ export function Tools() {
                   <h2 className="text-lg font-semibold">{g.title}</h2>
                   {g.lede && <p className="text-sm text-muted-foreground">{g.lede}</p>}
                 </div>
-                <ul className={cn("grid gap-3 sm:grid-cols-2 lg:grid-cols-3", g.lede && "gap-2 max-sm:grid-cols-2 lg:grid-cols-4")}>
+                <ul
+                  className={cn(
+                    "grid gap-3 sm:grid-cols-2 lg:grid-cols-3",
+                    g.lede && "gap-2 max-sm:grid-cols-2 lg:grid-cols-4",
+                  )}
+                >
                   {g.tools.map((t) => (
                     <li key={`${t.state}:${t.id}`}>
                       <Tile tool={t} brief={!!g.lede} onOpen={() => setParams({ tool: t.id })} />
@@ -184,10 +313,20 @@ export function Tools() {
               </section>
             ),
           )}
-          {shown.length === 0 && <NoMatch search={search.trim()} admin={admin} onClear={() => (setSearch(""), setFilter("all"))} />}
+          {shown.length === 0 && (
+            <NoMatch search={search.trim()} admin={admin} onClear={() => (setSearch(""), setFilter("all"))} />
+          )}
         </>
       )}
-      <ToolSheet open={!!target} target={target ?? last.current} admin={admin} workspaces={workspaces.data ?? []} plugins={plugins.data?.plugins ?? []} everywhere={plugins.data?.workspaces ?? []} onClose={() => setParams({})} />
+      <ToolSheet
+        open={!!target}
+        target={target ?? last.current}
+        admin={admin}
+        workspaces={workspaces.data ?? []}
+        plugins={plugins.data?.plugins ?? []}
+        everywhere={plugins.data?.workspaces ?? []}
+        onClose={() => setParams({})}
+      />
     </Bare>
   );
 }
@@ -207,7 +346,18 @@ export function Port({ tool, className }: { tool: Pick<Tool, "state"> & { uses: 
           !wired && tool.state === "ready" && "[@media(hover:hover)]:group-hover:scale-x-100",
         )}
       />
-      <span className={cn("size-3 rounded-full border-2", fault ? "border-fault bg-card" : wired ? "border-flow bg-flow" : tool.state === "missing" || tool.state === "off" ? "border-dashed border-muted-foreground/60" : "border-muted-foreground/60")} />
+      <span
+        className={cn(
+          "size-3 rounded-full border-2",
+          fault
+            ? "border-fault bg-card"
+            : wired
+              ? "border-flow bg-flow"
+              : tool.state === "missing" || tool.state === "off"
+                ? "border-dashed border-muted-foreground/60"
+                : "border-muted-foreground/60",
+        )}
+      />
     </span>
   );
 }
@@ -231,7 +381,12 @@ function Tile({ tool, brief, onOpen }: { tool: Tool; brief: boolean; onOpen: () 
       )}
     >
       <Port tool={tool} className={brief ? "max-sm:w-7" : "mt-1.5"} />
-      <Logo name={tool.id} title={tool.title} icon={/webhook/.test(tool.id) ? Webhook : undefined} className={brief ? "size-8 max-sm:hidden" : "mt-0.5"} />
+      <Logo
+        name={tool.id}
+        title={tool.title}
+        icon={/webhook/.test(tool.id) ? Webhook : undefined}
+        className={brief ? "size-8 max-sm:hidden" : "mt-0.5"}
+      />
       <span className="min-w-0 flex-1">
         <span className={cn("block", brief ? "leading-snug font-medium" : "font-semibold")}>{tool.title}</span>
         {tool.package && (
@@ -241,7 +396,11 @@ function Tile({ tool, brief, onOpen }: { tool: Tool; brief: boolean; onOpen: () 
           </span>
         )}
         {tool.newer && <span className="mt-0.5 block text-sm text-muted-foreground">Version {tool.newer} is out</span>}
-        {!brief && !tool.newer && <span className="mt-0.5 line-clamp-2 block text-sm text-muted-foreground">{tool.state === "ready" && tool.uses.length ? `Used by ${usedBy(tool.uses)}` : tool.about}</span>}
+        {!brief && !tool.newer && (
+          <span className="mt-0.5 line-clamp-2 block text-sm text-muted-foreground">
+            {tool.state === "ready" && tool.uses.length ? `Used by ${usedBy(tool.uses)}` : tool.about}
+          </span>
+        )}
       </span>
     </button>
   );
@@ -254,7 +413,9 @@ function NoMatch({ search, admin, onClear }: { search: string; admin: boolean; o
       <EmptyHeader>
         <EmptyTitle>{search ? `No tool called ${search}` : "Nothing of this kind"}</EmptyTitle>
         <EmptyDescription>
-          {admin ? "Make it yourself, with no code, if it takes events at a web address." : "If it takes a webhook, set up Webhook and shape each field to what it expects."}
+          {admin
+            ? "Make it yourself, with no code, if it takes events at a web address."
+            : "If it takes a webhook, set up Webhook and shape each field to what it expects."}
           {search && !admin && " Or ask an admin to add it."}
         </EmptyDescription>
       </EmptyHeader>
@@ -267,7 +428,13 @@ function NoMatch({ search, admin, onClear }: { search: string; admin: boolean; o
             <Link to="/tools/make">Make it</Link>
           </Button>
         )}
-        {search && !admin && <CopyButton value={`Could you add ${search} to Olanva? We'd like to send our events to it. Tools are added at ${location.origin}/tools`} label="Copy a request for an admin" text="Copy request" />}
+        {search && !admin && (
+          <CopyButton
+            value={`Could you add ${search} to Olanva? We'd like to send our events to it. Tools are added at ${location.origin}/tools`}
+            label="Copy a request for an admin"
+            text="Copy request"
+          />
+        )}
       </EmptyContent>
     </Empty>
   );
@@ -345,9 +512,21 @@ function AddYourOwn({ onPick }: { onPick: (pkg: string) => void }) {
           >
             <DialogHeader>
               <DialogTitle>Add from a link</DialogTitle>
-              <DialogDescription>For a plugin its maker shares, such as on its GitHub releases page. You see what it does before it is added.</DialogDescription>
+              <DialogDescription>
+                For a plugin its maker shares, such as on its GitHub releases page. You see what it does before it is
+                added.
+              </DialogDescription>
             </DialogHeader>
-            <TextField label="Link to its file" name="link" type="url" placeholder="https://github.com/acme/plugin/releases/download/v1.0.0/plugin.tgz" hint="It ends in .tgz or .json." required maxLength={2000} autoFocus />
+            <TextField
+              label="Link to its file"
+              name="link"
+              type="url"
+              placeholder="https://github.com/acme/plugin/releases/download/v1.0.0/plugin.tgz"
+              hint="It ends in .tgz or .json."
+              required
+              maxLength={2000}
+              autoFocus
+            />
             {wrong && (
               <p role="alert" className="text-sm text-destructive">
                 {wrong}
@@ -368,11 +547,16 @@ function AddYourOwn({ onPick }: { onPick: (pkg: string) => void }) {
               <DialogTitle>Add your own tool</DialogTitle>
               <DialogDescription>For anything that isn&apos;t listed here.</DialogDescription>
             </DialogHeader>
-            <Link to="/tools/make" className="group flex items-start gap-4 rounded-lg border bg-card p-4 outline-none transition-colors duration-150 hover:border-foreground/30 focus-visible:ring-[3px] focus-visible:ring-ring/50">
+            <Link
+              to="/tools/make"
+              className="group flex items-start gap-4 rounded-lg border bg-card p-4 outline-none transition-colors duration-150 hover:border-foreground/30 focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            >
               <SquarePen className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden />
               <span>
                 <span className="block font-semibold">Make one</span>
-                <span className="block text-sm text-muted-foreground">No code. Say where it takes events and pick what it gets, or paste the example from its docs.</span>
+                <span className="block text-sm text-muted-foreground">
+                  No code. Say where it takes events and pick what it gets, or paste the example from its docs.
+                </span>
               </span>
             </Link>
             <label
@@ -383,12 +567,21 @@ function AddYourOwn({ onPick }: { onPick: (pkg: string) => void }) {
                 setOver(false);
                 void look(e.dataTransfer.files[0]);
               }}
-              className={cn("flex cursor-pointer items-start gap-4 rounded-lg border border-dashed p-4 transition-colors duration-150 hover:border-foreground/30 has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50", over && "border-flow bg-flow-soft")}
+              className={cn(
+                "flex cursor-pointer items-start gap-4 rounded-lg border border-dashed p-4 transition-colors duration-150 hover:border-foreground/30 has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50",
+                over && "border-flow bg-flow-soft",
+              )}
             >
-              {busy ? <Spinner className="mt-0.5 size-5 shrink-0" /> : <Upload className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden />}
+              {busy ? (
+                <Spinner className="mt-0.5 size-5 shrink-0" />
+              ) : (
+                <Upload className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden />
+              )}
               <span>
                 <span className="block font-semibold">Use a file</span>
-                <span className="block text-sm text-muted-foreground">A tool someone shared with you, or a plugin a developer packed. Drop it here, or choose it.</span>
+                <span className="block text-sm text-muted-foreground">
+                  A tool someone shared with you, or a plugin a developer packed. Drop it here, or choose it.
+                </span>
               </span>
               <input
                 type="file"
@@ -407,7 +600,11 @@ function AddYourOwn({ onPick }: { onPick: (pkg: string) => void }) {
             )}
             <p className="text-sm text-muted-foreground">
               Or{" "}
-              <button type="button" onClick={() => (setLinking(true), setWrong(""))} className="rounded-sm underline underline-offset-4 outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50">
+              <button
+                type="button"
+                onClick={() => (setLinking(true), setWrong(""))}
+                className="rounded-sm underline underline-offset-4 outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              >
                 add one from a link
               </button>
               .

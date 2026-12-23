@@ -25,6 +25,8 @@ marketer (D41).
   migration. Copy `packages/db/migrations/0002_rls.sql`.
 - After changing what an integration declares, run `pnpm readmes`. It rewrites its
   README below the mark.
+- `pnpm format` lays the code out (Oxfmt) and `pnpm lint` finds mistakes (Oxlint). Don't
+  format by hand. A rule turned off for one line says why.
 - Run `pnpm test` in a package, not bare `vitest`, so types are checked too.
 
 ## Commits
@@ -42,6 +44,6 @@ and `build`. The scope is the package, page or tool. One change per commit, on
 
 ## Done means
 
-`pnpm turbo run typecheck build` passes, the package's tests pass, and for
+`pnpm check` and `pnpm turbo run typecheck build` pass, the package's tests pass, and for
 anything seen, the browser tests in `e2e` pass and you looked at it. `test:all` tries
 the console in every browser too, for a release.

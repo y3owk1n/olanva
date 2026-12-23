@@ -17,12 +17,31 @@ export type Client = {
   del: (path: string) => Promise<{ status: number; body: any; text: string }>;
 };
 
-export async function harness(now: () => Date = () => new Date(), vendorFetch?: typeof fetch, plugins?: (db: TestDatabase["db"]) => NonNullable<ApiDeps["plugins"]>, index?: ApiDeps["index"], remember?: ApiDeps["remember"]) {
+export async function harness(
+  now: () => Date = () => new Date(),
+  vendorFetch?: typeof fetch,
+  plugins?: (db: TestDatabase["db"]) => NonNullable<ApiDeps["plugins"]>,
+  index?: ApiDeps["index"],
+  remember?: ApiDeps["remember"],
+) {
   const t: TestDatabase = await freshDatabase();
   const auth = createAuth({ pool: t.db.$client, secret: randomBytes(32).toString("hex"), baseURL: ORIGIN });
   const secretKey = randomBytes(32);
   const tail = new Tail(t.db);
-  const app = createApi({ db: t.db, auth, catalogue, secretKey, publicUrl: ORIGIN, collectorUrl: "https://collect.test", now, tail, ...(vendorFetch && { fetch: vendorFetch }), ...(plugins && { plugins: plugins(t.db) }), ...(index && { index }), ...(remember && { remember }) });
+  const app = createApi({
+    db: t.db,
+    auth,
+    catalogue,
+    secretKey,
+    publicUrl: ORIGIN,
+    collectorUrl: "https://collect.test",
+    now,
+    tail,
+    ...(vendorFetch && { fetch: vendorFetch }),
+    ...(plugins && { plugins: plugins(t.db) }),
+    ...(index && { index }),
+    ...(remember && { remember }),
+  });
 
   const call = (headers: Record<string, string>) => async (method: string, path: string, body?: unknown) => {
     const res = await app.request(path, {
@@ -43,36 +62,56 @@ export async function harness(now: () => Date = () => new Date(), vendorFetch?: 
     const c = call(headers);
     // A draft save without a revision uses the current one, as a client that just loaded it would.
     const put = async (p: string, b?: unknown) => {
-      if (p.endsWith("/draft") && b && typeof b === "object" && !("revision" in b)) b = { ...b, revision: (await c("GET", p)).body?.revision };
+      if (p.endsWith("/draft") && b && typeof b === "object" && !("revision" in b))
+        b = { ...b, revision: (await c("GET", p)).body?.revision };
       return c("PUT", p, b ?? {});
     };
-    return { email, headers, get: (p) => c("GET", p), post: (p, b) => c("POST", p, b ?? {}), put, patch: (p, b) => c("PATCH", p, b ?? {}), del: (p) => c("DELETE", p) };
+    return {
+      email,
+      headers,
+      get: (p) => c("GET", p),
+      post: (p, b) => c("POST", p, b ?? {}),
+      put,
+      patch: (p, b) => c("PATCH", p, b ?? {}),
+      del: (p) => c("DELETE", p),
+    };
   };
 
   // A user created server-side, as `olanva admin create` does, then signed in over HTTP.
   async function user(name: string, opts: { admin?: boolean; password?: string } = {}): Promise<Client> {
     const email = `${name}-${randomBytes(3).toString("hex")}@shop.example`;
     const password = opts.password ?? randomBytes(16).toString("hex");
-    await auth.api.createUser({ body: { email, password, name, role: opts.admin ? "admin" : "user", data: { emailVerified: true } } });
+    await auth.api.createUser({
+      body: { email, password, name, role: opts.admin ? "admin" : "user", data: { emailVerified: true } },
+    });
     const res = await app.request("/api/auth/sign-in/email", {
       method: "POST",
       headers: { origin: ORIGIN, "content-type": "application/json" },
       body: JSON.stringify({ email, password }),
     });
     if (res.status !== 200) throw new Error(`sign in failed: ${res.status} ${await res.text()}`);
-    const cookie = res.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+    const cookie = res.headers
+      .getSetCookie()
+      .map((c) => c.split(";")[0])
+      .join("; ");
     return client(email, { cookie, origin: ORIGIN });
   }
 
   // A workspace whose owner is a fresh user, with the other members given.
-  async function workspace(roles: Record<string, { role: "owner" | "marketer" | "privacy" | "viewer" | "reports"; approver?: boolean }> = {}) {
+  async function workspace(
+    roles: Record<string, { role: "owner" | "marketer" | "privacy" | "viewer" | "reports"; approver?: boolean }> = {},
+  ) {
     const admin = await user("admin", { admin: true });
     const created = await admin.post("/api/v1/workspaces", { name: `Shop ${randomBytes(3).toString("hex")}` });
     const ws = created.body.workspace.id as string;
     const out: Record<string, Client> = { owner: admin };
     for (const [name, r] of Object.entries(roles)) {
       const u = await user(name);
-      const set = await admin.put(`/api/v1/w/${ws}/members`, { email: u.email, role: r.role, approver: r.approver ?? false });
+      const set = await admin.put(`/api/v1/w/${ws}/members`, {
+        email: u.email,
+        role: r.role,
+        approver: r.approver ?? false,
+      });
       if (set.status !== 200) throw new Error(`member ${name}: ${set.text}`);
       out[name] = u;
     }

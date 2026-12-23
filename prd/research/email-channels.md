@@ -4,18 +4,18 @@ All sources read 2026-12-21. Primary sources only (vendor docs, API reference, O
 
 ## Cross-provider summary
 
-| | SES v2 | Resend | Postmark |
-|---|---|---|---|
-| Send | `POST https://email.{region}.amazonaws.com/v2/email/outbound-emails` | `POST https://api.resend.com/emails` | `POST https://api.postmarkapp.com/email` |
-| Auth | SigV4, service `ses`, region e.g. `us-east-1` | `Authorization: Bearer re_...` (+ `User-Agent` required) | `X-Postmark-Server-Token` |
-| Custom headers | `Content.Simple.Headers: [{Name, Value}]` | `headers: {name: value}` | `Headers: [{Name, Value}]` |
-| Idempotency | none | `Idempotency-Key` header, 24h | none |
-| Returned id | `MessageId` | `id` | `MessageID` |
-| Webhook id field | `mail.messageId` | `data.email_id` | `MessageID` |
-| Webhook auth | SNS RSA signature (cert fetched from SigningCertURL) | Svix HMAC-SHA256 | Basic auth in URL, custom headers, IP allowlist. No HMAC |
-| Hard bounce | `bounce.bounceType == "Permanent"` | `data.bounce.type == "Permanent"` | `RecordType "Bounce"`, `Type "HardBounce"` (TypeCode 1) |
-| Complaint | `eventType "Complaint"` | `type "email.complained"` | `RecordType "SpamComplaint"` |
-| Provider suppression | account-level list (bounce+complaint), accepted then Bounce or Complaint event with subtype `OnAccountSuppressionList` | team-wide list, `email.suppressed` event | per message stream, send rejected with ErrorCode 406 |
+|                      | SES v2                                                                                                                 | Resend                                                   | Postmark                                                 |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- | -------------------------------------------------------- |
+| Send                 | `POST https://email.{region}.amazonaws.com/v2/email/outbound-emails`                                                   | `POST https://api.resend.com/emails`                     | `POST https://api.postmarkapp.com/email`                 |
+| Auth                 | SigV4, service `ses`, region e.g. `us-east-1`                                                                          | `Authorization: Bearer re_...` (+ `User-Agent` required) | `X-Postmark-Server-Token`                                |
+| Custom headers       | `Content.Simple.Headers: [{Name, Value}]`                                                                              | `headers: {name: value}`                                 | `Headers: [{Name, Value}]`                               |
+| Idempotency          | none                                                                                                                   | `Idempotency-Key` header, 24h                            | none                                                     |
+| Returned id          | `MessageId`                                                                                                            | `id`                                                     | `MessageID`                                              |
+| Webhook id field     | `mail.messageId`                                                                                                       | `data.email_id`                                          | `MessageID`                                              |
+| Webhook auth         | SNS RSA signature (cert fetched from SigningCertURL)                                                                   | Svix HMAC-SHA256                                         | Basic auth in URL, custom headers, IP allowlist. No HMAC |
+| Hard bounce          | `bounce.bounceType == "Permanent"`                                                                                     | `data.bounce.type == "Permanent"`                        | `RecordType "Bounce"`, `Type "HardBounce"` (TypeCode 1)  |
+| Complaint            | `eventType "Complaint"`                                                                                                | `type "email.complained"`                                | `RecordType "SpamComplaint"`                             |
+| Provider suppression | account-level list (bounce+complaint), accepted then Bounce or Complaint event with subtype `OnAccountSuppressionList` | team-wide list, `email.suppressed` event                 | per message stream, send rejected with ErrorCode 406     |
 
 ---
 
@@ -68,12 +68,14 @@ Response `200 {"MessageId": "..."}`. Every event carries the same value in `mail
 ### 1.3 Events (configuration set, SNS, HTTPS)
 
 Setup:
+
 1. Create a configuration set and an event destination with `SnsDestination: { TopicArn }` and `MatchingEventTypes` from `SEND | REJECT | BOUNCE | COMPLAINT | DELIVERY | OPEN | CLICK | RENDERING_FAILURE | DELIVERY_DELAY | SUBSCRIPTION`. Source: https://docs.aws.amazon.com/ses/latest/APIReference-V2/API_EventDestinationDefinition.html
 2. Topic must be **Standard** (FIFO not supported). Topic policy must allow `ses.amazonaws.com` to `sns:Publish`, conditioned on `AWS:SourceAccount` and `AWS:SourceArn` = the configuration set ARN. Source: https://docs.aws.amazon.com/ses/latest/dg/event-publishing-add-event-destination-sns.html
 3. Subscribe our HTTPS URL to the topic. SNS POSTs a `SubscriptionConfirmation`. We must GET the `SubscribeURL` (or call `ConfirmSubscription` with `Token`). No notifications flow until confirmed. Source: https://docs.aws.amazon.com/sns/latest/dg/SendMessageToHttp.prepare.html
 4. Send with `ConfigurationSetName` (or make it the identity default).
 
 SNS HTTP delivery facts (same SendMessageToHttp.prepare page):
+
 - Headers `x-amz-sns-message-type` (`SubscriptionConfirmation | Notification | UnsubscribeConfirmation`), `x-amz-sns-message-id`, `x-amz-sns-topic-arn`, `x-amz-sns-subscription-arn`.
 - `Content-Type: text/plain; charset=UTF-8` even though the body is JSON. Read raw text and `JSON.parse`. (Can be changed via delivery policy `headerContentType`, see retries page below.)
 - Endpoint must answer within about 15 s with a 2xx. Default retry for HTTP/S is 3 retries, 20 s apart. Use `x-amz-sns-message-id` to dedupe retries.
@@ -97,6 +99,7 @@ SNS envelope (Notification). The SES event is a **JSON string inside `Message`**
 ```
 
 **SNS signature verification** (https://docs.aws.amazon.com/sns/latest/dg/sns-verify-signature-of-message-verify-message-signature.html and https://docs.aws.amazon.com/sns/latest/dg/sns-verify-signature-of-message.html):
+
 - String to sign is `Key\nValue\n` pairs in this fixed byte-sorted order, ending with a single trailing `\n`:
   - Notification: `Message`, `MessageId`, `Subject` (only if present), `Timestamp`, `TopicArn`, `Type`.
   - SubscriptionConfirmation / UnsubscribeConfirmation: `Message`, `MessageId`, `SubscribeURL`, `Timestamp`, `Token`, `TopicArn`, `Type`.
@@ -108,6 +111,7 @@ SNS envelope (Notification). The SES event is a **JSON string inside `Message`**
 - Leave SNS "raw message delivery" off, since the signed envelope is what we verify. (Inference, not stated in docs.)
 
 Event JSON (inside `Message`). Field lists: https://docs.aws.amazon.com/ses/latest/dg/event-publishing-retrieving-sns-contents.html. Examples: https://docs.aws.amazon.com/ses/latest/dg/event-publishing-retrieving-sns-examples.html
+
 - `eventType`: `Bounce | Complaint | Delivery | Send | Reject | Open | Click | Rendering Failure | DeliveryDelay | Subscription`. (Identity-level feedback notifications use `notificationType` instead and carry no tags. Use event publishing.)
 - Common `mail` object: `messageId`, `destination[]`, `timestamp`, `source`, `tags{}`, `headers[]`, `commonHeaders`.
 
@@ -149,6 +153,7 @@ Event JSON (inside `Message`). Field lists: https://docs.aws.amazon.com/ses/late
 ### 1.4 Hard vs soft bounce, complaint
 
 Source: contents page above, "Bounce types".
+
 - **Hard**: `bounceType == "Permanent"`. Subtypes `General`, `NoEmail`, `Suppressed` (global list), `OnAccountSuppressionList`, `EmailValidationSuppressed`, `OnTenantSuppressionList`. The last three were never attempted and do not count toward bounce rate.
 - **Soft**: `bounceType == "Transient"` (`General`, `AutoReply`, `MailboxFull`, `MessageTooLarge`, `CustomTimeoutExceeded`, `ContentRejected`, `AttachmentRejected`). SES only publishes Transient after it has stopped retrying. `AutoReply` means it actually reached the mailbox.
 - `Undetermined`/`Undetermined`: treat as soft.
@@ -158,6 +163,7 @@ Source: contents page above, "Bounce types".
 ### 1.5 Provider suppression
 
 Source: https://docs.aws.amazon.com/ses/latest/dg/sending-email-suppression-list.html
+
 - Accounts created after 2019-11-25 have the account-level list on by default for BOUNCE and COMPLAINT. Per region.
 - Sending to a suppressed address: **SES accepts the call (200 + MessageId) but does not send**. We then get a Bounce event with `bounceSubType: OnAccountSuppressionList`, or a Complaint event with `complaintSubType: OnAccountSuppressionList` (contents page above). Neither is a fresh bounce or complaint, so do not count them as new signals. It still counts toward daily quota.
 - Only hard bounces are added. Entries stay until removed (or 90 days after an account pause).
@@ -271,6 +277,7 @@ So opens carry no IP/user agent/timestamp beyond `created_at`, and no bot flag.
 ### 2.4 Hard vs soft, complaint
 
 Source: https://resend.com/docs/dashboard/emails/email-bounces
+
 - `bounce.type`: `Permanent` (hard: `General`, `NoEmail`), `Transient` (soft: `General`, `MailboxFull`, `MessageTooLarge`, `ContentRejected`, `AttachmentRejected`), `Undetermined`.
 - Conflict: the `email.bounced` page lists `Permanent, Temporary` as examples and `MessageRejected` as a subtype, and the event-types page says `email.bounced` fires on permanent rejection. Treat anything other than `Permanent` as soft. Soft failures may arrive as `email.delivery_delayed` instead.
 - These names mirror SES (Resend's example payloads carry SES-style text). Inference only.
@@ -279,6 +286,7 @@ Source: https://resend.com/docs/dashboard/emails/email-bounces
 ### 2.5 Suppression
 
 Source: https://resend.com/docs/dashboard/emails/email-suppressions
+
 - Team-wide across all domains. Added on hard bounce, complaint, or manually. No expiry.
 - Sends to suppressed addresses are skipped and logged as `suppressed`, and fire `email.suppressed`. What the send API returns in that case is not documented (**UNVERIFIED**, likely 200 with an id).
 - Removal via dashboard or API (up to 100 at a time). Re-suppressed on next bounce or complaint.
@@ -375,6 +383,7 @@ Note the recipient field name differs: `Email` on Bounce/SpamComplaint, `Recipie
 ### 3.4 Hard vs soft, complaint
 
 Source: https://postmarkapp.com/developer/api/bounce-api (bounce types table)
+
 - Documented: `HardBounce` (1) is hard, `SoftBounce` (4096) and `Transient` (2) are soft. The per-event `Inactive` flag says whether Postmark deactivated the address. Use `Inactive` as the hard-bounce switch.
 - Our grouping (inference from the type descriptions, not a Postmark classification): treat `BadEmailAddress` (100000) and `ManuallyDeactivated` (100002) as hard. Treat `DnsError` (256), `AutoResponder` (64), `Unknown` (2048), `ChallengeVerification` (16384), `Blocked` (100006), `DMARCPolicy` (100009) as soft unless `Inactive` is true.
 - Complaint: separate `RecordType: "SpamComplaint"` webhook (Type `SpamComplaint`, 100001). `SpamNotification` (512) is a spam-filter bounce, not a user complaint.
@@ -383,6 +392,7 @@ Source: https://postmarkapp.com/developer/api/bounce-api (bounce types table)
 ### 3.5 Suppression ("inactive recipients")
 
 Sources: https://postmarkapp.com/developer/api/suppressions-api, subscription-change-webhook page, https://postmarkapp.com/developer/api/overview
+
 - Per **message stream**. Reasons `HardBounce`, `SpamComplaint`, `ManualSuppression` (also used for Postmark-managed unsubscribes).
 - Sending to an inactive address is **rejected at the API**: HTTP 422, `ErrorCode 406` (inactive recipient). Since no MessageID is issued, we infer no webhook follows. Record the outcome from the API response.
 - HardBounce suppressions can be deleted (reactivates). SpamComplaint suppressions cannot.
@@ -392,6 +402,7 @@ Sources: https://postmarkapp.com/developer/api/suppressions-api, subscription-ch
 ### 3.6 Errors
 
 Source: https://postmarkapp.com/developer/api/overview
+
 - Body `{"ErrorCode": 300, "Message": "..."}`. Code also in `X-PM-ApiErrorCode` header.
 - HTTP: 401 bad token, 413 too large, 415 missing headers, 422 validation (check `ErrorCode`), 429 rate limited, 500 server error, 503 planned outage.
 - Useful ErrorCodes (all HTTP 422): 300 invalid send request, 406 inactive recipient, 410 batch over 500, 413 "This account is not approved to send email" (not the same as HTTP 413), 1480 IP not allowed.
@@ -402,6 +413,7 @@ Source: https://postmarkapp.com/developer/api/overview
 ## 4. One-click unsubscribe requirements
 
 RFC 8058, https://www.rfc-editor.org/rfc/rfc8058.html:
+
 - Sec 3.1: `List-Unsubscribe` MUST contain one HTTPS URI (may also have a mailto). `List-Unsubscribe-Post` MUST contain the single key/value `List-Unsubscribe=One-Click`.
 - Sec 3.1: The URI MUST carry enough info to identify the recipient and list. It SHOULD include an opaque or hard-to-forge component, and the server SHOULD verify it. The POST MUST NOT include cookies, HTTP auth, or other context. Sender MUST NOT answer with an HTTPS redirect.
 - Sec 3.2: Receiver POSTs the `List-Unsubscribe-Post` value as body. SHOULD be `multipart/form-data`, MAY be `application/x-www-form-urlencoded`. **Our handler must accept both** and must not require a CSRF token or session.
@@ -421,20 +433,24 @@ List-Unsubscribe=One-Click
 ```
 
 Google, https://support.google.com/a/answer/81126 and FAQ https://support.google.com/a/answer/14229414:
+
 - Senders of 5,000+ messages/day to Gmail (since 2024-02-01): marketing and subscribed messages must support one-click unsubscribe with both headers per RFC 8058, plus a visible unsubscribe link in the body (link need not be one-click).
 - SPF and DKIM, and DMARC (`p=none` is fine). TLS. Spam rate under 0.10%, never 0.30%.
 - FAQ: fulfil unsubscribes within 48 hours. "Transactional messages are excluded from this requirement." mailto links "don't meet our one-click unsubscribe requirement". Include one HTTPS URL.
 
 Yahoo, https://senders.yahooinc.com/best-practices/:
+
 - SPF and DKIM, DMARC at least `p=none` and DMARC must pass.
 - Functioning list-unsubscribe header supporting one-click for marketing and subscribed messages. RFC 8058 POST "highly recommended". Honour unsubscribes within 2 days. Spam rate below 0.3%.
 
 DKIM coverage per provider:
+
 - **UNVERIFIED for SES, Resend and Postmark.** None of their docs list which headers their managed DKIM signs. SES says its own subscription management works with Easy DKIM, which implies its signer covers these headers when SES adds them, but nothing says the same for custom headers.
 - Check once per provider by sending to a test mailbox and reading the `h=` tag of the `DKIM-Signature` header. Both `list-unsubscribe` and `list-unsubscribe-post` must appear.
 - Nodemailer's DKIM signer covers both by default (see 5).
 
 Checklist for our unsubscribe endpoint:
+
 - HTTPS, POST, accepts urlencoded and multipart, body `List-Unsubscribe=One-Click`.
 - Token in path identifies recipient + list. Sign the token (HMAC) so it cannot be forged.
 - 200 with no redirect. Idempotent. No auth or cookies required.
@@ -445,17 +461,20 @@ Checklist for our unsubscribe endpoint:
 ## 5. Plain SMTP
 
 nodemailer from the npm registry, https://registry.npmjs.org/nodemailer/latest, and the published tarball:
+
 - Latest **10.6.8**, published 2026-12-19. License field **`MIT-0`**. The LICENSE file in the tarball has MIT wording without the attribution condition, consistent with MIT-0.
 - **Zero runtime dependencies.** `engines: node >=20`. `"type": "module"` with ESM and CJS exports. Ships its own types (`types: ./dist/cjs/nodemailer.d.ts`), so `@types/nodemailer` is not needed. (`@types/nodemailer` latest is 8.0.2 per https://registry.npmjs.org/@types/nodemailer/latest, two majors behind.) Unpacked 1.9 MB, 165 files.
 - Built-in DKIM signer. Default signed headers include `List-Unsubscribe` and `List-Unsubscribe-Post`, with a source comment citing RFC 8058 (`dist/esm/dkim/sign.js` lines 27-34 in 10.6.8).
 - nodemailer.com doc pages for DKIM and list headers returned 404 today, so behaviour above is from source, not docs.
 
 Recommendation: **a dependency is warranted for SMTP.**
+
 - Hand-rolling SMTP means STARTTLS/implicit TLS, AUTH (PLAIN/LOGIN/XOAUTH2), pipelining, dot-stuffing, MIME multipart/alternative, RFC 2047 header encoding, line folding, quoted-printable, and DKIM relaxed canonicalisation. That is a lot of surface to get wrong.
 - nodemailer is MIT-0 and dependency-free, so supply-chain cost is one package.
 - Pin the exact version.
 
 SMTP considerations (the DKIM point is from RFC 8058. The rest is general SMTP practice from RFC 5321/3464, not re-read today, so treat as inference):
+
 - If our SMTP relay does not DKIM-sign for us, sign in-process with our domain key so the unsubscribe headers are covered.
 - SMTP gives no delivery, open, click, or complaint webhooks. Only synchronous accept/reject: 5xx is a hard failure, 4xx is retry-later. Async bounces arrive as DSN emails to the Return-Path, which would need an inbound mailbox and DSN parsing (out of scope, so SMTP-module events are limited to "accepted" or "rejected").
 - Use the queue id or our own `Message-ID` header as the provider id.

@@ -12,7 +12,17 @@ import { catalogue } from "@olanva/destinations";
 import { createIngest } from "@olanva/ingest";
 import { Plugins } from "@olanva/plugins";
 import { freshBucket, freshDatabase, seedSource, testS3 } from "@olanva/testkit";
-import { deliverDue, evaluateAudiences, flushRawLog, pullSources, routeBatch, runPrivacy, runReplay, runWarehouses, VersionCache } from "@olanva/worker";
+import {
+  deliverDue,
+  evaluateAudiences,
+  flushRawLog,
+  pullSources,
+  routeBatch,
+  runPrivacy,
+  runReplay,
+  runWarehouses,
+  VersionCache,
+} from "@olanva/worker";
 
 const consoleDir = fileURLToPath(new URL("../../apps/console/dist", import.meta.url));
 
@@ -42,13 +52,30 @@ export async function startConsole(vendorFetch?: typeof fetch, company?: string)
   // The worker here shares this process, so what the api loads it sends with.
   const pluginDir = await mkdtemp(join(tmpdir(), "olanva-e2e-plugins-"));
   const plugins = new Plugins(t.db, { dir: pluginDir });
-  const app = createApi({ db: t.db, plugins, auth, catalogue, secretKey, publicUrl: url, now, tail, consoleDir, collectorUrl, ...(vendorFetch && { fetch: vendorFetch }), ...(company && { sso: { name: company, only: false, groups: "groups" } }) });
+  const app = createApi({
+    db: t.db,
+    plugins,
+    auth,
+    catalogue,
+    secretKey,
+    publicUrl: url,
+    now,
+    tail,
+    consoleDir,
+    collectorUrl,
+    ...(vendorFetch && { fetch: vendorFetch }),
+    ...(company && { sso: { name: company, only: false, groups: "groups" } }),
+  });
   const server = serve({ fetch: app.fetch, port, hostname: "127.0.0.1" });
   await new Promise((r) => server.once("listening", r));
   const ingest = createIngest(t.db, { secretKey });
   // An app calling a webhook address the console showed.
   const hook = (address: string, headers: Record<string, string>, body: string) =>
-    ingest.request(new URL(address).pathname, { method: "POST", headers: { "content-type": "application/json", ...headers }, body });
+    ingest.request(new URL(address).pathname, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...headers },
+      body,
+    });
 
   const ask = (path: string) => ingest.request(path);
 
@@ -59,10 +86,18 @@ export async function startConsole(vendorFetch?: typeof fetch, company?: string)
     return { id: r.user.id, email, password };
   }
 
-  async function workspace(name: string, people: [{ id: string }, Role, boolean?][], opts: { approvals?: "off" | "all" | "protected" } = {}) {
+  async function workspace(
+    name: string,
+    people: [{ id: string }, Role, boolean?][],
+    opts: { approvals?: "off" | "all" | "protected" } = {},
+  ) {
     return asSystem(t.db, async (tx) => {
-      const [w] = await tx.insert(workspaces).values({ name, ...opts }).returning();
-      for (const [u, role, approver] of people) await tx.insert(members).values({ workspaceId: w!.id, userId: u.id, role, approver: approver ?? false });
+      const [w] = await tx
+        .insert(workspaces)
+        .values({ name, ...opts })
+        .returning();
+      for (const [u, role, approver] of people)
+        await tx.insert(members).values({ workspaceId: w!.id, userId: u.id, role, approver: approver ?? false });
       return w!.id;
     });
   }
@@ -71,15 +106,34 @@ export async function startConsole(vendorFetch?: typeof fetch, company?: string)
     const web = await seedSource(t.db, "browser", [siteOrigin], workspaceId, "web");
     const api = await seedSource(t.db, "server", [], workspaceId, "api");
     const fromWeb = (batch: unknown[], cookie = "") =>
-      ingest.request("/v1/batch", { method: "POST", headers: { origin: siteOrigin, "sec-fetch-site": "same-origin", cookie }, body: JSON.stringify({ writeKey: web.writeKey, batch }) });
+      ingest.request("/v1/batch", {
+        method: "POST",
+        headers: { origin: siteOrigin, "sec-fetch-site": "same-origin", cookie },
+        body: JSON.stringify({ writeKey: web.writeKey, batch }),
+      });
     // A consent banner's answer: the cookies it set and the visitor id to track with.
     const consent = async (purposes: string[]) => {
-      const r = await ingest.request("/v1/consent", { method: "POST", headers: { origin: siteOrigin }, body: JSON.stringify({ writeKey: web.writeKey, purposes, signals: { cmp: "api" } }) });
-      const cookie = r.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
-      return { cookie, anonymousId: ((await r.json()) as { anonymousId: string }).anonymousId, context: { consent: { purposes: ["necessary", ...purposes], signals: { cmp: "api" } } } };
+      const r = await ingest.request("/v1/consent", {
+        method: "POST",
+        headers: { origin: siteOrigin },
+        body: JSON.stringify({ writeKey: web.writeKey, purposes, signals: { cmp: "api" } }),
+      });
+      const cookie = r.headers
+        .getSetCookie()
+        .map((c) => c.split(";")[0])
+        .join("; ");
+      return {
+        cookie,
+        anonymousId: ((await r.json()) as { anonymousId: string }).anonymousId,
+        context: { consent: { purposes: ["necessary", ...purposes], signals: { cmp: "api" } } },
+      };
     };
     const fromServer = (batch: unknown[]) =>
-      ingest.request("/v1/batch", { method: "POST", headers: { authorization: `Basic ${btoa(`${api.writeKey}:${api.secret}`)}` }, body: JSON.stringify({ batch }) });
+      ingest.request("/v1/batch", {
+        method: "POST",
+        headers: { authorization: `Basic ${btoa(`${api.writeKey}:${api.secret}`)}` },
+        body: JSON.stringify({ batch }),
+      });
     // The browser SDK as the source's pages load it, with the published consent in it.
     const sdk = async () => (await ingest.request(`/v1/sdk.js?k=${web.writeKey}`)).text();
     return { web, api, fromWeb, fromServer, consent, sdk };
@@ -87,14 +141,25 @@ export async function startConsole(vendorFetch?: typeof fetch, company?: string)
 
   // A site's batch under a write key made in the console.
   const batch = (writeKey: string, origin: string, events: unknown[]) =>
-    ingest.request("/v1/batch", { method: "POST", headers: { origin, "sec-fetch-site": "same-origin" }, body: JSON.stringify({ writeKey, batch: events }) });
+    ingest.request("/v1/batch", {
+      method: "POST",
+      headers: { origin, "sec-fetch-site": "same-origin" },
+      body: JSON.stringify({ writeKey, batch: events }),
+    });
 
   // One pass of the worker: route what is queued, then deliver what is due.
   async function work() {
     const versions = new VersionCache(t.db);
     await versions.refresh();
     await routeBatch({ db: t.db, versions, catalogue, now: () => new Date() });
-    await deliverDue({ db: t.db, versions, catalogue, now: () => new Date(), secretKey, ...(vendorFetch && { fetch: vendorFetch }) });
+    await deliverDue({
+      db: t.db,
+      versions,
+      catalogue,
+      now: () => new Date(),
+      secretKey,
+      ...(vendorFetch && { fetch: vendorFetch }),
+    });
   }
 
   // The replays asked for, and the deliveries they queue.
@@ -120,14 +185,33 @@ export async function startConsole(vendorFetch?: typeof fetch, company?: string)
     await flushRawLog({ db: t.db, s3, bucket, instance: "e2e" });
     const versions = new VersionCache(t.db);
     await versions.refresh();
-    while ((await runPrivacy({ db: t.db, versions, catalogue, now: () => new Date(), secretKey, s3, bucket, ...(vendorFetch && { fetch: vendorFetch }) })) > 0);
+    while (
+      (await runPrivacy({
+        db: t.db,
+        versions,
+        catalogue,
+        now: () => new Date(),
+        secretKey,
+        s3,
+        bucket,
+        ...(vendorFetch && { fetch: vendorFetch }),
+      })) > 0
+    );
   }
 
   // One pass of the warehouse loader, with the raw log written first.
   async function warehouses() {
     bucket ??= await freshBucket(s3);
     await flushRawLog({ db: t.db, s3, bucket, instance: "e2e" });
-    await runWarehouses({ db: t.db, versions: new VersionCache(t.db), catalogue, now: () => new Date(), secretKey, s3, bucket });
+    await runWarehouses({
+      db: t.db,
+      versions: new VersionCache(t.db),
+      catalogue,
+      now: () => new Date(),
+      secretKey,
+      s3,
+      bucket,
+    });
   }
 
   // One pass of audience evaluation.
@@ -148,7 +232,8 @@ export async function startConsole(vendorFetch?: typeof fetch, company?: string)
     hook,
     ask,
     work,
-    pull, replay,
+    pull,
+    replay,
     advance: (ms: number) => void (offset += ms),
     close: async () => {
       // Pages still polling would otherwise reach a dropped database.

@@ -12,16 +12,29 @@ export const manifestSchema = z.object({
     .refine((r) => semver.validRange(r) !== null, "a semver range, such as ^0.1.0")
     .optional(),
   // Where its newest file always is, such as the latest release on GitHub. Looked at daily (B289).
-  updates: z.url({ protocol: /^https$/ }).max(2000).optional(),
+  updates: z
+    .url({ protocol: /^https$/ })
+    .max(2000)
+    .optional(),
   // Where its code can be read. Its maker's word, as what runs is the file that was added (B357).
-  source: z.url({ protocol: /^https$/ }).max(2000).optional(),
+  source: z
+    .url({ protocol: /^https$/ })
+    .max(2000)
+    .optional(),
   modules: z
     .array(
       z.object({
         kind: z.enum(["destination", "source"]),
         name: z.string().regex(/^[a-z][a-z0-9-]{1,62}$/, "lowercase letters, digits and -"),
         title: z.string().min(1).max(100),
-        hosts: z.array(z.string().regex(/^(\*\.)?[a-z0-9.-]+$/i, "a host name such as api.example.com").max(253)).max(50),
+        hosts: z
+          .array(
+            z
+              .string()
+              .regex(/^(\*\.)?[a-z0-9.-]+$/i, "a host name such as api.example.com")
+              .max(253),
+          )
+          .max(50),
         purposes: z.array(z.string().min(1).max(40)).max(10),
         // Setting keys that hold an address of the person's own, such as their server. It may send there too (D42).
         hostSettings: z.array(z.string().min(1).max(60)).max(5).optional(),

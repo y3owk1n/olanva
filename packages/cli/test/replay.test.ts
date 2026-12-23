@@ -25,21 +25,45 @@ afterAll(async () => {
 
 test("B36 olanva replay resends dead deliveries through the admin API and prints the report", async () => {
   const auth = createAuth({ pool: t.db.$client, secret: "s".repeat(32), baseURL: "http://console.test" });
-  const app = createApi({ db: t.db, auth, catalogue, secretKey: Buffer.alloc(32), publicUrl: "http://console.test", now: () => new Date(), tail: new Tail(t.db) });
+  const app = createApi({
+    db: t.db,
+    auth,
+    catalogue,
+    secretKey: Buffer.alloc(32),
+    publicUrl: "http://console.test",
+    now: () => new Date(),
+    tail: new Tail(t.db),
+  });
   const server = serve({ fetch: app.fetch, port: 0 });
   await new Promise((r) => server.once("listening", r));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
   const web = await seedSource(t.db, "browser", ["https://shop.example"], undefined, "web");
-  const { user } = await auth.api.createUser({ body: { email: "mia@shop.example", password: "p".repeat(16), name: "Mia" } });
+  const { user } = await auth.api.createUser({
+    body: { email: "mia@shop.example", password: "p".repeat(16), name: "Mia" },
+  });
   const key = newApiKey();
   await asSystem(t.db, async (tx) => {
     await tx.insert(members).values({ workspaceId: web.workspaceId, userId: user.id, role: "marketer" });
-    await tx.insert(apiKeys).values({ workspaceId: web.workspaceId, userId: user.id, name: "cli", hash: hashSecret(key), last4: key.slice(-4), createdAt: new Date() });
+    await tx.insert(apiKeys).values({
+      workspaceId: web.workspaceId,
+      userId: user.id,
+      name: "cli",
+      hash: hashSecret(key),
+      last4: key.slice(-4),
+      createdAt: new Date(),
+    });
   });
   const call = (method: string, path: string, body?: unknown) =>
-    fetch(`${base}/api/v1/w/${web.workspaceId}${path}`, { method, headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify(body ?? {}) });
-  await call("PUT", "/draft", { revision: 0, config: { v: 1, destinations: { hook: { module: "webhook", settings: { url: vendor.url } } } } });
+    fetch(`${base}/api/v1/w/${web.workspaceId}${path}`, {
+      method,
+      headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+      body: JSON.stringify(body ?? {}),
+    });
+  await call("PUT", "/draft", {
+    revision: 0,
+    config: { v: 1, destinations: { hook: { module: "webhook", settings: { url: vendor.url } } } },
+  });
   expect((await call("POST", "/publish")).status).toBe(200);
 
   const versions = new VersionCache(t.db);
@@ -48,15 +72,21 @@ test("B36 olanva replay resends dead deliveries through the admin API and prints
   await createIngest(t.db).request("/v1/batch", {
     method: "POST",
     headers: { origin: "https://shop.example" },
-    body: JSON.stringify({ writeKey: web.writeKey, batch: [{ type: "track", event: "Lead Created", messageId: "lead-1", anonymousId: "a1" }] }),
+    body: JSON.stringify({
+      writeKey: web.writeKey,
+      batch: [{ type: "track", event: "Lead Created", messageId: "lead-1", anonymousId: "a1" }],
+    }),
   });
   await routeBatch(deps);
   vendor.respond({ status: 400 });
   await deliverDue(deps);
 
   const out = new Promise<string>((resolve, reject) =>
-    execFile("node", [bin, "replay", "--destination", "hook", "--dead", "--json"], { env: { ...process.env, OLANVA_API_URL: base, OLANVA_API_KEY: key } }, (err, stdout, stderr) =>
-      err ? reject(new Error(`${err.message}\n${stderr}`)) : resolve(stdout),
+    execFile(
+      "node",
+      [bin, "replay", "--destination", "hook", "--dead", "--json"],
+      { env: { ...process.env, OLANVA_API_URL: base, OLANVA_API_KEY: key } },
+      (err, stdout, stderr) => (err ? reject(new Error(`${err.message}\n${stderr}`)) : resolve(stdout)),
     ),
   );
   let done = false;

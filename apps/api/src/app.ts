@@ -19,9 +19,20 @@ import { framedBy, openShare } from "./shares.js";
 export function createApi(deps: ApiDeps) {
   const app = new Hono<Env>();
   app.onError((err, c) => {
-    if (err instanceof ApiError) return c.json({ error: { message: err.message, ...(err.issues ? { issues: err.issues } : {}), ...(err.code && { code: err.code }) } }, err.status);
+    if (err instanceof ApiError)
+      return c.json(
+        {
+          error: {
+            message: err.message,
+            ...(err.issues ? { issues: err.issues } : {}),
+            ...(err.code && { code: err.code }),
+          },
+        },
+        err.status,
+      );
     // Better Auth's own refusals, such as a user that already exists.
-    if (isAPIError(err)) return c.json({ error: { message: err.body?.message ?? err.message } }, err.statusCode as ContentfulStatusCode);
+    if (isAPIError(err))
+      return c.json({ error: { message: err.body?.message ?? err.message } }, err.statusCode as ContentfulStatusCode);
     process.stderr.write(`${c.req.method} ${c.req.path} failed: ${err.stack ?? err.message}\n`);
     return c.json({ error: { message: "something went wrong on the server" } }, 500);
   });
@@ -36,12 +47,20 @@ export function createApi(deps: ApiDeps) {
   app.route("/api/v1/share", openShare(deps));
   app.use("/api/v1/*", actor(deps));
   app.route("/api/v1", routes(deps));
-  app.route("/", assistant(deps, (req) => app.fetch(req)));
+  app.route(
+    "/",
+    assistant(deps, (req) => app.fetch(req)),
+  );
   // B291: open to anyone, as it is this repo's own code.
-  app.get("/plugin-kit.tgz", async (c) => c.body(new Uint8Array(await packedKit()), 200, { "content-type": "application/gzip", "cache-control": "no-cache" }));
+  app.get("/plugin-kit.tgz", async (c) =>
+    c.body(new Uint8Array(await packedKit()), 200, { "content-type": "application/gzip", "cache-control": "no-cache" }),
+  );
   if (deps.consoleDir) {
     const dir = deps.consoleDir;
-    app.use("/assets/*", serveStatic({ root: dir, onFound: (_, c) => c.header("cache-control", "public, max-age=31536000, immutable") }));
+    app.use(
+      "/assets/*",
+      serveStatic({ root: dir, onFound: (_, c) => c.header("cache-control", "public, max-age=31536000, immutable") }),
+    );
     // One from an older build. The shell in its place would be read as a script.
     app.get("/assets/*", (c) => c.text("no such file", 404));
     // The console routes in the browser, so any other page gets its shell.
@@ -56,7 +75,12 @@ export function createApi(deps: ApiDeps) {
       }
       // B305: in the look they picked from the first moment, so it never flashes the other.
       const look = /(?:^|;\s*)ol_look=(light|dark)(?:;|$)/.exec(c.req.header("cookie") ?? "")?.[1] ?? "";
-      return c.html((await readFile(join(dir, "index.html"), "utf8")).replace('<html lang="en" class="">', `<html lang="en" class="${look}">`));
+      return c.html(
+        (await readFile(join(dir, "index.html"), "utf8")).replace(
+          '<html lang="en" class="">',
+          `<html lang="en" class="${look}">`,
+        ),
+      );
     });
   }
   return app;

@@ -19,14 +19,14 @@ pnpm dev
 when you save. On its first run it prints an admin's password, and fills a
 workspace with two months of a small shop's traffic.
 
-| | |
-| --- | --- |
-| http://localhost:5173 | The console |
-| http://localhost:8070 | A demo shop, showing what each click sends |
+|                               |                                                          |
+| ----------------------------- | -------------------------------------------------------- |
+| http://localhost:5173         | The console                                              |
+| http://localhost:8070         | A demo shop, showing what each click sends               |
 | http://localhost:8070/company | The same for one that sells to companies, through a form |
-| http://localhost:8070/school | The same for one that sells to people, through a form |
-| http://localhost:8081 | The API |
-| http://localhost:8082 | The collector |
+| http://localhost:8070/school  | The same for one that sells to people, through a form    |
+| http://localhost:8081         | The API                                                  |
+| http://localhost:8082         | The collector                                            |
 
 The demos' WhatsApp link opens a number kept for examples. To send a real message, start with
 `DEMO_WHATSAPP=<your number, with its country code>`.
@@ -49,6 +49,17 @@ To fill another workspace, stop it and run `pnpm seed --workspace <id>`. Setting
 are in `dev.env`.
 
 A change in `integrations/` needs a restart to show.
+
+## Format and lint
+
+```sh
+pnpm format   # lays out every file, by Oxfmt
+pnpm lint     # finds mistakes, by Oxlint, with types
+pnpm check    # both, changing nothing
+```
+
+Most editors format on save with the Oxc extension. To keep the big formatting commit out of `git blame`,
+run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once.
 
 ## Test
 
@@ -88,18 +99,18 @@ does. To compare two versions, run them in turn.
 
 ## Where things are
 
-| | |
-| --- | --- |
-| `apps/ingest` | Collects events and serves the browser SDK |
-| `apps/worker` | Identity, profiles, routing, delivery, erasure |
-| `apps/api` | The API, and serves the console |
-| `apps/console` | The console, in React |
-| `integrations/` | One package for each built-in tool |
-| `packages/plugin-kit` | What every tool is built on |
-| `packages/` | Everything shared, and the SDKs |
-| `index/` | The plugin index |
-| `deploy/` | What a real install runs |
-| `prd/` | The spec. Start with `product.md`, then `decisions.md` for why |
+|                       |                                                                |
+| --------------------- | -------------------------------------------------------------- |
+| `apps/ingest`         | Collects events and serves the browser SDK                     |
+| `apps/worker`         | Identity, profiles, routing, delivery, erasure                 |
+| `apps/api`            | The API, and serves the console                                |
+| `apps/console`        | The console, in React                                          |
+| `integrations/`       | One package for each built-in tool                             |
+| `packages/plugin-kit` | What every tool is built on                                    |
+| `packages/`           | Everything shared, and the SDKs                                |
+| `index/`              | The plugin index                                               |
+| `deploy/`             | What a real install runs                                       |
+| `prd/`                | The spec. Start with `product.md`, then `decisions.md` for why |
 
 ## An integration's page
 

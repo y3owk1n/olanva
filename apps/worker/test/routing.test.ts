@@ -4,7 +4,15 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { catalogue } from "@olanva/destinations";
 import { asSystem, deliveries, events, sources } from "@olanva/db";
 import { createIngest } from "@olanva/ingest";
-import { fakeVendor, freshDatabase, seedConfig, seedSource, via, type FakeVendor, type TestDatabase } from "@olanva/testkit";
+import {
+  fakeVendor,
+  freshDatabase,
+  seedConfig,
+  seedSource,
+  via,
+  type FakeVendor,
+  type TestDatabase,
+} from "@olanva/testkit";
 import { applyReceipts, deliverDue, routeBatch, settleRequests, VersionCache } from "../src/index.js";
 
 let t: TestDatabase;
@@ -33,28 +41,60 @@ async function setup(config: (url: string) => unknown, extra: { version: number;
   const versions = new VersionCache(t.db);
   await versions.refresh();
   const ingest = createIngest(t.db);
-  const deps = { db: t.db, versions, catalogue, now: clock, secretKey: randomBytes(32), random: () => 1, fetch: via(vendor) };
+  const deps = {
+    db: t.db,
+    versions,
+    catalogue,
+    now: clock,
+    secretKey: randomBytes(32),
+    random: () => 1,
+    fetch: via(vendor),
+  };
   return {
     ws: web.workspaceId,
     apiSource: api.sourceId,
     vendor,
     web: (batch: unknown[]) =>
-      ingest.request("/v1/batch", { method: "POST", headers: { origin: "https://shop.example" }, body: JSON.stringify({ writeKey: web.writeKey, batch }) }),
+      ingest.request("/v1/batch", {
+        method: "POST",
+        headers: { origin: "https://shop.example" },
+        body: JSON.stringify({ writeKey: web.writeKey, batch }),
+      }),
     api: (batch: unknown[]) =>
-      ingest.request("/v1/batch", { method: "POST", headers: { authorization: `Basic ${btoa(`${api.writeKey}:${api.secret}`)}` }, body: JSON.stringify({ batch }) }),
+      ingest.request("/v1/batch", {
+        method: "POST",
+        headers: { authorization: `Basic ${btoa(`${api.writeKey}:${api.secret}`)}` },
+        body: JSON.stringify({ batch }),
+      }),
     route: () => routeBatch(deps),
     deliver: () => deliverDue(deps),
     settle: () => settleRequests(deps),
     deliveries: () =>
-      asSystem(t.db, (tx) => tx.select().from(deliveries).where(eq(deliveries.workspaceId, web.workspaceId)).orderBy(asc(deliveries.id))),
+      asSystem(t.db, (tx) =>
+        tx.select().from(deliveries).where(eq(deliveries.workspaceId, web.workspaceId)).orderBy(asc(deliveries.id)),
+      ),
   };
 }
 
-const hook = (url: string, extra: Record<string, unknown> = {}) => ({ module: "webhook", settings: { url }, purposes: ["necessary"], ...extra });
-const track = (event: string, messageId: string, extra: Record<string, unknown> = {}) => ({ type: "track", event, messageId, anonymousId: "a1", ...extra });
+const hook = (url: string, extra: Record<string, unknown> = {}) => ({
+  module: "webhook",
+  settings: { url },
+  purposes: ["necessary"],
+  ...extra,
+});
+const track = (event: string, messageId: string, extra: Record<string, unknown> = {}) => ({
+  type: "track",
+  event,
+  messageId,
+  anonymousId: "a1",
+  ...extra,
+});
 
 test("B30 each event gets one delivery per destination and path, and a skip names its reason", async () => {
-  const s = await setup((url) => ({ v: 1, destinations: { hook: hook(url), ads: hook(url, { purposes: ["marketing"] }) } }));
+  const s = await setup((url) => ({
+    v: 1,
+    destinations: { hook: hook(url), ads: hook(url, { purposes: ["marketing"] }) },
+  }));
   await s.web([track("Order Completed", "b30")]);
   await s.route();
   const rows = async () => (await s.deliveries()).map((d) => [d.destination, d.path, d.status, d.skipReason]).sort();
@@ -68,7 +108,10 @@ test("B30 each event gets one delivery per destination and path, and a skip name
 });
 
 test("B24 a server event with no request and no consent is routed under necessary only", async () => {
-  const s = await setup((url) => ({ v: 1, destinations: { hook: hook(url), stats: hook(url, { purposes: ["analytics"] }) } }));
+  const s = await setup((url) => ({
+    v: 1,
+    destinations: { hook: hook(url), stats: hook(url, { purposes: ["analytics"] }) },
+  }));
   await s.api([{ type: "track", event: "Order Paid", messageId: "b24", userId: "u1" }]);
   await s.route();
   expect((await s.deliveries()).map((d) => [d.destination, d.status, d.skipReason]).sort()).toEqual([
@@ -79,7 +122,16 @@ test("B24 a server event with no request and no consent is routed under necessar
 
 test("B204 a browser event's consent signals reach the destination unchanged", async () => {
   const s = await setup((url) => ({ v: 1, destinations: { hook: hook(url, { purposes: ["analytics"] }) } }));
-  const consent = { purposes: ["necessary", "analytics"], signals: { cmp: "tcf", tcf: "CQ-abc", gpp: "DBABLA~BVQqAAAAAgA.QA", gcm: { analytics_storage: "granted" }, gpc: true } };
+  const consent = {
+    purposes: ["necessary", "analytics"],
+    signals: {
+      cmp: "tcf",
+      tcf: "CQ-abc",
+      gpp: "DBABLA~BVQqAAAAAgA.QA",
+      gcm: { analytics_storage: "granted" },
+      gpc: true,
+    },
+  };
   await s.web([track("Signed Up", "b204", { context: { consent } })]);
   await s.route();
   await s.deliver();
@@ -152,17 +204,32 @@ test("B35 a destination gets batches no larger than its module's batchSize", asy
 test("B37 an event is routed under the version in force when it arrived, and records it", async () => {
   const s = await setup(
     (url) => ({ v: 1, destinations: { old: hook(url) } }),
-    [{ version: 2, at: new Date(Date.now() + 3_600_000), body: { v: 1, destinations: { next: hook("https://next.example/hook") } } }],
+    [
+      {
+        version: 2,
+        at: new Date(Date.now() + 3_600_000),
+        body: { v: 1, destinations: { next: hook("https://next.example/hook") } },
+      },
+    ],
   );
   await s.web([track("Order Completed", "b37")]);
   await s.route();
-  const [ev] = await asSystem(t.db, (tx) => tx.select().from(events).where(and(eq(events.workspaceId, s.ws), eq(events.eventId, "b37"))));
+  const [ev] = await asSystem(t.db, (tx) =>
+    tx
+      .select()
+      .from(events)
+      .where(and(eq(events.workspaceId, s.ws), eq(events.eventId, "b37"))),
+  );
   expect(ev!.configVersion).toBe(1);
   expect((await s.deliveries()).map((d) => [d.destination, d.configVersion])).toEqual([["old", 1]]);
 });
 
 test("B27 with routeFrom the server copy is used, the browser copy is a duplicate, and a missing copy falls back", async () => {
-  const s = await setup((url) => ({ v: 1, plan: { "Order Completed": { routeFrom: "api", wait: "10m" } }, destinations: { hook: hook(url) } }));
+  const s = await setup((url) => ({
+    v: 1,
+    plan: { "Order Completed": { routeFrom: "api", wait: "10m" } },
+    destinations: { hook: hook(url) },
+  }));
 
   // The browser copy arrives first and waits for the backend's.
   await s.web([track("Order Completed", "b27-a", { properties: { total: 10 } })]);
@@ -198,7 +265,12 @@ test("B27 with routeFrom the server copy is used, the browser copy is a duplicat
 });
 
 test("B30 a browser delivery with no receipt within 24 hours is unconfirmed", async () => {
-  const s = await setup(() => ({ v: 1, destinations: { ph: { module: "posthog", settings: { apiKey: "phc_x" }, events: { "Order Completed": { path: "browser" } } } } }));
+  const s = await setup(() => ({
+    v: 1,
+    destinations: {
+      ph: { module: "posthog", settings: { apiKey: "phc_x" }, events: { "Order Completed": { path: "browser" } } },
+    },
+  }));
   await s.web([track("Order Completed", "b30-browser")]);
   await s.route();
   await applyReceipts(t.db, now);
@@ -208,14 +280,21 @@ test("B30 a browser delivery with no receipt within 24 hours is unconfirmed", as
 });
 
 test("B203 an event rule's as renames a track event for that destination on the server path", async () => {
-  const s = await setup((url) => ({ v: 1, destinations: { hook: hook(url, { events: { "Order Completed": { as: "purchase" } } }) } }));
+  const s = await setup((url) => ({
+    v: 1,
+    destinations: { hook: hook(url, { events: { "Order Completed": { as: "purchase" } } }) },
+  }));
   await s.web([track("Order Completed", "as-1")]);
   await s.route();
   await s.deliver();
   expect(s.vendor.requests.map((r) => r.body.batch[0].event)).toEqual(["purchase"]);
 });
 
-const meta = { module: "meta", settings: { pixelId: "1234567890", accessToken: "EAAB".padEnd(30, "x") }, purposes: ["necessary"] };
+const meta = {
+  module: "meta",
+  settings: { pixelId: "1234567890", accessToken: "EAAB".padEnd(30, "x") },
+  purposes: ["necessary"],
+};
 
 test("B41 and B46 Meta gets the event id and visitor context as they are, and email and phone only hashed", async () => {
   const s = await setup(() => ({ v: 1, destinations: { meta } }));
@@ -234,7 +313,12 @@ test("B41 and B46 Meta gets the event id and visitor context as they are, and em
   expect(r!.body.data[0]).toMatchObject({
     event_name: "Purchase",
     event_id: "b41",
-    user_data: { client_ip_address: "203.0.113.9", client_user_agent: "Mozilla/5.0", em: expect.stringMatching(/^[0-9a-f]{64}$/), ph: expect.stringMatching(/^[0-9a-f]{64}$/) },
+    user_data: {
+      client_ip_address: "203.0.113.9",
+      client_user_agent: "Mozilla/5.0",
+      em: expect.stringMatching(/^[0-9a-f]{64}$/),
+      ph: expect.stringMatching(/^[0-9a-f]{64}$/),
+    },
   });
   expect(r!.raw).not.toMatch(/ann@shop|555.?0123/i);
   expect((await s.deliveries())[0]).toMatchObject({ status: "sent" });
@@ -246,26 +330,62 @@ test("B135 a payload that fails the module's validate is not sent and goes to de
   await s.route();
   await s.deliver();
   expect(s.vendor.requests).toHaveLength(0);
-  expect((await s.deliveries())[0]).toMatchObject({ status: "dead", lastError: { field: "custom_data.value", message: expect.stringContaining("a purchase needs a value and a currency") } });
+  expect((await s.deliveries())[0]).toMatchObject({
+    status: "dead",
+    lastError: {
+      field: "custom_data.value",
+      message: expect.stringContaining("a purchase needs a value and a currency"),
+    },
+  });
 });
 
 test("B45 a phone with no country of its own is read in the source's default country before hashing", async () => {
   const s = await setup(() => ({ v: 1, destinations: { meta } }));
   await asSystem(t.db, (tx) => tx.update(sources).set({ country: "GB" }).where(eq(sources.id, s.apiSource)));
-  await s.api([track("Signed Up", "b45", { traits: { phone: "07700 900123", email: " Bo@Shop.Example " }, context: { ip: "203.0.113.9" } })]);
+  await s.api([
+    track("Signed Up", "b45", {
+      traits: { phone: "07700 900123", email: " Bo@Shop.Example " },
+      context: { ip: "203.0.113.9" },
+    }),
+  ]);
   await s.route();
   await s.deliver();
   const sha = (v: string) => createHash("sha256").update(v).digest("hex");
-  expect(s.vendor.requests[0]!.body.data[0].user_data).toMatchObject({ ph: sha("447700900123"), em: sha("bo@shop.example") });
+  expect(s.vendor.requests[0]!.body.data[0].user_data).toMatchObject({
+    ph: sha("447700900123"),
+    em: sha("bo@shop.example"),
+  });
 });
 
 test("B44 Google Ads gets the click ids the event has and hashed user data, signed in with the service account key", async () => {
   const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
-  const key = JSON.stringify({ client_email: "ol@p.iam.gserviceaccount.com", private_key: privateKey.export({ type: "pkcs8", format: "pem" }) });
-  const ads = { module: "google-ads", settings: { conversionId: "AW-123456789", conversionLabel: "AbC-dEf", customerId: "123-456-7890", conversionActionId: "987654321", serviceAccountKey: key }, purposes: ["necessary"] };
+  const key = JSON.stringify({
+    client_email: "ol@p.iam.gserviceaccount.com",
+    private_key: privateKey.export({ type: "pkcs8", format: "pem" }),
+  });
+  const ads = {
+    module: "google-ads",
+    settings: {
+      conversionId: "AW-123456789",
+      conversionLabel: "AbC-dEf",
+      customerId: "123-456-7890",
+      conversionActionId: "987654321",
+      serviceAccountKey: key,
+    },
+    purposes: ["necessary"],
+  };
   const s = await setup(() => ({ v: 1, destinations: { ads } }));
-  s.vendor.respond({ status: 200, body: { access_token: "tok-1", expires_in: 3600 } }, { status: 200, body: { requestId: "r1" } });
-  await s.api([track("Order Completed", "b44", { traits: { email: "Ann@Shop.Example" }, properties: { order_id: "o-44", revenue: 5, currency: "USD" }, context: { clickIds: { gbraid: "GB1", fbclid: "x" } } })]);
+  s.vendor.respond(
+    { status: 200, body: { access_token: "tok-1", expires_in: 3600 } },
+    { status: 200, body: { requestId: "r1" } },
+  );
+  await s.api([
+    track("Order Completed", "b44", {
+      traits: { email: "Ann@Shop.Example" },
+      properties: { order_id: "o-44", revenue: 5, currency: "USD" },
+      context: { clickIds: { gbraid: "GB1", fbclid: "x" } },
+    }),
+  ]);
   await s.route();
   await s.deliver();
   const [token, ingest] = s.vendor.requests;
@@ -273,13 +393,26 @@ test("B44 Google Ads gets the click ids the event has and hashed user data, sign
   const assertion = new URLSearchParams(token!.raw).get("assertion")!;
   const [head, claims, sig] = assertion.split(".");
   expect(verify("RSA-SHA256", Buffer.from(`${head}.${claims}`), publicKey, Buffer.from(sig!, "base64url"))).toBe(true);
-  expect(JSON.parse(Buffer.from(claims!, "base64url").toString())).toMatchObject({ iss: "ol@p.iam.gserviceaccount.com", scope: "https://www.googleapis.com/auth/datamanager" });
+  expect(JSON.parse(Buffer.from(claims!, "base64url").toString())).toMatchObject({
+    iss: "ol@p.iam.gserviceaccount.com",
+    scope: "https://www.googleapis.com/auth/datamanager",
+  });
   expect(ingest!.path).toBe("/v1/events:ingest");
   expect(ingest!.headers["authorization"]).toBe("Bearer tok-1");
   expect(ingest!.body).toMatchObject({
-    destinations: [{ operatingAccount: { accountType: "GOOGLE_ADS", accountId: "1234567890" }, productDestinationId: "987654321" }],
+    destinations: [
+      { operatingAccount: { accountType: "GOOGLE_ADS", accountId: "1234567890" }, productDestinationId: "987654321" },
+    ],
     encoding: "HEX",
-    events: [{ transactionId: "o-44", adIdentifiers: { gbraid: "GB1" }, userData: { userIdentifiers: [{ emailAddress: createHash("sha256").update("ann@shop.example").digest("hex") }] } }],
+    events: [
+      {
+        transactionId: "o-44",
+        adIdentifiers: { gbraid: "GB1" },
+        userData: {
+          userIdentifiers: [{ emailAddress: createHash("sha256").update("ann@shop.example").digest("hex") }],
+        },
+      },
+    ],
   });
   expect(ingest!.body.validateOnly).toBeUndefined();
   expect(ingest!.raw).not.toContain("fbclid");
@@ -292,9 +425,17 @@ test("B138 an override's field rules set vendor fields before hashing, and its c
     { to: "custom_data.currency", value: "EUR" },
     { to: "user_data.em", from: "properties.contact" },
   ];
-  const s = await setup(() => ({ v: 1, destinations: { meta: { ...meta, events: { "Order Completed": { when: { path: "properties.test", op: "missing" }, fields } } } } }));
+  const s = await setup(() => ({
+    v: 1,
+    destinations: {
+      meta: { ...meta, events: { "Order Completed": { when: { path: "properties.test", op: "missing" }, fields } } },
+    },
+  }));
   await s.api([
-    track("Order Completed", "d21-a", { properties: { total_cents: 1999, contact: "Bo@Shop.Example" }, context: { ip: "203.0.113.9" } }),
+    track("Order Completed", "d21-a", {
+      properties: { total_cents: 1999, contact: "Bo@Shop.Example" },
+      context: { ip: "203.0.113.9" },
+    }),
     track("Order Completed", "d21-b", { properties: { total_cents: 5, test: true }, context: { ip: "203.0.113.9" } }),
   ]);
   await s.route();
@@ -308,13 +449,31 @@ test("B138 an override's field rules set vendor fields before hashing, and its c
 });
 
 test("B363 a sale carries the email its buyer gave before, and a server's sale the page or at least the site it was on", async () => {
-  const s = await setup(() => ({ v: 1, consent: { purposes: ["analytics", "marketing"], adapter: { adapter: "none", granted: [] } }, destinations: { meta } }));
+  const s = await setup(() => ({
+    v: 1,
+    consent: { purposes: ["analytics", "marketing"], adapter: { adapter: "none", granted: [] } },
+    destinations: { meta },
+  }));
   const yes = { consent: { purposes: ["necessary", "analytics", "marketing"], signals: { answered: true } } };
   const visitor = { ...yes, ip: "203.0.113.9", userAgent: "Mozilla/5.0" };
-  const sale = (id: string, context: object, extra: object = {}) => track("Order Completed", id, { userId: "u-363", properties: { revenue: 10, currency: "USD" }, context, ...extra });
-  await s.web([{ type: "identify", messageId: "b363-0", anonymousId: "a363", userId: "u-363", traits: { email: "Ann@Shop.Example" }, context: yes }]);
+  const sale = (id: string, context: object, extra: object = {}) =>
+    track("Order Completed", id, { userId: "u-363", properties: { revenue: 10, currency: "USD" }, context, ...extra });
+  await s.web([
+    {
+      type: "identify",
+      messageId: "b363-0",
+      anonymousId: "a363",
+      userId: "u-363",
+      traits: { email: "Ann@Shop.Example" },
+      context: yes,
+    },
+  ]);
   await s.web([sale("b363-1", { ...yes, page: { url: "https://shop.example/thanks" } }, { anonymousId: "a363" })]);
-  await s.api([sale("b363-2", visitor), sale("b363-3", { ...visitor, offline: "store" }), sale("b363-4", { ...visitor, page: { url: "https://shop.example/paid" } })]);
+  await s.api([
+    sale("b363-2", visitor),
+    sale("b363-3", { ...visitor, offline: "store" }),
+    sale("b363-4", { ...visitor, page: { url: "https://shop.example/paid" } }),
+  ]);
   await s.route();
   await s.deliver();
   const got = new Map(s.vendor.requests.flatMap((r) => r.body.data as any[]).map((e) => [e.event_id, e]));
@@ -347,16 +506,63 @@ test("B365 events wait up to three days for a new key when the tool turns the ol
 
 test("B367 what Google throws away after taking it is shown as not delivered, with why, and one bad event takes no others with it", async () => {
   const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
-  const key = JSON.stringify({ client_email: "late@p.iam.gserviceaccount.com", private_key: privateKey.export({ type: "pkcs8", format: "pem" }) });
-  const s = await setup(() => ({ v: 1, destinations: { ads: { module: "google-ads", settings: { conversionId: "AW-123456789", conversionLabel: "AbC-dEf", customerId: "123-456-7890", conversionActionId: "987654321", serviceAccountKey: key }, purposes: ["necessary"] } } }));
-  const refused = { error: { status: "INVALID_ARGUMENT", message: "bad", details: [{ fieldViolations: [{ field: "events.events[1].event_timestamp", description: "too old" }] }] } };
-  s.vendor.respond({ status: 200, body: { access_token: "tok", expires_in: 3600 } }, { status: 400, body: refused }, { status: 200, body: { requestId: "r-late" } });
-  await s.api([0, 1, 2, 3].map((i) => track("Order Completed", `b367-${i}`, { userId: `u${i}`, traits: { email: `p${i}@shop.example` }, properties: { order_id: `L-${i}`, revenue: 5, currency: "USD" } })));
+  const key = JSON.stringify({
+    client_email: "late@p.iam.gserviceaccount.com",
+    private_key: privateKey.export({ type: "pkcs8", format: "pem" }),
+  });
+  const s = await setup(() => ({
+    v: 1,
+    destinations: {
+      ads: {
+        module: "google-ads",
+        settings: {
+          conversionId: "AW-123456789",
+          conversionLabel: "AbC-dEf",
+          customerId: "123-456-7890",
+          conversionActionId: "987654321",
+          serviceAccountKey: key,
+        },
+        purposes: ["necessary"],
+      },
+    },
+  }));
+  const refused = {
+    error: {
+      status: "INVALID_ARGUMENT",
+      message: "bad",
+      details: [{ fieldViolations: [{ field: "events.events[1].event_timestamp", description: "too old" }] }],
+    },
+  };
+  s.vendor.respond(
+    { status: 200, body: { access_token: "tok", expires_in: 3600 } },
+    { status: 400, body: refused },
+    { status: 200, body: { requestId: "r-late" } },
+  );
+  await s.api(
+    [0, 1, 2, 3].map((i) =>
+      track("Order Completed", `b367-${i}`, {
+        userId: `u${i}`,
+        traits: { email: `p${i}@shop.example` },
+        properties: { order_id: `L-${i}`, revenue: 5, currency: "USD" },
+      }),
+    ),
+  );
   await s.route();
   await s.deliver();
-  const state = async () => Object.fromEntries((await s.deliveries()).map((d) => [d.eventId, [d.status, (d.lastError as { message?: string } | null)?.message ?? null]]));
+  const state = async () =>
+    Object.fromEntries(
+      (await s.deliveries()).map((d) => [
+        d.eventId,
+        [d.status, (d.lastError as { message?: string } | null)?.message ?? null],
+      ]),
+    );
   expect(s.vendor.requests).toHaveLength(3);
-  expect(await state()).toMatchObject({ "b367-0": ["sent", null], "b367-1": ["dead", expect.stringContaining("too old")], "b367-2": ["sent", null], "b367-3": ["sent", null] });
+  expect(await state()).toMatchObject({
+    "b367-0": ["sent", null],
+    "b367-1": ["dead", expect.stringContaining("too old")],
+    "b367-2": ["sent", null],
+    "b367-3": ["sent", null],
+  });
 
   // Not asked at once, and asked again while Google is still at it.
   await s.settle();
@@ -365,11 +571,24 @@ test("B367 what Google throws away after taking it is shown as not delivered, wi
   s.vendor.respond({ status: 200, body: { requestStatusPerDestination: [{ requestStatus: "PROCESSING" }] } });
   await s.settle();
   advance(31 * 60_000);
-  const counts = [{ recordCount: "1", reason: "PROCESSING_ERROR_REASON_INVALID_GCLID", recordIndices: [1] }, { recordCount: "1", reason: "PROCESSING_ERROR_REASON_DUPLICATE_TRANSACTION_ID", recordIndices: [2] }];
-  s.vendor.respond({ status: 200, body: { access_token: "tok", expires_in: 3600 } }, { status: 200, body: { requestStatusPerDestination: [{ requestStatus: "PARTIAL_SUCCESS", errorInfo: { errorCounts: counts } }] } });
+  const counts = [
+    { recordCount: "1", reason: "PROCESSING_ERROR_REASON_INVALID_GCLID", recordIndices: [1] },
+    { recordCount: "1", reason: "PROCESSING_ERROR_REASON_DUPLICATE_TRANSACTION_ID", recordIndices: [2] },
+  ];
+  s.vendor.respond(
+    { status: 200, body: { access_token: "tok", expires_in: 3600 } },
+    {
+      status: 200,
+      body: { requestStatusPerDestination: [{ requestStatus: "PARTIAL_SUCCESS", errorInfo: { errorCounts: counts } }] },
+    },
+  );
   await s.settle();
   expect(s.vendor.requests.at(-1)!.path).toBe("/v1/requestStatus:retrieve?requestId=r-late");
-  expect(await state()).toMatchObject({ "b367-0": ["sent", null], "b367-2": ["dead", "Google couldn't read the click id"], "b367-3": ["sent", null] });
+  expect(await state()).toMatchObject({
+    "b367-0": ["sent", null],
+    "b367-2": ["dead", "Google couldn't read the click id"],
+    "b367-3": ["sent", null],
+  });
   const asked = s.vendor.requests.length;
   advance(31 * 60_000);
   await s.settle();

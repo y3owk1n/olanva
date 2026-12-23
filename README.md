@@ -109,16 +109,16 @@ one to fill a warehouse with, look at [Jitsu](https://jitsu.com) or
 
 ## Tools
 
-| Kind | Tools |
-| --- | --- |
-| Ad platforms | ChatGPT Ads, Google Ads, LinkedIn, Meta, Microsoft Ads, Pinterest, Snapchat, TikTok, and custom audiences for Google, Meta and TikTok |
-| Analytics | Amplitude, Google Analytics 4, Mixpanel, PostHog |
-| Messaging | Braze, Brevo, Customer.io, Dittofeed, Klaviyo, Mailchimp |
-| Warehouses | BigQuery, ClickHouse, Postgres, Snowflake |
-| CRM and other | HubSpot, WhatsApp ad results, any webhook |
-| Ad costs | ChatGPT Ads, Google Ads, LinkedIn, Meta, TikTok, and any export |
-| Sources | Your site, your server, HubSpot, Pipedrive, Salesforce, Shopify, Stripe, WhatsApp Business, WooCommerce, signed webhooks, CSV files |
-| Bookings, forms and chats on your site | Calendly, Cal.com, HubSpot forms, Tally, Typeform, WhatsApp, and asking buyers how they heard |
+| Kind                                   | Tools                                                                                                                                 |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Ad platforms                           | ChatGPT Ads, Google Ads, LinkedIn, Meta, Microsoft Ads, Pinterest, Snapchat, TikTok, and custom audiences for Google, Meta and TikTok |
+| Analytics                              | Amplitude, Google Analytics 4, Mixpanel, PostHog                                                                                      |
+| Messaging                              | Braze, Brevo, Customer.io, Dittofeed, Klaviyo, Mailchimp                                                                              |
+| Warehouses                             | BigQuery, ClickHouse, Postgres, Snowflake                                                                                             |
+| CRM and other                          | HubSpot, WhatsApp ad results, any webhook                                                                                             |
+| Ad costs                               | ChatGPT Ads, Google Ads, LinkedIn, Meta, TikTok, and any export                                                                       |
+| Sources                                | Your site, your server, HubSpot, Pipedrive, Salesforce, Shopify, Stripe, WhatsApp Business, WooCommerce, signed webhooks, CSV files   |
+| Bookings, forms and chats on your site | Calendly, Cal.com, HubSpot forms, Tally, Typeform, WhatsApp, and asking buyers how they heard                                         |
 
 Missing one? [Make it yourself](docs/plugins.md) with no code, from the example in
 its docs, or add a plugin.
@@ -142,19 +142,19 @@ On a server, give its address in place of `localhost`, and it comes with HTTPS. 
 
 ## Documentation
 
-| | |
-| --- | --- |
-| [Install](docs/install.md) | Put it on a server, behind HTTPS |
-| [Connect your site](docs/connect-your-site.md) | The tag, your own path, server events and consent |
-| [Configuration](docs/configuration.md) | Every setting |
-| [Accounts](docs/accounts.md) | Who gets in, two-step and company sign-in, and the security log |
-| [Operations](docs/operations.md) | Upgrades, backups, scaling, and what to do when something is wrong |
-| [Plugins](docs/plugins.md) | Add a tool, or write one |
-| [Setups](docs/setups.md) | Start one client from another |
-| [Command line](docs/cli.md) | The `olanva` command |
-| [Brand](docs/brand.md) | How it looks and sounds, for anyone changing a screen |
-| [Contributing](CONTRIBUTING.md) | Run it from source, and how the code is laid out |
-| [Security](SECURITY.md) | Report a problem in private |
+|                                                |                                                                    |
+| ---------------------------------------------- | ------------------------------------------------------------------ |
+| [Install](docs/install.md)                     | Put it on a server, behind HTTPS                                   |
+| [Connect your site](docs/connect-your-site.md) | The tag, your own path, server events and consent                  |
+| [Configuration](docs/configuration.md)         | Every setting                                                      |
+| [Accounts](docs/accounts.md)                   | Who gets in, two-step and company sign-in, and the security log    |
+| [Operations](docs/operations.md)               | Upgrades, backups, scaling, and what to do when something is wrong |
+| [Plugins](docs/plugins.md)                     | Add a tool, or write one                                           |
+| [Setups](docs/setups.md)                       | Start one client from another                                      |
+| [Command line](docs/cli.md)                    | The `olanva` command                                               |
+| [Brand](docs/brand.md)                         | How it looks and sounds, for anyone changing a screen              |
+| [Contributing](CONTRIBUTING.md)                | Run it from source, and how the code is laid out                   |
+| [Security](SECURITY.md)                        | Report a problem in private                                        |
 
 ## How it works
 

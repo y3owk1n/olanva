@@ -18,15 +18,40 @@ const NAMES: Record<string, string> = {
   "Product Viewed": "ViewContent",
 };
 type Settings = { datasetId: string; accountId: string; accessToken: string };
-type Sent = { event_name: string; event_time: number; action_source: "business_messaging"; messaging_channel: "whatsapp"; user_data: Record<string, unknown>; custom_data?: Record<string, unknown> };
+type Sent = {
+  event_name: string;
+  event_time: number;
+  action_source: "business_messaging";
+  messaging_channel: "whatsapp";
+  user_data: Record<string, unknown>;
+  custom_data?: Record<string, unknown>;
+};
 
 const settings: z.ZodType<Settings> = z.object({
-  datasetId: z.string().trim().regex(/^\d{5,20}$/, "the dataset id, digits only").meta({ title: "Dataset id", description: "In Events Manager, the dataset linked to your WhatsApp account. Digits only." }),
-  accountId: z.string().trim().regex(/^\d{5,20}$/, "the account id, digits only").meta({ title: "WhatsApp Business account id", description: "In WhatsApp Manager, under Account settings. Digits only." }),
-  accessToken: z.string().trim().min(20).meta({ title: "Access token", description: "A system user's token with whatsapp_business_management and whatsapp_business_manage_events." }),
+  datasetId: z
+    .string()
+    .trim()
+    .regex(/^\d{5,20}$/, "the dataset id, digits only")
+    .meta({
+      title: "Dataset id",
+      description: "In Events Manager, the dataset linked to your WhatsApp account. Digits only.",
+    }),
+  accountId: z
+    .string()
+    .trim()
+    .regex(/^\d{5,20}$/, "the account id, digits only")
+    .meta({
+      title: "WhatsApp Business account id",
+      description: "In WhatsApp Manager, under Account settings. Digits only.",
+    }),
+  accessToken: z.string().trim().min(20).meta({
+    title: "Access token",
+    description: "A system user's token with whatsapp_business_management and whatsapp_business_manage_events.",
+  }),
 });
 
-const click = (e: RoutedEvent) => (e["context"] as { clickIds?: Record<string, unknown> } | undefined)?.clickIds?.["ctwa_clid"];
+const click = (e: RoutedEvent) =>
+  (e["context"] as { clickIds?: Record<string, unknown> } | undefined)?.clickIds?.["ctwa_clid"];
 
 // An order a shop or a payment app told of. Meta takes those as the website's.
 const fromShop = (e: RoutedEvent) => {
@@ -60,7 +85,14 @@ export const whatsappResults = defineDestination<Settings>({
   secrets: ["accessToken"],
   defaultPath: "server",
   purposes: ["marketing"],
-  skip: (e) => (fromShop(e) ? "Meta wants only what happened in the chat here, and this was bought in a shop" : typeof click(e) !== "string" ? "it isn't about someone who came by an ad that opens WhatsApp" : e.type === "track" && !NAMES[String(e.event)] ? `Meta has no name for ${String(e.event)} in a chat` : undefined),
+  skip: (e) =>
+    fromShop(e)
+      ? "Meta wants only what happened in the chat here, and this was bought in a shop"
+      : typeof click(e) !== "string"
+        ? "it isn't about someone who came by an ad that opens WhatsApp"
+        : e.type === "track" && !NAMES[String(e.event)]
+          ? `Meta has no name for ${String(e.event)} in a chat`
+          : undefined,
   map,
   // The ad's click is kept with the person, so a sale weeks later still names it.
   match: { clickIds: ["ctwa_clid"], cookies: [], profile: { clickWindowMs: 90 * 86_400_000, ids: [] } },
@@ -72,22 +104,39 @@ export const whatsappResults = defineDestination<Settings>({
   validate(payload) {
     const p = payload as Sent;
     const issues: Issue[] = [];
-    if (p.event_name === "Purchase" && (p.custom_data?.["value"] === undefined || !p.custom_data?.["currency"])) issues.push({ field: "custom_data.value", message: "a sale needs a value and a currency" });
+    if (p.event_name === "Purchase" && (p.custom_data?.["value"] === undefined || !p.custom_data?.["currency"]))
+      issues.push({ field: "custom_data.value", message: "a sale needs a value and a currency" });
     return issues;
   },
   // Meta states no limit for these. Seven days is its limit for the website's.
   maxEventAgeMs: 7 * 86_400_000,
   sentLabel: "received by Meta",
   errors: [
-    { match: /access token|OAuthException|session has expired/i, field: "accessToken", fix: "Make a new system user token with whatsapp_business_manage_events, and paste it here." },
-    { match: /does not exist|unsupported post request/i, field: "datasetId", fix: "Check the dataset id in Events Manager, and that this token may use it." },
+    {
+      match: /access token|OAuthException|session has expired/i,
+      field: "accessToken",
+      fix: "Make a new system user token with whatsapp_business_manage_events, and paste it here.",
+    },
+    {
+      match: /does not exist|unsupported post request/i,
+      field: "datasetId",
+      fix: "Check the dataset id in Events Manager, and that this token may use it.",
+    },
   ],
   server: {
     batchSize: 100,
     async send(payloads, s, ctx) {
       let r: Result;
       try {
-        const res = await ctx.fetch(`${GRAPH}/${s.datasetId}/events?access_token=${encodeURIComponent(s.accessToken)}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ data: payloads }), ...(ctx.signal ? { signal: ctx.signal } : {}) });
+        const res = await ctx.fetch(
+          `${GRAPH}/${s.datasetId}/events?access_token=${encodeURIComponent(s.accessToken)}`,
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ data: payloads }),
+            ...(ctx.signal ? { signal: ctx.signal } : {}),
+          },
+        );
         r = await resultFromResponse(res, ctx.now);
         const code = r.ok ? undefined : (r.error.body as { error?: { code?: number } } | undefined)?.error?.code;
         if (!r.ok && code !== undefined && TEMPORARY.has(code)) r = { ...r, retryable: true };
@@ -105,8 +154,27 @@ export const fixtures = [
   {
     name: "B355 a sale to someone an ad brought to WhatsApp is told with that ad's click",
     settings: s,
-    event: { type: "track", event: "Deal Won", messageId: "w-1", ...at, properties: { value: 480, currency: "MYR" }, context: { clickIds: { ctwa_clid: "ARAk" } } },
-    expected: { event_name: "Purchase", event_time: 1796119200, action_source: "business_messaging", messaging_channel: "whatsapp", user_data: { whatsapp_business_account_id: "102290129340398", ctwa_clid: "ARAk" }, custom_data: { value: 480, currency: "MYR" } },
+    event: {
+      type: "track",
+      event: "Deal Won",
+      messageId: "w-1",
+      ...at,
+      properties: { value: 480, currency: "MYR" },
+      context: { clickIds: { ctwa_clid: "ARAk" } },
+    },
+    expected: {
+      event_name: "Purchase",
+      event_time: 1796119200,
+      action_source: "business_messaging",
+      messaging_channel: "whatsapp",
+      user_data: { whatsapp_business_account_id: "102290129340398", ctwa_clid: "ARAk" },
+      custom_data: { value: 480, currency: "MYR" },
+    },
   },
-  { name: "a lead from the site is no chat of an ad's", settings: s, event: { type: "track", event: "Lead Created", messageId: "w-2", ...at }, expected: null },
+  {
+    name: "a lead from the site is no chat of an ad's",
+    settings: s,
+    event: { type: "track", event: "Lead Created", messageId: "w-2", ...at },
+    expected: null,
+  },
 ];

@@ -13,11 +13,29 @@ const PAGES = [
 ];
 async function addLanding(db: ReturnType<typeof connect>, ws: string): Promise<void> {
   await asSystem(db, async (tx) => {
-    const [web] = await tx.select().from(sources).where(and(eq(sources.workspaceId, ws), eq(sources.type, "browser")));
+    const [web] = await tx
+      .select()
+      .from(sources)
+      .where(and(eq(sources.workspaceId, ws), eq(sources.type, "browser")));
     if (!web) return;
-    if (!web.origins.includes(SITE)) await tx.update(sources).set({ origins: [...web.origins, SITE] }).where(eq(sources.id, web.id));
+    if (!web.origins.includes(SITE))
+      await tx
+        .update(sources)
+        .set({ origins: [...web.origins, SITE] })
+        .where(eq(sources.id, web.id));
     for (const p of PAGES) {
-      await tx.insert(landingPages).values({ workspaceId: ws, name: p.name, url: `${SITE}${p.path}`, site: new URL(SITE).hostname, path: p.path, createdBy: "seed", createdAt: new Date() }).onConflictDoNothing();
+      await tx
+        .insert(landingPages)
+        .values({
+          workspaceId: ws,
+          name: p.name,
+          url: `${SITE}${p.path}`,
+          site: new URL(SITE).hostname,
+          path: p.path,
+          createdBy: "seed",
+          createdAt: new Date(),
+        })
+        .onConflictDoNothing();
       await tx.execute(sql`update events e set body = jsonb_set(e.body, '{context,page,url}', to_jsonb(${`${SITE}${p.path}`} || coalesce('?' || nullif(split_part(e.body->'context'->'page'->>'url', '?', 2), ''), '')))
         where e.workspace_id = ${ws} and e.source_id = ${web.id} and e.body->'context'->'campaign'->>'name' = ${p.campaign} and e.body->'context'->'page'->>'url' is not null
           and (hashtextextended(coalesce(e.profile_id::text, e.anonymous_id, e.id::text), 17) & 1023) % ${p.of} = 0`);
@@ -59,4 +77,5 @@ export async function addFacts(url: string, ws: string): Promise<number> {
 }
 
 const [, me, ws] = process.argv;
-if (me?.endsWith("facts.ts") && ws) process.stdout.write(`${await addFacts(process.env["DATABASE_URL"]!, ws)} events say more now\n`);
+if (me?.endsWith("facts.ts") && ws)
+  process.stdout.write(`${await addFacts(process.env["DATABASE_URL"]!, ws)} events say more now\n`);

@@ -12,14 +12,28 @@ export const part: BrowserPart<GoogleAdsSettings> = {
     await loadGtag(s.conversionId, { send_page_view: false }, GRANTED);
   },
   consent(allowed) {
-    gtag("consent", "update", allowed ? GRANTED : { ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied" });
+    gtag(
+      "consent",
+      "update",
+      allowed ? GRANTED : { ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied" },
+    );
   },
   async send(event, s) {
     if (event.type !== "track") return;
     const who = contact(event);
     if (who.email || who.phone) {
-      const user: Record<string, unknown> = { ...(who.email && { sha256_email_address: who.email }), ...(who.phone && { sha256_phone_number: who.phone }) };
-      await hashOnPage(user, [{ path: "sha256_email_address", kind: "email_google" }, { path: "sha256_phone_number", kind: "phone" }], event);
+      const user: Record<string, unknown> = {
+        ...(who.email && { sha256_email_address: who.email }),
+        ...(who.phone && { sha256_phone_number: who.phone }),
+      };
+      await hashOnPage(
+        user,
+        [
+          { path: "sha256_email_address", kind: "email_google" },
+          { path: "sha256_phone_number", kind: "phone" },
+        ],
+        event,
+      );
       if (Object.keys(user).length) gtag("set", "user_data", user);
     }
     const c = commerce((event["properties"] ?? {}) as Record<string, unknown>);

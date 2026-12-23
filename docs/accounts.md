@@ -6,13 +6,13 @@ An admin makes every account, under **Accounts**. Nobody can sign up. Each new
 person gets a password shown once, which they change from the account menu.
 Then a workspace's owner adds them under Settings, with a role:
 
-| Role | What they can do |
-| --- | --- |
-| Owner | Everything, including people and sources |
-| Marketer | Edits and publishes |
-| Privacy | Reads, and erases people |
-| Viewer | Reads everything, people's details too |
-| Reports | Performance, Journeys and Ad costs, and never who anyone is |
+| Role     | What they can do                                            |
+| -------- | ----------------------------------------------------------- |
+| Owner    | Everything, including people and sources                    |
+| Marketer | Edits and publishes                                         |
+| Privacy  | Reads, and erases people                                    |
+| Viewer   | Reads everything, people's details too                      |
+| Reports  | Performance, Journeys and Ad costs, and never who anyone is |
 
 Give a contractor a last day, and their access ends by itself after it.
 
@@ -128,11 +128,11 @@ add the directory group's name, or its id with Microsoft, and the role it gives.
 
 Your provider has to put the groups in the token it sends:
 
-| Provider | What to do there |
-| --- | --- |
-| Okta | Add a `groups` claim to the ID token. Some setups also need `OLANVA_SSO_SCOPES=groups`. |
-| Microsoft Entra | Add the groups claim, for groups assigned to the application. It sends ids, not names. |
-| Others | Any claim holding a list of names. Set `OLANVA_SSO_GROUPS_CLAIM` if it isn't called `groups`. |
+| Provider        | What to do there                                                                              |
+| --------------- | --------------------------------------------------------------------------------------------- |
+| Okta            | Add a `groups` claim to the ID token. Some setups also need `OLANVA_SSO_SCOPES=groups`.       |
+| Microsoft Entra | Add the groups claim, for groups assigned to the application. It sends ids, not names.        |
+| Others          | Any claim holding a list of names. Set `OLANVA_SSO_GROUPS_CLAIM` if it isn't called `groups`. |
 
 It is read when someone signs in and holds as long as they stay signed in, a week
 at most. Set `OLANVA_SESSION_HOURS` shorter for people moved or let go to lose
@@ -155,11 +155,11 @@ security log. Entries are posted there within half a minute, as a JSON array:
    "detail": { "items": ["destinations.meta"] } }]
 ```
 
-| Tool | Address | Header and key |
-| --- | --- | --- |
-| Splunk | `https://<host>:8088/services/collector/raw` | `Authorization`, `Splunk <token>` |
-| Datadog | `https://http-intake.logs.datadoghq.com/api/v2/logs` | `DD-API-KEY`, the key |
-| Others | Any address that takes JSON by POST | Whatever it asks for |
+| Tool    | Address                                              | Header and key                    |
+| ------- | ---------------------------------------------------- | --------------------------------- |
+| Splunk  | `https://<host>:8088/services/collector/raw`         | `Authorization`, `Splunk <token>` |
+| Datadog | `https://http-intake.logs.datadoghq.com/api/v2/logs` | `DD-API-KEY`, the key             |
+| Others  | Any address that takes JSON by POST                  | Whatever it asks for              |
 
 If it can't be reached, nothing is lost. The page says so, and it catches up by
 itself. An entry can come twice, so tell them apart by `id`.

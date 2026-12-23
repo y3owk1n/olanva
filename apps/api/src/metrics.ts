@@ -30,7 +30,9 @@ export function metrics(db: Db, token: string): MiddlewareHandler {
       deliveries_retrying: "Deliveries that failed and will be tried again.",
       alerts_open: "Alerts raised and not over.",
     };
-    const text = Object.entries(HELP).map(([k, help]) => `# HELP olanva_${k} ${help}\n# TYPE olanva_${k} gauge\nolanva_${k} ${r![k] ?? 0}\n`).join("");
+    const text = Object.entries(HELP)
+      .map(([k, help]) => `# HELP olanva_${k} ${help}\n# TYPE olanva_${k} gauge\nolanva_${k} ${r![k] ?? 0}\n`)
+      .join("");
     return c.body(text, 200, { "content-type": "text/plain; version=0.0.4; charset=utf-8" });
   };
 }

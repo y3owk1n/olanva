@@ -18,7 +18,12 @@ export async function runTraitQueries(deps: SyncDeps): Promise<number> {
     for (const [key, q] of Object.entries(config.traitQueries)) {
       if (!(await lease(deps, ws, key, parseDuration(q.every)))) continue;
       const set = (v: Partial<typeof traitQueryState.$inferInsert>) =>
-        inWorkspace(deps.db, ws, (tx) => tx.update(traitQueryState).set({ ...v, leaseUntil: null }).where(and(eq(traitQueryState.workspaceId, ws), eq(traitQueryState.query, key))));
+        inWorkspace(deps.db, ws, (tx) =>
+          tx
+            .update(traitQueryState)
+            .set({ ...v, leaseUntil: null })
+            .where(and(eq(traitQueryState.workspaceId, ws), eq(traitQueryState.query, key))),
+        );
       try {
         const d = config.destinations[q.warehouse];
         const module = d ? deps.catalogue[d.module] : undefined;
@@ -29,7 +34,10 @@ export async function runTraitQueries(deps: SyncDeps): Promise<number> {
         await set({ lastRunAt: deps.now(), rows: rows.length, matched, lastError: null });
         ran++;
       } catch (err) {
-        await set({ lastRunAt: deps.now(), lastError: (err instanceof Error ? err.message : String(err)).slice(0, 1000) });
+        await set({
+          lastRunAt: deps.now(),
+          lastError: (err instanceof Error ? err.message : String(err)).slice(0, 1000),
+        });
       }
     }
   }
@@ -57,7 +65,14 @@ async function lease(deps: SyncDeps, ws: string, key: string, everyMs: number): 
 
 const json = (v: unknown): unknown => (v instanceof Date ? v.toISOString() : typeof v === "bigint" ? Number(v) : v);
 
-async function apply(deps: SyncDeps, ws: string, config: Config, key: string, type: string, rows: Record<string, unknown>[]): Promise<number> {
+async function apply(
+  deps: SyncDeps,
+  ws: string,
+  config: Config,
+  key: string,
+  type: string,
+  rows: Record<string, unknown>[],
+): Promise<number> {
   const rules = identityRules(config);
   const source = `query:${key}`;
   const at = deps.now();
@@ -65,15 +80,29 @@ async function apply(deps: SyncDeps, ws: string, config: Config, key: string, ty
   for (let i = 0; i < rows.length; i += 1000) {
     const page = rows.slice(i, i + 1000).flatMap((r) => {
       const [first, ...rest] = Object.entries(r);
-      const id = first && first[1] !== null && first[1] !== undefined ? normaliseId(type, String(first[1]), undefined) : undefined;
-      return id ? [{ id, values: rest.filter(([, v]) => v !== null && v !== undefined).map(([n, v]) => [n, json(v)] as const) }] : [];
+      const id =
+        first && first[1] !== null && first[1] !== undefined
+          ? normaliseId(type, String(first[1]), undefined)
+          : undefined;
+      return id
+        ? [{ id, values: rest.filter(([, v]) => v !== null && v !== undefined).map(([n, v]) => [n, json(v)] as const) }]
+        : [];
     });
     if (!page.length) continue;
     await inWorkspace(deps.db, ws, async (tx) => {
       const found = await tx
         .select({ value: identifiers.value, profileId: identifiers.profileId })
         .from(identifiers)
-        .where(and(eq(identifiers.workspaceId, ws), eq(identifiers.type, type), inArray(identifiers.value, page.map((p) => p.id))));
+        .where(
+          and(
+            eq(identifiers.workspaceId, ws),
+            eq(identifiers.type, type),
+            inArray(
+              identifiers.value,
+              page.map((p) => p.id),
+            ),
+          ),
+        );
       const owner = new Map(found.map((f) => [f.value, f.profileId]));
       for (const row of page) {
         const profile = owner.get(row.id);
@@ -81,17 +110,28 @@ async function apply(deps: SyncDeps, ws: string, config: Config, key: string, ty
         matched++;
         let changed = false;
         for (const [name, value] of row.values) {
-          const [cur] = await tx.select().from(traits).where(and(eq(traits.workspaceId, ws), eq(traits.profileId, profile), eq(traits.name, name))).for("update");
+          const [cur] = await tx
+            .select()
+            .from(traits)
+            .where(and(eq(traits.workspaceId, ws), eq(traits.profileId, profile), eq(traits.name, name)))
+            .for("update");
           if (cur && JSON.stringify(cur.value) === JSON.stringify(value)) continue;
           if (cur && rules.standing(name, source) > rules.standing(name, cur.source)) continue;
           await tx
             .insert(traits)
             .values({ workspaceId: ws, profileId: profile, name, value: value as object, source, at })
-            .onConflictDoUpdate({ target: [traits.workspaceId, traits.profileId, traits.name], set: { value: value as object, source, at } });
+            .onConflictDoUpdate({
+              target: [traits.workspaceId, traits.profileId, traits.name],
+              set: { value: value as object, source, at },
+            });
           changed = true;
         }
         // For the warehouse's profiles table (B104).
-        if (changed) await tx.update(profiles).set({ updatedAt: sql`now()` }).where(and(eq(profiles.workspaceId, ws), eq(profiles.id, profile)));
+        if (changed)
+          await tx
+            .update(profiles)
+            .set({ updatedAt: sql`now()` })
+            .where(and(eq(profiles.workspaceId, ws), eq(profiles.id, profile)));
       }
     });
   }

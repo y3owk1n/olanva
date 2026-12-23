@@ -20,12 +20,27 @@ export type ReplayDeps = {
 };
 
 type Job = typeof replays.$inferSelect;
-type Report = { resent: number; alreadySent: number; noConsent: number; notRouted: number; blocked: number; erased: number; tooOld: { count: number; eventIds: string[] }; notConfigured: string[] };
+type Report = {
+  resent: number;
+  alreadySent: number;
+  noConsent: number;
+  notRouted: number;
+  blocked: number;
+  erased: number;
+  tooOld: { count: number; eventIds: string[] };
+  notConfigured: string[];
+};
 
 // Runs the oldest queued replay (B36). Returns how many it ran.
 export async function runReplay(deps: ReplayDeps): Promise<number> {
   const job = await asSystem(deps.db, async (tx) => {
-    const [r] = await tx.select().from(replays).where(eq(replays.status, "queued")).orderBy(asc(replays.id)).limit(1).for("update", { skipLocked: true });
+    const [r] = await tx
+      .select()
+      .from(replays)
+      .where(eq(replays.status, "queued"))
+      .orderBy(asc(replays.id))
+      .limit(1)
+      .for("update", { skipLocked: true });
     if (r) await tx.update(replays).set({ status: "running" }).where(eq(replays.id, r.id));
     return r;
   });
@@ -39,13 +54,24 @@ export async function runReplay(deps: ReplayDeps): Promise<number> {
     status = "failed";
     report = { error: err instanceof Error ? err.message : String(err) };
   }
-  await asSystem(deps.db, (tx) => tx.update(replays).set({ status, report, finishedAt: deps.now() }).where(eq(replays.id, job.id)));
+  await asSystem(deps.db, (tx) =>
+    tx.update(replays).set({ status, report, finishedAt: deps.now() }).where(eq(replays.id, job.id)),
+  );
   return 1;
 }
 
 function context(deps: ReplayDeps, job: Job) {
   const v = deps.versions.latest(job.workspaceId);
-  const report: Report = { resent: 0, alreadySent: 0, noConsent: 0, notRouted: 0, blocked: 0, erased: 0, tooOld: { count: 0, eventIds: [] }, notConfigured: [] };
+  const report: Report = {
+    resent: 0,
+    alreadySent: 0,
+    noConsent: 0,
+    notRouted: 0,
+    blocked: 0,
+    erased: 0,
+    tooOld: { count: 0, eventIds: [] },
+    notConfigured: [],
+  };
   const targets = new Map<string, { module: DestinationModule<any>; purposes: string[]; config: DestinationConfig }>();
   for (const name of job.destinations) {
     const d = v?.config.destinations[name];
@@ -64,7 +90,18 @@ function context(deps: ReplayDeps, job: Job) {
   };
   // Sent again under the published version, as if new.
   const reset = (tx: Tx, id: number) =>
-    tx.update(deliveries).set({ status: "pending", attempts: 0, nextAt: now, firstAttemptAt: null, lastError: null, configVersion: v!.version, updatedAt: now }).where(eq(deliveries.id, id));
+    tx
+      .update(deliveries)
+      .set({
+        status: "pending",
+        attempts: 0,
+        nextAt: now,
+        firstAttemptAt: null,
+        lastError: null,
+        configVersion: v!.version,
+        updatedAt: now,
+      })
+      .where(eq(deliveries.id, id));
   return { v, report, targets, now, tooOld, reset };
 }
 
@@ -73,7 +110,13 @@ async function dead(deps: ReplayDeps, job: Job): Promise<Report> {
   if (targets.size === 0) return report;
   await inWorkspace(deps.db, job.workspaceId, async (tx) => {
     const rows = await tx
-      .select({ id: deliveries.id, eventId: deliveries.eventId, destination: deliveries.destination, receivedAt: events.receivedAt, body: events.body })
+      .select({
+        id: deliveries.id,
+        eventId: deliveries.eventId,
+        destination: deliveries.destination,
+        receivedAt: events.receivedAt,
+        body: events.body,
+      })
       .from(deliveries)
       .innerJoin(events, eq(events.id, deliveries.eventRow))
       .where(
@@ -104,16 +147,30 @@ async function range(deps: ReplayDeps, job: Job): Promise<Report> {
   if (!job.from || !job.to) throw new Error("a range replay needs from and to");
   const from = job.from;
   const to = job.to;
-  const names = new Map((await inWorkspace(deps.db, job.workspaceId, (tx) => tx.select({ id: sources.id, name: sources.name, type: sources.type }).from(sources).where(eq(sources.workspaceId, job.workspaceId)))).map((s) => [s.id, s]));
+  const names = new Map(
+    (
+      await inWorkspace(deps.db, job.workspaceId, (tx) =>
+        tx
+          .select({ id: sources.id, name: sources.name, type: sources.type })
+          .from(sources)
+          .where(eq(sources.workspaceId, job.workspaceId)),
+      )
+    ).map((s) => [s.id, s]),
+  );
   for (const key of await rawKeys(deps.s3, deps.bucket, job.workspaceId, from, to)) {
     const obj = await deps.s3.send(new GetObjectCommand({ Bucket: deps.bucket, Key: key }));
     const text = gunzipSync(Buffer.from(await obj.Body!.transformToByteArray())).toString("utf8");
-    const lines = text.split("\n").filter(Boolean).map((l) => JSON.parse(l) as RawLogLine);
+    const lines = text
+      .split("\n")
+      .filter(Boolean)
+      .map((l) => JSON.parse(l) as RawLogLine);
     await inWorkspace(deps.db, job.workspaceId, async (tx) => {
       // The lock an erasure and the router take, so nobody is erased between being checked here and
       // their event being put back (B91).
       await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`route:${job.workspaceId}`}, 0))`);
-      const inRange = lines.filter((line) => line.ws === job.workspaceId && new Date(line.rcv) >= from && new Date(line.rcv) < to);
+      const inRange = lines.filter(
+        (line) => line.ws === job.workspaceId && new Date(line.rcv) >= from && new Date(line.rcv) < to,
+      );
       for (const g of await gate(tx, job.workspaceId, v!.config, inRange)) {
         // An erased person's event is never sent again, sealed or not (B91, B93). An event the
         // current plan blocks stays unrouted. One it now passes is routed (B60).
@@ -127,7 +184,11 @@ async function range(deps: ReplayDeps, job: Job): Promise<Report> {
           // Only events the destination's rules send on the server path (B36).
           const rule = ruleFor(t.config, eventKey(body));
           const came = names.get(line.src);
-          if (!rule || (came && !comesFrom(t.config, body, came)) || (rule.path ?? t.module.defaultPath) === "browser") {
+          if (
+            !rule ||
+            (came && !comesFrom(t.config, body, came)) ||
+            (rule.path ?? t.module.defaultPath) === "browser"
+          ) {
             report.notRouted++;
             continue;
           }
@@ -138,7 +199,15 @@ async function range(deps: ReplayDeps, job: Job): Promise<Report> {
           const [active] = await tx
             .select()
             .from(deliveries)
-            .where(and(eq(deliveries.workspaceId, job.workspaceId), eq(deliveries.eventId, line.id), eq(deliveries.destination, dest), eq(deliveries.path, "server"), ne(deliveries.status, "skipped")))
+            .where(
+              and(
+                eq(deliveries.workspaceId, job.workspaceId),
+                eq(deliveries.eventId, line.id),
+                eq(deliveries.destination, dest),
+                eq(deliveries.path, "server"),
+                ne(deliveries.status, "skipped"),
+              ),
+            )
             .for("update");
           if (active?.status === "sent" && !job.force) {
             report.alreadySent++;
@@ -149,7 +218,18 @@ async function range(deps: ReplayDeps, job: Job): Promise<Report> {
             await reset(tx, active.id);
           } else {
             const eventRow = await ensureEvent(tx, line, rcv, body, v!.version, profile);
-            await tx.insert(deliveries).values({ workspaceId: job.workspaceId, eventRow, eventId: line.id, destination: dest, path: "server", status: "pending", nextAt: now, configVersion: v!.version, createdAt: now, updatedAt: now });
+            await tx.insert(deliveries).values({
+              workspaceId: job.workspaceId,
+              eventRow,
+              eventId: line.id,
+              destination: dest,
+              path: "server",
+              status: "pending",
+              nextAt: now,
+              configVersion: v!.version,
+              createdAt: now,
+              updatedAt: now,
+            });
           }
           report.resent++;
         }
@@ -160,7 +240,14 @@ async function range(deps: ReplayDeps, job: Job): Promise<Report> {
 }
 
 // The event row, recreated from the raw log when it has aged out of Postgres.
-async function ensureEvent(tx: Tx, line: RawLogLine, rcv: Date, body: Record<string, any>, version: number, profile: string | null): Promise<number> {
+async function ensureEvent(
+  tx: Tx,
+  line: RawLogLine,
+  rcv: Date,
+  body: Record<string, any>,
+  version: number,
+  profile: string | null,
+): Promise<number> {
   const [made] = await tx
     .insert(events)
     .values({
@@ -179,7 +266,10 @@ async function ensureEvent(tx: Tx, line: RawLogLine, rcv: Date, body: Record<str
     .onConflictDoNothing()
     .returning({ id: events.id });
   if (made) return made.id;
-  const [found] = await tx.select({ id: events.id }).from(events).where(and(eq(events.workspaceId, line.ws), eq(events.sourceId, line.src), eq(events.eventId, line.id)));
+  const [found] = await tx
+    .select({ id: events.id })
+    .from(events)
+    .where(and(eq(events.workspaceId, line.ws), eq(events.sourceId, line.src), eq(events.eventId, line.id)));
   return found!.id;
 }
 
@@ -188,7 +278,13 @@ async function rawKeys(s3: S3Client, bucket: string, ws: string, from: Date, to:
   const out: string[] = [];
   let token: string | undefined;
   do {
-    const page = await s3.send(new ListObjectsV2Command({ Bucket: bucket, Prefix: `raw/ws=${ws}/`, ...(token ? { ContinuationToken: token } : {}) }));
+    const page = await s3.send(
+      new ListObjectsV2Command({
+        Bucket: bucket,
+        Prefix: `raw/ws=${ws}/`,
+        ...(token ? { ContinuationToken: token } : {}),
+      }),
+    );
     for (const o of page.Contents ?? []) {
       const m = /\/dt=(\d{4}-\d{2}-\d{2})\/hr=(\d{2})\//.exec(o.Key ?? "");
       if (!m) continue;

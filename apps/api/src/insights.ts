@@ -1,6 +1,24 @@
 import { Hono } from "hono";
 import type { Tx } from "@olanva/db";
-import { breakdown, BY, companies, FACTS, heard, helped, here, journeys, performance, returning, story, times, usual, windowOf, worth, type By, type Only } from "@olanva/insights";
+import {
+  breakdown,
+  BY,
+  companies,
+  FACTS,
+  heard,
+  helped,
+  here,
+  journeys,
+  performance,
+  returning,
+  story,
+  times,
+  usual,
+  windowOf,
+  worth,
+  type By,
+  type Only,
+} from "@olanva/insights";
 import { ApiError, type ApiDeps, type Env } from "./context.js";
 import { CURRENCY } from "./money.js";
 
@@ -25,12 +43,28 @@ export function windowFor(deps: ApiDeps) {
     if (between) {
       const at = (d: string) => (/^\d{4}-\d{2}-\d{2}$/.test(d) ? Date.parse(`${d}T00:00:00Z`) : NaN);
       const n = (at(between.to) - at(between.from)) / 86_400_000 + 1;
-      if (!(n >= 1 && n <= MOST)) throw new ApiError(400, `from and to are days such as 2026-12-01, the first no later than the last, and at most ${MOST} days`);
+      if (!(n >= 1 && n <= MOST))
+        throw new ApiError(
+          400,
+          `from and to are days such as 2026-12-01, the first no later than the last, and at most ${MOST} days`,
+        );
     }
     // B318
     const only: Only = {};
     for (const f of FACTS) if (q[f] !== undefined) only[f] = q[f]!.slice(0, 500);
-    const win = await windowOf(tx, ws, { days, tz: timeZone(q["tz"] ?? "UTC"), view: q["view"], between, only, ...(q["against"] === "year" && { against: "year" as const }) }, deps.now().getTime());
+    const win = await windowOf(
+      tx,
+      ws,
+      {
+        days,
+        tz: timeZone(q["tz"] ?? "UTC"),
+        view: q["view"],
+        between,
+        only,
+        ...(q["against"] === "year" && { against: "year" as const }),
+      },
+      deps.now().getTime(),
+    );
     // B311: in another currency than its own, to be added to other workspaces' numbers.
     if (q["currency"] === undefined) return win;
     const currency = CURRENCY.safeParse(q["currency"]);
@@ -53,7 +87,8 @@ export function insightRoutes(deps: ApiDeps) {
     const ws = c.get("member").workspaceId;
     const q = c.req.query();
     const chosen = (c.req.queries("step") ?? []).map((s) => s.trim()).filter(Boolean);
-    if (chosen.length > 6 || chosen.some((s) => s.length > 200) || new Set(chosen).size !== chosen.length) throw new ApiError(400, "choose up to 6 different steps");
+    if (chosen.length > 6 || chosen.some((s) => s.length > 200) || new Set(chosen).size !== chosen.length)
+      throw new ApiError(400, "choose up to 6 different steps");
     const out = await c.get("ws")(async (tx) => {
       const win = await window(tx, ws, q);
       return journeys(tx, win, model(q), chosen.length ? chosen : await usual(tx, win));
@@ -63,33 +98,61 @@ export function insightRoutes(deps: ApiDeps) {
   w.get("/breakdown", async (c) => {
     const q = c.req.query();
     if (!BY.includes(q["by"] as By)) throw new ApiError(400, `by is one of ${BY.join(", ")}`);
-    return c.json(await c.get("ws")(async (tx) => breakdown(tx, await window(tx, c.get("member").workspaceId, q), model(q), q["by"] as By)));
+    return c.json(
+      await c.get("ws")(async (tx) =>
+        breakdown(tx, await window(tx, c.get("member").workspaceId, q), model(q), q["by"] as By),
+      ),
+    );
   });
   w.get("/returning", async (c) => {
     const q = c.req.query();
-    return c.json(await c.get("ws")(async (tx) => returning(tx, await window(tx, c.get("member").workspaceId, q), model(q))));
+    return c.json(
+      await c.get("ws")(async (tx) => returning(tx, await window(tx, c.get("member").workspaceId, q), model(q))),
+    );
   });
   w.get("/helped", async (c) => {
     const q = c.req.query();
-    return c.json(await c.get("ws")(async (tx) => helped(tx, await window(tx, c.get("member").workspaceId, q), model(q))));
+    return c.json(
+      await c.get("ws")(async (tx) => helped(tx, await window(tx, c.get("member").workspaceId, q), model(q))),
+    );
   });
   w.get("/worth", async (c) => {
     const q = c.req.query();
-    return c.json(await c.get("ws")(async (tx) => worth(tx, await window(tx, c.get("member").workspaceId, q), model(q))));
+    return c.json(
+      await c.get("ws")(async (tx) => worth(tx, await window(tx, c.get("member").workspaceId, q), model(q))),
+    );
   });
   w.get("/heard", async (c) => {
     const q = c.req.query();
-    return c.json(await c.get("ws")(async (tx) => heard(tx, await window(tx, c.get("member").workspaceId, q), model(q))));
+    return c.json(
+      await c.get("ws")(async (tx) => heard(tx, await window(tx, c.get("member").workspaceId, q), model(q))),
+    );
   });
   w.get("/times", async (c) => {
     const q = c.req.query();
-    return c.json(await c.get("ws")(async (tx) => times(tx, await window(tx, c.get("member").workspaceId, q), model(q))));
+    return c.json(
+      await c.get("ws")(async (tx) => times(tx, await window(tx, c.get("member").workspaceId, q), model(q))),
+    );
   });
-  w.get("/here", async (c) => c.json(await c.get("ws")((tx) => here(tx, c.get("member").workspaceId, deps.now().getTime()))));
-  w.get("/companies", async (c) => c.json(await c.get("ws")(async (tx) => companies(tx, await window(tx, c.get("member").workspaceId, c.req.query()), (c.req.query("q") ?? "").slice(0, 100)))));
+  w.get("/here", async (c) =>
+    c.json(await c.get("ws")((tx) => here(tx, c.get("member").workspaceId, deps.now().getTime()))),
+  );
+  w.get("/companies", async (c) =>
+    c.json(
+      await c.get("ws")(async (tx) =>
+        companies(
+          tx,
+          await window(tx, c.get("member").workspaceId, c.req.query()),
+          (c.req.query("q") ?? "").slice(0, 100),
+        ),
+      ),
+    ),
+  );
   w.get("/profiles/:id/story", async (c) => {
     const id = c.req.param("id");
-    const found = /^[0-9a-f-]{36}$/.test(id) ? await c.get("ws")((tx) => story(tx, c.get("member").workspaceId, id)) : null;
+    const found = /^[0-9a-f-]{36}$/.test(id)
+      ? await c.get("ws")((tx) => story(tx, c.get("member").workspaceId, id))
+      : null;
     if (!found) throw new ApiError(404, "no such profile");
     return c.json(found);
   });

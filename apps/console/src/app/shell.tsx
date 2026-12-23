@@ -1,8 +1,24 @@
 import { useState } from "react";
 import { Check, ChevronDown, ChevronsUpDown, Search } from "lucide-react";
-import { Navigate, NavLink, Outlet, useLocation, useMatch, useNavigate, useParams, useResolvedPath } from "react-router";
+import {
+  Navigate,
+  NavLink,
+  Outlet,
+  useLocation,
+  useMatch,
+  useNavigate,
+  useParams,
+  useResolvedPath,
+} from "react-router";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   Sidebar,
   SidebarContent,
@@ -48,7 +64,8 @@ export function Shell() {
   // B142: a workspace the user is not in is not shown, as if it did not exist.
   const ws = list.data.find((w) => w.id === id);
   if (!ws) return <Navigate to="/" replace />;
-  if (ws.role === "reports" && !REPORT_PAGES.includes(section)) return <Navigate to={`/w/${ws.id}/performance`} replace />;
+  if (ws.role === "reports" && !REPORT_PAGES.includes(section))
+    return <Navigate to={`/w/${ws.id}/performance`} replace />;
 
   return (
     <WorkspaceProvider value={{ me: me.data, ws, path: `/w/${ws.id}` }}>
@@ -73,7 +90,12 @@ export function Shell() {
                     </SidebarMenu>
                   </SidebarGroupContent>
                 );
-                if (g.folded) return <Folded key={g.label} label={g.label!} here={items.some((n) => n.to === section)}>{menu}</Folded>;
+                if (g.folded)
+                  return (
+                    <Folded key={g.label} label={g.label!} here={items.some((n) => n.to === section)}>
+                      {menu}
+                    </Folded>
+                  );
                 return (
                   <SidebarGroup key={g.label ?? i} className="py-1">
                     {g.label && <SidebarGroupLabel className="h-7">{g.label}</SidebarGroupLabel>}
@@ -92,7 +114,12 @@ export function Shell() {
             <SidebarTrigger aria-label="Open menu" />
             <Wordmark className="text-lg" />
             <span className="ml-auto truncate text-sm text-muted-foreground">{ws.name}</span>
-            <button type="button" aria-label="Find anything" onClick={() => setFinding(true)} className="-mr-1 grid size-9 shrink-0 place-items-center rounded-md outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50">
+            <button
+              type="button"
+              aria-label="Find anything"
+              onClick={() => setFinding(true)}
+              className="-mr-1 grid size-9 shrink-0 place-items-center rounded-md outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            >
               <Search className="size-5" />
             </button>
           </header>
@@ -123,10 +150,15 @@ function Folded({ label, here, children }: { label: string; here: boolean; child
         <SidebarGroupLabel asChild className="h-8 hover:text-foreground">
           <CollapsibleTrigger className="group/fold w-full" disabled={here}>
             {label}
-            <ChevronDown className="ml-auto size-4 transition-transform duration-200 ease-out group-data-[state=closed]/fold:-rotate-90" aria-hidden />
+            <ChevronDown
+              className="ml-auto size-4 transition-transform duration-200 ease-out group-data-[state=closed]/fold:-rotate-90"
+              aria-hidden
+            />
           </CollapsibleTrigger>
         </SidebarGroupLabel>
-        <CollapsibleContent className="overflow-hidden data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down">{children}</CollapsibleContent>
+        <CollapsibleContent className="overflow-hidden data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down">
+          {children}
+        </CollapsibleContent>
       </SidebarGroup>
     </Collapsible>
   );
@@ -151,8 +183,13 @@ function WorkspaceSwitcher({ current, all, admin }: { current: Workspace; all: W
   const navigate = useNavigate();
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger className="flex w-full items-center gap-2.5 rounded-md border bg-card px-2.5 py-2 text-left shadow-xs outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50" aria-label="Workspace">
-        <span className="grid size-8 shrink-0 place-items-center rounded-md bg-primary text-sm font-semibold text-primary-foreground">{current.name.slice(0, 1).toUpperCase()}</span>
+      <DropdownMenuTrigger
+        className="flex w-full items-center gap-2.5 rounded-md border bg-card px-2.5 py-2 text-left shadow-xs outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        aria-label="Workspace"
+      >
+        <span className="grid size-8 shrink-0 place-items-center rounded-md bg-primary text-sm font-semibold text-primary-foreground">
+          {current.name.slice(0, 1).toUpperCase()}
+        </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-medium">{current.name}</span>
           <span className="block text-xs text-muted-foreground">{ROLE[current.role]}</span>
@@ -163,7 +200,9 @@ function WorkspaceSwitcher({ current, all, admin }: { current: Workspace; all: W
         <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Workspaces</DropdownMenuLabel>
         {all.map((w) => (
           <DropdownMenuItem key={w.id} onSelect={() => navigate(`/w/${w.id}`)}>
-            <span className="grid size-6 place-items-center rounded bg-secondary text-xs font-semibold">{w.name.slice(0, 1).toUpperCase()}</span>
+            <span className="grid size-6 place-items-center rounded bg-secondary text-xs font-semibold">
+              {w.name.slice(0, 1).toUpperCase()}
+            </span>
             <span className="flex-1 truncate">{w.name}</span>
             {w.id === current.id && <Check className="size-4" />}
           </DropdownMenuItem>
@@ -179,7 +218,19 @@ function WorkspaceSwitcher({ current, all, admin }: { current: Workspace; all: W
   );
 }
 
-export function PageHeader({ title, lede, icon, meta, children }: { title: string; lede?: string; icon?: React.ReactNode; meta?: React.ReactNode; children?: React.ReactNode }) {
+export function PageHeader({
+  title,
+  lede,
+  icon,
+  meta,
+  children,
+}: {
+  title: string;
+  lede?: string;
+  icon?: React.ReactNode;
+  meta?: React.ReactNode;
+  children?: React.ReactNode;
+}) {
   return (
     <header className="mb-8 flex flex-wrap items-end justify-between gap-4">
       <div className="flex min-w-0 items-center gap-4">

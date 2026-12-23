@@ -1,6 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { EMPTY_CONFIG, eventKey, identifiersOf, identityRules, renamed, route, sendable, system, type Id } from "@olanva/config";
+import {
+  EMPTY_CONFIG,
+  eventKey,
+  identifiersOf,
+  identityRules,
+  renamed,
+  route,
+  sendable,
+  system,
+  type Id,
+} from "@olanva/config";
 import { deliveries, events, idHash, identifiers, sourceDays, suppressed, type Tx } from "@olanva/db";
 import { keepVisits, type Seen } from "@olanva/insights";
 import { Known } from "./known.js";
@@ -46,13 +56,31 @@ class Groups {
 }
 
 // Returns the rows it left.
-export async function routeTogether(deps: RouterDeps, tx: Tx, ws: string, rows: Row[], sources: Map<string, RouterSource>, now: Date): Promise<Row[]> {
+export async function routeTogether(
+  deps: RouterDeps,
+  tx: Tx,
+  ws: string,
+  rows: Row[],
+  sources: Map<string, RouterSource>,
+  now: Date,
+): Promise<Row[]> {
   let items = rows.map((row): Item => {
     const body = row.body as Body;
     const source = sources.get(row.sourceId)!;
     const version = deps.versions.at(ws, row.receivedAt);
     const config = version?.config;
-    return { row, body, source, version, ids: identifiersOf(body, identityRules(config ?? EMPTY_CONFIG), source.country ?? undefined), linking: links(body, config), at: eventTime(body, row.receivedAt), profile: null, counted: false, deliveries: [] };
+    return {
+      row,
+      body,
+      source,
+      version,
+      ids: identifiersOf(body, identityRules(config ?? EMPTY_CONFIG), source.country ?? undefined),
+      linking: links(body, config),
+      at: eventTime(body, row.receivedAt),
+      profile: null,
+      counted: false,
+      deliveries: [],
+    };
   });
 
   // Queued before its person was erased: dropped and counted, as the collector does (B91).
@@ -69,13 +97,19 @@ export async function routeTogether(deps: RouterDeps, tx: Tx, ws: string, rows: 
     await tx
       .insert(sourceDays)
       .values([...dropped].map(([sourceId, n]) => ({ workspaceId: ws, sourceId, day, suppressed: n })))
-      .onConflictDoUpdate({ target: [sourceDays.sourceId, sourceDays.day], set: { suppressed: sql`${sourceDays.suppressed} + excluded.suppressed` } });
+      .onConflictDoUpdate({
+        target: [sourceDays.sourceId, sourceDays.day],
+        set: { suppressed: sql`${sourceDays.suppressed} + excluded.suppressed` },
+      });
   }
   if (!items.length) return [];
 
   // A repeat of an event id changes nothing, profiles included.
   const eventIds = [...new Set(items.map((i) => i.row.eventId))];
-  const before = await tx.select({ sourceId: events.sourceId, eventId: events.eventId, counted: events.counted }).from(events).where(and(eq(events.workspaceId, ws), sql`${events.eventId} = any(${sql.param(eventIds)}::text[])`));
+  const before = await tx
+    .select({ sourceId: events.sourceId, eventId: events.eventId, counted: events.counted })
+    .from(events)
+    .where(and(eq(events.workspaceId, ws), sql`${events.eventId} = any(${sql.param(eventIds)}::text[])`));
   const seen = new Set(before.map((e) => `${e.sourceId}\n${e.eventId}`));
   const elsewhere = new Set(before.map((e) => e.eventId));
   const counted = new Set(before.filter((e) => e.counted).map((e) => e.eventId));
@@ -91,11 +125,14 @@ export async function routeTogether(deps: RouterDeps, tx: Tx, ws: string, rows: 
     const again = once.has(i.row.eventId);
     once.add(i.row.eventId);
     // A second copy by another source learns who it is about from the first (B375).
-    if (again || elsewhere.has(i.row.eventId) || i.version?.config.plan[eventKey(i.body)]?.routeFrom) careful.add(of(i));
+    if (again || elsewhere.has(i.row.eventId) || i.version?.config.plan[eventKey(i.body)]?.routeFrom)
+      careful.add(of(i));
   }
 
   // Who each identifier belongs to, locked in one order against a person joining or splitting people.
-  const all = [...new Map(items.flatMap((i) => i.ids.map((id) => [key(id), id] as const))).entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, id]) => id);
+  const all = [...new Map(items.flatMap((i) => i.ids.map((id) => [key(id), id] as const))).entries()]
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([, id]) => id);
   const owner = new Map<string, string>();
   if (all.length) {
     const held = await tx.execute<{ type: string; value: string; profile_id: string }>(sql`
@@ -109,16 +146,22 @@ export async function routeTogether(deps: RouterDeps, tx: Tx, ws: string, rows: 
 
   // How many of each kind the profiles that may gain one have, for D13's limits.
   const gaining = new Set<string>();
-  for (const i of items) if (i.linking && i.ids.some((id) => !owner.has(key(id)))) for (const id of i.ids) if (owner.has(key(id))) gaining.add(owner.get(key(id))!);
+  for (const i of items)
+    if (i.linking && i.ids.some((id) => !owner.has(key(id))))
+      for (const id of i.ids) if (owner.has(key(id))) gaining.add(owner.get(key(id))!);
   const has = new Map<string, number>();
   if (gaining.size) {
-    const n = await tx.select({ p: identifiers.profileId, type: identifiers.type, n: sql<number>`count(*)::int` }).from(identifiers).where(and(eq(identifiers.workspaceId, ws), inArray(identifiers.profileId, [...gaining]))).groupBy(identifiers.profileId, identifiers.type);
+    const n = await tx
+      .select({ p: identifiers.profileId, type: identifiers.type, n: sql<number>`count(*)::int` })
+      .from(identifiers)
+      .where(and(eq(identifiers.workspaceId, ws), inArray(identifiers.profileId, [...gaining])))
+      .groupBy(identifiers.profileId, identifiers.type);
     for (const r of n) has.set(`${r.p}\n${r.type}`, r.n);
   }
 
   // Gone through in order without writing, so a group that needs care costs nothing to hand back.
   const isCareful = () => new Set([...careful].map((x) => groups.find(x)));
-  for (let marked = -1; marked !== careful.size; ) {
+  for (let marked = -1; marked !== careful.size;) {
     marked = careful.size;
     const out = isCareful();
     const trial = new Map(owner);
@@ -177,7 +220,10 @@ export async function routeTogether(deps: RouterDeps, tx: Tx, ws: string, rows: 
   const times = (l: Date[]) => sql`${sql.param(l.map((d) => d.toISOString()))}::timestamptz[]`;
   const texts = (l: string[]) => sql`${sql.param(l)}::text[]`;
   const uuids = (l: string[]) => sql`${sql.param(l)}::uuid[]`;
-  if (made.length) await tx.execute(sql`insert into profiles (id, workspace_id, created_at) select x.id, ${ws}, x.at from unnest(${uuids(made.map((m) => m.id))}, ${times(made.map((m) => m.at))}) with ordinality x(id, at, n) order by x.n`);
+  if (made.length)
+    await tx.execute(
+      sql`insert into profiles (id, workspace_id, created_at) select x.id, ${ws}, x.at from unnest(${uuids(made.map((m) => m.id))}, ${times(made.map((m) => m.at))}) with ordinality x(id, at, n) order by x.n`,
+    );
   if (linked.length)
     await tx.execute(sql`insert into identifiers (workspace_id, type, value, profile_id, first_seen, last_seen, event_id)
       select ${ws}, t, v, p, a, a, e from unnest(${texts(linked.map((l) => l.id.type))}, ${texts(linked.map((l) => l.id.value))}, ${uuids(linked.map((l) => l.profile))}, ${times(linked.map((l) => l.at))}, ${texts(linked.map((l) => l.eventId))}) x(t, v, p, a, e)`);
@@ -189,7 +235,13 @@ export async function routeTogether(deps: RouterDeps, tx: Tx, ws: string, rows: 
   // What each profile learns, in the order the events came, and where each event goes.
   const linkers = items.filter((i) => i.profile);
   const rules = identityRules(items.at(-1)!.version?.config ?? EMPTY_CONFIG);
-  const k = await Known.of(tx, ws, rules, [...new Set(linkers.map((i) => i.profile!))], [...new Set(linkers.filter((i) => i.linking).flatMap((i) => traitsIn(i.body)))]);
+  const k = await Known.of(
+    tx,
+    ws,
+    rules,
+    [...new Set(linkers.map((i) => i.profile!))],
+    [...new Set(linkers.filter((i) => i.linking).flatMap((i) => traitsIn(i.body)))],
+  );
   for (const p of grew) k.touch(p);
   for (const i of items) {
     const config = i.version?.config;
@@ -204,7 +256,11 @@ export async function routeTogether(deps: RouterDeps, tx: Tx, ws: string, rows: 
     i.deliveries = deliveriesOf(deps, i, now, () => (i.profile ? k.granted(i.profile) : []));
   }
   await k.flush();
-  await keepVisits(tx, ws, items.flatMap((i) => visitOf(i.source, i.body, i.profile, i.row.receivedAt)));
+  await keepVisits(
+    tx,
+    ws,
+    items.flatMap((i) => visitOf(i.source, i.body, i.profile, i.row.receivedAt)),
+  );
 
   const inserted = await tx.execute<{ id: string; n: string }>(sql`
     insert into events (workspace_id, source_id, event_id, received_at, type, name, anonymous_id, user_id, own_origin, order_id, ephemeral, config_version, profile_id, counted, body)
@@ -220,11 +276,21 @@ export async function routeTogether(deps: RouterDeps, tx: Tx, ws: string, rows: 
   const wanted = items.flatMap((i) => i.deliveries.map((d) => ({ ...d, eventRow: rowOfEvent.get(i.row.eventId)! })));
   const active = wanted.filter((d) => d.status !== "skipped");
   const won = new Set<string>();
-  const one = (d: { eventId: string; destination: string; path: string }) => `${d.eventId}\n${d.destination}\n${d.path}`;
-  for (const part of parts(active)) for (const d of await tx.insert(deliveries).values(part).onConflictDoNothing().returning({ eventId: deliveries.eventId, destination: deliveries.destination, path: deliveries.path })) won.add(one(d));
+  const one = (d: { eventId: string; destination: string; path: string }) =>
+    `${d.eventId}\n${d.destination}\n${d.path}`;
+  for (const part of parts(active))
+    for (const d of await tx
+      .insert(deliveries)
+      .values(part)
+      .onConflictDoNothing()
+      .returning({ eventId: deliveries.eventId, destination: deliveries.destination, path: deliveries.path }))
+      won.add(one(d));
   // Another copy of the event got there first (B30).
-  const lost = active.filter((d) => !won.has(one(d))).map((d): NewDelivery => ({ ...d, status: "skipped", skipReason: "duplicate", nextAt: null }));
-  for (const part of parts([...wanted.filter((d) => d.status === "skipped"), ...lost])) await tx.insert(deliveries).values(part);
+  const lost = active
+    .filter((d) => !won.has(one(d)))
+    .map((d): NewDelivery => ({ ...d, status: "skipped", skipReason: "duplicate", nextAt: null }));
+  for (const part of parts([...wanted.filter((d) => d.status === "skipped"), ...lost]))
+    await tx.insert(deliveries).values(part);
   return left;
 }
 
@@ -235,7 +301,13 @@ export function visitOf(source: Pick<RouterSource, "type">, body: Body, profile:
   // By a chat and not by the site, as an app said, and when it said (B355).
   const arrived = source.type === "connector" && body["context"]?.["arrived"] === true;
   if (arrived) at = new Date(Math.min(eventTime(body, at).getTime(), at.getTime()));
-  return (source.type === "browser" || arrived) && person && body["type"] !== "consent" && body["context"]?.ephemeral !== true && !system(body) ? [{ person, at, body }] : [];
+  return (source.type === "browser" || arrived) &&
+    person &&
+    body["type"] !== "consent" &&
+    body["context"]?.ephemeral !== true &&
+    !system(body)
+    ? [{ person, at, body }]
+    : [];
 }
 
 // A statement takes 65,535 values, and a delivery has 18.
@@ -249,7 +321,10 @@ function deliveriesOf(deps: RouterDeps, i: Item, now: Date, choices: () => strin
   // A consent record only updates the profile.
   if (!version || body["type"] === "consent") return [];
   // B58: an event no browser collected goes by its profile's choices.
-  const granted = new Set<string>(["necessary", ...(noBrowserConsent(body) ? choices() : (body["context"].consent.purposes as string[]))]);
+  const granted = new Set<string>([
+    "necessary",
+    ...(noBrowserConsent(body) ? choices() : (body["context"].consent.purposes as string[])),
+  ]);
   const out: NewDelivery[] = [];
   for (const [destination, d] of Object.entries(version.config.destinations)) {
     // Undefined when a plugin did not load (D30). Its events still route and wait at delivery.
@@ -259,7 +334,17 @@ function deliveriesOf(deps: RouterDeps, i: Item, now: Date, choices: () => strin
     const { rule } = routed;
     const path = rule.path ?? module?.defaultPath ?? "server";
     for (const p of path === "both" ? (["server", "browser"] as const) : [path]) {
-      const base = { workspaceId: row.workspaceId, eventRow: 0, eventId: row.eventId, destination, path: p, status: "pending", configVersion: version.version, createdAt: now, updatedAt: now } satisfies NewDelivery;
+      const base = {
+        workspaceId: row.workspaceId,
+        eventRow: 0,
+        eventId: row.eventId,
+        destination,
+        path: p,
+        status: "pending",
+        configVersion: version.version,
+        createdAt: now,
+        updatedAt: now,
+      } satisfies NewDelivery;
       const skip = (skipReason: string) => out.push({ ...base, status: "skipped", skipReason, nextAt: null });
       const missing = d.purposes.filter((x) => !granted.has(x));
       if (missing.length) skip(`consent not granted for ${missing.join(", ")}`);

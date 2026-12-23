@@ -44,7 +44,13 @@ export const CHATGPT_TYPES: Record<string, "contents" | "customer_action" | "pla
   trial_started: "plan_enrollment",
 };
 
-const customName = (event: string) => event.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+/, "").slice(0, 64).replace(/_+$/, "");
+const customName = (event: string) =>
+  event
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+/, "")
+    .slice(0, 64)
+    .replace(/_+$/, "");
 
 // 25.99 dollars is 2599, and 1200 yen is 1200.
 function minor(amount: number, currency: string): number {
@@ -61,13 +67,19 @@ function minor(amount: number, currency: string): number {
 export function chatgptData(e: RoutedEvent): { type: string; custom?: string; data: Record<string, unknown> } | null {
   const own = String(e.event);
   // A name that comes out as one of OpenAI's is that one, as a custom event may not have it.
-  const type = e.type === "page" ? "page_viewed" : e.type === "track" ? (CHATGPT_EVENTS[own] ?? (Object.hasOwn(CHATGPT_TYPES, customName(own)) ? customName(own) : "custom")) : undefined;
+  const type =
+    e.type === "page"
+      ? "page_viewed"
+      : e.type === "track"
+        ? (CHATGPT_EVENTS[own] ?? (Object.hasOwn(CHATGPT_TYPES, customName(own)) ? customName(own) : "custom"))
+        : undefined;
   if (!type) return null;
   const custom = type === "custom" ? customName(own) : undefined;
   if (custom === "") return null;
   const c = commerce((e["properties"] ?? {}) as Record<string, unknown>);
   // An amount says nothing without its currency.
-  const money = (n: number | undefined) => (n !== undefined && c.currency ? { amount: minor(n, c.currency), currency: c.currency } : {});
+  const money = (n: number | undefined) =>
+    n !== undefined && c.currency ? { amount: minor(n, c.currency), currency: c.currency } : {};
   const kind = CHATGPT_TYPES[type] ?? "custom";
   const contents = kind === "customer_action" || e.type === "page" ? [] : c.products.filter((p) => p.id);
   return {
@@ -77,7 +89,13 @@ export function chatgptData(e: RoutedEvent): { type: string; custom?: string; da
       type: kind,
       ...money(c.value),
       ...(contents.length && {
-        contents: contents.map((p) => ({ id: p.id, ...(p.name && { name: p.name }), content_type: "product", ...(p.quantity !== undefined && { quantity: Math.max(1, Math.round(p.quantity)) }), ...money(p.price) })),
+        contents: contents.map((p) => ({
+          id: p.id,
+          ...(p.name && { name: p.name }),
+          content_type: "product",
+          ...(p.quantity !== undefined && { quantity: Math.max(1, Math.round(p.quantity)) }),
+          ...money(p.price),
+        })),
       }),
     },
   };
@@ -122,7 +140,11 @@ export function mapChatGpt(e: RoutedEvent): ChatGptEvent | null {
     ...(what.custom && { custom_event_name: what.custom }),
     ...(click && { oppref: click }),
     ...(web && { source_url: url }),
-    action_source: offline ? ({ store: "physical_store", phone: "phone_call", other: "offline" } as const)[offline] : web ? "web" : "other",
+    action_source: offline
+      ? ({ store: "physical_store", phone: "phone_call", other: "offline" } as const)[offline]
+      : web
+        ? "web"
+        : "other",
     // B56: Global Privacy Control as an opt out of personalised ads.
     ...(ctx["consent"]?.["signals"]?.["gpc"] === true && { opt_out: true as const }),
     ...(Object.keys(user).length && { user }),

@@ -11,7 +11,9 @@ const bare = (name: string) => name.replace(/^www\./, "");
 // belong to a host of thousands, and a browser drops a cookie set for one of those.
 export function familiesOf(origins: string[]): Family[] {
   const names = [...new Set(origins.flatMap((o) => URL.parse(o)?.hostname ?? []))];
-  const roots = [...new Set(names.map(bare))].filter((r) => r.includes(".") && !/^[\d.]+$/.test(r)).sort((a, b) => a.length - b.length);
+  const roots = [...new Set(names.map(bare))]
+    .filter((r) => r.includes(".") && !/^[\d.]+$/.test(r))
+    .sort((a, b) => a.length - b.length);
   const out = new Map<string, Family>();
   for (const name of names) {
     const root = roots.find((r) => name === r || name.endsWith(`.${r}`)) ?? name;
@@ -26,7 +28,10 @@ export function familiesOf(origins: string[]): Family[] {
 // so nobody can make one or read it. A page can stay open for hours before its link is clicked.
 const PASS_MS = 12 * 60 * 60 * 1000;
 export function passOf(key: Buffer, ws: string, id: OlId, now: number): string {
-  return encryptSecrets(key, { pass: ws, id: encodeOlId(id), at: String(now) }).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+  return encryptSecrets(key, { pass: ws, id: encodeOlId(id), at: String(now) })
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replaceAll("=", "");
 }
 export function openPass(key: Buffer, ws: string, pass: string, now: number): OlId | undefined {
   try {

@@ -15,8 +15,15 @@ afterAll(async () => {
 });
 
 const plan = { "Lead Created": { conversion: true }, "Product Viewed": {} };
-const lead = { event: "Lead Created", trigger: { on: "submit", selector: "#lead", identify: { field: "email", kind: "email" } } };
-const viewed = { event: "Product Viewed", trigger: { on: "page", url: { path: { op: "prefix", value: "/p/" } } }, properties: { name: { from: "text", selector: "h1" } } };
+const lead = {
+  event: "Lead Created",
+  trigger: { on: "submit", selector: "#lead", identify: { field: "email", kind: "email" } },
+};
+const viewed = {
+  event: "Product Viewed",
+  trigger: { on: "page", url: { path: { op: "prefix", value: "/p/" } } },
+  properties: { name: { from: "text", selector: "h1" } },
+};
 
 test("B162 a codeless rule is a draft change that waits for approval when protected, and reaches the page only on publish", async () => {
   const { ws, path, users } = await h.workspace({ mia: { role: "marketer" } });
@@ -28,14 +35,18 @@ test("B162 a codeless rule is a draft change that waits for approval when protec
   };
   await users.owner!.put(`${path}/settings`, { approvals: "protected" });
   expect((await users.mia!.put(`${path}/draft`, { config: { v: 1, plan, rules: { lead, viewed } } })).status).toBe(200);
-  expect((await users.mia!.get(`${path}/draft`)).body.changes.map((c: any) => c.item)).toEqual(expect.arrayContaining(["rules.lead", "rules.viewed"]));
+  expect((await users.mia!.get(`${path}/draft`)).body.changes.map((c: any) => c.item)).toEqual(
+    expect.arrayContaining(["rules.lead", "rules.viewed"]),
+  );
   expect(await onPage()).toEqual([]);
 
   // The lead rule emits a conversion event, so it waits like the event does.
   const r = await users.mia!.post(`${path}/publish`);
   expect(r.status).toBe(403);
   expect(r.body.error.issues.map((i: any) => i.path).sort()).toEqual(["plan.Lead Created", "rules.lead"]);
-  expect((await users.mia!.post(`${path}/publish`, { items: ["plan.Product Viewed", "rules.viewed"] })).status).toBe(200);
+  expect((await users.mia!.post(`${path}/publish`, { items: ["plan.Product Viewed", "rules.viewed"] })).status).toBe(
+    200,
+  );
   expect(await onPage()).toEqual(["viewed"]);
 });
 
@@ -43,9 +54,18 @@ test("a rule aimed at a form field or reading a value attribute is refused when 
   const { path, users } = await h.workspace({ mia: { role: "marketer" } });
   const put = (rule: object) => users.mia!.put(`${path}/draft`, { config: { v: 1, plan, rules: { r: rule } } });
   const cases: [object, string][] = [
-    [{ ...viewed, properties: { email: { from: "text", selector: "form input[type=email]" } } }, "rules.r.properties.email.selector"],
-    [{ ...viewed, properties: { note: { from: "text", selector: "textarea.note" } } }, "rules.r.properties.note.selector"],
-    [{ ...viewed, properties: { v: { from: "attribute", name: "VALUE", selector: ".plan" } } }, "rules.r.properties.v.name"],
+    [
+      { ...viewed, properties: { email: { from: "text", selector: "form input[type=email]" } } },
+      "rules.r.properties.email.selector",
+    ],
+    [
+      { ...viewed, properties: { note: { from: "text", selector: "textarea.note" } } },
+      "rules.r.properties.note.selector",
+    ],
+    [
+      { ...viewed, properties: { v: { from: "attribute", name: "VALUE", selector: ".plan" } } },
+      "rules.r.properties.v.name",
+    ],
     [{ event: "Lead Created", trigger: { on: "click", selector: "select.country" } }, "rules.r.trigger.selector"],
   ];
   for (const [rule, at] of cases) {
@@ -73,9 +93,19 @@ test("B164 health shows each rule's fires per day, and calls a rule silent once 
   const fire = async (ago: number, counts: Record<string, number>) => {
     clock = new Date(noon - ago * day);
     const batch = Object.entries(counts).flatMap(([rule, n]) =>
-      Array.from({ length: n }, () => ({ type: "track", event: rule === "lead" ? "Lead Created" : "Product Viewed", messageId: crypto.randomUUID(), anonymousId: "a1", context: { rule } })),
+      Array.from({ length: n }, () => ({
+        type: "track",
+        event: rule === "lead" ? "Lead Created" : "Product Viewed",
+        messageId: crypto.randomUUID(),
+        anonymousId: "a1",
+        context: { rule },
+      })),
     );
-    await createIngest(h.t.db, { now: () => clock }).request("/v1/batch", { method: "POST", headers: { authorization: `Basic ${btoa(`${api.writeKey}:${api.secret}`)}` }, body: JSON.stringify({ batch }) });
+    await createIngest(h.t.db, { now: () => clock }).request("/v1/batch", {
+      method: "POST",
+      headers: { authorization: `Basic ${btoa(`${api.writeKey}:${api.secret}`)}` },
+      body: JSON.stringify({ batch }),
+    });
     await versions.refresh();
     await routeBatch({ db: h.t.db, versions, catalogue, now: () => clock });
   };
@@ -84,7 +114,8 @@ test("B164 health shows each rule's fires per day, and calls a rule silent once 
     await fire(2, { viewed: 1, lead: 2, off: 1 });
     await fire(1, { lead: 3 });
     clock = new Date(noon);
-    const rules = async () => Object.fromEntries((await users.mia!.get(`${path}/health`)).body.rules.map((r: any) => [r.id, r]));
+    const rules = async () =>
+      Object.fromEntries((await users.mia!.get(`${path}/health`)).body.rules.map((r: any) => [r.id, r]));
     let by = await rules();
     expect(by.viewed.days.map((d: any) => d.count)).toEqual([1, 1, 1, 1, 1, 1, 1, 0, 0]);
     expect(by.viewed.days[8].day).toBe(new Date(noon).toISOString().slice(0, 10));

@@ -46,10 +46,23 @@ export function describe(t: Trigger, name?: string): string {
   }
 }
 
-function urlText(u: { host?: string; path?: { op: keyof typeof PATH_OPS; value: string }; query?: { param: string; value?: string }; regex?: string }): string {
+function urlText(u: {
+  host?: string;
+  path?: { op: keyof typeof PATH_OPS; value: string };
+  query?: { param: string; value?: string };
+  regex?: string;
+}): string {
   const parts = [];
-  if (u.path) parts.push(u.path.op === "equals" ? `the page ${u.path.value}` : `a page whose address ${PATH_OPS[u.path.op]} ${u.path.value}`);
-  if (u.query) parts.push(u.query.value === undefined ? `links with ${u.query.param}` : `links where ${u.query.param} is ${u.query.value}`);
+  if (u.path)
+    parts.push(
+      u.path.op === "equals"
+        ? `the page ${u.path.value}`
+        : `a page whose address ${PATH_OPS[u.path.op]} ${u.path.value}`,
+    );
+  if (u.query)
+    parts.push(
+      u.query.value === undefined ? `links with ${u.query.param}` : `links where ${u.query.param} is ${u.query.value}`,
+    );
   if (u.regex) parts.push(`addresses matching ${u.regex}`);
   return [parts.join(" and ") || (u.host ? "any page" : ""), u.host].filter(Boolean).join(" on ");
 }
@@ -79,7 +92,17 @@ export function onSite(t: Trigger, host: string): Trigger {
 export type Kind = "page" | "dataLayer" | "element";
 
 // A rule written here: a page that opens, a tag manager event, or by hand for an element.
-export function RuleForm({ event, kind, busy, add }: { event: string; kind: Kind; busy: boolean; add: (name: string, rule: CodelessRule) => void }) {
+export function RuleForm({
+  event,
+  kind,
+  busy,
+  add,
+}: {
+  event: string;
+  kind: Kind;
+  busy: boolean;
+  add: (name: string, rule: CodelessRule) => void;
+}) {
   const [on, setOn] = useState<Trigger["on"]>(kind === "element" ? "click" : kind);
   const [name, setName] = useState("");
   const [selector, setSelector] = useState("");
@@ -97,17 +120,32 @@ export function RuleForm({ event, kind, busy, add }: { event: string; kind: Kind
 
   function trigger(): Trigger | string {
     const v = value.trim();
-    if (on === "page") return v ? { on, url: { ...host, path: { op, value: v.replace(/^https?:\/\/[^/]+(?=\/)/, "") } } } : "Say which page, such as /thank-you.";
-    if (on === "dataLayer") return v ? { on, event: v } : "Give the name it has in Google Tag Manager, such as purchase.";
+    if (on === "page")
+      return v
+        ? { on, url: { ...host, path: { op, value: v.replace(/^https?:\/\/[^/]+(?=\/)/, "") } } }
+        : "Say which page, such as /thank-you.";
+    if (on === "dataLayer")
+      return v ? { on, event: v } : "Give the name it has in Google Tag Manager, such as purchase.";
     if (!selector.trim()) return "Give a CSS selector, such as .add-to-cart.";
-    if (on === "submit" && identify.trim()) return { on, selector: selector.trim(), ...(site && { url: host }), identify: { field: identify.trim(), kind: contact } };
+    if (on === "submit" && identify.trim())
+      return {
+        on,
+        selector: selector.trim(),
+        ...(site && { url: host }),
+        identify: { field: identify.trim(), kind: contact },
+      };
     return { on, selector: selector.trim(), ...(site && { url: host }) } as Trigger;
   }
   function submit(e: FormEvent) {
     e.preventDefault();
     const t = trigger();
     if (typeof t === "string") return setProblem(t);
-    add(name.trim() || (on === "page" || on === "dataLayer" ? `${event} ${value}` : event), { event, trigger: t, properties, enabled: true });
+    add(name.trim() || (on === "page" || on === "dataLayer" ? `${event} ${value}` : event), {
+      event,
+      trigger: t,
+      properties,
+      enabled: true,
+    });
   }
 
   return (
@@ -129,21 +167,39 @@ export function RuleForm({ event, kind, busy, add }: { event: string; kind: Kind
                 ))}
               </SelectContent>
             </Select>
-            <Input id="rule-value" autoFocus value={value} onChange={(e) => setValue(e.target.value)} placeholder="/thank-you" className="min-w-0 flex-1 basis-48" />
+            <Input
+              id="rule-value"
+              autoFocus
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+              placeholder="/thank-you"
+              className="min-w-0 flex-1 basis-48"
+            />
           </div>
           <FieldDescription>The part after your site&apos;s name, as in shop.example/thank-you.</FieldDescription>
         </Field>
       ) : kind === "dataLayer" ? (
         <Field>
           <FieldLabel htmlFor="rule-value">What is it called in Google Tag Manager?</FieldLabel>
-          <Input id="rule-value" autoFocus value={value} onChange={(e) => setValue(e.target.value)} placeholder="purchase" />
+          <Input
+            id="rule-value"
+            autoFocus
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            placeholder="purchase"
+          />
           <FieldDescription>The event name your site pushes to its dataLayer.</FieldDescription>
         </Field>
       ) : (
         <>
           <Field>
             <FieldLabel htmlFor="rule-name">What do you call it?</FieldLabel>
-            <Input id="rule-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Add to cart button" />
+            <Input
+              id="rule-name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Add to cart button"
+            />
           </Field>
           <Field>
             <FieldLabel htmlFor="rule-on">Count it when</FieldLabel>
@@ -162,13 +218,25 @@ export function RuleForm({ event, kind, busy, add }: { event: string; kind: Kind
           </Field>
           <Field>
             <FieldLabel htmlFor="rule-selector">CSS selector</FieldLabel>
-            <Input id="rule-selector" value={selector} onChange={(e) => setSelector(e.target.value)} placeholder={on === "submit" ? "#signup" : ".add-to-cart"} className="font-mono" />
+            <Input
+              id="rule-selector"
+              value={selector}
+              onChange={(e) => setSelector(e.target.value)}
+              placeholder={on === "submit" ? "#signup" : ".add-to-cart"}
+              className="font-mono"
+            />
           </Field>
           {on === "submit" && (
             <Field>
               <FieldLabel htmlFor="rule-identify">Field that says who they are (optional)</FieldLabel>
               <div className="flex gap-2">
-                <Input id="rule-identify" value={identify} onChange={(e) => setIdentify(e.target.value)} placeholder="email" className="font-mono" />
+                <Input
+                  id="rule-identify"
+                  value={identify}
+                  onChange={(e) => setIdentify(e.target.value)}
+                  placeholder="email"
+                  className="font-mono"
+                />
                 <Select value={contact} onValueChange={(v) => setContact(v as typeof contact)}>
                   <SelectTrigger aria-label="The field holds" className="w-40">
                     <SelectValue />
@@ -179,7 +247,9 @@ export function RuleForm({ event, kind, busy, add }: { event: string; kind: Kind
                   </SelectContent>
                 </Select>
               </div>
-              <FieldDescription>Read only when they send the form and allow it. No other field is ever read.</FieldDescription>
+              <FieldDescription>
+                Read only when they send the form and allow it. No other field is ever read.
+              </FieldDescription>
             </Field>
           )}
         </>
@@ -198,7 +268,13 @@ export function RuleForm({ event, kind, busy, add }: { event: string; kind: Kind
   );
 }
 
-function Properties({ properties, set }: { properties: Record<string, Extractor>; set: (p: Record<string, Extractor>) => void }) {
+function Properties({
+  properties,
+  set,
+}: {
+  properties: Record<string, Extractor>;
+  set: (p: Record<string, Extractor>) => void;
+}) {
   const [name, setName] = useState("");
   const [from, setFrom] = useState<Extractor["from"]>("text");
   const [arg, setArg] = useState("");
@@ -233,7 +309,11 @@ function Properties({ properties, set }: { properties: Record<string, Extractor>
     setProblem("");
   }
   const arg_ = {
-    text: { label: "Where on the page", placeholder: "span.price", hint: "A CSS selector. Leave it empty for the text of what they clicked." },
+    text: {
+      label: "Where on the page",
+      placeholder: "span.price",
+      hint: "A CSS selector. Leave it empty for the text of what they clicked.",
+    },
     attribute: { label: "Attribute", placeholder: "data-sku" },
     query: { label: "Parameter", placeholder: "utm_campaign" },
     url: { label: "Part of the address", placeholder: "path, host, href or hash" },
@@ -322,7 +402,11 @@ function Properties({ properties, set }: { properties: Record<string, Extractor>
 // B163, B167: the site opens in a new tab with a link that works once, for 10 minutes. The tab is
 // opened at the click, so browsers allow it, and pointed at the link once made. before is what
 // has to be saved first.
-export async function openSite(path: string, ask: { mode: "test" | "tag"; url: string; event?: string }, before?: () => Promise<unknown>): Promise<boolean> {
+export async function openSite(
+  path: string,
+  ask: { mode: "test" | "tag"; url: string; event?: string },
+  before?: () => Promise<unknown>,
+): Promise<boolean> {
   const tab = window.open("about:blank", "_blank");
   if (tab) tab.opener = null;
   try {
@@ -346,7 +430,9 @@ export function decode(hash: string): Handed | null {
   try {
     const bin = atob(m[1]!.replace(/-/g, "+").replace(/_/g, "/"));
     const x = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)))) as Handed;
-    return typeof x.id === "string" && typeof x.rule?.event === "string" && typeof x.rule.trigger?.on === "string" ? { id: x.id, rule: { ...x.rule, properties: x.rule.properties ?? {}, enabled: true } } : null;
+    return typeof x.id === "string" && typeof x.rule?.event === "string" && typeof x.rule.trigger?.on === "string"
+      ? { id: x.id, rule: { ...x.rule, properties: x.rule.properties ?? {}, enabled: true } }
+      : null;
   } catch {
     return null;
   }

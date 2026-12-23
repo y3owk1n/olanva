@@ -13,7 +13,14 @@ export const MAX_COLUMNS = 1000;
 const DEPTH = 3;
 
 export const FIXED_TABLES = ["tracks", "identifies", "pages", "screens", "groups", "aliases", "profiles"] as const;
-const BY_TYPE: Record<string, string> = { track: "tracks", identify: "identifies", page: "pages", screen: "screens", group: "groups", alias: "aliases" };
+const BY_TYPE: Record<string, string> = {
+  track: "tracks",
+  identify: "identifies",
+  page: "pages",
+  screen: "screens",
+  group: "groups",
+  alias: "aliases",
+};
 
 // Lowercase snake case, a-z0-9_ only, never empty, never a leading digit.
 export function clean(name: string, max = MAX_NAME): string {
@@ -38,7 +45,12 @@ function typeOf(v: unknown): ColType {
 
 // Objects flatten with _, three levels deep. Arrays and anything deeper are JSON text. A null or
 // absent value makes no column.
-export function flatten(obj: unknown, prefix: string, out: Map<string, Value> = new Map(), depth = 0): Map<string, Value> {
+export function flatten(
+  obj: unknown,
+  prefix: string,
+  out: Map<string, Value> = new Map(),
+  depth = 0,
+): Map<string, Value> {
   if (typeof obj !== "object" || obj === null || Array.isArray(obj)) return out;
   for (const [k, v] of Object.entries(obj)) {
     if (v === null || v === undefined) continue;
@@ -75,7 +87,15 @@ export function eventRows(body: Record<string, any>, m: LineMeta): TableRow[] {
     anonymous_id: body["anonymousId"] ?? null,
     user_id: body["userId"] ?? null,
   };
-  const types: Record<string, ColType> = { id: "text", person_key: "text", source_id: "text", received_at: "timestamp", timestamp: "timestamp", anonymous_id: "text", user_id: "text" };
+  const types: Record<string, ColType> = {
+    id: "text",
+    person_key: "text",
+    source_id: "text",
+    received_at: "timestamp",
+    timestamp: "timestamp",
+    anonymous_id: "text",
+    user_id: "text",
+  };
   put(row, types, flatten(body["context"], "context"), "context");
   const own = (r: Row, t: Record<string, ColType>, extra: Record<string, Value>) => {
     for (const [k, v] of Object.entries(extra)) {
@@ -113,7 +133,14 @@ export function eventRows(body: Record<string, any>, m: LineMeta): TableRow[] {
   return [{ table, row, types }];
 }
 
-export type ProfileData = { id: string; mergedInto: string | null; createdAt: Date; updatedAt: Date; ids: { type: string; value: string }[]; traits: Record<string, unknown> };
+export type ProfileData = {
+  id: string;
+  mergedInto: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+  ids: { type: string; value: string }[];
+  traits: Record<string, unknown>;
+};
 
 export function profileRow(p: ProfileData): TableRow {
   const row: Row = {
@@ -124,7 +151,14 @@ export function profileRow(p: ProfileData): TableRow {
     user_id: p.ids.find((i) => i.type === "user_id")?.value ?? null,
     identifiers: JSON.stringify(p.ids.map((i) => ({ type: i.type, value: i.value }))),
   };
-  const types: Record<string, ColType> = { id: "text", merged_into: "text", created_at: "timestamp", updated_at: "timestamp", user_id: "text", identifiers: "text" };
+  const types: Record<string, ColType> = {
+    id: "text",
+    merged_into: "text",
+    created_at: "timestamp",
+    updated_at: "timestamp",
+    user_id: "text",
+    identifiers: "text",
+  };
   put(row, types, flatten(p.traits, ""), "traits");
   return { table: "profiles", row, types };
 }

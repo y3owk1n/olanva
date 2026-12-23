@@ -1,13 +1,13 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Relaywork</title>
-<link rel="stylesheet" href="/demo.css">
-<script src="/demo.js"></script>
-<script src="/_e/v1/sdk.js?k={{writeKey}}"></script>
-<style>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Relaywork</title>
+    <link rel="stylesheet" href="/demo.css" />
+    <script src="/demo.js"></script>
+    <script src="/_e/v1/sdk.js?k={{writeKey}}"></script>
+    <style>
   :root { --ink: #10204a; --ground: #f3f5fb; --accent: #ff6b4a; --on-accent: #fff; --line: #c3cbe2; --round: 9px; --display: "Helvetica Neue", "Arial Nova", Arial, sans-serif; --body: "Helvetica Neue", "Arial Nova", Arial, sans-serif; }
   .top { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.4rem; }
   .top strong { font: 700 1.3rem var(--display); letter-spacing: -.02em; margin-right: auto; }
@@ -31,19 +31,19 @@
   input { padding: .65rem .8rem; border: 1.5px solid var(--line); border-radius: 8px; background: #fff; font-weight: 400; }
   form .btn { justify-self: start; }
 </style>
-</head>
-<body>
-<div class="stage">
-  <div class="site">
-    <header class="top">
-      <strong>Relaywork</strong>
-      <nav aria-label="Relaywork" id="nav"></nav>
-      <button class="btn" type="button" data-go="demo">Book a demo</button>
-    </header>
-    <main id="main"></main>
-  </div>
-</div>
-<script>
+  </head>
+  <body>
+    <div class="stage">
+      <div class="site">
+        <header class="top">
+          <strong>Relaywork</strong>
+          <nav aria-label="Relaywork" id="nav"></nav>
+          <button class="btn" type="button" data-go="demo">Book a demo</button>
+        </header>
+        <main id="main"></main>
+      </div>
+    </div>
+    <script>
   const PAGES = {
     home: ["Home", `<h1>Work moves on without the meeting</h1><p class="lede">A demo company that sells to other companies. Read a few pages, then book a demo. The panel shows how a visit becomes a lead.</p><button class="btn" type="button" data-go="demo">Book a demo</button> <button class="btn quiet" type="button" data-go="tour">Take the tour</button>${board()}`],
     tour: ["Product tour", `<h1>One list from request to done</h1><p class="lede">Each step hands itself to the next person, with what they need already in it.</p>${board()}`],
@@ -94,5 +94,5 @@
     ],
   });
 </script>
-</body>
+  </body>
 </html>

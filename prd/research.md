@@ -10,19 +10,19 @@ upstream.
 
 ## Prior art
 
-| Product | Model | Licence | Strength | Gap this project fills |
-|---|---|---|---|---|
-| Segment (Twilio) | SaaS CDP | closed | spec everyone copies, huge catalogue, Unify profiles | price by volume, vendor domain, no self-host |
-| mParticle, Tealium | SaaS CDP, enterprise | closed | mobile, governance, EventStream server side | price, weight |
-| RudderStack | warehouse-first CDP | SDKs MIT, server and transformer ELv2 since Sept 2023 (snippet) | Segment-compatible API, many destinations | not OSI open source, profiles are cloud only |
-| Snowplow | behavioural data pipeline | Snowplow Limited Use Licence for new core versions, no production use without a commercial licence (snippet) | schemas (Iglu), data quality | not a CDP for activation, licence |
-| Jitsu | event ingestion to warehouse | MIT (snippet) | simple, self-host, cheap | few ad destinations, no profiles |
-| PostHog CDP | analytics with realtime destinations | MIT core | Hog functions for transforms and destinations | tied to PostHog as the store |
-| Server-side GTM, Stape | tag container on a server | closed, GTM | marketer UX, Google ecosystem | GTM model, no identity or profiles |
-| Google tag gateway | first-party serving of Google tags via CDN or sGTM | closed | GA 2025-05-08, Google reports +11% signals (snippet) | Google tags only |
-| Cloudflare Zaraz, Managed Components | edge tag runtime | Managed Components open spec (2022) | runs vendor logic off the page | Cloudflare only, no profiles |
-| walkerOS (elbwalker) | event collection framework, source to collector to destination | MIT (primary) | browser sources, server sources (Express, fetch runtimes, Lambda, Cloud Functions), server destinations (Meta CAPI, GA4 MP, Data Manager, TikTok Events API, warehouses), events wait for consent | no identity or profiles, a bounded in-memory dead letter list (100 by default), no documented durable queue, replay or erasure (primary) |
-| Hightouch, Census | composable CDP on the warehouse | closed | audiences from warehouse SQL | needs a warehouse and a collector |
+| Product                              | Model                                                          | Licence                                                                                                      | Strength                                                                                                                                                                                          | Gap this project fills                                                                                                                   |
+| ------------------------------------ | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Segment (Twilio)                     | SaaS CDP                                                       | closed                                                                                                       | spec everyone copies, huge catalogue, Unify profiles                                                                                                                                              | price by volume, vendor domain, no self-host                                                                                             |
+| mParticle, Tealium                   | SaaS CDP, enterprise                                           | closed                                                                                                       | mobile, governance, EventStream server side                                                                                                                                                       | price, weight                                                                                                                            |
+| RudderStack                          | warehouse-first CDP                                            | SDKs MIT, server and transformer ELv2 since Sept 2023 (snippet)                                              | Segment-compatible API, many destinations                                                                                                                                                         | not OSI open source, profiles are cloud only                                                                                             |
+| Snowplow                             | behavioural data pipeline                                      | Snowplow Limited Use Licence for new core versions, no production use without a commercial licence (snippet) | schemas (Iglu), data quality                                                                                                                                                                      | not a CDP for activation, licence                                                                                                        |
+| Jitsu                                | event ingestion to warehouse                                   | MIT (snippet)                                                                                                | simple, self-host, cheap                                                                                                                                                                          | few ad destinations, no profiles                                                                                                         |
+| PostHog CDP                          | analytics with realtime destinations                           | MIT core                                                                                                     | Hog functions for transforms and destinations                                                                                                                                                     | tied to PostHog as the store                                                                                                             |
+| Server-side GTM, Stape               | tag container on a server                                      | closed, GTM                                                                                                  | marketer UX, Google ecosystem                                                                                                                                                                     | GTM model, no identity or profiles                                                                                                       |
+| Google tag gateway                   | first-party serving of Google tags via CDN or sGTM             | closed                                                                                                       | GA 2025-05-08, Google reports +11% signals (snippet)                                                                                                                                              | Google tags only                                                                                                                         |
+| Cloudflare Zaraz, Managed Components | edge tag runtime                                               | Managed Components open spec (2022)                                                                          | runs vendor logic off the page                                                                                                                                                                    | Cloudflare only, no profiles                                                                                                             |
+| walkerOS (elbwalker)                 | event collection framework, source to collector to destination | MIT (primary)                                                                                                | browser sources, server sources (Express, fetch runtimes, Lambda, Cloud Functions), server destinations (Meta CAPI, GA4 MP, Data Manager, TikTok Events API, warehouses), events wait for consent | no identity or profiles, a bounded in-memory dead letter list (100 by default), no documented durable queue, replay or erasure (primary) |
+| Hightouch, Census                    | composable CDP on the warehouse                                | closed                                                                                                       | audiences from warehouse SQL                                                                                                                                                                      | needs a warehouse and a collector                                                                                                        |
 
 Takeaway: walkerOS already covers browser and server collection, consent
 gating and server destinations under MIT. No open source project adds a
@@ -674,6 +674,7 @@ TikTok: `analytics.tiktok.com` (script, img, connect). Google: `www.googletagman
 - https://amplitude.com/docs/apis/analytics/identify
 
 **Offline conversions** (read 2026-12-22).
+
 - Google Data Manager `eventSource`: `WEB`, `APP`, `IN_STORE`, `PHONE`, `MESSAGE`, `OTHER`.
   Required for offline conversions, any valid value. Store sales as such (`STORE_SALES` actions)
   are for accounts on an allowlist and need `eventLocation.storeId`. Call conversions
@@ -697,6 +698,7 @@ TikTok: `analytics.tiktok.com` (script, img, connect). Google: `www.googletagman
 - Pinterest's pages render in a browser only and were not read this time.
 
 **Refunds** (read 2026-12-22).
+
 - Shopify `refunds/create` carries the Refund resource: `id`, `order_id`, `created_at`,
   `transactions[]` with `kind`, `status`, `amount` and `currency`. It has no customer. `kind`
   `refund` is money returned. Values of `status` are not listed, and samples show `success`.
@@ -708,6 +710,7 @@ TikTok: `analytics.tiktok.com` (script, img, connect). Google: `www.googletagman
   (class-wc-rest-orders-v2-controller.php on trunk).
 
 **Ad costs from more platforms** (read 2026-12-22).
+
 - LinkedIn `GET /rest/adAnalytics?q=analytics` takes `pivot=CAMPAIGN`, `timeGranularity=DAILY`,
   `dateRange=(start:(year,month,day),end:(..))` and `accounts=List(urn)` with the urn's colons
   encoded. `costInLocalCurrency` comes as text. There are no pages, and at most 15,000 rows. The
@@ -726,6 +729,7 @@ TikTok: `analytics.tiktok.com` (script, img, connect). Google: `www.googletagman
   tags by itself (help.ads.microsoft.com 60125).
 
 **ChatGPT Ads** (primary, developers.openai.com/ads and its openapi.json, read 2026-12-23).
+
 - `POST https://bzr.openai.com/v1/events?pid=` with a bearer key made for the pixel. Up to 1,000
   events, and one bad event fails them all. `validate_only: true` checks without saving. Events are at
   most 7 days old and 10 minutes ahead. The answers, errors and limits aren't documented.
@@ -744,6 +748,7 @@ TikTok: `analytics.tiktok.com` (script, img, connect). Google: `www.googletagman
   `utm_medium=paid`. No macro for the campaign's name was found, so campaigns are matched by id.
 
 **WhatsApp Business Platform** (primary, developers.facebook.com, read 2026-12-23).
+
 - An address is checked with `GET ?hub.mode=subscribe&hub.verify_token=&hub.challenge=`, answered 200
   with the challenge. Posts are signed `X-Hub-Signature-256: sha256=<hex>`, HMAC-SHA256 of the body with
   the app secret. Anything but 200 is tried again for up to 7 days, and can come twice.

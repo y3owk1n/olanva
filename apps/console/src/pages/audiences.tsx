@@ -7,10 +7,31 @@ import { ChevronRight, Database, MoreHorizontal, Plus, Trash2, Users } from "luc
 import { Confirm } from "@/components/confirm";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
-import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemSeparator, ItemTitle } from "@/components/ui/item";
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemSeparator,
+  ItemTitle,
+} from "@/components/ui/item";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -21,7 +42,17 @@ import { Textarea } from "@/components/ui/textarea";
 import { PageHeader } from "@/app/shell";
 import { EventPicker, useEventNames } from "@/components/event-picker";
 import { TraitPicker, useTraits } from "@/components/trait-picker";
-import { call, get, type Audience, type AudienceMembers, type AudienceRule, type AudienceStatus, type Config, type TraitOp, type TraitQueryRun } from "@/lib/api";
+import {
+  call,
+  get,
+  type Audience,
+  type AudienceMembers,
+  type AudienceRule,
+  type AudienceStatus,
+  type Config,
+  type TraitOp,
+  type TraitQueryRun,
+} from "@/lib/api";
 import { ago, count, plural } from "@/lib/format";
 import { CurrencyPicker } from "@/components/currency-picker";
 import { useMoney } from "@/lib/money";
@@ -40,7 +71,12 @@ const slug = (name: string) =>
     .replace(/^[^a-z]+|-+$/g, "")
     .slice(0, 63);
 
-const MEASURES = { once: "at least once", atLeast: "at least", atMost: "at most", valueOver: "with a total value over" } as const;
+const MEASURES = {
+  once: "at least once",
+  atLeast: "at least",
+  atMost: "at most",
+  valueOver: "with a total value over",
+} as const;
 const TRAIT_OPS: Record<TraitOp, string> = {
   equals: "is",
   in: "is one of",
@@ -58,11 +94,30 @@ const TRAIT_OPS: Record<TraitOp, string> = {
 
 // One line of the builder. A rule of lines, all or any of them, each of which may be negated.
 type Line =
-  | { kind: "event"; not: boolean; event: string; measure: keyof typeof MEASURES; n: string; currency?: string; days: string; prop: string; value: string }
+  | {
+      kind: "event";
+      not: boolean;
+      event: string;
+      measure: keyof typeof MEASURES;
+      n: string;
+      currency?: string;
+      days: string;
+      prop: string;
+      value: string;
+    }
   | { kind: "trait"; not: boolean; trait: string; op: TraitOp; value: string }
   | { kind: "audience"; not: boolean; audience: string };
 
-const blankEvent = { kind: "event", not: false, event: "", measure: "once", n: "1", days: "30", prop: "", value: "" } satisfies Line;
+const blankEvent = {
+  kind: "event",
+  not: false,
+  event: "",
+  measure: "once",
+  n: "1",
+  days: "30",
+  prop: "",
+  value: "",
+} satisfies Line;
 const blank = (kind: Line["kind"]): Line =>
   kind === "event"
     ? blankEvent
@@ -77,14 +132,28 @@ function leaf(l: Line): AudienceRule {
     if (l.op === "exists") return { trait: l.trait, op: l.op };
     if (l.op === "withinDays" || l.op === "olderThanDays") return { trait: l.trait, op: l.op, days: Number(v) };
     if (["gt", "gte", "lt", "lte"].includes(l.op)) return { trait: l.trait, op: l.op, value: Number(v) };
-    if (l.op === "in") return { trait: l.trait, op: l.op, value: v.split(",").map((x) => x.trim()).filter(Boolean) };
+    if (l.op === "in")
+      return {
+        trait: l.trait,
+        op: l.op,
+        value: v
+          .split(",")
+          .map((x) => x.trim())
+          .filter(Boolean),
+      };
     return { trait: l.trait, op: l.op, value: v };
   }
   return {
     event: l.event,
     days: Number(l.days),
-    ...(l.measure === "atLeast" ? { count: { atLeast: Number(l.n) } } : l.measure === "atMost" ? { count: { atMost: Number(l.n) } } : {}),
-    ...(l.measure === "valueOver" ? { valueSum: { over: Number(l.n), ...(l.currency && { currency: l.currency }) } } : {}),
+    ...(l.measure === "atLeast"
+      ? { count: { atLeast: Number(l.n) } }
+      : l.measure === "atMost"
+        ? { count: { atMost: Number(l.n) } }
+        : {}),
+    ...(l.measure === "valueOver"
+      ? { valueSum: { over: Number(l.n), ...(l.currency && { currency: l.currency }) } }
+      : {}),
     ...(l.prop && l.value ? { where: { [l.prop]: l.value } } : {}),
   };
 }
@@ -102,12 +171,36 @@ function toLines(rule: AudienceRule): { match: "all" | "any"; lines: Line[] } | 
     const x = "not" in p ? p.not : p;
     if ("all" in x || "any" in x || "not" in x) return null;
     if ("audience" in x) lines.push({ kind: "audience", not, audience: x.audience });
-    else if ("trait" in x) lines.push({ kind: "trait", not, trait: x.trait, op: x.op, value: x.days !== undefined ? String(x.days) : Array.isArray(x.value) ? x.value.join(", ") : String(x.value ?? "") });
+    else if ("trait" in x)
+      lines.push({
+        kind: "trait",
+        not,
+        trait: x.trait,
+        op: x.op,
+        value:
+          x.days !== undefined ? String(x.days) : Array.isArray(x.value) ? x.value.join(", ") : String(x.value ?? ""),
+      });
     else {
       const [prop, value] = Object.entries(x.where ?? {})[0] ?? ["", ""];
-      const measure = x.valueSum ? "valueOver" : x.count && "atLeast" in x.count ? "atLeast" : x.count ? "atMost" : "once";
+      const measure = x.valueSum
+        ? "valueOver"
+        : x.count && "atLeast" in x.count
+          ? "atLeast"
+          : x.count
+            ? "atMost"
+            : "once";
       const n = x.valueSum ? x.valueSum.over : x.count ? ("atLeast" in x.count ? x.count.atLeast : x.count.atMost) : 1;
-      lines.push({ kind: "event", not, event: x.event, measure, n: String(n), ...(x.valueSum?.currency && { currency: x.valueSum.currency }), days: String(x.days), prop, value });
+      lines.push({
+        kind: "event",
+        not,
+        event: x.event,
+        measure,
+        n: String(n),
+        ...(x.valueSum?.currency && { currency: x.valueSum.currency }),
+        days: String(x.days),
+        prop,
+        value,
+      });
     }
   }
   return { match: "any" in rule ? "any" : "all", lines };
@@ -117,7 +210,11 @@ export function AudiencesPage() {
   const { ws, path } = useWorkspace();
   const draft = useDraft();
   const catalogue = useCatalogue();
-  const status = useQuery({ queryKey: ["audiences", path], queryFn: () => get<{ audiences: AudienceStatus[] }>(`${path}/audiences`).then((r) => r.audiences), refetchInterval: 30_000 });
+  const status = useQuery({
+    queryKey: ["audiences", path],
+    queryFn: () => get<{ audiences: AudienceStatus[] }>(`${path}/audiences`).then((r) => r.audiences),
+    refetchInterval: 30_000,
+  });
   const [editing, setEditing] = useState<string | null>(null);
   const [building, setBuilding] = useAsked("new");
   // Journeys sends people here with the rule for those who left (B248).
@@ -178,7 +275,9 @@ export function AudiencesPage() {
                   <Users />
                 </EmptyMedia>
                 <EmptyTitle>No audiences yet</EmptyTitle>
-                <EmptyDescription>Group people by what they did or who they are, then sync them to your ad accounts.</EmptyDescription>
+                <EmptyDescription>
+                  Group people by what they did or who they are, then sync them to your ad accounts.
+                </EmptyDescription>
               </EmptyHeader>
               {edit && (
                 <EmptyContent>
@@ -190,76 +289,98 @@ export function AudiencesPage() {
             </Empty>
           ) : (
             <>
-            {sorted.every(([, a]) => a.destinations.length === 0) && (
-              <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl border bg-card px-5 py-4">
-                <p className="min-w-0 flex-1 basis-72">
-                  <span className="font-semibold">No tool gets these yet.</span> {targets.length ? "Edit one and pick where to send it." : "Add an ad or email tool, and it keeps the same list, up to date by itself."}
-                </p>
-                {!targets.length && edit && (
-                  <Button asChild variant="outline">
-                    <Link to="../destinations?do=add" relative="path">
-                      Add a tool
-                    </Link>
-                  </Button>
-                )}
-              </div>
-            )}
-            <ItemGroup aria-label="Audiences" className="rounded-xl border bg-card">
-              {sorted.map(([key, a], i) => {
-                const live = status.data?.find((s) => s.key === key);
-                return (
-                  <div role="listitem" key={key}>
-                    {i > 0 && <ItemSeparator />}
-                    <Item className="rounded-none max-sm:flex-wrap">
-                      <ItemContent className="min-w-0 max-sm:basis-full">
-                        <ItemTitle className="text-base">{a.name}</ItemTitle>
-                        <ItemDescription className="line-clamp-none text-foreground/80">{ruleInWords(a.rule, names, reports)}</ItemDescription>
-                        {live && live.destinations.length > 0 && (
-                          <ul className="mt-1 grid gap-1">
-                            {live.destinations.map((d) => (
-                              <li key={d.destination}>
-                                <SyncLine name={d.destination} d={d} />
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                      </ItemContent>
-                      <ItemActions className="items-start gap-4 max-sm:w-full max-sm:justify-between">
-                        <div className="text-right max-sm:text-left">
-                          {live && !live.lastError && live.size !== null ? (
-                            <Members audience={key} name={a.name}>
-                              <button type="button" className="group rounded-md px-1 text-right outline-none max-sm:-ml-1 max-sm:text-left focus-visible:ring-2 focus-visible:ring-ring" aria-label={`See the ${count(live.size)} ${live.size === 1 ? "member" : "members"} of ${a.name}, counted ${ago(live.evaluatedAt)}`}>
-                                <p className="font-display text-2xl leading-none font-semibold underline-offset-4 group-hover:underline">{count(live.size)}</p>
-                                <p className="mt-1 text-xs text-muted-foreground">
-                                  {live.size === 1 ? "member" : "members"}, {ago(live.evaluatedAt)}
-                                </p>
-                              </button>
-                            </Members>
-                          ) : (
-                            <p className={`text-sm ${live?.lastError ? "text-fault" : "text-muted-foreground"}`}>{!live ? "Not published yet." : live.lastError ? live.lastError : "Counting its members."}</p>
+              {sorted.every(([, a]) => a.destinations.length === 0) && (
+                <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl border bg-card px-5 py-4">
+                  <p className="min-w-0 flex-1 basis-72">
+                    <span className="font-semibold">No tool gets these yet.</span>{" "}
+                    {targets.length
+                      ? "Edit one and pick where to send it."
+                      : "Add an ad or email tool, and it keeps the same list, up to date by itself."}
+                  </p>
+                  {!targets.length && edit && (
+                    <Button asChild variant="outline">
+                      <Link to="../destinations?do=add" relative="path">
+                        Add a tool
+                      </Link>
+                    </Button>
+                  )}
+                </div>
+              )}
+              <ItemGroup aria-label="Audiences" className="rounded-xl border bg-card">
+                {sorted.map(([key, a], i) => {
+                  const live = status.data?.find((s) => s.key === key);
+                  return (
+                    <div role="listitem" key={key}>
+                      {i > 0 && <ItemSeparator />}
+                      <Item className="rounded-none max-sm:flex-wrap">
+                        <ItemContent className="min-w-0 max-sm:basis-full">
+                          <ItemTitle className="text-base">{a.name}</ItemTitle>
+                          <ItemDescription className="line-clamp-none text-foreground/80">
+                            {ruleInWords(a.rule, names, reports)}
+                          </ItemDescription>
+                          {live && live.destinations.length > 0 && (
+                            <ul className="mt-1 grid gap-1">
+                              {live.destinations.map((d) => (
+                                <li key={d.destination}>
+                                  <SyncLine name={d.destination} d={d} />
+                                </li>
+                              ))}
+                            </ul>
                           )}
-                        </div>
-                        {edit && (
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button variant="ghost" size="icon" aria-label={`Actions for ${a.name}`}>
-                                <MoreHorizontal />
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              {toLines(a.rule) && <DropdownMenuItem onSelect={() => open(key)}>Edit</DropdownMenuItem>}
-                              <DropdownMenuItem variant="destructive" onSelect={() => change((c) => void delete c.audiences![key])}>
-                                Remove
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        )}
-                      </ItemActions>
-                    </Item>
-                  </div>
-                );
-              })}
-            </ItemGroup>
+                        </ItemContent>
+                        <ItemActions className="items-start gap-4 max-sm:w-full max-sm:justify-between">
+                          <div className="text-right max-sm:text-left">
+                            {live && !live.lastError && live.size !== null ? (
+                              <Members audience={key} name={a.name}>
+                                <button
+                                  type="button"
+                                  className="group rounded-md px-1 text-right outline-none max-sm:-ml-1 max-sm:text-left focus-visible:ring-2 focus-visible:ring-ring"
+                                  aria-label={`See the ${count(live.size)} ${live.size === 1 ? "member" : "members"} of ${a.name}, counted ${ago(live.evaluatedAt)}`}
+                                >
+                                  <p className="font-display text-2xl leading-none font-semibold underline-offset-4 group-hover:underline">
+                                    {count(live.size)}
+                                  </p>
+                                  <p className="mt-1 text-xs text-muted-foreground">
+                                    {live.size === 1 ? "member" : "members"}, {ago(live.evaluatedAt)}
+                                  </p>
+                                </button>
+                              </Members>
+                            ) : (
+                              <p className={`text-sm ${live?.lastError ? "text-fault" : "text-muted-foreground"}`}>
+                                {!live
+                                  ? "Not published yet."
+                                  : live.lastError
+                                    ? live.lastError
+                                    : "Counting its members."}
+                              </p>
+                            )}
+                          </div>
+                          {edit && (
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button variant="ghost" size="icon" aria-label={`Actions for ${a.name}`}>
+                                  <MoreHorizontal />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                {toLines(a.rule) && (
+                                  <DropdownMenuItem onSelect={() => open(key)}>Edit</DropdownMenuItem>
+                                )}
+                                <DropdownMenuItem
+                                  variant="destructive"
+                                  onSelect={() => change((c) => void delete c.audiences![key])}
+                                >
+                                  Remove
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          )}
+                        </ItemActions>
+                      </Item>
+                    </div>
+                  );
+                })}
+              </ItemGroup>
             </>
           )}
           {edit && (
@@ -277,7 +398,14 @@ export function AudiencesPage() {
           <Properties config={config} edit={edit} change={change} />
         </TabsContent>
         <TabsContent value="traits">
-          <TraitQueries config={config} edit={edit} change={change} warehouses={Object.entries(config.destinations).filter(([, d]) => modules.get(d.module)?.queries).map(([k]) => k)} />
+          <TraitQueries
+            config={config}
+            edit={edit}
+            change={change}
+            warehouses={Object.entries(config.destinations)
+              .filter(([, d]) => modules.get(d.module)?.queries)
+              .map(([k]) => k)}
+          />
         </TabsContent>
       </Tabs>
 
@@ -314,19 +442,54 @@ export function AudiencesPage() {
 type Seed = { name: string; lines: Line[] };
 const rule = (name: string, did: string, not: string, days: string, notDays = days, n = "1"): Seed => ({
   name,
-  lines: [{ ...blankEvent, event: did, days, n, measure: n === "1" ? "once" : "atLeast" }, ...(not ? [{ ...blankEvent, not: true, event: not, days: notDays }] : [])],
+  lines: [
+    { ...blankEvent, event: did, days, n, measure: n === "1" ? "once" : "atLeast" },
+    ...(not ? [{ ...blankEvent, not: true, event: not, days: notDays }] : []),
+  ],
 });
 
 // B253: audiences worth having, for each way of selling, in a marketer's words.
 const IDEAS: { side: "shop" | "leads"; why: string; seed: Seed }[] = [
-  { side: "shop", why: "Remind them what they left", seed: rule("Left a cart", "Product Added", "Order Completed", "7") },
-  { side: "shop", why: "Close to buying, one nudge away", seed: rule("Started checkout, didn't buy", "Checkout Started", "Order Completed", "14") },
-  { side: "shop", why: "Win them back before they forget you", seed: rule("Haven't bought in a month", "Order Completed", "Order Completed", "90", "30") },
-  { side: "shop", why: "Your best customers, and who to find more of", seed: rule("Bought twice or more", "Order Completed", "", "90", "90", "2") },
-  { side: "shop", why: "Curious, but nothing caught them yet", seed: rule("Looked, never added", "Product Viewed", "Product Added", "30") },
-  { side: "leads", why: "Keep them warm while sales gets to them", seed: rule("Leads not qualified yet", "Lead Created", "Lead Qualified", "60") },
-  { side: "leads", why: "Help your team close, with proof and stories", seed: rule("Qualified, not a customer yet", "Lead Qualified", "Deal Won", "90") },
-  { side: "leads", why: "Leave them out of ads, or find more like them", seed: rule("Customers", "Deal Won", "", "90") },
+  {
+    side: "shop",
+    why: "Remind them what they left",
+    seed: rule("Left a cart", "Product Added", "Order Completed", "7"),
+  },
+  {
+    side: "shop",
+    why: "Close to buying, one nudge away",
+    seed: rule("Started checkout, didn't buy", "Checkout Started", "Order Completed", "14"),
+  },
+  {
+    side: "shop",
+    why: "Win them back before they forget you",
+    seed: rule("Haven't bought in a month", "Order Completed", "Order Completed", "90", "30"),
+  },
+  {
+    side: "shop",
+    why: "Your best customers, and who to find more of",
+    seed: rule("Bought twice or more", "Order Completed", "", "90", "90", "2"),
+  },
+  {
+    side: "shop",
+    why: "Curious, but nothing caught them yet",
+    seed: rule("Looked, never added", "Product Viewed", "Product Added", "30"),
+  },
+  {
+    side: "leads",
+    why: "Keep them warm while sales gets to them",
+    seed: rule("Leads not qualified yet", "Lead Created", "Lead Qualified", "60"),
+  },
+  {
+    side: "leads",
+    why: "Help your team close, with proof and stories",
+    seed: rule("Qualified, not a customer yet", "Lead Qualified", "Deal Won", "90"),
+  },
+  {
+    side: "leads",
+    why: "Leave them out of ads, or find more like them",
+    seed: rule("Customers", "Deal Won", "", "90"),
+  },
 ];
 
 // A value once it has stopped changing.
@@ -344,23 +507,37 @@ function Ideas({ taken, onPick }: { taken: string[]; onPick: (s: Seed) => void }
   const known = useEventNames();
   // Only what can hold someone: its events arrive, and nobody made it already.
   const arrives = new Set((known.data ?? []).filter((e) => e.count > 0).map((e) => e.name));
-  const ideas = IDEAS.filter((i) => (ws.kind === "both" || ws.kind === i.side) && !taken.includes(i.seed.name) && i.seed.lines.every((l) => l.kind === "event" && (l.not || arrives.has(l.event)))).slice(0, 6);
+  const ideas = IDEAS.filter(
+    (i) =>
+      (ws.kind === "both" || ws.kind === i.side) &&
+      !taken.includes(i.seed.name) &&
+      i.seed.lines.every((l) => l.kind === "event" && (l.not || arrives.has(l.event))),
+  ).slice(0, 6);
   if (!ideas.length) return null;
   return (
     <section aria-labelledby="ideas" className="mt-10">
       <h2 id="ideas" className="text-xl font-semibold">
         Ideas for you
       </h2>
-      <p className="mt-1 mb-4 text-sm text-muted-foreground">From what your visitors already do. Open one to see who&apos;s in it.</p>
+      <p className="mt-1 mb-4 text-sm text-muted-foreground">
+        From what your visitors already do. Open one to see who&apos;s in it.
+      </p>
       <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {ideas.map((i) => (
           <li key={i.seed.name}>
-            <button type="button" onClick={() => onPick(i.seed)} className="group flex h-full w-full items-start gap-3 rounded-xl border bg-card p-4 text-left outline-none transition-[border-color,transform] duration-150 ease-out hover:border-foreground/30 focus-visible:ring-[3px] focus-visible:ring-ring/50 active:scale-[0.985]">
+            <button
+              type="button"
+              onClick={() => onPick(i.seed)}
+              className="group flex h-full w-full items-start gap-3 rounded-xl border bg-card p-4 text-left outline-none transition-[border-color,transform] duration-150 ease-out hover:border-foreground/30 focus-visible:ring-[3px] focus-visible:ring-ring/50 active:scale-[0.985]"
+            >
               <span className="min-w-0 flex-1">
                 <span className="block font-semibold">{i.seed.name}</span>
                 <span className="mt-0.5 block text-sm text-muted-foreground">{i.why}</span>
               </span>
-              <Plus className="mt-0.5 size-4 shrink-0 text-muted-foreground transition-colors duration-150 group-hover:text-foreground" aria-hidden />
+              <Plus
+                className="mt-0.5 size-4 shrink-0 text-muted-foreground transition-colors duration-150 group-hover:text-foreground"
+                aria-hidden
+              />
             </button>
           </li>
         ))}
@@ -369,25 +546,44 @@ function Ideas({ taken, onPick }: { taken: string[]; onPick: (s: Seed) => void }
   );
 }
 
-function Builder({ config, editing, seed, targets, save, done }: { config: Config; editing: string | null; seed?: Seed | undefined; targets: string[]; save: (key: string, a: Audience) => void; done: () => void }) {
+function Builder({
+  config,
+  editing,
+  seed,
+  targets,
+  save,
+  done,
+}: {
+  config: Config;
+  editing: string | null;
+  seed?: Seed | undefined;
+  targets: string[];
+  save: (key: string, a: Audience) => void;
+  done: () => void;
+}) {
   const { path } = useWorkspace();
   const reports = useMoney().data?.currency ?? null;
   const existing = editing ? config.audiences?.[editing] : undefined;
   const start = existing ? toLines(existing.rule) : null;
   const [name, setName] = useState(existing?.name ?? seed?.name ?? "");
   const [match, setMatch] = useState<"all" | "any">(start?.match ?? "all");
-  const [lines, setLines] = useState<Line[]>(
-    start?.lines ?? seed?.lines ?? [blank("event")],
-  );
+  const [lines, setLines] = useState<Line[]>(start?.lines ?? seed?.lines ?? [blank("event")]);
   const [to, setTo] = useState<string[]>(existing?.destinations ?? []);
   const others = Object.entries(config.audiences ?? {}).filter(([k]) => k !== editing);
-  const whole = lines.every((l) => (l.kind === "event" ? l.event && Number(l.days) > 0 && (l.measure === "once" || l.n !== "") : l.kind === "trait" ? l.trait && (l.op === "exists" || l.value) : l.audience));
+  const whole = lines.every((l) =>
+    l.kind === "event"
+      ? l.event && Number(l.days) > 0 && (l.measure === "once" || l.n !== "")
+      : l.kind === "trait"
+        ? l.trait && (l.op === "exists" || l.value)
+        : l.audience,
+  );
   const asked = whole ? JSON.stringify(toRule(match, lines)) : null;
   // Counted as the rule changes, once it says something and the marketer pauses.
   const settled = useSettled(asked, 400);
   const size = useQuery({
     queryKey: ["audience-size", path, settled],
-    queryFn: () => call<{ size: number; reachable: number }>("POST", `${path}/audiences/size`, { rule: JSON.parse(settled!) }),
+    queryFn: () =>
+      call<{ size: number; reachable: number }>("POST", `${path}/audiences/size`, { rule: JSON.parse(settled!) }),
     enabled: settled !== null,
     placeholderData: keepPreviousData,
     retry: false,
@@ -415,7 +611,14 @@ function Builder({ config, editing, seed, targets, save, done }: { config: Confi
     <form onSubmit={submit} className="grid gap-6">
       <div className="grid gap-2">
         <Label htmlFor="audience-name">Name</Label>
-        <Input id="audience-name" required value={name} onChange={(e) => setName(e.target.value)} placeholder="Lapsed buyers" className="max-w-sm" />
+        <Input
+          id="audience-name"
+          required
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="Lapsed buyers"
+          className="max-w-sm"
+        />
       </div>
       <fieldset className="grid gap-3">
         <legend className="mb-2 flex items-center gap-2 font-medium">
@@ -454,15 +657,29 @@ function Builder({ config, editing, seed, targets, save, done }: { config: Confi
                   </SelectContent>
                 </Select>
                 {lines.length > 1 && (
-                  <Button type="button" variant="ghost" size="sm" className="ml-auto" aria-label={`Remove condition ${i + 1}`} onClick={() => setLines(lines.filter((_, j) => j !== i))}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="ml-auto"
+                    aria-label={`Remove condition ${i + 1}`}
+                    onClick={() => setLines(lines.filter((_, j) => j !== i))}
+                  >
                     <Trash2 aria-hidden />
                   </Button>
                 )}
               </div>
-              {l.kind === "event" && <EventLine l={l} i={i} props={config.rollups?.[l.event] ?? []} set={(x) => set(i, x)} />}
+              {l.kind === "event" && (
+                <EventLine l={l} i={i} props={config.rollups?.[l.event] ?? []} set={(x) => set(i, x)} />
+              )}
               {l.kind === "trait" && (
                 <div className="flex flex-wrap items-center gap-2">
-                  <TraitPicker label={`Condition ${i + 1} detail`} value={l.trait} onChange={(trait) => set(i, { ...l, trait, value: "" })} className="w-52" />
+                  <TraitPicker
+                    label={`Condition ${i + 1} detail`}
+                    value={l.trait}
+                    onChange={(trait) => set(i, { ...l, trait, value: "" })}
+                    className="w-52"
+                  />
                   <Select value={l.op} onValueChange={(v) => set(i, { ...l, op: v as TraitOp })}>
                     <SelectTrigger aria-label={`Condition ${i + 1} comparison`} className="w-56">
                       <SelectValue />
@@ -506,8 +723,20 @@ function Builder({ config, editing, seed, targets, save, done }: { config: Confi
         {whole ? (
           <>
             <p className="font-medium">{ruleInWords(toRule(match, lines), names, reports)}</p>
-            <p role="status" className={cn("mt-1 text-sm text-muted-foreground transition-opacity duration-150", (size.isFetching || asked !== settled) && "opacity-50")}>
-              {size.error ? (size.error as Error).message : !size.data ? "Counting" : size.data.size === 0 ? "0 people now. Try a longer time." : `${plural(size.data.size, "person", "people")} now. ${Math.round((size.data.reachable / size.data.size) * 100)}% have an email or phone an ad platform can match.`}
+            <p
+              role="status"
+              className={cn(
+                "mt-1 text-sm text-muted-foreground transition-opacity duration-150",
+                (size.isFetching || asked !== settled) && "opacity-50",
+              )}
+            >
+              {size.error
+                ? (size.error as Error).message
+                : !size.data
+                  ? "Counting"
+                  : size.data.size === 0
+                    ? "0 people now. Try a longer time."
+                    : `${plural(size.data.size, "person", "people")} now. ${Math.round((size.data.reachable / size.data.size) * 100)}% have an email or phone an ad platform can match.`}
             </p>
           </>
         ) : (
@@ -527,12 +756,17 @@ function Builder({ config, editing, seed, targets, save, done }: { config: Confi
         ) : (
           targets.map((t) => (
             <label key={t} className="flex items-center gap-2">
-              <Checkbox checked={to.includes(t)} onCheckedChange={(on) => setTo(on ? [...to, t] : to.filter((x) => x !== t))} />
+              <Checkbox
+                checked={to.includes(t)}
+                onCheckedChange={(on) => setTo(on ? [...to, t] : to.filter((x) => x !== t))}
+              />
               {t}
             </label>
           ))
         )}
-        <p className="text-sm text-muted-foreground">Only members who consented are sent. Anyone who leaves is removed at the next sync.</p>
+        <p className="text-sm text-muted-foreground">
+          Only members who consented are sent. Anyone who leaves is removed at the next sync.
+        </p>
       </fieldset>
 
       <div className="flex gap-2">
@@ -549,7 +783,8 @@ function Builder({ config, editing, seed, targets, save, done }: { config: Confi
 function TraitValue({ l, i, set }: { l: Extract<Line, { kind: "trait" }>; i: number; set: (v: string) => void }) {
   const values = useTraits().data?.find((t) => t.name === l.trait)?.values;
   const label = `Condition ${i + 1} value`;
-  if (l.op !== "equals" || !values?.length) return <Input aria-label={label} required value={l.value} onChange={(e) => set(e.target.value)} className="w-44" />;
+  if (l.op !== "equals" || !values?.length)
+    return <Input aria-label={label} required value={l.value} onChange={(e) => set(e.target.value)} className="w-44" />;
   return (
     <Select value={l.value} onValueChange={set}>
       <SelectTrigger aria-label={label} className="w-44">
@@ -566,7 +801,17 @@ function TraitValue({ l, i, set }: { l: Extract<Line, { kind: "trait" }>; i: num
   );
 }
 
-function EventLine({ l, i, props, set }: { l: Extract<Line, { kind: "event" }>; i: number; props: string[]; set: (l: Line) => void }) {
+function EventLine({
+  l,
+  i,
+  props,
+  set,
+}: {
+  l: Extract<Line, { kind: "event" }>;
+  i: number;
+  props: string[];
+  set: (l: Line) => void;
+}) {
   const reports = useMoney().data?.currency ?? null;
   // Written down with the amount, so it means the same whatever is reported in later (D39).
   useEffect(() => {
@@ -574,7 +819,12 @@ function EventLine({ l, i, props, set }: { l: Extract<Line, { kind: "event" }>; 
   });
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <EventPicker label={`Condition ${i + 1} event`} value={l.event} onChange={(event) => set({ ...l, event, prop: "", value: "" })} className="w-52" />
+      <EventPicker
+        label={`Condition ${i + 1} event`}
+        value={l.event}
+        onChange={(event) => set({ ...l, event, prop: "", value: "" })}
+        className="w-52"
+      />
       <Select value={l.measure} onValueChange={(v) => set({ ...l, measure: v as typeof l.measure })}>
         <SelectTrigger aria-label={`Condition ${i + 1} how often`} className="w-44">
           <SelectValue />
@@ -588,12 +838,35 @@ function EventLine({ l, i, props, set }: { l: Extract<Line, { kind: "event" }>; 
         </SelectContent>
       </Select>
       {l.measure !== "once" && (
-        <Input aria-label={`Condition ${i + 1} number`} type="number" min={0} required value={l.n} onChange={(e) => set({ ...l, n: e.target.value })} className={l.measure === "valueOver" ? "w-24" : "w-16"} />
+        <Input
+          aria-label={`Condition ${i + 1} number`}
+          type="number"
+          min={0}
+          required
+          value={l.n}
+          onChange={(e) => set({ ...l, n: e.target.value })}
+          className={l.measure === "valueOver" ? "w-24" : "w-16"}
+        />
       )}
-      {l.measure === "valueOver" && <CurrencyPicker short label={`Condition ${i + 1} currency`} value={l.currency ?? reports} onChange={(c) => c && set({ ...l, currency: c })} />}
+      {l.measure === "valueOver" && (
+        <CurrencyPicker
+          short
+          label={`Condition ${i + 1} currency`}
+          value={l.currency ?? reports}
+          onChange={(c) => c && set({ ...l, currency: c })}
+        />
+      )}
       {(l.measure === "atLeast" || l.measure === "atMost") && <span>times</span>}
       <span>in the last</span>
-      <Input aria-label={`Condition ${i + 1} days`} type="number" min={1} required value={l.days} onChange={(e) => set({ ...l, days: e.target.value })} className="w-16" />
+      <Input
+        aria-label={`Condition ${i + 1} days`}
+        type="number"
+        min={1}
+        required
+        value={l.days}
+        onChange={(e) => set({ ...l, days: e.target.value })}
+        className="w-16"
+      />
       <span>days</span>
       {props.length > 0 && (
         <span className="flex basis-full flex-wrap items-center gap-2">
@@ -614,7 +887,13 @@ function EventLine({ l, i, props, set }: { l: Extract<Line, { kind: "event" }>; 
           {l.prop && (
             <>
               <span>is</span>
-              <Input aria-label={`Condition ${i + 1} property value`} required value={l.value} onChange={(e) => set({ ...l, value: e.target.value })} className="w-40" />
+              <Input
+                aria-label={`Condition ${i + 1} property value`}
+                required
+                value={l.value}
+                onChange={(e) => set({ ...l, value: e.target.value })}
+                className="w-40"
+              />
             </>
           )}
         </span>
@@ -634,7 +913,15 @@ function TabBar({ note, action }: { note: string; action?: ReactNode }) {
 }
 
 // D25: the properties an event is counted by, so a rule can filter by them.
-function Properties({ config, edit, change }: { config: Config; edit: boolean; change: (fn: (c: Config) => void) => void }) {
+function Properties({
+  config,
+  edit,
+  change,
+}: {
+  config: Config;
+  edit: boolean;
+  change: (fn: (c: Config) => void) => void;
+}) {
   const rollups = Object.entries(config.rollups ?? {}).sort(([a], [b]) => a.localeCompare(b));
   const [open, setOpen] = useState(false);
   const [event, setEvent] = useState("");
@@ -685,7 +972,10 @@ function Properties({ config, edit, change }: { config: Config; edit: boolean; c
   );
   return (
     <>
-      <TabBar note="Event properties audience rules can filter by, such as an order's category. Counted from when published." action={rollups.length > 0 && add} />
+      <TabBar
+        note="Event properties audience rules can filter by, such as an order's category. Counted from when published."
+        action={rollups.length > 0 && add}
+      />
       {rollups.length === 0 ? (
         <Empty className="border">
           <EmptyHeader>
@@ -706,7 +996,12 @@ function Properties({ config, edit, change }: { config: Config; edit: boolean; c
                 </ItemContent>
                 {edit && (
                   <ItemActions>
-                    <Confirm title={`Stop filtering ${event}?`} description="Audiences that filter by these properties stop matching." action="Remove" onConfirm={() => change((c) => void delete c.rollups![event])}>
+                    <Confirm
+                      title={`Stop filtering ${event}?`}
+                      description="Audiences that filter by these properties stop matching."
+                      action="Remove"
+                      onConfirm={() => change((c) => void delete c.rollups![event])}
+                    >
                       <Button variant="ghost" size="icon" aria-label={`Stop counting ${event} by its properties`}>
                         <Trash2 />
                       </Button>
@@ -726,9 +1021,23 @@ const EVERY = { "1h": "hour", "6h": "6 hours", "1d": "day" } as const;
 const MATCH: Record<string, string> = { email: "email", phone: "phone", user_id: "user id" };
 
 // B113: traits read from a warehouse on a schedule.
-function TraitQueries({ config, edit, change, warehouses }: { config: Config; edit: boolean; change: (fn: (c: Config) => void) => void; warehouses: string[] }) {
+function TraitQueries({
+  config,
+  edit,
+  change,
+  warehouses,
+}: {
+  config: Config;
+  edit: boolean;
+  change: (fn: (c: Config) => void) => void;
+  warehouses: string[];
+}) {
   const { path } = useWorkspace();
-  const runs = useQuery({ queryKey: ["trait-queries", path], queryFn: () => get<{ queries: TraitQueryRun[] }>(`${path}/trait-queries`).then((r) => r.queries), refetchInterval: 60_000 });
+  const runs = useQuery({
+    queryKey: ["trait-queries", path],
+    queryFn: () => get<{ queries: TraitQueryRun[] }>(`${path}/trait-queries`).then((r) => r.queries),
+    refetchInterval: 60_000,
+  });
   const queries = Object.entries(config.traitQueries ?? {});
   const [open, setOpen] = useState(false);
   const [warehouse, setWarehouse] = useState("");
@@ -765,7 +1074,9 @@ function TraitQueries({ config, edit, change, warehouses }: { config: Config; ed
           <form onSubmit={submit} className="grid gap-6">
             <DialogHeader>
               <DialogTitle>New trait query</DialogTitle>
-              <DialogDescription>The first column finds the person. Every other column becomes a trait.</DialogDescription>
+              <DialogDescription>
+                The first column finds the person. Every other column becomes a trait.
+              </DialogDescription>
             </DialogHeader>
             <FieldGroup>
               <Field>
@@ -821,7 +1132,14 @@ function TraitQueries({ config, edit, change, warehouses }: { config: Config; ed
               </div>
               <Field>
                 <FieldLabel htmlFor="query-sql">Query</FieldLabel>
-                <Textarea id="query-sql" name="sql" required rows={5} className="font-mono text-sm" placeholder="select email, lifetime_value, tier from crm.customers" />
+                <Textarea
+                  id="query-sql"
+                  name="sql"
+                  required
+                  rows={5}
+                  className="font-mono text-sm"
+                  placeholder="select email, lifetime_value, tier from crm.customers"
+                />
                 <FieldDescription>Read only. It never adds people.</FieldDescription>
               </Field>
             </FieldGroup>
@@ -834,7 +1152,10 @@ function TraitQueries({ config, edit, change, warehouses }: { config: Config; ed
     ));
   return (
     <>
-      <TabBar note="Traits read from your warehouse on a schedule, to build audiences on." action={queries.length > 0 && add} />
+      <TabBar
+        note="Traits read from your warehouse on a schedule, to build audiences on."
+        action={queries.length > 0 && add}
+      />
       {queries.length === 0 ? (
         <Empty className="border">
           <EmptyHeader>
@@ -857,12 +1178,19 @@ function TraitQueries({ config, edit, change, warehouses }: { config: Config; ed
                   <ItemContent className="min-w-0">
                     <ItemTitle className="text-base">{key}</ItemTitle>
                     <ItemDescription>
-                      From {q.warehouse}, by {MATCH[q.match] ?? q.match}, every {EVERY[q.every as keyof typeof EVERY] ?? q.every}
+                      From {q.warehouse}, by {MATCH[q.match] ?? q.match}, every{" "}
+                      {EVERY[q.every as keyof typeof EVERY] ?? q.every}
                     </ItemDescription>
-                    <pre className="mt-1 w-full truncate rounded-md bg-muted/60 px-3 py-2 font-mono text-xs" title={q.sql}>
+                    <pre
+                      className="mt-1 w-full truncate rounded-md bg-muted/60 px-3 py-2 font-mono text-xs"
+                      title={q.sql}
+                    >
                       {q.sql}
                     </pre>
-                    <p className={`text-sm ${run?.lastError ? "text-fault" : "text-muted-foreground"}`} role={run?.lastError ? "alert" : undefined}>
+                    <p
+                      className={`text-sm ${run?.lastError ? "text-fault" : "text-muted-foreground"}`}
+                      role={run?.lastError ? "alert" : undefined}
+                    >
                       {!run?.lastRunAt
                         ? "Not run yet."
                         : run.lastError
@@ -872,7 +1200,12 @@ function TraitQueries({ config, edit, change, warehouses }: { config: Config; ed
                   </ItemContent>
                   {edit && (
                     <ItemActions>
-                      <Confirm title={`Remove ${key}?`} description="Its traits stop updating." action="Remove" onConfirm={() => change((c) => void delete c.traitQueries![key])}>
+                      <Confirm
+                        title={`Remove ${key}?`}
+                        description="Its traits stop updating."
+                        action="Remove"
+                        onConfirm={() => change((c) => void delete c.traitQueries![key])}
+                      >
                         <Button variant="ghost" size="icon" aria-label={`Remove ${key}`}>
                           <Trash2 />
                         </Button>
@@ -895,7 +1228,10 @@ function Members({ audience, name, children }: { audience: string; name: string;
   const [open, setOpen] = useState(false);
   const q = useInfiniteQuery({
     queryKey: ["audience-members", path, audience],
-    queryFn: ({ pageParam }) => get<AudienceMembers>(`${path}/audiences/${audience}/members${pageParam ? `?before=${encodeURIComponent(pageParam)}` : ""}`),
+    queryFn: ({ pageParam }) =>
+      get<AudienceMembers>(
+        `${path}/audiences/${audience}/members${pageParam ? `?before=${encodeURIComponent(pageParam)}` : ""}`,
+      ),
     initialPageParam: "",
     getNextPageParam: (last) => last.next,
     enabled: open,
@@ -908,7 +1244,11 @@ function Members({ audience, name, children }: { audience: string; name: string;
       <SheetContent className="w-full overflow-y-auto sm:max-w-md">
         <SheetHeader>
           <SheetTitle>{name}</SheetTitle>
-          <SheetDescription>{first ? `${count(first.total)} ${first.total === 1 ? "person" : "people"} in it now, newest first.` : "Who is in it now."}</SheetDescription>
+          <SheetDescription>
+            {first
+              ? `${count(first.total)} ${first.total === 1 ? "person" : "people"} in it now, newest first.`
+              : "Who is in it now."}
+          </SheetDescription>
         </SheetHeader>
         {q.error ? (
           <Failed error={q.error} retry={() => q.refetch()} />
@@ -930,7 +1270,9 @@ function Members({ audience, name, children }: { audience: string; name: string;
                       <Face name={who} className="size-8 text-xs" />
                       <ItemContent className="min-w-0 gap-0">
                         <ItemTitle className="block w-full truncate">{who}</ItemTitle>
-                        <ItemDescription className="truncate">{m.name && m.email ? m.email : `Joined ${ago(m.joinedAt)}`}</ItemDescription>
+                        <ItemDescription className="truncate">
+                          {m.name && m.email ? m.email : `Joined ${ago(m.joinedAt)}`}
+                        </ItemDescription>
                       </ItemContent>
                       <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
                     </Link>

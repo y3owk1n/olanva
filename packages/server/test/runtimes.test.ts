@@ -59,7 +59,10 @@ test("B26 the server SDK runs unchanged in Node, Bun, Deno and Cloudflare Worker
           manifest: {
             mainModule: "worker.mjs",
             modules: {
-              "worker.mjs": { type: "esm", contents: `${probe("workers", "./sdk.mjs")}\nexport default { async fetch() { return Response.json(await main()); } };\n` },
+              "worker.mjs": {
+                type: "esm",
+                contents: `${probe("workers", "./sdk.mjs")}\nexport default { async fetch() { return Response.json(await main()); } };\n`,
+              },
               "sdk.mjs": { type: "esm", contents: await readFile(dist, "utf8") },
             },
           },
@@ -81,5 +84,6 @@ test("B26 the server SDK runs unchanged in Node, Bun, Deno and Cloudflare Worker
     expect(fromReq, runtime).toMatchObject({ event: "Runtime Request", context: { cookies: { _fbp: "fb.1.2.3" } } });
   }
   // Each runtime derived the same id as the reference for its dedupKey.
-  for (const [runtime, [a]] of Object.entries(ids)) expect(a).toBe(deriveEventId(c.workspaceId, "Runtime Checked", runtime));
+  for (const [runtime, [a]] of Object.entries(ids))
+    expect(a).toBe(deriveEventId(c.workspaceId, "Runtime Checked", runtime));
 }, 60_000);

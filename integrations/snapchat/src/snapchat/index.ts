@@ -36,12 +36,28 @@ const SNAP_EVENTS: Record<string, string> = {
 // Names a rule's `as` may give, from Snap's list of web events.
 const SNAP_NAMES = new Set([
   ...Object.values(SNAP_EVENTS),
-  "PAGE_VIEW", "SAVE", "LOGIN", "SHARE", "RESERVE", "RATE", "INVITE", "AD_CLICK", "AD_VIEW",
-  "CUSTOM_EVENT_1", "CUSTOM_EVENT_2", "CUSTOM_EVENT_3", "CUSTOM_EVENT_4", "CUSTOM_EVENT_5",
+  "PAGE_VIEW",
+  "SAVE",
+  "LOGIN",
+  "SHARE",
+  "RESERVE",
+  "RATE",
+  "INVITE",
+  "AD_CLICK",
+  "AD_VIEW",
+  "CUSTOM_EVENT_1",
+  "CUSTOM_EVENT_2",
+  "CUSTOM_EVENT_3",
+  "CUSTOM_EVENT_4",
+  "CUSTOM_EVENT_5",
 ]);
 
 const nameOf = (e: RoutedEvent): string | undefined =>
-  e.type === "page" ? "PAGE_VIEW" : e.type === "track" ? (SNAP_EVENTS[String(e.event)] ?? (SNAP_NAMES.has(String(e.event)) ? String(e.event) : undefined)) : undefined;
+  e.type === "page"
+    ? "PAGE_VIEW"
+    : e.type === "track"
+      ? (SNAP_EVENTS[String(e.event)] ?? (SNAP_NAMES.has(String(e.event)) ? String(e.event) : undefined))
+      : undefined;
 
 function mapSnap(e: RoutedEvent): SnapEvent | null {
   const name = nameOf(e);
@@ -79,7 +95,11 @@ function mapSnap(e: RoutedEvent): SnapEvent | null {
     ...(c.query && { search_string: c.query }),
     ...(products.length && {
       content_ids: products.map((p) => p.id),
-      contents: products.map((p) => ({ id: p.id, ...(p.quantity !== undefined && { quantity: p.quantity }), ...(p.price !== undefined && { item_price: p.price }) })),
+      contents: products.map((p) => ({
+        id: p.id,
+        ...(p.quantity !== undefined && { quantity: p.quantity }),
+        ...(p.price !== undefined && { item_price: p.price }),
+      })),
       num_items: String(products.reduce((n, p) => n + (p.quantity ?? 1), 0)),
     }),
   };
@@ -98,8 +118,14 @@ function mapSnap(e: RoutedEvent): SnapEvent | null {
 }
 
 const settings: z.ZodType<SnapSettings> = z.object({
-  pixelId: z.string().regex(/^[A-Za-z0-9-]{8,64}$/, "the pixel id, as Snap shows it in Events Manager").meta({ title: "Pixel id", description: "Your Snap Pixel's id, from Snap Events Manager." }),
-  accessToken: z.string().min(20).meta({ title: "Access token", description: "In Snap Ads Manager, Business Details, under Conversions API Tokens." }),
+  pixelId: z
+    .string()
+    .regex(/^[A-Za-z0-9-]{8,64}$/, "the pixel id, as Snap shows it in Events Manager")
+    .meta({ title: "Pixel id", description: "Your Snap Pixel's id, from Snap Events Manager." }),
+  accessToken: z.string().min(20).meta({
+    title: "Access token",
+    description: "In Snap Ads Manager, Business Details, under Conversions API Tokens.",
+  }),
 });
 
 // Not verified against a live Snap pixel. Built from the docs read 2026-12-22 (prd/research.md).
@@ -113,7 +139,10 @@ export const snapchat = defineDestination<SnapSettings>({
   secrets: ["accessToken"],
   defaultPath: "server",
   purposes: ["marketing"],
-  skip: (e) => (e.type === "track" && !nameOf(e) ? `Snapchat has no event for ${String(e.event)}. Choose one of its names for it under Events sent` : undefined),
+  skip: (e) =>
+    e.type === "track" && !nameOf(e)
+      ? `Snapchat has no event for ${String(e.event)}. Choose one of its names for it under Events sent`
+      : undefined,
   map: mapSnap,
   hashed: [
     { path: "user_data.em", kind: "email" },
@@ -126,7 +155,11 @@ export const snapchat = defineDestination<SnapSettings>({
     { path: "user_data.country", kind: "country" },
     { path: "user_data.external_id", kind: "id" },
   ],
-  match: { clickIds: ["ScCid"], cookies: ["_scid"], profile: { clickWindowMs: 28 * 86_400_000, ids: ["email", "phone"] } },
+  match: {
+    clickIds: ["ScCid"],
+    cookies: ["_scid"],
+    profile: { clickWindowMs: 28 * 86_400_000, ids: ["email", "phone"] },
+  },
   testMode: "validation_endpoint",
   guide: [
     "Copy the id of the Snap Pixel your site uses, from Snap Events Manager.",
@@ -138,9 +171,13 @@ export const snapchat = defineDestination<SnapSettings>({
     const issues: Issue[] = [];
     const u = p.user_data;
     if (p.action_source === "WEB" && !u["em"] && !u["ph"] && !(u["client_ip_address"] && u["client_user_agent"])) {
-      issues.push({ field: "user_data", message: "a web event needs an email, a phone, or the visitor's IP address with their user agent" });
+      issues.push({
+        field: "user_data",
+        message: "a web event needs an email, a phone, or the visitor's IP address with their user agent",
+      });
     }
-    if (p.event_name === "PURCHASE" && (p.custom_data?.["value"] === undefined || !p.custom_data?.["currency"])) issues.push({ field: "custom_data.value", message: "a purchase needs a value and a currency" });
+    if (p.event_name === "PURCHASE" && (p.custom_data?.["value"] === undefined || !p.custom_data?.["currency"]))
+      issues.push({ field: "custom_data.value", message: "a purchase needs a value and a currency" });
     return issues;
   },
   // event_time cannot be more than 7 days in the past.
@@ -149,7 +186,11 @@ export const snapchat = defineDestination<SnapSettings>({
   offlineMaxEventAgeMs: { store: 62 * 86_400_000, phone: 62 * 86_400_000, other: 62 * 86_400_000 },
   sentLabel: "received by Snapchat",
   errors: [
-    { match: /token|unauthori[sz]ed|HTTP 401|HTTP 403/i, field: "accessToken", fix: "Generate a new token in Snap Ads Manager, Business Details, under Conversions API Tokens." },
+    {
+      match: /token|unauthori[sz]ed|HTTP 401|HTTP 403/i,
+      field: "accessToken",
+      fix: "Generate a new token in Snap Ads Manager, Business Details, under Conversions API Tokens.",
+    },
     { match: /pixel|HTTP 404/i, field: "pixelId", fix: "Check the pixel id in Snap Events Manager." },
   ],
   server: {
@@ -159,10 +200,19 @@ export const snapchat = defineDestination<SnapSettings>({
     async send(payloads, s, ctx) {
       const url = `${BASE}/${encodeURIComponent(s.pixelId)}/events${ctx.test ? "/validate" : ""}?access_token=${encodeURIComponent(s.accessToken)}`;
       try {
-        const res = await ctx.fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ data: payloads }), ...(ctx.signal ? { signal: ctx.signal } : {}) });
+        const res = await ctx.fetch(url, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ data: payloads }),
+          ...(ctx.signal ? { signal: ctx.signal } : {}),
+        });
         return await snapResults(res, payloads.length, ctx.now(), !!ctx.test);
       } catch (err) {
-        return payloads.map(() => ({ ok: false, retryable: true, error: { message: `could not reach Snapchat: ${String(err)}` } }));
+        return payloads.map(() => ({
+          ok: false,
+          retryable: true,
+          error: { message: `could not reach Snapchat: ${String(err)}` },
+        }));
       }
     },
   },
@@ -179,14 +229,29 @@ async function snapResults(res: Response, n: number, now: Date, validate: boolea
     // not JSON, keep the text
   }
   if (res.ok && body?.status !== "INVALID") return Array.from({ length: n }, () => ({ ok: true, response: body }));
-  const logs = validate && Array.isArray(body?.event_logs) ? (body.event_logs as { event?: number; status?: string; errors?: { error_msgs?: string[] } }[]) : [];
-  const named = new Map(logs.filter((l) => typeof l.event === "number" && l.status !== "VALID").map((l) => [l.event!, l.errors?.error_msgs?.join("; ") || "refused"]));
+  const logs =
+    validate && Array.isArray(body?.event_logs)
+      ? (body.event_logs as { event?: number; status?: string; errors?: { error_msgs?: string[] } }[])
+      : [];
+  const named = new Map(
+    logs
+      .filter((l) => typeof l.event === "number" && l.status !== "VALID")
+      .map((l) => [l.event!, l.errors?.error_msgs?.join("; ") || "refused"]),
+  );
   const retryable = res.status >= 500 || res.status === 429;
   const after = res.status === 429 ? retryAfter(res.headers.get("retry-after"), now) : undefined;
-  const message = (typeof body?.reason === "string" && body.reason) || (typeof body?.message === "string" && body.message) || `HTTP ${res.status}`;
+  const message =
+    (typeof body?.reason === "string" && body.reason) ||
+    (typeof body?.message === "string" && body.message) ||
+    `HTTP ${res.status}`;
   return Array.from({ length: n }, (_, i): Result => {
     if (named.size && !named.has(i)) return { ok: true, response: body };
-    return { ok: false, retryable, ...(after && { retryAfter: after }), error: { message: named.get(i) ?? message, status: res.status, body } };
+    return {
+      ok: false,
+      retryable,
+      ...(after && { retryAfter: after }),
+      error: { message: named.get(i) ?? message, status: res.status, body },
+    };
   });
 }
 
@@ -205,8 +270,22 @@ export const fixtures = [
   {
     name: "B264 a sale in a store is an offline one, with no page",
     settings: s,
-    event: { type: "track", event: "Order Completed", messageId: "off-1", timestamp: "2026-12-01T10:00:00.000Z", properties: { order_id: "S-1", value: 80, currency: "USD" }, context: { ...web, offline: "store" } },
-    expected: { event_name: "PURCHASE", event_time: 1796119200000, event_id: "off-1", action_source: "OFFLINE", user_data: visitor, custom_data: { value: 80, currency: "USD", order_id: "S-1" } },
+    event: {
+      type: "track",
+      event: "Order Completed",
+      messageId: "off-1",
+      timestamp: "2026-12-01T10:00:00.000Z",
+      properties: { order_id: "S-1", value: 80, currency: "USD" },
+      context: { ...web, offline: "store" },
+    },
+    expected: {
+      event_name: "PURCHASE",
+      event_time: 1796119200000,
+      event_id: "off-1",
+      action_source: "OFFLINE",
+      user_data: visitor,
+      custom_data: { value: 80, currency: "USD", order_id: "S-1" },
+    },
   },
   {
     name: "B232 a purchase carries the event id, time in ms, the Snap click id and cookie, and hashed email, phone and user id",
@@ -217,8 +296,21 @@ export const fixtures = [
       messageId: "m-1",
       userId: "u1",
       ...at,
-      properties: { order_id: "o-1", revenue: 59.5, currency: "usd", products: [{ product_id: "sku-1", price: 20, quantity: 2 }, { product_id: "sku-2", price: 19.5 }] },
-      context: { ...web, traits: { email: "  Ann@Shop.Example ", phone: "(415) 555-0123" }, clickIds: { ScCid: "abc-123" }, cookies: { _scid: "scid-cookie" } },
+      properties: {
+        order_id: "o-1",
+        revenue: 59.5,
+        currency: "usd",
+        products: [
+          { product_id: "sku-1", price: 20, quantity: 2 },
+          { product_id: "sku-2", price: 19.5 },
+        ],
+      },
+      context: {
+        ...web,
+        traits: { email: "  Ann@Shop.Example ", phone: "(415) 555-0123" },
+        clickIds: { ScCid: "abc-123" },
+        cookies: { _scid: "scid-cookie" },
+      },
     },
     country: "US",
     expected: {
@@ -227,21 +319,59 @@ export const fixtures = [
       event_id: "m-1",
       action_source: "WEB",
       event_source_url: "https://shop.example/p/1",
-      user_data: { em: H.ann, ph: H.usPhone, external_id: H.u1, ...visitor, sc_click_id: "abc-123", sc_cookie1: "scid-cookie" },
-      custom_data: { value: 59.5, currency: "USD", order_id: "o-1", content_ids: ["sku-1", "sku-2"], contents: [{ id: "sku-1", quantity: 2, item_price: 20 }, { id: "sku-2", item_price: 19.5 }], num_items: "3" },
+      user_data: {
+        em: H.ann,
+        ph: H.usPhone,
+        external_id: H.u1,
+        ...visitor,
+        sc_click_id: "abc-123",
+        sc_cookie1: "scid-cookie",
+      },
+      custom_data: {
+        value: 59.5,
+        currency: "USD",
+        order_id: "o-1",
+        content_ids: ["sku-1", "sku-2"],
+        contents: [
+          { id: "sku-1", quantity: 2, item_price: 20 },
+          { id: "sku-2", item_price: 19.5 },
+        ],
+        num_items: "3",
+      },
     },
   },
   {
     name: "B232 and B56 a page view under Global Privacy Control goes as PAGE_VIEW with limited use",
     settings: s,
-    event: { type: "page", messageId: "m-2", anonymousId: "a1", ...at, context: { ...web, consent: { purposes: ["marketing"], signals: { gpc: true } } } },
-    expected: { event_name: "PAGE_VIEW", event_time: 1796119200000, event_id: "m-2", action_source: "WEB", event_source_url: "https://shop.example/p/1", user_data: visitor, data_processing_options: ["LMU"] },
+    event: {
+      type: "page",
+      messageId: "m-2",
+      anonymousId: "a1",
+      ...at,
+      context: { ...web, consent: { purposes: ["marketing"], signals: { gpc: true } } },
+    },
+    expected: {
+      event_name: "PAGE_VIEW",
+      event_time: 1796119200000,
+      event_id: "m-2",
+      action_source: "WEB",
+      event_source_url: "https://shop.example/p/1",
+      user_data: visitor,
+      data_processing_options: ["LMU"],
+    },
   },
   {
     name: "B232 a rule's Snap name goes as it is",
     settings: s,
     event: { type: "track", event: "CUSTOM_EVENT_1", messageId: "m-3", anonymousId: "a1", ...at, context: web },
-    expected: { event_name: "CUSTOM_EVENT_1", event_time: 1796119200000, event_id: "m-3", action_source: "WEB", event_source_url: "https://shop.example/p/1", user_data: visitor },
+    expected: {
+      event_name: "CUSTOM_EVENT_1",
+      event_time: 1796119200000,
+      event_id: "m-3",
+      action_source: "WEB",
+      event_source_url: "https://shop.example/p/1",
+      user_data: visitor,
+    },
   },
   {
     name: "B232 an event Snap has no name for is skipped",

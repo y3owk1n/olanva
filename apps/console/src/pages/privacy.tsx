@@ -30,11 +30,17 @@ export function PrivacyPage() {
   const qc = useQueryClient();
   const pages = useInfiniteQuery({
     queryKey: ["privacy", path],
-    queryFn: ({ pageParam }) => get<{ requests: PrivacyRequest[]; next: string | null }>(`${path}/privacy/requests${pageParam ? `?before=${encodeURIComponent(pageParam)}` : ""}`),
+    queryFn: ({ pageParam }) =>
+      get<{ requests: PrivacyRequest[]; next: string | null }>(
+        `${path}/privacy/requests${pageParam ? `?before=${encodeURIComponent(pageParam)}` : ""}`,
+      ),
     initialPageParam: "",
     getNextPageParam: (last) => last.next,
     // Quick while the worker has one in hand.
-    refetchInterval: (q) => (q.state.data?.pages.some((p) => p.requests.some((r) => r.status === "queued" || r.status === "running")) ? 2_000 : 60_000),
+    refetchInterval: (q) =>
+      q.state.data?.pages.some((p) => p.requests.some((r) => r.status === "queued" || r.status === "running"))
+        ? 2_000
+        : 60_000,
   });
   const list = { data: pages.data?.pages.flatMap((p) => p.requests), error: pages.error, refetch: pages.refetch };
   const [type, setType] = useState("email");
@@ -56,7 +62,10 @@ export function PrivacyPage() {
 
   return (
     <>
-      <PageHeader title="Privacy" lede="Export or erase everything held on a person, found by any one of their identifiers." />
+      <PageHeader
+        title="Privacy"
+        lede="Export or erase everything held on a person, found by any one of their identifiers."
+      />
       <form
         aria-label="Find a person"
         className="mb-10 grid max-w-3xl gap-4 rounded-xl border bg-card p-5"
@@ -66,28 +75,44 @@ export function PrivacyPage() {
         }}
       >
         <div className="grid gap-4 sm:grid-cols-[11rem_minmax(0,1fr)]">
-        <Field>
-          <FieldLabel htmlFor="id-type">Find them by</FieldLabel>
-          <Select value={type} onValueChange={setType}>
-            <SelectTrigger id="id-type" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {TYPES.map(([t, label]) => (
-                <SelectItem key={t} value={t}>
-                  {label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="id-value">{type === "other" ? "Id" : (TYPES.find(([t]) => t === type)?.[1] ?? "Value")}</FieldLabel>
-          <div className="flex gap-2">
-            {type === "other" && <Input aria-label="Id type" placeholder="hubspot_id" value={other} onChange={(e) => setOther(e.target.value)} className="w-36 shrink-0" />}
-            <Input id="id-value" value={value} onChange={(e) => setValue(e.target.value)} autoComplete="off" className="min-w-0" />
-          </div>
-        </Field>
+          <Field>
+            <FieldLabel htmlFor="id-type">Find them by</FieldLabel>
+            <Select value={type} onValueChange={setType}>
+              <SelectTrigger id="id-type" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {TYPES.map(([t, label]) => (
+                  <SelectItem key={t} value={t}>
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="id-value">
+              {type === "other" ? "Id" : (TYPES.find(([t]) => t === type)?.[1] ?? "Value")}
+            </FieldLabel>
+            <div className="flex gap-2">
+              {type === "other" && (
+                <Input
+                  aria-label="Id type"
+                  placeholder="hubspot_id"
+                  value={other}
+                  onChange={(e) => setOther(e.target.value)}
+                  className="w-36 shrink-0"
+                />
+              )}
+              <Input
+                id="id-value"
+                value={value}
+                onChange={(e) => setValue(e.target.value)}
+                autoComplete="off"
+                className="min-w-0"
+              />
+            </div>
+          </Field>
         </div>
         <div className="flex flex-wrap justify-end gap-2">
           <Button type="submit" variant="outline" disabled={!ready}>
@@ -123,39 +148,44 @@ export function PrivacyPage() {
         </Empty>
       ) : (
         <div className="rounded-xl border bg-card">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="pl-4">Asked</TableHead>
-              <TableHead>Request</TableHead>
-              <TableHead>Outcome</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {list.data?.map((r) => (
-              <TableRow key={r.id} className="align-top">
-                <TableCell className="whitespace-nowrap pl-4">
-                  {when(r.createdAt)}
-                  <div className="text-sm text-muted-foreground">{r.actor}</div>
-                </TableCell>
-                <TableCell className="whitespace-nowrap">
-                  {r.kind === "erase" ? "Erase" : "Export"} by {r.type.replace("_", " ")}
-                </TableCell>
-                <TableCell>
-                  <Outcome r={r} path={path} />
-                </TableCell>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="pl-4">Asked</TableHead>
+                <TableHead>Request</TableHead>
+                <TableHead>Outcome</TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-        <ShowMore q={pages} what="requests" />
+            </TableHeader>
+            <TableBody>
+              {list.data?.map((r) => (
+                <TableRow key={r.id} className="align-top">
+                  <TableCell className="whitespace-nowrap pl-4">
+                    {when(r.createdAt)}
+                    <div className="text-sm text-muted-foreground">{r.actor}</div>
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap">
+                    {r.kind === "erase" ? "Erase" : "Export"} by {r.type.replace("_", " ")}
+                  </TableCell>
+                  <TableCell>
+                    <Outcome r={r} path={path} />
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+          <ShowMore q={pages} what="requests" />
         </div>
       )}
     </>
   );
 }
 
-const STATUS: Record<string, string> = { confirmed: "deleted", requested: "deletion requested, waiting for the vendor", failed: "failed", "not offered": "the vendor offers no deletion" };
+const STATUS: Record<string, string> = {
+  confirmed: "deleted",
+  requested: "deletion requested, waiting for the vendor",
+  failed: "failed",
+  "not offered": "the vendor offers no deletion",
+};
 
 function Outcome({ r, path }: { r: PrivacyRequest; path: string }) {
   const qc = useQueryClient();
@@ -193,7 +223,11 @@ function Outcome({ r, path }: { r: PrivacyRequest; path: string }) {
   const rep = r.report;
   return (
     <div className="grid gap-1">
-      <span>{rep?.profile ? `Profile erased, ${plural(rep.identifiers ?? 0, "identifier")} suppressed` : `No profile found, ${plural(rep?.identifiers ?? 0, "identifier")} suppressed`}</span>
+      <span>
+        {rep?.profile
+          ? `Profile erased, ${plural(rep.identifiers ?? 0, "identifier")} suppressed`
+          : `No profile found, ${plural(rep?.identifiers ?? 0, "identifier")} suppressed`}
+      </span>
       <ul className="text-sm">
         {rep?.destinations?.map((d) => (
           <li key={d.destination}>

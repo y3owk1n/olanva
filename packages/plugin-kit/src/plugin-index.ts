@@ -25,7 +25,13 @@ export const indexEntrySchema = z.object({
     .min(1)
     .max(20),
   // Where the newest version's file is, and its hash. Built-ins have none, as they are here already.
-  latest: z.object({ version: z.string().regex(/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/), url: z.url({ protocol: /^https$/ }), integrity: z.string().regex(/^sha512-[A-Za-z0-9+/]{86}==$/, "sha512- and the file's hash in base64") }).optional(),
+  latest: z
+    .object({
+      version: z.string().regex(/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/),
+      url: z.url({ protocol: /^https$/ }),
+      integrity: z.string().regex(/^sha512-[A-Za-z0-9+/]{86}==$/, "sha512- and the file's hash in base64"),
+    })
+    .optional(),
   // Versions that must not run, each with why (B240).
   blocked: z.array(z.object({ versions: range, reason: z.string().min(1).max(300) })).default([]),
 });

@@ -13,7 +13,7 @@ export function unpack(tgz: Buffer): Map<string, Buffer> {
   const tar = gunzipSync(tgz, { maxOutputLength: MOST });
   const files = new Map<string, Buffer>();
   let longer: string | undefined;
-  for (let at = 0; at + BLOCK <= tar.length; ) {
+  for (let at = 0; at + BLOCK <= tar.length;) {
     const head = tar.subarray(at, at + BLOCK);
     // An empty block ends the archive.
     if (head.every((x) => x === 0)) break;
@@ -38,7 +38,8 @@ export function unpack(tgz: Buffer): Map<string, Buffer> {
     if (kind === "5") continue;
     if (kind !== "0" && kind !== "\0") throw new Error(`${name} is not a plain file`);
     const parts = name.split("/").slice(1);
-    if (!parts.length || parts.some((p) => p === "" || p === "." || p === "..") || /[\\\0]/.test(name)) throw new Error(`${name} is not a path inside it`);
+    if (!parts.length || parts.some((p) => p === "" || p === "." || p === "..") || /[\\\0]/.test(name))
+      throw new Error(`${name} is not a path inside it`);
     if (files.size >= MOST_FILES) throw new Error("it has too many files");
     files.set(parts.join("/"), Buffer.from(body));
   }

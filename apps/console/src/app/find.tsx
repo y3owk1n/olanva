@@ -1,7 +1,33 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Activity, Bell, Building2, CalendarClock, Coins, FileSpreadsheet, Fingerprint, Layers, Link2, ListChecks, Megaphone, Moon, PencilLine, Plus, Search, Send, ShoppingBag, Sparkles, Sun, UserPlus, UserRound, Users, type LucideIcon, LayoutTemplate, Target } from "lucide-react";
+import {
+  Activity,
+  Bell,
+  Building2,
+  CalendarClock,
+  Coins,
+  FileSpreadsheet,
+  Fingerprint,
+  Layers,
+  Link2,
+  ListChecks,
+  Megaphone,
+  Moon,
+  PencilLine,
+  Plus,
+  Search,
+  Send,
+  ShoppingBag,
+  Sparkles,
+  Sun,
+  UserPlus,
+  UserRound,
+  Users,
+  type LucideIcon,
+  LayoutTemplate,
+  Target,
+} from "lucide-react";
 import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useSidebar } from "@/components/ui/sidebar";
@@ -20,8 +46,25 @@ import { NAV, pagesOf } from "./nav";
 
 // B275. Something to go to or do. to is a place in the workspace, or from the start with a slash.
 // words are what else someone might call it. run is done where they are, and goes nowhere.
-type Entry = { id: string; icon: LucideIcon; mark?: string | undefined; label: string; note?: string | undefined; words?: string; to: string; run?: () => void };
-type Order = { eventId: string; type: string; name: string | null; person: string | null; value: number | null; currency: string | null; receivedAt: string };
+type Entry = {
+  id: string;
+  icon: LucideIcon;
+  mark?: string | undefined;
+  label: string;
+  note?: string | undefined;
+  words?: string;
+  to: string;
+  run?: () => void;
+};
+type Order = {
+  eventId: string;
+  type: string;
+  name: string | null;
+  person: string | null;
+  value: number | null;
+  currency: string | null;
+  receivedAt: string;
+};
 
 const mac = /Mac|iPhone|iPad/.test(navigator.platform);
 const KEYS = mac ? "\u2318K" : "Ctrl K";
@@ -50,30 +93,143 @@ function actions(ws: Workspace): Entry[] {
   if (!can(ws, "edit")) return [];
   const manage = can(ws, "manage");
   return [
-    { id: "do link", icon: Link2, label: "Make a campaign link", words: "utm tag qr code url share new short", to: "links" },
-    { id: "do landing", icon: LayoutTemplate, label: "Add a landing page", words: "lp microsite unbounce page site new", to: "landing?do=add" },
-    { id: "do track", icon: ListChecks, label: "Track something new", words: "event conversion button form page add tag", to: "tracking?do=track" },
-    { id: "do audience", icon: Users, label: "Build an audience", words: "new segment list retargeting create", to: "audiences?do=new" },
-    { id: "do tool", icon: Send, label: "Add a tool to send to", words: "destination connect integration pixel meta google ads ga4 klaviyo new", to: "destinations?do=add" },
-    { id: "do cost", icon: PencilLine, label: "Write down what an ad cost", words: "spend budget influencer podcast billboard add", to: "spend?do=hand" },
-    { id: "do sales", icon: FileSpreadsheet, label: "Upload offline sales or refunds", words: "import csv spreadsheet store pos till returns", to: "offline?do=file" },
-    { id: "do sale", icon: ShoppingBag, label: "Write down a sale", words: "offline phone order add", to: "offline?do=hand" },
-    { id: "do alert", icon: Bell, label: "Get told when something changes or breaks", words: "alert notify drop fall sales down wasted spend slack discord email warn add", to: "health?do=alert" },
-    { id: "do goals", icon: Target, label: "Set a goal for the month", words: "target budget kpi sales leads cost per lead", to: "performance?do=goals" },
-    { id: "do weekly", icon: CalendarClock, label: "Get the numbers every week", words: "report summary schedule email slack discord", to: "performance?do=weekly" },
+    {
+      id: "do link",
+      icon: Link2,
+      label: "Make a campaign link",
+      words: "utm tag qr code url share new short",
+      to: "links",
+    },
+    {
+      id: "do landing",
+      icon: LayoutTemplate,
+      label: "Add a landing page",
+      words: "lp microsite unbounce page site new",
+      to: "landing?do=add",
+    },
+    {
+      id: "do track",
+      icon: ListChecks,
+      label: "Track something new",
+      words: "event conversion button form page add tag",
+      to: "tracking?do=track",
+    },
+    {
+      id: "do audience",
+      icon: Users,
+      label: "Build an audience",
+      words: "new segment list retargeting create",
+      to: "audiences?do=new",
+    },
+    {
+      id: "do tool",
+      icon: Send,
+      label: "Add a tool to send to",
+      words: "destination connect integration pixel meta google ads ga4 klaviyo new",
+      to: "destinations?do=add",
+    },
+    {
+      id: "do cost",
+      icon: PencilLine,
+      label: "Write down what an ad cost",
+      words: "spend budget influencer podcast billboard add",
+      to: "spend?do=hand",
+    },
+    {
+      id: "do sales",
+      icon: FileSpreadsheet,
+      label: "Upload offline sales or refunds",
+      words: "import csv spreadsheet store pos till returns",
+      to: "offline?do=file",
+    },
+    {
+      id: "do sale",
+      icon: ShoppingBag,
+      label: "Write down a sale",
+      words: "offline phone order add",
+      to: "offline?do=hand",
+    },
+    {
+      id: "do alert",
+      icon: Bell,
+      label: "Get told when something changes or breaks",
+      words: "alert notify drop fall sales down wasted spend slack discord email warn add",
+      to: "health?do=alert",
+    },
+    {
+      id: "do goals",
+      icon: Target,
+      label: "Set a goal for the month",
+      words: "target budget kpi sales leads cost per lead",
+      to: "performance?do=goals",
+    },
+    {
+      id: "do weekly",
+      icon: CalendarClock,
+      label: "Get the numbers every week",
+      words: "report summary schedule email slack discord",
+      to: "performance?do=weekly",
+    },
     ...Object.keys(PLATFORM)
       .filter((p) => p !== "other")
-      .map((p) => ({ id: `do upload ${p}`, icon: Megaphone, mark: p, label: `Upload ${PLATFORM[p]} ad costs`, words: "spend csv file import budget", to: `spend?upload=${p}` })),
-    { id: "do assistant", icon: Sparkles, label: "Connect an AI assistant", words: "claude chatgpt mcp ask questions key", to: "settings?tab=assistant" },
-    { id: "do people", icon: FileSpreadsheet, label: "Import customers from a file", words: "csv spreadsheet contacts upload", to: "import" },
+      .map((p) => ({
+        id: `do upload ${p}`,
+        icon: Megaphone,
+        mark: p,
+        label: `Upload ${PLATFORM[p]} ad costs`,
+        words: "spend csv file import budget",
+        to: `spend?upload=${p}`,
+      })),
+    {
+      id: "do assistant",
+      icon: Sparkles,
+      label: "Connect an AI assistant",
+      words: "claude chatgpt mcp ask questions key",
+      to: "settings?tab=assistant",
+    },
+    {
+      id: "do people",
+      icon: FileSpreadsheet,
+      label: "Import customers from a file",
+      words: "csv spreadsheet contacts upload",
+      to: "import",
+    },
     ...(manage
       ? [
-          { id: "do source", icon: Plus, label: "Connect a website or an app", words: "source add shopify stripe hubspot salesforce crm site new", to: "sources?do=add" },
-          { id: "do member", icon: UserPlus, label: "Add someone to the team", words: "invite member colleague user access", to: "settings?tab=people&do=add" },
-          { id: "do currency", icon: Coins, label: "Change the currency you report in", words: "money exchange rate usd eur gbp", to: "settings?tab=money" },
+          {
+            id: "do source",
+            icon: Plus,
+            label: "Connect a website or an app",
+            words: "source add shopify stripe hubspot salesforce crm site new",
+            to: "sources?do=add",
+          },
+          {
+            id: "do member",
+            icon: UserPlus,
+            label: "Add someone to the team",
+            words: "invite member colleague user access",
+            to: "settings?tab=people&do=add",
+          },
+          {
+            id: "do currency",
+            icon: Coins,
+            label: "Change the currency you report in",
+            words: "money exchange rate usd eur gbp",
+            to: "settings?tab=money",
+          },
         ]
       : []),
-    ...(ws.role === "owner" ? [{ id: "do erase", icon: Fingerprint, label: "Export or erase a person", words: "gdpr privacy delete request data", to: "privacy" }] : []),
+    ...(ws.role === "owner"
+      ? [
+          {
+            id: "do erase",
+            icon: Fingerprint,
+            label: "Export or erase a person",
+            words: "gdpr privacy delete request data",
+            to: "privacy",
+          },
+        ]
+      : []),
   ];
 }
 
@@ -108,7 +264,15 @@ export function FindButton({ onOpen }: { onOpen: () => void }) {
   );
 }
 
-export function Find({ open, onOpenChange, all }: { open: boolean; onOpenChange: (o: boolean) => void; all: Workspace[] }) {
+export function Find({
+  open,
+  onOpenChange,
+  all,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  all: Workspace[];
+}) {
   const state = useRef(open);
   state.current = open;
   useEffect(() => {
@@ -116,13 +280,21 @@ export function Find({ open, onOpenChange, all }: { open: boolean; onOpenChange:
     const onKey = (e: KeyboardEvent) => {
       if (e.key.toLowerCase() !== "k" || !(mac ? e.metaKey : e.ctrlKey) || e.shiftKey || e.altKey) return;
       // Something half filled in stays open, and is not left behind by accident.
-      if (!state.current && document.querySelector('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]')) return;
+      if (
+        !state.current &&
+        document.querySelector('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]')
+      )
+        return;
       e.preventDefault();
       if (e.repeat) return;
       if (state.current) return onOpenChange(false);
       // One on its way out gives the focus back to its button once gone, and would take it from the box.
       const start = Date.now();
-      const openUp = () => (Date.now() - start < 500 && document.querySelector('[role="dialog"][data-state="closed"], [role="alertdialog"][data-state="closed"]') ? void (wait = setTimeout(openUp, 20)) : onOpenChange(true));
+      const openUp = () =>
+        Date.now() - start < 500 &&
+        document.querySelector('[role="dialog"][data-state="closed"], [role="alertdialog"][data-state="closed"]')
+          ? void (wait = setTimeout(openUp, 20))
+          : onOpenChange(true);
       clearTimeout(wait);
       wait = setTimeout(openUp, 0);
     };
@@ -136,9 +308,14 @@ export function Find({ open, onOpenChange, all }: { open: boolean; onOpenChange:
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {/* Opened by a key many times a day, so it doesn't move. */}
-      <DialogContent showCloseButton={false} className="top-[12dvh] max-h-[76dvh] translate-y-0 gap-0 overflow-hidden p-0 duration-0 data-[state=closed]:animate-none data-[state=open]:animate-none sm:max-w-xl">
+      <DialogContent
+        showCloseButton={false}
+        className="top-[12dvh] max-h-[76dvh] translate-y-0 gap-0 overflow-hidden p-0 duration-0 data-[state=closed]:animate-none data-[state=open]:animate-none sm:max-w-xl"
+      >
         <DialogTitle className="sr-only">Find anything</DialogTitle>
-        <DialogDescription className="sr-only">Pages, people, orders, tools and things to do. Arrow keys move, Enter opens.</DialogDescription>
+        <DialogDescription className="sr-only">
+          Pages, people, orders, tools and things to do. Arrow keys move, Enter opens.
+        </DialogDescription>
         {open && <Menu all={all} close={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
@@ -158,20 +335,98 @@ function Menu({ all, close }: { all: Workspace[]; close: () => void }) {
   const modules = new Map((useCatalogue().data ?? []).map((m) => [m.name, m.title]));
   const events = useEventNames();
   const sources = useSources();
-  const people = useQuery({ queryKey: ["people", path, "seen", settled], queryFn: () => get<{ currency: string | null; people: RecentPerson[] }>(`${path}/profiles/recent?${new URLSearchParams({ q: settled })}`), enabled: asking, staleTime: 30_000, retry: false });
+  const people = useQuery({
+    queryKey: ["people", path, "seen", settled],
+    queryFn: () =>
+      get<{ currency: string | null; people: RecentPerson[] }>(
+        `${path}/profiles/recent?${new URLSearchParams({ q: settled })}`,
+      ),
+    enabled: asking,
+    staleTime: 30_000,
+    retry: false,
+  });
   // An order's number has a digit in it. Only the exact one is found.
-  const orders = useQuery({ queryKey: ["find-order", path, settled], queryFn: () => get<{ events: Order[] }>(`${path}/events?${new URLSearchParams({ q: settled, limit: "10" })}`).then((r) => r.events), enabled: asking && /\d/.test(settled) && !settled.includes("@"), staleTime: 30_000, retry: false });
+  const orders = useQuery({
+    queryKey: ["find-order", path, settled],
+    queryFn: () =>
+      get<{ events: Order[] }>(`${path}/events?${new URLSearchParams({ q: settled, limit: "10" })}`).then(
+        (r) => r.events,
+      ),
+    enabled: asking && /\d/.test(settled) && !settled.includes("@"),
+    staleTime: 30_000,
+    retry: false,
+  });
 
-  const pages: Entry[] = NAV.flatMap((g) => pagesOf(ws, g.items).map((n) => ({ id: `page ${n.to}`, icon: n.icon, label: n.label, note: g.label, words: n.words, to: n.to })));
+  const pages: Entry[] = NAV.flatMap((g) =>
+    pagesOf(ws, g.items).map((n) => ({
+      id: `page ${n.to}`,
+      icon: n.icon,
+      label: n.label,
+      note: g.label,
+      words: n.words,
+      to: n.to,
+    })),
+  );
   const things: Entry[] = [
-    ...Object.entries(config?.audiences ?? {}).map(([k, a]) => ({ id: `audience ${k}`, icon: Users, label: a.name, note: "Audience", to: "audiences" })),
-    ...Object.entries(config?.destinations ?? {}).map(([k, d]) => ({ id: `tool ${k}`, icon: Send, mark: d.module, label: modules.get(d.module) ?? k, note: k === d.module ? "Tool you send to" : `Tool you send to, called ${k}`, words: k, to: `destinations/${k}` })),
-    ...(events.data ?? []).filter((e) => e.planned || e.count > 0).map((e) => ({ id: `event ${e.name}`, icon: Activity, label: e.name, note: e.count ? `Event, ${plural(e.count, "time")} in 30 days` : "Event, none yet", to: e.planned ? `tracking/${encodeURIComponent(e.name)}` : `events?${new URLSearchParams({ name: e.name })}` })),
-    ...(sources.data ?? []).filter((s) => s.module !== "csv").map((s) => ({ id: `source ${s.id}`, icon: Layers, mark: s.module ?? undefined, label: sourceName(s.name), note: "Source", words: (s.origins ?? []).join(" "), to: `sources/${s.id}` })),
+    ...Object.entries(config?.audiences ?? {}).map(([k, a]) => ({
+      id: `audience ${k}`,
+      icon: Users,
+      label: a.name,
+      note: "Audience",
+      to: "audiences",
+    })),
+    ...Object.entries(config?.destinations ?? {}).map(([k, d]) => ({
+      id: `tool ${k}`,
+      icon: Send,
+      mark: d.module,
+      label: modules.get(d.module) ?? k,
+      note: k === d.module ? "Tool you send to" : `Tool you send to, called ${k}`,
+      words: k,
+      to: `destinations/${k}`,
+    })),
+    ...(events.data ?? [])
+      .filter((e) => e.planned || e.count > 0)
+      .map((e) => ({
+        id: `event ${e.name}`,
+        icon: Activity,
+        label: e.name,
+        note: e.count ? `Event, ${plural(e.count, "time")} in 30 days` : "Event, none yet",
+        to: e.planned ? `tracking/${encodeURIComponent(e.name)}` : `events?${new URLSearchParams({ name: e.name })}`,
+      })),
+    ...(sources.data ?? [])
+      .filter((s) => s.module !== "csv")
+      .map((s) => ({
+        id: `source ${s.id}`,
+        icon: Layers,
+        mark: s.module ?? undefined,
+        label: sourceName(s.name),
+        note: "Source",
+        words: (s.origins ?? []).join(" "),
+        to: `sources/${s.id}`,
+      })),
   ];
-  const spaces: Entry[] = all.filter((w) => w.id !== ws.id).map((w) => ({ id: `space ${w.id}`, icon: Building2, label: w.name, note: "Switch workspace", words: "workspace switch", to: `/w/${w.id}` }));
+  const spaces: Entry[] = all
+    .filter((w) => w.id !== ws.id)
+    .map((w) => ({
+      id: `space ${w.id}`,
+      icon: Building2,
+      label: w.name,
+      note: "Switch workspace",
+      words: "workspace switch",
+      to: `/w/${w.id}`,
+    }));
   const dark = useDark();
-  const doing: Entry[] = [...actions(ws), { id: "do look", icon: dark ? Sun : Moon, label: dark ? "Switch to light" : "Switch to dark", words: "dark light mode night theme appearance", to: "", run: () => setLook(dark ? "light" : "dark") }];
+  const doing: Entry[] = [
+    ...actions(ws),
+    {
+      id: "do look",
+      icon: dark ? Sun : Moon,
+      label: dark ? "Switch to light" : "Switch to dark",
+      words: "dark light mode night theme appearance",
+      to: "",
+      run: () => setLook(dark ? "light" : "dark"),
+    },
+  ];
 
   // Ranked here and not by the list, as what comes from the server is matched already.
   const scored = [...pages, ...doing, ...things, ...spaces].map((e) => ({ e, score: fit(typed, e.label, e.words) }));
@@ -183,7 +438,11 @@ function Menu({ all, close }: { all: Workspace[]; close: () => void }) {
       .sort((a, b) => b.score - a.score)
       .slice(0, most);
   type Group = { title: string; items: Entry[]; score: number };
-  const group = (title: string, found: { e: Entry; score: number }[]): Group => ({ title, items: found.map((x) => x.e), score: found[0]?.score ?? 0 });
+  const group = (title: string, found: { e: Entry; score: number }[]): Group => ({
+    title,
+    items: found.map((x) => x.e),
+    score: found[0]?.score ?? 0,
+  });
   let groups: Group[];
   if (!typed) {
     const known = new Map([...pages, ...things, ...doing].map((e) => [e.id, e]));
@@ -197,15 +456,40 @@ function Menu({ all, close }: { all: Workspace[]; close: () => void }) {
     const current = settled === typed;
     const who: Entry[] = (current ? (people.data?.people ?? []) : []).map((p) => {
       const name = p.name ?? p.email ?? p.phone ?? p.userId ?? "";
-      return { id: `person ${p.id}`, icon: UserRound, label: name, note: [p.email !== name && p.email, p.orders > 0 && money(p.spent, people.data!.currency)].filter(Boolean).join(", ") || undefined, to: `profiles/${p.id}` };
+      return {
+        id: `person ${p.id}`,
+        icon: UserRound,
+        label: name,
+        note:
+          [p.email !== name && p.email, p.orders > 0 && money(p.spent, people.data!.currency)]
+            .filter(Boolean)
+            .join(", ") || undefined,
+        to: `profiles/${p.id}`,
+      };
     });
-    const more = who.length > 5 ? [{ id: "people all", icon: UserRound, label: `Everyone matching ${typed}`, to: `profiles?${new URLSearchParams({ q: typed })}` }] : [];
+    const more =
+      who.length > 5
+        ? [
+            {
+              id: "people all",
+              icon: UserRound,
+              label: `Everyone matching ${typed}`,
+              to: `profiles?${new URLSearchParams({ q: typed })}`,
+            },
+          ]
+        : [];
     // The site's copy and the server's are one.
     const seen = new Set<string>();
     const bought: Entry[] = (current ? (orders.data ?? []) : [])
       .filter((o) => o.type === "track" && !seen.has(o.eventId) && seen.add(o.eventId))
       .slice(0, 3)
-      .map((o) => ({ id: `order ${o.eventId}`, icon: ShoppingBag, label: `${typed}, ${o.name}`, note: [o.value !== null && money(o.value, o.currency), o.person, ago(o.receivedAt)].filter(Boolean).join(", "), to: `events/${o.eventId}` }));
+      .map((o) => ({
+        id: `order ${o.eventId}`,
+        icon: ShoppingBag,
+        label: `${typed}, ${o.name}`,
+        note: [o.value !== null && money(o.value, o.currency), o.person, ago(o.receivedAt)].filter(Boolean).join(", "),
+        to: `events/${o.eventId}`,
+      }));
     groups = [
       group("Go to", best(pages, 5)),
       group("Do", best(doing, 4)),
@@ -285,7 +569,9 @@ function Menu({ all, close }: { all: Workspace[]; close: () => void }) {
             ) : (
               <>
                 <p className="font-medium">Nothing called {typed}</p>
-                <p className="mt-1 text-sm text-muted-foreground">Try a page, an email, an order number, or what you want to do.</p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Try a page, an email, an order number, or what you want to do.
+                </p>
               </>
             )}
           </div>
@@ -312,12 +598,18 @@ function Menu({ all, close }: { all: Workspace[]; close: () => void }) {
   );
 }
 
-const Key = ({ children }: { children: ReactNode }) => <kbd className="rounded border bg-background px-1 font-sans">{children}</kbd>;
+const Key = ({ children }: { children: ReactNode }) => (
+  <kbd className="rounded border bg-background px-1 font-sans">{children}</kbd>
+);
 
 function Row({ e, onSelect, children }: { e: Entry; onSelect: () => void; children: ReactNode }) {
   return (
     <CommandItem value={e.id} onSelect={onSelect} className="gap-3 px-3 py-2.5">
-      {e.mark && markOf(e.mark) ? <Mark name={e.mark} /> : <e.icon className="size-4 text-muted-foreground" aria-hidden />}
+      {e.mark && markOf(e.mark) ? (
+        <Mark name={e.mark} />
+      ) : (
+        <e.icon className="size-4 text-muted-foreground" aria-hidden />
+      )}
       <span className="min-w-0 flex-1 truncate">{children}</span>
       {e.note && <span className="max-w-[45%] shrink-0 truncate text-xs text-muted-foreground">{e.note}</span>}
     </CommandItem>

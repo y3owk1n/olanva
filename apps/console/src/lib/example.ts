@@ -25,7 +25,16 @@ function day(back: number, side: Side, scale: number): { day: string } & Totals 
 }
 const add = (days: Totals[]): Totals =>
   days.reduce(
-    (a, d) => ({ sales: a.sales + d.sales, orders: a.orders + d.orders, visitors: a.visitors + d.visitors, made: 0, buyers: a.buyers + d.buyers, qualified: a.qualified + d.qualified, won: a.won + d.won, spend: a.spend + d.spend }),
+    (a, d) => ({
+      sales: a.sales + d.sales,
+      orders: a.orders + d.orders,
+      visitors: a.visitors + d.visitors,
+      made: 0,
+      buyers: a.buyers + d.buyers,
+      qualified: a.qualified + d.qualified,
+      won: a.won + d.won,
+      spend: a.spend + d.spend,
+    }),
     { sales: 0, orders: 0, visitors: 0, buyers: 0, qualified: 0, won: 0, spend: 0, made: 0 },
   );
 
@@ -51,10 +60,30 @@ export function examplePerformance(side: Side, currency: string | null): Perform
     return { ...day(back, side, 0.9 + i / 100), previous };
   });
   const totals = add(series);
-  const of = (k: keyof Totals) => split(totals[k], CHANNELS.map((c) => c.part));
-  const [visitors, orders, qualified, won, sales] = [of("visitors"), of("orders"), of("qualified"), of("won"), of("sales")];
-  const channels = CHANNELS.map((c, i) => ({ channel: c.channel, visitors: visitors[i]!, orders: orders[i]!, qualified: qualified[i]!, won: won[i]!, sales: sales[i]! }));
-  const names = side === "leads" ? ["Monthly letter", "Free consultation", "Open day"] : ["Weekly picks", "Summer launch", "Best sellers"];
+  const of = (k: keyof Totals) =>
+    split(
+      totals[k],
+      CHANNELS.map((c) => c.part),
+    );
+  const [visitors, orders, qualified, won, sales] = [
+    of("visitors"),
+    of("orders"),
+    of("qualified"),
+    of("won"),
+    of("sales"),
+  ];
+  const channels = CHANNELS.map((c, i) => ({
+    channel: c.channel,
+    visitors: visitors[i]!,
+    orders: orders[i]!,
+    qualified: qualified[i]!,
+    won: won[i]!,
+    sales: sales[i]!,
+  }));
+  const names =
+    side === "leads"
+      ? ["Monthly letter", "Free consultation", "Open day"]
+      : ["Weekly picks", "Summer launch", "Best sellers"];
   const campaigns = names.map((campaign, i) => ({ ...channels[i]!, campaign }));
   const ads = campaigns.slice(1).map((c, i) => ({
     campaign: c.campaign,
@@ -75,9 +104,9 @@ export function examplePerformance(side: Side, currency: string | null): Perform
     from: series[0]!.day,
     to: series.at(-1)!.day,
     only: null,
-  sites: 1,
-  against: null,
-  year: false,
+    sites: 1,
+    against: null,
+    year: false,
     kind: side,
     views: [side],
     also: null,
@@ -96,7 +125,12 @@ export function examplePerformance(side: Side, currency: string | null): Perform
     products:
       side === "leads"
         ? []
-        : split(totals.sales, [0.4, 0.27, 0.19, 0.14]).map((sold, i) => ({ id: String(i), name: ["Linen shirt", "Canvas tote", "Wool scarf", "Leather belt"][i]!, units: Math.round(sold / 58), sales: sold })),
+        : split(totals.sales, [0.4, 0.27, 0.19, 0.14]).map((sold, i) => ({
+            id: String(i),
+            name: ["Linen shirt", "Canvas tote", "Wool scarf", "Leather belt"][i]!,
+            units: Math.round(sold / 58),
+            sales: sold,
+          })),
     spend: {
       total: totals.spend,
       previous: null,
@@ -116,9 +150,17 @@ export function examplePerformance(side: Side, currency: string | null): Perform
 }
 
 export function exampleJourneys(side: Side): Journeys {
-  const steps = side === "leads" ? ["Lead Created", "Lead Qualified", "Deal Won"] : ["Product Viewed", "Product Added", "Checkout Started", "Order Completed"];
+  const steps =
+    side === "leads"
+      ? ["Lead Created", "Lead Qualified", "Deal Won"]
+      : ["Product Viewed", "Product Added", "Checkout Started", "Order Completed"];
   const reached = side === "leads" ? [2_400, 310, 140, 52] : [2_400, 1_560, 820, 430, 290];
-  const parts = reached.map((n) => split(n, CHANNELS.map((c) => c.part)));
+  const parts = reached.map((n) =>
+    split(
+      n,
+      CHANNELS.map((c) => c.part),
+    ),
+  );
   const done = reached.at(-1)!;
   return {
     days: DAYS,
@@ -127,7 +169,11 @@ export function exampleJourneys(side: Side): Journeys {
     steps,
     reached,
     channels: CHANNELS.map((c, i) => ({ channel: c.channel, reached: parts.map((p) => p[i]!) })),
-    took: split(done, [0.46, 0.27, 0.15, 0.08, 0.04]).map((people, i) => ({ visit: i + 1, people, days: i ? i * 3 : null })),
+    took: split(done, [0.46, 0.27, 0.15, 0.08, 0.04]).map((people, i) => ({
+      visit: i + 1,
+      people,
+      days: i ? i * 3 : null,
+    })),
     pace: side === "leads" ? [4, 18] : [0, 0, 0],
   };
 }

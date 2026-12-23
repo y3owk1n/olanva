@@ -7,9 +7,20 @@ import { connectors } from "@olanva/sources";
 
 export type Mailer = (to: string[], subject: string, text: string, html?: string) => Promise<void>;
 
-export type AlertDeps = { db: Db; now: () => Date; secretKey: Buffer; fetch?: typeof fetch; mail?: Mailer; publicUrl?: string };
+export type AlertDeps = {
+  db: Db;
+  now: () => Date;
+  secretKey: Buffer;
+  fetch?: typeof fetch;
+  mail?: Mailer;
+  publicUrl?: string;
+};
 
-const UNIT: Record<string, [ms: number, word: string]> = { m: [60_000, "minute"], h: [3_600_000, "hour"], d: [86_400_000, "day"] };
+const UNIT: Record<string, [ms: number, word: string]> = {
+  m: [60_000, "minute"],
+  h: [3_600_000, "hour"],
+  d: [86_400_000, "day"],
+};
 // A window as people say it: the last hour, the last 7 days. 24h is a day.
 export function lately(window: string): string {
   const n = Number(window.slice(0, -1)) * UNIT[window.at(-1)!]![0];
@@ -34,19 +45,47 @@ export async function checkAlerts(deps: AlertDeps): Promise<void> {
     const value = await asSystem(deps.db, async (tx) => {
       // A silence rule's value is 1 while its source has worked within the window, else 0.
       if (rule.kind === "silence") {
-        const [s] = await tx.select({ id: sources.id, module: sources.module, resumedAt: sources.resumedAt }).from(sources).where(and(eq(sources.workspaceId, rule.workspaceId), eq(sources.name, rule.source ?? ""), isNull(sources.removedAt), isNull(sources.pausedAt)));
+        const [s] = await tx
+          .select({ id: sources.id, module: sources.module, resumedAt: sources.resumedAt })
+          .from(sources)
+          .where(
+            and(
+              eq(sources.workspaceId, rule.workspaceId),
+              eq(sources.name, rule.source ?? ""),
+              isNull(sources.removedAt),
+              isNull(sources.pausedAt),
+            ),
+          );
         // Quiet while it was paused is not news, so it gets a whole window after (B345).
         if (!s || (s.resumedAt && s.resumedAt >= since)) return 1;
         pulled = ["pull", "costs"].includes(connectors[s.module ?? ""]?.kind ?? "");
-        const [ok] = await tx.select({ at: sourceState.lastOkAt }).from(sourceState).where(and(eq(sourceState.sourceId, s.id), gte(sourceState.lastOkAt, since)));
-        const [ev] = ok ? [ok] : await tx.select({ at: events.receivedAt }).from(events).where(and(eq(events.workspaceId, rule.workspaceId), eq(events.sourceId, s.id), gte(events.receivedAt, since))).limit(1);
+        const [ok] = await tx
+          .select({ at: sourceState.lastOkAt })
+          .from(sourceState)
+          .where(and(eq(sourceState.sourceId, s.id), gte(sourceState.lastOkAt, since)));
+        const [ev] = ok
+          ? [ok]
+          : await tx
+              .select({ at: events.receivedAt })
+              .from(events)
+              .where(
+                and(eq(events.workspaceId, rule.workspaceId), eq(events.sourceId, s.id), gte(events.receivedAt, since)),
+              )
+              .limit(1);
         return ev ? 1 : 0;
       }
       if (rule.kind === "dead") {
         const failed = await tx
           .select({ destination: deliveries.destination, n: sql<number>`count(*)::int` })
           .from(deliveries)
-          .where(and(eq(deliveries.workspaceId, rule.workspaceId), rule.destination === "*" ? undefined : eq(deliveries.destination, rule.destination ?? ""), eq(deliveries.status, "dead"), gte(deliveries.updatedAt, since)))
+          .where(
+            and(
+              eq(deliveries.workspaceId, rule.workspaceId),
+              rule.destination === "*" ? undefined : eq(deliveries.destination, rule.destination ?? ""),
+              eq(deliveries.status, "dead"),
+              gte(deliveries.updatedAt, since),
+            ),
+          )
           .groupBy(deliveries.destination)
           .orderBy(deliveries.destination);
         if (failed.length) to = failed.map((f) => f.destination);
@@ -56,11 +95,27 @@ export async function checkAlerts(deps: AlertDeps): Promise<void> {
       const [r] = await tx
         .select({ n: sql<number>`count(distinct ${events.eventId})::int` })
         .from(events)
-        .where(and(eq(events.workspaceId, rule.workspaceId), eq(events.name, rule.event ?? ""), gte(events.receivedAt, since)));
+        .where(
+          and(
+            eq(events.workspaceId, rule.workspaceId),
+            eq(events.name, rule.event ?? ""),
+            gte(events.receivedAt, since),
+          ),
+        );
       return r?.n ?? 0;
     });
-    const crossed = rule.kind === "silence" ? value === 0 : rule.direction === "above" ? value > rule.threshold : value < rule.threshold;
-    const [open] = await asSystem(deps.db, (tx) => tx.select().from(alerts).where(and(eq(alerts.ruleId, rule.id), isNull(alerts.closedAt))));
+    const crossed =
+      rule.kind === "silence"
+        ? value === 0
+        : rule.direction === "above"
+          ? value > rule.threshold
+          : value < rule.threshold;
+    const [open] = await asSystem(deps.db, (tx) =>
+      tx
+        .select()
+        .from(alerts)
+        .where(and(eq(alerts.ruleId, rule.id), isNull(alerts.closedAt))),
+    );
     if (!crossed && open) {
       await asSystem(deps.db, (tx) => tx.update(alerts).set({ closedAt: now }).where(eq(alerts.id, open.id)));
     } else if (crossed && !open) {
@@ -76,9 +131,19 @@ export async function checkAlerts(deps: AlertDeps): Promise<void> {
               ? `No ${rule.event} in ${during}`
               : `${rule.direction === "below" ? "Only " : ""}${value} ${rule.event} in ${during}, ${rule.direction === "below" ? "fewer" : "more"} than ${rule.threshold}`;
       const [a] = await asSystem(deps.db, (tx) =>
-        tx.insert(alerts).values({ workspaceId: rule.workspaceId, ruleId: rule.id, openedAt: now, value, message }).onConflictDoNothing().returning(),
+        tx
+          .insert(alerts)
+          .values({ workspaceId: rule.workspaceId, ruleId: rule.id, openedAt: now, value, message })
+          .onConflictDoNothing()
+          .returning(),
       );
-      if (a) await asSystem(deps.db, async (tx) => tx.update(alerts).set({ notified: await notify(deps, rule, message) }).where(eq(alerts.id, a.id)));
+      if (a)
+        await asSystem(deps.db, async (tx) =>
+          tx
+            .update(alerts)
+            .set({ notified: await notify(deps, rule, message) })
+            .where(eq(alerts.id, a.id)),
+        );
     }
   }
 }
@@ -90,19 +155,67 @@ async function checkNumbers(deps: AlertDeps, rule: typeof alertRules.$inferSelec
   if (rule.nextAt && rule.nextAt > now) return;
   const tz = rule.tz ?? "UTC";
   // Taken before it is worked out, so two workers never both do.
-  const [mine] = await asSystem(deps.db, (tx) => tx.update(alertRules).set({ nextAt: nextDaily(now.getTime(), MORNING, tz) }).where(and(eq(alertRules.id, rule.id), rule.nextAt ? eq(alertRules.nextAt, rule.nextAt) : isNull(alertRules.nextAt))).returning({ id: alertRules.id }));
+  const [mine] = await asSystem(deps.db, (tx) =>
+    tx
+      .update(alertRules)
+      .set({ nextAt: nextDaily(now.getTime(), MORNING, tz) })
+      .where(
+        and(eq(alertRules.id, rule.id), rule.nextAt ? eq(alertRules.nextAt, rule.nextAt) : isNull(alertRules.nextAt)),
+      )
+      .returning({ id: alertRules.id }),
+  );
   if (!mine) return;
-  const news = await asSystem(deps.db, (tx) => (rule.kind === "drop" ? falls(tx, rule.workspaceId, now.getTime(), tz, rule.threshold) : rule.kind === "waste" ? wasted(tx, rule.workspaceId, now.getTime(), tz, rule.threshold, rule.currency) : short(tx, rule.workspaceId, now.getTime())));
-  const [open] = await asSystem(deps.db, (tx) => tx.select().from(alerts).where(and(eq(alerts.ruleId, rule.id), isNull(alerts.closedAt))));
+  const news = await asSystem(deps.db, (tx) =>
+    rule.kind === "drop"
+      ? falls(tx, rule.workspaceId, now.getTime(), tz, rule.threshold)
+      : rule.kind === "waste"
+        ? wasted(tx, rule.workspaceId, now.getTime(), tz, rule.threshold, rule.currency)
+        : short(tx, rule.workspaceId, now.getTime()),
+  );
+  const [open] = await asSystem(deps.db, (tx) =>
+    tx
+      .select()
+      .from(alerts)
+      .where(and(eq(alerts.ruleId, rule.id), isNull(alerts.closedAt))),
+  );
   const fresh = news.filter((n) => !open?.about.includes(n.id));
-  if (open && (!news.length || fresh.length)) await asSystem(deps.db, (tx) => tx.update(alerts).set({ closedAt: now }).where(eq(alerts.id, open.id)));
+  if (open && (!news.length || fresh.length))
+    await asSystem(deps.db, (tx) => tx.update(alerts).set({ closedAt: now }).where(eq(alerts.id, open.id)));
   if (!fresh.length) return;
-  const message = news.slice(0, 5).map((n) => n.text).join(". ") + (news.length > 5 ? `. And ${news.length - 5} more` : "");
-  const [a] = await asSystem(deps.db, (tx) => tx.insert(alerts).values({ workspaceId: rule.workspaceId, ruleId: rule.id, openedAt: now, value: news.length, message, about: news.map((n) => n.id) }).onConflictDoNothing().returning());
-  if (a) await asSystem(deps.db, async (tx) => tx.update(alerts).set({ notified: await notify(deps, rule, message, "performance") }).where(eq(alerts.id, a.id)));
+  const message =
+    news
+      .slice(0, 5)
+      .map((n) => n.text)
+      .join(". ") + (news.length > 5 ? `. And ${news.length - 5} more` : "");
+  const [a] = await asSystem(deps.db, (tx) =>
+    tx
+      .insert(alerts)
+      .values({
+        workspaceId: rule.workspaceId,
+        ruleId: rule.id,
+        openedAt: now,
+        value: news.length,
+        message,
+        about: news.map((n) => n.id),
+      })
+      .onConflictDoNothing()
+      .returning(),
+  );
+  if (a)
+    await asSystem(deps.db, async (tx) =>
+      tx
+        .update(alerts)
+        .set({ notified: await notify(deps, rule, message, "performance") })
+        .where(eq(alerts.id, a.id)),
+    );
 }
 
-async function notify(deps: AlertDeps, rule: typeof alertRules.$inferSelect, message: string, page = "health"): Promise<Record<string, string>> {
+async function notify(
+  deps: AlertDeps,
+  rule: typeof alertRules.$inferSelect,
+  message: string,
+  page = "health",
+): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
   const look = deps.publicUrl ? ` ${deps.publicUrl}/w/${rule.workspaceId}/${page}` : "";
   if (rule.slack) {
@@ -110,7 +223,11 @@ async function notify(deps: AlertDeps, rule: typeof alertRules.$inferSelect, mes
     // Mentions are off in Discord, so an event's name can't ping a channel.
     const to = rule.chat ?? "slack";
     try {
-      out[to] = await postChat(decryptSecrets(deps.secretKey, rule.slack)["url"]!, { slack: { text }, discord: { content: text, allowed_mentions: { parse: [] } } }, deps.fetch);
+      out[to] = await postChat(
+        decryptSecrets(deps.secretKey, rule.slack)["url"]!,
+        { slack: { text }, discord: { content: text, allowed_mentions: { parse: [] } } },
+        deps.fetch,
+      );
     } catch (err) {
       out[to] = `could not read the saved webhook: ${err instanceof Error ? err.message : String(err)}`;
     }

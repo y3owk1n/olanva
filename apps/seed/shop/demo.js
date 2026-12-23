@@ -24,7 +24,9 @@
   const seen = (body) => {
     const batch = JSON.parse(body).batch ?? [];
     // Something the page itself never called, such as a click Olanva was told to catch.
-    for (const e of batch) if (!rows.some((r) => r.id === e.messageId)) add(e.messageId, e.event ?? e.type, e.properties ?? {}, "sending", true);
+    for (const e of batch)
+      if (!rows.some((r) => r.id === e.messageId))
+        add(e.messageId, e.event ?? e.type, e.properties ?? {}, "sending", true);
     return batch.map((e) => e.messageId);
   };
   const realFetch = window.fetch;
@@ -43,7 +45,16 @@
 
   const NAMES = { page: "Page view", identify: "Gave their details" };
   function add(id, name, props, state, caught = false) {
-    rows = [{ id, name: NAMES[name] ?? name, says: words[name]?.(props) ?? (caught ? "Caught on the page" : name), state, at: Date.now() }, ...rows].slice(0, 30);
+    rows = [
+      {
+        id,
+        name: NAMES[name] ?? name,
+        says: words[name]?.(props) ?? (caught ? "Caught on the page" : name),
+        state,
+        at: Date.now(),
+      },
+      ...rows,
+    ].slice(0, 30);
     draw();
   }
 
@@ -82,8 +93,18 @@
       ...rows.map((r) => {
         const li = el("li", { className: `${r.state}${shown.has(r.id) ? "" : " new"}` });
         const state = el("span", { className: "state", textContent: STATE[r.state] });
-        li.append(el("span", { className: "dot", ariaHidden: "true" }), el("span", { className: "says" }, el("b", { textContent: r.says }), el("code", { textContent: r.name }), state));
-        if (r.state === "arrived") state.append(" ", el("a", { href: `${consoleUrl}/events/${r.id}`, target: "olanva", textContent: "See it" }));
+        li.append(
+          el("span", { className: "dot", ariaHidden: "true" }),
+          el(
+            "span",
+            { className: "says" },
+            el("b", { textContent: r.says }),
+            el("code", { textContent: r.name }),
+            state,
+          ),
+        );
+        if (r.state === "arrived")
+          state.append(" ", el("a", { href: `${consoleUrl}/events/${r.id}`, target: "olanva", textContent: "See it" }));
         return li;
       }),
     );
@@ -122,7 +143,13 @@
   const called = () => ANSWERS.find(([, p]) => JSON.stringify(p) === JSON.stringify(answer))?.[0];
   function bar(open = !answer) {
     document.querySelector(".cookies").hidden = !open || !!banner;
-    document.querySelector("[data-cookies]").textContent = answer ? { "Accept all": "All cookies accepted", "Only analytics": "Only analytics cookies", "Refuse all": "Cookies refused" }[called()] ?? `Only ${answer.join(" and ")}` : "Not answered yet";
+    document.querySelector("[data-cookies]").textContent = answer
+      ? ({
+          "Accept all": "All cookies accepted",
+          "Only analytics": "Only analytics cookies",
+          "Refuse all": "Cookies refused",
+        }[called()] ?? `Only ${answer.join(" and ")}`)
+      : "Not answered yet";
   }
 
   async function forget() {
@@ -174,7 +201,10 @@
         <p class="hint" hidden></p>
         <p class="line"><span data-cookies></span> <button type="button" data-change>Change</button></p>
         <p class="line"><button type="button" data-forget>Be a new visitor</button></p>
-        <p class="line">Try ${Object.entries(SITES).filter(([path]) => path !== location.pathname).map(([path, name]) => `<a href="${path}">${name[0].toLowerCase()}${name.slice(1)}</a>`).join(" or ")}</p>
+        <p class="line">Try ${Object.entries(SITES)
+          .filter(([path]) => path !== location.pathname)
+          .map(([path, name]) => `<a href="${path}">${name[0].toLowerCase()}${name.slice(1)}</a>`)
+          .join(" or ")}</p>
         <p class="line"><a href="${consoleUrl}/events" target="olanva">Watch in the console</a></p>
       </div>`;
     for (const [label, tags] of options.from) {
@@ -185,12 +215,25 @@
     if (label) {
       const hint = panel.querySelector(".hint");
       hint.hidden = false;
-      hint.append(`${options.wins}, and `, el("a", { href: `${consoleUrl}/performance?days=7`, target: "olanva", textContent: "Performance" }), ` credits ${label[0].toLowerCase()}${label.slice(1)}, under the campaign ${from}.`);
+      hint.append(
+        `${options.wins}, and `,
+        el("a", { href: `${consoleUrl}/performance?days=7`, target: "olanva", textContent: "Performance" }),
+        ` credits ${label[0].toLowerCase()}${label.slice(1)}, under the campaign ${from}.`,
+      );
     }
     panel.querySelector("[data-change]").onclick = () => (banner ? banner.open() : bar(true));
     panel.querySelector("[data-forget]").onclick = () => void forget();
     const cookies = el("section", { className: "cookies", ariaLabel: "Cookies" });
-    cookies.append(el("p", { textContent: "May we count your visit, and show you ads that fit?" }), el("div", {}, ...ANSWERS.map(([label, purposes]) => el("button", { type: "button", textContent: label, onclick: () => choose(purposes) }))));
+    cookies.append(
+      el("p", { textContent: "May we count your visit, and show you ads that fit?" }),
+      el(
+        "div",
+        {},
+        ...ANSWERS.map(([label, purposes]) =>
+          el("button", { type: "button", textContent: label, onclick: () => choose(purposes) }),
+        ),
+      ),
+    );
     document.querySelector(".stage").append(panel);
     document.body.append(cookies);
     olanva.plugin?.("consent-banner", withBanner);

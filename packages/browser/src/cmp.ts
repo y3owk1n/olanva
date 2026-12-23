@@ -22,7 +22,8 @@ function whenPresent(found: () => boolean, then: () => void) {
 const groups = (s: unknown) => (typeof s === "string" ? s.split(",").filter(Boolean) : []);
 
 export function watchCmp(p: Policy, report: Report) {
-  const send = (s: CmpState, answered: boolean, signals: Record<string, unknown> = {}) => report(fromCmp(p, s), { cmp: s.adapter, answered, ...signals });
+  const send = (s: CmpState, answered: boolean, signals: Record<string, unknown> = {}) =>
+    report(fromCmp(p, s), { cmp: s.adapter, answered, ...signals });
   switch (p.adapter.adapter) {
     case "tcf":
       return whenPresent(
@@ -30,10 +31,16 @@ export function watchCmp(p: Policy, report: Report) {
         () =>
           w["__tcfapi"]("addEventListener", 2, (d: any, ok: boolean) => {
             if (!ok || !d) return;
-            if (d.gdprApplies !== false && d.eventStatus !== "tcloaded" && d.eventStatus !== "useractioncomplete") return;
+            if (d.gdprApplies !== false && d.eventStatus !== "tcloaded" && d.eventStatus !== "useractioncomplete")
+              return;
             // A TC string exists only once the visitor answered, now or on an earlier visit.
-            const answered = d.gdprApplies !== false && (d.eventStatus === "useractioncomplete" || d.eventStatus === "tcloaded");
-            send({ adapter: "tcf", gdprApplies: d.gdprApplies, consents: d.purpose?.consents ?? {} }, answered, d.tcString ? { tcf: d.tcString } : {});
+            const answered =
+              d.gdprApplies !== false && (d.eventStatus === "useractioncomplete" || d.eventStatus === "tcloaded");
+            send(
+              { adapter: "tcf", gdprApplies: d.gdprApplies, consents: d.purpose?.consents ?? {} },
+              answered,
+              d.tcString ? { tcf: d.tcString } : {},
+            );
           }),
       );
     case "gpp":
@@ -49,7 +56,10 @@ export function watchCmp(p: Policy, report: Report) {
             // GPP never shows an answer, only the opt-outs the visitor made.
             const s: CmpState = { adapter: "gpp", applicable, sections: ping.parsedSections ?? {} };
             const out = optedOut(p, s);
-            send(s, false, { ...(out.length ? { optedOut: out } : {}), ...(ping.gppString ? { gpp: ping.gppString } : {}) });
+            send(s, false, {
+              ...(out.length ? { optedOut: out } : {}),
+              ...(ping.gppString ? { gpp: ping.gppString } : {}),
+            });
           }),
       );
     case "gcm": {
@@ -71,15 +81,26 @@ export function watchCmp(p: Policy, report: Report) {
           const e = dl[read];
           const args = e && typeof e === "object" ? (e as Record<number, unknown>) : undefined;
           const values = args?.[2] as Record<string, unknown> | undefined;
-          if (!args || args[0] !== "consent" || (args[1] !== "default" && args[1] !== "update") || !values || typeof values !== "object") continue;
+          if (
+            !args ||
+            args[0] !== "consent" ||
+            (args[1] !== "default" && args[1] !== "update") ||
+            !values ||
+            typeof values !== "object"
+          )
+            continue;
           const regional = args[1] === "default" && Array.isArray(values["region"]);
-          for (const [k, v] of Object.entries(values)) if (v === "denied" || (v === "granted" && !regional)) state[k] = v;
+          for (const [k, v] of Object.entries(values))
+            if (v === "denied" || (v === "granted" && !regional)) state[k] = v;
           if (args[1] === "update") updated = true;
           else if (!updated && !wait)
-            wait = setTimeout(() => {
-              scan();
-              if (!updated) report();
-            }, Math.max(500, Number(values["wait_for_update"]) || 0));
+            wait = setTimeout(
+              () => {
+                scan();
+                if (!updated) report();
+              },
+              Math.max(500, Number(values["wait_for_update"]) || 0),
+            );
           changed = true;
         }
         if (changed && updated) report();
@@ -93,7 +114,8 @@ export function watchCmp(p: Policy, report: Report) {
       // answered the groups are the defaults: an answer once the banner is closed, or when
       // the defaults grant more than strictly necessary (no banner needed there).
       const read = (ids: string[]) => {
-        const closed = typeof w["OneTrust"]?.IsAlertBoxClosed === "function" && w["OneTrust"].IsAlertBoxClosed() === true;
+        const closed =
+          typeof w["OneTrust"]?.IsAlertBoxClosed === "function" && w["OneTrust"].IsAlertBoxClosed() === true;
         if (closed || ids.some((g) => g !== "C0001")) send({ adapter: "onetrust", groups: ids }, closed);
       };
       addEventListener("OneTrustGroupsUpdated", (e) => {
@@ -107,9 +129,17 @@ export function watchCmp(p: Policy, report: Report) {
       // Before a response the consent is Cookiebot's default, not the visitor's answer.
       const read = () => {
         const c = w["Cookiebot"]?.consent;
-        if (c && w["Cookiebot"].hasResponse) send({ adapter: "cookiebot", consent: { preferences: !!c.preferences, statistics: !!c.statistics, marketing: !!c.marketing } }, true);
+        if (c && w["Cookiebot"].hasResponse)
+          send(
+            {
+              adapter: "cookiebot",
+              consent: { preferences: !!c.preferences, statistics: !!c.statistics, marketing: !!c.marketing },
+            },
+            true,
+          );
       };
-      for (const name of ["CookiebotOnConsentReady", "CookiebotOnAccept", "CookiebotOnDecline"]) addEventListener(name, read);
+      for (const name of ["CookiebotOnConsentReady", "CookiebotOnAccept", "CookiebotOnDecline"])
+        addEventListener(name, read);
       if (w["Cookiebot"]?.hasResponse) read();
       return;
     }

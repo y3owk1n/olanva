@@ -1,13 +1,13 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Saltmarsh Swimming</title>
-<link rel="stylesheet" href="/demo.css">
-<script src="/demo.js"></script>
-<script src="/_e/v1/sdk.js?k={{writeKey}}"></script>
-<style>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Saltmarsh Swimming</title>
+    <link rel="stylesheet" href="/demo.css" />
+    <script src="/demo.js"></script>
+    <script src="/_e/v1/sdk.js?k={{writeKey}}"></script>
+    <style>
   :root { --ink: #07405a; --ground: #e6f6f7; --accent: #ffc83d; --on-accent: #07405a; --line: #9fd0d8; --round: 99px; --display: Futura, "Century Gothic", "Avenir Next", sans-serif; --body: "Avenir Next", Avenir, "Segoe UI", sans-serif; }
   .site { padding-top: 0; }
   .top { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.4rem; padding: 1.25rem 0; }
@@ -41,19 +41,19 @@
   form .btn { justify-self: start; }
   .desk { margin-top: 2rem; max-width: 34rem; padding: 1.5rem; background: #fff; border-radius: 22px; display: grid; gap: .8rem; justify-items: start; }
 </style>
-</head>
-<body>
-<div class="stage">
-  <div class="site">
-    <header class="top">
-      <strong>Saltmarsh Swimming</strong>
-      <nav aria-label="Saltmarsh Swimming" id="nav"></nav>
-      <button class="btn" type="button" data-go="trial">Try a lesson free</button>
-    </header>
-    <main id="main"></main>
-  </div>
-</div>
-<script>
+  </head>
+  <body>
+    <div class="stage">
+      <div class="site">
+        <header class="top">
+          <strong>Saltmarsh Swimming</strong>
+          <nav aria-label="Saltmarsh Swimming" id="nav"></nav>
+          <button class="btn" type="button" data-go="trial">Try a lesson free</button>
+        </header>
+        <main id="main"></main>
+      </div>
+    </div>
+    <script>
   const SLOTS = [["Adults, from scratch", "Tuesday 7pm"], ["Adults, stronger strokes", "Thursday 7pm"], ["Children, 4 to 7", "Saturday 9am"], ["Children, 8 to 12", "Saturday 10am"]];
   const PAGES = {
     home: ["Home", `<h1>It's never too late to swim</h1><p class="lede">A demo school that sells to people, not companies. Look around, then ask for a free lesson. The panel shows how a visit becomes a lead, and a lead a customer.</p><button class="btn" type="button" data-go="trial">Try a lesson free</button> <a class="btn quiet chat" href="https://wa.me/{{whatsapp}}?text=Hi!%20Is%20there%20a%20place%20for%20a%20beginner%3F" target="_blank" rel="noopener">Ask us on WhatsApp</a>${pool()}`],
@@ -118,5 +118,5 @@
     ],
   });
 </script>
-</body>
+  </body>
 </html>

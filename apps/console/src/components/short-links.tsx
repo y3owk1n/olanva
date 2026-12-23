@@ -6,16 +6,32 @@ import { CopyButton } from "@/components/copy-button";
 import { TextField } from "@/components/text-field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { call, get } from "@/lib/api";
 import { count } from "@/lib/format";
 import { can, showError, useWorkspace } from "@/lib/workspace";
 
-export type ShortLink = { id: string; url: string; name: string; to: string; createdAt: string; clicks: number; recent: number };
+export type ShortLink = {
+  id: string;
+  url: string;
+  name: string;
+  to: string;
+  createdAt: string;
+  clicks: number;
+  recent: number;
+};
 export function useShortLinks() {
   const { path } = useWorkspace();
-  return useQuery({ queryKey: ["short-links", path], queryFn: () => get<{ links: ShortLink[] }>(`${path}/short-links`).then((r) => r.links) });
+  return useQuery({
+    queryKey: ["short-links", path],
+    queryFn: () => get<{ links: ShortLink[] }>(`${path}/short-links`).then((r) => r.links),
+  });
 }
 const bare = (url: string) => url.replace(/^https?:\/\//, "");
 
@@ -96,7 +112,9 @@ export function ShortLinks() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Change where it opens</DialogTitle>
-            <DialogDescription>{changing && bare(changing.url)} stays the same, so what you printed or posted still works.</DialogDescription>
+            <DialogDescription>
+              {changing && bare(changing.url)} stays the same, so what you printed or posted still works.
+            </DialogDescription>
           </DialogHeader>
           <form onSubmit={change} className="grid gap-4">
             <TextField label="Opens" name="to" type="url" defaultValue={changing?.to} required />
@@ -106,7 +124,14 @@ export function ShortLinks() {
           </form>
         </DialogContent>
       </Dialog>
-      <Confirm open={!!removing} onOpenChange={(o) => !o && setRemoving(undefined)} title={`Remove ${removing ? bare(removing.url) : ""}?`} description="Anyone who opens it from then on finds nothing, wherever it was shared or printed." action="Remove" onConfirm={() => void call("DELETE", `${path}/short-links/${removing!.id}`).then(again, showError)} />
+      <Confirm
+        open={!!removing}
+        onOpenChange={(o) => !o && setRemoving(undefined)}
+        title={`Remove ${removing ? bare(removing.url) : ""}?`}
+        description="Anyone who opens it from then on finds nothing, wherever it was shared or printed."
+        action="Remove"
+        onConfirm={() => void call("DELETE", `${path}/short-links/${removing!.id}`).then(again, showError)}
+      />
     </section>
   );
 }

@@ -7,11 +7,20 @@ import { TAGGER_KEY, type Stored } from "./tagger-session.js";
 
 type Rule = CodelessRule & { enabled?: boolean };
 type Extractor = Rule["properties"][string];
-type Session = { mode: "test" | "tag"; expiresAt: string; rules: Rule[]; events: string[]; event: string | null; console: string };
+type Session = {
+  mode: "test" | "tag";
+  expiresAt: string;
+  rules: Rule[];
+  events: string[];
+  event: string | null;
+  console: string;
+};
 
 const script = document.currentScript as HTMLScriptElement | null;
 const src = script ? new URL(script.src) : null;
-const endpoint = src ? (src.origin === location.origin ? "" : src.origin) + src.pathname.replace(/\/v1\/tagger\.js$/, "") : "";
+const endpoint = src
+  ? (src.origin === location.origin ? "" : src.origin) + src.pathname.replace(/\/v1\/tagger\.js$/, "")
+  : "";
 
 function stored(): Stored | null {
   try {
@@ -49,7 +58,11 @@ async function connect(): Promise<Session> {
 
 // DOM helper. Styles come from one constructed sheet, so a strict style-src still allows them.
 type Kid = Node | string | null | undefined | false;
-function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}, ...kids: Kid[]): HTMLElementTagNameMap[K] {
+function h<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  props: Record<string, unknown> = {},
+  ...kids: Kid[]
+): HTMLElementTagNameMap[K] {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) {
     if (k.startsWith("on") && typeof v === "function") el.addEventListener(k.slice(2), v as EventListener);
@@ -122,7 +135,12 @@ function overlay(root: ShadowRoot) {
         const r = el.getBoundingClientRect();
         if (!r.width) return [];
         const box = h("div", { class: hover ? "box hover" : "box" }, label ? h("span", { textContent: label }) : null);
-        Object.assign(box.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+        Object.assign(box.style, {
+          left: `${r.left}px`,
+          top: `${r.top}px`,
+          width: `${r.width}px`,
+          height: `${r.height}px`,
+        });
         return box;
       }),
     );
@@ -151,7 +169,12 @@ function shell(root: ShadowRoot, title: string, exp?: string) {
       location.reload();
     },
   });
-  const panel = h("section", { class: "panel", "aria-label": `Olanva ${title.toLowerCase()}` }, h("header", {}, h("h2", { textContent: title }), time, close), body);
+  const panel = h(
+    "section",
+    { class: "panel", "aria-label": `Olanva ${title.toLowerCase()}` },
+    h("header", {}, h("h2", { textContent: title }), time, close),
+    body,
+  );
   root.append(panel);
   if (exp) {
     const tick = setInterval(() => {
@@ -159,7 +182,9 @@ function shell(root: ShadowRoot, title: string, exp?: string) {
       if (Date.parse(exp) > Date.now()) return;
       clearInterval(tick);
       end();
-      body.replaceChildren(h("p", { role: "alert", textContent: "This session has ended. Open it again from Olanva to carry on." }));
+      body.replaceChildren(
+        h("p", { role: "alert", textContent: "This session has ended. Open it again from Olanva to carry on." }),
+      );
     }, 1000);
   }
   return body;
@@ -175,7 +200,10 @@ function test(root: ShadowRoot, s: Session): void {
   const list = h("ul", { "aria-label": "Rules" });
   const sent = h("ol", { "aria-label": "Would send" });
   body.append(
-    h("p", { class: "muted", textContent: "What you set up, on this page. Nothing is sent from this tab while it is open." }),
+    h("p", {
+      class: "muted",
+      textContent: "What you set up, on this page. Nothing is sent from this tab while it is open.",
+    }),
     rules.length ? list : h("p", { textContent: "Nothing is set up yet." }),
     h("h3", { textContent: "Would send" }),
     sent,
@@ -200,7 +228,12 @@ function test(root: ShadowRoot, s: Session): void {
                     ? "Matches 1 element"
                     : `Matches ${t.length} elements`;
         if (Array.isArray(t)) for (const el of t) boxes.push({ el, label: r.id });
-        return h("li", { "data-rule": r.id }, h("span", {}, h("strong", { textContent: r.id }), ` sends ${r.event}`), h("span", { class: "muted", textContent: status }));
+        return h(
+          "li",
+          { "data-rule": r.id },
+          h("span", {}, h("strong", { textContent: r.id }), ` sends ${r.event}`),
+          h("span", { class: "muted", textContent: status }),
+        );
       }),
     );
     draw(boxes);
@@ -211,7 +244,12 @@ function test(root: ShadowRoot, s: Session): void {
   new MutationObserver(() => {
     clearTimeout(pending);
     pending = window.setTimeout(scan, 200);
-  }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "id"] });
+  }).observe(document.documentElement, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ["class", "id"],
+  });
   setInterval(() => {
     if (location.href === href) return;
     href = location.href;
@@ -222,16 +260,25 @@ function test(root: ShadowRoot, s: Session): void {
   startCodeless(rules, {
     track: (rule, event, properties) => {
       const props = Object.entries(properties).map(([k, v]) => `${k} ${describe(v)}`);
-      sent.prepend(h("li", {}, h("span", {}, h("strong", { textContent: event }), ` from ${rule}`), props.length ? h("code", { textContent: props.join(", ") }) : null));
+      sent.prepend(
+        h(
+          "li",
+          {},
+          h("span", {}, h("strong", { textContent: event }), ` from ${rule}`),
+          props.length ? h("code", { textContent: props.join(", ") }) : null,
+        ),
+      );
     },
-    identify: (traits) => sent.prepend(h("li", { textContent: `Would link the visitor by their ${Object.keys(traits).join(" and ")}` })),
+    identify: (traits) =>
+      sent.prepend(h("li", { textContent: `Would link the visitor by their ${Object.keys(traits).join(" and ")}` })),
     identityGranted: () => true,
   });
 }
 
 // B167: generated class names change with each deploy of the site, so a rule built on one breaks.
 const generated = (token: string) =>
-  /^(css|sc|jsx|svelte|emotion|styled|chakra|mui)-/.test(token) || (/\d/.test(token) && /\d{3,}|^_|[a-z][A-Z0-9][a-zA-Z0-9]*\d|[_-][a-zA-Z0-9]{5,}$/.test(token));
+  /^(css|sc|jsx|svelte|emotion|styled|chakra|mui)-/.test(token) ||
+  (/\d/.test(token) && /\d{3,}|^_|[a-z][A-Z0-9][a-zA-Z0-9]*\d|[_-][a-zA-Z0-9]{5,}$/.test(token));
 // A selector built on generated names or on positions in the page.
 const shaky = (sel: string) => sel.includes(":nth-of-type") || sel.split(/[^\w-]+/).some(generated);
 const count = (sel: string) => {
@@ -275,7 +322,11 @@ function sameWords(el: Element, short: string, full: string): string {
   };
   if (fits(full)) return full;
   for (let up = el.parentElement; up && up !== document.body; up = up.parentElement) {
-    const names = [...(up.id && !generated(up.id) ? [`#${esc(up.id)}`] : []), ...[...up.classList].filter((c) => !generated(c)).map((c) => `.${esc(c)}`), up.tagName.toLowerCase()];
+    const names = [
+      ...(up.id && !generated(up.id) ? [`#${esc(up.id)}`] : []),
+      ...[...up.classList].filter((c) => !generated(c)).map((c) => `.${esc(c)}`),
+      up.tagName.toLowerCase(),
+    ];
     for (const n of names) if (fits(`${n} ${short}`)) return `${n} ${short}`;
   }
   // Nothing sets them apart. A lone button goes by its place, and several stay, as the panel names the rest.
@@ -377,27 +428,44 @@ function tag(root: ShadowRoot, host: HTMLElement, s: Session): void {
 
   const pick = (prompt: string, then: (el: Element) => void) => {
     picking = then;
-    body.replaceChildren(h("p", { role: "status", textContent: prompt }), h("p", { class: "muted", textContent: "Your click only picks. Nothing on the page happens. Esc stops." }));
+    body.replaceChildren(
+      h("p", { role: "status", textContent: prompt }),
+      h("p", { class: "muted", textContent: "Your click only picks. Nothing on the page happens. Esc stops." }),
+    );
   };
 
   const pickTarget = () =>
-    pick(s.event ? `Click whatever means ${s.event} here. A button, a link or a form.` : "Click the button, link or form you want to track.", (el) => {
-      if (typed(el) && !el.closest("form")) return fail("That is a form field. A rule never reads what visitors type. Pick a button or the form instead.");
-      // A field inside a form: the rule waits for the form being sent.
-      const target = typed(el) ? el.closest("form")! : el;
-      picked = { el: target, selector: selectorFor(target) };
-      chosen = {};
-      render();
-    });
+    pick(
+      s.event
+        ? `Click whatever means ${s.event} here. A button, a link or a form.`
+        : "Click the button, link or form you want to track.",
+      (el) => {
+        if (typed(el) && !el.closest("form"))
+          return fail(
+            "That is a form field. A rule never reads what visitors type. Pick a button or the form instead.",
+          );
+        // A field inside a form: the rule waits for the form being sent.
+        const target = typed(el) ? el.closest("form")! : el;
+        picked = { el: target, selector: selectorFor(target) };
+        chosen = {};
+        render();
+      },
+    );
 
   const pickProperty = () =>
     pick("Click the element whose text to read, such as a price or a product name.", (el) => {
       if (typed(el)) return fail("That is a form field. A rule never reads what visitors type.");
       const selector = selectorFor(el);
       // Named after the element as the site names it, else its first words.
-      const named = [...el.classList].find((c) => !generated(c)) ?? (el.id && !generated(el.id) ? el.id : text(el).split(" ").slice(0, 2).join(" "));
+      const named =
+        [...el.classList].find((c) => !generated(c)) ??
+        (el.id && !generated(el.id) ? el.id : text(el).split(" ").slice(0, 2).join(" "));
       const name = slug(named).replace(/-/g, "_") || "value";
-      properties[properties[name] ? `${name}_${Object.keys(properties).length}` : name] = { from: "text", selector, ...(/^\D{0,3}[\d.,\s]+\D{0,3}$/.test(text(el)) && { number: true }) };
+      properties[properties[name] ? `${name}_${Object.keys(properties).length}` : name] = {
+        from: "text",
+        selector,
+        ...(/^\D{0,3}[\d.,\s]+\D{0,3}$/.test(text(el)) && { number: true }),
+      };
       render();
     });
 
@@ -410,8 +478,16 @@ function tag(root: ShadowRoot, host: HTMLElement, s: Session): void {
     redraw();
     if (!picked) {
       body.replaceChildren(
-        h("p", { class: "muted", textContent: "Click what visitors click, then finish in Olanva. Go to another page first if it isn't on this one. Nothing is sent from this tab." }),
-        h("div", { class: "row" }, h("button", { type: "button", class: "primary", textContent: "Start picking", onclick: pickTarget })),
+        h("p", {
+          class: "muted",
+          textContent:
+            "Click what visitors click, then finish in Olanva. Go to another page first if it isn't on this one. Nothing is sent from this tab.",
+        }),
+        h(
+          "div",
+          { class: "row" },
+          h("button", { type: "button", class: "primary", textContent: "Start picking", onclick: pickTarget }),
+        ),
       );
       return;
     }
@@ -425,7 +501,10 @@ function tag(root: ShadowRoot, host: HTMLElement, s: Session): void {
       also = n ? [...document.querySelectorAll(selector.value)].slice(0, 200) : [];
       redraw();
       const others = [...new Set(also.map((x) => text(x)).filter((t) => t && t !== text(p.el)))];
-      matched.textContent = n === 1 ? "Matches only this one on the page." : `Matches ${n} on this page. Each of them counts${others.length ? `, such as ${others.slice(0, 2).join(" and ")}` : ""}.`;
+      matched.textContent =
+        n === 1
+          ? "Matches only this one on the page."
+          : `Matches ${n} on this page. Each of them counts${others.length ? `, such as ${others.slice(0, 2).join(" and ")}` : ""}.`;
       unstable.textContent = shaky(selector.value)
         ? "This may stop working when the site is rebuilt, as it has no lasting name on the page. Your developer can add a data-track attribute to it."
         : "";
@@ -433,15 +512,28 @@ function tag(root: ShadowRoot, host: HTMLElement, s: Session): void {
     const when = h(
       "select",
       { id: "ol-on" },
-      ...(inForm ? [h("option", { value: "submit", textContent: "They send the form" })] : [h("option", { value: "click", textContent: "They click it" })]),
+      ...(inForm
+        ? [h("option", { value: "submit", textContent: "They send the form" })]
+        : [h("option", { value: "click", textContent: "They click it" })]),
       h("option", { value: "visible", textContent: "They see it" }),
     );
-    const event = h("select", { id: "ol-event" }, ...s.events.map((e) => h("option", { value: e, textContent: e, selected: e === s.event })));
+    const event = h(
+      "select",
+      { id: "ol-event" },
+      ...s.events.map((e) => h("option", { value: e, textContent: e, selected: e === s.event })),
+    );
     const name = h("input", { id: "ol-name", value: slug(text(p.el) || s.events[0] || "rule") });
     const here = h("input", { type: "checkbox", id: "ol-here" });
     const props = Object.entries(properties);
     // A form's email field can say who the visitor is (B161). Only its name leaves the page.
-    const mail = inForm ? [...(p.el as HTMLFormElement).elements].find((x): x is HTMLInputElement => x instanceof HTMLInputElement && /^[\w\-[\].]{1,100}$/.test(x.name) && (x.type === "email" || /e-?mail/i.test(x.name))) : undefined;
+    const mail = inForm
+      ? [...(p.el as HTMLFormElement).elements].find(
+          (x): x is HTMLInputElement =>
+            x instanceof HTMLInputElement &&
+            /^[\w\-[\].]{1,100}$/.test(x.name) &&
+            (x.type === "email" || /e-?mail/i.test(x.name)),
+        )
+      : undefined;
     const who = h("input", { type: "checkbox", id: "ol-who" });
     for (const f of [selector, when, event, name, here, who]) {
       const box = f instanceof HTMLInputElement && f.type === "checkbox" ? f : null;
@@ -457,12 +549,25 @@ function tag(root: ShadowRoot, host: HTMLElement, s: Session): void {
       matched,
       unstable,
       h("label", { for: "ol-on" }, "Count it when", when),
-      s.events.length ? h("label", { for: "ol-event" }, "Track it as", event) : h("p", { class: "fault", textContent: "Add an event to your list in Olanva first." }),
+      s.events.length
+        ? h("label", { for: "ol-event" }, "Track it as", event)
+        : h("p", { class: "fault", textContent: "Add an event to your list in Olanva first." }),
       h("label", { class: "check", for: "ol-here" }, here, `Only on ${location.pathname}`),
-      ...(mail ? [h("label", { class: "check", for: "ol-who" }, who, "Remember them by the email they enter"), h("p", { class: "muted", textContent: "Read only when they send the form and allow it." })] : []),
+      ...(mail
+        ? [
+            h("label", { class: "check", for: "ol-who" }, who, "Remember them by the email they enter"),
+            h("p", { class: "muted", textContent: "Read only when they send the form and allow it." }),
+          ]
+        : []),
       h("h3", { textContent: "Details to send with it" }),
       props.length
-        ? h("ul", { "aria-label": "Details" }, ...props.map(([k, x]) => h("li", {}, h("code", { textContent: `${k} from the text of ${"selector" in x ? x.selector : ""}` }))))
+        ? h(
+            "ul",
+            { "aria-label": "Details" },
+            ...props.map(([k, x]) =>
+              h("li", {}, h("code", { textContent: `${k} from the text of ${"selector" in x ? x.selector : ""}` })),
+            ),
+          )
         : h("p", { class: "muted", textContent: "Such as the price or the product's name. Optional." }),
       h(
         "div",
@@ -477,7 +582,13 @@ function tag(root: ShadowRoot, host: HTMLElement, s: Session): void {
           },
         }),
       ),
-      h("details", {}, h("summary", { textContent: "For developers" }), h("label", { for: "ol-sel" }, "Element", selector), h("label", { for: "ol-name" }, "Rule name", name)),
+      h(
+        "details",
+        {},
+        h("summary", { textContent: "For developers" }),
+        h("label", { for: "ol-sel" }, "Element", selector),
+        h("label", { for: "ol-name" }, "Rule name", name),
+      ),
       h(
         "div",
         { class: "row" },
@@ -488,7 +599,12 @@ function tag(root: ShadowRoot, host: HTMLElement, s: Session): void {
           disabled: s.events.length === 0,
           onclick: () => {
             const url = here.checked ? { url: { path: { op: "equals", value: location.pathname } } } : {};
-            const trigger = { on: when.value, selector: selector.value.trim(), ...url, ...(mail && who.checked && when.value === "submit" && { identify: { field: mail.name, kind: "email" } }) };
+            const trigger = {
+              on: when.value,
+              selector: selector.value.trim(),
+              ...url,
+              ...(mail && who.checked && when.value === "submit" && { identify: { field: mail.name, kind: "email" } }),
+            };
             const rule = { event: event.value, trigger, properties, enabled: true };
             // Only the rule leaves this page, never its text or values.
             open(`${s.console}#rule=${encode({ id: slug(name.value), rule })}`, "_blank", "noopener");
@@ -502,7 +618,8 @@ function tag(root: ShadowRoot, host: HTMLElement, s: Session): void {
 }
 
 async function main(): Promise<void> {
-  if (document.readyState === "loading") await new Promise((r) => addEventListener("DOMContentLoaded", r, { once: true }));
+  if (document.readyState === "loading")
+    await new Promise((r) => addEventListener("DOMContentLoaded", r, { once: true }));
   const { root, host } = mount();
   try {
     const s = await connect();

@@ -17,7 +17,9 @@ async function space(name: string) {
   const w = await h.workspace({ own: { role: "owner" } });
   await w.users.own!.put(`${w.path}/settings`, { name });
   // The admin who made it leaves, so one owner is left.
-  const made = (await w.users.own!.get(`${w.path}/members`)).body.members.find((m: any) => m.email === w.users.owner!.email);
+  const made = (await w.users.own!.get(`${w.path}/members`)).body.members.find(
+    (m: any) => m.email === w.users.owner!.email,
+  );
   expect((await w.users.own!.del(`${w.path}/members/${made.userId}`)).status).toBe(204);
   return { ...w, own: w.users.own! };
 }
@@ -26,47 +28,101 @@ test("B306 a role on a group is a role in each of its workspaces, now and later,
   const [north, south, other] = [await space("North"), await space("South"), await space("Other")];
   const [lea, max, ivy] = [await h.user("lea"), await h.user("max"), await h.user("ivy")];
   const g = await make("Acme");
-  const put = (c: Client, email: string, role: string, more: object = {}) => c.put(`/api/v1/groups/${g}/people`, { email, role, ...more });
+  const put = (c: Client, email: string, role: string, more: object = {}) =>
+    c.put(`/api/v1/groups/${g}/people`, { email, role, ...more });
   expect((await root.put(`/api/v1/groups/${g}/workspaces/${north.ws}`)).status).toBe(204);
   expect((await put(root, lea.email, "owner")).status).toBe(200);
   expect(await seen(lea)).toEqual([["North", "owner"]]);
   // One added after is theirs too, and one outside never is.
   await root.put(`/api/v1/groups/${g}/workspaces/${south.ws}`);
-  expect(await seen(lea)).toEqual([["North", "owner"], ["South", "owner"]]);
+  expect(await seen(lea)).toEqual([
+    ["North", "owner"],
+    ["South", "owner"],
+  ]);
   expect((await lea.get(`${other.path}/draft`)).status).toBe(404);
 
   // Its owner adds people. Anyone else can't, nor can its owner change what is in it.
   expect((await put(lea, max.email, "marketer")).status).toBe(200);
   expect((await put(max, ivy.email, "viewer")).status).toBe(404);
   expect((await lea.put(`/api/v1/groups/${g}/workspaces/${other.ws}`)).status).toBe(403);
-  expect((await lea.get("/api/v1/groups")).body.groups.map((x: any) => [x.name, x.people.length])).toEqual([["Acme", 2]]);
+  expect((await lea.get("/api/v1/groups")).body.groups.map((x: any) => [x.name, x.people.length])).toEqual([
+    ["Acme", 2],
+  ]);
   expect((await max.get("/api/v1/groups")).body).toEqual({ groups: [], company: null });
   // Nor a key of its owner's, which is for one workspace.
   const key = (await lea.post(`${north.path}/keys`, { name: "ci" })).body.key;
-  expect((await h.app.request(`/api/v1/groups/${g}/people`, { method: "PUT", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify({ email: ivy.email, role: "owner" }) })).status).toBe(404);
+  expect(
+    (
+      await h.app.request(`/api/v1/groups/${g}/people`, {
+        method: "PUT",
+        headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+        body: JSON.stringify({ email: ivy.email, role: "owner" }),
+      })
+    ).status,
+  ).toBe(404);
 
   // A role given in one workspace wins there, but nobody there can lower the group's owner.
   expect((await north.own.put(`${north.path}/members`, { email: max.email, role: "viewer" })).status).toBe(200);
-  expect(await seen(max)).toEqual([["North", "viewer"], ["South", "marketer"]]);
-  expect((await north.own.put(`${north.path}/members`, { email: lea.email, role: "viewer" })).body.error.message).toMatch(/owner through Acme/);
+  expect(await seen(max)).toEqual([
+    ["North", "viewer"],
+    ["South", "marketer"],
+  ]);
+  expect(
+    (await north.own.put(`${north.path}/members`, { email: lea.email, role: "viewer" })).body.error.message,
+  ).toMatch(/owner through Acme/);
   const list = (await south.own.get(`${south.path}/members`)).body.members;
-  expect(list.map((m: any) => [m.email, m.role, m.group]).sort()).toEqual([[lea.email, "owner", "Acme"], [max.email, "marketer", "Acme"], [south.own.email, "owner", null]].sort());
+  expect(list.map((m: any) => [m.email, m.role, m.group]).sort()).toEqual(
+    [
+      [lea.email, "owner", "Acme"],
+      [max.email, "marketer", "Acme"],
+      [south.own.email, "owner", null],
+    ].sort(),
+  );
 
   // Taken out of the group, it is out of their reach at once. The last owner can't be lost on the way.
   const own = list.find((m: any) => m.email === south.own.email).userId;
   expect((await lea.del(`${south.path}/members/${own}`)).status).toBe(204);
-  expect((await root.del(`/api/v1/groups/${g}/workspaces/${south.ws}`)).body.error.message).toMatch(/at least one owner/);
-  expect((await root.del(`/api/v1/groups/${g}`)).body.error.message).toBe("South would have no owner. Give it one first");
+  expect((await root.del(`/api/v1/groups/${g}/workspaces/${south.ws}`)).body.error.message).toMatch(
+    /at least one owner/,
+  );
+  expect((await root.del(`/api/v1/groups/${g}`)).body.error.message).toBe(
+    "South would have no owner. Give it one first",
+  );
   expect((await root.del(`/api/v1/groups/${g}/workspaces/${north.ws}`)).status).toBe(204);
   expect(await seen(lea)).toEqual([["South", "owner"]]);
-  expect((await root.get("/api/v1/security-log")).body.entries.map((e: any) => e.action)).toEqual(expect.arrayContaining(["group.add", "group.workspace", "group.person", "group.no-workspace"]));
+  expect((await root.get("/api/v1/security-log")).body.entries.map((e: any) => e.action)).toEqual(
+    expect.arrayContaining(["group.add", "group.workspace", "group.person", "group.no-workspace"]),
+  );
 });
 
 test("B307 someone with the reports role sees the numbers, and nothing that says who anyone is", async () => {
   const w = await h.workspace({ own: { role: "owner" }, fin: { role: "reports" } });
   const fin = w.users.fin!;
-  for (const p of ["performance?days=7", "journeys?days=7", "spend"]) expect((await fin.get(`${w.path}/${p}`)).status, p).toBe(200);
-  for (const p of ["profiles/recent", "profiles?email=a@b.example", "companies?days=7", "events", "events/x", "tail", "matching", "audiences", "draft", "members", "connections", "sources", "offline", "trait-names", "privacy/requests", "keys", "audit", "setup", "preview", "performance/x"]) expect((await fin.get(`${w.path}/${p}`)).status, p).toBe(403);
+  for (const p of ["performance?days=7", "journeys?days=7", "spend"])
+    expect((await fin.get(`${w.path}/${p}`)).status, p).toBe(200);
+  for (const p of [
+    "profiles/recent",
+    "profiles?email=a@b.example",
+    "companies?days=7",
+    "events",
+    "events/x",
+    "tail",
+    "matching",
+    "audiences",
+    "draft",
+    "members",
+    "connections",
+    "sources",
+    "offline",
+    "trait-names",
+    "privacy/requests",
+    "keys",
+    "audit",
+    "setup",
+    "preview",
+    "performance/x",
+  ])
+    expect((await fin.get(`${w.path}/${p}`)).status, p).toBe(403);
   expect((await fin.post(`${w.path}/keys`, { name: "k" })).status).toBe(403);
   expect((await fin.post(`${w.path}/spend`, {})).status).toBe(403);
 });
@@ -76,17 +132,32 @@ test("B308 access given until a day ends by itself, and no workspace is left to 
   const [tom, g] = [await h.user("tom"), await make("Short group")];
   await root.put(`/api/v1/groups/${g}/workspaces/${w.ws}`);
   const soon = new Date(Date.now() + 86_400_000).toISOString();
-  expect((await w.own.put(`${w.path}/members`, { email: tom.email, role: "marketer", until: soon })).body).toMatchObject({ until: soon });
-  expect((await w.own.put(`${w.path}/members`, { email: tom.email, role: "marketer", until: "2020-01-01T00:00:00Z" })).status).toBe(400);
+  expect(
+    (await w.own.put(`${w.path}/members`, { email: tom.email, role: "marketer", until: soon })).body,
+  ).toMatchObject({ until: soon });
+  expect(
+    (await w.own.put(`${w.path}/members`, { email: tom.email, role: "marketer", until: "2020-01-01T00:00:00Z" }))
+      .status,
+  ).toBe(400);
   expect(await seen(tom)).toEqual([["Short", "marketer"]]);
   expect((await w.own.put(`${w.path}/members`, { email: w.own.email, role: "owner", until: soon })).status).toBe(409);
-  await asSystem(h.t.db, (tx) => tx.update(members).set({ until: new Date(Date.now() - 1000) }).where(eq(members.role, "marketer")));
+  await asSystem(h.t.db, (tx) =>
+    tx
+      .update(members)
+      .set({ until: new Date(Date.now() - 1000) })
+      .where(eq(members.role, "marketer")),
+  );
   expect(await seen(tom)).toEqual([]);
   expect((await tom.get(`${w.path}/draft`)).status).toBe(404);
   // The same through a group.
   await root.put(`/api/v1/groups/${g}/people`, { email: tom.email, role: "viewer", until: soon });
   expect(await seen(tom)).toEqual([["Short", "viewer"]]);
-  await asSystem(h.t.db, (tx) => tx.update(groupMembers).set({ until: new Date(Date.now() - 1000) }).where(eq(groupMembers.groupId, g)));
+  await asSystem(h.t.db, (tx) =>
+    tx
+      .update(groupMembers)
+      .set({ until: new Date(Date.now() - 1000) })
+      .where(eq(groupMembers.groupId, g)),
+  );
   expect(await seen(tom)).toEqual([]);
 });
 

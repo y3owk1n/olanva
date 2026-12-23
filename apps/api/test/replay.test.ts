@@ -21,7 +21,13 @@ test("B36 replay resends dead deliveries or raw log events with their ids, skips
   const mia = users.mia!;
   const web = await seedSource(h.t.db, "browser", ["https://shop.example"], ws, "web");
   await mia.put(`${path}/draft`, {
-    config: { v: 1, destinations: { hook: { module: "webhook", settings: { url: vendor.url } }, leads: { module: "webhook", settings: { url: vendor.url }, events: { "Lead Created": {} } } } },
+    config: {
+      v: 1,
+      destinations: {
+        hook: { module: "webhook", settings: { url: vendor.url } },
+        leads: { module: "webhook", settings: { url: vendor.url }, events: { "Lead Created": {} } },
+      },
+    },
   });
   await mia.post(`${path}/publish`);
 
@@ -37,7 +43,10 @@ test("B36 replay resends dead deliveries or raw log events with their ids, skips
   await createIngest(h.t.db).request("/v1/batch", {
     method: "POST",
     headers: { origin: "https://shop.example" },
-    body: JSON.stringify({ writeKey: web.writeKey, batch: ["e1", "e2"].map((id) => ({ type: "track", event: "Order Completed", messageId: id, anonymousId: "a1" })) }),
+    body: JSON.stringify({
+      writeKey: web.writeKey,
+      batch: ["e1", "e2"].map((id) => ({ type: "track", event: "Order Completed", messageId: id, anonymousId: "a1" })),
+    }),
   });
   const to = new Date(Date.now() + 60_000).toISOString();
   await flushRawLog({ db: h.t.db, s3, bucket, instance: "test" });

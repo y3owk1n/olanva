@@ -7,7 +7,15 @@ import { toast } from "sonner";
 import { Reveal } from "@/components/reveal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -65,7 +73,10 @@ export function History() {
   return (
     <>
       <PageHeader title="History" lede="What went live, who changed what, and what was sent again." />
-      <Tabs value={params.get("tab") ?? "versions"} onValueChange={(t) => setParams(t === "versions" ? {} : { tab: t })}>
+      <Tabs
+        value={params.get("tab") ?? "versions"}
+        onValueChange={(t) => setParams(t === "versions" ? {} : { tab: t })}
+      >
         <TabsList>
           <TabsTrigger value="versions">What went live</TabsTrigger>
           <TabsTrigger value="audit">Who did what</TabsTrigger>
@@ -88,11 +99,21 @@ export function History() {
 function Versions() {
   const { path, ws } = useWorkspace();
   const names = useItemNames();
-  const q = useQuery({ queryKey: ["versions", path], queryFn: () => get<{ versions: Version[] }>(`${path}/versions`).then((r) => r.versions) });
+  const q = useQuery({
+    queryKey: ["versions", path],
+    queryFn: () => get<{ versions: Version[] }>(`${path}/versions`).then((r) => r.versions),
+  });
   if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
   if (!q.data) return null;
   const versions = q.data;
-  if (versions.length === 0) return <Nothing icon={<HistoryIcon />} title="Nothing published yet" text="Each time you publish, what changed is kept here, so you can go back to it." />;
+  if (versions.length === 0)
+    return (
+      <Nothing
+        icon={<HistoryIcon />}
+        title="Nothing published yet"
+        text="Each time you publish, what changed is kept here, so you can go back to it."
+      />
+    );
   const live = versions[0]!.version;
   const changes = (list: Version["changes"]) => (
     <ul className="grid gap-0.5 text-sm">
@@ -107,7 +128,10 @@ function Versions() {
     <ol className="divide-y rounded-xl border bg-card" aria-label="Versions">
       {versions.map((v) => (
         <li key={v.version} className="flex items-start gap-4 p-4">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-secondary text-sm font-semibold tabular-nums" aria-label={`Version ${v.version}`}>
+          <span
+            className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-secondary text-sm font-semibold tabular-nums"
+            aria-label={`Version ${v.version}`}
+          >
             {v.version}
           </span>
           <div className="grid min-w-0 flex-1 gap-1.5">
@@ -122,7 +146,8 @@ function Versions() {
                   )}
                 </p>
                 <p className="text-sm text-muted-foreground">
-                  {v.kind === "rollback" ? "Taken back" : "Published"} by {v.author}, <span title={when(v.publishedAt)}>{ago(v.publishedAt)}</span>
+                  {v.kind === "rollback" ? "Taken back" : "Published"} by {v.author},{" "}
+                  <span title={when(v.publishedAt)}>{ago(v.publishedAt)}</span>
                 </p>
               </div>
               {v.version !== live && can(ws, "edit") && <Rollback version={v.version} />}
@@ -153,10 +178,16 @@ function Rollback({ version }: { version: number }) {
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     try {
-      const r = await call<{ version: number }>("POST", `${path}/rollback`, { version, reason: String(new FormData(e.currentTarget).get("reason") ?? "").trim() });
+      const r = await call<{ version: number }>("POST", `${path}/rollback`, {
+        version,
+        reason: String(new FormData(e.currentTarget).get("reason") ?? "").trim(),
+      });
       toast.success(`Version ${version} is live again, as version ${r.version}`);
       setOpen(false);
-      await Promise.all([qc.invalidateQueries({ queryKey: ["versions", path] }), qc.invalidateQueries({ queryKey: ["draft", path] })]);
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["versions", path] }),
+        qc.invalidateQueries({ queryKey: ["draft", path] }),
+      ]);
     } catch (err) {
       showError(err);
     }
@@ -173,9 +204,18 @@ function Rollback({ version }: { version: number }) {
         <form onSubmit={submit} className="grid gap-4">
           <DialogHeader>
             <DialogTitle>Go back to version {version}?</DialogTitle>
-            <DialogDescription>Everything works as it did then, straight away and with no approval. Changes you haven&apos;t published are kept.</DialogDescription>
+            <DialogDescription>
+              Everything works as it did then, straight away and with no approval. Changes you haven&apos;t published
+              are kept.
+            </DialogDescription>
           </DialogHeader>
-          <Textarea name="reason" required maxLength={500} placeholder="Why? Your team sees this here." aria-label="Reason" />
+          <Textarea
+            name="reason"
+            required
+            maxLength={500}
+            placeholder="Why? Your team sees this here."
+            aria-label="Reason"
+          />
           <DialogFooter>
             <Button type="submit">Go back</Button>
           </DialogFooter>
@@ -197,7 +237,8 @@ function Audit() {
   const names = useItemNames();
   const q = useInfiniteQuery({
     queryKey: ["audit", path],
-    queryFn: ({ pageParam }) => get<{ entries: AuditEntry[]; next: string | null }>(`${path}/audit${pageParam ? `?before=${pageParam}` : ""}`),
+    queryFn: ({ pageParam }) =>
+      get<{ entries: AuditEntry[]; next: string | null }>(`${path}/audit${pageParam ? `?before=${pageParam}` : ""}`),
     initialPageParam: "",
     getNextPageParam: (last) => last.next,
   });
@@ -212,7 +253,8 @@ function Audit() {
     }, []);
   if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
   if (!entries) return null;
-  if (entries.length === 0) return <Nothing icon={<ScrollText />} title="Nothing logged yet" text="What each person changes shows here." />;
+  if (entries.length === 0)
+    return <Nothing icon={<ScrollText />} title="Nothing logged yet" text="What each person changes shows here." />;
   return (
     <div className="grid gap-4">
       {can(ws, "manage") && (
@@ -222,52 +264,70 @@ function Audit() {
           </a>
         </Button>
       )}
-    <div className="rounded-xl border bg-card">
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead className="pl-4">When</TableHead>
-          <TableHead>What</TableHead>
-          <TableHead>On</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {entries.map((e) => (
-          <TableRow key={e.id}>
-            <TableCell className="pl-4" title={when(e.at)}>
-              <div className="whitespace-nowrap">{ago(e.at)}</div>
-              <div className="max-w-52 truncate text-xs text-muted-foreground">{e.actor}</div>
-            </TableCell>
-            <TableCell>
-              {did(e.action)}
-              {e.times > 1 && <span className="text-muted-foreground">, {e.times} times</span>}
-            </TableCell>
-            <TableCell className="max-w-60 truncate text-muted-foreground">{target(e, names)}</TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
-    <ShowMore q={q} what="entries" />
-    </div>
+      <div className="rounded-xl border bg-card">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="pl-4">When</TableHead>
+              <TableHead>What</TableHead>
+              <TableHead>On</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {entries.map((e) => (
+              <TableRow key={e.id}>
+                <TableCell className="pl-4" title={when(e.at)}>
+                  <div className="whitespace-nowrap">{ago(e.at)}</div>
+                  <div className="max-w-52 truncate text-xs text-muted-foreground">{e.actor}</div>
+                </TableCell>
+                <TableCell>
+                  {did(e.action)}
+                  {e.times > 1 && <span className="text-muted-foreground">, {e.times} times</span>}
+                </TableCell>
+                <TableCell className="max-w-60 truncate text-muted-foreground">{target(e, names)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+        <ShowMore q={q} what="entries" />
+      </div>
     </div>
   );
 }
 
-const REPORT: Record<string, string> = { resent: "sent again", alreadySent: "already there", noConsent: "held back, with no consent", notRouted: "no longer meant for it", tooOld: "too old for the tool" };
+const REPORT: Record<string, string> = {
+  resent: "sent again",
+  alreadySent: "already there",
+  noConsent: "held back, with no consent",
+  notRouted: "no longer meant for it",
+  tooOld: "too old for the tool",
+};
 
 function Replays() {
   const { path } = useWorkspace();
-  const q = useQuery({ queryKey: ["replays", path], queryFn: () => get<{ replays: Replay[] }>(`${path}/replays`).then((r) => r.replays), refetchInterval: 5_000 });
+  const q = useQuery({
+    queryKey: ["replays", path],
+    queryFn: () => get<{ replays: Replay[] }>(`${path}/replays`).then((r) => r.replays),
+    refetchInterval: 5_000,
+  });
   if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
   if (!q.data) return null;
   const rows = q.data;
-  if (rows.length === 0) return <Nothing icon={<RotateCcw />} title="Nothing sent again yet" text="When a tool misses events, send them again from Health." />;
+  if (rows.length === 0)
+    return (
+      <Nothing
+        icon={<RotateCcw />}
+        title="Nothing sent again yet"
+        text="When a tool misses events, send them again from Health."
+      />
+    );
   return (
     <ul className="divide-y rounded-xl border bg-card" aria-label="Sent again">
       {rows.map((r) => (
         <li key={r.id} className="p-4">
           <p>
-            {r.mode === "dead" ? "What failed" : "A stretch of time"}, to {r.destinations.join(", ")}, by {r.requestedBy} <span className="text-muted-foreground">{ago(r.createdAt)}</span>
+            {r.mode === "dead" ? "What failed" : "A stretch of time"}, to {r.destinations.join(", ")}, by{" "}
+            {r.requestedBy} <span className="text-muted-foreground">{ago(r.createdAt)}</span>
           </p>
           <p className="text-sm text-muted-foreground">
             {r.status === "done" && r.report

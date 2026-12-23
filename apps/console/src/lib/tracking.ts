@@ -33,18 +33,46 @@ export const means = (event: string): string | undefined => MEANS[event];
 
 // The ones most start with, by how the workspace sells.
 export const COMMON = {
-  shop: ["Product Viewed", "Product Added", "Checkout Started", "Order Completed", "Signed Up", "Product Added to Wishlist"],
+  shop: [
+    "Product Viewed",
+    "Product Added",
+    "Checkout Started",
+    "Order Completed",
+    "Signed Up",
+    "Product Added to Wishlist",
+  ],
   // Leads who buy for themselves, and those who buy for where they work.
-  people: ["Lead Created", "Appointment Booked", "Quote Requested", "Brochure Downloaded", "Pricing Viewed", "Signed Up"],
+  people: [
+    "Lead Created",
+    "Appointment Booked",
+    "Quote Requested",
+    "Brochure Downloaded",
+    "Pricing Viewed",
+    "Signed Up",
+  ],
   companies: ["Lead Created", "Demo Booked", "Pricing Viewed", "Trial Started", "Signed Up", "Subscription Started"],
 };
 // Money and the CRM's own stages. A browser can miss or repeat these.
-export const FROM_BACKEND = new Set(["Order Completed", "Order Refunded", "Subscription Started", "Lead Qualified", "Deal Won"]);
+export const FROM_BACKEND = new Set([
+  "Order Completed",
+  "Order Refunded",
+  "Subscription Started",
+  "Lead Qualified",
+  "Deal Won",
+]);
 
 // Where an event is on its way: nothing catches it, its rule waits for a publish, it waits for
 // its first, it is coming in, or it has stopped.
 export type Stage = "missing" | "unpublished" | "waiting" | "arriving" | "quiet";
-export type Tracked = { name: string; planned: boolean; stage: Stage; count: number; lastSeenAt: string | null; sources: string[]; rules: [id: string, rule: CodelessRule][] };
+export type Tracked = {
+  name: string;
+  planned: boolean;
+  stage: Stage;
+  count: number;
+  lastSeenAt: string | null;
+  sources: string[];
+  rules: [id: string, rule: CodelessRule][];
+};
 
 const QUIET = 7 * 86_400_000;
 export function track(name: string, d: Draft, known: KnownEvent[], now = Date.now()): Tracked {
@@ -52,8 +80,25 @@ export function track(name: string, d: Draft, known: KnownEvent[], now = Date.no
   const rules = Object.entries(d.config.rules).filter(([, r]) => r.event === name);
   const on = rules.filter(([, r]) => r.enabled);
   const live = on.some(([id]) => !d.changes.some((c) => c.item === `rules.${id}`));
-  const stage: Stage = seen?.count && seen.lastSeenAt ? (now - Date.parse(seen.lastSeenAt) > QUIET ? "quiet" : "arriving") : live ? "waiting" : on.length ? "unpublished" : "missing";
-  return { name, planned: name in d.config.plan, stage, count: seen?.count ?? 0, lastSeenAt: seen?.lastSeenAt ?? null, sources: seen?.sources ?? [], rules };
+  const stage: Stage =
+    seen?.count && seen.lastSeenAt
+      ? now - Date.parse(seen.lastSeenAt) > QUIET
+        ? "quiet"
+        : "arriving"
+      : live
+        ? "waiting"
+        : on.length
+          ? "unpublished"
+          : "missing";
+  return {
+    name,
+    planned: name in d.config.plan,
+    stage,
+    count: seen?.count ?? 0,
+    lastSeenAt: seen?.lastSeenAt ?? null,
+    sources: seen?.sources ?? [],
+    rules,
+  };
 }
 
 // A tool's event rules as the router reads them. One that counts each event as a conversion takes only
@@ -67,7 +112,13 @@ export function listed(d: Destination, module: Module): Record<string, Rule> {
 // What a tool gets an event as (B258), judged as the router does. why is what keeps it from going:
 // switched off, not one picked for a tool that takes only picked ones, a name the tool doesn't
 // know, or a tool that takes no events at all.
-export type Arrival = { as?: string; own: boolean; some: boolean; batch: boolean; why?: "off" | "unpicked" | "unknown" | "audiences" };
+export type Arrival = {
+  as?: string;
+  own: boolean;
+  some: boolean;
+  batch: boolean;
+  why?: "off" | "unpicked" | "unknown" | "audiences";
+};
 export function arrival(d: Destination, module: Module, event: string): Arrival {
   const none = { own: false, some: false, batch: false };
   if (module.category === "warehouse") return { ...none, as: event, batch: true };
@@ -102,7 +153,12 @@ export function send(d: Destination, module: Module, event: string, on: boolean)
 
 // A rule's id, made for the person so they never have to.
 export function ruleId(from: string, taken: string[]): string {
-  const base = from.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^[^a-z]+|-+$/g, "").slice(0, 50) || "rule";
+  const base =
+    from
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^[^a-z]+|-+$/g, "")
+      .slice(0, 50) || "rule";
   if (!taken.includes(base)) return base;
   let n = 2;
   while (taken.includes(`${base}-${n}`)) n++;

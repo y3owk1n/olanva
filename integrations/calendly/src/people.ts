@@ -9,7 +9,18 @@ const settings = z.object({ event: eventSetting("Lead Created") });
 
 // Calendly signs with a key we choose, so it is made from the token and nobody has to copy it.
 const keyOf = (token: string) => hmac(token, "olanva webhook", "hex");
-type Invitee = { uri?: unknown; email?: unknown; name?: unknown; first_name?: unknown; last_name?: unknown; text_reminder_number?: unknown; created_at?: unknown; old_invitee?: unknown; tracking?: Record<string, unknown>; scheduled_event?: { name?: unknown } };
+type Invitee = {
+  uri?: unknown;
+  email?: unknown;
+  name?: unknown;
+  first_name?: unknown;
+  last_name?: unknown;
+  text_reminder_number?: unknown;
+  created_at?: unknown;
+  old_invitee?: unknown;
+  tracking?: Record<string, unknown>;
+  scheduled_event?: { name?: unknown };
+};
 
 export const calendlyPeople = defineSource({
   name: "calendly-people",
@@ -26,7 +37,10 @@ export const calendlyPeople = defineSource({
   async subscribe({ url, secrets, fetch }) {
     const token = secrets["token"] ?? "";
     const call = async (path: string, init: RequestInit = {}) => {
-      const res = await fetch(`${API}${path}`, { ...init, headers: { authorization: `Bearer ${token}`, "content-type": "application/json" } });
+      const res = await fetch(`${API}${path}`, {
+        ...init,
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      });
       const body = (await res.json().catch(() => ({}))) as Record<string, any>;
       // The address is there from before, under this same token's key.
       if (res.status === 409) return body;
@@ -35,7 +49,17 @@ export const calendlyPeople = defineSource({
       return body;
     };
     const { resource: me } = await call("/users/me");
-    await call("/webhook_subscriptions", { method: "POST", body: JSON.stringify({ url, events: ["invitee.created"], organization: me?.current_organization, user: me?.uri, scope: "user", signing_key: keyOf(token) }) });
+    await call("/webhook_subscriptions", {
+      method: "POST",
+      body: JSON.stringify({
+        url,
+        events: ["invitee.created"],
+        organization: me?.current_organization,
+        user: me?.uri,
+        scope: "user",
+        signing_key: keyOf(token),
+      }),
+    });
   },
   verify(h, _s, secrets, now) {
     if (!secrets["token"]) return "no access token saved";
@@ -43,7 +67,8 @@ export const calendlyPeople = defineSource({
     if (!sent) return "unsigned";
     const parts = Object.fromEntries(sent.split(",").map((p) => p.trim().split("=", 2)));
     if (!/^\d+$/.test(parts["t"] ?? "") || !parts["v1"]) return "bad signature";
-    if (!same(parts["v1"], hmac(keyOf(secrets["token"]), Buffer.concat([Buffer.from(`${parts["t"]}.`), h.raw]), "hex"))) return "bad signature";
+    if (!same(parts["v1"], hmac(keyOf(secrets["token"]), Buffer.concat([Buffer.from(`${parts["t"]}.`), h.raw]), "hex")))
+      return "bad signature";
     return Math.abs(now.getTime() / 1000 - Number(parts["t"])) > TOLERANCE_S ? "signature too old" : undefined;
   },
   hook(h, s) {
@@ -59,9 +84,24 @@ export const calendlyPeople = defineSource({
     const uri = text(p.uri);
     if (!uri) return { rejected: "a booking with no address of its own" };
     const [first, ...rest] = (text(p.name) ?? "").split(" ");
-    const traits = Object.fromEntries(Object.entries({ email: text(p.email), phone: text(p.text_reminder_number), firstName: text(p.first_name) ?? first, lastName: text(p.last_name) ?? rest.join(" ") }).filter(([, v]) => v));
+    const traits = Object.fromEntries(
+      Object.entries({
+        email: text(p.email),
+        phone: text(p.text_reminder_number),
+        firstName: text(p.first_name) ?? first,
+        lastName: text(p.last_name) ?? rest.join(" "),
+      }).filter(([, v]) => v),
+    );
     const utm = (k: string) => text(p.tracking?.[`utm_${k}`]);
-    const campaign = Object.fromEntries(Object.entries({ source: utm("source"), medium: utm("medium"), name: utm("campaign"), term: utm("term"), content: utm("content") }).filter(([, v]) => v));
+    const campaign = Object.fromEntries(
+      Object.entries({
+        source: utm("source"),
+        medium: utm("medium"),
+        name: utm("campaign"),
+        term: utm("term"),
+        content: utm("content"),
+      }).filter(([, v]) => v),
+    );
     const at = Date.parse(String(p.created_at ?? ""));
     return {
       events: [

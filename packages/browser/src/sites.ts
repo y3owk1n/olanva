@@ -13,7 +13,11 @@ export function arrived(sites: string[][] = []): string | undefined {
   if (!m) return undefined;
   const rest = location.href.replace(m[0], "");
   // The first of several is what the ? stood before.
-  history.replaceState(history.state, "", m[0][0] === "?" ? rest.slice(0, m.index) + rest.slice(m.index).replace(/^&/, "?") : rest);
+  history.replaceState(
+    history.state,
+    "",
+    m[0][0] === "?" ? rest.slice(0, m.index) + rest.slice(m.index).replace(/^&/, "?") : rest,
+  );
   const [, pass, at] = /^(.+)\.([0-9a-z]+)$/.exec(m[1]!) ?? [];
   let from = "";
   try {

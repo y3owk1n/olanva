@@ -57,11 +57,23 @@ export function TurnOnTwoStep({ page = false, onDone }: { page?: boolean; onDone
 
   if (!made)
     return (
-      <form className="grid gap-4" onSubmit={submit(async (f) => setMade(await call<Made>("POST", "/api/auth/two-factor/enable", { password: f.get("password") })))}>
+      <form
+        className="grid gap-4"
+        onSubmit={submit(async (f) =>
+          setMade(await call<Made>("POST", "/api/auth/two-factor/enable", { password: f.get("password") })),
+        )}
+      >
         <Heading page={page} title="Turn on two-step sign-in">
           Signing in will ask for your password, then a code from your phone. A stolen password alone opens nothing.
         </Heading>
-        <TextField label="Your password" name="password" type="password" autoComplete="current-password" required autoFocus />
+        <TextField
+          label="Your password"
+          name="password"
+          type="password"
+          autoComplete="current-password"
+          required
+          autoFocus
+        />
         {problem}
         {foot(
           <Button type="submit" disabled={busy}>
@@ -83,12 +95,27 @@ export function TurnOnTwoStep({ page = false, onDone }: { page?: boolean; onDone
         <Heading page={page} title="Scan this with your authenticator app">
           Such as Google Authenticator, Microsoft Authenticator or 1Password. Then type the code it shows.
         </Heading>
-        <div role="img" aria-label="QR code for your authenticator app" className="mx-auto size-48 rounded-lg bg-white p-2 [&_svg]:size-full" dangerouslySetInnerHTML={{ __html: renderSVG(made.totpURI, { border: 1 }) }} />
+        <div
+          role="img"
+          aria-label="QR code for your authenticator app"
+          className="mx-auto size-48 rounded-lg bg-white p-2 [&_svg]:size-full"
+          dangerouslySetInnerHTML={{ __html: renderSVG(made.totpURI, { border: 1 }) }}
+        />
         <div className="flex flex-wrap items-center justify-center gap-x-2 text-sm text-muted-foreground">
-          Can&apos;t scan it? Type this key: <code className="font-mono text-foreground break-all">{secret.match(/.{1,4}/g)?.join(" ")}</code>
+          Can&apos;t scan it? Type this key:{" "}
+          <code className="font-mono text-foreground break-all">{secret.match(/.{1,4}/g)?.join(" ")}</code>
           <CopyButton value={secret} label="Copy the key" />
         </div>
-        <TextField label="Code" name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" maxLength={7} required autoFocus />
+        <TextField
+          label="Code"
+          name="code"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          pattern="[0-9 ]{6,7}"
+          maxLength={7}
+          required
+          autoFocus
+        />
         {problem}
         {foot(
           <Button type="submit" disabled={busy}>
@@ -103,7 +130,10 @@ export function TurnOnTwoStep({ page = false, onDone }: { page?: boolean; onDone
       <Heading page={page} title="Keep these somewhere safe">
         Each signs you in once if you lose your phone. They are shown only now.
       </Heading>
-      <ul aria-label="Backup codes" className="grid grid-cols-2 gap-x-6 gap-y-1.5 rounded-lg border bg-card px-5 py-4 font-mono text-sm">
+      <ul
+        aria-label="Backup codes"
+        className="grid grid-cols-2 gap-x-6 gap-y-1.5 rounded-lg border bg-card px-5 py-4 font-mono text-sm"
+      >
         {made.backupCodes.map((c) => (
           <li key={c}>{c}</li>
         ))}
@@ -153,7 +183,14 @@ export function TurnOffTwoStep({ onDone }: { onDone: () => void }) {
       <Heading page={false} title="Turn off two-step sign-in">
         Your password alone will be enough to sign in.
       </Heading>
-      <TextField label="Your password" name="password" type="password" autoComplete="current-password" required autoFocus />
+      <TextField
+        label="Your password"
+        name="password"
+        type="password"
+        autoComplete="current-password"
+        required
+        autoFocus
+      />
       {wrong && (
         <p role="alert" className="text-sm text-destructive">
           {wrong}

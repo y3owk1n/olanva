@@ -14,14 +14,19 @@ export const currencyName = (c: string): string => {
 // As it is said of an amount, such as US dollars.
 export const currencyWords = (c: string): string => {
   try {
-    return new Intl.NumberFormat("en", { style: "currency", currency: c, currencyDisplay: "name" }).formatToParts(2).find((p) => p.type === "currency")?.value ?? c;
+    return (
+      new Intl.NumberFormat("en", { style: "currency", currency: c, currencyDisplay: "name" })
+        .formatToParts(2)
+        .find((p) => p.type === "currency")?.value ?? c
+    );
   } catch {
     return c;
   }
 };
 
 // What one of a currency is worth, however little.
-export const rate = (n: number, currency: string) => `${currency} ${new Intl.NumberFormat("en", { maximumSignificantDigits: 5 }).format(n)}`;
+export const rate = (n: number, currency: string) =>
+  `${currency} ${new Intl.NumberFormat("en", { maximumSignificantDigits: 5 }).format(n)}`;
 
 // D39: what the workspace reports in, what else it is paid in, and what each source charges in.
 export type Money = {
@@ -31,9 +36,23 @@ export type Money = {
   // What is left of 100 once the goods are paid for, when they said (B348).
   margin: number | null;
   ratesOf: string | null;
-  used: { currency: string; orders: number; ads: boolean; bank: number | null; now: number | null; own: { since: string | null; worth: number; in: string }[] }[];
+  used: {
+    currency: string;
+    orders: number;
+    ads: boolean;
+    bank: number | null;
+    now: number | null;
+    own: { since: string | null; worth: number; in: string }[];
+  }[];
   // silent: orders that came with an amount and no currency.
-  sources: { id: string; name: string; type: "browser" | "server" | "connector"; module: string | null; currency: string | null; silent: number }[];
+  sources: {
+    id: string;
+    name: string;
+    type: "browser" | "server" | "connector";
+    module: string | null;
+    currency: string | null;
+    silent: number;
+  }[];
   audiences: string[];
 };
 export function useMoney() {

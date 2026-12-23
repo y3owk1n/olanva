@@ -7,7 +7,15 @@ import { ArrowLeft, Check, ChevronRight, CirclePause, Minus, Plus, Send, Trash2,
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Badge } from "@/components/ui/badge";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
-import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemSeparator, ItemTitle } from "@/components/ui/item";
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemSeparator,
+  ItemTitle,
+} from "@/components/ui/item";
 import { useAsked } from "@/lib/asked";
 import { cn } from "@/lib/utils";
 import { CodeLink } from "@/components/code-link";
@@ -17,7 +25,15 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Logo } from "@/components/logo";
 import { CopyButton } from "@/components/copy-button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
@@ -28,7 +44,25 @@ import { Textarea } from "@/components/ui/textarea";
 import { PageHeader } from "@/app/shell";
 import { EventPicker, useEventNames } from "@/components/event-picker";
 import { TestEvents } from "@/components/test-events";
-import { call, get, mayUse, shortName, type AudienceStatus, type Condition, type Connection, type Destination, type FieldRule, type Health, type Listed, type Module, type StoppedTool, type Path, type Rule, type Scalar, type Transform } from "@/lib/api";
+import {
+  call,
+  get,
+  mayUse,
+  shortName,
+  type AudienceStatus,
+  type Condition,
+  type Connection,
+  type Destination,
+  type FieldRule,
+  type Health,
+  type Listed,
+  type Module,
+  type StoppedTool,
+  type Path,
+  type Rule,
+  type Scalar,
+  type Transform,
+} from "@/lib/api";
 import { ago, count, deliveries, keyLabel, purposeLabel, sourceName, when } from "@/lib/format";
 import { useSources } from "./sources";
 import { SavedInput } from "@/lib/saved-input";
@@ -37,11 +71,21 @@ import { arrival, listed } from "@/lib/tracking";
 import { MakerBadge } from "@/components/maker-badge";
 import { can, Failed, showError, useDraft, useMe, useWorkspace } from "@/lib/workspace";
 
-export const CATEGORY: Record<Module["category"], string> = { ads: "Ad platforms", analytics: "Analytics", messaging: "Messaging", warehouse: "Warehouses", other: "CRM and other" };
+export const CATEGORY: Record<Module["category"], string> = {
+  ads: "Ad platforms",
+  analytics: "Analytics",
+  messaging: "Messaging",
+  warehouse: "Warehouses",
+  other: "CRM and other",
+};
 const NAME = /^[a-z][a-z0-9_-]{0,62}$/;
 
 // A plugin can add a tool while the console is open (B235), so the list is looked at again after a minute.
-const catalogueQuery = { queryKey: ["catalogue"], queryFn: () => get<{ modules: Module[]; listed: Listed[]; stopped: StoppedTool[] }>("/catalogue"), staleTime: 60_000 };
+const catalogueQuery = {
+  queryKey: ["catalogue"],
+  queryFn: () => get<{ modules: Module[]; listed: Listed[]; stopped: StoppedTool[] }>("/catalogue"),
+  staleTime: 60_000,
+};
 export function useCatalogue() {
   return useQuery({ ...catalogueQuery, select: (r) => r.modules });
 }
@@ -55,12 +99,22 @@ export function useStopped() {
 }
 function useConnections() {
   const { path } = useWorkspace();
-  return useQuery({ queryKey: ["connections", path], queryFn: () => get<{ connections: Connection[] }>(`${path}/connections`).then((r) => r.connections) });
+  return useQuery({
+    queryKey: ["connections", path],
+    queryFn: () => get<{ connections: Connection[] }>(`${path}/connections`).then((r) => r.connections),
+  });
 }
 
 // A tool as people know it, by its logo. A webhook has none.
 export function KindIcon({ module, className }: { module: Module | undefined; className?: string }) {
-  return <Logo name={module?.name} title={module?.title} icon={!module || module.name === "webhook" ? Webhook : undefined} className={className ?? ""} />;
+  return (
+    <Logo
+      name={module?.name}
+      title={module?.title}
+      icon={!module || module.name === "webhook" ? Webhook : undefined}
+      className={className ?? ""}
+    />
+  );
 }
 
 // What someone gets from sending events to a tool.
@@ -83,12 +137,21 @@ export function Destinations() {
   const { ws, path } = useWorkspace();
   const draft = useDraft();
   const catalogue = useCatalogue();
-  const health = useQuery({ queryKey: ["health", path], queryFn: () => get<Health>(`${path}/health?tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`), refetchInterval: 30_000 });
+  const health = useQuery({
+    queryKey: ["health", path],
+    queryFn: () =>
+      get<Health>(`${path}/health?tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`),
+    refetchInterval: 30_000,
+  });
   const modules = new Map((catalogue.data ?? []).map((m) => [m.name, m]));
-  const stopped = new Map((useStopped().data ?? []).filter((m) => m.kind === "destination").map((m) => [m.name, m.title]));
+  const stopped = new Map(
+    (useStopped().data ?? []).filter((m) => m.kind === "destination").map((m) => [m.name, m.title]),
+  );
   const pending = new Map((draft.data?.changes ?? []).map((c) => [c.item, c.change]));
   const entries = Object.entries(draft.data?.config.destinations ?? {}).sort(([a], [b]) => a.localeCompare(b));
-  const removed = [...pending].filter(([i, c]) => i.startsWith("destinations.") && c === "removed").map(([i]) => i.slice("destinations.".length));
+  const removed = [...pending]
+    .filter(([i, c]) => i.startsWith("destinations.") && c === "removed")
+    .map(([i]) => i.slice("destinations.".length));
   // The key only helps when two destinations share a tool.
   const shared = new Set(entries.map(([, d]) => d.module).filter((m, i, all) => all.indexOf(m) !== i));
   if (draft.error) return <Failed error={draft.error} retry={() => draft.refetch()} />;
@@ -129,13 +192,25 @@ export function Destinations() {
                     <ItemContent className="min-w-0 gap-0.5">
                       <ItemTitle className="text-base">
                         {m?.title ?? stopped.get(d.module) ?? d.module}
-                        {shared.has(d.module) && <span className="text-sm font-normal text-muted-foreground">{name}</span>}
+                        {shared.has(d.module) && (
+                          <span className="text-sm font-normal text-muted-foreground">{name}</span>
+                        )}
                       </ItemTitle>
-                      <ItemDescription className="truncate">{m ? does(m) : stopped.has(d.module) ? "Its events wait for up to a day" : "Tool not installed"}</ItemDescription>
+                      <ItemDescription className="truncate">
+                        {m ? does(m) : stopped.has(d.module) ? "Its events wait for up to a day" : "Tool not installed"}
+                      </ItemDescription>
                     </ItemContent>
                     <ItemActions className="gap-4 max-sm:basis-full max-sm:pl-13">
                       {health.data?.days[name] && <Week days={health.data.days[name]} small />}
-                      {draft.data?.unfinished[`destinations.${name}`] ? <Badge variant="secondary">Finish setting up</Badge> : change && <Badge className="bg-draft/10 text-draft">{change === "added" ? "Not published yet" : "Unpublished changes"}</Badge>}
+                      {draft.data?.unfinished[`destinations.${name}`] ? (
+                        <Badge variant="secondary">Finish setting up</Badge>
+                      ) : (
+                        change && (
+                          <Badge className="bg-draft/10 text-draft">
+                            {change === "added" ? "Not published yet" : "Unpublished changes"}
+                          </Badge>
+                        )
+                      )}
                       {!d.enabled ? (
                         <span className="text-muted-foreground">Off</span>
                       ) : stopped.has(d.module) ? (
@@ -176,7 +251,14 @@ export function Destinations() {
 }
 
 // A tool of the index that isn't installed, or of a plugin this workspace may not use yet.
-type Wanted = { package: string; name: string; title: string; category: Module["category"]; description: string; installed: boolean };
+type Wanted = {
+  package: string;
+  name: string;
+  title: string;
+  category: Module["category"];
+  description: string;
+  installed: boolean;
+};
 
 function AddDestination() {
   const { ws } = useWorkspace();
@@ -184,7 +266,16 @@ function AddDestination() {
   const catalogue = { data: all.data?.filter((m) => mayUse(m, ws.id)) };
   const listed = useListed().data?.filter((l) => l.kind === "destination");
   const wants: Wanted[] = [
-    ...(all.data ?? []).filter((m) => !mayUse(m, ws.id)).map((m) => ({ package: m.plugin!.package, name: m.name, title: m.title, category: m.category, description: m.plugin!.description ?? does(m), installed: true })),
+    ...(all.data ?? [])
+      .filter((m) => !mayUse(m, ws.id))
+      .map((m) => ({
+        package: m.plugin!.package,
+        name: m.name,
+        title: m.title,
+        category: m.category,
+        description: m.plugin!.description ?? does(m),
+        installed: true,
+      })),
     ...(listed ?? []).map((l) => ({ ...l, installed: false })),
   ];
   const [module, setModule] = useState<Module>();
@@ -220,7 +311,9 @@ function AddDestination() {
           <Plus /> Add destination
         </Button>
       </DialogTrigger>
-      <DialogContent className={module ? "max-h-[90dvh] overflow-y-auto sm:max-w-xl" : "gap-0 overflow-hidden p-0 sm:max-w-lg"}>
+      <DialogContent
+        className={module ? "max-h-[90dvh] overflow-y-auto sm:max-w-xl" : "gap-0 overflow-hidden p-0 sm:max-w-lg"}
+      >
         {module ? (
           <DestinationForm module={module} onDone={() => setOpen(false)} onBack={() => setModule(undefined)} />
         ) : wanted ? (
@@ -238,7 +331,10 @@ function AddDestination() {
                 <CommandEmpty className="grid justify-items-center gap-3 px-6 py-8 text-center text-sm">
                   <p>
                     <span className="font-medium">{search.trim() || "That tool"} isn&apos;t listed yet.</span>
-                    <span className="mt-1 block text-muted-foreground">If it takes a webhook, send events there and shape each field to what it expects. Or ask whoever runs Olanva to add it as a plugin.</span>
+                    <span className="mt-1 block text-muted-foreground">
+                      If it takes a webhook, send events there and shape each field to what it expects. Or ask whoever
+                      runs Olanva to add it as a plugin.
+                    </span>
                   </p>
                   <div className="flex flex-wrap justify-center gap-2">
                     {webhook && (
@@ -246,7 +342,11 @@ function AddDestination() {
                         Send by webhook
                       </Button>
                     )}
-                    <CopyButton value={`Could you add ${search.trim() || "this tool"} to Olanva as a plugin? We'd like to send our events to it. Tools are added at ${location.origin}/tools`} label="Copy a request for a plugin" text="Copy request" />
+                    <CopyButton
+                      value={`Could you add ${search.trim() || "this tool"} to Olanva as a plugin? We'd like to send our events to it. Tools are added at ${location.origin}/tools`}
+                      label="Copy a request for a plugin"
+                      text="Copy request"
+                    />
                   </div>
                 </CommandEmpty>
                 {Object.entries(CATEGORY).map(([k, title]) => {
@@ -254,7 +354,12 @@ function AddDestination() {
                   return ms.length === 0 ? null : (
                     <CommandGroup key={k} heading={title}>
                       {ms.map((m) => (
-                        <CommandItem key={m.name} value={`${m.title} ${title} ${m.name}`} onSelect={() => setModule(m)} className="gap-3 py-2">
+                        <CommandItem
+                          key={m.name}
+                          value={`${m.title} ${title} ${m.name}`}
+                          onSelect={() => setModule(m)}
+                          className="gap-3 py-2"
+                        >
                           <KindIcon module={m} className="ml-1 size-8" />
                           <span className="min-w-0 flex-1">
                             <span className="block truncate font-medium">{m.title}</span>
@@ -269,7 +374,12 @@ function AddDestination() {
                 {wants.length > 0 && (
                   <CommandGroup heading="An admin adds these first">
                     {wants.map((l) => (
-                      <CommandItem key={`${l.package}:${l.name}`} value={`${l.title} ${CATEGORY[l.category]} ${l.package}`} onSelect={() => setWanted(l)} className="py-2">
+                      <CommandItem
+                        key={`${l.package}:${l.name}`}
+                        value={`${l.title} ${CATEGORY[l.category]} ${l.package}`}
+                        onSelect={() => setWanted(l)}
+                        className="py-2"
+                      >
                         <span className="min-w-0 flex-1 px-1">
                           <span className="block truncate font-medium">{l.title}</span>
                           <span className="block truncate text-xs text-muted-foreground">{l.description}</span>
@@ -314,7 +424,9 @@ function NotInstalled({ plugin, onBack }: { plugin: Wanted; onBack: () => void }
         </Button>
         {admin ? (
           <Button asChild>
-            <Link to={`/tools?package=${encodeURIComponent(plugin.package)}`}>{plugin.installed ? "Turn it on" : "Review and install"}</Link>
+            <Link to={`/tools?package=${encodeURIComponent(plugin.package)}`}>
+              {plugin.installed ? "Turn it on" : "Review and install"}
+            </Link>
           </Button>
         ) : (
           <CopyButton
@@ -329,7 +441,19 @@ function NotInstalled({ plugin, onBack }: { plugin: Wanted; onBack: () => void }
 }
 
 // Settings from the module's JSON Schema. Secrets go to the connection, never the config (B124).
-function DestinationForm({ module, name, current, onDone, onBack }: { module: Module; name?: string; current?: Destination; onDone: () => void; onBack?: () => void }) {
+function DestinationForm({
+  module,
+  name,
+  current,
+  onDone,
+  onBack,
+}: {
+  module: Module;
+  name?: string;
+  current?: Destination;
+  onDone: () => void;
+  onBack?: () => void;
+}) {
   const { ws, path } = useWorkspace();
   const draft = useDraft();
   const connections = useConnections();
@@ -362,8 +486,18 @@ function DestinationForm({ module, name, current, onDone, onBack }: { module: Mo
       const raw = String(f.get(k) ?? "").trim();
       if (!raw) continue;
       if (module.secrets.includes(k)) secrets[k] = raw;
-      else if (s.type === "object") settings[k] = Object.fromEntries(raw.split("\n").map((l) => l.split(/:(.*)/s).map((x) => x.trim())).filter(([h, v]) => h && v));
-      else if (s.type === "array") settings[k] = raw.split(",").map((x) => x.trim()).filter(Boolean);
+      else if (s.type === "object")
+        settings[k] = Object.fromEntries(
+          raw
+            .split("\n")
+            .map((l) => l.split(/:(.*)/s).map((x) => x.trim()))
+            .filter(([h, v]) => h && v),
+        );
+      else if (s.type === "array")
+        settings[k] = raw
+          .split(",")
+          .map((x) => x.trim())
+          .filter(Boolean);
       else settings[k] = s.type === "number" || s.type === "integer" ? Number(raw) : raw;
     }
     setBusy(true);
@@ -372,7 +506,11 @@ function DestinationForm({ module, name, current, onDone, onBack }: { module: Mo
     if (Object.keys(secrets).length) {
       const fresh = `${key}-${Date.now().toString(36)}`;
       try {
-        await call("PUT", `${path}/connections/${fresh}`, { module: module.name, secrets, ...(connection ? { copyFrom: connection } : {}) });
+        await call("PUT", `${path}/connections/${fresh}`, {
+          module: module.name,
+          secrets,
+          ...(connection ? { copyFrom: connection } : {}),
+        });
         await qc.invalidateQueries({ queryKey: ["connections", path] });
         connection = fresh;
       } catch (err) {
@@ -383,14 +521,22 @@ function DestinationForm({ module, name, current, onDone, onBack }: { module: Mo
     try {
       await draft.save.mutateAsync((c) => {
         c.destinations[key] = {
-          ...(current ?? { purposes: [...module.purposes], enabled: true, ...(module.onlyNamed && { events: { [ws.kind === "leads" ? "Lead Created" : module.onlyNamed]: {} } }) }),
+          ...(current ?? {
+            purposes: [...module.purposes],
+            enabled: true,
+            ...(module.onlyNamed && { events: { [ws.kind === "leads" ? "Lead Created" : module.onlyNamed]: {} } }),
+          }),
           module: module.name,
           settings,
           ...(connection ? { connection } : {}),
         } as Destination;
         return c;
       });
-      toast.success(name ? "Saved to the draft. Nothing changes until it is published" : `${module.title} added to the draft. Publish to start sending`);
+      toast.success(
+        name
+          ? "Saved to the draft. Nothing changes until it is published"
+          : `${module.title} added to the draft. Publish to start sending`,
+      );
       onDone();
       if (!name) void navigate(key);
       if (module.checks && Object.keys(secrets).length) await checkConnection(path, key);
@@ -404,7 +550,11 @@ function DestinationForm({ module, name, current, onDone, onBack }: { module: Mo
   return (
     <form onSubmit={submit} className="grid gap-5">
       {onBack && (
-        <button type="button" onClick={onBack} className="-mb-2 inline-flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+        <button
+          type="button"
+          onClick={onBack}
+          className="-mb-2 inline-flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+        >
           <ArrowLeft className="size-4" /> All tools
         </button>
       )}
@@ -416,7 +566,10 @@ function DestinationForm({ module, name, current, onDone, onBack }: { module: Mo
         </div>
       </DialogHeader>
       {module.guide.length > 0 && (
-        <section aria-label={`Where to find ${module.title}'s settings`} className="rounded-lg border bg-muted/50 px-4 py-3 text-sm">
+        <section
+          aria-label={`Where to find ${module.title}'s settings`}
+          className="rounded-lg border bg-muted/50 px-4 py-3 text-sm"
+        >
           <p className="mb-1.5 font-medium">Where to find these</p>
           <ol className="grid list-decimal gap-1.5 pl-5 text-muted-foreground">
             {module.guide.map((step) => (
@@ -442,7 +595,9 @@ function DestinationForm({ module, name, current, onDone, onBack }: { module: Mo
           <div key={k} className="grid gap-2">
             <Label htmlFor={`d-${k}`}>
               {s.title ?? k}
-              {!required.has(k) && s.default === undefined && <span className="font-normal text-muted-foreground"> optional</span>}
+              {!required.has(k) && s.default === undefined && (
+                <span className="font-normal text-muted-foreground"> optional</span>
+              )}
             </Label>
             {s.type === "object" ? (
               <Textarea
@@ -452,10 +607,20 @@ function DestinationForm({ module, name, current, onDone, onBack }: { module: Mo
                 placeholder={Object.entries((s.examples?.[0] ?? { name: "value" }) as Record<string, string>)
                   .map(([h, v]) => `${h}: ${v}`)
                   .join("\n")}
-                defaultValue={value ? Object.entries(value as Record<string, string>).map(([h, v]) => `${h}: ${v}`).join("\n") : ""}
+                defaultValue={
+                  value
+                    ? Object.entries(value as Record<string, string>)
+                        .map(([h, v]) => `${h}: ${v}`)
+                        .join("\n")
+                    : ""
+                }
               />
             ) : s.enum ? (
-              <Select name={k} defaultValue={value === undefined ? undefined : String(value)} required={required.has(k)}>
+              <Select
+                name={k}
+                defaultValue={value === undefined ? undefined : String(value)}
+                required={required.has(k)}
+              >
                 <SelectTrigger id={`d-${k}`} className="w-full">
                   <SelectValue placeholder="Choose one" />
                 </SelectTrigger>
@@ -474,11 +639,21 @@ function DestinationForm({ module, name, current, onDone, onBack }: { module: Mo
                 type={secret ? "password" : s.format === "uri" ? "url" : "text"}
                 autoComplete="off"
                 required={required.has(k) && s.default === undefined && !secret}
-                placeholder={secret && conn?.hints[k] ? `Saved, ends in ${conn.hints[k]}. Type to replace` : s.default !== undefined ? String(s.default) : ""}
-                defaultValue={secret || value === undefined ? "" : Array.isArray(value) ? value.join(", ") : String(value)}
+                placeholder={
+                  secret && conn?.hints[k]
+                    ? `Saved, ends in ${conn.hints[k]}. Type to replace`
+                    : s.default !== undefined
+                      ? String(s.default)
+                      : ""
+                }
+                defaultValue={
+                  secret || value === undefined ? "" : Array.isArray(value) ? value.join(", ") : String(value)
+                }
               />
             )}
-            {s.description && <p className="text-sm text-muted-foreground">{s.description.replace(/^Optional\.\s*/, "")}</p>}
+            {s.description && (
+              <p className="text-sm text-muted-foreground">{s.description.replace(/^Optional\.\s*/, "")}</p>
+            )}
           </div>
         );
       })}
@@ -487,7 +662,10 @@ function DestinationForm({ module, name, current, onDone, onBack }: { module: Mo
           <div className="mt-2 grid gap-2">
             <Label htmlFor="d-name">Name</Label>
             <Input id="d-name" value={called} onChange={(e) => setTyped(e.target.value)} required autoComplete="off" />
-            <p className="text-sm text-muted-foreground">How you tell two of the same tool apart, such as {shortName(module.name)}-eu. Small letters, digits and dashes.</p>
+            <p className="text-sm text-muted-foreground">
+              How you tell two of the same tool apart, such as {shortName(module.name)}-eu. Small letters, digits and
+              dashes.
+            </p>
           </div>
         </Reveal>
       )}
@@ -558,10 +736,18 @@ export function DestinationView() {
   if (d && !module)
     return (
       <>
-        <Link to=".." relative="path" className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+        <Link
+          to=".."
+          relative="path"
+          className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+        >
           <ArrowLeft className="size-4" /> Destinations
         </Link>
-        <PageHeader title={stopped?.title ?? d.module} icon={<KindIcon module={undefined} className="size-12" />} meta={<Badge variant="destructive">{stopped ? "Stopped" : "Not installed"}</Badge>}>
+        <PageHeader
+          title={stopped?.title ?? d.module}
+          icon={<KindIcon module={undefined} className="size-12" />}
+          meta={<Badge variant="destructive">{stopped ? "Stopped" : "Not installed"}</Badge>}
+        >
           {edit && remove(stopped?.title ?? d.module)}
         </PageHeader>
         <Empty className="border">
@@ -570,12 +756,18 @@ export function DestinationView() {
               <CirclePause />
             </EmptyMedia>
             <EmptyTitle>{stopped ? "This tool's plugin has stopped" : "This tool isn't installed"}</EmptyTitle>
-            <EmptyDescription>{stopped ? "New events wait for up to a day and go once it runs again. Your other destinations aren't affected." : "Events don't reach it. Ask an admin to add its plugin, or remove it here."}</EmptyDescription>
+            <EmptyDescription>
+              {stopped
+                ? "New events wait for up to a day and go once it runs again. Your other destinations aren't affected."
+                : "Events don't reach it. Ask an admin to add its plugin, or remove it here."}
+            </EmptyDescription>
           </EmptyHeader>
           {admin ? (
             <EmptyContent>
               <Button asChild variant="outline">
-                <Link to={stopped ? `/tools?tool=${stopped.name}` : "/tools"}>{stopped ? "See why" : "Open Tools"}</Link>
+                <Link to={stopped ? `/tools?tool=${stopped.name}` : "/tools"}>
+                  {stopped ? "See why" : "Open Tools"}
+                </Link>
               </Button>
             </EmptyContent>
           ) : (
@@ -605,7 +797,11 @@ export function DestinationView() {
 
   return (
     <>
-      <Link to=".." relative="path" className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+      <Link
+        to=".."
+        relative="path"
+        className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+      >
         <ArrowLeft className="size-4" /> Destinations
       </Link>
       <PageHeader
@@ -632,7 +828,8 @@ export function DestinationView() {
       {needs && (
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card px-5 py-4">
           <p>
-            <span className="font-semibold">Almost there.</span> It still needs {new Intl.ListFormat("en").format(needs)}.
+            <span className="font-semibold">Almost there.</span> It still needs{" "}
+            {new Intl.ListFormat("en").format(needs)}.
           </p>
           {edit && <Button onClick={() => setEditing(true)}>Finish setting up</Button>}
         </div>
@@ -659,7 +856,12 @@ export function DestinationView() {
               </Label>
               <p className="text-xs text-muted-foreground">Takes effect when published</p>
             </div>
-            <Switch id="enabled" checked={d.enabled} disabled={!edit} onCheckedChange={(on) => update((x) => void (x.enabled = on))} />
+            <Switch
+              id="enabled"
+              checked={d.enabled}
+              disabled={!edit}
+              onCheckedChange={(on) => update((x) => void (x.enabled = on))}
+            />
           </div>
           <section className="px-5 py-4">
             <div className="mb-2 flex items-baseline justify-between gap-3">
@@ -693,15 +895,29 @@ export function DestinationView() {
                 <div key={k}>
                   <dt className="text-muted-foreground">{module.settings.properties?.[k]?.title ?? k}</dt>
                   {/* B124: only that it is set and its last four characters. */}
-                  <dd>{conn?.hints[k] ? <>Ends in <span className="font-mono">{conn.hints[k]}</span>, changed {ago(conn.updatedAt)}</> : "Not set"}</dd>
+                  <dd>
+                    {conn?.hints[k] ? (
+                      <>
+                        Ends in <span className="font-mono">{conn.hints[k]}</span>, changed {ago(conn.updatedAt)}
+                      </>
+                    ) : (
+                      "Not set"
+                    )}
+                  </dd>
                 </div>
               ))}
             </dl>
           </section>
-          {module.category !== "warehouse" && (!module.audience || module.events) && <Places d={d} edit={edit} update={update} />}
+          {module.category !== "warehouse" && (!module.audience || module.events) && (
+            <Places d={d} edit={edit} update={update} />
+          )}
           <Purposes d={d} edit={edit} update={update} />
           {edit && module.category !== "warehouse" && !module.audience && <VendorTest name={name} module={module} />}
-          {module.code && <div className="px-5 py-4"><CodeLink url={module.code} added={!!module.plugin} /></div>}
+          {module.code && (
+            <div className="px-5 py-4">
+              <CodeLink url={module.code} added={!!module.plugin} />
+            </div>
+          )}
         </aside>
       </div>
     </>
@@ -710,7 +926,17 @@ export function DestinationView() {
 
 // A header map shows its names only, since values are often credentials.
 const shown = (v: unknown) =>
-  typeof v === "boolean" ? (v ? "Yes" : "No") : (Array.isArray(v) ? v.join(", ") : typeof v === "object" && v ? Object.keys(v).join(", ") : v === undefined ? "" : String(v)) || "Not set";
+  typeof v === "boolean"
+    ? v
+      ? "Yes"
+      : "No"
+    : (Array.isArray(v)
+        ? v.join(", ")
+        : typeof v === "object" && v
+          ? Object.keys(v).join(", ")
+          : v === undefined
+            ? ""
+            : String(v)) || "Not set";
 
 // The Select value for no `as`, since an item's value cannot be empty.
 const USUAL = "__usual";
@@ -725,12 +951,20 @@ function Arrives({ d, module }: { d: Destination; module: Module }) {
   return (
     <div className="mb-10">
       <h2 className="text-xl font-semibold">What {module.title} gets</h2>
-      <p className="mt-1 mb-4 text-muted-foreground">Your events from the last 30 days, and what {module.title} calls each one. <Link to="../../flow" relative="path" className="text-foreground underline underline-offset-4">See how many got there</Link></p>
+      <p className="mt-1 mb-4 text-muted-foreground">
+        Your events from the last 30 days, and what {module.title} calls each one.{" "}
+        <Link to="../../flow" relative="path" className="text-foreground underline underline-offset-4">
+          See how many got there
+        </Link>
+      </p>
       <ul aria-label={`What ${module.title} gets`} className="grid gap-px overflow-hidden rounded-xl border bg-border">
         {events.map((e) => {
           const { as, own, some, why } = arrival(d, module, e.name);
           return (
-            <li key={e.name} className="grid grid-cols-[minmax(0,1fr)_3.5rem_minmax(0,1fr)] items-center gap-3 bg-card px-4 py-2.5">
+            <li
+              key={e.name}
+              className="grid grid-cols-[minmax(0,1fr)_3.5rem_minmax(0,1fr)] items-center gap-3 bg-card px-4 py-2.5"
+            >
               <span className="min-w-0">
                 <span className="block truncate font-medium">{e.name}</span>
                 <span className="block text-xs text-muted-foreground">{count(e.count)} times</span>
@@ -743,14 +977,19 @@ function Arrives({ d, module }: { d: Destination; module: Module }) {
                 {as ? (
                   <>
                     <span className="block truncate font-medium">{as}</span>
-                    <span className="block truncate text-xs text-muted-foreground">{own ? "One of its own events" : "A custom event"}
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {own ? "One of its own events" : "A custom event"}
                       {some && ", when its rule allows"}
                     </span>
                   </>
                 ) : (
                   <>
                     <span className="block text-muted-foreground">Not sent</span>
-                    {why === "unknown" && <span className="block text-xs text-muted-foreground">{module.title} has no such event. Add it below and pick one.</span>}
+                    {why === "unknown" && (
+                      <span className="block text-xs text-muted-foreground">
+                        {module.title} has no such event. Add it below and pick one.
+                      </span>
+                    )}
                   </>
                 )}
               </span>
@@ -762,7 +1001,17 @@ function Arrives({ d, module }: { d: Destination; module: Module }) {
   );
 }
 
-function Rules({ d, module, edit, update }: { d: Destination; module: Module; edit: boolean; update: (fn: (x: Destination) => void) => void }) {
+function Rules({
+  d,
+  module,
+  edit,
+  update,
+}: {
+  d: Destination;
+  module: Module;
+  edit: boolean;
+  update: (fn: (x: Destination) => void) => void;
+}) {
   const own = listed(d, module);
   const rules = Object.entries(own).filter(([k]) => k !== "*");
   const others = "*" in own;
@@ -781,7 +1030,9 @@ function Rules({ d, module, edit, update }: { d: Destination; module: Module; ed
       <h2 id="rules" className="text-xl font-semibold">
         Change what it gets
       </h2>
-      <p className="mt-1 mb-4 text-muted-foreground">Send one event another way, give it another name, or leave it out.</p>
+      <p className="mt-1 mb-4 text-muted-foreground">
+        Send one event another way, give it another name, or leave it out.
+      </p>
       <Table>
         <TableHeader>
           <TableRow>
@@ -801,18 +1052,23 @@ function Rules({ d, module, edit, update }: { d: Destination; module: Module; ed
                   disabled={!edit}
                   onValueChange={(v) => {
                     const { off: _off, ...rest } = r;
-                    set(k, v === "off" ? { ...rest, off: true } : { ...rest, ...(paths.length > 1 && { path: v as Path }) });
+                    set(
+                      k,
+                      v === "off" ? { ...rest, off: true } : { ...rest, ...(paths.length > 1 && { path: v as Path }) },
+                    );
                   }}
                 >
                   <SelectTrigger size="sm" aria-label={`Path for ${k}`}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {paths.filter((p) => p !== "both" || !module.pairs || module.pairs.includes(k)).map((p) => (
-                      <SelectItem key={p} value={p}>
-                        {PATHS[p]}
-                      </SelectItem>
-                    ))}
+                    {paths
+                      .filter((p) => p !== "both" || !module.pairs || module.pairs.includes(k))
+                      .map((p) => (
+                        <SelectItem key={p} value={p}>
+                          {PATHS[p]}
+                        </SelectItem>
+                      ))}
                     <SelectItem value="off">Not sent</SelectItem>
                   </SelectContent>
                 </Select>
@@ -827,7 +1083,11 @@ function Rules({ d, module, edit, update }: { d: Destination; module: Module; ed
                       set(k, v === USUAL ? rest : { ...rest, as: v });
                     }}
                   >
-                    <SelectTrigger size="sm" aria-label={`Name ${k} arrives as`} className="w-full font-mono text-[13px]">
+                    <SelectTrigger
+                      size="sm"
+                      aria-label={`Name ${k} arrives as`}
+                      className="w-full font-mono text-[13px]"
+                    >
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -842,19 +1102,19 @@ function Rules({ d, module, edit, update }: { d: Destination; module: Module; ed
                     </SelectContent>
                   </Select>
                 ) : (
-                <SavedInput
-                  saved={r.as ?? ""}
-                  placeholder={k}
-                  disabled={!edit}
-                  aria-label={`Name ${k} arrives as`}
-                  className="h-8 font-mono text-[13px]"
-                  onSave={(text) => {
-                    const as = text.trim();
-                    if (as === (r.as ?? "")) return;
-                    const { as: _old, ...rest } = r;
-                    set(k, as ? { ...rest, as } : rest);
-                  }}
-                />
+                  <SavedInput
+                    saved={r.as ?? ""}
+                    placeholder={k}
+                    disabled={!edit}
+                    aria-label={`Name ${k} arrives as`}
+                    className="h-8 font-mono text-[13px]"
+                    onSave={(text) => {
+                      const as = text.trim();
+                      if (as === (r.as ?? "")) return;
+                      const { as: _old, ...rest } = r;
+                      set(k, as ? { ...rest, as } : rest);
+                    }}
+                  />
                 )}
               </TableCell>
               <TableCell className="whitespace-nowrap">
@@ -868,44 +1128,66 @@ function Rules({ d, module, edit, update }: { d: Destination; module: Module; ed
             </TableRow>
           ))}
           <TableRow>
-            <TableCell className="text-muted-foreground">{rules.length ? "Every other event" : "Every event"}</TableCell>
+            <TableCell className="text-muted-foreground">
+              {rules.length ? "Every other event" : "Every event"}
+            </TableCell>
             {module.onlyNamed ? (
               <TableCell colSpan={3} className="whitespace-normal text-muted-foreground">
                 Not sent. {module.title} counts each event it gets as a conversion, so add only those that are.
               </TableCell>
             ) : (
-            <TableCell colSpan={3}>
-              <Select
-                value={others ? "send" : "skip"}
-                disabled={!edit}
-                onValueChange={(v) =>
-                  update((x) => {
-                    x.events ??= {};
-                    if (v === "send") x.events["*"] = {};
-                    else delete x.events["*"];
-                  })
-                }
-              >
-                <SelectTrigger size="sm" aria-label="Every other event">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="send">Sent, {PATHS[module.defaultPath].toLowerCase()}</SelectItem>
-                  <SelectItem value="skip">Not sent</SelectItem>
-                </SelectContent>
-              </Select>
-            </TableCell>
+              <TableCell colSpan={3}>
+                <Select
+                  value={others ? "send" : "skip"}
+                  disabled={!edit}
+                  onValueChange={(v) =>
+                    update((x) => {
+                      x.events ??= {};
+                      if (v === "send") x.events["*"] = {};
+                      else delete x.events["*"];
+                    })
+                  }
+                >
+                  <SelectTrigger size="sm" aria-label="Every other event">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="send">Sent, {PATHS[module.defaultPath].toLowerCase()}</SelectItem>
+                    <SelectItem value="skip">Not sent</SelectItem>
+                  </SelectContent>
+                </Select>
+              </TableCell>
             )}
           </TableRow>
         </TableBody>
       </Table>
-      {edit && <EventPicker label="Event to add" placeholder="Add an event" value="" onChange={(k) => set(k, {})} calls exclude={rules.map(([k]) => k)} className="mt-4 w-full max-w-md" />}
+      {edit && (
+        <EventPicker
+          label="Event to add"
+          placeholder="Add an event"
+          value=""
+          onChange={(k) => set(k, {})}
+          calls
+          exclude={rules.map(([k]) => k)}
+          className="mt-4 w-full max-w-md"
+        />
+      )}
     </section>
   );
 }
 
 // B213: the events an engagement tool gets, each on the person it already has. None until chosen.
-function ChosenEvents({ d, module, edit, update }: { d: Destination; module: Module; edit: boolean; update: (fn: (x: Destination) => void) => void }) {
+function ChosenEvents({
+  d,
+  module,
+  edit,
+  update,
+}: {
+  d: Destination;
+  module: Module;
+  edit: boolean;
+  update: (fn: (x: Destination) => void) => void;
+}) {
   const chosen = Object.entries(d.events ?? {}).filter(([k]) => k !== "*");
   const set = (key: string, rule: Rule | null) =>
     update((x) => {
@@ -921,7 +1203,8 @@ function ChosenEvents({ d, module, edit, update }: { d: Destination; module: Mod
         Events
       </h2>
       <p className="mt-1 mb-4 text-muted-foreground">
-        Events {module.title} gets, so a journey there can start from them. An event never makes anyone {module.title} can message who was not there already. One that cannot go is skipped, and the delivery log says why.
+        Events {module.title} gets, so a journey there can start from them. An event never makes anyone {module.title}{" "}
+        can message who was not there already. One that cannot go is skipped, and the delivery log says why.
       </p>
       {chosen.length === 0 ? (
         <p className="mb-4 text-muted-foreground">No events go to {module.title}.</p>
@@ -965,19 +1248,47 @@ function ChosenEvents({ d, module, edit, update }: { d: Destination; module: Mod
           </TableBody>
         </Table>
       )}
-      {edit && <EventPicker label="Event to send" placeholder="Add an event" value="" onChange={(k) => set(k, {})} exclude={chosen.map(([k]) => k)} className="w-full max-w-md" />}
+      {edit && (
+        <EventPicker
+          label="Event to send"
+          placeholder="Add an event"
+          value=""
+          onChange={(k) => set(k, {})}
+          exclude={chosen.map(([k]) => k)}
+          className="w-full max-w-md"
+        />
+      )}
     </section>
   );
 }
 
 // B343: which sites and sources it takes events from, for a business with a pixel for each site.
-function Places({ d, edit, update }: { d: Destination; edit: boolean; update: (fn: (x: Destination) => void) => void }) {
+function Places({
+  d,
+  edit,
+  update,
+}: {
+  d: Destination;
+  edit: boolean;
+  update: (fn: (x: Destination) => void) => void;
+}) {
   const list = useSources().data;
   if (!list) return null;
-  const sites = [...new Set(list.filter((s) => s.type === "browser").flatMap((s) => s.origins.map((o) => new URL(o).hostname.replace(/^www\./, ""))))];
+  const sites = [
+    ...new Set(
+      list
+        .filter((s) => s.type === "browser")
+        .flatMap((s) => s.origins.map((o) => new URL(o).hostname.replace(/^www\./, ""))),
+    ),
+  ];
   const others = list.filter((s) => s.type !== "browser" && !s.cost && !s.page);
-  const here: [string, string][] = [...sites.map((s): [string, string] => [`site:${s}`, s]), ...others.map((s): [string, string] => [`source:${s.name}`, sourceName(s.name)])];
-  const gone = (d.from ?? []).filter((f) => !here.some(([k]) => k === f)).map((f): [string, string] => [f, f.replace(/^\w+:/, "")]);
+  const here: [string, string][] = [
+    ...sites.map((s): [string, string] => [`site:${s}`, s]),
+    ...others.map((s): [string, string] => [`source:${s.name}`, sourceName(s.name)]),
+  ];
+  const gone = (d.from ?? [])
+    .filter((f) => !here.some(([k]) => k === f))
+    .map((f): [string, string] => [f, f.replace(/^\w+:/, "")]);
   if (here.length + gone.length < 2) return null;
   const all = here.map(([k]) => k);
   const on = d.from ?? all;
@@ -990,12 +1301,20 @@ function Places({ d, edit, update }: { d: Destination; edit: boolean; update: (f
   return (
     <section className="px-5 py-4">
       <h2 className="font-semibold">Where from</h2>
-      <p className="mt-0.5 mb-3 text-sm text-muted-foreground">{d.from ? "Only what comes from these. A site or source you add later isn't ticked by itself." : "Everywhere. Untick what it shouldn't get, such as another site with its own account."}</p>
+      <p className="mt-0.5 mb-3 text-sm text-muted-foreground">
+        {d.from
+          ? "Only what comes from these. A site or source you add later isn't ticked by itself."
+          : "Everywhere. Untick what it shouldn't get, such as another site with its own account."}
+      </p>
       <ul className="grid gap-2" aria-label="Where from">
         {[...here, ...gone].map(([k, label]) => (
           <li key={k}>
             <label className="flex items-center gap-2 text-sm">
-              <Checkbox checked={on.includes(k)} disabled={!edit || (on.length === 1 && on[0] === k)} onCheckedChange={(v) => set(k, v === true)} />
+              <Checkbox
+                checked={on.includes(k)}
+                disabled={!edit || (on.length === 1 && on[0] === k)}
+                onCheckedChange={(v) => set(k, v === true)}
+              />
               <span className="min-w-0 truncate">{label}</span>
               {!here.some(([x]) => x === k) && <span className="text-muted-foreground">not here any more</span>}
             </label>
@@ -1008,22 +1327,40 @@ function Places({ d, edit, update }: { d: Destination; edit: boolean; update: (f
 
 // Picked from the workspace's purposes (the Consent page). One no longer listed stays
 // shown so it can be unticked, since publishing refuses it.
-function Purposes({ d, edit, update }: { d: Destination; edit: boolean; update: (fn: (x: Destination) => void) => void }) {
+function Purposes({
+  d,
+  edit,
+  update,
+}: {
+  d: Destination;
+  edit: boolean;
+  update: (fn: (x: Destination) => void) => void;
+}) {
   const draft = useDraft();
-  const listed = ((draft.data?.config.consent as { purposes?: string[] } | undefined)?.purposes ?? DEFAULT_CONSENT.purposes);
+  const listed =
+    (draft.data?.config.consent as { purposes?: string[] } | undefined)?.purposes ?? DEFAULT_CONSENT.purposes;
   const shown = [...listed, ...d.purposes.filter((p) => !listed.includes(p))];
-  const set = (p: string, on: boolean) => update((x) => void (x.purposes = on ? [...x.purposes, p] : x.purposes.filter((y) => y !== p)));
+  const set = (p: string, on: boolean) =>
+    update((x) => void (x.purposes = on ? [...x.purposes, p] : x.purposes.filter((y) => y !== p)));
   return (
     <section className="px-5 py-4">
       <h2 className="font-semibold">Consent</h2>
       <p className="mt-0.5 mb-3 text-sm text-muted-foreground">
-        Sent only when the visitor said yes to everything ticked. <Link to="../../consent" relative="path" className="underline underline-offset-4">See what each means</Link>
+        Sent only when the visitor said yes to everything ticked.{" "}
+        <Link to="../../consent" relative="path" className="underline underline-offset-4">
+          See what each means
+        </Link>
       </p>
       <ul className="grid gap-2">
         {shown.map((p) => (
           <li key={p}>
             <label className="flex items-center gap-2 text-sm">
-              <Checkbox checked={d.purposes.includes(p)} disabled={!edit} aria-label={`Needs ${p}`} onCheckedChange={(on) => set(p, on === true)} />
+              <Checkbox
+                checked={d.purposes.includes(p)}
+                disabled={!edit}
+                aria-label={`Needs ${p}`}
+                onCheckedChange={(on) => set(p, on === true)}
+              />
               <span>{purposeLabel(p)}</span>
               {!listed.includes(p) && <span className="text-fault">not a purpose here, so publishing refuses it</span>}
             </label>
@@ -1034,7 +1371,19 @@ function Purposes({ d, edit, update }: { d: Destination; edit: boolean; update: 
   );
 }
 
-type TestResult = { ok: boolean; results: { from: string; event: string; eventId: string; payload: unknown; ok: boolean; response?: unknown; error?: { message: string } }[]; skipped: { from: string; event: string; reason: string }[] };
+type TestResult = {
+  ok: boolean;
+  results: {
+    from: string;
+    event: string;
+    eventId: string;
+    payload: unknown;
+    ok: boolean;
+    response?: unknown;
+    error?: { message: string };
+  }[];
+  skipped: { from: string; event: string; reason: string }[];
+};
 
 // B127: recent or chosen events through the vendor's test facility, as the draft has them.
 function VendorTest({ name, module }: { name: string; module: Module }) {
@@ -1047,7 +1396,9 @@ function VendorTest({ name, module }: { name: string; module: Module }) {
     return (
       <section className="px-5 py-4">
         <h2 className="font-semibold">Test</h2>
-        <p className="mt-0.5 text-sm text-muted-foreground">{module.title} has no test mode. Watch its deliveries on Health.</p>
+        <p className="mt-0.5 text-sm text-muted-foreground">
+          {module.title} has no test mode. Watch its deliveries on Health.
+        </p>
       </section>
     );
   async function submit(e: FormEvent<HTMLFormElement>) {
@@ -1056,7 +1407,10 @@ function VendorTest({ name, module }: { name: string; module: Module }) {
     const code = String(f.get("code") ?? "").trim();
     setBusy(true);
     try {
-      const r = await call<TestResult>("POST", `${path}/destinations/${name}/test`, { ...(picked.length && { eventIds: picked }), ...(code && { code }) });
+      const r = await call<TestResult>("POST", `${path}/destinations/${name}/test`, {
+        ...(picked.length && { eventIds: picked }),
+        ...(code && { code }),
+      });
       setResult(r);
       await qc.invalidateQueries({ queryKey: ["checklist", path] });
     } catch (err) {
@@ -1078,11 +1432,20 @@ function VendorTest({ name, module }: { name: string; module: Module }) {
     <section className="px-5 py-4">
       <h2 className="font-semibold">Test</h2>
       <p className="mt-0.5 mb-3 text-sm text-muted-foreground">
-        {module.testMode === "marked" && !own
-          ? <>Send your latest events to {module.title} and see its answer. It has no test mode, so it takes them as real ones. Each carries the header <code className="font-mono text-[13px]">X-Olanva-Test</code>.</>
-          : own
-          ? <>Send your latest events to your URL, marked with <code className="font-mono text-[13px]">&quot;test&quot;: true</code>. Whatever listens there runs on them, so use this while you set it up.</>
-          : <>Send your latest events to {module.title}&apos;s test mode and see its answer. Nothing goes live.</>}
+        {module.testMode === "marked" && !own ? (
+          <>
+            Send your latest events to {module.title} and see its answer. It has no test mode, so it takes them as real
+            ones. Each carries the header <code className="font-mono text-[13px]">X-Olanva-Test</code>.
+          </>
+        ) : own ? (
+          <>
+            Send your latest events to your URL, marked with{" "}
+            <code className="font-mono text-[13px]">&quot;test&quot;: true</code>. Whatever listens there runs on them,
+            so use this while you set it up.
+          </>
+        ) : (
+          <>Send your latest events to {module.title}&apos;s test mode and see its answer. Nothing goes live.</>
+        )}
       </p>
       <form onSubmit={submit} className="grid gap-3">
         {module.testMode === "test_event_code" && (
@@ -1097,27 +1460,38 @@ function VendorTest({ name, module }: { name: string; module: Module }) {
         </Reveal>
         <Button type="submit" variant="outline" disabled={busy}>
           {busy ? <Spinner /> : <Send />}
-          {busy ? `Sending to ${who}` : picked.length ? `Send ${picked.length === 1 ? "it" : `these ${picked.length}`} as a test` : "Send test"}
+          {busy
+            ? `Sending to ${who}`
+            : picked.length
+              ? `Send ${picked.length === 1 ? "it" : `these ${picked.length}`} as a test`
+              : "Send test"}
         </Button>
       </form>
       {result && !busy && (
         <div className="mt-4 animate-in fade-in slide-in-from-top-1 duration-200">
           <p className={cn("text-sm font-medium", result.ok ? "text-flow" : "text-fault")}>
-            {result.ok ? `${Who} took ${taken === 1 ? "the test event" : `all ${taken} test events`}` : `${Who} refused ${result.results.length - taken} of ${result.results.length}`}
+            {result.ok
+              ? `${Who} took ${taken === 1 ? "the test event" : `all ${taken} test events`}`
+              : `${Who} refused ${result.results.length - taken} of ${result.results.length}`}
             {shared && `: ${shared}`}
           </p>
           <ul aria-label="Test results" className="mt-2 grid grid-cols-[minmax(0,1fr)] gap-2.5 text-sm">
             {result.results.map((r, i) => (
               <li key={r.eventId} className="flex min-w-0 gap-2.5">
                 <span
-                  className={cn("mt-0.5 grid size-5 shrink-0 animate-pop place-items-center rounded-full", r.ok ? "bg-flow text-flow-foreground" : "bg-fault text-fault-foreground")}
+                  className={cn(
+                    "mt-0.5 grid size-5 shrink-0 animate-pop place-items-center rounded-full",
+                    r.ok ? "bg-flow text-flow-foreground" : "bg-fault text-fault-foreground",
+                  )}
                   style={{ animationDelay: `${i * 60}ms`, animationFillMode: "both" }}
                 >
                   {r.ok ? <Check className="size-3" strokeWidth={3} /> : <X className="size-3" strokeWidth={3} />}
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="font-medium">{r.event}</p>
-                  <p className="text-muted-foreground">{r.ok ? "Taken" : shared ? "Refused" : `Refused: ${r.error?.message}`}</p>
+                  <p className="text-muted-foreground">
+                    {r.ok ? "Taken" : shared ? "Refused" : `Refused: ${r.error?.message}`}
+                  </p>
                   <Reveal label="What was sent and the answer" className="mt-0.5">
                     <Json value={{ sent: r.payload, answer: r.ok ? r.response : r.error }} />
                   </Reveal>
@@ -1130,7 +1504,8 @@ function VendorTest({ name, module }: { name: string; module: Module }) {
                   <Minus className="size-3" />
                 </span>
                 <p className="min-w-0">
-                  <span className="font-medium text-foreground">{s.event}</span> not sent. {s.reason.replace(/^./, (c) => c.toUpperCase())}
+                  <span className="font-medium text-foreground">{s.event}</span> not sent.{" "}
+                  {s.reason.replace(/^./, (c) => c.toUpperCase())}
                 </p>
               </li>
             ))}
@@ -1142,11 +1517,20 @@ function VendorTest({ name, module }: { name: string; module: Module }) {
 }
 
 // A typed value from a text box: numbers and true or false as themselves, the rest as text.
-const scalarOf = (t: string): Scalar => (t === "true" ? true : t === "false" ? false : t.trim() !== "" && !Number.isNaN(Number(t)) ? Number(t) : t);
+const scalarOf = (t: string): Scalar =>
+  t === "true" ? true : t === "false" ? false : t.trim() !== "" && !Number.isNaN(Number(t)) ? Number(t) : t;
 const textOf = (v: unknown) => (v === undefined ? "" : String(v));
 
-const OPS: Record<Condition["op"], string> = { equals: "equals", in: "is one of", exists: "is set", missing: "is not set" };
-const TRANSFORMS: Record<Transform["op"], { label: string; param?: "by" | "digits" | "value" | "separator" | "field" }> = {
+const OPS: Record<Condition["op"], string> = {
+  equals: "equals",
+  in: "is one of",
+  exists: "is set",
+  missing: "is not set",
+};
+const TRANSFORMS: Record<
+  Transform["op"],
+  { label: string; param?: "by" | "digits" | "value" | "separator" | "field" }
+> = {
   lowercase: { label: "Lowercase" },
   uppercase: { label: "Uppercase" },
   trim: { label: "Trim spaces" },
@@ -1178,21 +1562,62 @@ function transformOf(op: Transform["op"], param: string): Transform {
   }
 }
 const transformText = (t: Transform) => {
-  const param = "by" in t ? t.by : "digits" in t ? t.digits : "value" in t ? t.value : "separator" in t ? `"${t.separator}"` : "field" in t ? t.field : "";
+  const param =
+    "by" in t
+      ? t.by
+      : "digits" in t
+        ? t.digits
+        : "value" in t
+          ? t.value
+          : "separator" in t
+            ? `"${t.separator}"`
+            : "field" in t
+              ? t.field
+              : "";
   return `${TRANSFORMS[t.op].label}${param === "" ? "" : ` ${param}`}`;
 };
 
-function ConditionEditor({ label, c, onChange, disabled }: { label: string; c: Condition | undefined; onChange: (c: Condition | undefined) => void; disabled: boolean }) {
+function ConditionEditor({
+  label,
+  c,
+  onChange,
+  disabled,
+}: {
+  label: string;
+  c: Condition | undefined;
+  onChange: (c: Condition | undefined) => void;
+  disabled: boolean;
+}) {
   const op = c?.op ?? "always";
   const set = (path: string, next: string, text: string) => {
     if (next === "always") return onChange(undefined);
     const o = next as Condition["op"];
-    onChange(o === "equals" ? { path, op: o, value: scalarOf(text) } : o === "in" ? { path, op: o, values: text.split(",").map((x) => scalarOf(x.trim())).filter((x) => x !== "") } : { path, op: o });
+    onChange(
+      o === "equals"
+        ? { path, op: o, value: scalarOf(text) }
+        : o === "in"
+          ? {
+              path,
+              op: o,
+              values: text
+                .split(",")
+                .map((x) => scalarOf(x.trim()))
+                .filter((x) => x !== ""),
+            }
+          : { path, op: o },
+    );
   };
   const text = c?.op === "equals" ? textOf(c.value) : c?.op === "in" ? c.values.join(", ") : "";
   return (
     <div className="grid gap-2 sm:grid-cols-[1fr_9rem_1fr]">
-      <Input aria-label={`${label}: event field`} placeholder="properties.plan" disabled={disabled || !c} value={c?.path ?? ""} onChange={(e) => c && set(e.target.value, op, text)} className="font-mono text-[13px]" />
+      <Input
+        aria-label={`${label}: event field`}
+        placeholder="properties.plan"
+        disabled={disabled || !c}
+        value={c?.path ?? ""}
+        onChange={(e) => c && set(e.target.value, op, text)}
+        className="font-mono text-[13px]"
+      />
       <Select value={op} disabled={disabled} onValueChange={(v) => set(c?.path ?? "properties.", v, text)}>
         <SelectTrigger aria-label={`${label}: test`}>
           <SelectValue />
@@ -1207,7 +1632,13 @@ function ConditionEditor({ label, c, onChange, disabled }: { label: string; c: C
         </SelectContent>
       </Select>
       {(op === "equals" || op === "in") && (
-        <Input aria-label={`${label}: value`} placeholder={op === "in" ? "pro, team" : "pro"} disabled={disabled} value={text} onChange={(e) => set(c!.path, op, e.target.value)} />
+        <Input
+          aria-label={`${label}: value`}
+          placeholder={op === "in" ? "pro, team" : "pro"}
+          disabled={disabled}
+          value={text}
+          onChange={(e) => set(c!.path, op, e.target.value)}
+        />
       )}
     </div>
   );
@@ -1220,7 +1651,8 @@ function Overrides({ event, rule, edit, save }: { event: string; rule: Rule; edi
   const [fields, setFields] = useState<FieldRule[]>(rule.fields ?? []);
   const [pick, setPick] = useState<Record<number, { op: Transform["op"]; param: string }>>({});
   const count = (rule.fields?.length ?? 0) + (rule.when ? 1 : 0);
-  const change = (i: number, fn: (f: FieldRule) => FieldRule) => setFields((fs) => fs.map((f, j) => (j === i ? fn(f) : f)));
+  const change = (i: number, fn: (f: FieldRule) => FieldRule) =>
+    setFields((fs) => fs.map((f, j) => (j === i ? fn(f) : f)));
   return (
     <Dialog
       open={open}
@@ -1240,7 +1672,10 @@ function Overrides({ event, rule, edit, save }: { event: string; rule: Rule; edi
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Overrides for {event}</DialogTitle>
-          <DialogDescription>Change what the default mapping sends. Field rules shape the server payload, before personal fields are hashed. Preview shows the result before you publish.</DialogDescription>
+          <DialogDescription>
+            Change what the default mapping sends. Field rules shape the server payload, before personal fields are
+            hashed. Preview shows the result before you publish.
+          </DialogDescription>
         </DialogHeader>
         <section className="grid gap-2">
           <h3 className="font-medium">Send only when</h3>
@@ -1248,15 +1683,28 @@ function Overrides({ event, rule, edit, save }: { event: string; rule: Rule; edi
         </section>
         <section className="grid gap-4">
           <h3 className="font-medium">Field rules</h3>
-          {fields.length === 0 && <p className="text-sm text-muted-foreground">None. The module&apos;s default mapping is sent as it is.</p>}
+          {fields.length === 0 && (
+            <p className="text-sm text-muted-foreground">None. The module&apos;s default mapping is sent as it is.</p>
+          )}
           {fields.map((f, i) => (
             <fieldset key={i} className="grid gap-2 rounded-md border p-3" aria-label={`Field rule ${i + 1}`}>
               <div className="grid gap-2 sm:grid-cols-[1fr_8rem_1fr]">
-                <Input aria-label={`Rule ${i + 1}: vendor field`} placeholder="custom_data.value" disabled={!edit} value={f.to} onChange={(e) => change(i, (x) => ({ ...x, to: e.target.value }))} className="font-mono text-[13px]" />
+                <Input
+                  aria-label={`Rule ${i + 1}: vendor field`}
+                  placeholder="custom_data.value"
+                  disabled={!edit}
+                  value={f.to}
+                  onChange={(e) => change(i, (x) => ({ ...x, to: e.target.value }))}
+                  className="font-mono text-[13px]"
+                />
                 <Select
                   value={f.from !== undefined ? "from" : "value"}
                   disabled={!edit}
-                  onValueChange={(v) => change(i, ({ from: _f, value: _v, ...x }) => (v === "from" ? { ...x, from: "properties." } : { ...x, value: "" }))}
+                  onValueChange={(v) =>
+                    change(i, ({ from: _f, value: _v, ...x }) =>
+                      v === "from" ? { ...x, from: "properties." } : { ...x, value: "" },
+                    )
+                  }
                 >
                   <SelectTrigger aria-label={`Rule ${i + 1}: source`}>
                     <SelectValue />
@@ -1271,7 +1719,11 @@ function Overrides({ event, rule, edit, save }: { event: string; rule: Rule; edi
                   placeholder={f.from !== undefined ? "properties.total" : "EUR"}
                   disabled={!edit}
                   value={f.from ?? textOf(f.value)}
-                  onChange={(e) => change(i, (x) => (x.from !== undefined ? { ...x, from: e.target.value } : { ...x, value: scalarOf(e.target.value) }))}
+                  onChange={(e) =>
+                    change(i, (x) =>
+                      x.from !== undefined ? { ...x, from: e.target.value } : { ...x, value: scalarOf(e.target.value) },
+                    )
+                  }
                   className="font-mono text-[13px]"
                 />
               </div>
@@ -1280,7 +1732,14 @@ function Overrides({ event, rule, edit, save }: { event: string; rule: Rule; edi
                   <li key={j} className="flex items-center gap-1 rounded bg-muted px-2 py-0.5">
                     {transformText(t)}
                     {edit && (
-                      <button type="button" className="text-muted-foreground" aria-label={`Remove ${transformText(t)}`} onClick={() => change(i, (x) => ({ ...x, transforms: x.transforms!.filter((_, k) => k !== j) }))}>
+                      <button
+                        type="button"
+                        className="text-muted-foreground"
+                        aria-label={`Remove ${transformText(t)}`}
+                        onClick={() =>
+                          change(i, (x) => ({ ...x, transforms: x.transforms!.filter((_, k) => k !== j) }))
+                        }
+                      >
                         ×
                       </button>
                     )}
@@ -1289,7 +1748,10 @@ function Overrides({ event, rule, edit, save }: { event: string; rule: Rule; edi
               </ul>
               {edit && (
                 <div className="flex flex-wrap gap-2">
-                  <Select value={pick[i]?.op ?? ""} onValueChange={(v) => setPick((p) => ({ ...p, [i]: { op: v as Transform["op"], param: "" } }))}>
+                  <Select
+                    value={pick[i]?.op ?? ""}
+                    onValueChange={(v) => setPick((p) => ({ ...p, [i]: { op: v as Transform["op"], param: "" } }))}
+                  >
                     <SelectTrigger size="sm" className="w-56" aria-label={`Rule ${i + 1}: transform`}>
                       <SelectValue placeholder="Add a transform" />
                     </SelectTrigger>
@@ -1302,7 +1764,12 @@ function Overrides({ event, rule, edit, save }: { event: string; rule: Rule; edi
                     </SelectContent>
                   </Select>
                   {pick[i] && TRANSFORMS[pick[i].op].param && (
-                    <Input aria-label={`Rule ${i + 1}: transform value`} className="h-8 w-28" value={pick[i].param} onChange={(e) => setPick((p) => ({ ...p, [i]: { ...p[i]!, param: e.target.value } }))} />
+                    <Input
+                      aria-label={`Rule ${i + 1}: transform value`}
+                      className="h-8 w-28"
+                      value={pick[i].param}
+                      onChange={(e) => setPick((p) => ({ ...p, [i]: { ...p[i]!, param: e.target.value } }))}
+                    />
                   )}
                   <Button
                     type="button"
@@ -1317,16 +1784,32 @@ function Overrides({ event, rule, edit, save }: { event: string; rule: Rule; edi
                   >
                     Add
                   </Button>
-                  <Button type="button" size="sm" variant="ghost" className="ml-auto" onClick={() => setFields((fs) => fs.filter((_, j) => j !== i))}>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="ml-auto"
+                    onClick={() => setFields((fs) => fs.filter((_, j) => j !== i))}
+                  >
                     Remove rule
                   </Button>
                 </div>
               )}
-              <ConditionEditor label={`Rule ${i + 1}: only when`} c={f.when} disabled={!edit} onChange={(c) => change(i, ({ when: _w, ...x }) => (c ? { ...x, when: c } : x))} />
+              <ConditionEditor
+                label={`Rule ${i + 1}: only when`}
+                c={f.when}
+                disabled={!edit}
+                onChange={(c) => change(i, ({ when: _w, ...x }) => (c ? { ...x, when: c } : x))}
+              />
             </fieldset>
           ))}
           {edit && (
-            <Button type="button" variant="outline" className="justify-self-start" onClick={() => setFields((fs) => [...fs, { to: "", from: "properties." }])}>
+            <Button
+              type="button"
+              variant="outline"
+              className="justify-self-start"
+              onClick={() => setFields((fs) => [...fs, { to: "", from: "properties." }])}
+            >
               Add field rule
             </Button>
           )}
@@ -1349,20 +1832,33 @@ function Overrides({ event, rule, edit, save }: { event: string; rule: Rule; edi
   );
 }
 
-type WarehouseHealth = { newestHour: string | null; waiting: number; failed: number; loaded: { events: number; erased: number; blocked: number; noConsent: number }; lastError: string | null };
+type WarehouseHealth = {
+  newestHour: string | null;
+  waiting: number;
+  failed: number;
+  loaded: { events: number; erased: number; blocked: number; noConsent: number };
+  lastError: string | null;
+};
 
 // B115: the audiences synced here, with what the vendor last reported.
 function SyncedAudiences({ name }: { name: string }) {
   const { path } = useWorkspace();
-  const list = useQuery({ queryKey: ["audiences", path], queryFn: () => get<{ audiences: AudienceStatus[] }>(`${path}/audiences`).then((r) => r.audiences), refetchInterval: 30_000 });
-  const here = (list.data ?? []).flatMap((a) => a.destinations.filter((d) => d.destination === name).map((d) => ({ a, d })));
+  const list = useQuery({
+    queryKey: ["audiences", path],
+    queryFn: () => get<{ audiences: AudienceStatus[] }>(`${path}/audiences`).then((r) => r.audiences),
+    refetchInterval: 30_000,
+  });
+  const here = (list.data ?? []).flatMap((a) =>
+    a.destinations.filter((d) => d.destination === name).map((d) => ({ a, d })),
+  );
   return (
     <section aria-labelledby="synced">
       <h2 id="synced" className="text-xl font-semibold">
         Audiences
       </h2>
       <p className="mt-1 max-w-2xl text-muted-foreground">
-        Members who granted this destination's purposes, matched by the email, phone or user ID the tool takes. Pick audiences for it on the{" "}
+        Members who granted this destination's purposes, matched by the email, phone or user ID the tool takes. Pick
+        audiences for it on the{" "}
         <Link to="../../audiences" relative="path" className="underline underline-offset-4">
           Audiences
         </Link>{" "}
@@ -1397,7 +1893,14 @@ export function SyncLine({ name, d }: { name: string; d: AudienceStatus["destina
         <dt className="text-muted-foreground">Vendor says</dt>
         <dd>
           {d.vendor
-            ? [d.vendor.status, d.vendor.size && `about ${d.vendor.size} people`, d.vendor.matchRate && `${d.vendor.matchRate} matched`, skipped(d.vendor.detail) && `${skipped(d.vendor.detail)} not added, as the tool does not have them yet`].filter(Boolean).join(", ")
+            ? [
+                d.vendor.status,
+                d.vendor.size && `about ${d.vendor.size} people`,
+                d.vendor.matchRate && `${d.vendor.matchRate} matched`,
+                skipped(d.vendor.detail) && `${skipped(d.vendor.detail)} not added, as the tool does not have them yet`,
+              ]
+                .filter(Boolean)
+                .join(", ")
             : "Nothing yet"}
         </dd>
         <dt className="text-muted-foreground">Last synced</dt>
@@ -1408,13 +1911,19 @@ export function SyncLine({ name, d }: { name: string; d: AudienceStatus["destina
 }
 
 // D29: people an engagement tool did not have, which a sync never adds.
-const skipped = (detail: unknown) => (detail && typeof detail === "object" && "skipped" in detail ? Number(detail.skipped) : 0);
+const skipped = (detail: unknown) =>
+  detail && typeof detail === "object" && "skipped" in detail ? Number(detail.skipped) : 0;
 
 // B106: what the warehouse has loaded, and loading hours again.
 function WarehouseLoads({ name, edit }: { name: string; edit: boolean }) {
   const { path } = useWorkspace();
   const qc = useQueryClient();
-  const health = useQuery({ queryKey: ["warehouse", path, name], queryFn: () => get<WarehouseHealth>(`${path}/destinations/${name}/warehouse`), refetchInterval: 30_000, retry: false });
+  const health = useQuery({
+    queryKey: ["warehouse", path, name],
+    queryFn: () => get<WarehouseHealth>(`${path}/destinations/${name}/warehouse`),
+    refetchInterval: 30_000,
+    retry: false,
+  });
   const [busy, setBusy] = useState(false);
   async function reload(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -1422,8 +1931,15 @@ function WarehouseLoads({ name, edit }: { name: string; edit: boolean }) {
     const at = (k: string) => new Date(String(f.get(k))).toISOString();
     setBusy(true);
     try {
-      const r = await call<{ files: number }>("POST", `${path}/destinations/${name}/warehouse/reload`, { from: at("from"), to: at("to") });
-      toast.success(r.files ? `Loading ${r.files} files again. Rows already there stay once.` : "Nothing was loaded in those hours yet. Older hours are listed on the next run.");
+      const r = await call<{ files: number }>("POST", `${path}/destinations/${name}/warehouse/reload`, {
+        from: at("from"),
+        to: at("to"),
+      });
+      toast.success(
+        r.files
+          ? `Loading ${r.files} files again. Rows already there stay once.`
+          : "Nothing was loaded in those hours yet. Older hours are listed on the next run.",
+      );
       await qc.invalidateQueries({ queryKey: ["warehouse", path, name] });
     } catch (err) {
       showError(err);
@@ -1441,10 +1957,15 @@ function WarehouseLoads({ name, edit }: { name: string; edit: boolean }) {
         <h2 id="wh-loading" className="mb-1 font-semibold">
           Loading
         </h2>
-        <p className="text-muted-foreground text-sm">Every event a visitor allowed goes in about a minute after it arrives. People follow within 15 minutes of a change.</p>
+        <p className="text-muted-foreground text-sm">
+          Every event a visitor allowed goes in about a minute after it arrives. People follow within 15 minutes of a
+          change.
+        </p>
       </div>
       {!h ? (
-        <p className="text-sm">{health.isLoading ? "Loading." : "Nothing loaded yet. The first load starts within a minute of publishing."}</p>
+        <p className="text-sm">
+          {health.isLoading ? "Loading." : "Nothing loaded yet. The first load starts within a minute of publishing."}
+        </p>
       ) : (
         <dl className="grid grid-cols-2 gap-x-8 gap-y-3 text-sm sm:grid-cols-3">
           {(
@@ -1475,11 +1996,19 @@ function WarehouseLoads({ name, edit }: { name: string; edit: boolean }) {
       {edit && (
         <form onSubmit={reload} className="grid gap-3">
           <h3 className="font-medium">Load hours again</h3>
-          <p className="text-muted-foreground text-sm">For when something was missed. Nothing is ever in it twice, and erased people stay out.</p>
+          <p className="text-muted-foreground text-sm">
+            For when something was missed. Nothing is ever in it twice, and erased people stay out.
+          </p>
           <div className="flex flex-wrap items-end gap-3">
             <div className="grid gap-1">
               <Label htmlFor="wh-from">From</Label>
-              <Input id="wh-from" name="from" type="datetime-local" required defaultValue={local(new Date(now.getTime() - 24 * 3_600_000))} />
+              <Input
+                id="wh-from"
+                name="from"
+                type="datetime-local"
+                required
+                defaultValue={local(new Date(now.getTime() - 24 * 3_600_000))}
+              />
             </div>
             <div className="grid gap-1">
               <Label htmlFor="wh-to">To</Label>

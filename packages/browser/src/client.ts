@@ -39,22 +39,54 @@ export type ClientOptions = {
 // As @olanva/config's browserPlan gives it.
 // when: a mapping override's condition (D21), as @olanva/config checks it on the server.
 type Condition = { path: string; op: "equals" | "in" | "exists" | "missing"; value?: unknown; values?: unknown[] };
-export type BrowserDestination = { name: string; module: string; settings: unknown; purposes: string[]; all: boolean; events: Record<string, { as?: string; when?: Condition } | false>; hosts?: string[]; sites?: string[]; early?: true };
+export type BrowserDestination = {
+  name: string;
+  module: string;
+  settings: unknown;
+  purposes: string[];
+  all: boolean;
+  events: Record<string, { as?: string; when?: Condition } | false>;
+  hosts?: string[];
+  sites?: string[];
+  early?: true;
+};
 
 function holds(c: Condition, event: Props): boolean {
   let v: unknown = event;
   for (const k of c.path.split(".")) v = v !== null && typeof v === "object" ? (v as Props)[k] : undefined;
   const missing = v === undefined || v === null || v === "";
-  return c.op === "equals" ? v === c.value : c.op === "in" ? (c.values ?? []).includes(v) : c.op === "exists" ? !missing : missing;
+  return c.op === "equals"
+    ? v === c.value
+    : c.op === "in"
+      ? (c.values ?? []).includes(v)
+      : c.op === "exists"
+        ? !missing
+        : missing;
 }
 type CspReport = { destination: string; host: string; directive: string };
 
 // A declared host matches itself, and *.x matches any subdomain of x.
-const hostMatches = (declared: string, host: string) => (declared.startsWith("*.") ? host.endsWith(declared.slice(1)) : declared === host);
+const hostMatches = (declared: string, host: string) =>
+  declared.startsWith("*.") ? host.endsWith(declared.slice(1)) : declared === host;
 // As @olanva/destinations' BrowserPart defines it.
-type Part = { load?(settings: unknown, purposes: readonly string[]): void | Promise<void>; consent?(allowed: boolean, settings: unknown, purposes: readonly string[]): void; send(event: Props, settings: unknown): Promise<void> };
+type Part = {
+  load?(settings: unknown, purposes: readonly string[]): void | Promise<void>;
+  consent?(allowed: boolean, settings: unknown, purposes: readonly string[]): void;
+  send(event: Props, settings: unknown): Promise<void>;
+};
 // As @olanva/plugin-kit's PagePart defines it.
-type PagePart = { start(page: { track(event: string, properties?: Props, opts?: TrackOptions & { quiet?: boolean }): void; onEvent(hear: (e: { event: string; id: string; properties: Props }) => void): void; identify(who: Props): void; code(): string; consent?: { purposes: string[]; refused: string[]; answer(purposes: string[]): Promise<void> } }, settings: unknown): unknown };
+type PagePart = {
+  start(
+    page: {
+      track(event: string, properties?: Props, opts?: TrackOptions & { quiet?: boolean }): void;
+      onEvent(hear: (e: { event: string; id: string; properties: Props }) => void): void;
+      identify(who: Props): void;
+      code(): string;
+      consent?: { purposes: string[]; refused: string[]; answer(purposes: string[]): Promise<void> };
+    },
+    settings: unknown,
+  ): unknown;
+};
 type Receipt = { eventId: string; destination: string; outcome: "fired" | "failed"; error?: string };
 
 function parts(): Record<string, Part> {
@@ -71,7 +103,11 @@ type Plan = OlanvaTrackingPlan;
 // track's arguments: once the plan is typed, a planned name and its properties.
 export type TrackArgs<O> = keyof Plan extends never
   ? [event: string, properties?: Props, opts?: O]
-  : { [E in keyof Plan]: {} extends Plan[E] ? [event: E, properties?: Plan[E], opts?: O] : [event: E, properties: Plan[E], opts?: O] }[keyof Plan];
+  : {
+      [E in keyof Plan]: {} extends Plan[E]
+        ? [event: E, properties?: Plan[E], opts?: O]
+        : [event: E, properties: Plan[E], opts?: O];
+    }[keyof Plan];
 
 type Queued = Props & { messageId: string; timestamp: string; beaconAt?: number };
 
@@ -149,7 +185,18 @@ export function createClient(opts: ClientOptions) {
   // param stands in for gclid, which Safari strips.
   const clickIds: Record<string, string> = {};
   const query = new URLSearchParams(location.search);
-  for (const k of ["gclid", "gbraid", "wbraid", "fbclid", "ttclid", "msclkid", "li_fat_id", "ScCid", "epik", "oppref"]) {
+  for (const k of [
+    "gclid",
+    "gbraid",
+    "wbraid",
+    "fbclid",
+    "ttclid",
+    "msclkid",
+    "li_fat_id",
+    "ScCid",
+    "epik",
+    "oppref",
+  ]) {
     const v = query.get(k);
     if (v) clickIds[k] = v;
   }
@@ -183,7 +230,11 @@ export function createClient(opts: ClientOptions) {
   };
 
   const body = (batch: Queued[]) =>
-    JSON.stringify({ writeKey: opts.writeKey, sentAt: new Date().toISOString(), batch: batch.map(({ beaconAt: _, ...e }) => e) });
+    JSON.stringify({
+      writeKey: opts.writeKey,
+      sentAt: new Date().toISOString(),
+      batch: batch.map(({ beaconAt: _, ...e }) => e),
+    });
 
   const schedule = (delay: number) => {
     if (timer === undefined) timer = setTimeout(() => ((timer = undefined), void flush()), delay);
@@ -209,7 +260,12 @@ export function createClient(opts: ClientOptions) {
     let drop: Queued[] = [];
     try {
       // With cookies on a collect host too, so ol_id comes back (B229).
-      const req = fetch(url, { method: "POST", credentials: "include", headers: { "content-type": "text/plain" }, body: body(batch) });
+      const req = fetch(url, {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "text/plain" },
+        body: body(batch),
+      });
       sending = req.catch(() => undefined);
       const res = await req;
       if (res.ok) drop = batch;
@@ -240,9 +296,21 @@ export function createClient(opts: ClientOptions) {
     clearTimeout(receiptTimer);
     receiptTimer = undefined;
     if (receipts.length === 0 && csp.length === 0) return;
-    const body = JSON.stringify({ writeKey: opts.writeKey, receipts: receipts.splice(0, 500), ...(csp.length && { csp: csp.splice(0, 50) }) });
-    if (useBeacon && typeof navigator.sendBeacon === "function") navigator.sendBeacon(receiptUrl, new Blob([body], { type: "text/plain" }));
-    else void fetch(receiptUrl, { method: "POST", credentials: "include", headers: { "content-type": "text/plain" }, body, keepalive: true }).catch(() => undefined);
+    const body = JSON.stringify({
+      writeKey: opts.writeKey,
+      receipts: receipts.splice(0, 500),
+      ...(csp.length && { csp: csp.splice(0, 50) }),
+    });
+    if (useBeacon && typeof navigator.sendBeacon === "function")
+      navigator.sendBeacon(receiptUrl, new Blob([body], { type: "text/plain" }));
+    else
+      void fetch(receiptUrl, {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "text/plain" },
+        body,
+        keepalive: true,
+      }).catch(() => undefined);
     if (receipts.length) sendReceipts(useBeacon);
   };
   const receipt = (r: Receipt) => {
@@ -279,7 +347,9 @@ export function createClient(opts: ClientOptions) {
     let p = loaded.get(d.name);
     if (!p) {
       const part = parts()[d.module];
-      p = part ? Promise.resolve(part.load?.(d.settings, purposes)) : Promise.reject(new Error(`no browser part for ${d.module}`));
+      p = part
+        ? Promise.resolve(part.load?.(d.settings, purposes))
+        : Promise.reject(new Error(`no browser part for ${d.module}`));
       loaded.set(d.name, p);
     }
     return p;
@@ -287,20 +357,28 @@ export function createClient(opts: ClientOptions) {
   const runParts = (event: Queued) => {
     const key = String(event["type"] === "track" ? event["event"] : event["type"]);
     const quiet = (event["context"] as Props | undefined)?.["quiet"] === true;
-    const purposes = ((event["context"] as Props | undefined)?.["consent"] as { purposes?: string[] } | undefined)?.purposes ?? ["necessary"];
+    const purposes = ((event["context"] as Props | undefined)?.["consent"] as { purposes?: string[] } | undefined)
+      ?.purposes ?? ["necessary"];
     for (const d of opts.destinations ?? []) {
       const rule = d.events[key] ?? d.events["*"] ?? (d.all ? {} : undefined);
       if (!rule || (quiet && !d.events[key]) || !allows(purposes, d.purposes)) continue;
       const copy: Props = rule.as && event["type"] === "track" ? { ...event, event: rule.as } : { ...event };
       // What the site charges in, for an amount with no currency (D39). The event itself stays as it came.
       const props = (copy["properties"] ?? {}) as Props;
-      if (opts.currency && !props["currency"] && ["value", "revenue", "total", "price"].some((k) => props[k] != null)) copy["properties"] = { ...props, currency: opts.currency };
+      if (opts.currency && !props["currency"] && ["value", "revenue", "total", "price"].some((k) => props[k] != null))
+        copy["properties"] = { ...props, currency: opts.currency };
       if (rule.when && !holds(rule.when, copy)) continue;
       ready(d, purposes)
         .then(() => parts()[d.module]!.send(copy, d.settings))
         .then(
           () => receipt({ eventId: event.messageId, destination: d.name, outcome: "fired" }),
-          (err: unknown) => receipt({ eventId: event.messageId, destination: d.name, outcome: "failed", error: String(err instanceof Error ? err.message : err).slice(0, 500) }),
+          (err: unknown) =>
+            receipt({
+              eventId: event.messageId,
+              destination: d.name,
+              outcome: "failed",
+              error: String(err instanceof Error ? err.message : err).slice(0, 500),
+            }),
         );
     }
   };
@@ -322,7 +400,9 @@ export function createClient(opts: ClientOptions) {
     sendReceipts(true);
     if (typeof navigator.sendBeacon !== "function") return;
     if (held.length) {
-      const pending = held.map((e) => stamp(e, { purposes: ["necessary"], signals: {}, pending: true }, { anonymousId: pageId, ephemeral: true }));
+      const pending = held.map((e) =>
+        stamp(e, { purposes: ["necessary"], signals: {}, pending: true }, { anonymousId: pageId, ephemeral: true }),
+      );
       held = held.slice(beaconAll(pending));
     }
     if (queue.length === 0) return;
@@ -342,7 +422,8 @@ export function createClient(opts: ClientOptions) {
   // the visit's landing campaign, kept for the tab once the visitor's id is granted.
   const campaign = () => {
     const c: Record<string, string> = {};
-    for (const [k, v] of new URLSearchParams(location.search)) if (v && /^utm_(campaign|source|medium|term|content)$/.test(k)) c[k === "utm_campaign" ? "name" : k.slice(4)] = v;
+    for (const [k, v] of new URLSearchParams(location.search))
+      if (v && /^utm_(campaign|source|medium|term|content)$/.test(k)) c[k === "utm_campaign" ? "name" : k.slice(4)] = v;
     if (Object.keys(c).length) return { campaign: c };
     const kept = visit()?.getItem(CAMPAIGN_KEY);
     return kept ? { campaign: JSON.parse(kept) as Record<string, string> } : {};
@@ -388,14 +469,24 @@ export function createClient(opts: ClientOptions) {
   const hearing: ((e: { event: string; id: string; properties: Props }) => void)[] = [];
 
   function enqueue(fields: Props, timestamp = new Date().toISOString(), messageId = uuidv7()): string {
-    const event: Queued = cleanEvent({ ...fields, messageId, ...(userId === undefined ? {} : { userId }), timestamp, context: { ...context(), ...(fields["context"] as Props | undefined) } });
+    const event: Queued = cleanEvent({
+      ...fields,
+      messageId,
+      ...(userId === undefined ? {} : { userId }),
+      timestamp,
+      context: { ...context(), ...(fields["context"] as Props | undefined) },
+    });
     // An event tracked while an answer is on its way leaves under that answer.
     if (answer && !answering) release(event);
     else held.push(event);
     if (event["type"] === "track")
       for (const hear of hearing) {
         try {
-          hear({ event: String(event["event"]), id: event.messageId, properties: (event["properties"] ?? {}) as Props });
+          hear({
+            event: String(event["event"]),
+            id: event.messageId,
+            properties: (event["properties"] ?? {}) as Props,
+          });
         } catch (err) {
           console.error("olanva: a plugin failed on an event", err);
         }
@@ -405,11 +496,13 @@ export function createClient(opts: ClientOptions) {
 
   // The page's consent answer. The collector applies GPC, sets the cookies and returns the
   // id to use (D5). Unreachable, the page uses its own reading and stays ephemeral.
-  const visitorId = () => (!who.ephemeral && answer?.purposes.includes(rules.identity.purpose) ? who.anonymousId : undefined);
+  const visitorId = () =>
+    !who.ephemeral && answer?.purposes.includes(rules.identity.purpose) ? who.anonymousId : undefined;
   const alongOrders = carryInto(opts.carry ?? [], visitorId);
   let last = "";
   function decide(purposes: string[], signals: Props = {}): Promise<void> {
-    if ((navigator as { globalPrivacyControl?: boolean }).globalPrivacyControl === true) signals = { ...signals, gpc: true };
+    if ((navigator as { globalPrivacyControl?: boolean }).globalPrivacyControl === true)
+      signals = { ...signals, gpc: true };
     // A CMP may report the same state twice (an event and a first read).
     const key = JSON.stringify([purposes, signals]);
     if (key === last && !fresh) return deciding;
@@ -421,11 +514,27 @@ export function createClient(opts: ClientOptions) {
       // Events tracked before this answer leave first, under the cookie they were tracked with (B55).
       while (await flush(true));
       let reply: { purposes: string[]; anonymousId: string | null; pass?: string } = {
-        purposes: granted(rules, purposes, (navigator as { globalPrivacyControl?: boolean }).globalPrivacyControl === true),
+        purposes: granted(
+          rules,
+          purposes,
+          (navigator as { globalPrivacyControl?: boolean }).globalPrivacyControl === true,
+        ),
         anonymousId: null,
       };
       try {
-        const res = await fetch(consentUrl, { method: "POST", credentials: "include", headers: { "content-type": "text/plain" }, body: JSON.stringify({ writeKey: opts.writeKey, purposes, signals, clickIds, ...(from && { from }), ...(fresh && { fresh }) }) });
+        const res = await fetch(consentUrl, {
+          method: "POST",
+          credentials: "include",
+          headers: { "content-type": "text/plain" },
+          body: JSON.stringify({
+            writeKey: opts.writeKey,
+            purposes,
+            signals,
+            clickIds,
+            ...(from && { from }),
+            ...(fresh && { fresh }),
+          }),
+        });
         if (res.ok) {
           reply = (await res.json()) as typeof reply;
           fresh = false;
@@ -438,10 +547,14 @@ export function createClient(opts: ClientOptions) {
       pass = reply.pass;
       if (reply.anonymousId) from = undefined;
       // Loaded vendor tags hear each answer, so their own automatic events stop on a withdrawal (B55).
-      for (const d of opts.destinations ?? []) if (loaded.has(d.name)) parts()[d.module]?.consent?.(allows(reply.purposes, d.purposes), d.settings, reply.purposes);
+      for (const d of opts.destinations ?? [])
+        if (loaded.has(d.name))
+          parts()[d.module]?.consent?.(allows(reply.purposes, d.purposes), d.settings, reply.purposes);
         // B368. One that fails says so on its first event.
         else if (d.early && allows(reply.purposes, d.purposes)) ready(d, reply.purposes).catch(() => undefined);
-      who = reply.anonymousId ? { anonymousId: reply.anonymousId, ephemeral: false } : { anonymousId: pageId, ephemeral: true };
+      who = reply.anonymousId
+        ? { anonymousId: reply.anonymousId, ephemeral: false }
+        : { anonymousId: pageId, ephemeral: true };
       try {
         if (who.ephemeral) visit()?.removeItem(CAMPAIGN_KEY);
         else if (landing) visit()?.setItem(CAMPAIGN_KEY, JSON.stringify(landing));
@@ -470,7 +583,8 @@ export function createClient(opts: ClientOptions) {
   // With no 0, O, 1, I or L, which look alike when typed over.
   const LETTERS = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
   let code: string | undefined;
-  const pageCode = () => (code ??= [...crypto.getRandomValues(new Uint8Array(5))].map((n) => LETTERS[n % LETTERS.length]).join(""));
+  const pageCode = () =>
+    (code ??= [...crypto.getRandomValues(new Uint8Array(5))].map((n) => LETTERS[n % LETTERS.length]).join(""));
   // B340: each on its own, so one that fails leaves the page and the rest as they were.
   const offered = new Map<string, unknown>();
   for (const p of opts.plugins ?? []) {
@@ -478,7 +592,12 @@ export function createClient(opts: ClientOptions) {
     try {
       const own = (parts()[p.module] as unknown as PagePart | undefined)?.start(
         {
-          track: (event, properties = {}, o) => void enqueue({ type: "track", event, properties, context: { ...context, ...(o?.quiet && { quiet: true }) } }, undefined, eventId(event, o)),
+          track: (event, properties = {}, o) =>
+            void enqueue(
+              { type: "track", event, properties, context: { ...context, ...(o?.quiet && { quiet: true }) } },
+              undefined,
+              eventId(event, o),
+            ),
           onEvent: (hear) => void hearing.push(hear),
           identify: (who) => {
             const traits = known() ? told(who) : {};
@@ -488,7 +607,8 @@ export function createClient(opts: ClientOptions) {
           ...(rules.adapter.adapter === "api" && {
             consent: {
               purposes: rules.purposes,
-              refused: (navigator as { globalPrivacyControl?: boolean }).globalPrivacyControl === true ? rules.gpc.deny : [],
+              refused:
+                (navigator as { globalPrivacyControl?: boolean }).globalPrivacyControl === true ? rules.gpc.deny : [],
               answer: (purposes: string[]) => decide(purposes, { cmp: "olanva", answered: true }),
             },
           }),
@@ -496,14 +616,19 @@ export function createClient(opts: ClientOptions) {
         p.settings,
       );
       // By its name as its maker says it, or in full where two share one (B359).
-      for (const n of [p.module, p.module.split(":").at(-1)!]) if (own !== undefined && !offered.has(n)) offered.set(n, own);
+      for (const n of [p.module, p.module.split(":").at(-1)!])
+        if (own !== undefined && !offered.has(n)) offered.set(n, own);
     } catch (err) {
       console.error(`olanva: ${p.module} could not start`, err);
     }
   }
   fillVisitorFields(opts.formFields ?? [], visitorId);
 
-  const page = (name?: unknown, properties?: Props): Props => ({ type: "page", ...(name === undefined ? {} : { name }), properties: { ...context().page, ...properties } });
+  const page = (name?: unknown, properties?: Props): Props => ({
+    type: "page",
+    ...(name === undefined ? {} : { name }),
+    properties: { ...context().page, ...properties },
+  });
   // B328: whether the site has counted the page it is on itself, which stands in for ours.
   let counted = false;
 
@@ -522,7 +647,8 @@ export function createClient(opts: ClientOptions) {
     },
     group: (groupId: string, traits: Props = {}) => enqueue({ type: "group", groupId, traits }),
     // For the api adapter: the site's own banner gives the purposes granted.
-    consent: (purposes: string[]) => (rules.adapter.adapter === "api" ? decide(purposes, { cmp: "api", answered: true }) : Promise.resolve()),
+    consent: (purposes: string[]) =>
+      rules.adapter.adapter === "api" ? decide(purposes, { cmp: "api", answered: true }) : Promise.resolve(),
     // The id this visitor is known by, for a server or a form of the site's own. None until they allow one.
     visitorId: (): string | undefined => visitorId(),
     // B358: the person signed out. What was tracked before leaves as theirs, and what comes after is
@@ -576,7 +702,12 @@ export function createClient(opts: ClientOptions) {
       };
       if (method === "page") counted = true;
       const f = fields[method];
-      if (f) enqueue(f(args), timestamp, method === "track" ? eventId(String(args[0]), args[2] as TrackOptions | undefined) : uuidv7());
+      if (f)
+        enqueue(
+          f(args),
+          timestamp,
+          method === "track" ? eventId(String(args[0]), args[2] as TrackOptions | undefined) : uuidv7(),
+        );
     },
   };
   carry(opts.sites, () => pass);

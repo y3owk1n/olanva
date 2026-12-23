@@ -1,7 +1,14 @@
 // How well something found by name fits what was typed, from 0 to 1. Every word typed has to be in
 // it somewhere, in any order. The start of a word counts most, and a slip in a longer one is forgiven.
-const plain = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
-const wordsOf = (s: string) => plain(s).split(/[^\p{L}\p{N}@.+]+/u).filter(Boolean);
+const plain = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase();
+const wordsOf = (s: string) =>
+  plain(s)
+    .split(/[^\p{L}\p{N}@.+]+/u)
+    .filter(Boolean);
 
 // Whether two words are one slip apart: a letter wrong, missing, extra or swapped with the next.
 function near(a: string, b: string): boolean {
@@ -9,7 +16,12 @@ function near(a: string, b: string): boolean {
   let i = 0;
   while (i < a.length && a[i] === b[i]) i++;
   const [x, y] = [a.slice(i), b.slice(i)];
-  return x.slice(1) === y.slice(1) || x.slice(1) === y || x === y.slice(1) || (x[0] === y[1] && x[1] === y[0] && x.slice(2) === y.slice(2));
+  return (
+    x.slice(1) === y.slice(1) ||
+    x.slice(1) === y ||
+    x === y.slice(1) ||
+    (x[0] === y[1] && x[1] === y[0] && x.slice(2) === y.slice(2))
+  );
 }
 
 // What a word one slip away is worth. Every fit as typed is worth more.

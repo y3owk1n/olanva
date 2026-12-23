@@ -31,7 +31,10 @@ export function AddNote() {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button type="button" className="inline-flex items-center gap-1.5 rounded-sm outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 print:hidden">
+        <button
+          type="button"
+          className="inline-flex items-center gap-1.5 rounded-sm outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 print:hidden"
+        >
           <StickyNote className="size-3.5" /> Add a note
         </button>
       </PopoverTrigger>
@@ -57,7 +60,18 @@ export function NoteList({ notes }: { notes: Note[] }) {
         <li key={n.id} title={ws.shared ? undefined : `By ${n.by}`} className="group flex items-center gap-1.5">
           <span className="text-muted-foreground">{said(n.day)}</span> {n.text}
           {can(ws, "edit") && (
-            <Button variant="ghost" size="icon" className="size-6 text-muted-foreground print:hidden" aria-label={`Remove the note ${n.text}`} onClick={() => void call("DELETE", `${path}/notes/${n.id}`).then(() => qc.invalidateQueries({ queryKey: ["notes", path] }), showError)}>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-6 text-muted-foreground print:hidden"
+              aria-label={`Remove the note ${n.text}`}
+              onClick={() =>
+                void call("DELETE", `${path}/notes/${n.id}`).then(
+                  () => qc.invalidateQueries({ queryKey: ["notes", path] }),
+                  showError,
+                )
+              }
+            >
               <X />
             </Button>
           )}

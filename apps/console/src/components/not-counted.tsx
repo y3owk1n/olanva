@@ -12,7 +12,11 @@ import { can, showError, useWorkspace } from "@/lib/workspace";
 export function NotCounted({ source }: { source: Source }) {
   const { ws, path } = useWorkspace();
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ["source-health", path, source.id], queryFn: () => get<SourceHealth>(`${path}/sources/${source.id}/health`), staleTime: 30_000 });
+  const q = useQuery({
+    queryKey: ["source-health", path, source.id],
+    queryFn: () => get<SourceHealth>(`${path}/sources/${source.id}/health`),
+    staleTime: 30_000,
+  });
   const [wrong, setWrong] = useState("");
   const manage = can(ws, "manage");
   const sum = (k: "bots" | "own") => (q.data?.days ?? []).reduce((n, d) => n + d[k], 0);
@@ -26,7 +30,8 @@ export function NotCounted({ source }: { source: Source }) {
       toast.success(done);
       return true;
     } catch (err) {
-      if (/not valid/.test((err as Error).message)) setWrong("That isn't an address. It looks like 203.0.113.7, or 203.0.113.0/24 for a range.");
+      if (/not valid/.test((err as Error).message))
+        setWrong("That isn't an address. It looks like 203.0.113.7, or 203.0.113.0/24 for a range.");
       else showError(err);
       return false;
     }
@@ -42,7 +47,14 @@ export function NotCounted({ source }: { source: Source }) {
       <p>
         {bots || own ? (
           <>
-            In the last 30 days, <span className="font-semibold">{count(bots)}</span> events from bots{own > 0 && <> and <span className="font-semibold">{count(own)}</span> from your own addresses</>} were left out.
+            In the last 30 days, <span className="font-semibold">{count(bots)}</span> events from bots
+            {own > 0 && (
+              <>
+                {" "}
+                and <span className="font-semibold">{count(own)}</span> from your own addresses
+              </>
+            )}{" "}
+            were left out.
           </>
         ) : (
           "Search engines, monitors and other bots are left out by themselves."
@@ -51,7 +63,9 @@ export function NotCounted({ source }: { source: Source }) {
       {home && (
         <div>
           <p className="font-medium">Your own visits</p>
-          <p className="mt-0.5 mb-2.5 text-muted-foreground">Open your site with this once in each browser you use, and it stops counting there.</p>
+          <p className="mt-0.5 mb-2.5 text-muted-foreground">
+            Open your site with this once in each browser you use, and it stops counting there.
+          </p>
           <div className="flex flex-wrap gap-2">
             <Button asChild variant="outline" size="sm">
               <a href={`${home}/#ol-count=off`} target="_blank" rel="noreferrer">
@@ -68,14 +82,27 @@ export function NotCounted({ source }: { source: Source }) {
       )}
       <div>
         <p className="font-medium">A whole office</p>
-        <p className="mt-0.5 mb-2.5 text-muted-foreground">By its internet address. Whoever looks after the network knows it.</p>
+        <p className="mt-0.5 mb-2.5 text-muted-foreground">
+          By its internet address. Whoever looks after the network knows it.
+        </p>
         {source.ignore.length > 0 && (
           <ul aria-label="Addresses left out" className="mb-2.5 flex flex-wrap gap-2">
             {source.ignore.map((x) => (
               <li key={x} className="inline-flex h-8 items-center gap-1 rounded-md border pl-3 pr-1 font-mono text-xs">
                 {x}
                 {manage && (
-                  <Button variant="ghost" size="icon" className="size-6" aria-label={`Count ${x} again`} onClick={() => void save(source.ignore.filter((y) => y !== x), `Visits from ${x} count again`)}>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="size-6"
+                    aria-label={`Count ${x} again`}
+                    onClick={() =>
+                      void save(
+                        source.ignore.filter((y) => y !== x),
+                        `Visits from ${x} count again`,
+                      )
+                    }
+                  >
                     <X />
                   </Button>
                 )}
@@ -85,7 +112,13 @@ export function NotCounted({ source }: { source: Source }) {
         )}
         {manage && (
           <form onSubmit={add} className="flex max-w-sm gap-2">
-            <Input name="at" aria-label="Address to leave out" placeholder="203.0.113.7" required className="font-mono text-sm" />
+            <Input
+              name="at"
+              aria-label="Address to leave out"
+              placeholder="203.0.113.7"
+              required
+              className="font-mono text-sm"
+            />
             <Button type="submit" variant="outline">
               Leave out
             </Button>

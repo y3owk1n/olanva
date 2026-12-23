@@ -7,13 +7,39 @@ import { credit, gather, iso, roomy, type Model, type Window } from "./insights.
 // B339: each lead with what brought it and how it turned out.
 export const STATUSES = ["new", "good", "bad", "won"] as const;
 export type Status = (typeof STATUSES)[number];
-export type Lead = { eventId: string; at: string; person: string | null; status: Status; crm: boolean; value: number | null; currency: string | null; by: string | null; sendAt: string | null; told: boolean; came: { channel: string; campaign: string | null; site: string | null; page: string | null } | null; said: [string, string][] };
+export type Lead = {
+  eventId: string;
+  at: string;
+  person: string | null;
+  status: Status;
+  crm: boolean;
+  value: number | null;
+  currency: string | null;
+  by: string | null;
+  sendAt: string | null;
+  told: boolean;
+  came: { channel: string; campaign: string | null; site: string | null; page: string | null } | null;
+  said: [string, string][];
+};
 
 export const LEADS_SHOWN = 50;
 // Before the id of someone who allowed none, which is their page's alone. No person is made of it.
 export const PASSING = "?";
 // What someone here said of it wins over what a CRM did, as they looked at this one.
-export async function leadsOf(tx: Tx, w: Window, model: Model, q: { status?: Status | undefined; skip: number }): Promise<{ counts: Record<Status, number>; leads: Lead[]; more: boolean; currency: string | null; days: number; from: string; to: string }> {
+export async function leadsOf(
+  tx: Tx,
+  w: Window,
+  model: Model,
+  q: { status?: Status | undefined; skip: number },
+): Promise<{
+  counts: Record<Status, number>;
+  leads: Lead[];
+  more: boolean;
+  currency: string | null;
+  days: number;
+  from: string;
+  to: string;
+}> {
   const { ws } = w;
   await roomy(tx);
   await gather(tx, ws, ["lead", "qualified", "won"], w.from, w.to, w.money.currency, false);
@@ -29,8 +55,29 @@ export async function leadsOf(tx: Tx, w: Window, model: Model, q: { status?: Sta
       from ol_sold l left join marked m on m.event_id = l.id left join crm c on c.person = l.person
       where l.kind = 'lead')`;
   const counts = Object.fromEntries(STATUSES.map((s) => [s, 0])) as Record<Status, number>;
-  for (const r of (await tx.execute<{ status: Status; n: number }>(sql`with ${all} select status, count(*)::int as n from leads group by 1`)).rows) counts[r.status] = r.n;
-  type Row = Touch & { id: string; at: string; person: string | null; status: Status; crm: boolean; value: number | null; currency: string | null; by: string | null; send_at: string | null; told: boolean; found: boolean; campaign: string | null; site: string | null; page: string | null; props: Record<string, unknown> | null };
+  for (const r of (
+    await tx.execute<{ status: Status; n: number }>(
+      sql`with ${all} select status, count(*)::int as n from leads group by 1`,
+    )
+  ).rows)
+    counts[r.status] = r.n;
+  type Row = Touch & {
+    id: string;
+    at: string;
+    person: string | null;
+    status: Status;
+    crm: boolean;
+    value: number | null;
+    currency: string | null;
+    by: string | null;
+    send_at: string | null;
+    told: boolean;
+    found: boolean;
+    campaign: string | null;
+    site: string | null;
+    page: string | null;
+    props: Record<string, unknown> | null;
+  };
   const rows = (
     await tx.execute<Row>(sql`
       with ${all}, page as (select * from leads ${q.status ? sql`where status = ${q.status}` : sql``} order by at desc, id limit ${LEADS_SHOWN + 1} offset ${q.skip})
@@ -58,13 +105,22 @@ export async function leadsOf(tx: Tx, w: Window, model: Model, q: { status?: Sta
       told: r.told,
       came: r.found ? { channel: channelOf(r), campaign: r.campaign, site: r.site, page: r.page } : null,
       // What the form said, short enough to read in a row.
-      said: Object.entries(r.props ?? {}).flatMap(([k, v]): [string, string][] => ((typeof v === "string" && v.trim()) || typeof v === "number" ? [[k, String(v).slice(0, 200)]] : [])).slice(0, 6),
+      said: Object.entries(r.props ?? {})
+        .flatMap(([k, v]): [string, string][] =>
+          (typeof v === "string" && v.trim()) || typeof v === "number" ? [[k, String(v).slice(0, 200)]] : [],
+        )
+        .slice(0, 6),
     })),
   };
 }
 
 // The event that tells of a mark. A new amount is another event, as the first can't be changed.
-export function markEvent(ws: string, source: string, lead: string, b: { status: string; value: number | null; currency: string | null }) {
+export function markEvent(
+  ws: string,
+  source: string,
+  lead: string,
+  b: { status: string; value: number | null; currency: string | null },
+) {
   const event = b.status === "won" ? "Deal Won" : "Lead Qualified";
   const dedupKey = `lead:${lead}:${b.status}${b.value === null ? "" : `:${b.value}${b.currency}`}`;
   return { event, dedupKey, id: deriveEventId(ws, event, `${source}:${dedupKey}`) };

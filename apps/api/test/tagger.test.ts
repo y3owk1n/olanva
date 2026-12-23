@@ -14,7 +14,11 @@ afterAll(async () => {
 
 const SITE = "https://shop.example";
 const plan = { "Product Viewed": {}, "Lead Created": {} };
-const viewed = { event: "Product Viewed", trigger: { on: "page", url: { path: { op: "prefix", value: "/p/" } } }, properties: { name: { from: "text", selector: "h1" } } };
+const viewed = {
+  event: "Product Viewed",
+  trigger: { on: "page", url: { path: { op: "prefix", value: "/p/" } } },
+  properties: { name: { from: "text", selector: "h1" } },
+};
 const meta = { module: "meta", settings: { pixelId: "1234567890" } };
 
 async function shop() {
@@ -25,7 +29,11 @@ async function shop() {
 // The collector as the site's page reaches it, on the api's clock.
 const collector = () => createIngest(h.t.db, { now: () => clock });
 const post = (path: string, body: object, origin = SITE, secret?: string) =>
-  collector().request(path, { method: "POST", headers: { origin, "content-type": "application/json", ...(secret && { authorization: `Bearer ${secret}` }) }, body: JSON.stringify(body) });
+  collector().request(path, {
+    method: "POST",
+    headers: { origin, "content-type": "application/json", ...(secret && { authorization: `Bearer ${secret}` }) },
+    body: JSON.stringify(body),
+  });
 const tokenOf = (url: string) => new URL(url).hash.replace("#ol-tagger=", "");
 
 test("B167 the tagger link is for editors, on the site's own addresses, and works once within 10 minutes", async () => {
@@ -57,10 +65,14 @@ test("B167 the tagger link is for editors, on the site's own addresses, and work
 test("B163 a tagger session reads the draft's rules and planned events only, until it expires, the site changes or the editor loses the role", async () => {
   clock = new Date();
   const { ws, path, users, web } = await shop();
-  expect((await users.mia!.put(`${path}/draft`, { config: { v: 1, plan, rules: { viewed }, destinations: { meta } } })).status).toBe(200);
+  expect(
+    (await users.mia!.put(`${path}/draft`, { config: { v: 1, plan, rules: { viewed }, destinations: { meta } } }))
+      .status,
+  ).toBe(200);
   const open = async () => {
     const link = await users.mia!.post(`${path}/tagger`, { mode: "test", url: `${SITE}/p/mug` });
-    return ((await (await post("/v1/tagger/session", { token: tokenOf(link.body.url) })).json()) as { secret: string }).secret;
+    return ((await (await post("/v1/tagger/session", { token: tokenOf(link.body.url) })).json()) as { secret: string })
+      .secret;
   };
   const secret = await open();
   const read = await post("/v1/tagger/rules", {}, SITE, secret);
@@ -82,7 +94,9 @@ test("B163 a tagger session reads the draft's rules and planned events only, unt
 
   clock = new Date();
   const demoted = await open();
-  expect((await users.owner!.put(`${path}/members`, { email: users.mia!.email, role: "viewer", approver: false })).status).toBe(200);
+  expect(
+    (await users.owner!.put(`${path}/members`, { email: users.mia!.email, role: "viewer", approver: false })).status,
+  ).toBe(200);
   expect((await post("/v1/tagger/rules", {}, SITE, demoted)).status).toBe(403);
 });
 
@@ -91,9 +105,16 @@ test("a tagger session from one workspace cannot read another's draft on that wo
   const a = await shop();
   const other = await h.workspace({ mia: { role: "marketer" } });
   await seedSource(h.t.db, "browser", ["https://other.example"], other.ws, "web");
-  expect((await other.users.mia!.put(`${other.path}/draft`, { config: { v: 1, plan, rules: { secret_rule: viewed } } })).status).toBe(200);
+  expect(
+    (await other.users.mia!.put(`${other.path}/draft`, { config: { v: 1, plan, rules: { secret_rule: viewed } } }))
+      .status,
+  ).toBe(200);
   // A's editor cannot point a link at B's site, and A's session read from B's site is refused.
-  expect((await a.users.mia!.post(`${a.path}/tagger`, { mode: "test", url: "https://other.example/" })).status).toBe(422);
+  expect((await a.users.mia!.post(`${a.path}/tagger`, { mode: "test", url: "https://other.example/" })).status).toBe(
+    422,
+  );
   const link = await a.users.mia!.post(`${a.path}/tagger`, { mode: "test", url: `${SITE}/` });
-  expect((await post("/v1/tagger/session", { token: tokenOf(link.body.url) }, "https://other.example")).status).toBe(403);
+  expect((await post("/v1/tagger/session", { token: tokenOf(link.body.url) }, "https://other.example")).status).toBe(
+    403,
+  );
 });

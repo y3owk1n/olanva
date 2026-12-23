@@ -10,18 +10,49 @@ import type { Side } from "@/lib/insights";
 import { can, showError, useWorkspace } from "@/lib/workspace";
 
 const SIDES = [
-  { side: "shop", icon: ShoppingBag, title: "Online", says: "People order and pay on your site", label: "Online sales" },
-  { side: "leads", icon: Handshake, title: "Through leads", says: "People get in touch first, and buy from your team", label: "Leads" },
+  {
+    side: "shop",
+    icon: ShoppingBag,
+    title: "Online",
+    says: "People order and pay on your site",
+    label: "Online sales",
+  },
+  {
+    side: "leads",
+    icon: Handshake,
+    title: "Through leads",
+    says: "People get in touch first, and buy from your team",
+    label: "Leads",
+  },
 ] as const;
 
 const BUYERS = [
   { side: "people", icon: UserRound, title: "People", says: "For themselves or their home" },
-  { side: "companies", icon: Building2, title: "Companies", says: "For where they work, so colleagues are shown together" },
+  {
+    side: "companies",
+    icon: Building2,
+    title: "Companies",
+    says: "For where they work, so colleagues are shown together",
+  },
 ] as const;
 
 type Option<S extends string> = { side: S; icon: LucideIcon; title: string; says: string };
 // One of two, or both. One always stays.
-function Either<S extends string>({ id, legend, options, value, onChange, disabled }: { id: string; legend: string; options: readonly [Option<S>, Option<S>]; value: S | "both"; onChange: (v: S | "both") => void; disabled: boolean }) {
+function Either<S extends string>({
+  id,
+  legend,
+  options,
+  value,
+  onChange,
+  disabled,
+}: {
+  id: string;
+  legend: string;
+  options: readonly [Option<S>, Option<S>];
+  value: S | "both";
+  onChange: (v: S | "both") => void;
+  disabled: boolean;
+}) {
   const has = (s: S) => value === "both" || value === s;
   const toggle = (s: S) => {
     const other = options.find((o) => o.side !== s)!.side;
@@ -44,7 +75,13 @@ function Either<S extends string>({ id, legend, options, value, onChange, disabl
               <span className="block font-medium">{k.title}</span>
               <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">{k.says}</span>
             </span>
-            <Checkbox id={`${id}-${k.side}`} checked={has(k.side)} disabled={disabled} onCheckedChange={() => toggle(k.side)} className="mt-0.5" />
+            <Checkbox
+              id={`${id}-${k.side}`}
+              checked={has(k.side)}
+              disabled={disabled}
+              onCheckedChange={() => toggle(k.side)}
+              className="mt-0.5"
+            />
           </Label>
         ))}
       </div>
@@ -53,12 +90,39 @@ function Either<S extends string>({ id, legend, options, value, onChange, disabl
 }
 
 // B251: how a workspace sells, one way or both. It decides the numbers and words it opens with.
-export function KindPicker({ kind, onChange, disabled = false }: { kind: Workspace["kind"]; onChange: (k: Workspace["kind"]) => void; disabled?: boolean }) {
-  return <Either id="sells" legend="How do you sell?" options={SIDES} value={kind} onChange={onChange} disabled={disabled} />;
+export function KindPicker({
+  kind,
+  onChange,
+  disabled = false,
+}: {
+  kind: Workspace["kind"];
+  onChange: (k: Workspace["kind"]) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <Either id="sells" legend="How do you sell?" options={SIDES} value={kind} onChange={onChange} disabled={disabled} />
+  );
 }
 // B282: who buys. It decides whether colleagues are shown as a company, and what is suggested to track.
-export function BuyersPicker({ buyers, onChange, disabled = false }: { buyers: Workspace["buyers"]; onChange: (b: Workspace["buyers"]) => void; disabled?: boolean }) {
-  return <Either id="buyers" legend="Who buys from you?" options={BUYERS} value={buyers} onChange={onChange} disabled={disabled} />;
+export function BuyersPicker({
+  buyers,
+  onChange,
+  disabled = false,
+}: {
+  buyers: Workspace["buyers"];
+  onChange: (b: Workspace["buyers"]) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <Either
+      id="buyers"
+      legend="Who buys from you?"
+      options={BUYERS}
+      value={buyers}
+      onChange={onChange}
+      disabled={disabled}
+    />
+  );
 }
 
 // Which side a page shows, for a workspace that sells both ways.
@@ -95,9 +159,17 @@ export function AlsoSells({ also }: { also: Side | null }) {
     }
   };
   return (
-    <div role="status" className="mb-6 flex animate-in flex-wrap items-center gap-x-6 gap-y-3 rounded-xl border bg-card px-5 py-4 duration-300 ease-out fade-in">
+    <div
+      role="status"
+      className="mb-6 flex animate-in flex-wrap items-center gap-x-6 gap-y-3 rounded-xl border bg-card px-5 py-4 duration-300 ease-out fade-in"
+    >
       <p className="min-w-0 flex-1 basis-72">
-        <span className="font-semibold">{also === "leads" ? "You're getting leads too." : "You're getting orders too."}</span> {also === "leads" ? "See them next to your online sales, from first visit to customer." : "See your online sales next to your leads."}
+        <span className="font-semibold">
+          {also === "leads" ? "You're getting leads too." : "You're getting orders too."}
+        </span>{" "}
+        {also === "leads"
+          ? "See them next to your online sales, from first visit to customer."
+          : "See your online sales next to your leads."}
       </p>
       <Button variant="outline" disabled={busy} onClick={() => void show()}>
         Show {also === "leads" ? "leads" : "sales"}

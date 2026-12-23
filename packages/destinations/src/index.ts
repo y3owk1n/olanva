@@ -59,7 +59,36 @@ export const builtIns: Record<string, Plugin> = {
 };
 
 // The order the console lists them in. One not named here comes last.
-const ORDER = ["webhook", "posthog", "mixpanel", "amplitude", "meta", "tiktok", "linkedin", "snapchat", "pinterest", "microsoft-ads", "chatgpt", "whatsapp-results", "ga4", "google-ads", "hubspot", "postgres", "clickhouse", "bigquery", "snowflake", "meta-audiences", "google-audiences", "tiktok-audiences", "klaviyo", "customerio", "braze", "mailchimp", "brevo", "dittofeed"];
+const ORDER = [
+  "webhook",
+  "posthog",
+  "mixpanel",
+  "amplitude",
+  "meta",
+  "tiktok",
+  "linkedin",
+  "snapchat",
+  "pinterest",
+  "microsoft-ads",
+  "chatgpt",
+  "whatsapp-results",
+  "ga4",
+  "google-ads",
+  "hubspot",
+  "postgres",
+  "clickhouse",
+  "bigquery",
+  "snowflake",
+  "meta-audiences",
+  "google-audiences",
+  "tiktok-audiences",
+  "klaviyo",
+  "customerio",
+  "braze",
+  "mailchimp",
+  "brevo",
+  "dittofeed",
+];
 const rank = (name: string) => (ORDER.includes(name) ? ORDER.indexOf(name) : ORDER.length);
 
 // Every module a config can name, by its module name. Plugins add theirs while running (D30).
@@ -70,7 +99,10 @@ export const catalogue: Record<string, DestinationModule<any>> = Object.fromEntr
 );
 
 // Input events and the exact payloads expected, per module (B39).
-export const fixtures: Record<string, Fixture[]> = Object.assign({}, ...Object.values(builtIns).map((p) => p.fixtures ?? {}));
+export const fixtures: Record<string, Fixture[]> = Object.assign(
+  {},
+  ...Object.values(builtIns).map((p) => p.fixtures ?? {}),
+);
 
 // A browser part, by module name: the file on disk the collector serves (D16). A plugin's page
 // sources are here too (D60). Built-ins name
@@ -80,5 +112,6 @@ const require = createRequire(import.meta.url);
 for (const pkg of Object.keys(builtIns)) {
   const at = require.resolve(`${pkg}/package.json`);
   const { olanva } = require(at) as { olanva: Manifest };
-  for (const m of olanva.modules) if (m.kind === "destination" && m.browser) browserParts.set(m.name, join(dirname(at), m.browser));
+  for (const m of olanva.modules)
+    if (m.kind === "destination" && m.browser) browserParts.set(m.name, join(dirname(at), m.browser));
 }

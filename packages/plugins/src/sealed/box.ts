@@ -25,7 +25,13 @@ const STRIKES = 3;
 const STRIKE_MS = 10 * 60_000;
 
 export type Kind = "destinations" | "sources";
-export type Outside = { fetch: typeof fetch; now: () => Date; signal?: AbortSignal; hosts?: readonly string[]; stream?: AbortController };
+export type Outside = {
+  fetch: typeof fetch;
+  now: () => Date;
+  signal?: AbortSignal;
+  hosts?: readonly string[];
+  stream?: AbortController;
+};
 type Call = Outside & { over: AbortController; ok(v: unknown): void; no(e: Error): void };
 type Asked = { method: string; headers: Record<string, string>; redirect?: string; body?: string | Buffer };
 
@@ -53,7 +59,12 @@ export const open = (s: string): unknown =>
     return x;
   });
 
-export const allowedHost = (host: string, hosts: readonly string[]): boolean => hosts.some((h) => (h.startsWith("*.") ? host.endsWith(h.slice(1).toLowerCase()) && host.length > h.length - 1 : host === h.toLowerCase()));
+export const allowedHost = (host: string, hosts: readonly string[]): boolean =>
+  hosts.some((h) =>
+    h.startsWith("*.")
+      ? host.endsWith(h.slice(1).toLowerCase()) && host.length > h.length - 1
+      : host === h.toLowerCase(),
+  );
 
 export class Box {
   private worker: Worker | undefined;
@@ -84,7 +95,13 @@ export class Box {
     private onStopped: (reason: string) => void,
   ) {}
 
-  static async open(name: string, entry: string, files: ReadonlyMap<string, Buffer>, hosts: readonly string[], onStopped: (reason: string) => void = () => {}): Promise<Box> {
+  static async open(
+    name: string,
+    entry: string,
+    files: ReadonlyMap<string, Buffer>,
+    hosts: readonly string[],
+    onStopped: (reason: string) => void = () => {},
+  ): Promise<Box> {
     const box = new Box(name, entry, files, hosts, onStopped);
     await box.start();
     return box;
@@ -98,12 +115,14 @@ export class Box {
     for (let last = Atomics.load(this.state, ANSWERED); last !== n; last = Atomics.load(this.state, ANSWERED)) {
       const before = Atomics.load(this.state, FINISHED);
       const r = Atomics.wait(this.state, ANSWERED, last, HARD_MS);
-      if (r === "timed-out" && (Atomics.load(this.state, FINISHED) === before || Date.now() - from > WAIT_MS)) throw this.stop("ran too long and was stopped");
+      if (r === "timed-out" && (Atomics.load(this.state, FINISHED) === before || Date.now() - from > WAIT_MS))
+        throw this.stop("ran too long and was stopped");
     }
     const took = Date.now() - from;
     if (took > SLOW_MS) this.minute.held += took;
     let got: Answer | undefined;
-    for (let m = receiveMessageOnPort(this.answers); m; m = receiveMessageOnPort(this.answers)) if ((m.message as Answer).n === n) got = m.message as Answer;
+    for (let m = receiveMessageOnPort(this.answers); m; m = receiveMessageOnPort(this.answers))
+      if ((m.message as Answer).n === n) got = m.message as Answer;
     if (!got) throw new Error(`${this.name} gave no answer`);
     if ("error" in got) throw got.spent ? this.stop(why(got.error)) : new Error(got.error);
     return open(got.text);
@@ -116,8 +135,12 @@ export class Box {
     const id = ++this.nth;
     return new Promise<unknown>((resolve, reject) => {
       const over = out.stream ?? new AbortController();
-      const late = setTimeout(() => end(() => reject(new Error(`${this.name} gave no answer in ${ANSWER_MS / 1000} seconds`))), ANSWER_MS);
-      const aborted = () => end(() => reject(out.signal?.reason instanceof Error ? out.signal.reason : new Error("stopped")));
+      const late = setTimeout(
+        () => end(() => reject(new Error(`${this.name} gave no answer in ${ANSWER_MS / 1000} seconds`))),
+        ANSWER_MS,
+      );
+      const aborted = () =>
+        end(() => reject(out.signal?.reason instanceof Error ? out.signal.reason : new Error("stopped")));
       const end = (then: () => void) => {
         clearTimeout(late);
         out.signal?.removeEventListener("abort", aborted);
@@ -203,7 +226,8 @@ export class Box {
   }
 
   private hear(m: ToHost): void {
-    if (m.say === "log") return void process.stderr.write(`${this.name}: ${m.line.replace(/[\x00-\x1f\x7f]+/g, " ")}\n`);
+    if (m.say === "log")
+      return void process.stderr.write(`${this.name}: ${m.line.replace(/[\x00-\x1f\x7f]+/g, " ")}\n`);
     if (m.say === "failed") {
       if (m.spent) return void this.stop(why(m.error));
       return m.call === undefined ? undefined : this.calls.get(m.call)?.no(new Error(m.error));
@@ -221,7 +245,10 @@ export class Box {
     if (m.say === "sleep") {
       // Time passes only while something is asked of it.
       if (!(this.calls.size || this.streams) || this.timers.size >= MOST_WAITING) return;
-      const t = setTimeout(() => (this.timers.delete(t), this.settle(m.id, "", false)), Math.min(Math.max(m.ms, 1), ANSWER_MS));
+      const t = setTimeout(
+        () => (this.timers.delete(t), this.settle(m.id, "", false)),
+        Math.min(Math.max(m.ms, 1), ANSWER_MS),
+      );
       this.timers.add(t);
       return;
     }
@@ -249,11 +276,16 @@ export class Box {
   }
 
   // The one way out. Every step of a redirect is held to the same hosts.
-  private async request(call: number, url: string, asked: string): Promise<{ status: number; headers: Record<string, string>; body: string }> {
+  private async request(
+    call: number,
+    url: string,
+    asked: string,
+  ): Promise<{ status: number; headers: Record<string, string>; body: string }> {
     const c = this.calls.get(call);
     if (!c) throw new Error("it asked for a page while nothing was asked of it");
     if (this.active >= AT_ONCE) {
-      if (this.waiting.length >= MOST_WAITING || this.heldText + asked.length > MOST_HELD) throw new Error("it asks for too much at once");
+      if (this.waiting.length >= MOST_WAITING || this.heldText + asked.length > MOST_HELD)
+        throw new Error("it asks for too much at once");
       this.heldText += asked.length;
       await new Promise<void>((go) => this.waiting.push(go));
       this.heldText -= asked.length;
@@ -263,21 +295,42 @@ export class Box {
       if (c.over.signal.aborted) throw new Error("no longer asked for");
       const init = open(asked) as Asked;
       let { method, body, headers } = init;
-      if (typeof method !== "string" || !headers || typeof headers !== "object" || (body !== undefined && typeof body !== "string" && !Buffer.isBuffer(body))) throw new Error("not a request");
+      if (
+        typeof method !== "string" ||
+        !headers ||
+        typeof headers !== "object" ||
+        (body !== undefined && typeof body !== "string" && !Buffer.isBuffer(body))
+      )
+        throw new Error("not a request");
       const signal = c.signal ? AbortSignal.any([c.signal, c.over.signal]) : c.over.signal;
       for (let hop = 0, at = url; ; hop++) {
         if (!URL.canParse(at)) throw new Error(`${at.slice(0, 200)} is not an address`);
         const u = new URL(at);
         if (u.protocol !== "https:" || u.port !== "") throw new Error(`${u.host} is not reached over plain https`);
-        if (!allowedHost(u.hostname, this.hosts) && !allowedHost(u.hostname, c.hosts ?? [])) throw new Error(`${this.name} may not send to ${u.hostname}`);
-        const res = await c.fetch(u.href, { method, headers, redirect: "manual", signal, ...(body !== undefined && { body: body as BodyInit }) });
+        if (!allowedHost(u.hostname, this.hosts) && !allowedHost(u.hostname, c.hosts ?? []))
+          throw new Error(`${this.name} may not send to ${u.hostname}`);
+        const res = await c.fetch(u.href, {
+          method,
+          headers,
+          redirect: "manual",
+          signal,
+          ...(body !== undefined && { body: body as BodyInit }),
+        });
         const next = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
-        if (next === null || init.redirect === "manual") return { status: res.status, headers: Object.fromEntries(res.headers), body: await limited(res) };
-        if (init.redirect === "error" || hop === REDIRECTS || !URL.canParse(next, u)) throw new Error(`${u.hostname} sent it elsewhere`);
+        if (next === null || init.redirect === "manual")
+          return { status: res.status, headers: Object.fromEntries(res.headers), body: await limited(res) };
+        if (init.redirect === "error" || hop === REDIRECTS || !URL.canParse(next, u))
+          throw new Error(`${u.hostname} sent it elsewhere`);
         const to = new URL(next, u);
         // As a browser does: a key for one site never goes along to another.
-        if (to.origin !== u.origin) headers = Object.fromEntries(Object.entries(headers).filter(([k]) => !["authorization", "cookie", "proxy-authorization"].includes(k.toLowerCase())));
-        if (res.status === 303 || (res.status < 303 && method.toUpperCase() === "POST")) [method, body] = ["GET", undefined];
+        if (to.origin !== u.origin)
+          headers = Object.fromEntries(
+            Object.entries(headers).filter(
+              ([k]) => !["authorization", "cookie", "proxy-authorization"].includes(k.toLowerCase()),
+            ),
+          );
+        if (res.status === 303 || (res.status < 303 && method.toUpperCase() === "POST"))
+          [method, body] = ["GET", undefined];
         at = to.href;
       }
     } finally {
@@ -288,7 +341,12 @@ export class Box {
 
   private ready(): void {
     if (this.closed) throw new Error(`${this.name} was changed or removed`);
-    if (!this.up) throw new Error(this.recent().length >= STRIKES ? `${this.name} kept running too long, so it is stopped for a while` : `${this.name} is starting again`);
+    if (!this.up)
+      throw new Error(
+        this.recent().length >= STRIKES
+          ? `${this.name} kept running too long, so it is stopped for a while`
+          : `${this.name} is starting again`,
+      );
     if (this.overworked()) throw this.stop("worked too much of a minute and was stopped");
   }
 
@@ -339,7 +397,8 @@ export class Box {
       if (this.closed) return;
       const mine: Promise<void> = this.start()
         .catch((e: unknown) => {
-          if (!this.closed) this.struck(`${this.name} didn't start again, as ${e instanceof Error ? e.message : String(e)}`);
+          if (!this.closed)
+            this.struck(`${this.name} didn't start again, as ${e instanceof Error ? e.message : String(e)}`);
         })
         .then(() => {
           if (this.starting === mine) this.starting = undefined;
@@ -366,7 +425,8 @@ export class Box {
   }
 }
 
-const why = (error: string) => (error === "out of memory" ? "used too much memory and was stopped" : "ran too long and was stopped");
+const why = (error: string) =>
+  error === "out of memory" ? "used too much memory and was stopped" : "ran too long and was stopped";
 
 async function limited(res: Response): Promise<string> {
   const parts: Uint8Array[] = [];

@@ -12,10 +12,12 @@ const GIVEN = ["@olanva/plugin-kit", "zod"];
 
 // The parts of Node the kit and a tool's signatures use, made of what is in the box.
 const NODE: Record<string, string> = {
-  "node:crypto": "const c = globalThis.__crypto; export const { createHash, createHmac, randomUUID, randomBytes, timingSafeEqual } = c; const no = () => { throw new Error('a sealed plugin has no private keys') }; export const createSign = no, createPrivateKey = no, createPublicKey = no; export default c;",
+  "node:crypto":
+    "const c = globalThis.__crypto; export const { createHash, createHmac, randomUUID, randomBytes, timingSafeEqual } = c; const no = () => { throw new Error('a sealed plugin has no private keys') }; export const createSign = no, createPrivateKey = no, createPublicKey = no; export default c;",
   "node:util": "export const isDeepStrictEqual = (a, b) => JSON.stringify(a) === JSON.stringify(b);",
   // The kit reads version ranges with it, which only the host does.
-  semver: "const no = () => { throw new Error('not in a sealed plugin') }; export default { validRange: no, satisfies: no };",
+  semver:
+    "const no = () => { throw new Error('not in a sealed plugin') }; export default { validRange: no, satisfies: no };",
 };
 
 const kit = createRequire(import.meta.url).resolve("@olanva/plugin-kit");
@@ -30,9 +32,15 @@ const pick = (v: unknown): string | undefined => {
 function installed(spec: string, from: string): string {
   const parts = spec.split("/");
   const name = parts.splice(0, spec.startsWith("@") ? 2 : 1).join("/");
-  const at = spec.startsWith("@olanva/plugin-kit") ? findPackageJSON(pathToFileURL(kit)) : findPackageJSON(name, pathToFileURL(from));
+  const at = spec.startsWith("@olanva/plugin-kit")
+    ? findPackageJSON(pathToFileURL(kit))
+    : findPackageJSON(name, pathToFileURL(from));
   if (!at) throw new Error(`${name} is not here`);
-  const pj = JSON.parse(readFileSync(at, "utf8")) as { exports?: Record<string, unknown>; module?: string; main?: string };
+  const pj = JSON.parse(readFileSync(at, "utf8")) as {
+    exports?: Record<string, unknown>;
+    module?: string;
+    main?: string;
+  };
   const sub = parts.length ? `./${parts.join("/")}` : ".";
   const file = pj.exports ? pick(pj.exports[sub]) : sub === "." ? (pj.module ?? pj.main) : sub;
   if (!file) throw new Error(`${spec} is not part of ${name}`);

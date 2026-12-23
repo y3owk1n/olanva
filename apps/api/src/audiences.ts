@@ -26,13 +26,19 @@ export function audienceRoutes(deps: ApiDeps) {
   w.post("/audiences/size", async (c) => {
     const { rule } = await body(c.req.raw, z.object({ rule: audienceRule }));
     // B117: refused with the limit named.
-    if (longest(rule) > lookback) throw new ApiError(400, `a window is at most ${lookback} days, the lookback events are kept for`);
+    if (longest(rule) > lookback)
+      throw new ApiError(400, `a window is at most ${lookback} days, the lookback events are kept for`);
     const ws = c.get("member").workspaceId;
     return c.json(
       await c.get("ws")(async (tx) => {
         const [d] = await tx.select().from(drafts).where(eq(drafts.workspaceId, ws));
         const config = d ? configSchema.parse(d.body) : (await published(tx, ws)).config;
-        return audienceSize(tx, rule, { ws, now: deps.now(), audiences: config.audiences, currency: (await reportingCurrency(tx, ws)).currency });
+        return audienceSize(tx, rule, {
+          ws,
+          now: deps.now(),
+          audiences: config.audiences,
+          currency: (await reportingCurrency(tx, ws)).currency,
+        });
       }),
     );
   });
@@ -43,7 +49,9 @@ export function audienceRoutes(deps: ApiDeps) {
     return c.json(
       await c.get("ws")(async (tx) => {
         const { config } = await published(tx, ws);
-        const states = new Map((await tx.select().from(audienceState).where(eq(audienceState.workspaceId, ws))).map((s) => [s.audience, s]));
+        const states = new Map(
+          (await tx.select().from(audienceState).where(eq(audienceState.workspaceId, ws))).map((s) => [s.audience, s]),
+        );
         const syncs = await tx.select().from(audienceSyncs).where(eq(audienceSyncs.workspaceId, ws));
         return {
           audiences: Object.entries(config.audiences).map(([key, a]) => {
@@ -56,7 +64,13 @@ export function audienceRoutes(deps: ApiDeps) {
               lastError: s?.lastError ?? null,
               destinations: a.destinations.map((d) => {
                 const y = syncs.find((x) => x.audience === key && x.destination === d);
-                return { destination: d, lastSyncAt: y?.lastSyncAt?.toISOString() ?? null, vendor: y?.vendorStatus ?? null, lastError: y?.lastError ?? null, lastErrorAt: y?.lastErrorAt?.toISOString() ?? null };
+                return {
+                  destination: d,
+                  lastSyncAt: y?.lastSyncAt?.toISOString() ?? null,
+                  vendor: y?.vendorStatus ?? null,
+                  lastError: y?.lastError ?? null,
+                  lastErrorAt: y?.lastErrorAt?.toISOString() ?? null,
+                };
               }),
             };
           }),
@@ -67,25 +81,52 @@ export function audienceRoutes(deps: ApiDeps) {
 
   const PAGE = 50;
 
-// B222: who is in an audience now, the newest joiners first, each with what to call them.
+  // B222: who is in an audience now, the newest joiners first, each with what to call them.
   w.get("/audiences/:key/members", async (c) => {
     need(c.get("member"), "read");
     const ws = c.get("member").workspaceId;
     const key = c.req.param("key");
     return c.json(
       await c.get("ws")(async (tx) => {
-        const current = and(eq(audienceMembers.workspaceId, ws), eq(audienceMembers.audience, key), isNull(audienceMembers.leftAt));
+        const current = and(
+          eq(audienceMembers.workspaceId, ws),
+          eq(audienceMembers.audience, key),
+          isNull(audienceMembers.leftAt),
+        );
         // B225: a page at a time. Everyone in a first count joins at once, so the id breaks ties.
         // The time goes round trip as Postgres text, as JavaScript would drop its microseconds.
         const [at, id] = (c.req.query("before") ?? "").split("|");
-        const after = at && id && /^\d{4}-\d\d-\d\d[ T][\d:.]+([+-]\d\d(:?\d\d)?|Z)?$/.test(at) && z.uuid().safeParse(id).success ? sql`(${audienceMembers.joinedAt}, ${audienceMembers.profileId}) < (${at}::timestamptz, ${id}::uuid)` : undefined;
+        const after =
+          at && id && /^\d{4}-\d\d-\d\d[ T][\d:.]+([+-]\d\d(:?\d\d)?|Z)?$/.test(at) && z.uuid().safeParse(id).success
+            ? sql`(${audienceMembers.joinedAt}, ${audienceMembers.profileId}) < (${at}::timestamptz, ${id}::uuid)`
+            : undefined;
         const [rows, [total]] = await Promise.all([
-          tx.select({ id: audienceMembers.profileId, joinedAt: audienceMembers.joinedAt, at: sql<string>`${audienceMembers.joinedAt}::text` }).from(audienceMembers).where(and(current, after)).orderBy(desc(audienceMembers.joinedAt), desc(audienceMembers.profileId)).limit(PAGE),
-          tx.select({ n: sql<number>`count(*)::int` }).from(audienceMembers).where(current),
+          tx
+            .select({
+              id: audienceMembers.profileId,
+              joinedAt: audienceMembers.joinedAt,
+              at: sql<string>`${audienceMembers.joinedAt}::text`,
+            })
+            .from(audienceMembers)
+            .where(and(current, after))
+            .orderBy(desc(audienceMembers.joinedAt), desc(audienceMembers.profileId))
+            .limit(PAGE),
+          tx
+            .select({ n: sql<number>`count(*)::int` })
+            .from(audienceMembers)
+            .where(current),
         ]);
-        const named = await labels(tx, ws, rows.map((r) => r.id));
+        const named = await labels(
+          tx,
+          ws,
+          rows.map((r) => r.id),
+        );
         const last = rows.at(-1);
-        return { total: total?.n ?? 0, members: rows.map((r, i) => ({ ...named[i]!, joinedAt: r.joinedAt.toISOString() })), next: rows.length === PAGE && last ? `${last.at}|${last.id}` : null };
+        return {
+          total: total?.n ?? 0,
+          members: rows.map((r, i) => ({ ...named[i]!, joinedAt: r.joinedAt.toISOString() })),
+          next: rows.length === PAGE && last ? `${last.at}|${last.id}` : null,
+        };
       }),
     );
   });
@@ -93,9 +134,17 @@ export function audienceRoutes(deps: ApiDeps) {
   // B113: each trait query's last run.
   w.get("/trait-queries", async (c) => {
     const ws = c.get("member").workspaceId;
-    const rows = await c.get("ws")((tx) => tx.select().from(traitQueryState).where(eq(traitQueryState.workspaceId, ws)));
+    const rows = await c.get("ws")((tx) =>
+      tx.select().from(traitQueryState).where(eq(traitQueryState.workspaceId, ws)),
+    );
     return c.json({
-      queries: rows.map((r) => ({ key: r.query, lastRunAt: r.lastRunAt?.toISOString() ?? null, rows: r.rows, matched: r.matched, lastError: r.lastError })),
+      queries: rows.map((r) => ({
+        key: r.query,
+        lastRunAt: r.lastRunAt?.toISOString() ?? null,
+        rows: r.rows,
+        matched: r.matched,
+        lastError: r.lastError,
+      })),
     });
   });
   return w;

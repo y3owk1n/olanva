@@ -1,24 +1,47 @@
 import { createHash } from "node:crypto";
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { e164, normalise, type Audience, type DestinationModule, type Member, type MemberKey, type SendContext } from "@olanva/destinations";
+import {
+  e164,
+  normalise,
+  type Audience,
+  type DestinationModule,
+  type Member,
+  type MemberKey,
+  type SendContext,
+} from "@olanva/destinations";
 import { audienceSent, audienceSyncs, inWorkspace, traits, type Db } from "@olanva/db";
 import type { Clock } from "../routing/clock.js";
 import type { VersionCache } from "../routing/versions.js";
 import { destinationSettings } from "../settings.js";
 
-export type SyncDeps = { db: Db; versions: VersionCache; catalogue: Record<string, DestinationModule<any>>; secretKey: Buffer; now: Clock; fetch?: typeof fetch };
+export type SyncDeps = {
+  db: Db;
+  versions: VersionCache;
+  catalogue: Record<string, DestinationModule<any>>;
+  secretKey: Buffer;
+  now: Clock;
+  fetch?: typeof fetch;
+};
 
 const SYNC_EVERY_MS = 15 * 60_000;
 const RECONCILE_EVERY_MS = 24 * 3_600_000;
 const STATUS_EVERY_MS = 3_600_000;
 
-type Target = { ws: string; audience: string; name: string; destination: string; a: Audience<unknown>; purposes: string[] };
+type Target = {
+  ws: string;
+  audience: string;
+  name: string;
+  destination: string;
+  a: Audience<unknown>;
+  purposes: string[];
+};
 // What the ledger keeps of a member: its keys, and a digest of the traits sent (B190).
 type Keys = Partial<Record<MemberKey, string[]>> & { t?: string };
 const TYPES: MemberKey[] = ["email", "phone", "user_id"];
 
 const sha256 = (v: string) => createHash("sha256").update(v).digest("hex");
-const sorted = (o: Record<string, unknown>) => JSON.stringify(Object.fromEntries(Object.entries(o).sort(([a], [b]) => a.localeCompare(b))));
+const sorted = (o: Record<string, unknown>) =>
+  JSON.stringify(Object.fromEntries(Object.entries(o).sort(([a], [b]) => a.localeCompare(b))));
 // By sorted keys, as jsonb gives them back in its own order.
 const same = (x: Keys, y: Keys) => sorted(x) === sorted(y);
 const ledger = (m: Member): Keys => {
@@ -49,15 +72,40 @@ export async function syncAudiences(deps: SyncDeps): Promise<number> {
     for (const [audience, au] of Object.entries(config.audiences))
       for (const destination of au.destinations) {
         const m = audienceOf(destination);
-        if (m) (m.d.enabled ? targets : quiet).push({ ws, audience, name: au.name, destination, a: m.a, purposes: m.d.purposes });
+        if (m)
+          (m.d.enabled ? targets : quiet).push({
+            ws,
+            audience,
+            name: au.name,
+            destination,
+            a: m.a,
+            purposes: m.d.purposes,
+          });
       }
     const named = new Set([...targets, ...quiet].map((t) => pair(t.audience, t.destination)));
-    const held = await inWorkspace(deps.db, ws, (tx) => tx.select({ audience: audienceSyncs.audience, destination: audienceSyncs.destination }).from(audienceSyncs).where(eq(audienceSyncs.workspaceId, ws)));
+    const held = await inWorkspace(deps.db, ws, (tx) =>
+      tx
+        .select({ audience: audienceSyncs.audience, destination: audienceSyncs.destination })
+        .from(audienceSyncs)
+        .where(eq(audienceSyncs.workspaceId, ws)),
+    );
     for (const h of held) {
       const m = named.has(pair(h.audience, h.destination)) ? undefined : audienceOf(h.destination);
-      if (m) quiet.push({ ws, audience: h.audience, name: h.audience, destination: h.destination, a: m.a, purposes: m.d.purposes });
+      if (m)
+        quiet.push({
+          ws,
+          audience: h.audience,
+          name: h.audience,
+          destination: h.destination,
+          a: m.a,
+          purposes: m.d.purposes,
+        });
     }
-    await forgetUnpublished(deps, ws, [...targets, ...quiet].map((t) => pair(t.audience, t.destination)));
+    await forgetUnpublished(
+      deps,
+      ws,
+      [...targets, ...quiet].map((t) => pair(t.audience, t.destination)),
+    );
     for (const t of [...targets, ...quiet]) {
       if (!(await lease(deps, t))) continue;
       let error: string | null = null;
@@ -74,7 +122,11 @@ export async function syncAudiences(deps: SyncDeps): Promise<number> {
       await inWorkspace(deps.db, ws, (tx) =>
         tx
           .update(audienceSyncs)
-          .set({ leaseUntil: null, lastError: error, ...(error ? { lastErrorAt: deps.now() } : { lastSyncAt: deps.now() }) })
+          .set({
+            leaseUntil: null,
+            lastError: error,
+            ...(error ? { lastErrorAt: deps.now() } : { lastSyncAt: deps.now() }),
+          })
           .where(where(t)),
       );
     }
@@ -82,14 +134,24 @@ export async function syncAudiences(deps: SyncDeps): Promise<number> {
   return synced;
 }
 
-const where = (t: Target) => and(eq(audienceSyncs.workspaceId, t.ws), eq(audienceSyncs.audience, t.audience), eq(audienceSyncs.destination, t.destination));
+const where = (t: Target) =>
+  and(
+    eq(audienceSyncs.workspaceId, t.ws),
+    eq(audienceSyncs.audience, t.audience),
+    eq(audienceSyncs.destination, t.destination),
+  );
 
 // A destination removed from the config can no longer be reached, so nothing of its lists is
 // kept. Its vendor lists stay, which a campaign may use.
 async function forgetUnpublished(deps: SyncDeps, ws: string, live: string[]) {
   await inWorkspace(deps.db, ws, async (tx) => {
     const pair = sql`(audience || E'\\n' || destination)`;
-    const keep = live.length ? sql`${pair} not in (${sql.join(live.map((l) => sql`${l}`), sql`, `)})` : sql`true`;
+    const keep = live.length
+      ? sql`${pair} not in (${sql.join(
+          live.map((l) => sql`${l}`),
+          sql`, `,
+        )})`
+      : sql`true`;
     await tx.delete(audienceSent).where(and(eq(audienceSent.workspaceId, ws), keep));
     await tx.delete(audienceSyncs).where(and(eq(audienceSyncs.workspaceId, ws), keep));
   });
@@ -97,7 +159,10 @@ async function forgetUnpublished(deps: SyncDeps, ws: string, live: string[]) {
 
 async function lease(deps: SyncDeps, t: Target): Promise<boolean> {
   return inWorkspace(deps.db, t.ws, async (tx) => {
-    await tx.insert(audienceSyncs).values({ workspaceId: t.ws, audience: t.audience, destination: t.destination }).onConflictDoNothing();
+    await tx
+      .insert(audienceSyncs)
+      .values({ workspaceId: t.ws, audience: t.audience, destination: t.destination })
+      .onConflictDoNothing();
     const got = await tx
       .update(audienceSyncs)
       .set({ leaseUntil: sql`now() + interval '30 minutes'` })
@@ -120,19 +185,28 @@ async function lease(deps: SyncDeps, t: Target): Promise<boolean> {
 // A member with nothing to match by is left out.
 async function wanted(deps: SyncDeps, t: Target, settings: unknown): Promise<Map<string, Member>> {
   const types = [...new Set(t.a.keys.map((k) => k.type))];
-  const rows = await inWorkspace(deps.db, t.ws, async (tx) =>
-    (
-      await tx.execute<{ profile_id: string; type: MemberKey; value: string }>(sql`
+  const rows = await inWorkspace(
+    deps.db,
+    t.ws,
+    async (tx) =>
+      (
+        await tx.execute<{ profile_id: string; type: MemberKey; value: string }>(sql`
       select m.profile_id, i.type, i.value from audience_members m
-      join identifiers i on i.workspace_id = m.workspace_id and i.profile_id = m.profile_id and i.type in (${sql.join(types.map((x) => sql`${x}`), sql`, `)})
+      join identifiers i on i.workspace_id = m.workspace_id and i.profile_id = m.profile_id and i.type in (${sql.join(
+        types.map((x) => sql`${x}`),
+        sql`, `,
+      )})
       where m.workspace_id = ${t.ws} and m.audience = ${t.audience} and m.left_at is null
       ${
         t.purposes.length
           ? sql`and (select count(*) from profile_consent c where c.workspace_id = m.workspace_id and c.profile_id = m.profile_id and c.granted
-              and c.purpose in (${sql.join(t.purposes.map((p) => sql`${p}`), sql`, `)})) = ${t.purposes.length}`
+              and c.purpose in (${sql.join(
+                t.purposes.map((p) => sql`${p}`),
+                sql`, `,
+              )})) = ${t.purposes.length}`
           : sql``
       }`)
-    ).rows,
+      ).rows,
   );
   const out = new Map<string, Member>();
   for (const r of rows) {
@@ -149,7 +223,10 @@ async function wanted(deps: SyncDeps, t: Target, settings: unknown): Promise<Map
     const ids = [...out.keys()];
     for (const c of chunks(ids, 1000)) {
       const rows = await inWorkspace(deps.db, t.ws, (tx) =>
-        tx.select({ profileId: traits.profileId, name: traits.name, value: traits.value }).from(traits).where(and(eq(traits.workspaceId, t.ws), inArray(traits.profileId, c), inArray(traits.name, chosen))),
+        tx
+          .select({ profileId: traits.profileId, name: traits.name, value: traits.value })
+          .from(traits)
+          .where(and(eq(traits.workspaceId, t.ws), inArray(traits.profileId, c), inArray(traits.name, chosen))),
       );
       for (const id of c) out.get(id)!.traits = {};
       for (const r of rows) out.get(r.profileId)!.traits![r.name] = r.value;
@@ -177,23 +254,50 @@ async function removeErased(deps: SyncDeps, t: Target, settings: unknown, ctx: S
       ),
   );
   for (const c of chunks(erased, t.a.batchSize)) {
-    await t.a.remove!(state.listId, c.map((r) => member(r.keys as Keys)), settings, ctx);
+    await t.a.remove!(
+      state.listId,
+      c.map((r) => member(r.keys as Keys)),
+      settings,
+      ctx,
+    );
     await inWorkspace(deps.db, t.ws, (tx) =>
-      tx.delete(audienceSent).where(and(eq(audienceSent.workspaceId, t.ws), eq(audienceSent.audience, t.audience), eq(audienceSent.destination, t.destination), inArray(audienceSent.profileId, c.map((r) => r.profileId)))),
+      tx.delete(audienceSent).where(
+        and(
+          eq(audienceSent.workspaceId, t.ws),
+          eq(audienceSent.audience, t.audience),
+          eq(audienceSent.destination, t.destination),
+          inArray(
+            audienceSent.profileId,
+            c.map((r) => r.profileId),
+          ),
+        ),
+      ),
     );
   }
 }
 
-const chunks = <T>(xs: T[], n: number) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
+const chunks = <T>(xs: T[], n: number) =>
+  Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
 
 async function syncOne(deps: SyncDeps, t: Target, settings: unknown, ctx: SendContext) {
   const [state] = await inWorkspace(deps.db, t.ws, (tx) => tx.select().from(audienceSyncs).where(where(t)));
   const want = await wanted(deps, t, settings);
   const keysOf = new Map([...want].map(([p, m]) => [p, ledger(m)]));
   const held = new Map(
-    (await inWorkspace(deps.db, t.ws, (tx) => tx.select().from(audienceSent).where(and(eq(audienceSent.workspaceId, t.ws), eq(audienceSent.audience, t.audience), eq(audienceSent.destination, t.destination))))).map(
-      (r) => [r.profileId, r.keys as Keys],
-    ),
+    (
+      await inWorkspace(deps.db, t.ws, (tx) =>
+        tx
+          .select()
+          .from(audienceSent)
+          .where(
+            and(
+              eq(audienceSent.workspaceId, t.ws),
+              eq(audienceSent.audience, t.audience),
+              eq(audienceSent.destination, t.destination),
+            ),
+          ),
+      )
+    ).map((r) => [r.profileId, r.keys as Keys]),
   );
   const now = deps.now();
   const reconcile = !state?.reconciledAt || state.reconciledAt.getTime() <= now.getTime() - RECONCILE_EVERY_MS;
@@ -210,8 +314,17 @@ async function syncOne(deps: SyncDeps, t: Target, settings: unknown, ctx: SendCo
       list = await t.a.replace!(list, t.name, [...want.values()], settings, ctx);
       await write(async (tx) => {
         await tx.update(audienceSyncs).set({ listId: list }).where(where(t));
-        await tx.delete(audienceSent).where(and(eq(audienceSent.workspaceId, t.ws), eq(audienceSent.audience, t.audience), eq(audienceSent.destination, t.destination)));
-        for (const c of chunks([...keysOf], 1000)) await tx.insert(audienceSent).values(c.map(([p, keys]) => ({ ...pk(p), keys })));
+        await tx
+          .delete(audienceSent)
+          .where(
+            and(
+              eq(audienceSent.workspaceId, t.ws),
+              eq(audienceSent.audience, t.audience),
+              eq(audienceSent.destination, t.destination),
+            ),
+          );
+        for (const c of chunks([...keysOf], 1000))
+          await tx.insert(audienceSent).values(c.map(([p, keys]) => ({ ...pk(p), keys })));
       });
     }
   } else {
@@ -236,22 +349,61 @@ async function syncOne(deps: SyncDeps, t: Target, settings: unknown, ctx: SendCo
     // Meta, for one, takes nobody off a list that would get too small. Those who joined still go on, and it
     // is tried again with the reason shown.
     try {
-      for (const c of chunks(removals, t.a.batchSize)) await t.a.remove!(list, c.map(([, m]) => m), settings, ctx);
+      for (const c of chunks(removals, t.a.batchSize))
+        await t.a.remove!(
+          list,
+          c.map(([, m]) => m),
+          settings,
+          ctx,
+        );
     } catch (err) {
       stuck = err;
     }
     const left = stuck ? [] : gone.filter((p) => !want.has(p));
-    for (const c of chunks(left, 1000)) await write((tx) => tx.delete(audienceSent).where(and(eq(audienceSent.workspaceId, t.ws), eq(audienceSent.audience, t.audience), eq(audienceSent.destination, t.destination), inArray(audienceSent.profileId, c))));
+    for (const c of chunks(left, 1000))
+      await write((tx) =>
+        tx
+          .delete(audienceSent)
+          .where(
+            and(
+              eq(audienceSent.workspaceId, t.ws),
+              eq(audienceSent.audience, t.audience),
+              eq(audienceSent.destination, t.destination),
+              inArray(audienceSent.profileId, c),
+            ),
+          ),
+      );
     for (const c of chunks(adds, t.a.batchSize)) {
       // A long list takes longer than the lease, and no other worker may start on it meanwhile.
-      await write((tx) => tx.update(audienceSyncs).set({ leaseUntil: sql`now() + interval '30 minutes'` }).where(where(t)));
-      const r = await t.a.add!(list, c.map(([, m]) => m), settings, ctx);
+      await write((tx) =>
+        tx
+          .update(audienceSyncs)
+          .set({ leaseUntil: sql`now() + interval '30 minutes'` })
+          .where(where(t)),
+      );
+      const r = await t.a.add!(
+        list,
+        c.map(([, m]) => m),
+        settings,
+        ctx,
+      );
       const refused = new Set(r?.refused ?? []);
       skipped += refused.size + (r?.skipped ?? 0);
       await write(async (tx) => {
         for (const [p] of c.filter(([p], i) => !refused.has(i) && !(stuck && held.has(p)))) {
           const keys = keysOf.get(p)!;
-          await tx.insert(audienceSent).values({ ...pk(p), keys }).onConflictDoUpdate({ target: [audienceSent.workspaceId, audienceSent.audience, audienceSent.destination, audienceSent.profileId], set: { keys } });
+          await tx
+            .insert(audienceSent)
+            .values({ ...pk(p), keys })
+            .onConflictDoUpdate({
+              target: [
+                audienceSent.workspaceId,
+                audienceSent.audience,
+                audienceSent.destination,
+                audienceSent.profileId,
+              ],
+              set: { keys },
+            });
         }
       });
     }
@@ -262,10 +414,24 @@ async function syncOne(deps: SyncDeps, t: Target, settings: unknown, ctx: SendCo
   // shows how many people it did not have (D29).
   const last = (state?.vendorStatus as { at?: string } | null)?.at;
   if (list && !t.a.status && (adds.length || !last)) {
-    await write((tx) => tx.update(audienceSyncs).set({ vendorStatus: { status: "synced", ...(skipped ? { detail: { skipped } } : {}), at: now.toISOString() } }).where(where(t)));
+    await write((tx) =>
+      tx
+        .update(audienceSyncs)
+        .set({ vendorStatus: { status: "synced", ...(skipped ? { detail: { skipped } } : {}), at: now.toISOString() } })
+        .where(where(t)),
+    );
   }
-  if (list && t.a.status && (adds.length || gone.length || !last || Date.parse(last) <= now.getTime() - STATUS_EVERY_MS)) {
+  if (
+    list &&
+    t.a.status &&
+    (adds.length || gone.length || !last || Date.parse(last) <= now.getTime() - STATUS_EVERY_MS)
+  ) {
     const status = await t.a.status(list, settings, ctx);
-    await write((tx) => tx.update(audienceSyncs).set({ vendorStatus: { ...status, at: now.toISOString() } }).where(where(t)));
+    await write((tx) =>
+      tx
+        .update(audienceSyncs)
+        .set({ vendorStatus: { ...status, at: now.toISOString() } })
+        .where(where(t)),
+    );
   }
 }

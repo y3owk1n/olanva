@@ -7,7 +7,11 @@ const DAY = 86_400_000;
 
 // B350: for each channel, how many sales it had a visit in without getting the credit. A count of what
 // happened and never a share of a sale. Direct is left out, as it says nothing brought them.
-export async function helped(tx: Tx, w: Window, model: Model): Promise<{ days: number; kind: Window["kind"]; of: number; rows: { channel: string; sales: number }[] }> {
+export async function helped(
+  tx: Tx,
+  w: Window,
+  model: Model,
+): Promise<{ days: number; kind: Window["kind"]; of: number; rows: { channel: string; sales: number }[] }> {
   const main = w.kind === "leads" ? "lead" : "order";
   await roomy(tx);
   await gather(tx, w.ws, [main], w.from, w.to, w.money.currency, false);
@@ -17,8 +21,15 @@ export async function helped(tx: Tx, w: Window, model: Model): Promise<{ days: n
     select distinct s.id, v.source, v.medium, v.click, v.host from ol_sold s
     join visits v on v.workspace_id = ${w.ws} and v.person = s.person and v.until > s.at - make_interval(days => ${LOOKBACK[w.kind]}::int) and v.at > s.at - make_interval(days => ${LOOKBACK[w.kind]}::int) and v.at <= s.at + interval '1 minute'
     where s.n = 1`);
-  const way = (t: string) => sql.raw(`concat_ws(chr(31), coalesce(${t}.source, ''), coalesce(${t}.medium, ''), coalesce(${t}.click, ''), coalesce(${t}.host, ''))`);
-  const ways = (await tx.execute<Touch & { way: string }>(sql`select ${way("x")} as way, source, medium, click, host from (select source, medium, click, host from ol_steps union select source, medium, click, host from ol_earned) x`)).rows;
+  const way = (t: string) =>
+    sql.raw(
+      `concat_ws(chr(31), coalesce(${t}.source, ''), coalesce(${t}.medium, ''), coalesce(${t}.click, ''), coalesce(${t}.host, ''))`,
+    );
+  const ways = (
+    await tx.execute<Touch & { way: string }>(
+      sql`select ${way("x")} as way, source, medium, click, host from (select source, medium, click, host from ol_steps union select source, medium, click, host from ol_earned) x`,
+    )
+  ).rows;
   const names = JSON.stringify(ways.map((r) => ({ way: r.way, channel: channelOf(r) })));
   const rows = (
     await tx.execute<{ channel: string; sales: number }>(sql`
@@ -39,7 +50,11 @@ export type Worth = { channel: string; buyers: number; first: number; later: num
 // B351: what buyers spend from their first order on, by what brought that first order. Only buyers whose
 // time has fully passed, over the past year, so a new channel isn't judged on last week. Money given
 // back is off it. within is the longest time enough buyers have had, or null when none has.
-export async function worth(tx: Tx, w: Window, model: Model): Promise<{ currency: string | null; within: number | null; buyers: number; rows: Worth[] }> {
+export async function worth(
+  tx: Tx,
+  w: Window,
+  model: Model,
+): Promise<{ currency: string | null; within: number | null; buyers: number; rows: Worth[] }> {
   const { currency } = w.money;
   const none = { currency, within: null, buyers: 0, rows: [] };
   if (w.kind === "leads") return none;
@@ -48,7 +63,11 @@ export async function worth(tx: Tx, w: Window, model: Model): Promise<{ currency
   await tx.execute(sql`drop table if exists pg_temp.ol_life`);
   await tx.execute(sql`create temp table ol_life on commit drop as
     select s.person, s.id, s.at, s.value from (select *, row_number() over (partition by person order by at, id) as k from ol_sold where n = 1 and person is not null) s where k = 1 and at > ${iso(w.to - YEAR * DAY)}`);
-  const [ripe] = (await tx.execute<{ days: number }>(sql`select d as days from unnest(array[180, 90, 60, 30]) d where (select count(*) from ol_life where at <= ${iso(w.to)} - make_interval(days => d)) >= ${ENOUGH} order by 1 desc limit 1`)).rows;
+  const [ripe] = (
+    await tx.execute<{ days: number }>(
+      sql`select d as days from unnest(array[180, 90, 60, 30]) d where (select count(*) from ol_life where at <= ${iso(w.to)} - make_interval(days => d)) >= ${ENOUGH} order by 1 desc limit 1`,
+    )
+  ).rows;
   if (!ripe) return none;
   const within = ripe.days;
   await tx.execute(sql`delete from ol_life where at > ${iso(w.to)} - make_interval(days => ${within}::int)`);

@@ -16,7 +16,8 @@ test.afterAll(async () => {
 });
 
 type Call = (...args: unknown[]) => string;
-const loaded = (page: Page) => page.waitForFunction(() => !Array.isArray((window as unknown as { olanva: unknown }).olanva));
+const loaded = (page: Page) =>
+  page.waitForFunction(() => !Array.isArray((window as unknown as { olanva: unknown }).olanva));
 const track = (page: Page, name: string) =>
   page.evaluate((n) => (window as unknown as { olanva: { track: Call } }).olanva.track(n), name);
 
@@ -35,7 +36,10 @@ test("B8 the SDK loads from the own-origin path and sends only to that origin", 
   expect([...hosts]).toEqual([site.origin]);
 });
 
-test("B9 offline events are sent in order with their times, and events tracked before pagehide arrive", async ({ page, context }) => {
+test("B9 offline events are sent in order with their times, and events tracked before pagehide arrive", async ({
+  page,
+  context,
+}) => {
   await page.goto(site.origin);
   await loaded(page);
   await context.setOffline(true);
@@ -60,13 +64,22 @@ test("B15 one invalid event is dropped and the rest of the queue is sent", async
     const f = (window as unknown as { olanva: { track: Call; flush: () => Promise<void> } }).olanva;
     return [f.track("B15 Before"), f.track(""), f.track("B15 After")];
   });
-  await expect.poll(async () => (await queued(ids)).map((r) => r.eventId), { timeout: 10_000 }).toEqual([ids[0], ids[2]]);
+  await expect
+    .poll(async () => (await queued(ids)).map((r) => r.eventId), { timeout: 10_000 })
+    .toEqual([ids[0], ids[2]]);
 });
 
-test("B170 an event is recorded as through the own-origin path only when the page posts to its own origin", async ({ page }) => {
+test("B170 an event is recorded as through the own-origin path only when the page posts to its own origin", async ({
+  page,
+}) => {
   // The same collector reached as another site, as a page posting straight to it would.
   const other = site.origin.replace("127.0.0.1", "localhost");
-  await asSystem(site.t.db, (tx) => tx.update(sources).set({ origins: [site.origin, other] }).where(eq(sources.id, site.sourceId)));
+  await asSystem(site.t.db, (tx) =>
+    tx
+      .update(sources)
+      .set({ origins: [site.origin, other] })
+      .where(eq(sources.id, site.sourceId)),
+  );
   await page.goto(site.origin);
   await loaded(page);
   const own = await track(page, "B170 Own");
@@ -74,7 +87,14 @@ test("B170 an event is recorded as through the own-origin path only when the pag
   const direct = crypto.randomUUID();
   await page.evaluate(
     ([url, writeKey, id]) =>
-      fetch(url!, { method: "POST", headers: { "content-type": "text/plain" }, body: JSON.stringify({ writeKey, batch: [{ type: "track", event: "B170 Direct", messageId: id, anonymousId: "a" }] }) }).catch(() => undefined),
+      fetch(url!, {
+        method: "POST",
+        headers: { "content-type": "text/plain" },
+        body: JSON.stringify({
+          writeKey,
+          batch: [{ type: "track", event: "B170 Direct", messageId: id, anonymousId: "a" }],
+        }),
+      }).catch(() => undefined),
     [`${site.origin}/_e/v1/batch`, site.writeKey, direct],
   );
   await expect.poll(async () => (await queued([own, direct])).length, { timeout: 10_000 }).toBe(2);
@@ -83,7 +103,9 @@ test("B170 an event is recorded as through the own-origin path only when the pag
   expect(rows.get(direct)).toBe(false);
 });
 
-test("B315 someone from the shop opens one link, and their browser counts for nothing until they ask it back", async ({ page }) => {
+test("B315 someone from the shop opens one link, and their browser counts for nothing until they ask it back", async ({
+  page,
+}) => {
   await page.goto(`${site.origin}/#ol-count=off`);
   await expect(page.getByRole("status")).toHaveText("Olanva won't count this browser on this site.");
   // The address is clean again, and the site's own calls do no harm.
@@ -98,7 +120,11 @@ test("B315 someone from the shop opens one link, and their browser counts for no
   await loaded(page);
   const id = await track(page, "Counted Again");
   await expect.poll(async () => (await queued([id])).length, { timeout: 10_000 }).toBe(1);
-  expect((await asSystem(site.t.db, (tx) => tx.select().from(ingestQueue))).some((r) => (r.body as any).event === "Own Click")).toBe(false);
+  expect(
+    (await asSystem(site.t.db, (tx) => tx.select().from(ingestQueue))).some(
+      (r) => (r.body as any).event === "Own Click",
+    ),
+  ).toBe(false);
 });
 
 type Seen = { name?: string; path: string; title: string };
@@ -106,7 +132,16 @@ type Seen = { name?: string; path: string; title: string };
 async function views(at: Site): Promise<Seen[]> {
   const rows = await asSystem(at.t.db, (tx) => tx.select().from(ingestQueue));
   return rows
-    .map((r) => r.body as { type: string; name?: string; timestamp: string; context: { page: { path: string } }; properties: { title: string } })
+    .map(
+      (r) =>
+        r.body as {
+          type: string;
+          name?: string;
+          timestamp: string;
+          context: { page: { path: string } };
+          properties: { title: string };
+        },
+    )
     .filter((b) => b.type === "page")
     .sort((a, b) => a.timestamp.localeCompare(b.timestamp))
     .map((b) => ({ ...(b.name && { name: b.name }), path: b.context.page.path, title: b.properties.title }));
@@ -114,7 +149,8 @@ async function views(at: Site): Promise<Seen[]> {
 
 test.describe("B328 pages", () => {
   let site: Site;
-  const html = (path: string, body: string) => site.files.set(path, { type: "text/html", body: `<!doctype html>${body}` });
+  const html = (path: string, body: string) =>
+    site.files.set(path, { type: "text/html", body: `<!doctype html>${body}` });
   test.beforeEach(async () => {
     site = await startSite();
     html("/", `<title>Home</title>${snippet(site.writeKey)}`);
@@ -147,13 +183,18 @@ test.describe("B328 pages", () => {
       document.title = "Cups";
     });
     await page.goto(`${site.origin}/next`);
-    await expect.poll(async () => (await views(site)).map((v) => v.path), { timeout: 10_000 }).toEqual(["/", "/mugs", "/", "/cups"]);
+    await expect
+      .poll(async () => (await views(site)).map((v) => v.path), { timeout: 10_000 })
+      .toEqual(["/", "/mugs", "/", "/cups"]);
     expect((await views(site))[1]).toEqual({ path: "/mugs", title: "Mugs" });
   });
 
   test("B328 a site that counts a page itself isn't counted twice, and can turn it off", async ({ page }) => {
     html("/own", `<title>Own</title>${snippet(site.writeKey)}<script>olanva.page("Mine")</script>`);
-    html("/off", `<title>Off</title>${snippet(site.writeKey).replace("<script async", '<script async data-pages="off"')}`);
+    html(
+      "/off",
+      `<title>Off</title>${snippet(site.writeKey).replace("<script async", '<script async data-pages="off"')}`,
+    );
     await page.goto(`${site.origin}/own`);
     await loaded(page);
     await page.evaluate(() => {
@@ -165,13 +206,21 @@ test.describe("B328 pages", () => {
     await loaded(page);
     await page.waitForTimeout(500);
     const last = await track(page, "B328 Off");
-    await expect.poll(async () => (await asSystem(site.t.db, (tx) => tx.select().from(ingestQueue))).some((r) => r.eventId === last), { timeout: 10_000 }).toBe(true);
+    await expect
+      .poll(
+        async () => (await asSystem(site.t.db, (tx) => tx.select().from(ingestQueue))).some((r) => r.eventId === last),
+        { timeout: 10_000 },
+      )
+      .toBe(true);
     expect((await views(site)).map((v) => v.name)).toEqual(["Mine", "Two"]);
   });
 
   test("B328 a page the browser loads ahead counts only once it is opened", async ({ page }) => {
     await page.addInitScript(() => {
-      Object.defineProperty(document, "prerendering", { configurable: true, get: () => !(window as unknown as { opened?: boolean }).opened });
+      Object.defineProperty(document, "prerendering", {
+        configurable: true,
+        get: () => !(window as unknown as { opened?: boolean }).opened,
+      });
     });
     await page.goto(site.origin);
     await page.evaluate(() => (window as unknown as { olanva: { track: Call } }).olanva.track("B328 Early"));

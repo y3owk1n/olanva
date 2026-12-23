@@ -1,5 +1,15 @@
 import { sql } from "drizzle-orm";
-import { anchorKeys, inWorkspace, seal, sourceDays, sourceState, suppressed, violations, type Db, type Tx } from "@olanva/db";
+import {
+  anchorKeys,
+  inWorkspace,
+  seal,
+  sourceDays,
+  sourceState,
+  suppressed,
+  violations,
+  type Db,
+  type Tx,
+} from "@olanva/db";
 import type { Verdict } from "@olanva/config";
 import { lineAad, TAIL_CHANNEL, TAIL_LOCK, toRawLogLine, type Event, type TailSummary } from "@olanva/spec";
 
@@ -19,7 +29,12 @@ export type Ready = {
   // The page source that tracked it (B340).
   via?: string | undefined;
 };
-export type Job = { source: { id: string; workspaceId: string }; receivedAt: Date; ownOrigin: boolean | null; events: Ready[] };
+export type Job = {
+  source: { id: string; workspaceId: string };
+  receivedAt: Date;
+  ownOrigin: boolean | null;
+  events: Ready[];
+};
 type Waiting = { job: Job; done: () => void; failed: (err: unknown) => void };
 
 // Writes of one workspace at a time, and the most events in one.
@@ -85,7 +100,11 @@ export class Writer {
   private async keep(tx: Tx, ws: string, jobs: Job[]): Promise<number> {
     let rows = jobs.flatMap((job) => job.events.map((r) => ({ ...r, job })));
     // An erased person's events go nowhere, counted (B91).
-    const erased = await suppressed(tx, ws, rows.flatMap((r) => r.hashes));
+    const erased = await suppressed(
+      tx,
+      ws,
+      rows.flatMap((r) => r.hashes),
+    );
     if (erased.size) {
       const dropped = new Map<string, { sourceId: string; day: string; n: number }>();
       rows = rows.filter((r) => {
@@ -97,13 +116,19 @@ export class Writer {
       });
       await tx
         .insert(sourceDays)
-        .values([...dropped.values()].map(({ sourceId, day, n }) => ({ workspaceId: ws, sourceId, day, suppressed: n })))
-        .onConflictDoUpdate({ target: [sourceDays.sourceId, sourceDays.day], set: { suppressed: sql`${sourceDays.suppressed} + excluded.suppressed` } });
+        .values(
+          [...dropped.values()].map(({ sourceId, day, n }) => ({ workspaceId: ws, sourceId, day, suppressed: n })),
+        )
+        .onConflictDoUpdate({
+          target: [sourceDays.sourceId, sourceDays.day],
+          set: { suppressed: sql`${sourceDays.suppressed} + excluded.suppressed` },
+        });
     }
     // The first of an id a source sends counts, within these too.
     const key = (source: string, id: string) => `${source}\n${id}`;
     const first = new Map<string, (typeof rows)[number]>();
-    for (const r of rows) if (!first.has(key(r.job.source.id, r.event.messageId))) first.set(key(r.job.source.id, r.event.messageId), r);
+    for (const r of rows)
+      if (!first.has(key(r.job.source.id, r.event.messageId))) first.set(key(r.job.source.id, r.event.messageId), r);
     if (!first.size) return 0;
     // An id seen from this source in the last 24 hours is accepted and dropped (B7). In one order,
     // so two writes with the same ids wait for each other instead of deadlocking.
@@ -121,13 +146,19 @@ export class Writer {
     // In the order the events came, which RETURNING does not promise (B9).
     const kept = [...first.values()].filter((r) => isFresh.has(key(r.job.source.id, r.event.messageId)));
     // Personal fields sealed with the anchor's key, so erasure can shred them (D12, B93).
-    const keys = await anchorKeys(tx, ws, kept.map((r) => r.anchor.value));
+    const keys = await anchorKeys(
+      tx,
+      ws,
+      kept.map((r) => r.anchor.value),
+    );
     const lines = kept.map((r) => {
       const line = toRawLogLine(r.event, ws, r.job.source.id, r.job.receivedAt.toISOString(), r.anchor, r.personal);
-      if (line.pii.enc === "none" && Object.keys(line.pii.data).length) line.pii = seal(line.pii.data, keys.get(r.anchor.value)!, lineAad(line));
+      if (line.pii.enc === "none" && Object.keys(line.pii.data).length)
+        line.pii = seal(line.pii.data, keys.get(r.anchor.value)!, lineAad(line));
       return line;
     });
-    const common = (l: typeof kept) => sql`${uuids(l.map((r) => r.job.source.id))}, ${times(l.map((r) => r.job.receivedAt))}`;
+    const common = (l: typeof kept) =>
+      sql`${uuids(l.map((r) => r.job.source.id))}, ${times(l.map((r) => r.job.receivedAt))}`;
     // A blocked event goes to the raw log only, so the router never sees it (B60).
     const routed = kept.filter((r) => r.verdict.action !== "block");
     if (routed.length)
@@ -135,8 +166,21 @@ export class Writer {
         select ${ws}, s, a, e, b::jsonb, o from unnest(${common(routed)}, ${texts(routed.map((r) => r.event.messageId))}, ${texts(routed.map((r) => JSON.stringify(r.event)))}, ${sql.param(routed.map((r) => r.job.ownOrigin))}::boolean[]) with ordinality x(s, a, e, b, o, n) order by n`);
     await tx.execute(sql`insert into raw_outbox (workspace_id, source_id, received_at, line)
       select ${ws}, s, a, l::jsonb from unnest(${common(kept)}, ${texts(lines.map((l) => JSON.stringify(l)))}) with ordinality x(s, a, l, n) order by n`);
-    await record(tx, ws, kept.map((r, n) => ({ event: r.event.type === "track" ? r.event.event : "", sample: lines[n]!.event, verdict: r.verdict, at: r.job.receivedAt })));
-    await heard(tx, ws, kept.flatMap((r) => (r.via ? [{ id: r.via, at: r.job.receivedAt }] : [])));
+    await record(
+      tx,
+      ws,
+      kept.map((r, n) => ({
+        event: r.event.type === "track" ? r.event.event : "",
+        sample: lines[n]!.event,
+        verdict: r.verdict,
+        at: r.job.receivedAt,
+      })),
+    );
+    await heard(
+      tx,
+      ws,
+      kept.flatMap((r) => (r.via ? [{ id: r.via, at: r.job.receivedAt }] : [])),
+    );
     await this.show(tx, kept);
     return kept.length;
   }
@@ -146,7 +190,13 @@ export class Writer {
   private async show(tx: Tx, kept: { event: Event & { messageId: string }; job: Job }[]): Promise<void> {
     if (performance.now() - this.idleAt < this.idleMs) return;
     const said = kept.map(({ event, job }): string => {
-      const s: TailSummary = { ws: job.source.workspaceId, src: job.source.id, rcv: job.receivedAt.toISOString(), id: event.messageId, type: event.type };
+      const s: TailSummary = {
+        ws: job.source.workspaceId,
+        src: job.source.id,
+        rcv: job.receivedAt.toISOString(),
+        id: event.messageId,
+        type: event.type,
+      };
       if (event.type === "track") s.event = event.event;
       if (event.anonymousId !== undefined) s.anonymousId = event.anonymousId;
       if (event.userId !== undefined) s.userId = event.userId;
@@ -163,20 +213,43 @@ async function heard(tx: Tx, workspaceId: string, from: { id: string; at: Date }
   for (const id of [...new Set(from.map((f) => f.id))].sort()) {
     const ats = from.filter((f) => f.id === id).map((f) => f.at);
     const at = ats.reduce((a, b) => (a > b ? a : b));
-    await tx.insert(sourceDays).values({ workspaceId, sourceId: id, day: at.toISOString().slice(0, 10), received: ats.length }).onConflictDoUpdate({ target: [sourceDays.sourceId, sourceDays.day], set: { received: sql`${sourceDays.received} + excluded.received` } });
-    await tx.insert(sourceState).values({ workspaceId, sourceId: id, lastOkAt: at }).onConflictDoUpdate({ target: sourceState.sourceId, set: { lastOkAt: at } });
+    await tx
+      .insert(sourceDays)
+      .values({ workspaceId, sourceId: id, day: at.toISOString().slice(0, 10), received: ats.length })
+      .onConflictDoUpdate({
+        target: [sourceDays.sourceId, sourceDays.day],
+        set: { received: sql`${sourceDays.received} + excluded.received` },
+      });
+    await tx
+      .insert(sourceState)
+      .values({ workspaceId, sourceId: id, lastOkAt: at })
+      .onConflictDoUpdate({ target: sourceState.sourceId, set: { lastOkAt: at } });
   }
 }
 
 // B63: violations counted per event, rule and day. The sample is the raw log's event, personal fields lifted out.
-async function record(tx: Tx, workspaceId: string, checked: { event: string; sample: unknown; verdict: Verdict; at: Date }[]) {
+async function record(
+  tx: Tx,
+  workspaceId: string,
+  checked: { event: string; sample: unknown; verdict: Verdict; at: Date }[],
+) {
   const rows = new Map<string, typeof violations.$inferInsert>();
   for (const { event, sample, verdict, at } of checked) {
     if (verdict.action === "pass") continue;
     const day = at.toISOString().slice(0, 10);
     for (const v of verdict.violations) {
       const key = `${event}\n${v.rule}\n${day}`;
-      rows.set(key, { workspaceId, event, rule: v.rule, day, action: verdict.action, message: v.message, count: (rows.get(key)?.count ?? 0) + 1, sample, lastSeenAt: at });
+      rows.set(key, {
+        workspaceId,
+        event,
+        rule: v.rule,
+        day,
+        action: verdict.action,
+        message: v.message,
+        count: (rows.get(key)?.count ?? 0) + 1,
+        sample,
+        lastSeenAt: at,
+      });
     }
   }
   if (rows.size === 0) return;
@@ -185,6 +258,12 @@ async function record(tx: Tx, workspaceId: string, checked: { event: string; sam
     .values([...rows].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, r]) => r))
     .onConflictDoUpdate({
       target: [violations.workspaceId, violations.event, violations.rule, violations.day],
-      set: { count: sql`${violations.count} + excluded.count`, action: sql`excluded.action`, message: sql`excluded.message`, sample: sql`excluded.sample`, lastSeenAt: sql`excluded.last_seen_at` },
+      set: {
+        count: sql`${violations.count} + excluded.count`,
+        action: sql`excluded.action`,
+        message: sql`excluded.message`,
+        sample: sql`excluded.sample`,
+        lastSeenAt: sql`excluded.last_seen_at`,
+      },
     });
 }

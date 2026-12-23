@@ -81,27 +81,27 @@ erasures again.
 Measured on 2026-12-22 on a laptop that was busy with other things, with Postgres
 held to 2 processors and 4 GB, one collector and one worker:
 
-| | |
-| --- | --- |
-| Events a second, sustained | 1,000 with room to spare. About 2,500 at most. |
-| From collected to sent | Within 0.6 seconds for 95 in 100, at 1,000 a second |
+|                                       |                                                                        |
+| ------------------------------------- | ---------------------------------------------------------------------- |
+| Events a second, sustained            | 1,000 with room to spare. About 2,500 at most.                         |
+| From collected to sent                | Within 0.6 seconds for 95 in 100, at 1,000 a second                    |
 | Collector's answer, at 1,000 a second | 20 ms typically, 30 to 80 ms for 95 in 100, 50 to 240 ms for 99 in 100 |
-| A tool that takes 2 seconds to answer | Holds up only its own events |
-| Room in Postgres | About 6 GB for each million events kept, with what was sent |
+| A tool that takes 2 seconds to answer | Holds up only its own events                                           |
+| Room in Postgres                      | About 6 GB for each million events kept, with what was sent            |
 
 1,000 a second is far more than most need. 50 million events a month is 19 a
 second on average.
 
 Pages, with 5 million events and 500,000 people in one workspace:
 
-| Page | First time | For the next 5 minutes |
-| --- | --- | --- |
-| Performance, 30 days | 6 seconds | at once |
-| Performance, 90 days | 14 seconds | at once |
-| Journeys, Companies | 4 seconds | at once |
-| Landing pages, 30 days | 3 seconds | at once |
-| What goes where, 30 days | 8 seconds | at once |
-| Everything else | under 3 seconds, most far less | |
+| Page                     | First time                     | For the next 5 minutes |
+| ------------------------ | ------------------------------ | ---------------------- |
+| Performance, 30 days     | 6 seconds                      | at once                |
+| Performance, 90 days     | 14 seconds                     | at once                |
+| Journeys, Companies      | 4 seconds                      | at once                |
+| Landing pages, 30 days   | 3 seconds                      | at once                |
+| What goes where, 30 days | 8 seconds                      | at once                |
+| Everything else          | under 3 seconds, most far less |                        |
 
 A small shop's pages open in well under half a second. To measure a machine of your
 own, see [Contributing](../CONTRIBUTING.md#measure-its-speed).
@@ -122,14 +122,14 @@ Compose file, so put them behind a load balancer on a platform of your own.
 
 ## When something is wrong
 
-| What you see | What to do |
-| --- | --- |
-| No events arrive | Open the site and look for a request to `/_e/v1/batch`. No request means the tag is missing, or the visitor hasn't answered the consent banner. A 404 means the path isn't forwarded. |
-| Signing in fails with the right password | Open the console at exactly `OLANVA_PUBLIC_URL`. |
-| Every visitor has the same address | Set `OLANVA_TRUSTED_PROXIES`. |
-| A tool shows as stopped | Open it under Tools for the reason. Its events wait for up to a day. |
-| Deliveries failed while a tool was down | They retry for a day. After that, send them again with `replay --destination <name> --dead` ([command line](cli.md)). |
-| Saved keys can't be read | `OLANVA_SECRET_KEY` changed. Put the old one back, or paste each key again. |
+| What you see                             | What to do                                                                                                                                                                            |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| No events arrive                         | Open the site and look for a request to `/_e/v1/batch`. No request means the tag is missing, or the visitor hasn't answered the consent banner. A 404 means the path isn't forwarded. |
+| Signing in fails with the right password | Open the console at exactly `OLANVA_PUBLIC_URL`.                                                                                                                                      |
+| Every visitor has the same address       | Set `OLANVA_TRUSTED_PROXIES`.                                                                                                                                                         |
+| A tool shows as stopped                  | Open it under Tools for the reason. Its events wait for up to a day.                                                                                                                  |
+| Deliveries failed while a tool was down  | They retry for a day. After that, send them again with `replay --destination <name> --dead` ([command line](cli.md)).                                                                 |
+| Saved keys can't be read                 | `OLANVA_SECRET_KEY` changed. Put the old one back, or paste each key again.                                                                                                           |
 
 ## Security
 

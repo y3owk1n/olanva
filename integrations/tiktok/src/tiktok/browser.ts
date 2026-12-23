@@ -4,7 +4,24 @@ import { mapTikTok, tiktokProperties, type TikTokSettings } from "./map.js";
 type Ttq = unknown[] & Record<string, any>;
 const w = globalThis as unknown as { ttq?: Ttq; TiktokAnalyticsObject?: string };
 const SCRIPT = "https://analytics.tiktok.com/i18n/pixel/events.js";
-const METHODS = ["page", "track", "identify", "instances", "debug", "on", "off", "once", "ready", "alias", "group", "enableCookie", "disableCookie", "holdConsent", "revokeConsent", "grantConsent"];
+const METHODS = [
+  "page",
+  "track",
+  "identify",
+  "instances",
+  "debug",
+  "on",
+  "off",
+  "once",
+  "ready",
+  "alias",
+  "group",
+  "enableCookie",
+  "disableCookie",
+  "holdConsent",
+  "revokeConsent",
+  "grantConsent",
+];
 
 // The queue TikTok's base code makes, so calls before the script loads wait in it.
 function ttq(): Ttq {
@@ -33,7 +50,13 @@ export const part: BrowserPart<TikTokSettings> = {
     q["_i"][s.pixelCode] = [];
     q["_i"][s.pixelCode]._u = SCRIPT;
     q["_t"] = { ...q["_t"], [s.pixelCode]: Date.now() };
-    q["_o"] = { ...q["_o"], [s.pixelCode]: { historyObserver: false, ...((navigator as { globalPrivacyControl?: boolean }).globalPrivacyControl && { limited_data_use: true }) } };
+    q["_o"] = {
+      ...q["_o"],
+      [s.pixelCode]: {
+        historyObserver: false,
+        ...((navigator as { globalPrivacyControl?: boolean }).globalPrivacyControl && { limited_data_use: true }),
+      },
+    };
     await loadScript(`${SCRIPT}?sdkid=${encodeURIComponent(s.pixelCode)}&lib=ttq`);
   },
   consent(allowed) {
@@ -46,6 +69,8 @@ export const part: BrowserPart<TikTokSettings> = {
     if (event.type === "page") return void pixel["page"]();
     const p = mapTikTok(event, s);
     if (!p) return;
-    pixel["track"](p.event, tiktokProperties((event["properties"] ?? {}) as Record<string, unknown>), { event_id: p.event_id });
+    pixel["track"](p.event, tiktokProperties((event["properties"] ?? {}) as Record<string, unknown>), {
+      event_id: p.event_id,
+    });
   },
 };

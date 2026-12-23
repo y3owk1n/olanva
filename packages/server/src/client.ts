@@ -1,7 +1,6 @@
 import { clientIp, decodeOlConsent, decodeOlId, parseCookies, vendorCookies, type IpOptions } from "@olanva/cookies";
 import { deriveEventId, uuidv7 } from "@olanva/ids";
 
-
 export const VERSION = "0.0.0";
 
 export type OlanvaOptions = {
@@ -39,9 +38,15 @@ type Plan = OlanvaTrackingPlan;
 // track's arguments: once the plan is typed, a planned name and its properties.
 export type TrackArgs<O> = keyof Plan extends never
   ? [event: string, properties?: Props, opts?: O]
-  : { [E in keyof Plan]: {} extends Plan[E] ? [event: E, properties?: Plan[E], opts?: O] : [event: E, properties: Plan[E], opts?: O] }[keyof Plan];
+  : {
+      [E in keyof Plan]: {} extends Plan[E]
+        ? [event: E, properties?: Plan[E], opts?: O]
+        : [event: E, properties: Plan[E], opts?: O];
+    }[keyof Plan];
 // The same, with the options a call outside a request must carry.
-export type TrackWithArgs<O> = keyof Plan extends never ? [event: string, properties: Props, o: O] : { [E in keyof Plan]: [event: E, properties: Plan[E], o: O] }[keyof Plan];
+export type TrackWithArgs<O> = keyof Plan extends never
+  ? [event: string, properties: Props, o: O]
+  : { [E in keyof Plan]: [event: E, properties: Plan[E], o: O] }[keyof Plan];
 
 type Out = Props & { messageId: string; type: string };
 
@@ -125,7 +130,8 @@ export function createOlanva(opts: OlanvaOptions) {
   }
 
   function enqueue(type: string, fields: Props, o: EventOptions, eventName?: string, fallbackId?: string): string {
-    if (o.userId === undefined && o.anonymousId === undefined) throw new Error("olanva: an event needs a userId or anonymousId");
+    if (o.userId === undefined && o.anonymousId === undefined)
+      throw new Error("olanva: an event needs a userId or anonymousId");
     let messageId: string;
     if (o.dedupKey !== undefined) {
       if (!opts.workspaceId) throw new Error("olanva: a dedupKey needs the workspaceId option");
@@ -133,7 +139,8 @@ export function createOlanva(opts: OlanvaOptions) {
     } else messageId = fallbackId ?? uuidv7();
     const ts = o.timestamp === undefined ? new Date() : new Date(o.timestamp);
     const context: Props = { ...o.context, library: { name: "@olanva/server", version: VERSION } };
-    if (o.consent) context["consent"] = { purposes: o.consent.purposes, signals: o.consent.answered ? { answered: true } : {} };
+    if (o.consent)
+      context["consent"] = { purposes: o.consent.purposes, signals: o.consent.answered ? { answered: true } : {} };
     queue.push({
       type,
       ...fields,
@@ -216,7 +223,8 @@ export function createOlanva(opts: OlanvaOptions) {
 
   return {
     fromRequest,
-    track: (...[event, properties, o]: TrackWithArgs<EventOptions>) => enqueue("track", { event, properties }, o, event),
+    track: (...[event, properties, o]: TrackWithArgs<EventOptions>) =>
+      enqueue("track", { event, properties }, o, event),
     identify: (traits: Props, o: EventOptions) => enqueue("identify", { traits }, o),
     page: (name: string | undefined, properties: Props, o: EventOptions) =>
       enqueue("page", { ...(name === undefined ? {} : { name }), properties }, o),
@@ -231,7 +239,12 @@ export function createOlanva(opts: OlanvaOptions) {
 function pageOf(req: AnyRequest, get: (name: string) => string | undefined): string | undefined {
   const host = get("x-forwarded-host")?.split(",")[0]!.trim() || get("host");
   const asked = (req as { url?: string }).url;
-  const at = asked && URL.canParse(asked) ? new URL(asked) : host && asked?.startsWith("/") && URL.canParse(`https://${host}${asked}`) ? new URL(`https://${host}${asked}`) : undefined;
+  const at =
+    asked && URL.canParse(asked)
+      ? new URL(asked)
+      : host && asked?.startsWith("/") && URL.canParse(`https://${host}${asked}`)
+        ? new URL(`https://${host}${asked}`)
+        : undefined;
   const from = get("referer");
   const own = new Set([host, at?.host]);
   if (from && URL.canParse(from) && own.has(new URL(from).host)) return from;

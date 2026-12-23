@@ -34,7 +34,14 @@ async function alike(tx: Tx, ws: string): Promise<{ a: string; b: string; why: W
         and not exists (select 1 from kept_apart k where k.workspace_id = ${ws} and k.a = least(x.profile_id, y.profile_id) and k.b = greatest(x.profile_id, y.profile_id))
       order by 1, 2, (r.a_type = 'anonymous_id' or r.b_type = 'anonymous_id'), r.last_seen_at desc
       limit 200`)
-  ).rows.map((r) => ({ a: r.a, b: r.b, why: { kind: r.type === "email" || r.type === "phone" ? r.type : r.type === "anonymous_id" ? "browser" : "id", value: r.value } as Why }));
+  ).rows.map((r) => ({
+    a: r.a,
+    b: r.b,
+    why: {
+      kind: r.type === "email" || r.type === "phone" ? r.type : r.type === "anonymous_id" ? "browser" : "id",
+      value: r.value,
+    } as Why,
+  }));
   // The same full name, where one has no email, or both emails start alike, such as at work and at home.
   const named = (
     await tx.execute<{ a: string; b: string; name: string }>(sql`
@@ -54,19 +61,33 @@ async function alike(tx: Tx, ws: string): Promise<{ a: string; b: string; why: W
   ).rows.map((r) => ({ a: r.a, b: r.b, why: { kind: "name", value: r.name } as Why }));
   const rank = (w: Why) => ["email", "phone", "id", "name", "browser"].indexOf(w.kind);
   const seen = new Set<string>();
-  return [...refused, ...named].sort((x, y) => rank(x.why) - rank(y.why)).filter((p) => !seen.has(p.a + p.b) && seen.add(p.a + p.b));
+  return [...refused, ...named]
+    .sort((x, y) => rank(x.why) - rank(y.why))
+    .filter((p) => !seen.has(p.a + p.b) && seen.add(p.a + p.b));
 }
 
 // Each person as a card shows them: what to call them, what they are worth and when they were here.
 async function cards(tx: Tx, ws: string, ids: string[]) {
   if (!ids.length) return { currency: null, people: new Map<string, never>() };
   const { currency } = await reportingCurrency(tx, ws);
-  const list = sql.join(ids.map((i) => sql`${i}::uuid`), sql`, `);
+  const list = sql.join(
+    ids.map((i) => sql`${i}::uuid`),
+    sql`, `,
+  );
   const [names, worth, seen] = await Promise.all([
     labels(tx, ws, ids),
-    tx.execute<{ id: string; spent: number; orders: number }>(sql`select r.profile_id::text as id, coalesce(sum(${kept(ws, currency)}), 0)::float8 as spent, coalesce(sum(r.count) filter (where r.event <> 'Order Refunded'), 0)::int as orders
+    tx.execute<{
+      id: string;
+      spent: number;
+      orders: number;
+    }>(sql`select r.profile_id::text as id, coalesce(sum(${kept(ws, currency)}), 0)::float8 as spent, coalesce(sum(r.count) filter (where r.event <> 'Order Refunded'), 0)::int as orders
       from rollups r where r.workspace_id = ${ws} and r.profile_id in (${list}) and r.event in ${MONEY} group by 1`),
-    tx.execute<{ id: string; at: string; emails: string[] | null; browsers: number }>(sql`select i.profile_id::text as id, max(i.last_seen) as at, array_agg(i.value order by i.value) filter (where i.type = 'email') as emails, count(*) filter (where i.type = 'anonymous_id')::int as browsers
+    tx.execute<{
+      id: string;
+      at: string;
+      emails: string[] | null;
+      browsers: number;
+    }>(sql`select i.profile_id::text as id, max(i.last_seen) as at, array_agg(i.value order by i.value) filter (where i.type = 'email') as emails, count(*) filter (where i.type = 'anonymous_id')::int as browsers
       from identifiers i where i.workspace_id = ${ws} and i.profile_id in (${list}) group by 1`),
   ]);
   return {
@@ -75,7 +96,17 @@ async function cards(tx: Tx, ws: string, ids: string[]) {
       names.map((n) => {
         const w = worth.rows.find((r) => r.id === n.id);
         const s = seen.rows.find((r) => r.id === n.id);
-        return [n.id, { ...n, emails: s?.emails ?? [], browsers: s?.browsers ?? 0, spent: Math.max(0, w?.spent ?? 0), orders: w?.orders ?? 0, lastSeenAt: s ? new Date(s.at).toISOString() : null }];
+        return [
+          n.id,
+          {
+            ...n,
+            emails: s?.emails ?? [],
+            browsers: s?.browsers ?? 0,
+            spent: Math.max(0, w?.spent ?? 0),
+            orders: w?.orders ?? 0,
+            lastSeenAt: s ? new Date(s.at).toISOString() : null,
+          },
+        ];
       }),
     ),
   };
@@ -96,7 +127,15 @@ export function peopleRoutes(deps: ApiDeps) {
     const ws = c.get("member").workspaceId;
     const out = await c.get("ws")(async (tx) => {
       const [n, pairs, apart] = await Promise.all([
-        tx.execute<{ known: number; visitors: number; emails: number; phones: number; accounts: number; browsers: number; several: number }>(sql`
+        tx.execute<{
+          known: number;
+          visitors: number;
+          emails: number;
+          phones: number;
+          accounts: number;
+          browsers: number;
+          several: number;
+        }>(sql`
           with p as (select profile_id, count(*) filter (where type = 'email')::int as emails, count(*) filter (where type = 'phone')::int as phones, count(*) filter (where type not in ('email', 'phone', 'anonymous_id'))::int as accounts, count(*) filter (where type = 'anonymous_id')::int as browsers
             from identifiers where workspace_id = ${ws} group by 1)
           select count(*) filter (where emails + phones + accounts > 0)::int as known, count(*) filter (where emails + phones + accounts = 0)::int as visitors,
@@ -107,7 +146,13 @@ export function peopleRoutes(deps: ApiDeps) {
       ]);
       const shown = pairs.slice(0, SHOWN);
       const { currency, people } = await cards(tx, ws, [...new Set(shown.flatMap((p) => [p.a, p.b]))]);
-      return { ...n.rows[0]!, apart: apart.rows[0]!.n, currency, more: pairs.length - shown.length, alike: shown.map((p) => ({ why: p.why, a: people.get(p.a)!, b: people.get(p.b)! })) };
+      return {
+        ...n.rows[0]!,
+        apart: apart.rows[0]!.n,
+        currency,
+        more: pairs.length - shown.length,
+        alike: shown.map((p) => ({ why: p.why, a: people.get(p.a)!, b: people.get(p.b)! })),
+      };
     });
     return c.json(out);
   });
@@ -127,7 +172,11 @@ export function peopleRoutes(deps: ApiDeps) {
     need(m, "edit");
     const { a, b } = await body(c.req.raw, pair);
     const done = await c.get("ws")(async (tx) => {
-      const r = await joinPeople({ tx, ws: m.workspaceId, config: (await published(tx, m.workspaceId)).config, now: deps.now() }, a, b);
+      const r = await joinPeople(
+        { tx, ws: m.workspaceId, config: (await published(tx, m.workspaceId)).config, now: deps.now() },
+        a,
+        b,
+      );
       if (r) await audit(tx, m.workspaceId, c.get("actor"), deps.now(), "people.join", r.id);
       return r;
     });
@@ -140,7 +189,17 @@ export function peopleRoutes(deps: ApiDeps) {
     need(m, "edit");
     const { a, b } = await body(c.req.raw, pair);
     const ok = await c.get("ws")(async (tx) => {
-      const r = await keepApart({ tx, ws: m.workspaceId, config: (await published(tx, m.workspaceId)).config, now: deps.now(), actor: c.get("actor").userId }, a, b);
+      const r = await keepApart(
+        {
+          tx,
+          ws: m.workspaceId,
+          config: (await published(tx, m.workspaceId)).config,
+          now: deps.now(),
+          actor: c.get("actor").userId,
+        },
+        a,
+        b,
+      );
       if (r) await audit(tx, m.workspaceId, c.get("actor"), deps.now(), "people.apart", a);
       return r;
     });
@@ -154,10 +213,29 @@ export function peopleRoutes(deps: ApiDeps) {
     need(m, "edit");
     const id = uuid.safeParse(c.req.param("id"));
     if (!id.success) throw new ApiError(404, "no such profile");
-    const b = await body(c.req.raw, z.strictObject({ identifiers: z.array(z.strictObject({ type: z.string().regex(ID_TYPE), value: z.string().min(1).max(320) })).min(1).max(200), dry: z.boolean().default(false) }));
+    const b = await body(
+      c.req.raw,
+      z.strictObject({
+        identifiers: z
+          .array(z.strictObject({ type: z.string().regex(ID_TYPE), value: z.string().min(1).max(320) }))
+          .min(1)
+          .max(200),
+        dry: z.boolean().default(false),
+      }),
+    );
     const done = await c
       .get("ws")(async (tx) => {
-        const r = await splitPerson({ tx, ws: m.workspaceId, config: (await published(tx, m.workspaceId)).config, now: deps.now(), actor: c.get("actor").userId }, id.data, b.identifiers);
+        const r = await splitPerson(
+          {
+            tx,
+            ws: m.workspaceId,
+            config: (await published(tx, m.workspaceId)).config,
+            now: deps.now(),
+            actor: c.get("actor").userId,
+          },
+          id.data,
+          b.identifiers,
+        );
         // Counted by doing it, then undone.
         if (r && b.dry) throw new Dry(r);
         if (r) await audit(tx, m.workspaceId, c.get("actor"), deps.now(), "people.split", r.id);
@@ -178,16 +256,36 @@ export function peopleRoutes(deps: ApiDeps) {
     const id = uuid.safeParse(c.req.param("id"));
     if (!id.success) throw new ApiError(404, "no such profile");
     const rows = await c.get("ws")(async (tx) => {
-      const ids = (await tx.execute<{ type: string; value: string; at: string; event_id: string | null }>(sql`select i.type, i.value, i.first_seen as at, i.event_id from identifiers i
-        join profiles p on p.workspace_id = i.workspace_id and p.id = ${id.data} where i.workspace_id = ${ws} and i.profile_id = coalesce(p.merged_into, p.id) order by i.first_seen, i.type limit 200`)).rows;
+      const ids = (
+        await tx.execute<{
+          type: string;
+          value: string;
+          at: string;
+          event_id: string | null;
+        }>(sql`select i.type, i.value, i.first_seen as at, i.event_id from identifiers i
+        join profiles p on p.workspace_id = i.workspace_id and p.id = ${id.data} where i.workspace_id = ${ws} and i.profile_id = coalesce(p.merged_into, p.id) order by i.first_seen, i.type limit 200`)
+      ).rows;
       const found = ids.some((i) => i.event_id)
         ? await tx
             .select({ eventId: events.eventId, type: events.type, name: events.name, source: sources.name })
             .from(events)
             .innerJoin(sources, eq(sources.id, events.sourceId))
-            .where(and(eq(events.workspaceId, ws), inArray(events.eventId, ids.flatMap((i) => i.event_id ?? []))))
+            .where(
+              and(
+                eq(events.workspaceId, ws),
+                inArray(
+                  events.eventId,
+                  ids.flatMap((i) => i.event_id ?? []),
+                ),
+              ),
+            )
         : [];
-      return ids.map((i) => ({ type: i.type, value: i.value, at: new Date(i.at).toISOString(), by: found.find((e) => e.eventId === i.event_id) ?? null }));
+      return ids.map((i) => ({
+        type: i.type,
+        value: i.value,
+        at: new Date(i.at).toISOString(),
+        by: found.find((e) => e.eventId === i.event_id) ?? null,
+      }));
     });
     return c.json({ ties: rows });
   });

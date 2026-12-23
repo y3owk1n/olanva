@@ -1,7 +1,17 @@
 import { useRef, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, CircleCheck, FileSpreadsheet, Megaphone, PencilLine, Plug, TriangleAlert, Upload, X } from "lucide-react";
+import {
+  ArrowRight,
+  CircleCheck,
+  FileSpreadsheet,
+  Megaphone,
+  PencilLine,
+  Plug,
+  TriangleAlert,
+  Upload,
+  X,
+} from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/app/shell";
 import { Confirm } from "@/components/confirm";
@@ -10,7 +20,14 @@ import { DayOrderAsk, type DayOrder } from "@/components/day-order";
 import { Logo } from "@/components/logo";
 import { Reveal } from "@/components/reveal";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -24,8 +41,28 @@ import { cn } from "@/lib/utils";
 import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
 
 type Amount = { currency: string; amount: number };
-type Platform = { platform: string; module: string | null; accounts: { id: string; name: string; readAt: string | null; error: string | null }[]; spend: number; unrated: Amount[]; added: string | null };
-type Costs = { currency: string | null; platforms: Platform[]; added: { source: string; platform: string; id: string; campaign: string; currency: string; amount: number; from: string; to: string }[] };
+type Platform = {
+  platform: string;
+  module: string | null;
+  accounts: { id: string; name: string; readAt: string | null; error: string | null }[];
+  spend: number;
+  unrated: Amount[];
+  added: string | null;
+};
+type Costs = {
+  currency: string | null;
+  platforms: Platform[];
+  added: {
+    source: string;
+    platform: string;
+    id: string;
+    campaign: string;
+    currency: string;
+    amount: number;
+    from: string;
+    to: string;
+  }[];
+};
 type Role = "campaign" | "cost" | "day" | "until" | "id" | "currency" | "clicks" | "impressions";
 type Preview = {
   header: string[];
@@ -45,14 +82,23 @@ type Preview = {
 };
 
 const local = (at: number) => new Date(at - new Date(at).getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
-const day = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("en", { month: "short", day: "numeric", ...(d.slice(0, 4) !== local(Date.now()).slice(0, 4) && { year: "numeric" }) });
+const day = (d: string) =>
+  new Date(`${d}T12:00:00`).toLocaleDateString("en", {
+    month: "short",
+    day: "numeric",
+    ...(d.slice(0, 4) !== local(Date.now()).slice(0, 4) && { year: "numeric" }),
+  });
 const days = (from: string, to: string) => (from === to ? day(from) : `${day(from)} to ${day(to)}`);
 const named = (p: string) => (p === "other" ? "Everything else" : `${PLATFORM[p]} Ads`);
 
 // B272: what each platform's ads cost and how that comes in, connected, by file or written down.
 export function AdCostsPage() {
   const { ws, path } = useWorkspace();
-  const q = useQuery({ queryKey: ["ad-costs", path], queryFn: () => get<Costs>(`${path}/spend`), refetchInterval: 30_000 });
+  const q = useQuery({
+    queryKey: ["ad-costs", path],
+    queryFn: () => get<Costs>(`${path}/spend`),
+    refetchInterval: 30_000,
+  });
   const [params, setParams] = useSearchParams();
   const upload = params.get("upload");
   const [hand, setHand] = useAsked("hand");
@@ -62,7 +108,10 @@ export function AdCostsPage() {
   const a = q.data;
   const most = Math.max(1, ...(a?.platforms.map((p) => p.spend) ?? []));
   const using = (p: Platform) => p.accounts.length > 0 || p.added !== null;
-  const mine = a?.platforms.filter((p) => p.platform !== "other" || using(p)).sort((x, y) => Number(using(y)) - Number(using(x)) || y.spend - x.spend) ?? [];
+  const mine =
+    a?.platforms
+      .filter((p) => p.platform !== "other" || using(p))
+      .sort((x, y) => Number(using(y)) - Number(using(x)) || y.spend - x.spend) ?? [];
   return (
     <>
       <PageHeader title="Ad costs" lede="What you spend to be seen, so Performance can show what it gives back." />
@@ -85,20 +134,39 @@ export function AdCostsPage() {
             </div>
             <ul className="divide-y rounded-xl border bg-card" aria-label="Ad platforms">
               {mine.map((p) => (
-                <li key={p.platform} className="grid items-center gap-x-6 gap-y-3 px-5 py-4 md:grid-cols-[14rem_minmax(0,1fr)_auto]">
+                <li
+                  key={p.platform}
+                  className="grid items-center gap-x-6 gap-y-3 px-5 py-4 md:grid-cols-[14rem_minmax(0,1fr)_auto]"
+                >
                   <div className="flex items-center gap-3">
-                    <Logo name={p.platform} title={named(p.platform)} icon={p.platform === "other" ? Megaphone : undefined} className={cn(!using(p) && "opacity-55 grayscale")} />
+                    <Logo
+                      name={p.platform}
+                      title={named(p.platform)}
+                      icon={p.platform === "other" ? Megaphone : undefined}
+                      className={cn(!using(p) && "opacity-55 grayscale")}
+                    />
                     <div>
-                      <p className={cn("font-semibold", !using(p) && "font-medium text-muted-foreground")}>{named(p.platform)}</p>
+                      <p className={cn("font-semibold", !using(p) && "font-medium text-muted-foreground")}>
+                        {named(p.platform)}
+                      </p>
                       <How p={p} />
                     </div>
                   </div>
                   {using(p) ? (
                     <div className="flex min-w-0 items-center gap-3">
-                      <span aria-hidden className="h-3 rounded-r-sm bg-flow transition-[width] duration-500 ease-out" style={{ width: `${Math.max(p.spend ? 0.5 : 0, (p.spend / most) * 70)}%` }} />
+                      <span
+                        aria-hidden
+                        className="h-3 rounded-r-sm bg-flow transition-[width] duration-500 ease-out"
+                        style={{ width: `${Math.max(p.spend ? 0.5 : 0, (p.spend / most) * 70)}%` }}
+                      />
                       <span className="whitespace-nowrap">
                         <span className="text-lg font-semibold">{money(p.spend, a.currency)}</span>
-                        {p.unrated.length > 0 && <span className="text-sm text-caution"> and {p.unrated.map((u) => money(u.amount, u.currency)).join(", ")} with no rate</span>}
+                        {p.unrated.length > 0 && (
+                          <span className="text-sm text-caution">
+                            {" "}
+                            and {p.unrated.map((u) => money(u.amount, u.currency)).join(", ")} with no rate
+                          </span>
+                        )}
                       </span>
                     </div>
                   ) : (
@@ -107,13 +175,22 @@ export function AdCostsPage() {
                   <div className="flex flex-wrap gap-2 md:justify-end">
                     {p.module && !p.accounts.length && can(ws, "manage") && (
                       <Button asChild size="sm" variant="outline">
-                        <Link to={`../sources?add=${p.module}`} relative="path" aria-label={`Connect ${named(p.platform)}`}>
+                        <Link
+                          to={`../sources?add=${p.module}`}
+                          relative="path"
+                          aria-label={`Connect ${named(p.platform)}`}
+                        >
                           <Plug /> Connect
                         </Link>
                       </Button>
                     )}
                     {edit && !p.accounts.length && p.platform !== "other" && (
-                      <Button size="sm" variant="outline" onClick={() => open(p.platform)} aria-label={`Upload a file from ${named(p.platform)}`}>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => open(p.platform)}
+                        aria-label={`Upload a file from ${named(p.platform)}`}
+                      >
                         <Upload /> Upload a file
                       </Button>
                     )}
@@ -130,10 +207,14 @@ export function AdCostsPage() {
             </ul>
           </section>
           {edit && (
-            <section aria-label="Costs from anywhere else" className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl border border-dashed px-5 py-4">
+            <section
+              aria-label="Costs from anywhere else"
+              className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl border border-dashed px-5 py-4"
+            >
               <PencilLine className="size-5 shrink-0 text-muted-foreground" aria-hidden />
               <p className="min-w-0 flex-1 basis-72">
-                <span className="font-semibold">Paid an influencer, a podcast or for a billboard?</span> Write down what it cost, and see what it brought next to your ads.
+                <span className="font-semibold">Paid an influencer, a podcast or for a billboard?</span> Write down what
+                it cost, and see what it brought next to your ads.
               </p>
               <div className="flex flex-wrap gap-2">
                 <Button variant="outline" onClick={() => setHand(true)}>
@@ -149,7 +230,9 @@ export function AdCostsPage() {
         </div>
       )}
       <Dialog open={!!upload && edit && upload in PLATFORM} onOpenChange={(x) => !x && open(null)}>
-        <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-2xl">{upload && <FromFile key={upload} platform={upload} close={() => open(null)} />}</DialogContent>
+        <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-2xl">
+          {upload && <FromFile key={upload} platform={upload} close={() => open(null)} />}
+        </DialogContent>
       </Dialog>
       <Dialog open={hand} onOpenChange={setHand}>
         <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-xl">
@@ -164,10 +247,19 @@ export function AdCostsPage() {
 function How({ p }: { p: Platform }) {
   const wrong = p.accounts.find((a) => a.error);
   if (wrong) return <p className="text-sm text-fault">The last read failed</p>;
-  if (p.accounts.length) return <p className="text-sm text-muted-foreground">{p.accounts[0]!.readAt ? `Connected, read ${ago(p.accounts[0]!.readAt)}` : "Connected, reading now"}</p>;
+  if (p.accounts.length)
+    return (
+      <p className="text-sm text-muted-foreground">
+        {p.accounts[0]!.readAt ? `Connected, read ${ago(p.accounts[0]!.readAt)}` : "Connected, reading now"}
+      </p>
+    );
   if (!p.added) return <p className="text-sm text-muted-foreground">Not added</p>;
   const old = p.platform !== "other" && p.added < local(Date.now() - 3 * 86_400_000);
-  return <p className={cn("text-sm", old ? "text-caution" : "text-muted-foreground")}>{p.added > local(Date.now()) ? "Added" : `Added up to ${day(p.added)}`}</p>;
+  return (
+    <p className={cn("text-sm", old ? "text-caution" : "text-muted-foreground")}>
+      {p.added > local(Date.now()) ? "Added" : `Added up to ${day(p.added)}`}
+    </p>
+  );
 }
 
 function Added({ list, edit }: { list: Costs["added"]; edit: boolean }) {
@@ -199,7 +291,12 @@ function Added({ list, edit }: { list: Costs["added"]; edit: boolean }) {
             </p>
             <p className="font-medium">{money(x.amount, x.currency)}</p>
             {edit && (
-              <Confirm title={`Remove what ${x.campaign} cost?`} description="Performance stops counting it, for every day it was for." action="Remove" onConfirm={() => void remove(x)}>
+              <Confirm
+                title={`Remove what ${x.campaign} cost?`}
+                description="Performance stops counting it, for every day it was for."
+                action="Remove"
+                onConfirm={() => void remove(x)}
+              >
                 <Button variant="ghost" size="icon" aria-label={`Remove ${x.campaign}`}>
                   <X />
                 </Button>
@@ -227,20 +324,38 @@ const NONE = " none";
 // A spreadsheet's text. Some ad tools and Excel write it as UTF-16.
 async function textOf(f: File) {
   const bytes = new Uint8Array(await f.arrayBuffer());
-  const mark = bytes[0] === 0xff && bytes[1] === 0xfe ? "utf-16le" : bytes[0] === 0xfe && bytes[1] === 0xff ? "utf-16be" : "utf-8";
+  const mark =
+    bytes[0] === 0xff && bytes[1] === 0xfe ? "utf-16le" : bytes[0] === 0xfe && bytes[1] === 0xff ? "utf-16be" : "utf-8";
   return new TextDecoder(mark).decode(bytes);
 }
 
-function Period({ value, onChange }: { value: { from: string; to: string }; onChange: (p: { from: string; to: string }) => void }) {
+function Period({
+  value,
+  onChange,
+}: {
+  value: { from: string; to: string };
+  onChange: (p: { from: string; to: string }) => void;
+}) {
   return (
     <div className="grid grid-cols-2 gap-4">
       <Field>
         <FieldLabel htmlFor="from">First day</FieldLabel>
-        <Input id="from" type="date" value={value.from} onChange={(e) => onChange({ ...value, from: e.target.value })} />
+        <Input
+          id="from"
+          type="date"
+          value={value.from}
+          onChange={(e) => onChange({ ...value, from: e.target.value })}
+        />
       </Field>
       <Field>
         <FieldLabel htmlFor="to">Last day</FieldLabel>
-        <Input id="to" type="date" value={value.to} min={value.from} onChange={(e) => onChange({ ...value, to: e.target.value })} />
+        <Input
+          id="to"
+          type="date"
+          value={value.to}
+          min={value.from}
+          onChange={(e) => onChange({ ...value, to: e.target.value })}
+        />
       </Field>
     </div>
   );
@@ -252,7 +367,12 @@ function FromFile({ platform, close }: { platform: string; close: () => void }) 
   const qc = useQueryClient();
   const [file, setFile] = useState<{ name: string; text: string }>();
   const [over, setOver] = useState(false);
-  const [spec, setSpec] = useState<{ columns?: Preview["columns"]; currency?: string; dates?: DayOrder; period?: { from: string; to: string } }>({});
+  const [spec, setSpec] = useState<{
+    columns?: Preview["columns"];
+    currency?: string;
+    dates?: DayOrder;
+    period?: { from: string; to: string };
+  }>({});
   const [p, setPreview] = useState<Preview>();
   // Kept once asked, so the answer can be changed.
   const [asked, setAsked] = useState<{ dates?: string; period?: true }>({});
@@ -264,15 +384,24 @@ function FromFile({ platform, close }: { platform: string; close: () => void }) 
   // Read again after every answer, so what is shown is what goes in.
   async function look(f: typeof file, next: typeof spec) {
     setSpec(next);
-    if (next.period && !(next.period.from && next.period.to && next.period.from <= next.period.to)) return setProblem("Pick a first day and a last day after it.");
+    if (next.period && !(next.period.from && next.period.to && next.period.from <= next.period.to))
+      return setProblem("Pick a first day and a last day after it.");
     const turn = ++latest.current;
     setBusy(true);
     setProblem("");
     try {
-      const seen = await call<Preview>("POST", `${path}/spend/preview`, { csv: f!.text, file: f!.name, spec: { platform, ...next } });
+      const seen = await call<Preview>("POST", `${path}/spend/preview`, {
+        csv: f!.text,
+        file: f!.name,
+        spec: { platform, ...next },
+      });
       if (turn !== latest.current) return;
       setPreview(seen);
-      setAsked((a) => ({ ...a, ...(seen.ask && { dates: seen.ask }), ...(seen.needs.includes("period") && { period: true as const }) }));
+      setAsked((a) => ({
+        ...a,
+        ...(seen.ask && { dates: seen.ask }),
+        ...(seen.needs.includes("period") && { period: true as const }),
+      }));
       // A file with no days most often covers the last month, so that is offered and not left empty.
       if (seen.needs.includes("period") && !next.period) void look(f, { ...next, period: lastMonth() });
     } catch (err) {
@@ -293,7 +422,13 @@ function FromFile({ platform, close }: { platform: string; close: () => void }) 
   async function add() {
     setBusy(true);
     try {
-      setDone(await call("POST", `${path}/spend`, { csv: file!.text, file: file!.name, spec: { platform, ...spec, ...(p!.currency && { currency: spec.currency ?? p!.currency }) } }));
+      setDone(
+        await call("POST", `${path}/spend`, {
+          csv: file!.text,
+          file: file!.name,
+          spec: { platform, ...spec, ...(p!.currency && { currency: spec.currency ?? p!.currency }) },
+        }),
+      );
       void qc.invalidateQueries({ queryKey: ["ad-costs", path] });
       void qc.invalidateQueries({ queryKey: ["performance"] });
     } catch (err) {
@@ -311,7 +446,9 @@ function FromFile({ platform, close }: { platform: string; close: () => void }) 
         <p className="text-xl font-semibold">
           {plural(done.campaigns, "campaign")} over {plural(done.days, "day")} added
         </p>
-        <p className="max-w-[44ch] text-muted-foreground">Upload a newer file any time. Days it has again are replaced, never counted twice.</p>
+        <p className="max-w-[44ch] text-muted-foreground">
+          Upload a newer file any time. Days it has again are replaced, never counted twice.
+        </p>
         <div className="mt-3 flex flex-wrap justify-center gap-2">
           <Button variant="outline" onClick={close}>
             Done
@@ -331,8 +468,14 @@ function FromFile({ platform, close }: { platform: string; close: () => void }) 
   return (
     <div className="grid gap-6">
       <DialogHeader>
-        <DialogTitle className="text-xl">{platform === "other" ? "Upload a list of costs" : `Upload ${named(platform)} costs`}</DialogTitle>
-        <DialogDescription>{platform === "other" ? "A CSV with a campaign or name, a cost and a day on each row." : `Export your campaigns from ${named(platform)} as CSV, split by day.`}</DialogDescription>
+        <DialogTitle className="text-xl">
+          {platform === "other" ? "Upload a list of costs" : `Upload ${named(platform)} costs`}
+        </DialogTitle>
+        <DialogDescription>
+          {platform === "other"
+            ? "A CSV with a campaign or name, a cost and a day on each row."
+            : `Export your campaigns from ${named(platform)} as CSV, split by day.`}
+        </DialogDescription>
       </DialogHeader>
       <label
         onDragOver={(e) => (e.preventDefault(), setOver(true))}
@@ -342,18 +485,39 @@ function FromFile({ platform, close }: { platform: string; close: () => void }) 
           setOver(false);
           void choose(e.dataTransfer.files[0]);
         }}
-        className={cn("flex cursor-pointer items-center justify-center gap-3 rounded-lg border-2 border-dashed px-4 text-center transition-colors duration-150 hover:bg-accent/50 has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50", file ? "py-4" : "flex-col py-10", over && "border-flow bg-flow-soft")}
+        className={cn(
+          "flex cursor-pointer items-center justify-center gap-3 rounded-lg border-2 border-dashed px-4 text-center transition-colors duration-150 hover:bg-accent/50 has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50",
+          file ? "py-4" : "flex-col py-10",
+          over && "border-flow bg-flow-soft",
+        )}
       >
-        {file ? <FileSpreadsheet className="size-5 text-flow" aria-hidden /> : <Upload className="size-7 text-muted-foreground" aria-hidden />}
+        {file ? (
+          <FileSpreadsheet className="size-5 text-flow" aria-hidden />
+        ) : (
+          <Upload className="size-7 text-muted-foreground" aria-hidden />
+        )}
         <span>
           <span className="font-medium">{file ? file.name : "Drop the CSV file here, or choose it"}</span>
-          {file && <span className="ml-2 text-sm text-muted-foreground underline underline-offset-4">Choose another</span>}
+          {file && (
+            <span className="ml-2 text-sm text-muted-foreground underline underline-offset-4">Choose another</span>
+          )}
         </span>
-        <input type="file" accept=".csv,.tsv,.txt,text/csv" aria-label="CSV file" className="sr-only" onChange={(e) => void choose(e.currentTarget.files?.[0])} />
+        <input
+          type="file"
+          accept=".csv,.tsv,.txt,text/csv"
+          aria-label="CSV file"
+          className="sr-only"
+          onChange={(e) => void choose(e.currentTarget.files?.[0])}
+        />
       </label>
 
       {p && !unnamed && !empty && (
-        <div className={cn("grid animate-in gap-4 transition-opacity duration-200 ease-out fade-in slide-in-from-top-2", busy && "opacity-60")}>
+        <div
+          className={cn(
+            "grid animate-in gap-4 transition-opacity duration-200 ease-out fade-in slide-in-from-top-2",
+            busy && "opacity-60",
+          )}
+        >
           <p className="font-display text-2xl leading-tight font-semibold">
             {p.total.map((t) => money(t.amount, t.currency || p.currency)).join(" and ")}{" "}
             <span className="font-normal text-muted-foreground">
@@ -372,15 +536,28 @@ function FromFile({ platform, close }: { platform: string; close: () => void }) 
                 </span>
               </li>
             ))}
-            {p.campaignCount > p.campaigns.length && <li className="text-muted-foreground">and {plural(p.campaignCount - p.campaigns.length, "more", "more")}</li>}
+            {p.campaignCount > p.campaigns.length && (
+              <li className="text-muted-foreground">
+                and {plural(p.campaignCount - p.campaigns.length, "more", "more")}
+              </li>
+            )}
           </ul>
         </div>
       )}
-      {asked.dates && <DayOrderAsk sample={asked.dates} value={spec.dates} onChange={(dates) => void look(file, { ...spec, dates })} />}
+      {asked.dates && (
+        <DayOrderAsk
+          sample={asked.dates}
+          value={spec.dates}
+          onChange={(dates) => void look(file, { ...spec, dates })}
+        />
+      )}
       {asked.period && (
         <div className="grid gap-3 rounded-lg bg-caution-soft px-4 py-3.5">
           <p>
-            <span className="font-semibold">Which days does it cover?</span> <span className="text-muted-foreground">The file has no days, so the cost is shared evenly over them. An export by day tells you more.</span>
+            <span className="font-semibold">Which days does it cover?</span>{" "}
+            <span className="text-muted-foreground">
+              The file has no days, so the cost is shared evenly over them. An export by day tells you more.
+            </span>
           </p>
           <Period value={spec.period ?? lastMonth()} onChange={(period) => void look(file, { ...spec, period })} />
         </div>
@@ -388,7 +565,12 @@ function FromFile({ platform, close }: { platform: string; close: () => void }) 
       {p && !p.said && !unnamed && !empty && (
         <Field orientation="horizontal" className="justify-between">
           <FieldLabel id="cur">The file names no currency. It&apos;s in</FieldLabel>
-          <CurrencyPicker short label="Currency of the file" value={p.currency} onChange={(x) => x && void look(file, { ...spec, currency: x })} />
+          <CurrencyPicker
+            short
+            label="Currency of the file"
+            value={p.currency}
+            onChange={(x) => x && void look(file, { ...spec, currency: x })}
+          />
         </Field>
       )}
       {p && (p.covered > 0 || p.skippedCount > 0 || p.unrated.length > 0 || empty) && (
@@ -396,7 +578,8 @@ function FromFile({ platform, close }: { platform: string; close: () => void }) 
           {empty && <li>No row here has a campaign and a cost.</li>}
           {p.covered > 0 && (
             <li>
-              {named(platform)} is connected and has costs for {plural(p.covered, "of these days", "of these days")}. Those keep the account&apos;s own numbers.
+              {named(platform)} is connected and has costs for {plural(p.covered, "of these days", "of these days")}.
+              Those keep the account&apos;s own numbers.
             </li>
           )}
           {p.unrated.length > 0 && (
@@ -428,10 +611,17 @@ function FromFile({ platform, close }: { platform: string; close: () => void }) 
         <div>
           {unnamed && (
             <p className="mb-2 flex gap-2.5">
-              <TriangleAlert className="mt-0.5 size-4 shrink-0 text-caution" aria-hidden /> Say which column is the {p.needs.filter((n) => n === "campaign" || n === "cost").join(" and which is the ")}.
+              <TriangleAlert className="mt-0.5 size-4 shrink-0 text-caution" aria-hidden /> Say which column is the{" "}
+              {p.needs.filter((n) => n === "campaign" || n === "cost").join(" and which is the ")}.
             </p>
           )}
-          {unnamed ? <Columns p={p} onChange={(columns) => void look(file, { ...spec, columns })} /> : <Reveal label="Which column holds what"><Columns p={p} onChange={(columns) => void look(file, { ...spec, columns })} /></Reveal>}
+          {unnamed ? (
+            <Columns p={p} onChange={(columns) => void look(file, { ...spec, columns })} />
+          ) : (
+            <Reveal label="Which column holds what">
+              <Columns p={p} onChange={(columns) => void look(file, { ...spec, columns })} />
+            </Reveal>
+          )}
         </div>
       )}
       {problem && <FieldError>{problem}</FieldError>}
@@ -459,7 +649,11 @@ function Columns({ p, onChange }: { p: Preview; onChange: (c: Preview["columns"]
               onChange(v === NONE ? rest : { ...rest, [r.id]: v });
             }}
           >
-            <SelectTrigger size="sm" aria-label={`Column with the ${r.label.toLowerCase()}`} className="w-60 max-w-full">
+            <SelectTrigger
+              size="sm"
+              aria-label={`Column with the ${r.label.toLowerCase()}`}
+              className="w-60 max-w-full"
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -490,7 +684,11 @@ function Bars({ series }: { series: Preview["series"] }) {
     <div>
       <div aria-hidden className={cn("flex h-20 items-end border-b", n <= 62 && "gap-0.5")}>
         {all.map((d) => (
-          <span key={d} className="min-w-px flex-1 rounded-t-xs bg-flow transition-[height] duration-300 ease-out" style={{ height: `${((by.get(d) ?? 0) / most) * 100}%` }} />
+          <span
+            key={d}
+            className="min-w-px flex-1 rounded-t-xs bg-flow transition-[height] duration-300 ease-out"
+            style={{ height: `${((by.get(d) ?? 0) / most) * 100}%` }}
+          />
         ))}
       </div>
       <p aria-hidden className="mt-1 flex justify-between text-xs text-muted-foreground">
@@ -515,10 +713,17 @@ function ByHand({ close }: { close: () => void }) {
     e.preventDefault();
     if (!campaign.trim()) return setProblem("Give it a name.");
     if (!/\d/.test(amount)) return setProblem("Add what it cost.");
-    if (!period.from || !period.to || period.from > period.to) return setProblem("Pick a first day and a last day after it.");
+    if (!period.from || !period.to || period.from > period.to)
+      return setProblem("Pick a first day and a last day after it.");
     setBusy(true);
     try {
-      await call("POST", `${path}/spend/one`, { platform: "other", campaign, amount, currency: currency ?? usual, period });
+      await call("POST", `${path}/spend/one`, {
+        platform: "other",
+        campaign,
+        amount,
+        currency: currency ?? usual,
+        period,
+      });
       toast.success(`Saved what ${campaign.trim()} cost`);
       void qc.invalidateQueries({ queryKey: ["ad-costs", path] });
       void qc.invalidateQueries({ queryKey: ["performance"] });
@@ -537,7 +742,13 @@ function ByHand({ close }: { close: () => void }) {
       </DialogHeader>
       <Field>
         <FieldLabel htmlFor="name">What was it for?</FieldLabel>
-        <Input id="name" value={campaign} onChange={(e) => setCampaign(e.target.value)} placeholder="anna-podcast" autoComplete="off" />
+        <Input
+          id="name"
+          value={campaign}
+          onChange={(e) => setCampaign(e.target.value)}
+          placeholder="anna-podcast"
+          autoComplete="off"
+        />
         <FieldDescription>
           Use the campaign name on its{" "}
           <Link to="../links" relative="path">
@@ -549,7 +760,13 @@ function ByHand({ close }: { close: () => void }) {
       <Field>
         <FieldLabel htmlFor="cost">What did it cost?</FieldLabel>
         <div className="flex gap-2">
-          <Input id="cost" value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" placeholder="500.00" />
+          <Input
+            id="cost"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            inputMode="decimal"
+            placeholder="500.00"
+          />
           <CurrencyPicker short label="Currency" value={currency ?? usual} onChange={(x) => x && setCurrency(x)} />
         </div>
       </Field>

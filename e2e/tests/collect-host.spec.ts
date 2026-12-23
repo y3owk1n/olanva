@@ -22,8 +22,17 @@ test.beforeAll(async () => {
   collector = serve({ fetch: createIngest(site.t.db).fetch, port: 0, hostname: "127.0.0.1" });
   await new Promise((r) => collector.once("listening", r));
   collect = `http://127.0.0.1:${(collector.address() as AddressInfo).port}`;
-  await asSystem(site.t.db, (tx) => tx.update(sources).set({ collectHost: new URL(collect).host }).where(eq(sources.id, site.sourceId)));
-  const config = { v: 1, consent: { purposes: ["analytics"], adapter: { adapter: "api" } }, identity: { purpose: "analytics" } };
+  await asSystem(site.t.db, (tx) =>
+    tx
+      .update(sources)
+      .set({ collectHost: new URL(collect).host })
+      .where(eq(sources.id, site.sourceId)),
+  );
+  const config = {
+    v: 1,
+    consent: { purposes: ["analytics"], adapter: { adapter: "api" } },
+    identity: { purpose: "analytics" },
+  };
   await seedConfig(site.t.db, site.workspaceId, 1, config, new Date(Date.now() - 1000));
   const api = await seedSource(site.t.db, "server", [], site.workspaceId, "api");
   const server = createOlanva({ endpoint: collect, writeKey: api.writeKey, secret: api.secret, flushInterval: 50 });
@@ -33,7 +42,11 @@ test.beforeAll(async () => {
     await server.flush();
     return new Response("ok");
   });
-  for (const path of ["/", "/next"]) site.files.set(path, { type: "text/html", body: `<!doctype html><title>Shop</title>${snippet(site.writeKey, collect)}` });
+  for (const path of ["/", "/next"])
+    site.files.set(path, {
+      type: "text/html",
+      body: `<!doctype html><title>Shop</title>${snippet(site.writeKey, collect)}`,
+    });
 });
 test.afterAll(async () => {
   await new Promise((r) => collector.close(r));
@@ -53,7 +66,9 @@ const stored = async () => {
   return asSystem(site.t.db, (tx) => tx.select().from(events));
 };
 
-test("B229 through a collect host the visitor stays one across pages, the site's server reads their cookies, and another site is refused", async ({ page }) => {
+test("B229 through a collect host the visitor stays one across pages, the site's server reads their cookies, and another site is refused", async ({
+  page,
+}) => {
   await open(page, "/");
   await page.evaluate(() => (window as unknown as { olanva: Fw }).olanva.consent(["analytics"]));
   const first = await track(page, "Order Completed");
@@ -62,15 +77,32 @@ test("B229 through a collect host the visitor stays one across pages, the site's
   const second = await track(page, "Product Viewed");
   await page.evaluate(() => fetch("/api/order", { method: "POST" }));
 
-  await expect.poll(async () => (await stored()).filter((r) => r.name === "Order Paid" || [first, second].includes(r.eventId)).length, { timeout: 10_000 }).toBe(3);
+  await expect
+    .poll(
+      async () => (await stored()).filter((r) => r.name === "Order Paid" || [first, second].includes(r.eventId)).length,
+      { timeout: 10_000 },
+    )
+    .toBe(3);
   const rows = await stored();
   const id = rows.find((r) => r.eventId === first)!.anonymousId;
   expect(rows.map((r) => [r.name, r.anonymousId, r.ephemeral])).toEqual(
-    expect.arrayContaining([["Order Completed", id, false], ["Product Viewed", id, false], ["Order Paid", id, false]]),
+    expect.arrayContaining([
+      ["Order Completed", id, false],
+      ["Product Viewed", id, false],
+      ["Order Paid", id, false],
+    ]),
   );
 
   // Only the source's own sites get an answer they can read.
-  const from = (origin: string) => fetch(`${collect}/v1/batch`, { method: "POST", headers: { origin, "content-type": "text/plain" }, body: JSON.stringify({ writeKey: site.writeKey, batch: [{ type: "track", event: "Ping", messageId: crypto.randomUUID(), anonymousId: "a-1" }] }) });
+  const from = (origin: string) =>
+    fetch(`${collect}/v1/batch`, {
+      method: "POST",
+      headers: { origin, "content-type": "text/plain" },
+      body: JSON.stringify({
+        writeKey: site.writeKey,
+        batch: [{ type: "track", event: "Ping", messageId: crypto.randomUUID(), anonymousId: "a-1" }],
+      }),
+    });
   expect((await from(site.origin)).headers.get("access-control-allow-origin")).toBe(site.origin);
   const other = await from("https://elsewhere.example");
   expect(other.status).toBe(403);

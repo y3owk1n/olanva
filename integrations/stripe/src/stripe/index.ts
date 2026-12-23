@@ -14,11 +14,29 @@ const settings = z.object({
 });
 
 // Amounts come in the currency's smallest unit. ISK and UGX are sent with two decimals anyway.
-const ZERO = new Set(["BIF", "CLP", "DJF", "GNF", "JPY", "KMF", "KRW", "MGA", "PYG", "RWF", "VND", "VUV", "XAF", "XOF", "XPF"]);
+const ZERO = new Set([
+  "BIF",
+  "CLP",
+  "DJF",
+  "GNF",
+  "JPY",
+  "KMF",
+  "KRW",
+  "MGA",
+  "PYG",
+  "RWF",
+  "VND",
+  "VUV",
+  "XAF",
+  "XOF",
+  "XPF",
+]);
 const THREE = new Set(["BHD", "JOD", "KWD", "OMR", "TND"]);
-export const major = (amount: number, currency: string) => amount / (ZERO.has(currency) ? 1 : THREE.has(currency) ? 1000 : 100);
+export const major = (amount: number, currency: string) =>
+  amount / (ZERO.has(currency) ? 1 : THREE.has(currency) ? 1000 : 100);
 
-const at = (body: Record<string, any>) => (Number.isFinite(body["created"]) ? { timestamp: new Date(body["created"] * 1000).toISOString() } : {});
+const at = (body: Record<string, any>) =>
+  Number.isFinite(body["created"]) ? { timestamp: new Date(body["created"] * 1000).toISOString() } : {};
 // The visitor's id as the site's tag or server gave it. A shop may use client_reference_id for its own.
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const visitorOf = (reference: unknown, metadata: unknown) => {
@@ -33,7 +51,11 @@ export const stripe = defineSource({
   kind: "webhook",
   settings,
   secrets: ["signingSecret"],
-  guide: ["In Stripe, Developers, Webhooks, add an endpoint with this source's address and the events checkout.session.completed, checkout.session.async_payment_succeeded, invoice.paid, invoice_payment.paid and refund.created", "A Payment Link on your site carries the visit by itself. If your server makes the checkout, give it client_reference_id, and subscription_data.metadata.olanva_id for a subscription, with the visitor's id from olanva.fromRequest(req).anonymousId", "Copy the endpoint's signing secret, which starts with whsec_"],
+  guide: [
+    "In Stripe, Developers, Webhooks, add an endpoint with this source's address and the events checkout.session.completed, checkout.session.async_payment_succeeded, invoice.paid, invoice_payment.paid and refund.created",
+    "A Payment Link on your site carries the visit by itself. If your server makes the checkout, give it client_reference_id, and subscription_data.metadata.olanva_id for a subscription, with the visitor's id from olanva.fromRequest(req).anonymousId",
+    "Copy the endpoint's signing secret, which starts with whsec_",
+  ],
   verify(h, _s, secrets, now) {
     const secret = secrets["signingSecret"];
     if (!secret) return "no signing secret saved";
@@ -59,8 +81,24 @@ export const stripe = defineSource({
       const r = body["data"]?.["object"] as Record<string, unknown> | undefined;
       const [id, currency] = [text(r?.["id"]), text(r?.["currency"])?.toUpperCase()];
       if (!r || !id || !currency || typeof r["amount"] !== "number") return { rejected: "no refund in the event" };
-      if (r["status"] === "failed" || r["status"] === "canceled") return { ignored: `the refund ${String(r["status"])}` };
-      return { events: [{ type: "track", event: "Order Refunded", dedupKey: id, ...(Number.isFinite(body["created"]) && { timestamp: new Date(body["created"] * 1000).toISOString() }), properties: { refund_id: id, payment_id: text(r["payment_intent"]) ?? id, total: major(r["amount"], currency), currency } }] };
+      if (r["status"] === "failed" || r["status"] === "canceled")
+        return { ignored: `the refund ${String(r["status"])}` };
+      return {
+        events: [
+          {
+            type: "track",
+            event: "Order Refunded",
+            dedupKey: id,
+            ...(Number.isFinite(body["created"]) && { timestamp: new Date(body["created"] * 1000).toISOString() }),
+            properties: {
+              refund_id: id,
+              payment_id: text(r["payment_intent"]) ?? id,
+              total: major(r["amount"], currency),
+              currency,
+            },
+          },
+        ],
+      };
     }
     if (type === "invoice_payment.paid") {
       // An invoice names no payment since API version 2025-03-31, and a refund names nothing else, so which
@@ -68,7 +106,18 @@ export const stripe = defineSource({
       const p = body["data"]?.["object"] as Record<string, any> | undefined;
       const [invoice, payment] = [text(p?.["invoice"]), text(p?.["payment"]?.["payment_intent"])];
       if (!invoice || !payment) return { ignored: "an invoice payment with no payment to refund" };
-      return { events: [{ type: "track", event: PAYMENT_KNOWN, dedupKey: `${invoice}:${payment}`, ...at(body), properties: { order_id: invoice, payment_id: payment }, context: { quiet: true } }] };
+      return {
+        events: [
+          {
+            type: "track",
+            event: PAYMENT_KNOWN,
+            dedupKey: `${invoice}:${payment}`,
+            ...at(body),
+            properties: { order_id: invoice, payment_id: payment },
+            context: { quiet: true },
+          },
+        ],
+      };
     }
     // A bank payment that takes days is the same sale, once it is through.
     const late = type === "checkout.session.async_payment_succeeded";
@@ -91,7 +140,18 @@ export const stripe = defineSource({
       if (o["mode"] === "subscription") {
         const customer = text(o["customer"]);
         if (!visitor || !customer) return { ignored: "a subscription's payments come as invoice.paid" };
-        return { events: [{ type: "identify", dedupKey: `${key}:visitor`, ...at(body), anonymousId: visitor, traits: { ...(email && { email }), ...(phone && { phone }) }, context: { externalIds: [{ type: "stripe_customer_id", id: customer }] } }] };
+        return {
+          events: [
+            {
+              type: "identify",
+              dedupKey: `${key}:visitor`,
+              ...at(body),
+              anonymousId: visitor,
+              traits: { ...(email && { email }), ...(phone && { phone }) },
+              context: { externalIds: [{ type: "stripe_customer_id", id: customer }] },
+            },
+          ],
+        };
       }
       if (o["payment_status"] === "unpaid") return { ignored: "not paid yet" };
       // With an invoice, keyed by it, so its own invoice.paid is the same event.
@@ -102,7 +162,9 @@ export const stripe = defineSource({
       // The start of a free trial, or a month paid from credit.
       if (amount === 0) return { ignored: "an invoice of nothing" };
       renewal = o["billing_reason"] === "subscription_cycle";
-      visitor = visitorOf(undefined, o["metadata"]) ?? visitorOf(undefined, o["parent"]?.["subscription_details"]?.["metadata"]);
+      visitor =
+        visitorOf(undefined, o["metadata"]) ??
+        visitorOf(undefined, o["parent"]?.["subscription_details"]?.["metadata"]);
       email = text(o["customer_email"]);
       phone = text(o["customer_phone"]);
     } else if (type === "payment_intent.succeeded") {
@@ -118,7 +180,12 @@ export const stripe = defineSource({
       dedupKey: key,
       ...at(body),
       ...(visitor && { anonymousId: visitor }),
-      properties: { order_id: key, ...(renewal && { renewal: true }), ...(text(o["payment_intent"]) && { payment_id: text(o["payment_intent"]) }), ...(typeof amount === "number" && currency && { total: major(amount, currency), currency }) },
+      properties: {
+        order_id: key,
+        ...(renewal && { renewal: true }),
+        ...(text(o["payment_intent"]) && { payment_id: text(o["payment_intent"]) }),
+        ...(typeof amount === "number" && currency && { total: major(amount, currency), currency }),
+      },
       context: {
         ...((email || phone) && { traits: { ...(email && { email }), ...(phone && { phone }) } }),
         ...(customer && { externalIds: [{ type: "stripe_customer_id", id: customer }] }),

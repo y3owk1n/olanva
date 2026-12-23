@@ -5,10 +5,20 @@ import { prepare } from "./prepare.js";
 import type { SourceModule } from "./source.js";
 
 // Input events and the exact payloads expected, per module (B39).
-export type Fixture = { name: string; settings: unknown; event: Record<string, unknown>; expected: unknown; country?: string };
+export type Fixture = {
+  name: string;
+  settings: unknown;
+  event: Record<string, unknown>;
+  expected: unknown;
+  country?: string;
+};
 
 // What a plugin's entry exports as olanva. A built-in exports the same (D37).
-export type Plugin = { destinations?: DestinationModule<any>[]; sources?: SourceModule<any>[]; fixtures?: Record<string, Fixture[]> };
+export type Plugin = {
+  destinations?: DestinationModule<any>[];
+  sources?: SourceModule<any>[];
+  fixtures?: Record<string, Fixture[]>;
+};
 
 export type Checked = { manifest: Manifest; problems: string[] };
 
@@ -19,15 +29,24 @@ export function check(olanvaField: unknown, plugin: Plugin): Checked {
   const parsed = manifestSchema.safeParse(olanvaField);
   if (!parsed.success) {
     const i = parsed.error.issues[0]!;
-    return { manifest: { modules: [] }, problems: [`its package.json needs an olanva field naming its modules (olanva.${i.path.join(".")}: ${i.message})`] };
+    return {
+      manifest: { modules: [] },
+      problems: [
+        `its package.json needs an olanva field naming its modules (olanva.${i.path.join(".")}: ${i.message})`,
+      ],
+    };
   }
   const manifest = parsed.data;
   const problems: string[] = [];
   const declared = new Map(manifest.modules.map((m) => [`${m.kind}:${m.name}`, m]));
   const dest = new Map((plugin.destinations ?? []).map((m) => [m.name, m]));
   const src = new Map((plugin.sources ?? []).map((m) => [m.name, m]));
-  for (const name of dest.keys()) if (!declared.has(`destination:${name}`)) problems.push(`it exports the destination ${name}, which its manifest does not declare`);
-  for (const name of src.keys()) if (!declared.has(`source:${name}`)) problems.push(`it exports the source ${name}, which its manifest does not declare`);
+  for (const name of dest.keys())
+    if (!declared.has(`destination:${name}`))
+      problems.push(`it exports the destination ${name}, which its manifest does not declare`);
+  for (const name of src.keys())
+    if (!declared.has(`source:${name}`))
+      problems.push(`it exports the source ${name}, which its manifest does not declare`);
   for (const spec of manifest.modules) {
     const m = spec.kind === "source" ? src.get(spec.name) : dest.get(spec.name);
     if (!m) {
@@ -35,25 +54,35 @@ export function check(olanvaField: unknown, plugin: Plugin): Checked {
       continue;
     }
     if (m.title !== spec.title) problems.push(`${spec.name} is titled ${m.title}, and its manifest says ${spec.title}`);
-    if (!(m.settings as { _zod?: unknown } | undefined)?._zod) problems.push(`${spec.name} has settings that are not a zod 4 schema`);
+    if (!(m.settings as { _zod?: unknown } | undefined)?._zod)
+      problems.push(`${spec.name} has settings that are not a zod 4 schema`);
     // A module that names its purposes names the ones its manifest shows the admin.
     const own = (m as DestinationModule<any>).purposes;
-    if (own && own.join() !== spec.purposes.join()) problems.push(`${spec.name} needs ${own.join(", ") || "no purposes"}, and its manifest says ${spec.purposes.join(", ") || "none"}`);
+    if (own && own.join() !== spec.purposes.join())
+      problems.push(
+        `${spec.name} needs ${own.join(", ") || "no purposes"}, and its manifest says ${spec.purposes.join(", ") || "none"}`,
+      );
     // D42: it would get none, so its audience or its matching would never work.
     const d = m as DestinationModule<any>;
-    if (spec.kind === "destination" && !spec.personal && (d.audience || d.hashed?.some((h) => h.kind !== "id"))) problems.push(`${spec.name} uses personal details, and its manifest does not ask for them (personal)`);
-    if (spec.kind === "destination" && (m as DestinationModule<any>).browser && !spec.browser) problems.push(`${spec.name} has a browser part its manifest does not declare`);
+    if (spec.kind === "destination" && !spec.personal && (d.audience || d.hashed?.some((h) => h.kind !== "id")))
+      problems.push(`${spec.name} uses personal details, and its manifest does not ask for them (personal)`);
+    if (spec.kind === "destination" && (m as DestinationModule<any>).browser && !spec.browser)
+      problems.push(`${spec.name} has a browser part its manifest does not declare`);
     if (spec.kind === "source") {
       // D60: what runs on a page has a script, and nothing secret, as anyone can read it there.
       const s = m as SourceModule<any>;
-      if (s.kind === "page" && !spec.browser) problems.push(`${spec.name} runs on the page, and its manifest names no script for it (browser)`);
-      if (s.kind === "page" && s.secrets.length) problems.push(`${spec.name} runs on the page, so it can't have secrets`);
-      if (s.kind !== "page" && spec.browser) problems.push(`${spec.name} has a script, and only a page source runs one`);
+      if (s.kind === "page" && !spec.browser)
+        problems.push(`${spec.name} runs on the page, and its manifest names no script for it (browser)`);
+      if (s.kind === "page" && s.secrets.length)
+        problems.push(`${spec.name} runs on the page, so it can't have secrets`);
+      if (s.kind !== "page" && spec.browser)
+        problems.push(`${spec.name} has a script, and only a page source runs one`);
     }
   }
   // The page finds each script by its module's name.
   const scripts = manifest.modules.filter((m) => m.browser).map((m) => m.name);
-  for (const name of new Set(scripts.filter((n, i) => scripts.indexOf(n) !== i))) problems.push(`it has two modules named ${name} with a script each`);
+  for (const name of new Set(scripts.filter((n, i) => scripts.indexOf(n) !== i)))
+    problems.push(`it has two modules named ${name} with a script each`);
   return { manifest, problems };
 }
 
@@ -69,7 +98,8 @@ export async function checkFixtures(plugin: Plugin): Promise<string[]> {
       const settings = module.settings.parse(f.settings);
       const p = await prepare(module, f.event as RoutedEvent, settings, f.country ? { country: f.country } : {});
       const ok = f.expected === null ? "skip" in p : isDeepStrictEqual(p, { payload: f.expected, issues: [] });
-      if (!ok) problems.push(`${module.name}, ${f.name}: expected ${JSON.stringify(f.expected)}, got ${JSON.stringify(p)}`);
+      if (!ok)
+        problems.push(`${module.name}, ${f.name}: expected ${JSON.stringify(f.expected)}, got ${JSON.stringify(p)}`);
     }
   }
   return problems;

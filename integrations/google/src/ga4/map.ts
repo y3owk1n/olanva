@@ -77,7 +77,8 @@ export function ga4Event(e: RoutedEvent): Ga4Event | null {
 
 // The event's other details, as GA4 names parameters. Never who the person is, which Google forbids, nor
 // what the fields above say already.
-const SAID = /^(products?|items?|value|revenue|total|price|quantity|currency|order_?id|product_?id|sku|query|url|referrer|title)$|e_?mail|phone|mobile|(first|last|full|user)_?name|^name$|address|birth|passw/i;
+const SAID =
+  /^(products?|items?|value|revenue|total|price|quantity|currency|order_?id|product_?id|sku|query|url|referrer|title)$|e_?mail|phone|mobile|(first|last|full|user)_?name|^name$|address|birth|passw/i;
 function rest(props: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(props)) {
@@ -119,7 +120,12 @@ export function mapGa4(e: RoutedEvent, s: Ga4Settings): Ga4Request | null {
     ...(typeof ev["userId"] === "string" && { user_id: ev["userId"] }),
     timestamp_micros: (Number.isNaN(at) ? Date.now() : at) * 1000,
     ...(ads && { consent: { ad_user_data: ads, ad_personalization: ads } }),
-    ...((who.email || who.phone) && { user_data: { ...(who.email && { sha256_email_address: who.email }), ...(who.phone && { sha256_phone_number: who.phone }) } }),
+    ...((who.email || who.phone) && {
+      user_data: {
+        ...(who.email && { sha256_email_address: who.email }),
+        ...(who.phone && { sha256_phone_number: who.phone }),
+      },
+    }),
     events: [event],
   };
 }

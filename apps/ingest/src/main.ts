@@ -12,7 +12,14 @@ if (!url) {
 }
 const port = Number(process.env["PORT"] ?? 8080);
 const proxies = process.env["OLANVA_TRUSTED_PROXIES"]?.trim();
-const trusted = !proxies ? PRIVATE_RANGES : proxies === "all" ? "all" : proxies.split(",").map((s) => s.trim()).filter(Boolean);
+const trusted = !proxies
+  ? PRIVATE_RANGES
+  : proxies === "all"
+    ? "all"
+    : proxies
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
 // Reads connector signing secrets (D19). Without it, connector webhooks are refused.
 const key = process.env["OLANVA_SECRET_KEY"] ? secretKey(process.env["OLANVA_SECRET_KEY"]) : undefined;
 const db = connect(url);
@@ -25,9 +32,18 @@ if (!(perSource >= 0)) {
   process.stderr.write("OLANVA_SOURCE_LIMIT is a number of events a second\n");
   process.exit(1);
 }
-const app = createIngest(db, { cacheMs: 3_000, dropBots: true, perSource, ip: { trusted }, ...(key && { secretKey: key }) });
-const healthy = health(db);
-const server = serve({ fetch: async (req, env) => (await healthy(new URL(req.url).pathname)) ?? app.fetch(req, env), port }, (info) => {
-  process.stdout.write(`ingest listening on ${info.port}\n`);
+const app = createIngest(db, {
+  cacheMs: 3_000,
+  dropBots: true,
+  perSource,
+  ip: { trusted },
+  ...(key && { secretKey: key }),
 });
+const healthy = health(db);
+const server = serve(
+  { fetch: async (req, env) => (await healthy(new URL(req.url).pathname)) ?? app.fetch(req, env), port },
+  (info) => {
+    process.stdout.write(`ingest listening on ${info.port}\n`);
+  },
+);
 stopWell(server as Server, db, { drainMs: Number(process.env["OLANVA_DRAIN_MS"] ?? 0) });

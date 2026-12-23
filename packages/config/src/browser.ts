@@ -44,7 +44,17 @@ export function browserPlan(config: Config, catalogue: Record<string, Destinatio
     // Publish checks settings (B38), so a failure here is an older version. Leave it off the page.
     if (!settings.success) continue;
     const hosts = [...new Set(Object.values(cspOf(module, settings.data)).flat())];
-    out.push({ name, module: d.module, settings: settings.data, purposes: d.purposes, all, events, hosts, ...(sites && { sites }), ...(module.everyPage && { early: true as const }) });
+    out.push({
+      name,
+      module: d.module,
+      settings: settings.data,
+      purposes: d.purposes,
+      all,
+      events,
+      hosts,
+      ...(sites && { sites }),
+      ...(module.everyPage && { early: true as const }),
+    });
   }
   return out;
 }

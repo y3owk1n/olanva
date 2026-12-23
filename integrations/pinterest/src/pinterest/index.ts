@@ -35,10 +35,24 @@ const PINTEREST_EVENTS: Record<string, string> = {
 };
 
 // Names a rule's `as` may give, from Pinterest's list of web events.
-const PINTEREST_NAMES = new Set([...Object.values(PINTEREST_EVENTS), "page_visit", "contact", "custom", "customize_product", "find_location", "schedule", "submit_application", "watch_video"]);
+const PINTEREST_NAMES = new Set([
+  ...Object.values(PINTEREST_EVENTS),
+  "page_visit",
+  "contact",
+  "custom",
+  "customize_product",
+  "find_location",
+  "schedule",
+  "submit_application",
+  "watch_video",
+]);
 
 const nameOf = (e: RoutedEvent): string | undefined =>
-  e.type === "page" ? "page_visit" : e.type === "track" ? (PINTEREST_EVENTS[String(e.event)] ?? (PINTEREST_NAMES.has(String(e.event)) ? String(e.event) : undefined)) : undefined;
+  e.type === "page"
+    ? "page_visit"
+    : e.type === "track"
+      ? (PINTEREST_EVENTS[String(e.event)] ?? (PINTEREST_NAMES.has(String(e.event)) ? String(e.event) : undefined))
+      : undefined;
 
 const text = (n: number) => String(n);
 
@@ -78,7 +92,11 @@ function mapPinterest(e: RoutedEvent): PinterestEvent | null {
     ...(c.query && { search_string: c.query }),
     ...(products.length && {
       content_ids: products.map((p) => p.id),
-      contents: products.map((p) => ({ id: p.id, ...(p.quantity !== undefined && { quantity: p.quantity }), ...(p.price !== undefined && { item_price: text(p.price) }) })),
+      contents: products.map((p) => ({
+        id: p.id,
+        ...(p.quantity !== undefined && { quantity: p.quantity }),
+        ...(p.price !== undefined && { item_price: text(p.price) }),
+      })),
       num_items: products.reduce((n, p) => n + (p.quantity ?? 1), 0),
     }),
   };
@@ -99,8 +117,14 @@ function mapPinterest(e: RoutedEvent): PinterestEvent | null {
 }
 
 const settings: z.ZodType<PinterestSettings> = z.object({
-  adAccountId: z.string().regex(/^\d{1,18}$/, "the ad account id, digits only").meta({ title: "Ad account id", description: "Your Pinterest ad account's id. Digits only." }),
-  accessToken: z.string().min(20).meta({ title: "Conversion access token", description: "Generated in Pinterest Ads Manager for the Conversions API." }),
+  adAccountId: z
+    .string()
+    .regex(/^\d{1,18}$/, "the ad account id, digits only")
+    .meta({ title: "Ad account id", description: "Your Pinterest ad account's id. Digits only." }),
+  accessToken: z.string().min(20).meta({
+    title: "Conversion access token",
+    description: "Generated in Pinterest Ads Manager for the Conversions API.",
+  }),
 });
 
 // Not verified against a live Pinterest ad account. Built from the OpenAPI read 2026-12-22 (prd/research.md).
@@ -114,7 +138,10 @@ export const pinterest = defineDestination<PinterestSettings>({
   secrets: ["accessToken"],
   defaultPath: "server",
   purposes: ["marketing"],
-  skip: (e) => (e.type === "track" && !nameOf(e) ? `Pinterest has no event for ${String(e.event)}. Choose one of its names for it under Events sent` : undefined),
+  skip: (e) =>
+    e.type === "track" && !nameOf(e)
+      ? `Pinterest has no event for ${String(e.event)}. Choose one of its names for it under Events sent`
+      : undefined,
   map: mapPinterest,
   hashed: [
     { path: "user_data.em", kind: "email" },
@@ -127,7 +154,11 @@ export const pinterest = defineDestination<PinterestSettings>({
     { path: "user_data.country", kind: "country" },
     { path: "user_data.external_id", kind: "id" },
   ],
-  match: { clickIds: ["epik"], cookies: ["_epik"], profile: { clickWindowMs: 60 * 86_400_000, ids: ["email", "phone"] } },
+  match: {
+    clickIds: ["epik"],
+    cookies: ["_epik"],
+    profile: { clickWindowMs: 60 * 86_400_000, ids: ["email", "phone"] },
+  },
   testMode: "validation_endpoint",
   guide: [
     "Find your ad account's id in Pinterest Ads Manager. It is digits only.",
@@ -138,8 +169,10 @@ export const pinterest = defineDestination<PinterestSettings>({
     const p = payload as PinterestEvent;
     const issues: Issue[] = [];
     const u = p.user_data;
-    if (!u["em"] && !(u["client_ip_address"] && u["client_user_agent"])) issues.push({ field: "user_data", message: "an email, or the visitor's IP address with their user agent" });
-    if (p.event_name === "checkout" && (p.custom_data?.["value"] === undefined || !p.custom_data?.["currency"])) issues.push({ field: "custom_data.value", message: "a purchase needs a value and a currency" });
+    if (!u["em"] && !(u["client_ip_address"] && u["client_user_agent"]))
+      issues.push({ field: "user_data", message: "an email, or the visitor's IP address with their user agent" });
+    if (p.event_name === "checkout" && (p.custom_data?.["value"] === undefined || !p.custom_data?.["currency"]))
+      issues.push({ field: "custom_data.value", message: "a purchase needs a value and a currency" });
     return issues;
   },
   // Pinterest states no age limit. Kept to 7 days, as other ad platforms, until verified.
@@ -148,7 +181,11 @@ export const pinterest = defineDestination<PinterestSettings>({
   offlineMaxEventAgeMs: { store: 62 * 86_400_000, phone: 62 * 86_400_000, other: 62 * 86_400_000 },
   sentLabel: "received by Pinterest",
   errors: [
-    { match: /token|authenticat|authoriz|HTTP 401|HTTP 403/i, field: "accessToken", fix: "Generate a new conversion token in Pinterest Ads Manager, under Conversions API." },
+    {
+      match: /token|authenticat|authoriz|HTTP 401|HTTP 403/i,
+      field: "accessToken",
+      fix: "Generate a new conversion token in Pinterest Ads Manager, under Conversions API.",
+    },
     { match: /ad account|HTTP 404/i, field: "adAccountId", fix: "Check the ad account id in Pinterest Ads Manager." },
   ],
   server: {
@@ -164,7 +201,11 @@ export const pinterest = defineDestination<PinterestSettings>({
         });
         return await pinterestResults(res, payloads.length, ctx.now());
       } catch (err) {
-        return payloads.map(() => ({ ok: false, retryable: true, error: { message: `could not reach Pinterest: ${String(err)}` } }));
+        return payloads.map(() => ({
+          ok: false,
+          retryable: true,
+          error: { message: `could not reach Pinterest: ${String(err)}` },
+        }));
       }
     },
   },
@@ -180,16 +221,25 @@ async function pinterestResults(res: Response, n: number, now: Date): Promise<Re
     // not JSON, keep the text
   }
   if (res.ok) {
-    const events = Array.isArray(body?.events) ? (body.events as { status?: string; error_message?: string | null }[]) : [];
+    const events = Array.isArray(body?.events)
+      ? (body.events as { status?: string; error_message?: string | null }[])
+      : [];
     return Array.from({ length: n }, (_, i): Result => {
       const r = events[i];
-      return r?.status === "failed" ? { ok: false, retryable: false, error: { message: r.error_message ?? "failed", body: r } } : { ok: true, response: r ?? body };
+      return r?.status === "failed"
+        ? { ok: false, retryable: false, error: { message: r.error_message ?? "failed", body: r } }
+        : { ok: true, response: r ?? body };
     });
   }
   const retryable = res.status >= 500 || res.status === 429;
   const after = res.status === 429 ? retryAfter(res.headers.get("retry-after"), now) : undefined;
   const message = (typeof body?.message === "string" && body.message) || `HTTP ${res.status}`;
-  return Array.from({ length: n }, (): Result => ({ ok: false, retryable, ...(after && { retryAfter: after }), error: { message, status: res.status, body } }));
+  return Array.from({ length: n }, (): Result => ({
+    ok: false,
+    retryable,
+    ...(after && { retryAfter: after }),
+    error: { message, status: res.status, body },
+  }));
 }
 
 // SHA-256 of the normalised values, as Pinterest receives them.
@@ -213,8 +263,21 @@ export const fixtures = [
       messageId: "m-1",
       userId: "u1",
       ...at,
-      properties: { order_id: "o-1", revenue: 59.5, currency: "usd", products: [{ product_id: "sku-1", price: 20, quantity: 2 }, { product_id: "sku-2", price: 19.5 }] },
-      context: { ...web, traits: { email: "  Ann@Shop.Example ", phone: "(415) 555-0123" }, clickIds: { epik: "from-url" }, cookies: { _epik: "from-cookie" } },
+      properties: {
+        order_id: "o-1",
+        revenue: 59.5,
+        currency: "usd",
+        products: [
+          { product_id: "sku-1", price: 20, quantity: 2 },
+          { product_id: "sku-2", price: 19.5 },
+        ],
+      },
+      context: {
+        ...web,
+        traits: { email: "  Ann@Shop.Example ", phone: "(415) 555-0123" },
+        clickIds: { epik: "from-url" },
+        cookies: { _epik: "from-cookie" },
+      },
     },
     country: "US",
     expected: {
@@ -224,14 +287,38 @@ export const fixtures = [
       event_id: "m-1",
       event_source_url: "https://shop.example/p/1",
       user_data: { em: [H.ann], ph: [H.usPhone], external_id: [H.u1], ...visitor, click_id: "from-cookie" },
-      custom_data: { value: "59.5", currency: "USD", order_id: "o-1", content_ids: ["sku-1", "sku-2"], contents: [{ id: "sku-1", quantity: 2, item_price: "20" }, { id: "sku-2", item_price: "19.5" }], num_items: 3 },
+      custom_data: {
+        value: "59.5",
+        currency: "USD",
+        order_id: "o-1",
+        content_ids: ["sku-1", "sku-2"],
+        contents: [
+          { id: "sku-1", quantity: 2, item_price: "20" },
+          { id: "sku-2", item_price: "19.5" },
+        ],
+        num_items: 3,
+      },
     },
   },
   {
     name: "B233 and B56 a page view under Global Privacy Control goes as page_visit, opted out, with the landing click id",
     settings: s,
-    event: { type: "page", messageId: "m-2", anonymousId: "a1", ...at, context: { ...web, clickIds: { epik: "from-url" }, consent: { purposes: ["marketing"], signals: { gpc: true } } } },
-    expected: { event_name: "page_visit", action_source: "web", event_time: 1796119200, event_id: "m-2", event_source_url: "https://shop.example/p/1", opt_out: true, user_data: { ...visitor, click_id: "from-url" } },
+    event: {
+      type: "page",
+      messageId: "m-2",
+      anonymousId: "a1",
+      ...at,
+      context: { ...web, clickIds: { epik: "from-url" }, consent: { purposes: ["marketing"], signals: { gpc: true } } },
+    },
+    expected: {
+      event_name: "page_visit",
+      action_source: "web",
+      event_time: 1796119200,
+      event_id: "m-2",
+      event_source_url: "https://shop.example/p/1",
+      opt_out: true,
+      user_data: { ...visitor, click_id: "from-url" },
+    },
   },
   {
     name: "B233 an event Pinterest has no name for is skipped",

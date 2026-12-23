@@ -1,10 +1,28 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { defineDestination, resultFromResponse, type Audience, type DestinationModule, type ErasedId, type Erasure, type Result, type RoutedEvent, type SendContext } from "./destination.js";
+import {
+  defineDestination,
+  resultFromResponse,
+  type Audience,
+  type DestinationModule,
+  type ErasedId,
+  type Erasure,
+  type Result,
+  type RoutedEvent,
+  type SendContext,
+} from "./destination.js";
 
 // D29: a tracked event as an engagement tool takes it. The person's email, phone and user id
 // come from the event, else from its profile, which delivery fills in (match.profile).
-export type PersonEvent = { id: string; name: string; at: string; properties: Record<string, unknown>; email?: string; phone?: string; userId?: string };
+export type PersonEvent = {
+  id: string;
+  name: string;
+  at: string;
+  properties: Record<string, unknown>;
+  email?: string;
+  phone?: string;
+  userId?: string;
+};
 
 export function personEvent(e: RoutedEvent): PersonEvent | null {
   if (e.type !== "track" || !e.event) return null;
@@ -13,7 +31,9 @@ export function personEvent(e: RoutedEvent): PersonEvent | null {
   const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
   const email = text(traits["email"])?.toLowerCase();
   const phone = text(traits["phone"]);
-  const userId = text(e["userId"]) ?? text((ctx["externalIds"] as { type: string; id: string }[] | undefined)?.find((x) => x.type === "user_id")?.id);
+  const userId =
+    text(e["userId"]) ??
+    text((ctx["externalIds"] as { type: string; id: string }[] | undefined)?.find((x) => x.type === "user_id")?.id);
   const at = new Date(String(e["timestamp"] ?? e["receivedAt"] ?? ""));
   return {
     id: e.messageId,
@@ -27,11 +47,21 @@ export function personEvent(e: RoutedEvent): PersonEvent | null {
 }
 
 // An event name as a tool that takes only letters, digits, _ and - wants it: Order Completed is order_completed.
-export const slug = (name: string, max: number) => name.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, max);
+export const slug = (name: string, max: number) =>
+  name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, max);
 
 // One request per payload, in order, each read the standard way (B31 to B33). One that isn't answered
 // keeps what those before it were told, and the rest wait, so nothing already taken is sent twice.
-export async function oneByOne(payloads: unknown[], ctx: SendContext, request: (p: any) => Promise<Response | Result>): Promise<Result[]> {
+export async function oneByOne(
+  payloads: unknown[],
+  ctx: SendContext,
+  request: (p: any) => Promise<Response | Result>,
+): Promise<Result[]> {
   const out: Result[] = [];
   for (const p of payloads) {
     let r: Result;
@@ -39,7 +69,11 @@ export async function oneByOne(payloads: unknown[], ctx: SendContext, request: (
       const a = await request(p);
       r = a instanceof Response ? await resultFromResponse(a, ctx.now) : a;
     } catch (err) {
-      r = { ok: false, retryable: true, error: { message: `no answer: ${err instanceof Error ? err.message : String(err)}` } };
+      r = {
+        ok: false,
+        retryable: true,
+        error: { message: `no answer: ${err instanceof Error ? err.message : String(err)}` },
+      };
     }
     out.push(r);
     const stop = !r.ok && (r.retryAfter || r.error.status === undefined || r.error.status === 429);
@@ -112,14 +146,21 @@ export const traitsSetting = z
 
 // The traits a tool may take: none of the names it keeps for subscription or identity, so a
 // trait never subscribes anyone (D29).
-export function allowed(traits: Record<string, unknown> | undefined, reserved: readonly string[]): Record<string, unknown> {
+export function allowed(
+  traits: Record<string, unknown> | undefined,
+  reserved: readonly string[],
+): Record<string, unknown> {
   return Object.fromEntries(Object.entries(traits ?? {}).filter(([k]) => !reserved.includes(k.toLowerCase())));
 }
 
 // The true or false attribute an audience sets where a tool has no lists: its name, readable in
 // the tool's own segment filter, and short.
 export function flag(name: string): string {
-  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 40);
+  const slug = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_|_$/g, "")
+    .slice(0, 40);
   return `ol_${slug || createHash("sha256").update(name).digest("hex").slice(0, 12)}`;
 }
 

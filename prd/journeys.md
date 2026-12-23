@@ -202,4 +202,3 @@ times, none in 60 days" to Klaviyo with `first_name`, and picks
 `Order Completed` as an event Klaviyo gets. A Klaviyo flow triggers on
 joining the list and stops when an `Order Completed` arrives. Klaviyo sends
 the email, and its unsubscribe stays Klaviyo's (B190, B213).
-

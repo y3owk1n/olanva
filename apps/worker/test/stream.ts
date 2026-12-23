@@ -23,25 +23,104 @@ export function stream(seed: number, n: number) {
       continue;
     }
     const purposes = pick(["analytics", "marketing"], ["analytics", "marketing"], ["analytics"], [], ["marketing"]);
-    const consent = some(0.15) ? {} : { consent: { purposes, signals: some(0.6) ? { answered: true } : some(0.3) ? { optedOut: ["marketing"], gpc: true } : {}, ...(some(0.2) && { at: new Date(at.getTime() - r() * 5e6).toISOString() }) } };
+    const consent = some(0.15)
+      ? {}
+      : {
+          consent: {
+            purposes,
+            signals: some(0.6) ? { answered: true } : some(0.3) ? { optedOut: ["marketing"], gpc: true } : {},
+            ...(some(0.2) && { at: new Date(at.getTime() - r() * 5e6).toISOString() }),
+          },
+        };
     const email = some(0.7) ? `p${who % 25}@shop.example` : `P${who % 7}@Shop.example`;
     const context: Record<string, any> = {
       ...consent,
       ...(some(0.05) && { ephemeral: true }),
-      ...(some(0.3) && { campaign: { source: pick("news", "ads", "post"), ...(some(0.5) && { medium: pick("email", "cpc") }), ...(some(0.5) && { name: `c${Math.floor(r() * 4)}` }) } }),
-      ...(some(0.2) && { clickIds: { gclid: `g${Math.floor(r() * 9)}` }, clickSeen: { gclid: at.getTime() - Math.floor(r() * 9e6) } }),
+      ...(some(0.3) && {
+        campaign: {
+          source: pick("news", "ads", "post"),
+          ...(some(0.5) && { medium: pick("email", "cpc") }),
+          ...(some(0.5) && { name: `c${Math.floor(r() * 4)}` }),
+        },
+      }),
+      ...(some(0.2) && {
+        clickIds: { gclid: `g${Math.floor(r() * 9)}` },
+        clickSeen: { gclid: at.getTime() - Math.floor(r() * 9e6) },
+      }),
       ...(some(0.1) && { traits: { email } }),
       ...(some(0.05) && { externalIds: [{ type: "crm_id", id: `c${who % 11}` }] }),
     };
-    const base = { ...(some(0.92) && { anonymousId: `a${some(0.9) ? who : who % 5}` }), ...(some(0.3) && { userId: `u${who % 20}` }), ...(some(0.4) && { timestamp: new Date(at.getTime() - r() * 2e7).toISOString() }), context };
+    const base = {
+      ...(some(0.92) && { anonymousId: `a${some(0.9) ? who : who % 5}` }),
+      ...(some(0.3) && { userId: `u${who % 20}` }),
+      ...(some(0.4) && { timestamp: new Date(at.getTime() - r() * 2e7).toISOString() }),
+      context,
+    };
     const kind = r();
     const id = `e${i}`;
-    if (kind < 0.35) out.push({ id, at, body: { ...base, messageId: id, type: "page", properties: { url: `https://shop.example/?utm_source=${pick("x", "y")}` } } });
-    else if (kind < 0.55) out.push({ id, at, body: { ...base, messageId: id, type: "identify", traits: { ...(some(0.8) && { email }), plan: pick("free", "pro"), ...(some(0.2) && { phone: `+6012345${1000 + (who % 9)}` }), address: { city: pick("KL", "JB") } } } });
-    else if (kind < 0.58) out.push({ id, at, body: { ...base, messageId: id, type: "group", groupId: `g${who % 3}`, traits: { name: pick("Acme", "Bolt") } } });
+    if (kind < 0.35)
+      out.push({
+        id,
+        at,
+        body: {
+          ...base,
+          messageId: id,
+          type: "page",
+          properties: { url: `https://shop.example/?utm_source=${pick("x", "y")}` },
+        },
+      });
+    else if (kind < 0.55)
+      out.push({
+        id,
+        at,
+        body: {
+          ...base,
+          messageId: id,
+          type: "identify",
+          traits: {
+            ...(some(0.8) && { email }),
+            plan: pick("free", "pro"),
+            ...(some(0.2) && { phone: `+6012345${1000 + (who % 9)}` }),
+            address: { city: pick("KL", "JB") },
+          },
+        },
+      });
+    else if (kind < 0.58)
+      out.push({
+        id,
+        at,
+        body: { ...base, messageId: id, type: "group", groupId: `g${who % 3}`, traits: { name: pick("Acme", "Bolt") } },
+      });
     else if (kind < 0.6) out.push({ id, at, body: { ...base, messageId: id, type: "consent" } });
-    else if (kind < 0.63) out.push({ id, at, body: { messageId: id, type: "track", event: "Order Refunded", properties: { order_id: some(0.9) ? (pick(...out.filter((x) => x.body["event"] === "Order Completed"))?.body["properties"].order_id ?? "none") : "none" }, context: {} } });
-    else out.push({ id, at, body: { ...base, messageId: id, type: "track", event: pick("Order Completed", "Product Viewed", "Lead Created"), properties: { order_id: `o${i}`, value: Math.floor(r() * 90), currency: pick("USD", "MYR", undefined) } } });
+    else if (kind < 0.63)
+      out.push({
+        id,
+        at,
+        body: {
+          messageId: id,
+          type: "track",
+          event: "Order Refunded",
+          properties: {
+            order_id: some(0.9)
+              ? (pick(...out.filter((x) => x.body["event"] === "Order Completed"))?.body["properties"].order_id ??
+                "none")
+              : "none",
+          },
+          context: {},
+        },
+      });
+    else
+      out.push({
+        id,
+        at,
+        body: {
+          ...base,
+          messageId: id,
+          type: "track",
+          event: pick("Order Completed", "Product Viewed", "Lead Created"),
+          properties: { order_id: `o${i}`, value: Math.floor(r() * 90), currency: pick("USD", "MYR", undefined) },
+        },
+      });
   }
   return out;
 }

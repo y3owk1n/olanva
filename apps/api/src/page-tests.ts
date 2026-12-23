@@ -14,7 +14,12 @@ const page = z.url({ protocol: /^https?$/ }).max(2000);
 export function pageTestRoutes(deps: ApiDeps) {
   const w = new Hono<Env>();
   const one = async (tx: Tx, ws: string, id: string) => {
-    const [t] = z.uuid().safeParse(id).success ? await tx.select().from(pageTests).where(and(eq(pageTests.workspaceId, ws), eq(pageTests.id, id))) : [];
+    const [t] = z.uuid().safeParse(id).success
+      ? await tx
+          .select()
+          .from(pageTests)
+          .where(and(eq(pageTests.workspaceId, ws), eq(pageTests.id, id)))
+      : [];
     if (!t) throw new ApiError(404, "no such test");
     return t;
   };
@@ -22,11 +27,35 @@ export function pageTestRoutes(deps: ApiDeps) {
     const ws = c.get("member").workspaceId;
     return c.json(
       await c.get("ws")(async (tx) => {
-        const rows = await tx.select({ t: pageTests, code: shortLinks.code, base: shortLinks.base }).from(pageTests).innerJoin(shortLinks, eq(shortLinks.id, pageTests.linkId)).where(eq(pageTests.workspaceId, ws)).orderBy(desc(pageTests.startedAt)).limit(20);
+        const rows = await tx
+          .select({ t: pageTests, code: shortLinks.code, base: shortLinks.base })
+          .from(pageTests)
+          .innerJoin(shortLinks, eq(shortLinks.id, pageTests.linkId))
+          .where(eq(pageTests.workspaceId, ws))
+          .orderBy(desc(pageTests.startedAt))
+          .limit(20);
         const tests = [];
         for (const { t, code, base } of rows) {
-          const r = await testOf(tx, ws, { code, side: t.side, from: t.startedAt.getTime(), to: (t.endedAt ?? deps.now()).getTime() });
-          tests.push({ id: t.id, name: t.name, url: `${base}/l/${code}`, side: t.side, startedAt: t.startedAt, endedAt: t.endedAt, kept: t.kept, state: r.state, chance: r.chance, currency: r.currency, a: { url: t.a, ...r.a }, b: { url: t.b, ...r.b } });
+          const r = await testOf(tx, ws, {
+            code,
+            side: t.side,
+            from: t.startedAt.getTime(),
+            to: (t.endedAt ?? deps.now()).getTime(),
+          });
+          tests.push({
+            id: t.id,
+            name: t.name,
+            url: `${base}/l/${code}`,
+            side: t.side,
+            startedAt: t.startedAt,
+            endedAt: t.endedAt,
+            kept: t.kept,
+            state: r.state,
+            chance: r.chance,
+            currency: r.currency,
+            a: { url: t.a, ...r.a },
+            b: { url: t.b, ...r.b },
+          });
         }
         return { tests };
       }),
@@ -35,14 +64,34 @@ export function pageTestRoutes(deps: ApiDeps) {
   w.post("/page-tests", async (c) => {
     const m = c.get("member");
     need(m, "edit");
-    const b = await body(c.req.raw, z.object({ name: z.string().trim().min(1).max(100), a: page, b: page, side: z.enum(["shop", "leads"]).optional() }));
+    const b = await body(
+      c.req.raw,
+      z.object({
+        name: z.string().trim().min(1).max(100),
+        a: page,
+        b: page,
+        side: z.enum(["shop", "leads"]).optional(),
+      }),
+    );
     if (b.a === b.b) throw new ApiError(400, "Pick two different pages");
     const made = await c.get("ws")(async (tx) => {
       const [ws] = await tx.select({ kind: workspaces.kind }).from(workspaces).where(eq(workspaces.id, m.workspaceId));
       const side = ws!.kind === "both" ? (b.side ?? "shop") : ws!.kind;
       const by = c.get("actor").email;
       const l = await addLink(deps, tx, m.workspaceId, by, { name: b.name, to: b.a, other: b.b });
-      const [t] = await tx.insert(pageTests).values({ workspaceId: m.workspaceId, linkId: l.id, name: b.name, a: b.a, b: b.b, side, startedAt: deps.now(), createdBy: by }).returning({ id: pageTests.id });
+      const [t] = await tx
+        .insert(pageTests)
+        .values({
+          workspaceId: m.workspaceId,
+          linkId: l.id,
+          name: b.name,
+          a: b.a,
+          b: b.b,
+          side,
+          startedAt: deps.now(),
+          createdBy: by,
+        })
+        .returning({ id: pageTests.id });
       await audit(tx, m.workspaceId, c.get("actor"), deps.now(), "test.start", b.name, { a: b.a, b: b.b });
       return { id: t!.id, url: `${l.base}/l/${l.code}` };
     });

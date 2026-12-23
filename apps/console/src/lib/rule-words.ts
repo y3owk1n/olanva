@@ -25,9 +25,14 @@ const PAID = new Set(["Order Completed", "Deal Won"]);
 export const traitName = (t: string) => {
   const utm = /^(first|last)_utm_(\w+)$/.exec(t);
   if (utm) return `${utm[1]} visit's ${utm[2]}`;
-  return t.replace(/^group\./, "company ").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_.]/g, " ").toLowerCase();
+  return t
+    .replace(/^group\./, "company ")
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .replace(/[_.]/g, " ")
+    .toLowerCase();
 };
-export const traitValue = (v: unknown) => (v === true || v === "true" ? "yes" : v === false || v === "false" ? "no" : String(v));
+export const traitValue = (v: unknown) =>
+  v === true || v === "true" ? "yes" : v === false || v === "false" ? "no" : String(v);
 
 const TRAIT: Record<string, [is: string, not: string]> = {
   equals: ["is", "isn't"],
@@ -45,27 +50,54 @@ const times = (n: number) => (n === 1 ? "once" : n === 2 ? "twice" : `${n} times
 
 type Said = { text: string; negative: boolean; event?: string; days?: number };
 
-function say(rule: AudienceRule, names: Record<string, string>, reports: string | null, not: boolean, before: Said | undefined): Said {
+function say(
+  rule: AudienceRule,
+  names: Record<string, string>,
+  reports: string | null,
+  not: boolean,
+  before: Said | undefined,
+): Said {
   if ("not" in rule) return say(rule.not, names, reports, !not, before);
-  if ("all" in rule || "any" in rule) return { text: `${not ? "not " : ""}(${sentence(rule, names, reports)})`, negative: not };
-  if ("audience" in rule) return { text: `${not ? "aren't" : "are"} in ${names[rule.audience] ?? rule.audience}`, negative: not };
+  if ("all" in rule || "any" in rule)
+    return { text: `${not ? "not " : ""}(${sentence(rule, names, reports)})`, negative: not };
+  if ("audience" in rule)
+    return { text: `${not ? "aren't" : "are"} in ${names[rule.audience] ?? rule.audience}`, negative: not };
   if ("trait" in rule) {
     const name = traitName(rule.trait);
     if (rule.op === "exists") return { text: `have ${not ? "no " : "a "}${name}`, negative: not };
-    if (rule.op === "withinDays") return { text: `${name} ${not ? "isn't" : "is"} ${window(rule.days ?? 0)}`, negative: not };
-    if (rule.op === "olderThanDays") return { text: `${name} ${not ? "isn't" : "is"} more than ${rule.days} days ago`, negative: not };
-    const v = Array.isArray(rule.value) ? new Intl.ListFormat("en", { type: "disjunction" }).format(rule.value.map(traitValue)) : traitValue(rule.value);
+    if (rule.op === "withinDays")
+      return { text: `${name} ${not ? "isn't" : "is"} ${window(rule.days ?? 0)}`, negative: not };
+    if (rule.op === "olderThanDays")
+      return { text: `${name} ${not ? "isn't" : "is"} more than ${rule.days} days ago`, negative: not };
+    const v = Array.isArray(rule.value)
+      ? new Intl.ListFormat("en", { type: "disjunction" }).format(rule.value.map(traitValue))
+      : traitValue(rule.value);
     return { text: `${name} ${TRAIT[rule.op]?.[not ? 1 : 0] ?? rule.op} ${v}`, negative: not };
   }
   const { event, days } = rule;
-  const where = Object.entries(rule.where ?? {}).map(([k, v]) => ` where ${traitName(k)} is ${traitValue(v)}`).join("");
+  const where = Object.entries(rule.where ?? {})
+    .map(([k, v]) => ` where ${traitName(k)} is ${traitValue(v)}`)
+    .join("");
   // The same thing, sooner: "bought in the last 90 days, but not in the last 30".
-  if (not && before?.event === event && !before.negative && before.days !== days && !where && !rule.count && !rule.valueSum) return { text: `not ${window(days)}`, negative: true, event, days };
+  if (
+    not &&
+    before?.event === event &&
+    !before.negative &&
+    before.days !== days &&
+    !where &&
+    !rule.count &&
+    !rule.valueSum
+  )
+    return { text: `not ${window(days)}`, negative: true, event, days };
   const when = before?.days === days ? "" : ` ${window(days)}`;
   const v = verb(event);
   let text: string;
-  if (rule.valueSum) text = PAID.has(event) ? `${not ? "didn't spend" : "spent"} over ${money(rule.valueSum.over, rule.valueSum.currency ?? reports)}${where}` : `${not ? v.not : v.did}${where} worth over ${money(rule.valueSum.over, rule.valueSum.currency ?? reports)} in all`;
-  else if (rule.count) text = `${not ? v.not : v.did}${where} ${"atLeast" in rule.count ? `${times(rule.count.atLeast)}${rule.count.atLeast > 1 ? " or more" : ""}` : `${times(rule.count.atMost)} at most`}`;
+  if (rule.valueSum)
+    text = PAID.has(event)
+      ? `${not ? "didn't spend" : "spent"} over ${money(rule.valueSum.over, rule.valueSum.currency ?? reports)}${where}`
+      : `${not ? v.not : v.did}${where} worth over ${money(rule.valueSum.over, rule.valueSum.currency ?? reports)} in all`;
+  else if (rule.count)
+    text = `${not ? v.not : v.did}${where} ${"atLeast" in rule.count ? `${times(rule.count.atLeast)}${rule.count.atLeast > 1 ? " or more" : ""}` : `${times(rule.count.atMost)} at most`}`;
   else text = `${not ? v.not : v.did}${where}`;
   return { text: text + when, negative: not, event, days };
 }
@@ -76,7 +108,10 @@ function sentence(rule: AudienceRule, names: Record<string, string>, reports: st
   let before: Said | undefined;
   return (any ? rule.any : rule.all).reduce((out, part, i) => {
     const said = say(part, names, reports, false, any ? undefined : before);
-    const joined = i === 0 ? said.text : `${out}${any ? ", or " : said.negative && !before?.negative ? ", but " : ", and "}${said.text}`;
+    const joined =
+      i === 0
+        ? said.text
+        : `${out}${any ? ", or " : said.negative && !before?.negative ? ", but " : ", and "}${said.text}`;
     before = said;
     return joined;
   }, "");

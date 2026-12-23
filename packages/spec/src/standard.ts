@@ -26,7 +26,8 @@ const num = (v: unknown): number | undefined => {
   const n = typeof v === "string" && v.trim() !== "" ? Number(v) : v;
   return typeof n === "number" && Number.isFinite(n) ? n : undefined;
 };
-const str = (v: unknown): string | undefined => (typeof v === "string" && v !== "" ? v : typeof v === "number" ? String(v) : undefined);
+const str = (v: unknown): string | undefined =>
+  typeof v === "string" && v !== "" ? v : typeof v === "number" ? String(v) : undefined;
 
 function product(p: Record<string, unknown>): Product | undefined {
   const id = str(p["product_id"]) ?? str(p["sku"]) ?? str(p["id"]);
@@ -47,22 +48,49 @@ function product(p: Record<string, unknown>): Product | undefined {
 // value (value, then revenue, then total, then price times quantity), currency and order id.
 export function commerce(props: Record<string, unknown> = {}): Commerce {
   const list = Array.isArray(props["products"]) ? (props["products"] as Record<string, unknown>[]) : [props];
-  const products = list.map((p) => (p && typeof p === "object" ? product(p) : undefined)).filter((p): p is Product => p !== undefined);
+  const products = list
+    .map((p) => (p && typeof p === "object" ? product(p) : undefined))
+    .filter((p): p is Product => p !== undefined);
   const single = products.length === 1 && !Array.isArray(props["products"]) ? products[0]! : undefined;
-  const value = num(props["value"]) ?? num(props["revenue"]) ?? num(props["total"]) ?? (single?.price !== undefined ? single.price * (single.quantity ?? 1) : undefined);
+  const value =
+    num(props["value"]) ??
+    num(props["revenue"]) ??
+    num(props["total"]) ??
+    (single?.price !== undefined ? single.price * (single.quantity ?? 1) : undefined);
   const currency = str(props["currency"])?.toUpperCase();
   const orderId = str(props["order_id"]);
   const query = str(props["query"]);
-  return { products, ...(value !== undefined && { value }), ...(currency && { currency }), ...(orderId && { orderId }), ...(query && { query }) };
+  return {
+    products,
+    ...(value !== undefined && { value }),
+    ...(currency && { currency }),
+    ...(orderId && { orderId }),
+    ...(query && { query }),
+  };
 }
 
 // What an event says of the person: its own traits, then its context's, then its properties. The address is
 // a traits.address, as Segment has it.
-export type Contact = { email?: string; phone?: string; firstName?: string; lastName?: string; city?: string; state?: string; zip?: string; country?: string };
+export type Contact = {
+  email?: string;
+  phone?: string;
+  firstName?: string;
+  lastName?: string;
+  city?: string;
+  state?: string;
+  zip?: string;
+  country?: string;
+};
 export function contact(e: Record<string, any>): Contact {
-  const from = (...keys: string[]) => keys.map((k) => str(e["traits"]?.[k]) ?? str(e["context"]?.["traits"]?.[k]) ?? str(e["properties"]?.[k])).find(Boolean);
-  const home = (e["traits"]?.["address"] ?? e["context"]?.["traits"]?.["address"]) as Record<string, unknown> | undefined;
-  const at = (...keys: string[]) => (home && typeof home === "object" ? keys.map((k) => str(home[k])).find(Boolean) : undefined);
+  const from = (...keys: string[]) =>
+    keys
+      .map((k) => str(e["traits"]?.[k]) ?? str(e["context"]?.["traits"]?.[k]) ?? str(e["properties"]?.[k]))
+      .find(Boolean);
+  const home = (e["traits"]?.["address"] ?? e["context"]?.["traits"]?.["address"]) as
+    | Record<string, unknown>
+    | undefined;
+  const at = (...keys: string[]) =>
+    home && typeof home === "object" ? keys.map((k) => str(home[k])).find(Boolean) : undefined;
   const country = at("country");
   const state = at("state");
   const found = {
@@ -89,14 +117,30 @@ export function offlineOf(body: Record<string, unknown>): Offline | undefined {
 
 // How the visit an event is part of came, as analytics tools read it: its campaign's own tags, the site
 // before it and the session it is in.
-export type VisitOf = { utm: Record<string, string>; host?: string; referrer?: string; referringDomain?: string; session?: { id: string; startedAt: number } };
+export type VisitOf = {
+  utm: Record<string, string>;
+  host?: string;
+  referrer?: string;
+  referringDomain?: string;
+  session?: { id: string; startedAt: number };
+};
 export function visitOf(e: Record<string, any>): VisitOf {
   const ctx = (e["context"] ?? {}) as Record<string, any>;
   const utm: Record<string, string> = {};
-  for (const [k, v] of Object.entries((ctx["campaign"] ?? {}) as Record<string, unknown>)) if (str(v) && /^(name|source|medium|term|content)$/.test(k)) utm[k === "name" ? "utm_campaign" : `utm_${k}`] = str(v)!;
+  for (const [k, v] of Object.entries((ctx["campaign"] ?? {}) as Record<string, unknown>))
+    if (str(v) && /^(name|source|medium|term|content)$/.test(k))
+      utm[k === "name" ? "utm_campaign" : `utm_${k}`] = str(v)!;
   const host = (v: unknown) => (typeof v === "string" && URL.canParse(v) ? new URL(v).host : undefined);
   const referrer = str(ctx["page"]?.["referrer"]);
   const started = Date.parse(String(ctx["session"]?.["startedAt"] ?? ""));
-  const found = { host: host(ctx["page"]?.["url"]), referrer, referringDomain: host(referrer), session: str(ctx["session"]?.["id"]) && !Number.isNaN(started) ? { id: ctx["session"]["id"] as string, startedAt: started } : undefined };
+  const found = {
+    host: host(ctx["page"]?.["url"]),
+    referrer,
+    referringDomain: host(referrer),
+    session:
+      str(ctx["session"]?.["id"]) && !Number.isNaN(started)
+        ? { id: ctx["session"]["id"] as string, startedAt: started }
+        : undefined,
+  };
   return { utm, ...(Object.fromEntries(Object.entries(found).filter(([, v]) => v)) as Omit<VisitOf, "utm">) };
 }

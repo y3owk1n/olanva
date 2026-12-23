@@ -11,7 +11,11 @@ import { PerformancePage } from "@/pages/performance";
 export function Shared() {
   const { token } = useParams();
   const path = `/share/${token}`;
-  const q = useQuery({ queryKey: ["share", token], queryFn: () => get<Pick<Workspace, "name" | "kind" | "buyers" | "currency">>(`${path}/`), retry: (n, err) => !(err instanceof ApiFailure && err.status === 404) && n < 2 });
+  const q = useQuery({
+    queryKey: ["share", token],
+    queryFn: () => get<Pick<Workspace, "name" | "kind" | "buyers" | "currency">>(`${path}/`),
+    retry: (n, err) => !(err instanceof ApiFailure && err.status === 404) && n < 2,
+  });
   if (q.error)
     return (
       <main className="mx-auto grid min-h-svh max-w-xl content-center px-6">
@@ -27,9 +31,21 @@ export function Shared() {
       </main>
     );
   if (!q.data) return null;
-  const ws: Workspace = { id: "", approvals: "off", role: "reports", approver: false, group: null, groupId: null, rules: { approvals: "off", consent: false }, shared: true, ...q.data };
+  const ws: Workspace = {
+    id: "",
+    approvals: "off",
+    role: "reports",
+    approver: false,
+    group: null,
+    groupId: null,
+    rules: { approvals: "off", consent: false },
+    shared: true,
+    ...q.data,
+  };
   return (
-    <WorkspaceProvider value={{ me: { email: "", instanceAdmin: false, mail: false, twoStep: false, owesTwoStep: false }, ws, path }}>
+    <WorkspaceProvider
+      value={{ me: { email: "", instanceAdmin: false, mail: false, twoStep: false, owesTwoStep: false }, ws, path }}
+    >
       <div className="mx-auto max-w-6xl px-4 pt-6 pb-16 sm:px-6 md:px-10 md:pt-10">
         <p className="mb-6 text-lg font-semibold">{q.data.name}</p>
         <main>

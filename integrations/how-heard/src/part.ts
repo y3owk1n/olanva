@@ -34,7 +34,11 @@ const once = (set?: true): boolean => {
     return here;
   }
 };
-const shuffled = <T>(list: T[]): T[] => list.map((x) => [Math.random(), x] as const).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
+const shuffled = <T>(list: T[]): T[] =>
+  list
+    .map((x) => [Math.random(), x] as const)
+    .sort((a, b) => a[0] - b[0])
+    .map(([, x]) => x);
 
 function draw(heard: Heard, s: Settings): void {
   const { at, card, show } = surface(STYLE, s);
@@ -94,7 +98,14 @@ export type Heard = {
 
 const part: PagePart<Settings, Heard> = {
   start(page, s) {
-    const answers = [...new Set(s.answers.split("\n").map((x) => x.trim()).filter(Boolean))].slice(0, 8);
+    const answers = [
+      ...new Set(
+        s.answers
+          .split("\n")
+          .map((x) => x.trim())
+          .filter(Boolean),
+      ),
+    ].slice(0, 8);
     // The order or lead the answer is about.
     let of: string | undefined;
     // asked: it is time to. drawn: our card took it.
@@ -114,7 +125,11 @@ const part: PagePart<Settings, Heard> = {
         const said = String(text).trim().slice(0, 80);
         if (!said || once()) return;
         once(true);
-        page.track("Heard About Us", { answer: said, ...(!answers.includes(said) && { own: true }), ...(of && { of }) }, { dedupKey: of, quiet: true });
+        page.track(
+          "Heard About Us",
+          { answer: said, ...(!answers.includes(said) && { own: true }), ...(of && { of }) },
+          { dedupKey: of, quiet: true },
+        );
       },
       close: () => void once(true),
       onAsk(own) {
@@ -137,7 +152,8 @@ const part: PagePart<Settings, Heard> = {
       });
     };
     page.onEvent((e) => e.event === s.after && go(e.id));
-    if (s.page && (location.pathname + location.search).includes(s.page)) document.body ? go() : addEventListener("DOMContentLoaded", () => go());
+    if (s.page && (location.pathname + location.search).includes(s.page))
+      document.body ? go() : addEventListener("DOMContentLoaded", () => go());
     return heard;
   },
 };

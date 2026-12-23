@@ -18,7 +18,10 @@ export async function anchorKeys(tx: Tx, workspaceId: string, hashes: string[]):
     .insert(identifierKeys)
     .values(unique.map((hash) => ({ workspaceId, hash, key: randomBytes(32).toString("base64") })))
     .onConflictDoNothing();
-  const rows = await tx.select().from(identifierKeys).where(and(eq(identifierKeys.workspaceId, workspaceId), inArray(identifierKeys.hash, unique)));
+  const rows = await tx
+    .select()
+    .from(identifierKeys)
+    .where(and(eq(identifierKeys.workspaceId, workspaceId), inArray(identifierKeys.hash, unique)));
   return new Map(rows.map((r) => [r.hash, { id: r.id, key: Buffer.from(r.key, "base64") }]));
 }
 
@@ -26,7 +29,10 @@ export async function anchorKeys(tx: Tx, workspaceId: string, hashes: string[]):
 export async function keysById(tx: Tx, workspaceId: string, ids: string[]): Promise<Map<string, Buffer>> {
   const unique = [...new Set(ids)];
   if (unique.length === 0) return new Map();
-  const rows = await tx.select().from(identifierKeys).where(and(eq(identifierKeys.workspaceId, workspaceId), inArray(identifierKeys.id, unique)));
+  const rows = await tx
+    .select()
+    .from(identifierKeys)
+    .where(and(eq(identifierKeys.workspaceId, workspaceId), inArray(identifierKeys.id, unique)));
   return new Map(rows.map((r) => [r.id, Buffer.from(r.key, "base64")]));
 }
 
@@ -44,13 +50,19 @@ export function unseal(s: Sealed, key: Buffer, aad: string): Record<string, unkn
   const d = createDecipheriv("aes-256-gcm", key, Buffer.from(s.iv, "base64"));
   d.setAAD(Buffer.from(aad));
   d.setAuthTag(ct.subarray(ct.length - 16));
-  return JSON.parse(Buffer.concat([d.update(ct.subarray(0, ct.length - 16)), d.final()]).toString("utf8")) as Record<string, unknown>;
+  return JSON.parse(Buffer.concat([d.update(ct.subarray(0, ct.length - 16)), d.final()]).toString("utf8")) as Record<
+    string,
+    unknown
+  >;
 }
 
 // The hashes among these that belong to an erased person (B91).
 export async function suppressed(tx: Tx, workspaceId: string, hashes: string[]): Promise<Set<string>> {
   const unique = [...new Set(hashes)];
   if (unique.length === 0) return new Set();
-  const rows = await tx.select({ hash: suppressions.hash }).from(suppressions).where(and(eq(suppressions.workspaceId, workspaceId), inArray(suppressions.hash, unique)));
+  const rows = await tx
+    .select({ hash: suppressions.hash })
+    .from(suppressions)
+    .where(and(eq(suppressions.workspaceId, workspaceId), inArray(suppressions.hash, unique)));
   return new Set(rows.map((r) => r.hash));
 }

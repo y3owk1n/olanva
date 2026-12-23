@@ -162,18 +162,18 @@ some event uses it, so a server-only setup ships no vendor code (B11).
 Two directions, one catalogue. Sources bring data in. Destinations send it
 out. Some tools are both.
 
-| Category | Tools, first wave | In | Out |
-|---|---|---|---|
-| Your site and app | browser SDK, server SDK, codeless rules, GTM `dataLayer`, Segment-compatible API | yes | |
-| Commerce | Shopify (web pixel and order webhooks), WooCommerce | yes | |
-| Payments | Stripe | yes | |
-| CRM | HubSpot, Salesforce, Pipedrive | yes | yes |
-| Engagement tools | Klaviyo, Customer.io, Braze, Mailchimp, Brevo, Dittofeed | | audiences, traits, events |
-| Ad platforms | Meta, Google Ads, TikTok, LinkedIn, Microsoft Ads, Snapchat, Pinterest | | yes |
-| Analytics | GA4, PostHog, Mixpanel, Amplitude | | yes |
-| Files | CSV import of customers and offline conversions | yes | |
-| Warehouses | BigQuery, Snowflake, ClickHouse, Postgres | traits | yes |
-| Anything else | generic webhook in and out | yes | yes |
+| Category          | Tools, first wave                                                                | In     | Out                       |
+| ----------------- | -------------------------------------------------------------------------------- | ------ | ------------------------- |
+| Your site and app | browser SDK, server SDK, codeless rules, GTM `dataLayer`, Segment-compatible API | yes    |                           |
+| Commerce          | Shopify (web pixel and order webhooks), WooCommerce                              | yes    |                           |
+| Payments          | Stripe                                                                           | yes    |                           |
+| CRM               | HubSpot, Salesforce, Pipedrive                                                   | yes    | yes                       |
+| Engagement tools  | Klaviyo, Customer.io, Braze, Mailchimp, Brevo, Dittofeed                         |        | audiences, traits, events |
+| Ad platforms      | Meta, Google Ads, TikTok, LinkedIn, Microsoft Ads, Snapchat, Pinterest           |        | yes                       |
+| Analytics         | GA4, PostHog, Mixpanel, Amplitude                                                |        | yes                       |
+| Files             | CSV import of customers and offline conversions                                  | yes    |                           |
+| Warehouses        | BigQuery, Snowflake, ClickHouse, Postgres                                        | traits | yes                       |
+| Anything else     | generic webhook in and out                                                       | yes    | yes                       |
 
 The marketer's main win is the loop: a lead from an ad lands on the site, the
 click id is kept on the profile, the deal closes in the CRM weeks later, and

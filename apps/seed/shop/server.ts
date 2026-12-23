@@ -33,13 +33,19 @@ createServer(async (req, res) => {
   }
   if (pathname.startsWith("/_e/")) {
     const headers = { ...req.headers, host: collector.host, "x-forwarded-for": req.socket.remoteAddress ?? "" };
-    const up = request({ host: collector.hostname, port: collector.port, path: req.url!.slice(3), method: req.method, headers }, (r) => {
-      // A browser drops a Secure cookie on plain http, unless the host is localhost. A real site is on
-      // https, so only the demo takes the word out, or each page would be a new visitor.
-      const cookies = req.headers["x-forwarded-proto"] === "https" ? undefined : r.headers["set-cookie"]?.map((v) => v.replace(/;\s*Secure/i, ""));
-      res.writeHead(r.statusCode ?? 502, { ...r.headers, ...(cookies && { "set-cookie": cookies }) });
-      r.pipe(res);
-    });
+    const up = request(
+      { host: collector.hostname, port: collector.port, path: req.url!.slice(3), method: req.method, headers },
+      (r) => {
+        // A browser drops a Secure cookie on plain http, unless the host is localhost. A real site is on
+        // https, so only the demo takes the word out, or each page would be a new visitor.
+        const cookies =
+          req.headers["x-forwarded-proto"] === "https"
+            ? undefined
+            : r.headers["set-cookie"]?.map((v) => v.replace(/;\s*Secure/i, ""));
+        res.writeHead(r.statusCode ?? 502, { ...r.headers, ...(cookies && { "set-cookie": cookies }) });
+        r.pipe(res);
+      },
+    );
     up.on("error", () => (res.headersSent ? res.destroy() : res.writeHead(502).end()));
     req.pipe(up);
     return;
@@ -51,11 +57,31 @@ createServer(async (req, res) => {
     return;
   }
   const file = FILES[pathname];
-  if (!file) return res.writeHead(404, { "content-type": "text/plain" }).end("No such page. The shop is at /, the company at /company and the school at /school.");
+  if (!file)
+    return res
+      .writeHead(404, { "content-type": "text/plain" })
+      .end("No such page. The shop is at /, the company at /company and the school at /school.");
   // Read each time, so an edit shows on reload.
   const text = readFileSync(new URL(file[0], import.meta.url), "utf8");
   if (file[1] !== HTML) return res.writeHead(200, { "content-type": file[1], "cache-control": "no-store" }).end(text);
-  const [web] = await asSystem(db, (tx) => tx.select({ key: sources.writeKey, ws: sources.workspaceId }).from(sources).where(eq(sources.type, "browser")).orderBy(asc(sources.createdAt)).limit(1));
-  if (!web) return res.writeHead(503, { "content-type": "text/plain" }).end("No browser source yet. Run pnpm dev once to seed one.");
-  res.writeHead(200, { "content-type": HTML, "cache-control": "no-store" }).end(text.replaceAll("{{writeKey}}", web.key).replaceAll("{{whatsapp}}", CHAT).replaceAll("{{console}}", `${publicUrl.origin}/w/${web.ws}`));
+  const [web] = await asSystem(db, (tx) =>
+    tx
+      .select({ key: sources.writeKey, ws: sources.workspaceId })
+      .from(sources)
+      .where(eq(sources.type, "browser"))
+      .orderBy(asc(sources.createdAt))
+      .limit(1),
+  );
+  if (!web)
+    return res
+      .writeHead(503, { "content-type": "text/plain" })
+      .end("No browser source yet. Run pnpm dev once to seed one.");
+  res
+    .writeHead(200, { "content-type": HTML, "cache-control": "no-store" })
+    .end(
+      text
+        .replaceAll("{{writeKey}}", web.key)
+        .replaceAll("{{whatsapp}}", CHAT)
+        .replaceAll("{{console}}", `${publicUrl.origin}/w/${web.ws}`),
+    );
 }).listen(8070, local ? "127.0.0.1" : "0.0.0.0");

@@ -8,7 +8,8 @@ export function fillVisitorFields(names: string[], visitorId: () => string | und
     const id = form && visitorId();
     if (!id) return;
     for (const name of names) {
-      for (const el of form.querySelectorAll(`input[type="hidden"][name="${CSS.escape(name)}"]`)) (el as HTMLInputElement).value = id;
+      for (const el of form.querySelectorAll(`input[type="hidden"][name="${CSS.escape(name)}"]`))
+        (el as HTMLInputElement).value = id;
     }
   };
   // Focus too, for forms that read their fields in a click handler before any submit.

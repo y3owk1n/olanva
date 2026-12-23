@@ -29,7 +29,8 @@ const dropOld: Plugin = {
   },
   async closeBundle() {
     const old = Date.now() - 2 * 86_400_000;
-    for (const f of await readdir(assets).catch(() => [])) if ((await stat(assets + f)).mtimeMs < old) await rm(assets + f);
+    for (const f of await readdir(assets).catch(() => []))
+      if ((await stat(assets + f)).mtimeMs < old) await rm(assets + f);
   },
 };
 
@@ -41,7 +42,13 @@ export default defineConfig({
   build: {
     emptyOutDir: false,
     // Named by hash alone. An ad blocker stops a file called ad-costs or tracking, and that page with it.
-    rolldownOptions: { output: { entryFileNames: "assets/[hash].js", chunkFileNames: "assets/[hash].js", assetFileNames: "assets/[hash][extname]" } },
+    rolldownOptions: {
+      output: {
+        entryFileNames: "assets/[hash].js",
+        chunkFileNames: "assets/[hash].js",
+        assetFileNames: "assets/[hash][extname]",
+      },
+    },
     assetsInlineLimit: (file) => (/\.woff2?$/.test(file) ? false : undefined),
   },
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
@@ -50,7 +57,9 @@ export default defineConfig({
     strictPort: true,
     // Reachable from another machine only when OLANVA_PUBLIC_URL names one, such as a tailnet name. With
     // https something in front answers for it, such as tailscale serve, so this stays on localhost.
-    ...(host !== "localhost" && host !== "127.0.0.1" ? { ...(protocol === "http:" && { host: true }), allowedHosts: [host] } : {}),
+    ...(host !== "localhost" && host !== "127.0.0.1"
+      ? { ...(protocol === "http:" && { host: true }), allowedHosts: [host] }
+      : {}),
     proxy: { "/api": { target: api, changeOrigin: false }, "/install": { target: api, changeOrigin: false } },
   },
 });

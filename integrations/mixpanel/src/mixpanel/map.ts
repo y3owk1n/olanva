@@ -6,7 +6,10 @@ import type { RoutedEvent } from "@olanva/plugin-kit";
 // the Simplified ID Merge page (read 2026-12-21).
 export type MixpanelSettings = { host: string; token: string; pageEventName: string; gdprToken?: string | undefined };
 
-export type MixpanelEvent = { event: string; properties: Record<string, unknown> & { time: number; distinct_id: string; $insert_id: string } };
+export type MixpanelEvent = {
+  event: string;
+  properties: Record<string, unknown> & { time: number; distinct_id: string; $insert_id: string };
+};
 export type MixpanelProfile = { $engage: { $distinct_id: string; $set: Record<string, unknown> } };
 export type MixpanelPayload = MixpanelEvent | MixpanelProfile;
 
@@ -19,14 +22,48 @@ export function insertId(messageId: string): string {
 }
 
 // A person's details by the names Mixpanel shows, searches and passes on to other tools.
-const DETAILS: Record<string, string> = { email: "$email", name: "$name", firstname: "$first_name", first_name: "$first_name", lastname: "$last_name", last_name: "$last_name", phone: "$phone", avatar: "$avatar", createdat: "$created", created_at: "$created" };
-const details = (traits: Record<string, unknown>) => Object.fromEntries(Object.entries(traits).map(([k, v]) => [Object.hasOwn(DETAILS, k.toLowerCase()) ? DETAILS[k.toLowerCase()]! : k, v]));
+const DETAILS: Record<string, string> = {
+  email: "$email",
+  name: "$name",
+  firstname: "$first_name",
+  first_name: "$first_name",
+  lastname: "$last_name",
+  last_name: "$last_name",
+  phone: "$phone",
+  avatar: "$avatar",
+  createdat: "$created",
+  created_at: "$created",
+};
+const details = (traits: Record<string, unknown>) =>
+  Object.fromEntries(
+    Object.entries(traits).map(([k, v]) => [
+      Object.hasOwn(DETAILS, k.toLowerCase()) ? DETAILS[k.toLowerCase()]! : k,
+      v,
+    ]),
+  );
 
 // Mixpanel reads the browser off its own library alone, so it is read here. The first that fits, as Edge says
 // it is Chrome and Chrome that it is Safari.
-const BROWSERS: [name: string, is: RegExp][] = [["Microsoft Edge", /Edg/], ["Opera", /OPR\//], ["Samsung Internet", /SamsungBrowser/], ["Chrome iOS", /CriOS/], ["Firefox", /Firefox|FxiOS/], ["Chrome", /Chrome/], ["Mobile Safari", /Mobile.*Safari/], ["Safari", /Safari/]];
-const SYSTEMS: [name: string, is: RegExp][] = [["iOS", /iPhone|iPad|iPod/], ["Android", /Android/], ["Windows", /Windows/], ["Chrome OS", /CrOS/], ["Mac OS X", /Mac OS X|Macintosh/], ["Linux", /Linux/]];
-const firstOf = (list: [string, RegExp][], ua: unknown) => (typeof ua === "string" ? list.find(([, is]) => is.test(ua))?.[0] : undefined);
+const BROWSERS: [name: string, is: RegExp][] = [
+  ["Microsoft Edge", /Edg/],
+  ["Opera", /OPR\//],
+  ["Samsung Internet", /SamsungBrowser/],
+  ["Chrome iOS", /CriOS/],
+  ["Firefox", /Firefox|FxiOS/],
+  ["Chrome", /Chrome/],
+  ["Mobile Safari", /Mobile.*Safari/],
+  ["Safari", /Safari/],
+];
+const SYSTEMS: [name: string, is: RegExp][] = [
+  ["iOS", /iPhone|iPad|iPod/],
+  ["Android", /Android/],
+  ["Windows", /Windows/],
+  ["Chrome OS", /CrOS/],
+  ["Mac OS X", /Mac OS X|Macintosh/],
+  ["Linux", /Linux/],
+];
+const firstOf = (list: [string, RegExp][], ua: unknown) =>
+  typeof ua === "string" ? list.find(([, is]) => is.test(ua))?.[0] : undefined;
 
 export function mapMixpanel(e: RoutedEvent, s: MixpanelSettings): MixpanelPayload | null {
   const ev = e as Record<string, any>;
@@ -55,7 +92,9 @@ export function mapMixpanel(e: RoutedEvent, s: MixpanelSettings): MixpanelPayloa
       ...(browser && { $browser: browser }),
       ...(os && { $os: os }),
       ...props,
-      ...(e.type === "page" ? { $current_url: props["url"] ?? page["url"], current_page_title: props["title"] ?? page["title"] } : {}),
+      ...(e.type === "page"
+        ? { $current_url: props["url"] ?? page["url"], current_page_title: props["title"] ?? page["title"] }
+        : {}),
       time: at,
       // The JS library's form for a visitor not yet identified. Not verified for /import.
       distinct_id: userId ?? `$device:${anonymousId}`,

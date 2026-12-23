@@ -21,10 +21,26 @@ import { useSources } from "./sources";
 
 type Why = { kind: "email" | "phone" | "id" | "name" | "browser"; value: string };
 type Alike = { why: Why; a: Matched; b: Matched };
-export type Matching = { known: number; visitors: number; emails: number; phones: number; accounts: number; browsers: number; several: number; apart: number; currency: string | null; more: number; alike: Alike[] };
+export type Matching = {
+  known: number;
+  visitors: number;
+  emails: number;
+  phones: number;
+  accounts: number;
+  browsers: number;
+  several: number;
+  apart: number;
+  currency: string | null;
+  more: number;
+  alike: Alike[];
+};
 export function useMatchingPage() {
   const { path } = useWorkspace();
-  return useQuery({ queryKey: ["matching", path], queryFn: () => get<Matching>(`${path}/matching`), staleTime: 60_000 });
+  return useQuery({
+    queryKey: ["matching", path],
+    queryFn: () => get<Matching>(`${path}/matching`),
+    staleTime: 60_000,
+  });
 }
 
 const WHY: Record<Why["kind"], (v: string) => string> = {
@@ -50,7 +66,10 @@ export function MatchingPage() {
       ) : (
         <div className="grid gap-6">
           <Becoming m={m} />
-          <Card title="Could be the same person" lede="Olanva joins people only when it's sure. These it leaves to you.">
+          <Card
+            title="Could be the same person"
+            lede="Olanva joins people only when it's sure. These it leaves to you."
+          >
             {m.alike.length === 0 ? (
               <Empty>
                 <EmptyHeader>
@@ -68,7 +87,9 @@ export function MatchingPage() {
                 ))}
               </ul>
             )}
-            {m.more > 0 && <p className="mt-6 text-sm text-muted-foreground">And {count(m.more)} more, once these are done.</p>}
+            {m.more > 0 && (
+              <p className="mt-6 text-sm text-muted-foreground">And {count(m.more)} more, once these are done.</p>
+            )}
           </Card>
           <Rules edit={edit} />
         </div>
@@ -122,7 +143,13 @@ function Becoming({ m }: { m: Matching }) {
             </li>
           ))}
         </ul>
-        <svg aria-hidden viewBox={`0 0 100 ${height}`} preserveAspectRatio="none" className="h-full w-full max-sm:hidden" style={{ height }}>
+        <svg
+          aria-hidden
+          viewBox={`0 0 100 ${height}`}
+          preserveAspectRatio="none"
+          className="h-full w-full max-sm:hidden"
+          style={{ height }}
+        >
           {ribbons.map((d) => (
             <path key={d} d={d} className="fill-flow opacity-25" />
           ))}
@@ -137,7 +164,12 @@ function Becoming({ m }: { m: Matching }) {
       </div>
       <p className="mt-6 border-t pt-4 text-muted-foreground">
         {m.several > 0 && <>{plural(m.several, "person was", "people were")} recognised on more than one browser. </>}
-        {m.visitors > 0 && <>{plural(m.visitors, "visitor hasn't", "visitors haven't")} said who they are yet. The day one does, their earlier visits count as theirs.</>}
+        {m.visitors > 0 && (
+          <>
+            {plural(m.visitors, "visitor hasn't", "visitors haven't")} said who they are yet. The day one does, their
+            earlier visits count as theirs.
+          </>
+        )}
       </p>
     </section>
   );
@@ -164,7 +196,11 @@ function Two({ p, currency, edit }: { p: Alike; currency: string | null; edit: b
     <li className="grid gap-3">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <p className="font-medium" aria-live="polite">
-          {state === "joined" ? `${called(p.a)} is one person now` : state === "apart" ? "Kept as two people" : WHY[p.why.kind](p.why.value)}
+          {state === "joined"
+            ? `${called(p.a)} is one person now`
+            : state === "apart"
+              ? "Kept as two people"
+              : WHY[p.why.kind](p.why.value)}
         </p>
         {state === "asked" && edit && (
           <span className="flex flex-wrap gap-2">
@@ -182,20 +218,48 @@ function Two({ p, currency, edit }: { p: Alike; currency: string | null; edit: b
             >
               <Check /> Same person
             </Button>
-            <Button variant="ghost" size="sm" disabled={busy} onClick={() => void run(() => act.apart(p.a.id, p.b.id).then(() => setState("apart")))}>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={busy}
+              onClick={() => void run(() => act.apart(p.a.id, p.b.id).then(() => setState("apart")))}
+            >
               <X /> Different people
             </Button>
           </span>
         )}
         {state === "joined" && moved && (
-          <Button variant="ghost" size="sm" disabled={busy} onClick={() => void run(() => act.split(moved.id, moved.ids).then(() => setState("apart")))}>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={busy}
+            onClick={() => void run(() => act.split(moved.id, moved.ids).then(() => setState("apart")))}
+          >
             Undo
           </Button>
         )}
       </div>
-      <div className={cn("grid gap-3 transition-opacity duration-200 sm:grid-cols-2", state === "apart" && "opacity-55")}>
-        <PersonCard p={p.a} currency={currency} link={state !== "joined"} className={cn("transition-transform duration-300 ease-out", state === "joined" && "sm:translate-x-1.5 sm:rounded-r-none sm:border-r-0")} />
-        <PersonCard p={p.b} currency={currency} link={state !== "joined"} className={cn("transition-transform duration-300 ease-out", state === "joined" && "sm:-translate-x-1.5 sm:rounded-l-none sm:border-l-0")} />
+      <div
+        className={cn("grid gap-3 transition-opacity duration-200 sm:grid-cols-2", state === "apart" && "opacity-55")}
+      >
+        <PersonCard
+          p={p.a}
+          currency={currency}
+          link={state !== "joined"}
+          className={cn(
+            "transition-transform duration-300 ease-out",
+            state === "joined" && "sm:translate-x-1.5 sm:rounded-r-none sm:border-r-0",
+          )}
+        />
+        <PersonCard
+          p={p.b}
+          currency={currency}
+          link={state !== "joined"}
+          className={cn(
+            "transition-transform duration-300 ease-out",
+            state === "joined" && "sm:-translate-x-1.5 sm:rounded-l-none sm:border-l-0",
+          )}
+        />
       </div>
     </li>
   );
@@ -215,7 +279,13 @@ function Rules({ edit }: { edit: boolean }) {
   const now = (draft.data.config.identity ?? {}) as Identity;
   const change = (fn: (i: Required<Identity>) => void) =>
     draft.save.mutate((c: Config) => {
-      const i = structuredClone({ ...DEFAULT_IDENTITY, limits: {}, blocklist: [], traits: {}, ...(c.identity as object | undefined) }) as Required<Identity>;
+      const i = structuredClone({
+        ...DEFAULT_IDENTITY,
+        limits: {},
+        blocklist: [],
+        traits: {},
+        ...(c.identity as object | undefined),
+      }) as Required<Identity>;
       fn(i);
       c.identity = i;
       return c;
@@ -229,23 +299,38 @@ function Rules({ edit }: { edit: boolean }) {
     setNever("");
   };
   return (
-    <Card title="What joins people by itself" lede="From the next event on, once published. People joined before stay as they are.">
+    <Card
+      title="What joins people by itself"
+      lede="From the next event on, once published. People joined before stay as they are."
+    >
       <div className="grid max-w-2xl gap-8">
         <Field>
           <FieldLabel htmlFor="emails-each">Emails one person can have</FieldLabel>
-          <Select value={String(emails)} disabled={!edit} onValueChange={(v) => change((i) => (Number(v) === USUAL ? void delete i.limits["email"] : void (i.limits["email"] = Number(v))))}>
+          <Select
+            value={String(emails)}
+            disabled={!edit}
+            onValueChange={(v) =>
+              change((i) =>
+                Number(v) === USUAL ? void delete i.limits["email"] : void (i.limits["email"] = Number(v)),
+              )
+            }
+          >
             <SelectTrigger id="emails-each" className="w-56">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {[...new Set([...HOW_MANY, emails])].sort((a, b) => a - b).map((n) => (
-                <SelectItem key={n} value={String(n)}>
-                  {n === 1 ? "Only one" : `Up to ${n}`}
-                </SelectItem>
-              ))}
+              {[...new Set([...HOW_MANY, emails])]
+                .sort((a, b) => a - b)
+                .map((n) => (
+                  <SelectItem key={n} value={String(n)}>
+                    {n === 1 ? "Only one" : `Up to ${n}`}
+                  </SelectItem>
+                ))}
             </SelectContent>
           </Select>
-          <FieldDescription>Two emails on one browser are usually one person. If customers share a tablet in your shop, pick only one.</FieldDescription>
+          <FieldDescription>
+            Two emails on one browser are usually one person. If customers share a tablet in your shop, pick only one.
+          </FieldDescription>
         </Field>
 
         <Field>
@@ -256,7 +341,13 @@ function Rules({ edit }: { edit: boolean }) {
                 <li key={v} className="flex items-center gap-1 rounded-full bg-secondary py-1 pr-1 pl-3 text-sm">
                   {v}
                   {edit && (
-                    <Button variant="ghost" size="icon" className="size-6 rounded-full" aria-label={`Remove ${v}`} onClick={() => change((i) => void (i.blocklist = i.blocklist.filter((x) => x !== v)))}>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="size-6 rounded-full"
+                      aria-label={`Remove ${v}`}
+                      onClick={() => change((i) => void (i.blocklist = i.blocklist.filter((x) => x !== v)))}
+                    >
                       <X className="size-3.5" />
                     </Button>
                   )}
@@ -272,27 +363,43 @@ function Rules({ edit }: { edit: boolean }) {
                 add();
               }}
             >
-              <Input id="never-join" value={never} onChange={(e) => setNever(e.target.value)} placeholder="info@yourshop.com" className="max-w-xs" />
+              <Input
+                id="never-join"
+                value={never}
+                onChange={(e) => setNever(e.target.value)}
+                placeholder="info@yourshop.com"
+                className="max-w-xs"
+              />
               <Button type="submit" variant="outline" disabled={!never.trim()}>
                 <Plus /> Add
               </Button>
             </form>
           )}
-          <FieldDescription>An email or phone many people share, such as the one your staff type in at the till.</FieldDescription>
+          <FieldDescription>
+            An email or phone many people share, such as the one your staff type in at the till.
+          </FieldDescription>
         </Field>
 
         <Field>
           <FieldLabel>When two sources disagree</FieldLabel>
-          <FieldDescription>The latest answer wins. For a detail one of them knows best, say which to believe.</FieldDescription>
+          <FieldDescription>
+            The latest answer wins. For a detail one of them knows best, say which to believe.
+          </FieldDescription>
           {believed.length > 0 && (
             <ul aria-label="Which source to believe" className="divide-y rounded-lg border">
               {believed.map(([t, order]) => (
                 <li key={t} className="flex items-center gap-3 px-4 py-2.5">
                   <span className="min-w-0 flex-1">
-                    For <span className="font-medium">{traitName(t)}</span>, believe <span className="font-medium">{order.map(sourceName).join(", then ")}</span>
+                    For <span className="font-medium">{traitName(t)}</span>, believe{" "}
+                    <span className="font-medium">{order.map(sourceName).join(", then ")}</span>
                   </span>
                   {edit && (
-                    <Button variant="ghost" size="icon" aria-label={`Remove ${traitName(t)}`} onClick={() => change((i) => void delete i.traits[t])}>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Remove ${traitName(t)}`}
+                      onClick={() => change((i) => void delete i.traits[t])}
+                    >
                       <X />
                     </Button>
                   )}

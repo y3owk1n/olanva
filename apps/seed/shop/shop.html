@@ -1,13 +1,13 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Fernhollow</title>
-<link rel="stylesheet" href="/demo.css">
-<script src="/demo.js"></script>
-<script src="/_e/v1/sdk.js?k={{writeKey}}"></script>
-<style>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Fernhollow</title>
+    <link rel="stylesheet" href="/demo.css" />
+    <script src="/demo.js"></script>
+    <script src="/_e/v1/sdk.js?k={{writeKey}}"></script>
+    <style>
   :root { --ink: #17362b; --ground: #eef4ec; --accent: #f2b33d; --on-accent: #17362b; --line: #b9cbb8; --round: 99px; --display: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; --body: "Avenir Next", Avenir, "Segoe UI", system-ui, sans-serif; }
   .top { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.5rem; }
   .top strong { font: 600 1.5rem var(--display); margin-right: auto; }
@@ -36,27 +36,59 @@
   .count.pop { animation: pop .3s cubic-bezier(.23, 1, .32, 1); }
   @keyframes pop { from { transform: scale(1.5); } }
 </style>
-</head>
-<body>
-<div class="stage">
-  <div class="site">
-    <header class="top">
-      <strong>Fernhollow</strong>
-      <button class="btn quiet" type="button" id="who">Sign in</button>
-      <button class="btn" type="button" id="cart">Cart<span class="count" id="count">0</span></button>
-    </header>
-    <section class="hero">
-      <h1>Plants that forgive you</h1>
-      <p>A demo shop. Look around, fill a cart and buy. The panel shows what your marketing tools would learn.</p>
-      <p><a class="btn quiet chat" href="https://wa.me/{{whatsapp}}?text=Hi!%20Which%20plant%20suits%20a%20dark%20room%3F" target="_blank" rel="noopener">Ask us on WhatsApp</a></p>
-    </section>
-    <main><ul class="shelf" id="shelf"></ul></main>
-  </div>
-</div>
-<dialog id="product" aria-labelledby="p-name"><div class="pic" id="p-pic"></div><h2 id="p-name"></h2><p id="p-text"></p><div class="acts"><button class="btn" type="button" id="p-add">Add to cart</button><button class="btn quiet" type="button" id="p-save">Save for later</button><button class="btn quiet" type="button" data-close>Close</button></div></dialog>
-<dialog id="basket" aria-labelledby="b-title"><h2 id="b-title">Your cart</h2><div id="b-body"></div></dialog>
-<dialog id="account" aria-labelledby="a-title"><h2 id="a-title">Sign in</h2><p id="a-text">Any email works. From then on, you're a person in Olanva and not only a visit.</p><div class="acts" id="a-out" hidden><button class="btn" type="button" id="leave">Sign out</button><button class="btn quiet" type="button" data-close>Close</button></div><form method="dialog" id="a-form"><input type="email" id="email" required placeholder="you@example.com" aria-label="Email"><button class="btn">Sign in</button></form></dialog>
-<script>
+  </head>
+  <body>
+    <div class="stage">
+      <div class="site">
+        <header class="top">
+          <strong>Fernhollow</strong>
+          <button class="btn quiet" type="button" id="who">Sign in</button>
+          <button class="btn" type="button" id="cart">Cart<span class="count" id="count">0</span></button>
+        </header>
+        <section class="hero">
+          <h1>Plants that forgive you</h1>
+          <p>A demo shop. Look around, fill a cart and buy. The panel shows what your marketing tools would learn.</p>
+          <p>
+            <a
+              class="btn quiet chat"
+              href="https://wa.me/{{whatsapp}}?text=Hi!%20Which%20plant%20suits%20a%20dark%20room%3F"
+              target="_blank"
+              rel="noopener"
+              >Ask us on WhatsApp</a
+            >
+          </p>
+        </section>
+        <main><ul class="shelf" id="shelf"></ul></main>
+      </div>
+    </div>
+    <dialog id="product" aria-labelledby="p-name">
+      <div class="pic" id="p-pic"></div>
+      <h2 id="p-name"></h2>
+      <p id="p-text"></p>
+      <div class="acts">
+        <button class="btn" type="button" id="p-add">Add to cart</button
+        ><button class="btn quiet" type="button" id="p-save">Save for later</button
+        ><button class="btn quiet" type="button" data-close>Close</button>
+      </div>
+    </dialog>
+    <dialog id="basket" aria-labelledby="b-title">
+      <h2 id="b-title">Your cart</h2>
+      <div id="b-body"></div>
+    </dialog>
+    <dialog id="account" aria-labelledby="a-title">
+      <h2 id="a-title">Sign in</h2>
+      <p id="a-text">Any email works. From then on, you're a person in Olanva and not only a visit.</p>
+      <div class="acts" id="a-out" hidden>
+        <button class="btn" type="button" id="leave">Sign out</button
+        ><button class="btn quiet" type="button" data-close>Close</button>
+      </div>
+      <form method="dialog" id="a-form">
+        <input type="email" id="email" required placeholder="you@example.com" aria-label="Email" /><button class="btn">
+          Sign in
+        </button>
+      </form>
+    </dialog>
+    <script>
   // Each drawn from a few shapes: a pot, and what grows in it.
   const pot = (c) => `<path d="M70 128h60l-8 46H78z" fill="${c}"/><rect x="65" y="120" width="70" height="13" rx="3" fill="${c}"/><rect x="65" y="129" width="70" height="4" fill="#0002"/>`;
   const leaf = (x, y, r, s, c) => `<path transform="translate(${x} ${y}) rotate(${r}) scale(${s})" d="M0 0C-16-14-16-40 0-56 16-40 16-14 0 0z" fill="${c}"/>`;
@@ -176,5 +208,5 @@
     ],
   });
 </script>
-</body>
+  </body>
 </html>

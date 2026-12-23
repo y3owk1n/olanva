@@ -22,7 +22,15 @@ test("B4 accepted events reach the raw log under their source and receive hour",
   const { workspaceId, sourceId, writeKey } = await seedSource(t.db, "browser", ["https://shop.example"]);
   const sent = [
     { type: "identify", userId: "u1", messageId: "m1", traits: { email: "a@example.com", plan: "pro" } },
-    { type: "track", event: "Order Completed", anonymousId: "a1", messageId: "m2", properties: { total: 10 }, channel: "web", _metadata: { bundled: [] } },
+    {
+      type: "track",
+      event: "Order Completed",
+      anonymousId: "a1",
+      messageId: "m2",
+      properties: { total: 10 },
+      channel: "web",
+      _metadata: { bundled: [] },
+    },
   ];
   const before = new Date().toISOString();
   const res = await createIngest(t.db).request("/v1/batch", {
@@ -43,11 +51,16 @@ test("B4 accepted events reach the raw log under their source and receive hour",
 
   expect(keys).toHaveLength(1);
   expect(keys[0]).toMatch(
-    new RegExp(`^raw/ws=${workspaceId}/src=${sourceId}/dt=${before.slice(0, 10)}/hr=${before.slice(11, 13)}/test-\\d+\\.ndjson\\.gz$`),
+    new RegExp(
+      `^raw/ws=${workspaceId}/src=${sourceId}/dt=${before.slice(0, 10)}/hr=${before.slice(11, 13)}/test-\\d+\\.ndjson\\.gz$`,
+    ),
   );
   const obj = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: keys[0] }));
   const text = gunzipSync(await obj.Body!.transformToByteArray()).toString();
-  const lines = text.trim().split("\n").map((l) => JSON.parse(l) as RawLogLine);
+  const lines = text
+    .trim()
+    .split("\n")
+    .map((l) => JSON.parse(l) as RawLogLine);
   expect(lines.map((l) => l.id)).toEqual(["m1", "m2"]);
 
   // Personal fields are kept sealed with the user id's key, and nothing names the person (D12).
@@ -58,7 +71,14 @@ test("B4 accepted events reach the raw log under their source and receive hour",
   expect(identify!.event).toEqual({ type: "identify", messageId: "m1", traits: { plan: "pro" } });
   expect(identify!.anchor).toEqual({ type: "user_id", value: idHash("user_id", "u1") });
   // Its visitor id is sealed too, so nothing in the line follows the person.
-  expect(lines[1]!.event).toEqual({ type: "track", event: "Order Completed", messageId: "m2", properties: { total: 10 }, channel: "web", _metadata: { bundled: [] } });
+  expect(lines[1]!.event).toEqual({
+    type: "track",
+    event: "Order Completed",
+    messageId: "m2",
+    properties: { total: 10 },
+    channel: "web",
+    _metadata: { bundled: [] },
+  });
   expect(text).not.toContain('"a1"');
   const opened = await asSystem(t.db, (tx) => openLines(tx, workspaceId, lines));
   expect(opened.map((o) => o.event)).toEqual(sent);

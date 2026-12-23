@@ -22,7 +22,10 @@ export function TestEvents({ picked, onChange }: { picked: string[]; onChange: (
   const known = (useEventNames().data ?? []).filter((n) => n.count > 0);
   const q = useQuery({
     queryKey: ["test-events", path, name],
-    queryFn: () => get<{ events: EventRow[] }>(`${path}/events?${new URLSearchParams({ limit: "30", ...(name === "type:page" ? { type: "page" } : name !== ALL && { name }) })}`).then((r) => r.events.filter((e) => e.type === "track" || e.type === "page")),
+    queryFn: () =>
+      get<{ events: EventRow[] }>(
+        `${path}/events?${new URLSearchParams({ limit: "30", ...(name === "type:page" ? { type: "page" } : name !== ALL && { name }) })}`,
+      ).then((r) => r.events.filter((e) => e.type === "track" || e.type === "page")),
     placeholderData: keepPreviousData,
   });
   const full = picked.length >= MOST;
@@ -47,13 +50,26 @@ export function TestEvents({ picked, onChange }: { picked: string[]; onChange: (
       ) : q.data.length === 0 ? (
         <p className="rounded-lg border px-3 py-4 text-sm text-muted-foreground">Nothing has come in yet.</p>
       ) : (
-        <ul aria-label="Events to test with" className={cn("max-h-72 divide-y overflow-y-auto rounded-lg border transition-opacity duration-200", q.isPlaceholderData && "opacity-60")}>
+        <ul
+          aria-label="Events to test with"
+          className={cn(
+            "max-h-72 divide-y overflow-y-auto rounded-lg border transition-opacity duration-200",
+            q.isPlaceholderData && "opacity-60",
+          )}
+        >
           {q.data.map((e) => {
             const on = picked.includes(e.eventId);
             return (
               <li key={`${e.eventId} ${e.source}`}>
                 <label className="flex cursor-pointer items-start gap-2.5 px-3 py-2 text-sm transition-colors duration-150 hover:bg-accent/50 has-checked:bg-accent has-disabled:cursor-default has-disabled:opacity-60">
-                  <Checkbox className="mt-0.5" checked={on} disabled={!on && full} onCheckedChange={(v) => onChange(v ? [...picked, e.eventId] : picked.filter((x) => x !== e.eventId))} />
+                  <Checkbox
+                    className="mt-0.5"
+                    checked={on}
+                    disabled={!on && full}
+                    onCheckedChange={(v) =>
+                      onChange(v ? [...picked, e.eventId] : picked.filter((x) => x !== e.eventId))
+                    }
+                  />
                   <span className="min-w-0 flex-1">
                     <span className="flex gap-1.5">
                       <span className="shrink-0 font-medium">{eventLabel(e)}</span> <About e={e} />
@@ -69,7 +85,9 @@ export function TestEvents({ picked, onChange }: { picked: string[]; onChange: (
         </ul>
       )}
       <p className="flex min-h-7 items-center justify-between gap-3 text-xs text-muted-foreground" aria-live="polite">
-        {picked.length ? `${plural(picked.length, "event")} chosen${full ? ", the most at once" : ""}` : "With none chosen, the five latest it takes go."}
+        {picked.length
+          ? `${plural(picked.length, "event")} chosen${full ? ", the most at once" : ""}`
+          : "With none chosen, the five latest it takes go."}
         {picked.length > 0 && (
           <Button type="button" variant="ghost" size="sm" className="h-7" onClick={() => onChange([])}>
             Clear

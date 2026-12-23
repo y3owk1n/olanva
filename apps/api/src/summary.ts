@@ -9,7 +9,18 @@ import { body } from "./body.js";
 import { ApiError, need, type ApiDeps, type Env } from "./context.js";
 import { timeZone } from "./insights.js";
 
-const shown = { emails: summaries.emails, webhookHint: summaries.webhookHint, chat: summaries.chat, day: summaries.day, hour: summaries.hour, tz: summaries.tz, nextAt: summaries.nextAt, asked: summaries.asked, lastSentAt: summaries.lastSentAt, lastResult: summaries.lastResult };
+const shown = {
+  emails: summaries.emails,
+  webhookHint: summaries.webhookHint,
+  chat: summaries.chat,
+  day: summaries.day,
+  hour: summaries.hour,
+  tz: summaries.tz,
+  nextAt: summaries.nextAt,
+  asked: summaries.asked,
+  lastSentAt: summaries.lastSentAt,
+  lastResult: summaries.lastResult,
+};
 
 // B254: a workspace's weekly summary, and what it would say now.
 export function summaryRoutes(deps: ApiDeps) {
@@ -20,7 +31,10 @@ export function summaryRoutes(deps: ApiDeps) {
     return c.json(
       await c.get("ws")(async (tx) => {
         const [row] = await tx.select(shown).from(summaries).where(eq(summaries.workspaceId, ws));
-        return { summary: row ?? null, preview: await summaryOf(tx, ws, { now: deps.now().getTime(), tz: row?.tz ?? tz, publicUrl: deps.publicUrl }) };
+        return {
+          summary: row ?? null,
+          preview: await summaryOf(tx, ws, { now: deps.now().getTime(), tz: row?.tz ?? tz, publicUrl: deps.publicUrl }),
+        };
       }),
     );
   });
@@ -39,13 +53,34 @@ export function summaryRoutes(deps: ApiDeps) {
       }),
     );
     const { webhook, ...rest } = { ...b, tz: timeZone(b.tz) };
-    const sealed = webhook === undefined ? {} : webhook === null ? { webhook: null, webhookHint: null, chat: null } : { webhook: encryptSecrets(deps.secretKey, { url: webhook }), webhookHint: hint(webhook), chat: chatOf(webhook) };
+    const sealed =
+      webhook === undefined
+        ? {}
+        : webhook === null
+          ? { webhook: null, webhookHint: null, chat: null }
+          : {
+              webhook: encryptSecrets(deps.secretKey, { url: webhook }),
+              webhookHint: hint(webhook),
+              chat: chatOf(webhook),
+            };
     const values = { ...rest, ...sealed, nextAt: nextWeekly(deps.now().getTime(), rest) };
     const [row] = await c.get("ws")(async (tx) => {
-      const [was] = await tx.select({ webhook: summaries.webhook }).from(summaries).where(eq(summaries.workspaceId, m.workspaceId));
-      if (!b.emails.length && !(webhook === undefined ? was?.webhook : webhook)) throw new ApiError(400, "Say where it goes: an email, or a Slack or Discord channel");
-      const saved = await tx.insert(summaries).values({ workspaceId: m.workspaceId, ...values }).onConflictDoUpdate({ target: summaries.workspaceId, set: values }).returning(shown);
-      await audit(tx, m.workspaceId, c.get("actor"), deps.now(), "summary.set", null, { emails: b.emails.length, day: b.day, hour: b.hour });
+      const [was] = await tx
+        .select({ webhook: summaries.webhook })
+        .from(summaries)
+        .where(eq(summaries.workspaceId, m.workspaceId));
+      if (!b.emails.length && !(webhook === undefined ? was?.webhook : webhook))
+        throw new ApiError(400, "Say where it goes: an email, or a Slack or Discord channel");
+      const saved = await tx
+        .insert(summaries)
+        .values({ workspaceId: m.workspaceId, ...values })
+        .onConflictDoUpdate({ target: summaries.workspaceId, set: values })
+        .returning(shown);
+      await audit(tx, m.workspaceId, c.get("actor"), deps.now(), "summary.set", null, {
+        emails: b.emails.length,
+        day: b.day,
+        hour: b.hour,
+      });
       return saved;
     });
     return c.json({ summary: row });
@@ -54,7 +89,13 @@ export function summaryRoutes(deps: ApiDeps) {
   w.post("/summary/send", async (c) => {
     const m = c.get("member");
     need(m, "edit");
-    const [row] = await c.get("ws")((tx) => tx.update(summaries).set({ asked: true, lastResult: null }).where(eq(summaries.workspaceId, m.workspaceId)).returning(shown));
+    const [row] = await c.get("ws")((tx) =>
+      tx
+        .update(summaries)
+        .set({ asked: true, lastResult: null })
+        .where(eq(summaries.workspaceId, m.workspaceId))
+        .returning(shown),
+    );
     if (!row) throw new ApiError(404, "no weekly summary is set up");
     return c.json({ summary: row }, 202);
   });

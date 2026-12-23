@@ -25,7 +25,11 @@ test("B143 the same dedupKey in two workspaces gives two ids", async ({ page }) 
     await page.goto(site.origin + path);
     await page.waitForFunction(() => !Array.isArray((window as unknown as { olanva: unknown }).olanva));
     return page.evaluate(() =>
-      (window as unknown as { olanva: { track: (...a: unknown[]) => string } }).olanva.track("Order Completed", { total: 10 }, { dedupKey: "ord-1" }),
+      (window as unknown as { olanva: { track: (...a: unknown[]) => string } }).olanva.track(
+        "Order Completed",
+        { total: 10 },
+        { dedupKey: "ord-1" },
+      ),
     );
   };
   const a = await idOn("/a");
@@ -42,19 +46,32 @@ test("B22 the browser and server SDKs give the same id for the same event and de
   await page.goto(`${site.origin}/checkout`);
   await page.waitForFunction(() => !Array.isArray((window as unknown as { olanva: unknown }).olanva));
   const fromBrowser = await page.evaluate(() =>
-    (window as unknown as { olanva: { track: (...a: unknown[]) => string } }).olanva.track("Order Completed", { total: 10 }, { dedupKey: "ord-42" }),
+    (window as unknown as { olanva: { track: (...a: unknown[]) => string } }).olanva.track(
+      "Order Completed",
+      { total: 10 },
+      { dedupKey: "ord-42" },
+    ),
   );
 
-  const ol = createOlanva({ endpoint: `${site.origin}/_e`, writeKey: backend.writeKey, secret: backend.secret, workspaceId: site.workspaceId });
+  const ol = createOlanva({
+    endpoint: `${site.origin}/_e`,
+    writeKey: backend.writeKey,
+    secret: backend.secret,
+    workspaceId: site.workspaceId,
+  });
   const fromServer = ol.track("Order Completed", { total: 10 }, { userId: "u1", dedupKey: "ord-42" });
   await ol.flush();
 
   expect(fromServer).toBe(fromBrowser);
   await expect
-    .poll(async () => {
-      const rows = await asSystem(site.t.db, (tx) => tx.select().from(ingestQueue).where(eq(ingestQueue.eventId, fromBrowser)));
-      return rows.map((r) => r.sourceId).sort();
-    }, { timeout: 10_000 })
+    .poll(
+      async () => {
+        const rows = await asSystem(site.t.db, (tx) =>
+          tx.select().from(ingestQueue).where(eq(ingestQueue.eventId, fromBrowser)),
+        );
+        return rows.map((r) => r.sourceId).sort();
+      },
+      { timeout: 10_000 },
+    )
     .toEqual([site.sourceId, backend.sourceId].sort());
 });
-

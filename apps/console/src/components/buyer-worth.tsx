@@ -13,9 +13,12 @@ export function BuyerWorth({ model }: { model: Model }) {
   const top = Math.max(...each.map((x) => x.first + x.later), 1);
   return (
     <section aria-labelledby="worth" className="rounded-xl border bg-card p-5 md:p-6">
-      <h2 id="worth" className="text-xl font-semibold">What a buyer goes on to spend</h2>
+      <h2 id="worth" className="text-xl font-semibold">
+        What a buyer goes on to spend
+      </h2>
       <p className="mt-1 mb-4 text-sm text-muted-foreground">
-        Each buyer&apos;s first {r.within} days, by what brought their first order. Over the past year, whatever days are picked above.
+        Each buyer&apos;s first {r.within} days, by what brought their first order. Over the past year, whatever days
+        are picked above.
       </p>
       <div className="mb-4 flex gap-4 text-xs text-muted-foreground">
         <span className="flex items-center gap-1.5">
@@ -34,15 +37,24 @@ export function BuyerWorth({ model }: { model: Model }) {
             </div>
             <div aria-hidden className="flex h-2 gap-0.5 overflow-hidden rounded-r-sm bg-secondary">
               <div className="h-full bg-flow" style={{ width: `${(Math.max(x.first, 0) / top) * 100}%` }} />
-              <div className="h-full rounded-r-sm bg-flow/40" style={{ width: `${(Math.max(x.later, 0) / top) * 100}%` }} />
+              <div
+                className="h-full rounded-r-sm bg-flow/40"
+                style={{ width: `${(Math.max(x.later, 0) / top) * 100}%` }}
+              />
             </div>
             <p className="mt-1.5 text-xs text-muted-foreground">
-              {money(x.first, r.currency)} at first{x.later > 0 && `, then ${money(x.later, r.currency)}`}, from {plural(x.buyers, "buyer")}
+              {money(x.first, r.currency)} at first{x.later > 0 && `, then ${money(x.later, r.currency)}`}, from{" "}
+              {plural(x.buyers, "buyer")}
             </p>
           </li>
         ))}
       </ul>
-      {r.buyers - each.reduce((n, x) => n + x.buyers, 0) > 0 && <p className="mt-5 text-xs text-muted-foreground">{count(r.buyers - each.reduce((n, x) => n + x.buyers, 0))} more came by channels with too few buyers to say, or none known.</p>}
+      {r.buyers - each.reduce((n, x) => n + x.buyers, 0) > 0 && (
+        <p className="mt-5 text-xs text-muted-foreground">
+          {count(r.buyers - each.reduce((n, x) => n + x.buyers, 0))} more came by channels with too few buyers to say,
+          or none known.
+        </p>
+      )}
     </section>
   );
 }

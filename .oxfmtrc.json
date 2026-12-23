@@ -1,0 +1,15 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 120,
+  "sortPackageJson": false,
+  // SQL, HTML and code inside strings and docs stay as they were written.
+  "embeddedLanguageFormatting": "off",
+  "ignorePatterns": [
+    "**/dist/**",
+    "pnpm-lock.yaml",
+    "oku.lock",
+    // Written by drizzle and by `pnpm readmes`.
+    "packages/db/migrations/**",
+    "integrations/*/README.md"
+  ]
+}

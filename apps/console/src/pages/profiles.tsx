@@ -36,8 +36,21 @@ const CLICK_WORDS: Record<string, string> = {
   oppref: "ChatGPT click",
   epik: "Pinterest click",
 };
-const words = (k: string) => k.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
-const shown = (v: unknown) => (v === null || v === undefined ? "none" : typeof v === "boolean" ? (v ? "Yes" : "No") : typeof v === "object" ? JSON.stringify(v) : String(v));
+const words = (k: string) =>
+  k
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .replace(/_/g, " ")
+    .replace(/^./, (c) => c.toUpperCase());
+const shown = (v: unknown) =>
+  v === null || v === undefined
+    ? "none"
+    : typeof v === "boolean"
+      ? v
+        ? "Yes"
+        : "No"
+      : typeof v === "object"
+        ? JSON.stringify(v)
+        : String(v);
 // What to look a person up by, read from what was typed. A plain id is tried as a user id, then as a visitor id.
 function typesFor(q: string): string[] {
   if (q.includes("@")) return ["email", "user_id"];
@@ -48,12 +61,16 @@ function typesFor(q: string): string[] {
 const SHOW = { seen: "Seen lately", spent: "Spent the most", new: "New this week" } as const;
 type Show = keyof typeof SHOW;
 const NONE_YET: Record<Show, [title: string, text: string]> = {
-  seen: ["No one known yet", "People show up here once an event carries their email, phone or user id. Anyone can still be found by visitor id above."],
+  seen: [
+    "No one known yet",
+    "People show up here once an event carries their email, phone or user id. Anyone can still be found by visitor id above.",
+  ],
   spent: ["No one has bought yet", "Your best customers show up here with their first order."],
   new: ["No one new this week", "People show up here the first time they leave an email or sign in."],
 };
 const nameOfRow = (r: RecentPerson) => r.name ?? r.email ?? r.phone ?? r.userId ?? ANON;
-const lastDid = (r: RecentPerson) => (!r.did ? "" : r.did.type === "page" ? "Visited" : did(r.did.name ?? "Did something"));
+const lastDid = (r: RecentPerson) =>
+  !r.did ? "" : r.did.type === "page" ? "Visited" : did(r.did.name ?? "Did something");
 
 // Likely duplicates, said once where people are looked at (B280).
 function Twice() {
@@ -63,7 +80,10 @@ function Twice() {
     <div className="mb-5 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl border bg-card px-5 py-4">
       <UsersRound className="size-5 shrink-0 text-muted-foreground" aria-hidden />
       <p className="min-w-0 flex-1 basis-64">
-        <span className="font-semibold">{n === 20 ? "20 or more people" : plural(n, "person", "people")} may be here twice.</span> Join them, and each counts once in your numbers and audiences.
+        <span className="font-semibold">
+          {n === 20 ? "20 or more people" : plural(n, "person", "people")} may be here twice.
+        </span>{" "}
+        Join them, and each counts once in your numbers and audiences.
       </p>
       <Button asChild variant="outline">
         <Link to="../matching" relative="path">
@@ -84,7 +104,10 @@ export function Profiles() {
   const [busy, setBusy] = useState(false);
   const people = useQuery({
     queryKey: ["people", path, show, q],
-    queryFn: () => get<{ currency: string | null; people: RecentPerson[] }>(`${path}/profiles/recent?${new URLSearchParams(q ? { q } : { show })}`),
+    queryFn: () =>
+      get<{ currency: string | null; people: RecentPerson[] }>(
+        `${path}/profiles/recent?${new URLSearchParams(q ? { q } : { show })}`,
+      ),
     placeholderData: keepPreviousData,
   });
   const list = people.data?.people;
@@ -115,14 +138,22 @@ export function Profiles() {
 
   return (
     <>
-      <PageHeader title="People" lede="Everyone who left an email or signed in, as one person across every device and tool." />
+      <PageHeader
+        title="People"
+        lede="Everyone who left an email or signed in, as one person across every device and tool."
+      />
       <div className="mb-5 flex flex-wrap items-center gap-3">
         <form key={q} onSubmit={(e) => void find(e)} role="search" className="min-w-0 flex-1 basis-72">
           <InputGroup className="bg-card">
             <InputGroupAddon>
               <Search />
             </InputGroupAddon>
-            <InputGroupInput name="q" aria-label="Find a person" placeholder="Name, email, phone or id" defaultValue={q} />
+            <InputGroupInput
+              name="q"
+              aria-label="Find a person"
+              placeholder="Name, email, phone or id"
+              defaultValue={q}
+            />
             {(busy || q) && (
               <InputGroupAddon align="inline-end">
                 {busy ? (
@@ -160,25 +191,42 @@ export function Profiles() {
               <UserRound />
             </EmptyMedia>
             <EmptyTitle role={q ? "status" : undefined}>{q ? `No one found for ${q}` : NONE_YET[show][0]}</EmptyTitle>
-            <EmptyDescription>{q ? "Someone shows up here once they leave an email, a phone or sign in, and allow your site to remember them." : NONE_YET[show][1]}</EmptyDescription>
+            <EmptyDescription>
+              {q
+                ? "Someone shows up here once they leave an email, a phone or sign in, and allow your site to remember them."
+                : NONE_YET[show][1]}
+            </EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : (
         <>
           {q && (
             <p role="status" className="mb-3 text-sm text-muted-foreground">
-              {list.length === 50 ? "The first 50 people" : plural(list.length, "person", "people")} matching <span className="font-medium text-foreground">{q}</span>
+              {list.length === 50 ? "The first 50 people" : plural(list.length, "person", "people")} matching{" "}
+              <span className="font-medium text-foreground">{q}</span>
             </p>
           )}
-          <ul aria-label="People" className={cn("divide-y rounded-xl border bg-card transition-opacity duration-200", people.isPlaceholderData && "opacity-60")}>
+          <ul
+            aria-label="People"
+            className={cn(
+              "divide-y rounded-xl border bg-card transition-opacity duration-200",
+              people.isPlaceholderData && "opacity-60",
+            )}
+          >
             {list.map((r) => {
               const name = nameOfRow(r);
               const also = r.name ? (r.email ?? r.phone) : r.phone !== name ? r.phone : null;
               return (
-                <li key={r.id} className="relative grid grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-x-4 px-5 py-3 transition-colors duration-150 hover:bg-accent/40 md:grid-cols-[2.5rem_minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_8rem]">
+                <li
+                  key={r.id}
+                  className="relative grid grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-x-4 px-5 py-3 transition-colors duration-150 hover:bg-accent/40 md:grid-cols-[2.5rem_minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_8rem]"
+                >
                   <Face name={name} />
                   <div className="min-w-0">
-                    <Link to={r.id} className="block truncate font-medium outline-none after:absolute after:inset-0 focus-visible:after:rounded-lg focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50 focus-visible:after:ring-inset">
+                    <Link
+                      to={r.id}
+                      className="block truncate font-medium outline-none after:absolute after:inset-0 focus-visible:after:rounded-lg focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
+                    >
                       {name}
                     </Link>
                     {also && <p className="truncate text-sm text-muted-foreground">{also}</p>}
@@ -207,7 +255,11 @@ export function Profiles() {
                       <>
                         <p className="font-semibold">{money(r.spent, people.data!.currency)}</p>
                         {show === "spent" && !q ? (
-                          <span aria-hidden className="mt-1.5 ml-auto block h-1.5 rounded-full bg-flow transition-[width] duration-500 ease-out" style={{ width: `${Math.max(4, (r.spent / most) * 100)}%` }} />
+                          <span
+                            aria-hidden
+                            className="mt-1.5 ml-auto block h-1.5 rounded-full bg-flow transition-[width] duration-500 ease-out"
+                            style={{ width: `${Math.max(4, (r.spent / most) * 100)}%` }}
+                          />
                         ) : (
                           <p className="text-sm text-muted-foreground">{plural(r.orders, "order")}</p>
                         )}
@@ -227,7 +279,9 @@ export function Profiles() {
 // The name a marketer would call them by.
 function nameOf(p: Profile): string {
   const t = (k: string) => (typeof p.traits[k]?.value === "string" ? (p.traits[k]!.value as string) : undefined);
-  const full = t("name") ?? ([t("first_name") ?? t("firstName"), t("last_name") ?? t("lastName")].filter(Boolean).join(" ") || undefined);
+  const full =
+    t("name") ??
+    ([t("first_name") ?? t("firstName"), t("last_name") ?? t("lastName")].filter(Boolean).join(" ") || undefined);
   const id = (type: string) => p.identifiers.find((i) => i.type === type)?.value;
   return full ?? id("email") ?? id("phone") ?? id("user_id") ?? ANON;
 }
@@ -236,9 +290,19 @@ export function ProfileView() {
   const { ws, path } = useWorkspace();
   const { profileId = "" } = useParams();
   const [asking, setAsking] = useState<"join" | "split">();
-  const ties = useQuery({ queryKey: ["ties", path, profileId], queryFn: () => get<{ ties: Tie[] }>(`${path}/profiles/${profileId}/ties`).then((r) => r.ties) }).data ?? [];
-  const q = useQuery({ queryKey: ["profile", path, profileId], queryFn: () => get<{ profile: Profile }>(`${path}/profiles/${profileId}`).then((r) => r.profile) });
-  const a = useQuery({ queryKey: ["profile-activity", path, profileId], queryFn: () => get<ProfileActivity>(`${path}/profiles/${profileId}/activity`) });
+  const ties =
+    useQuery({
+      queryKey: ["ties", path, profileId],
+      queryFn: () => get<{ ties: Tie[] }>(`${path}/profiles/${profileId}/ties`).then((r) => r.ties),
+    }).data ?? [];
+  const q = useQuery({
+    queryKey: ["profile", path, profileId],
+    queryFn: () => get<{ profile: Profile }>(`${path}/profiles/${profileId}`).then((r) => r.profile),
+  });
+  const a = useQuery({
+    queryKey: ["profile-activity", path, profileId],
+    queryFn: () => get<ProfileActivity>(`${path}/profiles/${profileId}/activity`),
+  });
   if (q.error instanceof ApiFailure && q.error.status === 404)
     return (
       <>
@@ -253,7 +317,9 @@ export function ProfileView() {
   if (!p) return null;
   const name = nameOf(p);
   const email = p.identifiers.find((i) => i.type === "email")?.value;
-  const named = p.identifiers.filter((i) => i.type !== "anonymous_id").sort((x, y) => ID_ORDER.indexOf(x.type) - ID_ORDER.indexOf(y.type));
+  const named = p.identifiers
+    .filter((i) => i.type !== "anonymous_id")
+    .sort((x, y) => ID_ORDER.indexOf(x.type) - ID_ORDER.indexOf(y.type));
   const visitors = p.identifiers.filter((i) => i.type === "anonymous_id");
   // Campaign traits show under Came from, and a trait that repeats an id is left to Known as.
   const ids = new Set(p.identifiers.map((i) => i.value));
@@ -264,7 +330,14 @@ export function ProfileView() {
   const touch = (prefix: string) => {
     const v = (k: string) => (p.traits[`${prefix}_utm_${k}`]?.value as string | undefined) ?? undefined;
     const source = v("source");
-    return source || v("campaign") ? { source, medium: v("medium"), campaign: v("campaign"), at: p.traits[`${prefix}_utm_${source ? "source" : "campaign"}`]!.at } : undefined;
+    return source || v("campaign")
+      ? {
+          source,
+          medium: v("medium"),
+          campaign: v("campaign"),
+          at: p.traits[`${prefix}_utm_${source ? "source" : "campaign"}`]!.at,
+        }
+      : undefined;
   };
   const first = touch("first");
   const last = touch("last");
@@ -275,7 +348,11 @@ export function ProfileView() {
 
   return (
     <>
-      <Link to=".." relative="path" className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+      <Link
+        to=".."
+        relative="path"
+        className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+      >
         <ArrowLeft className="size-4" /> People
       </Link>
       <PageHeader
@@ -289,13 +366,22 @@ export function ProfileView() {
           </>
         }
       />
-      {a.data && <Worth currency={a.data.currency} bought={of("Order Completed")} back={of("Order Refunded")} won={of("Deal Won")} came={first} />}
+      {a.data && (
+        <Worth
+          currency={a.data.currency}
+          bought={of("Order Completed")}
+          back={of("Order Refunded")}
+          won={of("Deal Won")}
+          came={first}
+        />
+      )}
       <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="grid min-w-0 content-start gap-8">
           <Story profileId={profileId} />
           {p.refused.length > 0 && (
             <p className="text-sm text-muted-foreground">
-              {p.refused.length === 1 ? "One link was" : `${p.refused.length} links were`} refused for this person, so a shared device did not join two people.
+              {p.refused.length === 1 ? "One link was" : `${p.refused.length} links were`} refused for this person, so a
+              shared device did not join two people.
             </p>
           )}
         </div>
@@ -315,7 +401,8 @@ export function ProfileView() {
                 <div className="min-w-0">
                   <dt className="text-muted-foreground">Devices</dt>
                   <dd title={visitors.map((v) => v.value).join("\n")}>
-                    {visitors.length === 1 ? "One browser" : `${visitors.length} browsers`}, last {ago(visitors.reduce((x, y) => (x > y.lastSeen ? x : y.lastSeen), visitors[0]!.lastSeen))}
+                    {visitors.length === 1 ? "One browser" : `${visitors.length} browsers`}, last{" "}
+                    {ago(visitors.reduce((x, y) => (x > y.lastSeen ? x : y.lastSeen), visitors[0]!.lastSeen))}
                   </dd>
                 </div>
               )}
@@ -337,7 +424,11 @@ export function ProfileView() {
             <Side title="In all">
               <ul aria-label="Activity" className="grid gap-2 text-sm">
                 {a.data.counts.map((x) => (
-                  <li key={x.event} className="flex items-baseline justify-between gap-3" title={`Last ${dayAgo(x.lastDay)}`}>
+                  <li
+                    key={x.event}
+                    className="flex items-baseline justify-between gap-3"
+                    title={`Last ${dayAgo(x.lastDay)}`}
+                  >
                     <span className="min-w-0 truncate" title={x.event}>
                       {did(x.event)}
                     </span>
@@ -381,17 +472,28 @@ export function ProfileView() {
               <ul className="grid gap-2 text-sm">
                 {consent.map(([purpose, c]) => (
                   <li key={purpose} className="flex items-start gap-2">
-                    <span className={`mt-0.5 grid size-4 shrink-0 place-items-center rounded-full ${c.granted ? "bg-flow text-flow-foreground" : "bg-fault text-fault-foreground"}`}>
-                      {c.granted ? <Check className="size-2.5" strokeWidth={3.5} /> : <X className="size-2.5" strokeWidth={3.5} />}
+                    <span
+                      className={`mt-0.5 grid size-4 shrink-0 place-items-center rounded-full ${c.granted ? "bg-flow text-flow-foreground" : "bg-fault text-fault-foreground"}`}
+                    >
+                      {c.granted ? (
+                        <Check className="size-2.5" strokeWidth={3.5} />
+                      ) : (
+                        <X className="size-2.5" strokeWidth={3.5} />
+                      )}
                     </span>
                     <span>
-                      {words(purpose)} <span className="text-muted-foreground">{c.granted ? "allowed" : "refused"} {ago(c.at)}</span>
+                      {words(purpose)}{" "}
+                      <span className="text-muted-foreground">
+                        {c.granted ? "allowed" : "refused"} {ago(c.at)}
+                      </span>
                     </span>
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="text-sm text-muted-foreground">No answer kept yet. Your site&apos;s banner asks on their next visit.</p>
+              <p className="text-sm text-muted-foreground">
+                No answer kept yet. Your site&apos;s banner asks on their next visit.
+              </p>
             )}
           </Side>
           <Side title="Details">
@@ -410,8 +512,19 @@ export function ProfileView() {
           </Side>
         </aside>
       </div>
-      <JoinDialog id={p.id} name={name} open={asking === "join"} onOpenChange={(o) => setAsking(o ? "join" : undefined)} />
-      <SplitDialog id={p.id} name={name} ties={ties} open={asking === "split"} onOpenChange={(o) => setAsking(o ? "split" : undefined)} />
+      <JoinDialog
+        id={p.id}
+        name={name}
+        open={asking === "join"}
+        onOpenChange={(o) => setAsking(o ? "join" : undefined)}
+      />
+      <SplitDialog
+        id={p.id}
+        name={name}
+        ties={ties}
+        open={asking === "split"}
+        onOpenChange={(o) => setAsking(o ? "split" : undefined)}
+      />
     </>
   );
 }
@@ -427,23 +540,68 @@ const Tied = ({ t }: { t: Tie | undefined }) =>
 const dayAgo = (d: string) => (d === new Date().toISOString().slice(0, 10) ? "today" : ago(d));
 type Counted = ProfileActivity["counts"][number] | undefined;
 // B273: what they are worth and what brought them, before what they did.
-function Worth({ currency, bought, back, won, came }: { currency: string | null; bought: Counted; back: Counted; won: Counted; came: { source?: string | undefined; medium?: string | undefined; campaign?: string | undefined } | undefined }) {
+function Worth({
+  currency,
+  bought,
+  back,
+  won,
+  came,
+}: {
+  currency: string | null;
+  bought: Counted;
+  back: Counted;
+  won: Counted;
+  came: { source?: string | undefined; medium?: string | undefined; campaign?: string | undefined } | undefined;
+}) {
   const refunded = back?.value ?? 0;
   const spent = Math.max(0, (bought?.value ?? 0) - refunded);
   const unrated = [...new Set([bought, won].flatMap((x) => x?.unrated ?? []))];
   const tiles: { label: string; value: string; note?: string }[] = [
     ...(bought
       ? [
-          { label: "Spent", value: money(spent, currency), note: [refunded > 0 && `after ${money(refunded, currency)} back`, unrated.length > 0 && `and more in ${unrated.join(", ")}`].filter(Boolean).join(", ") || (bought.count > 1 ? `${money(bought.value / bought.count, currency)} an order` : "") },
-          { label: bought.count === 1 ? "Order" : "Orders", value: count(bought.count), note: `last ${dayAgo(bought.lastDay)}` },
+          {
+            label: "Spent",
+            value: money(spent, currency),
+            note:
+              [
+                refunded > 0 && `after ${money(refunded, currency)} back`,
+                unrated.length > 0 && `and more in ${unrated.join(", ")}`,
+              ]
+                .filter(Boolean)
+                .join(", ") || (bought.count > 1 ? `${money(bought.value / bought.count, currency)} an order` : ""),
+          },
+          {
+            label: bought.count === 1 ? "Order" : "Orders",
+            value: count(bought.count),
+            note: `last ${dayAgo(bought.lastDay)}`,
+          },
         ]
       : []),
-    ...(won ? [{ label: won.count === 1 ? "Sale closed" : "Sales closed", value: money(won.value, currency), note: `last ${dayAgo(won.lastDay)}` }] : []),
-    ...(came ? [{ label: "First came by", value: channelOf({ source: came.source ?? null, medium: came.medium ?? null, host: null, click: null }), note: came.campaign ?? "" }] : []),
+    ...(won
+      ? [
+          {
+            label: won.count === 1 ? "Sale closed" : "Sales closed",
+            value: money(won.value, currency),
+            note: `last ${dayAgo(won.lastDay)}`,
+          },
+        ]
+      : []),
+    ...(came
+      ? [
+          {
+            label: "First came by",
+            value: channelOf({ source: came.source ?? null, medium: came.medium ?? null, host: null, click: null }),
+            note: came.campaign ?? "",
+          },
+        ]
+      : []),
   ];
   if (!tiles.length) return null;
   return (
-    <dl aria-label="What they're worth" className="mb-8 flex flex-wrap divide-x overflow-hidden rounded-xl border bg-card">
+    <dl
+      aria-label="What they're worth"
+      className="mb-8 flex flex-wrap divide-x overflow-hidden rounded-xl border bg-card"
+    >
       {tiles.map((t) => (
         <div key={t.label} className="min-w-40 flex-1 px-5 py-4">
           <dt className="text-sm text-muted-foreground">{t.label}</dt>
@@ -455,7 +613,13 @@ function Worth({ currency, bought, back, won, came }: { currency: string | null;
   );
 }
 
-function Touch({ label, t }: { label: string; t: { source?: string | undefined; medium?: string | undefined; campaign?: string | undefined } }) {
+function Touch({
+  label,
+  t,
+}: {
+  label: string;
+  t: { source?: string | undefined; medium?: string | undefined; campaign?: string | undefined };
+}) {
   return (
     <div className="min-w-0">
       <dt className="text-muted-foreground">{label}</dt>

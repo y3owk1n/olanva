@@ -12,7 +12,16 @@ export function Times({ days, model, view, only }: { days: string; model: Model;
   const q = useTimes(days, model, view, only, true);
   const [by, setBy] = useState<"orders" | "visits">("orders");
   const [at, setAt] = useState<Hour>();
-  if (!q.data) return <div className="p-5 md:p-6">{q.error ? <p className="text-sm text-fault">This couldn&apos;t be counted just now.</p> : <Skeleton className="h-64 rounded-lg" />}</div>;
+  if (!q.data)
+    return (
+      <div className="p-5 md:p-6">
+        {q.error ? (
+          <p className="text-sm text-fault">This couldn&apos;t be counted just now.</p>
+        ) : (
+          <Skeleton className="h-64 rounded-lg" />
+        )}
+      </div>
+    );
   const { hours, currency } = q.data;
   const leads = view === "leads";
   const thing = leads ? "lead" : "order";
@@ -29,7 +38,11 @@ export function Times({ days, model, view, only }: { days: string; model: Model;
   return (
     <div className="px-5 pt-3 pb-6 md:px-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p>{day?.[1] ? `Most ${what} come on ${DAYS[day[0] - 1]}s, and most in a day around ${clock(hour![0])}.` : `No ${what} in this time.`}</p>
+        <p>
+          {day?.[1]
+            ? `Most ${what} come on ${DAYS[day[0] - 1]}s, and most in a day around ${clock(hour![0])}.`
+            : `No ${what} in this time.`}
+        </p>
         <Tabs value={by} onValueChange={(v) => setBy(v as typeof by)}>
           <TabsList aria-label="What to count">
             <TabsTrigger value="orders">{leads ? "Leads" : "Orders"}</TabsTrigger>
@@ -38,7 +51,10 @@ export function Times({ days, model, view, only }: { days: string; model: Model;
         </Tabs>
       </div>
       <div className="relative mt-4 overflow-x-auto" onPointerLeave={() => setAt(undefined)}>
-        <table aria-label={`${what} by day and hour`} className="w-full min-w-[34rem] table-fixed border-separate border-spacing-0.5 text-xs">
+        <table
+          aria-label={`${what} by day and hour`}
+          className="w-full min-w-[34rem] table-fixed border-separate border-spacing-0.5 text-xs"
+        >
           <thead>
             <tr className="text-muted-foreground">
               <th className="w-12" aria-label="Day" />
@@ -59,9 +75,19 @@ export function Times({ days, model, view, only }: { days: string; model: Model;
                   const x = of.get(`${i + 1} ${h}`);
                   const n = x?.[by] ?? 0;
                   return (
-                    <td key={h} onPointerEnter={() => setAt({ day: i + 1, hour: h, visits: 0, orders: 0, sales: 0 })} className="h-6 rounded-[3px] bg-secondary p-0">
+                    <td
+                      key={h}
+                      onPointerEnter={() => setAt({ day: i + 1, hour: h, visits: 0, orders: 0, sales: 0 })}
+                      className="h-6 rounded-[3px] bg-secondary p-0"
+                    >
                       <span className="sr-only">{n}</span>
-                      {n > 0 && <span aria-hidden className="block h-full rounded-[3px] bg-flow" style={{ opacity: 0.2 + 0.8 * (n / top) }} />}
+                      {n > 0 && (
+                        <span
+                          aria-hidden
+                          className="block h-full rounded-[3px] bg-flow"
+                          style={{ opacity: 0.2 + 0.8 * (n / top) }}
+                        />
+                      )}
                     </td>
                   );
                 })}
@@ -71,7 +97,9 @@ export function Times({ days, model, view, only }: { days: string; model: Model;
         </table>
       </div>
       <p className="mt-3 min-h-5 text-sm text-muted-foreground" aria-live="off">
-        {shown ? `${DAYS[shown.day - 1]} at ${clock(shown.hour)}: ${plural(shown.visits, "visit")}, ${plural(shown.orders, thing)}${shown.sales ? `, ${money(shown.sales, currency)}` : ""}` : `The stronger the colour the more, up to ${count(top)}. Hours are where you are.`}
+        {shown
+          ? `${DAYS[shown.day - 1]} at ${clock(shown.hour)}: ${plural(shown.visits, "visit")}, ${plural(shown.orders, thing)}${shown.sales ? `, ${money(shown.sales, currency)}` : ""}`
+          : `The stronger the colour the more, up to ${count(top)}. Hours are where you are.`}
       </p>
     </div>
   );

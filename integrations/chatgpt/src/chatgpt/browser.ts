@@ -30,7 +30,12 @@ export const part: BrowserPart<ChatGptSettings> = {
   async send(event) {
     const x = chatgptData(event);
     if (!x) return;
-    const gpc = (event["context"] as { consent?: { signals?: { gpc?: unknown } } } | undefined)?.consent?.signals?.gpc === true;
-    oaiq()("measure", x.type, x.data, { event_id: event.messageId, ...(x.custom && { custom_event_name: x.custom }), ...(gpc && { opt_out: true }) });
+    const gpc =
+      (event["context"] as { consent?: { signals?: { gpc?: unknown } } } | undefined)?.consent?.signals?.gpc === true;
+    oaiq()("measure", x.type, x.data, {
+      event_id: event.messageId,
+      ...(x.custom && { custom_event_name: x.custom }),
+      ...(gpc && { opt_out: true }),
+    });
   },
 };

@@ -10,7 +10,25 @@ const OFTEN = ["USD", "EUR", "GBP", "AUD", "CAD", "SGD", "MYR", "INR", "JPY"];
 const REST = Intl.supportedValuesOf("currency").filter((c) => !OFTEN.includes(c));
 
 // none: what choosing no currency means, where that is a choice.
-export function CurrencyPicker({ id, label, value, onChange, disabled = false, none, short = false, className }: { id?: string; label?: string; value: string | null; onChange: (c: string | null) => void; disabled?: boolean; none?: string; short?: boolean; className?: string }) {
+export function CurrencyPicker({
+  id,
+  label,
+  value,
+  onChange,
+  disabled = false,
+  none,
+  short = false,
+  className,
+}: {
+  id?: string;
+  label?: string;
+  value: string | null;
+  onChange: (c: string | null) => void;
+  disabled?: boolean;
+  none?: string;
+  short?: boolean;
+  className?: string;
+}) {
   const [open, setOpen] = useState(false);
   const pick = (c: string | null) => {
     setOpen(false);
@@ -26,8 +44,19 @@ export function CurrencyPicker({ id, label, value, onChange, disabled = false, n
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button type="button" id={id} variant="outline" role="combobox" aria-expanded={open} aria-label={label} disabled={disabled} className={cn("justify-between bg-card font-normal", short ? "w-24" : "w-full sm:w-80", className)}>
-          <span className={cn("truncate", !value && "text-muted-foreground")}>{value ? (short ? value : `${currencyName(value)} (${value})`) : (none ?? "Choose a currency")}</span>
+        <Button
+          type="button"
+          id={id}
+          variant="outline"
+          role="combobox"
+          aria-expanded={open}
+          aria-label={label}
+          disabled={disabled}
+          className={cn("justify-between bg-card font-normal", short ? "w-24" : "w-full sm:w-80", className)}
+        >
+          <span className={cn("truncate", !value && "text-muted-foreground")}>
+            {value ? (short ? value : `${currencyName(value)} (${value})`) : (none ?? "Choose a currency")}
+          </span>
           <ChevronsUpDown className="opacity-50" />
         </Button>
       </PopoverTrigger>

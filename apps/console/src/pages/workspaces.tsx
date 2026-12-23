@@ -4,7 +4,15 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Building2, ChevronRight, Plus, Search } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { TextField } from "@/components/text-field";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
@@ -16,7 +24,16 @@ import { NameGroup, useGroups } from "./group";
 import { toast } from "sonner";
 import { PickSetup, saidOf, SetupParts, usualParts } from "@/components/setup";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ApiFailure, call, get, type Overview, type Setup, type SetupLeft, type SetupPart, type Workspace } from "@/lib/api";
+import {
+  ApiFailure,
+  call,
+  get,
+  type Overview,
+  type Setup,
+  type SetupLeft,
+  type SetupPart,
+  type Workspace,
+} from "@/lib/api";
 import { ago, count, plural } from "@/lib/format";
 import { useOverview } from "@/lib/overview";
 import { ROLE } from "@/lib/roles";
@@ -28,16 +45,46 @@ type State = { tone: "fault" | "quiet" | "new" | "flow"; says: string; fix?: { l
 // The first thing wrong with a workspace, else how it is doing.
 function stateOf(o: Overview): State {
   const stopped = o.destinations.find((d) => d.enabled && d.stopped);
-  if (o.alerts.length) return { tone: "fault", says: o.alerts.length === 1 ? o.alerts[0]! : `${o.alerts.length} alerts are open`, fix: { label: "See alerts", to: "health" } };
-  if (stopped) return { tone: "fault", says: `${stopped.title} has stopped. Its events wait for up to a day`, fix: { label: "See what to do", to: `destinations/${stopped.name}` } };
+  if (o.alerts.length)
+    return {
+      tone: "fault",
+      says: o.alerts.length === 1 ? o.alerts[0]! : `${o.alerts.length} alerts are open`,
+      fix: { label: "See alerts", to: "health" },
+    };
+  if (stopped)
+    return {
+      tone: "fault",
+      says: `${stopped.title} has stopped. Its events wait for up to a day`,
+      fix: { label: "See what to do", to: `destinations/${stopped.name}` },
+    };
   const [worst] = [...o.failed].sort((a, b) => b.count - a.count);
-  if (worst) return { tone: "fault", says: `${plural(worst.count, "event")} didn't reach ${worst.title}`, fix: { label: "See why", to: "health" } };
-  if (!o.lastEventAt) return { tone: "new", says: "Waiting for its first event", fix: { label: "Finish setup", to: "" } };
-  if (o.events === 0) return { tone: "quiet", says: `No events for a day. The last came ${ago(o.lastEventAt)}`, fix: { label: "Check its sources", to: "sources" } };
+  if (worst)
+    return {
+      tone: "fault",
+      says: `${plural(worst.count, "event")} didn't reach ${worst.title}`,
+      fix: { label: "See why", to: "health" },
+    };
+  if (!o.lastEventAt)
+    return { tone: "new", says: "Waiting for its first event", fix: { label: "Finish setup", to: "" } };
+  if (o.events === 0)
+    return {
+      tone: "quiet",
+      says: `No events for a day. The last came ${ago(o.lastEventAt)}`,
+      fix: { label: "Check its sources", to: "sources" },
+    };
   const on = o.destinations.filter((d) => d.enabled).length;
-  return { tone: "flow", says: on ? `Flowing to ${plural(on, "tool")}` : "Events arrive, but go to no tool yet", ...(on ? {} : { fix: { label: "Add a tool", to: "destinations" } }) };
+  return {
+    tone: "flow",
+    says: on ? `Flowing to ${plural(on, "tool")}` : "Events arrive, but go to no tool yet",
+    ...(on ? {} : { fix: { label: "Add a tool", to: "destinations" } }),
+  };
 }
-const DOT: Record<State["tone"], string> = { fault: "bg-fault", quiet: "bg-caution", new: "border-2 border-muted-foreground/50", flow: "bg-flow" };
+const DOT: Record<State["tone"], string> = {
+  fault: "bg-fault",
+  quiet: "bg-caution",
+  new: "border-2 border-muted-foreground/50",
+  flow: "bg-flow",
+};
 const RANK: Record<State["tone"], number> = { fault: 0, quiet: 1, new: 2, flow: 3 };
 
 function verdict(rows: { w: Workspace; s: State }[]): string {
@@ -69,7 +116,11 @@ export function Workspaces() {
               <Building2 />
             </EmptyMedia>
             <EmptyTitle>{admin ? "Create your first workspace" : "You're not in a workspace yet"}</EmptyTitle>
-            <EmptyDescription>{admin ? "One for each brand or business. It keeps its own events, tools and people." : "Ask a workspace owner to add you. It shows up here as soon as they do."}</EmptyDescription>
+            <EmptyDescription>
+              {admin
+                ? "One for each brand or business. It keeps its own events, tools and people."
+                : "Ask a workspace owner to add you. It shows up here as soon as they do."}
+            </EmptyDescription>
           </EmptyHeader>
           {admin && (
             <EmptyContent>
@@ -85,7 +136,12 @@ export function Workspaces() {
         <Failed error={overview.error} retry={() => overview.refetch()} />
       </Bare>
     );
-  if (!overview.data) return <Bare email={me.data.email} title="Workspaces">{null}</Bare>;
+  if (!overview.data)
+    return (
+      <Bare email={me.data.email} title="Workspaces">
+        {null}
+      </Bare>
+    );
 
   const rows = list.data
     .flatMap((w) => {
@@ -99,28 +155,42 @@ export function Workspaces() {
   if (!words) for (const g of mine.data?.groups ?? []) groups.set(g.id, { id: g.id, name: g.name, rows: [] });
   for (const r of rows) {
     if (words && !`${r.w.name} ${r.w.group ?? ""}`.toLowerCase().includes(words)) continue;
-    const g = groups.get(r.w.groupId) ?? groups.set(r.w.groupId, { id: r.w.groupId, name: r.w.group, rows: [] }).get(r.w.groupId)!;
+    const g =
+      groups.get(r.w.groupId) ??
+      groups.set(r.w.groupId, { id: r.w.groupId, name: r.w.group, rows: [] }).get(r.w.groupId)!;
     g.rows.push(r);
   }
-  const sections = [...groups.values()].sort((a, b) => Number(!a.id) - Number(!b.id) || (a.name ?? "").localeCompare(b.name ?? "")).map((g) => (g.id || groups.size === 1 ? g : { ...g, name: "In no group" }));
+  const sections = [...groups.values()]
+    .sort((a, b) => Number(!a.id) - Number(!b.id) || (a.name ?? "").localeCompare(b.name ?? ""))
+    .map((g) => (g.id || groups.size === 1 ? g : { ...g, name: "In no group" }));
   const looksAfter = new Set((mine.data?.groups ?? []).map((g) => g.id));
   const events = rows.reduce((n, r) => n + r.o.events, 0);
 
   return (
-    <Bare email={me.data.email} title={verdict(rows)} lede={`${plural(events, "event")} across ${plural(rows.length, "workspace")} in the last day.`} action={
-      admin && (
-        <div className="flex flex-wrap gap-2">
-          <NewGroup />
-          <NewWorkspace />
-        </div>
-      )
-    }>
+    <Bare
+      email={me.data.email}
+      title={verdict(rows)}
+      lede={`${plural(events, "event")} across ${plural(rows.length, "workspace")} in the last day.`}
+      action={
+        admin && (
+          <div className="flex flex-wrap gap-2">
+            <NewGroup />
+            <NewWorkspace />
+          </div>
+        )
+      }
+    >
       {rows.length > 8 && (
         <InputGroup className="mb-6 bg-card sm:max-w-80">
           <InputGroupAddon>
             <Search />
           </InputGroupAddon>
-          <InputGroupInput aria-label="Find a workspace" placeholder={`Find one of ${rows.length}`} value={find} onChange={(e) => setFind(e.target.value)} />
+          <InputGroupInput
+            aria-label="Find a workspace"
+            placeholder={`Find one of ${rows.length}`}
+            value={find}
+            onChange={(e) => setFind(e.target.value)}
+          />
         </InputGroup>
       )}
       {/* B306: by group, once there are any. Each keeps what needs a look on top. */}
@@ -144,7 +214,9 @@ export function Workspaces() {
                 ))}
               </ul>
             ) : (
-              <p className="rounded-xl border border-dashed px-5 py-6 text-sm text-muted-foreground">No workspace you are in. Open the group to put some in.</p>
+              <p className="rounded-xl border border-dashed px-5 py-6 text-sm text-muted-foreground">
+                No workspace you are in. Open the group to put some in.
+              </p>
             )}
           </section>
         ))}
@@ -160,7 +232,10 @@ function Row({ w, o, s }: { w: Workspace; o: Overview; s: State }) {
     <li className="group relative grid items-center gap-x-8 gap-y-4 rounded-xl border bg-card p-5 transition-colors duration-150 hover:border-foreground/30 md:grid-cols-[minmax(0,1fr)_15rem_6rem_1rem]">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <Link to={`/w/${w.id}`} className="truncate rounded-sm text-lg font-semibold outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50">
+          <Link
+            to={`/w/${w.id}`}
+            className="truncate rounded-sm text-lg font-semibold outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50"
+          >
             {w.name}
           </Link>
           <span className="text-sm text-muted-foreground">{ROLE[w.role]}</span>
@@ -173,7 +248,10 @@ function Row({ w, o, s }: { w: Workspace; o: Overview; s: State }) {
             {s.fix && w.role !== "reports" && (
               <>
                 {". "}
-                <Link to={`/w/${w.id}${s.fix.to ? `/${s.fix.to}` : ""}`} className="relative z-10 font-medium whitespace-nowrap text-foreground underline underline-offset-4">
+                <Link
+                  to={`/w/${w.id}${s.fix.to ? `/${s.fix.to}` : ""}`}
+                  className="relative z-10 font-medium whitespace-nowrap text-foreground underline underline-offset-4"
+                >
                   {s.fix.label}
                 </Link>
               </>
@@ -188,7 +266,10 @@ function Row({ w, o, s }: { w: Workspace; o: Overview; s: State }) {
         <span className="block font-display text-2xl leading-none font-semibold tabular-nums">{count(o.events)}</span>
         <span className="text-xs text-muted-foreground">last 24 hours</span>
       </p>
-      <ChevronRight className="size-4 text-muted-foreground transition-transform duration-150 ease-out max-md:hidden [@media(hover:hover)]:group-hover:translate-x-0.5" aria-hidden />
+      <ChevronRight
+        className="size-4 text-muted-foreground transition-transform duration-150 ease-out max-md:hidden [@media(hover:hover)]:group-hover:translate-x-0.5"
+        aria-hidden
+      />
     </li>
   );
 }
@@ -199,10 +280,21 @@ function Pulse({ hours }: { hours: number[] }) {
   const busiest = hours.indexOf(Math.max(...hours));
   const at = (i: number) => (i === 23 ? "in the last hour" : `${24 - i} hours ago`);
   return (
-    <div role="img" aria-label={hours[busiest] ? `Events by the hour. Busiest ${at(busiest)}, with ${count(hours[busiest]!)}.` : "No events in the last day."} className="flex h-10 items-end gap-0.5">
+    <div
+      role="img"
+      aria-label={
+        hours[busiest]
+          ? `Events by the hour. Busiest ${at(busiest)}, with ${count(hours[busiest]!)}.`
+          : "No events in the last day."
+      }
+      className="flex h-10 items-end gap-0.5"
+    >
       {hours.map((n, i) => (
         <span key={i} title={`${plural(n, "event")} ${at(i)}`} className="flex h-full flex-1 items-end">
-          <span className={cn("w-full rounded-t-xs", n ? "bg-flow/70 hover:bg-flow" : "bg-border")} style={{ height: n ? `${Math.max(10, (n / top) * 100)}%` : "2px" }} />
+          <span
+            className={cn("w-full rounded-t-xs", n ? "bg-flow/70 hover:bg-flow" : "bg-border")}
+            style={{ height: n ? `${Math.max(10, (n / top) * 100)}%` : "2px" }}
+          />
         </span>
       ))}
     </div>
@@ -255,7 +347,8 @@ function NewWorkspace() {
     asked.current = v;
     setSetup(undefined);
     setWrong("");
-    if (v && v !== "file") get<{ setup: Setup }>(`/w/${v}/setup`).then(
+    if (v && v !== "file")
+      get<{ setup: Setup }>(`/w/${v}/setup`).then(
         // The last one picked is the one that counts.
         (x) => asked.current === v && use(x.setup),
         (err: Error) => asked.current === v && setWrong(err.message),
@@ -265,9 +358,19 @@ function NewWorkspace() {
     e.preventDefault();
     setBusy(true);
     try {
-      const r = await call<{ workspace: { id: string }; left: SetupLeft[] }>("POST", "/workspaces", { name: new FormData(e.currentTarget).get("name"), kind, buyers, currency, ...(group && { group }), ...(setup && parts.length && { setup, parts }) });
+      const r = await call<{ workspace: { id: string }; left: SetupLeft[] }>("POST", "/workspaces", {
+        name: new FormData(e.currentTarget).get("name"),
+        kind,
+        buyers,
+        currency,
+        ...(group && { group }),
+        ...(setup && parts.length && { setup, parts }),
+      });
       await qc.invalidateQueries({ queryKey: ["workspaces"] });
-      if (setup && parts.length) toast.success("The setup is in your draft", { description: saidOf(r.left) ?? "Fill in each tool's own account, then publish." });
+      if (setup && parts.length)
+        toast.success("The setup is in your draft", {
+          description: saidOf(r.left) ?? "Fill in each tool's own account, then publish.",
+        });
       void navigate(`/w/${r.workspace.id}`);
     } catch (err) {
       showError(err);
@@ -286,7 +389,9 @@ function NewWorkspace() {
         <form onSubmit={create} className="grid gap-4">
           <DialogHeader>
             <DialogTitle>New workspace</DialogTitle>
-            <DialogDescription>One for each brand or business. It keeps its own events, tools and people.</DialogDescription>
+            <DialogDescription>
+              One for each brand or business. It keeps its own events, tools and people.
+            </DialogDescription>
           </DialogHeader>
           <TextField label="Name" name="name" placeholder="Your brand or company" required maxLength={100} autoFocus />
           {groups.length > 0 && (

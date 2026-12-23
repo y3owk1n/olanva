@@ -10,7 +10,11 @@ afterAll(async () => {
 });
 
 test("B123 the API enforces roles, not just the console", async () => {
-  const { path, users } = await h.workspace({ vic: { role: "viewer" }, mia: { role: "marketer" }, pat: { role: "privacy" } });
+  const { path, users } = await h.workspace({
+    vic: { role: "viewer" },
+    mia: { role: "marketer" },
+    pat: { role: "privacy" },
+  });
   const { vic, mia, pat } = users as Required<typeof users>;
   const source = { name: "web", type: "browser", origins: ["https://shop.example"] };
   const member = { email: vic!.email, role: "owner" };
@@ -45,15 +49,34 @@ test("B45 a manager sets a source's phone country, and a value that is not a cou
 test("B124 a saved vendor secret is never returned, only its last four characters", async () => {
   const { path, users } = await h.workspace({ mia: { role: "marketer" } });
   const secret = "whsec_0123456789abcdefXYZW";
-  const saved = await users.mia!.put(`${path}/connections/hook`, { module: "webhook", secrets: { signingSecret: secret } });
+  const saved = await users.mia!.put(`${path}/connections/hook`, {
+    module: "webhook",
+    secrets: { signingSecret: secret },
+  });
   expect(saved.body).toEqual({ name: "hook", module: "webhook", hints: { signingSecret: "XYZW" } });
   await users.mia!.put(`${path}/draft`, { config: hookConfig(undefined, { connection: "hook" }) });
   expect((await users.mia!.post(`${path}/publish`)).status).toBe(200);
   // A secret pasted into settings is refused, so it cannot come back through the draft.
-  const pasted = await users.mia!.put(`${path}/draft`, { config: { v: 1, destinations: { hook: { module: "webhook", settings: { url: "https://h.example", signingSecret: secret } } } } });
+  const pasted = await users.mia!.put(`${path}/draft`, {
+    config: {
+      v: 1,
+      destinations: { hook: { module: "webhook", settings: { url: "https://h.example", signingSecret: secret } } },
+    },
+  });
   expect(pasted.status).toBe(422);
   // So is a credential in Headers, which every role can read.
-  const header = await users.mia!.put(`${path}/draft`, { config: { v: 1, destinations: { hook: { module: "webhook", connection: "hook", settings: { url: "https://h.example", headers: { AUTHORIZATION: "Bearer tok_123" } } } } } });
+  const header = await users.mia!.put(`${path}/draft`, {
+    config: {
+      v: 1,
+      destinations: {
+        hook: {
+          module: "webhook",
+          connection: "hook",
+          settings: { url: "https://h.example", headers: { AUTHORIZATION: "Bearer tok_123" } },
+        },
+      },
+    },
+  });
   expect(header.status).toBe(422);
   expect(header.body.error.issues.map((i: { path: string }) => i.path)).toEqual(["destinations.hook.settings.headers"]);
   expect((await users.mia!.get(`${path}/draft`)).text).not.toContain("tok_123");
@@ -68,22 +91,46 @@ test("B124 a saved vendor secret is never returned, only its last four character
 
 test("B122 a new secret for a published destination waits in the draft like any other change", async () => {
   const { path, users } = await h.workspace({ mia: { role: "marketer" } });
-  await users.mia!.put(`${path}/connections/hook`, { module: "webhook", secrets: { signingSecret: "whsec_first_0123456789", authorization: "Bearer old-token-AAAA" } });
+  await users.mia!.put(`${path}/connections/hook`, {
+    module: "webhook",
+    secrets: { signingSecret: "whsec_first_0123456789", authorization: "Bearer old-token-AAAA" },
+  });
   await users.mia!.put(`${path}/draft`, { config: hookConfig(undefined, { connection: "hook" }) });
   await users.mia!.post(`${path}/publish`);
 
   // Overwriting the connection would change what the published config sends, with no publish.
-  const over = await users.mia!.put(`${path}/connections/hook`, { module: "webhook", secrets: { authorization: "Bearer new-token-BBBB" } });
+  const over = await users.mia!.put(`${path}/connections/hook`, {
+    module: "webhook",
+    secrets: { authorization: "Bearer new-token-BBBB" },
+  });
   expect(over.status).toBe(409);
   expect((await users.mia!.del(`${path}/connections/hook`)).status).toBe(409);
 
-  const copy = await users.mia!.put(`${path}/connections/hook-2`, { module: "webhook", secrets: { authorization: "Bearer new-token-BBBB" }, copyFrom: "hook" });
+  const copy = await users.mia!.put(`${path}/connections/hook-2`, {
+    module: "webhook",
+    secrets: { authorization: "Bearer new-token-BBBB" },
+    copyFrom: "hook",
+  });
   expect(copy.body.hints).toEqual({ signingSecret: "6789", authorization: "BBBB" });
   await users.mia!.put(`${path}/draft`, { config: hookConfig(undefined, { connection: "hook-2" }) });
   const draft = (await users.mia!.get(`${path}/draft`)).body;
-  expect(draft.changes).toMatchObject([{ item: "destinations.hook", change: "changed", before: { connection: "hook", secrets: { signingSecret: "ends in 6789", authorization: "ends in AAAA" } }, after: { connection: "hook-2", secrets: { signingSecret: "ends in 6789", authorization: "ends in BBBB" } } }]);
+  expect(draft.changes).toMatchObject([
+    {
+      item: "destinations.hook",
+      change: "changed",
+      before: { connection: "hook", secrets: { signingSecret: "ends in 6789", authorization: "ends in AAAA" } },
+      after: { connection: "hook-2", secrets: { signingSecret: "ends in 6789", authorization: "ends in BBBB" } },
+    },
+  ]);
   // Even unpublished, a saved connection never changes, so an approval of hook-2 means these secrets.
-  expect((await users.mia!.put(`${path}/connections/hook-2`, { module: "webhook", secrets: { authorization: "Bearer other" } })).status).toBe(409);
+  expect(
+    (
+      await users.mia!.put(`${path}/connections/hook-2`, {
+        module: "webhook",
+        secrets: { authorization: "Bearer other" },
+      })
+    ).status,
+  ).toBe(409);
   expect((await users.mia!.del(`${path}/connections/hook-2`)).status).toBe(409);
 });
 
@@ -113,7 +160,12 @@ test("B142 a user has a role per workspace and sees only their own workspaces", 
   await b.users.owner!.put(`${b.path}/members`, { email: sam.email, role: "viewer" });
 
   const list = (await sam.get("/api/v1/workspaces")).body.workspaces;
-  expect(list.map((w: any) => [w.id, w.role]).sort()).toEqual([[a.ws, "marketer"], [b.ws, "viewer"]].sort());
+  expect(list.map((w: any) => [w.id, w.role]).sort()).toEqual(
+    [
+      [a.ws, "marketer"],
+      [b.ws, "viewer"],
+    ].sort(),
+  );
   expect((await sam.put(`${a.path}/draft`, { config: hookConfig() })).status).toBe(200);
   expect((await sam.put(`${b.path}/draft`, { config: hookConfig() })).status).toBe(403);
   expect((await sam.get(`${other.path}/draft`)).status).toBe(404);

@@ -1,6 +1,14 @@
 import { z } from "zod";
 import { commerce, contact } from "@olanva/plugin-kit/standard";
-import { defineDestination, dropBlamed, resultFromResponse, type Issue, type Result, type RoutedEvent, type SendContext } from "@olanva/plugin-kit";
+import {
+  defineDestination,
+  dropBlamed,
+  resultFromResponse,
+  type Issue,
+  type Result,
+  type RoutedEvent,
+  type SendContext,
+} from "@olanva/plugin-kit";
 
 // Field names from LinkedIn's Conversions API docs on learn.microsoft.com, read 2026-12-21
 // (updated 2026-11-16). Not verified against a live ad account.
@@ -17,17 +25,36 @@ export type LinkedInEvent = {
   eventId: string;
   conversionValue?: { currencyCode: string; amount: string };
   user: {
-    ids: Partial<Record<"SHA256_EMAIL" | "SHA256_PHONE" | "LINKEDIN_FIRST_PARTY_ADS_TRACKING_UUID" | "PLAINTEXT_IP_ADDRESS", string>>;
-    userInfo?: { hashedFirstName?: string; hashedLastName?: string; companyName?: string; title?: string; countryCode?: string };
+    ids: Partial<
+      Record<
+        "SHA256_EMAIL" | "SHA256_PHONE" | "LINKEDIN_FIRST_PARTY_ADS_TRACKING_UUID" | "PLAINTEXT_IP_ADDRESS",
+        string
+      >
+    >;
+    userInfo?: {
+      hashedFirstName?: string;
+      hashedLastName?: string;
+      companyName?: string;
+      title?: string;
+      countryCode?: string;
+    };
   };
 };
 
 const settings: z.ZodType<LinkedInSettings> = z.object({
-  accessToken: z.string().min(20).meta({ title: "Access token", description: "A token with the rw_conversions scope, from a LinkedIn app with Conversions API access. It lasts 60 days." }),
+  accessToken: z.string().min(20).meta({
+    title: "Access token",
+    description:
+      "A token with the rw_conversions scope, from a LinkedIn app with Conversions API access. It lasts 60 days.",
+  }),
   conversions: z
     .record(z.string().min(1).max(200), z.string().regex(/^\d{1,20}$/, "the conversion rule id, digits only"))
     .refine((r) => Object.keys(r).length > 0, "at least one event and its rule id")
-    .meta({ title: "Conversion rules", description: "One line per event, its name then the rule id.", examples: [{ "Order Completed": "104012", "Lead Created": "104013" }] }),
+    .meta({
+      title: "Conversion rules",
+      description: "One line per event, its name then the rule id.",
+      examples: [{ "Order Completed": "104012", "Lead Created": "104013" }],
+    }),
 });
 
 const rule = (s: LinkedInSettings, e: RoutedEvent) => (e.type === "track" ? s.conversions[String(e.event)] : undefined);
@@ -44,18 +71,20 @@ export function mapLinkedIn(e: RoutedEvent, s: LinkedInSettings): LinkedInEvent 
   const country = ctx["traits"]?.["address"]?.["country"] ?? ev["traits"]?.["address"]?.["country"];
   const company = ev["traits"]?.["company"]?.["name"] ?? ev["traits"]?.["company"] ?? ctx["traits"]?.["company"];
   // Since version 202609 LinkedIn refuses the rest of these without a first and last name.
-  const userInfo = who.firstName && who.lastName && {
-    hashedFirstName: who.firstName,
-    hashedLastName: who.lastName,
-    ...(typeof company === "string" && company && { companyName: company }),
-    ...(typeof ev["traits"]?.["title"] === "string" && { title: ev["traits"]["title"] }),
-    ...(typeof country === "string" && /^[a-z]{2}$/i.test(country) && { countryCode: country.toUpperCase() }),
-  };
+  const userInfo = who.firstName &&
+    who.lastName && {
+      hashedFirstName: who.firstName,
+      hashedLastName: who.lastName,
+      ...(typeof company === "string" && company && { companyName: company }),
+      ...(typeof ev["traits"]?.["title"] === "string" && { title: ev["traits"]["title"] }),
+      ...(typeof country === "string" && /^[a-z]{2}$/i.test(country) && { countryCode: country.toUpperCase() }),
+    };
   return {
     conversion: `urn:lla:llaPartnerConversion:${id}`,
     conversionHappenedAt: Number.isNaN(at) ? Date.now() : at,
     eventId: e.messageId,
-    ...(c.value !== undefined && c.currency && { conversionValue: { currencyCode: c.currency, amount: String(c.value) } }),
+    ...(c.value !== undefined &&
+      c.currency && { conversionValue: { currencyCode: c.currency, amount: String(c.value) } }),
     user: {
       ids: {
         ...(who.email && { SHA256_EMAIL: who.email }),
@@ -72,7 +101,12 @@ export function mapLinkedIn(e: RoutedEvent, s: LinkedInSettings): LinkedInEvent 
 export const wire = (p: LinkedInEvent) => ({
   ...p,
   // A name with no letters in it was dropped as it was hashed.
-  user: { ...p.user, userInfo: p.user.userInfo?.hashedFirstName && p.user.userInfo.hashedLastName ? p.user.userInfo : undefined, userIds: Object.entries(p.user.ids).map(([idType, idValue]) => ({ idType, idValue })), ids: undefined },
+  user: {
+    ...p.user,
+    userInfo: p.user.userInfo?.hashedFirstName && p.user.userInfo.hashedLastName ? p.user.userInfo : undefined,
+    userIds: Object.entries(p.user.ids).map(([idType, idValue]) => ({ idType, idValue })),
+    ids: undefined,
+  },
 });
 
 async function post(events: LinkedInEvent[], s: LinkedInSettings, ctx: SendContext): Promise<Result> {
@@ -99,7 +133,11 @@ async function post(events: LinkedInEvent[], s: LinkedInSettings, ctx: SendConte
 const blamed = (r: Result) => {
   if (r.ok || r.retryable) return new Set<number>();
   const said = `${r.error.message} ${JSON.stringify(r.error.body ?? "")}`;
-  return new Set([...said.matchAll(/(?:batchIndex\D{0,5}|\bindex:\s*)(\d+)|\bindices\s*\[([\d,\s]+)\]/gi)].flatMap((m) => (m[1] ?? m[2]!).split(",").map(Number)));
+  return new Set(
+    [...said.matchAll(/(?:batchIndex\D{0,5}|\bindex:\s*)(\d+)|\bindices\s*\[([\d,\s]+)\]/gi)].flatMap((m) =>
+      (m[1] ?? m[2]!).split(",").map(Number),
+    ),
+  );
 };
 
 // Not verified against a live LinkedIn ad account. Built from the docs read 2026-12-21.
@@ -112,7 +150,12 @@ export const linkedin = defineDestination<LinkedInSettings>({
   secretDays: 60,
   defaultPath: "server",
   purposes: ["marketing"],
-  skip: (e, s) => (e.type !== "track" ? "LinkedIn takes conversions only, not page views or identifies" : rule(s, e) ? undefined : `no LinkedIn conversion rule is set for ${String(e.event)}`),
+  skip: (e, s) =>
+    e.type !== "track"
+      ? "LinkedIn takes conversions only, not page views or identifies"
+      : rule(s, e)
+        ? undefined
+        : `no LinkedIn conversion rule is set for ${String(e.event)}`,
   map: mapLinkedIn,
   hashed: [
     { path: "user.ids.SHA256_EMAIL", kind: "email" },
@@ -131,16 +174,33 @@ export const linkedin = defineDestination<LinkedInSettings>({
     const p = payload as LinkedInEvent;
     const issues: Issue[] = [];
     const named = p.user.userInfo?.hashedFirstName && p.user.userInfo.hashedLastName;
-    if (Object.keys(p.user.ids).length === 0 && !named) issues.push({ field: "user.userIds", message: "an email, phone, LinkedIn click or first and last name to match the person" });
-    if (p.conversionValue && !/^-?\d+(\.\d+)?$/.test(p.conversionValue.amount)) issues.push({ field: "conversionValue.amount", message: "a decimal number" });
+    if (Object.keys(p.user.ids).length === 0 && !named)
+      issues.push({
+        field: "user.userIds",
+        message: "an email, phone, LinkedIn click or first and last name to match the person",
+      });
+    if (p.conversionValue && !/^-?\d+(\.\d+)?$/.test(p.conversionValue.amount))
+      issues.push({ field: "conversionValue.amount", message: "a decimal number" });
     return issues;
   },
   maxEventAgeMs: 90 * 86_400_000,
   sentLabel: "accepted by LinkedIn",
   errors: [
-    { match: /token|EMPTY_ACCESS_TOKEN|401/i, field: "accessToken", fix: "LinkedIn tokens last 60 days. Make a new one with the rw_conversions scope and paste it here." },
-    { match: /USER_NOT_AUTHORIZED|403/i, field: "accessToken", fix: "The person who made the token needs a role other than viewer on the ad account." },
-    { match: /llaPartnerConversion|conversion/i, field: "conversions", fix: "Check each conversion rule id in Campaign Manager, and that its method is Conversions API." },
+    {
+      match: /token|EMPTY_ACCESS_TOKEN|401/i,
+      field: "accessToken",
+      fix: "LinkedIn tokens last 60 days. Make a new one with the rw_conversions scope and paste it here.",
+    },
+    {
+      match: /USER_NOT_AUTHORIZED|403/i,
+      field: "accessToken",
+      fix: "The person who made the token needs a role other than viewer on the ad account.",
+    },
+    {
+      match: /llaPartnerConversion|conversion/i,
+      field: "conversions",
+      fix: "Check each conversion rule id in Campaign Manager, and that its method is Conversions API.",
+    },
   ],
   server: {
     // LinkedIn takes up to 5,000 and asks for smaller batches when in doubt.
@@ -164,7 +224,13 @@ export const fixtures = [
       messageId: "0192f0c4-7d3e-7b1a-9c2d-3e4f5a6b7c8d",
       userId: "u1",
       ...at,
-      traits: { email: " Ann@Shop.Example", phone: "(650) 555-1212", firstName: "Ann-Marie", lastName: "Lee", address: { country: "us" } },
+      traits: {
+        email: " Ann@Shop.Example",
+        phone: "(650) 555-1212",
+        firstName: "Ann-Marie",
+        lastName: "Lee",
+        address: { country: "us" },
+      },
       properties: { order_id: "o-1", revenue: 100.05, currency: "usd" },
       context: { ip: "203.0.113.9", clickIds: { li_fat_id: "abc-123" } },
     },
@@ -192,8 +258,19 @@ export const fixtures = [
   {
     name: "B217 a company with no name beside it is left out, as LinkedIn refuses it",
     settings: s,
-    event: { type: "track", event: "Lead Created", messageId: "m-3", ...at, traits: { email: "ann@shop.example", company: "Acme", address: { country: "US" } } },
-    expected: { conversion: "urn:lla:llaPartnerConversion:104013", conversionHappenedAt: 1796119200000, eventId: "m-3", user: { ids: { SHA256_EMAIL: "6a0bf011a1fc1e9a8add1728704b8ddb5d9d2701ae295a65452d9f1f1cf91be5" } } },
+    event: {
+      type: "track",
+      event: "Lead Created",
+      messageId: "m-3",
+      ...at,
+      traits: { email: "ann@shop.example", company: "Acme", address: { country: "US" } },
+    },
+    expected: {
+      conversion: "urn:lla:llaPartnerConversion:104013",
+      conversionHappenedAt: 1796119200000,
+      eventId: "m-3",
+      user: { ids: { SHA256_EMAIL: "6a0bf011a1fc1e9a8add1728704b8ddb5d9d2701ae295a65452d9f1f1cf91be5" } },
+    },
   },
   {
     name: "B217 an event with no rule is skipped",

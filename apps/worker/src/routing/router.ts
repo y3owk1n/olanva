@@ -1,7 +1,17 @@
 import { and, asc, eq, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { EMPTY_CONFIG, eventKey, identifiersOf, identityRules, renamed, route, sendable } from "@olanva/config";
 import { parseDuration, type DestinationModule } from "@olanva/destinations";
-import { asSystem, deliveries, events, idHash, ingestQueue, sourceDays, sources, suppressed, type Tx } from "@olanva/db";
+import {
+  asSystem,
+  deliveries,
+  events,
+  idHash,
+  ingestQueue,
+  sourceDays,
+  sources,
+  suppressed,
+  type Tx,
+} from "@olanva/db";
 import { commerce } from "@olanva/spec/standard";
 import { keepVisits } from "@olanva/insights";
 import { PAYMENT_KNOWN } from "@olanva/sources";
@@ -66,16 +76,31 @@ async function routeWorkspace(deps: RouterDeps, ws: string, now: Date, limit: nu
   return asSystem(deps.db, async (tx) => {
     // One router at a time per workspace, as two whose events share people would wait on each other.
     // An erasure takes the same lock (B91). Another worker has it: this one goes on to the next.
-    const [lock] = (await tx.execute<{ got: boolean }>(sql`select pg_try_advisory_xact_lock(hashtextextended(${`route:${ws}`}, 0)) as got`)).rows;
+    const [lock] = (
+      await tx.execute<{ got: boolean }>(
+        sql`select pg_try_advisory_xact_lock(hashtextextended(${`route:${ws}`}, 0)) as got`,
+      )
+    ).rows;
     if (!lock!.got) return 0;
     const rows = await tx
       .select()
       .from(ingestQueue)
-      .where(and(eq(ingestQueue.workspaceId, ws), or(isNull(ingestQueue.lockedUntil), lt(ingestQueue.lockedUntil, now))))
+      .where(
+        and(eq(ingestQueue.workspaceId, ws), or(isNull(ingestQueue.lockedUntil), lt(ingestQueue.lockedUntil, now))),
+      )
       .orderBy(asc(ingestQueue.id))
       .limit(limit);
     if (rows.length === 0) return 0;
-    const srcRows = await tx.select({ id: sources.id, name: sources.name, type: sources.type, country: sources.country, currency: sources.currency }).from(sources).where(inArray(sources.id, [...new Set(rows.map((r) => r.sourceId))]));
+    const srcRows = await tx
+      .select({
+        id: sources.id,
+        name: sources.name,
+        type: sources.type,
+        country: sources.country,
+        currency: sources.currency,
+      })
+      .from(sources)
+      .where(inArray(sources.id, [...new Set(rows.map((r) => r.sourceId))]));
     const src = new Map(srcRows.map((s) => [s.id, s]));
     const parked: number[] = [];
     const alone = async (list: Row[]) => {
@@ -85,7 +110,9 @@ async function routeWorkspace(deps: RouterDeps, ws: string, now: Date, limit: nu
         } catch (err) {
           // Park a poison event for an hour instead of blocking the queue. After a day it goes. The raw
           // log has it, for a replay once whatever stopped it is mended.
-          process.stderr.write(`routing event ${row.eventId} failed: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}\n`);
+          process.stderr.write(
+            `routing event ${row.eventId} failed: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}\n`,
+          );
           if (now.getTime() - row.receivedAt.getTime() < 86_400_000) parked.push(row.id);
           else process.stderr.write(`routing event ${row.eventId} given up after a day\n`);
         }
@@ -98,7 +125,9 @@ async function routeWorkspace(deps: RouterDeps, ws: string, now: Date, limit: nu
         left = await tx.transaction((sp) => routeTogether(deps, sp, ws, list, src, now));
       } catch (err) {
         // One of them can't be kept. Alone, each shows whether it is the one.
-        process.stderr.write(`routing ${list.length} events together failed, so one at a time: ${err instanceof Error ? err.message : String(err)}\n`);
+        process.stderr.write(
+          `routing ${list.length} events together failed, so one at a time: ${err instanceof Error ? err.message : String(err)}\n`,
+        );
       }
       await alone(left);
     };
@@ -114,14 +143,21 @@ async function routeWorkspace(deps: RouterDeps, ws: string, now: Date, limit: nu
       run = [];
     }
     await together(run);
-    if (parked.length) await tx.update(ingestQueue).set({ lockedUntil: new Date(now.getTime() + 3_600_000) }).where(inArray(ingestQueue.id, parked));
+    if (parked.length)
+      await tx
+        .update(ingestQueue)
+        .set({ lockedUntil: new Date(now.getTime() + 3_600_000) })
+        .where(inArray(ingestQueue.id, parked));
     const away = new Set(parked);
-    await tx.execute(sql`delete from ingest_queue where id = any(${sql.param(rows.filter((r) => !away.has(r.id)).map((r) => r.id))}::bigint[])`);
+    await tx.execute(
+      sql`delete from ingest_queue where id = any(${sql.param(rows.filter((r) => !away.has(r.id)).map((r) => r.id))}::bigint[])`,
+    );
     return rows.length;
   });
 }
 
-const isNamed = (body: Body) => !!(body["userId"] || body["anonymousId"] || body["context"]?.["traits"] || body["context"]?.["externalIds"]);
+const isNamed = (body: Body) =>
+  !!(body["userId"] || body["anonymousId"] || body["context"]?.["traits"] || body["context"]?.["externalIds"]);
 // Whether an event is told by an order that came before it.
 function needsOrder(body: Body): boolean {
   if (body["event"] !== "Order Refunded" || body["type"] !== "track") return false;
@@ -139,7 +175,13 @@ async function ofOrder(tx: Tx, ws: string, body: Body): Promise<Body> {
   const silent = commerce(body["properties"] ?? {}).value === undefined;
   const paidBy = sql`${events.body}->'properties'->>'payment_id' = ${payment}`;
   // An app that names no order either may have said before which one the payment was for.
-  const [known] = id ? [] : await tx.select({ orderId: events.orderId }).from(events).where(and(eq(events.workspaceId, ws), eq(events.name, PAYMENT_KNOWN), paidBy)).limit(1);
+  const [known] = id
+    ? []
+    : await tx
+        .select({ orderId: events.orderId })
+        .from(events)
+        .where(and(eq(events.workspaceId, ws), eq(events.name, PAYMENT_KNOWN), paidBy))
+        .limit(1);
   const its = id ?? known?.orderId;
   const [order] = await tx
     .select({ body: events.body, orderId: events.orderId })
@@ -151,9 +193,20 @@ async function ofOrder(tx: Tx, ws: string, body: Body): Promise<Body> {
   const o = order.body as Body;
   const { traits, externalIds } = (o["context"] ?? {}) as Body;
   const paid = commerce((o["properties"] ?? {}) as Record<string, unknown>);
-  const all = silent && paid.value !== undefined ? { value: paid.value, ...(paid.currency && { currency: paid.currency }) } : {};
-  const who = named ? {} : { ...(o["userId"] && { userId: o["userId"] }), ...(o["anonymousId"] && !o["context"]?.["ephemeral"] && { anonymousId: o["anonymousId"] }) };
-  return { ...body, ...who, properties: { ...body["properties"], ...all, ...(order.orderId && { order_id: order.orderId }) }, context: { ...body["context"], ...(!named && traits && { traits }), ...(!named && externalIds && { externalIds }) } };
+  const all =
+    silent && paid.value !== undefined ? { value: paid.value, ...(paid.currency && { currency: paid.currency }) } : {};
+  const who = named
+    ? {}
+    : {
+        ...(o["userId"] && { userId: o["userId"] }),
+        ...(o["anonymousId"] && !o["context"]?.["ephemeral"] && { anonymousId: o["anonymousId"] }),
+      };
+  return {
+    ...body,
+    ...who,
+    properties: { ...body["properties"], ...all, ...(order.orderId && { order_id: order.orderId }) },
+    context: { ...body["context"], ...(!named && traits && { traits }), ...(!named && externalIds && { externalIds }) },
+  };
 }
 
 // B375: one thing told of twice, such as a booking by the page it was made on and by the calendar app, is
@@ -161,14 +214,30 @@ async function ofOrder(tx: Tx, ws: string, body: Body): Promise<Body> {
 // other has and it lacks. Nothing goes to or from a page whose visitor allowed no id.
 async function ofCopy(tx: Tx, row: Row, body: Body): Promise<Body> {
   if (!["track", "identify"].includes(String(body["type"])) || body["context"]?.["ephemeral"] === true) return body;
-  const copies = await tx.select({ body: events.body, ephemeral: events.ephemeral }).from(events).where(and(eq(events.workspaceId, row.workspaceId), eq(events.eventId, row.eventId), ne(events.sourceId, row.sourceId))).limit(5);
+  const copies = await tx
+    .select({ body: events.body, ephemeral: events.ephemeral })
+    .from(events)
+    .where(
+      and(eq(events.workspaceId, row.workspaceId), eq(events.eventId, row.eventId), ne(events.sourceId, row.sourceId)),
+    )
+    .limit(5);
   let out = body;
   for (const { body: b, ephemeral } of copies) {
     if (ephemeral) continue;
     const o = b as Body;
     const [mine, theirs] = [(out["context"] ?? {}) as Body, (o["context"] ?? {}) as Body];
-    const traits = { ...Object.fromEntries(Object.entries({ ...theirs["traits"], ...o["traits"] }).filter(([k]) => k === "email" || k === "phone")), ...mine["traits"] };
-    const externalIds = [...(mine["externalIds"] ?? []), ...(theirs["externalIds"] ?? []).filter((x: { type: string }) => !(mine["externalIds"] ?? []).some((y: { type: string }) => y.type === x.type))];
+    const traits = {
+      ...Object.fromEntries(
+        Object.entries({ ...theirs["traits"], ...o["traits"] }).filter(([k]) => k === "email" || k === "phone"),
+      ),
+      ...mine["traits"],
+    };
+    const externalIds = [
+      ...(mine["externalIds"] ?? []),
+      ...(theirs["externalIds"] ?? []).filter(
+        (x: { type: string }) => !(mine["externalIds"] ?? []).some((y: { type: string }) => y.type === x.type),
+      ),
+    ];
     out = {
       ...out,
       ...(!out["userId"] && o["userId"] && { userId: o["userId"] }),
@@ -183,12 +252,22 @@ async function routeOne(deps: RouterDeps, tx: Tx, row: Row, source: RouterSource
   const body = await ofCopy(tx, row, await ofOrder(tx, row.workspaceId, row.body as Body));
   const v = deps.versions.at(row.workspaceId, row.receivedAt);
   // Queued before its person was erased: dropped and counted, as the collector does (B91).
-  const ids = identifiersOf(body, identityRules(v?.config ?? EMPTY_CONFIG), source.country ?? undefined).map((i) => idHash(i.type, i.value));
+  const ids = identifiersOf(body, identityRules(v?.config ?? EMPTY_CONFIG), source.country ?? undefined).map((i) =>
+    idHash(i.type, i.value),
+  );
   if ((await suppressed(tx, row.workspaceId, ids)).size) {
     await tx
       .insert(sourceDays)
-      .values({ workspaceId: row.workspaceId, sourceId: row.sourceId, day: now.toISOString().slice(0, 10), suppressed: 1 })
-      .onConflictDoUpdate({ target: [sourceDays.sourceId, sourceDays.day], set: { suppressed: sql`${sourceDays.suppressed} + 1` } });
+      .values({
+        workspaceId: row.workspaceId,
+        sourceId: row.sourceId,
+        day: now.toISOString().slice(0, 10),
+        suppressed: 1,
+      })
+      .onConflictDoUpdate({
+        target: [sourceDays.sourceId, sourceDays.day],
+        set: { suppressed: sql`${sourceDays.suppressed} + 1` },
+      });
     return;
   }
   const [ev] = await tx
@@ -221,7 +300,9 @@ async function routeOne(deps: RouterDeps, tx: Tx, row: Row, source: RouterSource
   const key = eventKey(body);
   const plan = v.config.plan[key];
   // B58: an event no browser collected goes by its profile's choices.
-  const purposes = noBrowserConsent(body) ? await profilePurposes(tx, row.workspaceId, profile) : (body["context"].consent.purposes as string[]);
+  const purposes = noBrowserConsent(body)
+    ? await profilePurposes(tx, row.workspaceId, profile)
+    : (body["context"].consent.purposes as string[]);
   const granted = new Set<string>(["necessary", ...purposes]);
 
   for (const [dest, d] of Object.entries(v.config.destinations)) {
@@ -267,13 +348,28 @@ async function routeOne(deps: RouterDeps, tx: Tx, row: Row, source: RouterSource
 }
 
 // B27: with routeFrom, wait for that source's copy, else the first copy wins.
-async function routeServer(tx: Tx, base: NewDelivery, sourceName: string, plan: { routeFrom?: string | undefined; wait?: string | undefined } | undefined, now: Date, retried = false): Promise<void> {
+async function routeServer(
+  tx: Tx,
+  base: NewDelivery,
+  sourceName: string,
+  plan: { routeFrom?: string | undefined; wait?: string | undefined } | undefined,
+  now: Date,
+  retried = false,
+): Promise<void> {
   const routeFrom = plan?.routeFrom;
   // Locked, so a runner mid-send finishes before the takeover rule reads the status.
   const [active] = await tx
     .select()
     .from(deliveries)
-    .where(and(eq(deliveries.workspaceId, base.workspaceId), eq(deliveries.eventId, base.eventId), eq(deliveries.destination, base.destination), eq(deliveries.path, "server"), ne(deliveries.status, "skipped")))
+    .where(
+      and(
+        eq(deliveries.workspaceId, base.workspaceId),
+        eq(deliveries.eventId, base.eventId),
+        eq(deliveries.destination, base.destination),
+        eq(deliveries.path, "server"),
+        ne(deliveries.status, "skipped"),
+      ),
+    )
     .for("update");
 
   if (!active) {
@@ -292,7 +388,10 @@ async function routeServer(tx: Tx, base: NewDelivery, sourceName: string, plan: 
   }
   // The copy we were waiting for arrived before the wait ran out: it takes over.
   if (routeFrom === sourceName && active.waitingFor === routeFrom && active.status === "pending") {
-    await tx.update(deliveries).set({ status: "skipped", skipReason: "duplicate", waitingFor: null, nextAt: null, updatedAt: now }).where(eq(deliveries.id, active.id));
+    await tx
+      .update(deliveries)
+      .set({ status: "skipped", skipReason: "duplicate", waitingFor: null, nextAt: null, updatedAt: now })
+      .where(eq(deliveries.id, active.id));
     await tx.insert(deliveries).values({ ...base, nextAt: now });
     return;
   }

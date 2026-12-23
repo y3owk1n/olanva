@@ -11,8 +11,22 @@ import { RulesCard } from "@/components/rules";
 import { TextField } from "@/components/text-field";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -21,8 +35,28 @@ import { call, get } from "@/lib/api";
 import { ago, plural, when } from "@/lib/format";
 import { Failed, showError, useMe } from "@/lib/workspace";
 
-type Account = { id: string; email: string; name: string; admin: boolean; enabled: boolean; twoStep: boolean; password: boolean; company: boolean; lastSeenAt: string | null; sessions: number; workspaces: { id: string; name: string; role: string }[] };
-type Entry = { id: number; at: string; actor: string | null; action: string; target: string | null; ip: string | null; detail: Record<string, unknown> | null };
+type Account = {
+  id: string;
+  email: string;
+  name: string;
+  admin: boolean;
+  enabled: boolean;
+  twoStep: boolean;
+  password: boolean;
+  company: boolean;
+  lastSeenAt: string | null;
+  sessions: number;
+  workspaces: { id: string; name: string; role: string }[];
+};
+type Entry = {
+  id: number;
+  at: string;
+  actor: string | null;
+  action: string;
+  target: string | null;
+  ip: string | null;
+  detail: Record<string, unknown> | null;
+};
 
 // B299, B300: who can use this Olanva, and what was done to it. For whoever runs it.
 export function Accounts() {
@@ -30,7 +64,12 @@ export function Accounts() {
   if (!me.data) return null;
   if (!me.data.instanceAdmin) return <Navigate to="/" replace />;
   return (
-    <Bare email={me.data.email} title="Accounts" lede="Who can sign in here, and what was changed." action={<AddAccount />}>
+    <Bare
+      email={me.data.email}
+      title="Accounts"
+      lede="Who can sign in here, and what was changed."
+      action={<AddAccount />}
+    >
       <Tabs defaultValue="people">
         <TabsList className="mb-6">
           <TabsTrigger value="people">People</TabsTrigger>
@@ -41,7 +80,9 @@ export function Accounts() {
           <People me={me.data.email} />
         </TabsContent>
         <TabsContent value="rules">
-          <p className="mb-4 max-w-[62ch] text-sm text-muted-foreground">Asked of every workspace. A group can ask for more of its own.</p>
+          <p className="mb-4 max-w-[62ch] text-sm text-muted-foreground">
+            Asked of every workspace. A group can ask for more of its own.
+          </p>
           <RulesCard at="/rules" />
         </TabsContent>
         <TabsContent value="log">
@@ -54,7 +95,10 @@ export function Accounts() {
 
 function People({ me }: { me: string }) {
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ["accounts"], queryFn: () => get<{ accounts: Account[]; requireTwoStep: boolean }>("/accounts") });
+  const q = useQuery({
+    queryKey: ["accounts"],
+    queryFn: () => get<{ accounts: Account[]; requireTwoStep: boolean }>("/accounts"),
+  });
   const [fresh, setFresh] = useState<{ email: string; password: string }>();
   const [asking, setAsking] = useState<{ title: string; description: string; action: string; go: () => void }>();
   const act = async (fn: () => Promise<unknown>, done: string) => {
@@ -77,14 +121,28 @@ function People({ me }: { me: string }) {
             Ask everyone for a second step
           </Label>
           <p className="mt-1 text-sm text-muted-foreground">
-            {q.data.requireTwoStep ? "Nobody gets past their password without a code from their phone." : "A code from their phone, after the password."}
-            {without > 0 && ` ${plural(without, "person", "people")} ${without === 1 ? "hasn't" : "haven't"} set it up${q.data.requireTwoStep ? " yet, and will be asked to next time" : ""}.`}
+            {q.data.requireTwoStep
+              ? "Nobody gets past their password without a code from their phone."
+              : "A code from their phone, after the password."}
+            {without > 0 &&
+              ` ${plural(without, "person", "people")} ${without === 1 ? "hasn't" : "haven't"} set it up${q.data.requireTwoStep ? " yet, and will be asked to next time" : ""}.`}
           </p>
         </div>
-        <Switch id="require" checked={q.data.requireTwoStep} onCheckedChange={(on) => void act(() => call("PUT", "/accounts/require-two-step", { on }), on ? "Everyone is asked for a second step" : "The second step is up to each person")} />
+        <Switch
+          id="require"
+          checked={q.data.requireTwoStep}
+          onCheckedChange={(on) =>
+            void act(
+              () => call("PUT", "/accounts/require-two-step", { on }),
+              on ? "Everyone is asked for a second step" : "The second step is up to each person",
+            )
+          }
+        />
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-muted-foreground">{plural(q.data.accounts.length, "person", "people")} can be given access here.</p>
+        <p className="text-sm text-muted-foreground">
+          {plural(q.data.accounts.length, "person", "people")} can be given access here.
+        </p>
         <Button asChild variant="outline">
           <a href="/api/v1/accounts/access.csv" download>
             <Download /> Who can open what
@@ -113,9 +171,25 @@ function People({ me }: { me: string }) {
                   </span>
                   <span className="text-sm text-muted-foreground">{a.email}</span>
                 </TableCell>
-                <TableCell className="max-w-56 whitespace-normal">{a.workspaces.length ? a.workspaces.length > 2 ? plural(a.workspaces.length, "workspace") : a.workspaces.map((w) => w.name).join(", ") : <span className="text-muted-foreground">None</span>}</TableCell>
-                <TableCell>{[a.password && (a.twoStep ? "Password and a code" : "Password"), a.company && "Company account"].filter(Boolean).join(", ") || "Not yet"}</TableCell>
-                <TableCell>{a.lastSeenAt ? ago(a.lastSeenAt) : <span className="text-muted-foreground">Never</span>}</TableCell>
+                <TableCell className="max-w-56 whitespace-normal">
+                  {a.workspaces.length ? (
+                    a.workspaces.length > 2 ? (
+                      plural(a.workspaces.length, "workspace")
+                    ) : (
+                      a.workspaces.map((w) => w.name).join(", ")
+                    )
+                  ) : (
+                    <span className="text-muted-foreground">None</span>
+                  )}
+                </TableCell>
+                <TableCell>
+                  {[a.password && (a.twoStep ? "Password and a code" : "Password"), a.company && "Company account"]
+                    .filter(Boolean)
+                    .join(", ") || "Not yet"}
+                </TableCell>
+                <TableCell>
+                  {a.lastSeenAt ? ago(a.lastSeenAt) : <span className="text-muted-foreground">Never</span>}
+                </TableCell>
                 <TableCell className="pr-3">
                   {a.email !== me && (
                     <DropdownMenu>
@@ -125,16 +199,49 @@ function People({ me }: { me: string }) {
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="min-w-52">
-                        <DropdownMenuItem onSelect={() => setAsking({ title: a.admin ? `Make ${a.email} not an admin?` : `Make ${a.email} an admin?`, description: a.admin ? "They keep their workspaces, and are signed out." : "They can add people, install tools and open every setting of this Olanva.", action: a.admin ? "Not an admin" : "Make an admin", go: () => void act(() => call("PATCH", `/accounts/${a.id}`, { admin: !a.admin }), "Changed") })}>{a.admin ? "Make not an admin" : "Make an admin"}</DropdownMenuItem>
-                        {a.sessions > 0 && <DropdownMenuItem onSelect={() => void act(() => call("POST", `/accounts/${a.id}/sign-out`), `${a.email} is signed out everywhere`)}>Sign out everywhere</DropdownMenuItem>}
+                        <DropdownMenuItem
+                          onSelect={() =>
+                            setAsking({
+                              title: a.admin ? `Make ${a.email} not an admin?` : `Make ${a.email} an admin?`,
+                              description: a.admin
+                                ? "They keep their workspaces, and are signed out."
+                                : "They can add people, install tools and open every setting of this Olanva.",
+                              action: a.admin ? "Not an admin" : "Make an admin",
+                              go: () =>
+                                void act(() => call("PATCH", `/accounts/${a.id}`, { admin: !a.admin }), "Changed"),
+                            })
+                          }
+                        >
+                          {a.admin ? "Make not an admin" : "Make an admin"}
+                        </DropdownMenuItem>
+                        {a.sessions > 0 && (
+                          <DropdownMenuItem
+                            onSelect={() =>
+                              void act(
+                                () => call("POST", `/accounts/${a.id}/sign-out`),
+                                `${a.email} is signed out everywhere`,
+                              )
+                            }
+                          >
+                            Sign out everywhere
+                          </DropdownMenuItem>
+                        )}
                         {a.password && (
                           <DropdownMenuItem
                             onSelect={() =>
                               setAsking({
                                 title: `Reset how ${a.email} signs in?`,
-                                description: "They get a new password from you, their second step is cleared, and they are signed out.",
+                                description:
+                                  "They get a new password from you, their second step is cleared, and they are signed out.",
                                 action: "Reset",
-                                go: () => void call<{ email: string; password: string }>("POST", `/accounts/${a.id}/reset`).then((r) => (setFresh(r), qc.invalidateQueries({ queryKey: ["accounts"] })), showError),
+                                go: () =>
+                                  void call<{ email: string; password: string }>(
+                                    "POST",
+                                    `/accounts/${a.id}/reset`,
+                                  ).then(
+                                    (r) => (setFresh(r), qc.invalidateQueries({ queryKey: ["accounts"] })),
+                                    showError,
+                                  ),
                               })
                             }
                           >
@@ -143,11 +250,35 @@ function People({ me }: { me: string }) {
                         )}
                         <DropdownMenuSeparator />
                         {a.enabled ? (
-                          <DropdownMenuItem variant="destructive" onSelect={() => setAsking({ title: `Turn off ${a.email}?`, description: "They are signed out now, can't sign in, and their API keys stop working. You can turn them on again.", action: "Turn off", go: () => void act(() => call("PATCH", `/accounts/${a.id}`, { enabled: false }), `${a.email} is turned off`) })}>
+                          <DropdownMenuItem
+                            variant="destructive"
+                            onSelect={() =>
+                              setAsking({
+                                title: `Turn off ${a.email}?`,
+                                description:
+                                  "They are signed out now, can't sign in, and their API keys stop working. You can turn them on again.",
+                                action: "Turn off",
+                                go: () =>
+                                  void act(
+                                    () => call("PATCH", `/accounts/${a.id}`, { enabled: false }),
+                                    `${a.email} is turned off`,
+                                  ),
+                              })
+                            }
+                          >
                             Turn off
                           </DropdownMenuItem>
                         ) : (
-                          <DropdownMenuItem onSelect={() => void act(() => call("PATCH", `/accounts/${a.id}`, { enabled: true }), `${a.email} can sign in again`)}>Turn on</DropdownMenuItem>
+                          <DropdownMenuItem
+                            onSelect={() =>
+                              void act(
+                                () => call("PATCH", `/accounts/${a.id}`, { enabled: true }),
+                                `${a.email} can sign in again`,
+                              )
+                            }
+                          >
+                            Turn on
+                          </DropdownMenuItem>
                         )}
                       </DropdownMenuContent>
                     </DropdownMenu>
@@ -158,7 +289,16 @@ function People({ me }: { me: string }) {
           </TableBody>
         </Table>
       </div>
-      {asking && <Confirm open onOpenChange={(o) => !o && setAsking(undefined)} title={asking.title} description={asking.description} action={asking.action} onConfirm={asking.go} />}
+      {asking && (
+        <Confirm
+          open
+          onOpenChange={(o) => !o && setAsking(undefined)}
+          title={asking.title}
+          description={asking.description}
+          action={asking.action}
+          onConfirm={asking.go}
+        />
+      )}
       <Dialog open={!!fresh} onOpenChange={(o) => !o && setFresh(undefined)}>
         <DialogContent>{fresh && <OneTime {...fresh} />}</DialogContent>
       </Dialog>
@@ -174,7 +314,10 @@ function AddAccount() {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     try {
-      const r = await call<{ user: { email: string }; password: string }>("POST", "/users", { email: String(f.get("email")).trim(), name: String(f.get("name")).trim() });
+      const r = await call<{ user: { email: string }; password: string }>("POST", "/users", {
+        email: String(f.get("email")).trim(),
+        name: String(f.get("name")).trim(),
+      });
       setMade({ email: r.user.email, password: r.password });
       await qc.invalidateQueries({ queryKey: ["accounts"] });
     } catch (err) {
@@ -254,7 +397,8 @@ function Log() {
   const q = useInfiniteQuery({
     queryKey: ["security-log"],
     initialPageParam: "",
-    queryFn: ({ pageParam }) => get<{ entries: Entry[]; next: string | null }>(`/security-log${pageParam && `?before=${pageParam}`}`),
+    queryFn: ({ pageParam }) =>
+      get<{ entries: Entry[]; next: string | null }>(`/security-log${pageParam && `?before=${pageParam}`}`),
     getNextPageParam: (p) => p.next,
   });
   if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
@@ -291,7 +435,12 @@ function Log() {
         ))}
       </ul>
       {q.hasNextPage && (
-        <Button variant="outline" className="justify-self-center" disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>
+        <Button
+          variant="outline"
+          className="justify-self-center"
+          disabled={q.isFetchingNextPage}
+          onClick={() => void q.fetchNextPage()}
+        >
           Show earlier
         </Button>
       )}

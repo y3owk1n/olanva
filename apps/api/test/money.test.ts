@@ -21,7 +21,12 @@ beforeAll(async () => {
   h = await harness(() => new Date(now));
   await asSystem(h.t.db, (tx) =>
     tx.insert(fxRates).values([
-      ...[["USD", "1.10"], ["GBP", "0.88"], ["MYR", "4.40"], ["JPY", "176"]].map(([currency, perEur]) => ({ currency: currency!, day: day(3), perEur: perEur! })),
+      ...[
+        ["USD", "1.10"],
+        ["GBP", "0.88"],
+        ["MYR", "4.40"],
+        ["JPY", "176"],
+      ].map(([currency, perEur]) => ({ currency: currency!, day: day(3), perEur: perEur! })),
       { currency: "USD", day: day(2), perEur: "2.20" },
       { currency: "GBP", day: day(2), perEur: "0.88" },
       { currency: "RUB", day: day(1700), perEur: "117.2" },
@@ -34,21 +39,58 @@ async function shop(config: object = {}) {
   const w = await h.workspace({ mia: { role: "owner" }, max: { role: "marketer" } });
   const mia = w.users.mia!;
   // Something to publish, so events route.
-  expect((await mia.put(`${w.path}/draft`, { config: { v: 1, plan: { "*": { unplanned: "allow" } }, ...config } })).status).toBe(200);
+  expect(
+    (await mia.put(`${w.path}/draft`, { config: { v: 1, plan: { "*": { unplanned: "allow" } }, ...config } })).status,
+  ).toBe(200);
   expect((await mia.post(`${w.path}/publish`)).status).toBe(200);
   const web = await seedSource(h.t.db, "browser", ["https://shop.example"], w.ws, "web");
   const till = await seedSource(h.t.db, "server", [], w.ws, "till");
   const versions = new VersionCache(h.t.db);
-  const deps = async () => (await versions.refresh(), { db: h.t.db, versions, catalogue, now: () => new Date(now + 2000), secretKey: h.secretKey });
+  const deps = async () => (
+    await versions.refresh(),
+    { db: h.t.db, versions, catalogue, now: () => new Date(now + 2000), secretKey: h.secretKey }
+  );
   const consent = { purposes: ["analytics", "marketing"], signals: { answered: true } };
   // An event a day or more ago, from the site or the till.
-  const sent = async (from: "web" | "till", ago: number, id: string, userId: string, properties: object, event = "Order Completed", traits?: object) => {
+  const sent = async (
+    from: "web" | "till",
+    ago: number,
+    id: string,
+    userId: string,
+    properties: object,
+    event = "Order Completed",
+    traits?: object,
+  ) => {
     const src = from === "web" ? web : till;
-    const headers = from === "web" ? { origin: "https://shop.example" } : { authorization: `Basic ${btoa(`${till.writeKey}:${till.secret}`)}` };
-    const body = { type: "track", event, messageId: id, userId, timestamp: new Date(now - ago * DAY).toISOString(), properties, context: { consent, ...(traits && { traits }) } };
-    expect((await createIngest(h.t.db, { now: () => new Date(now + 1000) }).request("/v1/batch", { method: "POST", headers, body: JSON.stringify({ ...(from === "web" && { writeKey: web.writeKey }), batch: [body] }) })).status).toBe(200);
+    const headers =
+      from === "web"
+        ? { origin: "https://shop.example" }
+        : { authorization: `Basic ${btoa(`${till.writeKey}:${till.secret}`)}` };
+    const body = {
+      type: "track",
+      event,
+      messageId: id,
+      userId,
+      timestamp: new Date(now - ago * DAY).toISOString(),
+      properties,
+      context: { consent, ...(traits && { traits }) },
+    };
+    expect(
+      (
+        await createIngest(h.t.db, { now: () => new Date(now + 1000) }).request("/v1/batch", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ ...(from === "web" && { writeKey: web.writeKey }), batch: [body] }),
+        })
+      ).status,
+    ).toBe(200);
     while ((await routeBatch(await deps())) > 0);
-    await asSystem(h.t.db, (tx) => tx.update(events).set({ receivedAt: new Date(now - ago * DAY) }).where(and(eq(events.workspaceId, w.ws), eq(events.eventId, id), eq(events.sourceId, src.sourceId))));
+    await asSystem(h.t.db, (tx) =>
+      tx
+        .update(events)
+        .set({ receivedAt: new Date(now - ago * DAY) })
+        .where(and(eq(events.workspaceId, w.ws), eq(events.eventId, id), eq(events.sourceId, src.sourceId))),
+    );
   };
   const performance = async (q = "days=7") => (await mia.get(`${w.path}/performance?${q}`)).body;
   const money = async () => (await mia.get(`${w.path}/money`)).body;
@@ -102,13 +144,21 @@ test("B265 until a currency is chosen the one paid in most is used whatever the 
   await s.sent("till", 2, "g1", "b", { value: 88, currency: "GBP" });
   await s.sent("till", 2, "bare", "c", { value: 50 });
   await s.sent("till", 2, "blank", "c", {});
-  expect(await s.performance()).toMatchObject({ currency: "USD", chosen: false, bare: 1, blank: 1, totals: { orders: 3 } });
+  expect(await s.performance()).toMatchObject({
+    currency: "USD",
+    chosen: false,
+    bare: 1,
+    blank: 1,
+    totals: { orders: 3 },
+  });
   expect((await s.performance()).totals.sales).toBeCloseTo(160, 6);
   await s.mia.put(`${s.path}/settings`, { currency: "USD" });
 
   const refused = await s.mia.put(`${s.path}/settings`, { currency: "EUR" });
   expect(refused.status).toBe(409);
-  expect(refused.body.error.message).toBe("1 order from till came with no currency. Say what it charges in first, or they would be read as EUR");
+  expect(refused.body.error.message).toBe(
+    "1 order from till came with no currency. Say what it charges in first, or they would be read as EUR",
+  );
   expect((await s.money()).sources.find((x: any) => x.name === "till")).toMatchObject({ currency: null, silent: 1 });
   const id = s.till.sourceId;
   expect((await s.mia.patch(`${s.path}/sources/${id}`, { currency: "MYR" })).status).toBe(200);
@@ -125,9 +175,33 @@ test("B265 ad costs in two currencies are both counted, against sales in a third
   const cost = { workspaceId: s.ws, sourceId: s.till.sourceId, day: day(2), clicks: 1, impressions: 1 };
   await asSystem(h.t.db, (tx) =>
     tx.insert(adCosts).values([
-      { ...cost, campaignId: "1", campaign: "Search", platform: "google", channel: "Paid search", spend: 110, currency: "USD" },
-      { ...cost, campaignId: "2", campaign: "Social", platform: "meta", channel: "Paid social", spend: 100, currency: "EUR" },
-      { ...cost, campaignId: "3", campaign: "Hanoi", platform: "meta", channel: "Paid social", spend: 90_000, currency: "VND" },
+      {
+        ...cost,
+        campaignId: "1",
+        campaign: "Search",
+        platform: "google",
+        channel: "Paid search",
+        spend: 110,
+        currency: "USD",
+      },
+      {
+        ...cost,
+        campaignId: "2",
+        campaign: "Social",
+        platform: "meta",
+        channel: "Paid social",
+        spend: 100,
+        currency: "EUR",
+      },
+      {
+        ...cost,
+        campaignId: "3",
+        campaign: "Hanoi",
+        platform: "meta",
+        channel: "Paid social",
+        spend: 90_000,
+        currency: "VND",
+      },
     ]),
   );
   const { spend } = await s.performance();
@@ -137,8 +211,17 @@ test("B265 ad costs in two currencies are both counted, against sales in a third
 });
 
 test("B265 an audience's amount keeps its currency, whatever each order was paid in and whatever is reported in", async () => {
-  const over = (currency?: string) => ({ event: "Order Completed", days: 30, valueSum: { over: 150, ...(currency && { currency }) } });
-  const s = await shop({ audiences: { big: { name: "Big spenders", rule: over("USD"), destinations: [] }, loose: { name: "Loose", rule: over(), destinations: [] } } });
+  const over = (currency?: string) => ({
+    event: "Order Completed",
+    days: 30,
+    valueSum: { over: 150, ...(currency && { currency }) },
+  });
+  const s = await shop({
+    audiences: {
+      big: { name: "Big spenders", rule: over("USD"), destinations: [] },
+      loose: { name: "Loose", rule: over(), destinations: [] },
+    },
+  });
   await s.mia.put(`${s.path}/settings`, { currency: "USD" });
   // 16,000 yen is 100 dollars. 150 yen is not 150 of them.
   await s.sent("till", 2, "y1", "yen", { value: 16_000, currency: "JPY" });
@@ -146,9 +229,17 @@ test("B265 an audience's amount keeps its currency, whatever each order was paid
   await s.sent("till", 2, "m1", "mixed", { value: 100, currency: "USD" });
   await s.sent("till", 2, "m2", "mixed", { value: 44, currency: "GBP" });
   const members = async (key: string) => {
-    await asSystem(h.t.db, (tx) => tx.execute(sql`update audience_state set evaluated_at = null where workspace_id = ${s.ws}`));
+    await asSystem(h.t.db, (tx) =>
+      tx.execute(sql`update audience_state set evaluated_at = null where workspace_id = ${s.ws}`),
+    );
     await evaluateAudiences(await s.deps());
-    return (await asSystem(h.t.db, (tx) => tx.execute<{ v: string }>(sql`select i.value as v from audience_members m join identifiers i on i.profile_id = m.profile_id and i.type = 'user_id' where m.workspace_id = ${s.ws} and m.audience = ${key} and m.left_at is null order by 1`))).rows.map((r) => r.v);
+    return (
+      await asSystem(h.t.db, (tx) =>
+        tx.execute<{ v: string }>(
+          sql`select i.value as v from audience_members m join identifiers i on i.profile_id = m.profile_id and i.type = 'user_id' where m.workspace_id = ${s.ws} and m.audience = ${key} and m.left_at is null order by 1`,
+        ),
+      )
+    ).rows.map((r) => r.v);
   };
   // 140 euros is 154 dollars. 100 dollars and 44 pounds are 155.
   expect(await members("big")).toEqual(["euro", "mixed"]);
@@ -169,7 +260,14 @@ test("B265 an ad tool gets what was paid, never changed, and a missing currency 
   try {
     const s = await shop();
     await s.mia.put(`${s.path}/connections/meta`, { module: "meta", secrets: { accessToken: "EAAB".padEnd(30, "x") } });
-    await s.mia.put(`${s.path}/draft`, { config: { v: 1, destinations: { meta: { module: "meta", connection: "meta", settings: { pixelId: "1234567890" }, purposes: ["marketing"] } } } });
+    await s.mia.put(`${s.path}/draft`, {
+      config: {
+        v: 1,
+        destinations: {
+          meta: { module: "meta", connection: "meta", settings: { pixelId: "1234567890" }, purposes: ["marketing"] },
+        },
+      },
+    });
     expect((await s.mia.post(`${s.path}/publish`)).status).toBe(200);
     await s.mia.put(`${s.path}/settings`, { currency: "USD" });
     const deliver = async () => {
@@ -177,19 +275,32 @@ test("B265 an ad tool gets what was paid, never changed, and a missing currency 
       await deliverDue({ ...(await s.deps()), fetch: via(vendor) });
       return vendor.requests.flatMap((r) => r.body.data).map((e) => [e.custom_data.value, e.custom_data.currency]);
     };
-    const buy = (id: string, properties: object) => s.sent("till", 1, id, "ann", properties, "Order Completed", { email: "ann@shop.example" });
+    const buy = (id: string, properties: object) =>
+      s.sent("till", 1, id, "ann", properties, "Order Completed", { email: "ann@shop.example" });
     await buy("p1", { value: 440, currency: "MYR" });
     await buy("p2", { value: 100 });
     expect(await deliver()).toEqual([[440, "MYR"]]);
     const [cell] = (await s.mia.get(`${s.path}/reach`)).body.cells;
-    expect(cell).toMatchObject({ sent: 1, failed: 1, problem: { message: expect.stringContaining("a purchase needs a value and a currency") } });
+    expect(cell).toMatchObject({
+      sent: 1,
+      failed: 1,
+      problem: { message: expect.stringContaining("a purchase needs a value and a currency") },
+    });
 
     await s.mia.patch(`${s.path}/sources/${s.till.sourceId}`, { currency: "MYR" });
     await buy("p3", { value: 100 });
     await buy("p4", { value: 20, currency: "SGD" });
-    expect((await deliver()).sort()).toEqual([[100, "MYR"], [20, "SGD"]]);
+    expect((await deliver()).sort()).toEqual([
+      [100, "MYR"],
+      [20, "SGD"],
+    ]);
     // The event itself stays as it was sent.
-    const kept = await asSystem(h.t.db, (tx) => tx.select({ body: events.body }).from(events).where(and(eq(events.workspaceId, s.ws), eq(events.eventId, "p3"))));
+    const kept = await asSystem(h.t.db, (tx) =>
+      tx
+        .select({ body: events.body })
+        .from(events)
+        .where(and(eq(events.workspaceId, s.ws), eq(events.eventId, "p3"))),
+    );
     expect((kept[0]!.body as any).properties).toEqual({ value: 100 });
   } finally {
     await vendor.close();
@@ -197,10 +308,26 @@ test("B265 an ad tool gets what was paid, never changed, and a missing currency 
 });
 
 test("B269 money given back comes off sales on the day it is, from what brought the order, at the order's own rate, and never more than was paid", async () => {
-  const s = await shop({ audiences: { big: { name: "Kept 100", rule: { event: "Order Completed", days: 30, valueSum: { over: 100, currency: "USD" } }, destinations: [] } } });
+  const s = await shop({
+    audiences: {
+      big: {
+        name: "Kept 100",
+        rule: { event: "Order Completed", days: 30, valueSum: { over: 100, currency: "USD" } },
+        destinations: [],
+      },
+    },
+  });
   await s.mia.put(`${s.path}/settings`, { currency: "USD" });
   // Bought 10 days ago for 88 pounds, or 110 dollars had there been a rate. Rates start 3 days ago here.
-  await asSystem(h.t.db, (tx) => tx.insert(fxRates).values([{ currency: "USD", day: day(12), perEur: "1.10" }, { currency: "GBP", day: day(12), perEur: "0.88" }]).onConflictDoNothing());
+  await asSystem(h.t.db, (tx) =>
+    tx
+      .insert(fxRates)
+      .values([
+        { currency: "USD", day: day(12), perEur: "1.10" },
+        { currency: "GBP", day: day(12), perEur: "0.88" },
+      ])
+      .onConflictDoNothing(),
+  );
   await s.sent("till", 10, "s1", "ann", { order_id: "A", value: 88, currency: "GBP" });
   await s.sent("till", 2, "s2", "ann", { order_id: "B", value: 150, currency: "USD" });
   await s.sent("till", 2, "s3", "bob", { order_id: "C", value: 120, currency: "USD" });
@@ -229,21 +356,33 @@ test("B269 money given back comes off sales on the day it is, from what brought 
   expect((await s.performance("days=30")).totals.sales).toBeCloseTo(110 + 270 - 265, 6);
 
   await evaluateAudiences(await s.deps());
-  const kept = await asSystem(h.t.db, (tx) => tx.execute<{ v: string }>(sql`select i.value as v from audience_members m join identifiers i on i.profile_id = m.profile_id and i.type = 'user_id' where m.workspace_id = ${s.ws} and m.left_at is null`));
+  const kept = await asSystem(h.t.db, (tx) =>
+    tx.execute<{ v: string }>(
+      sql`select i.value as v from audience_members m join identifiers i on i.profile_id = m.profile_id and i.type = 'user_id' where m.workspace_id = ${s.ws} and m.left_at is null`,
+    ),
+  );
   expect(kept.rows.map((r) => r.v)).toEqual(["bob"]);
 });
 
 test("B266 the central bank's daily rates are added as they come, and one already used never changes", async () => {
-  const file = (usd: string) => `<?xml version="1.0" encoding="UTF-8"?><gesmes:Envelope><Cube><Cube time="${day(0)}"><Cube currency="USD" rate="${usd}"/><Cube currency="NOK" rate="10.6535"/></Cube><Cube time="${day(40)}"><Cube currency="NOK" rate="11"/><Cube currency="BGN" rate="N/A"/></Cube><Cube time="1999-01-04"><Cube currency="USD" rate="1.1789"/></Cube></Cube></gesmes:Envelope>`;
+  const file = (usd: string) =>
+    `<?xml version="1.0" encoding="UTF-8"?><gesmes:Envelope><Cube><Cube time="${day(0)}"><Cube currency="USD" rate="${usd}"/><Cube currency="NOK" rate="10.6535"/></Cube><Cube time="${day(40)}"><Cube currency="NOK" rate="11"/><Cube currency="BGN" rate="N/A"/></Cube><Cube time="1999-01-04"><Cube currency="USD" rate="1.1789"/></Cube></Cube></gesmes:Envelope>`;
   const asked: string[] = [];
   const answers = [file("1.0707"), file("9.9999")];
   const fetch = async (url: unknown) => (asked.push(String(url)), new Response(answers.shift()));
   const deps = { db: h.t.db, now: () => new Date(now), fetch: fetch as typeof globalThis.fetch };
   expect(await refreshRates(deps)).toBe(3);
   expect(await refreshRates(deps)).toBe(0);
-  const [today] = await asSystem(h.t.db, (tx) => tx.select().from(fxRates).where(and(eq(fxRates.currency, "USD"), eq(fxRates.day, day(0)))));
+  const [today] = await asSystem(h.t.db, (tx) =>
+    tx
+      .select()
+      .from(fxRates)
+      .where(and(eq(fxRates.currency, "USD"), eq(fxRates.day, day(0)))),
+  );
   expect(today!.perEur).toBe("1.0707");
   expect(await refreshRates({ ...deps, url: "off" })).toBe(0);
   expect(asked).toHaveLength(2);
-  await expect(refreshRates({ ...deps, fetch: (async () => new Response("<html>down</html>")) as typeof globalThis.fetch })).rejects.toThrow("had none to read");
+  await expect(
+    refreshRates({ ...deps, fetch: (async () => new Response("<html>down</html>")) as typeof globalThis.fetch }),
+  ).rejects.toThrow("had none to read");
 });

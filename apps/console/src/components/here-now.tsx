@@ -22,7 +22,10 @@ export function HereNow() {
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <button type="button" className="inline-flex items-center gap-2 rounded-sm text-sm font-medium outline-none hover:underline hover:underline-offset-4 focus-visible:ring-[3px] focus-visible:ring-ring/50 print:hidden">
+        <button
+          type="button"
+          className="inline-flex items-center gap-2 rounded-sm text-sm font-medium outline-none hover:underline hover:underline-offset-4 focus-visible:ring-[3px] focus-visible:ring-ring/50 print:hidden"
+        >
           <span aria-hidden className="relative flex size-2">
             <span className="absolute inline-flex size-full animate-ping rounded-full bg-flow opacity-60 motion-reduce:hidden" />
             <span className="relative inline-flex size-2 rounded-full bg-flow" />

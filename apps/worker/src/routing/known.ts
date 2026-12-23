@@ -36,10 +36,19 @@ export class Known {
   static async of(tx: Tx, ws: string, rules: IdentityRules, profiles: string[], names?: string[]): Promise<Known> {
     const k = new Known(tx, ws, rules);
     if (!profiles.length) return k;
-    const mine = <T extends { workspaceId: unknown; profileId: unknown }>(t: T) => and(eq(t.workspaceId as never, ws), sql`${t.profileId} = any(${sql.param(profiles)}::uuid[])`);
-    for (const c of await tx.select().from(profileConsent).where(mine(profileConsent)).for("update")) get(k.choices, c.profileId).set(c.purpose, c);
-    for (const c of await tx.select().from(profileClickIds).where(mine(profileClickIds)).for("update")) get(k.clicks, c.profileId).set(c.type, { value: c.value, at: c.capturedAt });
-    if (names?.length !== 0) for (const t of await tx.select().from(traits).where(names ? and(mine(traits), inArray(traits.name, names)) : mine(traits)).for("update")) get(k.traits, t.profileId).set(t.name, t);
+    const mine = <T extends { workspaceId: unknown; profileId: unknown }>(t: T) =>
+      and(eq(t.workspaceId as never, ws), sql`${t.profileId} = any(${sql.param(profiles)}::uuid[])`);
+    for (const c of await tx.select().from(profileConsent).where(mine(profileConsent)).for("update"))
+      get(k.choices, c.profileId).set(c.purpose, c);
+    for (const c of await tx.select().from(profileClickIds).where(mine(profileClickIds)).for("update"))
+      get(k.clicks, c.profileId).set(c.type, { value: c.value, at: c.capturedAt });
+    if (names?.length !== 0)
+      for (const t of await tx
+        .select()
+        .from(traits)
+        .where(names ? and(mine(traits), inArray(traits.name, names)) : mine(traits))
+        .for("update"))
+        get(k.traits, t.profileId).set(t.name, t);
     return k;
   }
 
@@ -113,9 +122,14 @@ export class Known {
     const texts = (l: string[]) => sql`${sql.param(l)}::text[]`;
     const times = (l: Date[]) => sql`${sql.param(l.map((d) => d.toISOString()))}::timestamptz[]`;
     // In one order, so two that write the same rows wait for each other instead of deadlocking.
-    const pairs = (s: Set<string>) => [...s].sort().map((k) => [k.slice(0, k.indexOf("\n")), k.slice(k.indexOf("\n") + 1)] as const);
+    const pairs = (s: Set<string>) =>
+      [...s].sort().map((k) => [k.slice(0, k.indexOf("\n")), k.slice(k.indexOf("\n") + 1)] as const);
 
-    const choices = pairs(this.changed.choices).map(([p, purpose]) => ({ p, purpose, ...this.choices.get(p)!.get(purpose)! }));
+    const choices = pairs(this.changed.choices).map(([p, purpose]) => ({
+      p,
+      purpose,
+      ...this.choices.get(p)!.get(purpose)!,
+    }));
     if (choices.length)
       await tx.execute(sql`insert into profile_consent (workspace_id, profile_id, purpose, granted, source, at)
         select ${ws}, * from unnest(${uuids(choices.map((c) => c.p))}, ${texts(choices.map((c) => c.purpose))}, ${sql.param(choices.map((c) => c.granted))}::boolean[], ${texts(choices.map((c) => c.source))}, ${times(choices.map((c) => c.at))})
@@ -124,7 +138,10 @@ export class Known {
     const all = pairs(this.changed.traits).map(([p, name]) => ({ p, name, now: this.traits.get(p)?.get(name) }));
     const gone = all.filter((t) => !t.now);
     const kept = all.filter((t) => t.now) as { p: string; name: string; now: Trait }[];
-    if (gone.length) await tx.execute(sql`delete from traits t using unnest(${uuids(gone.map((t) => t.p))}, ${texts(gone.map((t) => t.name))}) x(p, n) where t.workspace_id = ${ws} and t.profile_id = x.p and t.name = x.n`);
+    if (gone.length)
+      await tx.execute(
+        sql`delete from traits t using unnest(${uuids(gone.map((t) => t.p))}, ${texts(gone.map((t) => t.name))}) x(p, n) where t.workspace_id = ${ws} and t.profile_id = x.p and t.name = x.n`,
+      );
     if (kept.length)
       await tx.execute(sql`insert into traits (workspace_id, profile_id, name, value, source, at)
         select ${ws}, p, n, v::jsonb, s, a from unnest(${uuids(kept.map((t) => t.p))}, ${texts(kept.map((t) => t.name))}, ${texts(kept.map((t) => JSON.stringify(t.now.value)))}, ${texts(kept.map((t) => t.now.source))}, ${times(kept.map((t) => t.now.at))}) x(p, n, v, s, a)
@@ -142,7 +159,10 @@ export class Known {
         select ${ws}, * from unnest(${uuids(counts.map((c) => c.profile))}, ${texts(counts.map((c) => c.event))}, ${texts(counts.map((c) => c.day))}::date[], ${texts(counts.map((c) => c.dims))}, ${texts(counts.map((c) => c.currency))}, ${sql.param(counts.map((c) => c.n))}::int[], ${sql.param(counts.map((c) => c.value))}::float8[])
         on conflict (workspace_id, profile_id, event, day, dims, currency) do update set count = rollups.count + excluded.count, value_sum = rollups.value_sum + excluded.value_sum`);
 
-    if (this.touched.size) await tx.execute(sql`update profiles set updated_at = now() where workspace_id = ${ws} and id = any(${uuids([...this.touched].sort())})`);
+    if (this.touched.size)
+      await tx.execute(
+        sql`update profiles set updated_at = now() where workspace_id = ${ws} and id = any(${uuids([...this.touched].sort())})`,
+      );
     this.changed = { choices: new Set(), traits: new Set(), clicks: new Set() };
     this.counts.clear();
     this.touched.clear();

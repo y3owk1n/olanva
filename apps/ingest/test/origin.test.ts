@@ -30,11 +30,23 @@ test("B3 a browser source rejects an Origin outside its list with 403", async ()
 
 test("B229 on a source's collect host its own sites get CORS and cookies for the parent domain, and the path is unchanged", async () => {
   const { writeKey, workspaceId, sourceId } = await seedSource(t.db, "browser", ["https://www.shop.example"]);
-  await asSystem(t.db, (tx) => tx.update(sources).set({ collectHost: "collect.shop.example" }).where(eq(sources.id, sourceId)));
-  await seedConfig(t.db, workspaceId, 1, { v: 1, consent: { purposes: ["analytics"], adapter: { adapter: "api" } }, identity: { purpose: "analytics" } }, new Date(Date.now() - 1000));
+  await asSystem(t.db, (tx) =>
+    tx.update(sources).set({ collectHost: "collect.shop.example" }).where(eq(sources.id, sourceId)),
+  );
+  await seedConfig(
+    t.db,
+    workspaceId,
+    1,
+    { v: 1, consent: { purposes: ["analytics"], adapter: { adapter: "api" } }, identity: { purpose: "analytics" } },
+    new Date(Date.now() - 1000),
+  );
   const app = createIngest(t.db);
   const consent = (host: string, origin: string) =>
-    app.request("/v1/consent", { method: "POST", headers: { host, origin, "content-type": "text/plain" }, body: JSON.stringify({ writeKey, purposes: ["analytics"] }) });
+    app.request("/v1/consent", {
+      method: "POST",
+      headers: { host, origin, "content-type": "text/plain" },
+      body: JSON.stringify({ writeKey, purposes: ["analytics"] }),
+    });
 
   const there = await consent("collect.shop.example", "https://www.shop.example");
   expect(there.status).toBe(200);
@@ -45,7 +57,10 @@ test("B229 on a source's collect host its own sites get CORS and cookies for the
   for (const c of set) expect(c).toMatch(/; Domain=shop\.example$/);
 
   // The tagger sends JSON with a secret, so the browser asks first.
-  const asked = await app.request("/v1/tagger/rules", { method: "OPTIONS", headers: { host: "collect.shop.example", origin: "https://www.shop.example" } });
+  const asked = await app.request("/v1/tagger/rules", {
+    method: "OPTIONS",
+    headers: { host: "collect.shop.example", origin: "https://www.shop.example" },
+  });
   expect(asked.status).toBe(204);
   expect(asked.headers.get("access-control-allow-headers")).toBe("content-type, authorization");
 

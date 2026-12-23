@@ -16,11 +16,24 @@ export function taggerRoutes(deps: ApiDeps) {
   w.post("/tagger", async (c) => {
     const m = c.get("member");
     need(m, "edit");
-    const b = await body(c.req.raw, z.object({ mode: z.enum(["test", "tag"]), url: z.url({ protocol: /^https?$/ }), event: z.string().min(1).max(200).optional() }));
+    const b = await body(
+      c.req.raw,
+      z.object({
+        mode: z.enum(["test", "tag"]),
+        url: z.url({ protocol: /^https?$/ }),
+        event: z.string().min(1).max(200).optional(),
+      }),
+    );
     const page = new URL(b.url);
-    const site = await c.get("ws")((tx) => tx.select().from(sources).where(and(eq(sources.workspaceId, m.workspaceId), isNull(sources.removedAt), eq(sources.type, "browser"))));
+    const site = await c.get("ws")((tx) =>
+      tx
+        .select()
+        .from(sources)
+        .where(and(eq(sources.workspaceId, m.workspaceId), isNull(sources.removedAt), eq(sources.type, "browser"))),
+    );
     const match = site.find((s) => s.origins.includes(page.origin));
-    if (!match) throw new ApiError(422, `${page.origin} is not one of your site's addresses. Add it to the browser source first`);
+    if (!match)
+      throw new ApiError(422, `${page.origin} is not one of your site's addresses. Add it to the browser source first`);
     const token = randomBytes(24).toString("base64url");
     const now = deps.now();
     const expiresAt = new Date(now.getTime() + TAGGER_MINUTES * 60_000);
@@ -37,7 +50,14 @@ export function taggerRoutes(deps: ApiDeps) {
         createdAt: now,
         expiresAt,
       });
-      await audit(tx, m.workspaceId, c.get("actor"), now, b.mode === "test" ? "tagger.test" : "tagger.open", page.origin);
+      await audit(
+        tx,
+        m.workspaceId,
+        c.get("actor"),
+        now,
+        b.mode === "test" ? "tagger.test" : "tagger.open",
+        page.origin,
+      );
     });
     // In the fragment, so it never reaches a server or a log line.
     page.hash = `ol-tagger=${token}`;

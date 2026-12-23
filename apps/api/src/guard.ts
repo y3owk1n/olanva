@@ -9,7 +9,18 @@ import type { Env } from "./context.js";
 // script, send what it holds elsewhere, or be framed by another site.
 export function headers(publicUrl: string): MiddlewareHandler<Env> {
   const https = publicUrl.startsWith("https:");
-  const csp = ["default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:", "font-src 'self'", "connect-src 'self'", "object-src 'none'", "base-uri 'none'", "form-action 'self'", ...(https ? ["upgrade-insecure-requests"] : [])].join("; ");
+  const csp = [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self'",
+    "connect-src 'self'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    ...(https ? ["upgrade-insecure-requests"] : []),
+  ].join("; ");
   return async (c, next) => {
     await next();
     const set = (k: string, v: string) => c.res.headers.has(k) || c.res.headers.set(k, v);
@@ -29,7 +40,12 @@ export function headers(publicUrl: string): MiddlewareHandler<Env> {
 
 // Who is asking, by the proxies this install trusts.
 const peerOf = (c: Context): string | undefined => {
-  const env = c.env as { incoming?: { socket?: { remoteAddress?: string } }; server?: { incoming?: { socket?: { remoteAddress?: string } } } } | undefined;
+  const env = c.env as
+    | {
+        incoming?: { socket?: { remoteAddress?: string } };
+        server?: { incoming?: { socket?: { remoteAddress?: string } } };
+      }
+    | undefined;
   return (env?.server ?? env)?.incoming?.socket?.remoteAddress;
 };
 export const ipOf = (c: Context, ip: IpOptions): string => clientIp((n) => c.req.header(n), peerOf(c), ip) ?? "unknown";
@@ -43,7 +59,11 @@ export const counted = {
   // anywhere, which is high so nobody can lock a person out cheaply.
   password(ip: string, account: string): Counted {
     const [a, from] = [account.trim().toLowerCase(), network(ip)];
-    return [{ key: hash(`pair\n${from}\n${a}`), most: 8 }, { key: hash(`ip\n${from}`), most: 40 }, ...(a ? [{ key: hash(`email\n${a}`), most: 100 }] : [])];
+    return [
+      { key: hash(`pair\n${from}\n${a}`), most: 8 },
+      { key: hash(`ip\n${from}`), most: 40 },
+      ...(a ? [{ key: hash(`email\n${a}`), most: 100 }] : []),
+    ];
   },
   // The second step, by the sign-in it finishes, so a stranger's wrong codes hold up nobody else.
   code: (pending: string): Counted => [{ key: hash(`code\n${pending}`), most: 8 }],
@@ -64,10 +84,16 @@ export function tries(db: Db, now: () => Date) {
       return asSystem(db, async (tx) => {
         await tx.execute(sql`delete from sign_in_tries where started_at < ${since()} and key <> all(${list})`);
         // Holds the rows, in one order, until this is decided.
-        const r = await tx.execute<{ key: string; count: number; at: Date }>(sql`insert into sign_in_tries (key, count, started_at) select k, 0, ${now()} from unnest(${list}) k
+        const r = await tx.execute<{
+          key: string;
+          count: number;
+          at: Date;
+        }>(sql`insert into sign_in_tries (key, count, started_at) select k, 0, ${now()} from unnest(${list}) k
           on conflict (key) do update set count = case when sign_in_tries.started_at > ${since()} then sign_in_tries.count else 0 end, started_at = case when sign_in_tries.started_at > ${since()} then sign_in_tries.started_at else excluded.started_at end
           returning key, count, started_at as at`);
-        const over = r.rows.filter((x) => x.count >= ks.find((k) => k.key === x.key)!.most).map((x) => new Date(x.at).getTime() + MINUTES * 60_000 - now().getTime());
+        const over = r.rows
+          .filter((x) => x.count >= ks.find((k) => k.key === x.key)!.most)
+          .map((x) => new Date(x.at).getTime() + MINUTES * 60_000 - now().getTime());
         if (over.length) return Math.max(1, Math.ceil(Math.max(...over) / 60_000));
         await tx.execute(sql`update sign_in_tries set count = count + 1 where key = any(${list})`);
         return undefined;
@@ -76,7 +102,10 @@ export function tries(db: Db, now: () => Date) {
     // It was right. The first count starts again, and the others forget this one try.
     async right(by: Counted): Promise<void> {
       await asSystem(db, async (tx) => {
-        for (const k of [...by].sort((a, b) => (a.key < b.key ? -1 : 1))) await tx.execute(sql`update sign_in_tries set count = ${k.key === by[0]!.key ? sql`0` : sql`greatest(0, count - 1)`} where key = ${k.key}`);
+        for (const k of [...by].sort((a, b) => (a.key < b.key ? -1 : 1)))
+          await tx.execute(
+            sql`update sign_in_tries set count = ${k.key === by[0]!.key ? sql`0` : sql`greatest(0, count - 1)`} where key = ${k.key}`,
+          );
       });
     },
   };

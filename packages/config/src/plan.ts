@@ -26,7 +26,9 @@ export function check(plan: Config["plan"], e: Checked): Verdict {
   const entry = plan[e.event];
   if (!entry) {
     const unplanned = plan["*"]?.unplanned ?? "allow";
-    return unplanned === "allow" ? PASS : { action: unplanned, violations: [{ rule: "unplanned", message: `${e.event} is not in the tracking plan` }] };
+    return unplanned === "allow"
+      ? PASS
+      : { action: unplanned, violations: [{ rule: "unplanned", message: `${e.event} is not in the tracking plan` }] };
   }
   if (!entry.properties) return PASS;
   const r = validator(entry, entry.properties).safeParse(e.properties ?? {});
@@ -40,7 +42,15 @@ export function check(plan: Config["plan"], e: Checked): Verdict {
   return { action: entry.onViolation ?? "flag", violations: [...seen.values()] };
 }
 
-const KIND: Record<string, string> = { number: "a number", int: "a whole number", string: "text", boolean: "true or false", object: "a group of fields", array: "a list", null: "empty" };
+const KIND: Record<string, string> = {
+  number: "a number",
+  int: "a whole number",
+  string: "text",
+  boolean: "true or false",
+  object: "a group of fields",
+  array: "a list",
+  null: "empty",
+};
 
 // A broken rule in a marketer's words. One rule covers a wrong type and a missing value alike,
 // so the message reads right for both.
@@ -52,9 +62,17 @@ function plain(i: z.core.$ZodIssue): string {
     case "invalid_value":
       return `${name} should be one of ${i.values.map(String).join(", ")}`;
     case "too_small":
-      return i.origin === "string" ? `${name} should be at least ${i.minimum} characters` : i.origin === "array" ? `${name} should have at least ${i.minimum} items` : `${name} should be at least ${i.minimum}`;
+      return i.origin === "string"
+        ? `${name} should be at least ${i.minimum} characters`
+        : i.origin === "array"
+          ? `${name} should have at least ${i.minimum} items`
+          : `${name} should be at least ${i.minimum}`;
     case "too_big":
-      return i.origin === "string" ? `${name} should be at most ${i.maximum} characters` : i.origin === "array" ? `${name} should have at most ${i.maximum} items` : `${name} should be at most ${i.maximum}`;
+      return i.origin === "string"
+        ? `${name} should be at most ${i.maximum} characters`
+        : i.origin === "array"
+          ? `${name} should have at most ${i.maximum} items`
+          : `${name} should be at most ${i.maximum}`;
     case "invalid_format":
       return `${name} should be ${i.format === "email" ? "an email address" : `a valid ${i.format}`}`;
     case "unrecognized_keys":

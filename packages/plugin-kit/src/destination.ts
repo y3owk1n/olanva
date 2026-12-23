@@ -45,7 +45,14 @@ export type Warehouse<S> = {
   create(table: string, columns: Record<string, ColType>, settings: S, ctx: SendContext): Promise<void>;
   add(table: string, columns: Record<string, ColType>, settings: S, ctx: SendContext): Promise<void>;
   // Keyed by id: a present key is skipped, or replaced when upsert.
-  write(table: string, columns: Record<string, ColType>, rows: Row[], opts: { upsert: boolean }, settings: S, ctx: SendContext): Promise<void>;
+  write(
+    table: string,
+    columns: Record<string, ColType>,
+    rows: Row[],
+    opts: { upsert: boolean },
+    settings: S,
+    ctx: SendContext,
+  ): Promise<void>;
   remove(table: string, column: string, values: string[], settings: S, ctx: SendContext): Promise<void>;
   // B113: rows of a read-only query, at most limit of them, each column by name.
   query?(sql: string, limit: number, settings: S, ctx: SendContext): Promise<Record<string, unknown>[]>;
@@ -110,7 +117,11 @@ export type DestinationModule<S = Record<string, unknown>> = {
   // The click ids and vendor cookies that help this vendor match a conversion (B130).
   // profile: what an event borrows from its profile when it lacks it (B185, B186, B363). The click id
   // last seen inside clickWindowMs before the event, and identifiers of these types it lacks.
-  match?: { clickIds: readonly string[]; cookies: readonly string[]; profile?: { clickWindowMs?: number; ids: readonly string[] } };
+  match?: {
+    clickIds: readonly string[];
+    cookies: readonly string[];
+    profile?: { clickWindowMs?: number; ids: readonly string[] };
+  };
   // Where in the vendor's own screens each setting comes from, shown when connecting (D19).
   guide?: readonly string[];
   // B90: asks the vendor to delete everything it holds on a person. Absent means not offered.
@@ -203,7 +214,8 @@ export async function resultFromResponse(res: Response, now: () => Date = () => 
 }
 
 // When a vendor says to come back, by whichever name it says it: Retry-After, or Braze's or Brevo's own.
-const wait = (h: Headers, now: Date) => retryAfter(h.get("retry-after") ?? h.get("x-ratelimit-retry-after") ?? h.get("x-sib-ratelimit-reset"), now);
+const wait = (h: Headers, now: Date) =>
+  retryAfter(h.get("retry-after") ?? h.get("x-ratelimit-retry-after") ?? h.get("x-sib-ratelimit-reset"), now);
 
 // Seconds or an HTTP date.
 export function retryAfter(header: string | null, now: Date): Date | undefined {
@@ -232,7 +244,10 @@ export function parseDuration(s: string): number {
 }
 
 // The oldest an event may be for a module, a CRM's or an offline sale's own limit where it has one.
-export function maxAge(module: Pick<DestinationModule<any>, "maxEventAgeMs" | "crmMaxEventAgeMs" | "offlineMaxEventAgeMs">, body: Record<string, unknown>): number {
+export function maxAge(
+  module: Pick<DestinationModule<any>, "maxEventAgeMs" | "crmMaxEventAgeMs" | "offlineMaxEventAgeMs">,
+  body: Record<string, unknown>,
+): number {
   const off = offlineOf(body);
   const own = off && module.offlineMaxEventAgeMs?.[off];
   if (own !== undefined) return own;
@@ -243,7 +258,12 @@ export function maxAge(module: Pick<DestinationModule<any>, "maxEventAgeMs" | "c
 // For a vendor that refuses a whole batch and names the bad events by place: each named event goes
 // dead with the answer, and the rest go again, up to rounds times, then wait for a later try.
 // Places count within each request.
-export async function dropBlamed(payloads: unknown[], post: (batch: unknown[]) => Promise<Result>, blamed: (r: Result) => Set<number>, rounds = 5): Promise<Result[]> {
+export async function dropBlamed(
+  payloads: unknown[],
+  post: (batch: unknown[]) => Promise<Result>,
+  blamed: (r: Result) => Set<number>,
+  rounds = 5,
+): Promise<Result[]> {
   const out: Result[] = new Array(payloads.length);
   let left = payloads.map((_, i) => i);
   for (let round = 1; ; round++) {

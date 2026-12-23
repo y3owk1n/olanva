@@ -30,7 +30,8 @@ export function amountOf(v: string, decimal: "." | "," = "."): number | undefine
 }
 
 export type DayOrder = "dmy" | "mdy";
-const SLASHED = /^(\d{1,2})([/.-])(\d{1,2})\2(\d{4}|\d{2})(?:[ ,T]+(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?\s*([ap]m)?)?$/i;
+const SLASHED =
+  /^(\d{1,2})([/.-])(\d{1,2})\2(\d{4}|\d{2})(?:[ ,T]+(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?\s*([ap]m)?)?$/i;
 // Which comes first in dates such as 03/04/2026. A date no column settles is given back to ask about.
 export function dayOrderOf(values: string[]): { order?: DayOrder; ask?: string } {
   const seen = new Set<DayOrder>();

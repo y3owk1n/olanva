@@ -13,11 +13,21 @@ afterAll(async () => {
 });
 
 const client = (ip?: Parameters<typeof createOlanva>[0]["ip"]) =>
-  createOlanva({ endpoint: c.endpoint, writeKey: c.writeKey, secret: c.secret, workspaceId: c.workspaceId, ...(ip ? { ip } : {}) });
+  createOlanva({
+    endpoint: c.endpoint,
+    writeKey: c.writeKey,
+    secret: c.secret,
+    workspaceId: c.workspaceId,
+    ...(ip ? { ip } : {}),
+  });
 
 test("B20 an event from fromRequest carries the browser's ids, session, consent, click ids and cookies", async () => {
   const ol = client();
-  const olId = encodeOlId({ a: "anon-1", s: { id: "sess-1", st: Date.UTC(2026, 11, 20, 9), at: Date.UTC(2026, 11, 20, 9, 5) }, c: { gclid: { v: "Cj0K", t: Date.now() } } });
+  const olId = encodeOlId({
+    a: "anon-1",
+    s: { id: "sess-1", st: Date.UTC(2026, 11, 20, 9), at: Date.UTC(2026, 11, 20, 9, 5) },
+    c: { gclid: { v: "Cj0K", t: Date.now() } },
+  });
   const olConsent = encodeOlConsent({ p: ["analytics", "marketing"], t: 1, cv: "v3" });
   const req = new Request("https://shop.example/checkout", {
     headers: {
@@ -49,7 +59,9 @@ test("B204 a fromRequest event carries the cookie's purposes and GPC, and B10 dr
   const old = Date.now() - 91 * 86_400_000;
   const olId = encodeOlId({ a: "anon-2", c: { gclid: { v: "old", t: old }, fbclid: { v: "new", t: Date.now() } } });
   const olConsent = encodeOlConsent({ p: ["necessary", "analytics"], t: 1, cv: "1" });
-  const req = new Request("https://shop.example/checkout", { headers: { cookie: `ol_id=${olId}; ol_consent=${olConsent}`, "sec-gpc": "1" } });
+  const req = new Request("https://shop.example/checkout", {
+    headers: { cookie: `ol_id=${olId}; ol_consent=${olConsent}`, "sec-gpc": "1" },
+  });
   const id = ol.fromRequest(req).track("Order Paid");
   await ol.flush();
   const [e] = (await c.queued()).filter((q) => q["messageId"] === id);
@@ -88,10 +100,15 @@ test("B23 a page's x-ol-event-id becomes the server event's id", async () => {
 
 test("B20 an event from fromRequest names the page the request came from, and never another site's", async () => {
   const ol = client();
-  const from = (url: string, referer?: string) => ol.fromRequest(new Request(url, { headers: referer ? { referer } : {} })).context["page"];
-  expect(from("https://shop.example/api/order", "https://shop.example/checkout?step=2")).toEqual({ url: "https://shop.example/checkout?step=2" });
+  const from = (url: string, referer?: string) =>
+    ol.fromRequest(new Request(url, { headers: referer ? { referer } : {} })).context["page"];
+  expect(from("https://shop.example/api/order", "https://shop.example/checkout?step=2")).toEqual({
+    url: "https://shop.example/checkout?step=2",
+  });
   // Back from a payment page. What the address was asked with stays on the server.
-  expect(from("https://shop.example/thanks?token=s3cret", "https://checkout.stripe.com/pay")).toEqual({ url: "https://shop.example/thanks" });
+  expect(from("https://shop.example/thanks?token=s3cret", "https://checkout.stripe.com/pay")).toEqual({
+    url: "https://shop.example/thanks",
+  });
   const node = { headers: { host: "shop.example" }, url: "/thanks?x=1", socket: { remoteAddress: "203.0.113.9" } };
   expect(ol.fromRequest(node).context["page"]).toEqual({ url: "https://shop.example/thanks" });
 });

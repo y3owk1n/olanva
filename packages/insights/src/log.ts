@@ -14,13 +14,21 @@ export type LogEntry = {
 };
 
 // Entries as one JSON array. Any 2xx takes them. Anything else says why, and is tried again.
-export async function sendLog(doFetch: typeof fetch, to: { url: string; header: string | null; value: string | null }, entries: LogEntry[]): Promise<{ ok: true } | { ok: false; why: string }> {
+export async function sendLog(
+  doFetch: typeof fetch,
+  to: { url: string; header: string | null; value: string | null },
+  entries: LogEntry[],
+): Promise<{ ok: true } | { ok: false; why: string }> {
   try {
     const res = await doFetch(to.url, {
       method: "POST",
       // Its key goes nowhere but to the address it was given for.
       redirect: "manual",
-      headers: { "content-type": "application/json", "user-agent": "olanva", ...(to.header && to.value && { [to.header]: to.value }) },
+      headers: {
+        "content-type": "application/json",
+        "user-agent": "olanva",
+        ...(to.header && to.value && { [to.header]: to.value }),
+      },
       body: JSON.stringify(entries),
       signal: AbortSignal.timeout(15_000),
     });
@@ -29,6 +37,12 @@ export async function sendLog(doFetch: typeof fetch, to: { url: string; header: 
     return { ok: false, why: `it answered ${res.status}${said ? `: ${said}` : ""}` };
   } catch (err) {
     const cause = (err as { cause?: { code?: string } }).cause?.code;
-    return { ok: false, why: (err as Error).name === "TimeoutError" ? "it didn't answer within 15 seconds" : `it can't be reached${cause ? ` (${cause})` : ""}` };
+    return {
+      ok: false,
+      why:
+        (err as Error).name === "TimeoutError"
+          ? "it didn't answer within 15 seconds"
+          : `it can't be reached${cause ? ` (${cause})` : ""}`,
+    };
   }
 }

@@ -5,7 +5,21 @@
 // drops its +tag (Data Manager).
 // email_bare drops the dots and +tag of any address (Microsoft Ads). name_plain drops punctuation (Meta
 // and Snapchat), and name_bare spaces too (LinkedIn).
-export type HashKind = "email" | "email_google" | "email_google_dm" | "email_bare" | "phone" | "phone_digits" | "name" | "name_plain" | "name_bare" | "city" | "state" | "zip" | "country" | "id";
+export type HashKind =
+  | "email"
+  | "email_google"
+  | "email_google_dm"
+  | "email_bare"
+  | "phone"
+  | "phone_digits"
+  | "name"
+  | "name_plain"
+  | "name_bare"
+  | "city"
+  | "state"
+  | "zip"
+  | "country"
+  | "id";
 
 const GMAIL = /^(.+)@(gmail\.com|googlemail\.com)$/;
 function gmail(email: string, tag: boolean): string {
@@ -68,15 +82,22 @@ export const e164Plain: E164 = (v) => {
 type Node = Record<string, unknown>;
 
 // Each value at the hashed paths replaced by fn's answer, or removed when it has none.
-export async function rewrite(payload: unknown, hashed: readonly Hashed[], fn: (value: string, kind: HashKind) => Promise<string | undefined> | string | undefined): Promise<void> {
+export async function rewrite(
+  payload: unknown,
+  hashed: readonly Hashed[],
+  fn: (value: string, kind: HashKind) => Promise<string | undefined> | string | undefined,
+): Promise<void> {
   for (const { path, kind } of hashed) {
     const keys = path.split(".");
     let node = payload as Node | undefined;
-    for (const k of keys.slice(0, -1)) node = node && Object.hasOwn(node, k) && typeof node[k] === "object" ? (node[k] as Node) : undefined;
+    for (const k of keys.slice(0, -1))
+      node = node && Object.hasOwn(node, k) && typeof node[k] === "object" ? (node[k] as Node) : undefined;
     const last = keys.at(-1)!;
     if (!node || !Object.hasOwn(node, last) || node[last] === undefined || node[last] === null) continue;
     const raw = node[last];
-    const list = (Array.isArray(raw) ? raw : [raw]).filter((x): x is string | number => typeof x === "string" || typeof x === "number").map(String);
+    const list = (Array.isArray(raw) ? raw : [raw])
+      .filter((x): x is string | number => typeof x === "string" || typeof x === "number")
+      .map(String);
     const out: string[] = [];
     for (const v of list) {
       const done = isHashed(v) ? v.toLowerCase() : await fn(v, kind);
@@ -89,6 +110,10 @@ export async function rewrite(payload: unknown, hashed: readonly Hashed[], fn: (
 
 // The country an event names for its person, for phone numbers without one (B45).
 export function eventCountry(e: Record<string, any>): string | undefined {
-  const c = e["context"]?.["traits"]?.["address"]?.["country"] ?? e["traits"]?.["address"]?.["country"] ?? e["properties"]?.["country"] ?? e["context"]?.["location"]?.["country"];
+  const c =
+    e["context"]?.["traits"]?.["address"]?.["country"] ??
+    e["traits"]?.["address"]?.["country"] ??
+    e["properties"]?.["country"] ??
+    e["context"]?.["location"]?.["country"];
   return typeof c === "string" && /^[a-z]{2}$/i.test(c.trim()) ? c.trim().toUpperCase() : undefined;
 }

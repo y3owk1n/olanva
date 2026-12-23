@@ -6,14 +6,14 @@ Set one client up well, then start the next one from it.
 
 Choose **New workspace**, then the client under **Start from**. Tick what to take:
 
-| Part | What comes along |
-| --- | --- |
-| What you track | Your events, which ones count as conversions, and their details |
-| Tools | Each tool and the events it gets. It asks for its own account and key |
-| Audiences | Their rules, and the tools they go to |
-| Consent | The purposes, and how the banner's answers are read |
+| Part                      | What comes along                                                                   |
+| ------------------------- | ---------------------------------------------------------------------------------- |
+| What you track            | Your events, which ones count as conversions, and their details                    |
+| Tools                     | Each tool and the events it gets. It asks for its own account and key              |
+| Audiences                 | Their rules, and the tools they go to                                              |
+| Consent                   | The purposes, and how the banner's answers are read                                |
 | Events caught on the site | The ones picked on the page, for a site built the same way. Off unless you tick it |
-| Alerts | What each watches for. You choose who hears of it |
+| Alerts                    | What each watches for. You choose who hears of it                                  |
 
 It all lands in the new client's **draft**. Look it over, fill in each tool's account, and
 publish. A tool that still needs something waits, and the rest can go live without it.

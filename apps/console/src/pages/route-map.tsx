@@ -10,9 +10,20 @@ import { KindIcon, useCatalogue } from "@/pages/destinations";
 import { SourceLogo } from "@/pages/sources";
 
 const ROW = 64;
-const SOURCE_KIND: Record<Source["type"], string> = { browser: "Website", server: "Server", connector: "Connected app" };
+const SOURCE_KIND: Record<Source["type"], string> = {
+  browser: "Website",
+  server: "Server",
+  connector: "Connected app",
+};
 
-type Route = { name: string; title: string; state: "ok" | "failing" | "draft" | "idle"; sent: number; failed: number; lit: boolean };
+type Route = {
+  name: string;
+  title: string;
+  state: "ok" | "failing" | "draft" | "idle";
+  sent: number;
+  failed: number;
+  lit: boolean;
+};
 
 // What the draft bar just published, so the map can light those routes.
 export type JustPublished = { items: string[]; at: number };
@@ -22,9 +33,21 @@ export function RouteMap() {
   const { path } = useWorkspace();
   const draft = useDraft();
   const catalogue = useCatalogue();
-  const health = useQuery({ queryKey: ["health", path], queryFn: () => get<Health>(`${path}/health`), refetchInterval: 30_000 });
-  const sources = useQuery({ queryKey: ["sources", path], queryFn: () => get<{ sources: Source[] }>(`${path}/sources`).then((r) => r.sources) });
-  const published = useQuery<JustPublished | null>({ queryKey: ["published", path], queryFn: () => null, enabled: false, staleTime: Infinity });
+  const health = useQuery({
+    queryKey: ["health", path],
+    queryFn: () => get<Health>(`${path}/health`),
+    refetchInterval: 30_000,
+  });
+  const sources = useQuery({
+    queryKey: ["sources", path],
+    queryFn: () => get<{ sources: Source[] }>(`${path}/sources`).then((r) => r.sources),
+  });
+  const published = useQuery<JustPublished | null>({
+    queryKey: ["published", path],
+    queryFn: () => null,
+    enabled: false,
+    staleTime: Infinity,
+  });
   if (!draft.data || !health.data || !sources.data) return null;
 
   const modules = new Map((catalogue.data ?? []).map((m) => [m.name, m]));
@@ -34,8 +57,21 @@ export function RouteMap() {
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([name, d]) => {
       const { sent, failed } = deliveries(health.data.windows["24h"][name]?.paths);
-      const state = added.has(`destinations.${name}`) ? "draft" : !d.enabled || sent + failed === 0 ? "idle" : failed ? "failing" : "ok";
-      return { name, title: modules.get(d.module)?.title ?? d.module, state, sent, failed, lit: lit.has(`destinations.${name}`) };
+      const state = added.has(`destinations.${name}`)
+        ? "draft"
+        : !d.enabled || sent + failed === 0
+          ? "idle"
+          : failed
+            ? "failing"
+            : "ok";
+      return {
+        name,
+        title: modules.get(d.module)?.title ?? d.module,
+        state,
+        sent,
+        failed,
+        lit: lit.has(`destinations.${name}`),
+      };
     });
   // Ad costs are read, and send no events. A file shows only on the day it came in.
   const feeds = sources.data.filter((s) => !s.cost && (s.module !== "csv" || s.lastDay > 0));
@@ -49,7 +85,10 @@ export function RouteMap() {
         <h2 id="routes" className="text-xl font-semibold">
           Last 24 hours
         </h2>
-        <Link to="health" className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+        <Link
+          to="health"
+          className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+        >
           How it went
         </Link>
       </div>
@@ -61,7 +100,9 @@ export function RouteMap() {
                 <SourceLogo s={s} className="size-7" />
                 <span className="min-w-0">
                   <span className="block truncate font-medium">{sourceName(s.name)}</span>
-                  <span className="block text-xs text-muted-foreground">{s.module === "csv" ? "Uploaded" : SOURCE_KIND[s.type]}</span>
+                  <span className="block text-xs text-muted-foreground">
+                    {s.module === "csv" ? "Uploaded" : SOURCE_KIND[s.type]}
+                  </span>
                 </span>
               </li>
             );
@@ -70,7 +111,13 @@ export function RouteMap() {
         <Lines side="in" from={feeds.length} height={height} moving={traffic.events > 0} />
         <div className="rounded-xl bg-panel px-5 py-4 text-panel-foreground md:min-w-40">
           <p className="font-display text-3xl font-semibold tracking-tight">{count(traffic.events)}</p>
-          <p className="text-sm opacity-75">{traffic.visitors ? `events from ${count(traffic.visitors)} ${traffic.visitors === 1 ? "visitor" : "visitors"}` : traffic.events === 1 ? "event" : "events"}</p>
+          <p className="text-sm opacity-75">
+            {traffic.visitors
+              ? `events from ${count(traffic.visitors)} ${traffic.visitors === 1 ? "visitor" : "visitors"}`
+              : traffic.events === 1
+                ? "event"
+                : "events"}
+          </p>
         </div>
         <Lines side="out" from={routes.length} height={height} routes={routes} most={most} />
         <ul aria-label="Destinations" className="grid">
@@ -81,15 +128,30 @@ export function RouteMap() {
                   <KindIcon module={modules.get(draft.data.config.destinations[r.name]!.module)} className="size-8" />
                   <ItemContent className="min-w-0 gap-0">
                     <ItemTitle className="text-base">{r.title}</ItemTitle>
-                    <ItemDescription className={`text-xs ${r.state === "failing" ? "text-fault" : r.state === "draft" ? "text-draft" : ""}`}>
-                      {r.state === "draft" ? "Starts when published" : r.state === "idle" ? "Nothing sent" : r.failed ? `${count(r.failed)} failed, ${count(r.sent)} sent` : `${count(r.sent)} sent`}
+                    <ItemDescription
+                      className={`text-xs ${r.state === "failing" ? "text-fault" : r.state === "draft" ? "text-draft" : ""}`}
+                    >
+                      {r.state === "draft"
+                        ? "Starts when published"
+                        : r.state === "idle"
+                          ? "Nothing sent"
+                          : r.failed
+                            ? `${count(r.failed)} failed, ${count(r.sent)} sent`
+                            : `${count(r.sent)} sent`}
                     </ItemDescription>
                   </ItemContent>
                 </Link>
               </Item>
             </li>
           ))}
-          {routes.length === 0 && <li className="text-sm text-muted-foreground">No destinations yet. <Link to="destinations" className="underline underline-offset-4">Add one</Link></li>}
+          {routes.length === 0 && (
+            <li className="text-sm text-muted-foreground">
+              No destinations yet.{" "}
+              <Link to="destinations" className="underline underline-offset-4">
+                Add one
+              </Link>
+            </li>
+          )}
         </ul>
       </div>
     </section>
@@ -100,7 +162,21 @@ const STROKE = { ok: "var(--flow)", failing: "var(--fault)", draft: "var(--draft
 
 // Curves from each row to the middle, drawn at the column's real width so dots stay round.
 // Dots move along lines that carried events, faster for more. A failing line pulses once.
-function Lines({ side, from, height, routes, most = 1, moving = false }: { side: "in" | "out"; from: number; height: number; routes?: Route[]; most?: number; moving?: boolean }) {
+function Lines({
+  side,
+  from,
+  height,
+  routes,
+  most = 1,
+  moving = false,
+}: {
+  side: "in" | "out";
+  from: number;
+  height: number;
+  routes?: Route[];
+  most?: number;
+  moving?: boolean;
+}) {
   const ref = useRef<SVGSVGElement>(null);
   const [w, setW] = useState(100);
   useEffect(() => {
@@ -113,11 +189,20 @@ function Lines({ side, from, height, routes, most = 1, moving = false }: { side:
   const top = (height - from * ROW) / 2;
   const mid = height / 2;
   return (
-    <svg ref={ref} aria-hidden viewBox={`0 0 ${w} ${height}`} className="hidden w-full overflow-visible md:block" style={{ height }}>
+    <svg
+      ref={ref}
+      aria-hidden
+      viewBox={`0 0 ${w} ${height}`}
+      className="hidden w-full overflow-visible md:block"
+      style={{ height }}
+    >
       {Array.from({ length: from }, (_, i) => {
         const y = top + i * ROW + ROW / 2;
         const r = routes?.[i];
-        const d = side === "in" ? `M0 ${y} C${w * 0.6} ${y} ${w * 0.4} ${mid} ${w} ${mid}` : `M0 ${mid} C${w * 0.6} ${mid} ${w * 0.4} ${y} ${w} ${y}`;
+        const d =
+          side === "in"
+            ? `M0 ${y} C${w * 0.6} ${y} ${w * 0.4} ${mid} ${w} ${mid}`
+            : `M0 ${mid} C${w * 0.6} ${mid} ${w * 0.4} ${y} ${w} ${y}`;
         const share = r ? Math.sqrt((r.sent + r.failed) / most) : 1;
         const live = r ? r.state === "ok" || r.state === "failing" : moving;
         const width = r && live ? 1.5 + 3.5 * share : 1.5;
@@ -146,7 +231,15 @@ function Lines({ side, from, height, routes, most = 1, moving = false }: { side:
               />
             )}
             {(r?.lit || r?.state === "failing") && (
-              <path d={d} fill="none" stroke={r.lit ? "var(--flow)" : stroke} strokeOpacity={0.35} strokeWidth={width + 8} strokeLinecap="round" className="animate-glow" />
+              <path
+                d={d}
+                fill="none"
+                stroke={r.lit ? "var(--flow)" : stroke}
+                strokeOpacity={0.35}
+                strokeWidth={width + 8}
+                strokeLinecap="round"
+                className="animate-glow"
+              />
             )}
           </g>
         );

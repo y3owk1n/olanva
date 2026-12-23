@@ -1,6 +1,12 @@
 import type { Role } from "@/lib/api";
 
-export const ROLE: Record<Role, string> = { owner: "Owner", marketer: "Marketer", privacy: "Privacy", viewer: "Viewer", reports: "Reports" };
+export const ROLE: Record<Role, string> = {
+  owner: "Owner",
+  marketer: "Marketer",
+  privacy: "Privacy",
+  viewer: "Viewer",
+  reports: "Reports",
+};
 export const ROLE_MAY: Record<Role, string> = {
   owner: "Everything, including people and sources",
   marketer: "Edits and publishes",

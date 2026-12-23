@@ -3,11 +3,11 @@
 Something you use isn't under **Tools**? There are three ways to add it, and only
 an admin can. Open **Tools** and choose **Add your own**.
 
-| Way | For | Needs |
-| --- | --- | --- |
-| [Make one](#make-one-with-no-code) | A tool that takes events at a web address | Its docs |
-| [Use a file](#use-a-file) | A tool someone shared, or a plugin a developer packed | The file |
-| [From a link](#from-a-link) | A plugin its maker shares, such as on GitHub | The link |
+| Way                                | For                                                   | Needs    |
+| ---------------------------------- | ----------------------------------------------------- | -------- |
+| [Make one](#make-one-with-no-code) | A tool that takes events at a web address             | Its docs |
+| [Use a file](#use-a-file)          | A tool someone shared, or a plugin a developer packed | The file |
+| [From a link](#from-a-link)        | A plugin its maker shares, such as on GitHub          | The link |
 
 ## Make one, with no code
 
@@ -41,12 +41,12 @@ if the link goes later.
 
 A plugin asks, and you turn on what you allow. **Everything starts off**, each time:
 
-| It asks to | Off, or not asked for |
-| --- | --- |
-| Send data to named places | It gets no events. Every place it didn't name is refused either way |
-| Bring data in, such as orders | It can't add any |
-| See personal details (email, phone, name, address) | They are taken out before it gets an event |
-| Run a script on your sites | It works from the server only. **Nothing can hold a script on a page** |
+| It asks to                                         | Off, or not asked for                                                  |
+| -------------------------------------------------- | ---------------------------------------------------------------------- |
+| Send data to named places                          | It gets no events. Every place it didn't name is refused either way    |
+| Bring data in, such as orders                      | It can't add any                                                       |
+| See personal details (email, phone, name, address) | They are taken out before it gets an event                             |
+| Run a script on your sites                         | It works from the server only. **Nothing can hold a script on a page** |
 
 It also says which visitors it needs a yes from, and Olanva checks that before it
 sends.
@@ -114,12 +114,12 @@ It loads in a few seconds with no restart. From its panel you can then:
 A field can hold any of these, or `{{properties.x}}` and `{{traits.x}}` for
 anything else you track:
 
-| About | Values |
-| --- | --- |
-| The event | `event.name` `event.id` `event.time` `event.seconds` |
+| About      | Values                                                                                                                   |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------ |
+| The event  | `event.name` `event.id` `event.time` `event.seconds`                                                                     |
 | The person | `person.email` `person.phone` `person.id` `person.firstName` `person.lastName` `person.emailHashed` `person.phoneHashed` |
-| The order | `order.id` `order.value` `order.currency` `order.products` |
-| The visit | `page.url` `campaign.source` `campaign.medium` `campaign.name` |
+| The order  | `order.id` `order.value` `order.currency` `order.products`                                                               |
+| The visit  | `page.url` `campaign.source` `campaign.medium` `campaign.name`                                                           |
 
 It sends one event a request, and tries again when the tool is down. For batches,
 conditions, audiences or a part on your site, write a plugin.
@@ -244,13 +244,13 @@ Beside `modules`, `updates` is a link where its newest file always is, such as
 tool file can have it too. `source` is a link to where its code can be read, which the
 console shows. For each module:
 
-| Field | Asks for |
-| --- | --- |
-| `hosts` | The places it sends to, such as `api.acme.com` or `*.acme.com` |
+| Field          | Asks for                                                             |
+| -------------- | -------------------------------------------------------------------- |
+| `hosts`        | The places it sends to, such as `api.acme.com` or `*.acme.com`       |
 | `hostSettings` | Settings that hold an address of the user's own, as `url` does above |
-| `personal` | `true` to see email, phone, name and address |
-| `purposes` | The consent a visitor has to give |
-| `browser` | Its script for the page, as a path in the file |
+| `personal`     | `true` to see email, phone, name and address                         |
+| `purposes`     | The consent a visitor has to give                                    |
+| `browser`      | Its script for the page, as a path in the file                       |
 
 ### Watch the site
 

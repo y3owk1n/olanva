@@ -1,12 +1,42 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronsUpDown, Blocks, KeyRound, LayoutGrid, LogOut, Monitor, Moon, ShieldCheck, Sun, UsersRound } from "lucide-react";
+import {
+  ChevronsUpDown,
+  Blocks,
+  KeyRound,
+  LayoutGrid,
+  LogOut,
+  Monitor,
+  Moon,
+  ShieldCheck,
+  Sun,
+  UsersRound,
+} from "lucide-react";
 import { toast } from "sonner";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { call } from "@/lib/api";
 import { LOOKS, setLook, useLook, type Look } from "@/lib/look";
 import { showError, useMe } from "@/lib/workspace";
@@ -36,11 +66,25 @@ export function Account({ email, compact = false }: { email: string; compact?: b
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" className={compact ? "h-auto gap-2 px-2 py-1.5" : "h-auto w-full justify-start gap-2.5 px-2 py-2"} aria-label="Your account">
+          <Button
+            variant="ghost"
+            className={compact ? "h-auto gap-2 px-2 py-1.5" : "h-auto w-full justify-start gap-2.5 px-2 py-2"}
+            aria-label="Your account"
+          >
             <Avatar className="size-7 rounded-md">
-              <AvatarFallback className="rounded-md bg-primary text-[11px] font-semibold text-primary-foreground">{initials(email)}</AvatarFallback>
+              <AvatarFallback className="rounded-md bg-primary text-[11px] font-semibold text-primary-foreground">
+                {initials(email)}
+              </AvatarFallback>
             </Avatar>
-            <span className={compact ? "hidden truncate text-sm font-normal sm:inline" : "min-w-0 flex-1 truncate text-left text-sm font-normal"}>{email}</span>
+            <span
+              className={
+                compact
+                  ? "hidden truncate text-sm font-normal sm:inline"
+                  : "min-w-0 flex-1 truncate text-left text-sm font-normal"
+              }
+            >
+              {email}
+            </span>
             <ChevronsUpDown className="size-4 text-muted-foreground" />
           </Button>
         </DropdownMenuTrigger>
@@ -99,7 +143,9 @@ export function Account({ email, compact = false }: { email: string; compact?: b
       </DropdownMenu>
       <ChangePassword open={changing} onOpenChange={setChanging} />
       <Dialog open={step} onOpenChange={setStep}>
-        <DialogContent>{had ? <TurnOffTwoStep onDone={() => setStep(false)} /> : <TurnOnTwoStep onDone={() => setStep(false)} />}</DialogContent>
+        <DialogContent>
+          {had ? <TurnOffTwoStep onDone={() => setStep(false)} /> : <TurnOnTwoStep onDone={() => setStep(false)} />}
+        </DialogContent>
       </Dialog>
     </>
   );
@@ -115,7 +161,11 @@ function ChangePassword({ open, onOpenChange }: { open: boolean; onOpenChange: (
     if (f.get("next") !== f.get("again")) return toast.error("The new passwords do not match");
     setBusy(true);
     try {
-      await call("POST", "/api/auth/change-password", { currentPassword: f.get("current"), newPassword: f.get("next"), revokeOtherSessions: true });
+      await call("POST", "/api/auth/change-password", {
+        currentPassword: f.get("current"),
+        newPassword: f.get("next"),
+        revokeOtherSessions: true,
+      });
       toast.success("Password changed. Other sessions are signed out");
       onOpenChange(false);
     } catch (err) {
@@ -134,8 +184,22 @@ function ChangePassword({ open, onOpenChange }: { open: boolean; onOpenChange: (
             <DialogDescription>At least 12 characters. Your other sessions are signed out.</DialogDescription>
           </DialogHeader>
           <TextField label="Current password" name="current" type="password" autoComplete="current-password" required />
-          <TextField label="New password" name="next" type="password" autoComplete="new-password" minLength={12} required />
-          <TextField label="New password again" name="again" type="password" autoComplete="new-password" minLength={12} required />
+          <TextField
+            label="New password"
+            name="next"
+            type="password"
+            autoComplete="new-password"
+            minLength={12}
+            required
+          />
+          <TextField
+            label="New password again"
+            name="again"
+            type="password"
+            autoComplete="new-password"
+            minLength={12}
+            required
+          />
           <DialogFooter>
             <Button type="submit" disabled={busy}>
               Change password

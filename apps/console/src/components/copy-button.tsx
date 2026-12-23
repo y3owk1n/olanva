@@ -28,7 +28,14 @@ export function CopyButton({ value, label, text }: { value: string; label: strin
   );
   if (text)
     return (
-      <Button type="button" variant="ghost" size="sm" aria-label={label} onClick={copy} className="-my-1 h-7 px-2 text-muted-foreground">
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        aria-label={label}
+        onClick={copy}
+        className="-my-1 h-7 px-2 text-muted-foreground"
+      >
         {inner}
         {done ? "Copied" : text}
       </Button>

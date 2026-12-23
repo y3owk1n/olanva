@@ -28,17 +28,37 @@ const INSTANCES = [
 
 type Settings = { apiKey: string; instance: (typeof INSTANCES)[number]; traits: string[] };
 const settings: z.ZodType<Settings> = z.object({
-  apiKey: z.string().min(20).meta({ title: "REST API key", description: "With users.track, users.delete and users.export.ids." }),
-  instance: z.enum(INSTANCES).meta({ title: "REST endpoint", description: "Your Braze instance's REST endpoint, shown under Settings, APIs and identifiers." }),
+  apiKey: z
+    .string()
+    .min(20)
+    .meta({ title: "REST API key", description: "With users.track, users.delete and users.export.ids." }),
+  instance: z.enum(INSTANCES).meta({
+    title: "REST endpoint",
+    description: "Your Braze instance's REST endpoint, shown under Settings, APIs and identifiers.",
+  }),
   traits: traitsSetting,
 });
 
 // Subscription and identity fields (B4, B8).
-const RESERVED = ["email_subscribe", "push_subscribe", "subscription_groups", "external_id", "braze_id", "user_alias", "email", "phone", "_update_existing_only"];
+const RESERVED = [
+  "email_subscribe",
+  "push_subscribe",
+  "subscription_groups",
+  "external_id",
+  "braze_id",
+  "user_alias",
+  "email",
+  "phone",
+  "_update_existing_only",
+];
 
 // A 2xx with errors failed some of the objects and kept the rest (B3), so it is returned as is.
 async function call(path: string, json: unknown, s: Settings, fetcher: typeof fetch): Promise<any> {
-  const res = await fetcher(`${s.instance}${path}`, { method: "POST", headers: { authorization: `Bearer ${s.apiKey}`, "content-type": "application/json" }, body: JSON.stringify(json) });
+  const res = await fetcher(`${s.instance}${path}`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${s.apiKey}`, "content-type": "application/json" },
+    body: JSON.stringify(json),
+  });
   const b = await body(res);
   if (!res.ok) throw new Error(`Braze: ${b?.message ?? `HTTP ${res.status}`}`);
   return b;
@@ -49,7 +69,10 @@ const EVENT_RESERVED = ["time", "event_name"];
 
 // An order as Braze's own ecommerce events, which its revenue and lifetime value are read from. It needs what was
 // bought, so one that doesn't say goes by its own name (recommended events, read 2026-12-23).
-const SALES: Record<string, string> = { "Order Completed": "ecommerce.order_placed", "Order Refunded": "ecommerce.order_refunded" };
+const SALES: Record<string, string> = {
+  "Order Completed": "ecommerce.order_placed",
+  "Order Refunded": "ecommerce.order_refunded",
+};
 function sale(e: PersonEvent): { name: string; properties: Record<string, unknown> } | undefined {
   const name = SALES[e.name];
   const c = commerce(e.properties);
@@ -62,7 +85,13 @@ function sale(e: PersonEvent): { name: string; properties: Record<string, unknow
       total_value: c.value,
       currency: c.currency,
       source: "web",
-      products: products.map((p) => ({ product_id: p.id, product_name: p.name ?? p.id, variant_id: p.id, quantity: p.quantity ?? 1, price: p.price })),
+      products: products.map((p) => ({
+        product_id: p.id,
+        product_name: p.name ?? p.id,
+        variant_id: p.id,
+        quantity: p.quantity ?? 1,
+        price: p.price,
+      })),
     },
   };
 }
@@ -91,7 +120,12 @@ export const braze = defineAudience<Settings>({
   ],
   // Braze has no key check, so this asks for one made-up user: a good key gets an empty answer (B4).
   async check(s, ctx) {
-    await call("/users/export/ids", { external_ids: ["olanva-check"], fields_to_export: ["external_id"] }, s, ctx.fetch);
+    await call(
+      "/users/export/ids",
+      { external_ids: ["olanva-check"], fields_to_export: ["external_id"] },
+      s,
+      ctx.fetch,
+    );
     return { ok: true, message: `Connected to Braze at ${new URL(s.instance).host}` };
   },
   audience: {
@@ -105,13 +139,22 @@ export const braze = defineAudience<Settings>({
     },
     async add(list, members, s, ctx) {
       const owner = members.flatMap((m, i) => (m.email ?? []).map(() => i));
-      const attributes = members.flatMap((m) => (m.email ?? []).map((email) => ({ ...allowed(m.traits, RESERVED), email, [list]: true, _update_existing_only: true })));
+      const attributes = members.flatMap((m) =>
+        (m.email ?? []).map((email) => ({
+          ...allowed(m.traits, RESERVED),
+          email,
+          [list]: true,
+          _update_existing_only: true,
+        })),
+      );
       if (!attributes.length) return;
       const refused = refusedOf(await call("/users/track", { attributes }, s, ctx.fetch));
       return { refused: [...new Set([...refused].map((i) => owner[i]!))] };
     },
     async remove(list, members, s, ctx) {
-      const attributes = members.flatMap((m) => (m.email ?? []).map((email) => ({ email, [list]: null, _update_existing_only: true })));
+      const attributes = members.flatMap((m) =>
+        (m.email ?? []).map((email) => ({ email, [list]: null, _update_existing_only: true })),
+      );
       if (attributes.length) refusedOf(await call("/users/track", { attributes }, s, ctx.fetch));
     },
   },
@@ -123,7 +166,13 @@ export const braze = defineAudience<Settings>({
     skip: (e) => (e.userId || e.email ? undefined : "no user id or email to find the person in Braze by"),
     map: (e) => ({
       ...(e.userId ? { external_id: e.userId } : { email: e.email }),
-      ...(sale(e) ?? { name: e.name, properties: allowed(Object.fromEntries(Object.entries(e.properties).filter(([k]) => !k.startsWith("$"))), EVENT_RESERVED) }),
+      ...(sale(e) ?? {
+        name: e.name,
+        properties: allowed(
+          Object.fromEntries(Object.entries(e.properties).filter(([k]) => !k.startsWith("$"))),
+          EVENT_RESERVED,
+        ),
+      }),
       time: e.at,
       _update_existing_only: true,
     }),
@@ -141,13 +190,26 @@ export const braze = defineAudience<Settings>({
       // A 2xx with errors refused those events by index and kept the rest (B3).
       const b = await body(res);
       const errors: any[] = b?.errors ?? [];
-      const at = new Map(errors.filter((e) => Number.isInteger(e?.index)).map((e) => [e.index as number, String(e.type ?? "refused")]));
-      if (at.size < errors.length) return payloads.map(() => ({ ok: false, retryable: false, error: { message: `Braze: ${JSON.stringify(errors.find((e) => !Number.isInteger(e?.index)))}` } }));
-      return payloads.map((_, i) => (at.has(i) ? { ok: false, retryable: false, error: { message: `Braze: ${at.get(i)}` } } : { ok: true, response: b }));
+      const at = new Map(
+        errors.filter((e) => Number.isInteger(e?.index)).map((e) => [e.index as number, String(e.type ?? "refused")]),
+      );
+      if (at.size < errors.length)
+        return payloads.map(() => ({
+          ok: false,
+          retryable: false,
+          error: { message: `Braze: ${JSON.stringify(errors.find((e) => !Number.isInteger(e?.index)))}` },
+        }));
+      return payloads.map((_, i) =>
+        at.has(i)
+          ? { ok: false, retryable: false, error: { message: `Braze: ${at.get(i)}` } }
+          : { ok: true, response: b },
+      );
     },
   },
   async erase(people, s, ctx) {
-    const list = [...new Set(people.filter((p) => p.type === "email" && p.value).map((p) => p.value.trim().toLowerCase()))];
+    const list = [
+      ...new Set(people.filter((p) => p.type === "email" && p.value).map((p) => p.value.trim().toLowerCase())),
+    ];
     // Events go by user id, so someone with no email here can still be there.
     const ids = [...new Set(people.filter((p) => p.type === "user_id" && p.value).map((p) => p.value))];
     const send = async (json: unknown) => {
@@ -155,9 +217,18 @@ export const braze = defineAudience<Settings>({
       if (b?.errors?.length) throw failure(b.errors[0]);
     };
     for (let i = 0; i < ids.length; i += 50) await send({ external_ids: ids.slice(i, i + 50) });
-    for (let i = 0; i < list.length; i += 50) await send({ email_addresses: list.slice(i, i + 50).map((email) => ({ email, prioritization: ["unidentified", "most_recently_updated"] })) });
+    for (let i = 0; i < list.length; i += 50)
+      await send({
+        email_addresses: list
+          .slice(i, i + 50)
+          .map((email) => ({ email, prioritization: ["unidentified", "most_recently_updated"] })),
+      });
     return list.length || ids.length
-      ? { status: "requested", message: "Braze deletes one profile per email, within minutes, with no way to check. Delete any duplicates in Braze" }
+      ? {
+          status: "requested",
+          message:
+            "Braze deletes one profile per email, within minutes, with no way to check. Delete any duplicates in Braze",
+        }
       : { status: "confirmed", message: "no email or user id to delete by" };
   },
 });

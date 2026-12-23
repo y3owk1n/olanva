@@ -12,7 +12,15 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -42,7 +50,11 @@ export function ToolMaker() {
   if (!me.data) return null;
   if (!me.data.instanceAdmin) return <Navigate to="/tools" replace />;
   return (
-    <Bare email={me.data.email} title={editing ? (file.data ? `Change ${file.data.title}` : "Change a tool") : "Make a tool"} lede="No code. Say where it takes events, and pick what it gets.">
+    <Bare
+      email={me.data.email}
+      title={editing ? (file.data ? `Change ${file.data.title}` : "Change a tool") : "Make a tool"}
+      lede="No code. Say where it takes events, and pick what it gets."
+    >
       {file.error ? (
         <Alert variant="destructive">
           <AlertDescription>{(file.error as Error).message}</AlertDescription>
@@ -72,7 +84,8 @@ function Maker({ was }: { was: ToolFile | undefined }) {
     made = undefined;
   }
   const parsed = toolFileSchema.safeParse(made);
-  const issue = (path: string) => (tried ? parsed.error?.issues.find((i) => i.path.join(".").startsWith(path))?.message : undefined);
+  const issue = (path: string) =>
+    tried ? parsed.error?.issues.find((i) => i.path.join(".").startsWith(path))?.message : undefined;
   const file = parsed.data;
   const renamed = !!was && text === undefined && nameOf(d.title) !== was.name;
 
@@ -84,7 +97,8 @@ function Maker({ was }: { was: ToolFile | undefined }) {
       const blob = new Blob([JSON.stringify(file, null, 2)]);
       const seen = await openFile(blob);
       // A new one never quietly takes another's place.
-      if (!was && seen.here) throw new Error(`You already have a tool called ${file.title}. Change that one, or give this another name`);
+      if (!was && seen.here)
+        throw new Error(`You already have a tool called ${file.title}. Change that one, or give this another name`);
       await addFile(blob, seen, ownWork(seen));
       await qc.invalidateQueries({ queryKey: ["plugins"] });
       toast.success(was ? `${file.title} is changed` : `${file.title} is ready to set up`);
@@ -107,10 +121,18 @@ function Maker({ was }: { was: ToolFile | undefined }) {
       >
         {text !== undefined ? (
           <Part title="The tool file" lede="It holds more than the form can show, so change it here.">
-            <Textarea aria-label="Tool file" value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} className="min-h-[32rem] font-mono text-sm" />
+            <Textarea
+              aria-label="Tool file"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              spellCheck={false}
+              className="min-h-[32rem] font-mono text-sm"
+            />
             {!parsed.success && (
               <p role="alert" className="text-sm text-destructive">
-                {made === undefined ? "That isn't JSON yet." : `${parsed.error.issues[0]!.path.join(".")}: ${parsed.error.issues[0]!.message}`}
+                {made === undefined
+                  ? "That isn't JSON yet."
+                  : `${parsed.error.issues[0]!.path.join(".")}: ${parsed.error.issues[0]!.message}`}
               </p>
             )}
           </Part>
@@ -120,8 +142,21 @@ function Maker({ was }: { was: ToolFile | undefined }) {
             <Part title="The tool">
               <Field data-invalid={!!issue("title") || !!issue("name") || renamed || undefined}>
                 <FieldLabel htmlFor="tool-title">What is it called?</FieldLabel>
-                <Input id="tool-title" value={d.title} onChange={(e) => set({ title: e.target.value })} placeholder="Acme Rewards" maxLength={60} className="max-w-sm" />
-                {renamed ? <FieldError>Its name is how your workspaces know it. Keep it as {was.title}, or make a new tool.</FieldError> : (issue("title") || issue("name")) && <FieldError>Give it a name with a letter in it.</FieldError>}
+                <Input
+                  id="tool-title"
+                  value={d.title}
+                  onChange={(e) => set({ title: e.target.value })}
+                  placeholder="Acme Rewards"
+                  maxLength={60}
+                  className="max-w-sm"
+                />
+                {renamed ? (
+                  <FieldError>
+                    Its name is how your workspaces know it. Keep it as {was.title}, or make a new tool.
+                  </FieldError>
+                ) : (
+                  (issue("title") || issue("name")) && <FieldError>Give it a name with a letter in it.</FieldError>
+                )}
               </Field>
               <Field>
                 <FieldLabel htmlFor="tool-kind">What is it for?</FieldLabel>
@@ -158,12 +193,23 @@ function Maker({ was }: { was: ToolFile | undefined }) {
             <Part title="Where it takes events" lede="Its docs call this the API, the endpoint or the webhook address.">
               <Field data-invalid={!!issue("request.url") || undefined}>
                 <FieldLabel htmlFor="tool-url">Address</FieldLabel>
-                <Input id="tool-url" value={d.url} onChange={(e) => set({ url: e.target.value })} placeholder="https://api.acme.com/v1/events" inputMode="url" autoCapitalize="off" spellCheck={false} />
+                <Input
+                  id="tool-url"
+                  value={d.url}
+                  onChange={(e) => set({ url: e.target.value })}
+                  placeholder="https://api.acme.com/v1/events"
+                  inputMode="url"
+                  autoCapitalize="off"
+                  spellCheck={false}
+                />
                 {issue("request.url") && <FieldError>Give its whole address, starting with https.</FieldError>}
               </Field>
               <Field>
                 <FieldLabel htmlFor="tool-key">Its key</FieldLabel>
-                <Select value={d.key.how} onValueChange={(v) => set({ key: { ...d.key, how: v as Draft["key"]["how"] } })}>
+                <Select
+                  value={d.key.how}
+                  onValueChange={(v) => set({ key: { ...d.key, how: v as Draft["key"]["how"] } })}
+                >
                   <SelectTrigger id="tool-key" className="w-full max-w-sm">
                     <SelectValue />
                   </SelectTrigger>
@@ -173,29 +219,53 @@ function Maker({ was }: { was: ToolFile | undefined }) {
                     <SelectItem value="none">None, the address is enough</SelectItem>
                   </SelectContent>
                 </Select>
-                <FieldDescription>{d.key.how === "none" ? "Anyone who has the address could send to it, so keep it to yourself." : "Each workspace gives its own key when it sets the tool up. It is kept secret, and never in this file."}</FieldDescription>
+                <FieldDescription>
+                  {d.key.how === "none"
+                    ? "Anyone who has the address could send to it, so keep it to yourself."
+                    : "Each workspace gives its own key when it sets the tool up. It is kept secret, and never in this file."}
+                </FieldDescription>
               </Field>
               {d.key.how === "header" && (
                 <div className="flex flex-wrap gap-3">
                   <Field className="max-w-56" data-invalid={!!issue("request.headers") || undefined}>
                     <FieldLabel htmlFor="tool-header">Header</FieldLabel>
-                    <Input id="tool-header" value={d.key.header} onChange={(e) => set({ key: { ...d.key, header: e.target.value } })} spellCheck={false} />
+                    <Input
+                      id="tool-header"
+                      value={d.key.header}
+                      onChange={(e) => set({ key: { ...d.key, header: e.target.value } })}
+                      spellCheck={false}
+                    />
                   </Field>
                   <Field className="max-w-56">
                     <FieldLabel htmlFor="tool-prefix">Before the key</FieldLabel>
-                    <Input id="tool-prefix" value={d.key.prefix} onChange={(e) => set({ key: { ...d.key, prefix: e.target.value } })} placeholder="Nothing" spellCheck={false} />
+                    <Input
+                      id="tool-prefix"
+                      value={d.key.prefix}
+                      onChange={(e) => set({ key: { ...d.key, prefix: e.target.value } })}
+                      placeholder="Nothing"
+                      spellCheck={false}
+                    />
                   </Field>
                 </div>
               )}
             </Part>
 
-            <Part title="What it gets" lede="Its name for each thing, and what goes in it. Dots make a field inside a field, such as customer.email.">
+            <Part
+              title="What it gets"
+              lede="Its name for each thing, and what goes in it. Dots make a field inside a field, such as customer.email."
+            >
               <Fields rows={d.fields} onChange={(fields) => set({ fields })} tried={tried} />
               {issue("request.body") && <p className="text-sm text-destructive">{issue("request.body")}</p>}
             </Part>
 
             <Part title="Which events">
-              <ToggleGroup type="single" variant="outline" value={d.events ? "some" : "all"} onValueChange={(v) => v && set({ events: v === "all" ? null : [{ event: "Order Completed", as: "" }] })} aria-label="Which events">
+              <ToggleGroup
+                type="single"
+                variant="outline"
+                value={d.events ? "some" : "all"}
+                onValueChange={(v) => v && set({ events: v === "all" ? null : [{ event: "Order Completed", as: "" }] })}
+                aria-label="Which events"
+              >
                 <ToggleGroupItem value="all" className="px-4">
                   Everything you track
                 </ToggleGroupItem>
@@ -203,7 +273,9 @@ function Maker({ was }: { was: ToolFile | undefined }) {
                   Only some
                 </ToggleGroupItem>
               </ToggleGroup>
-              {d.events && <Events rows={d.events} onChange={(events) => set({ events: events.length ? events : null })} />}
+              {d.events && (
+                <Events rows={d.events} onChange={(events) => set({ events: events.length ? events : null })} />
+              )}
             </Part>
           </>
         )}
@@ -214,7 +286,9 @@ function Maker({ was }: { was: ToolFile | undefined }) {
           <Button asChild variant="ghost">
             <Link to="/tools">Cancel</Link>
           </Button>
-          {tried && !file && text === undefined && <p className="text-sm text-destructive">Something above needs a look.</p>}
+          {tried && !file && text === undefined && (
+            <p className="text-sm text-destructive">Something above needs a look.</p>
+          )}
         </div>
       </form>
 
@@ -243,16 +317,26 @@ function Example({ onRead }: { onRead: (d: Partial<Draft>) => void }) {
     setText(value);
     if (!value.trim()) return setSaid(undefined);
     const x = fromExample(value);
-    if (!x) return setSaid({ ok: false, text: "That doesn't start with curl. Look for an example that does, often under a tab named cURL or Shell." });
+    if (!x)
+      return setSaid({
+        ok: false,
+        text: "That doesn't start with curl. Look for an example that does, often under a tab named cURL or Shell.",
+      });
     onRead(x);
     const n = x.fields?.length ?? 0;
-    setSaid({ ok: true, text: `Filled in below${n ? `, with ${n} ${n === 1 ? "field" : "fields"}` : ""}. Check what each one holds. The example's own key was left out.` });
+    setSaid({
+      ok: true,
+      text: `Filled in below${n ? `, with ${n} ${n === 1 ? "field" : "fields"}` : ""}. Check what each one holds. The example's own key was left out.`,
+    });
   }
   return (
     <Collapsible className="rounded-xl border bg-card p-5 md:p-6">
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
         <p className="min-w-0 flex-1 basis-72">
-          <span className="font-semibold">Have the tool&apos;s docs open?</span> <span className="text-muted-foreground">Paste the example that starts with curl, and most of this fills itself in.</span>
+          <span className="font-semibold">Have the tool&apos;s docs open?</span>{" "}
+          <span className="text-muted-foreground">
+            Paste the example that starts with curl, and most of this fills itself in.
+          </span>
         </p>
         <CollapsibleTrigger asChild>
           <Button type="button" variant="outline">
@@ -262,7 +346,14 @@ function Example({ onRead }: { onRead: (d: Partial<Draft>) => void }) {
       </div>
       <CollapsibleContent>
         <div className="pt-4">
-          <Textarea aria-label="Example from the tool's docs" value={text} onChange={(e) => read(e.target.value)} placeholder="curl -X POST https://api.acme.com/v1/events ..." spellCheck={false} className="min-h-32 font-mono text-sm" />
+          <Textarea
+            aria-label="Example from the tool's docs"
+            value={text}
+            onChange={(e) => read(e.target.value)}
+            placeholder="curl -X POST https://api.acme.com/v1/events ..."
+            spellCheck={false}
+            className="min-h-32 font-mono text-sm"
+          />
           {said && (
             <p role="status" className={cn("mt-2 text-sm", said.ok ? "text-flow" : "text-muted-foreground")}>
               {said.text}
@@ -281,10 +372,34 @@ function Fields({ rows, onChange, tried }: { rows: FieldRow[]; onChange: (r: Fie
     <div className="grid gap-3">
       <ul aria-label="Fields" className="grid gap-3">
         {rows.map((r, i) => (
-          <li key={i} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 border-b pb-3 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_auto] sm:border-b-0 sm:pb-0">
-            <Input aria-label={`Field ${i + 1} name`} value={r.name} onChange={(e) => change(i, { name: e.target.value })} placeholder="Its name for it" aria-invalid={(tried && !r.name.trim()) || undefined} spellCheck={false} autoCapitalize="off" />
+          <li
+            key={i}
+            className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 border-b pb-3 last:border-b-0 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_auto] sm:border-b-0 sm:pb-0"
+          >
+            <Input
+              aria-label={`Field ${i + 1} name`}
+              value={r.name}
+              onChange={(e) => change(i, { name: e.target.value })}
+              placeholder="Its name for it"
+              aria-invalid={(tried && !r.name.trim()) || undefined}
+              spellCheck={false}
+              autoCapitalize="off"
+            />
             <div className="flex min-w-0 gap-2 max-sm:order-last max-sm:col-span-2">
-              <Select value={pickOf(r.holds)} onValueChange={(v) => change(i, { holds: v === "text" ? { kind: "text", text: "" } : v === "detail" ? { kind: "detail", name: "" } : { kind: "value", value: v as ValueId }, ...(v === "text" && { must: false }) })}>
+              <Select
+                value={pickOf(r.holds)}
+                onValueChange={(v) =>
+                  change(i, {
+                    holds:
+                      v === "text"
+                        ? { kind: "text", text: "" }
+                        : v === "detail"
+                          ? { kind: "detail", name: "" }
+                          : { kind: "value", value: v as ValueId },
+                    ...(v === "text" && { must: false }),
+                  })
+                }
+              >
                 <SelectTrigger aria-label={`Field ${i + 1} holds`} className="min-w-0 flex-1">
                   <SelectValue />
                 </SelectTrigger>
@@ -306,22 +421,52 @@ function Fields({ rows, onChange, tried }: { rows: FieldRow[]; onChange: (r: Fie
                   </SelectGroup>
                 </SelectContent>
               </Select>
-              {r.holds.kind === "detail" && <Input aria-label={`Field ${i + 1} detail`} value={r.holds.name} onChange={(e) => change(i, { holds: { kind: "detail", name: e.target.value.trim() } })} placeholder="coupon" spellCheck={false} className="min-w-0 flex-1" />}
-              {r.holds.kind === "text" && <Input aria-label={`Field ${i + 1} text`} value={r.holds.text} onChange={(e) => change(i, { holds: { kind: "text", text: e.target.value } })} placeholder="Text" className="min-w-0 flex-1" />}
+              {r.holds.kind === "detail" && (
+                <Input
+                  aria-label={`Field ${i + 1} detail`}
+                  value={r.holds.name}
+                  onChange={(e) => change(i, { holds: { kind: "detail", name: e.target.value.trim() } })}
+                  placeholder="coupon"
+                  spellCheck={false}
+                  className="min-w-0 flex-1"
+                />
+              )}
+              {r.holds.kind === "text" && (
+                <Input
+                  aria-label={`Field ${i + 1} text`}
+                  value={r.holds.text}
+                  onChange={(e) => change(i, { holds: { kind: "text", text: e.target.value } })}
+                  placeholder="Text"
+                  className="min-w-0 flex-1"
+                />
+              )}
             </div>
-            <Button type="button" variant="ghost" size="icon" aria-label={`Remove ${r.name || `field ${i + 1}`}`} disabled={rows.length === 1} onClick={() => onChange(rows.filter((_, k) => k !== i))}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={`Remove ${r.name || `field ${i + 1}`}`}
+              disabled={rows.length === 1}
+              onClick={() => onChange(rows.filter((_, k) => k !== i))}
+            >
               <X />
             </Button>
             {r.holds.kind !== "text" && (
               <label className="flex w-fit items-center gap-2 text-sm text-muted-foreground max-sm:col-span-2 sm:col-start-2 sm:-mt-1">
-                <Checkbox checked={r.must} onCheckedChange={(on) => change(i, { must: on === true })} /> Send nothing without it
+                <Checkbox checked={r.must} onCheckedChange={(on) => change(i, { must: on === true })} /> Send nothing
+                without it
               </label>
             )}
           </li>
         ))}
       </ul>
       <div>
-        <Button type="button" variant="outline" size="sm" onClick={() => onChange([...rows, { name: "", holds: { kind: "value", value: "order.value" }, must: false }])}>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => onChange([...rows, { name: "", holds: { kind: "value", value: "order.value" }, must: false }])}
+        >
           <Plus /> Add a field
         </Button>
       </div>
@@ -329,7 +474,13 @@ function Fields({ rows, onChange, tried }: { rows: FieldRow[]; onChange: (r: Fie
   );
 }
 
-function Events({ rows, onChange }: { rows: { event: string; as: string }[]; onChange: (r: { event: string; as: string }[]) => void }) {
+function Events({
+  rows,
+  onChange,
+}: {
+  rows: { event: string; as: string }[];
+  onChange: (r: { event: string; as: string }[]) => void;
+}) {
   const known = [...STANDARD_EVENTS, "Lead Qualified", "Deal Won"].filter((e) => !rows.some((r) => r.event === e));
   return (
     <div className="grid gap-3">
@@ -337,8 +488,20 @@ function Events({ rows, onChange }: { rows: { event: string; as: string }[]; onC
         {rows.map((r, i) => (
           <li key={r.event} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_auto] items-center gap-2">
             <span className="truncate font-medium">{r.event}</span>
-            <Input aria-label={`Its name for ${r.event}`} value={r.as} onChange={(e) => onChange(rows.map((x, k) => (k === i ? { ...x, as: e.target.value } : x)))} placeholder={`Its name for it, or ${r.event}`} spellCheck={false} />
-            <Button type="button" variant="ghost" size="icon" aria-label={`Remove ${r.event}`} onClick={() => onChange(rows.filter((_, k) => k !== i))}>
+            <Input
+              aria-label={`Its name for ${r.event}`}
+              value={r.as}
+              onChange={(e) => onChange(rows.map((x, k) => (k === i ? { ...x, as: e.target.value } : x)))}
+              placeholder={`Its name for it, or ${r.event}`}
+              spellCheck={false}
+            />
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={`Remove ${r.event}`}
+              onClick={() => onChange(rows.filter((_, k) => k !== i))}
+            >
               <X />
             </Button>
           </li>
@@ -365,12 +528,17 @@ function Preview({ file, draft }: { file: ToolFile | undefined; draft: Draft | u
   const body = file?.request.body ?? (draft ? (toFile(draft) as ToolFile).request.body : undefined);
   const first = file?.events ? Object.values(file.events)[0] : undefined;
   const sample = body && sampleBody(body, () => "your key");
-  const shown = first && sample ? JSON.parse(JSON.stringify(sample).replaceAll('"Order Completed"', JSON.stringify(first))) : sample;
+  const shown =
+    first && sample
+      ? JSON.parse(JSON.stringify(sample).replaceAll('"Order Completed"', JSON.stringify(first)))
+      : sample;
   const host = hostOf(file?.request.url ?? draft?.url ?? "");
   return (
     <aside aria-label="Preview" className="min-w-0 rounded-xl bg-panel p-5 text-panel-foreground lg:sticky lg:top-6">
       <h2 className="text-lg font-semibold">What it gets when Ana buys</h2>
-      <p className="mt-1 text-sm opacity-75">{host ? `Sent to ${host}, and nowhere else.` : "Give its address to see where this goes."}</p>
+      <p className="mt-1 text-sm opacity-75">
+        {host ? `Sent to ${host}, and nowhere else.` : "Give its address to see where this goes."}
+      </p>
       <pre className="mt-4 max-h-[60dvh] overflow-auto text-[0.8125rem] leading-relaxed">
         <Json v={shown ?? {}} />
       </pre>

@@ -32,7 +32,16 @@ export const META_EVENTS: Record<string, string> = {
   "Subscription Started": "Subscribe",
 };
 
-export const META_STANDARD = new Set([...Object.values(META_EVENTS), "PageView", "Contact", "CustomizeProduct", "Donate", "FindLocation", "Schedule", "SubmitApplication"]);
+export const META_STANDARD = new Set([
+  ...Object.values(META_EVENTS),
+  "PageView",
+  "Contact",
+  "CustomizeProduct",
+  "Donate",
+  "FindLocation",
+  "Schedule",
+  "SubmitApplication",
+]);
 
 // fbc as the pixel would have made it from the landing page's fbclid (B47).
 export function fbcOf(ctx: Record<string, any>): string | undefined {
@@ -79,7 +88,9 @@ export function mapMeta(e: RoutedEvent, _s: MetaSettings): MetaEvent | null {
   // kept as text here, as it can be longer than a number holds, and sent as a number.
   const app = ctx["connector"] as { title?: string; crm?: boolean } | undefined;
   const crm = app?.crm === true;
-  const lead = (ctx["externalIds"] as { type: string; id: string }[] | undefined)?.find((x) => x.type === "meta_lead_id")?.id;
+  const lead = (ctx["externalIds"] as { type: string; id: string }[] | undefined)?.find(
+    (x) => x.type === "meta_lead_id",
+  )?.id;
   if (crm && lead && /^\d{1,20}$/.test(lead)) user_data["lead_id"] = lead;
 
   const offline = offlineOf(ev);
@@ -96,7 +107,11 @@ export function mapMeta(e: RoutedEvent, _s: MetaSettings): MetaEvent | null {
     ...(products.length && {
       content_type: "product",
       content_ids: products.map((p) => p.id),
-      contents: products.map((p) => ({ id: p.id, quantity: p.quantity ?? 1, ...(p.price !== undefined && { item_price: p.price }) })),
+      contents: products.map((p) => ({
+        id: p.id,
+        quantity: p.quantity ?? 1,
+        ...(p.price !== undefined && { item_price: p.price }),
+      })),
       num_items: products.reduce((n, p) => n + (p.quantity ?? 1), 0),
     }),
   };
@@ -106,10 +121,20 @@ export function mapMeta(e: RoutedEvent, _s: MetaSettings): MetaEvent | null {
     event_name: name,
     event_time: Math.floor((Number.isNaN(at) ? Date.now() : at) / 1000),
     event_id: e.messageId,
-    action_source: offline ? { store: "physical_store" as const, phone: "phone_call" as const, other: "other" as const }[offline] : crm ? "system_generated" : web ? "website" : "other",
+    action_source: offline
+      ? { store: "physical_store" as const, phone: "phone_call" as const, other: "other" as const }[offline]
+      : crm
+        ? "system_generated"
+        : web
+          ? "website"
+          : "other",
     ...(web && { event_source_url: url }),
     user_data,
     ...(Object.keys(custom_data).length && { custom_data }),
-    ...(ldu && { data_processing_options: ["LDU"], data_processing_options_country: 0, data_processing_options_state: 0 }),
+    ...(ldu && {
+      data_processing_options: ["LDU"],
+      data_processing_options_country: 0,
+      data_processing_options_state: 0,
+    }),
   };
 }

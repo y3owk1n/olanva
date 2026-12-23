@@ -18,7 +18,14 @@ export function countryOf(header: (name: string) => string | undefined, ip: stri
   }
   // The list names a country for a home network's own addresses too, which are nowhere.
   if (!ip || within(ip, PRIVATE_RANGES)) return undefined;
-  list ??= new Reader(readFileSync(join(dirname(createRequire(import.meta.url).resolve("@ip-location-db/geo-whois-asn-country-mmdb/package.json")), "geo-whois-asn-country.mmdb")));
+  list ??= new Reader(
+    readFileSync(
+      join(
+        dirname(createRequire(import.meta.url).resolve("@ip-location-db/geo-whois-asn-country-mmdb/package.json")),
+        "geo-whois-asn-country.mmdb",
+      ),
+    ),
+  );
   try {
     // A flatter row than the ones it knows of.
     return (list.get(ip) as { country_code?: string } | null)?.country_code || undefined;

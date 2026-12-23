@@ -21,7 +21,9 @@ export function Json({ value, title, className }: { value: unknown; title?: stri
   return (
     <div className={cn("mt-2 min-w-0 rounded-lg bg-muted/60 px-3 py-2", className)}>
       {title && <p className="mb-1 text-xs font-medium">{title}</p>}
-      <pre className="overflow-x-auto font-mono text-xs leading-relaxed">{value == null ? "nothing" : JSON.stringify(value, null, 2)}</pre>
+      <pre className="overflow-x-auto font-mono text-xs leading-relaxed">
+        {value == null ? "nothing" : JSON.stringify(value, null, 2)}
+      </pre>
     </div>
   );
 }

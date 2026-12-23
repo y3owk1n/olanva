@@ -25,7 +25,12 @@ function partition(ws: string, src: string, receivedAt: Date): string {
 // every object is written, so a crash leaves them for the next run.
 export async function flushRawLog({ db, s3, bucket, instance }: RawLogWriterOptions): Promise<number> {
   return asSystem(db, async (tx) => {
-    const rows = await tx.select().from(rawOutbox).orderBy(rawOutbox.id).limit(BATCH).for("update", { skipLocked: true });
+    const rows = await tx
+      .select()
+      .from(rawOutbox)
+      .orderBy(rawOutbox.id)
+      .limit(BATCH)
+      .for("update", { skipLocked: true });
     if (rows.length === 0) return 0;
 
     const files = new Map<string, typeof rows>();
@@ -45,7 +50,12 @@ export async function flushRawLog({ db, s3, bucket, instance }: RawLogWriterOpti
         }),
       );
     }
-    await tx.delete(rawOutbox).where(inArray(rawOutbox.id, rows.map((r) => r.id)));
+    await tx.delete(rawOutbox).where(
+      inArray(
+        rawOutbox.id,
+        rows.map((r) => r.id),
+      ),
+    );
     return rows.length;
   });
 }
@@ -59,7 +69,9 @@ export function startRawLogWriter(opts: RawLogWriterOptions): { stop: () => Prom
   };
   const timer = setInterval(() => {
     running = running.then(tick).catch((err: unknown) => {
-      process.stderr.write(`raw log flush failed: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}\n`);
+      process.stderr.write(
+        `raw log flush failed: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}\n`,
+      );
     });
   }, opts.intervalMs ?? 10_000);
   return {
@@ -73,8 +85,16 @@ export function startRawLogWriter(opts: RawLogWriterOptions): { stop: () => Prom
 
 // Lines back as events (B93). A line whose key erasure deleted comes back without its personal
 // fields, marked erased.
-export async function openLines(tx: Tx, workspaceId: string, lines: RawLogLine[]): Promise<{ line: RawLogLine; event: Record<string, unknown>; erased: boolean }[]> {
-  const keys = await keysById(tx, workspaceId, lines.flatMap((l) => (l.pii.enc === "aes-256-gcm" ? [l.pii.kid] : [])));
+export async function openLines(
+  tx: Tx,
+  workspaceId: string,
+  lines: RawLogLine[],
+): Promise<{ line: RawLogLine; event: Record<string, unknown>; erased: boolean }[]> {
+  const keys = await keysById(
+    tx,
+    workspaceId,
+    lines.flatMap((l) => (l.pii.enc === "aes-256-gcm" ? [l.pii.kid] : [])),
+  );
   return lines.map((line) => {
     if (line.pii.enc === "none") return { line, event: fromRawLogLine(line), erased: false };
     const key = keys.get(line.pii.kid);
@@ -87,7 +107,14 @@ export async function children(s3: S3Client, bucket: string, prefix: string): Pr
   const out: string[] = [];
   let token: string | undefined;
   do {
-    const r = await s3.send(new ListObjectsV2Command({ Bucket: bucket, Prefix: prefix, Delimiter: "/", ...(token ? { ContinuationToken: token } : {}) }));
+    const r = await s3.send(
+      new ListObjectsV2Command({
+        Bucket: bucket,
+        Prefix: prefix,
+        Delimiter: "/",
+        ...(token ? { ContinuationToken: token } : {}),
+      }),
+    );
     out.push(...(r.CommonPrefixes ?? []).map((p) => p.Prefix!));
     token = r.IsTruncated ? r.NextContinuationToken : undefined;
   } while (token);
@@ -106,9 +133,12 @@ export async function pruneRawLog(s3: S3Client, bucket: string, now: Date, days:
         if (!day || day >= cutoff) continue;
         let token: string | undefined;
         do {
-          const r = await s3.send(new ListObjectsV2Command({ Bucket: bucket, Prefix: dt, ...(token ? { ContinuationToken: token } : {}) }));
+          const r = await s3.send(
+            new ListObjectsV2Command({ Bucket: bucket, Prefix: dt, ...(token ? { ContinuationToken: token } : {}) }),
+          );
           const keys = (r.Contents ?? []).map((o) => ({ Key: o.Key! }));
-          if (keys.length) await s3.send(new DeleteObjectsCommand({ Bucket: bucket, Delete: { Objects: keys, Quiet: true } }));
+          if (keys.length)
+            await s3.send(new DeleteObjectsCommand({ Bucket: bucket, Delete: { Objects: keys, Quiet: true } }));
           gone += keys.length;
           token = r.IsTruncated ? r.NextContinuationToken : undefined;
         } while (token);

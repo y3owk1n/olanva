@@ -11,9 +11,18 @@ import { allowed, body, defineAudience, flag, oneByOne, traitsSetting } from "@o
 
 type Settings = { host: string; writeKey: string; adminKey: string; workspaceId: string; traits: string[] };
 const settings: z.ZodType<Settings> = z.object({
-  host: z.url({ protocol: /^https?$/ }).meta({ title: "Dittofeed URL", description: "Where your Dittofeed API answers, such as https://dittofeed.example.com" }),
-  writeKey: z.string().regex(/^Basic \S+$/, "the write key as Dittofeed shows it, starting Basic").meta({ title: "Write key" }),
-  adminKey: z.string().regex(/^[0-9a-f]{64}$/, "an admin API key, 64 hex characters").meta({ title: "Admin API key", description: "Used to delete people on an erasure." }),
+  host: z.url({ protocol: /^https?$/ }).meta({
+    title: "Dittofeed URL",
+    description: "Where your Dittofeed API answers, such as https://dittofeed.example.com",
+  }),
+  writeKey: z
+    .string()
+    .regex(/^Basic \S+$/, "the write key as Dittofeed shows it, starting Basic")
+    .meta({ title: "Write key" }),
+  adminKey: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/, "an admin API key, 64 hex characters")
+    .meta({ title: "Admin API key", description: "Used to delete people on an erasure." }),
   workspaceId: z.uuid().meta({ title: "Workspace ID" }),
   traits: traitsSetting,
 });
@@ -22,7 +31,12 @@ const RESERVED = ["email", "phone", "userid", "anonymousid"];
 
 const base = (s: Settings) => s.host.replace(/\/+$/, "");
 
-async function call(path: string, init: { method?: string; json?: unknown; admin?: boolean }, s: Settings, fetcher: typeof fetch): Promise<any> {
+async function call(
+  path: string,
+  init: { method?: string; json?: unknown; admin?: boolean },
+  s: Settings,
+  fetcher: typeof fetch,
+): Promise<any> {
   const res = await fetcher(`${base(s)}${path}`, {
     method: init.method ?? "GET",
     headers: { authorization: init.admin ? `Bearer ${s.adminKey}` : s.writeKey, "content-type": "application/json" },
@@ -41,7 +55,12 @@ function uuidOf(id: string): string {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-${((parseInt(h[16]!, 16) & 3) | 8).toString(16)}${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 
-const identify = (userId: string, traits: Record<string, unknown>) => ({ type: "identify", messageId: randomUUID(), userId, traits });
+const identify = (userId: string, traits: Record<string, unknown>) => ({
+  type: "identify",
+  messageId: randomUUID(),
+  userId,
+  traits,
+});
 
 export const dittofeed = defineAudience<Settings>({
   name: "dittofeed",
@@ -70,7 +89,9 @@ export const dittofeed = defineAudience<Settings>({
       return flag(name);
     },
     async add(list, members, s, ctx) {
-      const batch = members.flatMap((m) => (m.user_id ?? []).map((id) => identify(id, { ...allowed(m.traits, RESERVED), [list]: true })));
+      const batch = members.flatMap((m) =>
+        (m.user_id ?? []).map((id) => identify(id, { ...allowed(m.traits, RESERVED), [list]: true })),
+      );
       if (batch.length) await call("/api/public/apps/batch", { method: "POST", json: { batch } }, s, ctx.fetch);
     },
     async remove(list, members, s, ctx) {
@@ -83,15 +104,33 @@ export const dittofeed = defineAudience<Settings>({
   events: {
     batchSize: 50,
     skip: (e) => (e.userId ? undefined : "no user id. Dittofeed knows people by user id"),
-    map: (e) => ({ type: "track", messageId: uuidOf(e.id), userId: e.userId, event: e.name, timestamp: e.at, properties: e.properties }),
+    map: (e) => ({
+      type: "track",
+      messageId: uuidOf(e.id),
+      userId: e.userId,
+      event: e.name,
+      timestamp: e.at,
+      properties: e.properties,
+    }),
     send: (payloads, s, ctx) =>
       oneByOne(payloads, ctx, (p) =>
-        ctx.fetch(`${base(s)}/api/public/apps/track`, { method: "POST", headers: { authorization: s.writeKey, "content-type": "application/json" }, body: JSON.stringify(p), ...(ctx.signal && { signal: ctx.signal }) }),
+        ctx.fetch(`${base(s)}/api/public/apps/track`, {
+          method: "POST",
+          headers: { authorization: s.writeKey, "content-type": "application/json" },
+          body: JSON.stringify(p),
+          ...(ctx.signal && { signal: ctx.signal }),
+        }),
       ),
   },
   async erase(people, s, ctx) {
     const userIds = [...new Set(people.filter((p) => p.type === "user_id" && p.value).map((p) => p.value))];
-    if (userIds.length) await call("/api/admin/users/", { method: "DELETE", admin: true, json: { workspaceId: s.workspaceId, userIds } }, s, ctx.fetch);
+    if (userIds.length)
+      await call(
+        "/api/admin/users/",
+        { method: "DELETE", admin: true, json: { workspaceId: s.workspaceId, userIds } },
+        s,
+        ctx.fetch,
+      );
     return { status: "confirmed", message: userIds.length ? "deleted from Dittofeed" : "no user ID to delete by" };
   },
 });

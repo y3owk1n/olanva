@@ -1,10 +1,26 @@
 import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { workerData, type MessagePort } from "node:worker_threads";
 import variant from "@jitl/quickjs-wasmfile-release-sync";
-import { newQuickJSWASMModuleFromVariant, newVariant, type QuickJSContext, type QuickJSHandle, type QuickJSSyncVariant } from "quickjs-emscripten-core";
+import {
+  newQuickJSWASMModuleFromVariant,
+  newVariant,
+  type QuickJSContext,
+  type QuickJSHandle,
+  type QuickJSSyncVariant,
+} from "quickjs-emscripten-core";
 import { modulesOf } from "./files.js";
 import { PRELUDE } from "./inside.js";
-import { ANSWERED, AT_ONCE_MS, BUSY, FINISHED, MOST_TEXT, THINK_MS, type Start, type ToHost, type ToThread } from "./talk.js";
+import {
+  ANSWERED,
+  AT_ONCE_MS,
+  BUSY,
+  FINISHED,
+  MOST_TEXT,
+  THINK_MS,
+  type Start,
+  type ToHost,
+  type ToThread,
+} from "./talk.js";
 
 // Where a plugin's code runs (D42): another JavaScript engine, compiled to WebAssembly, on a thread
 // of its own that the host can end whatever the code does. Requests and waiting are the host's.
@@ -50,7 +66,9 @@ let spent: string | undefined;
 function call(fn: string, args: (string | number | boolean)[], ms: number): string {
   deadline = Date.now() + ms;
   spent = undefined;
-  const hs = args.map((a) => (typeof a === "string" ? vm.newString(a) : typeof a === "number" ? vm.newNumber(a) : a ? vm.true : vm.false));
+  const hs = args.map((a) =>
+    typeof a === "string" ? vm.newString(a) : typeof a === "number" ? vm.newNumber(a) : a ? vm.true : vm.false,
+  );
   const f = vm.getProp(vm.global, fn);
   let out: unknown;
   try {
@@ -70,21 +88,38 @@ function doors(): void {
   const door = (name: string, fn: (...a: any[]) => string | number | void) =>
     vm
       .newFunction(name, (...hs) => {
-        const v = fn(...hs.map((h) => (["string", "number", "boolean"].includes(vm.typeof(h)) ? vm.dump(h) : undefined)));
+        const v = fn(
+          ...hs.map((h) => (["string", "number", "boolean"].includes(vm.typeof(h)) ? vm.dump(h) : undefined)),
+        );
         return typeof v === "string" ? vm.newString(v) : typeof v === "number" ? vm.newNumber(v) : vm.undefined;
       })
       .consume((h) => vm.setProp(vm.global, name, h));
   door("__text", (b: string) => Buffer.from(String(b), "base64").toString("utf8"));
   door("__url", (u: string, base: string) => {
     if (!URL.canParse(u, base || undefined)) return "null";
-    const { protocol, host, hostname, port: p, origin, pathname, search, hash, username, password } = new URL(u, base || undefined);
+    const {
+      protocol,
+      host,
+      hostname,
+      port: p,
+      origin,
+      pathname,
+      search,
+      hash,
+      username,
+      password,
+    } = new URL(u, base || undefined);
     return JSON.stringify({ protocol, host, hostname, port: p, origin, pathname, search, hash, username, password });
   });
-  door("__random", (n: number, uuid: boolean) => (uuid ? randomUUID() : randomBytes(Math.min(Math.max(Math.trunc(Number(n)) || 0, 0), 65_536)).toString("base64")));
+  door("__random", (n: number, uuid: boolean) =>
+    uuid ? randomUUID() : randomBytes(Math.min(Math.max(Math.trunc(Number(n)) || 0, 0), 65_536)).toString("base64"),
+  );
   door("__hash", (alg: string, data: string, key: string, keyed: boolean) => {
     const a = String(alg).toLowerCase().replace("-", "");
     if (!HASHES.has(a)) throw new Error(`no hash named ${a}`);
-    return (keyed ? createHmac(a, Buffer.from(String(key), "base64")) : createHash(a)).update(Buffer.from(String(data), "base64")).digest("base64");
+    return (keyed ? createHmac(a, Buffer.from(String(key), "base64")) : createHash(a))
+      .update(Buffer.from(String(data), "base64"))
+      .digest("base64");
   });
   let minute = 0;
   let lines = 0;
@@ -110,7 +145,9 @@ function doors(): void {
 
 async function start(): Promise<void> {
   const wasmMemory = new WebAssembly.Memory({ initial: 256, maximum: PAGES });
-  const engine = await newQuickJSWASMModuleFromVariant(newVariant(variant as unknown as QuickJSSyncVariant, { wasmMemory }));
+  const engine = await newQuickJSWASMModuleFromVariant(
+    newVariant(variant as unknown as QuickJSSyncVariant, { wasmMemory }),
+  );
   vm = engine.newContext();
   vm.runtime.setMemoryLimit(MEMORY);
   vm.runtime.setMaxStackSize(STACK);
@@ -137,7 +174,11 @@ async function start(): Promise<void> {
   doors();
   deadline = Date.now() + LOAD_MS;
   done(vm.evalCode(PRELUDE, "olanva.js"));
-  const r = vm.evalCode(`import * as p from ${JSON.stringify(named(entry))}; import { z } from "zod"; __use(p.olanva ?? p.default?.olanva ?? p.default ?? {}, z.toJSONSchema);`, "plugin:/", { type: "module" });
+  const r = vm.evalCode(
+    `import * as p from ${JSON.stringify(named(entry))}; import { z } from "zod"; __use(p.olanva ?? p.default?.olanva ?? p.default ?? {}, z.toJSONSchema);`,
+    "plugin:/",
+    { type: "module" },
+  );
   if (r.error) fail(r.error);
   jobs();
   const s = vm.getPromiseState(r.value);
@@ -160,11 +201,23 @@ port.on("message", (m: ToThread) => {
     answers.postMessage({ n: m.n, ...out });
     Atomics.store(state, ANSWERED, m.n);
     Atomics.notify(state, ANSWERED);
-  } else if ("error" in out) say({ say: "failed", ...(m.call !== undefined && { call: m.call }), error: out.error, spent: out.spent });
+  } else if ("error" in out)
+    say({ say: "failed", ...(m.call !== undefined && { call: m.call }), error: out.error, spent: out.spent });
   Atomics.store(state, FINISHED, m.n);
 });
 
 start().then(
   () => say({ say: "ready" }),
-  (err: unknown) => say({ say: "broken", error: err instanceof Spent ? (err.message === "interrupted" ? "it takes too long to start" : "it uses too much memory to start") : err instanceof Error ? err.message : String(err) }),
+  (err: unknown) =>
+    say({
+      say: "broken",
+      error:
+        err instanceof Spent
+          ? err.message === "interrupted"
+            ? "it takes too long to start"
+            : "it uses too much memory to start"
+          : err instanceof Error
+            ? err.message
+            : String(err),
+    }),
 );

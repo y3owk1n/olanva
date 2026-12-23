@@ -8,7 +8,14 @@ import { cn } from "@/lib/utils";
 // The route mark with one line cut. An event runs along it and drops off the end.
 function CutLine({ fault = false }: { fault?: boolean }) {
   return (
-    <svg viewBox="0 0 420 150" fill="none" strokeWidth={3} strokeLinecap="round" aria-hidden className="w-full max-w-md overflow-visible">
+    <svg
+      viewBox="0 0 420 150"
+      fill="none"
+      strokeWidth={3}
+      strokeLinecap="round"
+      aria-hidden
+      className="w-full max-w-md overflow-visible"
+    >
       <g className="stroke-foreground/20">
         <path d="M60 75H372M60 75c70 0 70 48 130 48h182" />
         <circle cx={384} cy={75} r={10} />
@@ -21,7 +28,19 @@ function CutLine({ fault = false }: { fault?: boolean }) {
   );
 }
 
-function DeadEnd({ title, fault, alone, children, actions }: { title: string; fault?: boolean; alone: boolean; children: ReactNode; actions: ReactNode }) {
+function DeadEnd({
+  title,
+  fault,
+  alone,
+  children,
+  actions,
+}: {
+  title: string;
+  fault?: boolean;
+  alone: boolean;
+  children: ReactNode;
+  actions: ReactNode;
+}) {
   const body = (
     <div role={fault ? "alert" : undefined} className="grid max-w-xl gap-8">
       <CutLine {...(fault && { fault })} />
@@ -56,7 +75,9 @@ export function NotFound({ alone = false }: { alone?: boolean }) {
       actions={
         <>
           <Button asChild>
-            <Link to={alone ? "/" : pathname.split("/").slice(0, 3).join("/")}>{alone ? "Go to your workspaces" : "Go to Home"}</Link>
+            <Link to={alone ? "/" : pathname.split("/").slice(0, 3).join("/")}>
+              {alone ? "Go to your workspaces" : "Go to Home"}
+            </Link>
           </Button>
           <Button variant="ghost" onClick={() => navigate(-1)}>
             Go back
@@ -64,7 +85,8 @@ export function NotFound({ alone = false }: { alone?: boolean }) {
         </>
       }
     >
-      There&apos;s no page at <span className="font-mono text-base break-all text-foreground">{shown}</span>. It may have moved, or the link lost a piece on the way.
+      There&apos;s no page at <span className="font-mono text-base break-all text-foreground">{shown}</span>. It may
+      have moved, or the link lost a piece on the way.
     </DeadEnd>
   );
 }
@@ -82,11 +104,16 @@ export function Crashed({ alone = false }: { alone?: boolean }) {
       actions={
         <>
           <Button onClick={() => location.reload()}>Reload the page</Button>
-          <CopyButton value={`${pathname}\n${text}`} label="Copy the error for whoever runs Olanva" text="Copy the error" />
+          <CopyButton
+            value={`${pathname}\n${text}`}
+            label="Copy the error for whoever runs Olanva"
+            text="Copy the error"
+          />
         </>
       }
     >
-      That&apos;s on us, not you. It&apos;s only this screen: your events keep flowing. If a reload doesn&apos;t fix it, send the error to whoever runs Olanva.
+      That&apos;s on us, not you. It&apos;s only this screen: your events keep flowing. If a reload doesn&apos;t fix it,
+      send the error to whoever runs Olanva.
     </DeadEnd>
   );
 }

@@ -12,7 +12,15 @@ import { CopyButton } from "@/components/copy-button";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Spinner } from "@/components/ui/spinner";
@@ -21,7 +29,16 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/in
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { PageHeader } from "@/app/shell";
-import { call, get, shortName, type Connector, type JsonSchema, type Removal, type Source, type SourceHealth } from "@/lib/api";
+import {
+  call,
+  get,
+  shortName,
+  type Connector,
+  type JsonSchema,
+  type Removal,
+  type Source,
+  type SourceHealth,
+} from "@/lib/api";
 import { EventPicker } from "@/components/event-picker";
 import { DayCounts } from "@/lib/day-counts";
 import { NotCounted } from "@/components/not-counted";
@@ -43,7 +60,11 @@ const words = (key: string) =>
     .replace(/ (.)/g, (m) => m.toLowerCase())
     .replace(/^Api\b/, "API");
 
-export const useConnectors = () => useQuery({ queryKey: ["source-catalogue"], queryFn: () => get<{ connectors: Connector[] }>("/api/v1/source-catalogue").then((r) => r.connectors) });
+export const useConnectors = () =>
+  useQuery({
+    queryKey: ["source-catalogue"],
+    queryFn: () => get<{ connectors: Connector[] }>("/api/v1/source-catalogue").then((r) => r.connectors),
+  });
 
 // A connector's settings from its JSON Schema: text, a choice, a yes or no, or "key: value" lines.
 function readSettings(schema: JsonSchema, f: FormData): Record<string, unknown> {
@@ -72,12 +93,27 @@ function SettingFields({ schema, current = {} }: { schema: JsonSchema; current?:
       {Object.entries(schema.properties ?? {}).map(([k, p]) => {
         const label = p.title ?? words(k);
         const value = current[k] ?? p.default;
-        if (p.pick === "event") return <EventField key={k} label={label} name={k} initial={String(value ?? "")} {...(p.description ? { hint: p.description } : {})} />;
+        if (p.pick === "event")
+          return (
+            <EventField
+              key={k}
+              label={label}
+              name={k}
+              initial={String(value ?? "")}
+              {...(p.description ? { hint: p.description } : {})}
+            />
+          );
         if (p.pick === "colour")
           return (
             <Field key={k}>
               <FieldLabel htmlFor={`s-${k}`}>{label}</FieldLabel>
-              <Input id={`s-${k}`} name={k} type="color" defaultValue={String(value ?? "#000000")} className="w-20! cursor-pointer p-1" />
+              <Input
+                id={`s-${k}`}
+                name={k}
+                type="color"
+                defaultValue={String(value ?? "#000000")}
+                className="w-20! cursor-pointer p-1"
+              />
               {p.description && <FieldDescription>{p.description}</FieldDescription>}
             </Field>
           );
@@ -133,7 +169,16 @@ function SettingFields({ schema, current = {} }: { schema: JsonSchema; current?:
               {p.description && <FieldDescription>{p.description}</FieldDescription>}
             </Field>
           );
-        return <TextField key={k} label={label} name={k} required={required.has(k)} defaultValue={value === undefined ? "" : String(value)} {...(p.description ? { hint: p.description } : {})} />;
+        return (
+          <TextField
+            key={k}
+            label={label}
+            name={k}
+            required={required.has(k)}
+            defaultValue={value === undefined ? "" : String(value)}
+            {...(p.description ? { hint: p.description } : {})}
+          />
+        );
       })}
     </>
   );
@@ -166,13 +211,21 @@ export function AppForm({ module, onBack, onDone }: { module: Connector; onBack:
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     const name = String(f.get("__name") ?? "").trim();
-    if (!NAME.test(name)) return showError(new Error("A name is lowercase letters, digits, - and _, starting with a letter"));
+    if (!NAME.test(name))
+      return showError(new Error("A name is lowercase letters, digits, - and _, starting with a letter"));
     const secrets = Object.fromEntries(module.secrets.map((k) => [k, String(f.get(`__secret_${k}`) ?? "").trim()]));
     const connection = `${name}-${Date.now().toString(36)}`;
     setBusy(true);
     try {
-      if (module.kind !== "page") await call("PUT", `${path}/connections/${connection}`, { module: module.name, secrets });
-      const r = await call<{ source: { id: string } }>("POST", `${path}/sources`, { name, type: "connector", module: module.name, ...(module.kind !== "page" && { connection }), settings: readSettings(module.settings, f) });
+      if (module.kind !== "page")
+        await call("PUT", `${path}/connections/${connection}`, { module: module.name, secrets });
+      const r = await call<{ source: { id: string } }>("POST", `${path}/sources`, {
+        name,
+        type: "connector",
+        module: module.name,
+        ...(module.kind !== "page" && { connection }),
+        settings: readSettings(module.settings, f),
+      });
       await qc.invalidateQueries({ queryKey: ["sources", path] });
       onDone();
       void navigate(`../sources/${r.source.id}`, { relative: "path" });
@@ -186,23 +239,54 @@ export function AppForm({ module, onBack, onDone }: { module: Connector; onBack:
   return (
     <form onSubmit={submit} className="grid gap-5">
       <DialogHeader>
-        <DialogTitle>{module.name === "signed-webhook" ? "Connect an app by webhook" : `Connect ${module.title}`}</DialogTitle>
-        <DialogDescription>{module.kind === "costs" ? "What each campaign costs, next to what it brought. Olanva only reads, and changes nothing there." : module.kind === "page" ? "Your Olanva tag does this by itself on every page. There is nothing else to add." : "Its records arrive as events, like any other source."}</DialogDescription>
+        <DialogTitle>
+          {module.name === "signed-webhook" ? "Connect an app by webhook" : `Connect ${module.title}`}
+        </DialogTitle>
+        <DialogDescription>
+          {module.kind === "costs"
+            ? "What each campaign costs, next to what it brought. Olanva only reads, and changes nothing there."
+            : module.kind === "page"
+              ? "Your Olanva tag does this by itself on every page. There is nothing else to add."
+              : "Its records arrive as events, like any other source."}
+        </DialogDescription>
       </DialogHeader>
       <FieldGroup>
         {module.guide.length > 0 && (
-          <ol aria-label={`Where to find ${module.title}'s settings`} className="grid gap-2 rounded-lg border bg-muted/50 p-3 text-sm">
+          <ol
+            aria-label={`Where to find ${module.title}'s settings`}
+            className="grid gap-2 rounded-lg border bg-muted/50 p-3 text-sm"
+          >
             {module.guide.map((g, i) => (
               <li key={g} className="flex gap-2.5">
-                <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-background text-xs font-medium tabular-nums ring-1 ring-border">{i + 1}</span>
+                <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-background text-xs font-medium tabular-nums ring-1 ring-border">
+                  {i + 1}
+                </span>
                 {g}
               </li>
             ))}
           </ol>
         )}
-        <TextField key={free} label="Name" name="__name" required defaultValue={free} hint={free === own ? "Lowercase, as it shows in your lists." : `You have a ${module.title} already, so give this one a name you'll know it by.`} />
+        <TextField
+          key={free}
+          label="Name"
+          name="__name"
+          required
+          defaultValue={free}
+          hint={
+            free === own
+              ? "Lowercase, as it shows in your lists."
+              : `You have a ${module.title} already, so give this one a name you'll know it by.`
+          }
+        />
         {module.secrets.map((k) => (
-          <TextField key={k} label={words(k)} name={`__secret_${k}`} type="password" required hint="Stored sealed. Only its last four characters are shown again." />
+          <TextField
+            key={k}
+            label={words(k)}
+            name={`__secret_${k}`}
+            type="password"
+            required
+            hint="Stored sealed. Only its last four characters are shown again."
+          />
         ))}
         <SettingFields schema={module.settings} />
       </FieldGroup>
@@ -237,17 +321,31 @@ export function SourcePage() {
   if (sources.error) return <Failed error={sources.error} retry={() => sources.refetch()} />;
   if (!sources.data) return null;
   if (!source) return <p className="text-muted-foreground">No such source.</p>;
-  const lede = source.type === "browser" ? `Your website, ${source.origins.map((o) => o.replace(/^https?:\/\//, "")).join(", ")}` : source.type === "server" ? "Your server" : module && (module.kind === "pull" ? `${module.title}, read every five minutes` : module.kind === "costs" ? `${module.title}, read every hour` : module.kind === "page" ? `${module.title.replace(/\?$/, "")}, on your website` : `${module.title}, sending to its own address`);
+  const lede =
+    source.type === "browser"
+      ? `Your website, ${source.origins.map((o) => o.replace(/^https?:\/\//, "")).join(", ")}`
+      : source.type === "server"
+        ? "Your server"
+        : module &&
+          (module.kind === "pull"
+            ? `${module.title}, read every five minutes`
+            : module.kind === "costs"
+              ? `${module.title}, read every hour`
+              : module.kind === "page"
+                ? `${module.title.replace(/\?$/, "")}, on your website`
+                : `${module.title}, sending to its own address`);
   return (
     <>
-      <Link to="../../sources" relative="path" className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+      <Link
+        to="../../sources"
+        relative="path"
+        className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+      >
         <ArrowLeft className="size-4" /> Sources
       </Link>
       <PageHeader
         title={source.name}
-        icon={
-          <SourceLogo s={source} title={module?.title} className="size-12" />
-        }
+        icon={<SourceLogo s={source} title={module?.title} className="size-12" />}
         {...(lede && { lede })}
       >
         <Activity s={source} className="text-sm" />
@@ -261,16 +359,29 @@ export function SourcePage() {
               <NotCounted source={source} />
             </Panel>
           </>
-        ) : source.type === "server" ? <ServerSetup source={source} /> : <AppBody source={source} module={module} />}
+        ) : source.type === "server" ? (
+          <ServerSetup source={source} />
+        ) : (
+          <AppBody source={source} module={module} />
+        )}
         {!source.page && <PhoneCountry source={source} />}
         {source.apart && (
-          <Panel id="apart" title="Kept apart from your other one" lede={`Two accounts can both have an order 101. This one's orders and customers start with ${source.apart}-, so they are never mixed up.`}>
+          <Panel
+            id="apart"
+            title="Kept apart from your other one"
+            lede={`Two accounts can both have an order 101. This one's orders and customers start with ${source.apart}-, so they are never mixed up.`}
+          >
             <p className="text-sm">
-              If this shop&apos;s own pages send orders too, ask your developer to send the order id the same way, such as <span className="font-mono">{source.apart}-101</span>. Otherwise each is counted twice.
+              If this shop&apos;s own pages send orders too, ask your developer to send the order id the same way, such
+              as <span className="font-mono">{source.apart}-101</span>. Otherwise each is counted twice.
             </p>
           </Panel>
         )}
-        {module && <div className="px-5"><CodeLink url={module.code} added={!!module.plugin} /></div>}
+        {module && (
+          <div className="px-5">
+            <CodeLink url={module.code} added={!!module.plugin} />
+          </div>
+        )}
         {source.module !== "csv" && <Stop source={source} title={module?.title} pull={module?.kind === "pull"} />}
       </div>
     </>
@@ -284,7 +395,11 @@ function Stop({ source, title, pull }: { source: Source; title: string | undefin
   const navigate = useNavigate();
   const [costs, setCosts] = useState(false);
   const manage = can(ws, "manage");
-  const q = useQuery({ queryKey: ["source-removal", path, source.id], enabled: manage, queryFn: () => get<Removal>(`${path}/sources/${source.id}/removal`) });
+  const q = useQuery({
+    queryKey: ["source-removal", path, source.id],
+    enabled: manage,
+    queryFn: () => get<Removal>(`${path}/sources/${source.id}/removal`),
+  });
   if (!manage) return null;
   const r = q.data;
   const name = title ?? sourceName(source.name);
@@ -315,13 +430,28 @@ function Stop({ source, title, pull }: { source: Source; title: string | undefin
   const changes = !r
     ? []
     : [
-        source.type === "browser" ? "Visits stop counting at once, even with the tag still on your site." : source.type === "server" ? "What your server sends is turned away." : source.asks ? "Visitors aren't asked any more. Until another banner tells Olanva what they allow, nothing new goes to your tools." : source.page ? "It stops counting on your site." : "Nothing new comes in from it.",
-        r.lastDay > 0 && `It is still in use. It sent ${count(r.lastDay)} ${r.lastDay === 1 ? "event" : "events"} in the last day.`,
-        r.alone.length > 0 && `${list(r.alone)} ${r.alone.length === 1 ? "comes" : "come"} from nowhere else, so new ones stop showing in Performance and going to your ad tools.`,
-        r.tools.length > 0 && `${list(r.tools)} ${r.tools.length === 1 ? "takes" : "take"} events only from here, so ${r.tools.length === 1 ? "it gets" : "they get"} no more.`,
-        r.onPage.length > 0 && `${list(r.onPage)} ${r.onPage.length === 1 ? "counts" : "count"} on this site, so ${r.onPage.length === 1 ? "it stops" : "they stop"} too.`,
-        r.alerts.length > 0 && `The ${r.alerts.length === 1 ? "alert" : "alerts"} ${list(r.alerts)} ${r.alerts.length === 1 ? "is" : "are"} deleted.`,
-        r.keyed ? "Its saved key is deleted. To use it again you connect it again." : "You can put it back at any time.",
+        source.type === "browser"
+          ? "Visits stop counting at once, even with the tag still on your site."
+          : source.type === "server"
+            ? "What your server sends is turned away."
+            : source.asks
+              ? "Visitors aren't asked any more. Until another banner tells Olanva what they allow, nothing new goes to your tools."
+              : source.page
+                ? "It stops counting on your site."
+                : "Nothing new comes in from it.",
+        r.lastDay > 0 &&
+          `It is still in use. It sent ${count(r.lastDay)} ${r.lastDay === 1 ? "event" : "events"} in the last day.`,
+        r.alone.length > 0 &&
+          `${list(r.alone)} ${r.alone.length === 1 ? "comes" : "come"} from nowhere else, so new ones stop showing in Performance and going to your ad tools.`,
+        r.tools.length > 0 &&
+          `${list(r.tools)} ${r.tools.length === 1 ? "takes" : "take"} events only from here, so ${r.tools.length === 1 ? "it gets" : "they get"} no more.`,
+        r.onPage.length > 0 &&
+          `${list(r.onPage)} ${r.onPage.length === 1 ? "counts" : "count"} on this site, so ${r.onPage.length === 1 ? "it stops" : "they stop"} too.`,
+        r.alerts.length > 0 &&
+          `The ${r.alerts.length === 1 ? "alert" : "alerts"} ${list(r.alerts)} ${r.alerts.length === 1 ? "is" : "are"} deleted.`,
+        r.keyed
+          ? "Its saved key is deleted. To use it again you connect it again."
+          : "You can put it back at any time.",
       ].filter((x): x is string => !!x);
   return (
     <Panel
@@ -329,13 +459,23 @@ function Stop({ source, title, pull }: { source: Source; title: string | undefin
       title={source.pausedAt ? `Paused ${ago(source.pausedAt)}` : "Pause or remove"}
       lede={
         source.pausedAt
-          ? source.asks ? "Visitors aren't asked, so nothing new goes to your tools until you resume." : `Nothing comes in from it. ${reads ? "When you resume, it reads what changed meanwhile." : "What happens while it is paused isn't counted."}`
+          ? source.asks
+            ? "Visitors aren't asked, so nothing new goes to your tools until you resume."
+            : `Nothing comes in from it. ${reads ? "When you resume, it reads what changed meanwhile." : "What happens while it is paused isn't counted."}`
           : `Pause it to stop for a while. It keeps its settings${r?.keyed ? " and its key" : ""}, and ${reads ? "catches up when you resume" : source.asks ? "visitors aren't asked meanwhile, so nothing new goes to your tools" : "what happens meanwhile isn't counted"}. Remove it when you're done with it.`
       }
     >
-      {r?.waits && <p className="mb-3 text-sm">To remove it, first pick another source for {r.waits} under Tracking and publish, as that is taken from here.</p>}
+      {r?.waits && (
+        <p className="mb-3 text-sm">
+          To remove it, first pick another source for {r.waits} under Tracking and publish, as that is taken from here.
+        </p>
+      )}
       <div className="flex flex-wrap gap-2">
-        <Button variant={source.pausedAt ? "default" : "outline"} size="sm" onClick={() => void pause(!source.pausedAt)}>
+        <Button
+          variant={source.pausedAt ? "default" : "outline"}
+          size="sm"
+          onClick={() => void pause(!source.pausedAt)}
+        >
           {source.pausedAt ? "Resume" : "Pause it"}
         </Button>
         <Confirm
@@ -375,14 +515,20 @@ function Stop({ source, title, pull }: { source: Source; title: string | undefin
 function AppBody({ source, module }: { source: Source; module: Connector | undefined }) {
   const { ws, path } = useWorkspace();
   const qc = useQueryClient();
-  const health = useQuery({ queryKey: ["source-health", path, source.id], queryFn: () => get<SourceHealth>(`${path}/sources/${source.id}/health`), refetchInterval: 30_000 });
+  const health = useQuery({
+    queryKey: ["source-health", path, source.id],
+    queryFn: () => get<SourceHealth>(`${path}/sources/${source.id}/health`),
+    refetchInterval: 30_000,
+  });
   const [editing, setEditing] = useState(false);
 
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!module) return;
     try {
-      await call("PATCH", `${path}/sources/${source.id}`, { settings: readSettings(module.settings, new FormData(e.currentTarget)) });
+      await call("PATCH", `${path}/sources/${source.id}`, {
+        settings: readSettings(module.settings, new FormData(e.currentTarget)),
+      });
       await qc.invalidateQueries({ queryKey: ["sources", path] });
       setEditing(false);
     } catch (err) {
@@ -397,72 +543,121 @@ function AppBody({ source, module }: { source: Source; module: Connector | undef
   return (
     <>
       {health.error && <Failed error={health.error} retry={() => health.refetch()} />}
-        {h && (
-          <>
-            {page ? (
-              <OnPage source={source} module={module!} days={h.days} />
-            ) : pull ? (
-              <Panel id="pull" title={`Reading from ${module!.title}`}>
-                <p className="text-sm">{h.lastOkAt ? `Last good read ${ago(h.lastOkAt)}.` : costs ? "Not read yet. The first read starts within a minute and takes the last 90 days." : "Not read yet. The first read starts within five minutes and takes only what changed since you connected."}</p>
-                {h.lastError && (
-                  <Alert variant="destructive" className="mt-3">
-                    <TriangleAlert />
-                    <AlertTitle>The last read failed {ago(h.lastError.at)}</AlertTitle>
-                    <AlertDescription>{h.lastError.message}. {costs ? "It tries again within the hour." : "The next read continues from where the last good one stopped."}</AlertDescription>
-                  </Alert>
-                )}
-              </Panel>
-            ) : (
-              <Panel id="hook" title="Webhook address" lede="Paste it into the app's webhook settings, with the same signing secret.">
-                {h.hookUrl ? (
-                  <InputGroup>
-                    <InputGroupInput readOnly value={h.hookUrl} aria-label="Webhook address" className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
-                    <InputGroupAddon align="inline-end">
-                      <CopyButton value={h.hookUrl!} label={"Copy the webhook address"} />
-                    </InputGroupAddon>
-                  </InputGroup>
+      {h && (
+        <>
+          {page ? (
+            <OnPage source={source} module={module!} days={h.days} />
+          ) : pull ? (
+            <Panel id="pull" title={`Reading from ${module!.title}`}>
+              <p className="text-sm">
+                {h.lastOkAt
+                  ? `Last good read ${ago(h.lastOkAt)}.`
+                  : costs
+                    ? "Not read yet. The first read starts within a minute and takes the last 90 days."
+                    : "Not read yet. The first read starts within five minutes and takes only what changed since you connected."}
+              </p>
+              {h.lastError && (
+                <Alert variant="destructive" className="mt-3">
+                  <TriangleAlert />
+                  <AlertTitle>The last read failed {ago(h.lastError.at)}</AlertTitle>
+                  <AlertDescription>
+                    {h.lastError.message}.{" "}
+                    {costs
+                      ? "It tries again within the hour."
+                      : "The next read continues from where the last good one stopped."}
+                  </AlertDescription>
+                </Alert>
+              )}
+            </Panel>
+          ) : (
+            <Panel
+              id="hook"
+              title="Webhook address"
+              lede="Paste it into the app's webhook settings, with the same signing secret."
+            >
+              {h.hookUrl ? (
+                <InputGroup>
+                  <InputGroupInput
+                    readOnly
+                    value={h.hookUrl}
+                    aria-label="Webhook address"
+                    className="font-mono text-xs"
+                    onFocus={(e) => e.currentTarget.select()}
+                  />
+                  <InputGroupAddon align="inline-end">
+                    <CopyButton value={h.hookUrl!} label={"Copy the webhook address"} />
+                  </InputGroupAddon>
+                </InputGroup>
+              ) : (
+                <div className="text-sm text-muted-foreground">
+                  <p>
+                    Olanva doesn&apos;t know its public address yet, so it can&apos;t show this one. Ask whoever runs
+                    Olanva to set it.
+                  </p>
+                  <Reveal label="For whoever runs Olanva" className="mt-2">
+                    <p className="mt-1">
+                      Set OLANVA_COLLECTOR_URL to the collector&apos;s public address. This source&apos;s address is
+                      that followed by /v1/hooks/{source.id}.
+                    </p>
+                  </Reveal>
+                </div>
+              )}
+            </Panel>
+          )}
+          {costs && source.cost && (
+            <Panel id="cost" title="What it cost">
+              <p className="text-sm">
+                {source.cost.spend ? (
+                  <>
+                    <span className="font-semibold">{money(source.cost.spend, source.cost.currency)}</span> in the last
+                    30 days.{" "}
+                    <Link to="../../performance" relative="path" className="font-medium underline underline-offset-4">
+                      See what it brought
+                    </Link>
+                  </>
                 ) : (
-                  <div className="text-sm text-muted-foreground">
-                    <p>Olanva doesn&apos;t know its public address yet, so it can&apos;t show this one. Ask whoever runs Olanva to set it.</p>
-                    <Reveal label="For whoever runs Olanva" className="mt-2">
-                      <p className="mt-1">
-                        Set OLANVA_COLLECTOR_URL to the collector&apos;s public address. This source&apos;s address is that followed by /v1/hooks/{source.id}.
-                      </p>
-                    </Reveal>
-                  </div>
+                  "Nothing in the last 30 days."
                 )}
-              </Panel>
-            )}
-            {costs && source.cost && (
-              <Panel id="cost" title="What it cost">
-                <p className="text-sm">
-                  {source.cost.spend ? (
-                    <>
-                      <span className="font-semibold">{money(source.cost.spend, source.cost.currency)}</span> in the last 30 days.{" "}
-                      <Link to="../../performance" relative="path" className="font-medium underline underline-offset-4">
-                        See what it brought
-                      </Link>
-                    </>
-                  ) : (
-                    "Nothing in the last 30 days."
-                  )}
-                </p>
-              </Panel>
-            )}
-            {!costs && !page && <Panel id="received" title="What arrived">
+              </p>
+            </Panel>
+          )}
+          {!costs && !page && (
+            <Panel id="received" title="What arrived">
               <div className="grid gap-5 sm:grid-cols-2">
-                {!pull && <p className="text-sm sm:col-span-2">{h.lastOkAt ? `Last good webhook ${ago(h.lastOkAt)}.` : "Nothing has arrived yet."}</p>}
-                {pull && h.days.length === 0 && <p className="text-sm sm:col-span-2">Nothing has changed in {module!.title} since you connected.</p>}
+                {!pull && (
+                  <p className="text-sm sm:col-span-2">
+                    {h.lastOkAt ? `Last good webhook ${ago(h.lastOkAt)}.` : "Nothing has arrived yet."}
+                  </p>
+                )}
+                {pull && h.days.length === 0 && (
+                  <p className="text-sm sm:col-span-2">Nothing has changed in {module!.title} since you connected.</p>
+                )}
                 {h.days.length > 0 && (
                   <>
-                    <DayCounts title="Received" label="Received per day" days={h.days.map((d) => ({ day: d.day, count: d.received }))} />
-                    <DayCounts title="Turned away" label="Rejected per day" days={h.days.map((d) => ({ day: d.day, count: d.rejected }))} />
-                    {h.days.some((d) => d.suppressed > 0) && <DayCounts title="Dropped as erased people's" label="Dropped as erased people's, per day" days={h.days.map((d) => ({ day: d.day, count: d.suppressed }))} />}
+                    <DayCounts
+                      title="Received"
+                      label="Received per day"
+                      days={h.days.map((d) => ({ day: d.day, count: d.received }))}
+                    />
+                    <DayCounts
+                      title="Turned away"
+                      label="Rejected per day"
+                      days={h.days.map((d) => ({ day: d.day, count: d.rejected }))}
+                    />
+                    {h.days.some((d) => d.suppressed > 0) && (
+                      <DayCounts
+                        title="Dropped as erased people's"
+                        label="Dropped as erased people's, per day"
+                        days={h.days.map((d) => ({ day: d.day, count: d.suppressed }))}
+                      />
+                    )}
                   </>
                 )}
               </div>
-            </Panel>}
-            {!costs && !page && <Panel id="rejected" title="Turned away">
+            </Panel>
+          )}
+          {!costs && !page && (
+            <Panel id="rejected" title="Turned away">
               {h.rejections.length === 0 ? (
                 <p className="text-sm text-muted-foreground">Nothing has been turned away.</p>
               ) : (
@@ -478,53 +673,56 @@ function AppBody({ source, module }: { source: Source; module: Connector | undef
                       </p>
                       {r.sample && (
                         <Reveal label="The latest one">
-                          <pre className="mt-2 overflow-x-auto rounded-lg bg-muted/60 px-3 py-2 font-mono text-xs">{r.sample}</pre>
+                          <pre className="mt-2 overflow-x-auto rounded-lg bg-muted/60 px-3 py-2 font-mono text-xs">
+                            {r.sample}
+                          </pre>
                         </Reveal>
                       )}
                     </li>
                   ))}
                 </ul>
               )}
-            </Panel>}
-          </>
-        )}
-        {module && (
-          <Panel
-            id="settings"
-            title="Settings"
-            action={
-              can(ws, "manage") &&
-              !editing && (
-                <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
-                  Change settings
+            </Panel>
+          )}
+        </>
+      )}
+      {module && (
+        <Panel
+          id="settings"
+          title="Settings"
+          action={
+            can(ws, "manage") &&
+            !editing && (
+              <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
+                Change settings
+              </Button>
+            )
+          }
+        >
+          {editing ? (
+            <form onSubmit={save} className="grid gap-5">
+              <FieldGroup>
+                <SettingFields schema={module.settings} current={source.settings} />
+              </FieldGroup>
+              <div className="flex gap-2">
+                <Button type="submit">Save settings</Button>
+                <Button type="button" variant="ghost" onClick={() => setEditing(false)}>
+                  Cancel
                 </Button>
-              )
-            }
-          >
-            {editing ? (
-              <form onSubmit={save} className="grid gap-5">
-                <FieldGroup>
-                  <SettingFields schema={module.settings} current={source.settings} />
-                </FieldGroup>
-                <div className="flex gap-2">
-                  <Button type="submit">Save settings</Button>
-                  <Button type="button" variant="ghost" onClick={() => setEditing(false)}>
-                    Cancel
-                  </Button>
+              </div>
+            </form>
+          ) : (
+            <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[max-content_1fr]">
+              {Object.entries(module.settings.properties ?? {}).map(([k, p]) => (
+                <div key={k} className="contents">
+                  <dt className="text-muted-foreground">{p.title ?? words(k)}</dt>
+                  <dd className="break-all">{shown(source.settings[k] ?? p.default, p.pick)}</dd>
                 </div>
-              </form>
-            ) : (
-              <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[max-content_1fr]">
-                {Object.entries(module.settings.properties ?? {}).map(([k, p]) => (
-                  <div key={k} className="contents">
-                    <dt className="text-muted-foreground">{p.title ?? words(k)}</dt>
-                    <dd className="break-all">{shown(source.settings[k] ?? p.default, p.pick)}</dd>
-                  </div>
-                ))}
-              </dl>
-            )}
-          </Panel>
-        )}
+              ))}
+            </dl>
+          )}
+        </Panel>
+      )}
     </>
   );
 }
@@ -540,13 +738,20 @@ function AsksConsent({ sites, module }: { sites: string[]; module: Connector }) 
   const waits = draft.data.changes.some((c) => c.item === "consent");
   if (!heard)
     return (
-      <Panel id="on-page" title="Not showing yet" lede={`Consent is set to "${TOOLS[consent.adapter.adapter].label}", so this banner stays away.`}>
+      <Panel
+        id="on-page"
+        title="Not showing yet"
+        lede={`Consent is set to "${TOOLS[consent.adapter.adapter].label}", so this banner stays away.`}
+      >
         {can(ws, "edit") ? (
           <Button
             disabled={draft.save.isPending}
             onClick={() =>
               draft.save.mutate((cfg) => {
-                cfg.consent = { ...((cfg.consent as ConsentItem | undefined) ?? DEFAULT_CONSENT), adapter: { adapter: "api" } };
+                cfg.consent = {
+                  ...((cfg.consent as ConsentItem | undefined) ?? DEFAULT_CONSENT),
+                  adapter: { adapter: "api" },
+                };
                 return cfg;
               })
             }
@@ -559,7 +764,11 @@ function AsksConsent({ sites, module }: { sites: string[]; module: Connector }) 
       </Panel>
     );
   return (
-    <Panel id="on-page" title={waits ? "Publish to show it" : "Asking your visitors"} lede={waits ? `It shows on ${on} within a minute of publishing.` : `On ${on}.`}>
+    <Panel
+      id="on-page"
+      title={waits ? "Publish to show it" : "Asking your visitors"}
+      lede={waits ? `It shows on ${on} within a minute of publishing.` : `On ${on}.`}
+    >
       {!waits && <p className="text-sm">{module.tryIt}</p>}
       <p className={waits ? "text-sm" : "mt-3 text-sm"}>
         It asks about each choice under{" "}
@@ -570,8 +779,14 @@ function AsksConsent({ sites, module }: { sites: string[]; module: Connector }) 
       </p>
       <OwnCode module={module} />
       <Reveal label="Make other scripts wait too" className="mt-3">
-        <p className="mt-2 text-sm text-muted-foreground">Olanva holds back only what goes through it. For your developer: mark any other script on your site, such as a chat or a video, and it runs once the visitor allows what it needs.</p>
-        <CodeBox code={`<script type="text/plain" data-olanva-needs="${consent.purposes.includes("marketing") ? "marketing" : (consent.purposes[0] ?? "analytics")}" src="https://..."></script>`} label="Copy the example" />
+        <p className="mt-2 text-sm text-muted-foreground">
+          Olanva holds back only what goes through it. For your developer: mark any other script on your site, such as a
+          chat or a video, and it runs once the visitor allows what it needs.
+        </p>
+        <CodeBox
+          code={`<script type="text/plain" data-olanva-needs="${consent.purposes.includes("marketing") ? "marketing" : (consent.purposes[0] ?? "analytics")}" src="https://..."></script>`}
+          label="Copy the example"
+        />
       </Reveal>
     </Panel>
   );
@@ -590,7 +805,9 @@ function OwnCode({ module }: { module: Connector }) {
   if (!module.ownCode) return null;
   return (
     <Reveal label="Use your own design" className="mt-4">
-      <p className="mt-2 text-sm text-muted-foreground">For your developer. It goes anywhere on the site after the Olanva tag, and the plugin does the rest.</p>
+      <p className="mt-2 text-sm text-muted-foreground">
+        For your developer. It goes anywhere on the site after the Olanva tag, and the plugin does the rest.
+      </p>
       <CodeBox code={module.ownCode} label="Copy the code" />
     </Reveal>
   );
@@ -599,10 +816,20 @@ function OwnCode({ module }: { module: Connector }) {
 // B340: which sites it runs on, and how many it counted.
 function OnPage({ source, module, days }: { source: Source; module: Connector; days: SourceHealth["days"] }) {
   const { title } = module;
-  const sites = useSources().data?.filter((s) => s.type === "browser").flatMap((s) => s.origins.map((o) => o.replace(/^https?:\/\//, "")));
+  const sites = useSources()
+    .data?.filter((s) => s.type === "browser")
+    .flatMap((s) => s.origins.map((o) => o.replace(/^https?:\/\//, "")));
   if (sites && !sites.length)
     return (
-      <Panel id="on-page" title="Add your website first" lede={module.asksConsent ? "The banner comes with the Olanva tag, and no website has one yet." : `${title} is counted by the Olanva tag, and no website has one yet.`}>
+      <Panel
+        id="on-page"
+        title="Add your website first"
+        lede={
+          module.asksConsent
+            ? "The banner comes with the Olanva tag, and no website has one yet."
+            : `${title} is counted by the Olanva tag, and no website has one yet.`
+        }
+      >
         <Button asChild>
           <Link to="../../sources?do=add" relative="path">
             Add your website
@@ -612,9 +839,28 @@ function OnPage({ source, module, days }: { source: Source; module: Connector; d
     );
   if (module.asksConsent) return sites ? <AsksConsent sites={sites} module={module} /> : null;
   return (
-    <Panel id="on-page" title={source.page?.month ? `${count(source.page.month)} in 30 days` : "None counted yet"} {...(sites && { lede: `Watching ${new Intl.ListFormat("en").format(sites)}.` })}>
-      {source.page?.month ? <DayCounts title="Counted" label="Counted per day" days={days.map((d) => ({ day: d.day, count: d.received }))} /> : <p className="text-sm">{module.tryIt ?? "Open a page with it on your site and send one yourself."} It is counted here within a minute.</p>}
-      {!!source.page?.month && module.tryIt && <p className="mt-4 text-sm text-muted-foreground">To see it yourself: {module.tryIt.charAt(0).toLowerCase() + module.tryIt.slice(1)}</p>}
+    <Panel
+      id="on-page"
+      title={source.page?.month ? `${count(source.page.month)} in 30 days` : "None counted yet"}
+      {...(sites && { lede: `Watching ${new Intl.ListFormat("en").format(sites)}.` })}
+    >
+      {source.page?.month ? (
+        <DayCounts
+          title="Counted"
+          label="Counted per day"
+          days={days.map((d) => ({ day: d.day, count: d.received }))}
+        />
+      ) : (
+        <p className="text-sm">
+          {module.tryIt ?? "Open a page with it on your site and send one yourself."} It is counted here within a
+          minute.
+        </p>
+      )}
+      {!!source.page?.month && module.tryIt && (
+        <p className="mt-4 text-sm text-muted-foreground">
+          To see it yourself: {module.tryIt.charAt(0).toLowerCase() + module.tryIt.slice(1)}
+        </p>
+      )}
       <OwnCode module={module} />
     </Panel>
   );
@@ -622,17 +868,36 @@ function OnPage({ source, module, days }: { source: Source; module: Connector; d
 
 // A saved setting in words: text as it is, a list or map as lines.
 function shown(v: unknown, pick?: JsonSchema["pick"]): React.ReactNode {
-  if (pick === "colour" && typeof v === "string") return <span className="inline-flex items-center gap-2"><span aria-hidden className="size-4 rounded-sm border" style={{ background: v }} /> {v}</span>;
+  if (pick === "colour" && typeof v === "string")
+    return (
+      <span className="inline-flex items-center gap-2">
+        <span aria-hidden className="size-4 rounded-sm border" style={{ background: v }} /> {v}
+      </span>
+    );
   if (v === undefined || v === null || v === "") return <span className="text-muted-foreground">Not set</span>;
   if (typeof v === "boolean") return v ? "Yes" : "No";
   if (typeof v === "object")
-    return Object.entries(v as Record<string, unknown>)
-      .map(([a, b]) => `${a}: ${String(b)}`)
-      .join(", ") || <span className="text-muted-foreground">Not set</span>;
+    return (
+      Object.entries(v as Record<string, unknown>)
+        .map(([a, b]) => `${a}: ${String(b)}`)
+        .join(", ") || <span className="text-muted-foreground">Not set</span>
+    );
   return String(v);
 }
 
-function Panel({ id, title, lede, action, children }: { id: string; title: string; lede?: string; action?: React.ReactNode; children: React.ReactNode }) {
+function Panel({
+  id,
+  title,
+  lede,
+  action,
+  children,
+}: {
+  id: string;
+  title: string;
+  lede?: string;
+  action?: React.ReactNode;
+  children: React.ReactNode;
+}) {
   return (
     <section aria-labelledby={id} className="rounded-xl border bg-card p-5">
       <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
@@ -655,14 +920,25 @@ function Addresses({ source }: { source: Source }) {
   const qc = useQueryClient();
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
-  const health = useQuery({ queryKey: ["source-health", path, source.id], queryFn: () => get<SourceHealth>(`${path}/sources/${source.id}/health`), refetchInterval: 15_000 });
+  const health = useQuery({
+    queryKey: ["source-health", path, source.id],
+    queryFn: () => get<SourceHealth>(`${path}/sources/${source.id}/health`),
+    refetchInterval: 15_000,
+  });
   const manage = can(ws, "manage");
-  const away = (health.data?.rejections ?? []).filter((r) => r.reason.startsWith("site ")).map((r) => ({ origin: r.reason.slice(5), at: r.lastSeenAt })).filter((r) => !source.origins.includes(r.origin));
+  const away = (health.data?.rejections ?? [])
+    .filter((r) => r.reason.startsWith("site "))
+    .map((r) => ({ origin: r.reason.slice(5), at: r.lastSeenAt }))
+    .filter((r) => !source.origins.includes(r.origin));
   async function save(origins: string[], said: string) {
     setBusy(true);
     try {
       await call("PATCH", `${path}/sources/${source.id}`, { origins });
-      await Promise.all([qc.invalidateQueries({ queryKey: ["sources", path] }), qc.invalidateQueries({ queryKey: ["source-health", path, source.id] }), qc.invalidateQueries({ queryKey: ["attention", path] })]);
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["sources", path] }),
+        qc.invalidateQueries({ queryKey: ["source-health", path, source.id] }),
+        qc.invalidateQueries({ queryKey: ["attention", path] }),
+      ]);
       setText("");
       toast.success(said);
     } catch (err) {
@@ -673,16 +949,29 @@ function Addresses({ source }: { source: Source }) {
   }
   const add = (o: string) => save([...source.origins, o], `Visits to ${hostOf(o)} count from now on`);
   return (
-    <Panel id="addresses" title="Where your site lives" lede="Visits count only from these addresses, so nobody else can send you theirs.">
+    <Panel
+      id="addresses"
+      title="Where your site lives"
+      lede="Visits count only from these addresses, so nobody else can send you theirs."
+    >
       {away.length > 0 && (
         <ul aria-label="Turned away" className="mb-4 grid gap-2">
           {away.map((a) => (
-            <li key={a.origin} className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg bg-caution-soft px-4 py-3">
+            <li
+              key={a.origin}
+              className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg bg-caution-soft px-4 py-3"
+            >
               <p className="min-w-0 flex-1 basis-56">
-                <span className="font-semibold break-all">{hostOf(a.origin)}</span> has your tag, but isn&apos;t on the list. Last tried {ago(a.at)}. Add it only if it&apos;s yours.
+                <span className="font-semibold break-all">{hostOf(a.origin)}</span> has your tag, but isn&apos;t on the
+                list. Last tried {ago(a.at)}. Add it only if it&apos;s yours.
               </p>
               {manage && (
-                <Button size="sm" disabled={busy} onClick={() => void add(a.origin)} aria-label={`Add ${hostOf(a.origin)}`}>
+                <Button
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => void add(a.origin)}
+                  aria-label={`Add ${hostOf(a.origin)}`}
+                >
                   Add it
                 </Button>
               )}
@@ -695,7 +984,17 @@ function Addresses({ source }: { source: Source }) {
           <li key={o} className="flex items-center justify-between gap-3 py-1.5 pr-1.5 pl-4">
             <span className="min-w-0 py-1 break-all">{o.startsWith("http://") ? o : hostOf(o)}</span>
             {manage && source.origins.length > 1 && (
-              <Confirm title={`Stop counting ${hostOf(o)}?`} description="Visits there are turned away from now on. What already came in stays." action="Remove" onConfirm={() => void save(source.origins.filter((x) => x !== o), `Visits to ${hostOf(o)} no longer count`)}>
+              <Confirm
+                title={`Stop counting ${hostOf(o)}?`}
+                description="Visits there are turned away from now on. What already came in stays."
+                action="Remove"
+                onConfirm={() =>
+                  void save(
+                    source.origins.filter((x) => x !== o),
+                    `Visits to ${hostOf(o)} no longer count`,
+                  )
+                }
+              >
                 <Button variant="ghost" size="sm" aria-label={`Remove ${hostOf(o)}`}>
                   Remove
                 </Button>
@@ -713,7 +1012,16 @@ function Addresses({ source }: { source: Source }) {
           }}
           className="mt-3 flex flex-wrap gap-2"
         >
-          <Input value={text} onChange={(e) => setText(e.target.value)} aria-label="Another address" placeholder="www.yoursite.com" inputMode="url" autoCapitalize="off" spellCheck={false} className="min-w-0 flex-1 basis-56" />
+          <Input
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            aria-label="Another address"
+            placeholder="www.yoursite.com"
+            inputMode="url"
+            autoCapitalize="off"
+            spellCheck={false}
+            className="min-w-0 flex-1 basis-56"
+          />
           <Button type="submit" variant="outline" disabled={busy || !text.trim()}>
             Add address
           </Button>
@@ -760,14 +1068,21 @@ function CollectHost({ source }: { source: Source }) {
 
   if (source.collectHost)
     return (
-      <Confirm title="Switch back to /_e/?" description="Put the new tag on your site first. Pages still carrying the subdomain tag stop sending once you switch." action="Switch back" onConfirm={() => void save(null)}>
+      <Confirm
+        title="Switch back to /_e/?"
+        description="Put the new tag on your site first. Pages still carrying the subdomain tag stop sending once you switch."
+        action="Switch back"
+        onConfirm={() => void save(null)}
+      >
         <Button variant="link" size="sm" className="mt-1 h-auto px-0" disabled={busy}>
           Switch back to /_e/
         </Button>
       </Confirm>
     );
   const builder = BUILDERS.find((b) => base.endsWith(`.${b.suffix}`));
-  const others = [...new Set(source.origins.map((o) => new URL(o).hostname.replace(/^www\./, "")))].filter((h) => h !== base && !h.endsWith(`.${base}`));
+  const others = [...new Set(source.origins.map((o) => new URL(o).hostname.replace(/^www\./, "")))].filter(
+    (h) => h !== base && !h.endsWith(`.${base}`),
+  );
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
@@ -785,12 +1100,18 @@ function CollectHost({ source }: { source: Source }) {
         >
           <DialogHeader>
             <DialogTitle>Use a subdomain instead</DialogTitle>
-            <DialogDescription>For Shopify, Webflow, Wix, Squarespace and other sites that can&apos;t pass /_e/ on. Safari forgets returning visitors after 7 days this way.</DialogDescription>
+            <DialogDescription>
+              For Shopify, Webflow, Wix, Squarespace and other sites that can&apos;t pass /_e/ on. Safari forgets
+              returning visitors after 7 days this way.
+            </DialogDescription>
           </DialogHeader>
           {builder ? (
             <Alert>
               <TriangleAlert />
-              <AlertDescription>{base} belongs to {builder.name}, so only they can add names under it. Connect your own domain to the site first, then come back.</AlertDescription>
+              <AlertDescription>
+                {base} belongs to {builder.name}, so only they can add names under it. Connect your own domain to the
+                site first, then come back.
+              </AlertDescription>
             </Alert>
           ) : (
             <>
@@ -829,7 +1150,13 @@ function WebsiteSetup({ source }: { source: Source }) {
       const r = await call<SiteCheck>("POST", `${path}/sources/${source.id}/check`);
       setCheck(r);
       if (r.origins.every((o) => o.forward && o.tag)) toast.success("Your site is set up");
-      else if (r.origins.some((o) => !o.loads)) toast.warning(`Couldn't open ${r.origins.filter((o) => !o.loads).map((o) => hostOf(o.origin)).join(", ")}`);
+      else if (r.origins.some((o) => !o.loads))
+        toast.warning(
+          `Couldn't open ${r.origins
+            .filter((o) => !o.loads)
+            .map((o) => hostOf(o.origin))
+            .join(", ")}`,
+        );
     } catch (err) {
       showError(err);
     } finally {
@@ -847,7 +1174,9 @@ function WebsiteSetup({ source }: { source: Source }) {
           title: `${host} points to Olanva`,
           body: (
             <>
-              <p>Add this record where your domain is managed. Whoever runs Olanva also adds a certificate for {host}.</p>
+              <p>
+                Add this record where your domain is managed. Whoever runs Olanva also adds a certificate for {host}.
+              </p>
               <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 rounded-lg bg-muted/60 px-3 py-2.5 text-xs">
                 <dt className="text-muted-foreground">Type</dt>
                 <dd className="col-span-2 font-mono">{record}</dd>
@@ -855,9 +1184,14 @@ function WebsiteSetup({ source }: { source: Source }) {
                 <dd className="col-span-2 font-mono">{host.split(".")[0]}</dd>
                 <dt className="text-muted-foreground">Points to</dt>
                 <dd className="font-mono break-all">{source.collector ?? "your Olanva collector's address"}</dd>
-                <dd>{source.collector && <CopyButton value={source.collector} label="Copy where it points" text="Copy" />}</dd>
+                <dd>
+                  {source.collector && <CopyButton value={source.collector} label="Copy where it points" text="Copy" />}
+                </dd>
               </dl>
-              <p className="mt-2 text-xs text-muted-foreground">Safari forgets returning visitors after 7 days this way. A site with a Content-Security-Policy also allows {host} in it.</p>
+              <p className="mt-2 text-xs text-muted-foreground">
+                Safari forgets returning visitors after 7 days this way. A site with a Content-Security-Policy also
+                allows {host} in it.
+              </p>
               {can(ws, "manage") && <CollectHost source={source} />}
             </>
           ),
@@ -868,7 +1202,10 @@ function WebsiteSetup({ source }: { source: Source }) {
           title: "Your site passes /_e/ on to Olanva",
           body: (
             <>
-              <p>A one-time change on your site&apos;s server, made by your developer. Tracking then runs as part of your own site, so Safari and ad blockers don&apos;t cut it short.</p>
+              <p>
+                A one-time change on your site&apos;s server, made by your developer. Tracking then runs as part of your
+                own site, so Safari and ad blockers don&apos;t cut it short.
+              </p>
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 {can(ws, "edit") && <SendToEngineer />}
                 {can(ws, "manage") && <CollectHost source={source} />}
@@ -882,10 +1219,16 @@ function WebsiteSetup({ source }: { source: Source }) {
       title: "The tag is on every page",
       body: (
         <>
-          <p>Paste it before &lt;/head&gt; on every page. Or add it in your tag manager as a Custom HTML tag that fires on all pages.</p>
+          <p>
+            Paste it before &lt;/head&gt; on every page. Or add it in your tag manager as a Custom HTML tag that fires
+            on all pages.
+          </p>
           {source.tag && (
             <div className="relative mt-2">
-              <pre aria-label="Tag" className="overflow-x-auto rounded-lg bg-muted/60 py-3 pr-12 pl-3 font-mono text-xs leading-relaxed text-foreground">
+              <pre
+                aria-label="Tag"
+                className="overflow-x-auto rounded-lg bg-muted/60 py-3 pr-12 pl-3 font-mono text-xs leading-relaxed text-foreground"
+              >
                 {source.tag}
               </pre>
               <span className="absolute top-1.5 right-1.5">
@@ -923,7 +1266,11 @@ function WebsiteSetup({ source }: { source: Source }) {
     <Panel
       id="setup"
       title={arrived ? "On your site" : "Get it on your site"}
-      lede={arrived ? "Everything works. Check again after a site change." : "Three steps. Each ticks itself when Olanva sees it."}
+      lede={
+        arrived
+          ? "Everything works. Check again after a site change."
+          : "Three steps. Each ticks itself when Olanva sees it."
+      }
       action={
         can(ws, "edit") && (
           <Button variant="outline" size="sm" onClick={run} disabled={checking}>
@@ -937,11 +1284,36 @@ function WebsiteSetup({ source }: { source: Source }) {
       {check && (
         <div className="mt-5 grid gap-3 animate-in fade-in slide-in-from-top-1 duration-300">
           {check.origins.map((o) => (
-            <ul key={o.origin} aria-label={`Check of ${hostOf(o.origin)}`} className="grid gap-1.5 rounded-lg border bg-muted/40 p-3 text-sm">
+            <ul
+              key={o.origin}
+              aria-label={`Check of ${hostOf(o.origin)}`}
+              className="grid gap-1.5 rounded-lg border bg-muted/40 p-3 text-sm"
+            >
               <li className="font-medium">{hostOf(o.origin)}</li>
-              <Result ok={o.loads} yes="The page opens" no="The page didn't open. Is the address right, and is the site up?" />
-              {o.loads && <Result ok={o.tag} yes="The tag is in the page" no={arrived ? "The tag isn't in the page's code. Fine, your tag manager adds it." : "The tag isn't in the page's code. Fine if your tag manager adds it."} soft={arrived} />}
-              {o.loads && <Result ok={o.forward} yes="/_e/ reaches Olanva" no="/_e/ doesn't reach Olanva yet. That's your developer's part." />}
+              <Result
+                ok={o.loads}
+                yes="The page opens"
+                no="The page didn't open. Is the address right, and is the site up?"
+              />
+              {o.loads && (
+                <Result
+                  ok={o.tag}
+                  yes="The tag is in the page"
+                  no={
+                    arrived
+                      ? "The tag isn't in the page's code. Fine, your tag manager adds it."
+                      : "The tag isn't in the page's code. Fine if your tag manager adds it."
+                  }
+                  soft={arrived}
+                />
+              )}
+              {o.loads && (
+                <Result
+                  ok={o.forward}
+                  yes="/_e/ reaches Olanva"
+                  no="/_e/ doesn't reach Olanva yet. That's your developer's part."
+                />
+              )}
             </ul>
           ))}
         </div>
@@ -953,7 +1325,11 @@ function WebsiteSetup({ source }: { source: Source }) {
 function Result({ ok, yes, no, soft = false }: { ok: boolean; yes: string; no: string; soft?: boolean }) {
   return (
     <li className="flex items-start gap-2">
-      {ok ? <Check className="mt-0.5 size-4 shrink-0 text-flow" aria-label="Yes" /> : <X className={cn("mt-0.5 size-4 shrink-0", soft ? "text-muted-foreground" : "text-fault")} aria-label="No" />}
+      {ok ? (
+        <Check className="mt-0.5 size-4 shrink-0 text-flow" aria-label="Yes" />
+      ) : (
+        <X className={cn("mt-0.5 size-4 shrink-0", soft ? "text-muted-foreground" : "text-fault")} aria-label="No" />
+      )}
       <span className={ok ? "" : "text-muted-foreground"}>{ok ? yes : no}</span>
     </li>
   );
@@ -972,9 +1348,24 @@ function Steps({ steps }: { steps: Step[] }) {
     <ol aria-label="Setup steps" className="grid grid-cols-[minmax(0,1fr)]">
       {steps.map((s, n) => (
         <li key={s.id} className="relative flex gap-4 pb-6 last:pb-0">
-          {n < steps.length - 1 && <span aria-hidden className={cn("absolute top-7 bottom-1 left-[11px] w-0.5 transition-colors duration-500", s.done ? "bg-flow" : "bg-border")} />}
+          {n < steps.length - 1 && (
+            <span
+              aria-hidden
+              className={cn(
+                "absolute top-7 bottom-1 left-[11px] w-0.5 transition-colors duration-500",
+                s.done ? "bg-flow" : "bg-border",
+              )}
+            />
+          )}
           {s.done ? (
-            <Check className={cn("relative size-6 shrink-0 rounded-full bg-flow p-1 text-flow-foreground", fresh.has(s.id) && "animate-pop")} role="img" aria-label="Done" />
+            <Check
+              className={cn(
+                "relative size-6 shrink-0 rounded-full bg-flow p-1 text-flow-foreground",
+                fresh.has(s.id) && "animate-pop",
+              )}
+              role="img"
+              aria-label="Done"
+            />
           ) : (
             <Circle className="relative size-6 shrink-0 text-input" strokeWidth={2.5} role="img" aria-label="Not yet" />
           )}
@@ -1007,7 +1398,13 @@ function ServerSetup({ source }: { source: Source }) {
           <AlertDescription>
             <p>It&apos;s shown this once. Your developer keeps it in the server&apos;s settings, never in a page.</p>
             <InputGroup className="mt-2 max-w-md">
-              <InputGroupInput readOnly value={secret} aria-label="Secret" className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
+              <InputGroupInput
+                readOnly
+                value={secret}
+                aria-label="Secret"
+                className="font-mono text-xs"
+                onFocus={(e) => e.currentTarget.select()}
+              />
               <InputGroupAddon align="inline-end">
                 <CopyButton value={secret} label="Copy the secret" />
               </InputGroupAddon>
@@ -1015,20 +1412,41 @@ function ServerSetup({ source }: { source: Source }) {
           </AlertDescription>
         </Alert>
       )}
-      <Panel id="keys" title="For your developer" lede="Your server sends events with this key. The install page has the code." action={can(ws, "edit") && <SendToEngineer />}>
+      <Panel
+        id="keys"
+        title="For your developer"
+        lede="Your server sends events with this key. The install page has the code."
+        action={can(ws, "edit") && <SendToEngineer />}
+      >
         <Field>
           <FieldLabel htmlFor="write-key">Write key</FieldLabel>
           <InputGroup className="max-w-md">
-            <InputGroupInput id="write-key" readOnly value={source.writeKey} className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
+            <InputGroupInput
+              id="write-key"
+              readOnly
+              value={source.writeKey}
+              className="font-mono text-xs"
+              onFocus={(e) => e.currentTarget.select()}
+            />
             <InputGroupAddon align="inline-end">
               <CopyButton value={source.writeKey} label="Copy the write key" />
             </InputGroupAddon>
           </InputGroup>
-          <FieldDescription>{source.auth === "secret" ? "Each request also carries the secret, shown once when this source was added." : "This source takes events with the key alone."}</FieldDescription>
+          <FieldDescription>
+            {source.auth === "secret"
+              ? "Each request also carries the secret, shown once when this source was added."
+              : "This source takes events with the key alone."}
+          </FieldDescription>
         </Field>
       </Panel>
       <Panel id="arrived" title="What arrived">
-        <p className="text-sm">{source.lastEventAt ? `Last event ${ago(source.lastEventAt)}, ${count(source.lastDay)} in the last day.` : source.everSent ? "Quiet for over a week." : "Nothing yet. Events show here once your server sends its first one."}</p>
+        <p className="text-sm">
+          {source.lastEventAt
+            ? `Last event ${ago(source.lastEventAt)}, ${count(source.lastDay)} in the last day.`
+            : source.everSent
+              ? "Quiet for over a week."
+              : "Nothing yet. Events show here once your server sends its first one."}
+        </p>
       </Panel>
     </>
   );
@@ -1061,7 +1479,11 @@ function PhoneCountry({ source }: { source: Source }) {
     if (c === source.country) return;
     try {
       await call("PATCH", `${path}/sources/${source.id}`, { country: c });
-      toast.success(c ? `Local numbers from ${source.name} are read as ${countryName(c)}` : `${source.name} sends only numbers with a country code`);
+      toast.success(
+        c
+          ? `Local numbers from ${source.name} are read as ${countryName(c)}`
+          : `${source.name} sends only numbers with a country code`,
+      );
     } catch (err) {
       showError(err);
     }
@@ -1069,12 +1491,23 @@ function PhoneCountry({ source }: { source: Source }) {
   }
   const none = "None. Only numbers with a country code";
   return (
-    <Panel id="phones" title="Phone numbers" lede="Ad platforms match a phone number only with its country code, like +1 415 555 0107. A number typed without one, like (415) 555-0107, is read as this country.">
+    <Panel
+      id="phones"
+      title="Phone numbers"
+      lede="Ad platforms match a phone number only with its country code, like +1 415 555 0107. A number typed without one, like (415) 555-0107, is read as this country."
+    >
       <Field>
         <FieldLabel htmlFor="phone-country">Country for local numbers</FieldLabel>
         <Popover open={open} onOpenChange={setOpen}>
           <PopoverTrigger asChild>
-            <Button id="phone-country" variant="outline" role="combobox" aria-expanded={open} disabled={!can(ws, "manage")} className="w-full justify-between font-normal sm:w-80">
+            <Button
+              id="phone-country"
+              variant="outline"
+              role="combobox"
+              aria-expanded={open}
+              disabled={!can(ws, "manage")}
+              className="w-full justify-between font-normal sm:w-80"
+            >
               <span className="truncate">{source.country ? countryName(source.country) : none}</span>
               <ChevronsUpDown className="opacity-50" />
             </Button>

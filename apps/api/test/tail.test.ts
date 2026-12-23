@@ -28,7 +28,15 @@ function read(res: Response, want: number) {
         const block = buf.slice(0, i);
         buf = buf.slice(i + 2);
         if (block.includes("event: ready")) isReady();
-        if (block.includes("event: event")) got.push(JSON.parse(block.split("\n").find((l) => l.startsWith("data: "))!.slice(6)));
+        if (block.includes("event: event"))
+          got.push(
+            JSON.parse(
+              block
+                .split("\n")
+                .find((l) => l.startsWith("data: "))!
+                .slice(6),
+            ),
+          );
       }
     }
     await reader.cancel();

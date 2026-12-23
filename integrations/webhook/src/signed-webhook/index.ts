@@ -5,11 +5,28 @@ import { hmac, same } from "@olanva/plugin-kit";
 // Any vendor that signs its webhook body with HMAC-SHA256: the header, an optional prefix such as
 // "sha256=", and hex or base64. Fields are read by dotted path.
 const settings = z.object({
-  header: z.string().trim().min(1).max(100).meta({ title: "Signature header", description: "The request header that carries the signature, such as typeform-signature" }),
-  prefix: z.string().max(20).default("").meta({ title: "Signature prefix", description: "Text before the signature, such as sha256=" }),
+  header: z.string().trim().min(1).max(100).meta({
+    title: "Signature header",
+    description: "The request header that carries the signature, such as typeform-signature",
+  }),
+  prefix: z
+    .string()
+    .max(20)
+    .default("")
+    .meta({ title: "Signature prefix", description: "Text before the signature, such as sha256=" }),
   encoding: z.enum(["hex", "base64"]).default("hex").meta({ title: "Signature encoding" }),
-  event: z.string().trim().min(1).max(200).meta({ title: "Event name", description: "What each webhook becomes, such as Form Submitted" }),
-  id: z.string().trim().min(1).max(200).meta({ title: "Id field", description: "The field holding the record's id, such as event_id" }),
+  event: z
+    .string()
+    .trim()
+    .min(1)
+    .max(200)
+    .meta({ title: "Event name", description: "What each webhook becomes, such as Form Submitted" }),
+  id: z
+    .string()
+    .trim()
+    .min(1)
+    .max(200)
+    .meta({ title: "Id field", description: "The field holding the record's id, such as event_id" }),
   // The id is also the one the site's own event uses as its dedupKey, so they are one event.
   shared: z.boolean().default(false).meta({ title: "The site's own event uses this id too" }),
   timestamp: z.string().max(200).optional().meta({ title: "Time field" }),
@@ -17,9 +34,16 @@ const settings = z.object({
   phone: z.string().max(200).optional().meta({ title: "Phone field" }),
   userId: z.string().max(200).optional().meta({ title: "User id field" }),
   // The object whose fields become properties. None when absent, since a body may hold personal data.
-  properties: z.string().max(200).optional().meta({ title: "Properties from", description: "The object whose fields become the event's properties" }),
+  properties: z
+    .string()
+    .max(200)
+    .optional()
+    .meta({ title: "Properties from", description: "The object whose fields become the event's properties" }),
   // Purposes a field of the body grants (true) or denies (false), dated by the event (B59).
-  consent: z.record(z.string(), z.string().max(200)).default({}).meta({ title: "Consent fields", description: "One per line, purpose: field, such as marketing: answers.ads_ok" }),
+  consent: z
+    .record(z.string(), z.string().max(200))
+    .default({})
+    .meta({ title: "Consent fields", description: "One per line, purpose: field, such as marketing: answers.ads_ok" }),
 });
 
 export const signedWebhook = defineSource({
@@ -28,7 +52,10 @@ export const signedWebhook = defineSource({
   kind: "webhook",
   settings,
   secrets: ["signingSecret"],
-  guide: ["In the app's webhook settings, copy its signing secret, or set one", "Note the request header it puts the signature in"],
+  guide: [
+    "In the app's webhook settings, copy its signing secret, or set one",
+    "Note the request header it puts the signature in",
+  ],
   verify(h, s, secrets) {
     const secret = secrets["signingSecret"];
     if (!secret) return "no signing secret saved";
@@ -36,7 +63,9 @@ export const signedWebhook = defineSource({
     if (!sent) return "unsigned";
     if (!sent.startsWith(s.prefix)) return "bad signature";
     const given = sent.slice(s.prefix.length);
-    return same(s.encoding === "hex" ? given.toLowerCase() : given, hmac(secret, h.raw, s.encoding)) ? undefined : "bad signature";
+    return same(s.encoding === "hex" ? given.toLowerCase() : given, hmac(secret, h.raw, s.encoding))
+      ? undefined
+      : "bad signature";
   },
   hook(h, s) {
     let body: unknown;

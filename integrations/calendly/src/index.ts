@@ -13,7 +13,10 @@ const calendly = defineSource<Settings>({
   about: "Counts each booking made on your site",
   settings,
   secrets: [],
-  guide: ["Put your calendar on your site with Calendly's own embed code. A link that opens calendly.com can't be counted.", "Calendly doesn't tell your site who booked. Connect Calendly, who booked too, and it does."],
+  guide: [
+    "Put your calendar on your site with Calendly's own embed code. A link that opens calendly.com can't be counted.",
+    "Calendly doesn't tell your site who booked. Connect Calendly, who booked too, and it does.",
+  ],
 });
 
 export const olanva: Plugin = { sources: [calendly, calendlyPeople] };

@@ -5,10 +5,26 @@ import { toast } from "sonner";
 import { ChevronRight, FileSpreadsheet, Globe, Plus, Server, Webhook, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { FieldGroup } from "@/components/ui/field";
-import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemSeparator, ItemTitle } from "@/components/ui/item";
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemSeparator,
+  ItemTitle,
+} from "@/components/ui/item";
 import { TextField } from "@/components/text-field";
 import { PageHeader } from "@/app/shell";
 import { call, get, mayUse, type Connector, type RemovedSource, type Source } from "@/lib/api";
@@ -24,12 +40,34 @@ import { AppForm, NAME, useConnectors } from "./source";
 
 export const useSources = (refetchInterval?: number) => {
   const { path, ws } = useWorkspace();
-  return useQuery({ queryKey: ["sources", path], enabled: ws.role !== "reports", queryFn: () => get<{ sources: Source[] }>(`${path}/sources`).then((r) => r.sources), ...(refetchInterval && { refetchInterval }) });
+  return useQuery({
+    queryKey: ["sources", path],
+    enabled: ws.role !== "reports",
+    queryFn: () => get<{ sources: Source[] }>(`${path}/sources`).then((r) => r.sources),
+    ...(refetchInterval && { refetchInterval }),
+  });
 };
 
-const ownIcon = (s: Pick<Source, "type" | "module">): LucideIcon | undefined => (s.type === "browser" ? Globe : s.type === "server" ? Server : s.module === "signed-webhook" ? Webhook : s.module === "csv" ? FileSpreadsheet : undefined);
+const ownIcon = (s: Pick<Source, "type" | "module">): LucideIcon | undefined =>
+  s.type === "browser"
+    ? Globe
+    : s.type === "server"
+      ? Server
+      : s.module === "signed-webhook"
+        ? Webhook
+        : s.module === "csv"
+          ? FileSpreadsheet
+          : undefined;
 // Where events come from: an app by its logo, anything of their own by what it is.
-export function SourceLogo({ s, title, className }: { s: Pick<Source, "type" | "module">; title?: string | undefined; className?: string }) {
+export function SourceLogo({
+  s,
+  title,
+  className,
+}: {
+  s: Pick<Source, "type" | "module">;
+  title?: string | undefined;
+  className?: string;
+}) {
   return <Logo name={s.module ?? undefined} title={title} icon={ownIcon(s)} className={className ?? ""} />;
 }
 const host = (o: string) => o.replace(/^https?:\/\//, "");
@@ -61,7 +99,9 @@ export function Sources() {
               <Globe />
             </EmptyMedia>
             <EmptyTitle>No sources yet</EmptyTitle>
-            <EmptyDescription>Start with your website. Each visit, click and order then shows up under Live events.</EmptyDescription>
+            <EmptyDescription>
+              Start with your website. Each visit, click and order then shows up under Live events.
+            </EmptyDescription>
           </EmptyHeader>
           {can(ws, "edit") && (
             <EmptyContent>
@@ -102,7 +142,10 @@ export function Sources() {
 function Removed({ connectors }: { connectors: Connector[] | undefined }) {
   const { ws, path } = useWorkspace();
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ["sources", path, "removed"], queryFn: () => get<{ removed: RemovedSource[] }>(`${path}/sources`).then((r) => r.removed) });
+  const q = useQuery({
+    queryKey: ["sources", path, "removed"],
+    queryFn: () => get<{ removed: RemovedSource[] }>(`${path}/sources`).then((r) => r.removed),
+  });
   const [busy, setBusy] = useState(false);
   if (!q.data?.length) return null;
   async function back(s: RemovedSource) {
@@ -126,7 +169,8 @@ function Removed({ connectors }: { connectors: Connector[] | undefined }) {
             <div className="min-w-0 flex-1">
               <p className="font-medium">{sourceName(s.name)}</p>
               <p className="text-sm text-muted-foreground">
-                Removed {ago(s.removedAt)}. What it brought stays in your reports.{!s.canReturn && " Its key was deleted, so connect it again to go on."}
+                Removed {ago(s.removedAt)}. What it brought stays in your reports.
+                {!s.canReturn && " Its key was deleted, so connect it again to go on."}
               </p>
             </div>
             {s.canReturn && can(ws, "manage") && (
@@ -146,8 +190,23 @@ export function Activity({ s, className }: { s: Source; className?: string }) {
   if (s.cost)
     return (
       <span className={cn("flex items-center gap-1.5", className)}>
-        <span className={cn("size-2 rounded-full", s.cost.error ? "bg-fault" : s.cost.readAt ? "bg-flow" : "bg-muted-foreground/40")} />
-        {s.cost.error ? "Needs a look" : s.cost.spend ? <span>{money(s.cost.spend, s.cost.currency)} <span className="text-muted-foreground">in 30 days</span></span> : <span className="text-muted-foreground">{s.cost.readAt ? "No spend in 30 days" : "Reading for the first time"}</span>}
+        <span
+          className={cn(
+            "size-2 rounded-full",
+            s.cost.error ? "bg-fault" : s.cost.readAt ? "bg-flow" : "bg-muted-foreground/40",
+          )}
+        />
+        {s.cost.error ? (
+          "Needs a look"
+        ) : s.cost.spend ? (
+          <span>
+            {money(s.cost.spend, s.cost.currency)} <span className="text-muted-foreground">in 30 days</span>
+          </span>
+        ) : (
+          <span className="text-muted-foreground">
+            {s.cost.readAt ? "No spend in 30 days" : "Reading for the first time"}
+          </span>
+        )}
       </span>
     );
   if (s.asks) return <span className={cn("text-muted-foreground", className)}>Asks visitors</span>;
@@ -155,16 +214,28 @@ export function Activity({ s, className }: { s: Source; className?: string }) {
     return (
       <span className={cn("flex items-center gap-1.5", className)}>
         <span className={cn("size-2 rounded-full", s.page.month ? "bg-flow" : "bg-muted-foreground/40")} />
-        {s.page.month ? <span>{count(s.page.month)} <span className="text-muted-foreground">in 30 days</span></span> : <span className="text-muted-foreground">{s.page.at ? "None in 30 days" : "None yet"}</span>}
+        {s.page.month ? (
+          <span>
+            {count(s.page.month)} <span className="text-muted-foreground">in 30 days</span>
+          </span>
+        ) : (
+          <span className="text-muted-foreground">{s.page.at ? "None in 30 days" : "None yet"}</span>
+        )}
       </span>
     );
-  if (!s.lastEventAt) return <span className={cn("text-muted-foreground", className)}>{s.everSent ? "Quiet for over a week" : s.type === "browser" ? "Not set up yet" : "Nothing yet"}</span>;
+  if (!s.lastEventAt)
+    return (
+      <span className={cn("text-muted-foreground", className)}>
+        {s.everSent ? "Quiet for over a week" : s.type === "browser" ? "Not set up yet" : "Nothing yet"}
+      </span>
+    );
   return (
     <span className={cn("flex items-center gap-1.5", className)}>
       <span className={cn("size-2 rounded-full", s.lastDay > 0 ? "bg-flow" : "bg-muted-foreground/40")} />
       {s.lastDay > 0 ? (
         <span>
-          {count(s.lastDay)} {s.lastDay === 1 ? "event" : "events"} <span className="text-muted-foreground">in the last day</span>
+          {count(s.lastDay)} {s.lastDay === 1 ? "event" : "events"}{" "}
+          <span className="text-muted-foreground">in the last day</span>
         </span>
       ) : (
         <span className="text-muted-foreground">Last event {ago(s.lastEventAt)}</span>
@@ -199,9 +270,20 @@ export function AddSource() {
     setOpen(true);
     setParams({}, { replace: true });
   }, [asked, setOpen, setParams]);
-  const row = (Icon: LucideIcon | string, title: string, what: string, value: string, onSelect: () => void, plugin = false) => (
+  const row = (
+    Icon: LucideIcon | string,
+    title: string,
+    what: string,
+    value: string,
+    onSelect: () => void,
+    plugin = false,
+  ) => (
     <CommandItem key={value} value={value} onSelect={onSelect} className="gap-3 py-2">
-      {typeof Icon === "string" ? <Logo name={Icon} title={title} className="size-8" /> : <Logo name={undefined} icon={Icon} className="size-8" />}
+      {typeof Icon === "string" ? (
+        <Logo name={Icon} title={title} className="size-8" />
+      ) : (
+        <Logo name={undefined} icon={Icon} className="size-8" />
+      )}
       <span className="min-w-0">
         <span className="block truncate font-medium">{title}</span>
         <span className="block truncate text-xs text-muted-foreground">{what}</span>
@@ -225,12 +307,18 @@ export function AddSource() {
           <Plus /> Add source
         </Button>
       </DialogTrigger>
-      <DialogContent className={picked ? "max-h-[90dvh] overflow-y-auto sm:max-w-lg" : "gap-0 overflow-hidden p-0 sm:max-w-lg"}>
+      <DialogContent
+        className={picked ? "max-h-[90dvh] overflow-y-auto sm:max-w-lg" : "gap-0 overflow-hidden p-0 sm:max-w-lg"}
+      >
         {!picked ? (
           <>
             <DialogHeader className="px-5 pt-5 pb-3">
               <DialogTitle>Add source</DialogTitle>
-              <DialogDescription>{manage ? "Pick where events come from." : "An owner adds sites, servers and apps. You can import a file."}</DialogDescription>
+              <DialogDescription>
+                {manage
+                  ? "Pick where events come from."
+                  : "An owner adds sites, servers and apps. You can import a file."}
+              </DialogDescription>
             </DialogHeader>
             <Command label="Search sources" className="rounded-none border-t bg-card">
               <CommandInput placeholder="Search sources" value={search} onValueChange={setSearch} />
@@ -238,7 +326,9 @@ export function AddSource() {
                 <CommandEmpty className="grid justify-items-center gap-3 px-6 py-8 text-center text-sm">
                   <p>
                     <span className="font-medium">{search.trim() || "That app"} isn&apos;t listed yet.</span>
-                    <span className="mt-1 block text-muted-foreground">If it can send webhooks, connect it that way and pick the fields to keep.</span>
+                    <span className="mt-1 block text-muted-foreground">
+                      If it can send webhooks, connect it that way and pick the fields to keep.
+                    </span>
                   </p>
                   {manage && hook && (
                     <Button size="sm" variant="outline" onClick={() => setPicked({ kind: "app", module: hook })}>
@@ -247,14 +337,56 @@ export function AddSource() {
                   )}
                 </CommandEmpty>
                 <CommandGroup heading="Your own">
-                  {manage && row(Globe, "Your website", "Visits, clicks, forms and orders", "website site shop store", () => setPicked({ kind: "browser" }))}
-                  {manage && row(Server, "Your server", "Orders, sign-ups and closed sales from your backend", "server backend api", () => setPicked({ kind: "server" }))}
-                  {row(FileSpreadsheet, "A CSV file", "Customers from a spreadsheet, once", "csv file import spreadsheet", () => navigate("../import", { relative: "path" }))}
+                  {manage &&
+                    row(Globe, "Your website", "Visits, clicks, forms and orders", "website site shop store", () =>
+                      setPicked({ kind: "browser" }),
+                    )}
+                  {manage &&
+                    row(
+                      Server,
+                      "Your server",
+                      "Orders, sign-ups and closed sales from your backend",
+                      "server backend api",
+                      () => setPicked({ kind: "server" }),
+                    )}
+                  {row(
+                    FileSpreadsheet,
+                    "A CSV file",
+                    "Customers from a spreadsheet, once",
+                    "csv file import spreadsheet",
+                    () => navigate("../import", { relative: "path" }),
+                  )}
                 </CommandGroup>
                 {manage && apps.length > 0 && (
-                  <CommandGroup heading="Apps">{apps.map((c) => row(c.name, c.title, c.about ?? (c.kind === "pull" ? "Read every five minutes" : c.kind === "costs" ? "What each campaign costs, hourly" : "Sends as things happen"), `${c.title} app ${c.name}`, () => setPicked({ kind: "app", module: c }), !!c.plugin))}</CommandGroup>
+                  <CommandGroup heading="Apps">
+                    {apps.map((c) =>
+                      row(
+                        c.name,
+                        c.title,
+                        c.about ??
+                          (c.kind === "pull"
+                            ? "Read every five minutes"
+                            : c.kind === "costs"
+                              ? "What each campaign costs, hourly"
+                              : "Sends as things happen"),
+                        `${c.title} app ${c.name}`,
+                        () => setPicked({ kind: "app", module: c }),
+                        !!c.plugin,
+                      ),
+                    )}
+                  </CommandGroup>
                 )}
-                {manage && hook && <CommandGroup heading="Anything else">{row(Webhook, "Any app that sends webhooks", "Forms, payments, anything with a webhook", "webhook any other app custom", () => setPicked({ kind: "app", module: hook }))}</CommandGroup>}
+                {manage && hook && (
+                  <CommandGroup heading="Anything else">
+                    {row(
+                      Webhook,
+                      "Any app that sends webhooks",
+                      "Forms, payments, anything with a webhook",
+                      "webhook any other app custom",
+                      () => setPicked({ kind: "app", module: hook }),
+                    )}
+                  </CommandGroup>
+                )}
               </CommandList>
             </Command>
           </>
@@ -278,7 +410,8 @@ function OwnForm({ kind, onBack, onDone }: { kind: "browser" | "server"; onBack:
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     const name = String(f.get("name") ?? "").trim();
-    if (!NAME.test(name)) return showError(new Error("A name is lowercase letters, digits, - and _, starting with a letter"));
+    if (!NAME.test(name))
+      return showError(new Error("A name is lowercase letters, digits, - and _, starting with a letter"));
     // shop.example reads as https://shop.example.
     const origins = String(f.get("origins") ?? "")
       .split(/[\s,]+/)
@@ -286,10 +419,17 @@ function OwnForm({ kind, onBack, onDone }: { kind: "browser" | "server"; onBack:
       .map((o) => (/^https?:\/\//.test(o) ? o : `https://${o}`));
     setBusy(true);
     try {
-      const r = await call<{ source: { id: string; secret?: string } }>("POST", `${path}/sources`, { name, type: kind, ...(kind === "browser" && { origins }) });
+      const r = await call<{ source: { id: string; secret?: string } }>("POST", `${path}/sources`, {
+        name,
+        type: kind,
+        ...(kind === "browser" && { origins }),
+      });
       await qc.invalidateQueries({ queryKey: ["sources", path] });
       onDone();
-      void navigate(`../sources/${r.source.id}`, { relative: "path", state: r.source.secret ? { secret: r.source.secret } : null });
+      void navigate(`../sources/${r.source.id}`, {
+        relative: "path",
+        state: r.source.secret ? { secret: r.source.secret } : null,
+      });
     } catch (err) {
       showError(err);
     } finally {
@@ -300,11 +440,29 @@ function OwnForm({ kind, onBack, onDone }: { kind: "browser" | "server"; onBack:
     <form onSubmit={submit} className="grid gap-5">
       <DialogHeader>
         <DialogTitle>{kind === "browser" ? "Add your website" : "Add your server"}</DialogTitle>
-        <DialogDescription>{kind === "browser" ? "Next you get the tag for your site, and a check that it works." : "Next you get the keys your developer needs."}</DialogDescription>
+        <DialogDescription>
+          {kind === "browser"
+            ? "Next you get the tag for your site, and a check that it works."
+            : "Next you get the keys your developer needs."}
+        </DialogDescription>
       </DialogHeader>
       <FieldGroup>
-        <TextField label="Name" name="name" required defaultValue={kind === "browser" ? "web" : "backend"} hint="Lowercase, as it shows in event lists." />
-        {kind === "browser" && <TextField label="Site address" name="origins" required placeholder="yoursite.com" hint="Events are taken only from here. Add a staging site after a comma." />}
+        <TextField
+          label="Name"
+          name="name"
+          required
+          defaultValue={kind === "browser" ? "web" : "backend"}
+          hint="Lowercase, as it shows in event lists."
+        />
+        {kind === "browser" && (
+          <TextField
+            label="Site address"
+            name="origins"
+            required
+            placeholder="yoursite.com"
+            hint="Events are taken only from here. Add a staging site after a comma."
+          />
+        )}
       </FieldGroup>
       <DialogFooter>
         <Button type="button" variant="ghost" onClick={onBack}>

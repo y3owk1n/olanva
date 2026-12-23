@@ -7,7 +7,11 @@ import { call } from "@/lib/api";
 import { showError, useWorkspace } from "@/lib/workspace";
 import { Section, Shown } from "@/pages/settings";
 
-const ASK = ["Which campaign paid off best last month?", "Where do people from Singapore land, and do they buy?", "Why did sales dip last week?"];
+const ASK = [
+  "Which campaign paid off best last month?",
+  "Where do people from Singapore land, and do they buy?",
+  "Why did sales dip last week?",
+];
 
 // B326: a key an AI assistant reads the reports with.
 export function AskAssistant() {
@@ -28,7 +32,10 @@ export function AskAssistant() {
     <Section id="assistant" title="AI assistant">
       <div className="max-w-2xl rounded-xl border bg-card p-5 md:p-6">
         <p className="text-lg font-semibold">Ask about your numbers in your own words</p>
-        <p className="mt-1.5 text-muted-foreground">Connect Claude or another AI assistant to {ws.name}. It can read the reports. It can&apos;t change anything, or see who your customers are.</p>
+        <p className="mt-1.5 text-muted-foreground">
+          Connect Claude or another AI assistant to {ws.name}. It can read the reports. It can&apos;t change anything,
+          or see who your customers are.
+        </p>
         <ul className="mt-4 grid gap-1.5">
           {ASK.map((q) => (
             <li key={q} className="text-sm">
@@ -47,10 +54,17 @@ export function AskAssistant() {
                 <p className="text-sm font-medium">In Claude Code, run this once</p>
                 <CopyButton value={command} label="Copy the command" text="Copy" />
               </div>
-              <pre aria-label="Command" className="rounded-lg bg-muted/60 px-3 py-3 font-mono text-xs leading-relaxed break-all whitespace-pre-wrap">{command}</pre>
+              <pre
+                aria-label="Command"
+                className="rounded-lg bg-muted/60 px-3 py-3 font-mono text-xs leading-relaxed break-all whitespace-pre-wrap"
+              >
+                {command}
+              </pre>
             </div>
             <div className="grid gap-4">
-              <p className="text-sm text-muted-foreground">In another assistant, add an MCP server with this address, and send the key as an Authorization header.</p>
+              <p className="text-sm text-muted-foreground">
+                In another assistant, add an MCP server with this address, and send the key as an Authorization header.
+              </p>
               <Shown title="Address" value={at} note="Your Olanva must be reachable from where the assistant runs." />
               <Shown title="Authorization" value={`Bearer ${key}`} note="Shown this once. Revoke it under API keys." />
             </div>

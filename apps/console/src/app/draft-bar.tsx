@@ -19,20 +19,33 @@ import { useCatalogue } from "@/pages/destinations";
 
 // Every leaf of a config item, by its dotted path.
 function leaves(v: unknown, at = "", out = new Map<string, unknown>()): Map<string, unknown> {
-  if (v && typeof v === "object" && !Array.isArray(v) && Object.keys(v).length) for (const [k, x] of Object.entries(v)) leaves(x, at ? `${at}.${k}` : k, out);
+  if (v && typeof v === "object" && !Array.isArray(v) && Object.keys(v).length)
+    for (const [k, x] of Object.entries(v)) leaves(x, at ? `${at}.${k}` : k, out);
   else if (at) out.set(at, v);
   return out;
 }
 
-const TOP: Record<string, string> = { enabled: "Sending", module: "Tool", connection: "Saved credentials", purposes: "Consent purposes", name: "Name" };
-const words = (k: string) => k.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]/g, " ").replace(/^./, (c) => c.toUpperCase());
+const TOP: Record<string, string> = {
+  enabled: "Sending",
+  module: "Tool",
+  connection: "Saved credentials",
+  purposes: "Consent purposes",
+  name: "Name",
+};
+const words = (k: string) =>
+  k
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .replace(/[_-]/g, " ")
+    .replace(/^./, (c) => c.toUpperCase());
 
 // A field as the marketer sees it on its own screen: a setting's title, not its key.
 function fieldLabel(path: string, module: Module | undefined): string {
   const [head, ...rest] = path.split(".");
   if (!rest.length) return TOP[head!] ?? words(head!);
-  if ((head === "settings" || head === "secrets") && rest.length === 1) return module?.settings.properties?.[rest[0]!]?.title ?? words(rest[0]!);
-  if (head === "events") return `${rest[0] === "*" ? "Every other event" : rest[0]}: ${rest.slice(1).map(words).join(" ").toLowerCase() || "sent"}`;
+  if ((head === "settings" || head === "secrets") && rest.length === 1)
+    return module?.settings.properties?.[rest[0]!]?.title ?? words(rest[0]!);
+  if (head === "events")
+    return `${rest[0] === "*" ? "Every other event" : rest[0]}: ${rest.slice(1).map(words).join(" ").toLowerCase() || "sent"}`;
   return [head!, ...rest].map(words).join(" › ");
 }
 
@@ -60,8 +73,16 @@ function Fields({ c, module }: { c: Change; module: Module | undefined }) {
           <dt className="text-muted-foreground">{fieldLabel(p, module)}</dt>
           <dd className="flex min-w-0 flex-wrap items-baseline gap-x-2">
             {was.has(p) && <del className="break-all text-muted-foreground">{show(p, was.get(p))}</del>}
-            {was.has(p) && now.has(p) && <span aria-hidden className="text-muted-foreground">to</span>}
-            {now.has(p) ? <ins className="font-medium break-all no-underline">{show(p, now.get(p))}</ins> : <span className="text-muted-foreground">removed</span>}
+            {was.has(p) && now.has(p) && (
+              <span aria-hidden className="text-muted-foreground">
+                to
+              </span>
+            )}
+            {now.has(p) ? (
+              <ins className="font-medium break-all no-underline">{show(p, now.get(p))}</ins>
+            ) : (
+              <span className="text-muted-foreground">removed</span>
+            )}
           </dd>
         </div>
       ))}
@@ -108,11 +129,22 @@ function Published({ version }: { version: number }) {
       role="status"
       className={cn(
         "flex items-center gap-3 rounded-xl bg-flow px-4 py-3 text-sm text-flow-foreground shadow-[0_12px_32px_-12px_rgb(28_117_112/0.55)] duration-300",
-        leaving ? "animate-out fade-out slide-out-to-bottom-3 [animation-fill-mode:forwards]" : "animate-in fade-in slide-in-from-bottom-3",
+        leaving
+          ? "animate-out fade-out slide-out-to-bottom-3 [animation-fill-mode:forwards]"
+          : "animate-in fade-in slide-in-from-bottom-3",
       )}
     >
       <span className="grid size-6 shrink-0 place-items-center rounded-full bg-flow-foreground/20">
-        <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <svg
+          viewBox="0 0 24 24"
+          className="size-4"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={3}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden
+        >
           <path d="M5 12.5l4.5 4.5L19 7" pathLength={1} strokeDasharray="1" className="animate-draw" />
         </svg>
       </span>
@@ -155,10 +187,18 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
     seen.current = { path, revision: d.revision };
     if (!prev || prev.path !== path || d.revision <= prev.revision) return;
     setBumped(d.revision);
-    if (!reduced()) bar.current?.animate([{ transform: "none" }, { transform: "translateY(-4px)", offset: 0.3 }, { transform: "none" }], { duration: 420, easing: "cubic-bezier(0.23, 1, 0.32, 1)" });
+    if (!reduced())
+      bar.current?.animate(
+        [{ transform: "none" }, { transform: "translateY(-4px)", offset: 0.3 }, { transform: "none" }],
+        { duration: 420, easing: "cubic-bezier(0.23, 1, 0.32, 1)" },
+      );
   }, [path, d]);
   const touchesDestinations = !!d?.changes.some((c) => c.item.startsWith("destinations."));
-  const preview = useQuery({ queryKey: ["preview", path, d?.revision], queryFn: () => get<Preview>(`${path}/preview`), enabled: touchesDestinations });
+  const preview = useQuery({
+    queryKey: ["preview", path, d?.revision],
+    queryFn: () => get<Preview>(`${path}/preview`),
+    enabled: touchesDestinations,
+  });
   if (!d || d.changes.length === 0) return null;
 
   // One that still needs something can't go live, so it waits without holding up the rest (B293).
@@ -166,10 +206,14 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
   const chosen = (x: typeof d) => x.changes.filter((c) => !left.has(c.item) && !x.unfinished[c.item]);
   const picked = chosen(d);
   // B136: payloads the draft would send that fail the vendor's checks.
-  const issues = (preview.data?.destinations ?? []).filter((p) => picked.some((c) => c.item === `destinations.${p.name}`)).reduce((n, p) => n + p.issues, 0);
+  const issues = (preview.data?.destinations ?? [])
+    .filter((p) => picked.some((c) => c.item === `destinations.${p.name}`))
+    .reduce((n, p) => n + p.issues, 0);
   const waiting = picked.filter((c) => needsApproval(d, c) && c.approvedBy.length === 0);
   const mayApprove = ws.approver && can(ws, "edit");
-  const toApprove = picked.filter((c) => needsApproval(d, c) && !c.editedBy.includes(me.email) && !c.approvedBy.includes(me.email));
+  const toApprove = picked.filter(
+    (c) => needsApproval(d, c) && !c.editedBy.includes(me.email) && !c.approvedBy.includes(me.email),
+  );
 
   async function run<T>(fn: () => Promise<T>, done: (r: T) => void) {
     setBusy(true);
@@ -187,9 +231,16 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
     if (issues > 0 && !confirming) return setConfirming(true);
     setConfirming(false);
     return run(
-      () => call<{ version: number }>("POST", `${path}/publish`, { items: picked.map((c) => c.item), ...(note.trim() ? { note: note.trim() } : {}) }),
+      () =>
+        call<{ version: number }>("POST", `${path}/publish`, {
+          items: picked.map((c) => c.item),
+          ...(note.trim() ? { note: note.trim() } : {}),
+        }),
       (r) => {
-        onPublished(r.version, picked.map((c) => c.item));
+        onPublished(
+          r.version,
+          picked.map((c) => c.item),
+        );
         setOpen(false);
         setNote("");
         setLeft(new Set());
@@ -206,7 +257,11 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
   // B223: back to how the live version has it.
   const discard = (items?: Change[]) =>
     run(
-      () => call("POST", `${path}/draft/discard`, { revision: d.revision, ...(items && { items: items.map((c) => c.item) }) }),
+      () =>
+        call("POST", `${path}/draft/discard`, {
+          revision: d.revision,
+          ...(items && { items: items.map((c) => c.item) }),
+        }),
       () => {
         toast.success(items ? `Discarded ${title(items[0]!)}` : "Discarded every unpublished change");
         setLeft(new Set());
@@ -219,7 +274,9 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
       () => call<{ conflicts: string[] }>("POST", `${path}/draft/rebase`),
       (r) =>
         r.conflicts.length
-          ? toast.warning("Your draft now has the live version. Your edits were kept where both changed", { description: r.conflicts.map((i) => itemLabel(i, called)).join(", ") })
+          ? toast.warning("Your draft now has the live version. Your edits were kept where both changed", {
+              description: r.conflicts.map((i) => itemLabel(i, called)).join(", "),
+            })
           : toast.success("Your draft now has the live version"),
     );
 
@@ -255,128 +312,190 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
             : "Nothing goes live until you publish";
 
   const panel = (
-          <div className="max-h-[min(70dvh,44rem)] overflow-y-auto overscroll-contain bg-card px-4 py-5 text-card-foreground md:px-6">
-            {d.rebaseNeeded && (
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-caution/40 bg-caution-soft px-4 py-3 text-sm">
-                <p className="flex items-center gap-2">
-                  <GitBranch className="size-4 text-caution" />
-                  Version {d.published} went live after this draft started. Bring it in before you publish.
-                </p>
-                <Button variant="outline" size="sm" disabled={busy || !can(ws, "edit")} onClick={rebase}>
-                  Bring in the live version
-                </Button>
-              </div>
-            )}
-            <ul className="grid grid-cols-[minmax(0,1fr)] gap-4">
-              {d.changes.map((c) => (
-                <li key={c.item} className="flex items-start gap-3">
-                  <Checkbox
-                    id={`pick-${c.item}`}
-                    checked={!left.has(c.item) && !waits(c)}
-                    disabled={!!waits(c)}
-                    onCheckedChange={(on) =>
-                      setLeft((x) => {
-                        const n = new Set(x);
-                        if (on) n.delete(c.item);
-                        else n.add(c.item);
-                        return n;
-                      })
-                    }
-                    className="mt-0.5"
-                    aria-label={`Publish ${itemLabel(c.item, called)}`}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <label htmlFor={`pick-${c.item}`} className="flex flex-wrap items-center gap-2">
-                      <span className="font-medium">{title(c)}</span>
-                      <Badge variant={c.change === "removed" ? "destructive" : "secondary"}>{CHANGE[c.change]}</Badge>
-                    </label>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      By {c.editedBy.join(", ") || "someone"}
-                      {needsApproval(d, c) && (c.approvedBy.length ? `. Approved by ${c.approvedBy.join(", ")}` : others(c).length ? `. Waiting for ${others(c).join(" or ")}` : ". No one else can approve it")}
-                    </p>
-                    {waits(c) && (
-                      <p className="mt-1 flex flex-wrap items-baseline gap-x-2 text-sm">
-                        <span>{c.item.startsWith("audiences.") ? `Waits for ${waits(c)!.join(" and ")}.` : `Still needs ${waits(c)!.join(" and ")}.`}</span>
-                        {c.item.startsWith("destinations.") && (
-                          <Link to={`${here}/${c.item.replace(".", "/")}`} onClick={() => setOpen(false)} className="font-medium underline underline-offset-4">
-                            Finish it
-                          </Link>
-                        )}
-                      </p>
-                    )}
-                    <Fields c={c} module={moduleOf(c)} />
-                  </div>
-                  {can(ws, "edit") && (
-                    <Confirm title={`Discard ${title(c)}?`} description={c.change === "added" ? "It was never live, so it goes away." : "It goes back to how it is live now."} action="Discard" onConfirm={() => discard([c])}>
-                      <Button variant="ghost" size="sm" disabled={busy} className="shrink-0 text-muted-foreground" aria-label={`Discard ${title(c)}`}>
-                        <Undo2 /> Discard
-                      </Button>
-                    </Confirm>
+    <div className="max-h-[min(70dvh,44rem)] overflow-y-auto overscroll-contain bg-card px-4 py-5 text-card-foreground md:px-6">
+      {d.rebaseNeeded && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-caution/40 bg-caution-soft px-4 py-3 text-sm">
+          <p className="flex items-center gap-2">
+            <GitBranch className="size-4 text-caution" />
+            Version {d.published} went live after this draft started. Bring it in before you publish.
+          </p>
+          <Button variant="outline" size="sm" disabled={busy || !can(ws, "edit")} onClick={rebase}>
+            Bring in the live version
+          </Button>
+        </div>
+      )}
+      <ul className="grid grid-cols-[minmax(0,1fr)] gap-4">
+        {d.changes.map((c) => (
+          <li key={c.item} className="flex items-start gap-3">
+            <Checkbox
+              id={`pick-${c.item}`}
+              checked={!left.has(c.item) && !waits(c)}
+              disabled={!!waits(c)}
+              onCheckedChange={(on) =>
+                setLeft((x) => {
+                  const n = new Set(x);
+                  if (on) n.delete(c.item);
+                  else n.add(c.item);
+                  return n;
+                })
+              }
+              className="mt-0.5"
+              aria-label={`Publish ${itemLabel(c.item, called)}`}
+            />
+            <div className="min-w-0 flex-1">
+              <label htmlFor={`pick-${c.item}`} className="flex flex-wrap items-center gap-2">
+                <span className="font-medium">{title(c)}</span>
+                <Badge variant={c.change === "removed" ? "destructive" : "secondary"}>{CHANGE[c.change]}</Badge>
+              </label>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                By {c.editedBy.join(", ") || "someone"}
+                {needsApproval(d, c) &&
+                  (c.approvedBy.length
+                    ? `. Approved by ${c.approvedBy.join(", ")}`
+                    : others(c).length
+                      ? `. Waiting for ${others(c).join(" or ")}`
+                      : ". No one else can approve it")}
+              </p>
+              {waits(c) && (
+                <p className="mt-1 flex flex-wrap items-baseline gap-x-2 text-sm">
+                  <span>
+                    {c.item.startsWith("audiences.")
+                      ? `Waits for ${waits(c)!.join(" and ")}.`
+                      : `Still needs ${waits(c)!.join(" and ")}.`}
+                  </span>
+                  {c.item.startsWith("destinations.") && (
+                    <Link
+                      to={`${here}/${c.item.replace(".", "/")}`}
+                      onClick={() => setOpen(false)}
+                      className="font-medium underline underline-offset-4"
+                    >
+                      Finish it
+                    </Link>
                   )}
-                </li>
-              ))}
-            </ul>
-            {d.warnings.length > 0 && (
-              <ul aria-label="Before you publish" className="mt-5 grid gap-2">
-                {d.warnings.map((w) => (
-                  <li key={w.item} className="flex gap-2 rounded-md border border-caution/40 bg-caution-soft px-3 py-2 text-sm">
-                    <AlertTriangle className="mt-0.5 size-4 shrink-0 text-caution" />
-                    <span>
-                      <span className="font-medium">{itemLabel(w.item, called)}.</span> {w.message}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {preview.data && preview.data.destinations.length > 0 && <PreviewList p={preview.data} catalogue={catalogue.data ?? []} />}
-            <div className="mt-5 flex flex-wrap items-center gap-2">
-              <Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} placeholder="Note for the history (optional)" aria-label="Publish note" className="min-w-0 flex-1 basis-60" />
-              {can(ws, "edit") && d.changes.length > 1 && (
-                <Confirm title={`Discard all ${d.changes.length} changes?`} description="Everything goes back to how it is live now. This can't be undone." action="Discard all" onConfirm={() => discard()}>
-                  <Button variant="outline" disabled={busy} className="text-fault hover:text-fault">
-                    Discard all
-                  </Button>
-                </Confirm>
+                </p>
               )}
+              <Fields c={c} module={moduleOf(c)} />
             </div>
-          </div>
+            {can(ws, "edit") && (
+              <Confirm
+                title={`Discard ${title(c)}?`}
+                description={
+                  c.change === "added" ? "It was never live, so it goes away." : "It goes back to how it is live now."
+                }
+                action="Discard"
+                onConfirm={() => discard([c])}
+              >
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={busy}
+                  className="shrink-0 text-muted-foreground"
+                  aria-label={`Discard ${title(c)}`}
+                >
+                  <Undo2 /> Discard
+                </Button>
+              </Confirm>
+            )}
+          </li>
+        ))}
+      </ul>
+      {d.warnings.length > 0 && (
+        <ul aria-label="Before you publish" className="mt-5 grid gap-2">
+          {d.warnings.map((w) => (
+            <li
+              key={w.item}
+              className="flex gap-2 rounded-md border border-caution/40 bg-caution-soft px-3 py-2 text-sm"
+            >
+              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-caution" />
+              <span>
+                <span className="font-medium">{itemLabel(w.item, called)}.</span> {w.message}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {preview.data && preview.data.destinations.length > 0 && (
+        <PreviewList p={preview.data} catalogue={catalogue.data ?? []} />
+      )}
+      <div className="mt-5 flex flex-wrap items-center gap-2">
+        <Input
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          maxLength={500}
+          placeholder="Note for the history (optional)"
+          aria-label="Publish note"
+          className="min-w-0 flex-1 basis-60"
+        />
+        {can(ws, "edit") && d.changes.length > 1 && (
+          <Confirm
+            title={`Discard all ${d.changes.length} changes?`}
+            description="Everything goes back to how it is live now. This can't be undone."
+            action="Discard all"
+            onConfirm={() => discard()}
+          >
+            <Button variant="outline" disabled={busy} className="text-fault hover:text-fault">
+              Discard all
+            </Button>
+          </Confirm>
+        )}
+      </div>
+    </div>
   );
   const strip = (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 md:px-5">
-          <p className={cn("min-w-0 flex-1 text-sm", plain ? "sm:basis-56" : "basis-56")}>
-            <span className="font-semibold">
-              <span key={d.revision} className={cn("inline-block tabular-nums", bumped === d.revision && "animate-pop")}>
-                {d.changes.length}
-              </span>{" "}
-              {d.changes.length === 1 ? "unpublished change" : "unpublished changes"}
-            </span>
-            <span className={cn("opacity-80", plain && "max-sm:sr-only")}>. {status}</span>
-          </p>
-          <div className="ml-auto flex shrink-0 items-center gap-2">
-          <Button variant="ghost" size="sm" className="text-draft-foreground hover:bg-white/10 hover:text-draft-foreground" onClick={() => setOpen((o) => !o)}>
-            {open ? <ChevronDown /> : <ChevronUp />}
-            <span>
-              {open ? "Hide" : "Review"}
-              <span className={cn(plain && "max-sm:sr-only")}> changes</span>
-            </span>
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 md:px-5">
+      <p className={cn("min-w-0 flex-1 text-sm", plain ? "sm:basis-56" : "basis-56")}>
+        <span className="font-semibold">
+          <span key={d.revision} className={cn("inline-block tabular-nums", bumped === d.revision && "animate-pop")}>
+            {d.changes.length}
+          </span>{" "}
+          {d.changes.length === 1 ? "unpublished change" : "unpublished changes"}
+        </span>
+        <span className={cn("opacity-80", plain && "max-sm:sr-only")}>. {status}</span>
+      </p>
+      <div className="ml-auto flex shrink-0 items-center gap-2">
+        <Button
+          variant="ghost"
+          size="sm"
+          className="text-draft-foreground hover:bg-white/10 hover:text-draft-foreground"
+          onClick={() => setOpen((o) => !o)}
+        >
+          {open ? <ChevronDown /> : <ChevronUp />}
+          <span>
+            {open ? "Hide" : "Review"}
+            <span className={cn(plain && "max-sm:sr-only")}> changes</span>
+          </span>
+        </Button>
+        {stuck && ws.role === "owner" && (
+          <Button
+            asChild
+            variant="ghost"
+            size="sm"
+            className="text-draft-foreground hover:bg-white/10 hover:text-draft-foreground"
+          >
+            <Link to={`${path}/settings`}>Settings</Link>
           </Button>
-          {stuck && ws.role === "owner" && (
-            <Button asChild variant="ghost" size="sm" className="text-draft-foreground hover:bg-white/10 hover:text-draft-foreground">
-              <Link to={`${path}/settings`}>Settings</Link>
-            </Button>
-          )}
-          {mayApprove && toApprove.length > 0 && (
-            <Button variant="secondary" size="sm" disabled={busy} onClick={approve}>
-              Approve {plural(toApprove.length, "change")}
-            </Button>
-          )}
-          {can(ws, "edit") && (
-            <Button size="sm" className="bg-draft-foreground text-damson hover:bg-draft-foreground/90" disabled={busy || picked.length === 0 || d.rebaseNeeded || waiting.length > 0} onClick={publish}>
-              {confirming ? `Publish with ${plural(issues, "issue")}` : picked.length === d.changes.length ? "Publish" : `Publish ${picked.length} of ${d.changes.length}`}
-            </Button>
-          )}
-          </div>
-        </div>
+        )}
+        {mayApprove && toApprove.length > 0 && (
+          <Button variant="secondary" size="sm" disabled={busy} onClick={approve}>
+            Approve {plural(toApprove.length, "change")}
+          </Button>
+        )}
+        {can(ws, "edit") && (
+          <Button
+            size="sm"
+            className="bg-draft-foreground text-damson hover:bg-draft-foreground/90"
+            disabled={busy || picked.length === 0 || d.rebaseNeeded || waiting.length > 0}
+            onClick={publish}
+          >
+            {confirming
+              ? `Publish with ${plural(issues, "issue")}`
+              : picked.length === d.changes.length
+                ? "Publish"
+                : `Publish ${picked.length} of ${d.changes.length}`}
+          </Button>
+        )}
+      </div>
+    </div>
   );
   // Open, the changes grow up out of the bar in a dialog laid over it, so the page behind dims and holds still.
   // Kept after close, so the panel folds back to where it opened.
@@ -384,8 +503,14 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
   const at = placed.current;
 
   return (
-    <section ref={bar} aria-label="Unpublished changes" className="animate-in fade-in slide-in-from-bottom-4 duration-300">
-      <div className="overflow-hidden rounded-xl bg-damson text-draft-foreground shadow-[0_12px_32px_-12px_rgb(47_36_40/0.45)]">{strip}</div>
+    <section
+      ref={bar}
+      aria-label="Unpublished changes"
+      className="animate-in fade-in slide-in-from-bottom-4 duration-300"
+    >
+      <div className="overflow-hidden rounded-xl bg-damson text-draft-foreground shadow-[0_12px_32px_-12px_rgb(47_36_40/0.45)]">
+        {strip}
+      </div>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent
           showCloseButton={false}
@@ -403,16 +528,26 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
 }
 
 type Side = { skip: string } | { payload: unknown; issues: { field: string; message: string }[] } | null;
-type Preview = { destinations: { name: string; module: string; issues: number; events: { eventId: string; event: string; published: Side; draft: Side }[] }[] };
+type Preview = {
+  destinations: {
+    name: string;
+    module: string;
+    issues: number;
+    events: { eventId: string; event: string; published: Side; draft: Side }[];
+  }[];
+};
 
-const shown = (s: Side) => (s === null ? "Not sent" : "skip" in s ? `Held back, ${heldBecause(s.skip)}` : JSON.stringify(s.payload, null, 2));
+const shown = (s: Side) =>
+  s === null ? "Not sent" : "skip" in s ? `Held back, ${heldBecause(s.skip)}` : JSON.stringify(s.payload, null, 2);
 
 // B126: what each changed destination would get for its recent events, before and after.
 function PreviewList({ p, catalogue }: { p: Preview; catalogue: Module[] }) {
   return (
     <section aria-label="Preview" className="mt-6">
       <h3 className="text-sm font-semibold">Preview on recent events</h3>
-      <p className="text-xs text-muted-foreground">Nothing is sent from here. An issue is an event the tool would refuse.</p>
+      <p className="text-xs text-muted-foreground">
+        Nothing is sent from here. An issue is an event the tool would refuse.
+      </p>
       <div className="mt-2 grid grid-cols-[minmax(0,1fr)] gap-2">
         {p.destinations.map((d) => (
           <Collapsible key={d.name} className="rounded-md border">
@@ -445,13 +580,19 @@ function PreviewList({ p, catalogue }: { p: Preview; catalogue: Module[] }) {
                     <div className="grid grid-cols-[minmax(0,1fr)] gap-2 md:grid-cols-2">
                       <div>
                         <p className="mb-1 text-xs text-muted-foreground">Now</p>
-                        <pre className="max-h-60 overflow-auto rounded bg-muted p-2 font-mono text-xs" aria-label={`Published payload for ${e.event}`}>
+                        <pre
+                          className="max-h-60 overflow-auto rounded bg-muted p-2 font-mono text-xs"
+                          aria-label={`Published payload for ${e.event}`}
+                        >
                           {shown(e.published)}
                         </pre>
                       </div>
                       <div>
                         <p className="mb-1 text-xs text-muted-foreground">After publishing</p>
-                        <pre className="max-h-60 overflow-auto rounded bg-muted p-2 font-mono text-xs" aria-label={`Draft payload for ${e.event}`}>
+                        <pre
+                          className="max-h-60 overflow-auto rounded bg-muted p-2 font-mono text-xs"
+                          aria-label={`Draft payload for ${e.event}`}
+                        >
                           {shown(e.draft)}
                         </pre>
                       </div>

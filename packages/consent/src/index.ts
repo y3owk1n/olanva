@@ -45,10 +45,12 @@ export type CmpState =
   | { adapter: "onetrust"; groups: string[] }
   | { adapter: "cookiebot"; consent: Record<string, boolean> };
 
-const every = <T>(map: Record<string, T[]>, purposes: string[], has: (x: T) => boolean) => purposes.filter((p) => (map[p]?.length ? map[p]!.every(has) : false));
+const every = <T>(map: Record<string, T[]>, purposes: string[], has: (x: T) => boolean) =>
+  purposes.filter((p) => (map[p]?.length ? map[p]!.every(has) : false));
 
 // One section's fields, whether the CMP gives an array of segments (the GPP spec) or one object (IAB's library).
-const fields = (v: unknown): Record<string, unknown> => (Array.isArray(v) ? Object.assign({}, ...v) : ((v as Record<string, unknown>) ?? {}));
+const fields = (v: unknown): Record<string, unknown> =>
+  Array.isArray(v) ? Object.assign({}, ...v) : ((v as Record<string, unknown>) ?? {});
 
 // TCF purpose bits as GPP gives them: booleans or 0 and 1, purpose 1 first.
 const bit = (v: unknown, id: number) => (Array.isArray(v) ? v[id - 1] === true || v[id - 1] === 1 : false);
@@ -60,7 +62,9 @@ const US_OPT_OUTS = ["SaleOptOut", "SharingOptOut", "TargetedAdvertisingOptOut",
 // targeted advertising (1 means opted out). A choice, though the rest of the state is a default.
 export function optedOut(p: Policy, s: CmpState): string[] {
   if (s.adapter !== "gpp" || p.adapter.adapter !== "gpp") return [];
-  const us = Object.entries(s.sections).filter(([k]) => k.startsWith("us")).map(([, v]) => fields(v));
+  const us = Object.entries(s.sections)
+    .filter(([k]) => k.startsWith("us"))
+    .map(([, v]) => fields(v));
   return us.some((f) => US_OPT_OUTS.some((k) => f[k] === 1)) ? p.adapter.optOut : [];
 }
 
@@ -100,7 +104,11 @@ export function fromCmp(p: Policy, s: CmpState): string[] {
 // (prd/research.md). The workspace edits it from there.
 const STARTS: Record<string, Record<string, (number | string)[]>> = {
   tcf: { analytics: [1, 8], marketing: [1, 3, 4], personalization: [1, 5, 6] },
-  gcm: { analytics: ["analytics_storage"], marketing: ["ad_storage", "ad_user_data", "ad_personalization"], personalization: ["personalization_storage"] },
+  gcm: {
+    analytics: ["analytics_storage"],
+    marketing: ["ad_storage", "ad_user_data", "ad_personalization"],
+    personalization: ["personalization_storage"],
+  },
   onetrust: { analytics: ["C0002"], marketing: ["C0004"], personalization: ["C0003"] },
   cookiebot: { analytics: ["statistics"], marketing: ["marketing"], personalization: ["preferences"] },
 };
@@ -110,5 +118,7 @@ export function startAdapter(kind: Adapter["adapter"], purposes: string[]): Adap
   if (kind === "none") return { adapter: "none", granted: [] };
   const start = STARTS[kind === "gpp" ? "tcf" : kind]!;
   const map = Object.fromEntries(purposes.filter((p) => start[p]).map((p) => [p, start[p]!]));
-  return kind === "gpp" ? { adapter: "gpp", map: map as Record<string, number[]>, optOut: purposes.filter((p) => p === "marketing") } : ({ adapter: kind, map } as Adapter);
+  return kind === "gpp"
+    ? { adapter: "gpp", map: map as Record<string, number[]>, optOut: purposes.filter((p) => p === "marketing") }
+    : ({ adapter: kind, map } as Adapter);
 }

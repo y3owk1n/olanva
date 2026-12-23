@@ -9,6 +9,11 @@ export type Permission = (typeof PERMISSIONS)[number];
 
 export function asksFor(modules: Pick<Manifest["modules"][number], "kind" | "personal" | "browser">[]): Permission[] {
   const out = modules.filter((m) => m.kind === "destination");
-  const asked = { send: out.length > 0, bring: out.length < modules.length, personal: out.some((m) => m.personal), script: modules.some((m) => m.browser) };
+  const asked = {
+    send: out.length > 0,
+    bring: out.length < modules.length,
+    personal: out.some((m) => m.personal),
+    script: modules.some((m) => m.browser),
+  };
   return PERMISSIONS.filter((p) => asked[p]);
 }

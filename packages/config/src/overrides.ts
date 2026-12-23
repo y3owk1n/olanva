@@ -15,7 +15,8 @@ function put(root: Node, path: string, value: unknown): void {
   if (keys.includes("__proto__")) return;
   let node = root;
   keys.slice(0, -1).forEach((k, i) => {
-    if (!Object.hasOwn(node, k) || node[k] === null || typeof node[k] !== "object") node[k] = /^\d+$/.test(keys[i + 1]!) ? [] : {};
+    if (!Object.hasOwn(node, k) || node[k] === null || typeof node[k] !== "object")
+      node[k] = /^\d+$/.test(keys[i + 1]!) ? [] : {};
     node = node[k] as Node;
   });
   node[keys.at(-1)!] = value;
@@ -64,7 +65,11 @@ function transform(v: unknown, t: Transform, event: unknown): unknown {
     case "pick": {
       // From the value when it is a list, else from the event's products.
       const list = Array.isArray(v) ? v : at(event, "properties.products");
-      return Array.isArray(list) ? list.map((p) => (p !== null && typeof p === "object" ? (p as Node)[t.field] : undefined)).filter((x) => x !== undefined) : undefined;
+      return Array.isArray(list)
+        ? list
+            .map((p) => (p !== null && typeof p === "object" ? (p as Node)[t.field] : undefined))
+            .filter((x) => x !== undefined)
+        : undefined;
     }
   }
 }

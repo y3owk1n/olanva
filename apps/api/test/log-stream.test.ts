@@ -32,15 +32,23 @@ test("B314 both logs are sent on as they are written, in order, and nothing is l
   await boss.post("/api/v1/groups", { name: "Acme" });
   await w.users.eva!.put(`${w.path}/settings`, { name: "Fern" });
   let ahead = 60_000;
-  const run = () => streamLog({ db: own.t.db, now: () => new Date(Date.now() + ahead), secretKey: own.secretKey, fetch: there });
+  const run = () =>
+    streamLog({ db: own.t.db, now: () => new Date(Date.now() + ahead), secretKey: own.secretKey, fetch: there });
   up = false;
   expect(await run()).toBe(0);
-  expect((await boss.get("/api/v1/security-log/stream")).body.stream).toMatchObject({ lastError: "it answered 503: busy", waiting: 3 });
+  expect((await boss.get("/api/v1/security-log/stream")).body.stream).toMatchObject({
+    lastError: "it answered 503: busy",
+    waiting: 3,
+  });
   up = true;
   ahead += 60_000;
   expect(await run()).toBe(3);
   expect(got[0]!.headers.get("dd-api-key")).toBe("k-1");
-  expect(got[0]!.entries.map((e) => [e.action, e.who, e.workspace])).toEqual([["log.stream", boss.email, null], ["group.add", boss.email, null], ["settings", w.users.eva!.email, "Fern"]]);
+  expect(got[0]!.entries.map((e) => [e.action, e.who, e.workspace])).toEqual([
+    ["log.stream", boss.email, null],
+    ["group.add", boss.email, null],
+    ["settings", w.users.eva!.email, "Fern"],
+  ]);
   // Each once, and its key is never shown again.
   expect(await run()).toBe(0);
   expect(JSON.stringify((await boss.get("/api/v1/security-log/stream")).body)).not.toContain("k-1");

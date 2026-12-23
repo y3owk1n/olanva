@@ -2,7 +2,18 @@ import { and, asc, desc, eq, gte, lt, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
-import { cspReports, deliveries, drafts, events, replays, sources, violations, warehouseState, workspaces, type Tx } from "@olanva/db";
+import {
+  cspReports,
+  deliveries,
+  drafts,
+  events,
+  replays,
+  sources,
+  violations,
+  warehouseState,
+  workspaces,
+  type Tx,
+} from "@olanva/db";
 import { configSchema, route, type Config, type Unrouted } from "@olanva/config";
 import { commerce, STANDARD_EVENTS } from "@olanva/spec";
 import type { DestinationModule } from "@olanva/destinations";
@@ -62,9 +73,16 @@ export function observe(deps: ApiDeps) {
           name: events.name,
           anonymousId: events.anonymousId,
           userId: events.userId,
-          context: sql<Parameters<typeof cameBy>[0] | null>`case when ${events.type} = 'page' then jsonb_build_object('campaign', ${events.body}->'context'->'campaign', 'page', ${events.body}->'context'->'page') end`,
-          properties: sql<Record<string, unknown> | null>`case when ${events.type} in ('page', 'track') then ${events.body}->'properties' end`,
-          profile: sql<string | null>`(select coalesce(p.merged_into, p.id) from profiles p where p.id = ${events.profileId} and p.workspace_id = ${ws})`,
+          context: sql<
+            Parameters<typeof cameBy>[0] | null
+          >`case when ${events.type} = 'page' then jsonb_build_object('campaign', ${events.body}->'context'->'campaign', 'page', ${events.body}->'context'->'page') end`,
+          properties: sql<Record<
+            string,
+            unknown
+          > | null>`case when ${events.type} in ('page', 'track') then ${events.body}->'properties' end`,
+          profile: sql<
+            string | null
+          >`(select coalesce(p.merged_into, p.id) from profiles p where p.id = ${events.profileId} and p.workspace_id = ${ws})`,
         })
         .from(events)
         .innerJoin(sources, eq(sources.id, events.sourceId))
@@ -103,7 +121,12 @@ export function observe(deps: ApiDeps) {
     return c.json({
       events: rows.map(({ id: _, properties, profile, context, ...e }) => {
         const about = commerce(properties ?? {});
-        const came = context ? cameBy({ ...(context.campaign && { campaign: context.campaign }), ...(context.page && { page: context.page }) }, own) : null;
+        const came = context
+          ? cameBy(
+              { ...(context.campaign && { campaign: context.campaign }), ...(context.page && { page: context.page }) },
+              own,
+            )
+          : null;
         const page = e.type === "page" ? (properties?.["title"] ?? properties?.["path"]) : null;
         return {
           ...e,
@@ -133,10 +156,21 @@ export function observe(deps: ApiDeps) {
       const config = d ? configSchema.parse(d.body) : (await published(tx, ws)).config;
       const planned = new Set(Object.keys(config.plan).filter((k) => k !== "*"));
       const codeless = new Set(Object.values(config.rules).map((r) => r.event));
-      const names = new Map(seen.rows.map((r) => [r.name, { name: r.name, count: r.n, lastSeenAt: new Date(r.at).toISOString(), sources: r.from }]));
+      const names = new Map(
+        seen.rows.map((r) => [
+          r.name,
+          { name: r.name, count: r.n, lastSeenAt: new Date(r.at).toISOString(), sources: r.from },
+        ]),
+      );
       // The standard names come last, so a new workspace still has the common events to pick.
-      for (const n of [...planned, ...codeless, ...STANDARD_EVENTS]) if (!names.has(n)) names.set(n, { name: n, count: 0, lastSeenAt: null as unknown as string, sources: [] });
-      return [...names.values()].map((e) => ({ ...e, planned: planned.has(e.name), codeless: codeless.has(e.name), standard: (STANDARD_EVENTS as readonly string[]).includes(e.name) }));
+      for (const n of [...planned, ...codeless, ...STANDARD_EVENTS])
+        if (!names.has(n)) names.set(n, { name: n, count: 0, lastSeenAt: null as unknown as string, sources: [] });
+      return [...names.values()].map((e) => ({
+        ...e,
+        planned: planned.has(e.name),
+        codeless: codeless.has(e.name),
+        standard: (STANDARD_EVENTS as readonly string[]).includes(e.name),
+      }));
     });
     return c.json({ events: out });
   });
@@ -159,28 +193,48 @@ export function observe(deps: ApiDeps) {
     const [copies, rows] = await c.get("ws")((tx) =>
       Promise.all([
         tx
-          .select({ source: sources.name, type: sources.type, receivedAt: events.receivedAt, configVersion: events.configVersion, profileId: events.profileId, body: events.body })
+          .select({
+            source: sources.name,
+            type: sources.type,
+            receivedAt: events.receivedAt,
+            configVersion: events.configVersion,
+            profileId: events.profileId,
+            body: events.body,
+          })
           .from(events)
           .innerJoin(sources, eq(sources.id, events.sourceId))
           .where(and(eq(events.workspaceId, ws), eq(events.eventId, id)))
           .orderBy(asc(events.id)),
-        tx.select().from(deliveries).where(and(eq(deliveries.workspaceId, ws), eq(deliveries.eventId, id))).orderBy(asc(deliveries.id)),
+        tx
+          .select()
+          .from(deliveries)
+          .where(and(eq(deliveries.workspaceId, ws), eq(deliveries.eventId, id)))
+          .orderBy(asc(deliveries.id)),
       ]),
     );
     if (copies.length === 0) throw new ApiError(404, "no event with that id in the last retention window");
     // The first copy is the one routed, by the version live when it arrived.
     const first = copies[0]!;
     const routedBody = first.body as Record<string, unknown>;
-    const [{ config }, routedBy] = await c.get("ws")((tx) => Promise.all([published(tx, ws), first.configVersion == null ? undefined : versionConfig(tx, ws, first.configVersion)]));
+    const [{ config }, routedBy] = await c.get("ws")((tx) =>
+      Promise.all([
+        published(tx, ws),
+        first.configVersion == null ? undefined : versionConfig(tx, ws, first.configVersion),
+      ]),
+    );
     const taken = new Set(rows.map((d) => d.destination));
     const notSent: { destination: string; module: string; why: Unrouted | "later"; reason: string }[] = [];
     // A consent record only updates the person, so no destination is meant to take it.
     const routes = routedBody["type"] === "consent" ? {} : (routedBy?.destinations ?? {});
     for (const [name, d] of Object.entries(routes)) {
       const r = route(d, deps.catalogue[d.module], routedBody, { name: first.source, type: first.type });
-      if (!taken.has(name) && "skip" in r) notSent.push({ destination: name, module: d.module, why: r.skip, reason: UNROUTED_WORDS[r.skip] });
+      if (!taken.has(name) && "skip" in r)
+        notSent.push({ destination: name, module: d.module, why: r.skip, reason: UNROUTED_WORDS[r.skip] });
     }
-    if (routedBody["type"] !== "consent") for (const [name, d] of Object.entries(config.destinations)) if (!taken.has(name) && !routedBy?.destinations[name]) notSent.push({ destination: name, module: d.module, why: "later", reason: UNROUTED_WORDS.later });
+    if (routedBody["type"] !== "consent")
+      for (const [name, d] of Object.entries(config.destinations))
+        if (!taken.has(name) && !routedBy?.destinations[name])
+          notSent.push({ destination: name, module: d.module, why: "later", reason: UNROUTED_WORDS.later });
     return c.json({
       eventId: id,
       copies: copies.map(({ type: _, ...x }) => x),
@@ -220,37 +274,86 @@ export function observe(deps: ApiDeps) {
         select e.id as row, coalesce(e.name, e.type) as event, hashtextextended(e.event_id, 0) as id, e.received_at as at from events e where e.workspace_id = ${ws} and e.received_at >= ${since}::timestamptz and ${mine}`);
       await tx.execute(sql`analyze ol_came`);
       return [
-        await tx.execute<{ event: string; n: number; at: string }>(sql`select event, count(*)::int as n, max(at) as at from (select event, id, max(at) as at from ol_came group by 1, 2) x group by 1 order by 2 desc limit 200`),
-        await tx.execute<{ event: string; destination: string; state: "sent" | "failed" | "waiting" | "unsure" | "held"; why: string | null; n: number; at: string }>(sql`
+        await tx.execute<{ event: string; n: number; at: string }>(
+          sql`select event, count(*)::int as n, max(at) as at from (select event, id, max(at) as at from ol_came group by 1, 2) x group by 1 order by 2 desc limit 200`,
+        ),
+        await tx.execute<{
+          event: string;
+          destination: string;
+          state: "sent" | "failed" | "waiting" | "unsure" | "held";
+          why: string | null;
+          n: number;
+          at: string;
+        }>(sql`
           select event, destination, state, case when state = 'held' then why end as why, count(*)::int as n, max(at) as at from (
             select e.event, d.destination, max(d.updated_at) as at,
               case when bool_or(d.status in ('sent', 'fired')) then 'sent' when bool_or(d.status in ('dead', 'failed')) then 'failed' when bool_or(d.status in ('pending', 'retrying')) then 'waiting' when bool_or(d.status = 'unconfirmed') then 'unsure' else 'held' end as state,
               min(d.skip_reason) filter (where d.skip_reason <> 'duplicate') as why
             from ol_came e join deliveries d on d.event_row = e.row where d.workspace_id = ${ws} group by e.event, d.destination, e.id
           ) x group by 1, 2, 3, 4`),
-        await tx.execute<{ event: string; destination: string; id: string; error: { message?: string; fix?: string } | null; at: string }>(sql`
+        await tx.execute<{
+          event: string;
+          destination: string;
+          id: string;
+          error: { message?: string; fix?: string } | null;
+          at: string;
+        }>(sql`
           select distinct on (e.event, d.destination) e.event, d.destination, d.event_id as id, d.last_error as error, d.updated_at as at
           from deliveries d join ol_came e on e.row = d.event_row
           where d.workspace_id = ${ws} and d.status in ('dead', 'failed', 'retrying') order by 1, 2, d.updated_at desc`),
-        await tx.select({ destination: warehouseState.destination, through: warehouseState.scannedThrough, error: warehouseState.lastError }).from(warehouseState).where(eq(warehouseState.workspaceId, ws)),
+        await tx
+          .select({
+            destination: warehouseState.destination,
+            through: warehouseState.scannedThrough,
+            error: warehouseState.lastError,
+          })
+          .from(warehouseState)
+          .where(eq(warehouseState.workspaceId, ws)),
       ] as const;
     });
-    type Cell = { event: string; destination: string; sent: number; failed: number; waiting: number; unsure: number; held: { purposes: string[] | null; why: string; n: number }[]; problem: { eventId: string; message: string | null; fix: string | null; at: string } | null };
+    type Cell = {
+      event: string;
+      destination: string;
+      sent: number;
+      failed: number;
+      waiting: number;
+      unsure: number;
+      held: { purposes: string[] | null; why: string; n: number }[];
+      problem: { eventId: string; message: string | null; fix: string | null; at: string } | null;
+    };
     const cells = new Map<string, Cell>();
     const cell = (event: string, destination: string) => {
       const k = JSON.stringify([event, destination]);
-      return cells.get(k) ?? cells.set(k, { event, destination, sent: 0, failed: 0, waiting: 0, unsure: 0, held: [], problem: null }).get(k)!;
+      return (
+        cells.get(k) ??
+        cells.set(k, { event, destination, sent: 0, failed: 0, waiting: 0, unsure: 0, held: [], problem: null }).get(k)!
+      );
     };
     for (const r of went.rows) {
       const x = cell(r.event, r.destination);
       if (r.state !== "held") x[r.state] += r.n;
       else {
         const asked = /^consent not granted for (.+)$/.exec(r.why ?? "")?.[1];
-        x.held.push({ purposes: asked ? asked.split(", ") : null, why: SKIP_WORDS[r.why ?? ""] ?? r.why ?? "another copy of this event was delivered", n: r.n });
+        x.held.push({
+          purposes: asked ? asked.split(", ") : null,
+          why: SKIP_WORDS[r.why ?? ""] ?? r.why ?? "another copy of this event was delivered",
+          n: r.n,
+        });
       }
     }
-    for (const r of failed.rows) cell(r.event, r.destination).problem = { eventId: r.id, message: r.error?.message ?? null, fix: r.error?.fix ?? null, at: new Date(r.at).toISOString() };
-    return c.json({ days, events: came.rows.map((r) => ({ name: r.event, count: r.n, lastSeenAt: new Date(r.at).toISOString() })), cells: [...cells.values()], batches });
+    for (const r of failed.rows)
+      cell(r.event, r.destination).problem = {
+        eventId: r.id,
+        message: r.error?.message ?? null,
+        fix: r.error?.fix ?? null,
+        at: new Date(r.at).toISOString(),
+      };
+    return c.json({
+      days,
+      events: came.rows.map((r) => ({ name: r.event, count: r.n, lastSeenAt: new Date(r.at).toISOString() })),
+      cells: [...cells.values()],
+      batches,
+    });
   });
 
   // B129: delivery counts per destination and path for 24 hours and 7 days.
@@ -263,7 +366,13 @@ export function observe(deps: ApiDeps) {
     for (const [label, ms] of Object.entries(windows)) {
       const rows = await c.get("ws")((tx) =>
         tx
-          .select({ destination: deliveries.destination, path: deliveries.path, status: deliveries.status, skipReason: deliveries.skipReason, n: sql<number>`count(*)::int` })
+          .select({
+            destination: deliveries.destination,
+            path: deliveries.path,
+            status: deliveries.status,
+            skipReason: deliveries.skipReason,
+            n: sql<number>`count(*)::int`,
+          })
           .from(deliveries)
           .where(and(eq(deliveries.workspaceId, ws), gte(deliveries.createdAt, new Date(now.getTime() - ms))))
           .groupBy(deliveries.destination, deliveries.path, deliveries.status, deliveries.skipReason),
@@ -305,17 +414,40 @@ export function observe(deps: ApiDeps) {
         select destination, to_char(created_at at time zone ${tz}, 'YYYY-MM-DD') as day, status, count(*)::int as n from deliveries
         where workspace_id = ${ws} and created_at >= ${new Date(now.getTime() - windows["7d"]).toISOString()}::timestamptz group by 1, 2, 3`),
     );
-    const names = Array.from({ length: 7 }, (_, i) => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date(now.getTime() - (6 - i) * 86_400_000)));
+    const names = Array.from({ length: 7 }, (_, i) =>
+      new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date(now.getTime() - (6 - i) * 86_400_000)),
+    );
     const days: Record<string, { day: string; sent: number; failed: number; skipped: number; waiting: number }[]> = {};
     for (const r of daily.rows) {
-      const d = (days[r.destination] ??= names.map((day) => ({ day, sent: 0, failed: 0, skipped: 0, waiting: 0 }))).find((x) => x.day === r.day);
-      if (d) d[r.status === "sent" || r.status === "fired" ? "sent" : r.status === "dead" || r.status === "failed" ? "failed" : r.status === "skipped" ? "skipped" : "waiting"] += r.n;
+      const d = (days[r.destination] ??= names.map((day) => ({
+        day,
+        sent: 0,
+        failed: 0,
+        skipped: 0,
+        waiting: 0,
+      }))).find((x) => x.day === r.day);
+      if (d)
+        d[
+          r.status === "sent" || r.status === "fired"
+            ? "sent"
+            : r.status === "dead" || r.status === "failed"
+              ? "failed"
+              : r.status === "skipped"
+                ? "skipped"
+                : "waiting"
+        ] += r.n;
     }
     const match = await c.get("ws")((tx) => matchCoverage(deps, tx, ws, config, now));
     // B133: hosts the site's CSP blocked in the last 7 days, to add to that directive.
     const csp = await c.get("ws")((tx) =>
       tx
-        .select({ destination: cspReports.destination, host: cspReports.host, directive: cspReports.directive, count: cspReports.count, lastSeenAt: cspReports.lastSeenAt })
+        .select({
+          destination: cspReports.destination,
+          host: cspReports.host,
+          directive: cspReports.directive,
+          count: cspReports.count,
+          lastSeenAt: cspReports.lastSeenAt,
+        })
         .from(cspReports)
         .where(and(eq(cspReports.workspaceId, ws), gte(cspReports.lastSeenAt, new Date(now.getTime() - WEEK))))
         .orderBy(asc(cspReports.destination), asc(cspReports.host)),
@@ -328,13 +460,39 @@ export function observe(deps: ApiDeps) {
   w.get("/violations", async (c) => {
     const since = new Date(deps.now().getTime() - WEEK + 86_400_000).toISOString().slice(0, 10);
     const rows = await c.get("ws")((tx) =>
-      tx.select().from(violations).where(and(eq(violations.workspaceId, c.get("member").workspaceId), gte(violations.day, since))).orderBy(asc(violations.event), asc(violations.rule), asc(violations.day)),
+      tx
+        .select()
+        .from(violations)
+        .where(and(eq(violations.workspaceId, c.get("member").workspaceId), gte(violations.day, since)))
+        .orderBy(asc(violations.event), asc(violations.rule), asc(violations.day)),
     );
-    const rules = new Map<string, { event: string; rule: string; action: string; message: string; sample: unknown; lastSeenAt: Date; total: number; days: { day: string; count: number }[] }>();
+    const rules = new Map<
+      string,
+      {
+        event: string;
+        rule: string;
+        action: string;
+        message: string;
+        sample: unknown;
+        lastSeenAt: Date;
+        total: number;
+        days: { day: string; count: number }[];
+      }
+    >();
     for (const r of rows) {
       const key = `${r.event}\n${r.rule}`;
-      const g = rules.get(key) ?? { event: r.event, rule: r.rule, action: r.action, message: r.message, sample: r.sample, lastSeenAt: r.lastSeenAt, total: 0, days: [] };
-      if (r.lastSeenAt >= g.lastSeenAt) Object.assign(g, { action: r.action, message: r.message, sample: r.sample, lastSeenAt: r.lastSeenAt });
+      const g = rules.get(key) ?? {
+        event: r.event,
+        rule: r.rule,
+        action: r.action,
+        message: r.message,
+        sample: r.sample,
+        lastSeenAt: r.lastSeenAt,
+        total: 0,
+        days: [],
+      };
+      if (r.lastSeenAt >= g.lastSeenAt)
+        Object.assign(g, { action: r.action, message: r.message, sample: r.sample, lastSeenAt: r.lastSeenAt });
       g.total += r.count;
       g.days.push({ day: r.day, count: r.count });
       rules.set(key, g);
@@ -390,15 +548,27 @@ export function observe(deps: ApiDeps) {
           to: z.iso.datetime({ offset: true }).optional(),
           force: z.boolean().default(false),
         })
-        .refine((r) => r.mode === "dead" || (r.from && r.to && r.from < r.to), { message: "a range replay needs from before to" }),
+        .refine((r) => r.mode === "dead" || (r.from && r.to && r.from < r.to), {
+          message: "a range replay needs from before to",
+        }),
     );
     const now = deps.now();
     const [r] = await c.get("ws")(async (tx) => {
       const { config } = await published(tx, m.workspaceId);
-      for (const d of b.destinations) if (!config.destinations[d]) throw new ApiError(400, `no published destination named ${d}`);
+      for (const d of b.destinations)
+        if (!config.destinations[d]) throw new ApiError(400, `no published destination named ${d}`);
       const row = await tx
         .insert(replays)
-        .values({ workspaceId: m.workspaceId, requestedBy: c.get("actor").email, destinations: b.destinations, mode: b.mode, from: b.from ? new Date(b.from) : null, to: b.to ? new Date(b.to) : null, force: b.force, createdAt: now })
+        .values({
+          workspaceId: m.workspaceId,
+          requestedBy: c.get("actor").email,
+          destinations: b.destinations,
+          mode: b.mode,
+          from: b.from ? new Date(b.from) : null,
+          to: b.to ? new Date(b.to) : null,
+          force: b.force,
+          createdAt: now,
+        })
         .returning();
       await audit(tx, m.workspaceId, c.get("actor"), now, "replay", b.destinations.join(", "), b);
       return row;
@@ -406,11 +576,23 @@ export function observe(deps: ApiDeps) {
     return c.json({ replay: r }, 202);
   });
   w.get("/replays", async (c) => {
-    const rows = await c.get("ws")((tx) => tx.select().from(replays).where(eq(replays.workspaceId, c.get("member").workspaceId)).orderBy(desc(replays.id)).limit(50));
+    const rows = await c.get("ws")((tx) =>
+      tx
+        .select()
+        .from(replays)
+        .where(eq(replays.workspaceId, c.get("member").workspaceId))
+        .orderBy(desc(replays.id))
+        .limit(50),
+    );
     return c.json({ replays: rows });
   });
   w.get("/replays/:id", async (c) => {
-    const [r] = await c.get("ws")((tx) => tx.select().from(replays).where(and(eq(replays.workspaceId, c.get("member").workspaceId), eq(replays.id, Number(c.req.param("id"))))));
+    const [r] = await c.get("ws")((tx) =>
+      tx
+        .select()
+        .from(replays)
+        .where(and(eq(replays.workspaceId, c.get("member").workspaceId), eq(replays.id, Number(c.req.param("id"))))),
+    );
     if (!r) throw new ApiError(404, "no such replay");
     return c.json({ replay: r });
   });
@@ -431,7 +613,10 @@ async function ruleFires(tx: Tx, ws: string, config: Config, now: Date) {
   if (!named.length) return [];
   const rows = await tx.execute<{ rule: string; day: string; n: number }>(
     sql`select body->'context'->>'rule' as rule, to_char(received_at at time zone 'UTC', 'YYYY-MM-DD') as day, count(*)::int as n
-        from events where workspace_id = ${ws} and name in (${sql.join(named.map((n) => sql`${n}`), sql`, `)}) and received_at >= ${new Date(today - 30 * DAY)} and body->'context'->>'rule' is not null group by 1, 2`,
+        from events where workspace_id = ${ws} and name in (${sql.join(
+          named.map((n) => sql`${n}`),
+          sql`, `,
+        )}) and received_at >= ${new Date(today - 30 * DAY)} and body->'context'->>'rule' is not null group by 1, 2`,
   );
   const counts = new Map(rows.rows.map((r) => [`${r.rule}\n${r.day}`, r.n]));
   return Object.entries(config.rules).map(([id, r]) => {
@@ -452,14 +637,28 @@ type Shares = { conversions: number; clickId: number; email: number; cookie: num
 // fell by half against the 7 days before.
 async function matchCoverage(deps: ApiDeps, tx: Tx, ws: string, config: Config, now: Date) {
   const [w] = await tx.select({ kind: workspaces.kind }).from(workspaces).where(eq(workspaces.id, ws));
-  const conversions = [...new Set([...(w?.kind === "leads" ? [] : ["Order Completed"]), ...(w?.kind === "shop" ? [] : ["Lead Created"]), ...Object.entries(config.plan).filter(([, p]) => p.conversion).map(([k]) => k)])];
+  const conversions = [
+    ...new Set([
+      ...(w?.kind === "leads" ? [] : ["Order Completed"]),
+      ...(w?.kind === "shop" ? [] : ["Lead Created"]),
+      ...Object.entries(config.plan)
+        .filter(([, p]) => p.conversion)
+        .map(([k]) => k),
+    ]),
+  ];
   const out: Record<string, { week: Shares; before: Shares; warnings: string[] }> = {};
   for (const [name, d] of Object.entries(config.destinations)) {
     const module = deps.catalogue[d.module];
     if (module?.category !== "ads") continue;
     const clickIds = module.match?.clickIds ?? [];
     const cookies = module.match?.cookies ?? [];
-    const has = (path: string, keys: readonly string[]) => (keys.length ? sql`(${sql.join(keys.map((k) => sql`e.body->'context'->${path} ? ${k}`), sql` or `)})` : sql`false`);
+    const has = (path: string, keys: readonly string[]) =>
+      keys.length
+        ? sql`(${sql.join(
+            keys.map((k) => sql`e.body->'context'->${path} ? ${k}`),
+            sql` or `,
+          )})`
+        : sql`false`;
     const email = sql`coalesce(e.body->'traits'->>'email', e.body->'context'->'traits'->>'email', e.body->'properties'->>'email') is not null`;
     const shares = async (from: Date, to: Date): Promise<Shares> => {
       const r = await tx.execute<{ n: number; click: number; mail: number; cookie: number }>(sql`
@@ -470,17 +669,27 @@ async function matchCoverage(deps: ApiDeps, tx: Tx, ws: string, config: Config, 
         from deliveries dl join events e on e.id = dl.event_row
         where dl.workspace_id = ${ws} and dl.destination = ${name} and dl.status in ('sent', 'fired')
           and dl.created_at >= ${from} and dl.created_at < ${to}
-          and e.name in ${sql`(${sql.join(conversions.map((c) => sql`${c}`), sql`, `)})`}`);
+          and e.name in ${sql`(${sql.join(
+            conversions.map((c) => sql`${c}`),
+            sql`, `,
+          )})`}`);
       const x = r.rows[0]!;
       const share = (k: number) => (x.n ? k / x.n : 0);
       return { conversions: x.n, clickId: share(x.click), email: share(x.mail), cookie: share(x.cookie) };
     };
     const week = await shares(new Date(now.getTime() - WEEK), now);
     const before = await shares(new Date(now.getTime() - 2 * WEEK), new Date(now.getTime() - WEEK));
-    const words = { clickId: "carrying a click id", email: "carrying an email", cookie: "carrying the vendor cookie" } as const;
+    const words = {
+      clickId: "carrying a click id",
+      email: "carrying an email",
+      cookie: "carrying the vendor cookie",
+    } as const;
     const warnings = (Object.keys(words) as (keyof typeof words)[])
       .filter((k) => before.conversions > 0 && week.conversions > 0 && before[k] > 0 && week[k] <= before[k] / 2)
-      .map((k) => `Conversions ${words[k]} fell from ${Math.round(before[k] * 100)}% to ${Math.round(week[k] * 100)}% against the week before.`);
+      .map(
+        (k) =>
+          `Conversions ${words[k]} fell from ${Math.round(before[k] * 100)}% to ${Math.round(week[k] * 100)}% against the week before.`,
+      );
     out[name] = { week, before, warnings };
   }
   return out;

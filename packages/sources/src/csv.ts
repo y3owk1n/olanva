@@ -15,17 +15,17 @@ export function parseCsv(text: string, comma = ","): string[][] {
   for (let i = 0; i < s.length; i++) {
     const c = s[i]!;
     if (quoted) {
-      if (c === '"' && s[i + 1] === '"') (field += '"'), i++;
+      if (c === '"' && s[i + 1] === '"') ((field += '"'), i++);
       else if (c === '"') quoted = false;
       else field += c;
     } else if (c === '"' && field === "") quoted = true;
-    else if (c === comma) row.push(field), (field = "");
+    else if (c === comma) (row.push(field), (field = ""));
     else if (c === "\n" || c === "\r") {
       if (c === "\r" && s[i + 1] === "\n") i++;
-      row.push(field), rows.push(row), (row = []), (field = "");
+      (row.push(field), rows.push(row), (row = []), (field = ""));
     } else field += c;
   }
-  if (field !== "" || row.length) row.push(field), rows.push(row);
+  if (field !== "" || row.length) (row.push(field), rows.push(row));
   return rows.filter((r) => r.some((x) => x.trim() !== ""));
 }
 
@@ -33,7 +33,19 @@ const NAME = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
 export const CLICKS = ["gclid", "gbraid", "wbraid", "msclkid", "ttclid", "li_fat_id", "oppref"] as const;
 // What a column becomes. Names after a dot: trait.plan, property.total, externalId.crm_id, consent.marketing.
 export const target = z.union([
-  z.enum(["skip", "id", "email", "phone", "userId", "anonymousId", "timestamp", "event", "consentAt", "amount", "currency"]),
+  z.enum([
+    "skip",
+    "id",
+    "email",
+    "phone",
+    "userId",
+    "anonymousId",
+    "timestamp",
+    "event",
+    "consentAt",
+    "amount",
+    "currency",
+  ]),
   // The ad click a team kept next to its lead (B264).
   z.enum(CLICKS.map((c) => `click.${c}` as const)),
   z.string().regex(/^(trait|property|externalId|consent)\.[A-Za-z][A-Za-z0-9_]{0,63}$/),
@@ -43,13 +55,19 @@ export const BASES = ["contract", "legitimate_interest", "consent_elsewhere"] as
 
 export const importSpec = z
   .object({
-    source: z.string().regex(/^[a-z][a-z0-9_-]{0,62}$/).default("csv-import"),
+    source: z
+      .string()
+      .regex(/^[a-z][a-z0-9_-]{0,62}$/)
+      .default("csv-import"),
     type: z.enum(["identify", "track"]),
     event: z.string().min(1).max(200).optional(),
     columns: z.record(z.string(), target),
     // Where sales made off the site happened, and the money they were in when no column says (B264).
     offline: z.enum(["store", "phone", "other"]).optional(),
-    currency: z.string().regex(/^[A-Z]{3}$/, "a three letter currency, such as USD").optional(),
+    currency: z
+      .string()
+      .regex(/^[A-Z]{3}$/, "a three letter currency, such as USD")
+      .optional(),
     // Whether 03/04/2026 is 3 April or March 4, when the file itself can't say (B270).
     dates: z.enum(["dmy", "mdy"]).optional(),
     // A declared basis, for files with no consent column (B59).
@@ -57,9 +75,28 @@ export const importSpec = z
   })
   .superRefine((s, ctx) => {
     const t = Object.values(s.columns);
-    if (!t.some((x) => x.startsWith("consent.")) && !s.basis) ctx.addIssue({ code: "custom", path: ["basis"], message: "Name a consent column or declare the basis these people are contacted on" });
-    if (!t.some((x) => ["email", "phone", "userId", "anonymousId"].includes(x) || x.startsWith("externalId.") || x.startsWith("click.") || (s.event === "Order Refunded" && x === "property.order_id"))) ctx.addIssue({ code: "custom", path: ["columns"], message: "Map a column to an email, phone, user id, anonymous id or external id, so each row names a person" });
-    if (s.type === "track" && !s.event && !t.includes("event")) ctx.addIssue({ code: "custom", path: ["event"], message: "Name the event, or map a column to the event name" });
+    if (!t.some((x) => x.startsWith("consent.")) && !s.basis)
+      ctx.addIssue({
+        code: "custom",
+        path: ["basis"],
+        message: "Name a consent column or declare the basis these people are contacted on",
+      });
+    if (
+      !t.some(
+        (x) =>
+          ["email", "phone", "userId", "anonymousId"].includes(x) ||
+          x.startsWith("externalId.") ||
+          x.startsWith("click.") ||
+          (s.event === "Order Refunded" && x === "property.order_id"),
+      )
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: ["columns"],
+        message: "Map a column to an email, phone, user id, anonymous id or external id, so each row names a person",
+      });
+    if (s.type === "track" && !s.event && !t.includes("event"))
+      ctx.addIssue({ code: "custom", path: ["event"], message: "Name the event, or map a column to the event name" });
   });
 export type ImportSpec = z.infer<typeof importSpec>;
 
@@ -72,7 +109,12 @@ export type RowIssue = { column?: string; message: string };
 
 // How this file writes amounts and dates, by column, and a date only a person can settle.
 export type Reading = { decimal: Record<string, "." | ",">; order: Record<string, DayOrder | undefined>; ask?: string };
-export function readingOf(header: string[], rows: string[][], columns: Record<string, string>, dates?: DayOrder): Reading {
+export function readingOf(
+  header: string[],
+  rows: string[][],
+  columns: Record<string, string>,
+  dates?: DayOrder,
+): Reading {
   const out: Reading = { decimal: {}, order: {} };
   header.forEach((c, i) => {
     const values = () => rows.map((r) => r[i] ?? "");
@@ -86,7 +128,12 @@ export function readingOf(header: string[], rows: string[][], columns: Record<st
   return out;
 }
 
-export function rowEvent(header: string[], row: string[], spec: ImportSpec, reading: Reading = readingOf(header, [row], spec.columns, spec.dates)): { event?: SourceEvent; issues: RowIssue[] } {
+export function rowEvent(
+  header: string[],
+  row: string[],
+  spec: ImportSpec,
+  reading: Reading = readingOf(header, [row], spec.columns, spec.dates),
+): { event?: SourceEvent; issues: RowIssue[] } {
   const issues: RowIssue[] = [];
   const traits: Record<string, string> = {};
   const properties: Record<string, string | number> = {};
@@ -113,8 +160,7 @@ export function rowEvent(header: string[], row: string[], spec: ImportSpec, read
     else if (to === "timestamp") {
       const at = time(column, v);
       if (at) e.timestamp = at;
-    }
-    else if (to === "event") e.event = v;
+    } else if (to === "event") e.event = v;
     else if (to === "amount") {
       const n = amountOf(v, reading.decimal[column]);
       if (n === undefined) issues.push({ column, message: `${JSON.stringify(v)} is not an amount` });
@@ -136,20 +182,44 @@ export function rowEvent(header: string[], row: string[], spec: ImportSpec, read
       else issues.push({ column, message: `${JSON.stringify(v)} is not a yes or no` });
     }
   });
-  if (traits["email"] && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(traits["email"])) issues.push({ column: Object.keys(spec.columns).find((c) => spec.columns[c] === "email")!, message: `${JSON.stringify(traits["email"])} is not an email address` });
+  if (traits["email"] && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(traits["email"]))
+    issues.push({
+      column: Object.keys(spec.columns).find((c) => spec.columns[c] === "email")!,
+      message: `${JSON.stringify(traits["email"])} is not an email address`,
+    });
   const at = consentAt ?? UNDATED;
-  const choices = spec.basis ? spec.basis.purposes.map((purpose) => ({ purpose, granted: true, at })) : consent.map((c) => ({ ...c, at }));
-  const named = traits["email"] || traits["phone"] || e.userId || e.anonymousId || externalIds.length || Object.keys(clickIds).length || (spec.event === "Order Refunded" && properties["order_id"]);
+  const choices = spec.basis
+    ? spec.basis.purposes.map((purpose) => ({ purpose, granted: true, at }))
+    : consent.map((c) => ({ ...c, at }));
+  const named =
+    traits["email"] ||
+    traits["phone"] ||
+    e.userId ||
+    e.anonymousId ||
+    externalIds.length ||
+    Object.keys(clickIds).length ||
+    (spec.event === "Order Refunded" && properties["order_id"]);
   if (properties["value"] !== undefined && spec.currency) properties["currency"] ??= spec.currency;
   if (spec.offline && id) properties["order_id"] ??= id;
   if (!named) issues.push({ message: "this row names no person" });
   if (issues.length) return { issues };
   const dedupKey = id ?? createHash("sha256").update(JSON.stringify(row)).digest("hex").slice(0, 32);
-  const context = { ...(externalIds.length && { externalIds }), ...(Object.keys(clickIds).length && { clickIds }), ...(spec.offline && { offline: spec.offline }) };
+  const context = {
+    ...(externalIds.length && { externalIds }),
+    ...(Object.keys(clickIds).length && { clickIds }),
+    ...(spec.offline && { offline: spec.offline }),
+  };
   const event: SourceEvent =
     spec.type === "identify"
       ? { type: "identify", dedupKey, ...e, traits, ...(Object.keys(context).length && { context }) }
-      : { type: "track", dedupKey, ...e, event: e.event ?? spec.event!, properties, context: { ...context, ...(Object.keys(traits).length && { traits }) } };
+      : {
+          type: "track",
+          dedupKey,
+          ...e,
+          event: e.event ?? spec.event!,
+          properties,
+          context: { ...context, ...(Object.keys(traits).length && { traits }) },
+        };
   if (choices.length) event.consent = choices;
   return { event, issues };
 }

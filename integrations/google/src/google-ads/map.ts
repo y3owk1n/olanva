@@ -30,10 +30,12 @@ export type DmEvent = {
 
 // The tag and the API send the same id, which is how Google counts the conversion once: the
 // order id when there is one, else the event id.
-export const transactionOf = (e: RoutedEvent) => commerce((e["properties"] ?? {}) as Record<string, unknown>).orderId ?? e.messageId;
+export const transactionOf = (e: RoutedEvent) =>
+  commerce((e["properties"] ?? {}) as Record<string, unknown>).orderId ?? e.messageId;
 
 // A sale made off the site, or one a CRM says was closed.
-export const isOffline = (e: RoutedEvent) => !!offlineOf(e) || (e["context"] as { connector?: { crm?: boolean } } | undefined)?.connector?.crm === true;
+export const isOffline = (e: RoutedEvent) =>
+  !!offlineOf(e) || (e["context"] as { connector?: { crm?: boolean } } | undefined)?.connector?.crm === true;
 
 const CLICKS = ["gclid", "gbraid", "wbraid"] as const;
 
@@ -61,11 +63,16 @@ export function mapGoogleAds(e: RoutedEvent, _s: GoogleAdsSettings): DmEvent | n
   return {
     eventTimestamp: new Date(Number.isNaN(at) ? Date.now() : at).toISOString(),
     transactionId: transactionOf(e),
-    eventSource: where ? { store: "IN_STORE" as const, phone: "PHONE" as const, other: "OTHER" as const }[where] : offline ? "OTHER" : "WEB",
+    eventSource: where
+      ? { store: "IN_STORE" as const, phone: "PHONE" as const, other: "OTHER" as const }[where]
+      : offline
+        ? "OTHER"
+        : "WEB",
     ...(c.value !== undefined && { conversionValue: c.value }),
     ...(c.currency && { currency: c.currency }),
     ...(Object.keys(clicks).length && { adIdentifiers: clicks }),
-    ...(!offline && (ip || userAgent) && { eventDeviceInfo: { ...(ip && { ipAddress: ip }), ...(userAgent && { userAgent }) } }),
+    ...(!offline &&
+      (ip || userAgent) && { eventDeviceInfo: { ...(ip && { ipAddress: ip }), ...(userAgent && { userAgent }) } }),
     ...(ids.length && { userData: { userIdentifiers: ids } }),
     // B56: the event's consent in Data Manager's form.
     ...(ads && { consent: { adUserData: ads, adPersonalization: ads } }),

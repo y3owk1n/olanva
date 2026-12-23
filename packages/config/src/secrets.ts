@@ -21,7 +21,10 @@ export function decryptSecrets(key: Buffer, sealed: string): Record<string, stri
   if (v !== "v1" || !iv || !tag || !ct) throw new Error("unreadable sealed secret");
   const d = createDecipheriv("aes-256-gcm", key, Buffer.from(iv, "base64"));
   d.setAuthTag(Buffer.from(tag, "base64"));
-  return JSON.parse(Buffer.concat([d.update(Buffer.from(ct, "base64")), d.final()]).toString("utf8")) as Record<string, string>;
+  return JSON.parse(Buffer.concat([d.update(Buffer.from(ct, "base64")), d.final()]).toString("utf8")) as Record<
+    string,
+    string
+  >;
 }
 
 // What the console may show of a secret (B124).

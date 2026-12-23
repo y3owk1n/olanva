@@ -8,7 +8,12 @@ import { body, defineAudience } from "@olanva/plugin-kit/engagement";
 const API = "https://datamanager.googleapis.com/v1";
 const SCOPE = "https://www.googleapis.com/auth/datamanager";
 
-type Settings = { customerId: string; loginCustomerId?: string | undefined; termsAccepted: true; serviceAccountKey: string };
+type Settings = {
+  customerId: string;
+  loginCustomerId?: string | undefined;
+  termsAccepted: true;
+  serviceAccountKey: string;
+};
 const digits = (title: string, description: string) =>
   z
     .string()
@@ -16,23 +21,43 @@ const digits = (title: string, description: string) =>
     .pipe(z.string().regex(/^\d{10}$/, "ten digits"))
     .meta({ title, description });
 const settings: z.ZodType<Settings> = z.object({
-  customerId: digits("Customer id", "The Google Ads account the lists belong to, at the top of Google Ads, such as 123-456-7890."),
-  loginCustomerId: digits("Manager account id", "Only when the service account reaches the account through a manager account.").optional(),
+  customerId: digits(
+    "Customer id",
+    "The Google Ads account the lists belong to, at the top of Google Ads, such as 123-456-7890.",
+  ),
+  loginCustomerId: digits(
+    "Manager account id",
+    "Only when the service account reaches the account through a manager account.",
+  ).optional(),
   termsAccepted: z.literal(true, "Accept Google's Customer Match terms for this account first").meta({
     title: "I have accepted Google's Customer Match terms",
-    description: "Google needs them accepted with every upload. Accept them in Google Ads under Tools, Audience manager.",
+    description:
+      "Google needs them accepted with every upload. Accept them in Google Ads under Tools, Audience manager.",
   }),
-  serviceAccountKey: z.string().min(20).meta({ title: "Service account key", description: "The JSON key file of a service account with access to the Google Ads account." }),
+  serviceAccountKey: z.string().min(20).meta({
+    title: "Service account key",
+    description: "The JSON key file of a service account with access to the Google Ads account.",
+  }),
 });
 
 const ACCOUNT = (s: Settings) => `accountTypes/GOOGLE_ADS/accounts/${s.customerId}`;
 
-async function call(path: string, init: RequestInit & { json?: unknown }, s: Settings, fetcher: typeof fetch, now: Date): Promise<any> {
+async function call(
+  path: string,
+  init: RequestInit & { json?: unknown },
+  s: Settings,
+  fetcher: typeof fetch,
+  now: Date,
+): Promise<any> {
   const token = await accessToken(s.serviceAccountKey, SCOPE, fetcher, now);
   const headers: Record<string, string> = { authorization: `Bearer ${token}`, "content-type": "application/json" };
   // Read by list management only. Ingestion names the manager in each destination.
   if (s.loginCustomerId) headers["login-account"] = `accountTypes/GOOGLE_ADS/accounts/${s.loginCustomerId}`;
-  const res = await fetcher(`${API}/${path}`, { ...init, headers, ...(init.json !== undefined ? { body: JSON.stringify(init.json) } : {}) });
+  const res = await fetcher(`${API}/${path}`, {
+    ...init,
+    headers,
+    ...(init.json !== undefined ? { body: JSON.stringify(init.json) } : {}),
+  });
   const b = await body(res);
   if (!res.ok) throw new Error(`Google: ${b?.error?.message ?? `HTTP ${res.status}`}`);
   return b;
@@ -47,7 +72,14 @@ const destinations = (list: string, s: Settings) => [
 ];
 // At most 10 identifiers a member.
 const audienceMembers = (members: Member[]) =>
-  members.map((m) => ({ userData: { userIdentifiers: [...(m.email ?? []).map((emailAddress) => ({ emailAddress })), ...(m.phone ?? []).map((phoneNumber) => ({ phoneNumber }))].slice(0, 10) } }));
+  members.map((m) => ({
+    userData: {
+      userIdentifiers: [
+        ...(m.email ?? []).map((emailAddress) => ({ emailAddress })),
+        ...(m.phone ?? []).map((phoneNumber) => ({ phoneNumber })),
+      ].slice(0, 10),
+    },
+  }));
 
 export const googleAudiences = defineAudience<Settings>({
   name: "google-audiences",
@@ -73,7 +105,13 @@ export const googleAudiences = defineAudience<Settings>({
     async create(name, s, ctx) {
       let token: string | undefined = "";
       do {
-        const page: any = await call(`${ACCOUNT(s)}/userLists?pageSize=1000${token ? `&pageToken=${encodeURIComponent(token)}` : ""}`, {}, s, ctx.fetch, ctx.now());
+        const page: any = await call(
+          `${ACCOUNT(s)}/userLists?pageSize=1000${token ? `&pageToken=${encodeURIComponent(token)}` : ""}`,
+          {},
+          s,
+          ctx.fetch,
+          ctx.now(),
+        );
         const hit = (page?.userLists ?? []).find((l: any) => l.displayName === name);
         if (hit) return String(hit.id);
         token = page?.nextPageToken;
@@ -82,7 +120,14 @@ export const googleAudiences = defineAudience<Settings>({
         `${ACCOUNT(s)}/userLists`,
         {
           method: "POST",
-          json: { displayName: name, description: "Synced by Olanva", ingestedUserListInfo: { uploadKeyTypes: ["CONTACT_ID"], contactIdInfo: { dataSourceType: "DATA_SOURCE_TYPE_FIRST_PARTY" } } },
+          json: {
+            displayName: name,
+            description: "Synced by Olanva",
+            ingestedUserListInfo: {
+              uploadKeyTypes: ["CONTACT_ID"],
+              contactIdInfo: { dataSourceType: "DATA_SOURCE_TYPE_FIRST_PARTY" },
+            },
+          },
         },
         s,
         ctx.fetch,
@@ -110,7 +155,16 @@ export const googleAudiences = defineAudience<Settings>({
       );
     },
     async remove(list, members, s, ctx) {
-      await call("audienceMembers:remove", { method: "POST", json: { destinations: destinations(list, s), audienceMembers: audienceMembers(members), encoding: "HEX" } }, s, ctx.fetch, ctx.now());
+      await call(
+        "audienceMembers:remove",
+        {
+          method: "POST",
+          json: { destinations: destinations(list, s), audienceMembers: audienceMembers(members), encoding: "HEX" },
+        },
+        s,
+        ctx.fetch,
+        ctx.now(),
+      );
     },
     async status(list, s, ctx) {
       const b = await call(`${ACCOUNT(s)}/userLists/${list}`, {}, s, ctx.fetch, ctx.now());

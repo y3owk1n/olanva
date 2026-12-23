@@ -8,10 +8,19 @@ import { call, get, type Rules } from "@/lib/api";
 import { plural } from "@/lib/format";
 import { Failed, showError } from "@/lib/workspace";
 
-type Answer = { rules: Rules; everywhere?: Rules; behind: { id: string; name: string; tools: string[]; approvers: number }[] };
-export const APPROVALS: Record<Rules["approvals"], string> = { off: "Up to each workspace", protected: "For ad platforms, conversion events and consent", all: "For every change" };
+type Answer = {
+  rules: Rules;
+  everywhere?: Rules;
+  behind: { id: string; name: string; tools: string[]; approvers: number }[];
+};
+export const APPROVALS: Record<Rules["approvals"], string> = {
+  off: "Up to each workspace",
+  protected: "For ad platforms, conversion events and consent",
+  all: "For every change",
+};
 const ORDER = ["off", "protected", "all"] as const;
-export const atLeast = (least: Rules["approvals"]) => (a: Rules["approvals"]) => ORDER.indexOf(a) >= ORDER.indexOf(least);
+export const atLeast = (least: Rules["approvals"]) => (a: Rules["approvals"]) =>
+  ORDER.indexOf(a) >= ORDER.indexOf(least);
 const list = (xs: string[]) => new Intl.ListFormat("en", { type: "conjunction" }).format(xs);
 
 // B312: at is /rules for every workspace, or a group's own.
@@ -28,7 +37,11 @@ export function RulesCard({ at }: { at: string }) {
     } catch (err) {
       showError(err);
     }
-    await Promise.all([qc.invalidateQueries({ queryKey: ["rules"] }), qc.invalidateQueries({ queryKey: ["workspaces"] }), qc.invalidateQueries({ queryKey: ["draft"] })]);
+    await Promise.all([
+      qc.invalidateQueries({ queryKey: ["rules"] }),
+      qc.invalidateQueries({ queryKey: ["workspaces"] }),
+      qc.invalidateQueries({ queryKey: ["draft"] }),
+    ]);
   };
   // What is already asked of everyone is shown, and can't be asked for less here.
   const least = everywhere?.approvals ?? "off";
@@ -43,8 +56,16 @@ export function RulesCard({ at }: { at: string }) {
           <Label htmlFor="rule-approvals" className="text-base font-semibold">
             A second person approves before publishing
           </Label>
-          <p className="mt-1 text-sm text-muted-foreground">{least !== "off" ? "Asked of every workspace. It can only be stricter here." : "A workspace can ask for more, and never for less."}</p>
-          {alone.length > 0 && <p className="mt-2 text-sm text-caution">Nobody can approve at {list(alone.map((w) => w.name))} yet. Tick Approver for someone there.</p>}
+          <p className="mt-1 text-sm text-muted-foreground">
+            {least !== "off"
+              ? "Asked of every workspace. It can only be stricter here."
+              : "A workspace can ask for more, and never for less."}
+          </p>
+          {alone.length > 0 && (
+            <p className="mt-2 text-sm text-caution">
+              Nobody can approve at {list(alone.map((w) => w.name))} yet. Tick Approver for someone there.
+            </p>
+          )}
         </div>
         <Select value={approvals} onValueChange={(v) => void set({ approvals: v as Rules["approvals"] })}>
           <SelectTrigger id="rule-approvals" className="w-full">
@@ -64,14 +85,23 @@ export function RulesCard({ at }: { at: string }) {
           <Label htmlFor="rule-consent" className="text-base font-semibold">
             Every tool waits for the visitor&apos;s yes
           </Label>
-          <p className="mt-1 text-sm text-muted-foreground">Nothing can be published that sends to a tool whatever the visitor said. A warehouse of your own is left out.</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Nothing can be published that sends to a tool whatever the visitor said. A warehouse of your own is left
+            out.
+          </p>
           {open.length > 0 && (
             <div className="mt-2 text-sm text-caution">
-              {plural(open.length, "workspace")} still {open.length === 1 ? "sends" : "send"} without asking, from before: {list(open.map((w) => `${w.name} to ${list(w.tools)}`))}.
+              {plural(open.length, "workspace")} still {open.length === 1 ? "sends" : "send"} without asking, from
+              before: {list(open.map((w) => `${w.name} to ${list(w.tools)}`))}.
             </div>
           )}
         </div>
-        <Switch id="rule-consent" checked={consent} disabled={!!everywhere?.consent} onCheckedChange={(on) => void set({ consent: on })} />
+        <Switch
+          id="rule-consent"
+          checked={consent}
+          disabled={!!everywhere?.consent}
+          onCheckedChange={(on) => void set({ consent: on })}
+        />
       </div>
     </div>
   );

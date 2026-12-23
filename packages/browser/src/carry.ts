@@ -6,12 +6,17 @@ const AGAIN = 30 * 60_000;
 type Shop = { Shopify?: { routes?: { root?: string } } };
 
 export function carryInto(apps: readonly string[], visitorId: () => string | undefined): () => void {
-  const root = apps.includes("shopify") ? (globalThis as Shop).Shopify && ((globalThis as Shop).Shopify!.routes?.root ?? "/") : undefined;
+  const root = apps.includes("shopify")
+    ? (globalThis as Shop).Shopify && ((globalThis as Shop).Shopify!.routes?.root ?? "/")
+    : undefined;
   if (apps.includes("stripe"))
     document.addEventListener(
       "click",
       (e) => {
-        const a = e.target instanceof Element ? e.target.closest<HTMLAnchorElement>('a[href^="https://buy.stripe.com/"]') : null;
+        const a =
+          e.target instanceof Element
+            ? e.target.closest<HTMLAnchorElement>('a[href^="https://buy.stripe.com/"]')
+            : null;
         const id = a && visitorId();
         if (!id) return;
         const u = new URL(a.href);
@@ -24,7 +29,9 @@ export function carryInto(apps: readonly string[], visitorId: () => string | und
     );
   return () => {
     const id = visitorId();
-    if (apps.includes("stripe") && id) for (const b of document.querySelectorAll("stripe-buy-button:not([client-reference-id])")) b.setAttribute("client-reference-id", id);
+    if (apps.includes("stripe") && id)
+      for (const b of document.querySelectorAll("stripe-buy-button:not([client-reference-id])"))
+        b.setAttribute("client-reference-id", id);
     if (root === undefined) return;
     try {
       const [had, at] = (sessionStorage.getItem(KEY) ?? "").split(" ");
@@ -32,7 +39,11 @@ export function carryInto(apps: readonly string[], visitorId: () => string | und
       if (id ? had === id && Date.now() - Number(at) < AGAIN && !location.pathname.includes("/cart") : !had) return;
       // Kept, then taken back: off the cart again.
       sessionStorage.setItem(KEY, id ? `${id} ${Date.now()}` : "");
-      void fetch(`${root}cart/update.js`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ attributes: { __olanva: id ?? "" } }) }).catch(() => undefined);
+      void fetch(`${root}cart/update.js`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ attributes: { __olanva: id ?? "" } }),
+      }).catch(() => undefined);
     } catch {
       // storage this browser refuses
     }

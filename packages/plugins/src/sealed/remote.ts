@@ -1,5 +1,14 @@
 import { z } from "zod";
-import type { DestinationModule, Hook, Manifest, Page, Plugin, PullInput, SendContext, SourceModule } from "@olanva/plugin-kit";
+import type {
+  DestinationModule,
+  Hook,
+  Manifest,
+  Page,
+  Plugin,
+  PullInput,
+  SendContext,
+  SourceModule,
+} from "@olanva/plugin-kit";
 import { ANSWERS, destinationShape, sourceShape } from "./shapes.js";
 import { pack, type Box, type Kind, type Outside } from "./box.js";
 
@@ -7,12 +16,27 @@ import { pack, type Box, type Kind, type Outside } from "./box.js";
 
 type Parts = { has: readonly string[] };
 type Fields = z.infer<typeof destinationShape>["fields"];
-const describedShape = z.object({ destinations: z.array(destinationShape).max(20), sources: z.array(sourceShape).max(20) });
+const describedShape = z.object({
+  destinations: z.array(destinationShape).max(20),
+  sources: z.array(sourceShape).max(20),
+});
 type Read = { ok: true; data: unknown } | { ok: false; issues: { path: (string | number)[]; message: string }[] };
 type Spec = Manifest["modules"][number];
 
 // Every other function answers with a promise.
-const AT_ONCE = new Set(["filter", "skip", "map", "validate", "csp", "audience.traits", "app.write", "app.only", "verify", "greet", "hook"]);
+const AT_ONCE = new Set([
+  "filter",
+  "skip",
+  "map",
+  "validate",
+  "csp",
+  "audience.traits",
+  "app.write",
+  "app.only",
+  "verify",
+  "greet",
+  "hook",
+]);
 
 export function remotePlugin(box: Box, manifest: Manifest): Plugin {
   const said = describedShape.safeParse(box.sync("__describe"));
@@ -25,7 +49,8 @@ export function remotePlugin(box: Box, manifest: Manifest): Plugin {
   return {
     destinations: d.destinations.map((m) => {
       const name = String(m.plain["name"]);
-      if (m.warehouse || m.plain.category === "warehouse") throw new Error(`${name} is a warehouse, which a plugin can't add`);
+      if (m.warehouse || m.plain.category === "warehouse")
+        throw new Error(`${name} is a warehouse, which a plugin can't add`);
       const on = at(box, "destinations", name, spec("destination", name));
       return {
         ...m.plain,
@@ -40,7 +65,12 @@ export function remotePlugin(box: Box, manifest: Manifest): Plugin {
     sources: d.sources.map((m) => {
       const name = String(m.plain["name"]);
       const on = at(box, "sources", name, spec("source", name));
-      return { ...m.plain, settings: settings(box, "sources", name, m, spec("source", name)), ...functions(on, "", m), ...(m.plain["kind"] === "pull" && { pull: pages(box, name, spec("source", name)) }) } as unknown as SourceModule<any>;
+      return {
+        ...m.plain,
+        settings: settings(box, "sources", name, m, spec("source", name)),
+        ...functions(on, "", m),
+        ...(m.plain["kind"] === "pull" && { pull: pages(box, name, spec("source", name)) }),
+      } as unknown as SourceModule<any>;
     }),
   };
 }
@@ -75,8 +105,15 @@ function at(box: Box, kind: Kind, name: string, spec: Spec | undefined): Ask {
       // A source's input holds its own fetch and time. A destination's come last, as its context.
       const last = args.at(-1) as SendContext & { settings?: unknown };
       const source = path === "costs" || path === "campaignOf";
-      const out: Outside = { fetch: last.fetch, now: source ? () => new Date() : last.now, ...(last.signal && { signal: last.signal }), hosts: ownHosts(spec, source ? last.settings : args.at(-2)) };
-      const sent = source ? [...args.slice(0, -1), withoutFetch(last)] : [...args.slice(0, -1), { $context: { at: last.now().getTime(), ...(last.test && { test: last.test }) } }];
+      const out: Outside = {
+        fetch: last.fetch,
+        now: source ? () => new Date() : last.now,
+        ...(last.signal && { signal: last.signal }),
+        hosts: ownHosts(spec, source ? last.settings : args.at(-2)),
+      };
+      const sent = source
+        ? [...args.slice(0, -1), withoutFetch(last)]
+        : [...args.slice(0, -1), { $context: { at: last.now().getTime(), ...(last.test && { test: last.test }) } }];
       return answered(path, await box.async(kind, name, path, sent, out));
     },
   };
@@ -89,7 +126,12 @@ function functions(on: Ask, under: string, parts: Parts): Record<string, unknown
       .filter((k) => k !== "pull")
       .map((k) => {
         const path = under + k;
-        if (path === "verify" || path === "hook") return [k, (h: Hook, ...rest: unknown[]) => on.now(path, [{ headers: h.headers ?? {}, raw: h.raw, body: h.body }, ...rest])];
+        if (path === "verify" || path === "hook")
+          return [
+            k,
+            (h: Hook, ...rest: unknown[]) =>
+              on.now(path, [{ headers: h.headers ?? {}, raw: h.raw, body: h.body }, ...rest]),
+          ];
         return [k, (...args: unknown[]) => (AT_ONCE.has(path) ? on.now(path, args) : on.later(path, args))];
       }),
   );
@@ -100,11 +142,19 @@ const pages = (box: Box, name: string, spec: Spec | undefined) =>
   async function* (input: PullInput<unknown>): AsyncGenerator<Page> {
     const own = { ...withoutFetch(input), $stream: ++streams };
     const stream = box.stream();
-    const out: Outside = { fetch: input.fetch, now: () => new Date(), stream: stream.signal, hosts: ownHosts(spec, input.settings) };
+    const out: Outside = {
+      fetch: input.fetch,
+      now: () => new Date(),
+      stream: stream.signal,
+      hosts: ownHosts(spec, input.settings),
+    };
     let done = false;
     try {
       for (;;) {
-        const r = answered("pull", await box.async("sources", name, "pull", [own], out)) as { done?: boolean; value?: Page };
+        const r = answered("pull", await box.async("sources", name, "pull", [own], out)) as {
+          done?: boolean;
+          value?: Page;
+        };
         if ((done = !!r.done) || !r.value) return;
         yield r.value;
       }
@@ -143,10 +193,17 @@ function settings(box: Box, kind: Kind, name: string, m: { fields: Fields; refin
       // Filled in for someone, it would count as an address they gave.
       if (own) delete json["default"];
       // One with a default is always there once read, though it may be left out.
-      for (const [k, value] of Object.entries({ optin: f.optional ? "optional" : undefined, optout: f.optional && !f.fallback ? "optional" : undefined, toJSONSchema: () => json })) Object.defineProperty(field._zod, k, { value, configurable: true });
+      for (const [k, value] of Object.entries({
+        optin: f.optional ? "optional" : undefined,
+        optout: f.optional && !f.fallback ? "optional" : undefined,
+        toJSONSchema: () => json,
+      }))
+        Object.defineProperty(field._zod, k, { value, configurable: true });
       return [key, field];
     }),
   );
   const all = z.object(shape);
-  return m.refined ? all.superRefine((v, ctx) => void read(box.sync("__whole", kind, name, pack({ v })) as Read, ctx)) : all;
+  return m.refined
+    ? all.superRefine((v, ctx) => void read(box.sync("__whole", kind, name, pack({ v })) as Read, ctx))
+    : all;
 }

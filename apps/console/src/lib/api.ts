@@ -24,18 +24,41 @@ export async function call<T>(method: string, path: string, body?: unknown): Pro
     headers: body === undefined ? {} : { "content-type": "application/json" },
     body: body === undefined ? null : JSON.stringify(body),
   }).catch(() => {
-    throw new ApiFailure(0, navigator.onLine ? "The request never left your browser, or Olanva didn't answer. If you use an ad blocker, allow this address in it and try again" : "You're offline. Try again once you're back");
+    throw new ApiFailure(
+      0,
+      navigator.onLine
+        ? "The request never left your browser, or Olanva didn't answer. If you use an ad blocker, allow this address in it and try again"
+        : "You're offline. Try again once you're back",
+    );
   });
   if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiFailure(res.status, data?.error?.message ?? data?.message ?? `the server answered ${res.status}`, data?.error?.issues ?? []);
+  if (!res.ok)
+    throw new ApiFailure(
+      res.status,
+      data?.error?.message ?? data?.message ?? `the server answered ${res.status}`,
+      data?.error?.issues ?? [],
+    );
   return data as T;
 }
 
 export const get = <T>(path: string) => call<T>("GET", path);
 
 export type Role = "owner" | "marketer" | "privacy" | "viewer" | "reports";
-export type Workspace = { id: string; name: string; kind: "shop" | "leads" | "both"; buyers: "people" | "companies" | "both"; currency: string | null; approvals: "off" | "all" | "protected"; role: Role; approver: boolean; group: string | null; groupId: string | null; rules: Rules; shared?: true };
+export type Workspace = {
+  id: string;
+  name: string;
+  kind: "shop" | "leads" | "both";
+  buyers: "people" | "companies" | "both";
+  currency: string | null;
+  approvals: "off" | "all" | "protected";
+  role: Role;
+  approver: boolean;
+  group: string | null;
+  groupId: string | null;
+  rules: Rules;
+  shared?: true;
+};
 // B312: what the company asks of a workspace, at the least.
 export type Rules = { approvals: "off" | "protected" | "all"; consent: boolean };
 // B243: one workspace at a glance. Hours run oldest to newest.
@@ -101,13 +124,32 @@ export type Destination = {
 export type PropertySchema = { type?: string | string[]; [k: string]: unknown };
 export type PlanEntry = {
   onViolation?: "flag" | "block";
-  properties?: { type: "object"; properties?: Record<string, PropertySchema>; required?: string[]; [k: string]: unknown };
+  properties?: {
+    type: "object";
+    properties?: Record<string, PropertySchema>;
+    required?: string[];
+    [k: string]: unknown;
+  };
   unplanned?: "allow" | "flag" | "block";
   personal?: string[];
   [k: string]: unknown;
 };
-export type ViolationRule = { event: string; rule: string; action: "flag" | "block"; message: string; sample: unknown; lastSeenAt: string; total: number; days: { day: string; count: number }[] };
-export type UrlMatch = { host?: string; path?: { op: "equals" | "prefix" | "contains"; value: string }; query?: { param: string; value?: string }; regex?: string };
+export type ViolationRule = {
+  event: string;
+  rule: string;
+  action: "flag" | "block";
+  message: string;
+  sample: unknown;
+  lastSeenAt: string;
+  total: number;
+  days: { day: string; count: number }[];
+};
+export type UrlMatch = {
+  host?: string;
+  path?: { op: "equals" | "prefix" | "contains"; value: string };
+  query?: { param: string; value?: string };
+  regex?: string;
+};
 export type Extractor =
   | { from: "url"; part: "href" | "path" | "host" | "hash" }
   | { from: "query"; param: string }
@@ -134,10 +176,39 @@ export type Config = {
 };
 
 // D25: an audience rule, the closed shape config takes.
-export type TraitOp = "equals" | "in" | "contains" | "exists" | "gt" | "gte" | "lt" | "lte" | "before" | "after" | "withinDays" | "olderThanDays";
-export type EventCondition = { event: string; days: number; count?: { atLeast: number } | { atMost: number }; valueSum?: { over: number; currency?: string }; where?: Record<string, string> };
-export type TraitCondition = { trait: string; op: TraitOp; value?: string | number | boolean | (string | number | boolean)[]; days?: number };
-export type AudienceRule = { all: AudienceRule[] } | { any: AudienceRule[] } | { not: AudienceRule } | EventCondition | TraitCondition | { audience: string };
+export type TraitOp =
+  | "equals"
+  | "in"
+  | "contains"
+  | "exists"
+  | "gt"
+  | "gte"
+  | "lt"
+  | "lte"
+  | "before"
+  | "after"
+  | "withinDays"
+  | "olderThanDays";
+export type EventCondition = {
+  event: string;
+  days: number;
+  count?: { atLeast: number } | { atMost: number };
+  valueSum?: { over: number; currency?: string };
+  where?: Record<string, string>;
+};
+export type TraitCondition = {
+  trait: string;
+  op: TraitOp;
+  value?: string | number | boolean | (string | number | boolean)[];
+  days?: number;
+};
+export type AudienceRule =
+  | { all: AudienceRule[] }
+  | { any: AudienceRule[] }
+  | { not: AudienceRule }
+  | EventCondition
+  | TraitCondition
+  | { audience: string };
 export type Audience = { name: string; rule: AudienceRule; destinations: string[] };
 export type TraitQuery = { warehouse: string; sql: string; match: string; every: "1h" | "6h" | "1d" };
 // B115: an audience as it runs, with what each vendor last reported.
@@ -147,9 +218,21 @@ export type AudienceStatus = {
   size: number | null;
   evaluatedAt: string | null;
   lastError: string | null;
-  destinations: { destination: string; lastSyncAt: string | null; vendor: { status: string; size?: string; matchRate?: string; detail?: unknown; at: string } | null; lastError: string | null; lastErrorAt: string | null }[];
+  destinations: {
+    destination: string;
+    lastSyncAt: string | null;
+    vendor: { status: string; size?: string; matchRate?: string; detail?: unknown; at: string } | null;
+    lastError: string | null;
+    lastErrorAt: string | null;
+  }[];
 };
-export type TraitQueryRun = { key: string; lastRunAt: string | null; rows: number | null; matched: number | null; lastError: string | null };
+export type TraitQueryRun = {
+  key: string;
+  lastRunAt: string | null;
+  rows: number | null;
+  matched: number | null;
+  lastError: string | null;
+};
 
 export type Change = {
   item: string;
@@ -179,7 +262,15 @@ export type Draft = {
 
 // One client's setup, to start another from (B292).
 export type SetupPart = "tracking" | "tools" | "audiences" | "consent" | "page" | "alerts";
-export type Setup = { olanva: "setup"; version: 1; name: string; kind: Workspace["kind"]; buyers: Workspace["buyers"]; config: Pick<Config, "plan" | "destinations" | "audiences" | "rules" | "consent">; alerts: { name: string }[] };
+export type Setup = {
+  olanva: "setup";
+  version: 1;
+  name: string;
+  kind: Workspace["kind"];
+  buyers: Workspace["buyers"];
+  config: Pick<Config, "plan" | "destinations" | "audiences" | "rules" | "consent">;
+  alerts: { name: string }[];
+};
 export type SetupLeft = { item: string; why: "here" | "tool" | "person" | "fixed" };
 
 export type JsonSchema = {
@@ -199,10 +290,30 @@ export type JsonSchema = {
 };
 // D37: where a plugin stands in the plugin index. Built-ins come with Olanva.
 // A plugin the index lists that isn't installed here yet (B239).
-export type Listed = { package: string; kind: "destination" | "source"; name: string; title: string; category: Module["category"]; description: string; owner: string; repo: string; latest: Latest | null };
-export const mayUse = (t: { plugin: PluginOf | null }, workspace: string) => !t.plugin?.workspaces || t.plugin.workspaces.includes(workspace);
+export type Listed = {
+  package: string;
+  kind: "destination" | "source";
+  name: string;
+  title: string;
+  category: Module["category"];
+  description: string;
+  owner: string;
+  repo: string;
+  latest: Latest | null;
+};
+export const mayUse = (t: { plugin: PluginOf | null }, workspace: string) =>
+  !t.plugin?.workspaces || t.plugin.workspaces.includes(workspace);
 // What a plugin says one of its tools does (B201).
-export type Declared = { kind: "destination" | "source"; name: string; title: string; hosts: string[]; purposes: string[]; personal?: boolean; hostSettings?: string[]; browser?: string };
+export type Declared = {
+  kind: "destination" | "source";
+  name: string;
+  title: string;
+  hosts: string[];
+  purposes: string[];
+  personal?: boolean;
+  hostSettings?: string[];
+  browser?: string;
+};
 // What one asks for, and where its updates are.
 export type Asked = { modules: Declared[]; updates?: string; source?: string };
 // Where a listed plugin's file is.
@@ -224,7 +335,14 @@ export type InstalledPlugin = {
   installedBy: string;
   installedAt: string;
   // The versions it had before, newest first, to go back to (B290).
-  earlier: { version: string; integrity: string; modules: Asked; allowed: Permission[]; installedAt: string; replacedAt: string }[];
+  earlier: {
+    version: string;
+    integrity: string;
+    modules: Asked;
+    allowed: Permission[];
+    installedAt: string;
+    replacedAt: string;
+  }[];
   // The last time its code was stopped for running too long.
   trouble: { reason: string; at: string } | null;
   // The ids of its tools.
@@ -237,7 +355,13 @@ export type InstalledPlugin = {
   reason?: string;
 };
 // A tool of an installed plugin that isn't running. off: an admin turned it off.
-export type StoppedTool = { kind: "destination" | "source"; name: string; title: string; package: string; off: boolean };
+export type StoppedTool = {
+  kind: "destination" | "source";
+  name: string;
+  title: string;
+  package: string;
+  off: boolean;
+};
 // workspaces: the user's own that may use it, or null for every one (B245).
 // A plugin's tool is known as package:name. Its name alone is what people see (B359).
 export const shortName = (id: string) => id.slice(id.lastIndexOf(":") + 1);
@@ -275,13 +399,42 @@ export type Module = {
   queries: boolean;
   settings: JsonSchema;
 };
-export type Connection = { name: string; module: string; hints: Record<string, string>; updatedBy: string; updatedAt: string };
+export type Connection = {
+  name: string;
+  module: string;
+  hints: Record<string, string>;
+  updatedBy: string;
+  updatedAt: string;
+};
 
-export type ChecklistItem = { id: string; half: "engineer" | "marketer"; title: string; done: boolean; ok: boolean; lastSeenAt: string | null; missing?: string; warning?: string };
+export type ChecklistItem = {
+  id: string;
+  half: "engineer" | "marketer";
+  title: string;
+  done: boolean;
+  ok: boolean;
+  lastSeenAt: string | null;
+  missing?: string;
+  warning?: string;
+};
 export type Checklist = { conversion: string; complete: boolean; items: ChecklistItem[] };
 
 // person is their name or email, when known. page, products and value say what it was about.
-export type EventRow = { eventId: string; source: string; receivedAt: string; type: string; name: string | null; anonymousId: string | null; userId: string | null; person: string | null; page: string | null; came: { channel: string; campaign: string | null } | null; products: { id: string; name: string | null }[]; value: number | null; currency: string | null };
+export type EventRow = {
+  eventId: string;
+  source: string;
+  receivedAt: string;
+  type: string;
+  name: string | null;
+  anonymousId: string | null;
+  userId: string | null;
+  person: string | null;
+  page: string | null;
+  came: { channel: string; campaign: string | null } | null;
+  products: { id: string; name: string | null }[];
+  value: number | null;
+  currency: string | null;
+};
 export type Delivery = {
   destination: string;
   path: "server" | "browser";
@@ -297,9 +450,25 @@ export type Delivery = {
   error: { message?: string; field?: string; fix?: string } | null;
   updatedAt: string;
 };
-export type EventDetail = { eventId: string; copies: { source: string; receivedAt: string; configVersion: number; profileId: string | null; body: Record<string, unknown> }[]; deliveries: Delivery[]; notSent: NotSent[] };
+export type EventDetail = {
+  eventId: string;
+  copies: {
+    source: string;
+    receivedAt: string;
+    configVersion: number;
+    profileId: string | null;
+    body: Record<string, unknown>;
+  }[];
+  deliveries: Delivery[];
+  notSent: NotSent[];
+};
 // B234: a destination that took no copy, and why.
-export type NotSent = { destination: string; module: string; why: "off" | "not listed" | "elsewhere" | "renewal" | "warehouse" | "audiences" | "later"; reason: string };
+export type NotSent = {
+  destination: string;
+  module: string;
+  why: "off" | "not listed" | "elsewhere" | "renewal" | "warehouse" | "audiences" | "later";
+  reason: string;
+};
 
 export type Profile = {
   id: string;
@@ -310,13 +479,26 @@ export type Profile = {
   clickIds: Record<string, { value: string; capturedAt: string }>;
   refused: { type: string; value: string; reason: string; count: number; lastSeenAt: string }[];
 };
-export type Named = { id: string; name: string | null; email: string | null; phone: string | null; userId: string | null };
+export type Named = {
+  id: string;
+  name: string | null;
+  email: string | null;
+  phone: string | null;
+  userId: string | null;
+};
 // B273: what they last did, what they kept of what they spent, and what first brought them.
-export type RecentPerson = Named & { lastSeenAt: string | null; did: { type: string; name: string | null } | null; spent: number; orders: number; came: { channel: string; campaign: string | null } | null };
+export type RecentPerson = Named & {
+  lastSeenAt: string | null;
+  did: { type: string; name: string | null } | null;
+  spent: number;
+  orders: number;
+  came: { channel: string; campaign: string | null } | null;
+};
 
 export type ProfileActivity = {
   id: string;
-  currency: string | null; counts: { event: string; count: number; value: number; unrated: string[]; lastDay: string }[];
+  currency: string | null;
+  counts: { event: string; count: number; value: number; unrated: string[]; lastDay: string }[];
   recent: { eventId: string; receivedAt: string; type: string; name: string | null; source: string }[];
   audiences: { audience: string; name: string; joinedAt: string }[];
 };
@@ -338,8 +520,22 @@ export type Health = {
   rules: { id: string; event: string; enabled: boolean; days: { day: string; count: number }[]; silent: boolean }[];
 };
 
-export type Version = { version: number; kind: string; author: string; publishedAt: string; changes: { item: string; change: string }[]; note: string | null };
-export type AuditEntry = { id: number; actor: string; at: string; action: string; target: string | null; detail: unknown };
+export type Version = {
+  version: number;
+  kind: string;
+  author: string;
+  publishedAt: string;
+  changes: { item: string; change: string }[];
+  note: string | null;
+};
+export type AuditEntry = {
+  id: number;
+  actor: string;
+  at: string;
+  action: string;
+  target: string | null;
+  detail: unknown;
+};
 
 export type AlertRule = {
   id: string;
@@ -353,11 +549,28 @@ export type AlertRule = {
   threshold: number;
   direction: "above" | "below";
   emails: string[];
-  slackHint: string | null; chat: "slack" | "discord" | null;
+  slackHint: string | null;
+  chat: "slack" | "discord" | null;
   enabled: boolean;
 };
-export type Alert = { id: number; ruleId: string; openedAt: string; closedAt: string | null; value: number; message: string };
-export type Replay = { id: number; requestedBy: string; destinations: string[]; mode: "dead" | "range"; status: string; report: Record<string, unknown> | null; createdAt: string; finishedAt: string | null };
+export type Alert = {
+  id: number;
+  ruleId: string;
+  openedAt: string;
+  closedAt: string | null;
+  value: number;
+  message: string;
+};
+export type Replay = {
+  id: number;
+  requestedBy: string;
+  destinations: string[];
+  mode: "dead" | "range";
+  status: string;
+  report: Record<string, unknown> | null;
+  createdAt: string;
+  finishedAt: string | null;
+};
 export type Source = {
   // An ad account's cost over 30 days, and how its last read went (B257).
   cost?: { spend: number | null; currency: string | null; readAt: string | null; error: string | null };
@@ -395,11 +608,39 @@ export type Source = {
   collector?: string | null;
 };
 // B342: what would change without a source.
-export type Removal = { lastDay: number; alone: string[]; alerts: string[]; tools: string[]; onPage: string[]; waits: string | null; keyed: boolean };
+export type Removal = {
+  lastDay: number;
+  alone: string[];
+  alerts: string[];
+  tools: string[];
+  onPage: string[];
+  waits: string | null;
+  keyed: boolean;
+};
 // B342: one that brings nothing in any more. canReturn: whether it can go on as it was.
-export type RemovedSource = { id: string; name: string; type: Source["type"]; module: string | null; removedAt: string; canReturn: boolean };
+export type RemovedSource = {
+  id: string;
+  name: string;
+  type: Source["type"];
+  module: string | null;
+  removedAt: string;
+  canReturn: boolean;
+};
 // A source connector in the catalogue, its settings as JSON Schema.
-export type Connector = { plugin: PluginOf | null; code: string | null; name: string; title: string; kind: "webhook" | "pull" | "costs" | "page"; about: string | null; tryIt: string | null; ownCode: string | null; asksConsent: boolean; secrets: string[]; guide: string[]; settings: JsonSchema };
+export type Connector = {
+  plugin: PluginOf | null;
+  code: string | null;
+  name: string;
+  title: string;
+  kind: "webhook" | "pull" | "costs" | "page";
+  about: string | null;
+  tryIt: string | null;
+  ownCode: string | null;
+  asksConsent: boolean;
+  secrets: string[];
+  guide: string[];
+  settings: JsonSchema;
+};
 // B189
 export type SourceHealth = {
   lastOkAt: string | null;
@@ -409,7 +650,29 @@ export type SourceHealth = {
   rejections: { reason: string; count: number; lastSeenAt: string; sample: string | null }[];
 };
 // until: when it ends by itself. group: the one it comes from, when it isn't their own.
-export type MemberRow = { userId: string; email: string; name: string; role: Role; approver: boolean; until: string | null; group?: string | null; directory?: boolean };
-export type Group = { id: string; name: string; workspaces: { id: string; name: string }[]; people: MemberRow[]; directory: DirectoryRule[] };
+export type MemberRow = {
+  userId: string;
+  email: string;
+  name: string;
+  role: Role;
+  approver: boolean;
+  until: string | null;
+  group?: string | null;
+  directory?: boolean;
+};
+export type Group = {
+  id: string;
+  name: string;
+  workspaces: { id: string; name: string }[];
+  people: MemberRow[];
+  directory: DirectoryRule[];
+};
 export type DirectoryRule = { name: string; role: Role; approver: boolean };
-export type ApiKey = { id: string; name: string; last4: string; reports: boolean; createdAt: string; lastUsedAt: string | null };
+export type ApiKey = {
+  id: string;
+  name: string;
+  last4: string;
+  reports: boolean;
+  createdAt: string;
+  lastUsedAt: string | null;
+};

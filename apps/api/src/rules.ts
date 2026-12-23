@@ -13,17 +13,31 @@ import { published } from "./drafts.js";
 
 const KEY = "rules";
 const STRICT = ["off", "protected", "all"] as const;
-export const stricter = (a: Rules["approvals"], b: Rules["approvals"]): Rules["approvals"] => (STRICT.indexOf(a) >= STRICT.indexOf(b) ? a : b);
+export const stricter = (a: Rules["approvals"], b: Rules["approvals"]): Rules["approvals"] =>
+  STRICT.indexOf(a) >= STRICT.indexOf(b) ? a : b;
 const NONE: Rules = { approvals: "off", consent: false };
 const read = (v: unknown): Rules => ({ ...NONE, ...(v as Partial<Rules> | undefined) });
 
-const everywhere = async (tx: Tx) => read((await tx.select({ value: instanceSettings.value }).from(instanceSettings).where(eq(instanceSettings.key, KEY)))[0]?.value);
+const everywhere = async (tx: Tx) =>
+  read(
+    (await tx.select({ value: instanceSettings.value }).from(instanceSettings).where(eq(instanceSettings.key, KEY)))[0]
+      ?.value,
+  );
 
 // The rules on each of some workspaces, and on all of them when none are named.
 export async function rulesFor(tx: Tx, ws?: string): Promise<Map<string, Rules>> {
   const all = await everywhere(tx);
-  const rows = await tx.select({ id: workspaces.id, rules: workspaceGroups.rules }).from(workspaces).leftJoin(workspaceGroups, eq(workspaceGroups.id, workspaces.groupId)).where(ws ? eq(workspaces.id, ws) : undefined);
-  return new Map(rows.map((r) => [r.id, { approvals: stricter(all.approvals, read(r.rules).approvals), consent: all.consent || read(r.rules).consent }]));
+  const rows = await tx
+    .select({ id: workspaces.id, rules: workspaceGroups.rules })
+    .from(workspaces)
+    .leftJoin(workspaceGroups, eq(workspaceGroups.id, workspaces.groupId))
+    .where(ws ? eq(workspaces.id, ws) : undefined);
+  return new Map(
+    rows.map((r) => [
+      r.id,
+      { approvals: stricter(all.approvals, read(r.rules).approvals), consent: all.consent || read(r.rules).consent },
+    ]),
+  );
 }
 
 // What sends whatever the visitor said: a tool that needs no yes, or a site with no banner that says
@@ -35,15 +49,24 @@ export function unasked(deps: ApiDeps, config: Config, only: (item: string) => b
   return [
     ...(forAll ? [{ item: "consent", title: null }] : []),
     ...Object.entries(config.destinations)
-      .filter(([, d]) => d.enabled && !d.purposes.some((p) => p !== "necessary") && deps.catalogue[d.module]?.category !== "warehouse")
+      .filter(
+        ([, d]) =>
+          d.enabled && !d.purposes.some((p) => p !== "necessary") && deps.catalogue[d.module]?.category !== "warehouse",
+      )
       .map(([name, d]) => ({ item: `destinations.${name}`, title: deps.catalogue[d.module]?.title ?? d.module })),
   ].filter((x) => only(x.item));
 }
 export const asks = (found: Unasked[]): ConfigIssue[] =>
   found.map((x) =>
     x.title === null
-      ? { path: "consent.adapter", message: "your company asks that visitors say yes themselves. Connect your consent banner under Consent" }
-      : { path: `${x.item}.purposes`, message: `your company asks that ${x.title} waits for the visitor's yes. Tick what it needs` },
+      ? {
+          path: "consent.adapter",
+          message: "your company asks that visitors say yes themselves. Connect your consent banner under Consent",
+        }
+      : {
+          path: `${x.item}.purposes`,
+          message: `your company asks that ${x.title} waits for the visitor's yes. Tick what it needs`,
+        },
   );
 
 export function ruleRoutes(deps: ApiDeps) {
@@ -56,40 +79,61 @@ export function ruleRoutes(deps: ApiDeps) {
   // is live, so this is what is left to put right.
   const behind = async (tx: Tx, group: string | null) => {
     const list = await tx
-      .select({ id: workspaces.id, name: workspaces.name, approvers: sql<number>`(select count(*)::int from access a where a.workspace_id = ${workspaces.id} and a.approver and a.role in ('owner', 'marketer'))` })
+      .select({
+        id: workspaces.id,
+        name: workspaces.name,
+        approvers: sql<number>`(select count(*)::int from access a where a.workspace_id = ${workspaces.id} and a.approver and a.role in ('owner', 'marketer'))`,
+      })
       .from(workspaces)
       .where(group ? eq(workspaces.groupId, group) : undefined)
       .orderBy(asc(workspaces.name));
     const out = [];
-    for (const w of list) out.push({ id: w.id, name: w.name, tools: unasked(deps, (await published(tx, w.id)).config).map((t) => t.title ?? "every tool, saying yes for everyone"), approvers: w.approvers });
+    for (const w of list)
+      out.push({
+        id: w.id,
+        name: w.name,
+        tools: unasked(deps, (await published(tx, w.id)).config).map(
+          (t) => t.title ?? "every tool, saying yes for everyone",
+        ),
+        approvers: w.approvers,
+      });
     return out.filter((w) => w.tools.length || !w.approvers);
   };
   const find = async (c: Context<Env>, tx: Tx) => {
     const id = c.req.param("id") ?? "";
-    const [g] = /^[0-9a-f-]{36}$/.test(id) ? await tx.select().from(workspaceGroups).where(eq(workspaceGroups.id, id)).for("update") : [];
+    const [g] = /^[0-9a-f-]{36}$/.test(id)
+      ? await tx.select().from(workspaceGroups).where(eq(workspaceGroups.id, id)).for("update")
+      : [];
     if (!g) throw new ApiError(404, "no such group");
     return g;
   };
   api.get("/rules", async (c) => {
     admin(c);
-    return c.json(await asSystem(deps.db, async (tx) => ({ rules: await everywhere(tx), behind: await behind(tx, null) })));
+    return c.json(
+      await asSystem(deps.db, async (tx) => ({ rules: await everywhere(tx), behind: await behind(tx, null) })),
+    );
   });
   api.put("/rules", async (c) => {
     admin(c);
     const b = await body(c.req.raw, RULES);
     const by = { value: b, updatedBy: c.get("actor").email, updatedAt: deps.now() };
     await asSystem(deps.db, async (tx) => {
-      await tx.insert(instanceSettings).values({ key: KEY, ...by }).onConflictDoUpdate({ target: instanceSettings.key, set: by });
+      await tx
+        .insert(instanceSettings)
+        .values({ key: KEY, ...by })
+        .onConflictDoUpdate({ target: instanceSettings.key, set: by });
       await logged(tx, { at: deps.now(), actor: c.get("actor").email, action: "rules.set", detail: b });
     });
     return c.json({ rules: b });
   });
   api.get("/groups/:id/rules", async (c) => {
     admin(c);
-    return c.json(await asSystem(deps.db, async (tx) => {
-      const g = await find(c, tx);
-      return { rules: read(g.rules), everywhere: await everywhere(tx), behind: await behind(tx, g.id) };
-    }));
+    return c.json(
+      await asSystem(deps.db, async (tx) => {
+        const g = await find(c, tx);
+        return { rules: read(g.rules), everywhere: await everywhere(tx), behind: await behind(tx, g.id) };
+      }),
+    );
   });
   api.put("/groups/:id/rules", async (c) => {
     admin(c);

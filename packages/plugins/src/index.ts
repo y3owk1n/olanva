@@ -5,7 +5,21 @@ import { dirname, posix, resolve } from "node:path";
 import { and, eq } from "drizzle-orm";
 import { asSystem, pluginFiles, plugins, type Db } from "@olanva/db";
 import { browserParts, catalogue, type DestinationModule } from "@olanva/destinations";
-import { blockedBecause, check, kitMismatch, manifestSchema, pluginIndexSchema, toolFileSchema, toolManifest, toolModule, type IndexEntry, type Manifest, type Permission, type Plugin, type ToolFile } from "@olanva/plugin-kit";
+import {
+  blockedBecause,
+  check,
+  kitMismatch,
+  manifestSchema,
+  pluginIndexSchema,
+  toolFileSchema,
+  toolManifest,
+  toolModule,
+  type IndexEntry,
+  type Manifest,
+  type Permission,
+  type Plugin,
+  type ToolFile,
+} from "@olanva/plugin-kit";
 import { connectors, type SourceModule } from "@olanva/sources";
 import { unseeing } from "./personal.js";
 import { Box } from "./sealed/box.js";
@@ -30,27 +44,42 @@ export class PluginError extends Error {}
 // front, and it is never taken for a built-in or another plugin's of that name, now or after an upgrade.
 export const toolId = (pkg: string, name: string) => `${pkg}:${name}`;
 // An installed plugin's modules, each named by its id.
-export const toolsOf = (r: { package: string; modules: unknown }) => manifestSchema.parse(r.modules).modules.map((m) => ({ ...m, name: toolId(r.package, m.name) }));
+export const toolsOf = (r: { package: string; modules: unknown }) =>
+  manifestSchema.parse(r.modules).modules.map((m) => ({ ...m, name: toolId(r.package, m.name) }));
 
 // What a package.json says it adds, refused when it says too little or can't run here.
 function declared(pkg: string, version: string, field: unknown): Manifest {
-  if (field === undefined) throw new PluginError(`${pkg} is not an Olanva plugin: its package.json has no olanva field naming its modules`);
+  if (field === undefined)
+    throw new PluginError(`${pkg} is not an Olanva plugin: its package.json has no olanva field naming its modules`);
   const parsed = manifestSchema.safeParse(field);
   if (!parsed.success) {
     const i = parsed.error.issues[0]!;
-    throw new PluginError(`${pkg} is not an Olanva plugin: its package.json needs an olanva field naming its modules (olanva.${i.path.join(".")}: ${i.message})`);
+    throw new PluginError(
+      `${pkg} is not an Olanva plugin: its package.json needs an olanva field naming its modules (olanva.${i.path.join(".")}: ${i.message})`,
+    );
   }
   // B236: it says which kit it was built for, and this Olanva has one in that range.
-  if (!parsed.data.kit) throw new PluginError(`${pkg}@${version} names no plugin kit versions (olanva.kit), so it may not run on this Olanva`);
+  if (!parsed.data.kit)
+    throw new PluginError(
+      `${pkg}@${version} names no plugin kit versions (olanva.kit), so it may not run on this Olanva`,
+    );
   const mismatch = kitMismatch(parsed.data.kit);
   if (mismatch) throw new PluginError(`${pkg}@${version} can't run here: ${mismatch}`);
   // A host is a name an admin can judge. "*.com" or an address inside the network isn't.
-  for (const h of parsed.data.modules.flatMap((m) => m.hosts)) if (!isPublic(h.replace(/^\*\./, ""))) throw new PluginError(`${pkg} asks to reach ${h}, which is too wide or inside a network`);
+  for (const h of parsed.data.modules.flatMap((m) => m.hosts))
+    if (!isPublic(h.replace(/^\*\./, "")))
+      throw new PluginError(`${pkg} asks to reach ${h}, which is too wide or inside a network`);
   return parsed.data;
 }
 
 // D40: a packed package (.tgz) is code, and JSON is a tool file, which has none.
-export type Inspected = { kind: "file" | "tool"; package: string; version: string; integrity: string; manifest: Manifest };
+export type Inspected = {
+  kind: "file" | "tool";
+  package: string;
+  version: string;
+  integrity: string;
+  manifest: Manifest;
+};
 export const MOST_BYTES = 5 * 1024 * 1024;
 const integrityOf = (file: Buffer) => `sha512-${createHash("sha512").update(file).digest("base64")}`;
 // What a file can rely on being here. Anything else it needs is packed inside it, as nothing is fetched for it.
@@ -79,12 +108,24 @@ export function inspectFile(file: Buffer): Inspected {
   }
   const pj = packageOf(unpacked(file));
   const needs = Object.keys({ ...pj.dependencies, ...pj.peerDependencies }).filter((d) => !GIVEN.includes(d));
-  if (needs.length) throw new PluginError(`${pj.name} needs ${needs.join(", ")}, which isn't inside the file. Bundle it into the plugin's own code, then pack it again`);
-  return { kind: "file", package: pj.name, version: pj.version, integrity, manifest: declared(pj.name, pj.version, pj.olanva) };
+  if (needs.length)
+    throw new PluginError(
+      `${pj.name} needs ${needs.join(", ")}, which isn't inside the file. Bundle it into the plugin's own code, then pack it again`,
+    );
+  return {
+    kind: "file",
+    package: pj.name,
+    version: pj.version,
+    integrity,
+    manifest: declared(pj.name, pj.version, pj.olanva),
+  };
 }
 // A name others can reach, not this machine or one beside it. A public name can still lead inside,
 // but what answers there would need a certificate for that name, as only https is used.
-const isPublic = (name: string, host = name.replace(/\.$/, "")) => !isIP(host.replace(/^\[|\]$/g, "")) && host.includes(".") && !/\.(local|localhost|internal|lan|home|corp|svc|arpa)$/i.test(host);
+const isPublic = (name: string, host = name.replace(/\.$/, "")) =>
+  !isIP(host.replace(/^\[|\]$/g, "")) &&
+  host.includes(".") &&
+  !/\.(local|localhost|internal|lan|home|corp|svc|arpa)$/i.test(host);
 
 // B284: a plugin where its author keeps it, such as a release on GitHub. It is read once, and what
 // was read is what is kept.
@@ -94,10 +135,14 @@ export async function fetchFile(url: string, fetcher: typeof fetch = fetch): Pro
   let res: Response | undefined;
   // Each step of a redirect is held to the same rule, as a release on GitHub takes one.
   for (let at = url, hop = 0; !res; hop++) {
-    if (!/^https:\/\//i.test(at) || !URL.canParse(at)) throw new PluginError(hop ? `${host} sends to an address that isn't https` : "Give a link that starts with https");
+    if (!/^https:\/\//i.test(at) || !URL.canParse(at))
+      throw new PluginError(
+        hop ? `${host} sends to an address that isn't https` : "Give a link that starts with https",
+      );
     const u = new URL(at);
     host = u.host;
-    if (!isPublic(u.hostname)) throw new PluginError(`${host} is an address inside a network, not where a plugin is shared`);
+    if (!isPublic(u.hostname))
+      throw new PluginError(`${host} is an address inside a network, not where a plugin is shared`);
     let got: Response;
     try {
       got = await fetcher(at, { signal, redirect: "manual" });
@@ -111,7 +156,8 @@ export async function fetchFile(url: string, fetcher: typeof fetch = fetch): Pro
   }
   if (!res.ok) throw new PluginError(`${host} answered ${res.status}, so there is no file at that link`);
   // A page about the file, not the file.
-  if (/^text\/html/i.test(res.headers.get("content-type") ?? "")) throw new PluginError("That link opens a page. Use the link of the file itself, ending in .tgz or .json");
+  if (/^text\/html/i.test(res.headers.get("content-type") ?? ""))
+    throw new PluginError("That link opens a page. Use the link of the file itself, ending in .tgz or .json");
   const parts: Uint8Array[] = [];
   let size = 0;
   for await (const part of res.body ?? []) {
@@ -128,7 +174,16 @@ function unpacked(file: Buffer): Map<string, Buffer> {
     throw new PluginError(`The file can't be opened: ${err instanceof Error ? err.message : String(err)}`);
   }
 }
-type PackageJson = { name: string; version: string; exports?: unknown; module?: string; main?: string; dependencies?: Record<string, string>; peerDependencies?: Record<string, string>; olanva?: unknown };
+type PackageJson = {
+  name: string;
+  version: string;
+  exports?: unknown;
+  module?: string;
+  main?: string;
+  dependencies?: Record<string, string>;
+  peerDependencies?: Record<string, string>;
+  olanva?: unknown;
+};
 function packageOf(files: Map<string, Buffer>): PackageJson {
   const text = files.get("package.json")?.toString("utf8");
   if (!text) throw new PluginError("This file isn't a packed plugin, as it has no package.json inside");
@@ -138,18 +193,32 @@ function packageOf(files: Map<string, Buffer>): PackageJson {
   } catch {
     throw new PluginError("The file's package.json is not JSON");
   }
-  if (typeof pj.name !== "string" || !NAME.test(pj.name)) throw new PluginError("The file's package.json has no package name");
-  if (typeof pj.version !== "string" || !VERSION.test(pj.version)) throw new PluginError(`${pj.name} has no exact version, such as 1.2.3`);
+  if (typeof pj.name !== "string" || !NAME.test(pj.name))
+    throw new PluginError("The file's package.json has no package name");
+  if (typeof pj.version !== "string" || !VERSION.test(pj.version))
+    throw new PluginError(`${pj.name} has no exact version, such as 1.2.3`);
   return pj as PackageJson;
 }
 
 // What a process has loaded, by the version and permissions it last saw.
-export type Loaded = { package: string; version: string; integrity: string; allowed: string; status: "loaded" | "refused" | "off"; reason?: string };
+export type Loaded = {
+  package: string;
+  version: string;
+  integrity: string;
+  allowed: string;
+  status: "loaded" | "refused" | "off";
+  reason?: string;
+};
 export const allowedKey = (r: { allowed: readonly string[] }) => [...r.allowed].sort().join();
 
 type Row = typeof plugins.$inferSelect;
 // What a loaded plugin put in the catalogue, so it can be taken out again.
-type Added = { destinations: Map<string, DestinationModule<any>>; sources: Map<string, SourceModule<any>>; parts: Map<string, Buffer>; box?: Box };
+type Added = {
+  destinations: Map<string, DestinationModule<any>>;
+  sources: Map<string, SourceModule<any>>;
+  parts: Map<string, Buffer>;
+  box?: Box;
+};
 
 // D30: the admin's plugins, kept in step with the plugins table while the process runs. Each runs in
 // a box of its own. One whose hash differs from the one the admin saw is refused, so every replica
@@ -176,7 +245,9 @@ export class Plugins {
   // B235: checks the table every few seconds, so a change needs no restart.
   watch(ms = 5_000): () => void {
     const t = setInterval(() => {
-      this.sync().catch((err) => process.stderr.write(`plugins not synced: ${err instanceof Error ? err.message : String(err)}\n`));
+      this.sync().catch((err) =>
+        process.stderr.write(`plugins not synced: ${err instanceof Error ? err.message : String(err)}\n`),
+      );
     }, ms);
     t.unref();
     return () => clearInterval(t);
@@ -185,30 +256,58 @@ export class Plugins {
   // Kept on its row, as the process it happened in isn't the one the tools page asks.
   private troubled(r: Row, reason: string): void {
     const trouble = { reason, at: new Date((this.opts.now ?? Date.now)()).toISOString() };
-    asSystem(this.db, (tx) => tx.update(plugins).set({ trouble }).where(and(eq(plugins.package, r.package), eq(plugins.integrity, r.integrity)))).catch(() => undefined);
+    asSystem(this.db, (tx) =>
+      tx
+        .update(plugins)
+        .set({ trouble })
+        .where(and(eq(plugins.package, r.package), eq(plugins.integrity, r.integrity))),
+    ).catch(() => undefined);
   }
 
   private async run(): Promise<Loaded[]> {
     const now = (this.opts.now ?? Date.now)();
     const rows = await asSystem(this.db, (tx) => tx.select().from(plugins));
-    const seen = JSON.stringify(rows.map((r) => [r.package, r.kind, r.version, r.integrity, allowedKey(r), r.enabled, r.blocked]).sort());
+    const seen = JSON.stringify(
+      rows.map((r) => [r.package, r.kind, r.version, r.integrity, allowedKey(r), r.enabled, r.blocked]).sort(),
+    );
     // A refused plugin is tried again now and then, as a full disk may have room.
     const retry = this.loaded.some((l) => l.status === "refused") && now - this.at >= (this.opts.retryMs ?? 60_000);
     if (seen === this.seen && !retry) return this.loaded;
 
     // Everything that waits happens first. The catalogue then changes in one step, as routing reads it.
-    const same = (r: Row) => this.loaded.find((l) => l.package === r.package && l.version === r.version && l.integrity === r.integrity && l.allowed === allowedKey(r) && l.status === "loaded");
+    const same = (r: Row) =>
+      this.loaded.find(
+        (l) =>
+          l.package === r.package &&
+          l.version === r.version &&
+          l.integrity === r.integrity &&
+          l.allowed === allowedKey(r) &&
+          l.status === "loaded",
+      );
     const next: Loaded[] = [];
     const adds = new Map<string, Added>();
     const paths = new Map(this.paths);
     for (const r of rows) {
       if (!r.enabled) {
-        next.push({ package: r.package, version: r.version, integrity: r.integrity, allowed: allowedKey(r), status: "off" });
+        next.push({
+          package: r.package,
+          version: r.version,
+          integrity: r.integrity,
+          allowed: allowedKey(r),
+          status: "off",
+        });
         continue;
       }
       // B240: a version the index blocks stops on every process, and says why.
       if (r.blocked) {
-        next.push({ package: r.package, version: r.version, integrity: r.integrity, allowed: allowedKey(r), status: "refused", reason: `The plugin index blocks this version: ${r.blocked}` });
+        next.push({
+          package: r.package,
+          version: r.version,
+          integrity: r.integrity,
+          allowed: allowedKey(r),
+          status: "refused",
+          reason: `The plugin index blocks this version: ${r.blocked}`,
+        });
         continue;
       }
       const kept = same(r);
@@ -224,12 +323,25 @@ export class Plugins {
         const added = await opened(r, await fileOf(this.db, r), (reason) => this.troubled(r, reason));
         for (const [name, body] of added.parts) paths.set(name, await partOf(body, this.opts.dir));
         adds.set(r.package, added);
-        next.push({ package: r.package, version: r.version, integrity: r.integrity, allowed: allowedKey(r), status: "loaded" });
+        next.push({
+          package: r.package,
+          version: r.version,
+          integrity: r.integrity,
+          allowed: allowedKey(r),
+          status: "loaded",
+        });
       } catch (err) {
         // The process runs on, and events for these modules wait until it loads (B129).
         const reason = err instanceof Error ? err.message : String(err);
         process.stderr.write(`plugin ${r.package}@${r.version} not loaded: ${reason}\n`);
-        next.push({ package: r.package, version: r.version, integrity: r.integrity, allowed: allowedKey(r), status: "refused", reason });
+        next.push({
+          package: r.package,
+          version: r.version,
+          integrity: r.integrity,
+          allowed: allowedKey(r),
+          status: "refused",
+          reason,
+        });
       }
     }
     for (const a of this.added.values()) {
@@ -254,9 +366,12 @@ export class Plugins {
 
 // The file an admin gave, the same one byte for byte.
 async function fileOf(db: Db, r: Row): Promise<Buffer> {
-  const [kept] = await asSystem(db, (tx) => tx.select({ body: pluginFiles.body }).from(pluginFiles).where(eq(pluginFiles.package, r.package)));
+  const [kept] = await asSystem(db, (tx) =>
+    tx.select({ body: pluginFiles.body }).from(pluginFiles).where(eq(pluginFiles.package, r.package)),
+  );
   if (!kept) throw new Error("its file is gone. Add it again");
-  if (integrityOf(kept.body) !== r.integrity) throw new Error("its integrity hash differs from the one pinned at install");
+  if (integrityOf(kept.body) !== r.integrity)
+    throw new Error("its integrity hash differs from the one pinned at install");
   return kept.body;
 }
 // What opening a plugin needs to know: what it asks for, and what of that an admin turned on.
@@ -270,7 +385,13 @@ async function opened(p: Given, file: Buffer, onStopped?: (reason: string) => vo
     return modules(p, { destinations: [toolModule(tool)] }, toolManifest(tool), new Map());
   }
   const files = unpacked(file);
-  const box = await Box.open(p.package, entryOf(packageOf(files)), files, [...new Set(approved.modules.flatMap((m) => m.hosts))], onStopped);
+  const box = await Box.open(
+    p.package,
+    entryOf(packageOf(files)),
+    files,
+    [...new Set(approved.modules.flatMap((m) => m.hosts))],
+    onStopped,
+  );
   try {
     const plugin = remotePlugin(box, approved);
     // B238: the same contract check a built-in passes, held to the manifest the admin was shown.
@@ -320,7 +441,9 @@ export async function tryFile(p: Inspected, file: Buffer, allowed: readonly Perm
   try {
     (await opened({ package: p.package, kind: p.kind, modules: p.manifest, allowed }, file)).box?.close();
   } catch (err) {
-    throw new PluginError(`${p.package}@${p.version} doesn't start, so nothing was changed: ${err instanceof Error ? err.message : String(err)}`);
+    throw new PluginError(
+      `${p.package}@${p.version} doesn't start, so nothing was changed: ${err instanceof Error ? err.message : String(err)}`,
+    );
   }
 }
 
@@ -398,6 +521,7 @@ export async function applyBlocks(db: Db, index: PluginIndex): Promise<void> {
   const rows = await asSystem(db, (tx) => tx.select().from(plugins));
   for (const r of rows) {
     const reason = index.blocked(r.package, r.version) ?? null;
-    if (reason !== r.blocked) await asSystem(db, (tx) => tx.update(plugins).set({ blocked: reason }).where(eq(plugins.package, r.package)));
+    if (reason !== r.blocked)
+      await asSystem(db, (tx) => tx.update(plugins).set({ blocked: reason }).where(eq(plugins.package, r.package)));
   }
 }

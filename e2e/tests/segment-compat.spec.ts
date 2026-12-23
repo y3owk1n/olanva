@@ -7,7 +7,10 @@ let site: Site;
 
 test.beforeAll(async () => {
   site = await startSite();
-  site.files.set("/ajs.js", { type: "text/javascript", body: await bundle(fileURLToPath(new URL("../fixtures/ajs-entry.ts", import.meta.url))) });
+  site.files.set("/ajs.js", {
+    type: "text/javascript",
+    body: await bundle(fileURLToPath(new URL("../fixtures/ajs-entry.ts", import.meta.url))),
+  });
   site.files.set("/", {
     type: "text/html",
     body: `<!doctype html><script>window.ol = { writeKey: ${JSON.stringify(site.writeKey)} }</script><script src="/ajs.js"></script>`,
@@ -36,5 +39,9 @@ test("B2 an analytics.js client sends events that arrive unchanged in the raw lo
   const raw = await site.rawLog();
   const byId = new Map(raw.map((e) => [e["messageId"], e]));
   // The collector adds the visitor's IP. analytics.js sends its own user agent, which is kept.
-  for (const body of sent) expect(byId.get(body["messageId"])).toEqual({ ...body, context: { ...(body["context"] as object), ip: "127.0.0.1" } });
+  for (const body of sent)
+    expect(byId.get(body["messageId"])).toEqual({
+      ...body,
+      context: { ...(body["context"] as object), ip: "127.0.0.1" },
+    });
 });

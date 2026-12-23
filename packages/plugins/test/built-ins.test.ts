@@ -36,6 +36,10 @@ test("B39 B238 every built-in integration is a package with a plugin's manifest 
 });
 
 test("B357 each built-in's page says what its code does now", () => {
-  const { status, stdout } = spawnSync(process.execPath, [fileURLToPath(new URL("../../../scripts/readmes.mjs", import.meta.url)), "--check"], { encoding: "utf8" });
+  const { status, stdout } = spawnSync(
+    process.execPath,
+    [fileURLToPath(new URL("../../../scripts/readmes.mjs", import.meta.url)), "--check"],
+    { encoding: "utf8" },
+  );
   expect([status, stdout]).toEqual([0, ""]);
 });

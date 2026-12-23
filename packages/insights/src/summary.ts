@@ -2,10 +2,29 @@ import { eq } from "drizzle-orm";
 import { workspaces, type Tx } from "@olanva/db";
 import { goalsOf } from "./goals.js";
 import { journeys, performance, usual, windowOf } from "./insights.js";
-import { goalLine, leak, leakLine, money, percent, productName, sideOf, spendLine, whatChanged, type Side } from "./words.js";
+import {
+  goalLine,
+  leak,
+  leakLine,
+  money,
+  percent,
+  productName,
+  sideOf,
+  spendLine,
+  whatChanged,
+  type Side,
+} from "./words.js";
 
 export type Figure = { label: string; value: string; moved: string | null };
-export type Section = { side: Side; title: string | null; headline: string | null; figures: Figure[]; notes: string[]; days: { day: string; value: number }[]; link: string };
+export type Section = {
+  side: Side;
+  title: string | null;
+  headline: string | null;
+  figures: Figure[];
+  notes: string[];
+  days: { day: string; value: number }[];
+  link: string;
+};
 export type Summary = { workspace: string; period: string; sections: Section[]; link: string };
 
 const moved = (now: number, was: number | undefined): string | null => {
@@ -17,7 +36,11 @@ const moved = (now: number, was: number | undefined): string | null => {
 
 // B254: the last 7 whole days where the reader is, for each way the workspace sells. Nothing at all
 // gives no sections, so nobody is sent a page of zeros.
-export async function summaryOf(tx: Tx, ws: string, at: { now: number; tz: string; publicUrl: string }): Promise<Summary> {
+export async function summaryOf(
+  tx: Tx,
+  ws: string,
+  at: { now: number; tz: string; publicUrl: string },
+): Promise<Summary> {
   const [w] = await tx.select({ name: workspaces.name }).from(workspaces).where(eq(workspaces.id, ws));
   // Up to the last moment of yesterday.
   const today = await windowOf(tx, ws, { days: 7, tz: at.tz }, at.now);
@@ -29,7 +52,8 @@ export async function summaryOf(tx: Tx, ws: string, at: { now: number; tz: strin
   for (const side of today.views) {
     const win = await windowOf(tx, ws, { days: 7, tz: at.tz, view: side }, end);
     const p = await performance(tx, win, "last");
-    const day = (d: string) => new Intl.DateTimeFormat("en", { day: "numeric", month: "short" }).format(new Date(`${d}T12:00:00`));
+    const day = (d: string) =>
+      new Intl.DateTimeFormat("en", { day: "numeric", month: "short" }).format(new Date(`${d}T12:00:00`));
     period = `${day(p.series[0]!.day)} to ${day(p.series.at(-1)!.day)}`;
     const [t, was] = [p.totals, p.previous];
     if (!t.orders && !t.visitors && !t.won) continue;
@@ -52,13 +76,21 @@ export async function summaryOf(tx: Tx, ws: string, at: { now: number; tz: strin
           : [
               { label: "Leads", value: n(t.orders), moved: moved(t.orders, was?.orders) },
               { label: "Qualified", value: n(t.qualified), moved: moved(t.qualified, was?.qualified) },
-              { label: "Won", value: t.sales ? money(t.sales, p.currency) : n(t.won), moved: moved(t.sales || t.won, was ? (t.sales ? was.sales : was.won) : undefined) },
+              {
+                label: "Won",
+                value: t.sales ? money(t.sales, p.currency) : n(t.won),
+                moved: moved(t.sales || t.won, was ? (t.sales ? was.sales : was.won) : undefined),
+              },
             ],
       notes: [
         ...goals.filter((g) => sideOf(g.measure) === side && g.state !== "early").map(goalLine),
         ...(p.refunds.count ? [`${money(p.refunds.amount, p.currency)} was refunded, and is off these sales.`] : []),
         ...(p.spend ? [spendLine(side, p.spend)] : []),
-        ...(best ? [`${best.channel} brought the most, ${best.sales ? money(best.sales, p.currency) : `${n(best.orders)} ${side === "leads" ? "leads" : "orders"}`}.`] : []),
+        ...(best
+          ? [
+              `${best.channel} brought the most, ${best.sales ? money(best.sales, p.currency) : `${n(best.orders)} ${side === "leads" ? "leads" : "orders"}`}.`,
+            ]
+          : []),
         ...(top ? [`${productName(top)} sold best, ${n(top.units)} of them.`] : []),
         ...(most ? [leakLine(side, j.steps, most)] : []),
       ],
@@ -72,7 +104,18 @@ export async function summaryOf(tx: Tx, ws: string, at: { now: number; tz: strin
 const title = (s: Summary) => `${s.workspace}, ${s.period}`;
 
 export function summaryText(s: Summary): string {
-  return [title(s), ...s.sections.flatMap((x) => ["", ...(x.title ? [x.title] : []), ...(x.headline ? [x.headline] : []), ...x.figures.map((f) => `${f.label}: ${f.value}${f.moved ? ` (${f.moved})` : ""}`), ...x.notes]), "", `See more: ${s.link}`].join("\n");
+  return [
+    title(s),
+    ...s.sections.flatMap((x) => [
+      "",
+      ...(x.title ? [x.title] : []),
+      ...(x.headline ? [x.headline] : []),
+      ...x.figures.map((f) => `${f.label}: ${f.value}${f.moved ? ` (${f.moved})` : ""}`),
+      ...x.notes,
+    ]),
+    "",
+    `See more: ${s.link}`,
+  ].join("\n");
 }
 
 // Slack reads < > & as markup, and a name in the numbers can hold any of them.
@@ -83,10 +126,37 @@ export function summarySlack(s: Summary): object {
     blocks: [
       { type: "header", text: { type: "plain_text", text: title(s).slice(0, 150) } },
       ...s.sections.flatMap((x) => [
-        ...(x.title || x.headline ? [{ type: "section", text: { type: "mrkdwn", text: [x.title && `*${x.title}*`, x.headline && slack(x.headline)].filter(Boolean).join("\n") } }] : []),
-        { type: "section", fields: x.figures.map((f) => ({ type: "mrkdwn", text: `${f.label}\n*${slack(f.value)}*${f.moved ? `  ${f.moved}` : ""}` })) },
-        ...(x.notes.length ? [{ type: "context", elements: x.notes.map((n) => ({ type: "mrkdwn", text: slack(n) })) }] : []),
-        { type: "actions", elements: [{ type: "button", text: { type: "plain_text", text: x.title ? `See ${x.title.toLowerCase()}` : "See performance" }, url: x.link }] },
+        ...(x.title || x.headline
+          ? [
+              {
+                type: "section",
+                text: {
+                  type: "mrkdwn",
+                  text: [x.title && `*${x.title}*`, x.headline && slack(x.headline)].filter(Boolean).join("\n"),
+                },
+              },
+            ]
+          : []),
+        {
+          type: "section",
+          fields: x.figures.map((f) => ({
+            type: "mrkdwn",
+            text: `${f.label}\n*${slack(f.value)}*${f.moved ? `  ${f.moved}` : ""}`,
+          })),
+        },
+        ...(x.notes.length
+          ? [{ type: "context", elements: x.notes.map((n) => ({ type: "mrkdwn", text: slack(n) })) }]
+          : []),
+        {
+          type: "actions",
+          elements: [
+            {
+              type: "button",
+              text: { type: "plain_text", text: x.title ? `See ${x.title.toLowerCase()}` : "See performance" },
+              url: x.link,
+            },
+          ],
+        },
       ]),
     ],
   };
@@ -102,14 +172,22 @@ export function summaryDiscord(s: Summary): object {
       url: x.link,
       color: 0x1c7570,
       ...(x.headline && { description: discord(x.headline) }),
-      fields: [...x.figures.map((f) => ({ name: f.label, value: `**${discord(f.value)}**${f.moved ? `\n${f.moved}` : ""}`, inline: true })), ...(x.notes.length ? [{ name: "Worth knowing", value: x.notes.map(discord).join("\n").slice(0, 1000) }] : [])],
+      fields: [
+        ...x.figures.map((f) => ({
+          name: f.label,
+          value: `**${discord(f.value)}**${f.moved ? `\n${f.moved}` : ""}`,
+          inline: true,
+        })),
+        ...(x.notes.length ? [{ name: "Worth knowing", value: x.notes.map(discord).join("\n").slice(0, 1000) }] : []),
+      ],
     })),
     allowed_mentions: { parse: [] },
   };
 }
 
 // Mail clients want tables and inline styles.
-const html = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const html = (t: string) =>
+  t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 export function summaryHtml(s: Summary): string {
   const ink = "#2f2428";
   const quiet = "#6a5e64";
@@ -118,7 +196,9 @@ export function summaryHtml(s: Summary): string {
     const name = (d: string) => new Intl.DateTimeFormat("en", { weekday: "short" }).format(new Date(`${d}T12:00:00`));
     return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0 4px"><tr>${x.days.map((d) => `<td width="14%" valign="bottom" align="center" style="height:72px;padding:0 4px"><div style="width:100%;max-width:36px;height:${Math.max(2, Math.round((d.value / top) * 70))}px;background:${d.value ? "#1c7570" : "#dae3ed"};border-radius:3px 3px 0 0;font-size:0;line-height:0">&nbsp;</div></td>`).join("")}</tr><tr>${x.days.map((d) => `<td align="center" style="padding-top:6px;font-size:12px;color:${quiet}">${name(d.day)}</td>`).join("")}</tr></table>`;
   };
-  const section = (x: Section) => `<tr><td style="padding:24px 28px;background:#ffffff;border:1px solid #dae3ed;border-radius:22px">
+  const section = (
+    x: Section,
+  ) => `<tr><td style="padding:24px 28px;background:#ffffff;border:1px solid #dae3ed;border-radius:22px">
 ${x.title ? `<div style="font-size:18px;font-weight:600;margin-bottom:6px">${html(x.title)}</div>` : ""}${x.headline ? `<div style="font-size:16px;line-height:1.5">${html(x.headline)}</div>` : ""}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:18px"><tr>${x.figures.map((f) => `<td width="33%" valign="top" style="padding-right:12px"><div style="font-size:13px;color:${quiet}">${html(f.label)}</div><div style="font-size:26px;font-weight:600;line-height:1.3">${html(f.value)}</div><div style="font-size:13px;color:${quiet}">${html(f.moved ?? "")}</div></td>`).join("")}</tr></table>
 ${bars(x)}
@@ -132,7 +212,19 @@ ${x.notes.map((n) => `<div style="font-size:15px;line-height:1.5;margin-top:10px
 function zoned(y: number, m: number, d: number, hour: number, tz: string): number {
   const wall = Date.UTC(y, m, d, hour);
   const offset = (at: number) => {
-    const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" }).formatToParts(new Date(at)).map((x) => [x.type, Number(x.value)]));
+    const p = Object.fromEntries(
+      new Intl.DateTimeFormat("en-US", {
+        timeZone: tz,
+        hourCycle: "h23",
+        year: "numeric",
+        month: "numeric",
+        day: "numeric",
+        hour: "numeric",
+        minute: "numeric",
+      })
+        .formatToParts(new Date(at))
+        .map((x) => [x.type, Number(x.value)]),
+    );
     return Date.UTC(p["year"]!, p["month"]! - 1, p["day"]!, p["hour"]!, p["minute"]!) - at;
   };
   // Twice, as the first guess can land across a clock change.
@@ -141,13 +233,20 @@ function zoned(y: number, m: number, d: number, hour: number, tz: string): numbe
 }
 // The next time it is this hour there, after now.
 export function nextDaily(now: number, hour: number, tz: string): Date {
-  const [y, m, d] = new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date(now)).split("-").map(Number) as [number, number, number];
+  const [y, m, d] = new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date(now)).split("-").map(Number) as [
+    number,
+    number,
+    number,
+  ];
   const today = zoned(y, m - 1, d, hour, tz);
   return new Date(today > now ? today : zoned(y, m - 1, d + 1, hour, tz));
 }
 // The next time it is this weekday (1 is Monday) and hour there, after now.
 export function nextWeekly(now: number, at: { day: number; hour: number; tz: string }): Date {
-  const [y, m, d] = new Intl.DateTimeFormat("en-CA", { timeZone: at.tz }).format(new Date(now)).split("-").map(Number) as [number, number, number];
+  const [y, m, d] = new Intl.DateTimeFormat("en-CA", { timeZone: at.tz })
+    .format(new Date(now))
+    .split("-")
+    .map(Number) as [number, number, number];
   const today = new Date(Date.UTC(y, m - 1, d)).getUTCDay() || 7;
   for (const add of [0, 7]) {
     const t = zoned(y, m - 1, d + ((at.day - today + 7) % 7) + add, at.hour, at.tz);

@@ -23,14 +23,20 @@ export function verdict(a: Arm, b: Arm): Verdict {
   const spread = rate * (1 - rate) * (1 / a.visitors + 1 / b.visitors);
   const apart = b.did / b.visitors - a.did / a.visitors;
   const wide = (RELATIVE * rate) ** 2;
-  const odds = spread ? Math.sqrt(spread / (spread + wide)) * Math.exp((apart ** 2 * wide) / (2 * spread * (spread + wide))) : 1;
+  const odds = spread
+    ? Math.sqrt(spread / (spread + wide)) * Math.exp((apart ** 2 * wide) / (2 * spread * (spread + wide)))
+    : 1;
   const chance = Math.min(1, 1 / odds);
   return { state: chance >= 0.05 ? "close" : apart > 0 ? "b" : "a", chance };
 }
 
 // Everyone counts for the page they were shown first, whatever they opened later, and buying counts
 // from then on. Orders with no visitor known are in neither.
-export async function testOf(tx: Tx, ws: string, t: { code: string; side: Side; from: number; to: number }): Promise<{ a: Arm; b: Arm; currency: string | null } & Verdict> {
+export async function testOf(
+  tx: Tx,
+  ws: string,
+  t: { code: string; side: Side; from: number; to: number },
+): Promise<{ a: Arm; b: Arm; currency: string | null } & Verdict> {
   const { currency } = await reportingCurrency(tx, ws);
   await roomy(tx);
   await gather(tx, ws, t.side === "shop" ? ["order"] : ["lead", "won"], t.from, t.to, currency, t.side === "shop");

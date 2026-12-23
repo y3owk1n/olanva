@@ -26,19 +26,30 @@ test.beforeAll(async () => {
     identity: { purpose: "analytics", clickIds: { purpose: "marketing", param: "gc" } },
     destinations: {
       hook: { module: "webhook", settings: { url: hook.url }, purposes: ["analytics"] },
-      ph: { module: "posthog", settings: { host: new URL(ph.url).origin, apiKey: "phc_e2e" }, purposes: ["analytics"], events: { "Order Completed": { path: "browser" } } },
+      ph: {
+        module: "posthog",
+        settings: { host: new URL(ph.url).origin, apiKey: "phc_e2e" },
+        purposes: ["analytics"],
+        events: { "Order Completed": { path: "browser" } },
+      },
     },
   };
   await seedConfig(site.t.db, site.workspaceId, 1, config, new Date(Date.now() - 1000));
   const api = await seedSource(site.t.db, "server", [], site.workspaceId, "api");
-  server = createOlanva({ endpoint: `${site.origin}/_e`, writeKey: api.writeKey, secret: api.secret, flushInterval: 50 });
+  server = createOlanva({
+    endpoint: `${site.origin}/_e`,
+    writeKey: api.writeKey,
+    secret: api.secret,
+    flushInterval: 50,
+  });
   // The site's backend tracks with the browser's identity (B20).
   site.backend.set("/api/order", async (req) => {
     server.fromRequest(req).track("Order Paid", { total: 42 });
     await server.flush();
     return new Response("ok");
   });
-  for (const path of ["/", "/next"]) site.files.set(path, { type: "text/html", body: `<!doctype html><title>Shop</title>${snippet(site.writeKey)}` });
+  for (const path of ["/", "/next"])
+    site.files.set(path, { type: "text/html", body: `<!doctype html><title>Shop</title>${snippet(site.writeKey)}` });
 });
 test.afterEach(() => {
   skew = 0;
@@ -71,12 +82,23 @@ const stored = async (ids: string[]) => {
   const rows = await asSystem(site.t.db, (tx) => tx.select().from(events));
   return rows.filter((r) => ids.includes(r.eventId));
 };
-const cookies = async (context: BrowserContext) => Object.fromEntries((await context.cookies()).map((c) => [c.name, c]));
+const cookies = async (context: BrowserContext) =>
+  Object.fromEntries((await context.cookies()).map((c) => [c.name, c]));
 const decoded = (value: string) => JSON.parse(Buffer.from(value.slice(2), "base64url").toString());
 const delivery = async (eventId: string, destination: string) =>
-  (await asSystem(site.t.db, (tx) => tx.select().from(deliveries).where(and(eq(deliveries.eventId, eventId), eq(deliveries.destination, destination)))))[0];
+  (
+    await asSystem(site.t.db, (tx) =>
+      tx
+        .select()
+        .from(deliveries)
+        .where(and(eq(deliveries.eventId, eventId), eq(deliveries.destination, destination))),
+    )
+  )[0];
 
-test("B5 a granted identity purpose sets ol_id, the next page and the backend use its id, and the destinations that need it get the events", async ({ page, context }) => {
+test("B5 a granted identity purpose sets ol_id, the next page and the backend use its id, and the destinations that need it get the events", async ({
+  page,
+  context,
+}) => {
   const answers: string[] = [];
   page.on("response", (r) => r.url().endsWith("/v1/consent") && answers.push(r.headers()["cache-control"] ?? ""));
   await open(page, "/");
@@ -96,17 +118,29 @@ test("B5 a granted identity purpose sets ol_id, the next page and the backend us
   const rows = await asSystem(site.t.db, (tx) => tx.select().from(events));
   const id = rows.find((r) => r.eventId === first)!.anonymousId;
   expect(rows.map((r) => [r.name ?? r.type, r.anonymousId, r.ephemeral])).toEqual(
-    expect.arrayContaining([["Order Completed", id, false], ["Product Viewed", id, false], ["Order Paid", id, false]]),
+    expect.arrayContaining([
+      ["Order Completed", id, false],
+      ["Product Viewed", id, false],
+      ["Order Paid", id, false],
+    ]),
   );
 
   await expect.poll(() => ph.requests.length, { timeout: 10_000 }).toBe(1);
   expect((ph.requests[0]!.body as { distinct_id: string }).distinct_id).toBe(id);
   await route();
   const sent = hook.requests.flatMap((r) => (r.body as { batch: { event?: string; anonymousId: string }[] }).batch);
-  expect(sent.map((e) => [e.event ?? "page", e.anonymousId])).toEqual(expect.arrayContaining([["Order Completed", id], ["Order Paid", id]]));
+  expect(sent.map((e) => [e.event ?? "page", e.anonymousId])).toEqual(
+    expect.arrayContaining([
+      ["Order Completed", id],
+      ["Order Paid", id],
+    ]),
+  );
 });
 
-test("B5 a denial sets no ol_id, events carry an ephemeral id, and a destination that needs the purpose skips them", async ({ page, context }) => {
+test("B5 a denial sets no ol_id, events carry an ephemeral id, and a destination that needs the purpose skips them", async ({
+  page,
+  context,
+}) => {
   await open(page, "/");
   await ol(page).consent([]);
   const id = await ol(page).track("Signed Up");
@@ -114,11 +148,19 @@ test("B5 a denial sets no ol_id, events carry an ephemeral id, and a destination
   await expect.poll(async () => (await stored([id])).length, { timeout: 10_000 }).toBe(1);
   expect((await stored([id]))[0]).toMatchObject({ ephemeral: true });
   await route();
-  const [d] = await asSystem(site.t.db, (tx) => tx.select().from(deliveries).where(and(eq(deliveries.eventId, id), eq(deliveries.destination, "hook"))));
+  const [d] = await asSystem(site.t.db, (tx) =>
+    tx
+      .select()
+      .from(deliveries)
+      .where(and(eq(deliveries.eventId, id), eq(deliveries.destination, "hook"))),
+  );
   expect(d).toMatchObject({ status: "skipped", skipReason: "consent not granted for analytics" });
 });
 
-test("B13 a consent answer that changes consent sets ol_consent, and a withdrawal reaches it with no event to send", async ({ page, context }) => {
+test("B13 a consent answer that changes consent sets ol_consent, and a withdrawal reaches it with no event to send", async ({
+  page,
+  context,
+}) => {
   await open(page, "/");
   await ol(page).consent(["analytics"]);
   const before = await cookies(context);
@@ -161,7 +203,9 @@ test("B51 a browser part does not run until its purposes are granted", async ({ 
   expect((ph.requests.at(-1)!.body as { uuid: string }).uuid).toBe(id);
 });
 
-test("B52 events tracked before the CMP answers wait in page memory and leave as pending when the page closes", async ({ page }) => {
+test("B52 events tracked before the CMP answers wait in page memory and leave as pending when the page closes", async ({
+  page,
+}) => {
   await open(page, "/");
   const id = await ol(page).track("Product Viewed");
   expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("ol_q:")))).toEqual([]);
@@ -169,19 +213,30 @@ test("B52 events tracked before the CMP answers wait in page memory and leave as
   await expect.poll(async () => (await stored([id])).length, { timeout: 10_000 }).toBe(1);
   const [row] = await stored([id]);
   expect(row).toMatchObject({ ephemeral: true });
-  expect((row!.body as { context: { consent: unknown } }).context.consent).toEqual({ purposes: ["necessary"], signals: {}, pending: true });
+  expect((row!.body as { context: { consent: unknown } }).context.consent).toEqual({
+    purposes: ["necessary"],
+    signals: {},
+    pending: true,
+  });
   expect(await delivery(id, "hook")).toMatchObject({ status: "skipped" });
 });
 
 test.describe("with GPC", () => {
   test.use({ extraHTTPHeaders: { "sec-gpc": "1" } });
-  test("B54 a browser sending Sec-GPC: 1 has the purposes in gpc.deny removed from its consent", async ({ page, context }) => {
+  test("B54 a browser sending Sec-GPC: 1 has the purposes in gpc.deny removed from its consent", async ({
+    page,
+    context,
+  }) => {
     await open(page, "/");
     await ol(page).consent(["analytics", "marketing"]);
     const id = await ol(page).track("Signed Up");
     expect(decoded((await cookies(context))["ol_consent"]!.value).p).toEqual(["necessary", "analytics"]);
     await expect.poll(async () => (await stored([id])).length, { timeout: 10_000 }).toBe(1);
-    expect(((await stored([id]))[0]!.body as { context: { consent: unknown } }).context.consent).toEqual({ purposes: ["necessary", "analytics"], signals: { cmp: "api", answered: true, gpc: true, optedOut: ["marketing"] }, at: expect.any(String) });
+    expect(((await stored([id]))[0]!.body as { context: { consent: unknown } }).context.consent).toEqual({
+      purposes: ["necessary", "analytics"],
+      signals: { cmp: "api", answered: true, gpc: true, optedOut: ["marketing"] },
+      at: expect.any(String),
+    });
   });
 });
 
@@ -191,9 +246,13 @@ const sent = async (page: Page, e = "Signed Up") => {
   await expect.poll(async () => (await stored([id])).length, { timeout: 10_000 }).toBe(1);
   return id;
 };
-const ctxOf = async (id: string) => ((await stored([id]))[0]!.body as { context: { session?: { id: string }; clickIds?: Record<string, string> } }).context;
+const ctxOf = async (id: string) =>
+  ((await stored([id]))[0]!.body as { context: { session?: { id: string }; clickIds?: Record<string, string> } })
+    .context;
 
-test("B6 an event more than 30 minutes after the last gets a new session, and within 30 minutes keeps it", async ({ page }) => {
+test("B6 an event more than 30 minutes after the last gets a new session, and within 30 minutes keeps it", async ({
+  page,
+}) => {
   await open(page, "/");
   await ol(page).consent(["analytics"]);
   const first = await sent(page);
@@ -224,17 +283,32 @@ test("B10 landing click ids reach every later event for 90 days when granted on 
   // The backend's event carries them too.
   const rows = await asSystem(site.t.db, (tx) => tx.select().from(events).where(eq(events.name, "Order Paid")));
   const order = rows.sort((a, b) => a.id - b.id).at(-1)!;
-  expect((order.body as { context: { clickIds?: unknown } }).context.clickIds).toEqual({ gclid: "G1", fbclid: "F1", ScCid: "S1", epik: "P1" });
+  expect((order.body as { context: { clickIds?: unknown } }).context.clickIds).toEqual({
+    gclid: "G1",
+    fbclid: "F1",
+    ScCid: "S1",
+    epik: "P1",
+  });
 });
 
-test("B215 a page's utm_ parameters ride on its events as context.campaign, later pages of a granted visit keep them, and a denial forgets them", async ({ page }) => {
+test("B215 a page's utm_ parameters ride on its events as context.campaign, later pages of a granted visit keep them, and a denial forgets them", async ({
+  page,
+}) => {
   await open(page, "/?utm_source=facebook&utm_medium=paid&utm_campaign=spring&utm_id=7");
   await ol(page).consent(["analytics"]);
-  expect(((await ctxOf(await sent(page))) as { campaign?: unknown }).campaign).toEqual({ source: "facebook", medium: "paid", name: "spring" });
+  expect(((await ctxOf(await sent(page))) as { campaign?: unknown }).campaign).toEqual({
+    source: "facebook",
+    medium: "paid",
+    name: "spring",
+  });
   // A later page of the visit carries the landing campaign.
   await open(page, "/next");
   await ol(page).consent(["analytics"]);
-  expect(((await ctxOf(await sent(page))) as { campaign?: unknown }).campaign).toEqual({ source: "facebook", medium: "paid", name: "spring" });
+  expect(((await ctxOf(await sent(page))) as { campaign?: unknown }).campaign).toEqual({
+    source: "facebook",
+    medium: "paid",
+    name: "spring",
+  });
   // A denial forgets it, and a visit that never granted carries none.
   await ol(page).consent([]);
   await open(page, "/next");
@@ -242,7 +316,9 @@ test("B215 a page's utm_ parameters ride on its events as context.campaign, late
   expect(((await ctxOf(await sent(page))) as { campaign?: unknown }).campaign).toBeUndefined();
 });
 
-test("B10 the configured param stands in for gclid, and click ids granted only on a later page are gone", async ({ page }) => {
+test("B10 the configured param stands in for gclid, and click ids granted only on a later page are gone", async ({
+  page,
+}) => {
   await open(page, "/?gc=S1");
   await ol(page).consent(["analytics", "marketing"]);
   const fallback = await ol(page).track("Signed Up");
@@ -277,7 +353,8 @@ test("B358 what is done after someone signs out is someone new's, on this page a
   await expect.poll(async () => (await stored([later])).length, { timeout: 10_000 }).toBe(1);
 
   const [b, a, l] = await Promise.all([before!, after!, later].map(async (id) => (await stored([id]))[0]!));
-  const ctx = (e: typeof b) => e!.body as { context: { clickIds?: unknown; campaign?: unknown; consent: { purposes: string[] } } };
+  const ctx = (e: typeof b) =>
+    e!.body as { context: { clickIds?: unknown; campaign?: unknown; consent: { purposes: string[] } } };
   expect([b!.userId, a!.userId, l!.userId]).toEqual(["u-1", null, null]);
   expect(a!.anonymousId).toBeTruthy();
   expect(a!.anonymousId).not.toBe(b!.anonymousId);

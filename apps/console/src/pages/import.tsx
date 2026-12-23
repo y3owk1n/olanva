@@ -16,7 +16,20 @@ import { DayOrderAsk, type DayOrder } from "@/components/day-order";
 import { call } from "@/lib/api";
 import { Failed, showError, useDraft, useWorkspace } from "@/lib/workspace";
 
-type Kind = "skip" | "id" | "email" | "phone" | "userId" | "anonymousId" | "timestamp" | "event" | "consentAt" | "trait" | "property" | "externalId" | "consent";
+type Kind =
+  | "skip"
+  | "id"
+  | "email"
+  | "phone"
+  | "userId"
+  | "anonymousId"
+  | "timestamp"
+  | "event"
+  | "consentAt"
+  | "trait"
+  | "property"
+  | "externalId"
+  | "consent";
 const KINDS: [Kind, string][] = [
   ["skip", "Leave out"],
   ["id", "Row id"],
@@ -40,7 +53,13 @@ const BASES: [string, string][] = [
   ["consent_elsewhere", "Consent given elsewhere"],
 ];
 
-type Preview = { ask: string | null; columns: string[]; total: number; blocked: number; rows: { line: number; event: Record<string, any> | null; issues: { column?: string; message: string }[] }[] };
+type Preview = {
+  ask: string | null;
+  columns: string[];
+  total: number;
+  blocked: number;
+  rows: { line: number; event: Record<string, any> | null; issues: { column?: string; message: string }[] }[];
+};
 type Done = { imported: number; skipped: number; problems: { line: number; issues: { message: string }[] }[] };
 
 // The header line only, quotes and all, to offer a choice per column. The server reads the rest.
@@ -52,23 +71,42 @@ function header(text: string): string[] {
   for (let i = 0; i < line.length; i++) {
     const c = line[i]!;
     if (quoted) {
-      if (c === '"' && line[i + 1] === '"') (field += '"'), i++;
+      if (c === '"' && line[i + 1] === '"') ((field += '"'), i++);
       else if (c === '"') quoted = false;
       else field += c;
     } else if (c === '"') quoted = true;
-    else if (c === ",") out.push(field.trim()), (field = "");
+    else if (c === ",") (out.push(field.trim()), (field = ""));
     else field += c;
   }
   out.push(field.trim());
   return out.filter(Boolean);
 }
 
-const slug = (s: string) => s.replace(/[^A-Za-z0-9]+/g, "_").replace(/^_+|_+$/g, "").replace(/^(\d)/, "c$1").slice(0, 64) || "field";
+const slug = (s: string) =>
+  s
+    .replace(/[^A-Za-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .replace(/^(\d)/, "c$1")
+    .slice(0, 64) || "field";
 
 // A first guess from the column's name. The marketer changes what is wrong.
 function guess(column: string, type: "identify" | "track"): { kind: Kind; name: string } {
   const c = column.toLowerCase();
-  const kind: Kind = /e-?mail/.test(c) ? "email" : /phone|mobile/.test(c) ? "phone" : /^user.?id$/.test(c) ? "userId" : /^(id|.* id)$/.test(c) && type === "track" ? "id" : /^(time|timestamp|date|when)$/.test(c) ? "timestamp" : /consent|opt.?in/.test(c) ? "consent" : type === "track" ? "property" : "trait";
+  const kind: Kind = /e-?mail/.test(c)
+    ? "email"
+    : /phone|mobile/.test(c)
+      ? "phone"
+      : /^user.?id$/.test(c)
+        ? "userId"
+        : /^(id|.* id)$/.test(c) && type === "track"
+          ? "id"
+          : /^(time|timestamp|date|when)$/.test(c)
+            ? "timestamp"
+            : /consent|opt.?in/.test(c)
+              ? "consent"
+              : type === "track"
+                ? "property"
+                : "trait";
   return { kind, name: kind === "consent" ? "marketing" : slug(column) };
 }
 
@@ -92,16 +130,20 @@ export function ImportPage() {
   const known = ((draft.data?.config.consent as ConsentItem | undefined) ?? DEFAULT_CONSENT).purposes;
 
   // Any change makes the preview stale, so the import always matches what was shown.
-  const changed = <T,>(set: (v: T) => void) => (v: T) => {
-    set(v);
-    setPreview(undefined);
-    setDone(undefined);
-  };
+  const changed =
+    <T,>(set: (v: T) => void) =>
+    (v: T) => {
+      set(v);
+      setPreview(undefined);
+      setDone(undefined);
+    };
   const spec = (order = dates) => ({
     type,
     ...(order && { dates: order }),
     ...(type === "track" && event && { event }),
-    columns: Object.fromEntries(Object.entries(map).map(([c, t]) => [c, NAMED.has(t.kind) ? `${t.kind}.${t.name}` : t.kind])),
+    columns: Object.fromEntries(
+      Object.entries(map).map(([c, t]) => [c, NAMED.has(t.kind) ? `${t.kind}.${t.name}` : t.kind]),
+    ),
     ...(basis && { basis: { kind: basis, purposes } }),
   });
 
@@ -123,7 +165,9 @@ export function ImportPage() {
   async function run<T>(route: string, extra: object, then: (r: T) => void, order = dates) {
     setBusy(true);
     try {
-      then(await call<T>("POST", `${path}${route}`, { csv: file!.text, file: file!.name, spec: spec(order), ...extra }));
+      then(
+        await call<T>("POST", `${path}${route}`, { csv: file!.text, file: file!.name, spec: spec(order), ...extra }),
+      );
     } catch (err) {
       showError(err);
     } finally {
@@ -131,11 +175,23 @@ export function ImportPage() {
     }
   }
 
-  const person = (e: Record<string, any>) => e["traits"]?.email ?? e["context"]?.traits?.email ?? e["traits"]?.phone ?? e["context"]?.traits?.phone ?? e["userId"] ?? e["anonymousId"] ?? e["context"]?.externalIds?.[0]?.id ?? "";
+  const person = (e: Record<string, any>) =>
+    e["traits"]?.email ??
+    e["context"]?.traits?.email ??
+    e["traits"]?.phone ??
+    e["context"]?.traits?.phone ??
+    e["userId"] ??
+    e["anonymousId"] ??
+    e["context"]?.externalIds?.[0]?.id ??
+    "";
   const setColumn = (c: string, t: { kind: Kind; name: string }) => changed(setMap)({ ...map, [c]: t });
   return (
     <>
-      <Link to="../settings?tab=sources" relative="path" className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+      <Link
+        to="../settings?tab=sources"
+        relative="path"
+        className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+      >
         <ArrowLeft className="size-4" /> Sources
       </Link>
       <PageHeader title="Import a file" lede="People or events from a CSV file, as if a connected app had sent them." />
@@ -143,16 +199,35 @@ export function ImportPage() {
         <Step n={1} id="file" title="Choose a file">
           <FieldGroup>
             <Field>
-              <label htmlFor="csv" className="flex cursor-pointer flex-col items-center gap-2 rounded-lg border border-dashed bg-background/60 px-4 py-6 text-center transition-colors hover:bg-accent/50 has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50">
+              <label
+                htmlFor="csv"
+                className="flex cursor-pointer flex-col items-center gap-2 rounded-lg border border-dashed bg-background/60 px-4 py-6 text-center transition-colors hover:bg-accent/50 has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50"
+              >
                 <Upload className="size-5 text-muted-foreground" aria-hidden />
                 <span className="text-sm font-medium">{file ? file.name : "Choose a CSV file"}</span>
-                <span className="text-sm text-muted-foreground">{file ? `${file.columns.length} columns. Choose another to replace it.` : "The first line names the columns. Up to 100,000 rows."}</span>
-                <input id="csv" type="file" accept=".csv,text/csv" aria-label="CSV file" className="sr-only" onChange={(e) => void choose(e.currentTarget.files?.[0])} />
+                <span className="text-sm text-muted-foreground">
+                  {file
+                    ? `${file.columns.length} columns. Choose another to replace it.`
+                    : "The first line names the columns. Up to 100,000 rows."}
+                </span>
+                <input
+                  id="csv"
+                  type="file"
+                  accept=".csv,text/csv"
+                  aria-label="CSV file"
+                  className="sr-only"
+                  onChange={(e) => void choose(e.currentTarget.files?.[0])}
+                />
               </label>
             </Field>
             <Field>
               <FieldLabel id="type-label">Each row is</FieldLabel>
-              <RadioGroup aria-labelledby="type-label" value={type} onValueChange={(v) => changed(setType)(v as typeof type)} className="gap-2.5">
+              <RadioGroup
+                aria-labelledby="type-label"
+                value={type}
+                onValueChange={(v) => changed(setType)(v as typeof type)}
+                className="gap-2.5"
+              >
                 {(
                   [
                     ["identify", "A person, with their traits"],
@@ -171,7 +246,13 @@ export function ImportPage() {
             {type === "track" && (
               <Field>
                 <FieldLabel htmlFor="event">Event name</FieldLabel>
-                <Input id="event" value={event} placeholder="Order Completed" onChange={(e) => changed(setEvent)(e.currentTarget.value)} className="max-w-sm" />
+                <Input
+                  id="event"
+                  value={event}
+                  placeholder="Order Completed"
+                  onChange={(e) => changed(setEvent)(e.currentTarget.value)}
+                  className="max-w-sm"
+                />
                 <FieldDescription>Leave empty when a column holds each row&apos;s event name.</FieldDescription>
               </Field>
             )}
@@ -225,7 +306,12 @@ export function ImportPage() {
                                 </SelectContent>
                               </Select>
                             ) : (
-                              <Input aria-label={`Name for ${c}`} value={t.name} className="h-8 w-36" onChange={(e) => setColumn(c, { ...t, name: e.currentTarget.value })} />
+                              <Input
+                                aria-label={`Name for ${c}`}
+                                value={t.name}
+                                className="h-8 w-36"
+                                onChange={(e) => setColumn(c, { ...t, name: e.currentTarget.value })}
+                              />
                             ))}
                         </TableCell>
                       </TableRow>
@@ -249,7 +335,12 @@ export function ImportPage() {
                     ))}
                   </SelectContent>
                 </Select>
-                {!basis && <FieldDescription>Map a column to consent for a purpose. With no date column, it never outdates a choice made elsewhere.</FieldDescription>}
+                {!basis && (
+                  <FieldDescription>
+                    Map a column to consent for a purpose. With no date column, it never outdates a choice made
+                    elsewhere.
+                  </FieldDescription>
+                )}
               </Field>
               {basis && (
                 <Field>
@@ -257,7 +348,13 @@ export function ImportPage() {
                   <div role="group" aria-labelledby="covers" className="flex flex-wrap gap-x-5 gap-y-2">
                     {known.map((p) => (
                       <div key={p} className="flex items-center gap-2">
-                        <Checkbox id={`cover-${p}`} checked={purposes.includes(p)} onCheckedChange={(on) => changed(setPurposes)(on ? [...purposes, p] : purposes.filter((x) => x !== p))} />
+                        <Checkbox
+                          id={`cover-${p}`}
+                          checked={purposes.includes(p)}
+                          onCheckedChange={(on) =>
+                            changed(setPurposes)(on ? [...purposes, p] : purposes.filter((x) => x !== p))
+                          }
+                        />
                         <Label htmlFor={`cover-${p}`} className="font-normal">
                           {p}
                         </Label>
@@ -285,7 +382,11 @@ export function ImportPage() {
             {preview.blocked > 0 && (
               <Alert className="mb-4 border-caution/40 bg-caution-soft">
                 <TriangleAlert className="text-caution" />
-                <AlertDescription className="text-foreground">{preview.blocked === 1 ? "1 row can't be imported and will be skipped." : `${preview.blocked} rows can't be imported and will be skipped.`}</AlertDescription>
+                <AlertDescription className="text-foreground">
+                  {preview.blocked === 1
+                    ? "1 row can't be imported and will be skipped."
+                    : `${preview.blocked} rows can't be imported and will be skipped.`}
+                </AlertDescription>
               </Alert>
             )}
             <div className="overflow-hidden rounded-lg border">
@@ -303,8 +404,20 @@ export function ImportPage() {
                     <TableRow key={r.line} className="align-top">
                       <TableCell className="pl-3 tabular-nums text-muted-foreground">{r.line}</TableCell>
                       <TableCell>{r.event ? person(r.event) : ""}</TableCell>
-                      <TableCell>{r.event ? (r.event["type"] === "track" ? r.event["event"] : "A person") : <span className="text-muted-foreground">Skipped</span>}</TableCell>
-                      <TableCell className="whitespace-normal text-fault">{r.issues.map((i) => (i.column ? `${i.column}: ${i.message}` : i.message)).join(". ")}</TableCell>
+                      <TableCell>
+                        {r.event ? (
+                          r.event["type"] === "track" ? (
+                            r.event["event"]
+                          ) : (
+                            "A person"
+                          )
+                        ) : (
+                          <span className="text-muted-foreground">Skipped</span>
+                        )}
+                      </TableCell>
+                      <TableCell className="whitespace-normal text-fault">
+                        {r.issues.map((i) => (i.column ? `${i.column}: ${i.message}` : i.message)).join(". ")}
+                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -320,7 +433,10 @@ export function ImportPage() {
               </Alert>
             ) : (
               <div className="mt-4">
-                <Button disabled={busy || !!preview.ask || preview.total === preview.blocked} onClick={() => void run<Done>("/imports", { confirmed: true }, setDone)}>
+                <Button
+                  disabled={busy || !!preview.ask || preview.total === preview.blocked}
+                  onClick={() => void run<Done>("/imports", { confirmed: true }, setDone)}
+                >
                   Import {preview.total - preview.blocked} rows
                 </Button>
               </div>
@@ -337,7 +453,9 @@ function Step({ n, id, title, children }: { n: number; id: string; title: string
     <li className="min-w-0 rounded-xl border bg-card p-5">
       <section aria-labelledby={id}>
         <h2 id={id} className="mb-4 flex items-center gap-3 text-lg font-semibold">
-          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-sm text-primary-foreground tabular-nums">{n}</span>
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-sm text-primary-foreground tabular-nums">
+            {n}
+          </span>
           {title}
         </h2>
         {children}

@@ -11,14 +11,33 @@ import { published } from "./drafts.js";
 const DAY = 86_400_000;
 // How long ad platforms remember a click.
 const CLICK_DAYS = 90;
-export const CLICK_NAMES: Record<string, string> = { gclid: "Google", gbraid: "Google", wbraid: "Google", fbclid: "Meta", msclkid: "Microsoft", ttclid: "TikTok", li_fat_id: "LinkedIn", ScCid: "Snapchat", epik: "Pinterest", oppref: "ChatGPT", ctwa_clid: "Meta" };
+export const CLICK_NAMES: Record<string, string> = {
+  gclid: "Google",
+  gbraid: "Google",
+  wbraid: "Google",
+  fbclid: "Meta",
+  msclkid: "Microsoft",
+  ttclid: "TikTok",
+  li_fat_id: "LinkedIn",
+  ScCid: "Snapchat",
+  epik: "Pinterest",
+  oppref: "ChatGPT",
+  ctwa_clid: "Meta",
+};
 
 export type Known = { profile: string | null; clicks: string[] };
-const pairs = <T,>(list: T[], size: number) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
+const pairs = <T>(list: T[], size: number) =>
+  Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
 
 // Whom each event is about, and which platforms' ads they clicked in the 90 days before it. An
 // event that names its person by a click alone is given the visitor who made that click (B264).
-export async function knownPeople(tx: Tx, ws: string, config: Config, events: SourceEvent[], now: Date): Promise<Known[]> {
+export async function knownPeople(
+  tx: Tx,
+  ws: string,
+  config: Config,
+  events: SourceEvent[],
+  now: Date,
+): Promise<Known[]> {
   const rules = identityRules(config);
   const named = events.map((e) => identifiersOf(e as never, rules, undefined));
   const own = events.map((e) => Object.entries((e.context?.["clickIds"] ?? {}) as Record<string, string>));
@@ -30,24 +49,59 @@ export async function knownPeople(tx: Tx, ws: string, config: Config, events: So
   ] as [typeof identifiers | typeof profileClickIds, [string, string][]][])
     for (const chunk of pairs([...new Map(list.map((x) => [key(...x), x])).values()], 5000)) {
       const rows = await tx
-        .select({ type: table.type, value: table.value, profile: sql<string>`coalesce(${profiles.mergedInto}, ${profiles.id})` })
+        .select({
+          type: table.type,
+          value: table.value,
+          profile: sql<string>`coalesce(${profiles.mergedInto}, ${profiles.id})`,
+        })
         .from(table)
         .innerJoin(profiles, and(eq(profiles.id, table.profileId), eq(profiles.workspaceId, table.workspaceId)))
-        .where(and(eq(table.workspaceId, ws), inArray(table.type, [...new Set(chunk.map((x) => x[0]))]), inArray(table.value, chunk.map((x) => x[1]))));
+        .where(
+          and(
+            eq(table.workspaceId, ws),
+            inArray(table.type, [...new Set(chunk.map((x) => x[0]))]),
+            inArray(
+              table.value,
+              chunk.map((x) => x[1]),
+            ),
+          ),
+        );
       for (const r of rows) by.set(key(r.type, r.value), r.profile);
     }
-  const who = events.map((_, i) => [...named[i]!.map((x) => by.get(key(x.type, x.value))), ...own[i]!.map((x) => by.get(key(...x)))].find((p) => p) ?? null);
+  const who = events.map(
+    (_, i) =>
+      [...named[i]!.map((x) => by.get(key(x.type, x.value))), ...own[i]!.map((x) => by.get(key(...x)))].find(
+        (p) => p,
+      ) ?? null,
+  );
   const ids = [...new Set(who.filter((p) => p !== null))];
   const clicks = new Map<string, { type: string; at: number }[]>();
   const visitor = new Map<string, string>();
   for (const chunk of pairs(ids, 5000)) {
-    for (const r of await tx.select().from(profileClickIds).where(and(eq(profileClickIds.workspaceId, ws), inArray(profileClickIds.profileId, chunk)))) clicks.set(r.profileId, [...(clicks.get(r.profileId) ?? []), { type: r.type, at: r.capturedAt.getTime() }]);
-    for (const r of await tx.select().from(identifiers).where(and(eq(identifiers.workspaceId, ws), eq(identifiers.type, "anonymous_id"), inArray(identifiers.profileId, chunk))).orderBy(identifiers.lastSeen)) visitor.set(r.profileId, r.value);
+    for (const r of await tx
+      .select()
+      .from(profileClickIds)
+      .where(and(eq(profileClickIds.workspaceId, ws), inArray(profileClickIds.profileId, chunk))))
+      clicks.set(r.profileId, [...(clicks.get(r.profileId) ?? []), { type: r.type, at: r.capturedAt.getTime() }]);
+    for (const r of await tx
+      .select()
+      .from(identifiers)
+      .where(
+        and(
+          eq(identifiers.workspaceId, ws),
+          eq(identifiers.type, "anonymous_id"),
+          inArray(identifiers.profileId, chunk),
+        ),
+      )
+      .orderBy(identifiers.lastSeen))
+      visitor.set(r.profileId, r.value);
   }
   return events.map((e, i) => {
     const profile = who[i]!;
     const at = e.timestamp ? Date.parse(e.timestamp) : now.getTime();
-    const seen = (profile ? (clicks.get(profile) ?? []) : []).filter((c) => c.at <= at && at - c.at <= CLICK_DAYS * DAY).map((c) => c.type);
+    const seen = (profile ? (clicks.get(profile) ?? []) : [])
+      .filter((c) => c.at <= at && at - c.at <= CLICK_DAYS * DAY)
+      .map((c) => c.type);
     if (!named[i]!.length && profile && visitor.has(profile)) e.anonymousId = visitor.get(profile)!;
     return { profile, clicks: [...new Set([...own[i]!.map(([t]) => t), ...seen].map((t) => CLICK_NAMES[t] ?? t))] };
   });
@@ -59,8 +113,13 @@ export function adTools(deps: ApiDeps, config: Config, events: SourceEvent[], no
     const module = deps.catalogue[d.module];
     if (module?.category !== "ads" || !module.server) return [];
     const going = events.filter((e) => "rule" in route(d, module, e, { name: source, type: "connector" }));
-    const old = going.filter((e) => e.timestamp && now.getTime() - Date.parse(e.timestamp) > maxAge(module, { ...e, context: { ...e.context } })).length;
-    return going.length ? [{ destination: name, title: module.title, going: going.length, tooOld: old, needs: d.purposes }] : [];
+    const old = going.filter(
+      (e) =>
+        e.timestamp && now.getTime() - Date.parse(e.timestamp) > maxAge(module, { ...e, context: { ...e.context } }),
+    ).length;
+    return going.length
+      ? [{ destination: name, title: module.title, going: going.length, tooOld: old, needs: d.purposes }]
+      : [];
   });
 }
 
@@ -77,12 +136,23 @@ export function offlineRoutes(deps: ApiDeps) {
     const { currency } = await c.get("ws")((tx) => reportingCurrency(tx, ws));
     const [rows, sent, files] = await c.get("ws")((tx) =>
       Promise.all([
-        tx.execute<{ place: string; currency: string | null; n: number; value: number; worth: number | null; known: number; clicked: number }>(sql`
+        tx.execute<{
+          place: string;
+          currency: string | null;
+          n: number;
+          value: number;
+          worth: number | null;
+          known: number;
+          clicked: number;
+        }>(sql`
           with sold as (
             select distinct on (e.event_id) e.event_id, coalesce(e.body->'context'->>'offline', 'other') as place, case when e.body->'context'->'connector'->>'crm' = 'true' then e.body->'context'->'connector'->>'title' end as crm,
               coalesce(p.merged_into, p.id) as profile, coalesce(case when e.body->>'timestamp' ~ ${WHEN} then (e.body->>'timestamp')::timestamptz end, e.received_at) as at,
               case when e.body->'properties'->>'value' ~ '^-?[0-9]{1,15}([.][0-9]{1,30})?$' then (e.body->'properties'->>'value')::numeric end as value, ${paidIn(currency)} as currency,
-              exists (select 1 from jsonb_object_keys(case when jsonb_typeof(e.body->'context'->'clickIds') = 'object' then e.body->'context'->'clickIds' else '{}'::jsonb end) k where k in (${sql.join(types.map((t) => sql`${t}`), sql`, `)})) as own
+              exists (select 1 from jsonb_object_keys(case when jsonb_typeof(e.body->'context'->'clickIds') = 'object' then e.body->'context'->'clickIds' else '{}'::jsonb end) k where k in (${sql.join(
+                types.map((t) => sql`${t}`),
+                sql`, `,
+              )})) as own
             from events e join sources s on s.id = e.source_id left join profiles p on p.id = e.profile_id and p.workspace_id = e.workspace_id
             where e.workspace_id = ${ws} and e.received_at >= ${since}::timestamptz and ${off} order by e.event_id, e.id
           )
@@ -93,7 +163,21 @@ export function offlineRoutes(deps: ApiDeps) {
         tx.execute<{ destination: string; status: string; n: number }>(sql`
           select d.destination, case when bool_or(d.status in ('sent', 'fired')) then 'sent' when bool_or(d.status in ('dead', 'failed')) then 'failed' when bool_or(d.status in ('pending', 'retrying')) then 'waiting' else 'held' end as status, d.event_id
           from events e join ${deliveries} d on d.event_row = e.id where e.workspace_id = ${ws} and e.received_at >= ${since}::timestamptz and ${off} group by d.destination, d.event_id`),
-        tx.select({ id: imports.id, file: imports.file, event: sql<string | null>`${imports.spec}->>'event'`, actor: imports.actor, rows: imports.rows, imported: imports.imported, skipped: imports.skipped, createdAt: imports.createdAt }).from(imports).where(and(eq(imports.workspaceId, ws), sql`${imports.spec}->>'type' = 'track'`)).orderBy(sql`${imports.createdAt} desc`).limit(10),
+        tx
+          .select({
+            id: imports.id,
+            file: imports.file,
+            event: sql<string | null>`${imports.spec}->>'event'`,
+            actor: imports.actor,
+            rows: imports.rows,
+            imported: imports.imported,
+            skipped: imports.skipped,
+            createdAt: imports.createdAt,
+          })
+          .from(imports)
+          .where(and(eq(imports.workspaceId, ws), sql`${imports.spec}->>'type' = 'track'`))
+          .orderBy(sql`${imports.createdAt} desc`)
+          .limit(10),
       ]),
     );
     const { config } = await c.get("ws")((tx) => published(tx, ws));
@@ -101,7 +185,14 @@ export function offlineRoutes(deps: ApiDeps) {
       .filter(([, d]) => d.enabled && deps.catalogue[d.module]?.category === "ads" && deps.catalogue[d.module]?.server)
       .map(([name, d]) => {
         const of = (s: string) => sent.rows.filter((r) => r.destination === name && r.status === s).length;
-        return { destination: name, title: deps.catalogue[d.module]!.title, sent: of("sent"), failed: of("failed"), waiting: of("waiting"), held: of("held") };
+        return {
+          destination: name,
+          title: deps.catalogue[d.module]!.title,
+          sent: of("sent"),
+          failed: of("failed"),
+          waiting: of("waiting"),
+          held: of("held"),
+        };
       });
     const sum = (k: "n" | "known" | "clicked") => rows.rows.reduce((n, r) => n + r[k], 0);
     const places = new Map<string, number>();
@@ -114,7 +205,9 @@ export function offlineRoutes(deps: ApiDeps) {
       // In what the workspace reports in, each at the rate of its day. unrated has none (D39).
       currency,
       value: rows.rows.reduce((n, r) => n + (r.worth ?? 0), 0),
-      unrated: rows.rows.filter((r) => r.value && r.worth === null).map((r) => ({ currency: r.currency, amount: r.value })),
+      unrated: rows.rows
+        .filter((r) => r.value && r.worth === null)
+        .map((r) => ({ currency: r.currency, amount: r.value })),
       places: [...places].map(([place, n]) => ({ place, n })),
       tools,
       files,

@@ -5,7 +5,15 @@ import { check } from "@olanva/config";
 import { imports, newWriteKey, sources, type Tx } from "@olanva/db";
 import { reportingCurrency } from "@olanva/insights";
 import { connectorQueue } from "@olanva/ingest";
-import { importSpec, parseCsv, readingOf, rowEvent, type ImportSpec, type RowIssue, type SourceEvent } from "@olanva/sources";
+import {
+  importSpec,
+  parseCsv,
+  readingOf,
+  rowEvent,
+  type ImportSpec,
+  type RowIssue,
+  type SourceEvent,
+} from "@olanva/sources";
 import { audit } from "./audit.js";
 import { body } from "./body.js";
 import { ApiError, need, type ApiDeps, type Env } from "./context.js";
@@ -22,7 +30,8 @@ const request = z.object({ csv: z.string().max(20_000_000), file: z.string().max
 function read(csv: string, spec: ImportSpec, plan: Parameters<typeof check>[0]) {
   const [header, ...rows] = parseCsv(csv);
   if (!header) throw new ApiError(400, "the file has no rows");
-  if (rows.length > MAX_ROWS) throw new ApiError(400, `the file has ${rows.length} rows. Split it into files of at most ${MAX_ROWS}`);
+  if (rows.length > MAX_ROWS)
+    throw new ApiError(400, `the file has ${rows.length} rows. Split it into files of at most ${MAX_ROWS}`);
   const unknown = Object.keys(spec.columns).filter((c) => !header.includes(c));
   if (unknown.length) throw new ApiError(400, `the file has no column named ${unknown.join(", ")}`);
   const reading = readingOf(header, rows, spec.columns, spec.dates);
@@ -31,10 +40,17 @@ function read(csv: string, spec: ImportSpec, plan: Parameters<typeof check>[0]) 
     ask: reading.ask ?? null,
     rows: rows.map((r, i) => {
       const out = rowEvent(header, r, spec, reading);
-      const verdict = out.event ? check(plan, { type: out.event.type, event: out.event.event, properties: out.event.properties } as never) : undefined;
+      const verdict = out.event
+        ? check(plan, { type: out.event.type, event: out.event.event, properties: out.event.properties } as never)
+        : undefined;
       const planned: RowIssue[] = verdict?.violations.map((v) => ({ message: v.message })) ?? [];
       // A row is a file line, counting the header as line 1.
-      return { line: i + 2, ...out, issues: [...out.issues, ...planned], blocked: !out.event || verdict?.action === "block" };
+      return {
+        line: i + 2,
+        ...out,
+        issues: [...out.issues, ...planned],
+        blocked: !out.event || verdict?.action === "block",
+      };
     }),
   };
 }
@@ -49,19 +65,43 @@ async function worthOf(tx: Tx, ws: string, events: SourceEvent[], now: Date) {
     if (typeof amount !== "number") continue;
     const own = (e.properties?.["currency"] as string | undefined) ?? currency;
     const day = (e.timestamp ?? now.toISOString()).slice(0, 10);
-    const x = sums.get(`${own} ${day}`) ?? sums.set(`${own} ${day}`, { currency: own, day, amount: 0 }).get(`${own} ${day}`)!;
+    const x =
+      sums.get(`${own} ${day}`) ?? sums.set(`${own} ${day}`, { currency: own, day, amount: 0 }).get(`${own} ${day}`)!;
     x.amount += amount;
   }
-  const rows = (await tx.execute<{ currency: string; value: number | null }>(sql`select x.currency, sum(ol_convert(${ws}, x.amount, x.currency, ${currency ?? null}::text, x.day))::float8 as value from jsonb_to_recordset(${JSON.stringify([...sums.values()])}::jsonb) as x(currency text, day date, amount numeric) group by x.currency, ol_convert(${ws}, 1, x.currency, ${currency ?? null}::text, x.day) is null`)).rows;
-  return { value: rows.reduce((n, r) => n + (r.value ?? 0), 0), currency: currency ?? (rows.length === 1 ? rows[0]!.currency : null), unrated: [...new Set(rows.filter((r) => r.value === null).map((r) => r.currency))] };
+  const rows = (
+    await tx.execute<{ currency: string; value: number | null }>(
+      sql`select x.currency, sum(ol_convert(${ws}, x.amount, x.currency, ${currency ?? null}::text, x.day))::float8 as value from jsonb_to_recordset(${JSON.stringify([...sums.values()])}::jsonb) as x(currency text, day date, amount numeric) group by x.currency, ol_convert(${ws}, 1, x.currency, ${currency ?? null}::text, x.day) is null`,
+    )
+  ).rows;
+  return {
+    value: rows.reduce((n, r) => n + (r.value ?? 0), 0),
+    currency: currency ?? (rows.length === 1 ? rows[0]!.currency : null),
+    unrated: [...new Set(rows.filter((r) => r.value === null).map((r) => r.currency))],
+  };
 }
 
-const tally = (list: string[]) => list.reduce<Record<string, number>>((all, x) => ({ ...all, [x]: (all[x] ?? 0) + 1 }), {});
+const tally = (list: string[]) =>
+  list.reduce<Record<string, number>>((all, x) => ({ ...all, [x]: (all[x] ?? 0) + 1 }), {});
 
 // Who the rows are about. One that names only an ad click nobody known made can't be placed.
-async function matched(ws: Env["Variables"]["ws"], id: string, config: Parameters<typeof knownPeople>[2], rows: ReturnType<typeof read>["rows"], now: Date) {
+async function matched(
+  ws: Env["Variables"]["ws"],
+  id: string,
+  config: Parameters<typeof knownPeople>[2],
+  rows: ReturnType<typeof read>["rows"],
+  now: Date,
+) {
   const ok = rows.filter((r) => !r.blocked);
-  const known = await ws((tx) => knownPeople(tx, id, config, ok.map((r) => r.event!), now));
+  const known = await ws((tx) =>
+    knownPeople(
+      tx,
+      id,
+      config,
+      ok.map((r) => r.event!),
+      now,
+    ),
+  );
   ok.forEach((r, i) => {
     const e = r.event!;
     const named = e.anonymousId || e.userId || (e.traits ?? e.context?.["traits"]) || e.context?.["externalIds"];
@@ -89,7 +129,11 @@ export function importRoutes(deps: ApiDeps) {
     return c.json({
       // B264: how many are about someone known, whose ads they clicked, and which ad tools would
       // refuse them as too old.
-      match: { known: match.filter((k) => k.profile).length, clicked: match.filter((k) => k.clicks.length).length, clicks: tally(match.flatMap((k) => k.clicks)) },
+      match: {
+        known: match.filter((k) => k.profile).length,
+        clicked: match.filter((k) => k.clicks.length).length,
+        clicks: tally(match.flatMap((k) => k.clicks)),
+      },
       tools: adTools(deps, config, events, deps.now(), b.spec.source),
       from: times[0] ?? null,
       to: times.at(-1) ?? null,
@@ -106,31 +150,77 @@ export function importRoutes(deps: ApiDeps) {
   w.post("/imports", async (c) => {
     const m = c.get("member");
     need(m, "edit");
-    const b = await body(c.req.raw, request.extend({ confirmed: z.literal(true, { error: "Preview the file and confirm before importing" }) }));
+    const b = await body(
+      c.req.raw,
+      request.extend({ confirmed: z.literal(true, { error: "Preview the file and confirm before importing" }) }),
+    );
     const { config } = await c.get("ws")((tx) => published(tx, m.workspaceId));
     const { rows, ask } = read(b.csv, b.spec, config.plan);
     if (ask) throw new ApiError(400, `${ask} could be two days. Say whether the day or the month comes first`);
     await matched(c.get("ws"), m.workspaceId, config, rows, deps.now());
     const source = await c.get("ws")(async (tx) => {
-      const [s] = await tx.select().from(sources).where(and(eq(sources.workspaceId, m.workspaceId), eq(sources.name, b.spec.source)));
-      if (s && s.module !== "csv") throw new ApiError(400, `the source ${s.name} is not a file import. Pick another name`);
+      const [s] = await tx
+        .select()
+        .from(sources)
+        .where(and(eq(sources.workspaceId, m.workspaceId), eq(sources.name, b.spec.source)));
+      if (s && s.module !== "csv")
+        throw new ApiError(400, `the source ${s.name} is not a file import. Pick another name`);
       if (s) return s;
-      const [made] = await tx.insert(sources).values({ workspaceId: m.workspaceId, name: b.spec.source, type: "connector", module: "csv", writeKey: newWriteKey(), origins: [] }).returning();
-      await audit(tx, m.workspaceId, c.get("actor"), deps.now(), "source.create", b.spec.source, { type: "connector", module: "csv" });
+      const [made] = await tx
+        .insert(sources)
+        .values({
+          workspaceId: m.workspaceId,
+          name: b.spec.source,
+          type: "connector",
+          module: "csv",
+          writeKey: newWriteKey(),
+          origins: [],
+        })
+        .returning();
+      await audit(tx, m.workspaceId, c.get("actor"), deps.now(), "source.create", b.spec.source, {
+        type: "connector",
+        module: "csv",
+      });
       return made!;
     });
     const queue = connectorQueue(deps.db, { now: deps.now });
     const ok = rows.filter((r) => !r.blocked);
     let invalid = 0;
     for (let i = 0; i < ok.length; i += CHUNK) {
-      await queue(source, ok.slice(i, i + CHUNK).map((r) => r.event!), async (_tx, n) => void (invalid += n));
+      await queue(
+        source,
+        ok.slice(i, i + CHUNK).map((r) => r.event!),
+        async (_tx, n) => void (invalid += n),
+      );
     }
     const skipped = rows.length - ok.length + invalid;
     await c.get("ws")(async (tx) => {
-      await tx.insert(imports).values({ workspaceId: m.workspaceId, sourceId: source.id, actor: c.get("actor").email, file: b.file ?? null, spec: b.spec, rows: rows.length, imported: rows.length - skipped, skipped, createdAt: deps.now() });
-      await audit(tx, m.workspaceId, c.get("actor"), deps.now(), "import.run", b.spec.source, { file: b.file, rows: rows.length, skipped, basis: b.spec.basis ?? null });
+      await tx.insert(imports).values({
+        workspaceId: m.workspaceId,
+        sourceId: source.id,
+        actor: c.get("actor").email,
+        file: b.file ?? null,
+        spec: b.spec,
+        rows: rows.length,
+        imported: rows.length - skipped,
+        skipped,
+        createdAt: deps.now(),
+      });
+      await audit(tx, m.workspaceId, c.get("actor"), deps.now(), "import.run", b.spec.source, {
+        file: b.file,
+        rows: rows.length,
+        skipped,
+        basis: b.spec.basis ?? null,
+      });
     });
-    return c.json({ imported: rows.length - skipped, skipped, problems: rows.filter((r) => r.blocked).slice(0, 20).map((r) => ({ line: r.line, issues: r.issues })) });
+    return c.json({
+      imported: rows.length - skipped,
+      skipped,
+      problems: rows
+        .filter((r) => r.blocked)
+        .slice(0, 20)
+        .map((r) => ({ line: r.line, issues: r.issues })),
+    });
   });
 
   return w;

@@ -4,7 +4,14 @@ import { defineDestination, type DestinationModule, type Warehouse } from "./des
 
 export * from "./rows.js";
 
-type Def<S> = { name: string; title: string; settings: z.ZodType<S>; secrets: readonly string[]; guide?: readonly string[]; warehouse: Warehouse<S> };
+type Def<S> = {
+  name: string;
+  title: string;
+  settings: z.ZodType<S>;
+  secrets: readonly string[];
+  guide?: readonly string[];
+  warehouse: Warehouse<S>;
+};
 
 // A warehouse destination (D34): no rules, no paths, loaded from the raw log. Erasure deletes the
 // person's rows by the key each row carries (B105).
@@ -66,7 +73,12 @@ export function readOnly(sql: string, limit: number): string {
 }
 
 // Rows in chunks of at most n rows and about max bytes of JSON. size: what a row takes, when it is sent some other way.
-export function chunks<T>(rows: T[], n: number, max = 2_000_000, sizeOf: (row: T) => number = (r) => Buffer.byteLength(JSON.stringify(r))): T[][] {
+export function chunks<T>(
+  rows: T[],
+  n: number,
+  max = 2_000_000,
+  sizeOf: (row: T) => number = (r) => Buffer.byteLength(JSON.stringify(r)),
+): T[][] {
   const out: T[][] = [];
   let cur: T[] = [];
   let size = 0;

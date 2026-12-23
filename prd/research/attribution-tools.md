@@ -6,14 +6,14 @@ tool was used, and pages that sell something say what flatters it.
 
 ## Who is out there
 
-| Group | Tools | What they are to us |
-| --- | --- | --- |
-| Shops | Triple Whale, Northbeam, Polar, ThoughtMetric | Hosted. More models, creatives, profit and value over time |
-| Leads | Ruler, WhatConverts, CallRail | Hosted. Calls, forms and a list of leads to mark |
-| Direct response | Hyros, Cometly, SegMetrics, Wicked Reports | Hosted. Sales sent back, a browser extension in the ads managers |
-| Surveys | Fairing | Asks buyers how they heard, after checkout |
-| Agency reports | AgencyAnalytics, Whatagraph | Reports in the agency's own name. No tracking of their own |
-| Open source | Virling (AGPL-3.0) | The nearest. Revenue by channel, on your own server |
+| Group           | Tools                                         | What they are to us                                              |
+| --------------- | --------------------------------------------- | ---------------------------------------------------------------- |
+| Shops           | Triple Whale, Northbeam, Polar, ThoughtMetric | Hosted. More models, creatives, profit and value over time       |
+| Leads           | Ruler, WhatConverts, CallRail                 | Hosted. Calls, forms and a list of leads to mark                 |
+| Direct response | Hyros, Cometly, SegMetrics, Wicked Reports    | Hosted. Sales sent back, a browser extension in the ads managers |
+| Surveys         | Fairing                                       | Asks buyers how they heard, after checkout                       |
+| Agency reports  | AgencyAnalytics, Whatagraph                   | Reports in the agency's own name. No tracking of their own       |
+| Open source     | Virling (AGPL-3.0)                            | The nearest. Revenue by channel, on your own server              |
 
 **Virling** joins a visit to the payment after it, from Stripe, Shopify and others, with first
 and last visit, client links, weekly emails, short links and an assistant. It is one file to
@@ -38,18 +38,18 @@ All are built as of 2026-12-23 but 7, an agency's own name and logo, which the o
 out. 8 is built from the docs and has not met a real ChatGPT Ads account. Jotform was left out of 2, as
 nothing says what its forms post. 10 still builds on the server, as no image is published.
 
-| # | Gap | Who has it | Why it matters | Needs an outside account |
-| --- | --- | --- | --- | --- |
-| 1 | A list of leads to mark as good, not a fit or won, with a value | WhatConverts, and CallRail scores them | A clinic or a contractor has no CRM. Without a mark, the ad tools learn from form fills, good and bad | No |
-| 2 | Bookings and forms from Calendly, HubSpot, Typeform and Tally caught by themselves | Ruler, WhatConverts, SegMetrics, Hyros name some | Many leads come through one, and today each needs a developer | No |
-| 3 | WhatsApp chats tied to the visit, by a short code in the first message | No attribution tool read. Some WhatsApp tools do | How much of Asia and Latin America buys. A place to be first | No |
-| 4 | What buyers say brought them, beside what their clicks say | Fairing, ThoughtMetric, Triple Whale. CallRail from calls | Clicks miss podcasts, creators and friends. Asked, not guessed, so it fits our rule | No |
-| 5 | Profit after ads, from a margin or the cost of each product | Northbeam, Polar, ThoughtMetric | A return of 3 can still lose money | No |
-| 6 | New customers and their cost by campaign, and what each channel's buyers go on to spend | Wicked Reports, Polar, ThoughtMetric, SegMetrics, Virling | Ads are for finding new people. Olanva splits first and later orders only in total | No |
-| 7 | An agency's own name and logo on client links and emails | WhatConverts, AgencyAnalytics, SegMetrics, Virling | Agencies are who we speak to first | No |
-| 8 | ChatGPT Ads as a place to send sales | walkerOS | Its pixel and Conversions API opened to all in May 2026 | To test, yes |
-| 9 | Who else helped | Six of the tools share credit by a model | Not a model: how many buyers a channel also touched before another got the credit | No |
-| 10 | An install that takes one command | Virling | Ours needs Docker, two addresses, a proxy and a build on the server | No |
+| #   | Gap                                                                                     | Who has it                                                | Why it matters                                                                                        | Needs an outside account |
+| --- | --------------------------------------------------------------------------------------- | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------ |
+| 1   | A list of leads to mark as good, not a fit or won, with a value                         | WhatConverts, and CallRail scores them                    | A clinic or a contractor has no CRM. Without a mark, the ad tools learn from form fills, good and bad | No                       |
+| 2   | Bookings and forms from Calendly, HubSpot, Typeform and Tally caught by themselves      | Ruler, WhatConverts, SegMetrics, Hyros name some          | Many leads come through one, and today each needs a developer                                         | No                       |
+| 3   | WhatsApp chats tied to the visit, by a short code in the first message                  | No attribution tool read. Some WhatsApp tools do          | How much of Asia and Latin America buys. A place to be first                                          | No                       |
+| 4   | What buyers say brought them, beside what their clicks say                              | Fairing, ThoughtMetric, Triple Whale. CallRail from calls | Clicks miss podcasts, creators and friends. Asked, not guessed, so it fits our rule                   | No                       |
+| 5   | Profit after ads, from a margin or the cost of each product                             | Northbeam, Polar, ThoughtMetric                           | A return of 3 can still lose money                                                                    | No                       |
+| 6   | New customers and their cost by campaign, and what each channel's buyers go on to spend | Wicked Reports, Polar, ThoughtMetric, SegMetrics, Virling | Ads are for finding new people. Olanva splits first and later orders only in total                    | No                       |
+| 7   | An agency's own name and logo on client links and emails                                | WhatConverts, AgencyAnalytics, SegMetrics, Virling        | Agencies are who we speak to first                                                                    | No                       |
+| 8   | ChatGPT Ads as a place to send sales                                                    | walkerOS                                                  | Its pixel and Conversions API opened to all in May 2026                                               | To test, yes             |
+| 9   | Who else helped                                                                         | Six of the tools share credit by a model                  | Not a model: how many buyers a channel also touched before another got the credit                     | No                       |
+| 10  | An install that takes one command                                                       | Virling                                                   | Ours needs Docker, two addresses, a proxy and a build on the server                                   | No                       |
 
 What the browser hears for gap 2, from each vendor's docs. Calendly posts
 `calendly.event_scheduled` with two addresses and no email, and not from a plain iframe. HubSpot's old

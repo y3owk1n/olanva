@@ -10,8 +10,12 @@ type JQuery = (at: Document) => { on: On };
 
 type Who = { email?: string; phone?: string };
 const whoIn = (form: Element): Who => {
-  const value = (selector: string) => [...form.querySelectorAll<HTMLInputElement>(selector)].map((i) => i.value.trim()).find(Boolean);
-  const [email, phone] = [value('input[type="email"], input[name*="email" i]'), value('input[type="tel"], input[name*="phone" i]')];
+  const value = (selector: string) =>
+    [...form.querySelectorAll<HTMLInputElement>(selector)].map((i) => i.value.trim()).find(Boolean);
+  const [email, phone] = [
+    value('input[type="email"], input[name*="email" i]'),
+    value('input[type="tel"], input[name*="phone" i]'),
+  ];
   return { ...(email && { email }), ...(phone && { phone }) };
 };
 
@@ -35,18 +39,24 @@ const part: PagePart<Settings> = {
       if (Object.keys(who).length) page.identify(who);
       page.track(event, { form, ...(id && { form_id: id }) });
     };
-    const formOf = (target: unknown) => (target instanceof Element ? (target.closest("form") ?? target.querySelector("form")) : null);
+    const formOf = (target: unknown) =>
+      target instanceof Element ? (target.closest("form") ?? target.querySelector("form")) : null;
     document.addEventListener("wpcf7mailsent", (e) => {
       const form = formOf(e.target);
       if (form) latest = Object.keys(whoIn(form)).length ? whoIn(form) : latest;
-      sent("Contact Form 7", String((e as CustomEvent<{ contactFormId?: number }>).detail?.contactFormId ?? "") || undefined);
+      sent(
+        "Contact Form 7",
+        String((e as CustomEvent<{ contactFormId?: number }>).detail?.contactFormId ?? "") || undefined,
+      );
     });
     const listen = () => {
       const $ = (globalThis as { jQuery?: JQuery }).jQuery;
       if (typeof $ !== "function") return;
       const on: On = (name, hear) => $(document).on(name, hear);
       on("gform_confirmation_loaded", (_e, id) => sent("Gravity Forms", id === undefined ? undefined : String(id)));
-      on("wpformsAjaxSubmitSuccess", (e) => sent("WPForms", formOf(e.target)?.getAttribute("data-formid") ?? undefined));
+      on("wpformsAjaxSubmitSuccess", (e) =>
+        sent("WPForms", formOf(e.target)?.getAttribute("data-formid") ?? undefined),
+      );
       on("submit_success", (e) => {
         const form = formOf(e.target);
         if (form?.classList.contains("elementor-form")) sent(form.getAttribute("name") || "Elementor", undefined);

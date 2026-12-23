@@ -364,28 +364,28 @@ The block is per sending number ("opted out of receiving messages from the numbe
 
 Codes from [VG-ERR]:
 
-| Code | Meaning |
-| --- | --- |
-| 1000 | Throttled, "Please wait and retry" |
-| 1010 | Missing params |
-| 1020 | Invalid params |
-| 1022 | Invalid template |
-| 1170 | Invalid recipient |
-| 1240 | Illegal Number (blocklisted, STOP) |
-| 1250 | Unroutable |
-| 1260 | Destination unreachable |
-| 1270 | Subscriber age restriction |
-| 1280 | Number blocked by carrier |
-| 1300 | Not part of provider network |
-| 1310 | Not suitable device |
-| 1320 | Message already sent |
+| Code | Meaning                             |
+| ---- | ----------------------------------- |
+| 1000 | Throttled, "Please wait and retry"  |
+| 1010 | Missing params                      |
+| 1020 | Invalid params                      |
+| 1022 | Invalid template                    |
+| 1170 | Invalid recipient                   |
+| 1240 | Illegal Number (blocklisted, STOP)  |
+| 1250 | Unroutable                          |
+| 1260 | Destination unreachable             |
+| 1270 | Subscriber age restriction          |
+| 1280 | Number blocked by carrier           |
+| 1300 | Not part of provider network        |
+| 1310 | Not suitable device                 |
+| 1320 | Message already sent                |
 | 1330 | Delivery failed (unknown permanent) |
-| 1340 | Outside allowed window |
-| 1360 | TTL expired |
-| 1380 | Invalid resource |
-| 1400 | Unsupported channel |
-| 1420 | Invalid sender |
-| 1430 | Invalid recipient for channel |
+| 1340 | Outside allowed window              |
+| 1360 | TTL expired                         |
+| 1380 | Invalid resource                    |
+| 1400 | Unsupported channel                 |
+| 1420 | Invalid sender                      |
+| 1430 | Invalid recipient for channel       |
 
 - Retryable (INFERENCE): HTTP 429, 5xx and code 1000.
 - Permanent: 1010/1020/1170/1240/1280/1300/1420/1430. 1330 says "retry if appropriate". [VG-ERR]
@@ -604,40 +604,40 @@ Meta publishes no "retryable" list. The grouping below is mine, quoting the per-
 
 **Retry with backoff** ("try again" / "try later" / temporary)
 
-| Code | Meaning |
-| --- | --- |
-| 1 | Possible server error |
-| 2 | "Temporary due to downtime or due to being overloaded" |
-| 4 | App rate limit |
-| 80007 | WABA rate limit |
-| 130429 | Throughput |
-| 131000 | "Unknown error. Try again." |
-| 131016 | "Service temporarily unavailable" |
-| 131056 | Same recipient too fast, "Wait and retry" |
-| 133004 | Server temporarily unavailable |
-| 131057 | Maintenance mode |
+| Code   | Meaning                                                |
+| ------ | ------------------------------------------------------ |
+| 1      | Possible server error                                  |
+| 2      | "Temporary due to downtime or due to being overloaded" |
+| 4      | App rate limit                                         |
+| 80007  | WABA rate limit                                        |
+| 130429 | Throughput                                             |
+| 131000 | "Unknown error. Try again."                            |
+| 131016 | "Service temporarily unavailable"                      |
+| 131056 | Same recipient too fast, "Wait and retry"              |
+| 133004 | Server temporarily unavailable                         |
+| 131057 | Maintenance mode                                       |
 
 **Retry no sooner than 24 h**: 131049.
 
 **Do not retry**
 
-| Code | Meaning |
-| --- | --- |
-| 131050 | Marketing stopped, "Do not retry" |
-| 130403 | Business blocked user, "Do not retry" |
-| 131026 | Not a WhatsApp user, or similar |
-| 131047 | Outside the window, so send a template instead |
-| 131048 | Spam rate limit or quality |
-| 131064 | Template classification enforcement |
-| 132000 | Param count mismatch |
-| 132001 | Template missing, or wrong language, or not approved |
-| 132012 | Param format |
-| 132015/132016 | Template paused |
-| 132007 | Policy |
-| 131051 | Unsupported type |
-| 131008/131009/100 | Bad params |
-| 368/131031 | Account restricted |
-| 130497 | Country restriction |
+| Code              | Meaning                                              |
+| ----------------- | ---------------------------------------------------- |
+| 131050            | Marketing stopped, "Do not retry"                    |
+| 130403            | Business blocked user, "Do not retry"                |
+| 131026            | Not a WhatsApp user, or similar                      |
+| 131047            | Outside the window, so send a template instead       |
+| 131048            | Spam rate limit or quality                           |
+| 131064            | Template classification enforcement                  |
+| 132000            | Param count mismatch                                 |
+| 132001            | Template missing, or wrong language, or not approved |
+| 132012            | Param format                                         |
+| 132015/132016     | Template paused                                      |
+| 132007            | Policy                                               |
+| 131051            | Unsupported type                                     |
+| 131008/131009/100 | Bad params                                           |
+| 368/131031        | Account restricted                                   |
+| 130497            | Country restriction                                  |
 
 **Auth (alert the operator, do not retry)**: 0, 3, 10, 190, 200, 131005.
 

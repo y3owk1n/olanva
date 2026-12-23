@@ -2,9 +2,21 @@ import { visitOf } from "@olanva/plugin-kit/standard";
 import type { RoutedEvent } from "@olanva/plugin-kit";
 
 // Pure, so the browser part shares it. Field names from posthog.com/docs/api/capture (read 2026-12-21).
-export type PostHogSettings = { host: string; apiKey: string; groupType: string; projectId?: string | undefined; personalApiKey?: string | undefined };
+export type PostHogSettings = {
+  host: string;
+  apiKey: string;
+  groupType: string;
+  projectId?: string | undefined;
+  personalApiKey?: string | undefined;
+};
 
-export type PostHogEvent = { event: string; distinct_id: string; properties: Record<string, unknown>; timestamp?: string; uuid?: string };
+export type PostHogEvent = {
+  event: string;
+  distinct_id: string;
+  properties: Record<string, unknown>;
+  timestamp?: string;
+  uuid?: string;
+};
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -21,21 +33,34 @@ export function mapPostHog(e: RoutedEvent, s: PostHogSettings): PostHogEvent | n
     ...(ctx["userAgent"] ? { $raw_user_agent: ctx["userAgent"] } : {}),
     // What its web analytics and channels are worked out from.
     ...visit.utm,
-    ...Object.fromEntries(Object.entries((ctx["clickIds"] ?? {}) as Record<string, unknown>).filter(([k]) => /^(gclid|gbraid|wbraid|fbclid|msclkid|ttclid|li_fat_id)$/.test(k))),
+    ...Object.fromEntries(
+      Object.entries((ctx["clickIds"] ?? {}) as Record<string, unknown>).filter(([k]) =>
+        /^(gclid|gbraid|wbraid|fbclid|msclkid|ttclid|li_fat_id)$/.test(k),
+      ),
+    ),
     ...(visit.host && { $host: visit.host }),
     ...(visit.referrer && { $referrer: visit.referrer, $referring_domain: visit.referringDomain }),
     ...(visit.session && { $session_id: visit.session.id }),
     // PostHog charges up to four times as much for an event with a person. A visitor nobody knows needs none, and
     // gets one, with what they did before, once they are known.
-    ...((e.type === "track" || e.type === "page" || e.type === "screen") && !userId && { $process_person_profile: false }),
+    ...((e.type === "track" || e.type === "page" || e.type === "screen") &&
+      !userId && { $process_person_profile: false }),
   };
   const anonymousId = ev["anonymousId"] as string | undefined;
   const timestamp = (ev["timestamp"] ?? ev["receivedAt"]) as string | undefined;
   const base = (distinctId: string | undefined) => {
     if (!distinctId) return null;
-    return { distinct_id: String(distinctId), ...(UUID.test(e.messageId) ? { uuid: e.messageId } : {}), ...(timestamp ? { timestamp } : {}) };
+    return {
+      distinct_id: String(distinctId),
+      ...(UUID.test(e.messageId) ? { uuid: e.messageId } : {}),
+      ...(timestamp ? { timestamp } : {}),
+    };
   };
-  const out = (event: string, distinctId: string | undefined, properties: Record<string, unknown>): PostHogEvent | null => {
+  const out = (
+    event: string,
+    distinctId: string | undefined,
+    properties: Record<string, unknown>,
+  ): PostHogEvent | null => {
     const b = base(distinctId);
     return b ? { event, ...b, properties: { ...common, ...properties } } : null;
   };
@@ -55,9 +80,16 @@ export function mapPostHog(e: RoutedEvent, s: PostHogSettings): PostHogEvent | n
       return out("$screen", who, { ...props, $screen_name: ev["name"] });
     case "identify":
       // $anon_distinct_id is how posthog-js links the visitor, and what PostHog's ingestion reads.
-      return out("$identify", who, { $set: ev["traits"] ?? {}, ...(userId && anonymousId ? { $anon_distinct_id: anonymousId } : {}) });
+      return out("$identify", who, {
+        $set: ev["traits"] ?? {},
+        ...(userId && anonymousId ? { $anon_distinct_id: anonymousId } : {}),
+      });
     case "group":
-      return out("$groupidentify", who, { $group_type: s.groupType, $group_key: String(ev["groupId"]), $group_set: ev["traits"] ?? {} });
+      return out("$groupidentify", who, {
+        $group_type: s.groupType,
+        $group_key: String(ev["groupId"]),
+        $group_set: ev["traits"] ?? {},
+      });
     case "alias":
       // PostHog adds the alias to the person of the distinct id, and refuses one who is already known.
       return out("$create_alias", userId, { alias: ev["previousId"] });

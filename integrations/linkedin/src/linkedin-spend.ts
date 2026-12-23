@@ -8,16 +8,31 @@ const API = "https://api.linkedin.com/rest";
 const FULL = 15_000;
 const DAY = 86_400_000;
 const settings = z.object({
-  accountId: z.string().trim().regex(/^\d{5,20}$/, "the ad account id, digits only").meta({ title: "Ad account id", description: "In Campaign Manager, the number under the account's name. Digits only." }),
+  accountId: z
+    .string()
+    .trim()
+    .regex(/^\d{5,20}$/, "the ad account id, digits only")
+    .meta({
+      title: "Ad account id",
+      description: "In Campaign Manager, the number under the account's name. Digits only.",
+    }),
 });
 type S = z.infer<typeof settings>;
 type On = { year: number; month: number; day: number };
-type Row = { dateRange?: { start?: On }; pivotValues?: string[]; costInLocalCurrency?: string; clicks?: number; impressions?: number };
+type Row = {
+  dateRange?: { start?: On };
+  pivotValues?: string[];
+  costInLocalCurrency?: string;
+  clicks?: number;
+  impressions?: number;
+};
 
 function refusal(body: { message?: string } | undefined, status: number): string {
   const said = body?.message ?? `HTTP ${status}`;
-  if (status === 401) return `LinkedIn no longer accepts this access token. They last 60 days. Make a new one and connect again. LinkedIn says: ${said}`;
-  if (status === 403) return `This token can't read the ad account. Give it the r_ads and r_ads_reporting scopes, and its member a role on the account. LinkedIn says: ${said}`;
+  if (status === 401)
+    return `LinkedIn no longer accepts this access token. They last 60 days. Make a new one and connect again. LinkedIn says: ${said}`;
+  if (status === 403)
+    return `This token can't read the ad account. Give it the r_ads and r_ads_reporting scopes, and its member a role on the account. LinkedIn says: ${said}`;
   if (status === 429) return "LinkedIn asked to slow down. The next read tries again";
   return `LinkedIn answered: ${said}`;
 }
@@ -25,7 +40,9 @@ function refusal(body: { message?: string } | undefined, status: number): string
 async function read<T>({ secrets, fetch }: CostInput<S>, path: string): Promise<T> {
   const token = secrets["accessToken"];
   if (!token) throw new Error("no LinkedIn access token saved");
-  const res = await fetch(`${API}${path}`, { headers: { authorization: `Bearer ${token}`, "linkedin-version": "202611", "x-restli-protocol-version": "2.0.0" } });
+  const res = await fetch(`${API}${path}`, {
+    headers: { authorization: `Bearer ${token}`, "linkedin-version": "202611", "x-restli-protocol-version": "2.0.0" },
+  });
   const body = (await res.json().catch(() => undefined)) as (T & { message?: string }) | undefined;
   if (!res.ok || !body) throw new Error(refusal(body, res.status));
   return body;
@@ -41,7 +58,8 @@ async function daily(input: CostInput<S>, from: string, to: string): Promise<Row
   const q = `q=analytics&pivot=CAMPAIGN&timeGranularity=DAILY&dateRange=(start:${on(from)},end:${on(to)})&accounts=List(urn%3Ali%3AsponsoredAccount%3A${input.settings.accountId})&fields=dateRange,pivotValues,costInLocalCurrency,clicks,impressions`;
   const { elements = [] } = await read<{ elements?: Row[] }>(input, `/adAnalytics?${q}`);
   if (elements.length < FULL) return elements;
-  if (from === to) throw new Error(`LinkedIn lists more than ${FULL} campaigns on ${from}, which is more than it answers for`);
+  if (from === to)
+    throw new Error(`LinkedIn lists more than ${FULL} campaigns on ${from}, which is more than it answers for`);
   const middle = plus(from, Math.floor((Date.parse(to) - Date.parse(from)) / DAY / 2));
   return [...(await daily(input, from, middle)), ...(await daily(input, plus(middle, 1), to))];
 }
@@ -68,14 +86,28 @@ export const linkedinSpend = defineSource<S>({
     const rows = (await daily(input, input.from, input.to)).flatMap((r) => {
       const id = r.pivotValues?.[0]?.split(":").at(-1);
       const s = r.dateRange?.start;
-      return id && s ? [{ id, day: `${s.year}-${String(s.month).padStart(2, "0")}-${String(s.day).padStart(2, "0")}`, r }] : [];
+      return id && s
+        ? [{ id, day: `${s.year}-${String(s.month).padStart(2, "0")}-${String(s.day).padStart(2, "0")}`, r }]
+        : [];
     });
     const names = new Map<string, string>();
     const ids = [...new Set(rows.map((x) => x.id))];
     for (let i = 0; i < ids.length; i += 100) {
-      const { results = {} } = await read<{ results?: Record<string, { name?: string }> }>(input, `${account}/adCampaigns?ids=List(${ids.slice(i, i + 100).join(",")})`);
+      const { results = {} } = await read<{ results?: Record<string, { name?: string }> }>(
+        input,
+        `${account}/adCampaigns?ids=List(${ids.slice(i, i + 100).join(",")})`,
+      );
       for (const [id, c] of Object.entries(results)) if (c.name) names.set(id, c.name);
     }
-    return rows.map(({ id, day, r }): Cost => ({ day, campaignId: id, campaign: names.get(id) ?? id, channel: "Paid social", spend: Number(r.costInLocalCurrency ?? 0), currency, clicks: r.clicks ?? 0, impressions: r.impressions ?? 0 }));
+    return rows.map(({ id, day, r }): Cost => ({
+      day,
+      campaignId: id,
+      campaign: names.get(id) ?? id,
+      channel: "Paid social",
+      spend: Number(r.costInLocalCurrency ?? 0),
+      currency,
+      clicks: r.clicks ?? 0,
+      impressions: r.impressions ?? 0,
+    }));
   },
 });

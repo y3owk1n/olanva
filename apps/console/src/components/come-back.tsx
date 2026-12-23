@@ -27,11 +27,14 @@ export function ComeBack({ days, model, only }: { days: string; model: Model; on
   );
   return (
     <section aria-labelledby="come-back" className="rounded-xl border bg-card p-5 md:p-6">
-      <h2 id="come-back" className="text-xl font-semibold">Do buyers come back?</h2>
+      <h2 id="come-back" className="text-xl font-semibold">
+        Do buyers come back?
+      </h2>
       <p className="mt-2 mb-5 text-sm text-muted-foreground">
         {w ? (
           <>
-            <span className="font-medium text-foreground">{percent(share(w.came, w.of))}</span> buy again within {w.days} days
+            <span className="font-medium text-foreground">{percent(share(w.came, w.of))}</span> buy again within{" "}
+            {w.days} days
             {r.typical !== null && r.typical >= 1 && `, usually after ${plural(Math.round(r.typical), "day")}`}.
           </>
         ) : (
@@ -42,7 +45,11 @@ export function ComeBack({ days, model, only }: { days: string; model: Model; on
         {row("First order", r.first)}
         {row("Came back", r.again)}
       </ul>
-      {r.unknown.orders > 0 && <p className="mt-5 text-xs text-muted-foreground">{count(r.unknown.orders)} more {r.unknown.orders === 1 ? "order doesn't" : "orders don't"} say who bought.</p>}
+      {r.unknown.orders > 0 && (
+        <p className="mt-5 text-xs text-muted-foreground">
+          {count(r.unknown.orders)} more {r.unknown.orders === 1 ? "order doesn't" : "orders don't"} say who bought.
+        </p>
+      )}
     </section>
   );
 }

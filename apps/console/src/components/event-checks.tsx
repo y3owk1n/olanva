@@ -17,17 +17,45 @@ import { Failed, useWorkspace } from "@/lib/workspace";
 
 export type Plan = Record<string, PlanEntry>;
 
-const TYPES: Record<string, string> = { string: "Text", number: "Number", integer: "Whole number", boolean: "Yes or no", array: "List", object: "Group of details" };
-export const ON_VIOLATION = { flag: "Send it on, and list it under Problems", block: "Hold it back, kept in the raw log for replay" };
-export const UNPLANNED = { allow: "Send them on", flag: "Send them on, and list them under Problems", block: "Hold them back, kept in the raw log for replay" };
+const TYPES: Record<string, string> = {
+  string: "Text",
+  number: "Number",
+  integer: "Whole number",
+  boolean: "Yes or no",
+  array: "List",
+  object: "Group of details",
+};
+export const ON_VIOLATION = {
+  flag: "Send it on, and list it under Problems",
+  block: "Hold it back, kept in the raw log for replay",
+};
+export const UNPLANNED = {
+  allow: "Send them on",
+  flag: "Send them on, and list them under Problems",
+  block: "Hold them back, kept in the raw log for replay",
+};
 
 export function useProblems() {
   const { path } = useWorkspace();
-  return useQuery({ queryKey: ["violations", path], queryFn: () => get<{ since: string; rules: ViolationRule[] }>(`${path}/violations`), refetchInterval: 30_000 });
+  return useQuery({
+    queryKey: ["violations", path],
+    queryFn: () => get<{ since: string; rules: ViolationRule[] }>(`${path}/violations`),
+    refetchInterval: 30_000,
+  });
 }
 
 // What each event should carry. Every one that arrives is checked against it.
-export function Details({ name, entry, edit, change }: { name: string; entry: PlanEntry; edit: boolean; change: (fn: (e: PlanEntry) => void) => void }) {
+export function Details({
+  name,
+  entry,
+  edit,
+  change,
+}: {
+  name: string;
+  entry: PlanEntry;
+  edit: boolean;
+  change: (fn: (e: PlanEntry) => void) => void;
+}) {
   const props = entry.properties?.properties ?? {};
   const required = new Set(entry.properties?.required ?? []);
   const personal = new Set(entry.personal ?? []);
@@ -48,70 +76,97 @@ export function Details({ name, entry, edit, change }: { name: string; entry: Pl
     });
   return (
     <div className="grid gap-4">
-    {Object.keys(props).length > 0 && (
-      <Table aria-label={`${name} details`}>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Detail</TableHead>
-            <TableHead>Kind</TableHead>
-            <TableHead>Always there</TableHead>
-            <TableHead>Personal</TableHead>
-            <TableHead className="sr-only">Remove</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {Object.entries(props).map(([p, s]) => (
-            <TableRow key={p}>
-              <TableCell className="font-medium">{p}</TableCell>
-              <TableCell>{typeLabel(s)}</TableCell>
-              <TableCell>
-                <Checkbox
-                  aria-label={`${p} is always there`}
-                  checked={required.has(p)}
-                  disabled={!edit}
-                  onCheckedChange={(on) => schema((s) => void (s.required = on ? [...(s.required ?? []), p] : (s.required ?? []).filter((r) => r !== p)))}
-                />
-              </TableCell>
-              <TableCell>
-                <Checkbox aria-label={`${p} is personal`} checked={personal.has(`properties.${p}`)} disabled={!edit} onCheckedChange={(on) => mark(p, on === true)} />
-              </TableCell>
-              <TableCell className="text-right">
-                {edit && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    aria-label={`Remove ${p}`}
-                    onClick={() =>
-                      change((e) => {
-                        delete e.properties?.properties?.[p];
-                        if (e.properties?.required) e.properties.required = e.properties.required.filter((r) => r !== p);
-                        if (e.properties?.required?.length === 0) delete e.properties.required;
-                        e.personal = (e.personal ?? []).filter((x) => x !== `properties.${p}`);
-                        if (!e.personal.length) delete e.personal;
-                      })
-                    }
-                  >
-                    <Trash2 aria-hidden />
-                  </Button>
-                )}
-              </TableCell>
+      {Object.keys(props).length > 0 && (
+        <Table aria-label={`${name} details`}>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Detail</TableHead>
+              <TableHead>Kind</TableHead>
+              <TableHead>Always there</TableHead>
+              <TableHead>Personal</TableHead>
+              <TableHead className="sr-only">Remove</TableHead>
             </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    )}
-    {edit && <AddProperty event={name} taken={Object.keys(props)} add={(p, type, req) =>
-          schema((s) => {
-            s.properties![p] = { type };
-            if (req) s.required = [...(s.required ?? []), p];
-          })
-        } />}
+          </TableHeader>
+          <TableBody>
+            {Object.entries(props).map(([p, s]) => (
+              <TableRow key={p}>
+                <TableCell className="font-medium">{p}</TableCell>
+                <TableCell>{typeLabel(s)}</TableCell>
+                <TableCell>
+                  <Checkbox
+                    aria-label={`${p} is always there`}
+                    checked={required.has(p)}
+                    disabled={!edit}
+                    onCheckedChange={(on) =>
+                      schema(
+                        (s) =>
+                          void (s.required = on
+                            ? [...(s.required ?? []), p]
+                            : (s.required ?? []).filter((r) => r !== p)),
+                      )
+                    }
+                  />
+                </TableCell>
+                <TableCell>
+                  <Checkbox
+                    aria-label={`${p} is personal`}
+                    checked={personal.has(`properties.${p}`)}
+                    disabled={!edit}
+                    onCheckedChange={(on) => mark(p, on === true)}
+                  />
+                </TableCell>
+                <TableCell className="text-right">
+                  {edit && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      aria-label={`Remove ${p}`}
+                      onClick={() =>
+                        change((e) => {
+                          delete e.properties?.properties?.[p];
+                          if (e.properties?.required)
+                            e.properties.required = e.properties.required.filter((r) => r !== p);
+                          if (e.properties?.required?.length === 0) delete e.properties.required;
+                          e.personal = (e.personal ?? []).filter((x) => x !== `properties.${p}`);
+                          if (!e.personal.length) delete e.personal;
+                        })
+                      }
+                    >
+                      <Trash2 aria-hidden />
+                    </Button>
+                  )}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+      {edit && (
+        <AddProperty
+          event={name}
+          taken={Object.keys(props)}
+          add={(p, type, req) =>
+            schema((s) => {
+              s.properties![p] = { type };
+              if (req) s.required = [...(s.required ?? []), p];
+            })
+          }
+        />
+      )}
     </div>
   );
 }
 
 // Traits kept encrypted beyond the defaults, on identify calls and on events' context.traits.
-export function PersonalTraits({ traits, edit, change }: { traits: string[]; edit: boolean; change: (fn: (p: Plan) => void) => void }) {
+export function PersonalTraits({
+  traits,
+  edit,
+  change,
+}: {
+  traits: string[];
+  edit: boolean;
+  change: (fn: (p: Plan) => void) => void;
+}) {
   const [name, setName] = useState("");
   const set = (next: string[]) =>
     change((p) => {
@@ -140,7 +195,12 @@ export function PersonalTraits({ traits, edit, change }: { traits: string[]; edi
             <li key={t} className="flex items-center gap-1 rounded-md border py-0.5 pr-1 pl-2.5 font-mono text-sm">
               {t}
               {edit && (
-                <Button variant="ghost" size="sm" aria-label={`${t} is not personal`} onClick={() => set(traits.filter((x) => x !== t))}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-label={`${t} is not personal`}
+                  onClick={() => set(traits.filter((x) => x !== t))}
+                >
                   <Trash2 aria-hidden />
                 </Button>
               )}
@@ -169,7 +229,15 @@ function typeLabel(s: PropertySchema): string {
   return [s.type ?? []].flat().includes("null") ? `${label}, or empty` : label;
 }
 
-function AddProperty({ event, taken, add }: { event: string; taken: string[]; add: (name: string, type: string, required: boolean) => void }) {
+function AddProperty({
+  event,
+  taken,
+  add,
+}: {
+  event: string;
+  taken: string[];
+  add: (name: string, type: string, required: boolean) => void;
+}) {
   const [name, setName] = useState("");
   const [type, setType] = useState("string");
   const [required, setRequired] = useState(true);
@@ -187,7 +255,15 @@ function AddProperty({ event, taken, add }: { event: string; taken: string[]; ad
   return (
     <form onSubmit={submit} aria-label={`Add a detail to ${event}`} className="flex flex-wrap items-start gap-2">
       <div className="grid gap-1">
-        <Input aria-label="Detail" placeholder="price" value={name} onChange={(e) => setName(e.target.value)} className="w-44" aria-invalid={problem ? true : undefined} aria-describedby={`prop-problem-${id}`} />
+        <Input
+          aria-label="Detail"
+          placeholder="price"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          className="w-44"
+          aria-invalid={problem ? true : undefined}
+          aria-describedby={`prop-problem-${id}`}
+        />
         <p id={`prop-problem-${id}`} className="text-sm text-fault" role={problem ? "alert" : undefined}>
           {problem}
         </p>
@@ -215,7 +291,13 @@ function AddProperty({ event, taken, add }: { event: string; taken: string[]; ad
 }
 
 // B63: what broke, by rule, over the last 7 days.
-export function Problems({ v, event }: { v: UseQueryResult<{ since: string; rules: ViolationRule[] }>; event?: string }) {
+export function Problems({
+  v,
+  event,
+}: {
+  v: UseQueryResult<{ since: string; rules: ViolationRule[] }>;
+  event?: string;
+}) {
   if (v.error) return <Failed error={v.error} retry={() => v.refetch()} />;
   if (!v.data) return null;
   const rules = v.data.rules.filter((r) => !event || r.event === event);
@@ -239,7 +321,10 @@ export function Problems({ v, event }: { v: UseQueryResult<{ since: string; rule
                 {r.event}: {r.rule === "unplanned" ? "not on your list" : r.message}
               </ItemTitle>
               <ItemDescription>
-                {r.total} in 7 days, last {ago(r.lastSeenAt)}. <span className={r.action === "block" ? "text-fault" : "text-caution"}>{r.action === "block" ? "Held back" : "Sent on"}</span>
+                {r.total} in 7 days, last {ago(r.lastSeenAt)}.{" "}
+                <span className={r.action === "block" ? "text-fault" : "text-caution"}>
+                  {r.action === "block" ? "Held back" : "Sent on"}
+                </span>
               </ItemDescription>
               <PerDay since={v.data.since} days={r.days} />
               <Reveal label="Latest event" className="mt-1">

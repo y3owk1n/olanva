@@ -27,12 +27,12 @@ for, and what to say in which order, is in `.agents/product-marketing.md`.
 A round O that opens in a V, as a coat does at the collar, with a pearl where
 the face would be. One customer, seen clearly.
 
-| Use | From |
-| --- | --- |
-| In the console | `Mark` and `Wordmark` in `apps/console/src/app/brand.tsx` |
-| On a light page | `docs/images/logo.svg` |
-| On a dark page | `docs/images/logo-dark.svg` |
-| Browser tab, app icon | `apps/console/src/icon.svg` |
+| Use                   | From                                                      |
+| --------------------- | --------------------------------------------------------- |
+| In the console        | `Mark` and `Wordmark` in `apps/console/src/app/brand.tsx` |
+| On a light page       | `docs/images/logo.svg`                                    |
+| On a dark page        | `docs/images/logo-dark.svg`                               |
+| Browser tab, app icon | `apps/console/src/icon.svg`                               |
 
 - The body is damson with the pearl. On damson or cocoa the body is white and
   the pearl is blush. In one colour, both parts take it.
@@ -44,19 +44,19 @@ the face would be. One customer, seen clearly.
 
 All of it lives in `apps/console/src/index.css`. Use the token, never the hex.
 
-| Name | Token | Hex | For |
-| --- | --- | --- | --- |
-| Powder | `background` | `#eef3f8` | The ground of every page, and the menu |
-| White | `card` | `#ffffff` | What sits on it: cards, fields, where you are in the menu |
-| Mist | `secondary` | `#e1e9f2` | Tracks, quiet buttons |
-| Cocoa | `foreground`, `primary` | `#2f2428` | Words, and the one main button |
-| Quiet | `muted-foreground` | `#6a5e64` | Second lines, captions |
-| Lagoon | `flow` | `#1c7570` | Data, and what went well |
-| Damson | `draft` | `#7d3150` | What isn't published yet, and the mark |
-| Blush | `blush` | `#f2b8b5` | The pearl, on damson or cocoa |
-| Pearl | `pearl` | `#e79a9a` | The pearl on a light ground, where blush fades |
-| Amber | `caution` | `#935d08` | Worth a look |
-| Red | `fault` | `#b32e3f` | Broken, or can't be undone |
+| Name   | Token                   | Hex       | For                                                       |
+| ------ | ----------------------- | --------- | --------------------------------------------------------- |
+| Powder | `background`            | `#eef3f8` | The ground of every page, and the menu                    |
+| White  | `card`                  | `#ffffff` | What sits on it: cards, fields, where you are in the menu |
+| Mist   | `secondary`             | `#e1e9f2` | Tracks, quiet buttons                                     |
+| Cocoa  | `foreground`, `primary` | `#2f2428` | Words, and the one main button                            |
+| Quiet  | `muted-foreground`      | `#6a5e64` | Second lines, captions                                    |
+| Lagoon | `flow`                  | `#1c7570` | Data, and what went well                                  |
+| Damson | `draft`                 | `#7d3150` | What isn't published yet, and the mark                    |
+| Blush  | `blush`                 | `#f2b8b5` | The pearl, on damson or cocoa                             |
+| Pearl  | `pearl`                 | `#e79a9a` | The pearl on a light ground, where blush fades            |
+| Amber  | `caution`               | `#935d08` | Worth a look                                              |
+| Red    | `fault`                 | `#b32e3f` | Broken, or can't be undone                                |
 
 - One main button in view. The rest are outlined.
 - Damson means unpublished. Don't use it for decoration, or it stops meaning that.
@@ -75,23 +75,23 @@ The two change places: powder letters on cocoa. Each token holds both colours in
 `light-dark()`, so a page that uses tokens needs nothing more. Four are there so it
 stays that way:
 
-| Token | For |
-| --- | --- |
-| `damson` | A deep ground under light words: the unpublished bar, the sign-in page. `draft` is for words and lines, and turns to rose at night |
-| `flow-foreground`, `fault-foreground` | Words and ticks on lagoon or red. Never `text-white` |
-| `panel` | A panel that stands out from the cards, such as the next step on Home |
-| `mark` | The mark beside a word, damson by day and white at night |
+| Token                                 | For                                                                                                                                |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `damson`                              | A deep ground under light words: the unpublished bar, the sign-in page. `draft` is for words and lines, and turns to rose at night |
+| `flow-foreground`, `fault-foreground` | Words and ticks on lagoon or red. Never `text-white`                                                                               |
+| `panel`                               | A panel that stands out from the cards, such as the next step on Home                                                              |
+| `mark`                                | The mark beside a word, damson by day and white at night                                                                           |
 
 - A tool's own logo sits on white at night too, as most are drawn for it.
 - Change one colour of a token and check the other. Look at both.
 
 ## Type
 
-| Face | Token | For |
-| --- | --- | --- |
+| Face           | Token          | For                                                |
+| -------------- | -------------- | -------------------------------------------------- |
 | Ysabeau Office | `font-display` | Titles, and the one or two numbers a page is about |
-| Hanken Grotesk | `font-sans` | Everything else |
-| JetBrains Mono | `font-mono` | Code, ids and tags someone copies |
+| Hanken Grotesk | `font-sans`    | Everything else                                    |
+| JetBrains Mono | `font-mono`    | Code, ids and tags someone copies                  |
 
 - `h1`, `h2` and `h3` take the display face by themselves. Give a big number
   `font-display`.

@@ -5,11 +5,25 @@ import { chunks, defineWarehouse, failure, readOnly, signJwt, type ColType } fro
 const API = "https://bigquery.googleapis.com/bigquery/v2";
 const SCOPE = "https://www.googleapis.com/auth/bigquery";
 
-const key = z.object({ client_email: z.string(), private_key: z.string(), token_uri: z.url().default("https://oauth2.googleapis.com/token") });
+const key = z.object({
+  client_email: z.string(),
+  private_key: z.string(),
+  token_uri: z.url().default("https://oauth2.googleapis.com/token"),
+});
 const settings = z.object({
-  project: z.string().regex(/^[a-z][a-z0-9-]{4,29}$/, "A project id").meta({ title: "Project" }),
-  dataset: z.string().regex(/^[A-Za-z0-9_]{1,1024}$/, "Letters, digits and _").meta({ title: "Dataset", description: "Make it first, in the location you want." }),
-  location: z.string().min(2).optional().meta({ title: "Location", description: "Optional. The dataset's location, such as EU or asia-southeast1." }),
+  project: z
+    .string()
+    .regex(/^[a-z][a-z0-9-]{4,29}$/, "A project id")
+    .meta({ title: "Project" }),
+  dataset: z
+    .string()
+    .regex(/^[A-Za-z0-9_]{1,1024}$/, "Letters, digits and _")
+    .meta({ title: "Dataset", description: "Make it first, in the location you want." }),
+  location: z
+    .string()
+    .min(2)
+    .optional()
+    .meta({ title: "Location", description: "Optional. The dataset's location, such as EU or asia-southeast1." }),
   serviceAccount: z
     .string()
     .refine((s) => {
@@ -19,7 +33,11 @@ const settings = z.object({
         return false;
       }
     }, "The service account's JSON key, as downloaded")
-    .meta({ title: "Service account key", description: "JSON key of a service account with BigQuery Data Editor on the dataset and Job User on the project." }),
+    .meta({
+      title: "Service account key",
+      description:
+        "JSON key of a service account with BigQuery Data Editor on the dataset and Job User on the project.",
+    }),
 });
 type S = z.infer<typeof settings>;
 
@@ -34,7 +52,10 @@ async function token(s: S, ctx: SendContext): Promise<string> {
   const hit = tokens.get(k.client_email);
   if (hit && hit.until > now) return hit.token;
   const iat = Math.floor(now / 1000);
-  const assertion = signJwt({ iss: k.client_email, scope: SCOPE, aud: k.token_uri, iat, exp: iat + 3600 }, k.private_key);
+  const assertion = signJwt(
+    { iss: k.client_email, scope: SCOPE, aud: k.token_uri, iat, exp: iat + 3600 },
+    k.private_key,
+  );
   const res = await ctx.fetch(k.token_uri, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -47,8 +68,16 @@ async function token(s: S, ctx: SendContext): Promise<string> {
 }
 
 type Param = { name: string; parameterType: unknown; parameterValue: unknown };
-const str = (name: string, value: string): Param => ({ name, parameterType: { type: "STRING" }, parameterValue: { value } });
-const strs = (name: string, values: string[]): Param => ({ name, parameterType: { type: "ARRAY", arrayType: { type: "STRING" } }, parameterValue: { arrayValues: values.map((value) => ({ value })) } });
+const str = (name: string, value: string): Param => ({
+  name,
+  parameterType: { type: "STRING" },
+  parameterValue: { value },
+});
+const strs = (name: string, values: string[]): Param => ({
+  name,
+  parameterType: { type: "ARRAY", arrayType: { type: "STRING" } },
+  parameterValue: { arrayValues: values.map((value) => ({ value })) },
+});
 
 // Runs one statement and waits for it. Rows come back as arrays of their values.
 async function run(s: S, ctx: SendContext, query: string, params: Param[] = []): Promise<(string | null)[][]> {
@@ -56,10 +85,21 @@ async function run(s: S, ctx: SendContext, query: string, params: Param[] = []):
   const res = await ctx.fetch(`${API}/projects/${s.project}/queries`, {
     method: "POST",
     headers,
-    body: JSON.stringify({ query, useLegacySql: false, parameterMode: "NAMED", queryParameters: params, timeoutMs: 60_000, ...(s.location && { location: s.location }) }),
+    body: JSON.stringify({
+      query,
+      useLegacySql: false,
+      parameterMode: "NAMED",
+      queryParameters: params,
+      timeoutMs: 60_000,
+      ...(s.location && { location: s.location }),
+    }),
   });
   if (!res.ok) throw await failure("BigQuery", res);
-  let b = (await res.json()) as { jobComplete: boolean; jobReference: { jobId: string; location?: string }; rows?: { f: { v: string | null }[] }[] };
+  let b = (await res.json()) as {
+    jobComplete: boolean;
+    jobReference: { jobId: string; location?: string };
+    rows?: { f: { v: string | null }[] }[];
+  };
   while (!b.jobComplete) {
     const u = new URL(`${API}/projects/${s.project}/queries/${b.jobReference.jobId}`);
     u.searchParams.set("timeoutMs", "60000");
@@ -78,17 +118,29 @@ async function select(s: S, ctx: SendContext, query: string): Promise<Record<str
   const res = await ctx.fetch(`${API}/projects/${s.project}/queries`, {
     method: "POST",
     headers,
-    body: JSON.stringify({ query, useLegacySql: false, timeoutMs: 60_000, ...(s.location && { location: s.location }) }),
+    body: JSON.stringify({
+      query,
+      useLegacySql: false,
+      timeoutMs: 60_000,
+      ...(s.location && { location: s.location }),
+    }),
   });
   if (!res.ok) throw await failure("BigQuery", res);
-  type Page = { jobComplete: boolean; jobReference: { jobId: string; location?: string }; schema?: { fields: Field[] }; rows?: { f: { v: string | null }[] }[]; pageToken?: string };
+  type Page = {
+    jobComplete: boolean;
+    jobReference: { jobId: string; location?: string };
+    schema?: { fields: Field[] };
+    rows?: { f: { v: string | null }[] }[];
+    pageToken?: string;
+  };
   let b = (await res.json()) as Page;
   const out: Record<string, unknown>[] = [];
   let fields: Field[] = b.schema?.fields ?? [];
   for (;;) {
     if (b.jobComplete) {
       fields = b.schema?.fields ?? fields;
-      for (const r of b.rows ?? []) out.push(Object.fromEntries(fields.map((f, i) => [f.name, typed(f.type, r.f[i]?.v ?? null)])));
+      for (const r of b.rows ?? [])
+        out.push(Object.fromEntries(fields.map((f, i) => [f.name, typed(f.type, r.f[i]?.v ?? null)])));
       if (!b.pageToken) return out;
     }
     const u = new URL(`${API}/projects/${s.project}/queries/${b.jobReference.jobId}`);
@@ -114,7 +166,11 @@ const table = (s: S, t: string) => `\`${s.project}.${s.dataset}.${t}\``;
 // A value of the row's JSON as its column's type.
 const read = (c: string, t: ColType) => {
   const v = `JSON_VALUE(r, '$.${c}')`;
-  return t === "text" ? v : t === "timestamp" ? `SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M:%E3SZ', ${v})` : `SAFE_CAST(${v} AS ${TYPE[t]})`;
+  return t === "text"
+    ? v
+    : t === "timestamp"
+      ? `SAFE.PARSE_TIMESTAMP('%Y-%m-%dT%H:%M:%E3SZ', ${v})`
+      : `SAFE_CAST(${v} AS ${TYPE[t]})`;
 };
 
 export const bigquery = defineWarehouse<S>({
@@ -122,14 +178,23 @@ export const bigquery = defineWarehouse<S>({
   title: "BigQuery",
   settings,
   secrets: ["serviceAccount"],
-  guide: ["Make the dataset first.", "IAM: a service account with BigQuery Data Editor on the dataset and BigQuery Job User on the project.", "Keys: add a JSON key and paste the file."],
+  guide: [
+    "Make the dataset first.",
+    "IAM: a service account with BigQuery Data Editor on the dataset and BigQuery Job User on the project.",
+    "Keys: add a JSON key and paste the file.",
+  ],
   warehouse: {
     query: (sql, limit, s, ctx) => select(s, ctx, readOnly(sql, limit)),
     // Each run is a billed job, so a run every 10 minutes, within B104's 15 for profiles.
     everyMs: 10 * 60_000,
     async columns(s, ctx) {
       const out: Record<string, Record<string, string>> = {};
-      for (const [t, c, ty] of await run(s, ctx, `SELECT table_name, column_name, data_type FROM \`${s.project}.${s.dataset}\`.INFORMATION_SCHEMA.COLUMNS`)) (out[t!] ??= {})[c!] = BACK[ty!] ?? ty!;
+      for (const [t, c, ty] of await run(
+        s,
+        ctx,
+        `SELECT table_name, column_name, data_type FROM \`${s.project}.${s.dataset}\`.INFORMATION_SCHEMA.COLUMNS`,
+      ))
+        (out[t!] ??= {})[c!] = BACK[ty!] ?? ty!;
       return out;
     },
     async create(t, cols, s, ctx) {
@@ -146,19 +211,26 @@ export const bigquery = defineWarehouse<S>({
       const select = names.map((c) => `${read(c, cols[c] as ColType)} AS ${q(c)}`).join(", ");
       const update = names.filter((c) => c !== "id").map((c) => `${q(c)} = S.${q(c)}`);
       const matched = upsert && update.length ? ` WHEN MATCHED THEN UPDATE SET ${update.join(", ")}` : "";
-      const sql = (near: string) => `MERGE ${table(s, t)} T USING (SELECT ${select} FROM UNNEST(JSON_QUERY_ARRAY(@rows)) AS r) S ON T.id = S.id${near}${matched} WHEN NOT MATCHED THEN INSERT (${names.map(q).join(", ")}) VALUES (${names.map((c) => `S.${q(c)}`).join(", ")})`;
+      const sql = (near: string) =>
+        `MERGE ${table(s, t)} T USING (SELECT ${select} FROM UNNEST(JSON_QUERY_ARRAY(@rows)) AS r) S ON T.id = S.id${near}${matched} WHEN NOT MATCHED THEN INSERT (${names.map(q).join(", ")}) VALUES (${names.map((c) => `S.${q(c)}`).join(", ")})`;
       // The rows go as text inside the request, so each quote in them takes two. BigQuery takes 10 MB in all.
       const size = (r: unknown) => Buffer.byteLength(JSON.stringify(JSON.stringify(r)));
       // It reads the whole id column to find each unless told which days to look in.
       const days = !upsert && cols["received_at"] === "timestamp";
       for (const part of chunks(rows, 10_000, 7_000_000, size)) {
-        const oldest = days ? part.map((r) => String((r as Record<string, unknown>)["received_at"] ?? "")).sort()[0] : undefined;
-        const near = oldest && !Number.isNaN(Date.parse(oldest)) ? ` AND T.received_at >= TIMESTAMP '${new Date(Date.parse(oldest)).toISOString()}'` : "";
+        const oldest = days
+          ? part.map((r) => String((r as Record<string, unknown>)["received_at"] ?? "")).sort()[0]
+          : undefined;
+        const near =
+          oldest && !Number.isNaN(Date.parse(oldest))
+            ? ` AND T.received_at >= TIMESTAMP '${new Date(Date.parse(oldest)).toISOString()}'`
+            : "";
         await run(s, ctx, sql(near), [str("rows", JSON.stringify(part))]);
       }
     },
     async remove(t, col, values, s, ctx) {
-      for (const part of chunks(values, 10_000)) await run(s, ctx, `DELETE FROM ${table(s, t)} WHERE ${q(col)} IN UNNEST(@v)`, [strs("v", part)]);
+      for (const part of chunks(values, 10_000))
+        await run(s, ctx, `DELETE FROM ${table(s, t)} WHERE ${q(col)} IN UNNEST(@v)`, [strs("v", part)]);
     },
   },
 });

@@ -3,7 +3,19 @@ import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { Hono } from "hono";
 import { z } from "zod";
 import { e164, normalise } from "@olanva/destinations";
-import { audienceMembers, events, identifiers, profileClickIds, profileConsent, profiles, refusedLinks, rollups, sources, traits, type Tx } from "@olanva/db";
+import {
+  audienceMembers,
+  events,
+  identifiers,
+  profileClickIds,
+  profileConsent,
+  profiles,
+  refusedLinks,
+  rollups,
+  sources,
+  traits,
+  type Tx,
+} from "@olanva/db";
 import { ApiError, need, type ApiDeps, type Env } from "./context.js";
 import { channelOf, happened, reportingCurrency } from "@olanva/insights";
 import { published } from "./drafts.js";
@@ -12,22 +24,50 @@ import { published } from "./drafts.js";
 export async function labels(tx: Tx, ws: string, ids: string[]) {
   if (ids.length === 0) return [];
   const [known, named] = await Promise.all([
-    tx.select().from(identifiers).where(and(eq(identifiers.workspaceId, ws), inArray(identifiers.profileId, ids), inArray(identifiers.type, ["email", "phone", "user_id"]))),
-    tx.select().from(traits).where(and(eq(traits.workspaceId, ws), inArray(traits.profileId, ids), inArray(traits.name, ["name", "first_name", "last_name", "firstName", "lastName"]))),
+    tx
+      .select()
+      .from(identifiers)
+      .where(
+        and(
+          eq(identifiers.workspaceId, ws),
+          inArray(identifiers.profileId, ids),
+          inArray(identifiers.type, ["email", "phone", "user_id"]),
+        ),
+      ),
+    tx
+      .select()
+      .from(traits)
+      .where(
+        and(
+          eq(traits.workspaceId, ws),
+          inArray(traits.profileId, ids),
+          inArray(traits.name, ["name", "first_name", "last_name", "firstName", "lastName"]),
+        ),
+      ),
   ]);
   const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
   return ids.map((p) => {
     const t = (n: string) => named.find((x) => x.profileId === p && x.name === n)?.value;
-    const full = str(t("name")) ?? ([str(t("first_name") ?? t("firstName")), str(t("last_name") ?? t("lastName"))].filter(Boolean).join(" ") || undefined);
+    const full =
+      str(t("name")) ??
+      ([str(t("first_name") ?? t("firstName")), str(t("last_name") ?? t("lastName"))].filter(Boolean).join(" ") ||
+        undefined);
     const id = (type: string) => known.find((x) => x.profileId === p && x.type === type)?.value;
-    return { id: p, name: full ?? null, email: id("email") ?? null, phone: id("phone") ?? null, userId: id("user_id") ?? null };
+    return {
+      id: p,
+      name: full ?? null,
+      email: id("email") ?? null,
+      phone: id("phone") ?? null,
+      userId: id("user_id") ?? null,
+    };
   });
 }
 
 const SHOWN = 50;
 // What a person kept, from what they bought or signed less what went back (B269).
 export const MONEY = sql`('Order Completed', 'Deal Won', 'Order Refunded')`;
-export const kept = (ws: string, currency: string | null) => sql`ol_convert(${ws}, r.value_sum::numeric, nullif(r.currency, ''), ${currency}, r.day) * case when r.event = 'Order Refunded' then -1 else 1 end`;
+export const kept = (ws: string, currency: string | null) =>
+  sql`ol_convert(${ws}, r.value_sum::numeric, nullif(r.currency, ''), ${currency}, r.day) * case when r.event = 'Order Refunded' then -1 else 1 end`;
 
 const TYPE = /^[a-z][a-z0-9_]{0,39}$/;
 
@@ -41,12 +81,16 @@ export function profileRoutes(deps: ApiDeps) {
     const q = Object.entries(c.req.queries()).filter(([k]) => TYPE.test(k));
     const [type, values] = q.length === 1 ? q[0]! : [];
     const raw = values?.length === 1 ? values[0]! : undefined;
-    if (!type || raw === undefined) throw new ApiError(400, "give one identifier, such as ?email=ann@shop.example or ?user_id=u1");
+    if (!type || raw === undefined)
+      throw new ApiError(400, "give one identifier, such as ?email=ann@shop.example or ?user_id=u1");
     const value = type === "email" || type === "phone" ? normalise(type, raw, undefined, e164) : raw.trim();
     const ws = c.get("member").workspaceId;
     const found = value
       ? await c.get("ws")(async (tx) => {
-          const [i] = await tx.select({ profileId: identifiers.profileId }).from(identifiers).where(and(eq(identifiers.workspaceId, ws), eq(identifiers.type, type), eq(identifiers.value, value)));
+          const [i] = await tx
+            .select({ profileId: identifiers.profileId })
+            .from(identifiers)
+            .where(and(eq(identifiers.workspaceId, ws), eq(identifiers.type, type), eq(identifiers.value, value)));
           return i ? view(tx, ws, i.profileId) : null;
         })
       : null;
@@ -84,7 +128,17 @@ export function profileRoutes(deps: ApiDeps) {
                 where l.received_at - l.at < interval '1 day' and exists (select 1 from identifiers i where i.workspace_id = ${ws} and i.profile_id = coalesce(p.merged_into, p.id) and i.type in ('email', 'phone', 'user_id'))
                 group by 1 order by 2 desc limit ${SHOWN}`;
       const rows = (
-        await tx.execute<{ id: string; at: string | null; type: string | null; name: string | null; spent: number; orders: number; source: string | null; medium: string | null; campaign: string | null }>(sql`
+        await tx.execute<{
+          id: string;
+          at: string | null;
+          type: string | null;
+          name: string | null;
+          spent: number;
+          orders: number;
+          source: string | null;
+          medium: string | null;
+          campaign: string | null;
+        }>(sql`
           with picked as (${picked})
           select k.id, l.at, l.type, l.name, coalesce(m.spent, 0)::float8 as spent, coalesce(m.orders, 0)::int as orders, u.source, u.medium, u.campaign
           from picked k
@@ -95,7 +149,11 @@ export function profileRoutes(deps: ApiDeps) {
             from traits t where t.workspace_id = ${ws} and t.profile_id = k.id and t.name like 'first\\_utm\\_%') u on true
           order by k.rank desc nulls last, l.at desc nulls last`)
       ).rows;
-      const named = await labels(tx, ws, rows.map((r) => r.id));
+      const named = await labels(
+        tx,
+        ws,
+        rows.map((r) => r.id),
+      );
       return {
         currency,
         people: rows.map((r, i) => ({
@@ -105,7 +163,13 @@ export function profileRoutes(deps: ApiDeps) {
           spent: Math.max(0, r.spent),
           orders: r.orders,
           // What first brought them, when a link said.
-          came: r.source || r.campaign ? { channel: channelOf({ source: r.source, medium: r.medium, host: null, click: null }), campaign: r.campaign } : null,
+          came:
+            r.source || r.campaign
+              ? {
+                  channel: channelOf({ source: r.source, medium: r.medium, host: null, click: null }),
+                  campaign: r.campaign,
+                }
+              : null,
         })),
       };
     });
@@ -118,7 +182,10 @@ export function profileRoutes(deps: ApiDeps) {
     const id = c.req.param("id");
     if (!/^[0-9a-f-]{36}$/.test(id)) throw new ApiError(404, "no such profile");
     const found = await c.get("ws")(async (tx) => {
-      const [p] = await tx.select().from(profiles).where(and(eq(profiles.workspaceId, ws), eq(profiles.id, id)));
+      const [p] = await tx
+        .select()
+        .from(profiles)
+        .where(and(eq(profiles.workspaceId, ws), eq(profiles.id, id)));
       return p ? view(tx, ws, p.mergedInto ?? p.id) : null;
     });
     if (!found) throw new ApiError(404, "no such profile");
@@ -134,10 +201,16 @@ export function profileRoutes(deps: ApiDeps) {
     const id = c.req.param("id");
     if (!/^[0-9a-f-]{36}$/.test(id)) throw new ApiError(404, "no such profile");
     const found = await c.get("ws")(async (tx) => {
-      const [p] = await tx.select().from(profiles).where(and(eq(profiles.workspaceId, ws), eq(profiles.id, id)));
+      const [p] = await tx
+        .select()
+        .from(profiles)
+        .where(and(eq(profiles.workspaceId, ws), eq(profiles.id, id)));
       if (!p) return null;
       const root = p.mergedInto ?? p.id;
-      const absorbed = await tx.select({ id: profiles.id }).from(profiles).where(and(eq(profiles.workspaceId, ws), eq(profiles.mergedInto, root)));
+      const absorbed = await tx
+        .select({ id: profiles.id })
+        .from(profiles)
+        .where(and(eq(profiles.workspaceId, ws), eq(profiles.mergedInto, root)));
       const all = [root, ...absorbed.map((x) => x.id)];
       const { config } = await published(tx, ws);
       // Each day's money in what the workspace reports in (D39).
@@ -145,13 +218,27 @@ export function profileRoutes(deps: ApiDeps) {
       const worth = sql`ol_convert(${ws}, ${rollups.valueSum}::numeric, nullif(${rollups.currency}, ''), ${currency}, ${rollups.day})`;
       const [counts, recent, member] = await Promise.all([
         tx
-          .select({ event: rollups.event, count: sql<number>`sum(${rollups.count})::int`, value: sql<number>`coalesce(sum(${worth}), 0)::float`, unrated: sql<string[]>`coalesce(array_agg(distinct ${rollups.currency}) filter (where ${rollups.valueSum} <> 0 and ${worth} is null), '{}')`, lastDay: sql<string>`max(${rollups.day})::text` })
+          .select({
+            event: rollups.event,
+            count: sql<number>`sum(${rollups.count})::int`,
+            value: sql<number>`coalesce(sum(${worth}), 0)::float`,
+            unrated: sql<
+              string[]
+            >`coalesce(array_agg(distinct ${rollups.currency}) filter (where ${rollups.valueSum} <> 0 and ${worth} is null), '{}')`,
+            lastDay: sql<string>`max(${rollups.day})::text`,
+          })
           .from(rollups)
           .where(and(eq(rollups.workspaceId, ws), eq(rollups.profileId, root)))
           .groupBy(rollups.event)
           .orderBy(desc(sql`max(${rollups.day})`), rollups.event),
         tx
-          .select({ eventId: events.eventId, receivedAt: events.receivedAt, type: events.type, name: events.name, source: sources.name })
+          .select({
+            eventId: events.eventId,
+            receivedAt: events.receivedAt,
+            type: events.type,
+            name: events.name,
+            source: sources.name,
+          })
           .from(events)
           .innerJoin(sources, eq(sources.id, events.sourceId))
           .where(and(eq(events.workspaceId, ws), inArray(events.profileId, all)))
@@ -160,10 +247,22 @@ export function profileRoutes(deps: ApiDeps) {
         tx
           .select({ audience: audienceMembers.audience, joinedAt: audienceMembers.joinedAt })
           .from(audienceMembers)
-          .where(and(eq(audienceMembers.workspaceId, ws), eq(audienceMembers.profileId, root), isNull(audienceMembers.leftAt)))
+          .where(
+            and(
+              eq(audienceMembers.workspaceId, ws),
+              eq(audienceMembers.profileId, root),
+              isNull(audienceMembers.leftAt),
+            ),
+          )
           .orderBy(audienceMembers.audience),
       ]);
-      return { id: root, currency, counts, recent, audiences: member.map((m) => ({ ...m, name: config.audiences[m.audience]?.name ?? m.audience })) };
+      return {
+        id: root,
+        currency,
+        counts,
+        recent,
+        audiences: member.map((m) => ({ ...m, name: config.audiences[m.audience]?.name ?? m.audience })),
+      };
     });
     if (!found) throw new ApiError(404, "no such profile");
     return c.json(found);
@@ -172,9 +271,13 @@ export function profileRoutes(deps: ApiDeps) {
 }
 
 async function view(tx: Tx, ws: string, id: string) {
-  const [p] = await tx.select().from(profiles).where(and(eq(profiles.workspaceId, ws), eq(profiles.id, id)));
+  const [p] = await tx
+    .select()
+    .from(profiles)
+    .where(and(eq(profiles.workspaceId, ws), eq(profiles.id, id)));
   if (!p) return null;
-  const mine = <T extends typeof identifiers | typeof traits | typeof profileConsent | typeof profileClickIds>(t: T) => and(eq(t.workspaceId, ws), eq(t.profileId, id));
+  const mine = <T extends typeof identifiers | typeof traits | typeof profileConsent | typeof profileClickIds>(t: T) =>
+    and(eq(t.workspaceId, ws), eq(t.profileId, id));
   const [ids, ts, cs, ks] = await Promise.all([
     tx.select().from(identifiers).where(mine(identifiers)),
     tx.select().from(traits).where(mine(traits)),
@@ -184,7 +287,9 @@ async function view(tx: Tx, ws: string, id: string) {
   return {
     id: p.id,
     createdAt: p.createdAt,
-    identifiers: ids.map((i) => ({ type: i.type, value: i.value, firstSeen: i.firstSeen, lastSeen: i.lastSeen })).sort((a, b) => a.type.localeCompare(b.type) || a.value.localeCompare(b.value)),
+    identifiers: ids
+      .map((i) => ({ type: i.type, value: i.value, firstSeen: i.firstSeen, lastSeen: i.lastSeen }))
+      .sort((a, b) => a.type.localeCompare(b.type) || a.value.localeCompare(b.value)),
     traits: Object.fromEntries(ts.map((t) => [t.name, { value: t.value, source: t.source, at: t.at }])),
     consent: Object.fromEntries(cs.map((x) => [x.purpose, { granted: x.granted, source: x.source, at: x.at }])),
     clickIds: Object.fromEntries(ks.map((k) => [k.type, { value: k.value, capturedAt: k.capturedAt }])),
@@ -200,7 +305,12 @@ async function refused(tx: Tx, ws: string, ids: { type: string; value: string }[
   const rows = await tx
     .select()
     .from(refusedLinks)
-    .where(and(eq(refusedLinks.workspaceId, ws), or(side(refusedLinks.aType, refusedLinks.aValue), side(refusedLinks.bType, refusedLinks.bValue))))
+    .where(
+      and(
+        eq(refusedLinks.workspaceId, ws),
+        or(side(refusedLinks.aType, refusedLinks.aValue), side(refusedLinks.bType, refusedLinks.bValue)),
+      ),
+    )
     .orderBy(desc(refusedLinks.lastSeenAt))
     .limit(100);
   return rows.map((r) => {

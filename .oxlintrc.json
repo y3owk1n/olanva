@@ -8,7 +8,12 @@
   "rules": {
     "eslint/no-unused-vars": [
       "error",
-      { "ignoreRestSiblings": true, "varsIgnorePattern": "^_", "argsIgnorePattern": "^_", "destructuredArrayIgnorePattern": "^_" }
+      {
+        "ignoreRestSiblings": true,
+        "varsIgnorePattern": "^_",
+        "argsIgnorePattern": "^_",
+        "destructuredArrayIgnorePattern": "^_"
+      }
     ],
     "eslint/no-unused-expressions": "off",
     "eslint/no-control-regex": "off",
@@ -31,7 +36,10 @@
     "jsx-a11y/role-has-required-aria-props": "off",
     "jsx-a11y/no-noninteractive-element-interactions": "off",
     "jsx-a11y/no-noninteractive-tabindex": "off",
-    "jsx-a11y/label-has-associated-control": ["error", { "controlComponents": ["Checkbox", "Input", "RadioGroupItem", "Select", "Switch", "Textarea"], "depth": 5 }],
+    "jsx-a11y/label-has-associated-control": [
+      "error",
+      { "controlComponents": ["Checkbox", "Input", "RadioGroupItem", "Select", "Switch", "Textarea"], "depth": 5 }
+    ],
     "vitest/no-conditional-expect": "off",
     "vitest/require-to-throw-message": "off",
     "vitest/valid-expect": ["error", { "maxArgs": 2 }]

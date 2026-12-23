@@ -7,7 +7,17 @@ import type { DirectoryRule, Role } from "@/lib/api";
 import { ROLE } from "@/lib/roles";
 
 // B310: everyone in one of the company's own groups, without adding them one by one.
-export function DirectoryRules({ company, rules, save, remove }: { company: string; rules: DirectoryRule[]; save: (r: DirectoryRule) => Promise<boolean>; remove: (name: string) => void }) {
+export function DirectoryRules({
+  company,
+  rules,
+  save,
+  remove,
+}: {
+  company: string;
+  rules: DirectoryRule[];
+  save: (r: DirectoryRule) => Promise<boolean>;
+  remove: (name: string) => void;
+}) {
   const [role, setRole] = useState<Role>("viewer");
   async function add(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -33,7 +43,10 @@ export function DirectoryRules({ company, rules, save, remove }: { company: stri
       <h2 id="directory" className="text-lg font-semibold">
         From your company&apos;s directory
       </h2>
-      <p className="mt-1 mb-4 max-w-[62ch] text-sm text-muted-foreground">Everyone in these groups at {company} is in here, from when they next sign in. Moved out of one there, they are out here too.</p>
+      <p className="mt-1 mb-4 max-w-[62ch] text-sm text-muted-foreground">
+        Everyone in these groups at {company} is in here, from when they next sign in. Moved out of one there, they are
+        out here too.
+      </p>
       <div className="rounded-xl border bg-card">
         <ul aria-label="Directory groups" className="divide-y">
           {rules.map((r) => (
@@ -46,8 +59,18 @@ export function DirectoryRules({ company, rules, save, remove }: { company: stri
             </li>
           ))}
         </ul>
-        <form onSubmit={add} className={`flex flex-wrap items-center gap-3 px-5 py-4 ${rules.length ? "border-t" : ""}`}>
-          <Input name="name" aria-label="Group in your directory" placeholder="A group's name or id, as it is there" required maxLength={300} className="min-w-0 flex-1 basis-56" />
+        <form
+          onSubmit={add}
+          className={`flex flex-wrap items-center gap-3 px-5 py-4 ${rules.length ? "border-t" : ""}`}
+        >
+          <Input
+            name="name"
+            aria-label="Group in your directory"
+            placeholder="A group's name or id, as it is there"
+            required
+            maxLength={300}
+            className="min-w-0 flex-1 basis-56"
+          />
           {pick(role, "Role for them", setRole)}
           <Button type="submit" variant="outline">
             Add

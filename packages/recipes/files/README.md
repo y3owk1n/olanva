@@ -28,14 +28,14 @@ window.olanva=window.olanva||[];["track","page","identify","group","consent"].fo
 
 Replace `https://collector.internal` in each recipe with your collector's URL.
 
-| Platform | File | Checked |
-| --- | --- | --- |
-| nginx | `nginx.conf` | run against the collector, Origin kept |
-| Caddy | `Caddyfile` | run against the collector, Origin kept |
-| Next.js | `next.config.ts` | run with `next dev` 16.5, Origin kept, see the IP note |
-| Vercel (any framework) | `vercel.json` | syntax per Vercel docs, not run |
-| Netlify | `_redirects` | syntax per Netlify docs, not run |
-| Cloudflare Workers | `cloudflare-worker.ts` | per Workers docs, not run |
+| Platform               | File                   | Checked                                                |
+| ---------------------- | ---------------------- | ------------------------------------------------------ |
+| nginx                  | `nginx.conf`           | run against the collector, Origin kept                 |
+| Caddy                  | `Caddyfile`            | run against the collector, Origin kept                 |
+| Next.js                | `next.config.ts`       | run with `next dev` 16.5, Origin kept, see the IP note |
+| Vercel (any framework) | `vercel.json`          | syntax per Vercel docs, not run                        |
+| Netlify                | `_redirects`           | syntax per Netlify docs, not run                       |
+| Cloudflare Workers     | `cloudflare-worker.ts` | per Workers docs, not run                              |
 
 Next.js passes on the `X-Forwarded-For` it receives and adds no address of
 its own (16.5 source). Behind a load balancer, Vercel or another host that

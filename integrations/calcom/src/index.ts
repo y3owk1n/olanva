@@ -12,7 +12,10 @@ const settings = z.object({
     .transform((v) => v.replace(/^https?:\/\//, "").replace(/\/.*$/, ""))
     .pipe(z.string().regex(/^[a-z0-9.-]+\.[a-z]+$/, "an address such as cal.yourcompany.com"))
     .optional()
-    .meta({ title: "Your own Cal.com address", description: "Only if you run Cal.com yourself, such as cal.yourcompany.com." }),
+    .meta({
+      title: "Your own Cal.com address",
+      description: "Only if you run Cal.com yourself, such as cal.yourcompany.com.",
+    }),
 });
 export type Settings = z.infer<typeof settings>;
 
@@ -23,7 +26,10 @@ const calcom = defineSource<Settings>({
   about: "Counts each booking made on your site",
   settings,
   secrets: [],
-  guide: ["Put your calendar on your site with Cal.com's own embed code. A link that opens cal.com can't be counted.", "Cal.com doesn't tell your site who booked. Connect Cal.com, who booked too, and it does."],
+  guide: [
+    "Put your calendar on your site with Cal.com's own embed code. A link that opens cal.com can't be counted.",
+    "Cal.com doesn't tell your site who booked. Connect Cal.com, who booked too, and it does.",
+  ],
 });
 
 export const olanva: Plugin = { sources: [calcom, calcomPeople] };

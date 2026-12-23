@@ -35,7 +35,13 @@ async function setup() {
     body: JSON.stringify({
       writeKey: web.writeKey,
       batch: [
-        { type: "track", event: "Order Completed", messageId: "o1", anonymousId: "a1", properties: { total: 42, order_id: "A-1001" } },
+        {
+          type: "track",
+          event: "Order Completed",
+          messageId: "o1",
+          anonymousId: "a1",
+          properties: { total: 42, order_id: "A-1001" },
+        },
         { type: "page", messageId: "p1", anonymousId: "a1" },
         { type: "page", messageId: "p2", anonymousId: "a2", context: { consent: { purposes: ["marketing"] } } },
       ],
@@ -66,7 +72,12 @@ test("B34 one event shows each destination's status, the payload sent and the ve
   expect(r.status).toBe(200);
   expect(r.body.copies.map((c: any) => [c.source, c.configVersion])).toEqual([["web", 1]]);
   const by = Object.fromEntries(r.body.deliveries.map((d: any) => [d.destination, d]));
-  expect(by.good).toMatchObject({ status: "sent", label: "sent", payload: { event: "Order Completed", properties: { total: 42 } }, response: { status: 200, body: { received: 1 } } });
+  expect(by.good).toMatchObject({
+    status: "sent",
+    label: "sent",
+    payload: { event: "Order Completed", properties: { total: 42 } },
+    response: { status: 200, body: { received: 1 } },
+  });
   expect(by.missing.status).toBe("dead");
   expect(by.ads).toMatchObject({ status: "skipped", skipReason: "consent not granted for marketing" });
 });
@@ -74,10 +85,18 @@ test("B34 one event shows each destination's status, the payload sent and the ve
 test("B263 for each event, how many reached each destination, and what became of the rest", async () => {
   const r = await s.users.vic!.get(`${s.path}/reach?days=7`);
   expect(r.status).toBe(200);
-  expect(r.body.events.map((e: any) => [e.name, e.count])).toEqual([["page", 2], ["Order Completed", 1]]);
-  const cell = (event: string, destination: string) => r.body.cells.find((x: any) => x.event === event && x.destination === destination);
+  expect(r.body.events.map((e: any) => [e.name, e.count])).toEqual([
+    ["page", 2],
+    ["Order Completed", 1],
+  ]);
+  const cell = (event: string, destination: string) =>
+    r.body.cells.find((x: any) => x.event === event && x.destination === destination);
   expect(cell("Order Completed", "good")).toMatchObject({ sent: 1, failed: 0, held: [], problem: null });
-  expect(cell("Order Completed", "missing")).toMatchObject({ sent: 0, failed: 1, problem: { eventId: "o1", message: expect.any(String) } });
+  expect(cell("Order Completed", "missing")).toMatchObject({
+    sent: 0,
+    failed: 1,
+    problem: { eventId: "o1", message: expect.any(String) },
+  });
   // One visitor said yes to marketing and one didn't.
   expect(cell("page", "ads")).toMatchObject({ sent: 1, held: [{ purposes: ["marketing"], n: 1 }] });
   const { users } = await h.workspace({ zed: { role: "viewer" } });
@@ -87,18 +106,54 @@ test("B263 for each event, how many reached each destination, and what became of
 test("B268 a tool that counts every event as a conversion gets only its purchase until others are named, however it is set up", async () => {
   const { ws, path, users } = await h.workspace({ mia: { role: "owner" } });
   const web = await seedSource(h.t.db, "browser", ["https://shop.example"], ws, "web");
-  await users.mia!.put(`${path}/connections/ads`, { module: "google-ads", secrets: { serviceAccountKey: JSON.stringify({ client_email: "ol@p.iam.gserviceaccount.com", private_key: generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ type: "pkcs8", format: "pem" }) }) } });
-  const ads = (events?: object) => ({ module: "google-ads", connection: "ads", settings: { conversionId: "AW-123456789", conversionLabel: "AbC-dEf", customerId: "123-456-7890", conversionActionId: "987654321" }, ...(events && { events }) });
+  await users.mia!.put(`${path}/connections/ads`, {
+    module: "google-ads",
+    secrets: {
+      serviceAccountKey: JSON.stringify({
+        client_email: "ol@p.iam.gserviceaccount.com",
+        private_key: generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({
+          type: "pkcs8",
+          format: "pem",
+        }),
+      }),
+    },
+  });
+  const ads = (events?: object) => ({
+    module: "google-ads",
+    connection: "ads",
+    settings: {
+      conversionId: "AW-123456789",
+      conversionLabel: "AbC-dEf",
+      customerId: "123-456-7890",
+      conversionActionId: "987654321",
+    },
+    ...(events && { events }),
+  });
   const config = { v: 1, destinations: { plain: ads(), all: ads({ "*": {} }), leads: ads({ "Lead Created": {} }) } };
   expect((await users.mia!.put(`${path}/draft`, { config })).status).toBe(200);
   expect((await users.mia!.post(`${path}/publish`)).status).toBe(200);
   const versions = new VersionCache(h.t.db);
   await versions.refresh();
-  const batch = ["Order Completed", "Product Viewed", "Order Refunded", "Lead Created"].map((event, i) => ({ type: "track", event, messageId: `g-${i}`, anonymousId: "a1" }));
-  await createIngest(h.t.db).request("/v1/batch", { method: "POST", headers: { origin: "https://shop.example" }, body: JSON.stringify({ writeKey: web.writeKey, batch }) });
-  await routeBatch({ db: h.t.db, versions, catalogue, now: () => new Date(), secretKey: h.secretKey } as Parameters<typeof routeBatch>[0]);
+  const batch = ["Order Completed", "Product Viewed", "Order Refunded", "Lead Created"].map((event, i) => ({
+    type: "track",
+    event,
+    messageId: `g-${i}`,
+    anonymousId: "a1",
+  }));
+  await createIngest(h.t.db).request("/v1/batch", {
+    method: "POST",
+    headers: { origin: "https://shop.example" },
+    body: JSON.stringify({ writeKey: web.writeKey, batch }),
+  });
+  await routeBatch({ db: h.t.db, versions, catalogue, now: () => new Date(), secretKey: h.secretKey } as Parameters<
+    typeof routeBatch
+  >[0]);
   const { body } = await users.mia!.get(`${path}/reach`);
-  expect(body.cells.map((x: any) => `${x.destination}: ${x.event}`).sort()).toEqual(["all: Order Completed", "leads: Lead Created", "plain: Order Completed"]);
+  expect(body.cells.map((x: any) => `${x.destination}: ${x.event}`).sort()).toEqual([
+    "all: Order Completed",
+    "leads: Lead Created",
+    "plain: Order Completed",
+  ]);
   // The page's own tag goes by the same list.
   const sdk = await (await createIngest(h.t.db).request(`/v1/sdk.js?k=${web.writeKey}`)).text();
   expect(sdk).not.toContain("Product Viewed");
@@ -107,14 +162,30 @@ test("B268 a tool that counts every event as a conversion gets only its purchase
 test("B262 an event is off for one destination while every other still goes there", async () => {
   const { ws, path, users } = await h.workspace({ mia: { role: "owner" } });
   const web = await seedSource(h.t.db, "browser", ["https://shop.example"], ws, "web");
-  const config = { v: 1, destinations: { hook: { module: "webhook", settings: { url: good.url }, events: { "*": {}, "Order Completed": { off: true } } } } };
+  const config = {
+    v: 1,
+    destinations: {
+      hook: { module: "webhook", settings: { url: good.url }, events: { "*": {}, "Order Completed": { off: true } } },
+    },
+  };
   expect((await users.mia!.put(`${path}/draft`, { config })).status).toBe(200);
   expect((await users.mia!.post(`${path}/publish`)).status).toBe(200);
   const versions = new VersionCache(h.t.db);
   await versions.refresh();
-  const batch = ["Order Completed", "Brand New"].map((event, i) => ({ type: "track", event, messageId: `off-${i}`, anonymousId: "a1" }));
-  await createIngest(h.t.db).request("/v1/batch", { method: "POST", headers: { origin: "https://shop.example" }, body: JSON.stringify({ writeKey: web.writeKey, batch }) });
-  await routeBatch({ db: h.t.db, versions, catalogue, now: () => new Date(), secretKey: h.secretKey } as Parameters<typeof routeBatch>[0]);
+  const batch = ["Order Completed", "Brand New"].map((event, i) => ({
+    type: "track",
+    event,
+    messageId: `off-${i}`,
+    anonymousId: "a1",
+  }));
+  await createIngest(h.t.db).request("/v1/batch", {
+    method: "POST",
+    headers: { origin: "https://shop.example" },
+    body: JSON.stringify({ writeKey: web.writeKey, batch }),
+  });
+  await routeBatch({ db: h.t.db, versions, catalogue, now: () => new Date(), secretKey: h.secretKey } as Parameters<
+    typeof routeBatch
+  >[0]);
   const { body } = await users.mia!.get(`${path}/reach`);
   expect(body.events.map((e: any) => e.name).sort()).toEqual(["Brand New", "Order Completed"]);
   expect(body.cells.map((x: any) => [x.event, x.destination])).toEqual([["Brand New", "hook"]]);
@@ -123,12 +194,29 @@ test("B262 an event is off for one destination while every other still goes ther
 test("B234 one event lists each destination that took no copy, and why, by the version that routed it", async () => {
   const { ws, path, users } = await h.workspace({ mia: { role: "owner" } });
   const web = await seedSource(h.t.db, "browser", ["https://shop.example"], ws, "web");
-  expect((await users.mia!.put(`${path}/connections/lake`, { module: "postgres", secrets: { url: "postgres://lake@127.0.0.1:1/lake" } })).status).toBe(200);
-  expect((await users.mia!.put(`${path}/connections/ads`, { module: "meta-audiences", secrets: { accessToken: "meta-token-0123456789abcdef" } })).status).toBe(200);
+  expect(
+    (
+      await users.mia!.put(`${path}/connections/lake`, {
+        module: "postgres",
+        secrets: { url: "postgres://lake@127.0.0.1:1/lake" },
+      })
+    ).status,
+  ).toBe(200);
+  expect(
+    (
+      await users.mia!.put(`${path}/connections/ads`, {
+        module: "meta-audiences",
+        secrets: { accessToken: "meta-token-0123456789abcdef" },
+      })
+    ).status,
+  ).toBe(200);
   const hook = { module: "webhook", settings: { url: good.url } };
   const publish = async (destinations: Record<string, unknown>) => {
     const draft = (await users.mia!.get(`${path}/draft`)).body;
-    const put = await users.mia!.put(`${path}/draft`, { config: { ...draft.config, destinations }, revision: draft.revision });
+    const put = await users.mia!.put(`${path}/draft`, {
+      config: { ...draft.config, destinations },
+      revision: draft.revision,
+    });
     expect(put.status).toBe(200);
     expect((await users.mia!.post(`${path}/publish`)).status).toBe(200);
   };
@@ -137,7 +225,12 @@ test("B234 one event lists each destination that took no copy, and why, by the v
     off: { ...hook, enabled: false },
     picky: { ...hook, events: { "Signed Up": {} } },
     lake: { module: "postgres", settings: {}, connection: "lake" },
-    ads: { module: "meta-audiences", settings: { adAccountId: "act_1234567" }, connection: "ads", purposes: ["marketing"] },
+    ads: {
+      module: "meta-audiences",
+      settings: { adAccountId: "act_1234567" },
+      connection: "ads",
+      purposes: ["marketing"],
+    },
   };
   await publish(v1);
   const versions = new VersionCache(h.t.db);
@@ -145,13 +238,26 @@ test("B234 one event lists each destination that took no copy, and why, by the v
   await createIngest(h.t.db).request("/v1/batch", {
     method: "POST",
     headers: { origin: "https://shop.example" },
-    body: JSON.stringify({ writeKey: web.writeKey, batch: [{ type: "track", event: "Order Completed", messageId: "n1", anonymousId: "a1" }] }),
+    body: JSON.stringify({
+      writeKey: web.writeKey,
+      batch: [{ type: "track", event: "Order Completed", messageId: "n1", anonymousId: "a1" }],
+    }),
   });
   // A visitor with an id changes their answer, which leaves a consent record.
   const answer = (purposes: string[], cookie = "") =>
-    createIngest(h.t.db).request("/v1/consent", { method: "POST", headers: { origin: "https://shop.example", cookie }, body: JSON.stringify({ writeKey: web.writeKey, purposes, signals: { cmp: "api", answered: true } }) });
+    createIngest(h.t.db).request("/v1/consent", {
+      method: "POST",
+      headers: { origin: "https://shop.example", cookie },
+      body: JSON.stringify({ writeKey: web.writeKey, purposes, signals: { cmp: "api", answered: true } }),
+    });
   const first = await answer(["analytics"]);
-  await answer([], first.headers.getSetCookie().map((c) => c.split(";")[0]).join("; "));
+  await answer(
+    [],
+    first.headers
+      .getSetCookie()
+      .map((c) => c.split(";")[0])
+      .join("; "),
+  );
   await routeBatch({ db: h.t.db, versions, catalogue, now: () => new Date(), secretKey: h.secretKey });
   // Turned on and added since. The event still answers by the version that routed it.
   await publish({ ...v1, off: hook, late: hook });
@@ -173,7 +279,9 @@ test("B234 one event lists each destination that took no copy, and why, by the v
 
 test("event search finds an event by visitor, event name, event id or order id", async () => {
   const find = async (q: string) =>
-    ((await s.users.vic!.get(`${s.path}/events?q=${encodeURIComponent(q)}`)).body.events as { eventId: string }[]).map((e) => e.eventId);
+    ((await s.users.vic!.get(`${s.path}/events?q=${encodeURIComponent(q)}`)).body.events as { eventId: string }[]).map(
+      (e) => e.eventId,
+    );
   expect(await find("a1")).toEqual(["p1", "o1"]);
   expect(await find("Order Completed")).toEqual(["o1"]);
   expect(await find("p2")).toEqual(["p2"]);
@@ -184,7 +292,12 @@ test("event search finds an event by visitor, event name, event id or order id",
 test("B132 a vendor error shows the vendor's message, the field it names and the module's fix", async () => {
   const r = await s.users.vic!.get(`${s.path}/events/o1`);
   const d = r.body.deliveries.find((x: any) => x.destination === "missing");
-  expect(d.error).toMatchObject({ message: "HTTP 404", status: 404, field: "url", fix: expect.stringMatching(/Check the destination's url/) });
+  expect(d.error).toMatchObject({
+    message: "HTTP 404",
+    status: 404,
+    field: "url",
+    fix: expect.stringMatching(/Check the destination's url/),
+  });
 });
 
 test("B134 health counts events with a page's own id apart, as before consent, and not as visitors", async () => {
@@ -219,15 +332,30 @@ test("B134 an id from a consent answer that the browser never sent back as ol_id
   const headers = { origin: "https://shop.example" };
   // Cookies blocked: each page answers with no ol_id, and gets a new id.
   for (let i = 0; i < 3; i++) {
-    const r = await ingest.request("/v1/consent", { method: "POST", headers, body: JSON.stringify({ writeKey: web.writeKey, purposes: ["analytics"], signals: { cmp: "api" } }) });
+    const r = await ingest.request("/v1/consent", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ writeKey: web.writeKey, purposes: ["analytics"], signals: { cmp: "api" } }),
+    });
     const { anonymousId } = (await r.json()) as { anonymousId: string };
     const context = { consent: { purposes: ["necessary", "analytics"], signals: { cmp: "api" } } };
-    await ingest.request("/v1/batch", { method: "POST", headers, body: JSON.stringify({ writeKey: web.writeKey, batch: [{ type: "page", messageId: `nk${i}`, anonymousId, context }] }) });
+    await ingest.request("/v1/batch", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        writeKey: web.writeKey,
+        batch: [{ type: "page", messageId: `nk${i}`, anonymousId, context }],
+      }),
+    });
   }
   const versions = new VersionCache(h.t.db);
   await versions.refresh();
   await routeBatch({ db: h.t.db, versions, catalogue, now: () => new Date() });
-  expect((await users.mia!.get(`${path}/health`)).body.traffic["24h"]).toEqual({ events: 3, beforeConsent: 3, visitors: 0 });
+  expect((await users.mia!.get(`${path}/health`)).body.traffic["24h"]).toEqual({
+    events: 3,
+    beforeConsent: 3,
+    visitors: 0,
+  });
 });
 
 test("B129 health counts deliveries per destination and path, with skips in plain words, adding up to events routed", async () => {
@@ -235,6 +363,10 @@ test("B129 health counts deliveries per destination and path, with skips in plai
   const day = r.body.windows["24h"];
   expect(day.good.paths.server).toEqual({ total: 3, statuses: { sent: 3 }, skipped: {} });
   expect(day.missing.paths.server.statuses).toEqual({ dead: 3 });
-  expect(day.ads.paths.server).toEqual({ total: 3, statuses: { skipped: 2, sent: 1 }, skipped: { "consent not granted for marketing": 2 } });
+  expect(day.ads.paths.server).toEqual({
+    total: 3,
+    statuses: { skipped: 2, sent: 1 },
+    skipped: { "consent not granted for marketing": 2 },
+  });
   expect(r.body.windows["7d"].good.paths.server.total).toBe(3);
 });

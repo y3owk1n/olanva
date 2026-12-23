@@ -10,4 +10,5 @@ for (const [pkg, p] of Object.entries({ ...builtIns, ...sourcePlugins })) {
   for (const m of p.destinations ?? []) at.set(`destination:${m.name}`, url);
   for (const m of p.sources ?? []) at.set(`source:${m.name}`, url);
 }
-export const codeOf = (kind: "destination" | "source", name: string): string | null => at.get(`${kind}:${name}`) ?? null;
+export const codeOf = (kind: "destination" | "source", name: string): string | null =>
+  at.get(`${kind}:${name}`) ?? null;

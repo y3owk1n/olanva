@@ -14,7 +14,13 @@ export function health(db: Db): (path: string) => Promise<Response | undefined> 
     if (path === "/healthz") return new Response("ok");
     if (path !== "/readyz") return undefined;
     if (stopping) return new Response("stopping", { status: 503 });
-    const up = await Promise.race([db.execute(sql`select 1`).then(() => true, () => false), new Promise<false>((r) => setTimeout(r, 2_000, false).unref())]);
+    const up = await Promise.race([
+      db.execute(sql`select 1`).then(
+        () => true,
+        () => false,
+      ),
+      new Promise<false>((r) => setTimeout(r, 2_000, false).unref()),
+    ]);
     return up ? new Response("ready") : new Response("the database can't be reached", { status: 503 });
   };
 }

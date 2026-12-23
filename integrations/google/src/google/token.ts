@@ -29,10 +29,24 @@ export async function accessToken(keyJson: string, scope: string, fetcher: typeo
   const res = await fetcher(aud, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: `${unsigned}.${signature}` }),
+    body: new URLSearchParams({
+      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      assertion: `${unsigned}.${signature}`,
+    }),
   });
-  const body = (await res.json().catch(() => ({}))) as { access_token?: string; expires_in?: number; error_description?: string; error?: string };
-  if (!res.ok || !body.access_token) throw new Error(`Google refused the service account key: ${body.error_description ?? body.error ?? `HTTP ${res.status}`}`);
-  cache.set(`${key.client_email} ${scope}`, { token: body.access_token, until: now.getTime() + ((body.expires_in ?? 3600) - 60) * 1000 });
+  const body = (await res.json().catch(() => ({}))) as {
+    access_token?: string;
+    expires_in?: number;
+    error_description?: string;
+    error?: string;
+  };
+  if (!res.ok || !body.access_token)
+    throw new Error(
+      `Google refused the service account key: ${body.error_description ?? body.error ?? `HTTP ${res.status}`}`,
+    );
+  cache.set(`${key.client_email} ${scope}`, {
+    token: body.access_token,
+    until: now.getTime() + ((body.expires_in ?? 3600) - 60) * 1000,
+  });
   return body.access_token;
 }

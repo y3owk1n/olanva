@@ -84,7 +84,8 @@ function run(yes: string[]): void {
     const needs = old.dataset["olanvaNeeds"]!.split(/[\s,]+/).filter(Boolean);
     if (!needs.length || !needs.every((n) => yes.includes(n))) continue;
     const now = document.createElement("script");
-    for (const { name, value } of old.attributes) if (name !== "type" && name !== "data-olanva-needs") now.setAttribute(name, value);
+    for (const { name, value } of old.attributes)
+      if (name !== "type" && name !== "data-olanva-needs") now.setAttribute(name, value);
     // A script made here is async unless told otherwise.
     now.async = old.hasAttribute("async");
     // A site's rules hide the nonce from its attributes.
@@ -103,7 +104,8 @@ function draw(c: Consent, s: Settings, choosing: boolean, done: () => void): voi
   let gone = () => {};
   const say = (ids: string[]) => (c.choose(ids), gone(), done());
   const all = c.choices.map((x) => x.id);
-  const button = (text: string, onclick: () => void, className = "") => make("button", text, { type: "button", onclick, className });
+  const button = (text: string, onclick: () => void, className = "") =>
+    make("button", text, { type: "button", onclick, className });
   const said = () => {
     const words = make("div");
     const p = make("p", c.message);
@@ -114,7 +116,11 @@ function draw(c: Consent, s: Settings, choosing: boolean, done: () => void): voi
   // Yes and no look the same and stand side by side, as saying no has to be as easy.
   const ask = () => {
     const acts = make("div", undefined, { className: "acts" });
-    acts.append(button(s.refuse, () => say([])), button(s.accept, () => say(all)), button(s.choose, () => pick(true), "plain"));
+    acts.append(
+      button(s.refuse, () => say([])),
+      button(s.accept, () => say(all)),
+      button(s.choose, () => pick(true), "plain"),
+    );
     card.classList.add("ask");
     card.replaceChildren(said(), acts);
   };
@@ -140,7 +146,11 @@ function draw(c: Consent, s: Settings, choosing: boolean, done: () => void): voi
     });
     const acts = make("div", undefined, { className: "acts" });
     // Keeping comes last, where Choose was, so a second click there never allows what nobody ticked.
-    acts.append(button(s.refuse, () => say([]), "plain"), button(s.accept, () => say(all), "plain"), button(s.save, () => say(boxes.filter(([, b]) => b.checked).map(([id]) => id))));
+    acts.append(
+      button(s.refuse, () => say([]), "plain"),
+      button(s.accept, () => say(all), "plain"),
+      button(s.save, () => say(boxes.filter(([, b]) => b.checked).map(([id]) => id))),
+    );
     card.classList.remove("ask");
     card.replaceChildren(said(), list, acts);
     if (focus) boxes.find(([, b]) => !b.disabled)?.[1].focus();
@@ -174,7 +184,8 @@ function named(s: Settings): (id: string) => [name: string, about: string] {
   const own = new Map<string, [string, string]>();
   for (const line of (s.names ?? "").split("\n")) {
     const [, id, name, about] = /^\s*([^:]+?)\s*:\s*([^,]+?)\s*(?:,\s*(.*?)\s*)?$/.exec(line) ?? [];
-    if (id && name) own.set(id.toLowerCase().replace(/[\s-]+/g, "_"), [name, (about ?? "").replace(/^./, (x) => x.toUpperCase())]);
+    if (id && name)
+      own.set(id.toLowerCase().replace(/[\s-]+/g, "_"), [name, (about ?? "").replace(/^./, (x) => x.toUpperCase())]);
   }
   return (id) => own.get(id) ?? ABOUT[id] ?? [id.replaceAll("_", " ").replace(/^./, (x) => x.toUpperCase()), ""];
 }
@@ -197,7 +208,12 @@ const part: PagePart<Settings, Consent | undefined> = {
     const consent: Consent = {
       title: s.title,
       message: s.message,
-      choices: purposes.map((id) => ({ id, name: words(id)[0], about: words(id)[1], refused: asks.refused.includes(id) })),
+      choices: purposes.map((id) => ({
+        id,
+        name: words(id)[0],
+        about: words(id)[1],
+        refused: asks.refused.includes(id),
+      })),
       get answer() {
         return answer;
       },

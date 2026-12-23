@@ -30,7 +30,10 @@ export function FlowPage() {
   const reach = useReach(days);
   const catalogue = useCatalogue();
   const failed = draft.error ?? reach.error ?? catalogue.error;
-  if (failed) return <Failed error={failed} retry={() => void Promise.all([draft.refetch(), reach.refetch(), catalogue.refetch()])} />;
+  if (failed)
+    return (
+      <Failed error={failed} retry={() => void Promise.all([draft.refetch(), reach.refetch(), catalogue.refetch()])} />
+    );
   const set = (changes: Record<string, string | null>) =>
     setParams(
       (now) => {
@@ -76,7 +79,12 @@ export function FlowPage() {
     .sort((a, b) => a.key.localeCompare(b.key));
   const came = new Map(reach.data.events.map((e) => [e.name, e.count]));
   // What came in, busiest first, then what is on the list and hasn't.
-  const events = [...reach.data.events.map((e) => e.name), ...Object.keys(d.config.plan).filter((n) => n !== "*" && !came.has(n)).sort()];
+  const events = [
+    ...reach.data.events.map((e) => e.name),
+    ...Object.keys(d.config.plan)
+      .filter((n) => n !== "*" && !came.has(n))
+      .sort(),
+  ];
   const leg = (event: string, t: (typeof tools)[number]) => legOf(event, t.key, d, t.module, reach.data);
   const event = params.get("event");
   const to = tools.find((t) => t.key === params.get("to"));
@@ -92,7 +100,11 @@ export function FlowPage() {
               <Split />
             </EmptyMedia>
             <EmptyTitle>{tools.length ? "Nothing has come in yet" : "No tool to send to yet"}</EmptyTitle>
-            <EmptyDescription>{tools.length ? "Track something, and this shows which tools get it." : "Add one, such as Meta or Google Analytics, and this shows what it gets."}</EmptyDescription>
+            <EmptyDescription>
+              {tools.length
+                ? "Track something, and this shows which tools get it."
+                : "Add one, such as Meta or Google Analytics, and this shows what it gets."}
+            </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
             <Button asChild>
@@ -108,19 +120,36 @@ export function FlowPage() {
   return (
     <>
       {header}
-      <Verdict legs={events.flatMap((e) => tools.map((t) => leg(e, t)))} days={days} onOpen={(l) => set({ event: l.event, to: l.key })} />
-      <div className={cn("overflow-hidden rounded-xl border bg-card transition-opacity duration-200", reach.isPlaceholderData && "opacity-60")}>
+      <Verdict
+        legs={events.flatMap((e) => tools.map((t) => leg(e, t)))}
+        days={days}
+        onOpen={(l) => set({ event: l.event, to: l.key })}
+      />
+      <div
+        className={cn(
+          "overflow-hidden rounded-xl border bg-card transition-opacity duration-200",
+          reach.isPlaceholderData && "opacity-60",
+        )}
+      >
         <Table aria-label="What goes where">
           <TableHeader>
             <TableRow className="hover:bg-transparent">
-              <TableHead className="sticky left-0 z-10 h-auto min-w-44 bg-card px-5 py-3 align-bottom">What came in</TableHead>
+              <TableHead className="sticky left-0 z-10 h-auto min-w-44 bg-card px-5 py-3 align-bottom">
+                What came in
+              </TableHead>
               {tools.map((t) => (
                 <TableHead key={t.key} className="h-auto min-w-36 px-3 py-3 align-bottom">
-                  <Link to={`../destinations/${t.key}`} relative="path" className="flex items-center gap-2 rounded-sm text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50">
+                  <Link
+                    to={`../destinations/${t.key}`}
+                    relative="path"
+                    className="flex items-center gap-2 rounded-sm text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                  >
                     <KindIcon module={t.module} className="size-7" />
                     <span className="min-w-0">
                       <span className="block truncate font-medium">{t.module.title}</span>
-                      {tools.filter((x) => x.module.name === t.module.name).length > 1 && <span className="block truncate text-xs font-normal text-muted-foreground">{t.key}</span>}
+                      {tools.filter((x) => x.module.name === t.module.name).length > 1 && (
+                        <span className="block truncate text-xs font-normal text-muted-foreground">{t.key}</span>
+                      )}
                     </span>
                   </Link>
                 </TableHead>
@@ -134,11 +163,17 @@ export function FlowPage() {
                   {e in CALLS ? (
                     <span className="block font-medium text-foreground">{keyLabel(e)}</span>
                   ) : (
-                    <Link to={`../tracking/${encodeURIComponent(e)}`} relative="path" className="block font-medium text-foreground underline-offset-4 hover:underline">
+                    <Link
+                      to={`../tracking/${encodeURIComponent(e)}`}
+                      relative="path"
+                      className="block font-medium text-foreground underline-offset-4 hover:underline"
+                    >
                       {e}
                     </Link>
                   )}
-                  <span className="block text-xs font-normal text-muted-foreground">{came.has(e) ? `${count(came.get(e)!)} came in` : "None came in"}</span>
+                  <span className="block text-xs font-normal text-muted-foreground">
+                    {came.has(e) ? `${count(came.get(e)!)} came in` : "None came in"}
+                  </span>
                 </TableHead>
                 {tools.map((t) => (
                   <TableCell key={t.key} className="p-1.5">
@@ -150,7 +185,10 @@ export function FlowPage() {
           </TableBody>
         </Table>
       </div>
-      <ul aria-label="What the colours mean" className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted-foreground">
+      <ul
+        aria-label="What the colours mean"
+        className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted-foreground"
+      >
         {[
           ["bg-flow", "Got there"],
           ["bg-fault", "Refused or failed"],
@@ -163,7 +201,9 @@ export function FlowPage() {
         ))}
       </ul>
       <Sheet open={!!open} onOpenChange={(o) => !o && set({ event: null, to: null })}>
-        <SheetContent className="w-full gap-0 overflow-y-auto ease-out data-[state=closed]:duration-200 data-[state=open]:duration-300 sm:max-w-md">{open && <About leg={open} days={days} edit={can(ws, "edit")} />}</SheetContent>
+        <SheetContent className="w-full gap-0 overflow-y-auto ease-out data-[state=closed]:duration-200 data-[state=open]:duration-300 sm:max-w-md">
+          {open && <About leg={open} days={days} edit={can(ws, "edit")} />}
+        </SheetContent>
       </Sheet>
     </>
   );
@@ -175,9 +215,21 @@ const heldOf = (l: Leg) => l.cell?.held.reduce((n, h) => n + h.n, 0) ?? 0;
 function Verdict({ legs, days, onOpen }: { legs: Leg[]; days: string; onOpen: (l: Leg) => void }) {
   const bad = legs.filter((l) => l.cell?.failed).sort((a, b) => b.cell!.failed - a.cell!.failed);
   // Sent on paper, yet every one was held back, which is mostly a consent banner that isn't connected.
-  const stuck = legs.filter((l) => l.to.as && !l.soon && l.cell && !l.cell.sent && !l.cell.failed && !l.cell.waiting && !l.cell.unsure && heldOf(l) > 0);
+  const stuck = legs.filter(
+    (l) =>
+      l.to.as &&
+      !l.soon &&
+      l.cell &&
+      !l.cell.sent &&
+      !l.cell.failed &&
+      !l.cell.waiting &&
+      !l.cell.unsure &&
+      heldOf(l) > 0,
+  );
   const unloaded = [...new Map(legs.filter((l) => l.batch?.error).map((l) => [l.key, l])).values()];
-  const nowhere = [...new Set(legs.filter((l) => l.came).map((l) => l.event))].filter((e) => !(e in CALLS) && legs.filter((l) => l.event === e).every((l) => !l.to.as || l.to.batch));
+  const nowhere = [...new Set(legs.filter((l) => l.came).map((l) => l.event))].filter(
+    (e) => !(e in CALLS) && legs.filter((l) => l.event === e).every((l) => !l.to.as || l.to.batch),
+  );
   const span = SPANS[days as keyof typeof SPANS];
   if (!bad.length && !stuck.length && !unloaded.length && !nowhere.length)
     return (
@@ -189,7 +241,10 @@ function Verdict({ legs, days, onOpen }: { legs: Leg[]; days: string; onOpen: (l
       </p>
     );
   return (
-    <ul aria-label="Needs a look" className="mb-6 divide-y overflow-hidden rounded-xl border border-caution/40 bg-caution-soft">
+    <ul
+      aria-label="Needs a look"
+      className="mb-6 divide-y overflow-hidden rounded-xl border border-caution/40 bg-caution-soft"
+    >
       {bad.slice(0, 3).map((l) => (
         <li key={`${l.event} ${l.key}`} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5">
           <CircleAlert className="size-5 shrink-0 text-fault" aria-hidden />
@@ -197,7 +252,9 @@ function Verdict({ legs, days, onOpen }: { legs: Leg[]; days: string; onOpen: (l
             <span className="font-semibold">
               {l.module.title} didn&apos;t take {count(l.cell!.failed)} of {count(l.came)} {keyLabel(l.event)}.
             </span>
-            {l.cell!.problem?.message && <span className="block truncate text-sm text-muted-foreground">{l.cell!.problem.message}</span>}
+            {l.cell!.problem?.message && (
+              <span className="block truncate text-sm text-muted-foreground">{l.cell!.problem.message}</span>
+            )}
           </p>
           <Button variant="outline" size="sm" className="bg-card" onClick={() => onOpen(l)}>
             See why
@@ -208,7 +265,8 @@ function Verdict({ legs, days, onOpen }: { legs: Leg[]; days: string; onOpen: (l
         <li key={l.key} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5">
           <CircleAlert className="size-5 shrink-0 text-fault" aria-hidden />
           <p className="min-w-0 flex-1 basis-64">
-            <span className="font-semibold">{l.module.title} couldn&apos;t load the last batch.</span> <span className="block truncate text-sm text-muted-foreground">{l.batch!.error}</span>
+            <span className="font-semibold">{l.module.title} couldn&apos;t load the last batch.</span>{" "}
+            <span className="block truncate text-sm text-muted-foreground">{l.batch!.error}</span>
           </p>
           <Button variant="outline" size="sm" className="bg-card" onClick={() => onOpen(l)}>
             See why
@@ -222,7 +280,9 @@ function Verdict({ legs, days, onOpen }: { legs: Leg[]; days: string; onOpen: (l
             <span className="font-semibold">
               {l.module.title} got none of {count(l.came)} {keyLabel(l.event)}.
             </span>
-            <span className="block text-sm text-muted-foreground">All held back, mostly because {heldWords([...l.cell!.held].sort((a, b) => b.n - a.n)[0]!)}.</span>
+            <span className="block text-sm text-muted-foreground">
+              All held back, mostly because {heldWords([...l.cell!.held].sort((a, b) => b.n - a.n)[0]!)}.
+            </span>
           </p>
           <Button variant="outline" size="sm" className="bg-card" onClick={() => onOpen(l)}>
             See why
@@ -237,7 +297,8 @@ function Verdict({ legs, days, onOpen }: { legs: Leg[]; days: string; onOpen: (l
               {nowhere.slice(0, 3).join(", ")}
               {nowhere.length > 3 && ` and ${nowhere.length - 3} more`}
             </span>{" "}
-            {nowhere.length === 1 ? "goes" : "go"} to no tool. Pick a square below to send {nowhere.length === 1 ? "it" : "them"} on.
+            {nowhere.length === 1 ? "goes" : "go"} to no tool. Pick a square below to send{" "}
+            {nowhere.length === 1 ? "it" : "them"} on.
           </p>
         </li>
       )}
@@ -257,7 +318,10 @@ function Got({ leg: l, onOpen }: { leg: Leg; onOpen: () => void }) {
     body = (
       <span className="flex items-center gap-1.5 text-muted-foreground">
         {says}
-        <Plus className="size-3.5 opacity-0 transition-opacity duration-150 group-hover/got:opacity-100 group-focus-visible/got:opacity-100" aria-hidden />
+        <Plus
+          className="size-3.5 opacity-0 transition-opacity duration-150 group-hover/got:opacity-100 group-focus-visible/got:opacity-100"
+          aria-hidden
+        />
       </span>
     );
   } else if (l.to.batch) {
@@ -271,7 +335,11 @@ function Got({ leg: l, onOpen }: { leg: Leg; onOpen: () => void }) {
     body = (
       <>
         <span className="flex items-baseline gap-1.5">
-          <span className={cn("text-base leading-none font-semibold tabular-nums", !x!.sent && "text-muted-foreground")}>{count(x!.sent)}</span>
+          <span
+            className={cn("text-base leading-none font-semibold tabular-nums", !x!.sent && "text-muted-foreground")}
+          >
+            {count(x!.sent)}
+          </span>
           {x!.failed > 0 && <span className="text-xs font-medium text-fault">{count(x!.failed)} failed</span>}
         </span>
         <Bar parts={[x!.sent, x!.failed, x!.waiting, held + x!.unsure]} />
@@ -294,7 +362,16 @@ const TONES = ["bg-flow", "bg-fault", "bg-caution", "bg-muted-foreground/30"];
 function Bar({ parts, tall = false }: { parts: number[]; tall?: boolean }) {
   return (
     <span aria-hidden className={cn("flex w-full gap-0.5 overflow-hidden rounded-full", tall ? "h-3" : "h-1.5")}>
-      {parts.map((n, i) => n > 0 && <span key={i} className={cn("min-w-1 transition-[flex-grow] duration-500 ease-out", TONES[i])} style={{ flexGrow: n, flexBasis: 0 }} />)}
+      {parts.map(
+        (n, i) =>
+          n > 0 && (
+            <span
+              key={i}
+              className={cn("min-w-1 transition-[flex-grow] duration-500 ease-out", TONES[i])}
+              style={{ flexGrow: n, flexBasis: 0 }}
+            />
+          ),
+      )}
     </span>
   );
 }
@@ -342,13 +419,32 @@ function About({ leg: l, days, edit }: { leg: Leg; days: string; edit: boolean }
             <div className="flex items-center justify-between gap-4">
               <Label htmlFor="send" className="grid gap-0.5 text-base">
                 Send it to {title}
-                <span className="text-sm font-normal text-muted-foreground">{l.soon ? "Changes go live when you publish" : l.to.as ? (l.event in CALLS ? "As a page view" : l.to.as === l.event ? "Under the same name" : `As ${l.to.as}`) : "Not sent now"}</span>
+                <span className="text-sm font-normal text-muted-foreground">
+                  {l.soon
+                    ? "Changes go live when you publish"
+                    : l.to.as
+                      ? l.event in CALLS
+                        ? "As a page view"
+                        : l.to.as === l.event
+                          ? "Under the same name"
+                          : `As ${l.to.as}`
+                      : "Not sent now"}
+                </span>
               </Label>
-              <Switch id="send" checked={!!l.to.as || l.to.why === "unknown"} disabled={!edit || draft.save.isPending} onCheckedChange={(on) => change((d) => send(d, l.module, l.event, on))} />
+              <Switch
+                id="send"
+                checked={!!l.to.as || l.to.why === "unknown"}
+                disabled={!edit || draft.save.isPending}
+                onCheckedChange={(on) => change((d) => send(d, l.module, l.event, on))}
+              />
             </div>
             {l.module.names && (l.to.as || l.to.why === "unknown") && !(l.event in CALLS) && (
               <div className="grid gap-2 border-t pt-4">
-                <Label htmlFor="as">{l.to.why === "unknown" ? `${title} has no event called ${name}. Send it as` : `What ${title} should call it`}</Label>
+                <Label htmlFor="as">
+                  {l.to.why === "unknown"
+                    ? `${title} has no event called ${name}. Send it as`
+                    : `What ${title} should call it`}
+                </Label>
                 <Select
                   value={l.to.as ?? ""}
                   disabled={!edit}
@@ -378,19 +474,26 @@ function About({ leg: l, days, edit }: { leg: Leg; days: string; edit: boolean }
         {!l.to.batch && l.came > 0 && (
           <section aria-label="What became of them" className="grid gap-4">
             <p className="text-lg leading-snug">
-              <span className="font-semibold">{count(x?.sent ?? 0)}</span> of {count(l.came)} got there in the last {SPANS[days as keyof typeof SPANS]}.
+              <span className="font-semibold">{count(x?.sent ?? 0)}</span> of {count(l.came)} got there in the last{" "}
+              {SPANS[days as keyof typeof SPANS]}.
             </p>
             {total > 0 && <Bar tall parts={[x!.sent, x!.failed, x!.waiting, held + x!.unsure]} />}
             <ul className="grid gap-3 text-sm">
               {x && x.failed > 0 && (
                 <Became n={x.failed} tone="bg-fault" title={`${title} refused ${x.failed === 1 ? "it" : "them"}`}>
-                  {x.problem?.message && <p className="mt-1 rounded-md bg-fault-soft px-3 py-2 break-words">{x.problem.message}</p>}
+                  {x.problem?.message && (
+                    <p className="mt-1 rounded-md bg-fault-soft px-3 py-2 break-words">{x.problem.message}</p>
+                  )}
                   {x.problem?.fix && <p className="mt-1.5">{x.problem.fix}</p>}
                 </Became>
               )}
               {x && x.waiting > 0 && (
                 <Became n={x.waiting} tone="bg-caution" title="On the way">
-                  <p>{x.problem && !x.failed ? `${title} didn't answer the first time${x.problem.message ? `, ${x.problem.message}` : ""}. Olanva keeps trying.` : "Usually there within seconds."}</p>
+                  <p>
+                    {x.problem && !x.failed
+                      ? `${title} didn't answer the first time${x.problem.message ? `, ${x.problem.message}` : ""}. Olanva keeps trying.`
+                      : "Usually there within seconds."}
+                  </p>
                 </Became>
               )}
               {x?.held.map((h) => (
@@ -411,7 +514,11 @@ function About({ leg: l, days, edit }: { leg: Leg; days: string; edit: boolean }
                 </Became>
               )}
               {l.earlier > 0 && (
-                <Became n={l.earlier} tone="bg-border" title={l.to.as && !l.soon ? "Came in before this was set up" : "Not sent"}>
+                <Became
+                  n={l.earlier}
+                  tone="bg-border"
+                  title={l.to.as && !l.soon ? "Came in before this was set up" : "Not sent"}
+                >
                   {l.soon && l.to.as && <p>It starts with the next one after you publish.</p>}
                 </Became>
               )}
@@ -449,7 +556,8 @@ function Became({ n, tone, title, children }: { n: number; tone: string; title: 
       <span className={cn("mt-1.5 size-2.5 rounded-xs", tone)} aria-hidden />
       <div className="text-muted-foreground">
         <p className="text-foreground">
-          <span className="font-semibold tabular-nums">{count(n)}</span> {title.charAt(0).toLowerCase() + title.slice(1)}
+          <span className="font-semibold tabular-nums">{count(n)}</span>{" "}
+          {title.charAt(0).toLowerCase() + title.slice(1)}
         </p>
         {children}
       </div>

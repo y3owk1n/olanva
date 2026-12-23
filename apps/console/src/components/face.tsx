@@ -20,7 +20,14 @@ export function Face({ name, className }: { name: string; className?: string }) 
     <Avatar className={cn("size-10", className)}>
       <AvatarFallback
         className={name === ANON ? "bg-muted text-muted-foreground" : "font-semibold"}
-        style={name === ANON ? undefined : { backgroundColor: `light-dark(oklch(0.92 0.045 ${h}), oklch(0.4 0.06 ${h}))`, color: `light-dark(oklch(0.38 0.09 ${h}), oklch(0.93 0.04 ${h}))` }}
+        style={
+          name === ANON
+            ? undefined
+            : {
+                backgroundColor: `light-dark(oklch(0.92 0.045 ${h}), oklch(0.4 0.06 ${h}))`,
+                color: `light-dark(oklch(0.38 0.09 ${h}), oklch(0.93 0.04 ${h}))`,
+              }
+        }
       >
         {name === ANON ? <UserRound className="size-[45%]" /> : initials(name)}
       </AvatarFallback>

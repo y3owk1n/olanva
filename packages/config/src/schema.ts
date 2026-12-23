@@ -7,9 +7,20 @@ const duration = z.string().regex(/^\d+(s|m|h|d)$/, "a duration such as 30s, 10m
 // Mapping overrides (D21): a closed shape, so it can be checked, diffed and previewed (B138).
 const scalar = z.union([z.string().max(500), z.number(), z.boolean()]);
 // An event path: a field of the event, such as properties.total or context.page.url.
-const eventPath = z.string().regex(/^(properties|traits|context|userId|anonymousId|event|name|timestamp|messageId)(\.[\w$-]{1,100}){0,6}$/, "an event field, such as properties.total or traits.email");
+const eventPath = z
+  .string()
+  .regex(
+    /^(properties|traits|context|userId|anonymousId|event|name|timestamp|messageId)(\.[\w$-]{1,100}){0,6}$/,
+    "an event field, such as properties.total or traits.email",
+  );
 // A vendor payload field, such as custom_data.value. Digits index a list.
-const vendorPath = z.string().regex(/^[\w$-]{1,100}(\.[\w$-]{1,100}){0,6}$/, "a vendor field, such as custom_data.value").refine((p) => !p.split(".").some((k) => k === "__proto__" || k === "constructor" || k === "prototype"), "a vendor field, such as custom_data.value");
+const vendorPath = z
+  .string()
+  .regex(/^[\w$-]{1,100}(\.[\w$-]{1,100}){0,6}$/, "a vendor field, such as custom_data.value")
+  .refine(
+    (p) => !p.split(".").some((k) => k === "__proto__" || k === "constructor" || k === "prototype"),
+    "a vendor field, such as custom_data.value",
+  );
 
 const condition = z.discriminatedUnion("op", [
   z.strictObject({ path: eventPath, op: z.literal("equals"), value: scalar }),
@@ -21,7 +32,13 @@ const condition = z.discriminatedUnion("op", [
 const transform = z.discriminatedUnion("op", [
   z.strictObject({ op: z.enum(["lowercase", "uppercase", "trim", "toNumber", "toString"]) }),
   z.strictObject({ op: z.literal("multiply"), by: z.number().finite() }),
-  z.strictObject({ op: z.literal("divide"), by: z.number().finite().refine((n) => n !== 0, "not zero") }),
+  z.strictObject({
+    op: z.literal("divide"),
+    by: z
+      .number()
+      .finite()
+      .refine((n) => n !== 0, "not zero"),
+  }),
   z.strictObject({ op: z.literal("round"), digits: z.int().min(0).max(6).default(0) }),
   z.strictObject({ op: z.literal("default"), value: scalar }),
   z.strictObject({ op: z.literal("join"), separator: z.string().max(10).default(",") }),
@@ -37,7 +54,10 @@ const fieldRule = z
     transforms: z.array(transform).max(10).optional(),
     when: condition.optional(),
   })
-  .refine((r) => (r.from === undefined) !== (r.value === undefined), { message: "either from or value", path: ["from"] });
+  .refine((r) => (r.from === undefined) !== (r.value === undefined), {
+    message: "either from or value",
+    path: ["from"],
+  });
 
 const eventRule = z.strictObject({
   // Never sent here, while "*" sends the rest (B262).
@@ -62,7 +82,16 @@ const destination = z.strictObject({
   enabled: z.boolean().default(true),
   events: z.record(z.string().min(1), eventRule).optional(),
   // Only what comes from these, as site:shop.example or source:<name>. Absent is everywhere (D62).
-  from: z.array(z.string().regex(/^(site|source):.+$/).max(300)).min(1).max(200).optional(),
+  from: z
+    .array(
+      z
+        .string()
+        .regex(/^(site|source):.+$/)
+        .max(300),
+    )
+    .min(1)
+    .max(200)
+    .optional(),
 });
 
 // The JSON Schema keywords a plan accepts. No $ref, and no pattern, since a
@@ -126,7 +155,14 @@ const planEntry = z.strictObject({
   // Fields kept encrypted in the raw log, beyond email, phone, name, address and IP (B93). On
   // "*" they count for every event, which is where identify traits go.
   personal: z
-    .array(z.string().regex(/^(properties|traits|context\.traits)\.[A-Za-z0-9_$-]{1,100}$/, "a path under properties, traits or context.traits, such as properties.shipping_address"))
+    .array(
+      z
+        .string()
+        .regex(
+          /^(properties|traits|context\.traits)\.[A-Za-z0-9_$-]{1,100}$/,
+          "a path under properties, traits or context.traits, such as properties.shipping_address",
+        ),
+    )
     .max(100)
     .optional(),
 });
@@ -136,17 +172,39 @@ const purposeMap = <T extends z.ZodType>(id: T) => z.record(purpose, z.array(id)
 
 const adapter = z.discriminatedUnion("adapter", [
   z.strictObject({ adapter: z.literal("tcf"), map: purposeMap(z.int().min(1).max(24)) }),
-  z.strictObject({ adapter: z.literal("gpp"), map: purposeMap(z.int().min(1).max(24)), optOut: z.array(purpose).default(["marketing"]) }),
-  z.strictObject({ adapter: z.literal("gcm"), map: purposeMap(z.enum(["ad_storage", "analytics_storage", "ad_user_data", "ad_personalization", "functionality_storage", "personalization_storage", "security_storage"])) }),
+  z.strictObject({
+    adapter: z.literal("gpp"),
+    map: purposeMap(z.int().min(1).max(24)),
+    optOut: z.array(purpose).default(["marketing"]),
+  }),
+  z.strictObject({
+    adapter: z.literal("gcm"),
+    map: purposeMap(
+      z.enum([
+        "ad_storage",
+        "analytics_storage",
+        "ad_user_data",
+        "ad_personalization",
+        "functionality_storage",
+        "personalization_storage",
+        "security_storage",
+      ]),
+    ),
+  }),
   z.strictObject({ adapter: z.literal("onetrust"), map: purposeMap(z.string().min(1).max(40)) }),
-  z.strictObject({ adapter: z.literal("cookiebot"), map: purposeMap(z.enum(["preferences", "statistics", "marketing"])) }),
+  z.strictObject({
+    adapter: z.literal("cookiebot"),
+    map: purposeMap(z.enum(["preferences", "statistics", "marketing"])),
+  }),
   z.strictObject({ adapter: z.literal("api") }),
   z.strictObject({ adapter: z.literal("none"), granted: z.array(purpose).default([]) }),
 ]);
 
 // necessary is always granted, so it is never listed (prd/architecture.md, Config).
 const consent = z.strictObject({
-  purposes: z.array(purpose.refine((p) => p !== "necessary", "necessary is always granted, so it is not listed")).default(["analytics", "marketing", "personalization"]),
+  purposes: z
+    .array(purpose.refine((p) => p !== "necessary", "necessary is always granted, so it is not listed"))
+    .default(["analytics", "marketing", "personalization"]),
   adapter,
   gpc: z.strictObject({ deny: z.array(purpose) }).default({ deny: ["marketing"] }),
 });
@@ -155,7 +213,15 @@ const consent = z.strictObject({
 const idType = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/, "lowercase letters, digits and _");
 const identity = z.strictObject({
   purpose: purpose.default("analytics"),
-  clickIds: z.strictObject({ purpose: purpose.default("marketing"), param: z.string().regex(/^[A-Za-z0-9_.-]{1,40}$/).optional() }).default({ purpose: "marketing" }),
+  clickIds: z
+    .strictObject({
+      purpose: purpose.default("marketing"),
+      param: z
+        .string()
+        .regex(/^[A-Za-z0-9_.-]{1,40}$/)
+        .optional(),
+    })
+    .default({ purpose: "marketing" }),
   // The most identifiers of a type one profile may have. Unlisted types take ID_LIMITS.
   limits: z.record(idType, z.int().min(1).max(10_000)).default({}),
   // Which identifier an event resolves by when links are refused. Unlisted types follow, in DEFAULT_PRIORITY order.
@@ -190,8 +256,13 @@ const regex = z
 const urlMatch = z
   .strictObject({
     // One of the business's sites, without www (B329).
-    host: z.string().regex(/^(?!www\.)[a-z0-9.-]{1,253}$/, "a site's name in lowercase, such as shop.example").optional(),
-    path: z.strictObject({ op: z.enum(["equals", "prefix", "contains"]), value: z.string().min(1).max(500) }).optional(),
+    host: z
+      .string()
+      .regex(/^(?!www\.)[a-z0-9.-]{1,253}$/, "a site's name in lowercase, such as shop.example")
+      .optional(),
+    path: z
+      .strictObject({ op: z.enum(["equals", "prefix", "contains"]), value: z.string().min(1).max(500) })
+      .optional(),
     query: z.strictObject({ param: z.string().min(1).max(100), value: z.string().max(500).optional() }).optional(),
     regex: regex.optional(),
   })
@@ -209,7 +280,10 @@ const extractor = z.discriminatedUnion("from", [
     selector: selector.optional(),
     number: z.boolean().optional(),
   }),
-  z.strictObject({ from: z.literal("dataLayer"), key: z.string().regex(/^[\w$-]{1,100}(\.[\w$-]{1,100}){0,6}$/, "a dataLayer key, such as ecommerce.value") }),
+  z.strictObject({
+    from: z.literal("dataLayer"),
+    key: z.string().regex(/^[\w$-]{1,100}(\.[\w$-]{1,100}){0,6}$/, "a dataLayer key, such as ecommerce.value"),
+  }),
   z.strictObject({ from: z.literal("constant"), value: scalar }),
 ]);
 const trigger = z.discriminatedUnion("on", [
@@ -220,7 +294,12 @@ const trigger = z.discriminatedUnion("on", [
     selector,
     url: urlMatch.optional(),
     // The one form field a rule may read, on submit, as an identify (B161).
-    identify: z.strictObject({ field: z.string().regex(/^[\w\-[\].]{1,100}$/, "the field's name attribute"), kind: z.enum(["email", "phone"]) }).optional(),
+    identify: z
+      .strictObject({
+        field: z.string().regex(/^[\w\-[\].]{1,100}$/, "the field's name attribute"),
+        kind: z.enum(["email", "phone"]),
+      })
+      .optional(),
   }),
   z.strictObject({ on: z.literal("visible"), selector, url: urlMatch.optional() }),
   z.strictObject({ on: z.literal("dataLayer"), event: z.string().min(1).max(200) }),
@@ -246,7 +325,13 @@ export type AudienceRule =
   | { trait: string; op: "gt" | "gte" | "lt" | "lte"; value: number }
   | { trait: string; op: "before" | "after"; value: string }
   | { trait: string; op: "withinDays" | "olderThanDays"; days: number }
-  | { event: string; days: number; count?: { atLeast: number } | { atMost: number } | undefined; valueSum?: { over: number; currency?: string | undefined } | undefined; where?: Record<string, string> | undefined }
+  | {
+      event: string;
+      days: number;
+      count?: { atLeast: number } | { atMost: number } | undefined;
+      valueSum?: { over: number; currency?: string | undefined } | undefined;
+      where?: Record<string, string> | undefined;
+    }
   | { audience: string };
 const isoDate = z.string().refine((s) => !Number.isNaN(Date.parse(s)), "a date, such as 2026-01-31");
 export const audienceRule: z.ZodType<AudienceRule> = z.lazy(() =>
@@ -264,9 +349,22 @@ export const audienceRule: z.ZodType<AudienceRule> = z.lazy(() =>
     z.strictObject({
       event: z.string().min(1).max(200),
       days,
-      count: z.union([z.strictObject({ atLeast: z.int().min(1).max(1_000_000) }), z.strictObject({ atMost: z.int().min(0).max(1_000_000) })]).optional(),
+      count: z
+        .union([
+          z.strictObject({ atLeast: z.int().min(1).max(1_000_000) }),
+          z.strictObject({ atMost: z.int().min(0).max(1_000_000) }),
+        ])
+        .optional(),
       // currency: what over is in, so it means the same when the workspace reports in another (D39).
-      valueSum: z.strictObject({ over: z.number().finite(), currency: z.string().regex(/^[A-Z]{3}$/, "a three letter currency, such as USD").optional() }).optional(),
+      valueSum: z
+        .strictObject({
+          over: z.number().finite(),
+          currency: z
+            .string()
+            .regex(/^[A-Z]{3}$/, "a three letter currency, such as USD")
+            .optional(),
+        })
+        .optional(),
       where: z.record(z.string().regex(/^[\w$-]{1,100}$/), z.string().max(500)).optional(),
     }),
     z.strictObject({ audience: z.string().min(1) }),
@@ -293,16 +391,28 @@ export const configSchema = z.strictObject({
     .default({})
     .superRefine((plan, ctx) => {
       for (const [key, e] of Object.entries(plan)) {
-        if (key === "*" && Object.keys(e).some((k) => k !== "unplanned" && k !== "personal")) ctx.addIssue({ code: "custom", path: [key], message: "the * entry takes only unplanned and personal" });
-        if (key !== "*" && e.unplanned !== undefined) ctx.addIssue({ code: "custom", path: [key, "unplanned"], message: "unplanned belongs on the * entry" });
+        if (key === "*" && Object.keys(e).some((k) => k !== "unplanned" && k !== "personal"))
+          ctx.addIssue({ code: "custom", path: [key], message: "the * entry takes only unplanned and personal" });
+        if (key !== "*" && e.unplanned !== undefined)
+          ctx.addIssue({ code: "custom", path: [key, "unplanned"], message: "unplanned belongs on the * entry" });
       }
     }),
-  destinations: z.record(z.string().regex(/^[a-z][a-z0-9_-]{0,62}$/, "lowercase letters, digits, - and _"), destination).default({}),
+  destinations: z
+    .record(z.string().regex(/^[a-z][a-z0-9_-]{0,62}$/, "lowercase letters, digits, - and _"), destination)
+    .default({}),
   consent: consent.optional(),
   identity: identity.optional(),
   rules: z.record(key, codelessRule).default({}),
   // D25: the properties of an event its rollups count by, for audience rules.
-  rollups: z.record(z.string().min(1).max(200), z.array(z.string().regex(/^[\w$-]{1,100}$/, "a property name")).min(1).max(3)).default({}),
+  rollups: z
+    .record(
+      z.string().min(1).max(200),
+      z
+        .array(z.string().regex(/^[\w$-]{1,100}$/, "a property name"))
+        .min(1)
+        .max(3),
+    )
+    .default({}),
   audiences: z.record(key, audience).default({}),
   traitQueries: z.record(key, traitQuery).default({}),
 });
@@ -315,4 +425,12 @@ export type CodelessRule = Config["rules"][string];
 export type Audience = Config["audiences"][string];
 export type TraitQuery = Config["traitQueries"][string];
 
-export const EMPTY_CONFIG: Config = { v: 1, plan: {}, destinations: {}, rules: {}, rollups: {}, audiences: {}, traitQueries: {} };
+export const EMPTY_CONFIG: Config = {
+  v: 1,
+  plan: {},
+  destinations: {},
+  rules: {},
+  rollups: {},
+  audiences: {},
+  traitQueries: {},
+};

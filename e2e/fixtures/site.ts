@@ -61,7 +61,10 @@ export async function startSite(opts: { now?: () => Date } = {}): Promise<Site> 
       for (const o of list.Contents ?? []) {
         const obj = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: o.Key }));
         const text = gunzipSync(await obj.Body!.transformToByteArray()).toString();
-        const lines = text.trim().split("\n").map((l) => JSON.parse(l) as RawLogLine);
+        const lines = text
+          .trim()
+          .split("\n")
+          .map((l) => JSON.parse(l) as RawLogLine);
         // Personal fields unsealed with their keys, as replay reads them.
         for (const { event } of await asSystem(t.db, (tx) => openLines(tx, workspaceId, lines))) events.push(event);
       }

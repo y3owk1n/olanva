@@ -5,7 +5,14 @@ import { toast } from "sonner";
 import { Reveal } from "@/components/reveal";
 import { TextField } from "@/components/text-field";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -17,24 +24,54 @@ import { cn } from "@/lib/utils";
 import { useAsked } from "@/lib/asked";
 import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
 
-type Saved = { emails: string[]; webhookHint: string | null; chat: "slack" | "discord" | null; day: number; hour: number; tz: string; nextAt: string; asked: boolean; lastSentAt: string | null; lastResult: Record<string, string> | null };
-type Section = { side: string; title: string | null; headline: string | null; figures: { label: string; value: string; moved: string | null }[]; notes: string[]; days: { day: string; value: number }[] };
+type Saved = {
+  emails: string[];
+  webhookHint: string | null;
+  chat: "slack" | "discord" | null;
+  day: number;
+  hour: number;
+  tz: string;
+  nextAt: string;
+  asked: boolean;
+  lastSentAt: string | null;
+  lastResult: Record<string, string> | null;
+};
+type Section = {
+  side: string;
+  title: string | null;
+  headline: string | null;
+  figures: { label: string; value: string; moved: string | null }[];
+  notes: string[];
+  days: { day: string; value: number }[];
+};
 type Answer = { summary: Saved | null; preview: { workspace: string; period: string; sections: Section[] } };
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const CHAT = { slack: "Slack", discord: "Discord" };
 const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const place = (zone: string) => zone.split("/").at(-1)!.replace(/_/g, " ");
-const hour = (h: number) => new Intl.DateTimeFormat("en", { hour: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(2026, 0, 1, h)));
-const chatOf = (url: string): keyof typeof CHAT | undefined => (/^https:\/\/(\w+\.)?discord(app)?\.com\/api\/webhooks\//.test(url) ? "discord" : url.startsWith('https://hooks.slack.com/') ? "slack" : undefined);
+const hour = (h: number) =>
+  new Intl.DateTimeFormat("en", { hour: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(2026, 0, 1, h)));
+const chatOf = (url: string): keyof typeof CHAT | undefined =>
+  /^https:\/\/(\w+\.)?discord(app)?\.com\/api\/webhooks\//.test(url)
+    ? "discord"
+    : url.startsWith("https://hooks.slack.com/")
+      ? "slack"
+      : undefined;
 
 // Asked for, or taken by the worker and not answered yet.
-const onItsWay = (s: Saved | null | undefined) => !!s && (s.asked || (s.lastResult !== null && !Object.keys(s.lastResult).length));
+const onItsWay = (s: Saved | null | undefined) =>
+  !!s && (s.asked || (s.lastResult !== null && !Object.keys(s.lastResult).length));
 
 export function useSummary() {
   const { path, ws } = useWorkspace();
   // Only shown to someone who may change it.
-  return useQuery({ queryKey: ["summary", path], enabled: can(ws, "edit"), queryFn: () => get<Answer>(`${path}/summary?tz=${encodeURIComponent(tz)}`), refetchInterval: (q) => (onItsWay(q.state.data?.summary) ? 1500 : false) });
+  return useQuery({
+    queryKey: ["summary", path],
+    enabled: can(ws, "edit"),
+    queryFn: () => get<Answer>(`${path}/summary?tz=${encodeURIComponent(tz)}`),
+    refetchInterval: (q) => (onItsWay(q.state.data?.summary) ? 1500 : false),
+  });
 }
 
 // B254: last week in a message, seen before it is set up, sent on a day they pick.
@@ -58,7 +95,13 @@ export function WeeklySummary() {
               <DialogTitle>Weekly summary</DialogTitle>
               <DialogDescription>Last week&apos;s numbers, sent to where you already are.</DialogDescription>
             </DialogHeader>
-            {q.error ? <Failed error={q.error} retry={() => q.refetch()} /> : q.data ? <Setup key={String(!!on)} saved={on ?? null} /> : <Skeleton className="h-72" />}
+            {q.error ? (
+              <Failed error={q.error} retry={() => q.refetch()} />
+            ) : q.data ? (
+              <Setup key={String(!!on)} saved={on ?? null} />
+            ) : (
+              <Skeleton className="h-72" />
+            )}
           </div>
           <div className="border-t bg-secondary/60 p-6 md:border-t-0 md:border-l">
             <p className="mb-3 text-sm text-muted-foreground">What you&apos;d get for last week</p>
@@ -90,9 +133,17 @@ function Setup({ saved }: { saved: Saved | null }) {
   };
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const emails = String(new FormData(e.currentTarget).get("emails") ?? "").split(/[\s,;]+/).filter(Boolean);
+    const emails = String(new FormData(e.currentTarget).get("emails") ?? "")
+      .split(/[\s,;]+/)
+      .filter(Boolean);
     void act(async () => {
-      await call("PUT", `${path}/summary`, { emails, ...(url.trim() && { webhook: url.trim() }), day: Number(day), hour: Number(at), tz });
+      await call("PUT", `${path}/summary`, {
+        emails,
+        ...(url.trim() && { webhook: url.trim() }),
+        day: Number(day),
+        hour: Number(at),
+        tz,
+      });
       setUrl("");
       toast.success(`Every ${DAYS[Number(day) - 1]} at ${hour(Number(at))}`);
     });
@@ -134,38 +185,77 @@ function Setup({ saved }: { saved: Saved | null }) {
       </div>
       <div className="grid gap-2">
         <Label htmlFor="sum-chat">Slack or Discord channel</Label>
-        <Input id="sum-chat" type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder={saved?.webhookHint ? `${CHAT[saved.chat ?? "slack"]}, ends in ${saved.webhookHint}. Paste to replace` : "Paste its webhook link"} />
+        <Input
+          id="sum-chat"
+          type="url"
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+          placeholder={
+            saved?.webhookHint
+              ? `${CHAT[saved.chat ?? "slack"]}, ends in ${saved.webhookHint}. Paste to replace`
+              : "Paste its webhook link"
+          }
+        />
         <p className="text-sm text-muted-foreground" aria-live="polite">
-          {url.trim() ? (to ? `This one is ${CHAT[to]}.` : "Not a link from Slack or Discord. It's sent in Slack's form.") : "Stored sealed. Only its last four characters are shown again."}
+          {url.trim()
+            ? to
+              ? `This one is ${CHAT[to]}.`
+              : "Not a link from Slack or Discord. It's sent in Slack's form."
+            : "Stored sealed. Only its last four characters are shown again."}
         </p>
         <Reveal label="Where to find the link">
           <ul className="mt-2 grid gap-2 text-sm text-muted-foreground">
             <li>
-              <span className="font-medium text-foreground">Discord.</span> Open the channel&apos;s settings, then Integrations, Webhooks, New webhook, Copy webhook URL.
+              <span className="font-medium text-foreground">Discord.</span> Open the channel&apos;s settings, then
+              Integrations, Webhooks, New webhook, Copy webhook URL.
             </li>
             <li>
-              <span className="font-medium text-foreground">Slack.</span> Add the Incoming Webhooks app to a channel, then copy the webhook URL.
+              <span className="font-medium text-foreground">Slack.</span> Add the Incoming Webhooks app to a channel,
+              then copy the webhook URL.
             </li>
           </ul>
         </Reveal>
       </div>
-      <TextField label="Emails" name="emails" defaultValue={saved ? saved.emails.join(", ") : me.mail ? me.email : ""} disabled={!me.mail} placeholder="you@company.com" hint={me.mail ? "Separate several with a comma." : "Email is off on this server. An admin turns it on. Slack and Discord still work."} />
+      <TextField
+        label="Emails"
+        name="emails"
+        defaultValue={saved ? saved.emails.join(", ") : me.mail ? me.email : ""}
+        disabled={!me.mail}
+        placeholder="you@company.com"
+        hint={
+          me.mail
+            ? "Separate several with a comma."
+            : "Email is off on this server. An admin turns it on. Slack and Discord still work."
+        }
+      />
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" disabled={busy}>
           {saved ? "Save" : "Turn it on"}
         </Button>
         {saved && (
           <>
-            <Button type="button" variant="outline" disabled={busy || sending} onClick={() => void act(() => call("POST", `${path}/summary/send`))}>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy || sending}
+              onClick={() => void act(() => call("POST", `${path}/summary/send`))}
+            >
               {sending ? <Spinner /> : <Send />} Send one now
             </Button>
-            <Button type="button" variant="ghost" disabled={busy} onClick={() => void act(() => call("DELETE", `${path}/summary`))}>
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={busy}
+              onClick={() => void act(() => call("DELETE", `${path}/summary`))}
+            >
               Turn off
             </Button>
           </>
         )}
       </div>
-      {saved && !sending && saved.lastResult && <Went result={saved.lastResult} chat={saved.chat} at={saved.lastSentAt} />}
+      {saved && !sending && saved.lastResult && (
+        <Went result={saved.lastResult} chat={saved.chat} at={saved.lastSentAt} />
+      )}
     </form>
   );
 }
@@ -193,7 +283,12 @@ function Went({ result, chat, at }: { result: Record<string, string>; chat: Save
 }
 
 function Preview({ p }: { p: Answer["preview"] }) {
-  if (!p.sections.length) return <p className="rounded-lg border bg-card px-4 py-6 text-sm text-muted-foreground">Nothing happened last week, so nothing would be sent.</p>;
+  if (!p.sections.length)
+    return (
+      <p className="rounded-lg border bg-card px-4 py-6 text-sm text-muted-foreground">
+        Nothing happened last week, so nothing would be sent.
+      </p>
+    );
   return (
     <div className="grid gap-4">
       <p className="font-semibold">
@@ -218,7 +313,11 @@ function Preview({ p }: { p: Answer["preview"] }) {
             </dl>
             <div aria-hidden className="flex h-12 items-end gap-1.5">
               {s.days.map((d) => (
-                <span key={d.day} className={cn("flex-1 rounded-t-xs", d.value ? "bg-flow" : "bg-border")} style={{ height: d.value ? `${Math.max(6, (d.value / top) * 100)}%` : "2px" }} />
+                <span
+                  key={d.day}
+                  className={cn("flex-1 rounded-t-xs", d.value ? "bg-flow" : "bg-border")}
+                  style={{ height: d.value ? `${Math.max(6, (d.value / top) * 100)}%` : "2px" }}
+                />
               ))}
             </div>
             {s.notes.length > 0 && (

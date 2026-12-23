@@ -4,7 +4,15 @@ const dayFmt = new Intl.DateTimeFormat("en", { month: "short", day: "numeric", t
 const fmt = (day: string) => dayFmt.format(new Date(`${day}T00:00:00Z`));
 
 // A small bar for each UTC day, oldest first. Hover a bar for its count.
-export function DayCounts({ days, label = "Per day", title }: { days: { day: string; count: number }[]; label?: string; title?: string }) {
+export function DayCounts({
+  days,
+  label = "Per day",
+  title,
+}: {
+  days: { day: string; count: number }[];
+  label?: string;
+  title?: string;
+}) {
   const most = Math.max(1, ...days.map((d) => d.count));
   const total = days.reduce((n, d) => n + d.count, 0);
   return (
@@ -20,7 +28,10 @@ export function DayCounts({ days, label = "Per day", title }: { days: { day: str
             <Tooltip>
               <TooltipTrigger asChild>
                 <span className="flex h-full w-full items-end" tabIndex={0}>
-                  <span className={`w-full rounded-t-sm ${d.count ? "bg-foreground/55" : "bg-border"}`} style={{ height: d.count ? `${Math.max(12, (d.count / most) * 100)}%` : 2 }} />
+                  <span
+                    className={`w-full rounded-t-sm ${d.count ? "bg-foreground/55" : "bg-border"}`}
+                    style={{ height: d.count ? `${Math.max(12, (d.count / most) * 100)}%` : 2 }}
+                  />
                   <span className="sr-only">
                     {fmt(d.day)}: {d.count}
                   </span>

@@ -1,12 +1,35 @@
 import { sql } from "drizzle-orm";
-import { bigint, bigserial, boolean, customType, date, doublePrecision, index, integer, jsonb, numeric, pgTable, pgView, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import {
+  bigint,
+  bigserial,
+  boolean,
+  customType,
+  date,
+  doublePrecision,
+  index,
+  integer,
+  jsonb,
+  numeric,
+  pgTable,
+  pgView,
+  primaryKey,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 
 // Every table carries workspace_id from the start (D22).
 
 // B306: a brand, a region or a client with several workspaces. A role on it is a role in each of
 // them. For the whole instance, so no workspace and no row policy.
 // rules is what every workspace in it has to keep to (B312).
-export const workspaceGroups = pgTable("workspace_groups", { id: uuid().primaryKey().defaultRandom(), name: text().notNull(), rules: jsonb().$type<Partial<Rules>>().notNull().default({}), createdAt: timestamp({ withTimezone: true }).notNull().defaultNow() });
+export const workspaceGroups = pgTable("workspace_groups", {
+  id: uuid().primaryKey().defaultRandom(),
+  name: text().notNull(),
+  rules: jsonb().$type<Partial<Rules>>().notNull().default({}),
+  createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+});
 
 // approvals is the least a workspace may ask for before publishing. consent: every tool waits for a
 // yes from the visitor.
@@ -18,11 +41,17 @@ export const workspaces = pgTable(
     id: uuid().primaryKey().defaultRandom(),
     name: text().notNull(),
     // D23: off, every draft, or drafts touching protected items.
-    approvals: text({ enum: ["off", "all", "protected"] }).notNull().default("off"),
+    approvals: text({ enum: ["off", "all", "protected"] })
+      .notNull()
+      .default("off"),
     // Decides the main conversion the checklist looks for (B170).
-    kind: text({ enum: ["shop", "leads", "both"] }).notNull().default("shop"),
+    kind: text({ enum: ["shop", "leads", "both"] })
+      .notNull()
+      .default("shop"),
     // Who buys, for themselves or for where they work (B282). Either can be online or through leads.
-    buyers: text({ enum: ["people", "companies", "both"] }).notNull().default("people"),
+    buyers: text({ enum: ["people", "companies", "both"] })
+      .notNull()
+      .default("people"),
     // What its reports are in, chosen by its people (D39). Null until they have.
     currency: text(),
     // What is left of 100 once the goods are paid for (B348). Null until its people say.
@@ -36,14 +65,20 @@ export const workspaces = pgTable(
 );
 
 // D39: the central bank's daily rates, how many of a currency one euro buys. The same for everyone.
-export const fxRates = pgTable("fx_rates", { currency: text().notNull(), day: date().notNull(), perEur: numeric().notNull() }, (t) => [primaryKey({ columns: [t.currency, t.day] })]);
+export const fxRates = pgTable(
+  "fx_rates",
+  { currency: text().notNull(), day: date().notNull(), perEur: numeric().notNull() },
+  (t) => [primaryKey({ columns: [t.currency, t.day] })],
+);
 
 // A rate a workspace sets itself, which wins over the bank's. From since on, one of currency is
 // worth this many of inCurrency. A new one leaves the days before it alone.
 export const workspaceRates = pgTable(
   "workspace_rates",
   {
-    workspaceId: uuid().notNull().references(() => workspaces.id),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
     currency: text().notNull(),
     since: date().notNull(),
     worth: numeric().notNull(),
@@ -55,14 +90,18 @@ export const workspaceRates = pgTable(
 
 export const sources = pgTable("sources", {
   id: uuid().primaryKey().defaultRandom(),
-  workspaceId: uuid().notNull().references(() => workspaces.id),
+  workspaceId: uuid()
+    .notNull()
+    .references(() => workspaces.id),
   name: text().notNull(),
   type: text({ enum: ["browser", "server", "connector"] }).notNull(),
   writeKey: text().notNull().unique(),
   // sha256 of the server secret, never the secret itself (B14).
   secretHash: text(),
   // "writeKey" lets Segment's server libraries in without a secret (D3).
-  auth: text({ enum: ["secret", "writeKey"] }).notNull().default("secret"),
+  auth: text({ enum: ["secret", "writeKey"] })
+    .notNull()
+    .default("secret"),
   origins: text().array().notNull().default([]),
   // What its amounts are in when an event names no currency (D39).
   currency: text(),
@@ -88,8 +127,12 @@ export const sources = pgTable("sources", {
 
 // A connector's last good run or webhook, its cursor, and its last error (B183, B189).
 export const sourceState = pgTable("source_state", {
-  sourceId: uuid().primaryKey().references(() => sources.id, { onDelete: "cascade" }),
-  workspaceId: uuid().notNull().references(() => workspaces.id),
+  sourceId: uuid()
+    .primaryKey()
+    .references(() => sources.id, { onDelete: "cascade" }),
+  workspaceId: uuid()
+    .notNull()
+    .references(() => workspaces.id),
   cursor: jsonb(),
   // A pull's last start, and the lease one worker holds while it runs.
   lastRunAt: timestamp({ withTimezone: true }),
@@ -103,8 +146,12 @@ export const sourceState = pgTable("source_state", {
 export const adCosts = pgTable(
   "ad_costs",
   {
-    workspaceId: uuid().notNull().references(() => workspaces.id),
-    sourceId: uuid().notNull().references(() => sources.id, { onDelete: "cascade" }),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
+    sourceId: uuid()
+      .notNull()
+      .references(() => sources.id, { onDelete: "cascade" }),
     day: date().notNull(),
     campaignId: text().notNull(),
     campaign: text().notNull(),
@@ -121,8 +168,12 @@ export const adCosts = pgTable(
 // A CSV import, with the consent it declared (B188, B59).
 export const imports = pgTable("imports", {
   id: uuid().primaryKey().defaultRandom(),
-  workspaceId: uuid().notNull().references(() => workspaces.id),
-  sourceId: uuid().notNull().references(() => sources.id),
+  workspaceId: uuid()
+    .notNull()
+    .references(() => workspaces.id),
+  sourceId: uuid()
+    .notNull()
+    .references(() => sources.id),
   actor: text().notNull(),
   file: text(),
   spec: jsonb().notNull(),
@@ -136,8 +187,12 @@ export const imports = pgTable("imports", {
 export const sourceRecords = pgTable(
   "source_records",
   {
-    workspaceId: uuid().notNull().references(() => workspaces.id),
-    sourceId: uuid().notNull().references(() => sources.id, { onDelete: "cascade" }),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
+    sourceId: uuid()
+      .notNull()
+      .references(() => sources.id, { onDelete: "cascade" }),
     record: text().notNull(),
     consent: jsonb().notNull(),
   },
@@ -148,8 +203,12 @@ export const sourceRecords = pgTable(
 export const sourceDays = pgTable(
   "source_days",
   {
-    workspaceId: uuid().notNull().references(() => workspaces.id),
-    sourceId: uuid().notNull().references(() => sources.id, { onDelete: "cascade" }),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
+    sourceId: uuid()
+      .notNull()
+      .references(() => sources.id, { onDelete: "cascade" }),
     day: date({ mode: "string" }).notNull(),
     received: integer().notNull().default(0),
     rejected: integer().notNull().default(0),
@@ -166,8 +225,12 @@ export const sourceDays = pgTable(
 export const sourceRejections = pgTable(
   "source_rejections",
   {
-    workspaceId: uuid().notNull().references(() => workspaces.id),
-    sourceId: uuid().notNull().references(() => sources.id, { onDelete: "cascade" }),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
+    sourceId: uuid()
+      .notNull()
+      .references(() => sources.id, { onDelete: "cascade" }),
     reason: text().notNull(),
     count: integer().notNull(),
     lastSeenAt: timestamp({ withTimezone: true }).notNull(),
@@ -180,8 +243,12 @@ export const ingestQueue = pgTable(
   "ingest_queue",
   {
     id: bigserial({ mode: "number" }).primaryKey(),
-    workspaceId: uuid().notNull().references(() => workspaces.id),
-    sourceId: uuid().notNull().references(() => sources.id),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
+    sourceId: uuid()
+      .notNull()
+      .references(() => sources.id),
     eventId: text().notNull(),
     receivedAt: timestamp({ withTimezone: true }).notNull(),
     body: jsonb().notNull(),
@@ -199,8 +266,12 @@ export const rawOutbox = pgTable(
   "raw_outbox",
   {
     id: bigserial({ mode: "number" }).primaryKey(),
-    workspaceId: uuid().notNull().references(() => workspaces.id),
-    sourceId: uuid().notNull().references(() => sources.id),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
+    sourceId: uuid()
+      .notNull()
+      .references(() => sources.id),
     receivedAt: timestamp({ withTimezone: true }).notNull(),
     line: jsonb().notNull(),
   },
@@ -211,8 +282,12 @@ export const rawOutbox = pgTable(
 export const ingestDedup = pgTable(
   "ingest_dedup",
   {
-    workspaceId: uuid().notNull().references(() => workspaces.id),
-    sourceId: uuid().notNull().references(() => sources.id),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
+    sourceId: uuid()
+      .notNull()
+      .references(() => sources.id),
     eventId: text().notNull(),
     receivedAt: timestamp({ withTimezone: true }).notNull(),
   },
@@ -221,7 +296,9 @@ export const ingestDedup = pgTable(
 
 // The one shared draft per workspace (B152, D23).
 export const drafts = pgTable("drafts", {
-  workspaceId: uuid().primaryKey().references(() => workspaces.id),
+  workspaceId: uuid()
+    .primaryKey()
+    .references(() => workspaces.id),
   baseVersion: integer().notNull(),
   body: jsonb().notNull(),
   // Everyone who changed each item since the base version, so nobody approves their own change (D23).
@@ -234,7 +311,9 @@ export const drafts = pgTable("drafts", {
 export const configVersions = pgTable(
   "config_versions",
   {
-    workspaceId: uuid().notNull().references(() => workspaces.id),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
     version: integer().notNull(),
     body: jsonb().notNull(),
     kind: text({ enum: ["publish", "rollback"] }).notNull(),
@@ -251,8 +330,12 @@ export const events = pgTable(
   "events",
   {
     id: bigserial({ mode: "number" }).primaryKey(),
-    workspaceId: uuid().notNull().references(() => workspaces.id),
-    sourceId: uuid().notNull().references(() => sources.id),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
+    sourceId: uuid()
+      .notNull()
+      .references(() => sources.id),
     eventId: text().notNull(),
     receivedAt: timestamp({ withTimezone: true }).notNull(),
     type: text().notNull(),
@@ -287,7 +370,16 @@ export const events = pgTable(
   ],
 );
 
-export const DELIVERY_STATUSES = ["pending", "sent", "retrying", "dead", "skipped", "fired", "failed", "unconfirmed"] as const;
+export const DELIVERY_STATUSES = [
+  "pending",
+  "sent",
+  "retrying",
+  "dead",
+  "skipped",
+  "fired",
+  "failed",
+  "unconfirmed",
+] as const;
 export type DeliveryStatus = (typeof DELIVERY_STATUSES)[number];
 
 // One row per event copy, destination and path. Only one non-skipped row per
@@ -296,8 +388,12 @@ export const deliveries = pgTable(
   "deliveries",
   {
     id: bigserial({ mode: "number" }).primaryKey(),
-    workspaceId: uuid().notNull().references(() => workspaces.id),
-    eventRow: bigint({ mode: "number" }).notNull().references(() => events.id, { onDelete: "cascade" }),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
+    eventRow: bigint({ mode: "number" })
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
     eventId: text().notNull(),
     destination: text().notNull(),
     path: text({ enum: ["server", "browser"] }).notNull(),
@@ -319,14 +415,22 @@ export const deliveries = pgTable(
     updatedAt: timestamp({ withTimezone: true }).notNull(),
   },
   (t) => [
-    uniqueIndex("deliveries_one_active").on(t.workspaceId, t.eventId, t.destination, t.path).where(sql`${t.status} <> 'skipped'`),
+    uniqueIndex("deliveries_one_active")
+      .on(t.workspaceId, t.eventId, t.destination, t.path)
+      .where(sql`${t.status} <> 'skipped'`),
     // What each destination has to send, so one with a long queue is never read through for another.
-    index("deliveries_to_send").on(t.workspaceId, t.destination, t.nextAt, t.id).where(sql`${t.status} in ('pending', 'retrying') and ${t.path} = 'server'`),
+    index("deliveries_to_send")
+      .on(t.workspaceId, t.destination, t.nextAt, t.id)
+      .where(sql`${t.status} in ('pending', 'retrying') and ${t.path} = 'server'`),
     // Browser deliveries still without a receipt (B30).
-    index("deliveries_unconfirmed").on(t.createdAt).where(sql`${t.status} = 'pending' and ${t.path} = 'browser'`),
+    index("deliveries_unconfirmed")
+      .on(t.createdAt)
+      .where(sql`${t.status} = 'pending' and ${t.path} = 'browser'`),
     index().on(t.workspaceId, t.destination, t.createdAt),
     // What went wrong, which is little beside what didn't.
-    index("deliveries_troubled").on(t.workspaceId, t.destination, t.updatedAt).where(sql`${t.status} in ('dead', 'failed', 'retrying')`),
+    index("deliveries_troubled")
+      .on(t.workspaceId, t.destination, t.updatedAt)
+      .where(sql`${t.status} in ('dead', 'failed', 'retrying')`),
     index().on(t.eventRow),
   ],
 );
@@ -335,7 +439,9 @@ export const deliveries = pgTable(
 export const destinationState = pgTable(
   "destination_state",
   {
-    workspaceId: uuid().notNull().references(() => workspaces.id),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
     destination: text().notNull(),
     blockedUntil: timestamp({ withTimezone: true }),
   },
@@ -346,7 +452,9 @@ export const destinationState = pgTable(
 export const destinationValues = pgTable(
   "destination_values",
   {
-    workspaceId: uuid().notNull().references(() => workspaces.id),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
     destination: text().notNull(),
     key: text().notNull(),
     values: jsonb().notNull(),
@@ -359,7 +467,9 @@ export const destinationValues = pgTable(
 export const connections = pgTable(
   "connections",
   {
-    workspaceId: uuid().notNull().references(() => workspaces.id),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
     name: text().notNull(),
     module: text().notNull(),
     secrets: text().notNull(),
@@ -389,7 +499,9 @@ export const CAN = {
 export const members = pgTable(
   "members",
   {
-    workspaceId: uuid().notNull().references(() => workspaces.id),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
     userId: text().notNull(),
     role: text({ enum: ROLES }).notNull(),
     approver: boolean().notNull().default(false),
@@ -403,7 +515,9 @@ export const members = pgTable(
 export const groupMembers = pgTable(
   "group_members",
   {
-    groupId: uuid().notNull().references(() => workspaceGroups.id, { onDelete: "cascade" }),
+    groupId: uuid()
+      .notNull()
+      .references(() => workspaceGroups.id, { onDelete: "cascade" }),
     userId: text().notNull(),
     role: text({ enum: ROLES }).notNull(),
     approver: boolean().notNull().default(false),
@@ -417,7 +531,9 @@ export const groupMembers = pgTable(
 export const groupDirectory = pgTable(
   "group_directory",
   {
-    groupId: uuid().notNull().references(() => workspaceGroups.id, { onDelete: "cascade" }),
+    groupId: uuid()
+      .notNull()
+      .references(() => workspaceGroups.id, { onDelete: "cascade" }),
     // As the identity provider writes it, a name or an id.
     name: text().notNull(),
     role: text({ enum: ROLES }).notNull(),
@@ -428,7 +544,11 @@ export const groupDirectory = pgTable(
 
 // The directory groups someone was in when they last signed in through the company, and until when
 // that is believed, which is as long as that sign-in lasts.
-export const directoryPeople = pgTable("directory_people", { userId: text().primaryKey(), groups: text().array().notNull(), until: timestamp({ withTimezone: true }).notNull() });
+export const directoryPeople = pgTable("directory_people", {
+  userId: text().primaryKey(),
+  groups: text().array().notNull(),
+  until: timestamp({ withTimezone: true }).notNull(),
+});
 
 // D49: who may be in which workspace now, and as what: their own role there, else their group's.
 // A group's owner is one whatever the workspace says.
@@ -450,7 +570,9 @@ export const apiKeys = pgTable(
   "api_keys",
   {
     id: uuid().primaryKey().defaultRandom(),
-    workspaceId: uuid().notNull().references(() => workspaces.id),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
     userId: text().notNull(),
     name: text().notNull(),
     hash: text().notNull(),
@@ -468,7 +590,9 @@ export const approvals = pgTable(
   "approvals",
   {
     id: bigserial({ mode: "number" }).primaryKey(),
-    workspaceId: uuid().notNull().references(() => workspaces.id),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
     approver: text().notNull(),
     items: jsonb().$type<Record<string, string>>().notNull(),
     at: timestamp({ withTimezone: true }).notNull(),
@@ -480,7 +604,9 @@ export const auditLog = pgTable(
   "audit_log",
   {
     id: bigserial({ mode: "number" }).primaryKey(),
-    workspaceId: uuid().notNull().references(() => workspaces.id),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
     actor: text().notNull(),
     action: text().notNull(),
     target: text(),
@@ -495,7 +621,9 @@ export const replays = pgTable(
   "replays",
   {
     id: bigserial({ mode: "number" }).primaryKey(),
-    workspaceId: uuid().notNull().references(() => workspaces.id),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
     requestedBy: text().notNull(),
     destinations: jsonb().$type<string[]>().notNull(),
     // dead: dead deliveries. range: raw log events received in [from, to).
@@ -503,12 +631,19 @@ export const replays = pgTable(
     from: timestamp({ withTimezone: true }),
     to: timestamp({ withTimezone: true }),
     force: boolean().notNull().default(false),
-    status: text({ enum: ["queued", "running", "done", "failed"] }).notNull().default("queued"),
+    status: text({ enum: ["queued", "running", "done", "failed"] })
+      .notNull()
+      .default("queued"),
     report: jsonb(),
     createdAt: timestamp({ withTimezone: true }).notNull(),
     finishedAt: timestamp({ withTimezone: true }),
   },
-  (t) => [index().on(t.workspaceId, t.createdAt), index("replays_queued").on(t.id).where(sql`${t.status} = 'queued'`)],
+  (t) => [
+    index().on(t.workspaceId, t.createdAt),
+    index("replays_queued")
+      .on(t.id)
+      .where(sql`${t.status} = 'queued'`),
+  ],
 );
 
 // B131: a threshold on a destination's dead deliveries or an event's volume.
@@ -516,7 +651,9 @@ export const alertRules = pgTable(
   "alert_rules",
   {
     id: uuid().primaryKey().defaultRandom(),
-    workspaceId: uuid().notNull().references(() => workspaces.id),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
     name: text().notNull(),
     // drop, waste and goal watch the numbers, once a day (B334).
     kind: text({ enum: ["dead", "volume", "silence", "drop", "waste", "goal"] }).notNull(),
@@ -527,7 +664,10 @@ export const alertRules = pgTable(
     window: text().notNull(),
     threshold: integer().notNull(),
     direction: text({ enum: ["above", "below"] }).notNull(),
-    emails: text().array().notNull().default(sql`'{}'::text[]`),
+    emails: text()
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
     // A Slack or Discord webhook URL is a credential, so it is sealed like one (B124).
     slack: text(),
     slackHint: text(),
@@ -547,7 +687,9 @@ export const alertRules = pgTable(
 export const goals = pgTable(
   "goals",
   {
-    workspaceId: uuid().notNull().references(() => workspaces.id),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
     measure: text({ enum: ["sales", "orders", "leads", "won", "order_cost", "lead_cost"] }).notNull(),
     amount: doublePrecision().notNull(),
     currency: text(),
@@ -560,8 +702,13 @@ export const goals = pgTable(
 
 // B254: a workspace's weekly summary: who gets it, and when. next_at is when the worker sends it.
 export const summaries = pgTable("summaries", {
-  workspaceId: uuid().primaryKey().references(() => workspaces.id),
-  emails: text().array().notNull().default(sql`'{}'::text[]`),
+  workspaceId: uuid()
+    .primaryKey()
+    .references(() => workspaces.id),
+  emails: text()
+    .array()
+    .notNull()
+    .default(sql`'{}'::text[]`),
   // Sealed, as an alert's is.
   webhook: text(),
   webhookHint: text(),
@@ -582,17 +729,29 @@ export const alerts = pgTable(
   "alerts",
   {
     id: bigserial({ mode: "number" }).primaryKey(),
-    workspaceId: uuid().notNull().references(() => workspaces.id),
-    ruleId: uuid().notNull().references(() => alertRules.id, { onDelete: "cascade" }),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
+    ruleId: uuid()
+      .notNull()
+      .references(() => alertRules.id, { onDelete: "cascade" }),
     openedAt: timestamp({ withTimezone: true }).notNull(),
     closedAt: timestamp({ withTimezone: true }),
     value: integer().notNull(),
     message: text().notNull(),
     // What it told of, so another of the same kind is told too (B334).
-    about: text().array().notNull().default(sql`'{}'::text[]`),
+    about: text()
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
     notified: jsonb(),
   },
-  (t) => [index().on(t.workspaceId, t.openedAt), uniqueIndex("alerts_one_open").on(t.ruleId).where(sql`${t.closedAt} is null`)],
+  (t) => [
+    index().on(t.workspaceId, t.openedAt),
+    uniqueIndex("alerts_one_open")
+      .on(t.ruleId)
+      .where(sql`${t.closedAt} is null`),
+  ],
 );
 
 // What a browser part reported, waiting to be matched to its delivery (B30).
@@ -601,7 +760,9 @@ export const alerts = pgTable(
 export const cspReports = pgTable(
   "csp_reports",
   {
-    workspaceId: uuid().notNull().references(() => workspaces.id),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
     destination: text().notNull(),
     host: text().notNull(),
     directive: text().notNull(),
@@ -615,7 +776,9 @@ export const cspReports = pgTable(
 export const violations = pgTable(
   "violations",
   {
-    workspaceId: uuid().notNull().references(() => workspaces.id),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
     event: text().notNull(),
     rule: text().notNull(),
     day: date({ mode: "string" }).notNull(),
@@ -633,7 +796,9 @@ export const receipts = pgTable(
   "receipts",
   {
     id: bigserial({ mode: "number" }).primaryKey(),
-    workspaceId: uuid().notNull().references(() => workspaces.id),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
     eventId: text().notNull(),
     destination: text().notNull(),
     outcome: text({ enum: ["fired", "failed"] }).notNull(),
@@ -647,7 +812,9 @@ export const receipts = pgTable(
 export const checklist = pgTable(
   "checklist",
   {
-    workspaceId: uuid().notNull().references(() => workspaces.id),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
     item: text().notNull(),
     satisfiedAt: timestamp({ withTimezone: true }),
     lastSeenAt: timestamp({ withTimezone: true }),
@@ -660,7 +827,9 @@ export const installLinks = pgTable(
   "install_links",
   {
     id: uuid().primaryKey().defaultRandom(),
-    workspaceId: uuid().notNull().references(() => workspaces.id),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
     hash: text().notNull(),
     platform: text(),
     createdBy: text().notNull(),
@@ -675,7 +844,9 @@ export const notes = pgTable(
   "notes",
   {
     id: uuid().primaryKey().defaultRandom(),
-    workspaceId: uuid().notNull().references(() => workspaces.id),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
     day: date({ mode: "string" }).notNull(),
     text: text().notNull(),
     by: text().notNull(),
@@ -690,7 +861,9 @@ export const shares = pgTable(
   "shares",
   {
     id: uuid().primaryKey().defaultRandom(),
-    workspaceId: uuid().notNull().references(() => workspaces.id),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
     name: text().notNull(),
     hash: text().notNull(),
     sealed: text().notNull(),
@@ -711,7 +884,9 @@ export const landingPages = pgTable(
   "landing_pages",
   {
     id: uuid().primaryKey().defaultRandom(),
-    workspaceId: uuid().notNull().references(() => workspaces.id),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
     name: text().notNull(),
     url: text().notNull(),
     site: text().notNull(),
@@ -727,7 +902,9 @@ export const landingPages = pgTable(
 export const leadMarks = pgTable(
   "lead_marks",
   {
-    workspaceId: uuid().notNull().references(() => workspaces.id),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
     eventId: text().notNull(),
     person: text().notNull(),
     status: text({ enum: ["new", "good", "bad", "won"] }).notNull(),
@@ -738,17 +915,32 @@ export const leadMarks = pgTable(
     sendAt: timestamp({ withTimezone: true }),
     sent: text(),
   },
-  (t) => [primaryKey({ columns: [t.workspaceId, t.eventId] }), index().on(t.sendAt), index().on(t.workspaceId, t.person)],
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.eventId] }),
+    index().on(t.sendAt),
+    index().on(t.workspaceId, t.person),
+  ],
 );
 // An event someone here took back. It counts for nothing in the numbers, and whoever was told keeps it.
-export const withdrawnEvents = pgTable("withdrawn_events", { workspaceId: uuid().notNull().references(() => workspaces.id), eventId: text().notNull() }, (t) => [primaryKey({ columns: [t.workspaceId, t.eventId] })]);
+export const withdrawnEvents = pgTable(
+  "withdrawn_events",
+  {
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
+    eventId: text().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.eventId] })],
+);
 
 // B338: a filter someone named, to pick again. For everyone in the workspace.
 export const savedFilters = pgTable(
   "saved_filters",
   {
     id: uuid().primaryKey().defaultRandom(),
-    workspaceId: uuid().notNull().references(() => workspaces.id),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
     name: text().notNull(),
     only: jsonb().$type<Record<string, string>>().notNull(),
     createdBy: text().notNull(),
@@ -762,7 +954,9 @@ export const shortLinks = pgTable(
   "short_links",
   {
     id: uuid().primaryKey().defaultRandom(),
-    workspaceId: uuid().notNull().references(() => workspaces.id),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
     code: text().notNull(),
     base: text().notNull(),
     name: text().notNull(),
@@ -779,8 +973,12 @@ export const pageTests = pgTable(
   "page_tests",
   {
     id: uuid().primaryKey().defaultRandom(),
-    workspaceId: uuid().notNull().references(() => workspaces.id),
-    linkId: uuid().notNull().references(() => shortLinks.id, { onDelete: "cascade" }),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
+    linkId: uuid()
+      .notNull()
+      .references(() => shortLinks.id, { onDelete: "cascade" }),
     name: text().notNull(),
     a: text().notNull(),
     b: text().notNull(),
@@ -795,8 +993,12 @@ export const pageTests = pgTable(
 export const shortLinkDays = pgTable(
   "short_link_days",
   {
-    workspaceId: uuid().notNull().references(() => workspaces.id),
-    linkId: uuid().notNull().references(() => shortLinks.id, { onDelete: "cascade" }),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
+    linkId: uuid()
+      .notNull()
+      .references(() => shortLinks.id, { onDelete: "cascade" }),
     day: date({ mode: "string" }).notNull(),
     clicks: integer().notNull().default(0),
   },
@@ -809,9 +1011,13 @@ export const taggerSessions = pgTable(
   "tagger_sessions",
   {
     id: uuid().primaryKey().defaultRandom(),
-    workspaceId: uuid().notNull().references(() => workspaces.id),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
     userId: text().notNull(),
-    sourceId: uuid().notNull().references(() => sources.id),
+    sourceId: uuid()
+      .notNull()
+      .references(() => sources.id),
     origin: text().notNull(),
     mode: text({ enum: ["test", "tag"] }).notNull(),
     // The event being set up (B261), chosen in the console.
@@ -832,7 +1038,9 @@ export const profiles = pgTable(
   "profiles",
   {
     id: uuid().primaryKey().defaultRandom(),
-    workspaceId: uuid().notNull().references(() => workspaces.id),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
     createdAt: timestamp({ withTimezone: true }).notNull(),
     // Creation order, which decides the older profile even within one batch.
     seq: bigserial({ mode: "number" }).notNull(),
@@ -847,7 +1055,9 @@ export const profiles = pgTable(
 export const identifiers = pgTable(
   "identifiers",
   {
-    workspaceId: uuid().notNull().references(() => workspaces.id),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
     type: text().notNull(),
     value: text().notNull(),
     profileId: uuid().notNull(),
@@ -863,7 +1073,9 @@ export const identifiers = pgTable(
 export const keptApart = pgTable(
   "kept_apart",
   {
-    workspaceId: uuid().notNull().references(() => workspaces.id),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
     a: uuid().notNull(),
     b: uuid().notNull(),
     by: text().notNull(),
@@ -876,7 +1088,9 @@ export const keptApart = pgTable(
 export const refusedLinks = pgTable(
   "refused_links",
   {
-    workspaceId: uuid().notNull().references(() => workspaces.id),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
     aType: text().notNull(),
     aValue: text().notNull(),
     bType: text().notNull(),
@@ -893,7 +1107,9 @@ export const refusedLinks = pgTable(
 export const traits = pgTable(
   "traits",
   {
-    workspaceId: uuid().notNull().references(() => workspaces.id),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
     profileId: uuid().notNull(),
     name: text().notNull(),
     value: jsonb().notNull(),
@@ -907,7 +1123,9 @@ export const traits = pgTable(
 export const profileConsent = pgTable(
   "profile_consent",
   {
-    workspaceId: uuid().notNull().references(() => workspaces.id),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
     profileId: uuid().notNull(),
     purpose: text().notNull(),
     granted: boolean().notNull(),
@@ -921,7 +1139,9 @@ export const profileConsent = pgTable(
 export const profileClickIds = pgTable(
   "profile_click_ids",
   {
-    workspaceId: uuid().notNull().references(() => workspaces.id),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
     profileId: uuid().notNull(),
     type: text().notNull(),
     value: text().notNull(),
@@ -936,7 +1156,9 @@ export const visits = pgTable(
   "visits",
   {
     id: bigserial({ mode: "number" }).primaryKey(),
-    workspaceId: uuid().notNull().references(() => workspaces.id),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
     person: text().notNull(),
     at: timestamp({ withTimezone: true }).notNull(),
     until: timestamp({ withTimezone: true }).notNull(),
@@ -972,7 +1194,9 @@ export const visits = pgTable(
 export const rollups = pgTable(
   "rollups",
   {
-    workspaceId: uuid().notNull().references(() => workspaces.id),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
     profileId: uuid().notNull(),
     event: text().notNull(),
     day: date().notNull(),
@@ -982,7 +1206,10 @@ export const rollups = pgTable(
     count: integer().notNull(),
     valueSum: doublePrecision().notNull().default(0),
   },
-  (t) => [primaryKey({ columns: [t.workspaceId, t.profileId, t.event, t.day, t.dims, t.currency] }), index().on(t.workspaceId, t.event, t.day)],
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.profileId, t.event, t.day, t.dims, t.currency] }),
+    index().on(t.workspaceId, t.event, t.day),
+  ],
 );
 
 // D12: one key per identifier, for its raw log lines' personal fields. Deleted on erasure.
@@ -990,7 +1217,9 @@ export const rollups = pgTable(
 export const identifierKeys = pgTable(
   "identifier_keys",
   {
-    workspaceId: uuid().notNull().references(() => workspaces.id),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
     hash: text().notNull(),
     id: uuid().notNull().defaultRandom().unique(),
     key: text().notNull(),
@@ -1003,7 +1232,9 @@ export const identifierKeys = pgTable(
 export const suppressions = pgTable(
   "suppressions",
   {
-    workspaceId: uuid().notNull().references(() => workspaces.id),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
     hash: text().notNull(),
     type: text().notNull(),
     requestId: uuid(),
@@ -1018,12 +1249,16 @@ export const privacyRequests = pgTable(
   "privacy_requests",
   {
     id: uuid().primaryKey().defaultRandom(),
-    workspaceId: uuid().notNull().references(() => workspaces.id),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
     kind: text({ enum: ["erase", "export"] }).notNull(),
     type: text().notNull(),
     value: text(),
     actor: text().notNull(),
-    status: text({ enum: ["queued", "running", "done", "failed"] }).notNull().default("queued"),
+    status: text({ enum: ["queued", "running", "done", "failed"] })
+      .notNull()
+      .default("queued"),
     report: jsonb(),
     // An export's file, removed once fetched.
     file: jsonb(),
@@ -1038,7 +1273,9 @@ export const privacyRequests = pgTable(
 export const warehouseState = pgTable(
   "warehouse_state",
   {
-    workspaceId: uuid().notNull().references(() => workspaces.id),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
     destination: text().notNull(),
     since: timestamp({ withTimezone: true }).notNull(),
     scannedThrough: timestamp({ withTimezone: true }),
@@ -1055,7 +1292,9 @@ export const warehouseState = pgTable(
 export const warehouseFiles = pgTable(
   "warehouse_files",
   {
-    workspaceId: uuid().notNull().references(() => workspaces.id),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
     destination: text().notNull(),
     key: text().notNull(),
     hour: timestamp({ withTimezone: true }).notNull(),
@@ -1074,7 +1313,9 @@ export const warehouseFiles = pgTable(
 export const audienceState = pgTable(
   "audience_state",
   {
-    workspaceId: uuid().notNull().references(() => workspaces.id),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
     audience: text().notNull(),
     evaluatedAt: timestamp({ withTimezone: true }),
     size: integer().notNull().default(0),
@@ -1088,7 +1329,9 @@ export const audienceState = pgTable(
 export const audienceMembers = pgTable(
   "audience_members",
   {
-    workspaceId: uuid().notNull().references(() => workspaces.id),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
     audience: text().notNull(),
     profileId: uuid().notNull(),
     joinedAt: timestamp({ withTimezone: true }).notNull(),
@@ -1101,7 +1344,9 @@ export const audienceMembers = pgTable(
 export const audienceSyncs = pgTable(
   "audience_syncs",
   {
-    workspaceId: uuid().notNull().references(() => workspaces.id),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
     audience: text().notNull(),
     destination: text().notNull(),
     listId: text(),
@@ -1119,7 +1364,9 @@ export const audienceSyncs = pgTable(
 export const audienceSent = pgTable(
   "audience_sent",
   {
-    workspaceId: uuid().notNull().references(() => workspaces.id),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
     audience: text().notNull(),
     destination: text().notNull(),
     profileId: uuid().notNull(),
@@ -1132,7 +1379,9 @@ export const audienceSent = pgTable(
 export const traitQueryState = pgTable(
   "trait_query_state",
   {
-    workspaceId: uuid().notNull().references(() => workspaces.id),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
     query: text().notNull(),
     lastRunAt: timestamp({ withTimezone: true }),
     rows: integer(),
@@ -1149,7 +1398,9 @@ export const traitQueryState = pgTable(
 export const plugins = pgTable("plugins", {
   package: text().primaryKey(),
   // A packed plugin, or a tool file with no code (D40). Both are kept in plugin_files.
-  kind: text({ enum: ["file", "tool"] }).notNull().default("file"),
+  kind: text({ enum: ["file", "tool"] })
+    .notNull()
+    .default("file"),
   version: text().notNull(),
   integrity: text().notNull(),
   modules: jsonb().notNull(),
@@ -1175,14 +1426,18 @@ export const plugins = pgTable("plugins", {
 const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
 // The file itself, apart from plugins as every process reads those every few seconds.
 export const pluginFiles = pgTable("plugin_files", {
-  package: text().primaryKey().references(() => plugins.package, { onDelete: "cascade" }),
+  package: text()
+    .primaryKey()
+    .references(() => plugins.package, { onDelete: "cascade" }),
   body: bytea().notNull(),
 });
 // The versions a plugin had before, whole, so an admin can go back to one (B290). The last three.
 export const pluginVersions = pgTable(
   "plugin_versions",
   {
-    package: text().notNull().references(() => plugins.package, { onDelete: "cascade" }),
+    package: text()
+      .notNull()
+      .references(() => plugins.package, { onDelete: "cascade" }),
     integrity: text().notNull(),
     version: text().notNull(),
     modules: jsonb().notNull(),
@@ -1197,7 +1452,11 @@ export const pluginVersions = pgTable(
 );
 
 // B297: wrong tries to sign in, by hashed address and account.
-export const signInTries = pgTable("sign_in_tries", { key: text().primaryKey(), count: integer().notNull(), startedAt: timestamp({ withTimezone: true }).notNull() }, (t) => [index().on(t.startedAt)]);
+export const signInTries = pgTable(
+  "sign_in_tries",
+  { key: text().primaryKey(), count: integer().notNull(), startedAt: timestamp({ withTimezone: true }).notNull() },
+  (t) => [index().on(t.startedAt)],
+);
 
 // B300: what was done to the install itself and to who may use it. For the whole instance, so no
 // workspace and no row policy. A workspace's own changes are in its audit log.
@@ -1234,4 +1493,9 @@ export const logStream = pgTable("log_stream", {
 });
 
 // What an admin decides for the whole install, one row a setting.
-export const instanceSettings = pgTable("instance_settings", { key: text().primaryKey(), value: jsonb().notNull(), updatedBy: text().notNull(), updatedAt: timestamp({ withTimezone: true }).notNull() });
+export const instanceSettings = pgTable("instance_settings", {
+  key: text().primaryKey(),
+  value: jsonb().notNull(),
+  updatedBy: text().notNull(),
+  updatedAt: timestamp({ withTimezone: true }).notNull(),
+});

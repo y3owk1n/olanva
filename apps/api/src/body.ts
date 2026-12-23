@@ -9,6 +9,11 @@ export async function body<S extends z.ZodType>(req: Request, schema: S): Promis
     throw new ApiError(400, "the body must be JSON");
   }
   const r = schema.safeParse(raw);
-  if (!r.success) throw new ApiError(400, "the request is not valid", r.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })));
+  if (!r.success)
+    throw new ApiError(
+      400,
+      "the request is not valid",
+      r.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })),
+    );
   return r.data;
 }

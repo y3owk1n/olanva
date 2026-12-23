@@ -1,7 +1,12 @@
 // ol_id and ol_consent (prd/architecture.md, Cookies). Dependency free so the
 // collector and the server SDK share it in any runtime.
 
-export type ClickIds = Partial<Record<"gclid" | "gbraid" | "wbraid" | "fbclid" | "ttclid" | "msclkid" | "li_fat_id" | "ScCid" | "epik" | "oppref", string>>;
+export type ClickIds = Partial<
+  Record<
+    "gclid" | "gbraid" | "wbraid" | "fbclid" | "ttclid" | "msclkid" | "li_fat_id" | "ScCid" | "epik" | "oppref",
+    string
+  >
+>;
 
 export type OlId = {
   a: string;
@@ -53,7 +58,11 @@ export function decodeOlConsent(raw: string | undefined): OlConsent | undefined 
 
 // Every value a cookie was sent with. One set for a host and one for its domain both come.
 export function cookieValues(header: string | null | undefined, name: string): string[] {
-  return (header ?? "").split(";").flatMap((part) => (part.slice(0, part.indexOf("=")).trim() === name ? [part.slice(part.indexOf("=") + 1).trim()] : []));
+  return (header ?? "")
+    .split(";")
+    .flatMap((part) =>
+      part.slice(0, part.indexOf("=")).trim() === name ? [part.slice(part.indexOf("=") + 1).trim()] : [],
+    );
 }
 
 export function parseCookies(header: string | null | undefined): Record<string, string> {
@@ -77,7 +86,12 @@ export function parseCookies(header: string | null | undefined): Record<string, 
 // The vendor cookies a site's pages set, as vendors take them on their server APIs (B20, B41).
 export function vendorCookies(cookies: Record<string, string>): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const [k, v] of Object.entries(cookies)) if (["_fbp", "_fbc", "_ttp", "_scid", "_epik", "__obref", "__oppref", "_ga", "_gcl_aw"].includes(k) || k.startsWith("_ga_")) out[k] = v;
+  for (const [k, v] of Object.entries(cookies))
+    if (
+      ["_fbp", "_fbc", "_ttp", "_scid", "_epik", "__obref", "__oppref", "_ga", "_gcl_aw"].includes(k) ||
+      k.startsWith("_ga_")
+    )
+      out[k] = v;
   return out;
 }
 

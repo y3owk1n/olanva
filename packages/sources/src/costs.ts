@@ -4,14 +4,41 @@ import { amountOf, dayOrderOf, decimalOf, momentOf } from "./reading.js";
 
 // B272: what ads cost, from the file an ad tool exports. Exports carry lines above the column
 // names, a total below the rows, tabs for commas and the currency in a column's name.
-export const PLATFORMS = ["google", "meta", "linkedin", "tiktok", "microsoft", "pinterest", "snapchat", "openai", "other"] as const;
+export const PLATFORMS = [
+  "google",
+  "meta",
+  "linkedin",
+  "tiktok",
+  "microsoft",
+  "pinterest",
+  "snapchat",
+  "openai",
+  "other",
+] as const;
 // The channel its ads count under. Another place's cost has none of the usual ones.
-export const CHANNEL: Record<(typeof PLATFORMS)[number], string> = { google: "Paid search", microsoft: "Paid search", openai: "Paid search", meta: "Paid social", linkedin: "Paid social", tiktok: "Paid social", pinterest: "Paid social", snapchat: "Paid social", other: "Other campaigns" };
+export const CHANNEL: Record<(typeof PLATFORMS)[number], string> = {
+  google: "Paid search",
+  microsoft: "Paid search",
+  openai: "Paid search",
+  meta: "Paid social",
+  linkedin: "Paid social",
+  tiktok: "Paid social",
+  pinterest: "Paid social",
+  snapchat: "Paid social",
+  other: "Other campaigns",
+};
 
 // Every role a column can have, with the names tools give it, the surest first.
 const ROLES = {
-  campaign: [/^campaign( name)?$/i, /campaign name/i, /^campaign(?!.*(id|status|type|group|objective|budget|start|end))/i],
-  cost: [/^(amount spent|total spent|spend|spent|cost|total cost)( *\([^)]*\))?$/i, /^(amount spent|total spent|spend|spent|cost)\b(?!.*(per |\/|result|click|conv))/i],
+  campaign: [
+    /^campaign( name)?$/i,
+    /campaign name/i,
+    /^campaign(?!.*(id|status|type|group|objective|budget|start|end))/i,
+  ],
+  cost: [
+    /^(amount spent|total spent|spend|spent|cost|total cost)( *\([^)]*\))?$/i,
+    /^(amount spent|total spent|spend|spent|cost)\b(?!.*(per |\/|result|click|conv))/i,
+  ],
   day: [/^(day|date|by day|gregorian date|time ?period)$/i, /^(reporting starts|start date.*)$/i],
   until: [/^(reporting ends|end date.*)$/i],
   id: [/^campaign[ _]?id$/i],
@@ -30,12 +57,27 @@ export const costSpec = z.object({
   // Which column holds what. Left out, it is read from the columns' names.
   columns: z.partialRecord(z.enum(roleKeys), z.string()).optional(),
   // For a file that doesn't say.
-  currency: z.string().regex(/^[A-Z]{3}$/, "a three letter currency, such as USD").optional(),
+  currency: z
+    .string()
+    .regex(/^[A-Z]{3}$/, "a three letter currency, such as USD")
+    .optional(),
   dates: z.enum(["dmy", "mdy"]).optional(),
-  period: z.object({ from: day, to: day }).refine((p) => p.from <= p.to, "The last day is before the first").refine((p) => (Date.parse(p.to) - Date.parse(p.from)) / DAY < LONGEST, `At most ${LONGEST} days`).optional(),
+  period: z
+    .object({ from: day, to: day })
+    .refine((p) => p.from <= p.to, "The last day is before the first")
+    .refine((p) => (Date.parse(p.to) - Date.parse(p.from)) / DAY < LONGEST, `At most ${LONGEST} days`)
+    .optional(),
 });
 export type CostSpec = z.infer<typeof costSpec>;
-export type CostRow = { day: string; campaignId: string; campaign: string; spend: number; currency: string; clicks: number; impressions: number };
+export type CostRow = {
+  day: string;
+  campaignId: string;
+  campaign: string;
+  spend: number;
+  currency: string;
+  clicks: number;
+  impressions: number;
+};
 export type CostFile = {
   header: string[];
   columns: Partial<Record<CostRole, string>>;
@@ -62,11 +104,23 @@ export function spread(from: string, to: string, n: number): [day: string, part:
 
 export function readCosts(text: string, spec: CostSpec): CostFile {
   const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/, 40);
-  const comma = [",", "\t", ";"].map((c) => ({ c, n: Math.max(...lines.map((l) => l.split(c).length)) })).sort((a, b) => b.n - a.n)[0]!.c;
+  const comma = [",", "\t", ";"]
+    .map((c) => ({ c, n: Math.max(...lines.map((l) => l.split(c).length)) }))
+    .sort((a, b) => b.n - a.n)[0]!.c;
   const all = parseCsv(text, comma).map((r) => r.map((x) => x.trim()));
-  const find = (row: string[], role: CostRole) => ROLES[role].reduce<string | undefined>((hit, like) => hit ?? row.find((c) => like.test(c)), undefined);
+  const find = (row: string[], role: CostRole) =>
+    ROLES[role].reduce<string | undefined>((hit, like) => hit ?? row.find((c) => like.test(c)), undefined);
   // The column names are on the first line that has both a campaign and a cost.
-  const at = Math.max(0, all.slice(0, 40).findIndex((r) => (spec.columns?.campaign && spec.columns.cost ? r.includes(spec.columns.campaign) && r.includes(spec.columns.cost) : find(r, "campaign") && find(r, "cost"))));
+  const at = Math.max(
+    0,
+    all
+      .slice(0, 40)
+      .findIndex((r) =>
+        spec.columns?.campaign && spec.columns.cost
+          ? r.includes(spec.columns.campaign) && r.includes(spec.columns.cost)
+          : find(r, "campaign") && find(r, "cost"),
+      ),
+  );
   const header = all[at] ?? [];
   const columns: CostFile["columns"] = {};
   for (const role of roleKeys) {
@@ -122,7 +176,15 @@ export function readCosts(text: string, spec: CostSpec): CostFile {
       const id = of(r, "id") || campaign;
       const days = from && to ? spread(from, to, 1) : [["", 1] as [string, number]];
       for (const [d, part] of days) {
-        const x = rows.get(`${d}\n${id}`) ?? { day: d, campaignId: id, campaign, spend: 0, currency: currency ?? "", clicks: 0, impressions: 0 };
+        const x = rows.get(`${d}\n${id}`) ?? {
+          day: d,
+          campaignId: id,
+          campaign,
+          spend: 0,
+          currency: currency ?? "",
+          clicks: 0,
+          impressions: 0,
+        };
         if (x.currency !== (currency ?? "")) return skip("the same campaign and day is in another currency above");
         x.spend += spend * part;
         x.clicks += clicks * part;
@@ -131,5 +193,14 @@ export function readCosts(text: string, spec: CostSpec): CostFile {
       }
     });
   if (bare || (!rows.size && !fallback && !columns.currency)) needs.push("currency");
-  return { header: header.filter(Boolean), columns, needs, ask: needs.includes("dates") ? said.ask! : null, currency: fallback, said: !!(columns.currency || named), rows: [...rows.values()], skipped };
+  return {
+    header: header.filter(Boolean),
+    columns,
+    needs,
+    ask: needs.includes("dates") ? said.ask! : null,
+    currency: fallback,
+    said: !!(columns.currency || named),
+    rows: [...rows.values()],
+    skipped,
+  };
 }

@@ -6,9 +6,26 @@ import { TextField } from "@/components/text-field";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
-import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemSeparator, ItemTitle } from "@/components/ui/item";
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemMedia,
+  ItemSeparator,
+  ItemTitle,
+} from "@/components/ui/item";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { call, type MemberRow, type Role } from "@/lib/api";
@@ -26,9 +43,22 @@ const approves = (role: Role) => role === "owner" || role === "marketer";
 const today = () => new Date().toLocaleDateString("en-CA");
 const dayOf = (until: string | null) => (until ? new Date(until).toLocaleDateString("en-CA") : "");
 const endOf = (day: string) => (day ? new Date(`${day}T23:59:59`).toISOString() : null);
-const shown = (until: string) => new Date(until).toLocaleDateString("en", { day: "numeric", month: "short", year: "numeric" });
+const shown = (until: string) =>
+  new Date(until).toLocaleDateString("en", { day: "numeric", month: "short", year: "numeric" });
 
-export function AccessList({ people, edit, place, save, remove }: { people: MemberRow[]; edit: boolean; place: string; save: Save; remove: (m: MemberRow) => void }) {
+export function AccessList({
+  people,
+  edit,
+  place,
+  save,
+  remove,
+}: {
+  people: MemberRow[];
+  edit: boolean;
+  place: string;
+  save: Save;
+  remove: (m: MemberRow) => void;
+}) {
   return (
     <ItemGroup aria-label="People" className="rounded-xl border bg-card">
       {people.map((m, i) => {
@@ -41,12 +71,17 @@ export function AccessList({ people, edit, place, save, remove }: { people: Memb
             <Item className="rounded-none">
               <ItemMedia>
                 <Avatar className="size-9">
-                  <AvatarFallback className="bg-secondary text-xs font-medium">{(m.name || m.email).slice(0, 2).toUpperCase()}</AvatarFallback>
+                  <AvatarFallback className="bg-secondary text-xs font-medium">
+                    {(m.name || m.email).slice(0, 2).toUpperCase()}
+                  </AvatarFallback>
                 </Avatar>
               </ItemMedia>
               <ItemContent className="min-w-0 basis-40">
                 <ItemTitle>{m.name}</ItemTitle>
-                <ItemDescription className="truncate">{m.email}{m.group && `, through ${m.group}${m.directory ? ", by the directory" : ""}`}</ItemDescription>
+                <ItemDescription className="truncate">
+                  {m.email}
+                  {m.group && `, through ${m.group}${m.directory ? ", by the directory" : ""}`}
+                </ItemDescription>
               </ItemContent>
               <ItemActions className="flex-wrap gap-3">
                 <Ends m={m} disabled={fixed} onChange={(until) => void save({ ...given, until })} />
@@ -63,7 +98,11 @@ export function AccessList({ people, edit, place, save, remove }: { people: Memb
                   </SelectContent>
                 </Select>
                 <label className="flex items-center gap-2 text-sm">
-                  <Checkbox checked={m.approver} disabled={fixed || !approves(m.role)} onCheckedChange={(on) => void save({ ...given, approver: on === true })} />
+                  <Checkbox
+                    checked={m.approver}
+                    disabled={fixed || !approves(m.role)}
+                    onCheckedChange={(on) => void save({ ...given, approver: on === true })}
+                  />
                   Approver
                 </label>
                 {edit && !m.group && (
@@ -83,13 +122,26 @@ export function AccessList({ people, edit, place, save, remove }: { people: Memb
 }
 
 // Said only when there is an end, and else a quiet button to set one.
-function Ends({ m, disabled, onChange }: { m: MemberRow; disabled: boolean; onChange: (until: string | null) => void }) {
+function Ends({
+  m,
+  disabled,
+  onChange,
+}: {
+  m: MemberRow;
+  disabled: boolean;
+  onChange: (until: string | null) => void;
+}) {
   const [open, setOpen] = useState(false);
   if (disabled) return m.until ? <span className="text-sm text-muted-foreground">Until {shown(m.until)}</span> : null;
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="sm" className={m.until ? "" : "text-muted-foreground"} aria-label={`When access ends for ${m.email}`}>
+        <Button
+          variant="ghost"
+          size="sm"
+          className={m.until ? "" : "text-muted-foreground"}
+          aria-label={`When access ends for ${m.email}`}
+        >
           <CalendarClock /> {m.until ? `Until ${shown(m.until)}` : "No end"}
         </Button>
       </PopoverTrigger>
@@ -140,7 +192,12 @@ export function AddPerson({ place, note, save }: { place: string; note?: string;
         return showError(err);
       }
     }
-    const added = await save({ email, role, approver: f.get("approver") === "on", until: endOf(String(f.get("until") ?? "")) });
+    const added = await save({
+      email,
+      role,
+      approver: f.get("approver") === "on",
+      until: endOf(String(f.get("until") ?? "")),
+    });
     // The account exists now, so its password is shown even when adding it here failed.
     if (password) setMade({ email, password, added });
     else if (added) setOpen(false);
@@ -158,14 +215,21 @@ export function AddPerson({ place, note, save }: { place: string; note?: string;
       </DialogTrigger>
       <DialogContent>
         {made ? (
-          <OneTime title={made.added ? `${made.email} can sign in` : `${made.email} has an account but is not in ${place}`} email={made.email} password={made.password} note={made.added ? undefined : "Add them again with the name left empty."} />
+          <OneTime
+            title={made.added ? `${made.email} can sign in` : `${made.email} has an account but is not in ${place}`}
+            email={made.email}
+            password={made.password}
+            note={made.added ? undefined : "Add them again with the name left empty."}
+          />
         ) : (
           <form onSubmit={submit} className="grid gap-4">
             <DialogHeader>
               <DialogTitle>Add a person</DialogTitle>
               <DialogDescription>
                 {note && `${note} `}
-                {admin ? "Give a name to make a new account. Leave it empty to add someone who already has one." : "They need an Olanva account first. An instance admin makes accounts."}
+                {admin
+                  ? "Give a name to make a new account. Leave it empty to add someone who already has one."
+                  : "They need an Olanva account first. An instance admin makes accounts."}
               </DialogDescription>
             </DialogHeader>
             <TextField label="Email" name="email" type="email" required />
@@ -185,7 +249,13 @@ export function AddPerson({ place, note, save }: { place: string; note?: string;
                 </SelectContent>
               </Select>
             </Field>
-            <TextField label="Last day, if it ends" name="until" type="date" min={today()} hint="For a contractor or an agency. Leave it empty for someone who stays." />
+            <TextField
+              label="Last day, if it ends"
+              name="until"
+              type="date"
+              min={today()}
+              hint="For a contractor or an agency. Leave it empty for someone who stays."
+            />
             {approves(role) && (
               <Field orientation="horizontal">
                 <Checkbox id="member-approver" name="approver" />

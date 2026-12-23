@@ -15,7 +15,19 @@ const PLACES: { to: string; label: string; admin?: true; several?: true }[] = [
 ];
 
 // Pages outside a workspace: every workspace, and every tool.
-export function Bare({ email, title, lede, action, children }: { email: string; title: ReactNode; lede?: ReactNode; action?: ReactNode; children: ReactNode }) {
+export function Bare({
+  email,
+  title,
+  lede,
+  action,
+  children,
+}: {
+  email: string;
+  title: ReactNode;
+  lede?: ReactNode;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
   const admin = useMe().data?.instanceAdmin ?? false;
   const several = (useWorkspaces().data?.length ?? 0) > 1;
   // B289: newer versions waiting for an admin.

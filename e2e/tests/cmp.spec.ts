@@ -69,8 +69,17 @@ const sites = new Map<string, Site>();
 test.beforeAll(async () => {
   for (const [name, c] of Object.entries(CMPS)) {
     const site = await startSite();
-    await seedConfig(site.t.db, site.workspaceId, 1, { v: 1, consent: { purposes: ["analytics", "marketing"], adapter: c.adapter } }, new Date(Date.now() - 1000));
-    site.files.set("/", { type: "text/html", body: `<!doctype html><title>Shop</title><script>${c.stub}</script>${snippet(site.writeKey)}` });
+    await seedConfig(
+      site.t.db,
+      site.workspaceId,
+      1,
+      { v: 1, consent: { purposes: ["analytics", "marketing"], adapter: c.adapter } },
+      new Date(Date.now() - 1000),
+    );
+    site.files.set("/", {
+      type: "text/html",
+      body: `<!doctype html><title>Shop</title><script>${c.stub}</script>${snippet(site.writeKey)}`,
+    });
     site.files.set("/next", site.files.get("/")!);
     sites.set(name, site);
   }
@@ -83,10 +92,15 @@ for (const [name, c] of Object.entries(CMPS)) {
   test(`B53 ${name} state read from the page maps to purposes through the configured adapter`, async ({ page }) => {
     const site = sites.get(name)!;
     // The answer that grants analytics.
-    const granted = page.waitForResponse((r) => r.url().endsWith("/v1/consent") && JSON.parse(r.request().postData() ?? "{}").purposes?.includes("analytics"));
+    const granted = page.waitForResponse(
+      (r) =>
+        r.url().endsWith("/v1/consent") && JSON.parse(r.request().postData() ?? "{}").purposes?.includes("analytics"),
+    );
     await page.goto(site.origin);
     await granted;
-    const id = await page.evaluate(() => (window as unknown as { olanva: { track(e: string): string } }).olanva.track("Signed Up"));
+    const id = await page.evaluate(() =>
+      (window as unknown as { olanva: { track(e: string): string } }).olanva.track("Signed Up"),
+    );
     const versions = new VersionCache(site.t.db);
     await versions.refresh();
     const row = async () => {
@@ -94,7 +108,11 @@ for (const [name, c] of Object.entries(CMPS)) {
       return (await asSystem(site.t.db, (tx) => tx.select().from(events))).find((r) => r.eventId === id);
     };
     await expect.poll(row, { timeout: 10_000 }).toBeTruthy();
-    expect(((await row())!.body as { context: { consent: unknown } }).context.consent).toEqual({ purposes: ["necessary", "analytics"], signals: c.signals, at: expect.any(String) });
+    expect(((await row())!.body as { context: { consent: unknown } }).context.consent).toEqual({
+      purposes: ["necessary", "analytics"],
+      signals: c.signals,
+      at: expect.any(String),
+    });
   });
 }
 
@@ -108,7 +126,10 @@ for (const name of Object.keys(CMPS)) {
       if (r.url().endsWith("/v1/consent")) ids.push(((await r.json()) as { anonymousId: string | null }).anonymousId);
     });
     for (const path of ["/", "/next"]) {
-      const granted = page.waitForResponse((r) => r.url().endsWith("/v1/consent") && JSON.parse(r.request().postData() ?? "{}").purposes?.includes("analytics"));
+      const granted = page.waitForResponse(
+        (r) =>
+          r.url().endsWith("/v1/consent") && JSON.parse(r.request().postData() ?? "{}").purposes?.includes("analytics"),
+      );
       await page.goto(`${site.origin}${path}`);
       await granted;
     }

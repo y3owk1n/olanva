@@ -27,4 +27,5 @@ export function setLook(look: Look) {
 
 const watch = (f: () => void) => (told.add(f), () => void told.delete(f));
 export const useLook = () => useSyncExternalStore(watch, read);
-export const useDark = () => useSyncExternalStore(watch, () => read() === "dark" || (read() === "system" && night.matches));
+export const useDark = () =>
+  useSyncExternalStore(watch, () => read() === "dark" || (read() === "system" && night.matches));

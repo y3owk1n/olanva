@@ -1,5 +1,16 @@
 import { desc, eq } from "drizzle-orm";
-import { comesFrom, configSchema, diff, eventKey, eventsOf, payloadFor, publicSettings, ruleFor, type Config, type DestinationConfig } from "@olanva/config";
+import {
+  comesFrom,
+  configSchema,
+  diff,
+  eventKey,
+  eventsOf,
+  payloadFor,
+  publicSettings,
+  ruleFor,
+  type Config,
+  type DestinationConfig,
+} from "@olanva/config";
 import type { Prepared } from "@olanva/destinations";
 import { drafts, events, sources, type Tx } from "@olanva/db";
 import { fromProfile } from "@olanva/worker";
@@ -10,20 +21,39 @@ const SHOWN = 100;
 // The recent events searched for matches, newest first.
 const SCANNED = 2000;
 
-
 type Side = { skip: string } | { payload: unknown; issues: { field: string; message: string }[] } | null;
 
-async function side(deps: ApiDeps, tx: Tx, ws: string, d: DestinationConfig | undefined, body: Record<string, unknown>, at: { receivedAt: Date; country: string | null; currency: string | null; profileId: string | null; name: string; type: string }): Promise<Side> {
+async function side(
+  deps: ApiDeps,
+  tx: Tx,
+  ws: string,
+  d: DestinationConfig | undefined,
+  body: Record<string, unknown>,
+  at: {
+    receivedAt: Date;
+    country: string | null;
+    currency: string | null;
+    profileId: string | null;
+    name: string;
+    type: string;
+  },
+): Promise<Side> {
   if (!d) return null;
   const module = deps.catalogue[d.module];
-  if (!d.enabled || !ruleFor({ ...d, events: eventsOf(d, module) }, eventKey(body)) || !comesFrom(d, body, at)) return null;
+  if (!d.enabled || !ruleFor({ ...d, events: eventsOf(d, module) }, eventKey(body)) || !comesFrom(d, body, at))
+    return null;
   // A warehouse sends no payload. It loads the raw log (D34).
   if (module?.warehouse || module?.audience) return null;
   const parsed = module ? publicSettings(module, d.settings) : undefined;
   const settings = parsed?.success ? parsed.data : undefined;
   if (!module || settings === undefined) return { skip: "settings are incomplete" };
   // What the worker adds from the profile, so the preview shows what will be sent (B185).
-  const full = await fromProfile(tx, module, { workspaceId: ws, profileId: at.profileId, body: body as never, receivedAt: at.receivedAt });
+  const full = await fromProfile(tx, module, {
+    workspaceId: ws,
+    profileId: at.profileId,
+    body: body as never,
+    receivedAt: at.receivedAt,
+  });
   return (await payloadFor(module, d, full, settings, at)) as Prepared;
 }
 
@@ -33,10 +63,26 @@ export async function preview(deps: ApiDeps, tx: Tx, ws: string) {
   const pub = await published(tx, ws);
   const [row] = await tx.select().from(drafts).where(eq(drafts.workspaceId, ws));
   const draft: Config = row ? configSchema.parse(row.body) : pub.config;
-  const names = [...new Set(diff(pub.config, draft).map((c) => c.item).filter((i) => i.startsWith("destinations.")).map((i) => i.slice("destinations.".length)))];
+  const names = [
+    ...new Set(
+      diff(pub.config, draft)
+        .map((c) => c.item)
+        .filter((i) => i.startsWith("destinations."))
+        .map((i) => i.slice("destinations.".length)),
+    ),
+  ];
   const recent = names.length
     ? await tx
-        .select({ eventId: events.eventId, body: events.body, receivedAt: events.receivedAt, country: sources.country, currency: sources.currency, name: sources.name, type: sources.type, profileId: events.profileId })
+        .select({
+          eventId: events.eventId,
+          body: events.body,
+          receivedAt: events.receivedAt,
+          country: sources.country,
+          currency: sources.currency,
+          name: sources.name,
+          type: sources.type,
+          profileId: events.profileId,
+        })
         .from(events)
         .innerJoin(sources, eq(sources.id, events.sourceId))
         .where(eq(events.workspaceId, ws))

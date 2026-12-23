@@ -2,7 +2,13 @@ import { commerce, contact, offlineOf } from "@olanva/plugin-kit/standard";
 import type { RoutedEvent } from "@olanva/plugin-kit";
 
 // Field names from TikTok's Events API 2.0 reference (prd/research.md, read 2026-12-21).
-export type TikTokSettings = { pixelCode: string; accessToken: string; crmEventSetId?: string | undefined; offlineEventSetId?: string | undefined; offlineAccessToken?: string | undefined };
+export type TikTokSettings = {
+  pixelCode: string;
+  accessToken: string;
+  crmEventSetId?: string | undefined;
+  offlineEventSetId?: string | undefined;
+  offlineAccessToken?: string | undefined;
+};
 
 export type TikTokEvent = {
   event: string;
@@ -34,7 +40,16 @@ export const TIKTOK_EVENTS: Record<string, string> = {
 };
 
 // Every name TikTok knows. An offline event set takes no other.
-const STANDARD = new Set([...Object.values(TIKTOK_EVENTS), "ApplicationApproval", "Contact", "CustomizeProduct", "Download", "FindLocation", "Schedule", "SubmitApplication"]);
+const STANDARD = new Set([
+  ...Object.values(TIKTOK_EVENTS),
+  "ApplicationApproval",
+  "Contact",
+  "CustomizeProduct",
+  "Download",
+  "FindLocation",
+  "Schedule",
+  "SubmitApplication",
+]);
 const offlineName = (name: string): string | undefined => {
   // A sale a team closed is a purchase, and TikTok has no name nearer to it.
   const as = name === "Deal Won" ? "Purchase" : (TIKTOK_EVENTS[name] ?? name);
@@ -46,11 +61,13 @@ export function offlineSkip(e: RoutedEvent, s: TikTokSettings): string | undefin
   const ev = e as Record<string, any>;
   if (!offlineOf(ev) || ev["context"]?.["connector"]?.["crm"]) return undefined;
   if (!s.offlineEventSetId) return "TikTok takes sales made off your site once its offline event set is added here";
-  if (!offlineName(String(e.event))) return `TikTok takes only its own event names for these, and ${String(e.event)} isn't one`;
+  if (!offlineName(String(e.event)))
+    return `TikTok takes only its own event names for these, and ${String(e.event)} isn't one`;
   const who = contact(ev);
   if (!who.email && !who.phone) return "TikTok matches these by email or phone, and this one has neither";
   // Limited Data Use is for web and app events only, so there is no way to ask for it here (B56).
-  if (ev["context"]?.["consent"]?.["signals"]?.["gpc"] === true) return "they asked not to have their data shared, and TikTok can't limit it for these";
+  if (ev["context"]?.["consent"]?.["signals"]?.["gpc"] === true)
+    return "they asked not to have their data shared, and TikTok can't limit it for these";
   return undefined;
 }
 
@@ -108,7 +125,9 @@ export function mapTikTok(e: RoutedEvent, _s: TikTokSettings): TikTokEvent | nul
   // B211: a CRM's event is a custom event, never a standard one, with the TikTok lead id it has.
   const app = ctx["connector"] as { title?: string; crm?: boolean } | undefined;
   if (app?.crm) {
-    const lead = (ctx["externalIds"] as { type: string; id: string }[] | undefined)?.find((x) => x.type === "tiktok_lead_id")?.id;
+    const lead = (ctx["externalIds"] as { type: string; id: string }[] | undefined)?.find(
+      (x) => x.type === "tiktok_lead_id",
+    )?.id;
     return {
       event: String(e.event),
       event_time: Math.floor((Number.isNaN(at) ? Date.now() : at) / 1000),

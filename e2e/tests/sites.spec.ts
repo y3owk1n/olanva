@@ -19,9 +19,27 @@ test.beforeEach(async () => {
   site = await startSite();
   const at = (host: string) => site.origin.replace("127.0.0.1", host);
   [shop, landing, brand] = [at("shop.localhost"), at("lp.shop.localhost"), at("localhost")];
-  await asSystem(site.t.db, (tx) => tx.update(sources).set({ origins: [shop, landing, brand] }).where(eq(sources.id, site.sourceId)));
-  await seedConfig(site.t.db, site.workspaceId, 1, { v: 1, consent: { purposes: ["analytics", "marketing"], adapter: { adapter: "api" } }, identity: { purpose: "analytics", clickIds: { purpose: "marketing" } } }, new Date(Date.now() - 1000));
-  const page = (title: string, more = "") => ({ type: "text/html", body: `<!doctype html><title>${title}</title><a id="shop" href="${shop}/cart?size=2&fit=a+b#top">Shop</a> <a id="brand" href="${brand}/about">Brand</a> <a id="else" href="${site.origin}/else">Else</a>${snippet(site.writeKey)}${more}` });
+  await asSystem(site.t.db, (tx) =>
+    tx
+      .update(sources)
+      .set({ origins: [shop, landing, brand] })
+      .where(eq(sources.id, site.sourceId)),
+  );
+  await seedConfig(
+    site.t.db,
+    site.workspaceId,
+    1,
+    {
+      v: 1,
+      consent: { purposes: ["analytics", "marketing"], adapter: { adapter: "api" } },
+      identity: { purpose: "analytics", clickIds: { purpose: "marketing" } },
+    },
+    new Date(Date.now() - 1000),
+  );
+  const page = (title: string, more = "") => ({
+    type: "text/html",
+    body: `<!doctype html><title>${title}</title><a id="shop" href="${shop}/cart?size=2&fit=a+b#top">Shop</a> <a id="brand" href="${brand}/about">Brand</a> <a id="else" href="${site.origin}/else">Else</a>${snippet(site.writeKey)}${more}`,
+  });
   for (const path of ["/", "/cart", "/about"]) site.files.set(path, page(path));
   site.files.set("/else", { type: "text/html", body: "<!doctype html><title>Else</title>" });
 });
@@ -33,22 +51,29 @@ type Ol = { consent(p: string[]): Promise<void>; track(e: string, p?: object): s
 // Opens nothing, but answers the banner on the page that is open, and tracks one thing there.
 async function did(page: Page, event: string, purposes = ["analytics", "marketing"]): Promise<string> {
   await page.waitForFunction(() => !Array.isArray((window as unknown as { olanva: unknown }).olanva));
-  return page.evaluate(async ([e, p]) => {
-    const ol = (window as unknown as { olanva: Ol }).olanva;
-    await ol.consent(p);
-    const id = ol.track(e, { order_id: e, value: 5, currency: "USD" });
-    await ol.flush();
-    return id;
-  }, [event, purposes] as const);
+  return page.evaluate(
+    async ([e, p]) => {
+      const ol = (window as unknown as { olanva: Ol }).olanva;
+      await ol.consent(p);
+      const id = ol.track(e, { order_id: e, value: 5, currency: "USD" });
+      await ol.flush();
+      return id;
+    },
+    [event, purposes] as const,
+  );
 }
 async function routed(ids: string[]) {
   const versions = new VersionCache(site.t.db);
   await versions.refresh();
   await expect
-    .poll(async () => {
-      await routeBatch({ db: site.t.db, versions, catalogue, now: () => new Date() });
-      return (await asSystem(site.t.db, (tx) => tx.select().from(events))).filter((r) => ids.includes(r.eventId)).length;
-    }, { timeout: 10_000 })
+    .poll(
+      async () => {
+        await routeBatch({ db: site.t.db, versions, catalogue, now: () => new Date() });
+        return (await asSystem(site.t.db, (tx) => tx.select().from(events))).filter((r) => ids.includes(r.eventId))
+          .length;
+      },
+      { timeout: 10_000 },
+    )
     .toBe(ids.length);
   const rows = await asSystem(site.t.db, (tx) => tx.select().from(events));
   return ids.map((id) => rows.find((r) => r.eventId === id)!);
@@ -56,18 +81,33 @@ async function routed(ids: string[]) {
 
 // How many people they are, with those joined since counted once.
 async function people(rows: ({ profileId: string | null } | undefined)[]): Promise<number> {
-  const all = new Map((await asSystem(site.t.db, (tx) => tx.select().from(profiles))).map((p) => [p.id, p.mergedInto ?? p.id]));
+  const all = new Map(
+    (await asSystem(site.t.db, (tx) => tx.select().from(profiles))).map((p) => [p.id, p.mergedInto ?? p.id]),
+  );
   return new Set(rows.map((r) => all.get(r!.profileId!))).size;
 }
 
-test("B330 a shop and its landing pages know a visitor as one, and an id from before they did is kept", async ({ page, context }) => {
+test("B330 a shop and its landing pages know a visitor as one, and an id from before they did is kept", async ({
+  page,
+  context,
+}) => {
   // From when the shop was the only site: an id on its host alone.
-  await asSystem(site.t.db, (tx) => tx.update(sources).set({ origins: [shop] }).where(eq(sources.id, site.sourceId)));
+  await asSystem(site.t.db, (tx) =>
+    tx
+      .update(sources)
+      .set({ origins: [shop] })
+      .where(eq(sources.id, site.sourceId)),
+  );
   await page.goto(shop);
   const before = await did(page, "Before");
   await page.goto("about:blank");
   await routed([before]);
-  await asSystem(site.t.db, (tx) => tx.update(sources).set({ origins: [shop, landing] }).where(eq(sources.id, site.sourceId)));
+  await asSystem(site.t.db, (tx) =>
+    tx
+      .update(sources)
+      .set({ origins: [shop, landing] })
+      .where(eq(sources.id, site.sourceId)),
+  );
   // Then they come to the landing page first, by an ad, where nothing is known of them yet.
   await page.goto(`${landing}/?utm_source=google&utm_medium=cpc&utm_campaign=sale&gclid=g1`);
   const ad = await did(page, "Landed");
@@ -88,14 +128,26 @@ test("B330 a shop and its landing pages know a visitor as one, and an id from be
   expect(first).toMatchObject({ site: "lp.shop.localhost", exitSite: "lp.shop.localhost" });
 });
 
-test("B330 B229 a landing page that collects through a subdomain and a shop that forwards the path know a visitor as one", async ({ browser }) => {
+test("B330 B229 a landing page that collects through a subdomain and a shop that forwards the path know a visitor as one", async ({
+  browser,
+}) => {
   const [shop, built, collect] = ["www.shop.example", "lp.shop.example", "collect.shop.example"];
   const collector = createIngest(site.t.db);
-  const names = await underNames([shop, built, collect], (req, host) => (host === collect ? collector.fetch(req) : site.fetch(req)));
+  const names = await underNames([shop, built, collect], (req, host) =>
+    host === collect ? collector.fetch(req) : site.fetch(req),
+  );
   const context = await browser.newContext({ proxy: names.proxy, ignoreHTTPSErrors: true });
   try {
-    await asSystem(site.t.db, (tx) => tx.update(sources).set({ origins: [`https://${shop}`, `https://${built}`], collectHost: collect }).where(eq(sources.id, site.sourceId)));
-    site.files.set("/built", { type: "text/html", body: `<!doctype html><title>Built</title>${snippet(site.writeKey, `https://${collect}`)}` });
+    await asSystem(site.t.db, (tx) =>
+      tx
+        .update(sources)
+        .set({ origins: [`https://${shop}`, `https://${built}`], collectHost: collect })
+        .where(eq(sources.id, site.sourceId)),
+    );
+    site.files.set("/built", {
+      type: "text/html",
+      body: `<!doctype html><title>Built</title>${snippet(site.writeKey, `https://${collect}`)}`,
+    });
     const page = await context.newPage();
     await page.goto(`https://${built}/built?utm_source=google&utm_medium=cpc&utm_campaign=sale&gclid=g3`);
     const ad = await did(page, "Landed");
@@ -114,7 +166,9 @@ test("B330 B229 a landing page that collects through a subdomain and a shop that
   }
 });
 
-test("B330 a link to the business's other domain carries the visitor, and leaves no trace in either address", async ({ page }) => {
+test("B330 a link to the business's other domain carries the visitor, and leaves no trace in either address", async ({
+  page,
+}) => {
   await page.goto(`${brand}/?gclid=g2`);
   const read = await did(page, "Read");
   const href = await page.locator("#shop").getAttribute("href");
@@ -129,7 +183,9 @@ test("B330 a link to the business's other domain carries the visitor, and leaves
   await expect(page.locator("#shop")).toHaveAttribute("href", href!);
 });
 
-test("B330 someone already known on both domains becomes one person, and only the collector can say so", async ({ page }) => {
+test("B330 someone already known on both domains becomes one person, and only the collector can say so", async ({
+  page,
+}) => {
   await page.goto(shop);
   const first = await did(page, "Browsed");
   await page.goto(brand);
@@ -143,7 +199,21 @@ test("B330 someone already known on both domains becomes one person, and only th
   expect(await people(rows)).toBe(1);
 
   // A page that says it itself is not believed.
-  const r = await page.request.post(`${shop}/_e/v1/batch`, { headers: { origin: shop, "content-type": "text/plain" }, data: JSON.stringify({ writeKey: site.writeKey, batch: [{ type: "track", event: "Said so", messageId: "said", anonymousId: "x-1", context: { sameAs: rows[0]!.anonymousId } }] }) });
+  const r = await page.request.post(`${shop}/_e/v1/batch`, {
+    headers: { origin: shop, "content-type": "text/plain" },
+    data: JSON.stringify({
+      writeKey: site.writeKey,
+      batch: [
+        {
+          type: "track",
+          event: "Said so",
+          messageId: "said",
+          anonymousId: "x-1",
+          context: { sameAs: rows[0]!.anonymousId },
+        },
+      ],
+    }),
+  });
   expect(r.status()).toBe(200);
   const [said] = await routed(["said"]);
   expect((said!.body as { context?: { sameAs?: string } }).context?.sameAs).toBeUndefined();
@@ -153,11 +223,14 @@ test("B330 an id in a link from anywhere else, or with no consent, is not taken"
   await page.goto(brand);
   const read = await did(page, "Read");
   // The link as it is followed, for someone else to send on.
-  const link = await page.evaluate(() => new Promise<string>((done) => {
-    const a = document.querySelector<HTMLAnchorElement>("#shop")!;
-    a.addEventListener("click", (e) => (e.preventDefault(), done(a.href)));
-    a.click();
-  }));
+  const link = await page.evaluate(
+    () =>
+      new Promise<string>((done) => {
+        const a = document.querySelector<HTMLAnchorElement>("#shop")!;
+        a.addEventListener("click", (e) => (e.preventDefault(), done(a.href)));
+        a.click();
+      }),
+  );
   expect(link).toContain("ol_from=");
   const other = await browser.newContext();
   const theirs = await other.newPage();

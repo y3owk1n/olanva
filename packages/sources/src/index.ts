@@ -62,8 +62,19 @@ const require = createRequire(import.meta.url);
 for (const pkg of Object.keys(sourcePlugins)) {
   const at = require.resolve(`${pkg}/package.json`);
   const { olanva } = require(at) as { olanva: Manifest };
-  for (const m of olanva.modules) if (m.kind === "source" && m.browser) pageParts.set(m.name, join(dirname(at), m.browser));
+  for (const m of olanva.modules)
+    if (m.kind === "source" && m.browser) pageParts.set(m.name, join(dirname(at), m.browser));
 }
 export { BASES, importSpec, parseCsv, readingOf, rowEvent, type ImportSpec, type RowIssue } from "./csv.js";
-export { CHANNEL, costSpec, PLATFORMS, readCosts, spread, type CostFile, type CostRole, type CostRow, type CostSpec } from "./costs.js";
+export {
+  CHANNEL,
+  costSpec,
+  PLATFORMS,
+  readCosts,
+  spread,
+  type CostFile,
+  type CostRole,
+  type CostRow,
+  type CostSpec,
+} from "./costs.js";
 export { amountOf, dayOrderOf, decimalOf, momentOf, type DayOrder } from "./reading.js";

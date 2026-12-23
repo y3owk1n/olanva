@@ -22,7 +22,11 @@ export type Page = {
   // An event of this visit. It waits for the visitor's answer on consent like any other.
   // dedupKey: what the vendor calls this one, so hearing of it twice counts once. quiet: for Olanva's
   // own reports, so no tool gets it unless it is set to by name.
-  track(event: string, properties?: Record<string, unknown>, opts?: { dedupKey?: string | undefined; quiet?: boolean }): void;
+  track(
+    event: string,
+    properties?: Record<string, unknown>,
+    opts?: { dedupKey?: string | undefined; quiet?: boolean },
+  ): void;
   // Each event the site or a plugin tracks from here on, as it is tracked. id is its event id.
   onEvent(hear: (e: { event: string; id: string; properties: Record<string, unknown> }) => void): void;
   // Five letters and digits for this page load, short enough to type, to find the visit by later.
@@ -39,15 +43,23 @@ export type Page = {
 // What an embedded page says to the one it is on. from: the vendor's hosts, *.x for any under x, or self
 // for a vendor whose own script says it on the page.
 // An iframe is there when it is one on the page itself.
-export function onMessage(from: readonly string[], hear: (data: unknown, frame: HTMLIFrameElement | undefined) => void): void {
+export function onMessage(
+  from: readonly string[],
+  hear: (data: unknown, frame: HTMLIFrameElement | undefined) => void,
+): void {
   addEventListener("message", (e) => {
     const theirs = () => {
       if (!URL.canParse(e.origin)) return false;
       const { protocol, hostname } = new URL(e.origin);
-      return protocol === "https:" && from.some((h) => (h.startsWith("*.") ? hostname.endsWith(h.slice(1)) : hostname === h));
+      return (
+        protocol === "https:" && from.some((h) => (h.startsWith("*.") ? hostname.endsWith(h.slice(1)) : hostname === h))
+      );
     };
     if (!(from.includes("self") && e.origin === location.origin) && !theirs()) return;
-    hear(e.data, [...document.querySelectorAll("iframe")].find((f) => f.contentWindow === e.source));
+    hear(
+      e.data,
+      [...document.querySelectorAll("iframe")].find((f) => f.contentWindow === e.source),
+    );
   });
 }
 

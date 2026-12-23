@@ -2,7 +2,18 @@ import { createHash } from "node:crypto";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { decryptSecrets, payloadFor } from "@olanva/config";
 import { maxAge, type DestinationModule, type Result, type RoutedEvent, type SendContext } from "@olanva/destinations";
-import { asSystem, connections, deliveries, destinationState, destinationValues, events, plugins, sources, type Db, type Tx } from "@olanva/db";
+import {
+  asSystem,
+  connections,
+  deliveries,
+  destinationState,
+  destinationValues,
+  events,
+  plugins,
+  sources,
+  type Db,
+  type Tx,
+} from "@olanva/db";
 import { toolsOf } from "@olanva/plugins";
 import type { Clock } from "./clock.js";
 import { eventTime, fromProfiles } from "./enrich.js";
@@ -29,9 +40,20 @@ export type DeliverDeps = {
   random?: () => number;
 };
 
-type Due = typeof deliveries.$inferSelect & { body: unknown; receivedAt: Date; country: string | null; currency: string | null; profileId: string | null };
+type Due = typeof deliveries.$inferSelect & {
+  body: unknown;
+  receivedAt: Date;
+  country: string | null;
+  currency: string | null;
+  profileId: string | null;
+};
 type To = { ws: string; destination: string };
-type Set_ = Partial<Pick<typeof deliveries.$inferInsert, "status" | "skipReason" | "attempts" | "nextAt" | "firstAttemptAt" | "payload" | "response" | "lastError">>;
+type Set_ = Partial<
+  Pick<
+    typeof deliveries.$inferInsert,
+    "status" | "skipReason" | "attempts" | "nextAt" | "firstAttemptAt" | "payload" | "response" | "lastError"
+  >
+>;
 type Outcome = { d: Due; set: Set_ };
 
 // Destinations sent to at once by one worker, and requests to one of them.
@@ -60,13 +82,19 @@ export function startDelivery(deps: DeliverDeps, intervalMs = 250): { stop: () =
   const busy = new Map<string, Promise<unknown>>();
   let stopped = false;
   let timer: NodeJS.Timeout | undefined;
-  const say = (err: unknown) => void process.stderr.write(`delivery failed: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}\n`);
+  const say = (err: unknown) =>
+    void process.stderr.write(`delivery failed: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}\n`);
   const look = async () => {
     try {
       for (const to of await toSend(deps)) {
         const k = `${to.ws}\n${to.destination}`;
         if (stopped || busy.has(k) || busy.size >= DESTINATIONS) continue;
-        busy.set(k, deliverTo(deps, to, 20_000).catch(say).finally(() => busy.delete(k)));
+        busy.set(
+          k,
+          deliverTo(deps, to, 20_000)
+            .catch(say)
+            .finally(() => busy.delete(k)),
+        );
       }
     } catch (err) {
       say(err);
@@ -137,13 +165,22 @@ async function deliverSome(deps: DeliverDeps, to: To, size: number): Promise<num
   try {
     went = await sendAll(deps, due, now);
   } catch (err) {
-    process.stderr.write(`delivery to ${to.destination} failed: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}\n`);
-    went = { outcomes: due.map((d) => retry(deps, d, now, { ok: false, retryable: true, error: { message: "Olanva could not finish sending it" } })) };
+    process.stderr.write(
+      `delivery to ${to.destination} failed: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}\n`,
+    );
+    went = {
+      outcomes: due.map((d) =>
+        retry(deps, d, now, { ok: false, retryable: true, error: { message: "Olanva could not finish sending it" } }),
+      ),
+    };
   }
   await asSystem(deps.db, async (tx) => {
     if (went.pause) await pause(tx, to, went.pause);
     await finish(tx, went.outcomes, now);
-    if (went.back?.length) await tx.execute(sql`update deliveries set leased_until = null where id = any(${sql.param(went.back.map((d) => d.id))}::bigint[])`);
+    if (went.back?.length)
+      await tx.execute(
+        sql`update deliveries set leased_until = null where id = any(${sql.param(went.back.map((d) => d.id))}::bigint[])`,
+      );
   });
   return went.pause ? 0 : due.length;
 }
@@ -181,7 +218,14 @@ async function claim(db: Db, to: To, now: Date, size: number): Promise<Due[]> {
       update deliveries d set leased_until = ${new Date(now.getTime() + LEASE_MS)}, fallback = d.fallback or d.waiting_for is not null, waiting_for = null from t, v where d.id = t.id and t.config_version = v.config_version returning d.id`);
     if (!taken.rows.length) return [];
     const rows = await tx
-      .select({ d: deliveries, body: events.body, receivedAt: events.receivedAt, country: sources.country, currency: sources.currency, profileId: events.profileId })
+      .select({
+        d: deliveries,
+        body: events.body,
+        receivedAt: events.receivedAt,
+        country: sources.country,
+        currency: sources.currency,
+        profileId: events.profileId,
+      })
       .from(deliveries)
       .innerJoin(events, eq(events.id, deliveries.eventRow))
       .innerJoin(sources, eq(sources.id, events.sourceId))
@@ -192,10 +236,15 @@ async function claim(db: Db, to: To, now: Date, size: number): Promise<Due[]> {
 }
 
 // back: what there was no time left for. pause: until when the vendor wants no more (B33).
-async function sendAll(deps: DeliverDeps, group: Due[], now: Date): Promise<{ outcomes: Outcome[]; back?: Due[]; pause?: Date }> {
+async function sendAll(
+  deps: DeliverDeps,
+  group: Due[],
+  now: Date,
+): Promise<{ outcomes: Outcome[]; back?: Due[]; pause?: Date }> {
   const outcomes: Outcome[] = [];
   const say = (d: Due, set: Set_) => void outcomes.push({ d, set });
-  const again = (d: Due, message: string) => void outcomes.push(retry(deps, d, now, { ok: false, retryable: true, error: { message } }));
+  const again = (d: Due, message: string) =>
+    void outcomes.push(retry(deps, d, now, { ok: false, retryable: true, error: { message } }));
   const all = (fn: (d: Due) => void) => (group.forEach(fn), { outcomes });
   const why = (err: unknown) => String(err instanceof Error ? err.message : err);
   const first = group[0]!;
@@ -206,16 +255,34 @@ async function sendAll(deps: DeliverDeps, group: Due[], now: Date): Promise<{ ou
   if (dest && !module) {
     // Routed just before its plugin was removed (B241).
     // Whether a plugin that is here still has it, as one stopped may start again (B129).
-    const rows = await asSystem(deps.db, (tx) => tx.select({ package: plugins.package, modules: plugins.modules }).from(plugins));
+    const rows = await asSystem(deps.db, (tx) =>
+      tx.select({ package: plugins.package, modules: plugins.modules }).from(plugins),
+    );
     const declared = rows.flatMap((r) => toolsOf(r)).find((m) => m.kind === "destination" && m.name === dest.module);
-    return all((d) => (declared ? again(d, `${declared.title} is not loaded, see Tools`) : say(d, { status: "skipped", skipReason: "plugin removed" })));
+    return all((d) =>
+      declared
+        ? again(d, `${declared.title} is not loaded, see Tools`)
+        : say(d, { status: "skipped", skipReason: "plugin removed" }),
+    );
   }
-  if (!dest || !module?.server) return all((d) => say(d, { status: "dead", lastError: { message: "destination or its config version is gone" } }));
+  if (!dest || !module?.server)
+    return all((d) => say(d, { status: "dead", lastError: { message: "destination or its config version is gone" } }));
   let settings: unknown;
   try {
     let secrets: Record<string, string> = {};
     if (dest.connection) {
-      const [conn] = await asSystem(deps.db, (tx) => tx.select().from(connections).where(and(eq(connections.workspaceId, first.workspaceId), eq(connections.name, dest.connection!), isNull(connections.deletedAt))));
+      const [conn] = await asSystem(deps.db, (tx) =>
+        tx
+          .select()
+          .from(connections)
+          .where(
+            and(
+              eq(connections.workspaceId, first.workspaceId),
+              eq(connections.name, dest.connection!),
+              isNull(connections.deletedAt),
+            ),
+          ),
+      );
       if (!conn) throw new Error(`connection ${dest.connection} is missing`);
       secrets = decryptSecrets(deps.secretKey, conn.secrets);
     }
@@ -229,23 +296,38 @@ async function sendAll(deps: DeliverDeps, group: Due[], now: Date): Promise<{ ou
   let account: string | undefined;
   if (module.app) {
     try {
-      account = await appAccount(module, settings, { fetch: deps.fetch ?? fetch, now: deps.now, signal: AbortSignal.timeout(SEND_TIMEOUT_MS) });
+      account = await appAccount(module, settings, {
+        fetch: deps.fetch ?? fetch,
+        now: deps.now,
+        signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+      });
     } catch (err) {
       return all((d) => again(d, why(err)));
     }
   }
   const written = new Map<string, Record<string, unknown>>();
 
-  const bodies = await asSystem(deps.db, (tx) => fromProfiles(tx, module, first.workspaceId, group.map((d) => ({ ...d, body: d.body as RoutedEvent }))));
+  const bodies = await asSystem(deps.db, (tx) =>
+    fromProfiles(
+      tx,
+      module,
+      first.workspaceId,
+      group.map((d) => ({ ...d, body: d.body as RoutedEvent })),
+    ),
+  );
   const ready: { d: Due; payload: unknown; write?: { key: string; values: Record<string, unknown> } }[] = [];
   for (const [n, d] of group.entries()) {
     // receivedAt as Segment names it, for vendors that need a time when the event has none.
     // A connector's event may name the person only by email or a CRM id. Vendors that key on an
     // id get the person's own, else the profile's, the same one for every event of theirs (D27, B210).
     const sent = bodies[n]!;
-    const named = sent["userId"] || sent["anonymousId"] || !d.profileId ? sent : { ...sent, ...ownId(module, sent, d.profileId) };
+    const named =
+      sent["userId"] || sent["anonymousId"] || !d.profileId ? sent : { ...sent, ...ownId(module, sent, d.profileId) };
     // An event no browser collected got here on what the person chose before (B58), which an ad tool asks for.
-    const body = module.category === "ads" && dest.purposes.length && noBrowserConsent(named) ? { ...named, context: { ...(named["context"] as object), consent: { purposes: dest.purposes } } } : named;
+    const body =
+      module.category === "ads" && dest.purposes.length && noBrowserConsent(named)
+        ? { ...named, context: { ...(named["context"] as object), consent: { purposes: dest.purposes } } }
+        : named;
     const from = (sent["context"] as { connector?: { name?: string; account?: string } } | undefined)?.connector;
     if (module.app && from?.name === module.name && from.account === account) {
       say(d, { status: "skipped", skipReason: "own account" });
@@ -253,7 +335,10 @@ async function sendAll(deps: DeliverDeps, group: Due[], now: Date): Promise<{ ou
     }
     // By when it happened, as vendors refuse what happened too long ago whenever it arrived.
     // Meta refuses the whole request for one such event (B186).
-    if (now.getTime() - Math.min(d.receivedAt.getTime(), eventTime(sent, d.receivedAt).getTime()) > maxAge(module, sent)) {
+    if (
+      now.getTime() - Math.min(d.receivedAt.getTime(), eventTime(sent, d.receivedAt).getTime()) >
+      maxAge(module, sent)
+    ) {
       say(d, { status: "dead", lastError: { message: `happened longer ago than ${module.title} accepts` } });
       continue;
     }
@@ -265,7 +350,15 @@ async function sendAll(deps: DeliverDeps, group: Due[], now: Date): Promise<{ ou
       }
       // B135: a payload that fails the module's validate is never sent.
       if (p.issues.length) {
-        say(d, { status: "dead", payload: p.payload, lastError: { message: p.issues.map((i) => `${i.field}: ${i.message}`).join("; "), field: p.issues[0]!.field, issues: p.issues } });
+        say(d, {
+          status: "dead",
+          payload: p.payload,
+          lastError: {
+            message: p.issues.map((i) => `${i.field}: ${i.message}`).join("; "),
+            field: p.issues[0]!.field,
+            issues: p.issues,
+          },
+        });
         continue;
       }
       if (!module.app) {
@@ -274,7 +367,9 @@ async function sendAll(deps: DeliverDeps, group: Due[], now: Date): Promise<{ ou
       }
       const w = module.app.write(p.payload);
       const before = written.get(w.key) ?? (await asSystem(deps.db, (tx) => lastWritten(tx, d, w.key)));
-      const changed = Object.fromEntries(Object.entries(w.values).filter(([k, v]) => !before || JSON.stringify(before[k]) !== JSON.stringify(v)));
+      const changed = Object.fromEntries(
+        Object.entries(w.values).filter(([k, v]) => !before || JSON.stringify(before[k]) !== JSON.stringify(v)),
+      );
       if (before && Object.keys(changed).length === 0) {
         say(d, { status: "skipped", skipReason: "unchanged" });
         continue;
@@ -291,7 +386,11 @@ async function sendAll(deps: DeliverDeps, group: Due[], now: Date): Promise<{ ou
   const late = () => Date.now() - start > LANE_MS;
   const send = async (payloads: unknown[]): Promise<Result[]> => {
     try {
-      return await module.server!.send(payloads, settings, { fetch: deps.fetch ?? fetch, now: deps.now, signal: AbortSignal.timeout(SEND_TIMEOUT_MS) });
+      return await module.server!.send(payloads, settings, {
+        fetch: deps.fetch ?? fetch,
+        now: deps.now,
+        signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+      });
     } catch (err) {
       return payloads.map(() => ({ ok: false, retryable: true, error: { message: why(err) } }));
     }
@@ -307,7 +406,8 @@ async function sendAll(deps: DeliverDeps, group: Due[], now: Date): Promise<{ ou
       results = new Array(chunk.length);
       let next = 0;
       const lane = async () => {
-        for (let n = next++; n < chunk.length; n = next++) results[n] = late() ? undefined : (await send([chunk[n]!.payload]))[0];
+        for (let n = next++; n < chunk.length; n = next++)
+          results[n] = late() ? undefined : (await send([chunk[n]!.payload]))[0];
       };
       await Promise.all(Array.from({ length: module.app ? 1 : (module.server.lanes ?? LANES) }, lane));
       if (late()) back.push(...chunk.filter((_, n) => !results[n]).map((c) => c.d));
@@ -343,8 +443,17 @@ async function sendAll(deps: DeliverDeps, group: Due[], now: Date): Promise<{ ou
 
 // The id a tool that keeps people by one knows someone by, for an event that came with none, such as a
 // sale from a payment app. By the profile's when they have no other.
-function ownId(module: DestinationModule<any>, e: RoutedEvent, profile: string): { userId: string } | { anonymousId: string } {
-  const has = (type: string) => (module.match?.profile?.ids.includes(type) ? ((e["context"] as { externalIds?: { type: string; id: string }[] } | undefined)?.externalIds ?? []).find((x) => x.type === type)?.id : undefined);
+function ownId(
+  module: DestinationModule<any>,
+  e: RoutedEvent,
+  profile: string,
+): { userId: string } | { anonymousId: string } {
+  const has = (type: string) =>
+    module.match?.profile?.ids.includes(type)
+      ? ((e["context"] as { externalIds?: { type: string; id: string }[] } | undefined)?.externalIds ?? []).find(
+          (x) => x.type === type,
+        )?.id
+      : undefined;
   const userId = has("user_id");
   return userId ? { userId } : { anonymousId: has("anonymous_id") ?? profile };
 }
@@ -356,17 +465,31 @@ const refusedKey = (r: Result): r is Extract<Result, { ok: false }> => !r.ok && 
 function retry(deps: DeliverDeps, d: Due, now: Date, r: Extract<Result, { ok: false }>, payload?: unknown): Outcome {
   const firstAt = d.firstAttemptAt ?? now;
   const attempts = d.attempts + 1;
-  const backoff = Math.min(BACKOFF_BASE_MS * 2 ** (attempts - 1), BACKOFF_MAX_MS) * (0.5 + (deps.random ?? Math.random)() / 2);
+  const backoff =
+    Math.min(BACKOFF_BASE_MS * 2 ** (attempts - 1), BACKOFF_MAX_MS) * (0.5 + (deps.random ?? Math.random)() / 2);
   const nextAt = r.retryAfter ?? new Date(now.getTime() + backoff);
   const expired = nextAt.getTime() - firstAt.getTime() > (refusedKey(r) ? KEY_FOR_MS : RETRY_FOR_MS);
-  return { d, set: { status: expired ? "dead" : "retrying", attempts, firstAttemptAt: firstAt, nextAt: expired ? null : nextAt, lastError: r.error, ...(payload === undefined ? {} : { payload }) } };
+  return {
+    d,
+    set: {
+      status: expired ? "dead" : "retrying",
+      attempts,
+      firstAttemptAt: firstAt,
+      nextAt: expired ? null : nextAt,
+      lastError: r.error,
+      ...(payload === undefined ? {} : { payload }),
+    },
+  };
 }
 
 async function pause(tx: Tx, to: To, until: Date) {
   await tx
     .insert(destinationState)
     .values({ workspaceId: to.ws, destination: to.destination, blockedUntil: until })
-    .onConflictDoUpdate({ target: [destinationState.workspaceId, destinationState.destination], set: { blockedUntil: until } });
+    .onConflictDoUpdate({
+      target: [destinationState.workspaceId, destinationState.destination],
+      set: { blockedUntil: until },
+    });
 }
 
 // How each went, written together. One that ended some other way meanwhile, such as with its
@@ -389,14 +512,32 @@ async function finish(tx: Tx, list: Outcome[], now: Date): Promise<void> {
   } catch (err) {
     // One answer that can't be kept, such as with a character Postgres refuses, loses only itself.
     for (const o of list)
-      await tx.transaction((sp) => write(sp, [o])).catch(() => write(tx, [{ d: o.d, set: { status: o.set.status!, attempts: o.d.attempts + 1, nextAt: o.set.nextAt ?? null, lastError: { message: `Its answer could not be kept: ${err instanceof Error ? err.message.slice(0, 300) : "unknown"}` } } }]));
+      await tx
+        .transaction((sp) => write(sp, [o]))
+        .catch(() =>
+          write(tx, [
+            {
+              d: o.d,
+              set: {
+                status: o.set.status!,
+                attempts: o.d.attempts + 1,
+                nextAt: o.set.nextAt ?? null,
+                lastError: {
+                  message: `Its answer could not be kept: ${err instanceof Error ? err.message.slice(0, 300) : "unknown"}`,
+                },
+              },
+            },
+          ]),
+        );
   }
 }
 
 // The account an app destination's credentials reach, kept an hour per set of credentials.
 const accounts = new Map<string, { value: string; at: number }>();
 async function appAccount(module: DestinationModule<any>, settings: unknown, ctx: SendContext): Promise<string> {
-  const k = createHash("sha256").update(`${module.name}\u0000${JSON.stringify(settings)}`).digest("hex");
+  const k = createHash("sha256")
+    .update(`${module.name}\u0000${JSON.stringify(settings)}`)
+    .digest("hex");
   const hit = accounts.get(k);
   if (hit && ctx.now().getTime() - hit.at < 3_600_000) return hit.value;
   const value = await module.app!.account(settings, ctx);
@@ -406,13 +547,31 @@ async function appAccount(module: DestinationModule<any>, settings: unknown, ctx
 
 // What was last written to an app's record, or undefined when nothing was.
 async function lastWritten(tx: Tx, d: Due, key: string): Promise<Record<string, unknown> | undefined> {
-  const [row] = await tx.select({ values: destinationValues.values }).from(destinationValues).where(and(eq(destinationValues.workspaceId, d.workspaceId), eq(destinationValues.destination, d.destination), eq(destinationValues.key, key)));
+  const [row] = await tx
+    .select({ values: destinationValues.values })
+    .from(destinationValues)
+    .where(
+      and(
+        eq(destinationValues.workspaceId, d.workspaceId),
+        eq(destinationValues.destination, d.destination),
+        eq(destinationValues.key, key),
+      ),
+    );
   return row?.values as Record<string, unknown> | undefined;
 }
 
 async function remember(tx: Tx, d: Due, write: { key: string; values: Record<string, unknown> }, now: Date) {
   await tx
     .insert(destinationValues)
-    .values({ workspaceId: d.workspaceId, destination: d.destination, key: write.key, values: write.values, updatedAt: now })
-    .onConflictDoUpdate({ target: [destinationValues.workspaceId, destinationValues.destination, destinationValues.key], set: { values: sql`${destinationValues.values} || excluded.values`, updatedAt: now } });
+    .values({
+      workspaceId: d.workspaceId,
+      destination: d.destination,
+      key: write.key,
+      values: write.values,
+      updatedAt: now,
+    })
+    .onConflictDoUpdate({
+      target: [destinationValues.workspaceId, destinationValues.destination, destinationValues.key],
+      set: { values: sql`${destinationValues.values} || excluded.values`, updatedAt: now },
+    });
 }

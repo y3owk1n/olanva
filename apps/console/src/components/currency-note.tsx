@@ -34,7 +34,8 @@ export function CurrencyNote({ p }: { p: Performance }) {
       {!p.chosen && (
         <Note icon={<Coins className="size-5 shrink-0 text-draft" aria-hidden />}>
           <p className="min-w-0 flex-1 basis-72">
-            <span className="font-semibold">Do you report in {currencyWords(p.currency)}?</span> <span className="text-muted-foreground">Nobody has said, so this uses what most {thing}s are paid in.</span>
+            <span className="font-semibold">Do you report in {currencyWords(p.currency)}?</span>{" "}
+            <span className="text-muted-foreground">Nobody has said, so this uses what most {thing}s are paid in.</span>
           </p>
           {owner && (
             <span className="flex gap-2">
@@ -51,12 +52,27 @@ export function CurrencyNote({ p }: { p: Performance }) {
         </Note>
       )}
       {(lost.length > 0 || ads.length > 0) && (
-        <Note icon={<TriangleAlert className="size-5 shrink-0 text-caution" aria-hidden />} tone="border-caution/40 bg-caution-soft">
+        <Note
+          icon={<TriangleAlert className="size-5 shrink-0 text-caution" aria-hidden />}
+          tone="border-caution/40 bg-caution-soft"
+        >
           <p className="min-w-0 flex-1 basis-72">
             <span className="font-semibold">
-              {[...(lost.length ? [`${list(lost.map((x) => `${plural(x.orders, thing)} worth ${money(x.amount, x.currency)}`))} ${lost.length === 1 && lost[0]!.orders === 1 ? "isn't" : "aren't"} in your sales`] : []), ...(ads.length ? [`${list(ads.map((x) => money(x.amount, x.currency)))} of ad spend isn't counted`] : [])].join(", and ")}.
+              {[
+                ...(lost.length
+                  ? [
+                      `${list(lost.map((x) => `${plural(x.orders, thing)} worth ${money(x.amount, x.currency)}`))} ${lost.length === 1 && lost[0]!.orders === 1 ? "isn't" : "aren't"} in your sales`,
+                    ]
+                  : []),
+                ...(ads.length
+                  ? [`${list(ads.map((x) => money(x.amount, x.currency)))} of ad spend isn't counted`]
+                  : []),
+              ].join(", and ")}
+              .
             </span>{" "}
-            <span className="text-muted-foreground">There is no exchange rate for {list([...new Set([...lost, ...ads].map((x) => x.currency))])}.</span>
+            <span className="text-muted-foreground">
+              There is no exchange rate for {list([...new Set([...lost, ...ads].map((x) => x.currency))])}.
+            </span>
           </p>
           {owner && (
             <Button asChild size="sm" variant="outline" className="bg-card">
@@ -68,12 +84,16 @@ export function CurrencyNote({ p }: { p: Performance }) {
         </Note>
       )}
       {p.bare > 0 && (
-        <Note icon={<TriangleAlert className="size-5 shrink-0 text-caution" aria-hidden />} tone="border-caution/40 bg-caution-soft">
+        <Note
+          icon={<TriangleAlert className="size-5 shrink-0 text-caution" aria-hidden />}
+          tone="border-caution/40 bg-caution-soft"
+        >
           <p className="min-w-0 flex-1 basis-72">
-            <span className="font-semibold">
-              {plural(p.bare, thing)} came with no currency.
-            </span>{" "}
-            <span className="text-muted-foreground">Ad tools such as Meta refuse a sale without one. Say what your site charges in, or have your developer send it.</span>
+            <span className="font-semibold">{plural(p.bare, thing)} came with no currency.</span>{" "}
+            <span className="text-muted-foreground">
+              Ad tools such as Meta refuse a sale without one. Say what your site charges in, or have your developer
+              send it.
+            </span>
           </p>
           <Button asChild size="sm" variant="outline" className="bg-card">
             <Link to="../settings?tab=money" relative="path">
@@ -87,5 +107,10 @@ export function CurrencyNote({ p }: { p: Performance }) {
 }
 
 function Note({ icon, tone = "bg-card", children }: { icon: ReactNode; tone?: string; children: ReactNode }) {
-  return <div className={`flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border px-5 py-3.5 ${tone}`}>{icon}{children}</div>;
+  return (
+    <div className={`flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border px-5 py-3.5 ${tone}`}>
+      {icon}
+      {children}
+    </div>
+  );
 }

@@ -26,11 +26,17 @@ export function items(c: Config): Map<string, unknown> {
 
 // A removed item hashes as null.
 export function itemHash(key: string, value: unknown): string {
-  return createHash("sha256").update(`${key}\n${canonicalJson(value ?? null)}`).digest("hex");
+  return createHash("sha256")
+    .update(`${key}\n${canonicalJson(value ?? null)}`)
+    .digest("hex");
 }
 
 // D23: ad destinations, conversion events and the consent map, in either config.
-export function isProtected(item: string, configs: Config[], catalogue: Record<string, DestinationModule<any>>): boolean {
+export function isProtected(
+  item: string,
+  configs: Config[],
+  catalogue: Record<string, DestinationModule<any>>,
+): boolean {
   // Identity says which purpose sets ol_id, so it is consent too.
   if (item === "consent" || item === "identity") return true;
   const [section, ...rest] = item.split(".");
@@ -44,7 +50,10 @@ export function isProtected(item: string, configs: Config[], catalogue: Record<s
           ? // A rule that emits a conversion event is as protected as the event (D23).
             c.plan[c.rules[key]?.event ?? ""]?.conversion === true
           : // An audience that syncs to an ad destination is as protected as the destination.
-            section === "audiences" && (c.audiences[key]?.destinations ?? []).some((d) => catalogue[c.destinations[d]?.module ?? ""]?.category === "ads"),
+            section === "audiences" &&
+            (c.audiences[key]?.destinations ?? []).some(
+              (d) => catalogue[c.destinations[d]?.module ?? ""]?.category === "ads",
+            ),
   );
 }
 

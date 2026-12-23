@@ -14,9 +14,17 @@ export function SignIn() {
   const qc = useQueryClient();
   const [params] = useSearchParams();
   // The company's sign-in comes back here when it lets nobody in.
-  const [error, setError] = useState<string | undefined>(params.get("error") ? "Your company's sign-in worked, but there is no account for you here. Ask whoever runs Olanva to add you." : undefined);
+  const [error, setError] = useState<string | undefined>(
+    params.get("error")
+      ? "Your company's sign-in worked, but there is no account for you here. Ask whoever runs Olanva to add you."
+      : undefined,
+  );
   // What this install offers. The usual form shows at once, and gives way when passwords are off.
-  const ways = useQuery({ queryKey: ["sign-in"], queryFn: () => get<{ password: boolean; company: string | null }>("/api/sign-in"), staleTime: Infinity }).data ?? { password: true, company: null };
+  const ways = useQuery({
+    queryKey: ["sign-in"],
+    queryFn: () => get<{ password: boolean; company: string | null }>("/api/sign-in"),
+    staleTime: Infinity,
+  }).data ?? { password: true, company: null };
   // After the password: a code from their phone, or one of the backup codes (B298).
   const [step, setStep] = useState<"password" | "code" | "backup">("password");
   const [busy, setBusy] = useState(false);
@@ -28,9 +36,21 @@ export function SignIn() {
     setError(undefined);
     try {
       if (step === "password") {
-        const r = await call<{ twoFactorRedirect?: boolean }>("POST", "/api/auth/sign-in/email", { email: f.get("email"), password: f.get("password") });
+        const r = await call<{ twoFactorRedirect?: boolean }>("POST", "/api/auth/sign-in/email", {
+          email: f.get("email"),
+          password: f.get("password"),
+        });
         if (r.twoFactorRedirect) return setStep("code");
-      } else await call("POST", step === "code" ? "/api/auth/two-factor/verify-totp" : "/api/auth/two-factor/verify-backup-code", { code: String(f.get("code")).trim().replace(step === "code" ? /\s/g : /^$/, "") });
+      } else
+        await call(
+          "POST",
+          step === "code" ? "/api/auth/two-factor/verify-totp" : "/api/auth/two-factor/verify-backup-code",
+          {
+            code: String(f.get("code"))
+              .trim()
+              .replace(step === "code" ? /\s/g : /^$/, ""),
+          },
+        );
       await qc.invalidateQueries();
       void navigate("/");
     } catch (err) {
@@ -44,7 +64,11 @@ export function SignIn() {
     setBusy(true);
     setError(undefined);
     try {
-      const r = await call<{ url: string }>("POST", "/api/auth/sign-in/social", { provider: "sso", callbackURL: "/", errorCallbackURL: "/sign-in" });
+      const r = await call<{ url: string }>("POST", "/api/auth/sign-in/social", {
+        provider: "sso",
+        callbackURL: "/",
+        errorCallbackURL: "/sign-in",
+      });
       location.assign(r.url);
     } catch (err) {
       setError((err as Error).message);
@@ -61,19 +85,44 @@ export function SignIn() {
           <form onSubmit={submit} className="mt-9 grid gap-5">
             {step !== "password" ? (
               <Field key={step}>
-                <FieldLabel htmlFor="code">{step === "code" ? "Code from your authenticator app" : "One of your backup codes"}</FieldLabel>
-                <Input id="code" name="code" inputMode={step === "code" ? "numeric" : "text"} autoComplete="one-time-code" required autoFocus className="bg-card" />
+                <FieldLabel htmlFor="code">
+                  {step === "code" ? "Code from your authenticator app" : "One of your backup codes"}
+                </FieldLabel>
+                <Input
+                  id="code"
+                  name="code"
+                  inputMode={step === "code" ? "numeric" : "text"}
+                  autoComplete="one-time-code"
+                  required
+                  autoFocus
+                  className="bg-card"
+                />
               </Field>
             ) : (
               ways.password && (
                 <>
                   <Field>
                     <FieldLabel htmlFor="email">Email</FieldLabel>
-                    <Input id="email" name="email" type="email" autoComplete="username" required autoFocus className="bg-card" />
+                    <Input
+                      id="email"
+                      name="email"
+                      type="email"
+                      autoComplete="username"
+                      required
+                      autoFocus
+                      className="bg-card"
+                    />
                   </Field>
                   <Field>
                     <FieldLabel htmlFor="password">Password</FieldLabel>
-                    <Input id="password" name="password" type="password" autoComplete="current-password" required className="bg-card" />
+                    <Input
+                      id="password"
+                      name="password"
+                      type="password"
+                      autoComplete="current-password"
+                      required
+                      className="bg-card"
+                    />
                   </Field>
                 </>
               )
@@ -90,16 +139,31 @@ export function SignIn() {
               </Button>
             )}
             {ways.company && step === "password" && (
-              <Button type="button" variant={ways.password ? "outline" : "default"} disabled={busy} onClick={() => void company()}>
+              <Button
+                type="button"
+                variant={ways.password ? "outline" : "default"}
+                disabled={busy}
+                onClick={() => void company()}
+              >
                 Sign in with {ways.company}
               </Button>
             )}
             {step !== "password" && (
               <div className="flex flex-wrap justify-between gap-3 text-sm">
-                <Button type="button" variant="link" className="h-auto p-0" onClick={() => (setError(undefined), setStep(step === "code" ? "backup" : "code"))}>
+                <Button
+                  type="button"
+                  variant="link"
+                  className="h-auto p-0"
+                  onClick={() => (setError(undefined), setStep(step === "code" ? "backup" : "code"))}
+                >
                   {step === "code" ? "Use a backup code" : "Use my phone"}
                 </Button>
-                <Button type="button" variant="link" className="h-auto p-0 text-muted-foreground" onClick={() => (setError(undefined), setStep("password"))}>
+                <Button
+                  type="button"
+                  variant="link"
+                  className="h-auto p-0 text-muted-foreground"
+                  onClick={() => (setError(undefined), setStep("password"))}
+                >
                   Start again
                 </Button>
               </div>
@@ -108,9 +172,17 @@ export function SignIn() {
           <p className="mt-8 text-sm text-muted-foreground">No account? Ask whoever runs Olanva to add you.</p>
         </div>
       </div>
-      <div className="relative m-3 hidden overflow-hidden rounded-[2rem] bg-damson text-draft-foreground lg:block" aria-hidden>
-        <Mark settle className="absolute -right-[16%] -bottom-[24%] w-[104%] text-[color-mix(in_oklab,var(--damson)_86%,white)]" />
-        <p className="relative max-w-[15ch] p-12 font-display text-5xl leading-[1.08] font-semibold tracking-[-0.015em] xl:p-16 xl:text-6xl">See how you’re selling, and what brings it.</p>
+      <div
+        className="relative m-3 hidden overflow-hidden rounded-[2rem] bg-damson text-draft-foreground lg:block"
+        aria-hidden
+      >
+        <Mark
+          settle
+          className="absolute -right-[16%] -bottom-[24%] w-[104%] text-[color-mix(in_oklab,var(--damson)_86%,white)]"
+        />
+        <p className="relative max-w-[15ch] p-12 font-display text-5xl leading-[1.08] font-semibold tracking-[-0.015em] xl:p-16 xl:text-6xl">
+          See how you’re selling, and what brings it.
+        </p>
       </div>
     </main>
   );

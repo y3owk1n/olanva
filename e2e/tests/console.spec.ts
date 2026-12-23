@@ -27,7 +27,13 @@ async function signIn(page: Page, u: { email: string; password: string }) {
   await page.waitForURL((url) => url.pathname !== "/sign-in");
 }
 
-async function addWebhook(page: Page, ws: string, name: string, url: string, secrets: { signing?: string; authorization?: string; each?: boolean } = {}) {
+async function addWebhook(
+  page: Page,
+  ws: string,
+  name: string,
+  url: string,
+  secrets: { signing?: string; authorization?: string; each?: boolean } = {},
+) {
   await page.goto(`${app.url}/w/${ws}/destinations`);
   await page.getByRole("button", { name: "Add destination" }).click();
   await page.getByRole("option", { name: /^Webhook/ }).click();
@@ -85,13 +91,16 @@ test("B142 the console shows only the workspaces the user belongs to, with their
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
 });
 
-test("B243 B244 someone with several workspaces sees which one needs them, and sets a tool up from the tools page", async ({ page }) => {
+test("B243 B244 someone with several workspaces sees which one needs them, and sets a tool up from the tools page", async ({
+  page,
+}) => {
   const kim = await app.user("Kim");
   const busy = await app.workspace("Busy shop", [[kim, "owner"]]);
   await app.workspace("Client shop", [[kim, "viewer"]]);
   const s = await app.sources(busy);
   await signIn(page, kim);
-  const row = (name: string) => page.getByRole("list", { name: "Workspaces" }).getByRole("listitem").filter({ hasText: name });
+  const row = (name: string) =>
+    page.getByRole("list", { name: "Workspaces" }).getByRole("listitem").filter({ hasText: name });
   await expect(row("Busy shop")).toContainText("Waiting for its first event");
   await s.fromServer([{ type: "track", event: "Signed Up", messageId: crypto.randomUUID(), userId: "u-1" }]);
   await app.work();
@@ -115,17 +124,52 @@ test("B243 B244 someone with several workspaces sees which one needs them, and s
   await expect(page.getByRole("region", { name: "In use" })).toContainText("Used by Busy shop");
 });
 
-test("B248 B251 B282 a business that sells both ways follows its leads to customers, and turns those waiting into an audience", async ({ page }) => {
+test("B248 B251 B282 a business that sells both ways follows its leads to customers, and turns those waiting into an audience", async ({
+  page,
+}) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("Both ways", [[mia, "owner"]]);
   const s = await app.sources(ws);
-  for (const [who, won] of [["ann", true], ["bo", false]] as const) {
+  for (const [who, won] of [
+    ["ann", true],
+    ["bo", false],
+  ] as const) {
     const v = await s.consent(["analytics", "marketing"]);
-    const base = { anonymousId: v.anonymousId, context: { ...v.context, campaign: { source: "linkedin", medium: "paid_social", name: "cfo" }, page: { url: "https://shop.example/pricing" } } };
+    const base = {
+      anonymousId: v.anonymousId,
+      context: {
+        ...v.context,
+        campaign: { source: "linkedin", medium: "paid_social", name: "cfo" },
+        page: { url: "https://shop.example/pricing" },
+      },
+    };
     const id = () => crypto.randomUUID();
-    await s.fromWeb([{ ...base, type: "page", messageId: id(), properties: { title: "Pricing" } }, { ...base, type: "identify", messageId: id(), userId: who, traits: { email: `${who}@acme.example`, company: "Acme" } }, { ...base, type: "track", event: "Lead Created", messageId: id(), userId: who }], v.cookie);
+    await s.fromWeb(
+      [
+        { ...base, type: "page", messageId: id(), properties: { title: "Pricing" } },
+        {
+          ...base,
+          type: "identify",
+          messageId: id(),
+          userId: who,
+          traits: { email: `${who}@acme.example`, company: "Acme" },
+        },
+        { ...base, type: "track", event: "Lead Created", messageId: id(), userId: who },
+      ],
+      v.cookie,
+    );
     await app.work();
-    if (won) await s.fromServer([{ type: "track", event: "Lead Qualified", messageId: id(), userId: who }, { type: "track", event: "Deal Won", messageId: id(), userId: who, properties: { value: 9000, currency: "USD" } }]);
+    if (won)
+      await s.fromServer([
+        { type: "track", event: "Lead Qualified", messageId: id(), userId: who },
+        {
+          type: "track",
+          event: "Deal Won",
+          messageId: id(),
+          userId: who,
+          properties: { value: 9000, currency: "USD" },
+        },
+      ]);
   }
   await app.work();
   await signIn(page, mia);
@@ -135,7 +179,9 @@ test("B248 B251 B282 a business that sells both ways follows its leads to custom
   await page.getByRole("button", { name: "Show leads" }).click();
   await page.getByRole("tab", { name: "Leads", exact: true }).click();
   await expect(page.getByRole("tab", { name: /^Won revenue/ })).toContainText("$9,000");
-  await expect(page.getByRole("list", { name: "Channels" }).getByRole("listitem").first()).toContainText("Paid social2 leads, 1 qualified, 1 won$9,000");
+  await expect(page.getByRole("list", { name: "Channels" }).getByRole("listitem").first()).toContainText(
+    "Paid social2 leads, 1 qualified, 1 won$9,000",
+  );
 
   // B254: the weekly summary is seen before it is set up, and knows Discord from Slack.
   await page.getByRole("button", { name: "Get this weekly" }).click();
@@ -149,9 +195,14 @@ test("B248 B251 B282 a business that sells both ways follows its leads to custom
   // B282: leads can be people buying for themselves, so companies show once someone says they buy too.
   await expect(page.getByRole("link", { name: "Companies" })).toHaveCount(0);
   await page.goto(`${app.url}/w/${ws}/settings`);
-  await page.getByRole("group", { name: /Who buys from you/ }).getByRole("checkbox", { name: /^Companies/ }).click();
+  await page
+    .getByRole("group", { name: /Who buys from you/ })
+    .getByRole("checkbox", { name: /^Companies/ })
+    .click();
   await page.getByRole("link", { name: "Companies" }).click();
-  await expect(page.getByRole("list", { name: "Companies" }).getByRole("listitem").first()).toContainText("Acme2 people");
+  await expect(page.getByRole("list", { name: "Companies" }).getByRole("listitem").first()).toContainText(
+    "Acme2 people",
+  );
 
   await page.getByRole("link", { name: "Journeys" }).click();
   await page.getByRole("tab", { name: "Leads", exact: true }).click();
@@ -184,7 +235,9 @@ test("B248 B251 B282 a business that sells both ways follows its leads to custom
   await expect(table.getByRole("row", { name: /Deal Won \$9,000/ })).toBeVisible();
 });
 
-test("B124 a saved vendor secret shows only that it is set and its last four characters, and reaches the vendor", async ({ page }) => {
+test("B124 a saved vendor secret shows only that it is set and its last four characters, and reaches the vendor", async ({
+  page,
+}) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("Secrets shop", [[mia, "owner"]]);
   const s = await app.sources(ws);
@@ -224,8 +277,20 @@ test("B127 B230 a marketer sends a test to a webhook, then it posts one event pe
 
   // One she picks from what came in, found by its name and seen by its amount.
   await s.fromServer([
-    { type: "track", event: "Order Completed", messageId: crypto.randomUUID(), userId: "u-1", properties: { order_id: "Z-1", value: 40, currency: "USD" } },
-    { type: "track", event: "Order Completed", messageId: crypto.randomUUID(), userId: "u-1", properties: { order_id: "Z-2", value: 75, currency: "USD" } },
+    {
+      type: "track",
+      event: "Order Completed",
+      messageId: crypto.randomUUID(),
+      userId: "u-1",
+      properties: { order_id: "Z-1", value: 40, currency: "USD" },
+    },
+    {
+      type: "track",
+      event: "Order Completed",
+      messageId: crypto.randomUUID(),
+      userId: "u-1",
+      properties: { order_id: "Z-2", value: 75, currency: "USD" },
+    },
   ]);
   await app.work();
   await page.reload();
@@ -237,14 +302,21 @@ test("B127 B230 a marketer sends a test to a webhook, then it posts one event pe
   const sentBefore = vendor.requests.length;
   await page.getByRole("button", { name: "Send it as a test" }).click();
   await expect(page.getByText("Your URL took the test event")).toBeVisible();
-  expect(vendor.requests.slice(sentBefore).map((r) => r.body)).toEqual([expect.objectContaining({ test: true, properties: expect.objectContaining({ order_id: "Z-2" }) })]);
+  expect(vendor.requests.slice(sentBefore).map((r) => r.body)).toEqual([
+    expect.objectContaining({ test: true, properties: expect.objectContaining({ order_id: "Z-2" }) }),
+  ]);
 
   await publish(page);
   const ids = [crypto.randomUUID(), crypto.randomUUID()];
   await s.fromServer(ids.map((messageId) => ({ type: "track", event: "Order Completed", messageId, userId: "u-1" })));
   await app.work();
   const live = vendor.requests.slice(-2).map((r) => r.body);
-  expect(live).toEqual(expect.arrayContaining([expect.objectContaining({ event: "Order Completed", userId: "u-1" }), expect.objectContaining({ event: "Order Completed", userId: "u-1" })]));
+  expect(live).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ event: "Order Completed", userId: "u-1" }),
+      expect.objectContaining({ event: "Order Completed", userId: "u-1" }),
+    ]),
+  );
   expect(live.every((b) => !("batch" in b) && !("test" in b))).toBe(true);
 });
 
@@ -261,7 +333,9 @@ test("B122 a new secret for a published destination waits in the draft until it 
   await page.getByRole("button", { name: "Save to draft" }).click();
   await page.getByRole("button", { name: "Review changes" }).click();
   await expect(page.getByText("Saved credentials", { exact: true })).toBeVisible();
-  await expect(page.getByRole("dialog", { name: "Unpublished changes" }).getByText("Authorization", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("dialog", { name: "Unpublished changes" }).getByText("Authorization", { exact: true }),
+  ).toBeVisible();
   await expect(page.getByText("ends in BBBB", { exact: true })).toBeVisible();
 
   const send = async () => {
@@ -274,7 +348,9 @@ test("B122 a new secret for a published destination waits in the draft until it 
   expect(await send()).toBe("Bearer new-token-BBBB");
 });
 
-test("B124 a secret changed before the first publish, or given again after removing the destination, is the one the vendor gets", async ({ page }) => {
+test("B124 a secret changed before the first publish, or given again after removing the destination, is the one the vendor gets", async ({
+  page,
+}) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("Unpublished secret shop", [[mia, "owner"]]);
   const s = await app.sources(ws);
@@ -320,7 +396,10 @@ test("B203 in the console an event rule renames an event, and an event not liste
   // B226: a listed event is marked, and page views and identifies are offered.
   await page.getByLabel("Event to add").click();
   await page.getByPlaceholder("Search events").fill("Signed Up");
-  await expect(page.getByRole("option", { name: /Signed Up\s*Already listed/ })).toHaveAttribute("aria-disabled", "true");
+  await expect(page.getByRole("option", { name: /Signed Up\s*Already listed/ })).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
   await page.getByPlaceholder("Search events").fill("identify");
   await expect(page.getByRole("option", { name: "Gave their details" })).toBeVisible();
   await page.getByPlaceholder("Search events").fill("Page views");
@@ -339,7 +418,9 @@ test("B203 in the console an event rule renames an event, and an event not liste
     { type: "track", event: "Product Viewed", messageId: id(), userId: "u-1" },
   ]);
   await app.work();
-  const sent = vendor.requests.slice(before).flatMap((r) => (r.body as { batch: { event?: string }[] }).batch.map((e) => e.event));
+  const sent = vendor.requests
+    .slice(before)
+    .flatMap((r) => (r.body as { batch: { event?: string }[] }).batch.map((e) => e.event));
   expect(sent).toEqual(["purchase"]);
 });
 
@@ -361,17 +442,38 @@ test("B217 LinkedIn added in the console gets each event its rule names, with th
   const { context } = await s.consent(["analytics", "marketing"]);
   const id = () => crypto.randomUUID();
   await s.fromServer([
-    { type: "track", event: "Order Completed", messageId: id(), userId: "u-1", traits: { email: "Ann@Shop.Example" }, properties: { revenue: 20, currency: "USD" }, context },
-    { type: "track", event: "Product Viewed", messageId: id(), userId: "u-1", traits: { email: "Ann@Shop.Example" }, context },
+    {
+      type: "track",
+      event: "Order Completed",
+      messageId: id(),
+      userId: "u-1",
+      traits: { email: "Ann@Shop.Example" },
+      properties: { revenue: 20, currency: "USD" },
+      context,
+    },
+    {
+      type: "track",
+      event: "Product Viewed",
+      messageId: id(),
+      userId: "u-1",
+      traits: { email: "Ann@Shop.Example" },
+      context,
+    },
   ]);
   await app.work();
   const got = vendor.requests.slice(before).filter((r) => r.path === "/rest/conversionEvents");
-  const elements = got.flatMap((r) => (r.body as { elements: { conversion: string; conversionValue: unknown; user: unknown }[] }).elements);
+  const elements = got.flatMap(
+    (r) => (r.body as { elements: { conversion: string; conversionValue: unknown; user: unknown }[] }).elements,
+  );
   expect(elements).toEqual([
     expect.objectContaining({
       conversion: "urn:lla:llaPartnerConversion:104012",
       conversionValue: { currencyCode: "USD", amount: "20" },
-      user: { userIds: [{ idType: "SHA256_EMAIL", idValue: "6a0bf011a1fc1e9a8add1728704b8ddb5d9d2701ae295a65452d9f1f1cf91be5" }] },
+      user: {
+        userIds: [
+          { idType: "SHA256_EMAIL", idValue: "6a0bf011a1fc1e9a8add1728704b8ddb5d9d2701ae295a65452d9f1f1cf91be5" },
+        ],
+      },
     }),
   ]);
 });
@@ -391,10 +493,15 @@ test("B213 B226 a marketer picks the events an engagement tool gets", async ({ p
   await expect(page.getByLabel("Name Order Completed arrives as")).toBeVisible();
   await page.getByLabel("Event to send").click();
   await page.getByPlaceholder("Search events").fill("Order Completed");
-  await expect(page.getByRole("option", { name: /Order Completed\s*Already listed/ })).toHaveAttribute("aria-disabled", "true");
+  await expect(page.getByRole("option", { name: /Order Completed\s*Already listed/ })).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
 });
 
-test("B232 a marketer picks the Snapchat name an event arrives as, and Snap gets only events it has a name for", async ({ page }) => {
+test("B232 a marketer picks the Snapchat name an event arrives as, and Snap gets only events it has a name for", async ({
+  page,
+}) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("Snap shop", [[mia, "owner"]]);
   const s = await app.sources(ws);
@@ -415,9 +522,31 @@ test("B232 a marketer picks the Snapchat name an event arrives as, and Snap gets
   const { context } = await s.consent(["analytics", "marketing"]);
   const id = () => crypto.randomUUID();
   await s.fromServer([
-    { type: "track", event: "Lead Created", messageId: id(), userId: "u-1", traits: { email: "ann@shop.example" }, context },
-    { type: "track", event: "Order Completed", messageId: id(), userId: "u-1", traits: { email: "ann@shop.example" }, properties: { revenue: 20, currency: "USD" }, context },
-    { type: "track", event: "Order Refunded", messageId: id(), userId: "u-1", traits: { email: "ann@shop.example" }, context },
+    {
+      type: "track",
+      event: "Lead Created",
+      messageId: id(),
+      userId: "u-1",
+      traits: { email: "ann@shop.example" },
+      context,
+    },
+    {
+      type: "track",
+      event: "Order Completed",
+      messageId: id(),
+      userId: "u-1",
+      traits: { email: "ann@shop.example" },
+      properties: { revenue: 20, currency: "USD" },
+      context,
+    },
+    {
+      type: "track",
+      event: "Order Refunded",
+      messageId: id(),
+      userId: "u-1",
+      traits: { email: "ann@shop.example" },
+      context,
+    },
   ]);
   await app.work();
   const got = vendor.requests.slice(before).filter((r) => r.path.startsWith("/v3/a1b2c3d4-e5f6-7890/events"));
@@ -425,10 +554,19 @@ test("B232 a marketer picks the Snapchat name an event arrives as, and Snap gets
   expect(names.sort()).toEqual(["PURCHASE", "SIGN_UP"]);
 });
 
-test("B150 B227 in the console an approver other than the author reviews each changed field and approves, and an author with no one else to approve is told why", async ({ browser }) => {
+test("B150 B227 in the console an approver other than the author reviews each changed field and approves, and an author with no one else to approve is told why", async ({
+  browser,
+}) => {
   const mia = await app.user("Mia");
   const ana = await app.user("Ana");
-  const ws = await app.workspace("Approval shop", [[mia, "owner", true], [ana, "marketer", true]], { approvals: "all" });
+  const ws = await app.workspace(
+    "Approval shop",
+    [
+      [mia, "owner", true],
+      [ana, "marketer", true],
+    ],
+    { approvals: "all" },
+  );
 
   const author = await browser.newPage();
   await signIn(author, ana);
@@ -442,7 +580,9 @@ test("B150 B227 in the console an approver other than the author reviews each ch
   await signIn(approver, mia);
   await approver.goto(`${app.url}/w/${ws}`);
   await approver.getByRole("button", { name: "Review changes" }).click();
-  await expect(approver.getByRole("dialog", { name: "Unpublished changes" }).getByText("URL", { exact: true })).toBeVisible();
+  await expect(
+    approver.getByRole("dialog", { name: "Unpublished changes" }).getByText("URL", { exact: true }),
+  ).toBeVisible();
   await expect(approver.getByText(vendor.url, { exact: true })).toBeVisible();
   await approver.getByRole("button", { name: "Approve 1 change" }).click();
   await expect(approver.getByText(/Approved by/)).toBeVisible();
@@ -483,7 +623,9 @@ test("B234 an event's page says why a destination got no copy of it", async ({ p
   await expect(row("late").getByText("It was published after this event arrived.")).toBeVisible();
 });
 
-test("B34 the console shows, for one event, each copy and each destination's status, payload and answer", async ({ page }) => {
+test("B34 the console shows, for one event, each copy and each destination's status, payload and answer", async ({
+  page,
+}) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("Event shop", [[mia, "owner"]]);
   const s = await app.sources(ws);
@@ -494,7 +636,15 @@ test("B34 the console shows, for one event, each copy and each destination's sta
 
   const id = crypto.randomUUID();
   await s.fromWeb([{ type: "track", event: "Order Completed", messageId: id, anonymousId: "a-1" }]);
-  await s.fromServer([{ type: "track", event: "Order Completed", messageId: id, userId: "u-1", context: { ip: "203.0.113.9", userAgent: "UA" } }]);
+  await s.fromServer([
+    {
+      type: "track",
+      event: "Order Completed",
+      messageId: id,
+      userId: "u-1",
+      context: { ip: "203.0.113.9", userAgent: "UA" },
+    },
+  ]);
   await app.work();
 
   await page.goto(`${app.url}/w/${ws}/events`);
@@ -513,7 +663,9 @@ test("B34 the console shows, for one event, each copy and each destination's sta
   await expect(page.getByText("because another copy of this event was delivered").first()).toBeVisible();
 });
 
-test("B152 publishing a draft whose base is no longer published is refused, and the console offers to rebase it", async ({ page }) => {
+test("B152 publishing a draft whose base is no longer published is refused, and the console offers to rebase it", async ({
+  page,
+}) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("Rebase shop", [[mia, "owner"]]);
   await signIn(page, mia);
@@ -575,7 +727,9 @@ test("B223 a marketer discards one unpublished change, then the rest, and the ba
   await expect(page.getByRole("link", { name: /Webhook/ })).toHaveText([/one/]);
 });
 
-test("B174 once complete, the checklist leaves home and an item that stops being true comes back as a warning", async ({ page }) => {
+test("B174 once complete, the checklist leaves home and an item that stops being true comes back as a warning", async ({
+  page,
+}) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("Checklist shop", [[mia, "owner"]]);
   const s = await app.sources(ws);
@@ -588,12 +742,26 @@ test("B174 once complete, the checklist leaves home and an item that stops being
   await s.fromWeb(
     [
       { type: "page", messageId: crypto.randomUUID(), anonymousId: v.anonymousId, context: v.context },
-      { type: "identify", messageId: crypto.randomUUID(), anonymousId: v.anonymousId, traits: { email: "ann@shop.example" }, context: v.context },
+      {
+        type: "identify",
+        messageId: crypto.randomUUID(),
+        anonymousId: v.anonymousId,
+        traits: { email: "ann@shop.example" },
+        context: v.context,
+      },
       { type: "track", event: "Order Completed", messageId: id, anonymousId: v.anonymousId, context: v.context },
     ],
     v.cookie,
   );
-  await s.fromServer([{ type: "track", event: "Order Completed", messageId: id, userId: "u-1", context: { ip: "203.0.113.9", userAgent: "UA" } }]);
+  await s.fromServer([
+    {
+      type: "track",
+      event: "Order Completed",
+      messageId: id,
+      userId: "u-1",
+      context: { ip: "203.0.113.9", userAgent: "UA" },
+    },
+  ]);
   // The consent answer counts once a consent banner is chosen.
   await page.goto(`${app.url}/w/${ws}/consent`);
   const chosen = page.waitForResponse((r) => r.url().endsWith("/draft") && r.request().method() === "PUT");
@@ -613,13 +781,17 @@ test("B174 once complete, the checklist leaves home and an item that stops being
   try {
     await page.reload();
     await expect(page.getByText("Setup is complete")).toBeVisible();
-    await expect(page.getByRole("list", { name: "Needs a look" }).getByText("No page events in the last hour.")).toBeVisible();
+    await expect(
+      page.getByRole("list", { name: "Needs a look" }).getByText("No page events in the last hour."),
+    ).toBeVisible();
   } finally {
     app.advance(-2 * 3_600_000);
   }
 });
 
-test("B205 in the console a marketer maps the consent banner to purposes, and a destination gets only what its purposes allow", async ({ page }) => {
+test("B205 in the console a marketer maps the consent banner to purposes, and a destination gets only what its purposes allow", async ({
+  page,
+}) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("Consent shop", [[mia, "owner"]]);
   const s = await app.sources(ws);
@@ -665,22 +837,50 @@ test("B205 in the console a marketer maps the consent banner to purposes, and a 
   const id = () => crypto.randomUUID();
   const granted = id();
   await s.fromWeb([
-    { type: "track", event: "Signed Up", messageId: id(), anonymousId: "a1", context: { consent: { purposes: ["necessary"], signals: { cmp: "onetrust" } } } },
-    { type: "track", event: "Signed Up", messageId: granted, anonymousId: "a1", context: { consent: { purposes: ["necessary", "analytics"], signals: { cmp: "onetrust" } } } },
+    {
+      type: "track",
+      event: "Signed Up",
+      messageId: id(),
+      anonymousId: "a1",
+      context: { consent: { purposes: ["necessary"], signals: { cmp: "onetrust" } } },
+    },
+    {
+      type: "track",
+      event: "Signed Up",
+      messageId: granted,
+      anonymousId: "a1",
+      context: { consent: { purposes: ["necessary", "analytics"], signals: { cmp: "onetrust" } } },
+    },
   ]);
   await app.work();
-  const sent = vendor.requests.slice(before).flatMap((r) => (r.body as { batch: { messageId: string }[] }).batch.map((e) => e.messageId));
+  const sent = vendor.requests
+    .slice(before)
+    .flatMap((r) => (r.body as { batch: { messageId: string }[] }).batch.map((e) => e.messageId));
   expect(sent).toEqual([granted]);
 });
 
-test("B258 a destination says what its tool gets in the tool's own names, and consent which tools a yes lets through", async ({ page }) => {
+test("B258 a destination says what its tool gets in the tool's own names, and consent which tools a yes lets through", async ({
+  page,
+}) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("Pin shop", [[mia, "owner"]]);
   const s = await app.sources(ws);
-  await s.fromServer(["Order Completed", "Lead Qualified"].map((event) => ({ type: "track", event, messageId: crypto.randomUUID(), userId: "u-1" })));
+  await s.fromServer(
+    ["Order Completed", "Lead Qualified"].map((event) => ({
+      type: "track",
+      event,
+      messageId: crypto.randomUUID(),
+      userId: "u-1",
+    })),
+  );
   await app.work();
   await signIn(page, mia);
-  await putDraft(page, ws, { v: 1, destinations: { pins: { module: "pinterest", enabled: true, purposes: ["marketing"], settings: { adAccountId: "123" } } } });
+  await putDraft(page, ws, {
+    v: 1,
+    destinations: {
+      pins: { module: "pinterest", enabled: true, purposes: ["marketing"], settings: { adAccountId: "123" } },
+    },
+  });
 
   await page.goto(`${app.url}/w/${ws}/destinations/pins`);
   const gets = page.getByRole("list", { name: "What Pinterest gets" }).getByRole("listitem");
@@ -693,11 +893,18 @@ test("B258 a destination says what its tool gets in the tool's own names, and co
   await expect(page.getByRole("list", { name: "Analytics lets through" })).not.toContainText("Pinterest");
 });
 
-test("B262 B263 a marketer sees which tool didn't get an event and why, sends it again, and switches it off for one tool", async ({ page }) => {
+test("B262 B263 a marketer sees which tool didn't get an event and why, sends it again, and switches it off for one tool", async ({
+  page,
+}) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("Flow shop", [[mia, "owner"]]);
   const s = await app.sources(ws);
-  const event = (name: string, i: number) => ({ type: "track", event: name, messageId: crypto.randomUUID(), userId: `u-${i}` });
+  const event = (name: string, i: number) => ({
+    type: "track",
+    event: name,
+    messageId: crypto.randomUUID(),
+    userId: `u-${i}`,
+  });
   await signIn(page, mia);
   await addWebhook(page, ws, "crm", vendor.url);
   await publish(page);
@@ -708,7 +915,9 @@ test("B262 B263 a marketer sees which tool didn't get an event and why, sends it
   await app.work();
 
   await page.goto(`${app.url}/w/${ws}/flow`);
-  await expect(page.getByRole("list", { name: "Needs a look" })).toContainText("Webhook didn't take 1 of 2 Order Completed.");
+  await expect(page.getByRole("list", { name: "Needs a look" })).toContainText(
+    "Webhook didn't take 1 of 2 Order Completed.",
+  );
   const square = page.getByRole("button", { name: /^Order Completed to Webhook/ });
   await expect(square).toHaveAccessibleName("Order Completed to Webhook, 1 got there, 1 failed");
   await square.click();
@@ -718,27 +927,47 @@ test("B262 B263 a marketer sees which tool didn't get an event and why, sends it
   await expect(page.getByText("Sending Webhook's failed ones again")).toBeVisible();
   await app.replay();
   // The page looks again by itself.
-  await expect(sheet.getByRole("region", { name: "What became of them" })).toContainText("2 of 2 got there", { timeout: 20_000 });
+  await expect(sheet.getByRole("region", { name: "What became of them" })).toContainText("2 of 2 got there", {
+    timeout: 20_000,
+  });
 
   await sheet.getByRole("switch").click();
   await expect(sheet.getByRole("switch")).not.toBeChecked();
   await page.keyboard.press("Escape");
   await expect(square).toHaveAccessibleName("Order Completed to Webhook, Not sent");
-  await expect(page.getByRole("button", { name: /^Signed Up to Webhook/ })).toHaveAccessibleName("Signed Up to Webhook, 1 got there");
+  await expect(page.getByRole("button", { name: /^Signed Up to Webhook/ })).toHaveAccessibleName(
+    "Signed Up to Webhook, 1 got there",
+  );
   await publish(page);
   const before = vendor.requests.length;
   await s.fromServer([event("Order Completed", 3), event("Signed Up", 3)]);
   await app.work();
-  expect(vendor.requests.slice(before).flatMap((r) => r.body.batch.map((e: { event: string }) => e.event))).toEqual(["Signed Up"]);
+  expect(vendor.requests.slice(before).flatMap((r) => r.body.batch.map((e: { event: string }) => e.event))).toEqual([
+    "Signed Up",
+  ]);
 });
 
-test("B264 a marketer uploads store sales, sees whom they match before bringing them in, and writes one down", async ({ page }) => {
+test("B264 a marketer uploads store sales, sees whom they match before bringing them in, and writes one down", async ({
+  page,
+}) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("Till shop", [[mia, "owner"]]);
   const s = await app.sources(ws);
   const v = await s.consent(["analytics", "marketing"]);
   const context = { ...v.context, clickIds: { gclid: "G-1" }, page: { url: "https://shop.example/" } };
-  await s.fromWeb([{ type: "page", messageId: crypto.randomUUID(), anonymousId: v.anonymousId, context }, { type: "identify", messageId: crypto.randomUUID(), anonymousId: v.anonymousId, traits: { email: "ann@shop.example" }, context }], v.cookie);
+  await s.fromWeb(
+    [
+      { type: "page", messageId: crypto.randomUUID(), anonymousId: v.anonymousId, context },
+      {
+        type: "identify",
+        messageId: crypto.randomUUID(),
+        anonymousId: v.anonymousId,
+        traits: { email: "ann@shop.example" },
+        context,
+      },
+    ],
+    v.cookie,
+  );
   await app.work();
   await signIn(page, mia);
   await page.goto(`${app.url}/w/${ws}/offline`);
@@ -746,7 +975,13 @@ test("B264 a marketer uploads store sales, sees whom they match before bringing 
   const dialog = page.getByRole("dialog");
   // Sold a moment from now on another clock would be before the click, so the sale is now.
   const now = new Date().toISOString();
-  await dialog.getByLabel("CSV file").setInputFiles({ name: "till.csv", mimeType: "text/csv", buffer: Buffer.from(`Receipt,Customer email,Sold on,Total\nA-1,ann@shop.example,${now},"$1,084.00"\nA-2,new@shop.example,${now},20\nA-3,nobody,${now},5\n`) });
+  await dialog.getByLabel("CSV file").setInputFiles({
+    name: "till.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(
+      `Receipt,Customer email,Sold on,Total\nA-1,ann@shop.example,${now},"$1,084.00"\nA-2,new@shop.example,${now},20\nA-3,nobody,${now},5\n`,
+    ),
+  });
   await expect(dialog.getByLabel("Column with the email")).toHaveText("Customer email");
   await expect(dialog.getByLabel("Column with the amount")).toHaveText("Total");
   await dialog.getByRole("button", { name: "Check it" }).click();
@@ -762,7 +997,9 @@ test("B264 a marketer uploads store sales, sees whom they match before bringing 
   await expect(found).toContainText("1 of 2 clicked an ad first");
   await expect(found).toContainText("1 from Google");
   await dialog.getByText("See which").click();
-  await expect(dialog.getByRole("list", { name: "Rows with problems" })).toContainText('Row 4, "nobody" is not an email address');
+  await expect(dialog.getByRole("list", { name: "Rows with problems" })).toContainText(
+    'Row 4, "nobody" is not an email address',
+  );
   await dialog.getByRole("button", { name: "Bring in 2 sales" }).click();
   await expect(dialog.getByText("2 sales brought in")).toBeVisible();
   await dialog.getByRole("button", { name: "See them" }).click();
@@ -782,14 +1019,31 @@ test("B264 a marketer uploads store sales, sees whom they match before bringing 
   await expect(page.getByRole("list", { name: "Brought in before" })).toContainText("till.csv");
 });
 
-test("B272 a marketer adds a platform's costs from its export, writes a podcast's down, and sees both on Performance", async ({ page }) => {
+test("B272 a marketer adds a platform's costs from its export, writes a podcast's down, and sees both on Performance", async ({
+  page,
+}) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("Cost shop", [[mia, "owner"]]);
   const s = await app.sources(ws);
   const v = await s.consent(["analytics", "marketing"]);
-  const context = { ...v.context, page: { url: "https://shop.example/?utm_source=bing&utm_medium=cpc&utm_campaign=Boots" } };
+  const context = {
+    ...v.context,
+    page: { url: "https://shop.example/?utm_source=bing&utm_medium=cpc&utm_campaign=Boots" },
+  };
   const mine = { anonymousId: v.anonymousId, context };
-  await s.fromWeb([{ type: "page", messageId: crypto.randomUUID(), ...mine }, { type: "track", event: "Order Completed", messageId: crypto.randomUUID(), ...mine, properties: { order_id: "c1", value: 120, currency: "USD" } }], v.cookie);
+  await s.fromWeb(
+    [
+      { type: "page", messageId: crypto.randomUUID(), ...mine },
+      {
+        type: "track",
+        event: "Order Completed",
+        messageId: crypto.randomUUID(),
+        ...mine,
+        properties: { order_id: "c1", value: 120, currency: "USD" },
+      },
+    ],
+    v.cookie,
+  );
   await app.work();
   const day = (ago: number) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
   await signIn(page, mia);
@@ -799,7 +1053,11 @@ test("B272 a marketer adds a platform's costs from its export, writes a podcast'
   const dialog = page.getByRole("dialog");
   // Written as UTF-16 with tabs, and its own total, with no day.
   const text = "Report\r\nCampaign\tSpend\tClicks\r\nBoots\t30.00\t12\r\nTotal\t30.00\t12\r\n";
-  await dialog.getByLabel("CSV file").setInputFiles({ name: "bing.csv", mimeType: "text/csv", buffer: Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, "utf16le")]) });
+  await dialog.getByLabel("CSV file").setInputFiles({
+    name: "bing.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, "utf16le")]),
+  });
   await expect(dialog.getByText("Which days does it cover?")).toBeVisible();
   await dialog.getByLabel("First day").fill(day(2));
   await dialog.getByLabel("Last day").fill(day(0));
@@ -810,7 +1068,9 @@ test("B272 a marketer adds a platform's costs from its export, writes a podcast'
   await dialog.getByRole("button", { name: "Add these costs" }).click();
   await expect(dialog.getByText("1 campaign over 3 days added")).toBeVisible();
   await dialog.getByRole("button", { name: "Done" }).click();
-  await expect(page.getByRole("list", { name: "Ad platforms" }).getByRole("listitem").first()).toContainText(/Microsoft Ads.*\$30/);
+  await expect(page.getByRole("list", { name: "Ad platforms" }).getByRole("listitem").first()).toContainText(
+    /Microsoft Ads.*\$30/,
+  );
 
   await page.getByRole("button", { name: "Write one down" }).click();
   await dialog.getByLabel("What was it for?").fill("anna-podcast");
@@ -838,7 +1098,11 @@ test("B270 a file whose dates read two ways asks which day it is before anything
   await page.goto(`${app.url}/w/${ws}/offline`);
   await page.getByRole("button", { name: /^Upload a spreadsheet/ }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("CSV file").setInputFiles({ name: "till.csv", mimeType: "text/csv", buffer: Buffer.from("Email,Date,Amount\nann@shop.example,03/04/2026,20\n") });
+  await dialog.getByLabel("CSV file").setInputFiles({
+    name: "till.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from("Email,Date,Amount\nann@shop.example,03/04/2026,20\n"),
+  });
   await dialog.getByRole("radio", { name: "In a store" }).click();
   await dialog.getByLabel("No, or I haven't asked").click();
   await dialog.getByRole("button", { name: "Check it" }).click();
@@ -850,13 +1114,31 @@ test("B270 a file whose dates read two ways asks which day it is before anything
   await expect(dialog.getByText("1 sale brought in")).toBeVisible();
 });
 
-test("B265 a marketer says what they report in, gives a rate the bank lacks, and says what a silent source charges in", async ({ page }) => {
+test("B265 a marketer says what they report in, gives a rate the bank lacks, and says what a silent source charges in", async ({
+  page,
+}) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("World shop", [[mia, "owner"]]);
   const s = await app.sources(ws);
   const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
-  await asSystem(app.t.db, (tx) => tx.insert(fxRates).values([["USD", "1.10"], ["MYR", "4.40"]].map(([currency, perEur]) => ({ currency: currency!, perEur: perEur!, day: yesterday }))).onConflictDoNothing());
-  const buy = (value: number, currency?: string) => ({ type: "track", event: "Order Completed", messageId: crypto.randomUUID(), userId: crypto.randomUUID(), properties: { value, ...(currency && { currency }) } });
+  await asSystem(app.t.db, (tx) =>
+    tx
+      .insert(fxRates)
+      .values(
+        [
+          ["USD", "1.10"],
+          ["MYR", "4.40"],
+        ].map(([currency, perEur]) => ({ currency: currency!, perEur: perEur!, day: yesterday })),
+      )
+      .onConflictDoNothing(),
+  );
+  const buy = (value: number, currency?: string) => ({
+    type: "track",
+    event: "Order Completed",
+    messageId: crypto.randomUUID(),
+    userId: crypto.randomUUID(),
+    properties: { value, ...(currency && { currency }) },
+  });
   await s.fromServer([buy(100, "USD"), buy(50, "USD"), buy(44, "MYR"), buy(1_000_000, "VND"), buy(88)]);
   await app.work();
   await signIn(page, mia);
@@ -872,7 +1154,10 @@ test("B265 a marketer says what they report in, gives a rate the bank lacks, and
   const choose = async (label: string, name: string) => {
     await page.getByRole("combobox", { name: label }).click();
     await page.getByLabel("Search currencies").fill(name);
-    await page.getByRole("option", { name: new RegExp(name) }).first().click();
+    await page
+      .getByRole("option", { name: new RegExp(name) })
+      .first()
+      .click();
     await expect(page.getByLabel("Search currencies")).toHaveCount(0);
   };
   // WebKit's own list of currencies has no plural for it.
@@ -883,7 +1168,9 @@ test("B265 a marketer says what they report in, gives a rate the bank lacks, and
   await page.getByRole("button", { name: "Set a rate for VND" }).click();
   await page.getByLabel("What is one worth?").fill("0.0002");
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("table", { name: "Exchange rates" }).getByRole("row", { name: /^VND/ })).toContainText("MYR 0.0002");
+  await expect(page.getByRole("table", { name: "Exchange rates" }).getByRole("row", { name: /^VND/ })).toContainText(
+    "MYR 0.0002",
+  );
 
   // 400 + 200 + 44 + 200 + 88
   await page.goto(`${app.url}/w/${ws}/performance`);
@@ -891,7 +1178,9 @@ test("B265 a marketer says what they report in, gives a rate the bank lacks, and
   await expect(page.getByText(/isn't in your sales|came with no currency|Do you report in/)).toHaveCount(0);
 });
 
-test("B259 a campaign link is counted where it said it would be, and B260 its numbers download as a spreadsheet no cell of which is a formula", async ({ page }) => {
+test("B259 a campaign link is counted where it said it would be, and B260 its numbers download as a spreadsheet no cell of which is a formula", async ({
+  page,
+}) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("Link shop", [[mia, "owner"]]);
   const s = await app.sources(ws);
@@ -902,7 +1191,13 @@ test("B259 a campaign link is counted where it said it would be, and B260 its nu
     await s.fromWeb(
       [
         { type: "page", messageId: crypto.randomUUID(), ...base },
-        { type: "track", event: "Order Completed", messageId: crypto.randomUUID(), ...base, properties: { order_id: crypto.randomUUID(), revenue: 20, currency: "USD" } },
+        {
+          type: "track",
+          event: "Order Completed",
+          messageId: crypto.randomUUID(),
+          ...base,
+          properties: { order_id: crypto.randomUUID(), revenue: 20, currency: "USD" },
+        },
       ],
       v.cookie,
     );
@@ -915,7 +1210,8 @@ test("B259 a campaign link is counted where it said it would be, and B260 its nu
   await page.getByRole("radio", { name: "Meta ad" }).click();
   await page.getByLabel("What's the campaign called?").fill("Spring Sale!");
   await expect(made).toContainText("Paid social");
-  const link = "https://elsewhere.example/sale?size=m&utm_source=facebook&utm_medium=paid_social&utm_campaign=spring-sale#top";
+  const link =
+    "https://elsewhere.example/sale?size=m&utm_source=facebook&utm_medium=paid_social&utm_campaign=spring-sale#top";
   await expect(made.getByTestId("link")).toHaveText(link);
   await expect(made.getByRole("img", { name: "QR code for the link" })).toBeVisible();
 
@@ -935,18 +1231,24 @@ test("B259 a campaign link is counted where it said it would be, and B260 its nu
   expect(rows).toContain("100%,Social,1,1,20");
 });
 
-test("B136 publishing a draft whose preview has issues asks first and shows their count, and B126 shows both payloads", async ({ page }) => {
+test("B136 publishing a draft whose preview has issues asks first and shows their count, and B126 shows both payloads", async ({
+  page,
+}) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("Preview shop", [[mia, "owner"]]);
   const s = await app.sources(ws);
   await signIn(page, mia);
-  const api = (method: string, path: string, data?: unknown) => page.request.fetch(`${app.url}/api/v1/w/${ws}${path}`, { method, data: data ?? {}, headers: { origin: app.url } });
-  const draft = async (config: unknown) => api("PUT", "/draft", { config, revision: (await (await api("GET", "/draft")).json()).revision });
+  const api = (method: string, path: string, data?: unknown) =>
+    page.request.fetch(`${app.url}/api/v1/w/${ws}${path}`, { method, data: data ?? {}, headers: { origin: app.url } });
+  const draft = async (config: unknown) =>
+    api("PUT", "/draft", { config, revision: (await (await api("GET", "/draft")).json()).revision });
   const ph = { module: "posthog", settings: { host: new URL(vendor.url).origin, apiKey: "phc_test" } };
   await draft({ v: 1, destinations: { ph } });
   await api("POST", "/publish");
   // PostHog takes ids of up to 200 bytes. This one is 300.
-  await s.fromWeb([{ type: "track", event: "Order Completed", messageId: crypto.randomUUID(), userId: "é".repeat(150) }]);
+  await s.fromWeb([
+    { type: "track", event: "Order Completed", messageId: crypto.randomUUID(), userId: "é".repeat(150) },
+  ]);
   await app.work();
   await draft({ v: 1, destinations: { ph: { ...ph, events: { "Order Completed": { as: "purchase" } } } } });
 
@@ -958,12 +1260,16 @@ test("B136 publishing a draft whose preview has issues asks first and shows thei
   await expect(open.getByLabel("Published payload for Order Completed")).toContainText('"event": "Order Completed"');
   await expect(open.getByLabel("Draft payload for Order Completed")).toContainText('"event": "purchase"');
   await open.getByRole("button", { name: /^Publish/ }).click();
-  await expect(open.getByText("1 event in the preview would be refused by the tool and not sent. Publish anyway?")).toBeVisible();
+  await expect(
+    open.getByText("1 event in the preview would be refused by the tool and not sent. Publish anyway?"),
+  ).toBeVisible();
   await open.getByRole("button", { name: "Publish with 1 issue" }).click();
   await expect(page.locator('section[aria-label="Unpublished changes"]')).toHaveCount(0);
 });
 
-test("B138 in the console an override sets a field from the event with a transform, and a field D21 does not allow is refused by name", async ({ page }) => {
+test("B138 in the console an override sets a field from the event with a transform, and a field D21 does not allow is refused by name", async ({
+  page,
+}) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("Override shop", [[mia, "owner"]]);
   const s = await app.sources(ws);
@@ -987,7 +1293,15 @@ test("B138 in the console an override sets a field from the event with a transfo
   await expect(page.getByRole("button", { name: "Overrides for Order Completed" })).toHaveText("Overrides (1)");
   await publish(page);
 
-  await s.fromServer([{ type: "track", event: "Order Completed", messageId: crypto.randomUUID(), userId: "u-1", properties: { total_cents: 1999 } }]);
+  await s.fromServer([
+    {
+      type: "track",
+      event: "Order Completed",
+      messageId: crypto.randomUUID(),
+      userId: "u-1",
+      properties: { total_cents: 1999 },
+    },
+  ]);
   await app.work();
   expect(vendor.requests.at(-1)!.body.batch[0].properties).toMatchObject({ total: 19.99, total_cents: 1999 });
 
@@ -1006,14 +1320,19 @@ test("connecting Meta shows where each setting comes from and checks the token a
   await page.goto(`${app.url}/w/${ws}/destinations`);
   await page.getByRole("button", { name: "Add destination" }).click();
   await page.getByRole("option", { name: /^Meta(?! custom)/ }).click();
-  await expect(page.getByRole("region", { name: "Where to find Meta's settings" })).toContainText("Generate access token");
+  await expect(page.getByRole("region", { name: "Where to find Meta's settings" })).toContainText(
+    "Generate access token",
+  );
   await page.getByLabel("Pixel id").fill("1234567890");
   await page.getByLabel("Access token").fill("EAAB".padEnd(30, "q"));
   vendor.respond({ status: 200, body: { id: "1234567890", name: "Shop pixel" } });
   await page.getByRole("button", { name: "Add to draft" }).click();
   await expect(page.getByText("Connected to the dataset Shop pixel")).toBeVisible();
 
-  vendor.respond({ status: 400, body: { error: { message: "Error validating access token: Session has expired", code: 190 } } });
+  vendor.respond({
+    status: 400,
+    body: { error: { message: "Error validating access token: Session has expired", code: 190 } },
+  });
   await page.getByRole("button", { name: "Check connection" }).click();
   await expect(page.getByText(/Session has expired.*Generate a new access token/)).toBeVisible();
 });
@@ -1028,26 +1347,36 @@ async function trackNew(page: Page, name: string, how: RegExp) {
   return dialog;
 }
 
-test("B231 tracking shows what arrives for each event on the list, and adds an arriving one in one click", async ({ page }) => {
+test("B231 tracking shows what arrives for each event on the list, and adds an arriving one in one click", async ({
+  page,
+}) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("Arriving shop", [[mia, "owner"]]);
   const s = await app.sources(ws);
-  await s.fromServer(["w1", "w2"].map((id) => ({ type: "track", event: "Wishlist Added", messageId: crypto.randomUUID(), userId: id })));
+  await s.fromServer(
+    ["w1", "w2"].map((id) => ({ type: "track", event: "Wishlist Added", messageId: crypto.randomUUID(), userId: id })),
+  );
   await app.work();
   await signIn(page, mia);
   await page.goto(`${app.url}/w/${ws}/tracking`);
   await page.getByRole("button", { name: "Add Wishlist Added" }).click();
-  await expect(page.getByRole("list", { name: "Your events" }).getByRole("listitem").filter({ hasText: "Wishlist Added" })).toContainText("2 in 30 days");
+  await expect(
+    page.getByRole("list", { name: "Your events" }).getByRole("listitem").filter({ hasText: "Wishlist Added" }),
+  ).toContainText("2 in 30 days");
   await expect(page.getByRole("list", { name: "Also coming in" })).toHaveCount(0);
 
   await trackNew(page, "Brochure Downloaded", /^Decide later/);
   await expect(page.getByRole("heading", { name: "Brochure Downloaded" })).toBeVisible();
   await expect(page.getByRole("list", { name: "Where it is" })).toContainText("Nothing catches it yet.");
   await page.getByRole("link", { name: "Tracking" }).first().click();
-  await expect(page.getByRole("list", { name: "Needs you" }).getByRole("listitem").filter({ hasText: "Brochure Downloaded" })).toContainText("Set it up");
+  await expect(
+    page.getByRole("list", { name: "Needs you" }).getByRole("listitem").filter({ hasText: "Brochure Downloaded" }),
+  ).toContainText("Set it up");
 });
 
-test("B261 a marketer tracks something from the question to the first one arriving, told the next step at each", async ({ page }) => {
+test("B261 a marketer tracks something from the question to the first one arriving, told the next step at each", async ({
+  page,
+}) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("Question shop", [[mia, "owner"]]);
   const s = await app.sources(ws);
@@ -1071,7 +1400,9 @@ test("B261 a marketer tracks something from the question to the first one arrivi
   await expect(way.getByRole("list", { name: "Tools that get it" })).toContainText("Webhook");
 });
 
-test("B63 an event's page says what it should carry, and tracking lists what broke that with a sample and a count per day", async ({ page }) => {
+test("B63 an event's page says what it should carry, and tracking lists what broke that with a sample and a count per day", async ({
+  page,
+}) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("Plan shop", [[mia, "owner"]]);
   const s = await app.sources(ws);
@@ -1108,12 +1439,23 @@ test("B63 an event's page says what it should carry, and tracking lists what bro
 
 // The draft as an engineer's script would set it, through the signed-in console's session.
 const putDraft = (page: Page, ws: string, config: object) =>
-  page.evaluate(async ([ws, config]) => {
-    const { revision } = await (await fetch(`/api/v1/w/${ws}/draft`)).json();
-    return (await fetch(`/api/v1/w/${ws}/draft`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ config, revision }) })).status;
-  }, [ws, config] as const);
+  page.evaluate(
+    async ([ws, config]) => {
+      const { revision } = await (await fetch(`/api/v1/w/${ws}/draft`)).json();
+      return (
+        await fetch(`/api/v1/w/${ws}/draft`, {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ config, revision }),
+        })
+      ).status;
+    },
+    [ws, config] as const,
+  );
 
-test("B166 a codeless rule for an event an ad platform takes as a purchase warns that browser revenue can be wrong and points to the server", async ({ page }) => {
+test("B166 a codeless rule for an event an ad platform takes as a purchase warns that browser revenue can be wrong and points to the server", async ({
+  page,
+}) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("Codeless shop", [[mia, "owner"]]);
   await signIn(page, mia);
@@ -1121,9 +1463,19 @@ test("B166 a codeless rule for an event an ad platform takes as a purchase warns
   // TikTok gets only Checkout Done, and takes it as its purchase only because the destination renames it.
   const destinations = {
     meta: { module: "meta", settings: { pixelId: "1234567890" } },
-    tiktok: { module: "tiktok", settings: { pixelCode: "C1234567890ABCDEFGHI" }, events: { "Checkout Done": { as: "Purchase" } } },
+    tiktok: {
+      module: "tiktok",
+      settings: { pixelCode: "C1234567890ABCDEFGHI" },
+      events: { "Checkout Done": { as: "Purchase" } },
+    },
   };
-  expect(await putDraft(page, ws, { v: 1, plan: { "Order Completed": {}, "Product Viewed": {}, "Checkout Done": {} }, destinations })).toBe(200);
+  expect(
+    await putDraft(page, ws, {
+      v: 1,
+      plan: { "Order Completed": {}, "Product Viewed": {}, "Checkout Done": {} },
+      destinations,
+    }),
+  ).toBe(200);
   await page.reload();
 
   const addPage = async (event: string, path: string, more?: (form: Locator) => Promise<void>) => {
@@ -1149,25 +1501,48 @@ test("B166 a codeless rule for an event an ad platform takes as a purchase warns
   await expect(thanks).toContainText("order from order_id in the link");
   await expect(thanks.getByRole("alert")).toContainText("Meta takes Order Completed as a purchase");
   await expect(thanks.getByRole("alert")).toContainText("Send Order Completed from your server instead.");
-  await expect((await addPage("Checkout Done", "/done")).getByRole("alert")).toContainText("TikTok takes Checkout Done as a purchase");
+  await expect((await addPage("Checkout Done", "/done")).getByRole("alert")).toContainText(
+    "TikTok takes Checkout Done as a purchase",
+  );
 
   // The draft bar says it too, where the change is published.
   const bar = page.getByRole("region", { name: "Unpublished changes" });
-  await bar.getByRole("button", { name: /review/i }).first().click();
-  const before = page.getByRole("dialog", { name: "Unpublished changes" }).getByRole("list", { name: "Before you publish" });
-  await expect(before).toContainText("Caught on your site, Order completed thank you. Meta takes Order Completed as a purchase");
-  await expect(before).toContainText("Caught on your site, Checkout done done. TikTok takes Checkout Done as a purchase");
+  await bar
+    .getByRole("button", { name: /review/i })
+    .first()
+    .click();
+  const before = page
+    .getByRole("dialog", { name: "Unpublished changes" })
+    .getByRole("list", { name: "Before you publish" });
+  await expect(before).toContainText(
+    "Caught on your site, Order completed thank you. Meta takes Order Completed as a purchase",
+  );
+  await expect(before).toContainText(
+    "Caught on your site, Checkout done done. TikTok takes Checkout Done as a purchase",
+  );
 });
 
-test("B167 test on URL opens the site in a new tab with a one-time link, and a rule from the tagger joins the draft only when added", async ({ page }) => {
+test("B167 test on URL opens the site in a new tab with a one-time link, and a rule from the tagger joins the draft only when added", async ({
+  page,
+}) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("Tagged shop", [[mia, "marketer"]]);
   await app.sources(ws, "https://shop.example");
   await signIn(page, mia);
   await page.goto(`${app.url}/w/${ws}/tracking`);
-  expect(await putDraft(page, ws, { v: 1, plan: { "Lead Created": {} }, rules: { old: { event: "Lead Created", trigger: { on: "click", selector: "#old" } } } })).toBe(200);
+  expect(
+    await putDraft(page, ws, {
+      v: 1,
+      plan: { "Lead Created": {} },
+      rules: { old: { event: "Lead Created", trigger: { on: "click", selector: "#old" } } },
+    }),
+  ).toBe(200);
   await page.reload();
-  await page.context().route("https://shop.example/**", (r) => r.fulfill({ contentType: "text/html", body: "<!doctype html><title>Shop</title>" }));
+  await page
+    .context()
+    .route("https://shop.example/**", (r) =>
+      r.fulfill({ contentType: "text/html", body: "<!doctype html><title>Shop</title>" }),
+    );
 
   await page.getByRole("button", { name: "Try it on your site" }).click();
   const site = page.getByRole("dialog");
@@ -1179,7 +1554,12 @@ test("B167 test on URL opens the site in a new tab with a one-time link, and a r
   await tab.close();
 
   // What the tagger hands over: the rule only, in the fragment.
-  const rule = { event: "Lead Created", trigger: { on: "submit", selector: "#lead" }, properties: { price: { from: "text", selector: "span.price", number: true } }, enabled: true };
+  const rule = {
+    event: "Lead Created",
+    trigger: { on: "submit", selector: "#lead" },
+    properties: { price: { from: "text", selector: "span.price", number: true } },
+    enabled: true,
+  };
   const hash = Buffer.from(JSON.stringify({ id: "lead-form", rule })).toString("base64url");
   await page.goto(`${app.url}/w/${ws}/tracking#rule=${hash}`);
   const handed = page.getByRole("region", { name: "Picked on your site" });
@@ -1187,14 +1567,22 @@ test("B167 test on URL opens the site in a new tab with a one-time link, and a r
   await expect(handed).toContainText("When someone sends “Lead form”.");
   await expect(handed).toContainText("price from the text of span.price, as a number");
   expect(new URL(page.url()).hash).toBe("");
-  const rules = async () => Object.keys((await page.evaluate(async (w) => (await (await fetch(`/api/v1/w/${w}/draft`)).json()).config.rules, ws)) as object);
+  const rules = async () =>
+    Object.keys(
+      (await page.evaluate(
+        async (w) => (await (await fetch(`/api/v1/w/${w}/draft`)).json()).config.rules,
+        ws,
+      )) as object,
+    );
   expect(await rules()).toEqual(["old"]);
   await handed.getByRole("button", { name: "Add it" }).click();
   await expect(page.getByRole("list", { name: "Where it is" })).toContainText("Publish your changes to start");
   expect((await rules()).sort()).toEqual(["lead-form", "old"]);
 });
 
-test("B189 a connected app shows its webhook address, what arrived and what was turned away, and can alert when it goes quiet", async ({ page }) => {
+test("B189 a connected app shows its webhook address, what arrived and what was turned away, and can alert when it goes quiet", async ({
+  page,
+}) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("Forms shop", [[mia, "owner"]]);
   await signIn(page, mia);
@@ -1218,7 +1606,10 @@ test("B189 a connected app shows its webhook address, what arrived and what was 
   await expect(page.getByText("Nothing has arrived yet.")).toBeVisible();
   const body = JSON.stringify({ id: "r1", email: "ann@shop.example" });
   expect((await app.hook(address, {}, body)).status).toBe(401);
-  expect((await app.hook(address, { "x-signature": createHmac("sha256", "whsec-forms").update(body).digest("hex") }, body)).status).toBe(200);
+  expect(
+    (await app.hook(address, { "x-signature": createHmac("sha256", "whsec-forms").update(body).digest("hex") }, body))
+      .status,
+  ).toBe(200);
 
   await page.reload();
   await expect(page.getByText(/^Last good webhook/)).toBeVisible();
@@ -1228,7 +1619,9 @@ test("B189 a connected app shows its webhook address, what arrived and what was 
   await page.getByRole("button", { name: "Change settings" }).click();
   await page.getByLabel("Event name", { exact: true }).fill("Lead Captured");
   await page.getByRole("button", { name: "Save settings" }).click();
-  await expect(page.getByRole("region", { name: "Settings" }).getByText("Lead Captured", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Settings" }).getByText("Lead Captured", { exact: true }),
+  ).toBeVisible();
 
   await page.goto(`${app.url}/w/${ws}/health`);
   await page.getByRole("button", { name: "Add an alert" }).click();
@@ -1239,7 +1632,9 @@ test("B189 a connected app shows its webhook address, what arrived and what was 
   await expect(page.getByRole("list", { name: "Alerts" })).toContainText("Nothing comes from forms for a day");
 });
 
-test("B340 a booking tool is connected with no key, counts as an event picked from a list, and shows what it counted", async ({ page }) => {
+test("B340 a booking tool is connected with no key, counts as an event picked from a list, and shows what it counted", async ({
+  page,
+}) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("Clinic", [[mia, "owner"]]);
   await signIn(page, mia);
@@ -1259,9 +1654,19 @@ test("B340 a booking tool is connected with no key, counts as an event picked fr
   await expect(page.getByText("Watching clinic.example.")).toBeVisible();
   const via = page.url().split("/").pop()!;
   expect(await sdk()).toContain(via);
-  const booked = (id: string, by: string) => ({ type: "track", event: "Lead Created", messageId: id, anonymousId: id, properties: { form: "acme/30min" }, context: { via: by, consent: { purposes: ["necessary", "analytics"] } } });
+  const booked = (id: string, by: string) => ({
+    type: "track",
+    event: "Lead Created",
+    messageId: id,
+    anonymousId: id,
+    properties: { form: "acme/30min" },
+    context: { via: by, consent: { purposes: ["necessary", "analytics"] } },
+  });
   // A page can name any source it likes. Only one of the workspace's own is believed.
-  expect((await fromWeb([booked("b1", via), booked("b2", via), booked("b3", "0192f0c4-7d3e-7b1a-9c2d-3e4f5a6b7c8d")])).status).toBe(200);
+  expect(
+    (await fromWeb([booked("b1", via), booked("b2", via), booked("b3", "0192f0c4-7d3e-7b1a-9c2d-3e4f5a6b7c8d")]))
+      .status,
+  ).toBe(200);
   await page.reload();
   await expect(page.getByRole("heading", { name: "2 in 30 days" })).toBeVisible();
   await page.getByRole("button", { name: "Change settings" }).click();
@@ -1291,7 +1696,9 @@ test("B340 a booking tool is connected with no key, counts as an event picked fr
   expect(await sdk()).toContain(via);
 });
 
-test("B354 an owner connects WhatsApp Business with a secret and a word of their own, and gets the address to paste", async ({ page }) => {
+test("B354 an owner connects WhatsApp Business with a secret and a word of their own, and gets the address to paste", async ({
+  page,
+}) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("Kitchens", [[mia, "owner"]]);
   await signIn(page, mia);
@@ -1307,18 +1714,26 @@ test("B354 an owner connects WhatsApp Business with a secret and a word of their
   expect([hello.status, await hello.text()]).toEqual([200, "42"]);
 });
 
-test("B343 a marketer gives each site its own pixel by unticking where the other's events come from", async ({ page }) => {
+test("B343 a marketer gives each site its own pixel by unticking where the other's events come from", async ({
+  page,
+}) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("Two brands", [[mia, "owner"]]);
   const { web } = await app.sources(ws, "https://north.example");
-  await asSystem(app.t.db, (tx) => tx.update(sources).set({ origins: ["https://north.example", "https://www.south.example"] }).where(eq(sources.id, web.sourceId)));
+  await asSystem(app.t.db, (tx) =>
+    tx
+      .update(sources)
+      .set({ origins: ["https://north.example", "https://www.south.example"] })
+      .where(eq(sources.id, web.sourceId)),
+  );
   await signIn(page, mia);
   await addWebhook(page, ws, "hook", "https://hooks.north.example/in");
   const from = page.getByRole("list", { name: "Where from" });
   await expect(from.getByRole("checkbox")).toHaveCount(3);
   await from.getByRole("checkbox", { name: "south.example" }).click();
   await expect(page.getByText(/^Only what comes from these/)).toBeVisible();
-  const saved = () => page.evaluate(async (w) => (await (await fetch(`/api/v1/w/${w}/draft`)).json()).config.destinations.hook.from, ws);
+  const saved = () =>
+    page.evaluate(async (w) => (await (await fetch(`/api/v1/w/${w}/draft`)).json()).config.destinations.hook.from, ws);
   await expect.poll(saved).toEqual(["site:north.example", "source:api"]);
   await from.getByRole("checkbox", { name: "south.example" }).click();
   await expect.poll(saved).toBeUndefined();
@@ -1342,21 +1757,31 @@ test("B189 a CRM read on a schedule shows its last good read and why the last on
   await page.reload();
   await expect(page.getByRole("alert")).toContainText("HubSpot refused the access token");
 
-  await app.pull(async (input) => new Response(JSON.stringify(String(input).includes("/account-info/") ? { portalId: 111 } : { results: [] }), { status: 200 }));
+  await app.pull(
+    async (input) =>
+      new Response(JSON.stringify(String(input).includes("/account-info/") ? { portalId: 111 } : { results: [] }), {
+        status: 200,
+      }),
+  );
   await page.reload();
   await expect(page.getByText(/^Last good read/)).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
-test("B188 a marketer maps a CSV file's columns, previews its rows with their issues and imports them on confirm", async ({ page }) => {
+test("B188 a marketer maps a CSV file's columns, previews its rows with their issues and imports them on confirm", async ({
+  page,
+}) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("List shop", [[mia, "marketer"]]);
   await signIn(page, mia);
   await page.goto(`${app.url}/w/${ws}/sources`);
   await page.getByRole("button", { name: "Add source" }).first().click();
   await page.getByRole("option", { name: /A CSV file/ }).click();
-  const csv = 'Email,Plan,"Signed up"\nann@shop.example,gold,2026-11-02\nnot-an-email,silver,2026-11-03\nbo@shop.example,bronze,2026-11-04\n';
-  await page.getByLabel("CSV file").setInputFiles({ name: "people.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+  const csv =
+    'Email,Plan,"Signed up"\nann@shop.example,gold,2026-11-02\nnot-an-email,silver,2026-11-03\nbo@shop.example,bronze,2026-11-04\n';
+  await page
+    .getByLabel("CSV file")
+    .setInputFiles({ name: "people.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
   await expect(page.getByLabel("What Email holds")).toHaveText("Email");
   await expect(page.getByLabel("Name for Plan")).toHaveValue("Plan");
   await page.getByLabel("Name for Plan").fill("plan");
@@ -1365,7 +1790,9 @@ test("B188 a marketer maps a CSV file's columns, previews its rows with their is
 
   // With no consent column and no basis, the preview says what is missing.
   await page.getByRole("button", { name: "Preview" }).click();
-  await expect(page.getByText("Name a consent column or declare the basis these people are contacted on")).toBeVisible();
+  await expect(
+    page.getByText("Name a consent column or declare the basis these people are contacted on"),
+  ).toBeVisible();
   await page.getByLabel("Where consent comes from").click();
   await page.getByRole("option", { name: "Legitimate interest" }).click();
   await page.getByRole("checkbox", { name: "marketing" }).check();
@@ -1407,12 +1834,19 @@ test("B93 a marketer marks a detail and a trait as personal, kept encrypted in t
   expect(plan["*"].personal).toEqual(["traits.birthday", "context.traits.birthday"]);
 });
 
-test("B90 B92 B94 a privacy user exports and erases a person from the console, and sees each destination's answer", async ({ page }) => {
+test("B90 B92 B94 a privacy user exports and erases a person from the console, and sees each destination's answer", async ({
+  page,
+}) => {
   const pia = await app.user("Pia");
   const mia = await app.user("Mia");
-  const ws = await app.workspace("Erase shop", [[pia, "privacy"], [mia, "marketer"]]);
+  const ws = await app.workspace("Erase shop", [
+    [pia, "privacy"],
+    [mia, "marketer"],
+  ]);
   const s = await app.sources(ws);
-  await s.fromServer([{ type: "identify", messageId: crypto.randomUUID(), userId: "u-jo", traits: { email: "jo@shop.example" } }]);
+  await s.fromServer([
+    { type: "identify", messageId: crypto.randomUUID(), userId: "u-jo", traits: { email: "jo@shop.example" } },
+  ]);
   await app.work();
 
   // Not a marketer's to do.
@@ -1431,7 +1865,9 @@ test("B90 B92 B94 a privacy user exports and erases a person from the console, a
   await expect(rows.filter({ hasText: "Export by email" })).toContainText("1 event", { timeout: 10_000 });
   const download = page.waitForEvent("download");
   await rows.filter({ hasText: "Export by email" }).getByRole("button", { name: "Download, once" }).click();
-  const file = JSON.parse(await (await (await download).createReadStream()).toArray().then((b) => Buffer.concat(b).toString()));
+  const file = JSON.parse(
+    await (await (await download).createReadStream()).toArray().then((b) => Buffer.concat(b).toString()),
+  );
   expect(file.traits).toEqual([expect.objectContaining({ name: "email", value: "jo@shop.example" })]);
   await expect(rows.filter({ hasText: "Export by email" })).toContainText("Downloaded. Ask again for a new copy.");
 
@@ -1466,7 +1902,19 @@ test("B106 an owner adds a warehouse, sees what it loaded, and loads the hours a
     await publish(page);
 
     const v = await s.consent(["analytics"]);
-    await s.fromWeb([{ type: "track", event: "Order Completed", messageId: crypto.randomUUID(), anonymousId: v.anonymousId, context: v.context, properties: { total: 30 } }], v.cookie);
+    await s.fromWeb(
+      [
+        {
+          type: "track",
+          event: "Order Completed",
+          messageId: crypto.randomUUID(),
+          anonymousId: v.anonymousId,
+          context: v.context,
+          properties: { total: 30 },
+        },
+      ],
+      v.cookie,
+    );
     await app.work();
     await app.warehouses();
     await page.reload();
@@ -1483,11 +1931,19 @@ test("B106 an owner adds a warehouse, sees what it loaded, and loads the hours a
   }
 });
 
-test("B114 B118 B222 a marketer builds an audience, counts it before saving, and sees who is in it once published", async ({ page }) => {
+test("B114 B118 B222 a marketer builds an audience, counts it before saving, and sees who is in it once published", async ({
+  page,
+}) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("Audience shop", [[mia, "owner"]]);
   const s = await app.sources(ws);
-  const order = (who: string, i: number) => ({ type: "track", event: "Order Completed", messageId: crypto.randomUUID(), userId: who, properties: { total: 20 + i } });
+  const order = (who: string, i: number) => ({
+    type: "track",
+    event: "Order Completed",
+    messageId: crypto.randomUUID(),
+    userId: who,
+    properties: { total: 20 + i },
+  });
   await s.fromServer([
     { type: "identify", messageId: crypto.randomUUID(), userId: "u-jo", traits: { email: "jo@shop.example" } },
     order("u-jo", 1),
@@ -1512,7 +1968,9 @@ test("B114 B118 B222 a marketer builds an audience, counts it before saving, and
   await page.getByLabel("Condition 1 number").fill("2");
   await page.getByLabel("Condition 1 days").fill("30");
   // B114: Jo and Max, and only Jo has an email.
-  await expect(page.getByRole("status")).toHaveText("2 people now. 50% have an email or phone an ad platform can match.");
+  await expect(page.getByRole("status")).toHaveText(
+    "2 people now. 50% have an email or phone an ad platform can match.",
+  );
 
   await builder.getByRole("button", { name: "Add to draft" }).click();
   const list = page.getByRole("list", { name: "Audiences" });
@@ -1532,7 +1990,9 @@ test("B114 B118 B222 a marketer builds an audience, counts it before saving, and
   await expect(page.getByRole("link", { name: "Repeat buyers" })).toBeVisible();
 });
 
-test("B224 B229 a marketer adds their website, gets the tag, and sees the first visit tick, with each source's activity in the list", async ({ page }) => {
+test("B224 B229 a marketer adds their website, gets the tag, and sees the first visit tick, with each source's activity in the list", async ({
+  page,
+}) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("Moving shop", [[mia, "owner"]]);
   await signIn(page, mia);
@@ -1574,7 +2034,9 @@ test("B224 B229 a marketer adds their website, gets the tag, and sees the first 
   await expect(page.getByText("Local numbers from web are read as United Kingdom")).toBeVisible();
 
   await page.getByRole("link", { name: "Sources" }).first().click();
-  await expect(page.getByRole("list", { name: "Sources" }).getByRole("listitem")).toContainText(["webshop.example1 event in the last day"]);
+  await expect(page.getByRole("list", { name: "Sources" }).getByRole("listitem")).toContainText([
+    "webshop.example1 event in the last day",
+  ]);
 
   // A server's secret shows once, and not after a reload.
   await page.getByRole("button", { name: "Add source" }).click();
@@ -1587,13 +2049,20 @@ test("B224 B229 a marketer adds their website, gets the tag, and sees the first 
   await expect(page.getByText("Copy the secret now")).toHaveCount(0);
 });
 
-test("B225 B226 the events list shows older events on request and filters on the server, by an event picked from those that arrived", async ({ page }) => {
+test("B225 B226 the events list shows older events on request and filters on the server, by an event picked from those that arrived", async ({
+  page,
+}) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("Busy shop", [[mia, "owner"]]);
   const s = await app.sources(ws);
   await s.fromServer([
     { type: "track", event: "Order Completed", messageId: crypto.randomUUID(), userId: "first-buyer" },
-    ...Array.from({ length: 60 }, (_, i) => ({ type: "track", event: "Product Viewed", messageId: crypto.randomUUID(), userId: `u${i}` })),
+    ...Array.from({ length: 60 }, (_, i) => ({
+      type: "track",
+      event: "Product Viewed",
+      messageId: crypto.randomUUID(),
+      userId: `u${i}`,
+    })),
   ]);
   await app.work();
   await signIn(page, mia);
@@ -1622,7 +2091,9 @@ test("B225 B226 the events list shows older events on request and filters on the
   await expect(page.getByText("No event by that name.")).toBeVisible();
 });
 
-test("B214 a marketer finds a person by any identifier and sees what they did, and an event links to its person", async ({ page }) => {
+test("B214 a marketer finds a person by any identifier and sees what they did, and an event links to its person", async ({
+  page,
+}) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("Profile shop", [[mia, "owner"]]);
   const s = await app.sources(ws);
@@ -1630,12 +2101,26 @@ test("B214 a marketer finds a person by any identifier and sees what they did, a
   const base = { anonymousId: v.anonymousId, context: v.context };
   await s.fromWeb(
     [
-      { ...base, type: "identify", messageId: crypto.randomUUID(), traits: { email: "ann.lee@shop.example", first_name: "Ann", last_name: "Lee" } },
-      { ...base, type: "track", event: "Order Completed", messageId: crypto.randomUUID(), properties: { revenue: 80, currency: "USD" }, context: { ...v.context, page: { search: "?utm_source=google&utm_medium=cpc&utm_campaign=brand" } } },
+      {
+        ...base,
+        type: "identify",
+        messageId: crypto.randomUUID(),
+        traits: { email: "ann.lee@shop.example", first_name: "Ann", last_name: "Lee" },
+      },
+      {
+        ...base,
+        type: "track",
+        event: "Order Completed",
+        messageId: crypto.randomUUID(),
+        properties: { revenue: 80, currency: "USD" },
+        context: { ...v.context, page: { search: "?utm_source=google&utm_medium=cpc&utm_campaign=brand" } },
+      },
     ],
     v.cookie,
   );
-  await s.fromServer([{ type: "identify", messageId: crypto.randomUUID(), userId: "cus_41", traits: { email: "ann.lee@shop.example" } }]);
+  await s.fromServer([
+    { type: "identify", messageId: crypto.randomUUID(), userId: "cus_41", traits: { email: "ann.lee@shop.example" } },
+  ]);
   await app.work();
 
   await signIn(page, mia);
@@ -1670,15 +2155,26 @@ test("B214 a marketer finds a person by any identifier and sees what they did, a
   await expect(page.getByRole("heading", { name: "Ann Lee" })).toBeVisible();
 });
 
-test("B276 an owner sees visits turned away from a new address, and adds it from Home in two clicks", async ({ page }) => {
+test("B276 an owner sees visits turned away from a new address, and adds it from Home in two clicks", async ({
+  page,
+}) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("Moved shop", [[mia, "owner"]]);
   const s = await app.sources(ws);
   const moved = { origin: "https://www.shop.example", host: "www.shop.example" };
-  expect((await app.batch(s.web.writeKey, moved.origin, [{ type: "page", messageId: crypto.randomUUID(), anonymousId: "a1" }])).status).toBe(403);
+  expect(
+    (
+      await app.batch(s.web.writeKey, moved.origin, [
+        { type: "page", messageId: crypto.randomUUID(), anonymousId: "a1" },
+      ])
+    ).status,
+  ).toBe(403);
   await signIn(page, mia);
   await page.goto(`${app.url}/w/${ws}`);
-  const item = page.getByRole("list", { name: "Needs a look" }).getByRole("listitem").filter({ hasText: "aren't counted" });
+  const item = page
+    .getByRole("list", { name: "Needs a look" })
+    .getByRole("listitem")
+    .filter({ hasText: "aren't counted" });
   await expect(item).toContainText(moved.host);
   await item.getByRole("link", { name: "Add it" }).click();
   await page.getByRole("button", { name: `Add ${moved.host}` }).click();
@@ -1691,15 +2187,33 @@ test("B276 an owner sees visits turned away from a new address, and adds it from
   await expect(list.getByRole("listitem")).toHaveCount(1);
 });
 
-test("B278 B279 B280 a marketer joins a customer who is here twice, takes apart two who shared an email, and undoes it", async ({ page }) => {
+test("B278 B279 B280 a marketer joins a customer who is here twice, takes apart two who shared an email, and undoes it", async ({
+  page,
+}) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("Twice shop", [[mia, "marketer"]]);
   const s = await app.sources(ws);
-  const order = (id: string, userId: string, value: number) => ({ type: "track", event: "Order Completed", messageId: crypto.randomUUID(), userId, properties: { order_id: id, value, currency: "USD" } });
+  const order = (id: string, userId: string, value: number) => ({
+    type: "track",
+    event: "Order Completed",
+    messageId: crypto.randomUUID(),
+    userId,
+    properties: { order_id: id, value, currency: "USD" },
+  });
   await s.fromServer([
-    { type: "identify", messageId: crypto.randomUUID(), userId: "acc_1", traits: { email: "grace@shop.example", name: "Grace Tan" } },
+    {
+      type: "identify",
+      messageId: crypto.randomUUID(),
+      userId: "acc_1",
+      traits: { email: "grace@shop.example", name: "Grace Tan" },
+    },
     order("G-1", "acc_1", 80),
-    { type: "identify", messageId: crypto.randomUUID(), userId: "acc_2", traits: { email: "grace@shop.example", name: "Grace Tan" } },
+    {
+      type: "identify",
+      messageId: crypto.randomUUID(),
+      userId: "acc_2",
+      traits: { email: "grace@shop.example", name: "Grace Tan" },
+    },
     order("G-2", "acc_2", 20),
   ]);
   await app.work();
@@ -1743,7 +2257,14 @@ test("B281 a marketer says what joins people by itself, and it waits in the draf
   const mia = await app.user("Mia");
   const ws = await app.workspace("Rules shop", [[mia, "marketer"]]);
   const s = await app.sources(ws);
-  await s.fromServer([{ type: "identify", messageId: crypto.randomUUID(), userId: "u1", traits: { email: "ann@shop.example", city: "Penang" } }]);
+  await s.fromServer([
+    {
+      type: "identify",
+      messageId: crypto.randomUUID(),
+      userId: "u1",
+      traits: { email: "ann@shop.example", city: "Penang" },
+    },
+  ]);
   await app.work();
   await signIn(page, mia);
   await page.goto(`${app.url}/w/${ws}/matching`);
@@ -1752,8 +2273,17 @@ test("B281 a marketer says what joins people by itself, and it waits in the draf
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await expect(page.getByRole("list", { name: "Never join people by" })).toContainText("info@shop.example");
   await publish(page);
-  const till = (userId: string, email: string) => ({ type: "identify", messageId: crypto.randomUUID(), userId, traits: { email } });
-  await s.fromServer([till("u2", "info@shop.example"), till("u3", "info@shop.example"), till("u1", "ann@work.example")]);
+  const till = (userId: string, email: string) => ({
+    type: "identify",
+    messageId: crypto.randomUUID(),
+    userId,
+    traits: { email },
+  });
+  await s.fromServer([
+    till("u2", "info@shop.example"),
+    till("u3", "info@shop.example"),
+    till("u1", "ann@work.example"),
+  ]);
   await app.work();
   await page.reload();
   // u2 and u3 share only the shop's own email, and u1 keeps her one.
@@ -1761,13 +2291,21 @@ test("B281 a marketer says what joins people by itself, and it waits in the draf
   await expect(page.getByRole("region", { name: "How people are matched" })).toContainText("1email");
 });
 
-test("B284 B285 an admin makes a tool from the example in its docs, sets it up, and its events arrive as shown", async ({ page }) => {
+test("B284 B285 an admin makes a tool from the example in its docs, sets it up, and its events arrive as shown", async ({
+  page,
+}) => {
   const root = await app.user("Root", { admin: true });
   const ws = await app.workspace("Maker shop", [[root, "owner"]]);
   const s = await app.sources(ws);
   await s.fromServer([
     { type: "identify", messageId: crypto.randomUUID(), userId: "u1", traits: { email: "zoe@shop.example" } },
-    { type: "track", event: "Order Completed", messageId: crypto.randomUUID(), userId: "u1", properties: { value: 12, currency: "USD" } },
+    {
+      type: "track",
+      event: "Order Completed",
+      messageId: crypto.randomUUID(),
+      userId: "u1",
+      properties: { value: 12, currency: "USD" },
+    },
   ]);
   await app.work();
   await signIn(page, root);
@@ -1778,7 +2316,9 @@ test("B284 B285 an admin makes a tool from the example in its docs, sets it up, 
   const example = page.getByLabel("Example from the tool's docs");
   await example.fill("wget https://api.example");
   await expect(page.getByText("That doesn't start with curl.")).toBeVisible();
-  await example.fill(`curl -X POST ${vendor.url}/v2/activities \\\n  -H 'X-Api-Key: DOCS_KEY' \\\n  -d '{"activity":"purchase","member":{"email":"jo@x.example"},"points":120,"tier":"gold"}'`);
+  await example.fill(
+    `curl -X POST ${vendor.url}/v2/activities \\\n  -H 'X-Api-Key: DOCS_KEY' \\\n  -d '{"activity":"purchase","member":{"email":"jo@x.example"},"points":120,"tier":"gold"}'`,
+  );
   await page.getByLabel("What is it called?").fill("Acme Rewards");
   // Each field holds what its name says, and what it doesn't know stays as the docs had it.
   await expect(page.getByRole("combobox", { name: "Field 2 holds" })).toHaveText("Email");
@@ -1804,15 +2344,28 @@ test("B284 B285 an admin makes a tool from the example in its docs, sets it up, 
   let before = vendor.requests.length;
   await page.getByRole("button", { name: "Send test" }).click();
   await expect(page.getByText("Acme Rewards took the test event")).toBeVisible();
-  expect(vendor.requests.slice(before).map((r) => r.body)).toEqual([{ activity: "purchase", member: { email: "zoe@shop.example" }, points: 12, tier: "gold" }]);
+  expect(vendor.requests.slice(before).map((r) => r.body)).toEqual([
+    { activity: "purchase", member: { email: "zoe@shop.example" }, points: 12, tier: "gold" },
+  ]);
   await publish(page);
 
   const consent = { consent: { purposes: ["analytics", "marketing"], signals: { answered: true } } };
   before = vendor.requests.length;
-  await s.fromServer([{ type: "track", event: "Order Completed", messageId: crypto.randomUUID(), userId: "u1", properties: { value: 64, currency: "USD" }, context: { ...consent, traits: { email: "zoe@shop.example" } } }]);
+  await s.fromServer([
+    {
+      type: "track",
+      event: "Order Completed",
+      messageId: crypto.randomUUID(),
+      userId: "u1",
+      properties: { value: 64, currency: "USD" },
+      context: { ...consent, traits: { email: "zoe@shop.example" } },
+    },
+  ]);
   await app.work();
   const got = vendor.requests.slice(before).filter((r) => r.path === "/hook/v2/activities");
-  expect(got.map((r) => r.body)).toEqual([{ activity: "purchase", member: { email: "zoe@shop.example" }, points: 64, tier: "gold" }]);
+  expect(got.map((r) => r.body)).toEqual([
+    { activity: "purchase", member: { email: "zoe@shop.example" }, points: 64, tier: "gold" },
+  ]);
   expect(got[0]!.headers["x-api-key"]).toBe("live-key-123");
 
   // Changed from its panel, and saved as a file to share, which goes in again elsewhere.
@@ -1828,7 +2381,9 @@ test("B284 B285 an admin makes a tool from the example in its docs, sets it up, 
   await sheet.getByRole("button", { name: "Close" }).click();
   await expect(sheet).toHaveCount(0);
   await page.getByRole("button", { name: "Add your own" }).click();
-  await page.getByLabel(/^Use a file/).setInputFiles({ name: "acme-rewards.json", mimeType: "application/json", buffer: file });
+  await page
+    .getByLabel(/^Use a file/)
+    .setInputFiles({ name: "acme-rewards.json", mimeType: "application/json", buffer: file });
   await expect(page.getByRole("dialog")).toContainText("Version 1.0.0, in place of 1.0.1");
   await expect(page.getByRole("dialog")).toContainText("There is no code in it");
   // Asked again for each version, with nothing on to start.
@@ -1853,13 +2408,18 @@ test("B284 B285 an admin makes a tool from the example in its docs, sets it up, 
   await expect(page.getByRole("dialog", { name: /^Acme Linked/ }).getByRole("link", { name: "Set up" })).toBeVisible();
 });
 
-test("B362 connecting Olanva's banner shows nothing until Consent is set to use it and that is published", async ({ page }) => {
+test("B362 connecting Olanva's banner shows nothing until Consent is set to use it and that is published", async ({
+  page,
+}) => {
   const owner = await app.user("Cora", { admin: true });
   const ws = await app.workspace("Banner shop", [[owner, "owner"]]);
   await app.sources(ws);
   await signIn(page, owner);
   await page.goto(`${app.url}/w/${ws}/sources?add=consent-banner`);
-  await page.getByRole("button", { name: /^Connect/ }).last().click();
+  await page
+    .getByRole("button", { name: /^Connect/ })
+    .last()
+    .click();
   await expect(page.getByRole("heading", { name: "Not showing yet" })).toBeVisible();
   await expect(page.getByText('Consent is set to "No consent banner"')).toBeVisible();
   await page.getByRole("button", { name: "Use this banner" }).click();
@@ -1874,10 +2434,18 @@ test("B359 a tool a third party made is told apart from ours of the same name", 
   const root = await app.user("Tess", { admin: true });
   const ws = await app.workspace("Lookalike shop", [[root, "owner"]]);
   await signIn(page, root);
-  const file = { olanva: "tool", version: "1.0.0", name: "acme-klaviyo", title: "Klaviyo", request: { url: "https://api.acme.example/in", body: { id: "{{event.id}}" } } };
+  const file = {
+    olanva: "tool",
+    version: "1.0.0",
+    name: "acme-klaviyo",
+    title: "Klaviyo",
+    request: { url: "https://api.acme.example/in", body: { id: "{{event.id}}" } },
+  };
   await page.goto(`${app.url}/tools`);
   await page.getByRole("button", { name: "Add your own" }).click();
-  await page.getByLabel(/^Use a file/).setInputFiles({ name: "klaviyo.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(file)) });
+  await page
+    .getByLabel(/^Use a file/)
+    .setInputFiles({ name: "klaviyo.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(file)) });
   await page.getByLabel("Send data to api.acme.example").click();
   await page.getByRole("button", { name: "Add it", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: /^Klaviyo/ });
@@ -1900,17 +2468,30 @@ test("B359 a tool a third party made is told apart from ours of the same name", 
   await page.waitForURL(/\/destinations\/acme-klaviyo$/);
 });
 
-test("B287 B289 B290 an admin allows each thing a tool asks for, is asked again for an update, and can go back or turn it off", async ({ page }) => {
+test("B287 B289 B290 an admin allows each thing a tool asks for, is asked again for an update, and can go back or turn it off", async ({
+  page,
+}) => {
   const root = await app.user("Root", { admin: true });
   await app.workspace("Points shop", [[root, "owner"]]);
   await signIn(page, root);
   const url = "https://github.example/points/releases/latest/points.json";
-  const tool = (version: string, host: string) => ({ olanva: "tool", version, name: "points-club", title: "Points Club", updates: url, request: { url: `https://${host}/in`, body: { who: "{{person.email}}", what: "{{event.name}}" } } });
+  const tool = (version: string, host: string) => ({
+    olanva: "tool",
+    version,
+    name: "points-club",
+    title: "Points Club",
+    updates: url,
+    request: { url: `https://${host}/in`, body: { who: "{{person.email}}", what: "{{event.name}}" } },
+  });
   const sheet = page.getByRole("dialog", { name: /^Points Club/ });
 
   await page.goto(`${app.url}/tools`);
   await page.getByRole("button", { name: "Add your own" }).click();
-  await page.getByLabel(/^Use a file/).setInputFiles({ name: "points.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(tool("1.0.0", "api.points.example"))) });
+  await page.getByLabel(/^Use a file/).setInputFiles({
+    name: "points.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(tool("1.0.0", "api.points.example"))),
+  });
   const add = page.getByRole("button", { name: "Add it", exact: true });
   await expect(add).toBeDisabled();
   await page.getByLabel("Send data to api.points.example").click();
@@ -1946,7 +2527,9 @@ test("B287 B289 B290 an admin allows each thing a tool asks for, is asked again 
   await expect(sheet.getByRole("link", { name: "Set up" })).toBeVisible();
 });
 
-test("B292 B293 a new client starts from another one, and publishes what is ready while a tool waits for its key", async ({ page }) => {
+test("B292 B293 a new client starts from another one, and publishes what is ready while a tool waits for its key", async ({
+  page,
+}) => {
   const root = await app.user("Rosa", { admin: true });
   const one = await app.workspace("First clinic", [[root, "owner"]]);
   await signIn(page, root);
@@ -1957,13 +2540,19 @@ test("B292 B293 a new client starts from another one, and publishes what is read
       config: {
         v: 1,
         plan: { "Lead Submitted": { conversion: true } },
-        destinations: { webhook: { module: "webhook", settings: { url: "https://hooks.first.example/in" }, purposes: ["marketing"] } },
+        destinations: {
+          webhook: { module: "webhook", settings: { url: "https://hooks.first.example/in" }, purposes: ["marketing"] },
+        },
         audiences: { leads: { name: "Recent leads", rule: { event: "Lead Submitted", days: 30 } } },
       },
     },
   });
   expect(put.status(), await put.text()).toBe(200);
-  expect((await page.request.post(`${app.url}/api/v1/w/${one}/publish`, { headers: { origin: app.url }, data: {} })).status()).toBe(200);
+  expect(
+    (
+      await page.request.post(`${app.url}/api/v1/w/${one}/publish`, { headers: { origin: app.url }, data: {} })
+    ).status(),
+  ).toBe(200);
 
   await page.goto(app.url);
   await page.getByRole("button", { name: "New workspace" }).click();
@@ -1974,7 +2563,10 @@ test("B292 B293 a new client starts from another one, and publishes what is read
   await expect(make.getByRole("list", { name: "What to take" })).toContainText("1 tool");
   await make.getByRole("combobox", { name: "What do you report in?" }).click();
   await page.getByLabel("Search currencies").fill("USD");
-  await page.getByRole("option", { name: /US Dollar/ }).first().click();
+  await page
+    .getByRole("option", { name: /US Dollar/ })
+    .first()
+    .click();
   await make.getByRole("button", { name: "Create workspace" }).click();
   await page.waitForURL((u) => /\/w\//.test(u.pathname) && !u.pathname.includes(one));
 
@@ -1984,7 +2576,10 @@ test("B292 B293 a new client starts from another one, and publishes what is read
   await bar.getByRole("button", { name: /Publish 2 of 3/ }).click();
   await expect(page.getByText("Version 1 is live.")).toBeVisible();
   await page.goto(`${page.url().replace(/(\/w\/[^/]+).*/, "$1")}/destinations`);
-  await page.getByRole("link", { name: /Webhook/ }).filter({ hasText: "Finish setting up" }).click();
+  await page
+    .getByRole("link", { name: /Webhook/ })
+    .filter({ hasText: "Finish setting up" })
+    .click();
   await page.getByRole("button", { name: "Finish setting up" }).click();
   await page.getByRole("dialog").getByLabel(/URL/i).first().fill("https://hooks.second.example/in");
   await page.getByRole("dialog").getByRole("button", { name: "Save to draft" }).click();
@@ -2006,21 +2601,30 @@ test("B292 B293 a new client starts from another one, and publishes what is read
   // And brought in somewhere that has some of it already.
   await page.goto(`${app.url}/w/${one}/settings`);
   await page.getByRole("button", { name: "Bring one in" }).click();
-  await page.getByLabel("Choose the setup file").setInputFiles({ name: "clinic.json", mimeType: "application/json", buffer: Buffer.from(text) });
+  await page
+    .getByLabel("Choose the setup file")
+    .setInputFiles({ name: "clinic.json", mimeType: "application/json", buffer: Buffer.from(text) });
   await page.getByRole("button", { name: "Add to my draft" }).click();
   await expect(page.getByText(/already had stayed as they were/)).toBeVisible();
 });
 
 // What an authenticator app shows for a key now (RFC 6238).
 function codeFor(secret: string): string {
-  const bits = [...secret].map((c) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c).toString(2).padStart(5, "0")).join("");
+  const bits = [...secret]
+    .map((c) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c).toString(2).padStart(5, "0"))
+    .join("");
   const n = Buffer.alloc(8);
   n.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
-  const d = createHmac("sha1", Buffer.from(bits.match(/.{8}/g)!.map((b) => parseInt(b, 2)))).update(n).digest();
+  const d = createHmac("sha1", Buffer.from(bits.match(/.{8}/g)!.map((b) => parseInt(b, 2))))
+    .update(n)
+    .digest();
   return String((d.readUInt32BE(d[19]! & 15) & 0x7fffffff) % 1_000_000).padStart(6, "0");
 }
 
-test("B298 B299 someone turns on two-step sign-in and uses it, and an admin sees it, turns an account off, and reads what was done", async ({ page, browser }) => {
+test("B298 B299 someone turns on two-step sign-in and uses it, and an admin sees it, turns an account off, and reads what was done", async ({
+  page,
+  browser,
+}) => {
   const [root, leo] = [await app.user("Gwen", { admin: true }), await app.user("Leo")];
   await app.workspace("Leo's shop", [[leo, "owner"]]);
   await signIn(page, leo);
@@ -2065,7 +2669,9 @@ test("B298 B299 someone turns on two-step sign-in and uses it, and an admin sees
   await page.reload();
   await expect(page).toHaveURL(/sign-in/);
   await desk.getByRole("tab", { name: "Security log" }).click();
-  await expect(desk.getByRole("list", { name: "Security log" })).toContainText(new RegExp(`${root.email} turned off ${leo.email}.*${leo.email} turned on two-step sign-in`, "i"));
+  await expect(desk.getByRole("list", { name: "Security log" })).toContainText(
+    new RegExp(`${root.email} turned off ${leo.email}.*${leo.email} turned on two-step sign-in`, "i"),
+  );
   // Nobody else has any of it.
   const mia = await app.user("Mia");
   await app.workspace("Mia's shop", [[mia, "owner"]]);
@@ -2075,7 +2681,9 @@ test("B298 B299 someone turns on two-step sign-in and uses it, and an admin sees
   await desk.close();
 });
 
-test("B305 the console is dark or light as the computer is, until someone picks, and stays as picked", async ({ page }) => {
+test("B305 the console is dark or light as the computer is, until someone picks, and stays as picked", async ({
+  page,
+}) => {
   const zed = await app.user("Zed");
   const ws = await app.workspace("Zed's shop", [[zed, "owner"]]);
   const ground = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
@@ -2099,8 +2707,12 @@ test("B305 the console is dark or light as the computer is, until someone picks,
   expect(await ground()).not.toBe(night);
 });
 
-test("B306 B307 B308 an admin groups workspaces and gives one person all of them, and a reports role sees numbers only", async ({ page, browser }) => {
-  const shot = (p: Page, name: string) => (process.env["SHOTS"] ? p.screenshot({ path: `${process.env["SHOTS"]}/${name}.png`, fullPage: true }) : undefined);
+test("B306 B307 B308 an admin groups workspaces and gives one person all of them, and a reports role sees numbers only", async ({
+  page,
+  browser,
+}) => {
+  const shot = (p: Page, name: string) =>
+    process.env["SHOTS"] ? p.screenshot({ path: `${process.env["SHOTS"]}/${name}.png`, fullPage: true }) : undefined;
   const [root, sam, fay] = [await app.user("Rae", { admin: true }), await app.user("Sam"), await app.user("Fay")];
   for (const name of ["Acme North", "Acme South", "Birch"]) await app.workspace(name, [[root, "owner"]]);
   await signIn(page, root);
@@ -2126,7 +2738,9 @@ test("B306 B307 B308 an admin groups workspaces and gives one person all of them
   };
   await add(sam.email, "Marketer", "2099-03-14");
   await add(fay.email, "Reports");
-  await expect(page.getByRole("button", { name: `When access ends for ${sam.email.toLowerCase()}` })).toHaveText("Until Mar 14, 2099");
+  await expect(page.getByRole("button", { name: `When access ends for ${sam.email.toLowerCase()}` })).toHaveText(
+    "Until Mar 14, 2099",
+  );
   await shot(page, "group");
   await page.goto(`${app.url}/`);
   await expect(page.getByRole("list", { name: "Workspaces in Acme" }).getByRole("listitem")).toHaveCount(2);
@@ -2153,7 +2767,12 @@ test("B306 B307 B308 an admin groups workspaces and gives one person all of them
   await hers.goto(`${app.url}/`);
   await hers.getByRole("link", { name: "Acme North" }).first().click();
   await expect(hers.getByRole("heading", { name: "Performance", level: 1 })).toBeVisible();
-  await expect(hers.getByRole("navigation", { name: "Workspace" }).getByRole("link")).toHaveText(["Performance", "Journeys", "Landing pages", "Ad costs"]);
+  await expect(hers.getByRole("navigation", { name: "Workspace" }).getByRole("link")).toHaveText([
+    "Performance",
+    "Journeys",
+    "Landing pages",
+    "Ad costs",
+  ]);
   await hers.goto(hers.url().replace("performance", "profiles"));
   await expect(hers).toHaveURL(/performance/);
   await hers.getByRole("link", { name: "Journeys" }).click();
@@ -2201,16 +2820,48 @@ test("B311 someone with several brands sees them side by side and added up in on
     const ws = await app.workspace(name, [[ann, "owner"]]);
     await asSystem(app.t.db, (tx) => tx.update(workspaces).set({ currency }).where(eq(workspaces.id, ws)));
     const { fromServer } = await app.sources(ws);
-    const batch = sales.map(([, value], i) => ({ type: "track", event: "Order Completed", messageId: `${name}-${i}`, userId: `u${i}`, context: { consent: { purposes: ["analytics"] } }, properties: { order_id: `${name}-${i}`, value, currency } }));
+    const batch = sales.map(([, value], i) => ({
+      type: "track",
+      event: "Order Completed",
+      messageId: `${name}-${i}`,
+      userId: `u${i}`,
+      context: { consent: { purposes: ["analytics"] } },
+      properties: { order_id: `${name}-${i}`, value, currency },
+    }));
     expect((await fromServer(batch)).status).toBe(200);
     await app.work();
-    for (const [i, [daysAgo]] of sales.entries()) await asSystem(app.t.db, (tx) => tx.update(events).set({ receivedAt: new Date(Date.now() - daysAgo * day) }).where(and(eq(events.workspaceId, ws), eq(events.eventId, `${name}-${i}`))));
+    for (const [i, [daysAgo]] of sales.entries())
+      await asSystem(app.t.db, (tx) =>
+        tx
+          .update(events)
+          .set({ receivedAt: new Date(Date.now() - daysAgo * day) })
+          .where(and(eq(events.workspaceId, ws), eq(events.eventId, `${name}-${i}`))),
+      );
     return ws;
   };
   // Two euros to the pound here, whatever the day.
-  await asSystem(app.t.db, (tx) => tx.insert(fxRates).values([5, 25, 50, 75].map((n) => ({ currency: "GBP", day: new Date(Date.now() - n * day).toISOString().slice(0, 10), perEur: "0.5" }))).onConflictDoNothing());
-  const birch = await brand("Birch", "EUR", [[1, 100], [40, 50], [65, 1]]);
-  await brand("Cedar", "GBP", [[2, 200], [45, 100], [65, 1]]);
+  await asSystem(app.t.db, (tx) =>
+    tx
+      .insert(fxRates)
+      .values(
+        [5, 25, 50, 75].map((n) => ({
+          currency: "GBP",
+          day: new Date(Date.now() - n * day).toISOString().slice(0, 10),
+          perEur: "0.5",
+        })),
+      )
+      .onConflictDoNothing(),
+  );
+  const birch = await brand("Birch", "EUR", [
+    [1, 100],
+    [40, 50],
+    [65, 1],
+  ]);
+  await brand("Cedar", "GBP", [
+    [2, 200],
+    [45, 100],
+    [65, 1],
+  ]);
   await brand("Dogwood", "EUR", [[1, 10]]);
   await signIn(page, ann);
   await page.goto(`${app.url}/`);
@@ -2235,7 +2886,9 @@ test("B311 someone with several brands sees them side by side and added up in on
   await expect(page).toHaveURL(new RegExp(`/w/${birch}/performance\\?days=30`));
 });
 
-test("B312 an admin sets a rule for everyone, a group can only be stricter, and a workspace is told", async ({ page }) => {
+test("B312 an admin sets a rule for everyone, a group can only be stricter, and a workspace is told", async ({
+  page,
+}) => {
   // Of its own, as a rule here is for the whole install.
   const own = await startConsole();
   try {
@@ -2261,7 +2914,10 @@ test("B312 an admin sets a rule for everyone, a group can only be stricter, and 
     await page.getByRole("dialog").getByRole("button", { name: "Make it" }).click();
     await expect(page.getByRole("switch", { name: "Every tool waits for the visitor's yes" })).toBeDisabled();
     await page.getByRole("combobox", { name: "A second person approves before publishing" }).click();
-    await expect(page.getByRole("option")).toHaveText(["For ad platforms, conversion events and consent", "For every change"]);
+    await expect(page.getByRole("option")).toHaveText([
+      "For ad platforms, conversion events and consent",
+      "For every change",
+    ]);
     await page.keyboard.press("Escape");
 
     await page.goto(`${own.url}/w/${ws}/settings`);
@@ -2280,7 +2936,9 @@ test("B313 a tab from before an upgrade opens a page whose file is gone", async 
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   // As if the page's file had another name now, until the tab is loaded again.
   const asked: string[] = [];
-  await page.route("**/assets/*.js", (route) => (asked.push(route.request().url()) === 1 ? route.fulfill({ status: 404, body: "no such file" }) : route.continue()));
+  await page.route("**/assets/*.js", (route) =>
+    asked.push(route.request().url()) === 1 ? route.fulfill({ status: 404, body: "no such file" }) : route.continue(),
+  );
   await page.getByRole("navigation", { name: "Workspace" }).getByRole("link", { name: "Ad costs" }).click();
   await expect(page.getByRole("heading", { name: "Ad costs", level: 1 })).toBeVisible();
   await expect(page).toHaveURL(`${app.url}/w/${ws}/spend`);
@@ -2290,18 +2948,29 @@ test("B313 a tab from before an upgrade opens a page whose file is gone", async 
   expect((await page.request.get(`${app.url}/assets/old-1234.js`)).status()).toBe(404);
 });
 
-test("B313 an ad blocker stops none of the console's pages, and a request it does stop is explained", async ({ page }) => {
+test("B313 an ad blocker stops none of the console's pages, and a request it does stop is explained", async ({
+  page,
+}) => {
   const ada = await app.user("Ada");
   const ws = await app.workspace("Ada's ads", [[ada, "owner"]]);
   await signIn(page, ada);
   // As a blocker does it: anything with "ad" or "ads" as a word in its address.
   const stopped: string[] = [];
-  await page.route(/[/_-]ads?([/_?-]|$)/i, (route) => (route.request().isNavigationRequest() ? route.continue() : (stopped.push(route.request().url()), route.abort("blockedbyclient"))));
+  await page.route(/[/_-]ads?([/_?-]|$)/i, (route) =>
+    route.request().isNavigationRequest()
+      ? route.continue()
+      : (stopped.push(route.request().url()), route.abort("blockedbyclient")),
+  );
   await page.goto(`${app.url}/w/${ws}/ad-costs`);
   await expect(page).toHaveURL(`${app.url}/w/${ws}/spend`);
   await expect(page.getByText("Google Ads", { exact: true })).toBeVisible();
   // The api takes the word however it is written.
-  expect(await page.evaluate((w) => fetch(`/api/v1/w/${w}/destinations/google-%61ds/check`, { method: "POST" }).then((r) => r.status), ws)).not.toBe(0);
+  expect(
+    await page.evaluate(
+      (w) => fetch(`/api/v1/w/${w}/destinations/google-%61ds/check`, { method: "POST" }).then((r) => r.status),
+      ws,
+    ),
+  ).not.toBe(0);
   expect(stopped).toEqual([]);
 
   await page.route("**/api/v1/w/*/spend", (route) => route.abort("blockedbyclient"));
@@ -2314,7 +2983,13 @@ test("B314 an admin has the log sent to their own address, which has to take a t
   const server = createServer((req, res) => {
     let body = "";
     req.on("data", (d) => (body += d));
-    req.on("end", () => (got.push({ key: req.headers["dd-api-key"] as string | undefined, body }), res.writeHead(req.headers["dd-api-key"] === "right" ? 202 : 403).end("bad key")));
+    req.on(
+      "end",
+      () => (
+        got.push({ key: req.headers["dd-api-key"] as string | undefined, body }),
+        res.writeHead(req.headers["dd-api-key"] === "right" ? 202 : 403).end("bad key")
+      ),
+    );
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   try {
@@ -2342,14 +3017,38 @@ test("B314 an admin has the log sent to their own address, which has to take a t
   }
 });
 
-test("B318 B319 B320 B327 a marketer narrows Performance to one country and other days, and the link keeps it", async ({ page }) => {
+test("B318 B319 B320 B327 a marketer narrows Performance to one country and other days, and the link keeps it", async ({
+  page,
+}) => {
   const kit = await app.user("Kit");
   const ws = await app.workspace("Kit's shop", [[kit, "owner"]]);
   const { fromWeb, consent } = await app.sources(ws);
-  for (const [who, country, value] of [["m", "MY", 100], ["s", "SG", 40]] as const) {
+  for (const [who, country, value] of [
+    ["m", "MY", 100],
+    ["s", "SG", 40],
+  ] as const) {
     const me = await consent(["analytics", "marketing"]);
-    const base = { anonymousId: me.anonymousId, context: { ...me.context, location: { country }, page: { url: `https://shop.example/${who}`, referrer: "" } } };
-    expect((await fromWeb([{ type: "page", messageId: `kit-p-${who}`, ...base }, { type: "track", event: "Order Completed", messageId: `kit-o-${who}`, properties: { order_id: `kit-${who}`, value, currency: "USD" }, ...base }], me.cookie)).status).toBe(200);
+    const base = {
+      anonymousId: me.anonymousId,
+      context: { ...me.context, location: { country }, page: { url: `https://shop.example/${who}`, referrer: "" } },
+    };
+    expect(
+      (
+        await fromWeb(
+          [
+            { type: "page", messageId: `kit-p-${who}`, ...base },
+            {
+              type: "track",
+              event: "Order Completed",
+              messageId: `kit-o-${who}`,
+              properties: { order_id: `kit-${who}`, value, currency: "USD" },
+              ...base,
+            },
+          ],
+          me.cookie,
+        )
+      ).status,
+    ).toBe(200);
   }
   await app.work();
   await signIn(page, kit);
@@ -2374,15 +3073,44 @@ test("B318 B319 B320 B327 a marketer narrows Performance to one country and othe
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
 
-test("B329 a marketer compares the shop with its landing pages, and catches an event on one site alone", async ({ page }) => {
+test("B329 a marketer compares the shop with its landing pages, and catches an event on one site alone", async ({
+  page,
+}) => {
   const lea = await app.user("Lea");
   const ws = await app.workspace("Lea's shop", [[lea, "owner"]]);
   const { fromWeb, consent } = await app.sources(ws);
-  await asSystem(app.t.db, (tx) => tx.update(sources).set({ origins: ["https://shop.example", "https://lp.example"] }).where(and(eq(sources.workspaceId, ws), eq(sources.type, "browser"))));
-  for (const [who, site, value] of [["l", "lp.example", 100], ["s", "shop.example", 40]] as const) {
+  await asSystem(app.t.db, (tx) =>
+    tx
+      .update(sources)
+      .set({ origins: ["https://shop.example", "https://lp.example"] })
+      .where(and(eq(sources.workspaceId, ws), eq(sources.type, "browser"))),
+  );
+  for (const [who, site, value] of [
+    ["l", "lp.example", 100],
+    ["s", "shop.example", 40],
+  ] as const) {
     const me = await consent(["analytics", "marketing"]);
-    const base = { anonymousId: me.anonymousId, context: { ...me.context, page: { url: `https://${site}/`, referrer: "" } } };
-    expect((await fromWeb([{ type: "page", messageId: `lea-p-${who}`, ...base }, { type: "track", event: "Order Completed", messageId: `lea-o-${who}`, properties: { order_id: `lea-${who}`, value, currency: "USD" }, ...base }], me.cookie)).status).toBe(200);
+    const base = {
+      anonymousId: me.anonymousId,
+      context: { ...me.context, page: { url: `https://${site}/`, referrer: "" } },
+    };
+    expect(
+      (
+        await fromWeb(
+          [
+            { type: "page", messageId: `lea-p-${who}`, ...base },
+            {
+              type: "track",
+              event: "Order Completed",
+              messageId: `lea-o-${who}`,
+              properties: { order_id: `lea-${who}`, value, currency: "USD" },
+              ...base,
+            },
+          ],
+          me.cookie,
+        )
+      ).status,
+    ).toBe(200);
   }
   await app.work();
   await signIn(page, lea);
@@ -2403,14 +3131,19 @@ test("B329 a marketer compares the shop with its landing pages, and catches an e
   await expect(dialog.getByRole("combobox", { name: "On which site?" })).toHaveText("lp.example");
   if (process.env["SHOTS"]) await page.screenshot({ path: `${process.env["SHOTS"]}/sites-rule.png` });
   await dialog.getByRole("button", { name: "Add it" }).click();
-  await expect(page.getByRole("list", { name: "Where it is" })).toContainText("When someone opens a page whose address contains /thanks on lp.example");
+  await expect(page.getByRole("list", { name: "Where it is" })).toContainText(
+    "When someone opens a page whose address contains /thanks on lp.example",
+  );
 });
 
-test("B331 a marketer adds a landing page on a new site, sees what it still needs, and then what it did", async ({ page }) => {
+test("B331 a marketer adds a landing page on a new site, sees what it still needs, and then what it did", async ({
+  page,
+}) => {
   const ana = await app.user("Ana");
   const ws = await app.workspace("Ana's shop", [[ana, "owner"]]);
   const { fromWeb, consent } = await app.sources(ws);
-  const shot = (name: string) => (process.env["SHOTS"] ? page.screenshot({ path: `${process.env["SHOTS"]}/${name}.png` }) : undefined);
+  const shot = (name: string) =>
+    process.env["SHOTS"] ? page.screenshot({ path: `${process.env["SHOTS"]}/${name}.png` }) : undefined;
   await signIn(page, ana);
   await page.goto(`${app.url}/w/${ws}/landing`);
   await page.getByRole("button", { name: "Add a page" }).click();
@@ -2426,12 +3159,37 @@ test("B331 a marketer adds a landing page on a new site, sees what it still need
   await shot("landing-waiting");
 
   const me = await consent(["analytics", "marketing"]);
-  const base = { anonymousId: me.anonymousId, context: { ...me.context, campaign: { source: "facebook", medium: "paid_social", name: "spring" }, page: { url: "https://lp.shop.example/spring/", referrer: "" } } };
-  expect((await fromWeb([{ type: "page", messageId: "ana-p", ...base }, { type: "track", event: "Order Completed", messageId: "ana-o", properties: { order_id: "ana-1", value: 90, currency: "USD" }, ...base }], me.cookie)).status).toBe(200);
+  const base = {
+    anonymousId: me.anonymousId,
+    context: {
+      ...me.context,
+      campaign: { source: "facebook", medium: "paid_social", name: "spring" },
+      page: { url: "https://lp.shop.example/spring/", referrer: "" },
+    },
+  };
+  expect(
+    (
+      await fromWeb(
+        [
+          { type: "page", messageId: "ana-p", ...base },
+          {
+            type: "track",
+            event: "Order Completed",
+            messageId: "ana-o",
+            properties: { order_id: "ana-1", value: 90, currency: "USD" },
+            ...base,
+          },
+        ],
+        me.cookie,
+      )
+    ).status,
+  ).toBe(200);
   await app.work();
   await page.reload();
   await expect(row).toContainText("$90");
-  await expect(row.getByRole("list", { name: "What brought people to Spring" })).toContainText("spring1 visitor, 1 order");
+  await expect(row.getByRole("list", { name: "What brought people to Spring" })).toContainText(
+    "spring1 visitor, 1 order",
+  );
   await shot("landing-live");
   await row.getByRole("link", { name: "Make a link to it" }).click();
   await expect(page.getByLabel("Which page should it open?")).toHaveValue("https://lp.shop.example/spring");
@@ -2451,11 +3209,26 @@ test("B331 a marketer adds a landing page on a new site, sees what it still need
   await expect(page.getByText("No pages yet")).toBeVisible();
 });
 
-test("B333 B334 a marketer sets a goal, sees how the month is going, and asks to be told when sales fall", async ({ page }) => {
+test("B333 B334 a marketer sets a goal, sees how the month is going, and asks to be told when sales fall", async ({
+  page,
+}) => {
   const gil = await app.user("Gil");
   const ws = await app.workspace("Gil's shop", [[gil, "owner"]]);
   const { fromServer } = await app.sources(ws);
-  expect((await fromServer([{ type: "track", event: "Order Completed", messageId: "gil-1", userId: "gil-u", context: { consent: { purposes: ["analytics"] } }, properties: { order_id: "gil-1", value: 60, currency: "USD" } }])).status).toBe(200);
+  expect(
+    (
+      await fromServer([
+        {
+          type: "track",
+          event: "Order Completed",
+          messageId: "gil-1",
+          userId: "gil-u",
+          context: { consent: { purposes: ["analytics"] } },
+          properties: { order_id: "gil-1", value: 60, currency: "USD" },
+        },
+      ])
+    ).status,
+  ).toBe(200);
   await app.work();
   await signIn(page, gil);
   await page.goto(`${app.url}/w/${ws}/performance`);
@@ -2489,7 +3262,8 @@ test("B335 a marketer tests two pages behind one link, and keeps the better one"
   const ivy = await app.user("Ivy");
   const ws = await app.workspace("Ivy's shop", [[ivy, "owner"]]);
   await app.sources(ws);
-  const shot = (name: string) => (process.env["SHOTS"] ? page.screenshot({ path: `${process.env["SHOTS"]}/${name}.png` }) : undefined);
+  const shot = (name: string) =>
+    process.env["SHOTS"] ? page.screenshot({ path: `${process.env["SHOTS"]}/${name}.png` }) : undefined;
   const add = async (url: string, name: string) => {
     await page.getByRole("button", { name: "Add a page" }).click();
     await page.getByLabel("Its address").fill(url);
@@ -2509,11 +3283,24 @@ test("B335 a marketer tests two pages behind one link, and keeps the better one"
   await expect(run).toContainText("shop.example/_e/l/");
 
   // A hundred and fifty people on each, and the second does much better.
-  const [t] = await asSystem(app.t.db, (tx) => tx.select({ code: shortLinks.code }).from(pageTests).innerJoin(shortLinks, eq(shortLinks.id, pageTests.linkId)).where(eq(pageTests.workspaceId, ws)));
+  const [t] = await asSystem(app.t.db, (tx) =>
+    tx
+      .select({ code: shortLinks.code })
+      .from(pageTests)
+      .innerJoin(shortLinks, eq(shortLinks.id, pageTests.linkId))
+      .where(eq(pageTests.workspaceId, ws)),
+  );
   await asSystem(app.t.db, async (tx) => {
-    const [web] = await tx.select().from(sources).where(and(eq(sources.workspaceId, ws), eq(sources.type, "browser")));
-    await tx.execute(sql`insert into visits (workspace_id, person, at, until, page, site, test, landed, said) select ${ws}, 'p' || i, now(), now(), '/spring', 'shop.example', ${t!.code} || case when i % 2 = 0 then '.a' else '.b' end, true, true from generate_series(1, 300) i`);
-    await tx.execute(sql`insert into events (workspace_id, source_id, event_id, received_at, type, name, anonymous_id, ephemeral, counted, body) select ${ws}, ${web!.id}, 'ivy' || i, now(), 'track', 'Order Completed', 'p' || i, false, true, '{"type":"track","event":"Order Completed","properties":{"value":20,"currency":"USD"}}'::jsonb from generate_series(1, 300) i where (i % 2 = 0 and i <= 12) or (i % 2 = 1 and i <= 99)`);
+    const [web] = await tx
+      .select()
+      .from(sources)
+      .where(and(eq(sources.workspaceId, ws), eq(sources.type, "browser")));
+    await tx.execute(
+      sql`insert into visits (workspace_id, person, at, until, page, site, test, landed, said) select ${ws}, 'p' || i, now(), now(), '/spring', 'shop.example', ${t!.code} || case when i % 2 = 0 then '.a' else '.b' end, true, true from generate_series(1, 300) i`,
+    );
+    await tx.execute(
+      sql`insert into events (workspace_id, source_id, event_id, received_at, type, name, anonymous_id, ephemeral, counted, body) select ${ws}, ${web!.id}, 'ivy' || i, now(), 'track', 'Order Completed', 'p' || i, false, true, '{"type":"track","event":"Order Completed","properties":{"value":20,"currency":"USD"}}'::jsonb from generate_series(1, 300) i where (i % 2 = 0 and i <= 12) or (i % 2 = 1 and i <= 99)`,
+    );
   });
   await page.reload();
   await expect(run).toContainText("shop.example/spring-2 does better");
@@ -2528,13 +3315,34 @@ test("B335 a marketer tests two pages behind one link, and keeps the better one"
   await expect(run).toContainText("kept");
 });
 
-test("B337 B338 a client's numbers show inside one site alone, and a filter is saved to pick again", async ({ page }) => {
+test("B337 B338 a client's numbers show inside one site alone, and a filter is saved to pick again", async ({
+  page,
+}) => {
   const oli = await app.user("Oli");
   const ws = await app.workspace("Oli's shop", [[oli, "owner"]]);
   const { fromWeb, consent } = await app.sources(ws);
   const me = await consent(["analytics", "marketing"]);
-  const base = { anonymousId: me.anonymousId, context: { ...me.context, location: { country: "SG" }, page: { url: "https://shop.example/", referrer: "" } } };
-  expect((await fromWeb([{ type: "page", messageId: "oli-p", ...base }, { type: "track", event: "Order Completed", messageId: "oli-o", properties: { order_id: "oli", value: 40, currency: "USD" }, ...base }], me.cookie)).status).toBe(200);
+  const base = {
+    anonymousId: me.anonymousId,
+    context: { ...me.context, location: { country: "SG" }, page: { url: "https://shop.example/", referrer: "" } },
+  };
+  expect(
+    (
+      await fromWeb(
+        [
+          { type: "page", messageId: "oli-p", ...base },
+          {
+            type: "track",
+            event: "Order Completed",
+            messageId: "oli-o",
+            properties: { order_id: "oli", value: 40, currency: "USD" },
+            ...base,
+          },
+        ],
+        me.cookie,
+      )
+    ).status,
+  ).toBe(200);
   await app.work();
   await signIn(page, oli);
   await page.goto(`${app.url}/w/${ws}/performance?only.country=SG`);
@@ -2549,7 +3357,10 @@ test("B337 B338 a client's numbers show inside one site alone, and a filter is s
 
   await page.getByRole("button", { name: "Client link" }).click();
   const list = page.getByRole("list", { name: "Client links" });
-  for (const [name, site] of [["Portal", "portal.example/clients"], ["Plain", ""]] as const) {
+  for (const [name, site] of [
+    ["Portal", "portal.example/clients"],
+    ["Plain", ""],
+  ] as const) {
     await page.getByLabel("Who is it for").fill(name);
     if (site) {
       await page.getByRole("button", { name: "Show it inside your own site" }).click();
@@ -2559,7 +3370,10 @@ test("B337 B338 a client's numbers show inside one site alone, and a filter is s
     await expect(list).toContainText(name);
   }
   await expect(list).toContainText("shows on portal.example");
-  const made = await page.evaluate(async (path) => ((await (await fetch(path)).json()) as { shares: { name: string; url: string }[] }).shares, `/api/v1/w/${ws}/shares`);
+  const made = await page.evaluate(
+    async (path) => ((await (await fetch(path)).json()) as { shares: { name: string; url: string }[] }).shares,
+    `/api/v1/w/${ws}/shares`,
+  );
   const framed = async (url: string) => {
     const h = (await page.request.get(`${app.url}${new URL(url).pathname}`)).headers();
     return [/frame-ancestors ([^;]+)/.exec(h["content-security-policy"] ?? "")?.[1], h["x-frame-options"]];
@@ -2572,12 +3386,35 @@ test("B337 B338 a client's numbers show inside one site alone, and a filter is s
 test("B339 a marketer goes through the leads, marks one won with its worth, and undoes a slip", async ({ page }) => {
   const una = await app.user("Una");
   const ws = await app.workspace("Una's clinic", [[una, "owner"]]);
-  await asSystem(app.t.db, (tx) => tx.update(workspaces).set({ kind: "leads", currency: "MYR" }).where(eq(workspaces.id, ws)));
+  await asSystem(app.t.db, (tx) =>
+    tx.update(workspaces).set({ kind: "leads", currency: "MYR" }).where(eq(workspaces.id, ws)),
+  );
   const { fromWeb, consent } = await app.sources(ws);
-  for (const [who, service] of [["farah", "Braces"], ["wei", "Whitening"]] as const) {
+  for (const [who, service] of [
+    ["farah", "Braces"],
+    ["wei", "Whitening"],
+  ] as const) {
     const me = await consent(["analytics", "marketing"]);
-    const base = { anonymousId: me.anonymousId, context: { ...me.context, campaign: { source: "facebook", medium: "paid_social", name: "smile" }, page: { url: "https://shop.example/teeth", referrer: "" } } };
-    expect((await fromWeb([{ type: "page", messageId: `una-p-${who}`, ...base }, { type: "identify", messageId: `una-i-${who}`, traits: { email: `${who}@mail.example` }, ...base }, { type: "track", event: "Lead Created", messageId: `una-l-${who}`, properties: { service }, ...base }], me.cookie)).status).toBe(200);
+    const base = {
+      anonymousId: me.anonymousId,
+      context: {
+        ...me.context,
+        campaign: { source: "facebook", medium: "paid_social", name: "smile" },
+        page: { url: "https://shop.example/teeth", referrer: "" },
+      },
+    };
+    expect(
+      (
+        await fromWeb(
+          [
+            { type: "page", messageId: `una-p-${who}`, ...base },
+            { type: "identify", messageId: `una-i-${who}`, traits: { email: `${who}@mail.example` }, ...base },
+            { type: "track", event: "Lead Created", messageId: `una-l-${who}`, properties: { service }, ...base },
+          ],
+          me.cookie,
+        )
+      ).status,
+    ).toBe(200);
   }
   await app.work();
   await signIn(page, una);
@@ -2603,11 +3440,27 @@ test("B339 a marketer goes through the leads, marks one won with its worth, and 
   if (process.env["SHOTS"]) await page.screenshot({ path: `${process.env["SHOTS"]}/leads-phone.png` });
 });
 
-test("B322 B323 a marketer notes what happened, and sends a client a link that needs no account", async ({ page, browser }) => {
+test("B322 B323 a marketer notes what happened, and sends a client a link that needs no account", async ({
+  page,
+  browser,
+}) => {
   const pip = await app.user("Pip");
   const ws = await app.workspace("Pip's shop", [[pip, "owner"]]);
   const { fromServer } = await app.sources(ws);
-  expect((await fromServer([{ type: "track", event: "Order Completed", messageId: "pip-1", userId: "pip-u", context: { consent: { purposes: ["analytics"] } }, properties: { order_id: "pip-1", value: 75, currency: "USD" } }])).status).toBe(200);
+  expect(
+    (
+      await fromServer([
+        {
+          type: "track",
+          event: "Order Completed",
+          messageId: "pip-1",
+          userId: "pip-u",
+          context: { consent: { purposes: ["analytics"] } },
+          properties: { order_id: "pip-1", value: 75, currency: "USD" },
+        },
+      ])
+    ).status,
+  ).toBe(200);
   await app.work();
   await signIn(page, pip);
   await page.goto(`${app.url}/w/${ws}/performance`);
@@ -2620,7 +3473,9 @@ test("B322 B323 a marketer notes what happened, and sends a client a link that n
   await page.getByRole("button", { name: "Make a link" }).click();
   const row = page.getByRole("list", { name: "Client links" }).getByRole("listitem");
   await expect(row).toContainText("Not opened yet");
-  const { shares } = (await (await page.request.get(`${app.url}/api/v1/w/${ws}/shares`)).json()) as { shares: { url: string }[] };
+  const { shares } = (await (await page.request.get(`${app.url}/api/v1/w/${ws}/shares`)).json()) as {
+    shares: { url: string }[];
+  };
 
   // Someone else's browser, signed in nowhere.
   const client = await browser.newContext();
@@ -2630,7 +3485,8 @@ test("B322 B323 a marketer notes what happened, and sends a client a link that n
   await seen.goto(shares[0]!.url);
   await expect(seen.getByRole("region", { name: "Your numbers" })).toContainText("$75");
   await expect(seen.getByRole("list", { name: "Notes" })).toContainText("Sale started");
-  for (const name of ["Client link", "Add a note", "Make a link", "Get this weekly"]) await expect(seen.getByRole("button", { name })).toHaveCount(0);
+  for (const name of ["Client link", "Add a note", "Make a link", "Get this weekly"])
+    await expect(seen.getByRole("button", { name })).toHaveCount(0);
   await expect(seen.getByRole("navigation")).toHaveCount(0);
   if (process.env["SHOTS"]) await seen.screenshot({ path: `${process.env["SHOTS"]}/shared.png` });
   expect(refused).toEqual([]);
@@ -2671,18 +3527,24 @@ test("B326 a marketer connects an AI assistant with a key that only reads", asyn
   await signIn(page, ivy);
   await page.goto(`${app.url}/w/${ws}/settings?tab=assistant`);
   await page.getByRole("button", { name: "Connect an assistant" }).click();
-  await expect(page.getByLabel("Command", { exact: true })).toContainText(`${app.url}/mcp --header "Authorization: Bearer fwk_`);
+  await expect(page.getByLabel("Command", { exact: true })).toContainText(
+    `${app.url}/mcp --header "Authorization: Bearer fwk_`,
+  );
   await page.setViewportSize({ width: 390, height: 800 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   const authorization = await page.getByRole("textbox", { name: "Authorization" }).inputValue();
   if (process.env["SHOTS"]) await page.screenshot({ path: `${process.env["SHOTS"]}/assistant.png`, fullPage: true });
   const ask = (url: string) => fetch(url, { headers: { authorization } }).then((r) => r.status);
-  expect([await ask(`${app.url}/api/v1/w/${ws}/performance`), await ask(`${app.url}/api/v1/w/${ws}/draft`)]).toEqual([200, 403]);
+  expect([await ask(`${app.url}/api/v1/w/${ws}/performance`), await ask(`${app.url}/api/v1/w/${ws}/draft`)]).toEqual([
+    200, 403,
+  ]);
   await page.getByRole("tab", { name: "API keys" }).click();
   await expect(page.getByRole("list", { name: "API keys" })).toContainText("Reads the reports only");
 });
 
-test("B277 an empty workspace shows an example of its numbers with the next step, until the first event", async ({ page }) => {
+test("B277 an empty workspace shows an example of its numbers with the next step, until the first event", async ({
+  page,
+}) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("New shop", [[mia, "owner"]]);
   await signIn(page, mia);
@@ -2700,21 +3562,42 @@ test("B277 an empty workspace shows an example of its numbers with the next step
   await expect(step.getByRole("link", { name: "Get the tag" })).toBeVisible();
   await expect(page.getByText("Most leave here.")).toBeVisible();
 
-  await s.fromServer([{ type: "track", event: "Order Completed", messageId: crypto.randomUUID(), userId: "cus_1", properties: { order_id: "SO-1", value: 20, currency: "USD" } }]);
+  await s.fromServer([
+    {
+      type: "track",
+      event: "Order Completed",
+      messageId: crypto.randomUUID(),
+      userId: "cus_1",
+      properties: { order_id: "SO-1", value: 20, currency: "USD" },
+    },
+  ]);
   await app.work();
   await page.goto(`${app.url}/w/${ws}/performance`);
   await expect(page.getByRole("tab", { name: /Orders/ })).toBeVisible();
   await expect(page.getByText("Example", { exact: true })).toHaveCount(0);
 });
 
-test("B275 from anywhere, one box finds a page by another name, a person, an order and something to do, by keys alone", async ({ page }) => {
+test("B275 from anywhere, one box finds a page by another name, a person, an order and something to do, by keys alone", async ({
+  page,
+}) => {
   const mia = await app.user("Mia");
   const ws = await app.workspace("Find shop", [[mia, "owner"]]);
   await app.workspace("Other shop", [[mia, "marketer"]]);
   const s = await app.sources(ws);
   await s.fromServer([
-    { type: "identify", messageId: crypto.randomUUID(), userId: "cus_7", traits: { email: "zoe@shop.example", first_name: "Zo\u00eb", last_name: "Lind" } },
-    { type: "track", event: "Order Completed", messageId: crypto.randomUUID(), userId: "cus_7", properties: { order_id: "SO-1042", value: 64, currency: "USD" } },
+    {
+      type: "identify",
+      messageId: crypto.randomUUID(),
+      userId: "cus_7",
+      traits: { email: "zoe@shop.example", first_name: "Zo\u00eb", last_name: "Lind" },
+    },
+    {
+      type: "track",
+      event: "Order Completed",
+      messageId: crypto.randomUUID(),
+      userId: "cus_7",
+      properties: { order_id: "SO-1042", value: 64, currency: "USD" },
+    },
   ]);
   await app.work();
   await signIn(page, mia);
@@ -2755,7 +3638,9 @@ test("B275 from anywhere, one box finds a page by another name, a person, an ord
   await expect(box).toHaveCount(0);
   // What was opened comes first next time, and a person's name isn't kept.
   await page.getByRole("button", { name: "Find anything" }).first().click();
-  await expect(page.getByRole("group", { name: "Opened lately" }).getByRole("option").first()).toHaveAccessibleName(/^Get told when/);
+  await expect(page.getByRole("group", { name: "Opened lately" }).getByRole("option").first()).toHaveAccessibleName(
+    /^Get told when/,
+  );
   expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain("Lind");
   await box.fill("other shop");
   await page.keyboard.press("Enter");
@@ -2767,10 +3652,43 @@ test("B348 an owner says what a sale leaves, and Performance shows what was made
   const ws = await app.workspace("Margins", [[mia, "owner"]]);
   const { fromWeb, consent, web } = await app.sources(ws);
   const { cookie, anonymousId, context } = await consent(["analytics"]);
-  const from = { ...context, campaign: { source: "facebook", medium: "paid_social", name: "spring" }, page: { url: "https://shop.example/", referrer: "" } };
-  expect((await fromWeb([{ type: "page", messageId: "p1", anonymousId, context: from }, { type: "track", event: "Order Completed", messageId: "o1", anonymousId, context: from, properties: { order_id: "1", value: 100, currency: "USD" } }], cookie)).status).toBe(200);
+  const from = {
+    ...context,
+    campaign: { source: "facebook", medium: "paid_social", name: "spring" },
+    page: { url: "https://shop.example/", referrer: "" },
+  };
+  expect(
+    (
+      await fromWeb(
+        [
+          { type: "page", messageId: "p1", anonymousId, context: from },
+          {
+            type: "track",
+            event: "Order Completed",
+            messageId: "o1",
+            anonymousId,
+            context: from,
+            properties: { order_id: "1", value: 100, currency: "USD" },
+          },
+        ],
+        cookie,
+      )
+    ).status,
+  ).toBe(200);
   await app.work();
-  await asSystem(app.t.db, (tx) => tx.insert(adCosts).values({ workspaceId: ws, sourceId: web.sourceId, platform: "meta", channel: "Paid social", day: new Date().toISOString().slice(0, 10), campaignId: "1", campaign: "spring", spend: 60, currency: "USD" }));
+  await asSystem(app.t.db, (tx) =>
+    tx.insert(adCosts).values({
+      workspaceId: ws,
+      sourceId: web.sourceId,
+      platform: "meta",
+      channel: "Paid social",
+      day: new Date().toISOString().slice(0, 10),
+      campaignId: "1",
+      campaign: "spring",
+      spend: 60,
+      currency: "USD",
+    }),
+  );
   await signIn(page, mia);
   await page.goto(`${app.url}/w/${ws}/performance`);
   const ads = page.getByRole("list", { name: "Ad campaigns" });
@@ -2779,7 +3697,10 @@ test("B348 an owner says what a sale leaves, and Performance shows what was made
   await page.getByRole("link", { name: "Say what a sale costs you" }).click();
   await page.getByRole("spinbutton", { name: "What you keep of each sale" }).fill("40");
   await expect(page.getByText("An ad has to give back 2.5x to pay for itself.")).toBeVisible();
-  await page.getByRole("region", { name: "What do you keep of each sale?" }).getByRole("button", { name: "Save" }).click();
+  await page
+    .getByRole("region", { name: "What do you keep of each sale?" })
+    .getByRole("button", { name: "Save" })
+    .click();
   await expect(page.getByText("You keep 40% of each sale", { exact: true })).toBeVisible();
   await page.goto(`${app.url}/w/${ws}/performance`);
   await expect(ads).toContainText("Lost $20");

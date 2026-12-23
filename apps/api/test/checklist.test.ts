@@ -21,7 +21,11 @@ afterAll(async () => {
 });
 
 // The draft with a webhook, a Meta destination and a consent item.
-const config = (meta: unknown) => ({ ...hookConfig(), consent: { adapter: { adapter: "api" } }, destinations: { ...hookConfig().destinations, meta } });
+const config = (meta: unknown) => ({
+  ...hookConfig(),
+  consent: { adapter: { adapter: "api" } },
+  destinations: { ...hookConfig().destinations, meta },
+});
 
 async function shop() {
   const w = await h.workspace({ mia: { role: "marketer" } });
@@ -30,15 +34,30 @@ async function shop() {
   const ingest = createIngest(h.t.db);
   // Through the site's own /_e/ path, as the browser reports it.
   const fromWeb = (batch: unknown[], site = "same-origin", cookie = "") =>
-    ingest.request("/v1/batch", { method: "POST", headers: { origin: "https://shop.example", "sec-fetch-site": site, cookie }, body: JSON.stringify({ writeKey: web.writeKey, batch }) });
+    ingest.request("/v1/batch", {
+      method: "POST",
+      headers: { origin: "https://shop.example", "sec-fetch-site": site, cookie },
+      body: JSON.stringify({ writeKey: web.writeKey, batch }),
+    });
   // A consent answer, returning the cookies it set and the id to use.
   const answer = async (purposes: string[]) => {
-    const r = await ingest.request("/v1/consent", { method: "POST", headers: { origin: "https://shop.example" }, body: JSON.stringify({ writeKey: web.writeKey, purposes, signals: { cmp: "onetrust" } }) });
-    const cookie = r.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+    const r = await ingest.request("/v1/consent", {
+      method: "POST",
+      headers: { origin: "https://shop.example" },
+      body: JSON.stringify({ writeKey: web.writeKey, purposes, signals: { cmp: "onetrust" } }),
+    });
+    const cookie = r.headers
+      .getSetCookie()
+      .map((c) => c.split(";")[0])
+      .join("; ");
     return { cookie, id: ((await r.json()) as { anonymousId: string }).anonymousId };
   };
   const fromApi = (batch: unknown[]) =>
-    ingest.request("/v1/batch", { method: "POST", headers: { authorization: `Basic ${btoa(`${api.writeKey}:${api.secret}`)}` }, body: JSON.stringify({ batch }) });
+    ingest.request("/v1/batch", {
+      method: "POST",
+      headers: { authorization: `Basic ${btoa(`${api.writeKey}:${api.secret}`)}` },
+      body: JSON.stringify({ batch }),
+    });
   // The worker routes queued events into the events table the checklist reads.
   const list = async () => {
     const versions = new VersionCache(h.t.db);
@@ -53,7 +72,16 @@ test("B170 checklist items tick themselves from traffic and publishing", async (
   const s = await shop();
   let l = await s.list();
   expect(l.complete).toBe(false);
-  expect(l.items.map((i: any) => [i.id, i.done])).toEqual([["page", false], ["identity", false], ["consent", false], ["server", false], ["linked", false], ["standard", false], ["pair", false], ["published", false]]);
+  expect(l.items.map((i: any) => [i.id, i.done])).toEqual([
+    ["page", false],
+    ["identity", false],
+    ["consent", false],
+    ["server", false],
+    ["linked", false],
+    ["standard", false],
+    ["pair", false],
+    ["published", false],
+  ]);
 
   // A page posting straight to the collector, not through its own origin, does not count.
   await s.fromWeb([{ type: "page", messageId: "p0", anonymousId: "a1" }], "cross-site");
@@ -62,14 +90,35 @@ test("B170 checklist items tick themselves from traffic and publishing", async (
   // A server event without request context does not count. A name of its own is not standard.
   await s.fromApi([{ type: "track", event: "signup", messageId: "s0", userId: "u1" }]);
   l = await s.list();
-  expect(l.items.map((i: any) => [i.id, i.done])).toEqual([["page", true], ["identity", false], ["consent", false], ["server", false], ["linked", false], ["standard", false], ["pair", false], ["published", false]]);
+  expect(l.items.map((i: any) => [i.id, i.done])).toEqual([
+    ["page", true],
+    ["identity", false],
+    ["consent", false],
+    ["server", false],
+    ["linked", false],
+    ["standard", false],
+    ["pair", false],
+    ["published", false],
+  ]);
 
   // A consent answer from the banner, then an event under the id it set.
   const { cookie, id } = await s.answer(["analytics"]);
   const consent = { purposes: ["analytics"], signals: { cmp: "onetrust" } };
   await s.fromWeb([{ type: "page", messageId: "p2", anonymousId: id, context: { consent } }], "same-origin", cookie);
   // An identify from the page with an email links the visitor.
-  await s.fromWeb([{ type: "identify", messageId: "i1", anonymousId: id, traits: { email: "Ann@Shop.example" }, context: { consent } }], "same-origin", cookie);
+  await s.fromWeb(
+    [
+      {
+        type: "identify",
+        messageId: "i1",
+        anonymousId: id,
+        traits: { email: "Ann@Shop.example" },
+        context: { consent },
+      },
+    ],
+    "same-origin",
+    cookie,
+  );
 
   const ctx = { ip: "203.0.113.9", userAgent: "Mozilla/5.0" };
   await s.fromWeb([{ type: "track", event: "Order Completed", messageId: "order-1", anonymousId: "a1" }]);
@@ -77,8 +126,18 @@ test("B170 checklist items tick themselves from traffic and publishing", async (
   l = await s.list();
   expect(l.items.find((i: any) => i.id === "standard").done).toBe(true);
   // Meta in the draft lists the tested item. A test Meta refuses does not tick it, one it takes does.
-  await s.users.mia!.put(`${s.path}/connections/meta-main`, { module: "meta", secrets: { accessToken: "EAAB".padEnd(30, "x") } });
-  await s.users.mia!.put(`${s.path}/draft`, { config: config({ module: "meta", settings: { pixelId: "1234567890" }, connection: "meta-main", purposes: ["necessary"] }) });
+  await s.users.mia!.put(`${s.path}/connections/meta-main`, {
+    module: "meta",
+    secrets: { accessToken: "EAAB".padEnd(30, "x") },
+  });
+  await s.users.mia!.put(`${s.path}/draft`, {
+    config: config({
+      module: "meta",
+      settings: { pixelId: "1234567890" },
+      connection: "meta-main",
+      purposes: ["necessary"],
+    }),
+  });
   const tested = async () => (await s.list()).items.find((i: any) => i.id === "tested").done;
   expect(await tested()).toBe(false);
   // A webhook's test goes to its own live URL, so it does not tick it.
@@ -95,7 +154,9 @@ test("B170 checklist items tick themselves from traffic and publishing", async (
   l = await s.list();
   expect(l.items.every((i: any) => i.done && i.ok)).toBe(true);
   expect(l.complete).toBe(true);
-  expect(l.items.find((i: any) => i.id === "pair").title).toBe("Each Order Completed counts once, even when sent twice");
+  expect(l.items.find((i: any) => i.id === "pair").title).toBe(
+    "Each Order Completed counts once, even when sent twice",
+  );
 });
 
 test("B174 once complete, an item that stops being true is a warning and the checklist stays complete", async () => {
@@ -111,17 +172,34 @@ test("B174 once complete, an item that stops being true is a warning and the che
     "same-origin",
     cookie,
   );
-  await s.fromApi([{ type: "track", event: "Order Completed", messageId: "o1", userId: "u1", context: { ip: "203.0.113.9", userAgent: "UA" } }]);
+  await s.fromApi([
+    {
+      type: "track",
+      event: "Order Completed",
+      messageId: "o1",
+      userId: "u1",
+      context: { ip: "203.0.113.9", userAgent: "UA" },
+    },
+  ]);
   // A webhook has no vendor test mode, so setup completes without a test.
   await s.users.mia!.put(`${s.path}/draft`, { config: { ...hookConfig(), consent: { adapter: { adapter: "api" } } } });
   await s.users.mia!.post(`${s.path}/publish`);
   expect((await s.list()).items.map((i: any) => i.id)).not.toContain("tested");
   // Meta added after setup completed lists the tested item as a warning, and setup stays complete.
-  await s.users.mia!.put(`${s.path}/connections/meta-main`, { module: "meta", secrets: { accessToken: "EAAB".padEnd(30, "x") } });
-  await s.users.mia!.put(`${s.path}/draft`, { config: config({ module: "meta", settings: { pixelId: "1234567890" }, connection: "meta-main" }) });
+  await s.users.mia!.put(`${s.path}/connections/meta-main`, {
+    module: "meta",
+    secrets: { accessToken: "EAAB".padEnd(30, "x") },
+  });
+  await s.users.mia!.put(`${s.path}/draft`, {
+    config: config({ module: "meta", settings: { pixelId: "1234567890" }, connection: "meta-main" }),
+  });
   const later = await s.list();
   expect(later.complete).toBe(true);
-  expect(later.items.find((i: any) => i.id === "tested")).toMatchObject({ done: false, ok: false, warning: expect.stringContaining("No tool has taken a test yet") });
+  expect(later.items.find((i: any) => i.id === "tested")).toMatchObject({
+    done: false,
+    ok: false,
+    warning: expect.stringContaining("No tool has taken a test yet"),
+  });
   expect((await s.list()).complete).toBe(true);
 
   clock = new Date(Date.now() + 2 * 3_600_000);
@@ -157,7 +235,10 @@ test("B171 an unticked item names what is missing, and the install link fills in
 test("B286 the request the install page prints works as it is, and with its page's copy counts one order", async () => {
   const s = await shop();
   const { body } = await s.users.mia!.post(`${s.path}/install-links`, { platform: "nginx" });
-  const html = (await (await h.app.request(new URL(body.url).pathname)).text()).replace(/&#34;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&");
+  const html = (await (await h.app.request(new URL(body.url).pathname)).text())
+    .replace(/&#34;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, "&");
   expect(html).not.toContain("@olanva/server");
   const curl = /curl \S+\/v1\/batch[\s\S]*?-d '([\s\S]*?)'<\/pre>/.exec(html)!;
   expect(curl[0]).toContain(`-u "${s.api.writeKey}:$OLANVA_SECRET"`);
@@ -167,7 +248,14 @@ test("B286 the request the install page prints works as it is, and with its page
   const done = (id: string) => l.items.find((i: any) => i.id === id).done;
   expect([done("server"), done("pair")]).toEqual([true, false]);
   // The page's copy, with the id the browser SDK derives from the same dedupKey (B22).
-  await s.fromWeb([{ type: "track", event: "Order Completed", messageId: deriveEventId(s.ws, "Order Completed", "1001"), anonymousId: "a1" }]);
+  await s.fromWeb([
+    {
+      type: "track",
+      event: "Order Completed",
+      messageId: deriveEventId(s.ws, "Order Completed", "1001"),
+      anonymousId: "a1",
+    },
+  ]);
   l = await s.list();
   expect(done("pair")).toBe(true);
   expect((await s.fromApi([{ ...batch[0], dedupKey: "" }])).status).toBe(400);
@@ -175,7 +263,11 @@ test("B286 the request the install page prints works as it is, and with its page
 
 test("B172 the install page works without an account, shows no secrets, and expires after 7 days", async () => {
   const s = await shop();
-  const keyOnly = await s.users.owner!.post(`${s.path}/sources`, { name: "internal", type: "server", auth: "writeKey" });
+  const keyOnly = await s.users.owner!.post(`${s.path}/sources`, {
+    name: "internal",
+    type: "server",
+    auth: "writeKey",
+  });
   const { body } = await s.users.mia!.post(`${s.path}/install-links`, { platform: "nginx" });
   const path = new URL(body.url).pathname;
 

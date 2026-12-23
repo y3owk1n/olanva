@@ -6,15 +6,34 @@ import { defineSource, eventSetting, hmac, same, type SourceEvent } from "@olanv
 // against a live account.
 const settings = z.object({
   event: eventSetting("Lead Created", "A chat counts as"),
-  told: z.boolean().default(false).meta({ title: "My privacy notice says my ad tools hear of people who message me from an ad" }),
+  told: z
+    .boolean()
+    .default(false)
+    .meta({ title: "My privacy notice says my ad tools hear of people who message me from an ad" }),
 });
 
-type Message = { from?: string; from_user_id?: string; id?: string; timestamp?: string; type?: string; text?: { body?: string }; referral?: { source_type?: string; source_id?: string; headline?: string; ctwa_clid?: string } };
-type Body = { object?: string; entry?: { changes?: { field?: string; value?: { contacts?: { profile?: { name?: string }; wa_id?: string; user_id?: string }[]; messages?: Message[] } }[] }[] };
+type Message = {
+  from?: string;
+  from_user_id?: string;
+  id?: string;
+  timestamp?: string;
+  type?: string;
+  text?: { body?: string };
+  referral?: { source_type?: string; source_id?: string; headline?: string; ctwa_clid?: string };
+};
+type Body = {
+  object?: string;
+  entry?: {
+    changes?: {
+      field?: string;
+      value?: { contacts?: { profile?: { name?: string }; wa_id?: string; user_id?: string }[]; messages?: Message[] };
+    }[];
+  }[];
+};
 
 // The letters and digits page.code() uses, after the word the WhatsApp link puts before them.
 const CODE = /\bref\s*:?\s*([2-9A-HJKMNP-Z]{5})\b/i;
-const list = <T,>(v: T[] | undefined): T[] => (Array.isArray(v) ? v : []);
+const list = <T>(v: T[] | undefined): T[] => (Array.isArray(v) ? v : []);
 
 export const whatsappBusiness = defineSource({
   name: "whatsapp-business",
@@ -32,7 +51,12 @@ export const whatsappBusiness = defineSource({
   ],
   greet(q, _s, secrets) {
     const token = secrets["verifyToken"];
-    return token && q["hub.mode"] === "subscribe" && q["hub.verify_token"] !== undefined && same(q["hub.verify_token"], token) ? q["hub.challenge"] : undefined;
+    return token &&
+      q["hub.mode"] === "subscribe" &&
+      q["hub.verify_token"] !== undefined &&
+      same(q["hub.verify_token"], token)
+      ? q["hub.challenge"]
+      : undefined;
   },
   verify(h, _s, secrets) {
     const secret = secrets["appSecret"];
@@ -61,7 +85,9 @@ export const whatsappBusiness = defineSource({
         const phone = m.from && /^\d{6,15}$/.test(m.from) ? `+${m.from}` : undefined;
         const user = m.from_user_id;
         if (!phone && !user) continue;
-        const name = list(value?.contacts).find((c) => (c.wa_id && c.wa_id === m.from) || (c.user_id && c.user_id === user))?.profile?.name;
+        const name = list(value?.contacts).find(
+          (c) => (c.wa_id && c.wa_id === m.from) || (c.user_id && c.user_id === user),
+        )?.profile?.name;
         const sent = Number(m.timestamp) * 1000;
         const timestamp = Number.isFinite(sent) && sent > 0 ? new Date(sent).toISOString() : undefined;
         const traits = { ...(phone && { phone }), ...(name && { name }) };
@@ -77,8 +103,13 @@ export const whatsappBusiness = defineSource({
           ? {}
           : {
               arrived: true,
-              campaign: { source: "facebook", medium: ad ? "paid_social" : "social", ...(m.referral?.headline && { content: m.referral.headline.slice(0, 200) }) },
-              ...(m.referral?.ctwa_clid && timestamp && { clickIds: { ctwa_clid: m.referral.ctwa_clid }, clickSeen: { ctwa_clid: sent } }),
+              campaign: {
+                source: "facebook",
+                medium: ad ? "paid_social" : "social",
+                ...(m.referral?.headline && { content: m.referral.headline.slice(0, 200) }),
+              },
+              ...(m.referral?.ctwa_clid &&
+                timestamp && { clickIds: { ctwa_clid: m.referral.ctwa_clid }, clickSeen: { ctwa_clid: sent } }),
             };
         events.push({
           ...common,
@@ -87,7 +118,11 @@ export const whatsappBusiness = defineSource({
           // A code is the same lead however it is added. An ad's click is one lead, whatever is written after it.
           ...(code ? { dedupKey: `chat:${code}`, shared: true } : { dedupKey: `ad:${m.referral?.ctwa_clid ?? m.id}` }),
           ...(!code && ad?.source_id && { ad: { platform: "meta", id: ad.source_id } }),
-          properties: { form: "WhatsApp", ...(code && { code }), ...(m.referral?.headline && { ad: m.referral.headline.slice(0, 200) }) },
+          properties: {
+            form: "WhatsApp",
+            ...(code && { code }),
+            ...(m.referral?.headline && { ad: m.referral.headline.slice(0, 200) }),
+          },
           context: { traits, externalIds, ...came },
         });
       }

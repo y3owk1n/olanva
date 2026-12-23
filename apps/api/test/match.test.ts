@@ -21,7 +21,14 @@ test("B130 an ad destination shows the share of conversions with a click id, an 
   const { ws, path, users } = await h.workspace({ mia: { role: "marketer" } });
   const mia = users.mia!;
   await mia.put(`${path}/connections/meta-main`, { module: "meta", secrets: { accessToken: "EAAB".padEnd(30, "x") } });
-  await mia.put(`${path}/draft`, { config: { v: 1, destinations: { meta: { module: "meta", settings: { pixelId: "1234567890" }, connection: "meta-main", purposes: ["necessary"] } } } });
+  await mia.put(`${path}/draft`, {
+    config: {
+      v: 1,
+      destinations: {
+        meta: { module: "meta", settings: { pixelId: "1234567890" }, connection: "meta-main", purposes: ["necessary"] },
+      },
+    },
+  });
   expect((await mia.post(`${path}/publish`)).status).toBe(200);
   const api = await seedSource(h.t.db, "server", [], ws, "api");
   const ingest = createIngest(h.t.db);
@@ -37,9 +44,17 @@ test("B130 an ad destination shows the share of conversions with a click id, an 
       timestamp: at.toISOString(),
       traits: { email: `p${i}@shop.example` },
       properties: { revenue: 10, currency: "USD" },
-      context: { ip: "203.0.113.9", ...(e.click && { clickIds: { fbclid: "IwAR" }, clickSeen: { fbclid: at.getTime() } }), ...(e.cookie && { cookies: { _fbp: "fb.1.1.2" } }) },
+      context: {
+        ip: "203.0.113.9",
+        ...(e.click && { clickIds: { fbclid: "IwAR" }, clickSeen: { fbclid: at.getTime() } }),
+        ...(e.cookie && { cookies: { _fbp: "fb.1.1.2" } }),
+      },
     }));
-    await ingest.request("/v1/batch", { method: "POST", headers: { authorization: `Basic ${btoa(`${api.writeKey}:${api.secret}`)}` }, body: JSON.stringify({ batch }) });
+    await ingest.request("/v1/batch", {
+      method: "POST",
+      headers: { authorization: `Basic ${btoa(`${api.writeKey}:${api.secret}`)}` },
+      body: JSON.stringify({ batch }),
+    });
     await versions.refresh();
     await routeBatch(deps);
     await deliverDue(deps);
@@ -47,7 +62,12 @@ test("B130 an ad destination shows the share of conversions with a click id, an 
   const today = new Date();
   const all = { click: true, cookie: true };
   await send(new Date(today.getTime() - 10 * 86_400_000), [all, all, all, all]);
-  await send(new Date(today.getTime() - 3_600_000), [all, { click: false, cookie: true }, { click: false, cookie: true }, { click: false, cookie: true }]);
+  await send(new Date(today.getTime() - 3_600_000), [
+    all,
+    { click: false, cookie: true },
+    { click: false, cookie: true },
+    { click: false, cookie: true },
+  ]);
   now = today;
 
   const r = await mia.get(`${path}/health`);

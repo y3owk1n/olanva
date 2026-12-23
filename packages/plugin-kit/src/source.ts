@@ -4,7 +4,12 @@ import { z } from "zod";
 
 // A webhook request as the vendor sent it. raw is the bytes signatures cover, body their text.
 // headers: every one it came with, by lowercase name.
-export type Hook = { header(name: string): string | undefined; headers?: Readonly<Record<string, string>>; raw: Buffer; body: string };
+export type Hook = {
+  header(name: string): string | undefined;
+  headers?: Readonly<Record<string, string>>;
+  raw: Buffer;
+  body: string;
+};
 
 // An event a connector makes. dedupKey gives its id, so a vendor's retry or a second read of the
 // same change is the same event (D8). A key is the source's own unless shared says the site's own
@@ -42,17 +47,46 @@ export type Mapped = { events: SourceEvent[] } | { ignored: string } | { rejecte
 
 // One page of a pull: its events, what could not be read, and the cursor to resume after it.
 // account: the app account read, so its events never go back to it (B187).
-export type Page = { events: SourceEvent[]; rejected: { reason: string; sample: string }[]; cursor: unknown; account?: string };
+export type Page = {
+  events: SourceEvent[];
+  rejected: { reason: string; sample: string }[];
+  cursor: unknown;
+  account?: string;
+};
 
 // start: when the source was connected. A first pull reads only what changed since then.
-export type PullInput<S> = { cursor: unknown; start: Date; settings: S; secrets: Record<string, string>; now: Date; fetch: typeof fetch };
+export type PullInput<S> = {
+  cursor: unknown;
+  start: Date;
+  settings: S;
+  secrets: Record<string, string>;
+  now: Date;
+  fetch: typeof fetch;
+};
 
 // What one campaign cost on one day, in the ad account's own time zone and currency (B257). channel is
 // where its clicks show in Performance. whole: the account's day in all, for a platform that no longer lists
 // campaigns put away. What the listed ones don't add up to is kept as one line (B366).
-export type Cost = { day: string; campaignId: string; campaign: string; channel: "Paid search" | "Paid social" | "Display ads"; spend: number; currency: string; clicks?: number; impressions?: number; whole?: true };
+export type Cost = {
+  day: string;
+  campaignId: string;
+  campaign: string;
+  channel: "Paid search" | "Paid social" | "Display ads";
+  spend: number;
+  currency: string;
+  clicks?: number;
+  impressions?: number;
+  whole?: true;
+};
 // from and to are days, both included.
-export type CostInput<S> = { from: string; to: string; settings: S; secrets: Record<string, string>; now: Date; fetch: typeof fetch };
+export type CostInput<S> = {
+  from: string;
+  to: string;
+  settings: S;
+  secrets: Record<string, string>;
+  now: Date;
+  fetch: typeof fetch;
+};
 
 export type AdInput<S> = { settings: S; secrets: Record<string, string>; now: Date; fetch: typeof fetch };
 
@@ -83,11 +117,20 @@ export type SourceModule<S = Record<string, unknown>> = Common<S> &
         // Undefined when the request is the vendor's, else why not (B180).
         verify(hook: Hook, settings: S, secrets: Record<string, string>, now: Date): string | undefined;
         // The answer to a vendor that asks an address to prove itself with a GET, or undefined to refuse.
-        greet?(query: Readonly<Record<string, string>>, settings: S, secrets: Record<string, string>): string | undefined;
+        greet?(
+          query: Readonly<Record<string, string>>,
+          settings: S,
+          secrets: Record<string, string>,
+        ): string | undefined;
         // Tells the vendor this source's address, for one whose screens have no place to paste it. Run once, as
         // the source is connected, and what it throws is shown and the source isn't made. It is given what
         // verify will be, so a signing key can be worked out from the secrets.
-        subscribe?(input: { url: string; settings: S; secrets: Record<string, string>; fetch: typeof fetch }): Promise<void>;
+        subscribe?(input: {
+          url: string;
+          settings: S;
+          secrets: Record<string, string>;
+          fetch: typeof fetch;
+        }): Promise<void>;
         // Pure: the events one webhook request becomes. context.arrived says someone came to the
         // business by this and not by its site, so it is a visit with the campaign it names (B355).
         hook(hook: Hook, settings: S): Mapped;
@@ -133,15 +176,24 @@ export function defineSource<S>(m: SourceModule<S>): SourceModule<S> {
 export const PAYMENT_KNOWN = "Payment Known";
 
 // A setting that names an event. It is picked from a list, never typed.
-export const eventSetting = (fallback: string, title = "Counts as") => z.string().trim().min(1).max(200).default(fallback).meta({ title, pick: "event" });
+export const eventSetting = (fallback: string, title = "Counts as") =>
+  z.string().trim().min(1).max(200).default(fallback).meta({ title, pick: "event" });
 
 // A setting that is a colour, picked and kept as #rrggbb.
-export const colourSetting = (fallback: string, title: string) => z.string().trim().toLowerCase().regex(/^#[0-9a-f]{6}$/, "a colour such as #2f2428").default(fallback).meta({ title, pick: "colour" });
+export const colourSetting = (fallback: string, title: string) =>
+  z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^#[0-9a-f]{6}$/, "a colour such as #2f2428")
+    .default(fallback)
+    .meta({ title, pick: "colour" });
 
 // A value at a dotted path, as "customer.email".
 export function at(value: unknown, path: string): unknown {
   let v = value;
-  for (const k of path.split(".")) v = v !== null && typeof v === "object" ? (v as Record<string, unknown>)[k] : undefined;
+  for (const k of path.split("."))
+    v = v !== null && typeof v === "object" ? (v as Record<string, unknown>)[k] : undefined;
   return v;
 }
 
@@ -150,4 +202,5 @@ export function lossless(text: string): unknown {
   return JSON.parse(text.replace(/([:,[]\s*)(-?\d{16,})(?=\s*[,}\]])/g, '$1"$2"'));
 }
 
-export const text = (v: unknown): string | undefined => (typeof v === "string" && v !== "" ? v : typeof v === "number" ? String(v) : undefined);
+export const text = (v: unknown): string | undefined =>
+  typeof v === "string" && v !== "" ? v : typeof v === "number" ? String(v) : undefined;

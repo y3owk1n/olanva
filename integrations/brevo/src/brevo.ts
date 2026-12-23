@@ -13,9 +13,16 @@ type Settings = { apiKey: string; attributes: Record<string, string> };
 const settings: z.ZodType<Settings> = z.object({
   apiKey: z.string().min(20).meta({ title: "API key", description: "Under SMTP and API, API keys." }),
   attributes: z
-    .record(z.string().trim().min(1).max(100), z.string().regex(/^[A-Z0-9_]+$/, "an attribute name in capitals, such as FIRSTNAME"))
+    .record(
+      z.string().trim().min(1).max(100),
+      z.string().regex(/^[A-Z0-9_]+$/, "an attribute name in capitals, such as FIRSTNAME"),
+    )
     .default({})
-    .meta({ title: "Attributes", description: "A trait and the contact attribute it fills, one a line, such as first_name: FIRSTNAME. Each attribute must exist in Brevo." }),
+    .meta({
+      title: "Attributes",
+      description:
+        "A trait and the contact attribute it fills, one a line, such as first_name: FIRSTNAME. Each attribute must exist in Brevo.",
+    }),
 });
 
 // Brevo refuses a whole call in which nobody's place changes, with "Contact already in list and/or does not
@@ -23,7 +30,13 @@ const settings: z.ZodType<Settings> = z.object({
 const NOTHING = /already in list|does not exist|not in (the )?list/i;
 const changedNothing = (err: unknown) => (err as { nothing?: boolean } | undefined)?.nothing === true;
 
-async function call(path: string, init: { method?: string; json?: unknown }, s: Settings, fetcher: typeof fetch, allow404 = false): Promise<any> {
+async function call(
+  path: string,
+  init: { method?: string; json?: unknown },
+  s: Settings,
+  fetcher: typeof fetch,
+  allow404 = false,
+): Promise<any> {
   const res = await fetcher(`${API}${path}`, {
     method: init.method ?? "GET",
     headers: { "api-key": s.apiKey, accept: "application/json", "content-type": "application/json" },
@@ -31,7 +44,10 @@ async function call(path: string, init: { method?: string; json?: unknown }, s: 
   });
   if (allow404 && res.status === 404) return null;
   const b = await body(res);
-  if (!res.ok) throw Object.assign(new Error(`Brevo: ${b?.message ?? `HTTP ${res.status}`}`), { nothing: res.status === 400 && NOTHING.test(b?.message ?? "") });
+  if (!res.ok)
+    throw Object.assign(new Error(`Brevo: ${b?.message ?? `HTTP ${res.status}`}`), {
+      nothing: res.status === 400 && NOTHING.test(b?.message ?? ""),
+    });
   return b;
 }
 
@@ -73,7 +89,9 @@ export const brevo = defineAudience<Settings>({
     async create(name, s, ctx) {
       const found = (await all("/contacts/lists", "lists", s, ctx.fetch)).find((l) => l.name === name);
       if (found) return String(found.id);
-      const folder = (await all("/contacts/folders", "folders", s, ctx.fetch)).find((f) => f.name === FOLDER)?.id ?? (await call("/contacts/folders", { method: "POST", json: { name: FOLDER } }, s, ctx.fetch)).id;
+      const folder =
+        (await all("/contacts/folders", "folders", s, ctx.fetch)).find((f) => f.name === FOLDER)?.id ??
+        (await call("/contacts/folders", { method: "POST", json: { name: FOLDER } }, s, ctx.fetch)).id;
       const made = await call("/contacts/lists", { method: "POST", json: { name, folderId: folder } }, s, ctx.fetch);
       return String(made.id);
     },
@@ -81,14 +99,35 @@ export const brevo = defineAudience<Settings>({
     async add(list, members, s, ctx) {
       const failed = new Set<string>();
       const one = async (m: Member) => {
-        const attributes = Object.fromEntries(Object.entries(s.attributes).flatMap(([trait, name]) => (m.traits?.[trait] == null ? [] : [[name, m.traits[trait]]])));
+        const attributes = Object.fromEntries(
+          Object.entries(s.attributes).flatMap(([trait, name]) =>
+            m.traits?.[trait] == null ? [] : [[name, m.traits[trait]]],
+          ),
+        );
         for (const email of m.email ?? [])
-          if ((await call(`/contacts/${encodeURIComponent(email)}?identifierType=email_id`, { method: "PUT", json: { ...(Object.keys(attributes).length && { attributes }), listIds: [Number(list)] } }, s, ctx.fetch, true)) === null) failed.add(email);
+          if (
+            (await call(
+              `/contacts/${encodeURIComponent(email)}?identifierType=email_id`,
+              {
+                method: "PUT",
+                json: { ...(Object.keys(attributes).length && { attributes }), listIds: [Number(list)] },
+              },
+              s,
+              ctx.fetch,
+              true,
+            )) === null
+          )
+            failed.add(email);
       };
       if (Object.keys(s.attributes).length) for (const m of members) await one(m);
       else
         try {
-          const r = await call(`/contacts/lists/${list}/contacts/add`, { method: "POST", json: { emails: emails(members) } }, s, ctx.fetch);
+          const r = await call(
+            `/contacts/lists/${list}/contacts/add`,
+            { method: "POST", json: { emails: emails(members) } },
+            s,
+            ctx.fetch,
+          );
           // Its reference has it in one place and its example in the other.
           for (const e of r?.contacts?.failure ?? r?.failure ?? []) failed.add(e);
         } catch (err) {
@@ -96,10 +135,18 @@ export const brevo = defineAudience<Settings>({
           // All were on it or aren't in Brevo, and it doesn't say which.
           for (const m of members) await one(m);
         }
-      return { refused: members.flatMap((m, i) => (m.email?.length && m.email.every((e) => failed.has(e)) ? [i] : [])) };
+      return {
+        refused: members.flatMap((m, i) => (m.email?.length && m.email.every((e) => failed.has(e)) ? [i] : [])),
+      };
     },
     async remove(list, members, s, ctx) {
-      await call(`/contacts/lists/${list}/contacts/remove`, { method: "POST", json: { emails: emails(members) } }, s, ctx.fetch, true).catch((err) => {
+      await call(
+        `/contacts/lists/${list}/contacts/remove`,
+        { method: "POST", json: { emails: emails(members) } },
+        s,
+        ctx.fetch,
+        true,
+      ).catch((err) => {
         if (!changedNothing(err)) throw err;
       });
     },
@@ -115,7 +162,9 @@ export const brevo = defineAudience<Settings>({
       event_name: slug(e.name, 255),
       identifiers: { email_id: e.email },
       event_date: e.at,
-      event_properties: Object.fromEntries(Object.entries(e.properties).map(([k, v]) => [k.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 255), v])),
+      event_properties: Object.fromEntries(
+        Object.entries(e.properties).map(([k, v]) => [k.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 255), v]),
+      ),
     }),
     send: (payloads, s, ctx) =>
       oneByOne(payloads, ctx, async (p) => {
@@ -125,15 +174,27 @@ export const brevo = defineAudience<Settings>({
           ...(json !== undefined && { body: JSON.stringify(json) }),
           ...(ctx.signal && { signal: ctx.signal }),
         });
-        const found = await ctx.fetch(`${API}/contacts/${encodeURIComponent(p.identifiers.email_id)}?identifierType=email_id`, init("GET"));
+        const found = await ctx.fetch(
+          `${API}/contacts/${encodeURIComponent(p.identifiers.email_id)}?identifierType=email_id`,
+          init("GET"),
+        );
         if (found.status === 404) return { ok: true, skipped: "not a Brevo contact" };
         if (!found.ok) return resultFromResponse(found, ctx.now);
         return ctx.fetch(`${API}/events`, init("POST", p));
       }),
   },
   async erase(people, s, ctx) {
-    const list = [...new Set(people.filter((p) => p.type === "email" && p.value).map((p) => p.value.trim().toLowerCase()))];
-    for (const email of list) await call(`/contacts/${encodeURIComponent(email)}?identifierType=email_id`, { method: "DELETE" }, s, ctx.fetch, true);
+    const list = [
+      ...new Set(people.filter((p) => p.type === "email" && p.value).map((p) => p.value.trim().toLowerCase())),
+    ];
+    for (const email of list)
+      await call(
+        `/contacts/${encodeURIComponent(email)}?identifierType=email_id`,
+        { method: "DELETE" },
+        s,
+        ctx.fetch,
+        true,
+      );
     return { status: "confirmed", message: list.length ? "deleted from Brevo" : "no email to delete by" };
   },
 });

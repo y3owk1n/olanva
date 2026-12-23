@@ -5,10 +5,30 @@ import { defineSource, eventSetting, same, text } from "@olanva/plugin-kit";
 // (developers.google.com/google-ads/webhook/docs/implementation, read 2026-12-23). Not verified against a live form.
 const settings = z.object({
   event: eventSetting("Lead Created"),
-  told: z.boolean().default(false).meta({ title: "My form's privacy notice says my ad tools hear how a lead turned out" }),
+  told: z
+    .boolean()
+    .default(false)
+    .meta({ title: "My form's privacy notice says my ad tools hear how a lead turned out" }),
 });
-type Lead = { lead_id?: unknown; user_column_data?: { column_id?: string; string_value?: unknown }[]; form_id?: unknown; campaign_id?: unknown; google_key?: unknown; is_test?: unknown; gcl_id?: unknown; lead_submit_time?: unknown };
-const TRAITS: Record<string, string> = { EMAIL: "email", WORK_EMAIL: "email", PHONE_NUMBER: "phone", WORK_PHONE: "phone", FIRST_NAME: "firstName", LAST_NAME: "lastName", COMPANY_NAME: "company" };
+type Lead = {
+  lead_id?: unknown;
+  user_column_data?: { column_id?: string; string_value?: unknown }[];
+  form_id?: unknown;
+  campaign_id?: unknown;
+  google_key?: unknown;
+  is_test?: unknown;
+  gcl_id?: unknown;
+  lead_submit_time?: unknown;
+};
+const TRAITS: Record<string, string> = {
+  EMAIL: "email",
+  WORK_EMAIL: "email",
+  PHONE_NUMBER: "phone",
+  WORK_PHONE: "phone",
+  FIRST_NAME: "firstName",
+  LAST_NAME: "lastName",
+  COMPANY_NAME: "company",
+};
 
 const read = (body: string): Lead | undefined => {
   try {
@@ -48,7 +68,8 @@ export const googleLeadForms = defineSource({
     for (const c of Array.isArray(lead.user_column_data) ? lead.user_column_data : []) {
       const [as, v] = [TRAITS[c.column_id ?? ""], text(c.string_value)];
       if (as && v) traits[as] ??= v;
-      if (c.column_id === "FULL_NAME" && v) [traits["firstName"], traits["lastName"]] = [v.split(" ")[0]!, v.split(" ").slice(1).join(" ") || v];
+      if (c.column_id === "FULL_NAME" && v)
+        [traits["firstName"], traits["lastName"]] = [v.split(" ")[0]!, v.split(" ").slice(1).join(" ") || v];
     }
     if (!traits["email"] && !traits["phone"]) return { rejected: "a lead with no email or phone" };
     const at = Date.parse(String(lead.lead_submit_time ?? ""));
@@ -64,7 +85,12 @@ export const googleLeadForms = defineSource({
           ...(campaign && { ad: { platform: "google", campaign } }),
           ...(s.told && { consent: [{ purpose: "marketing", granted: true, at: new Date(when).toISOString() }] }),
           properties: { form: "Google Ads", ...(text(lead.form_id) && { form_id: text(lead.form_id) }) },
-          context: { traits, arrived: true, campaign: { source: "google", medium: "cpc" }, ...(click && { clickIds: { gclid: click }, clickSeen: { gclid: when } }) },
+          context: {
+            traits,
+            arrived: true,
+            campaign: { source: "google", medium: "cpc" },
+            ...(click && { clickIds: { gclid: click }, clickSeen: { gclid: when } }),
+          },
         },
       ],
     };

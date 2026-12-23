@@ -6,7 +6,25 @@ export const ID_LIMITS: Readonly<Record<string, number>> = { user_id: 1, email: 
 const OTHER_LIMIT = 1;
 export const DEFAULT_PRIORITY = ["user_id", "email", "phone", "anonymous_id"] as const;
 // Placeholder values forms and tools send when they have nothing. They would join strangers (B73).
-export const JUNK_IDS: readonly string[] = ["null", "undefined", "none", "nil", "n/a", "na", "unknown", "anonymous", "0", "-1", "test", "[object object]", "test@test.com", "test@example.com", "email@example.com", "noemail@noemail.com", "no@email.com"];
+export const JUNK_IDS: readonly string[] = [
+  "null",
+  "undefined",
+  "none",
+  "nil",
+  "n/a",
+  "na",
+  "unknown",
+  "anonymous",
+  "0",
+  "-1",
+  "test",
+  "[object object]",
+  "test@test.com",
+  "test@example.com",
+  "email@example.com",
+  "noemail@noemail.com",
+  "no@email.com",
+];
 
 export type IdentityRules = {
   limit(type: string): number;
@@ -40,12 +58,17 @@ export type Id = { type: string; value: string };
 export const ID_TYPE = /^[a-z][a-z0-9_]{0,39}$/;
 
 type Body = Record<string, any>;
-const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : typeof v === "number" ? String(v) : undefined);
+const str = (v: unknown) =>
+  typeof v === "string" && v.trim() ? v.trim() : typeof v === "number" ? String(v) : undefined;
 
 // An identifier as the graph keeps it: email and phone as D14 hashes them, others as given.
 // The graph, suppression and erasure share it, so a person found once is found everywhere.
 export function normaliseId(type: string, raw: string, country: string | undefined): string | undefined {
-  return type === "email" ? normalise("email", raw, undefined, e164) : type === "phone" ? normalise("phone", raw, country, e164) : raw.slice(0, 320);
+  return type === "email"
+    ? normalise("email", raw, undefined, e164)
+    : type === "phone"
+      ? normalise("phone", raw, country, e164)
+      : raw.slice(0, 320);
 }
 
 // The identifiers an event carries, normalised, highest priority first. Never a page-scoped id
@@ -53,7 +76,8 @@ export function normaliseId(type: string, raw: string, country: string | undefin
 // someone else's.
 export function identifiersOf(body: Body, rules: IdentityRules, country: string | undefined): Id[] {
   const ctx = body["context"] ?? {};
-  const traitOf = (k: string) => str(body["type"] === "identify" ? body["traits"]?.[k] : undefined) ?? str(ctx["traits"]?.[k]);
+  const traitOf = (k: string) =>
+    str(body["type"] === "identify" ? body["traits"]?.[k] : undefined) ?? str(ctx["traits"]?.[k]);
   const out: Id[] = [];
   const add = (type: string, raw: string | undefined) => {
     if (!raw) return;
@@ -63,7 +87,8 @@ export function identifiersOf(body: Body, rules: IdentityRules, country: string 
   };
   if (ctx["ephemeral"] !== true) add("anonymous_id", str(body["anonymousId"]));
   // The same browser on another of the business's sites, as the collector found (B330).
-  if (ctx["ephemeral"] !== true) for (const x of Array.isArray(ctx["sameAs"]) ? ctx["sameAs"].slice(0, 10) : []) add("anonymous_id", str(x));
+  if (ctx["ephemeral"] !== true)
+    for (const x of Array.isArray(ctx["sameAs"]) ? ctx["sameAs"].slice(0, 10) : []) add("anonymous_id", str(x));
   add("user_id", str(body["userId"]));
   add("email", traitOf("email"));
   add("phone", traitOf("phone"));

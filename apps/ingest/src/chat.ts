@@ -8,7 +8,10 @@ export const CODE_DAYS = 90;
 
 // The events that carry a code, as each page source that hands them out is set to track.
 export async function codeEvents(tx: Tx, ws: string): Promise<string[]> {
-  const rows = await tx.select({ module: sources.module, settings: sources.settings }).from(sources).where(and(eq(sources.workspaceId, ws), isNull(sources.removedAt)));
+  const rows = await tx
+    .select({ module: sources.module, settings: sources.settings })
+    .from(sources)
+    .where(and(eq(sources.workspaceId, ws), isNull(sources.removedAt)));
   return [
     ...new Set(
       rows.flatMap((s) => {
@@ -27,7 +30,14 @@ export async function tapOf(tx: Tx, ws: string, code: string, now: Date): Promis
   const [tap] = await tx
     .select()
     .from(events)
-    .where(and(eq(events.workspaceId, ws), inArray(events.name, names), gte(events.receivedAt, new Date(now.getTime() - CODE_DAYS * 86_400_000)), sql`${events.body}->'properties'->>'code' = ${code}`))
+    .where(
+      and(
+        eq(events.workspaceId, ws),
+        inArray(events.name, names),
+        gte(events.receivedAt, new Date(now.getTime() - CODE_DAYS * 86_400_000)),
+        sql`${events.body}->'properties'->>'code' = ${code}`,
+      ),
+    )
     .orderBy(asc(events.id))
     .limit(1);
   return tap;
@@ -61,7 +71,11 @@ export async function fromCodes(db: Db, ws: string, list: SourceEvent[], now: Da
         ...rest,
         ...(tap.anonymousId && { anonymousId: tap.anonymousId }),
         ...(tap.userId && !rest.userId && { userId: tap.userId }),
-        context: { ...rest.context, ...(ctx?.page !== undefined && { page: ctx.page }), ...(ctx?.userAgent !== undefined && { userAgent: ctx.userAgent }) },
+        context: {
+          ...rest.context,
+          ...(ctx?.page !== undefined && { page: ctx.page }),
+          ...(ctx?.userAgent !== undefined && { userAgent: ctx.userAgent }),
+        },
       },
     ];
   });
@@ -73,7 +87,12 @@ const SOON = 3_000;
 
 // B355: the campaign of each event's ad, asked of the platform whose costs are connected. One that
 // can't be told in a moment goes without, as the vendor is waiting for an answer.
-export async function withCampaigns(db: Db, ws: string, list: SourceEvent[], opts: { secretKey?: Buffer | undefined; fetch: typeof fetch; now: Date }): Promise<SourceEvent[]> {
+export async function withCampaigns(
+  db: Db,
+  ws: string,
+  list: SourceEvent[],
+  opts: { secretKey?: Buffer | undefined; fetch: typeof fetch; now: Date },
+): Promise<SourceEvent[]> {
   const out: SourceEvent[] = [];
   for (const e of list) {
     const { ad, ...rest } = e;
@@ -82,8 +101,27 @@ export async function withCampaigns(db: Db, ws: string, list: SourceEvent[], opt
       continue;
     }
     if (ad.campaign) {
-      const [cost] = await inWorkspace(db, ws, (tx) => tx.select({ name: adCosts.campaign }).from(adCosts).where(and(eq(adCosts.workspaceId, ws), eq(adCosts.platform, ad.platform), eq(adCosts.campaignId, ad.campaign!))).orderBy(desc(adCosts.day)).limit(1));
-      out.push({ ...rest, context: { ...rest.context, campaign: { ...(rest.context?.["campaign"] as object | undefined), id: ad.campaign, ...(cost && { name: cost.name }) } } });
+      const [cost] = await inWorkspace(db, ws, (tx) =>
+        tx
+          .select({ name: adCosts.campaign })
+          .from(adCosts)
+          .where(
+            and(eq(adCosts.workspaceId, ws), eq(adCosts.platform, ad.platform), eq(adCosts.campaignId, ad.campaign!)),
+          )
+          .orderBy(desc(adCosts.day))
+          .limit(1),
+      );
+      out.push({
+        ...rest,
+        context: {
+          ...rest.context,
+          campaign: {
+            ...(rest.context?.["campaign"] as object | undefined),
+            id: ad.campaign,
+            ...(cost && { name: cost.name }),
+          },
+        },
+      });
       continue;
     }
     if (!ad.id) {
@@ -100,25 +138,48 @@ export async function withCampaigns(db: Db, ws: string, list: SourceEvent[], opt
       if (asked) known.set(key, asked);
     }
     const campaign = (rest.context?.["campaign"] ?? {}) as Record<string, unknown>;
-    out.push(found ? { ...rest, context: { ...rest.context, campaign: { ...campaign, name: found.name, id: found.id } } } : rest);
+    out.push(
+      found
+        ? { ...rest, context: { ...rest.context, campaign: { ...campaign, name: found.name, id: found.id } } }
+        : rest,
+    );
   }
   return out;
 }
 
-async function ask(db: Db, ws: string, ad: { platform: string; id: string }, opts: { secretKey?: Buffer | undefined; fetch: typeof fetch; now: Date }) {
+async function ask(
+  db: Db,
+  ws: string,
+  ad: { platform: string; id: string },
+  opts: { secretKey?: Buffer | undefined; fetch: typeof fetch; now: Date },
+) {
   if (!opts.secretKey) return undefined;
   const rows = await inWorkspace(db, ws, (tx) =>
     tx
       .select({ module: sources.module, settings: sources.settings, secrets: connections.secrets })
       .from(sources)
-      .innerJoin(connections, and(eq(connections.workspaceId, sources.workspaceId), eq(connections.name, sources.connection), isNull(connections.deletedAt)))
+      .innerJoin(
+        connections,
+        and(
+          eq(connections.workspaceId, sources.workspaceId),
+          eq(connections.name, sources.connection),
+          isNull(connections.deletedAt),
+        ),
+      )
       .where(and(eq(sources.workspaceId, ws), isNull(sources.removedAt), isNull(sources.pausedAt))),
   );
   for (const r of rows) {
     const module = connectors[r.module ?? ""];
     if (module?.kind !== "costs" || module.platform !== ad.platform || !module.campaignOf) continue;
     const soon: typeof fetch = (url, init) => opts.fetch(url, { ...init, signal: AbortSignal.timeout(SOON) });
-    const found = await module.campaignOf(ad.id, { settings: module.settings.parse(r.settings), secrets: decryptSecrets(opts.secretKey, r.secrets), now: opts.now, fetch: soon }).catch(() => undefined);
+    const found = await module
+      .campaignOf(ad.id, {
+        settings: module.settings.parse(r.settings),
+        secrets: decryptSecrets(opts.secretKey, r.secrets),
+        now: opts.now,
+        fetch: soon,
+      })
+      .catch(() => undefined);
     if (found) return found;
   }
   return undefined;

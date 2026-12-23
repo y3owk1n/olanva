@@ -38,13 +38,17 @@ let template: Promise<string> | undefined;
 async function migrated(): Promise<string> {
   const dir = fileURLToPath(new URL("../migrations", import.meta.resolve("@olanva/db")));
   const hash = createHash("sha256");
-  for (const f of (await readdir(dir)).filter((x) => x.endsWith(".sql")).sort()) hash.update(f).update(await readFile(join(dir, f)));
+  for (const f of (await readdir(dir)).filter((x) => x.endsWith(".sql")).sort())
+    hash.update(f).update(await readFile(join(dir, f)));
   const name = `tpl_${hash.digest("hex").slice(0, 16)}`;
   await asAdmin(async (c) => {
     // One process makes it, and the rest wait. It gets its name last, so a half made one is never copied.
     await c.query("select pg_advisory_lock(7083)");
     if ((await c.query("select 1 from pg_database where datname = $1", [name])).rowCount) return;
-    for (const { datname } of (await c.query<{ datname: string }>("select datname from pg_database where datname like 'tpl\\_%'")).rows) await c.query(`drop database ${datname} with (force)`);
+    for (const { datname } of (
+      await c.query<{ datname: string }>("select datname from pg_database where datname like 'tpl\\_%'")
+    ).rows)
+      await c.query(`drop database ${datname} with (force)`);
     await c.query("create database tpl_making");
     await migrate(urlOf("tpl_making"));
     await c.query(`alter database tpl_making rename to ${name}`);
@@ -74,7 +78,11 @@ export async function freshDatabase(): Promise<TestDatabase> {
 }
 
 // An empty database, as a warehouse a destination loads into. Its URL and a query on it.
-export async function freshWarehouseDatabase(): Promise<{ url: string; query: (sql: string) => Promise<Record<string, any>[]>; drop: () => Promise<void> }> {
+export async function freshWarehouseDatabase(): Promise<{
+  url: string;
+  query: (sql: string) => Promise<Record<string, any>[]>;
+  drop: () => Promise<void>;
+}> {
   const name = `wh_${randomBytes(6).toString("hex")}`;
   const admin = new pg.Client({ connectionString: ADMIN_URL });
   await admin.connect();
@@ -97,32 +105,54 @@ export async function freshWarehouseDatabase(): Promise<{ url: string; query: (s
   };
 }
 
-export const CLICKHOUSE_TEST = { url: process.env["TEST_CLICKHOUSE_URL"] ?? "http://localhost:8124", user: "olanva", password: "olanva" };
+export const CLICKHOUSE_TEST = {
+  url: process.env["TEST_CLICKHOUSE_URL"] ?? "http://localhost:8124",
+  user: "olanva",
+  password: "olanva",
+};
 
 // A new ClickHouse database, and a query on it that returns rows.
-export async function freshClickhouse(): Promise<{ database: string; query: (sql: string) => Promise<Record<string, any>[]>; drop: () => Promise<void> }> {
+export async function freshClickhouse(): Promise<{
+  database: string;
+  query: (sql: string) => Promise<Record<string, any>[]>;
+  drop: () => Promise<void>;
+}> {
   const database = `wh_${randomBytes(6).toString("hex")}`;
   const run = async (sql: string, db = "default") => {
-    const res = await fetch(`${CLICKHOUSE_TEST.url}/?database=${db}`, { method: "POST", headers: { "X-ClickHouse-User": CLICKHOUSE_TEST.user, "X-ClickHouse-Key": CLICKHOUSE_TEST.password }, body: sql });
+    const res = await fetch(`${CLICKHOUSE_TEST.url}/?database=${db}`, {
+      method: "POST",
+      headers: { "X-ClickHouse-User": CLICKHOUSE_TEST.user, "X-ClickHouse-Key": CLICKHOUSE_TEST.password },
+      body: sql,
+    });
     if (!res.ok) throw new Error(`ClickHouse ${res.status}: ${await res.text()}`);
     return res.text();
   };
   await run(`CREATE DATABASE ${database}`);
   return {
     database,
-    query: async (sql) => (JSON.parse(await run(`${sql} FORMAT JSON`, database)) as { data: Record<string, any>[] }).data,
+    query: async (sql) =>
+      (JSON.parse(await run(`${sql} FORMAT JSON`, database)) as { data: Record<string, any>[] }).data,
     drop: async () => void (await run(`DROP DATABASE ${database}`)),
   };
 }
 
 // A source in a new workspace, or in workspaceId when given.
-export async function seedSource(db: Db, type: "browser" | "server" = "browser", origins: string[] = [], workspaceId?: string, name = "test") {
+export async function seedSource(
+  db: Db,
+  type: "browser" | "server" = "browser",
+  origins: string[] = [],
+  workspaceId?: string,
+  name = "test",
+) {
   const writeKey = `wk_${randomBytes(9).toString("hex")}`;
   const secret = type === "server" ? `sk_${randomBytes(16).toString("hex")}` : undefined;
   const secretHash = secret === undefined ? null : createHash("sha256").update(secret).digest("hex");
   const { ws, src } = await asSystem(db, async (tx) => {
     const [ws] = workspaceId ? [{ id: workspaceId }] : await tx.insert(workspaces).values({ name: "test" }).returning();
-    const [src] = await tx.insert(sources).values({ workspaceId: ws!.id, name, type, writeKey, secretHash, origins }).returning();
+    const [src] = await tx
+      .insert(sources)
+      .values({ workspaceId: ws!.id, name, type, writeKey, secretHash, origins })
+      .returning();
     return { ws, src };
   });
   return { workspaceId: ws!.id, sourceId: src!.id, writeKey, secret: secret ?? "" };
@@ -145,12 +175,27 @@ export async function freshBucket(s3: S3Client): Promise<string> {
 }
 
 // Every object in a bucket under a prefix, with its gzipped ndjson lines parsed.
-export async function bucketLines<T = unknown>(s3: S3Client, bucket: string, prefix = ""): Promise<{ key: string; lines: T[] }[]> {
-  const keys = ((await s3.send(new ListObjectsV2Command({ Bucket: bucket, Prefix: prefix }))).Contents ?? []).map((o) => o.Key!);
+export async function bucketLines<T = unknown>(
+  s3: S3Client,
+  bucket: string,
+  prefix = "",
+): Promise<{ key: string; lines: T[] }[]> {
+  const keys = ((await s3.send(new ListObjectsV2Command({ Bucket: bucket, Prefix: prefix }))).Contents ?? []).map(
+    (o) => o.Key!,
+  );
   const out: { key: string; lines: T[] }[] = [];
   for (const key of keys) {
-    const text = gunzipSync(await (await s3.send(new GetObjectCommand({ Bucket: bucket, Key: key }))).Body!.transformToByteArray()).toString();
-    out.push({ key, lines: text.trim().split("\n").filter(Boolean).map((l) => JSON.parse(l) as T) });
+    const text = gunzipSync(
+      await (await s3.send(new GetObjectCommand({ Bucket: bucket, Key: key }))).Body!.transformToByteArray(),
+    ).toString();
+    out.push({
+      key,
+      lines: text
+        .trim()
+        .split("\n")
+        .filter(Boolean)
+        .map((l) => JSON.parse(l) as T),
+    });
   }
   return out;
 }
@@ -158,11 +203,18 @@ export async function bucketLines<T = unknown>(s3: S3Client, bucket: string, pre
 // A published config version, as publish would store it.
 export async function seedConfig(db: Db, workspaceId: string, version: number, body: unknown, publishedAt: Date) {
   await inWorkspace(db, workspaceId, (tx) =>
-    tx.insert(configVersions).values({ workspaceId, version, body, kind: "publish", author: "test", publishedAt, changes: [] }),
+    tx
+      .insert(configVersions)
+      .values({ workspaceId, version, body, kind: "publish", author: "test", publishedAt, changes: [] }),
   );
 }
 
-export type VendorRequest = { path: string; headers: Record<string, string | string[] | undefined>; raw: string; body: any };
+export type VendorRequest = {
+  path: string;
+  headers: Record<string, string | string[] | undefined>;
+  raw: string;
+  body: any;
+};
 export type FakeVendor = {
   url: string;
   requests: VendorRequest[];
@@ -176,7 +228,11 @@ export async function fakeVendor(): Promise<FakeVendor> {
   const requests: VendorRequest[] = [];
   let answers: { status: number; headers?: Record<string, string>; body?: unknown }[] = [];
   // Answers CORS like a vendor's public endpoint, so browser parts can reach it.
-  const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "content-type", "access-control-allow-methods": "POST" };
+  const cors = {
+    "access-control-allow-origin": "*",
+    "access-control-allow-headers": "content-type",
+    "access-control-allow-methods": "POST",
+  };
   const server = createServer((req, res) => {
     if (req.method === "OPTIONS") {
       res.writeHead(204, cors);
@@ -213,6 +269,9 @@ export function via(vendor: FakeVendor): typeof fetch {
   const origin = new URL(vendor.url).origin;
   return (input, init) => {
     const u = new URL(input instanceof Request ? input.url : String(input));
-    return fetch(u.hostname === "127.0.0.1" || u.hostname === "localhost" ? u : `${origin}${u.pathname}${u.search}`, init);
+    return fetch(
+      u.hostname === "127.0.0.1" || u.hostname === "localhost" ? u : `${origin}${u.pathname}${u.search}`,
+      init,
+    );
   };
 }

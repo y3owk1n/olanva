@@ -19,9 +19,13 @@ afterAll(async () => {
 test("B12 tail prints accepted events, filtered by source, event name or identifier", async () => {
   const { writeKey, sourceId } = await seedSource(t.db, "browser", ["https://shop.example"]);
   const other = await seedSource(t.db, "browser", ["https://shop.example"]);
-  const proc = spawn("node", [bin, "tail", "--json", "--source", sourceId, "--event", "Order Completed", "--id", "a1"], {
-    env: { ...process.env, DATABASE_URL: t.url },
-  });
+  const proc = spawn(
+    "node",
+    [bin, "tail", "--json", "--source", sourceId, "--event", "Order Completed", "--id", "a1"],
+    {
+      env: { ...process.env, DATABASE_URL: t.url },
+    },
+  );
   const lines = createInterface({ input: proc.stdout });
   const printed: Record<string, unknown>[] = [];
   lines.on("line", (l) => printed.push(JSON.parse(l) as Record<string, unknown>));

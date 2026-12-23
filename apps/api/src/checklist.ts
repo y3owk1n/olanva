@@ -44,42 +44,55 @@ const ITEMS: Item[] = [
     id: "page",
     half: "engineer",
     title: "Your site sends its visits",
-    missing: "No page event through the site's own /_e/ path yet. Add the tag to every page and forward /_e/ to the collector with the recipe for your platform. A site on plain http never ticks this, because browsers only report the origin over https.",
+    missing:
+      "No page event through the site's own /_e/ path yet. Add the tag to every page and forward /_e/ to the collector with the recipe for your platform. A site on plain http never ticks this, because browsers only report the origin over https.",
     stale: "No page events in the last hour.",
     freshMs: HOUR,
     // Only through the site's own /_e/ path, which the browser reports as same-origin.
     evidence: (tx, ws, _, since) =>
-      latest(tx, sql`select max(e.received_at) as at from events e join sources s on s.id = e.source_id where e.workspace_id = ${ws} and e.received_at > ${since} and s.type = 'browser' and e.type = 'page' and (e.own_origin or s.collect_host is not null)`),
+      latest(
+        tx,
+        sql`select max(e.received_at) as at from events e join sources s on s.id = e.source_id where e.workspace_id = ${ws} and e.received_at > ${since} and s.type = 'browser' and e.type = 'page' and (e.own_origin or s.collect_host is not null)`,
+      ),
   },
   {
     id: "identity",
     half: "engineer",
     title: "Returning visitors are recognised, once they say yes",
-    missing: "No browser event carries the ol_id visitor id yet. It is set when a visitor grants the identity purpose, and needs the /_e/ path to pass cookies both ways.",
+    missing:
+      "No browser event carries the ol_id visitor id yet. It is set when a visitor grants the identity purpose, and needs the /_e/ path to pass cookies both ways.",
     stale: "No browser events with a kept visitor id in the last day.",
     freshMs: 24 * HOUR,
     // The collector adds a session only from the ol_id cookie.
     evidence: (tx, ws, _, since) =>
-      latest(tx, sql`select max(e.received_at) as at from events e join sources s on s.id = e.source_id where e.workspace_id = ${ws} and e.received_at > ${since} and s.type = 'browser' and not e.ephemeral and e.body->'context'->'session'->>'id' is not null`),
+      latest(
+        tx,
+        sql`select max(e.received_at) as at from events e join sources s on s.id = e.source_id where e.workspace_id = ${ws} and e.received_at > ${since} and s.type = 'browser' and not e.ephemeral and e.body->'context'->'session'->>'id' is not null`,
+      ),
   },
   {
     id: "consent",
     half: "marketer",
     title: "Your consent banner is connected",
-    missing: "No visitor's answer has come in yet. Pick the banner your site uses, and tools get events only from people who agreed.",
+    missing:
+      "No visitor's answer has come in yet. Pick the banner your site uses, and tools get events only from people who agreed.",
     stale: "No browser events with a consent answer in the last day.",
     freshMs: 24 * HOUR,
     // Only once a consent item is published: before that the page grants nothing on its own.
     evidence: async (tx, ws, _, since) => {
       if (!(await published(tx, ws)).config.consent) return null;
-      return latest(tx, sql`select max(e.received_at) as at from events e join sources s on s.id = e.source_id where e.workspace_id = ${ws} and e.received_at > ${since} and s.type = 'browser' and e.body->'context'->'consent'->'signals'->>'cmp' is not null`);
+      return latest(
+        tx,
+        sql`select max(e.received_at) as at from events e join sources s on s.id = e.source_id where e.workspace_id = ${ws} and e.received_at > ${since} and s.type = 'browser' and e.body->'context'->'consent'->'signals'->>'cmp' is not null`,
+      );
     },
   },
   {
     id: "server",
     half: "engineer",
     title: "Your server says which visitor each event is about",
-    missing: "Server events don't carry the visitor's IP address and browser yet, so ad platforms can't match them. Send each with the visitor's own ip and userAgent in its context.",
+    missing:
+      "Server events don't carry the visitor's IP address and browser yet, so ad platforms can't match them. Send each with the visitor's own ip and userAgent in its context.",
     stale: "No server event in the last hour came with the visitor's IP address and browser.",
     freshMs: HOUR,
     evidence: (tx, ws, _, since) =>
@@ -92,7 +105,8 @@ const ITEMS: Item[] = [
     id: "linked",
     half: "engineer",
     title: "Visitors who leave their email become people you know",
-    missing: "No identify has linked a site visitor to an email yet. Call olanva.identify with the email when a visitor signs up or sends a form, or name the email field when you track a form under Tracking.",
+    missing:
+      "No identify has linked a site visitor to an email yet. Call olanva.identify with the email when a visitor signs up or sends a form, or name the email field when you track a form under Tracking.",
     stale: "No identify linked a visitor to an email in the last week.",
     freshMs: 7 * 24 * HOUR,
     // The identify's profile, or the one it later merged into, has both.
@@ -109,17 +123,25 @@ const ITEMS: Item[] = [
     id: "standard",
     half: "marketer",
     title: "What matters to you is tracked",
-    missing: "None of the common events has come in yet, the ones your ad tools know by name. Pick what you want to know, such as who adds to their cart, and how to catch it.",
+    missing:
+      "None of the common events has come in yet, the ones your ad tools know by name. Pick what you want to know, such as who adds to their cart, and how to catch it.",
     stale: "Nothing you track came in during the last day.",
     freshMs: 24 * HOUR,
     evidence: (tx, ws, _, since) =>
-      latest(tx, sql`select max(received_at) as at from events where workspace_id = ${ws} and received_at > ${since} and name in ${sql`(${sql.join(STANDARD_EVENTS.map((n) => sql`${n}`), sql`, `)})`}`),
+      latest(
+        tx,
+        sql`select max(received_at) as at from events where workspace_id = ${ws} and received_at > ${since} and name in ${sql`(${sql.join(
+          STANDARD_EVENTS.map((n) => sql`${n}`),
+          sql`, `,
+        )})`}`,
+      ),
   },
   {
     id: "pair",
     half: "engineer",
     title: "Each main conversion counts once, even when sent twice",
-    missing: "The main conversion hasn't arrived from both the site and the server as one event yet, so it may be counted twice. Give both copies the same dedupKey, such as the order id.",
+    missing:
+      "The main conversion hasn't arrived from both the site and the server as one event yet, so it may be counted twice. Give both copies the same dedupKey, such as the order id.",
     stale: "No conversion arrived from both the site and the server in the last day.",
     freshMs: 24 * HOUR,
     evidence: (tx, ws, conversion, since) =>
@@ -132,13 +154,17 @@ const ITEMS: Item[] = [
     id: "tested",
     half: "marketer",
     title: "A tool took a test",
-    missing: "No tool has taken a test yet. Send one from the tool's page, and see its answer before anything goes live.",
+    missing:
+      "No tool has taken a test yet. Send one from the tool's page, and see its answer before anything goes live.",
     stale: "",
     freshMs: Number.POSITIVE_INFINITY,
     applies: testable,
     // A test send a vendor test mode took, from the audit log. A webhook's goes to its live URL.
     evidence: (tx, ws, _, since) =>
-      latest(tx, sql`select max(at) as at from audit_log where workspace_id = ${ws} and at > ${since} and action = 'destination.test' and (detail->>'ok')::boolean and detail->>'mode' is distinct from 'marked'`),
+      latest(
+        tx,
+        sql`select max(at) as at from audit_log where workspace_id = ${ws} and at > ${since} and action = 'destination.test' and (detail->>'ok')::boolean and detail->>'mode' is distinct from 'marked'`,
+      ),
   },
   {
     id: "published",
@@ -166,7 +192,9 @@ async function testable(tx: Tx, ws: string, catalogue: ApiDeps["catalogue"]): Pr
 export async function evaluate(tx: Tx, ws: string, now: Date, catalogue: ApiDeps["catalogue"]) {
   const [w] = await tx.select({ kind: workspaces.kind }).from(workspaces).where(eq(workspaces.id, ws));
   const conversion = w?.kind === "leads" ? "Lead Created" : "Order Completed";
-  const saved = new Map((await tx.select().from(checklist).where(eq(checklist.workspaceId, ws))).map((r) => [r.item, r]));
+  const saved = new Map(
+    (await tx.select().from(checklist).where(eq(checklist.workspaceId, ws))).map((r) => [r.item, r]),
+  );
   // B174: once complete, it stays complete. An item listed later is a warning.
   const wasComplete = saved.get(COMPLETE)?.satisfiedAt != null;
   const items = [];
@@ -181,7 +209,10 @@ export async function evaluate(tx: Tx, ws: string, now: Date, catalogue: ApiDeps
       .values({ workspaceId: ws, item: item.id, satisfiedAt, lastSeenAt })
       .onConflictDoUpdate({ target: [checklist.workspaceId, checklist.item], set: { satisfiedAt, lastSeenAt } });
     const done = satisfiedAt !== null;
-    const ok = lastSeenAt !== null && now.getTime() - lastSeenAt.getTime() <= item.freshMs && (item.id !== "published" || seen !== null);
+    const ok =
+      lastSeenAt !== null &&
+      now.getTime() - lastSeenAt.getTime() <= item.freshMs &&
+      (item.id !== "published" || seen !== null);
     items.push({
       id: item.id,
       half: item.half,
@@ -196,7 +227,11 @@ export async function evaluate(tx: Tx, ws: string, now: Date, catalogue: ApiDeps
     });
   }
   const complete = wasComplete || items.every((i) => i.done);
-  if (complete && !wasComplete) await tx.insert(checklist).values({ workspaceId: ws, item: COMPLETE, satisfiedAt: now, lastSeenAt: now }).onConflictDoNothing();
+  if (complete && !wasComplete)
+    await tx
+      .insert(checklist)
+      .values({ workspaceId: ws, item: COMPLETE, satisfiedAt: now, lastSeenAt: now })
+      .onConflictDoNothing();
   return { conversion, complete, items };
 }
 
@@ -215,23 +250,43 @@ async function detect(origin: string | undefined): Promise<Platform | undefined>
 export function checklistRoutes(deps: ApiDeps) {
   const w = new Hono<Env>();
 
-  w.get("/checklist", async (c) => c.json(await c.get("ws")((tx) => evaluate(tx, c.get("member").workspaceId, deps.now(), deps.catalogue))));
+  w.get("/checklist", async (c) =>
+    c.json(await c.get("ws")((tx) => evaluate(tx, c.get("member").workspaceId, deps.now(), deps.catalogue))),
+  );
 
   // B171: a link for the engineer, with the platform detected from the site when not given.
   w.post("/install-links", async (c) => {
     const m = c.get("member");
     need(m, "edit");
-    const b = await body(c.req.raw, z.object({ platform: z.enum(Object.keys(PLATFORMS) as [Platform, ...Platform[]]).optional() }));
-    const site = await c.get("ws")((tx) => tx.select({ origins: sources.origins }).from(sources).where(and(eq(sources.workspaceId, m.workspaceId), isNull(sources.removedAt), eq(sources.type, "browser"))));
+    const b = await body(
+      c.req.raw,
+      z.object({ platform: z.enum(Object.keys(PLATFORMS) as [Platform, ...Platform[]]).optional() }),
+    );
+    const site = await c.get("ws")((tx) =>
+      tx
+        .select({ origins: sources.origins })
+        .from(sources)
+        .where(and(eq(sources.workspaceId, m.workspaceId), isNull(sources.removedAt), eq(sources.type, "browser"))),
+    );
     const platform = b.platform ?? (await detect(site[0]?.origins[0]));
     const token = randomBytes(24).toString("base64url");
     const now = deps.now();
     const expiresAt = new Date(now.getTime() + LINK_DAYS * 24 * HOUR);
     await c.get("ws")(async (tx) => {
-      await tx.insert(installLinks).values({ workspaceId: m.workspaceId, hash: hashSecret(token), platform: platform ?? null, createdBy: c.get("actor").email, createdAt: now, expiresAt });
+      await tx.insert(installLinks).values({
+        workspaceId: m.workspaceId,
+        hash: hashSecret(token),
+        platform: platform ?? null,
+        createdBy: c.get("actor").email,
+        createdAt: now,
+        expiresAt,
+      });
       await audit(tx, m.workspaceId, c.get("actor"), now, "install-link.create", platform ?? null);
     });
-    return c.json({ url: `${deps.publicUrl.replace(/\/$/, "")}/install/${token}`, platform: platform ?? null, expiresAt }, 201);
+    return c.json(
+      { url: `${deps.publicUrl.replace(/\/$/, "")}/install/${token}`, platform: platform ?? null, expiresAt },
+      201,
+    );
   });
   return w;
 }
@@ -246,7 +301,11 @@ ul{margin:0;padding:0;list-style:none}li{position:relative;padding:.7rem 0 .7rem
 .plain{margin-top:1rem}.plain li{padding-left:0}.plain li::before{content:none}li.done::before{content:"\\2713";border-color:#1c7570;background:#1c7570;color:#fff;font:700 .8rem/1.3rem system-ui;text-align:center}li small{display:block;color:#6a5e64;font-size:.9rem}`;
 
 // An event as a plain request, as there is no package to install yet.
-const serverEvent = (collector: string, writeKey: string, conversion: string) => `curl ${collector.replace(/\/$/, "")}/v1/batch \\
+const serverEvent = (
+  collector: string,
+  writeKey: string,
+  conversion: string,
+) => `curl ${collector.replace(/\/$/, "")}/v1/batch \\
   -u "${writeKey}:$OLANVA_SECRET" \\
   -H "content-type: application/json" \\
   -d '{"batch": [{
@@ -268,10 +327,26 @@ export function installPage(deps: ApiDeps) {
   app.get("/install/:token", async (c) => {
     const now = deps.now();
     const found = await asSystem(deps.db, async (tx) => {
-      const [link] = await tx.select().from(installLinks).where(eq(installLinks.hash, hashSecret(c.req.param("token"))));
+      const [link] = await tx
+        .select()
+        .from(installLinks)
+        .where(eq(installLinks.hash, hashSecret(c.req.param("token"))));
       if (!link) return undefined;
-      const [ws] = await tx.select({ name: workspaces.name }).from(workspaces).where(eq(workspaces.id, link.workspaceId));
-      const srcs = await tx.select({ name: sources.name, type: sources.type, writeKey: sources.writeKey, origins: sources.origins, auth: sources.auth, collectHost: sources.collectHost }).from(sources).where(and(eq(sources.workspaceId, link.workspaceId), isNull(sources.removedAt)));
+      const [ws] = await tx
+        .select({ name: workspaces.name })
+        .from(workspaces)
+        .where(eq(workspaces.id, link.workspaceId));
+      const srcs = await tx
+        .select({
+          name: sources.name,
+          type: sources.type,
+          writeKey: sources.writeKey,
+          origins: sources.origins,
+          auth: sources.auth,
+          collectHost: sources.collectHost,
+        })
+        .from(sources)
+        .where(and(eq(sources.workspaceId, link.workspaceId), isNull(sources.removedAt)));
       const list = await evaluate(tx, link.workspaceId, now, deps.catalogue);
       return { link, name: ws!.name, srcs, list };
     });
@@ -284,27 +359,43 @@ export function installPage(deps: ApiDeps) {
         { "cache-control": "no-store", "referrer-policy": "no-referrer" },
       );
     };
-    if (!found) return page(404, "Link not found", "<h1>This link does not exist</h1><p>Ask for a new install link in Olanva.</p>");
-    if (found.link.expiresAt.getTime() < now.getTime()) return page(410, "Link expired", "<h1>This link has expired</h1><p>Install links last 7 days. Ask for a new one in Olanva.</p>");
+    if (!found)
+      return page(
+        404,
+        "Link not found",
+        "<h1>This link does not exist</h1><p>Ask for a new install link in Olanva.</p>",
+      );
+    if (found.link.expiresAt.getTime() < now.getTime())
+      return page(
+        410,
+        "Link expired",
+        "<h1>This link has expired</h1><p>Install links last 7 days. Ask for a new one in Olanva.</p>",
+      );
     const platform = found.link.platform as Platform | null;
     const browser = found.srcs.filter((s) => s.type === "browser");
     // A server source that takes the write key alone has no secret, so its key is one and stays off the page.
     const server = found.srcs.filter((s) => s.type === "server" && s.auth === "secret");
     const keyOnly = found.srcs.filter((s) => s.type === "server" && s.auth === "writeKey");
     const hosted = browser.filter((s) => s.collectHost);
-    const recipeHtml = (p: Platform) => `<h3>${escape(PLATFORMS[p].title)}: <code>${escape(PLATFORMS[p].file)}</code></h3><pre>${escape(recipe(p, deps.collectorUrl))}</pre>`;
+    const recipeHtml = (p: Platform) =>
+      `<h3>${escape(PLATFORMS[p].title)}: <code>${escape(PLATFORMS[p].file)}</code></h3><pre>${escape(recipe(p, deps.collectorUrl))}</pre>`;
     const html = [
       `<h1>Install Olanva on ${escape(found.name)}</h1>`,
       `<p>Your marketing team sent this page. It has everything needed to install tracking and holds no secrets. It works until ${new Intl.DateTimeFormat("en", { dateStyle: "long", timeZone: "UTC" }).format(found.link.expiresAt)}.</p>`,
       `<h2>Where it stands</h2><ul>${found.list.items
         .filter((i) => i.half === "engineer")
-        .map((i) => `<li class="${i.done ? "done" : ""}">${escape(i.title)}<small>${i.done ? "Done" : `To do${i.missing ? `. ${escape(i.missing)}` : ""}`}</small></li>`)
+        .map(
+          (i) =>
+            `<li class="${i.done ? "done" : ""}">${escape(i.title)}<small>${i.done ? "Done" : `To do${i.missing ? `. ${escape(i.missing)}` : ""}`}</small></li>`,
+        )
         .join("")}</ul>`,
       // B229: a site that can't forward a path gets a DNS record for its subdomain instead.
       ...(hosted.length < browser.length || browser.length === 0
         ? [
             `<h2>1. Forward /_e/ to the collector</h2>`,
-            deps.collectorUrl ? `<p>The collector is at <code>${escape(deps.collectorUrl)}</code>.</p>` : `<p>Replace <code>https://collector.internal</code> with your collector's address.</p>`,
+            deps.collectorUrl
+              ? `<p>The collector is at <code>${escape(deps.collectorUrl)}</code>.</p>`
+              : `<p>Replace <code>https://collector.internal</code> with your collector's address.</p>`,
             platform ? recipeHtml(platform) : (Object.keys(PLATFORMS) as Platform[]).map(recipeHtml).join(""),
           ]
         : [`<h2>1. Point the subdomain at the collector</h2>`]),
@@ -314,16 +405,24 @@ export function installPage(deps: ApiDeps) {
         return `<p>${escape(s.name)} collects on <code>${escape(s.collectHost!)}</code>, as its site can't forward a path. Add the DNS record <code>${type} ${escape(s.collectHost!.split(".")[0]!)} ${escape(to)}</code>, give the collector an HTTPS certificate for ${escape(s.collectHost!)}, and pass the Host header through to it. A site with a Content-Security-Policy allows ${escape(s.collectHost!)} in script-src and connect-src.</p>`;
       }),
       `<h2>2. Add the tag to every page</h2>`,
-      ...browser.map((s) => `<p>For ${escape(s.name)} (${s.origins.map(escape).join(", ")}):</p><pre>${escape(snippet(s.writeKey, s.collectHost ? `https://${s.collectHost}` : undefined))}</pre>`),
+      ...browser.map(
+        (s) =>
+          `<p>For ${escape(s.name)} (${s.origins.map(escape).join(", ")}):</p><pre>${escape(snippet(s.writeKey, s.collectHost ? `https://${s.collectHost}` : undefined))}</pre>`,
+      ),
       server.length
         ? `<h2>3. Send server events</h2>${server
             .map(
               (s) =>
                 `<p>For ${escape(s.name)}, from any language. The secret was shown once when the source was made. Keep it in your server's environment, never in a page.</p><pre>${escape(serverEvent(deps.collectorUrl ?? "https://collector.internal", s.writeKey, found.list.conversion))}</pre>`,
             )
-            .join("")}<ul class="plain"><li><code>dedupKey</code> makes your server's copy and the page's count once. Give the page the same one: <code>${escape(`olanva.track("${found.list.conversion}", {...}, { dedupKey: "1001" })`)}</code>.</li><li><code>ip</code> and <code>userAgent</code> are the visitor's, from the request that caused the event, not your server's. Ad tools match people by them.</li><li><code>userId</code> or the email ties it to the visitor, when it is the one the site gives <code>olanva.identify</code>.</li></ul>`
+            .join(
+              "",
+            )}<ul class="plain"><li><code>dedupKey</code> makes your server's copy and the page's count once. Give the page the same one: <code>${escape(`olanva.track("${found.list.conversion}", {...}, { dedupKey: "1001" })`)}</code>.</li><li><code>ip</code> and <code>userAgent</code> are the visitor's, from the request that caused the event, not your server's. Ad tools match people by them.</li><li><code>userId</code> or the email ties it to the visitor, when it is the one the site gives <code>olanva.identify</code>.</li></ul>`
         : "",
-      ...keyOnly.map((s) => `<p>${escape(s.name)} takes events with its write key alone, so the key is not shown here. Ask your Olanva admin for it.</p>`),
+      ...keyOnly.map(
+        (s) =>
+          `<p>${escape(s.name)} takes events with its write key alone, so the key is not shown here. Ask your Olanva admin for it.</p>`,
+      ),
     ].join("\n");
     return page(200, `Install Olanva on ${found.name}`, html);
   });

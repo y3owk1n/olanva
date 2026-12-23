@@ -13,14 +13,30 @@ import { RangePicker } from "@/components/range-picker";
 import { TextField } from "@/components/text-field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { useAsked } from "@/lib/asked";
 import { call } from "@/lib/api";
 import { ago, count, plural } from "@/lib/format";
-import { money, percent, PLATFORM, share, spanOf, useLanding, useRange, type Bringer, type LandingPage } from "@/lib/insights";
+import {
+  money,
+  percent,
+  PLATFORM,
+  share,
+  spanOf,
+  useLanding,
+  useRange,
+  type Bringer,
+  type LandingPage,
+} from "@/lib/insights";
 import { cn } from "@/lib/utils";
 import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
 import { SendToEngineer } from "./home";
@@ -70,7 +86,10 @@ export function LandingPages() {
               <LayoutTemplate />
             </EmptyMedia>
             <EmptyTitle>No pages yet</EmptyTitle>
-            <EmptyDescription>Add one your ads or emails open, on any of your sites. You see who it brought, what they did next and what it cost.</EmptyDescription>
+            <EmptyDescription>
+              Add one your ads or emails open, on any of your sites. You see who it brought, what they did next and what
+              it cost.
+            </EmptyDescription>
           </EmptyHeader>
           {edit && (
             <EmptyContent>
@@ -82,13 +101,33 @@ export function LandingPages() {
         </Empty>
       ) : (
         <>
-        <PageTests />
-        <ul aria-label="Landing pages" className={cn("divide-y rounded-xl border bg-card transition-opacity duration-200", q.isPlaceholderData && "opacity-60")}>
-          {r.pages.map((p) => (
-            <Row key={p.id} p={p} kind={r.kind} currency={r.currency} days={days} span={spanOf(r)} again={again} test={() => setTesting(p.id)} />
-          ))}
-        </ul>
-        <StartTest key={testing} page={r.pages.find((p) => p.id === testing)} pages={r.pages} onClose={() => setTesting(undefined)} />
+          <PageTests />
+          <ul
+            aria-label="Landing pages"
+            className={cn(
+              "divide-y rounded-xl border bg-card transition-opacity duration-200",
+              q.isPlaceholderData && "opacity-60",
+            )}
+          >
+            {r.pages.map((p) => (
+              <Row
+                key={p.id}
+                p={p}
+                kind={r.kind}
+                currency={r.currency}
+                days={days}
+                span={spanOf(r)}
+                again={again}
+                test={() => setTesting(p.id)}
+              />
+            ))}
+          </ul>
+          <StartTest
+            key={testing}
+            page={r.pages.find((p) => p.id === testing)}
+            pages={r.pages}
+            onClose={() => setTesting(undefined)}
+          />
         </>
       )}
       {edit && r && r.ideas.length > 0 && (
@@ -100,8 +139,15 @@ export function LandingPages() {
             {r.ideas.map((i) => (
               <li key={address(i)} className="flex items-center gap-4 py-2">
                 <p className="min-w-0 flex-1 truncate font-medium">{address(i)}</p>
-                <span className="shrink-0 text-sm text-muted-foreground tabular-nums">{plural(i.visitors, "visitor")}</span>
-                <Button variant="outline" size="sm" aria-label={`Add ${address(i)}`} onClick={() => void add(i.url, "")}>
+                <span className="shrink-0 text-sm text-muted-foreground tabular-nums">
+                  {plural(i.visitors, "visitor")}
+                </span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  aria-label={`Add ${address(i)}`}
+                  onClick={() => void add(i.url, "")}
+                >
                   <Plus /> Add
                 </Button>
               </li>
@@ -114,7 +160,15 @@ export function LandingPages() {
   );
 }
 
-function AddPage({ open, onOpenChange, add }: { open: boolean; onOpenChange: (o: boolean) => void; add: (url: string, name: string) => Promise<unknown> }) {
+function AddPage({
+  open,
+  onOpenChange,
+  add,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  add: (url: string, name: string) => Promise<unknown>;
+}) {
   const [busy, setBusy] = useState(false);
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -128,11 +182,28 @@ function AddPage({ open, onOpenChange, add }: { open: boolean; onOpenChange: (o:
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Add a page</DialogTitle>
-          <DialogDescription>Made with any tool, on any of your sites. If the site is new to Olanva, the next step says what it needs.</DialogDescription>
+          <DialogDescription>
+            Made with any tool, on any of your sites. If the site is new to Olanva, the next step says what it needs.
+          </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="grid gap-4">
-          <TextField label="Its address" name="url" placeholder="lp.shop.example/spring" inputMode="url" autoCapitalize="off" spellCheck={false} required autoFocus />
-          <TextField label="What you call it" name="name" placeholder="Spring sale" hint="Its address, if you leave this empty." maxLength={100} />
+          <TextField
+            label="Its address"
+            name="url"
+            placeholder="lp.shop.example/spring"
+            inputMode="url"
+            autoCapitalize="off"
+            spellCheck={false}
+            required
+            autoFocus
+          />
+          <TextField
+            label="What you call it"
+            name="name"
+            placeholder="Spring sale"
+            hint="Its address, if you leave this empty."
+            maxLength={100}
+          />
           <Button type="submit" disabled={busy} className="justify-self-end">
             {busy && <Spinner />} Add it
           </Button>
@@ -142,7 +213,15 @@ function AddPage({ open, onOpenChange, add }: { open: boolean; onOpenChange: (o:
   );
 }
 
-type RowProps = { p: LandingPage; kind: "shop" | "leads"; currency: string | null; days: string; span: string; again: () => Promise<unknown>; test: () => void };
+type RowProps = {
+  p: LandingPage;
+  kind: "shop" | "leads";
+  currency: string | null;
+  days: string;
+  span: string;
+  again: () => Promise<unknown>;
+  test: () => void;
+};
 function Row({ p, kind, currency, days, span, again, test }: RowProps) {
   const { ws, path } = useWorkspace();
   const [renaming, setRenaming] = useState(false);
@@ -156,7 +235,12 @@ function Row({ p, kind, currency, days, span, again, test }: RowProps) {
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
           <h2 className="truncate pb-0.5 text-xl leading-snug font-semibold">{p.name}</h2>
-          <a href={p.url} target="_blank" rel="noreferrer" className="block truncate rounded-sm text-sm text-muted-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50">
+          <a
+            href={p.url}
+            target="_blank"
+            rel="noreferrer"
+            className="block truncate rounded-sm text-sm text-muted-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          >
             {address(p)}
           </a>
         </div>
@@ -181,7 +265,9 @@ function Row({ p, kind, currency, days, span, again, test }: RowProps) {
                   <Link to={closer}>Look closer</Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild>
-                  <Link to={`/w/${ws.id}/tracking?${new URLSearchParams({ do: "track", page: p.url })}`}>Track something on it</Link>
+                  <Link to={`/w/${ws.id}/tracking?${new URLSearchParams({ do: "track", page: p.url })}`}>
+                    Track something on it
+                  </Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={test}>Test it against another page</DropdownMenuItem>
                 <DropdownMenuSeparator />
@@ -195,7 +281,11 @@ function Row({ p, kind, currency, days, span, again, test }: RowProps) {
         )}
       </div>
       {!p.seenAt ? (
-        ws.role === "reports" ? <p className="mt-3 text-muted-foreground">Nobody has begun here yet.</p> : <Setup p={p} again={again} />
+        ws.role === "reports" ? (
+          <p className="mt-3 text-muted-foreground">Nobody has begun here yet.</p>
+        ) : (
+          <Setup p={p} again={again} />
+        )
       ) : !p.visitors ? (
         <p className="mt-3 text-muted-foreground">
           Nobody began here in {span}. The last visit was {ago(p.seenAt)}.
@@ -206,7 +296,14 @@ function Row({ p, kind, currency, days, span, again, test }: RowProps) {
             <Fact term="Visitors" note={`${percent(share(p.quick, p.visits))} left at once`}>
               {count(p.visitors)}
             </Fact>
-            <Fact term={leads ? "Leads" : "Orders"} note={p.orders > 0 && p.orders <= p.visitors ? `${percent(share(p.orders, p.visitors))} of visitors` : undefined}>
+            <Fact
+              term={leads ? "Leads" : "Orders"}
+              note={
+                p.orders > 0 && p.orders <= p.visitors
+                  ? `${percent(share(p.orders, p.visitors))} of visitors`
+                  : undefined
+              }
+            >
               {count(p.orders)}
             </Fact>
             <Fact term={leads ? "Won revenue" : "Sales"}>{money(p.sales, currency)}</Fact>
@@ -229,7 +326,14 @@ function Row({ p, kind, currency, days, span, again, test }: RowProps) {
         </>
       )}
       <Rename open={renaming} onOpenChange={setRenaming} p={p} again={again} />
-      <Confirm open={removing} onOpenChange={setRemoving} title={`Remove ${p.name}?`} description="Only from this list. The page stays up, and its visits go on counting in Performance." action="Remove" onConfirm={() => void call("DELETE", `${path}/landing-pages/${p.id}`).then(again, showError)} />
+      <Confirm
+        open={removing}
+        onOpenChange={setRemoving}
+        title={`Remove ${p.name}?`}
+        description="Only from this list. The page stays up, and its visits go on counting in Performance."
+        action="Remove"
+        onConfirm={() => void call("DELETE", `${path}/landing-pages/${p.id}`).then(again, showError)}
+      />
     </li>
   );
 }
@@ -247,20 +351,47 @@ function Fact({ term, note, children }: { term: string; note?: ReactNode; childr
 // What an ad cost can't be split between the pages it opens, so what is left out is said.
 function Cost({ p, currency, did }: { p: LandingPage; currency: string | null; did: string }) {
   const apart = p.campaigns.filter((c) => c.costs && c.spend === null).length;
-  if (p.spend === null) return apart ? <Fact term="Ad cost" note="Its campaigns open other pages too">Shared</Fact> : null;
+  if (p.spend === null)
+    return apart ? (
+      <Fact term="Ad cost" note="Its campaigns open other pages too">
+        Shared
+      </Fact>
+    ) : null;
   const got = p.campaigns.reduce((n, c) => n + (c.spend === null ? 0 : c.orders), 0);
   return (
-    <Fact term="Ad cost" note={[got > 0 && `${money(p.spend / got, currency)} for each ${did} they brought`, apart > 0 && `without ${plural(apart, "campaign")} shared with other pages`].filter(Boolean).join(", ") || undefined}>
+    <Fact
+      term="Ad cost"
+      note={
+        [
+          got > 0 && `${money(p.spend / got, currency)} for each ${did} they brought`,
+          apart > 0 && `without ${plural(apart, "campaign")} shared with other pages`,
+        ]
+          .filter(Boolean)
+          .join(", ") || undefined
+      }
+    >
       {money(p.spend, currency)}
     </Fact>
   );
 }
 
 function Brought({ c, did, currency }: { c: Bringer; did: string; currency: string | null }) {
-  const said = [plural(c.visitors, "visitor"), c.orders > 0 && plural(c.orders, did), c.spend !== null ? `cost ${money(c.spend, currency)}` : c.costs && c.pages > 1 && `opens ${plural(c.pages - 1, "other page")} too`].filter(Boolean);
+  const said = [
+    plural(c.visitors, "visitor"),
+    c.orders > 0 && plural(c.orders, did),
+    c.spend !== null
+      ? `cost ${money(c.spend, currency)}`
+      : c.costs && c.pages > 1 && `opens ${plural(c.pages - 1, "other page")} too`,
+  ].filter(Boolean);
   return (
     <li className="flex min-w-0 items-start gap-2">
-      <span className="mt-0.5 grid size-4 shrink-0 place-items-center">{c.platform && markOf(c.platform) ? <Mark name={c.platform} /> : <Link2 className="size-4 text-muted-foreground" aria-hidden />}</span>
+      <span className="mt-0.5 grid size-4 shrink-0 place-items-center">
+        {c.platform && markOf(c.platform) ? (
+          <Mark name={c.platform} />
+        ) : (
+          <Link2 className="size-4 text-muted-foreground" aria-hidden />
+        )}
+      </span>
       {c.platform && <span className="sr-only">{PLATFORM[c.platform] ?? c.platform}</span>}
       <span className="min-w-0">
         <span className="mr-2 font-medium break-words">{c.campaign}</span>
@@ -312,13 +443,21 @@ function Setup({ p, again }: { p: LandingPage; again: () => Promise<unknown> }) 
       </Step>
     );
   const [ok, says] = !found
-    ? [false, "Nobody has opened it yet, or it doesn't have the tag. Put the tag on it, in your page builder's settings for custom code."]
+    ? [
+        false,
+        "Nobody has opened it yet, or it doesn't have the tag. Put the tag on it, in your page builder's settings for custom code.",
+      ]
     : !found.loads
       ? [false, "The page couldn't be opened. Is it published, and is the address right?"]
       : !found.tag
         ? [false, "The page opens, but the tag isn't on it."]
         : !found.forward
-          ? [false, site?.collectHost ? `The tag is there, but ${site.collectHost} doesn't reach Olanva yet.` : "The tag is there, but the site doesn't pass /_e/ on to Olanva. If your page builder can't, use a subdomain, under Sources."]
+          ? [
+              false,
+              site?.collectHost
+                ? `The tag is there, but ${site.collectHost} doesn't reach Olanva yet.`
+                : "The tag is there, but the site doesn't pass /_e/ on to Olanva. If your page builder can't, use a subdomain, under Sources.",
+            ]
           : [true, "Everything is in place. Its numbers start with the first visit."];
   return (
     <Step title={ok ? "Ready" : "Waiting for its first visit"} says={says} ok={ok}>
@@ -340,7 +479,17 @@ function Setup({ p, again }: { p: LandingPage; again: () => Promise<unknown> }) 
   );
 }
 
-function Step({ title, says, ok = false, children }: { title: string; says?: string; ok?: boolean; children?: ReactNode }) {
+function Step({
+  title,
+  says,
+  ok = false,
+  children,
+}: {
+  title: string;
+  says?: string;
+  ok?: boolean;
+  children?: ReactNode;
+}) {
   const Icon = ok ? CircleCheck : CircleAlert;
   return (
     <div className={cn("mt-4 flex gap-3 rounded-lg px-4 py-3", ok ? "bg-flow-soft" : "bg-caution-soft")}>
@@ -354,14 +503,27 @@ function Step({ title, says, ok = false, children }: { title: string; says?: str
   );
 }
 
-function Rename({ open, onOpenChange, p, again }: { open: boolean; onOpenChange: (o: boolean) => void; p: LandingPage; again: () => Promise<unknown> }) {
+function Rename({
+  open,
+  onOpenChange,
+  p,
+  again,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  p: LandingPage;
+  again: () => Promise<unknown>;
+}) {
   const { path } = useWorkspace();
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    void call("PATCH", `${path}/landing-pages/${p.id}`, { name: new FormData(e.currentTarget).get("name") }).then(async () => {
-      await again();
-      onOpenChange(false);
-    }, showError);
+    void call("PATCH", `${path}/landing-pages/${p.id}`, { name: new FormData(e.currentTarget).get("name") }).then(
+      async () => {
+        await again();
+        onOpenChange(false);
+      },
+      showError,
+    );
   }
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

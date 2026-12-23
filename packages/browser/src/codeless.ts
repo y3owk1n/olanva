@@ -5,7 +5,12 @@ import { onPage } from "./navigation.js";
 // read on submit only and only with the identity purpose granted.
 
 type Props = Record<string, unknown>;
-type UrlMatch = { host?: string; path?: { op: "equals" | "prefix" | "contains"; value: string }; query?: { param: string; value?: string }; regex?: string };
+type UrlMatch = {
+  host?: string;
+  path?: { op: "equals" | "prefix" | "contains"; value: string };
+  query?: { param: string; value?: string };
+  regex?: string;
+};
 type Extractor =
   | { from: "url"; part: "href" | "path" | "host" | "hash" }
   | { from: "query"; param: string }
@@ -50,12 +55,19 @@ const phone = (v: string) => {
 export function told(who: Record<string, unknown>): Record<string, string> {
   const as = (v: unknown) => (typeof v === "string" ? v.trim() : "");
   const [email, tel] = [as(who["email"]), as(who["phone"])];
-  const names = ["firstName", "lastName"].flatMap((k) => (as(who[k]) && as(who[k]).length <= 100 ? [[k, as(who[k])]] : []));
-  return { ...(EMAIL.test(email) && { email }), ...(phone(tel) && { phone: tel }), ...(Object.fromEntries(names) as Record<string, string>) };
+  const names = ["firstName", "lastName"].flatMap((k) =>
+    as(who[k]) && as(who[k]).length <= 100 ? [[k, as(who[k])]] : [],
+  );
+  return {
+    ...(EMAIL.test(email) && { email }),
+    ...(phone(tel) && { phone: tel }),
+    ...(Object.fromEntries(names) as Record<string, string>),
+  };
 }
 
 // A form field, or anything inside an editable region: what a visitor types or chooses.
-export const typed = (el: Element) => el.matches("input, textarea, select, option") || (el as HTMLElement).isContentEditable === true;
+export const typed = (el: Element) =>
+  el.matches("input, textarea, select, option") || (el as HTMLElement).isContentEditable === true;
 
 // An element's text without form fields, editable regions or scripts.
 export function text(el: Element): string {
@@ -91,7 +103,14 @@ function urlMatches(u: UrlMatch | undefined): boolean {
   if (u.host && hostname.replace(/^www\./, "") !== u.host) return false;
   if (u.path) {
     const v = u.path.value;
-    if (!(u.path.op === "equals" ? pathname === v : u.path.op === "prefix" ? pathname.startsWith(v) : pathname.includes(v))) return false;
+    if (
+      !(u.path.op === "equals"
+        ? pathname === v
+        : u.path.op === "prefix"
+          ? pathname.startsWith(v)
+          : pathname.includes(v))
+    )
+      return false;
   }
   if (u.query) {
     const q = new URLSearchParams(search).get(u.query.param);
@@ -148,7 +167,13 @@ export function startCodeless(rules: CodelessRule[], emit: Emit): void {
   function extract(x: Extractor, ctx: Ctx): unknown {
     switch (x.from) {
       case "url":
-        return x.part === "href" ? location.href : x.part === "path" ? location.pathname : x.part === "host" ? location.host : location.hash.slice(1) || undefined;
+        return x.part === "href"
+          ? location.href
+          : x.part === "path"
+            ? location.pathname
+            : x.part === "host"
+              ? location.host
+              : location.hash.slice(1) || undefined;
       case "query":
         return new URLSearchParams(location.search).get(x.param) ?? undefined;
       case "constant":
@@ -175,7 +200,8 @@ export function startCodeless(rules: CodelessRule[], emit: Emit): void {
     emit.track(r.id, r.event, properties);
   }
 
-  const of = <O extends Trigger["on"]>(on: O) => rules.filter((r): r is CodelessRule & { trigger: Extract<Trigger, { on: O }> } => r.trigger.on === on);
+  const of = <O extends Trigger["on"]>(on: O) =>
+    rules.filter((r): r is CodelessRule & { trigger: Extract<Trigger, { on: O }> } => r.trigger.on === on);
 
   // dataLayer first, so other triggers read the model as it stands (B165).
   const layer = of("dataLayer");
@@ -234,7 +260,11 @@ export function startCodeless(rules: CodelessRule[], emit: Emit): void {
           if (id && emit.identityGranted()) {
             const field = (form as HTMLFormElement).elements?.namedItem(id.field);
             // Never a card field, whatever the rule says. The attribute, as browsers blank the property on some types.
-            const card = (field as Element | null)?.getAttribute?.("autocomplete")?.toLowerCase().split(/\s+/).some((t) => t.startsWith("cc-"));
+            const card = (field as Element | null)
+              ?.getAttribute?.("autocomplete")
+              ?.toLowerCase()
+              .split(/\s+/)
+              .some((t) => t.startsWith("cc-"));
             const ok = field instanceof HTMLInputElement && ["email", "tel", "text"].includes(field.type) && !card;
             const value = ok ? field.value.trim() : "";
             if (id.kind === "email" ? EMAIL.test(value) : phone(value)) emit.identify({ [id.kind]: value });
@@ -255,7 +285,8 @@ export function startCodeless(rules: CodelessRule[], emit: Emit): void {
           const done = fired.get(en.target) ?? new Set<string>();
           fired.set(en.target, done);
           for (const r of visible) {
-            if (done.has(r.id) || matches(en.target, r.trigger.selector) !== en.target || !urlMatches(r.trigger.url)) continue;
+            if (done.has(r.id) || matches(en.target, r.trigger.selector) !== en.target || !urlMatches(r.trigger.url))
+              continue;
             done.add(r.id);
             fire(r, { el: en.target });
           }

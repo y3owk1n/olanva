@@ -1,4 +1,13 @@
-import { cookieValues, decodeOlConsent, decodeOlId, encodeOlConsent, encodeOlId, type OlConsent, type ClickIds, type OlId } from "@olanva/cookies";
+import {
+  cookieValues,
+  decodeOlConsent,
+  decodeOlId,
+  encodeOlConsent,
+  encodeOlId,
+  type OlConsent,
+  type ClickIds,
+  type OlId,
+} from "@olanva/cookies";
 import { uuidv7 } from "@olanva/ids";
 
 // 400 days is Chrome's ceiling (D5).
@@ -8,7 +17,8 @@ const SESSION_GAP = 30 * 60 * 1000;
 
 // For every path, so the site's backend gets it too (fromRequest). On the host alone, or on the
 // domain the business's sites share (B330).
-export const cookie = (name: string, value: string, maxAge = MAX_AGE, domain?: string) => `${name}=${value}; Path=/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Lax${domain ? `; Domain=${domain}` : ""}`;
+export const cookie = (name: string, value: string, maxAge = MAX_AGE, domain?: string) =>
+  `${name}=${value}; Path=/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Lax${domain ? `; Domain=${domain}` : ""}`;
 
 // B330: what the browser keeps, where its sites share a domain or not. A cookie from before they did is
 // still on the host alone, where it would hide the shared one, so it is taken in and then cleared.
@@ -30,7 +40,8 @@ export function readCookies(header: string | undefined, domain?: string) {
 // One id with the ad clicks of another this browser turned out to have, the later of each.
 export function withClicksOf(id: OlId, other: OlId): OlId {
   const c = { ...id.c };
-  for (const [k, v] of Object.entries(other.c ?? {}) as [keyof ClickIds, { v: string; t: number }][]) if (!c[k] || v.t > c[k].t) c[k] = v;
+  for (const [k, v] of Object.entries(other.c ?? {}) as [keyof ClickIds, { v: string; t: number }][])
+    if (!c[k] || v.t > c[k].t) c[k] = v;
   return { ...id, ...(Object.keys(c).length && { c }) };
 }
 
@@ -42,7 +53,18 @@ export function touch(id: OlId, now: number): OlId {
 
 // B10: a landing page's click ids last 90 days.
 const CLICK_TTL = 90 * 24 * 60 * 60 * 1000;
-export const CLICK_PARAMS = ["gclid", "gbraid", "wbraid", "fbclid", "ttclid", "msclkid", "li_fat_id", "ScCid", "epik", "oppref"] as const;
+export const CLICK_PARAMS = [
+  "gclid",
+  "gbraid",
+  "wbraid",
+  "fbclid",
+  "ttclid",
+  "msclkid",
+  "li_fat_id",
+  "ScCid",
+  "epik",
+  "oppref",
+] as const;
 
 // The id with the landing page's click ids added (granted) or all of them dropped (not).
 export function withClicks(id: OlId, clicks: Record<string, string>, allowed: boolean, now: number): OlId {
@@ -73,6 +95,8 @@ export function clicksOf(id: OlId, now: number): { clickIds: ClickIds; clickSeen
 }
 
 const on = <T extends { d?: string }>({ d: _, ...v }: T, domain?: string) => ({ ...v, ...(domain && { d: domain }) });
-export const idCookie = (id: OlId, domain?: string) => cookie("ol_id", encodeOlId(on(id, domain) as OlId), MAX_AGE, domain);
-export const consentCookie = (v: OlConsent, domain?: string) => cookie("ol_consent", encodeOlConsent(on(v, domain) as OlConsent), MAX_AGE, domain);
+export const idCookie = (id: OlId, domain?: string) =>
+  cookie("ol_id", encodeOlId(on(id, domain) as OlId), MAX_AGE, domain);
+export const consentCookie = (v: OlConsent, domain?: string) =>
+  cookie("ol_consent", encodeOlConsent(on(v, domain) as OlConsent), MAX_AGE, domain);
 export const sessionOf = (id: OlId) => (id.s ? { id: id.s.id, startedAt: new Date(id.s.st).toISOString() } : undefined);

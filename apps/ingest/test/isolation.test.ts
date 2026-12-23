@@ -17,11 +17,17 @@ test("B140 a workspace sees and writes only its own rows", async () => {
   const a = await seedSource(t.db, "browser", ["https://a.example"]);
   const b = await seedSource(t.db, "browser", ["https://b.example"]);
   const app = createIngest(t.db);
-  for (const [s, origin] of [[a, "https://a.example"], [b, "https://b.example"]] as const) {
+  for (const [s, origin] of [
+    [a, "https://a.example"],
+    [b, "https://b.example"],
+  ] as const) {
     const res = await app.request("/v1/batch", {
       method: "POST",
       headers: { "content-type": "application/json", origin },
-      body: JSON.stringify({ writeKey: s.writeKey, batch: [{ type: "track", event: "Order Completed", anonymousId: "a1", messageId: "m1" }] }),
+      body: JSON.stringify({
+        writeKey: s.writeKey,
+        batch: [{ type: "track", event: "Order Completed", anonymousId: "a1", messageId: "m1" }],
+      }),
     });
     expect(res.status).toBe(200);
   }

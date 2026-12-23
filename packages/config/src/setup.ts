@@ -45,7 +45,8 @@ function within(rule: AudienceRule): string[] {
   return "audience" in rule ? [rule.audience] : [];
 }
 
-const without = <T extends object, K extends keyof T>(o: T, ...keys: K[]): Omit<T, K> => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k as K))) as Omit<T, K>;
+const without = <T extends object, K extends keyof T>(o: T, ...keys: K[]): Omit<T, K> =>
+  Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k as K))) as Omit<T, K>;
 
 // The next client has other sites, so what was caught on one of this client's is caught on any.
 function anySite(rules: Config["rules"]): Config["rules"] {
@@ -79,31 +80,44 @@ export function bareSetup(s: Setup, parts: readonly SetupPart[] = SETUP_PARTS): 
 
   const rules = has("page") ? anySite(clean("rules", c.rules)) : {};
   // An event picked on the page has to be planned.
-  const planned = has("tracking") ? c.plan : Object.fromEntries(Object.entries(c.plan).filter(([e]) => Object.values(rules).some((r) => r.event === e)));
+  const planned = has("tracking")
+    ? c.plan
+    : Object.fromEntries(Object.entries(c.plan).filter(([e]) => Object.values(rules).some((r) => r.event === e)));
   // The source an event waits for is this client's.
-  const plan = clean("plan", Object.fromEntries(Object.entries(planned).map(([e, p]) => [e, without(p, "routeFrom", "wait")])));
+  const plan = clean(
+    "plan",
+    Object.fromEntries(Object.entries(planned).map(([e, p]) => [e, without(p, "routeFrom", "wait")])),
+  );
 
   const consent = has("consent") ? c.consent : undefined;
   const purposes = new Set(["necessary", ...(consent?.purposes ?? ["analytics", "marketing", "personalization"])]);
   const destinations: Config["destinations"] = {};
   for (const [name, d] of has("tools") ? Object.entries(c.destinations) : []) {
     let fixed = false;
-    const events = d.events && Object.fromEntries(
-      Object.entries(d.events).map(([e, r]) => {
-        const fields = r.fields?.filter((f) => f.value === undefined && !namesSomeone(f));
-        if (fields && fields.length < r.fields!.length) fixed = true;
-        const { fields: _, ...rest } = r;
-        return [e, { ...rest, ...(fields?.length && { fields }) }];
-      }),
-    );
+    const events =
+      d.events &&
+      Object.fromEntries(
+        Object.entries(d.events).map(([e, r]) => {
+          const fields = r.fields?.filter((f) => f.value === undefined && !namesSomeone(f));
+          if (fields && fields.length < r.fields!.length) fixed = true;
+          const { fields: _, ...rest } = r;
+          return [e, { ...rest, ...(fields?.length && { fields }) }];
+        }),
+      );
     if (fixed) left.push({ item: `destinations.${name}`, why: "fixed" });
     // Its settings say which account, and its connection holds the key.
-    destinations[name] = { module: d.module, settings: {}, purposes: d.purposes.filter((p) => purposes.has(p)), enabled: d.enabled, ...(events && { events }) };
+    destinations[name] = {
+      module: d.module,
+      settings: {},
+      purposes: d.purposes.filter((p) => purposes.has(p)),
+      enabled: d.enabled,
+      ...(events && { events }),
+    };
   }
 
   let audiences = has("audiences") ? clean("audiences", c.audiences) : {};
   // One made of another that stayed behind stays too.
-  for (let before = -1; before !== Object.keys(audiences).length; ) {
+  for (let before = -1; before !== Object.keys(audiences).length;) {
     before = Object.keys(audiences).length;
     audiences = Object.fromEntries(
       Object.entries(audiences).filter(([k, a]) => {
@@ -113,7 +127,12 @@ export function bareSetup(s: Setup, parts: readonly SetupPart[] = SETUP_PARTS): 
       }),
     );
   }
-  audiences = Object.fromEntries(Object.entries(audiences).map(([k, a]) => [k, { ...a, destinations: a.destinations.filter((d) => destinations[d]) }]));
+  audiences = Object.fromEntries(
+    Object.entries(audiences).map(([k, a]) => [
+      k,
+      { ...a, destinations: a.destinations.filter((d) => destinations[d]) },
+    ]),
+  );
 
   const config: Config = {
     v: 1,
@@ -128,12 +147,18 @@ export function bareSetup(s: Setup, parts: readonly SetupPart[] = SETUP_PARTS): 
     // Its sources and the values it ignores are its own.
     ...(consent && c.identity && { identity: { ...c.identity, blocklist: [], traits: {} } }),
   };
-  const alerts = has("alerts") ? s.alerts.filter((a) => !a.destination || a.destination === "*" || c.destinations[a.destination]) : [];
+  const alerts = has("alerts")
+    ? s.alerts.filter((a) => !a.destination || a.destination === "*" || c.destinations[a.destination])
+    : [];
   return { setup: { ...without(s, "config", "alerts"), config, alerts }, left };
 }
 
 // A setup laid under what a workspace already has. What is there stays as it is.
-export function withSetup(config: Config, setup: Setup, toolHere: (module: string) => boolean): { config: Config; left: Left[] } {
+export function withSetup(
+  config: Config,
+  setup: Setup,
+  toolHere: (module: string) => boolean,
+): { config: Config; left: Left[] } {
   const next = structuredClone(config);
   const left: Left[] = [];
   const add = <T>(section: "plan" | "destinations" | "rules" | "rollups" | "audiences", from: Record<string, T>) => {
@@ -150,7 +175,15 @@ export function withSetup(config: Config, setup: Setup, toolHere: (module: strin
   }
   add("rollups", setup.config.rollups);
   add("rules", setup.config.rules);
-  add("audiences", Object.fromEntries(Object.entries(setup.config.audiences).map(([k, a]) => [k, { ...a, destinations: a.destinations.filter((d) => next.destinations[d]) }])));
+  add(
+    "audiences",
+    Object.fromEntries(
+      Object.entries(setup.config.audiences).map(([k, a]) => [
+        k,
+        { ...a, destinations: a.destinations.filter((d) => next.destinations[d]) },
+      ]),
+    ),
+  );
   for (const one of ["consent", "identity"] as const) {
     if (!setup.config[one]) continue;
     if (next[one]) left.push({ item: one, why: "here" });

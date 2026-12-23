@@ -19,8 +19,16 @@ function trait(ctx: Ctx, name: string, cond: SQL): SQL {
 }
 
 export function condition(rule: AudienceRule, ctx: Ctx): SQL {
-  if ("all" in rule) return sql`(${sql.join(rule.all.map((r) => condition(r, ctx)), sql` and `)})`;
-  if ("any" in rule) return sql`(${sql.join(rule.any.map((r) => condition(r, ctx)), sql` or `)})`;
+  if ("all" in rule)
+    return sql`(${sql.join(
+      rule.all.map((r) => condition(r, ctx)),
+      sql` and `,
+    )})`;
+  if ("any" in rule)
+    return sql`(${sql.join(
+      rule.any.map((r) => condition(r, ctx)),
+      sql` or `,
+    )})`;
   if ("not" in rule) return sql`(not ${condition(rule.not, ctx)})`;
   // Validation refuses a cycle, so another audience's rule is used in place.
   if ("audience" in rule) {
@@ -30,16 +38,23 @@ export function condition(rule: AudienceRule, ctx: Ctx): SQL {
   if ("event" in rule) {
     // The last `days` days, today included, by each event's own day.
     const since = new Date(ctx.now.getTime() - (rule.days - 1) * DAY).toISOString().slice(0, 10);
-    const where = Object.entries(rule.where ?? {}).map(([k, v]) => sql` and (case when r.dims <> '' then r.dims::jsonb ->> ${k} end) = ${v}`);
+    const where = Object.entries(rule.where ?? {}).map(
+      ([k, v]) => sql` and (case when r.dims <> '' then r.dims::jsonb ->> ${k} end) = ${v}`,
+    );
     const from = sql`from rollups r where r.workspace_id = ${ctx.ws} and r.profile_id = p.id and r.event = ${rule.event} and r.day >= ${since}::date${sql.join(where, sql``)}`;
     const parts: SQL[] = [];
-    if (rule.count && "atLeast" in rule.count) parts.push(sql`(select coalesce(sum(r.count), 0) ${from}) >= ${rule.count.atLeast}`);
-    if (rule.count && "atMost" in rule.count) parts.push(sql`(select coalesce(sum(r.count), 0) ${from}) <= ${rule.count.atMost}`);
+    if (rule.count && "atLeast" in rule.count)
+      parts.push(sql`(select coalesce(sum(r.count), 0) ${from}) >= ${rule.count.atLeast}`);
+    if (rule.count && "atMost" in rule.count)
+      parts.push(sql`(select coalesce(sum(r.count), 0) ${from}) <= ${rule.count.atMost}`);
     if (rule.valueSum) {
-      const sum = (rows: SQL) => sql`(select coalesce(sum(ol_convert(${ctx.ws}, abs(r.value_sum)::numeric, nullif(r.currency, ''), ${rule.valueSum!.currency ?? ctx.currency}, r.day)), 0) ${rows})`;
+      const sum = (rows: SQL) =>
+        sql`(select coalesce(sum(ol_convert(${ctx.ws}, abs(r.value_sum)::numeric, nullif(r.currency, ''), ${rule.valueSum!.currency ?? ctx.currency}, r.day)), 0) ${rows})`;
       // What they spent is what they kept (B269).
       const back = sql`from rollups r where r.workspace_id = ${ctx.ws} and r.profile_id = p.id and r.event = 'Order Refunded' and r.day >= ${since}::date`;
-      parts.push(sql`${sum(from)}${rule.event === "Order Completed" && !where.length ? sql` - ${sum(back)}` : sql``} > ${rule.valueSum.over}`);
+      parts.push(
+        sql`${sum(from)}${rule.event === "Order Completed" && !where.length ? sql` - ${sum(back)}` : sql``} > ${rule.valueSum.over}`,
+      );
     }
     if (!parts.length) parts.push(sql`exists (select 1 ${from})`);
     return sql`(${sql.join(parts, sql` and `)})`;
@@ -48,7 +63,14 @@ export function condition(rule: AudienceRule, ctx: Ctx): SQL {
     case "equals":
       return trait(ctx, rule.trait, sql`${text} = ${String(rule.value)}`);
     case "in":
-      return trait(ctx, rule.trait, sql`${text} in (${sql.join(rule.value.map((v) => sql`${String(v)}`), sql`, `)})`);
+      return trait(
+        ctx,
+        rule.trait,
+        sql`${text} in (${sql.join(
+          rule.value.map((v) => sql`${String(v)}`),
+          sql`, `,
+        )})`,
+      );
     case "contains":
       return trait(
         ctx,
@@ -67,7 +89,11 @@ export function condition(rule: AudienceRule, ctx: Ctx): SQL {
     case "after":
       return trait(ctx, rule.trait, sql`${date} > ${new Date(rule.value)}`);
     case "withinDays":
-      return trait(ctx, rule.trait, sql`${date} >= ${new Date(ctx.now.getTime() - rule.days * DAY)} and ${date} <= ${ctx.now}`);
+      return trait(
+        ctx,
+        rule.trait,
+        sql`${date} >= ${new Date(ctx.now.getTime() - rule.days * DAY)} and ${date} <= ${ctx.now}`,
+      );
     case "olderThanDays":
       return trait(ctx, rule.trait, sql`${date} < ${new Date(ctx.now.getTime() - rule.days * DAY)}`);
   }

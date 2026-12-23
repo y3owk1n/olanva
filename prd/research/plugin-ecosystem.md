@@ -29,32 +29,32 @@ Gaps found while checking:
 
 ## What others do
 
-| Project | First-party code | Third-party code | Listing | Trust |
-| --- | --- | --- | --- | --- |
-| Segment | One monorepo with partner code | Same repo by PR | In-app catalogue | Partner program, beta gates, "partner owned" |
-| RudderStack | Two first-party repos | Same repos by PR | Config repo pushed to DB | Maintainer review |
-| Airbyte | Monorepo, one image each | Same repo, or any image | `metadata.yaml` compiled to registry JSON | Certified, Marketplace, Custom, Archived |
-| Meltano | Own repos | Own repos | Index repo, YAML per variant | Quality score, maintainer type |
-| PostHog CDP | Templates in monorepo | None | In-app | Status only |
-| Jitsu 2.0 | Functions in monorepo | Docker images | Scraped from Airbyte | Image allow and deny list |
-| Terraform | Own repos (`hashicorp/*`) | Own repos | Registry from GitHub releases | Official, Partner, Community, signed |
-| OpenTofu | Same | Same | Repo of JSON per provider | Issue-form review |
-| Grafana | Moving out to own repos | Own repos | Catalogue API | Signature levels, manual review |
-| OTel Collector | Core plus contrib monorepo | Custom builds | `metadata.yaml` per component | Stability levels, codeowner counts |
-| Backstage | Core repo | `community-plugins` repo, or own | YAML per plugin | Owners, monthly bumps, archive |
-| Steampipe | Own repos | Own repos | Hub, front matter | Curated by Turbot |
-| n8n | Monorepo, built in | npm packages | Keyword plus own API | Verified needs provenance, no deps |
-| Directus | Built in, Labs repo | npm packages | Registry mirrors npm | Sandbox by default |
-| Strapi | Monorepo plugins | npm packages | Submission | "Made by Strapi", verified |
-| Medusa | Monorepo providers | npm packages | npm scrape, monthly vetting | Curated |
-| Payload | Monorepo, lockstep | npm, GitHub topic | Topic | Official, community |
-| Node-RED | Core plus `node-red-nodes` | npm packages | Manual submission | Scorecard, version check at load |
-| Obsidian | Built in | Own repos | Directory, was a JSON file | Scan every version |
-| Raycast | One monorepo for all | Same repo by PR | Store | Review every extension |
-| Home Assistant | Core repo | Own repos | Marketplace (was HACS) | Quality scale, version blocklist |
-| Homebrew | `homebrew/core` | Taps | Signed JSON API | Notability bar, tap trust |
-| VS Code | Built in | Own repos | Marketplace | Verified publisher, scan, blocklist |
-| Zed | Path in main repo | Own repos | Index repo of submodules | Review every submission |
+| Project        | First-party code               | Third-party code                 | Listing                                   | Trust                                        |
+| -------------- | ------------------------------ | -------------------------------- | ----------------------------------------- | -------------------------------------------- |
+| Segment        | One monorepo with partner code | Same repo by PR                  | In-app catalogue                          | Partner program, beta gates, "partner owned" |
+| RudderStack    | Two first-party repos          | Same repos by PR                 | Config repo pushed to DB                  | Maintainer review                            |
+| Airbyte        | Monorepo, one image each       | Same repo, or any image          | `metadata.yaml` compiled to registry JSON | Certified, Marketplace, Custom, Archived     |
+| Meltano        | Own repos                      | Own repos                        | Index repo, YAML per variant              | Quality score, maintainer type               |
+| PostHog CDP    | Templates in monorepo          | None                             | In-app                                    | Status only                                  |
+| Jitsu 2.0      | Functions in monorepo          | Docker images                    | Scraped from Airbyte                      | Image allow and deny list                    |
+| Terraform      | Own repos (`hashicorp/*`)      | Own repos                        | Registry from GitHub releases             | Official, Partner, Community, signed         |
+| OpenTofu       | Same                           | Same                             | Repo of JSON per provider                 | Issue-form review                            |
+| Grafana        | Moving out to own repos        | Own repos                        | Catalogue API                             | Signature levels, manual review              |
+| OTel Collector | Core plus contrib monorepo     | Custom builds                    | `metadata.yaml` per component             | Stability levels, codeowner counts           |
+| Backstage      | Core repo                      | `community-plugins` repo, or own | YAML per plugin                           | Owners, monthly bumps, archive               |
+| Steampipe      | Own repos                      | Own repos                        | Hub, front matter                         | Curated by Turbot                            |
+| n8n            | Monorepo, built in             | npm packages                     | Keyword plus own API                      | Verified needs provenance, no deps           |
+| Directus       | Built in, Labs repo            | npm packages                     | Registry mirrors npm                      | Sandbox by default                           |
+| Strapi         | Monorepo plugins               | npm packages                     | Submission                                | "Made by Strapi", verified                   |
+| Medusa         | Monorepo providers             | npm packages                     | npm scrape, monthly vetting               | Curated                                      |
+| Payload        | Monorepo, lockstep             | npm, GitHub topic                | Topic                                     | Official, community                          |
+| Node-RED       | Core plus `node-red-nodes`     | npm packages                     | Manual submission                         | Scorecard, version check at load             |
+| Obsidian       | Built in                       | Own repos                        | Directory, was a JSON file                | Scan every version                           |
+| Raycast        | One monorepo for all           | Same repo by PR                  | Store                                     | Review every extension                       |
+| Home Assistant | Core repo                      | Own repos                        | Marketplace (was HACS)                    | Quality scale, version blocklist             |
+| Homebrew       | `homebrew/core`                | Taps                             | Signed JSON API                           | Notability bar, tap trust                    |
+| VS Code        | Built in                       | Own repos                        | Marketplace                               | Verified publisher, scan, blocklist          |
+| Zed            | Path in main repo              | Own repos                        | Index repo of submodules                  | Review every submission                      |
 
 ## Patterns
 

@@ -14,9 +14,21 @@ export function ago(at: string | Date | null | undefined): string {
 
 export const when = (at: string | Date) => dtf.format(new Date(at));
 
-const KIND: Record<string, string> = { page: "Page view", screen: "Screen view", identify: "Gave their details", group: "Named their company", alias: "Changed their id" };
+const KIND: Record<string, string> = {
+  page: "Page view",
+  screen: "Screen view",
+  identify: "Gave their details",
+  group: "Named their company",
+  alias: "Changed their id",
+};
 // The calls a destination rule can key on besides a named event.
-export const CALLS: Record<string, string> = { page: "Page views", screen: "Screen views", identify: "Gave their details", group: "Named their company", alias: "Changed their id" };
+export const CALLS: Record<string, string> = {
+  page: "Page views",
+  screen: "Screen views",
+  identify: "Gave their details",
+  group: "Named their company",
+  alias: "Changed their id",
+};
 // A rule key in words: a named event as it is, a call by what it is.
 export const keyLabel = (k: string) => CALLS[k] ?? k;
 // An event Olanva makes itself, when two people turn out to be one (B77).
@@ -60,12 +72,32 @@ export function itemLabel(item: string, names: Record<string, string> = {}): str
 }
 
 // The API's words for how a delivery went, in a marketer's.
-const STATUS: Record<string, string> = { dead: "failed", skipped: "held back", pending: "on the way", retrying: "trying again" };
+const STATUS: Record<string, string> = {
+  dead: "failed",
+  skipped: "held back",
+  pending: "on the way",
+  retrying: "trying again",
+};
 export const statusWord = (label: string) => STATUS[label] ?? label;
 // Why something was held back, as it reads after because.
-export const heldBecause = (why: string) => why.replace(/^consent not granted for (.+)$/, (_, p: string) => `the visitor hadn't said yes to ${p.split(/, ?/).map((x) => purposeLabel(x).toLowerCase()).join(" and ")}`);
+export const heldBecause = (why: string) =>
+  why.replace(
+    /^consent not granted for (.+)$/,
+    (_, p: string) =>
+      `the visitor hadn't said yes to ${p
+        .split(/, ?/)
+        .map((x) => purposeLabel(x).toLowerCase())
+        .join(" and ")}`,
+  );
 // A file's source as people know it.
-export const sourceName = (s: string) => (s === "csv-import" ? "A file" : s === "marked-leads" ? "Leads you marked" : s.startsWith("ad-costs-") ? "Ad costs you added" : s);
+export const sourceName = (s: string) =>
+  s === "csv-import"
+    ? "A file"
+    : s === "marked-leads"
+      ? "Leads you marked"
+      : s.startsWith("ad-costs-")
+        ? "Ad costs you added"
+        : s;
 // A status as it heads a badge or a legend: Sent, Failed.
 export const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 

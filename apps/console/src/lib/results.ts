@@ -13,7 +13,10 @@ export function useBrands(list: Workspace[], side: Side, days: string, currency:
   return useQueries({
     queries: list.map((w) => ({
       queryKey: ["performance", `/w/${w.id}`, days, "last", side, currency],
-      queryFn: () => get<Performance>(`/w/${w.id}/performance?${new URLSearchParams({ ...asked(days), model: "last", view: side, tz, currency: currency! })}`),
+      queryFn: () =>
+        get<Performance>(
+          `/w/${w.id}/performance?${new URLSearchParams({ ...asked(days), model: "last", view: side, tz, currency: currency! })}`,
+        ),
       enabled: !!currency,
       staleTime: 60_000,
     })),
@@ -21,12 +24,18 @@ export function useBrands(list: Workspace[], side: Side, days: string, currency:
 }
 
 const KEYS = ["sales", "orders", "visitors", "buyers", "qualified", "won", "spend", "made"] as const;
-const sum = (xs: Totals[]): Totals => Object.fromEntries(KEYS.map((k) => [k, xs.reduce((n, x) => n + x[k], 0)])) as Totals;
+const sum = (xs: Totals[]): Totals =>
+  Object.fromEntries(KEYS.map((k) => [k, xs.reduce((n, x) => n + x[k], 0)])) as Totals;
 
 // What was paid where no rate is known, which is in none of the sums (D39).
-export const leftOut = (p: Performance) => [...p.paid.filter((x) => x.value === null), ...(p.spend?.left ?? [])].map(({ currency, amount }) => ({ currency, amount }));
+export const leftOut = (p: Performance) =>
+  [...p.paid.filter((x) => x.value === null), ...(p.spend?.left ?? [])].map(({ currency, amount }) => ({
+    currency,
+    amount,
+  }));
 // Whether it sold or was visited at all, and so counts when asking if the time before can be compared.
-export const busy = (p: Performance) => p.totals.sales !== 0 || p.totals.orders > 0 || p.totals.visitors > 0 || p.totals.spend > 0;
+export const busy = (p: Performance) =>
+  p.totals.sales !== 0 || p.totals.orders > 0 || p.totals.visitors > 0 || p.totals.spend > 0;
 export const isNew = (p: Performance) => busy(p) && !p.previous;
 
 // One Performance out of many, for the pictures that draw one. Compared with the time before only
@@ -40,12 +49,29 @@ export function together(ps: Performance[]): Performance {
     ...first,
     totals: sum(all.map((p) => p.totals)),
     previous: compare ? sum(all.map((p) => p.previous!)) : null,
-    series: first.series.map((d, i) => ({ day: d.day, ...sum(all.map((p) => p.series[i]!)), previous: compare ? sum(all.map((p) => p.series[i]!.previous!)) : null })),
+    series: first.series.map((d, i) => ({
+      day: d.day,
+      ...sum(all.map((p) => p.series[i]!)),
+      previous: compare ? sum(all.map((p) => p.series[i]!.previous!)) : null,
+    })),
     channels: [],
     campaigns: [],
     products: [],
     paid: [],
     profit: { margin: null, known: all.length > 0 && all.every((p) => p.profit.known) },
-    spend: spent.length ? { ...spent[0]!, total: spent.reduce((n, s) => n + s.total, 0), sales: spent.reduce((n, s) => n + s.sales, 0), orders: spent.reduce((n, s) => n + s.orders, 0), won: spent.reduce((n, s) => n + s.won, 0), previous: null, left: [], ended: [], elsewhere: null, campaigns: [] } : null,
+    spend: spent.length
+      ? {
+          ...spent[0]!,
+          total: spent.reduce((n, s) => n + s.total, 0),
+          sales: spent.reduce((n, s) => n + s.sales, 0),
+          orders: spent.reduce((n, s) => n + s.orders, 0),
+          won: spent.reduce((n, s) => n + s.won, 0),
+          previous: null,
+          left: [],
+          ended: [],
+          elsewhere: null,
+          campaigns: [],
+        }
+      : null,
   };
 }
