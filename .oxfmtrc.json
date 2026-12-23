@@ -8,7 +8,9 @@
     "**/dist/**",
     "pnpm-lock.yaml",
     "oku.lock",
-    // Written by drizzle and by `pnpm readmes`.
+    // Written by release-please, drizzle and `pnpm readmes`.
+    "CHANGELOG.md",
+    ".release-please-manifest.json",
     "packages/db/migrations/**",
     "integrations/*/README.md"
   ]

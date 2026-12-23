@@ -1439,3 +1439,14 @@ through helps nobody. `CONTRIBUTING.md` holds only what a first change needs.
 
 It starts empty but for one workspace the demo shop sends to, so the first click shows up. Filling the demos
 took half of the first start, and most changes need none of it, so it is asked for by `pnpm demos`.
+
+## D76. Releases are made by GitHub, from the commits
+
+Release Please reads the commits, keeps the next version waiting as a pull request, and a person decides
+when by merging it. GitHub then builds one image for both kinds of processor. Nobody builds a release on
+their own machine, so what is in it is what is in the repo.
+
+The Compose file names its version instead of `latest`, so a server changes only when someone upgrades it. The
+installer downloads that image, and builds the code beside it when it can't.
+
+Everything shares one version. The packages aren't published yet, and get their own when they are.

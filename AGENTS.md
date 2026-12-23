@@ -47,8 +47,9 @@ marketer (D41).
 
 Name the change and stop. No commas, no body, no behaviour numbers, no
 attribution lines. Types are `feat`, `fix`, `docs`, `test`, `refactor`, `chore`
-and `build`. The scope is the package, page or tool. One change per commit, on
-`main`.
+and `build`. `feat` and `fix` become the release notes. An `!` before the colon, as in
+`feat(api)!: rename events`, says it breaks what people have. The scope is the
+package, page or tool. One change per commit, on `main`.
 
 ## Done means
 

@@ -119,3 +119,15 @@ docker rm -f -v olanva-bench
 
 Something else working hard on the machine changes the numbers more than most code
 does. To compare two versions, run them in turn.
+
+## Release
+
+Release Please keeps a pull request open with the next version and its notes, from the `feat` and
+`fix` commits since the last one. Merging it tags the version and builds its image for both kinds of
+processor, at `ghcr.io/y3owk1n/olanva`. `deploy/compose.yaml` names that version, so an install
+downloads the release it sits beside. GitHub runs no checks on that pull request, so see that `main` passed.
+
+While versions start with 0, a new feature or a breaking change raises the middle number, and a fix the last.
+
+If the image fails to build, run the **Release** workflow by hand with the tag. With no tag it
+builds `main` as `edge`.
