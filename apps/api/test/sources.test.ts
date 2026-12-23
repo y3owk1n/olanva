@@ -111,9 +111,14 @@ test("B342 a removed source brings nothing in, keeps what it brought, loses its 
   expect(await kept()).toBe(1);
   expect((await s.mia.post(`${s.path}/alert-rules`, { name: "Forms quiet", kind: "silence", source: "forms", window: "6h" })).status).toBe(201);
 
+  // What would change is said first.
+  const told = async () => (await s.mia.get(`${s.path}/sources/${s.id}/removal`)).body;
+  expect(await told()).toEqual({ lastDay: 1, alone: [], alerts: ["Forms quiet"], tools: [], onPage: [], waits: null, keyed: true });
+
   // An event that waits for its copy holds it.
   const plan = (body: object) => s.mia.put(`${s.path}/draft`, { config: { v: 1, plan: body } });
   await plan({ "Form Submitted": { routeFrom: "forms" } });
+  expect((await told()).waits).toBe("Form Submitted");
   expect((await s.mia.del(`${s.path}/sources/${s.id}`)).body.error.message).toBe("Form Submitted is taken from forms. Pick another source for it under Tracking and publish, then remove this one");
   await plan({});
   expect((await s.mia.del(`${s.path}/sources/${s.id}`)).status).toBe(204);
@@ -151,6 +156,101 @@ test("B342 an ad account's costs stay when it is removed, unless it was the wron
   expect((await mia.del(`${w.path}/sources/${wrong}?costs=remove`)).status).toBe(204);
   const left = await asSystem(h.t.db, (tx) => tx.select({ campaign: adCosts.campaign }).from(adCosts).where(sql`${adCosts.workspaceId} = ${w.ws}`));
   expect(left).toEqual([{ campaign: "right" }]);
+});
+
+test("B345 a paused source takes nothing in and still answers, raises no alarm, and goes on with its key", async () => {
+  const s = await forms();
+  const web = await seedSource(h.t.db, "browser", ["https://shop.example"], s.ws, "web");
+  const ingest = createIngest(h.t.db, { now: () => clock });
+  const visit = (id: string) => ingest.request("/v1/batch", { method: "POST", headers: { origin: "https://shop.example" }, body: JSON.stringify({ writeKey: web.writeKey, batch: [{ type: "page", messageId: id, anonymousId: "a1" }] }) });
+  const sdk = async () => (await ingest.request(`/v1/sdk.js?k=${web.writeKey}`)).text();
+  const pause = async (paused: boolean) => {
+    for (const id of [s.id, web.sourceId]) expect((await s.mia.patch(`${s.path}/sources/${id}`, { paused })).status).toBe(200);
+  };
+  const lead = (id: string) => ({ event_id: id, form_response: { answers: { email: "ed@shop.example" } } });
+  const came = async () => (await route(), (await asSystem(h.t.db, (tx) => tx.execute<{ n: number }>(sql`select count(*)::int as n from events where workspace_id = ${s.ws}`))).rows[0]!.n);
+  await s.mia.post(`${s.path}/alert-rules`, { name: "Forms quiet", kind: "silence", source: "forms", window: "6h" });
+  await s.signed(lead("p1"));
+  await visit("v1");
+  const before = await came();
+
+  await pause(true);
+  expect((await s.signed(lead("p2"))).status).toBe(200);
+  expect((await visit("v2")).status).toBe(200);
+  expect(await came()).toBe(before);
+  expect(await sdk()).toBe("/* olanva: paused */\n");
+  const alarms = async () => (await checkAlerts({ db: h.t.db, now: () => clock, secretKey: h.secretKey }), (await s.mia.get(`${s.path}/alerts`)).body.alerts.length);
+  clock = new Date(clock.getTime() + 7 * 3_600_000);
+  expect(await alarms()).toBe(0);
+
+  await pause(false);
+  expect(await alarms()).toBe(0);
+  expect((await s.signed(lead("p3"))).status).toBe(200);
+  expect((await visit("v3")).status).toBe(200);
+  expect(await came()).toBeGreaterThan(before);
+  expect(await sdk()).toContain(s.ws);
+});
+
+test("B344 two shops of one kind keep their orders and customers apart, and one connected again goes on as it was", async () => {
+  const w = await h.workspace({ mia: { role: "owner" } });
+  const mia = w.users.mia!;
+  const ingest = createIngest(h.t.db, { now: () => clock, secretKey: h.secretKey });
+  let n = 0;
+  const shop = async (name: string) => {
+    const connection = `woo-${++n}`;
+    expect((await mia.put(`${w.path}/connections/${connection}`, { module: "woocommerce", secrets: { webhookSecret: "s" } })).status).toBe(200);
+    return mia.post(`${w.path}/sources`, { name, type: "connector", module: "woocommerce", connection });
+  };
+  const order = async (id: string, email: string) => {
+    const body = JSON.stringify({ id: 101, status: "processing", total: "20.00", currency: "USD", customer_id: 5, billing: { email } });
+    const res = await ingest.request(`/v1/hooks/${id}`, { method: "POST", headers: { "x-wc-webhook-topic": "order.updated", "x-wc-webhook-signature": createHmac("sha256", "s").update(body).digest("base64") }, body });
+    expect(res.status).toBe(200);
+    await route();
+  };
+  const kept = async () =>
+    (await asSystem(h.t.db, (tx) => tx.execute<{ order_id: string; people: number; ids: number }>(sql`select order_id, count(distinct profile_id)::int as people, count(distinct event_id)::int as ids from events where workspace_id = ${w.ws} and name = 'Order Completed' group by 1 order by 1`))).rows;
+
+  const first = (await shop("north")).body.source.id;
+  expect((await shop("north")).body.error.message).toBe("there is already a source called north. Pick another name");
+  const second = (await shop("south")).body.source.id;
+  await order(first, "ann@shop.example");
+  await order(second, "bo@shop.example");
+  expect(await kept()).toEqual([{ order_id: "101", people: 1, ids: 1 }, { order_id: "south-101", people: 1, ids: 1 }]);
+  const people = await asSystem(h.t.db, (tx) => tx.execute<{ n: number }>(sql`select count(*)::int as n from profiles where workspace_id = ${w.ws} and merged_into is null`));
+  expect(people.rows[0]!.n).toBe(2);
+
+  for (const id of [first, second]) expect((await mia.del(`${w.path}/sources/${id}`)).status).toBe(204);
+  const again = (await shop("north")).body.source.id;
+  await order(again, "ann@shop.example");
+  expect((await kept())[0]).toEqual({ order_id: "101", people: 1, ids: 1 });
+});
+
+test("B343 a tool takes events only from the sites and sources ticked for it, on the page and from the server", async () => {
+  const w = await h.workspace({ mia: { role: "owner" } });
+  const mia = w.users.mia!;
+  const web = await seedSource(h.t.db, "browser", ["https://north.example", "https://www.south.example"], w.ws, "web");
+  const till = await seedSource(h.t.db, "server", [], w.ws, "till");
+  const destinations = {
+    north: { module: "webhook", settings: { url: "https://hooks.north.example/in" }, purposes: [], from: ["site:north.example", "source:till"] },
+    pixel: { module: "tiktok", connection: "tt", settings: { pixelCode: "C9ABCDEF1234567890" }, purposes: [], events: { "*": { path: "both" } }, from: ["site:south.example"] },
+  };
+  await mia.put(`${w.path}/connections/tt`, { module: "tiktok", secrets: { accessToken: "tt".padEnd(30, "x") } });
+  expect((await mia.put(`${w.path}/draft`, { config: { v: 1, destinations } })).status).toBe(200);
+  expect((await mia.post(`${w.path}/publish`)).body).not.toHaveProperty("error");
+  const ingest = createIngest(h.t.db, { now: () => clock });
+  const page = (id: string, url: string) => ({ type: "track", event: "Lead Created", messageId: id, anonymousId: id, context: { page: { url } } });
+  await ingest.request("/v1/batch", { method: "POST", headers: { origin: "https://north.example" }, body: JSON.stringify({ writeKey: web.writeKey, batch: [page("n1", "https://north.example/a"), page("s1", "https://www.south.example/a")] }) });
+  const server = { type: "track", event: "Lead Created", anonymousId: "x" };
+  await ingest.request("/v1/batch", { method: "POST", headers: { authorization: `Basic ${btoa(`${till.writeKey}:${till.secret}`)}` }, body: JSON.stringify({ batch: [{ ...server, messageId: "t1" }, { ...server, messageId: "t2", context: { page: { url: "https://south.example/" } } }] }) });
+  await route(via(vendor));
+  const got = (await asSystem(h.t.db, (tx) => tx.execute<{ destination: string; event_id: string }>(sql`select distinct destination, event_id from deliveries where workspace_id = ${w.ws} order by 1, 2`))).rows.map((r) => `${r.destination} ${r.event_id}`);
+  expect(got).toEqual(["north n1", "north t1", "north t2", "pixel s1", "pixel t2"]);
+  // B342: what leans on the website is named before it is removed.
+  expect((await mia.get(`${w.path}/sources/${web.sourceId}/removal`)).body).toMatchObject({ alone: [], tools: ["TikTok"], keyed: false });
+  const { notSent } = (await mia.get(`${w.path}/events/s1`)).body;
+  expect(notSent).toContainEqual(expect.objectContaining({ destination: "north", why: "elsewhere" }));
+  // The page is told which site the pixel is for.
+  expect(await (await ingest.request(`/v1/sdk.js?k=${web.writeKey}`)).text()).toContain('\\"sites\\":[\\"south.example\\"]');
 });
 
 test("B210 two connector sources with the same record id make two events, and a person known only by email reaches a vendor keyed by id", async () => {

@@ -141,6 +141,7 @@ function Removed({ connectors }: { connectors: Connector[] | undefined }) {
 }
 
 export function Activity({ s, className }: { s: Source; className?: string }) {
+  if (s.pausedAt) return <span className={cn("text-draft", className)}>Paused</span>;
   if (s.cost)
     return (
       <span className={cn("flex items-center gap-1.5", className)}>

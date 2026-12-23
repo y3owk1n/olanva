@@ -19,7 +19,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/in
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { PageHeader } from "@/app/shell";
-import { call, get, type Connector, type JsonSchema, type Source, type SourceHealth } from "@/lib/api";
+import { call, get, type Connector, type JsonSchema, type Removal, type Source, type SourceHealth } from "@/lib/api";
 import { EventPicker } from "@/components/event-picker";
 import { DayCounts } from "@/lib/day-counts";
 import { NotCounted } from "@/components/not-counted";
@@ -139,6 +139,8 @@ export function AppForm({ module, onBack, onDone }: { module: Connector; onBack:
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
+  const taken = new Set((useSources().data ?? []).map((s) => s.name));
+  const free = [module.name, ...Array.from({ length: 50 }, (_, i) => `${module.name}-${i + 2}`)].find((n) => !taken.has(n)) ?? module.name;
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -178,7 +180,7 @@ export function AppForm({ module, onBack, onDone }: { module: Connector; onBack:
             ))}
           </ol>
         )}
-        <TextField label="Name" name="__name" required defaultValue={module.name} hint="Lowercase, as it shows in your lists." />
+        <TextField key={free} label="Name" name="__name" required defaultValue={free} hint={free === module.name ? "Lowercase, as it shows in your lists." : `You have a ${module.title} already, so give this one a name you'll know it by.`} />
         {module.secrets.map((k) => (
           <TextField key={k} label={words(k)} name={`__secret_${k}`} type="password" required hint="Stored sealed. Only its last four characters are shown again." />
         ))}
@@ -241,19 +243,30 @@ export function SourcePage() {
           </>
         ) : source.type === "server" ? <ServerSetup source={source} /> : <AppBody source={source} module={module} />}
         {!source.page && <PhoneCountry source={source} />}
-        {source.module !== "csv" && <Remove source={source} title={module?.title} keyed={!!module?.secrets.length} />}
+        {source.apart && (
+          <Panel id="apart" title="Kept apart from your other one" lede={`Two accounts can both have an order 101. This one's orders and customers start with ${source.apart}-, so they are never mixed up.`}>
+            <p className="text-sm">
+              If this shop&apos;s own pages send orders too, ask your developer to send the order id the same way, such as <span className="font-mono">{source.apart}-101</span>. Otherwise each is counted twice.
+            </p>
+          </Panel>
+        )}
+        {source.module !== "csv" && <Stop source={source} title={module?.title} pull={module?.kind === "pull"} />}
       </div>
     </>
   );
 }
 
-// B342: stops it, and keeps what it brought.
-function Remove({ source, title, keyed }: { source: Source; title: string | undefined; keyed: boolean }) {
+// B342: stops it, and keeps what it brought. What would change is said before it does.
+function Stop({ source, title, pull }: { source: Source; title: string | undefined; pull: boolean }) {
   const { ws, path } = useWorkspace();
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [costs, setCosts] = useState(false);
-  if (!can(ws, "manage")) return null;
+  const manage = can(ws, "manage");
+  const q = useQuery({ queryKey: ["source-removal", path, source.id], enabled: manage, queryFn: () => get<Removal>(`${path}/sources/${source.id}/removal`) });
+  if (!manage) return null;
+  const r = q.data;
+  const name = title ?? sourceName(source.name);
   async function remove() {
     try {
       await call("DELETE", `${path}/sources/${source.id}${costs ? "?costs=remove" : ""}`);
@@ -265,32 +278,74 @@ function Remove({ source, title, keyed }: { source: Source; title: string | unde
       showError(err);
     }
   }
-  const stops = source.type === "browser" ? "Visits stop counting at once, even with the tag still on your site." : source.type === "server" ? "What your server sends is turned away from now on." : source.page ? "It stops counting on your site at once." : "Nothing new comes in from it.";
+  async function pause(paused: boolean) {
+    try {
+      await call("PATCH", `${path}/sources/${source.id}`, { paused });
+      await qc.invalidateQueries({ queryKey: ["sources", path] });
+      toast.success(paused ? `${sourceName(source.name)} is paused` : `${sourceName(source.name)} is on again`);
+    } catch (err) {
+      showError(err);
+    }
+  }
+  const reads = !!source.cost || pull;
+  const list = (names: string[]) => new Intl.ListFormat("en").format(names);
   const kept = source.cost ? "The costs it read stay in your reports." : "Everything it brought stays in your reports.";
+  // Each only when it is so for this one.
+  const changes = !r
+    ? []
+    : [
+        source.type === "browser" ? "Visits stop counting at once, even with the tag still on your site." : source.type === "server" ? "What your server sends is turned away." : source.page ? "It stops counting on your site." : "Nothing new comes in from it.",
+        r.lastDay > 0 && `It is still in use. It sent ${count(r.lastDay)} ${r.lastDay === 1 ? "event" : "events"} in the last day.`,
+        r.alone.length > 0 && `${list(r.alone)} ${r.alone.length === 1 ? "comes" : "come"} from nowhere else, so new ones stop showing in Performance and going to your ad tools.`,
+        r.tools.length > 0 && `${list(r.tools)} ${r.tools.length === 1 ? "takes" : "take"} events only from here, so ${r.tools.length === 1 ? "it gets" : "they get"} no more.`,
+        r.onPage.length > 0 && `${list(r.onPage)} ${r.onPage.length === 1 ? "counts" : "count"} on this site, so ${r.onPage.length === 1 ? "it stops" : "they stop"} too.`,
+        r.alerts.length > 0 && `The ${r.alerts.length === 1 ? "alert" : "alerts"} ${list(r.alerts)} ${r.alerts.length === 1 ? "is" : "are"} deleted.`,
+        r.keyed ? "Its saved key is deleted. To use it again you connect it again." : "You can put it back at any time.",
+      ].filter((x): x is string => !!x);
   return (
-    <Panel id="remove" title="Remove this source" lede={`${stops} ${kept}`}>
-      <Confirm
-        title={`Remove ${title ?? sourceName(source.name)}?`}
-        description={
-          <span className="grid gap-3">
-            <span>
-              {stops} {costs ? "The costs it read go too." : kept} {keyed ? "Its saved key is deleted, so to use it again you connect it again." : "You can put it back at any time."}
-            </span>
-            {source.cost && (
-              <span className="flex items-center gap-2 text-foreground">
-                <Checkbox id="costs-too" checked={costs} onCheckedChange={(v) => setCosts(v === true)} />
-                <label htmlFor="costs-too">Take its costs out of my reports too, as it was the wrong account</label>
-              </span>
-            )}
-          </span>
-        }
-        action="Remove"
-        onConfirm={() => void remove()}
-      >
-        <Button variant="outline" size="sm">
-          Remove it
+    <Panel
+      id="stop"
+      title={source.pausedAt ? `Paused ${ago(source.pausedAt)}` : "Pause or remove"}
+      lede={
+        source.pausedAt
+          ? `Nothing comes in from it. ${reads ? "When you resume, it reads what changed meanwhile." : "What happens while it is paused isn't counted."}`
+          : `Pause it to stop for a while. It keeps its settings${r?.keyed ? " and its key" : ""}, and ${reads ? "catches up when you resume" : "what happens meanwhile isn't counted"}. Remove it when you're done with it.`
+      }
+    >
+      {r?.waits && <p className="mb-3 text-sm">To remove it, first pick another source for {r.waits} under Tracking and publish, as that is taken from here.</p>}
+      <div className="flex flex-wrap gap-2">
+        <Button variant={source.pausedAt ? "default" : "outline"} size="sm" onClick={() => void pause(!source.pausedAt)}>
+          {source.pausedAt ? "Resume" : "Pause it"}
         </Button>
-      </Confirm>
+        <Confirm
+          title={`Remove ${name}?`}
+          description={
+            <span className="grid gap-3">
+              <span>{costs ? "The costs it read leave your reports too." : kept} From now on:</span>
+              <span role="list" aria-label="What changes" className="grid gap-1.5 text-foreground">
+                {changes.map((x) => (
+                  <span role="listitem" key={x} className="flex gap-2">
+                    <Circle aria-hidden className="mt-1.5 size-1.5 shrink-0 fill-current" /> {x}
+                  </span>
+                ))}
+              </span>
+              {source.cost && (
+                <span className="flex items-center gap-2 text-foreground">
+                  <Checkbox id="costs-too" checked={costs} onCheckedChange={(v) => setCosts(v === true)} />
+                  <label htmlFor="costs-too">Take its costs out of my reports too, as it was the wrong account</label>
+                </span>
+              )}
+            </span>
+          }
+          action="Remove"
+          onConfirm={() => void remove()}
+          {...(!source.pausedAt && { instead: { label: "Pause it instead", onClick: () => void pause(true) } })}
+        >
+          <Button variant="ghost" size="sm" disabled={!r || !!r.waits}>
+            Remove it
+          </Button>
+        </Confirm>
+      </div>
     </Panel>
   );
 }

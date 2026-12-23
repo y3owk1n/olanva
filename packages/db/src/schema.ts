@@ -74,7 +74,12 @@ export const sources = pgTable("sources", {
   module: text(),
   connection: text(),
   settings: jsonb().notNull().default({}),
+  // Before its order and customer ids, when an earlier source of the same app numbers its own the same way (B344).
+  apart: text(),
   createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  // Nothing comes in from it while set, and all else about it is kept (B345). resumedAt: when it last went on.
+  pausedAt: timestamp({ withTimezone: true }),
+  resumedAt: timestamp({ withTimezone: true }),
   // Nothing comes in from it since. The row stays, as what it brought is read with it (B342).
   removedAt: timestamp({ withTimezone: true }),
 });

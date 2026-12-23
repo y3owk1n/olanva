@@ -1240,3 +1240,15 @@ Its key is deleted, as a key nobody uses is only a risk. That is why an app is c
 not put back. Costs are the one thing that can go too, as nothing else is made from them and
 connecting the wrong ad account is an easy slip. What must be gone for good, a person's data, is
 Privacy's to erase, and old events go when the workspace stops keeping them.
+
+## D62. Two accounts in one workspace
+
+A workspace is one business. An agency has one for each client, and a group adds them up (B311). Inside
+one there can still be two shops, two ad accounts or a pixel for each site. Costs add up by platform
+already. What needed care is ids. A shop's own order and customer numbers start at 1, so two shops
+would share orders and, worse, people. The later one's ids get its name in front, by itself, as
+nobody would know to ask for it. An app whose ids are the same everywhere, such as Shopify, doesn't
+need it, and each says which it is (`ownIds`).
+
+A tool takes everything until told otherwise. Which site an event is from is read from its page. An
+event from a server or an app goes by the source's name, as it may have no page.

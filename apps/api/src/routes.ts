@@ -44,7 +44,7 @@ import { privacyRoutes } from "./privacy.js";
 import { warehouseRoutes } from "./warehouse.js";
 import { audienceRoutes } from "./audiences.js";
 import { pluginRoutes } from "./plugins.js";
-import { canReturn, connectionFor, forget, parseSettings, sourceRoutes } from "./sources.js";
+import { canReturn, connectionFor, forget, parseSettings, removal, sourceRoutes, waitsFor } from "./sources.js";
 import { connectors } from "@olanva/sources";
 
 
@@ -385,7 +385,7 @@ export function routes(deps: ApiDeps) {
   w.get("/sources", async (c) => {
     const rows = await c.get("ws")((tx) =>
       tx
-        .select({ id: sources.id, name: sources.name, type: sources.type, writeKey: sources.writeKey, origins: sources.origins, auth: sources.auth, country: sources.country, currency: sources.currency, collectHost: sources.collectHost, ignore: sources.ignore, module: sources.module, connection: sources.connection, settings: sources.settings })
+        .select({ id: sources.id, name: sources.name, type: sources.type, writeKey: sources.writeKey, origins: sources.origins, auth: sources.auth, country: sources.country, currency: sources.currency, collectHost: sources.collectHost, ignore: sources.ignore, module: sources.module, connection: sources.connection, settings: sources.settings, apart: sources.apart, pausedAt: sources.pausedAt })
         .from(sources)
         .where(and(eq(sources.workspaceId, c.get("member").workspaceId), isNull(sources.removedAt)))
         .orderBy(asc(sources.name)),
@@ -468,6 +468,13 @@ export function routes(deps: ApiDeps) {
     const secret = b.type === "server" && b.auth === "secret" ? newSecret() : undefined;
     const [s] = await c.get("ws")(async (tx) => {
       if (connector) await needTool(tx, m.workspaceId, connector.name);
+      // Rules and alerts name a source, so a name is one source's.
+      const [taken] = await tx.select({ id: sources.id }).from(sources).where(and(eq(sources.workspaceId, m.workspaceId), eq(sources.name, b.name), isNull(sources.removedAt)));
+      if (taken) throw new ApiError(409, `there is already a source called ${b.name}. Pick another name`);
+      // B344: beside one that is still connected it is another account. After one was removed it is the
+      // same one connected again, so it goes on with the same ids. The name is one source's, so apart is too.
+      const [other] = connector?.ownIds?.length ? await tx.select({ id: sources.id }).from(sources).where(and(eq(sources.workspaceId, m.workspaceId), eq(sources.module, connector.name), isNull(sources.removedAt))).limit(1) : [];
+      const apart = other ? b.name : null;
       const r = await tx
         .insert(sources)
         .values({
@@ -480,6 +487,7 @@ export function routes(deps: ApiDeps) {
           country: b.country ?? null,
           currency: b.currency ?? null,
           secretHash: secret ? hashSecret(secret) : null,
+          apart,
           ...(connector && { module: connector.name, connection: connector.kind === "page" ? null : await connectionFor(tx, m.workspaceId, connector, b.connection), settings }),
         })
         .returning({ id: sources.id });
@@ -496,7 +504,7 @@ export function routes(deps: ApiDeps) {
     need(m, "manage");
     const b = await body(
       c.req.raw,
-      z.object({ origins: z.array(z.url({ protocol: /^https?$/ })).min(1, "a website needs at least one address").max(50).optional(), country: COUNTRY.nullable().optional(), currency: CURRENCY.nullable().optional(), collectHost: z.string().trim().toLowerCase().max(253).nullable().optional(), ignore: z.array(z.string().trim().refine(isRange, "an address such as 203.0.113.7, or a range such as 203.0.113.0/24")).max(100).optional(), connection: z.string().optional(), settings: z.record(z.string(), z.unknown()).optional() }),
+      z.object({ origins: z.array(z.url({ protocol: /^https?$/ })).min(1, "a website needs at least one address").max(50).optional(), country: COUNTRY.nullable().optional(), currency: CURRENCY.nullable().optional(), collectHost: z.string().trim().toLowerCase().max(253).nullable().optional(), ignore: z.array(z.string().trim().refine(isRange, "an address such as 203.0.113.7, or a range such as 203.0.113.0/24")).max(100).optional(), connection: z.string().optional(), settings: z.record(z.string(), z.unknown()).optional(), paused: z.boolean().optional() }),
     );
     if (!z.uuid().safeParse(c.req.param("id")).success) throw new ApiError(404, "no such source");
     const [s] = await c.get("ws")(async (tx) => {
@@ -506,6 +514,7 @@ export function routes(deps: ApiDeps) {
       if (!connector && (b.connection !== undefined || b.settings !== undefined)) throw new ApiError(400, "only a connector source has a connection or settings");
       if (b.origins && cur.type !== "browser") throw new ApiError(400, "only a website source has addresses");
       const origins = b.origins && [...new Set(b.origins.map((o) => new URL(o).origin))];
+      if (b.paused && cur.module === "csv") throw new ApiError(400, "nothing is connected here, so there is nothing to pause");
       if (b.ignore && cur.type !== "browser") throw new ApiError(400, "only a website source leaves out addresses");
       if (b.collectHost && cur.type !== "browser") throw new ApiError(400, "only a website source has a collect host");
       const set = {
@@ -513,6 +522,7 @@ export function routes(deps: ApiDeps) {
         ...(b.country !== undefined && { country: b.country }),
         ...(b.currency !== undefined && { currency: b.currency }),
         ...(b.ignore && { ignore: [...new Set(b.ignore)] }),
+        ...(b.paused !== undefined && b.paused !== (cur.pausedAt !== null) && (b.paused ? { pausedAt: deps.now() } : { pausedAt: null, resumedAt: deps.now() })),
         ...(b.collectHost !== undefined && { collectHost: b.collectHost && collectHost(b.collectHost, origins ?? cur.origins) }),
         ...(connector && b.connection !== undefined && { connection: await connectionFor(tx, m.workspaceId, connector, b.connection) }),
         ...(connector && b.settings !== undefined && { settings: parseSettings(connector, b.settings) }),
@@ -531,6 +541,21 @@ export function routes(deps: ApiDeps) {
     if (!s) throw new ApiError(404, "no such source");
     return c.json({ origins: s.origins, country: s.country, currency: s.currency, collectHost: s.collectHost, ignore: s.ignore, connection: s.connection, settings: s.settings });
   });
+  // B342: what would change, said before it does.
+  w.get("/sources/:id/removal", async (c) => {
+    const m = c.get("member");
+    need(m, "manage");
+    const id = c.req.param("id");
+    if (!z.uuid().safeParse(id).success) throw new ApiError(404, "no such source");
+    return c.json(
+      await c.get("ws")(async (tx) => {
+        const [cur] = await tx.select().from(sources).where(and(eq(sources.workspaceId, m.workspaceId), eq(sources.id, id), isNull(sources.removedAt)));
+        if (!cur) throw new ApiError(404, "no such source");
+        return removal(deps, tx, cur);
+      }),
+    );
+  });
+
   // B342: nothing comes in from it any more. What it brought stays, as reports are made of it.
   w.delete("/sources/:id", async (c) => {
     const m = c.get("member");
@@ -545,8 +570,8 @@ export function routes(deps: ApiDeps) {
       // An event told to wait for this source's copy would wait for nothing.
       const { config } = await published(tx, m.workspaceId);
       const draft = await draftView(deps, tx, m.workspaceId);
-      const waits = [config, draft.config].flatMap((x) => Object.entries(x.plan)).find(([, p]) => p.routeFrom === cur.name);
-      if (waits) throw new ApiError(409, `${waits[0]} is taken from ${cur.name}. Pick another source for it under Tracking and publish, then remove this one`);
+      const waits = waitsFor(cur.name, [config, draft.config]);
+      if (waits) throw new ApiError(409, `${waits} is taken from ${cur.name}. Pick another source for it under Tracking and publish, then remove this one`);
       await tx.update(sources).set({ removedAt: deps.now(), connection: null, collectHost: null }).where(eq(sources.id, id));
       if (cur.connection) await forget(deps, tx, m.workspaceId, cur.connection, [config, draft.config]);
       await tx.delete(alertRules).where(and(eq(alertRules.workspaceId, m.workspaceId), eq(alertRules.kind, "silence"), eq(alertRules.source, cur.name)));
@@ -568,7 +593,7 @@ export function routes(deps: ApiDeps) {
       if (!canReturn(cur)) throw new ApiError(409, `the key ${cur.name} used was deleted with it. Connect it again as a new source`);
       const [taken] = await tx.select({ id: sources.id }).from(sources).where(and(eq(sources.workspaceId, m.workspaceId), eq(sources.name, cur.name), isNull(sources.removedAt)));
       if (taken) throw new ApiError(409, `another source is called ${cur.name} now`);
-      await tx.update(sources).set({ removedAt: null }).where(eq(sources.id, id));
+      await tx.update(sources).set({ removedAt: null, pausedAt: null, resumedAt: deps.now() }).where(eq(sources.id, id));
       await audit(tx, m.workspaceId, c.get("actor"), deps.now(), "source.back", cur.name);
     });
     return c.body(null, 204);

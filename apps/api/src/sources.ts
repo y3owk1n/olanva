@@ -1,9 +1,10 @@
-import { and, desc, eq, gte, isNull } from "drizzle-orm";
+import { and, desc, eq, gte, isNull, ne, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
-import { encryptSecrets, type Config } from "@olanva/config";
-import { connections, sourceDays, sourceRejections, sources, sourceState, type Tx } from "@olanva/db";
+import { encryptSecrets, siteOf, type Config } from "@olanva/config";
+import { alertRules, connections, sourceDays, sourceRejections, sources, sourceState, type Tx } from "@olanva/db";
 import { connectors, type SourceModule } from "@olanva/sources";
+import { draftView, published } from "./drafts.js";
 import { ApiError, need, type ApiDeps, type Env } from "./context.js";
 
 // A connector's settings, with the first problem in words.
@@ -30,6 +31,35 @@ export async function forget(deps: ApiDeps, tx: Tx, ws: string, name: string, co
   const [other] = await tx.select({ id: sources.id }).from(sources).where(and(eq(sources.workspaceId, ws), eq(sources.connection, name)));
   if (other) return;
   await tx.update(connections).set({ secrets: encryptSecrets(deps.secretKey, {}), hints: {}, deletedAt: deps.now() }).where(and(eq(connections.workspaceId, ws), eq(connections.name, name), isNull(connections.deletedAt)));
+}
+
+// An event set to be taken from a source, which would wait for nothing without it (B27).
+export const waitsFor = (name: string, configs: Config[]): string | null => configs.flatMap((x) => Object.entries(x.plan)).find(([, p]) => p.routeFrom === name)?.[0] ?? null;
+
+// B342: what would change without a source. alone: the sales and leads nothing else has brought in 30
+// days. tools: those that take events from nowhere else. onPage: what runs on the last website.
+export async function removal(deps: ApiDeps, tx: Tx, s: typeof sources.$inferSelect) {
+  const ws = s.workspaceId;
+  const since = (days: number) => new Date(deps.now().getTime() - days * 86_400_000).toISOString();
+  const [{ config }, draft] = [await published(tx, ws), await draftView(deps, tx, ws)];
+  const rest = await tx.select().from(sources).where(and(eq(sources.workspaceId, ws), isNull(sources.removedAt), ne(sources.id, s.id)));
+  const { rows: day } = await tx.execute<{ n: number }>(sql`select count(*)::int as n from events where workspace_id = ${ws} and source_id = ${s.id} and received_at > ${since(1)}::timestamptz`);
+  const { rows: alone } = await tx.execute<{ name: string }>(sql`
+    select name from events where workspace_id = ${ws} and name in ('Order Completed', 'Lead Created', 'Lead Qualified', 'Deal Won') and received_at > ${since(30)}::timestamptz
+    group by name having bool_and(source_id = ${s.id}) order by name`);
+  const quiet = await tx.select({ name: alertRules.name }).from(alertRules).where(and(eq(alertRules.workspaceId, ws), eq(alertRules.kind, "silence"), eq(alertRules.source, s.name))).orderBy(alertRules.name);
+  // What is left once its own name and sites are gone. A site two websites list is still there.
+  const left = new Set(rest.flatMap((r) => (r.type === "browser" ? r.origins.map((o) => `site:${siteOf(o)}`) : [`source:${r.name}`])));
+  const tools = Object.values(config.destinations).filter((d) => d.enabled && d.from && !d.from.some((f) => left.has(f)));
+  return {
+    lastDay: day[0]!.n,
+    alone: alone.map((r) => r.name),
+    alerts: quiet.map((r) => r.name),
+    tools: [...new Set(tools.map((d) => deps.catalogue[d.module]?.title ?? d.module))],
+    onPage: s.type === "browser" && !rest.some((r) => r.type === "browser") ? rest.filter((r) => connectors[r.module ?? ""]?.kind === "page").map((r) => r.name) : [],
+    waits: waitsFor(s.name, [config, draft.config]),
+    keyed: s.connection !== null,
+  };
 }
 
 // Whether a removed source can go on as it was. One with a key can't, as that is gone.

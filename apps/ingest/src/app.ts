@@ -132,9 +132,9 @@ async function readPublished(deps: Deps, workspaceId: string): Promise<Published
     const where = eq(configVersions.workspaceId, workspaceId);
     const [v] = await tx.select({ version: configVersions.version }).from(configVersions).where(where).orderBy(desc(configVersions.version)).limit(1);
     const version = v?.version ?? 0;
-    const all = await tx.select({ id: sources.id, type: sources.type, origins: sources.origins, module: sources.module, settings: sources.settings }).from(sources).where(and(eq(sources.workspaceId, workspaceId), isNull(sources.removedAt), inArray(sources.type, ["browser", "connector"]))).orderBy(sources.id);
+    const all = await tx.select({ id: sources.id, type: sources.type, origins: sources.origins, module: sources.module, settings: sources.settings, pausedAt: sources.pausedAt }).from(sources).where(and(eq(sources.workspaceId, workspaceId), isNull(sources.removedAt), inArray(sources.type, ["browser", "connector"]))).orderBy(sources.id);
     const families = familiesOf(all.flatMap((s) => (s.type === "browser" ? s.origins : [])));
-    const pages = all.flatMap(pageSource);
+    const pages = all.filter((s) => !s.pausedAt).flatMap(pageSource);
     const hit = deps.configs.get(workspaceId);
     if (hit?.version === version) {
       Object.assign(hit, { families, pages, at: performance.now() });
@@ -225,6 +225,8 @@ async function accept(deps: Deps, c: Context, writeKey: unknown, raws: unknown[]
   const source = await authenticate(deps, c.req.raw, writeKey);
   if (!source) return c.json({ error: "unknown write key or bad secret" }, 401);
   // Browser sources take events only from their own sites (B3).
+  // B345: taken and dropped, so nothing that sends keeps trying or gives up on this address.
+  if (source.pausedAt) return c.json({ ok: true });
   if (source.type === "browser" && !source.origins.includes(c.req.header("origin") ?? "")) {
     await turnedAway(deps, source, c.req.header("origin"));
     return c.json({ error: "origin not allowed for this source" }, 403);
@@ -401,6 +403,11 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
     if (had && performance.now() - had.at < deps.cacheMs) return had;
     const source = await sourceOf(deps, key);
     if (!source) return undefined;
+    // Without the client none of the site's pixels load either (B345).
+    if (source.pausedAt) {
+      const body = "/* olanva: paused */\n";
+      return { body, zipped: gzipSync(body), etag: '"paused"', at: performance.now() };
+    }
     // The parts this source's published destinations run on the page, then the core (B11, B120).
     const { config: published_, policy, families, pages } = await published(deps, source.workspaceId);
     const plugins = source.type === "browser" ? pages : [];
@@ -469,6 +476,8 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
     const [source] = z.uuid().safeParse(id).success ? await asSystem(db, (tx) => tx.select().from(sources).where(and(eq(sources.id, id), isNull(sources.removedAt)))) : [];
     const module = source?.type === "connector" ? connectors[source.module ?? ""] : undefined;
     if (!source || module?.kind !== "webhook") return c.json({ error: "no such webhook" }, 404);
+    // Vendors drop an address that fails for a while, so a paused one still answers (B345).
+    if (source.pausedAt) return c.json({ ok: true });
     const now = deps.now();
     // Signatures cover the bytes as sent, so they are read before any decoding.
     const raw = Buffer.from(await c.req.arrayBuffer());
@@ -707,15 +716,27 @@ async function tallySource(tx: Tx, source: Source, at: Date, rejected: string | 
   }
 }
 
+// B344: two shops both have an order 101 and a customer 5. The second's carry its name.
+function apartFrom<E extends Pick<SourceEvent, "properties" | "context">>(e: E, apart: string, own: readonly string[]): E {
+  const order = e.properties?.["order_id"];
+  const ids = e.context?.["externalIds"] as { type: string; id: string }[] | undefined;
+  return {
+    ...e,
+    ...(order !== undefined && { properties: { ...e.properties, order_id: `${apart}-${String(order)}` } }),
+    ...(ids && { context: { ...e.context, externalIds: ids.map((x) => (own.includes(x.type) ? { ...x, id: `${apart}-${x.id}` } : x)) } }),
+  };
+}
+
 // A connector's event on the wire. A key the site's own event also uses (shared) gives the same
 // id as that event (B22). Otherwise the key is the source's own, so two sources never collide.
 // Consent a record field gives rides as context.sourceConsent, dated when the field changed (B59).
 function connectorEvent(source: Source, { dedupKey, shared, consent, record: _, ...e }: SourceEvent, now: Date, account?: string): Event | undefined {
-  const key = shared ? dedupKey : `${source.id}:${dedupKey}`;
+  const module = connectors[source.module ?? ""];
+  if (source.apart) e = apartFrom(e, source.apart, module?.ownIds ?? []);
+  const key = shared ? (source.apart ? `${source.apart}-${dedupKey}` : dedupKey) : `${source.id}:${dedupKey}`;
   const changes = consent?.map(({ since: _s, ...x }) => ({ ...x, at: x.at || e.timestamp || now.toISOString() }));
   // The app it came from, so ads see a CRM's events as the CRM's own (B186). Not Segment's
   // context.app, which any SDK may send.
-  const module = connectors[source.module ?? ""];
   const connector = { name: source.module, title: module?.title, ...(module?.crm && { crm: true }), ...(account && { account }) };
   const event = { ...e, messageId: deriveEventId(source.workspaceId, e.event ?? e.type, key), context: { ...e.context, connector, ...(changes?.length && { sourceConsent: changes }) } };
   const parsed = connectorEventSchema.safeParse(event);

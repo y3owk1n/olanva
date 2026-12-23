@@ -26,6 +26,7 @@ export const woocommerce = defineSource({
   name: "woocommerce",
   title: "WooCommerce",
   kind: "webhook",
+  ownIds: ["woocommerce_customer_id"],
   settings,
   secrets: ["webhookSecret"],
   guide: [

@@ -830,6 +830,18 @@ payload a destination module produces. The tag is the build order step in
   stays in every report. A website, a server or a tool on the site can be put back as it was, and
   an app is connected again. An ad account's costs can go with it, for when it was the wrong one.
   One an event is set to be taken from is refused until the event is changed.
+  Before it is removed the owner is told what would change for that one: whether it still sends,
+  which sales or leads come from nowhere else, and which tools, alerts and tools on the site stop.
+- B343 [12] A tool can take events only from the sites and sources ticked for it, on the page and
+  from the server, so each site can have its own pixel. An event it leaves out says why.
+- B344 [12] A workspace can have two of the same app or ad account, each under its own name. Two
+  shops that both have an order 101 and a customer 5 are never mixed up: the later one's carry
+  its name. One removed and connected again goes on as it was.
+- B345 [12] A source can be paused and resumed, which is offered before removing one. While paused
+  nothing comes in from it, a website's pixels don't load, and whatever sends still gets an answer,
+  so no app gives up on it. It keeps its key and settings, and no alert says it went quiet. A CRM
+  or an ad account reads what changed meanwhile once it is resumed. Removing a tool offers to turn
+  it off instead.
 - B321 [12] Performance says how many people did something on the site in the last five minutes,
   what they look at, how they came and from which countries.
 - B322 [12] Someone who may edit notes what happened on a day, and it stands on Performance's

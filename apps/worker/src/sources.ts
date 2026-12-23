@@ -20,7 +20,7 @@ type Costs = Extract<SourceModule<any>, { kind: "costs" }>;
 // D27: pulls what changed in each pull source since its cursor. Returns how many sources ran.
 export async function pullSources(deps: PullDeps): Promise<number> {
   const now = deps.now();
-  const all = await asSystem(deps.db, (tx) => tx.select().from(sources).where(and(eq(sources.type, "connector"), isNull(sources.removedAt))));
+  const all = await asSystem(deps.db, (tx) => tx.select().from(sources).where(and(eq(sources.type, "connector"), isNull(sources.removedAt), isNull(sources.pausedAt))));
   let ran = 0;
   for (const source of all) {
     const module = connectors[source.module ?? ""];

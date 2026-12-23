@@ -1269,7 +1269,17 @@ test("B340 a booking tool is connected with no key, counts as an event picked fr
   await page.getByRole("button", { name: "Save settings" }).click();
   await expect(page.getByRole("region", { name: "Settings" }).getByText("Signed Up", { exact: true })).toBeVisible();
 
+  // B345: stopping for a while is offered before removing.
   await page.getByRole("button", { name: "Remove it" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Pause it instead" }).click();
+  await expect(page.getByRole("heading", { name: /^Paused/ })).toBeVisible();
+  expect(await sdk()).not.toContain(via);
+  await page.getByRole("button", { name: "Resume" }).click();
+  await expect(page.getByRole("heading", { name: "Pause or remove" })).toBeVisible();
+  expect(await sdk()).toContain(via);
+
+  await page.getByRole("button", { name: "Remove it" }).click();
+  await expect(page.getByRole("list", { name: "What changes" })).toContainText("You can put it back at any time.");
   await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
   await page.waitForURL(/\/sources$/);
   expect(await sdk()).not.toContain(via);
@@ -1278,6 +1288,23 @@ test("B340 a booking tool is connected with no key, counts as an event picked fr
   await page.getByRole("list", { name: "Removed sources" }).getByRole("button", { name: "Put it back" }).click();
   await expect(page.getByRole("list", { name: "Sources", exact: true })).toContainText("calendly");
   expect(await sdk()).toContain(via);
+});
+
+test("B343 a marketer gives each site its own pixel by unticking where the other's events come from", async ({ page }) => {
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("Two brands", [[mia, "owner"]]);
+  const { web } = await app.sources(ws, "https://north.example");
+  await asSystem(app.t.db, (tx) => tx.update(sources).set({ origins: ["https://north.example", "https://www.south.example"] }).where(eq(sources.id, web.sourceId)));
+  await signIn(page, mia);
+  await addWebhook(page, ws, "hook", "https://hooks.north.example/in");
+  const from = page.getByRole("list", { name: "Where from" });
+  await expect(from.getByRole("checkbox")).toHaveCount(3);
+  await from.getByRole("checkbox", { name: "south.example" }).click();
+  await expect(page.getByText(/^Only what comes from these/)).toBeVisible();
+  const saved = () => page.evaluate(async (w) => (await (await fetch(`/api/v1/w/${w}/draft`)).json()).config.destinations.hook.from, ws);
+  await expect.poll(saved).toEqual(["site:north.example", "source:api"]);
+  await from.getByRole("checkbox", { name: "south.example" }).click();
+  await expect.poll(saved).toBeUndefined();
 });
 
 test("B189 a CRM read on a schedule shows its last good read and why the last one failed", async ({ page }) => {

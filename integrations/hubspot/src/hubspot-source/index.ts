@@ -144,6 +144,7 @@ export const hubspot = defineSource({
   name: "hubspot",
   title: "HubSpot",
   kind: "pull",
+  ownIds: ["hubspot_id"],
   crm: true,
   settings,
   secrets: ["accessToken"],

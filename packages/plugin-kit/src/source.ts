@@ -60,6 +60,9 @@ type Common<S> = {
   about?: string;
   // Where in the vendor's own screens each setting comes from.
   guide?: readonly string[];
+  // Its external id types that are only unique within one account, such as a shop's customer 5. A
+  // second account in a workspace has these and its order ids kept apart (B344).
+  ownIds?: readonly string[];
   // A CRM's records: its events go to ads as the CRM's own (B186).
   crm?: true;
 };

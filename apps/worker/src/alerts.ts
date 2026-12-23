@@ -34,8 +34,9 @@ export async function checkAlerts(deps: AlertDeps): Promise<void> {
     const value = await asSystem(deps.db, async (tx) => {
       // A silence rule's value is 1 while its source has worked within the window, else 0.
       if (rule.kind === "silence") {
-        const [s] = await tx.select({ id: sources.id, module: sources.module }).from(sources).where(and(eq(sources.workspaceId, rule.workspaceId), eq(sources.name, rule.source ?? ""), isNull(sources.removedAt)));
-        if (!s) return 1;
+        const [s] = await tx.select({ id: sources.id, module: sources.module, resumedAt: sources.resumedAt }).from(sources).where(and(eq(sources.workspaceId, rule.workspaceId), eq(sources.name, rule.source ?? ""), isNull(sources.removedAt), isNull(sources.pausedAt)));
+        // Quiet while it was paused is not news, so it gets a whole window after (B345).
+        if (!s || (s.resumedAt && s.resumedAt >= since)) return 1;
         pulled = ["pull", "costs"].includes(connectors[s.module ?? ""]?.kind ?? "");
         const [ok] = await tx.select({ at: sourceState.lastOkAt }).from(sourceState).where(and(eq(sourceState.sourceId, s.id), gte(sourceState.lastOkAt, since)));
         const [ev] = ok ? [ok] : await tx.select({ at: events.receivedAt }).from(events).where(and(eq(events.workspaceId, rule.workspaceId), eq(events.sourceId, s.id), gte(events.receivedAt, since))).limit(1);

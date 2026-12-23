@@ -89,6 +89,7 @@ export const pipedrive = defineSource({
   name: "pipedrive",
   title: "Pipedrive",
   kind: "pull",
+  ownIds: ["pipedrive_id"],
   crm: true,
   settings,
   secrets: ["apiToken"],
