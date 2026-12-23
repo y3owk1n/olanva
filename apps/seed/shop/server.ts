@@ -10,6 +10,8 @@ import { asc, eq } from "drizzle-orm";
 const db = connect(process.env["DATABASE_URL"]!);
 const collector = new URL(process.env["OLANVA_COLLECTOR_URL"] ?? "http://localhost:8082");
 const publicUrl = new URL(process.env["OLANVA_PUBLIC_URL"] ?? "http://localhost:5173");
+// Who the demos' WhatsApp links open. A number kept for examples unless given one, so nobody is written to.
+const CHAT = (process.env["DEMO_WHATSAPP"] ?? "").replace(/\D/g, "") || "12025550123";
 const HTML = "text/html; charset=utf-8";
 const FILES: Record<string, [file: string, type: string]> = {
   "/": ["shop.html", HTML],
@@ -55,5 +57,5 @@ createServer(async (req, res) => {
   if (file[1] !== HTML) return res.writeHead(200, { "content-type": file[1], "cache-control": "no-store" }).end(text);
   const [web] = await asSystem(db, (tx) => tx.select({ key: sources.writeKey, ws: sources.workspaceId }).from(sources).where(eq(sources.type, "browser")).orderBy(asc(sources.createdAt)).limit(1));
   if (!web) return res.writeHead(503, { "content-type": "text/plain" }).end("No browser source yet. Run pnpm dev once to seed one.");
-  res.writeHead(200, { "content-type": HTML, "cache-control": "no-store" }).end(text.replaceAll("{{writeKey}}", web.key).replaceAll("{{console}}", `${publicUrl.origin}/w/${web.ws}`));
+  res.writeHead(200, { "content-type": HTML, "cache-control": "no-store" }).end(text.replaceAll("{{writeKey}}", web.key).replaceAll("{{whatsapp}}", CHAT).replaceAll("{{console}}", `${publicUrl.origin}/w/${web.ws}`));
 }).listen(8070, local ? "127.0.0.1" : "0.0.0.0");

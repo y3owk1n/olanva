@@ -28,6 +28,9 @@ workspace with two months of a small shop's traffic.
 | http://localhost:8081 | The API |
 | http://localhost:8082 | The collector |
 
+The demos' WhatsApp link opens a number kept for examples. To send a real message, start with
+`DEMO_WHATSAPP=<your number, with its country code>`.
+
 To open the console from another machine, start it with
 `OLANVA_PUBLIC_URL=http://<that name>:5173 pnpm dev`. With Tailscale it can be https:
 

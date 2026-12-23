@@ -48,6 +48,7 @@
     <section class="hero">
       <h1>Plants that forgive you</h1>
       <p>A demo shop. Look around, fill a cart and buy. The panel shows what your marketing tools would learn.</p>
+      <p><a class="btn quiet chat" href="https://wa.me/{{whatsapp}}?text=Hi!%20Which%20plant%20suits%20a%20dark%20room%3F" target="_blank" rel="noopener">Ask us on WhatsApp</a></p>
     </section>
     <main><ul class="shelf" id="shelf"></ul></main>
   </div>
@@ -150,6 +151,7 @@
     console: "{{console}}",
     wins: "Buy something",
     words: {
+      "WhatsApp Opened": (p) => `Opened WhatsApp. The message ends with Ref ${p.code}`,
       "Product Viewed": (p) => `Looked at ${byId[p.product_id].name}`,
       "Product Added": (p) => `Put ${byId[p.product_id].name} in the cart`,
       "Wishlist Added": (p) => `Saved ${byId[p.product_id].name}`,

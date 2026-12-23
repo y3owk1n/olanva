@@ -56,7 +56,7 @@
 <script>
   const SLOTS = [["Adults, from scratch", "Tuesday 7pm"], ["Adults, stronger strokes", "Thursday 7pm"], ["Children, 4 to 7", "Saturday 9am"], ["Children, 8 to 12", "Saturday 10am"]];
   const PAGES = {
-    home: ["Home", `<h1>It's never too late to swim</h1><p class="lede">A demo school that sells to people, not companies. Look around, then ask for a free lesson. The panel shows how a visit becomes a lead, and a lead a customer.</p><button class="btn" type="button" data-go="trial">Try a lesson free</button>${pool()}`],
+    home: ["Home", `<h1>It's never too late to swim</h1><p class="lede">A demo school that sells to people, not companies. Look around, then ask for a free lesson. The panel shows how a visit becomes a lead, and a lead a customer.</p><button class="btn" type="button" data-go="trial">Try a lesson free</button> <a class="btn quiet chat" href="https://wa.me/{{whatsapp}}?text=Hi!%20Is%20there%20a%20place%20for%20a%20beginner%3F" target="_blank" rel="noopener">Ask us on WhatsApp</a>${pool()}`],
     classes: ["Classes", `<h1>Six in a lane, never more</h1><ul class="classes">${SLOTS.map(([who, when]) => `<li><h2>${who}</h2><button class="btn quiet" type="button" data-go="trial" data-slot="${who}">Try it free</button><span>${when}, 45 minutes</span></li>`).join("")}</ul>`],
     prices: ["Prices", `<h1>Pay by the term</h1><div class="terms"><div>One term<b>$180</b><span>Ten lessons, same time each week</span></div><div>The year<b>$480</b><span>Three terms, and open swims on Sundays</span></div></div><p class="lede"><button class="btn" type="button" data-go="trial" style="margin-top:1.4rem">Try a lesson free first</button></p>`],
     trial: ["Free lesson", `<h1>Come and get wet once, free</h1><form id="form"><fieldset><legend>Which class?</legend><div class="slots">${SLOTS.map(([who], i) => `<label><input type="radio" name="slot" value="${who}"${i ? "" : " checked"}>${who}</label>`).join("")}</div></fieldset><label>Your name<input id="name" required autocomplete="off" placeholder="Nadia Rahman"></label><label>Email<input id="email" type="email" required autocomplete="off" placeholder="nadia@example.com"></label><label>Phone, if you'd like a call<input id="phone" type="tel" autocomplete="off" placeholder="+60 12 345 6789"></label><button class="btn">Ask for my free lesson</button></form>`],
@@ -107,6 +107,7 @@
     wins: "Ask for a free lesson",
     words: {
       page: () => `Read ${document.title.split(",")[0]}`,
+      "WhatsApp Opened": (p) => `Opened WhatsApp. The message ends with Ref ${p.code}`,
       "Lead Created": () => "Became a lead",
       "Deal Won": (p) => `Became a customer, $${p.value}`,
     },
