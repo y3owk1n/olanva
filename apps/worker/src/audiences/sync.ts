@@ -243,6 +243,8 @@ async function syncOne(deps: SyncDeps, t: Target, settings: unknown, ctx: SendCo
     const left = stuck ? [] : gone.filter((p) => !want.has(p));
     for (const c of chunks(left, 1000)) await write((tx) => tx.delete(audienceSent).where(and(eq(audienceSent.workspaceId, t.ws), eq(audienceSent.audience, t.audience), eq(audienceSent.destination, t.destination), inArray(audienceSent.profileId, c))));
     for (const c of chunks(adds, t.a.batchSize)) {
+      // A long list takes longer than the lease, and no other worker may start on it meanwhile.
+      await write((tx) => tx.update(audienceSyncs).set({ leaseUntil: sql`now() + interval '30 minutes'` }).where(where(t)));
       const r = await t.a.add!(list, c.map(([, m]) => m), settings, ctx);
       const refused = new Set(r?.refused ?? []);
       skipped += refused.size + (r?.skipped ?? 0);

@@ -270,6 +270,17 @@ test("B210 two connector sources with the same record id make two events, and a 
   const profile = (await a.mia.get(`${a.path}/profiles?email=dee@shop.example`)).body.profile;
   const ids = vendor.requests.slice(sent).flatMap((r) => r.body.batch ?? [r.body]).map((e: any) => e.distinct_id);
   expect(ids).toEqual([profile.id, profile.id]);
+
+  // Someone who was on the site before is the same person there as they were then, and with no IP
+  // address of theirs isn't put where this server is.
+  const site = await seedSource(h.t.db, "server", [], a.ws, "site");
+  await createIngest(h.t.db).request("/v1/batch", { method: "POST", headers: { authorization: `Basic ${btoa(`${site.writeKey}:${site.secret}`)}` }, body: JSON.stringify({ batch: [{ type: "identify", messageId: "fay-1", anonymousId: "a-fay", traits: { email: "fay@shop.example" }, context: { consent: { purposes: ["necessary", "analytics"] } } }] }) });
+  await route();
+  const before = vendor.requests.length;
+  await a.signed({ event_id: "2", form_response: { answers: { email: "fay@shop.example" } } });
+  await route();
+  const [form] = vendor.requests.slice(before).flatMap((r) => r.body.batch ?? [r.body]);
+  expect(form).toMatchObject({ event: "Form Submitted", distinct_id: "a-fay", properties: { $geoip_disable: true } });
 });
 
 test("B59 a webhook field grants or denies its purpose on the profile, under the source's name, and gates what the profile's events reach", async () => {

@@ -167,6 +167,8 @@ export type DestinationModule<S = Record<string, unknown>> = {
   audience?: Audience<S>;
   server?: {
     batchSize: number;
+    // The most requests to have open with it at once, for a vendor that says. Sixteen when left out.
+    lanes?: number;
     // One result per payload, in order.
     send(payloads: unknown[], settings: S, ctx: SendContext): Promise<Result[]>;
     // For a vendor that takes a request now and says later what it did with it (B367). Each result's
@@ -191,7 +193,7 @@ export async function resultFromResponse(res: Response, now: () => Date = () => 
   }
   if (res.ok) return { ok: true, response: { status: res.status, body } };
   const retryable = res.status >= 500 || res.status === 408 || res.status === 429;
-  const after = res.status === 429 ? retryAfter(res.headers.get("retry-after"), now()) : undefined;
+  const after = res.status === 429 ? wait(res.headers, now()) : undefined;
   return {
     ok: false,
     retryable,
@@ -199,6 +201,9 @@ export async function resultFromResponse(res: Response, now: () => Date = () => 
     error: { message: vendorMessage(body) ?? `HTTP ${res.status}`, status: res.status, body },
   };
 }
+
+// When a vendor says to come back, by whichever name it says it: Retry-After, or Braze's or Brevo's own.
+const wait = (h: Headers, now: Date) => retryAfter(h.get("retry-after") ?? h.get("x-ratelimit-retry-after") ?? h.get("x-sib-ratelimit-reset"), now);
 
 // Seconds or an HTTP date.
 export function retryAfter(header: string | null, now: Date): Date | undefined {

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { defineDestination, resultFromResponse, type Audience, type DestinationModule, type ErasedId, type Erasure, type Result, type RoutedEvent, type SendContext } from "./destination.js";
 
 // D29: a tracked event as an engagement tool takes it. The person's email, phone and user id
-// come from the event, else from its profile, which delivery fills in (match.profile.always).
+// come from the event, else from its profile, which delivery fills in (match.profile).
 export type PersonEvent = { id: string; name: string; at: string; properties: Record<string, unknown>; email?: string; phone?: string; userId?: string };
 
 export function personEvent(e: RoutedEvent): PersonEvent | null {
@@ -29,12 +29,21 @@ export function personEvent(e: RoutedEvent): PersonEvent | null {
 // An event name as a tool that takes only letters, digits, _ and - wants it: Order Completed is order_completed.
 export const slug = (name: string, max: number) => name.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, max);
 
-// One request per payload, in order, each read the standard way (B31 to B33).
+// One request per payload, in order, each read the standard way (B31 to B33). One that isn't answered
+// keeps what those before it were told, and the rest wait, so nothing already taken is sent twice.
 export async function oneByOne(payloads: unknown[], ctx: SendContext, request: (p: any) => Promise<Response | Result>): Promise<Result[]> {
   const out: Result[] = [];
   for (const p of payloads) {
-    const r = await request(p);
-    out.push(r instanceof Response ? await resultFromResponse(r, ctx.now) : r);
+    let r: Result;
+    try {
+      const a = await request(p);
+      r = a instanceof Response ? await resultFromResponse(a, ctx.now) : a;
+    } catch (err) {
+      r = { ok: false, retryable: true, error: { message: `no answer: ${err instanceof Error ? err.message : String(err)}` } };
+    }
+    out.push(r);
+    const stop = !r.ok && (r.retryAfter || r.error.status === undefined || r.error.status === 429);
+    if (stop) return [...out, ...payloads.slice(out.length).map((): Result => ({ ...r }))];
   }
   return out;
 }
@@ -54,6 +63,7 @@ type Def<S> = {
   // an event cannot go, such as no email, else map makes its payload.
   events?: {
     batchSize: number;
+    lanes?: number;
     skip(e: PersonEvent, settings: S): string | undefined;
     map(e: PersonEvent, settings: S): unknown;
     send(payloads: unknown[], settings: S, ctx: SendContext): Promise<Result[]>;
@@ -78,7 +88,7 @@ export function defineAudience<S>({ events, ...d }: Def<S>): DestinationModule<S
         const p = personEvent(e);
         return p ? events.skip(p, s) : "only tracked events go to an engagement tool";
       },
-      server: { batchSize: events.batchSize, send: events.send },
+      server: { batchSize: events.batchSize, ...(events.lanes && { lanes: events.lanes }), send: events.send },
       match: { clickIds: [], cookies: [], profile: { ids: ["email", "phone", "user_id"] } },
     }),
     validate: () => [],

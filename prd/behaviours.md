@@ -630,9 +630,16 @@ payload a destination module produces. The tag is the build order step in
 - B189 [8] Each source shows its last successful run or webhook, records
   received, records rejected with reasons, and alerts after a configured
   silence.
+- B369 [8] Analytics tools get each event's campaign, the site before it and its session, by
+  the names their own reports read, and an event with no IP address is put nowhere.
+- B370 [11] A list in an engagement tool goes on syncing when a call changes nobody's place.
+- B371 [8] An order goes to an engagement tool in the form its own revenue is read from, and a
+  person's name, address and dates where its emails and segments look for them.
+- B372 [3] When a tool stops answering partway through, what it took before isn't sent again.
 - B210 [8] Two connector sources sending the same record id make two events.
   An event that names the person only by email, phone or a CRM id reaches a
-  vendor that keys on an id with the profile id.
+  vendor that keys on an id with the person's own user or visitor id, so a sale
+  joins the visit before it, or the profile id when they have neither.
 
 ## Activation
 

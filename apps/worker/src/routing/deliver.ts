@@ -112,7 +112,7 @@ async function deliverTo(deps: DeliverDeps, to: To, limit: number): Promise<numb
   const size = Math.min(MOST_CLAIMED, batchSize * Math.ceil(CLAIM / batchSize));
   let done = 0;
   // An app's writes depend on what was written before them, so they go one after another (B187).
-  const lanes = module?.app ? 1 : LANES;
+  const lanes = module?.app ? 1 : (module?.server?.lanes ?? LANES);
   const lane = async () => {
     while (done < limit && !STOPPING.has(deps)) {
       const n = await deliverSome(deps, to, size);
@@ -241,9 +241,9 @@ async function sendAll(deps: DeliverDeps, group: Due[], now: Date): Promise<{ ou
   for (const [n, d] of group.entries()) {
     // receivedAt as Segment names it, for vendors that need a time when the event has none.
     // A connector's event may name the person only by email or a CRM id. Vendors that key on an
-    // id get the profile's, the same one for every event of that person (D27).
+    // id get the person's own, else the profile's, the same one for every event of theirs (D27, B210).
     const sent = bodies[n]!;
-    const named = sent["userId"] || sent["anonymousId"] || !d.profileId ? sent : { ...sent, anonymousId: d.profileId };
+    const named = sent["userId"] || sent["anonymousId"] || !d.profileId ? sent : { ...sent, ...ownId(module, sent, d.profileId) };
     // An event no browser collected got here on what the person chose before (B58), which an ad tool asks for.
     const body = module.category === "ads" && dest.purposes.length && noBrowserConsent(named) ? { ...named, context: { ...(named["context"] as object), consent: { purposes: dest.purposes } } } : named;
     const from = (sent["context"] as { connector?: { name?: string; account?: string } } | undefined)?.connector;
@@ -309,7 +309,7 @@ async function sendAll(deps: DeliverDeps, group: Due[], now: Date): Promise<{ ou
       const lane = async () => {
         for (let n = next++; n < chunk.length; n = next++) results[n] = late() ? undefined : (await send([chunk[n]!.payload]))[0];
       };
-      await Promise.all(Array.from({ length: module.app ? 1 : LANES }, lane));
+      await Promise.all(Array.from({ length: module.app ? 1 : (module.server.lanes ?? LANES) }, lane));
       if (late()) back.push(...chunk.filter((_, n) => !results[n]).map((c) => c.d));
     }
     let until: Date | undefined;
@@ -339,6 +339,14 @@ async function sendAll(deps: DeliverDeps, group: Due[], now: Date): Promise<{ ou
     if (back.length) return { outcomes, back: rest };
   }
   return { outcomes };
+}
+
+// The id a tool that keeps people by one knows someone by, for an event that came with none, such as a
+// sale from a payment app. By the profile's when they have no other.
+function ownId(module: DestinationModule<any>, e: RoutedEvent, profile: string): { userId: string } | { anonymousId: string } {
+  const has = (type: string) => (module.match?.profile?.ids.includes(type) ? ((e["context"] as { externalIds?: { type: string; id: string }[] } | undefined)?.externalIds ?? []).find((x) => x.type === type)?.id : undefined);
+  const userId = has("user_id");
+  return userId ? { userId } : { anonymousId: has("anonymous_id") ?? profile };
 }
 
 // Whether a vendor turned the key away and not the event.

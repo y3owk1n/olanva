@@ -22,7 +22,7 @@ const KEY = "pk_0123456789abcdefghij0123456789";
 // Klaviyo's API as its docs describe it (prd/research/engagement-klaviyo-customerio-braze.md):
 // lists of profile ids, a bulk import that adds by email, lookups by email, deletion jobs.
 function fakeKlaviyo() {
-  const profiles = new Map<string, { id: string; email: string; properties: Record<string, unknown> }>();
+  const profiles = new Map<string, { id: string; email: string; own: Record<string, unknown>; properties: Record<string, unknown> }>();
   const lists = new Map<string, { name: string; members: Set<string> }>();
   const calls: { method: string; path: string; body?: any }[] = [];
   const fetch: typeof globalThis.fetch = async (input, init) => {
@@ -46,8 +46,10 @@ function fakeKlaviyo() {
     if (url.pathname === "/api/profile-bulk-import-jobs") {
       const list = lists.get(body.data.relationships.lists.data[0].id)!;
       for (const { attributes: a } of body.data.attributes.profiles.data) {
-        const p = profiles.get(a.email) ?? { id: `P${profiles.size + 1}`, email: a.email, properties: {} };
-        Object.assign(p.properties, a.properties ?? {});
+        const p = profiles.get(a.email) ?? { id: `P${profiles.size + 1}`, email: a.email, own: {}, properties: {} };
+        const { email: _, properties, ...own } = a;
+        Object.assign(p.properties, properties ?? {});
+        Object.assign(p.own, own);
         profiles.set(a.email, p);
         list.members.add(p.id);
       }
@@ -64,7 +66,7 @@ function fakeKlaviyo() {
       return new Response(null, { status: 204 });
     }
     if (url.pathname === "/api/data-privacy-deletion-jobs") {
-      const p = profiles.get(body.data.attributes.profile.data.attributes.email);
+      const p = [...profiles.values()].find((x) => x.id === body.data.attributes.profile.data.id);
       if (p) {
         profiles.delete(p.email);
         for (const l of lists.values()) l.members.delete(p.id);
@@ -103,8 +105,8 @@ test("B190 an audience synced to Klaviyo adds and removes members as they join a
   ]);
   await s.run();
   expect(k.members("Recent buyers")).toEqual(["bo@shop.example", "jo@shop.example"]);
-  // Only the traits the destination chose, as the profile keeps them.
-  expect(k.profiles.get("jo@shop.example")!.properties).toEqual({ first_name: "Jo", plan: "pro" });
+  // Only the traits the destination chose, with the name where an email's {{ first_name }} finds it.
+  expect(k.profiles.get("jo@shop.example")).toMatchObject({ own: { first_name: "Jo" }, properties: { plan: "pro" } });
   expect((await s.audiences())[0].destinations[0]).toMatchObject({ destination: "klaviyo", vendor: { status: "synced" }, lastError: null });
 
   // A changed trait goes out for that person only.
@@ -114,7 +116,7 @@ test("B190 an audience synced to Klaviyo adds and removes members as they join a
   s.clock.now += 20 * 60_000;
   await s.run();
   expect(imports().slice(before).flatMap((c) => c.body.data.attributes.profiles.data.map((p: any) => p.attributes.email))).toEqual(["jo@shop.example"]);
-  expect(k.profiles.get("jo@shop.example")!.properties).toEqual({ first_name: "Jo", plan: "max" });
+  expect(k.profiles.get("jo@shop.example")!.properties).toEqual({ plan: "max" });
 
   // Bo withdraws marketing and leaves the list. Their Klaviyo profile stays.
   await s.collect([person("bo", {}, consent("analytics"))]);
@@ -203,8 +205,8 @@ function fakeBraze(refuse = new Set<string>()): Tool {
       return Response.json({ message: "success", attributes_processed: body.attributes.length - errors.length, ...(errors.length && { errors }) }, { status: 201 });
     }
     if (url.pathname === "/users/delete") {
-      for (const { email } of body.email_addresses) people.delete(email);
-      return Response.json({ message: "success", deleted: body.email_addresses.length }, { status: 201 });
+      for (const { email } of body.email_addresses ?? []) people.delete(email);
+      return Response.json({ message: "success", deleted: (body.email_addresses ?? body.external_ids).length }, { status: 201 });
     }
     return Response.json({ message: `unexpected ${url.pathname}` }, { status: 404 });
   };
@@ -239,6 +241,8 @@ function fakeBrevo(): Tool {
     if (change) {
       const list = lists.get(Number(change[1]))!;
       const known = body.emails.filter((e: string) => people.has(e));
+      // As the real one does, though its docs don't say it.
+      if (!known.some((e: string) => list.emails.has(e) !== (change[2] === "add"))) return Response.json({ code: "invalid_parameter", message: `Contact already ${change[2] === "add" ? "in list" : "removed from list"} and/or does not exist` }, { status: 400 });
       for (const e of known) change[2] === "add" ? list.emails.add(e) : list.emails.delete(e);
       return Response.json({ contacts: { success: known, failure: body.emails.filter((e: string) => !people.has(e)) } }, { status: 201 });
     }
@@ -251,8 +255,9 @@ function fakeBrevo(): Tool {
         people.delete(email);
         for (const l of lists.values()) l.emails.delete(email);
       } else {
-        expect(Object.keys(body)).toEqual(["attributes"]);
-        Object.assign(people.get(email)!, body.attributes);
+        expect(["attributes", "listIds"]).toEqual(expect.arrayContaining(Object.keys(body)));
+        Object.assign(people.get(email)!, body.attributes ?? {});
+        for (const id of body.listIds ?? []) lists.get(id)!.emails.add(email);
       }
       return new Response(null, { status: 204 });
     }
@@ -487,4 +492,31 @@ test("B190 a person Braze refuses is left out and tried again, and the rest of t
   await s.run();
   expect(tries).toBe(2);
   expect((await s.audiences())[0].destinations[0]).toMatchObject({ vendor: { detail: { skipped: 1 } }, lastError: null });
+});
+
+test("B370 a Brevo list goes on syncing, day after day, when most of it is there already", async () => {
+  const v = fakeBrevo();
+  v.people.set("cy@shop.example", {});
+  const s = await shop(
+    h,
+    { destinations: { tool: { module: "brevo", connection: "tool", settings: {}, purposes: ["marketing"] } }, audiences: { buyers: { name: "Recent buyers", rule: buyers, destinations: ["tool"] } } },
+    { tool: { module: "brevo", secrets: { apiKey: "xkeysib-0123456789abcdef" } } },
+    v.fetch,
+  );
+  expect((await s.publish()).status).toBe(200);
+  const error = async () => (await s.audiences())[0].destinations[0].lastError;
+  // Di isn't in Brevo, and is tried again each time.
+  await s.collect([...s.shopper("jo", "jo@shop.example", ads, [2]), ...s.shopper("di", "di@shop.example", ads, [2])]);
+  await s.run();
+  s.clock.now += 20 * 60_000;
+  await s.run();
+  expect([v.members(), await error()]).toEqual([["jo@shop.example"], null]);
+  // A day later everyone is sent again, and someone new still gets there.
+  s.clock.now += 25 * 3_600_000;
+  await s.run();
+  expect(await error()).toBeNull();
+  await s.collect(s.shopper("cy", "cy@shop.example", ads, [1]));
+  s.clock.now += 20 * 60_000;
+  await s.run();
+  expect([v.members(), await error()]).toEqual([["cy@shop.example", "jo@shop.example"], null]);
 });

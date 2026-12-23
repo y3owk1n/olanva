@@ -40,7 +40,7 @@ export const destinationShape = z.object({
   fields,
   refined: z.boolean(),
   errors: z.array(z.object({ field: word.optional(), fix: z.string().max(1000) })).max(200),
-  server: z.object({ plain: z.object({ batchSize: z.number().int().min(1).max(10_000) }), has: has("send").refine((l) => l.length === 1, "its server part has no send") }).optional(),
+  server: z.object({ plain: z.object({ batchSize: z.number().int().min(1).max(10_000), lanes: z.number().int().min(1).max(16).optional() }), has: has("send").refine((l) => l.length === 1, "its server part has no send") }).optional(),
   audience: z
     .object({
       plain: z.object({

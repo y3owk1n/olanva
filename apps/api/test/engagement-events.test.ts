@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { asSystem } from "@olanva/db";
+import { catalogue } from "@olanva/destinations";
 import { deliverDue } from "@olanva/worker";
 import { harness } from "./harness.js";
 import { ads, shop } from "./shop.js";
@@ -133,7 +134,7 @@ function dittofeed(): Fake {
 }
 
 const tools = [
-  { name: "Klaviyo", module: "klaviyo", settings: {}, secrets: { apiKey: "pk_0123456789abcdefghij0123456789" }, fake: klaviyo, by: "jo@shop.example", as: "Order Completed", key: "jo-order", cy: "sent", di: "sent", anon: "no email, phone or user id to find the person in Klaviyo by" },
+  { name: "Klaviyo", module: "klaviyo", settings: {}, secrets: { apiKey: "pk_0123456789abcdefghij0123456789" }, fake: klaviyo, by: "jo@shop.example", as: "Placed Order", key: "jo-order", cy: "sent", di: "sent", anon: "no email, phone or user id to find the person in Klaviyo by" },
   { name: "Customer.io", module: "customerio", settings: {}, secrets: { apiKey: "sk_us_secret0123" }, fake: customerio, by: "u-jo", as: "Order Completed", key: /^[0-9A-HJKMNP-TV-Z]{26}$/, cy: "sent", di: "skipped: no user id. Customer.io gets events by the id people have there", anon: "no user id. Customer.io gets events by the id people have there" },
   { name: "Braze", module: "braze", settings: { instance: "https://rest.fra-01.braze.eu" }, secrets: { apiKey: "braze-key-0123456789abcdef" }, fake: braze, by: "u-jo", as: "Order Completed", cy: "sent", di: "sent", anon: "no user id or email to find the person in Braze by" },
   { name: "Mailchimp", module: "mailchimp", settings: { audienceId: "a1b2c3" }, secrets: { apiKey: "0123456789abcdef0123456789abcdef-us21" }, fake: mailchimp, by: "jo@shop.example", as: "order_completed", cy: "skipped: not in the Mailchimp audience", di: "skipped: not in the Mailchimp audience", anon: "no email to find the person in Mailchimp by" },
@@ -236,4 +237,55 @@ test("B213 an event Klaviyo took but whose answer was lost is sent again with th
   await s.deliver();
   expect(await s.outcomes()).toEqual([["jo-order", "sent"]]);
   expect(fake.seen.map((x) => x.key)).toEqual(["jo-order"]);
+});
+
+test("B371 an order reaches Klaviyo with its currency and Braze as its own order event, which their revenue is read from", async () => {
+  const order = { type: "track", event: "Order Completed", messageId: "jo-order", userId: "u-jo", timestamp: "2026-12-01T10:00:00.000Z", context: { ...ads, traits: { email: "jo@shop.example" } }, properties: { order_id: "o-1", value: 40, currency: "eur", products: [{ product_id: "sku-1", name: "Sock", price: 20, quantity: 2 }] } };
+  const made = (module: string, settings: object) => catalogue[module]!.map(order as never, settings) as any;
+  expect(made("klaviyo", {}).data.attributes).toMatchObject({ value: 40, value_currency: "EUR", metric: { data: { attributes: { name: "Placed Order" } } } });
+  expect(made("braze", {})).toMatchObject({ name: "ecommerce.order_placed", properties: { order_id: "o-1", total_value: 40, currency: "EUR", source: "web", products: [{ product_id: "sku-1", product_name: "Sock", variant_id: "sku-1", quantity: 2, price: 20 }] } });
+  // One that doesn't say what was bought goes by its own name.
+  expect((catalogue["braze"]!.map({ ...order, properties: { value: 40, currency: "EUR" } } as never, {}) as any).name).toBe("Order Completed");
+  expect((catalogue["customerio"]!.map({ ...order, properties: { renews: "2026-12-31T00:00:00.000Z", plan: "pro" } } as never, {}) as any).body.data).toEqual({ renews: 1798675200, plan: "pro" });
+});
+
+test("B372 what a tool took before it stopped answering isn't sent to it again", async () => {
+  const seen: string[] = [];
+  let down = true;
+  const vendor: typeof fetch = async (input, init) => {
+    if (init?.method === "GET") return Response.json({ email: "jo@shop.example" });
+    const name = JSON.parse(String(init!.body)).event_properties.n as string;
+    if (name === "3" && down) throw new Error("socket hang up");
+    seen.push(name);
+    return new Response(null, { status: 204 });
+  };
+  const s = await setup(tools.find((t) => t.module === "brevo")!, { fetch: vendor, seen: [], messageable: () => [] });
+  await s.collect(["1", "2", "3", "4"].map((n) => ({ type: "track", event: "Order Completed", messageId: `n-${n}`, userId: "u-jo", properties: { n }, context: { ...ads, traits: { email: "jo@shop.example" } } })));
+  await s.deliver();
+  expect(await s.outcomes()).toEqual([["n-1", "sent"], ["n-2", "sent"], ["n-3", "retrying"], ["n-4", "retrying"]]);
+  down = false;
+  s.clock.now += 3_600_000;
+  await s.deliver();
+  expect(seen.sort()).toEqual(["1", "2", "3", "4"]);
+});
+
+test("B90 a person a tool may know by something other than an email is erased there by it too", async () => {
+  const people = [{ type: "user_id", value: "u-jo", key: "k1" }, { type: "phone", value: "+60123456789", key: "k2" }, { type: "profile", value: "p-1", key: "p-1" }];
+  const asked = async (module: string, settings: object) => {
+    const calls: [string, unknown][] = [];
+    const vendor: typeof fetch = async (input, init) => {
+      const url = new URL(String(input));
+      calls.push([url.pathname + (url.searchParams.get("filter") ?? url.searchParams.get("distinct_id") ?? ""), json(init)]);
+      return Response.json(url.pathname === "/api/profiles" ? { data: [{ id: "KP" }] } : { results: [{ id: "PH", tracking_id: "1" }] });
+    };
+    const report = await catalogue[module]!.erase!(people as never, settings, { fetch: vendor, now: () => new Date() });
+    return { calls, status: report.status };
+  };
+  expect(await asked("braze", { instance: "https://rest.fra-01.braze.eu", apiKey: "k" })).toEqual({ status: "requested", calls: [["/users/delete", { external_ids: ["u-jo"] }]] });
+  expect((await asked("customerio", { apiKey: "k" })).calls).toEqual([["/api/v1/customers/u-jo/suppress", undefined]]);
+  expect((await asked("amplitude", { apiKey: "k", secretKey: "s", region: "us" })).calls).toEqual([["/api/2/deletions/users", { user_ids: ["u-jo"], requester: "olanva", ignore_invalid_id: "True" }]]);
+  expect((await asked("klaviyo", { apiKey: "k" })).calls.map(([path]) => path)).toEqual(['/api/profilesany(phone_number,["+60123456789"])', '/api/profilesany(external_id,["u-jo"])', "/api/data-privacy-deletion-jobs"]);
+  // By the profile, as a sale with no other id went there under it.
+  expect((await asked("mixpanel", { host: "https://api.mixpanel.com", token: "t", gdprToken: "g" })).calls[0]![1]).toMatchObject({ distinct_ids: ["u-jo", "$device:p-1"] });
+  expect((await asked("posthog", { host: "https://eu.i.posthog.com", projectId: "1", personalApiKey: "k" })).calls.map(([path]) => path)).toContain("/api/projects/1/persons/p-1");
 });

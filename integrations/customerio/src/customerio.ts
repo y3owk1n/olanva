@@ -33,6 +33,14 @@ async function call(url: string, init: { method?: string; json?: unknown }, s: S
 const emails = (members: Member[]) => [...new Set(members.flatMap((m) => m.email ?? []))];
 const segment = (s: Settings, list: string, action: "add_customers" | "remove_customers") => `${hosts(s).track}/api/v1/segments/${encodeURIComponent(list)}/${action}?id_type=email`;
 
+// Customer.io compares dates in segments only as seconds since 1970, and takes text for text.
+const DATE = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2}))?$/;
+function dated<T>(v: T): T {
+  if (typeof v === "string") return (DATE.test(v) && !Number.isNaN(Date.parse(v)) ? Math.floor(Date.parse(v) / 1000) : v) as T;
+  if (Array.isArray(v)) return v.map(dated) as T;
+  return v && typeof v === "object" ? (Object.fromEntries(Object.entries(v).map(([k, x]) => [k, dated(x)])) as T) : v;
+}
+
 // Customer.io dedupes an event by a ULID. Ours is made from the event's time and id, so the same
 // event always has the same one.
 const CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
@@ -81,7 +89,7 @@ export const customerio = defineAudience<Settings>({
     },
     async add(list, members, s, ctx) {
       for (const m of members) {
-        const traits = allowed(m.traits, RESERVED);
+        const traits = dated(allowed(m.traits, RESERVED));
         if (!Object.keys(traits).length) continue;
         for (const email of m.email ?? []) await call(`${hosts(s).track}/api/v1/customers/${encodeURIComponent(email)}`, { method: "PUT", json: { ...traits, _update: true } }, s, ctx.fetch);
       }
@@ -98,7 +106,7 @@ export const customerio = defineAudience<Settings>({
     batchSize: 50,
     // The path takes an email as well as an id, so a user id that is an email could make a person to email.
     skip: (e) => (!e.userId ? "no user id. Customer.io gets events by the id people have there" : e.userId.includes("@") ? "the user id is an email, which Customer.io could make a new person from" : undefined),
-    map: (e) => ({ id: e.userId, body: { name: e.name, id: ulid(e.at, e.id), timestamp: Math.floor(Date.parse(e.at) / 1000), data: allowed(e.properties, EVENT_RESERVED) } }),
+    map: (e) => ({ id: e.userId, body: { name: e.name, id: ulid(e.at, e.id), timestamp: Math.floor(Date.parse(e.at) / 1000), data: dated(allowed(e.properties, EVENT_RESERVED)) } }),
     send: (payloads, s, ctx) =>
       oneByOne(payloads, ctx, (p) =>
         ctx.fetch(`${hosts(s).track}/api/v1/customers/${encodeURIComponent(p.id)}/events`, {
@@ -111,7 +119,9 @@ export const customerio = defineAudience<Settings>({
   },
   async erase(people, s, ctx) {
     const list = [...new Set(people.filter((p) => p.type === "email" && p.value).map((p) => p.value.trim().toLowerCase()))];
-    for (const email of list) await call(`${hosts(s).track}/api/v1/customers/${encodeURIComponent(email)}/suppress`, { method: "POST" }, s, ctx.fetch);
-    return list.length ? { status: "requested", message: "Customer.io deletes and suppresses the person in the background, with no way to check" } : { status: "confirmed", message: "no email to delete by" };
+    // Events go by user id, which may be all Customer.io has them by.
+    for (const p of people) if (p.type === "user_id" && p.value && !list.includes(p.value)) list.push(p.value);
+    for (const id of list) await call(`${hosts(s).track}/api/v1/customers/${encodeURIComponent(id)}/suppress`, { method: "POST" }, s, ctx.fetch);
+    return list.length ? { status: "requested", message: "Customer.io deletes and suppresses the person in the background, with no way to check" } : { status: "confirmed", message: "no email or user id to delete by" };
   },
 });

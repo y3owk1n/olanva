@@ -96,6 +96,8 @@ export const mailchimp = defineAudience<Settings>({
   // member, so such a person is skipped. Its event names are short and its values strings.
   events: {
     batchSize: 50,
+    // It takes ten connections at once for each account, and may shut out one that opens more.
+    lanes: 4,
     skip: (e) => (!e.email ? "no email to find the person in Mailchimp by" : slug(e.name, 30).length < 2 ? "Mailchimp needs an event name of 2 letters or more" : undefined),
     map: (e) => ({
       email: e.email,
@@ -109,7 +111,10 @@ export const mailchimp = defineAudience<Settings>({
           body: JSON.stringify(p.body),
           ...(ctx.signal && { signal: ctx.signal }),
         });
-        return res.status === 404 ? { ok: true, skipped: "not in the Mailchimp audience" } : res;
+        if (res.status === 404) return { ok: true, skipped: "not in the Mailchimp audience" };
+        // Mailchimp throttles with a 403 that says nothing, where one of its own says why.
+        if (res.status === 403 && !/json/.test(res.headers.get("content-type") ?? "")) return { ok: false, retryable: true, retryAfter: new Date(ctx.now().getTime() + 60_000), error: { message: "Mailchimp asked to slow down", status: 403 } };
+        return res;
       }),
   },
   async erase(people, s, ctx) {

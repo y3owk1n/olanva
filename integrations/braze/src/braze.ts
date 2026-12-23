@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { allowed, body, defineAudience, flag, traitsSetting } from "@olanva/plugin-kit/engagement";
+import { allowed, body, defineAudience, flag, traitsSetting, type PersonEvent } from "@olanva/plugin-kit/engagement";
+import { commerce } from "@olanva/plugin-kit/standard";
 import { resultFromResponse, type Result } from "@olanva/plugin-kit";
 
 // Braze has no list API a self-hosted tool may use, so each audience is a boolean custom
@@ -45,6 +46,26 @@ async function call(path: string, json: unknown, s: Settings, fetcher: typeof fe
 
 // Names an event's properties cannot take (B4).
 const EVENT_RESERVED = ["time", "event_name"];
+
+// An order as Braze's own ecommerce events, which its revenue and lifetime value are read from. It needs what was
+// bought, so one that doesn't say goes by its own name (recommended events, read 2026-12-23).
+const SALES: Record<string, string> = { "Order Completed": "ecommerce.order_placed", "Order Refunded": "ecommerce.order_refunded" };
+function sale(e: PersonEvent): { name: string; properties: Record<string, unknown> } | undefined {
+  const name = SALES[e.name];
+  const c = commerce(e.properties);
+  const products = c.products.filter((p) => p.id && p.price !== undefined);
+  if (!name || !c.orderId || c.value === undefined || !c.currency || !products.length) return undefined;
+  return {
+    name,
+    properties: {
+      order_id: c.orderId,
+      total_value: c.value,
+      currency: c.currency,
+      source: "web",
+      products: products.map((p) => ({ product_id: p.id, product_name: p.name ?? p.id, variant_id: p.id, quantity: p.quantity ?? 1, price: p.price })),
+    },
+  };
+}
 
 const failure = (e: any) => new Error(`Braze: ${e?.type ?? JSON.stringify(e)}`);
 
@@ -102,9 +123,8 @@ export const braze = defineAudience<Settings>({
     skip: (e) => (e.userId || e.email ? undefined : "no user id or email to find the person in Braze by"),
     map: (e) => ({
       ...(e.userId ? { external_id: e.userId } : { email: e.email }),
-      name: e.name,
+      ...(sale(e) ?? { name: e.name, properties: allowed(Object.fromEntries(Object.entries(e.properties).filter(([k]) => !k.startsWith("$"))), EVENT_RESERVED) }),
       time: e.at,
-      properties: allowed(Object.fromEntries(Object.entries(e.properties).filter(([k]) => !k.startsWith("$"))), EVENT_RESERVED),
       _update_existing_only: true,
     }),
     async send(payloads, s, ctx): Promise<Result[]> {
@@ -128,12 +148,16 @@ export const braze = defineAudience<Settings>({
   },
   async erase(people, s, ctx) {
     const list = [...new Set(people.filter((p) => p.type === "email" && p.value).map((p) => p.value.trim().toLowerCase()))];
-    for (let i = 0; i < list.length; i += 50) {
-      const b = await call("/users/delete", { email_addresses: list.slice(i, i + 50).map((email) => ({ email, prioritization: ["unidentified", "most_recently_updated"] })) }, s, ctx.fetch);
+    // Events go by user id, so someone with no email here can still be there.
+    const ids = [...new Set(people.filter((p) => p.type === "user_id" && p.value).map((p) => p.value))];
+    const send = async (json: unknown) => {
+      const b = await call("/users/delete", json, s, ctx.fetch);
       if (b?.errors?.length) throw failure(b.errors[0]);
-    }
-    return list.length
+    };
+    for (let i = 0; i < ids.length; i += 50) await send({ external_ids: ids.slice(i, i + 50) });
+    for (let i = 0; i < list.length; i += 50) await send({ email_addresses: list.slice(i, i + 50).map((email) => ({ email, prioritization: ["unidentified", "most_recently_updated"] })) });
+    return list.length || ids.length
       ? { status: "requested", message: "Braze deletes one profile per email, within minutes, with no way to check. Delete any duplicates in Braze" }
-      : { status: "confirmed", message: "no email to delete by" };
+      : { status: "confirmed", message: "no email or user id to delete by" };
   },
 });

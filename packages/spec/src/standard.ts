@@ -86,3 +86,17 @@ export function offlineOf(body: Record<string, unknown>): Offline | undefined {
   const v = (body["context"] as { offline?: unknown } | undefined)?.offline;
   return v === "store" || v === "phone" || v === "other" ? v : undefined;
 }
+
+// How the visit an event is part of came, as analytics tools read it: its campaign's own tags, the site
+// before it and the session it is in.
+export type VisitOf = { utm: Record<string, string>; host?: string; referrer?: string; referringDomain?: string; session?: { id: string; startedAt: number } };
+export function visitOf(e: Record<string, any>): VisitOf {
+  const ctx = (e["context"] ?? {}) as Record<string, any>;
+  const utm: Record<string, string> = {};
+  for (const [k, v] of Object.entries((ctx["campaign"] ?? {}) as Record<string, unknown>)) if (str(v) && /^(name|source|medium|term|content)$/.test(k)) utm[k === "name" ? "utm_campaign" : `utm_${k}`] = str(v)!;
+  const host = (v: unknown) => (typeof v === "string" && URL.canParse(v) ? new URL(v).host : undefined);
+  const referrer = str(ctx["page"]?.["referrer"]);
+  const started = Date.parse(String(ctx["session"]?.["startedAt"] ?? ""));
+  const found = { host: host(ctx["page"]?.["url"]), referrer, referringDomain: host(referrer), session: str(ctx["session"]?.["id"]) && !Number.isNaN(started) ? { id: ctx["session"]["id"] as string, startedAt: started } : undefined };
+  return { utm, ...(Object.fromEntries(Object.entries(found).filter(([, v]) => v)) as Omit<VisitOf, "utm">) };
+}
