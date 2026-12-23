@@ -52,6 +52,11 @@ orders_stop() {
   wait
   read -r sent missed <"$box/count"
 }
+# As docs/operations.md says.
+upgrade() {
+  { docker compose run --rm -T setup </dev/null && docker compose up -d; } >"$box/said" 2>&1 || { cat "$box/said"; return 1; }
+  ready
+}
 link() { docker compose logs --no-log-prefix setup | sed -n 's/.*start#\([0-9A-Z-]*\).*/\1/p' | tail -1; }
 
 if [ $# -gt 0 ]; then new=$1; else
@@ -88,38 +93,43 @@ shows "$ws" 11111111-1111-4111-8111-111111111111
 right "$last runs, with an order in it"
 
 # 2. The upgrade, with orders coming in all the while.
-orders_start
 export OLANVA_IMAGE=$new
 cp "$code/deploy/compose.yaml" .
-docker compose up -d --quiet-pull 2>"$box/said" || { cat "$box/said"; wrong "the upgrade didn't start"; }
-ready
+orders_start
+upgrade || wrong "the upgrade didn't work"
 orders_stop
 sign_in "$password"
 shows "$ws" 11111111-1111-4111-8111-111111111111
 order "$key" 22222222-2222-4222-8222-222222222222 || wrong "an order after the upgrade wasn't taken"
 shows "$ws" 22222222-2222-4222-8222-222222222222
-right "it upgrades from $last, keeping everything ($sent orders taken meanwhile, $missed missed while it restarted)"
+right "it upgrades from $last, keeping everything ($sent orders taken meanwhile, $missed missed as everything restarted)"
 
-# 3. Its keys are kept, so it no longer needs them in .env.
-rm -f .env
-docker compose up -d 2>"$box/said" || { cat "$box/said"; wrong "it needs its .env"; }
-ready
+# 3. The next upgrade, with a setting changed as a new version would. Its keys are kept, so .env has none.
+echo OLANVA_SESSION_HOURS=100 >.env
+orders_start
+docker compose run --rm -T setup >"$box/said" 2>&1 </dev/null || { cat "$box/said"; wrong "it needs the keys in its .env"; }
+orders_stop
+[ "$sent" -gt 0 ] && [ "$missed" = 0 ] || wrong "it took $sent orders as the database changed, and missed $missed"
+orders_start
+upgrade || wrong "the next upgrade didn't work"
+orders_stop
 sign_in "$password"
 docker compose run --rm -T keys show </dev/null 2>/dev/null | grep -q '^OLANVA_SECRET_KEY=.' || wrong "the keys can't be shown for a backup"
-right "it keeps its own keys"
+right "it keeps its own keys, and misses no order until it restarts ($missed then, of $((sent + missed)))"
 
 # 4. An upgrade that fails leaves what ran before running.
 docker compose exec -T postgres pg_dump -U olanva -Fc olanva >olanva.dump </dev/null
-db() { docker compose exec -T postgres psql -U olanva -qtAc "$1" </dev/null; }
-before=$(docker compose ps -q api)
-db "insert into drizzle.__drizzle_migrations (hash, created_at) values ('later', 9999999999999)"
+before=$(docker compose ps -q ingest api worker)
+docker compose exec -T postgres psql -U olanva -qtA </dev/null \
+  -c "insert into drizzle.__drizzle_migrations (hash, created_at) values ('later', 9999999999999)"
+echo OLANVA_SESSION_HOURS=99 >.env
 orders_start
-! OLANVA_SESSION_HOURS=100 docker compose up -d >"$box/said" 2>&1 || wrong "an older version started on a newer database"
+! upgrade >/dev/null || wrong "an older version started on a newer database"
 sleep 1
 orders_stop
-docker compose logs --no-log-prefix setup | grep -q "A newer Olanva has used this database" || wrong "it didn't say why"
-[ "$(docker compose ps -q api)" = "$before" ] || wrong "it replaced what was running"
-[ "$sent" -gt 0 ] && [ "$missed" = 0 ] || wrong "it took $sent orders meanwhile and missed $missed"
+grep -q "A newer Olanva has used this database" "$box/said" || wrong "it didn't say why"
+[ "$(docker compose ps -q ingest api worker)" = "$before" ] || wrong "it replaced what was running"
+[ "$sent" -gt 0 ] && [ "$missed" = 0 ] || wrong "it took $sent orders meanwhile, and missed $missed"
 right "one that can't go on leaves what ran before running ($sent orders taken meanwhile, none missed)"
 
 # 5. Going back, as docs/operations.md says.
