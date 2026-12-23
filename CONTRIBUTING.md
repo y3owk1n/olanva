@@ -2,6 +2,7 @@
 
 Olanva is in alpha, and its shape still changes. Open an issue before a large
 change. Report a security problem [in private](SECURITY.md) instead.
+Be kind. The [code of conduct](CODE_OF_CONDUCT.md) applies everywhere here.
 
 ## 1. Get it running
 
@@ -39,7 +40,8 @@ Use [oku](https://github.com/y3owk1n/oku)? `oku sync` and `oku allow` give you t
 
 ## 2. Make a change
 
-Good ones to start with:
+[Some are waiting for someone](https://github.com/y3owk1n/olanva/issues?q=is%3Aopen+label%3A%22good+first+issue%22%2C%22help+wanted%22).
+Others that are good to start with:
 
 - **Say something better.** A word in the console or the docs that made you stop.
 - **Add a tool.** `pnpm new-tool acme "Acme"` makes its folder, and [plugins](docs/plugins.md) says

@@ -5,6 +5,9 @@
 
 # Olanva
 
+[![Checks](https://github.com/y3owk1n/olanva/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/y3owk1n/olanva/actions/workflows/check.yml)
+[![Licence](https://img.shields.io/github/license/y3owk1n/olanva)](LICENSE)
+
 **Know which marketing made the sale. Even weeks later.**
 
 Olanva is open source marketing attribution that also feeds your ad tools. It
