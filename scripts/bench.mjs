@@ -226,6 +226,9 @@ const send = async () => {
       headers: {
         origin: "https://shop.example",
         "content-type": "application/json",
+        // A browser's name, as one that calls itself a script is a bot and counts for nothing (B315).
+        "user-agent":
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.1 Safari/605.1.15",
         cookie: `ol_id=${encodeOlId({ a: `anon-${n}` })}; ol_consent=${encodeOlConsent({ p: consent.purposes, t: Date.now(), cv: "1" })}`,
       },
       body,

@@ -125,11 +125,11 @@ if (!full) {
       select $1::uuid, $2::uuid, 'e' || g, at, case when k < 60 then 'page' else 'track' end, nm, 'a' || n, case when nm = 'Order Completed' then 'o' || g end, 1, ${pid("n")}, k >= 60,
         jsonb_strip_nulls(jsonb_build_object('type', case when k < 60 then 'page' else 'track' end, 'event', nm, 'messageId', 'e' || g, 'anonymousId', 'a' || n, 'timestamp', at,
           'properties', case when nm = 'Order Completed' then jsonb_build_object('order_id', 'o' || g, 'value', 20 + g % 180, 'currency', case when g % 9 = 0 then 'MYR' else 'USD' end, 'products', jsonb_build_array(jsonb_build_object('id', 'sku' || g % 300, 'price', 20, 'quantity', 1))) else jsonb_build_object('path', '/p/' || g % 300) end,
-          'context', jsonb_build_object('consent', jsonb_build_object('purposes', array['analytics','marketing']), 'session', jsonb_build_object('id', 's' || n || '-' || g % 3, 'startedAt', at - interval '5 minutes'), 'page', jsonb_build_object('url', 'https://shop.example/p/' || g % 300, 'referrer', case when g % 4 = 0 then 'https://www.google.com/' end),
-            'campaign', case when g % 3 = 0 then jsonb_build_object('source', (array['google','facebook','newsletter'])[1 + g % 3], 'medium', (array['cpc','paid','email'])[1 + g % 3], 'name', 'c' || g % 40) end)))
+          'context', jsonb_build_object('consent', jsonb_build_object('purposes', array['analytics','marketing']), 'session', jsonb_build_object('id', 's' || n || '-' || g % 3, 'startedAt', at - interval '5 minutes'), 'page', jsonb_build_object('url', 'https://shop.example/p/' || g % 300, 'referrer', case when v % 4 = 0 then 'https://www.google.com/' end),
+            'campaign', case when v % 5 < 2 then jsonb_build_object('source', (array['google','facebook','newsletter'])[1 + v % 3], 'medium', (array['cpc','paid','email'])[1 + v % 3], 'name', 'c' || v % 40) end)))
       from (
         -- Six events a visit, a visit after the other, more of them by a few who come often.
-        select g, n, base + ((g - 1) % 6) * interval '40 seconds' as at, g % 100 as k, case when g % 100 >= 98 then 'Order Completed' when g % 100 >= 96 then 'Lead Created' when g % 100 >= 80 then 'Product Added' when g % 100 >= 60 then 'Product Viewed' end as nm
+        select g, v, n, base + ((g - 1) % 6) * interval '40 seconds' as at, g % 100 as k, case when g % 100 >= 98 then 'Order Completed' when g % 100 >= 96 then 'Lead Created' when g % 100 >= 80 then 'Product Added' when g % 100 >= 60 then 'Product Viewed' end as nm
         from (select v, 1 + floor(power(random(), 2) * $3::int)::int as n, now() - interval '89 days' + (v * 6.0 / ${E}) * interval '89 days' as base from generate_series(($4::int) / 6, $5::int / 6) v) visit, lateral generate_series(greatest(v * 6 + 1, $4::int + 1), least(v * 6 + 6, $5::int)) g order by g) x`,
       [ws, src, P, at, Math.min(E, at + 500_000)],
     );
