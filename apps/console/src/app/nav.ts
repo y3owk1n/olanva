@@ -1,10 +1,10 @@
 import type { LucideIcon } from "lucide-react";
-import { Activity, Building2, Cable, ChartLine, Fingerprint, HeartPulse, History, House, Link2, LayoutTemplate, ListChecks, Megaphone, Merge, Send, Settings, ShieldCheck, Split, Store, UserRound, Users, Waypoints } from "lucide-react";
+import { Activity, Building2, Cable, ChartLine, Fingerprint, HeartPulse, History, House, Inbox, Link2, LayoutTemplate, ListChecks, Megaphone, Merge, Send, Settings, ShieldCheck, Split, Store, UserRound, Users, Waypoints } from "lucide-react";
 import type { Workspace } from "@/lib/api";
 import { REPORT_PAGES } from "@/lib/roles";
 
 // words are what else someone might call the page, for finding it.
-export type Item = { to: string; words: string; label: string; icon: LucideIcon; end?: boolean; roles?: Workspace["role"][]; companies?: true };
+export type Item = { to: string; words: string; label: string; icon: LucideIcon; end?: boolean; roles?: Workspace["role"][]; companies?: true; leads?: true };
 
 // The way a marketer thinks of it: how it's going, who the people are, what comes in and where it
 // goes. What is set up once, or looked at when something is off, is folded away.
@@ -21,6 +21,7 @@ export const NAV: { label?: string; folded?: true; items: Item[] }[] = [
   {
     label: "Who they are",
     items: [
+      { to: "leads", words: "enquiries inquiries inbox qualified quote pipeline won lost sales crm mark", label: "Leads", icon: Inbox, leads: true },
       { to: "profiles", words: "customers users contacts visitors profiles buyers", label: "People", icon: UserRound },
       { to: "companies", words: "accounts business b2b wholesale", label: "Companies", icon: Building2, companies: true },
       { to: "matching", words: "duplicates merge join split identity resolution stitching dedupe same person", label: "Matching", icon: Merge },
@@ -59,4 +60,4 @@ export const NAV: { label?: string; folded?: true; items: Item[] }[] = [
 ];
 
 // The pages this person has in this workspace.
-export const pagesOf = (ws: Workspace, items: Item[]) => items.filter((n) => (ws.role !== "reports" || REPORT_PAGES.includes(n.to)) && (!n.roles || n.roles.includes(ws.role)) && (!n.companies || ws.buyers !== "people"));
+export const pagesOf = (ws: Workspace, items: Item[]) => items.filter((n) => (ws.role !== "reports" || REPORT_PAGES.includes(n.to)) && (!n.roles || n.roles.includes(ws.role)) && (!n.companies || ws.buyers !== "people") && (!n.leads || ws.kind !== "shop"));

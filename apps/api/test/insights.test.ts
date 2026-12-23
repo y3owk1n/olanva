@@ -1,9 +1,10 @@
-import { adCosts, asSystem, events, fxRates, pageTests, sources } from "@olanva/db";
+import { adCosts, asSystem, events, fxRates, identifiers, pageTests, profiles, sources } from "@olanva/db";
 import { channelOf, verdict, workOut } from "@olanva/insights";
 import { seedSource } from "@olanva/testkit";
 import { and, eq, sql } from "drizzle-orm";
 import { generateKeyPairSync } from "node:crypto";
-import { checkAlerts, pullSources, runPrivacy, sendSummaries } from "@olanva/worker";
+import { catalogue } from "@olanva/destinations";
+import { checkAlerts, pullSources, routeBatch, runPrivacy, sendMarks, sendSummaries, VersionCache } from "@olanva/worker";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { harness } from "./harness.js";
 import { ads, DAY, shop } from "./shop.js";
@@ -11,8 +12,10 @@ import { ads, DAY, shop } from "./shop.js";
 let h: Awaited<ReturnType<typeof harness>>;
 // Noon tomorrow, so days fall the same whenever this runs and all that is collected is past.
 const now = Math.floor(Date.now() / DAY) * DAY + 1.5 * DAY;
+// Moved ahead by a test that waits for something, and put back.
+let skew = 0;
 beforeAll(async () => {
-  h = await harness(() => new Date(now));
+  h = await harness(() => new Date(now + skew));
 });
 afterAll(() => h.close());
 
@@ -733,6 +736,78 @@ test("B337 B338 only a secure site may show a client's link, and a filter is sav
   const { filters } = (await s.mia.get(`${s.path}/filters`)).body;
   expect(filters).toMatchObject([{ name: "Phones", only: { device: "phone", country: "MY" } }]);
   expect((await s.mia.del(`${s.path}/filters/${filters[0].id}`)).status).toBe(204);
+});
+
+test("B339 a lead marked as good or won counts and is told on after five minutes, and one taken back counts no more", async () => {
+  const s = await setup();
+  await s.mia.put(`${s.path}/settings`, { kind: "leads", currency: "USD" });
+  const lead = (id: string, more = {}) => ({ event: "Lead Created", id, properties: { service: "Whitening", ...more } });
+  await s.visit("ann", 3, { url: "https://shop.example/teeth", campaign: { source: "facebook", medium: "paid_social", name: "smile" } }, [lead("L1")]);
+  await s.visit("bob", 2, {}, [lead("L2")]);
+  await s.visit("cat", 1, {}, [lead("L3")]);
+  // Ann and Bob allowed an id, so they are people here. Cat didn't.
+  for (const who of ["ann", "bob"])
+    await asSystem(h.t.db, async (tx) => {
+      const [p] = await tx.insert(profiles).values({ workspaceId: s.ws, createdAt: new Date(now) }).returning();
+      await tx.insert(identifiers).values({ workspaceId: s.ws, type: "anonymous_id", value: who, profileId: p!.id, firstSeen: new Date(now), lastSeen: new Date(now), eventId: `${who}-1` });
+      await tx.update(events).set({ profileId: p!.id }).where(and(eq(events.workspaceId, s.ws), eq(events.anonymousId, who)));
+    });
+  await asSystem(h.t.db, (tx) => tx.update(events).set({ ephemeral: true }).where(and(eq(events.workspaceId, s.ws), eq(events.anonymousId, "cat"))));
+  await workOut(h.t.db, s.ws);
+  const list = async (q = "") => (await s.mia.get(`${s.path}/leads?days=7${q}`)).body;
+  const first = await list();
+  expect(first.counts).toEqual({ new: 3, good: 0, bad: 0, won: 0 });
+  expect(first.leads.map((l: any) => [l.eventId, l.status, l.came?.channel, l.came?.campaign])).toEqual([["L3", "new", undefined, undefined], ["L2", "new", "Direct", null], ["L1", "new", "Paid social", "smile"]]);
+  expect(first.leads[0].said).toEqual([["service", "Whitening"]]);
+
+  const mark = (id: string, b: object) => s.mia.post(`${s.path}/leads/${id}`, b);
+  expect((await mark("L1", { status: "won", value: 500 })).status).toBe(400);
+  expect((await mark("nobody", { status: "good" })).status).toBe(404);
+  expect((await mark("L1", { status: "won", value: 500, currency: "USD" })).status).toBe(200);
+  expect((await mark("L2", { status: "good" })).status).toBe(200);
+  expect((await mark("L3", { status: "bad" })).status).toBe(200);
+  // A slip, put right before anyone is told.
+  await mark("L2", { status: "won", value: 9, currency: "USD" });
+  await mark("L2", { status: "good" });
+  let at = now;
+  const run = async () => {
+    await sendMarks({ db: h.t.db, now: () => new Date(at) });
+    const versions = new VersionCache(h.t.db);
+    await versions.refresh();
+    await routeBatch({ db: h.t.db, versions, catalogue, now: () => new Date(at) });
+  };
+  await run();
+  expect((await s.performance("days=7&view=leads")).totals).toMatchObject({ orders: 3, qualified: 0, won: 0 });
+  at += 6 * 60_000;
+  await run();
+  await run();
+  const told = async () => (await asSystem(h.t.db, (tx) => tx.select({ name: events.name, body: events.body }).from(events).where(and(eq(events.workspaceId, s.ws), sql`${events.name} in ('Deal Won', 'Lead Qualified')`)))).map((e) => [e.name, (e.body as any).properties.value ?? null]).sort();
+  expect(await told()).toEqual([["Deal Won", 500], ["Lead Qualified", null]]);
+  const ahead = `from=${new Date(now - 6 * DAY).toISOString().slice(0, 10)}&to=${new Date(now).toISOString().slice(0, 10)}`;
+  const totals = async () => (await s.performance(`${ahead}&view=leads`)).totals;
+  skew = at - now;
+  expect(await totals()).toMatchObject({ orders: 3, qualified: 1, won: 1, sales: 500 });
+  // The sale is the ad's, as the lead was.
+  expect((await s.performance(`${ahead}&view=leads`)).campaigns[0]).toMatchObject({ campaign: "smile", won: 1, sales: 500 });
+
+  // Taken back: out of the numbers, and marked again it is told only once.
+  await mark("L2", { status: "bad" });
+  expect(await totals()).toMatchObject({ qualified: 0, won: 1 });
+  await mark("L2", { status: "good" });
+  at += 6 * 60_000;
+  skew = at - now;
+  await run();
+  expect(await totals()).toMatchObject({ qualified: 1 });
+  expect(await told()).toHaveLength(2);
+  await mark("L3", { status: "won", value: 20, currency: "USD" });
+  at += 6 * 60_000;
+  skew = at - now;
+  await run();
+  expect(await totals()).toMatchObject({ won: 2, sales: 520 });
+  expect(await asSystem(h.t.db, (tx) => tx.$count(profiles, eq(profiles.workspaceId, s.ws)))).toBe(2);
+  await mark("L3", { status: "bad" });
+  expect((await list("&status=bad")).leads.map((l: any) => l.eventId)).toEqual(["L3"]);
+  skew = 0;
 });
 
 test("B319 B321 any whole days can be asked for, where the viewer is, and who is here now", async () => {

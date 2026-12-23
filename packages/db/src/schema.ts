@@ -713,6 +713,27 @@ export const landingPages = pgTable(
   (t) => [uniqueIndex().on(t.workspaceId, t.site, t.path)],
 );
 
+// B339: what someone here said of a lead, by the event that made it one. It waits until send_at to be
+// told on, as an ad tool can't be made to forget. sent is the event that told.
+export const leadMarks = pgTable(
+  "lead_marks",
+  {
+    workspaceId: uuid().notNull().references(() => workspaces.id),
+    eventId: text().notNull(),
+    person: text().notNull(),
+    status: text({ enum: ["new", "good", "bad", "won"] }).notNull(),
+    value: doublePrecision(),
+    currency: text(),
+    by: text().notNull(),
+    at: timestamp({ withTimezone: true }).notNull(),
+    sendAt: timestamp({ withTimezone: true }),
+    sent: text(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.eventId] }), index().on(t.sendAt), index().on(t.workspaceId, t.person)],
+);
+// An event someone here took back. It counts for nothing in the numbers, and whoever was told keeps it.
+export const withdrawnEvents = pgTable("withdrawn_events", { workspaceId: uuid().notNull().references(() => workspaces.id), eventId: text().notNull() }, (t) => [primaryKey({ columns: [t.workspaceId, t.eventId] })]);
+
 // B338: a filter someone named, to pick again. For everyone in the workspace.
 export const savedFilters = pgTable(
   "saved_filters",

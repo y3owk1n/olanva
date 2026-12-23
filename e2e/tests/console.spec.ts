@@ -2437,6 +2437,40 @@ test("B337 B338 a client's numbers show inside one site alone, and a filter is s
   expect(await framed(`${app.url}/w/${ws}/performance`)).toEqual(["'none'", "DENY"]);
 });
 
+test("B339 a marketer goes through the leads, marks one won with its worth, and undoes a slip", async ({ page }) => {
+  const una = await app.user("Una");
+  const ws = await app.workspace("Una's clinic", [[una, "owner"]]);
+  await asSystem(app.t.db, (tx) => tx.update(workspaces).set({ kind: "leads", currency: "MYR" }).where(eq(workspaces.id, ws)));
+  const { fromWeb, consent } = await app.sources(ws);
+  for (const [who, service] of [["farah", "Braces"], ["wei", "Whitening"]] as const) {
+    const me = await consent(["analytics", "marketing"]);
+    const base = { anonymousId: me.anonymousId, context: { ...me.context, campaign: { source: "facebook", medium: "paid_social", name: "smile" }, page: { url: "https://shop.example/teeth", referrer: "" } } };
+    expect((await fromWeb([{ type: "page", messageId: `una-p-${who}`, ...base }, { type: "identify", messageId: `una-i-${who}`, traits: { email: `${who}@mail.example` }, ...base }, { type: "track", event: "Lead Created", messageId: `una-l-${who}`, properties: { service }, ...base }], me.cookie)).status).toBe(200);
+  }
+  await app.work();
+  await signIn(page, una);
+  await page.goto(`${app.url}/w/${ws}`);
+  await page.getByRole("link", { name: "Leads", exact: true }).click();
+  const row = (who: string) => page.getByRole("listitem", { name: `${who}@mail.example` });
+  await expect(row("farah")).toContainText("Braces");
+  await expect(row("farah")).toContainText("Paid social, smile");
+  if (process.env["SHOTS"]) await page.screenshot({ path: `${process.env["SHOTS"]}/leads.png` });
+  await row("farah").getByRole("radio", { name: "Not a fit" }).click();
+  await expect(row("farah")).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await row("farah").getByRole("radio", { name: "Won" }).click();
+  await page.getByLabel("What it was worth").fill("4500");
+  await page.getByRole("button", { name: "Mark as won" }).click();
+  await expect(row("farah")).toHaveCount(0);
+  await page.getByRole("tab", { name: "Won 1" }).click();
+  await expect(row("farah")).toContainText("RM 4,500. Counted and sent in 5 minutes");
+  await page.getByRole("tab", { name: "All 2" }).click();
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect(row("wei")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  if (process.env["SHOTS"]) await page.screenshot({ path: `${process.env["SHOTS"]}/leads-phone.png` });
+});
+
 test("B322 B323 a marketer notes what happened, and sends a client a link that needs no account", async ({ page, browser }) => {
   const pip = await app.user("Pip");
   const ws = await app.workspace("Pip's shop", [[pip, "owner"]]);

@@ -812,6 +812,12 @@ payload a destination module produces. The tag is the build order step in
   live, and no other can. The rest of Olanva is never shown inside another site.
 - B338 [12] What Performance is narrowed to can be saved under a name, for everyone in the
   workspace to pick again.
+- B339 [12] Leads lists each lead with what its form said, what brought it and how it turned out:
+  new, good, won or not a fit. A marketer marks one with a tap, and one that is won with what it
+  was worth. Five minutes later good and won go to Performance and the ad tools as a CRM's would,
+  credited to what brought the lead. One taken back stops counting here, marked again it is told
+  once, and the page says when ad tools were told already. A CRM's own stages show in the same
+  place. A lead who allowed no id is counted, and no tool that needs a yes is told.
 - B321 [12] Performance says how many people did something on the site in the last five minutes,
   what they look at, how they came and from which countries.
 - B322 [12] Someone who may edit notes what happened on a day, and it stands on Performance's

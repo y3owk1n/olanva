@@ -14,6 +14,8 @@ const STEPS = { shop: ["Product Viewed", "Product Added", "Checkout Started", "O
 // The CRM events that mean a lead is worth a salesperson's time. Salesforce converts, HubSpot qualifies.
 export const QUALIFIED = ["Lead Qualified", "Lead Converted"];
 export const WON = "Deal Won";
+// The source that what is said of leads here comes in by (B339).
+export const MARKED = "marked-leads";
 const NOT_KNOWN = "Not known";
 
 export const iso = (ms: number) => sql`${new Date(ms).toISOString()}::timestamptz`;
@@ -57,6 +59,7 @@ const sales = (ws: string, name: string | string[], from: number, to: number, ta
     select e.event_id as id, e.name, ${happened} as at, ${person} as person, ${amount} as paid, ${paidIn(target)} as currency, ${said} is null and s.currency is null as bare, ${said} is null as unsaid, s.type = 'browser' as browser, e.id as row
     from events e join sources s on s.id = e.source_id ${known}
     where e.workspace_id = ${ws} and e.name in (${sql.join([name].flat().map((n) => sql`${n}`), sql`, `)}) and ${within(from, to)}
+      and not exists (select 1 from withdrawn_events t where t.workspace_id = e.workspace_id and t.event_id = e.event_id)
   ), ${sql.raw(as)} as materialized (
     select c.*, ol_convert(${ws}, c.paid, c.currency, ${target}, (c.at at time zone 'UTC')::date) as value from (
       select id, max(name) as name, min(at) as at, max(person) as person, (array_agg(paid order by rank))[1] as paid, (array_agg(currency order by rank))[1] as currency, (array_agg(bare order by rank))[1] as bare from (
@@ -677,7 +680,7 @@ export async function story(tx: Tx, ws: string, id: string) {
     seen.add(r.eventId);
     const body = r.body as Body;
     const context = body.context as { offline?: string; connector?: { title?: string } } | undefined;
-    const place = context?.offline ?? (r.module === "csv" ? "file" : r.from === "connector" ? (context?.connector?.title ?? r.source) : null);
+    const place = context?.offline ?? (r.source === MARKED ? "marked" : r.module === "csv" ? "file" : r.from === "connector" ? (context?.connector?.title ?? r.source) : null);
     const came = r.from === "browser" ? cameBy(body.context, own) : undefined;
     // Won back by another campaign, it is another visit, as Performance counts it.
     const back = !!visit && !!came?.by && landed.has(visit) && came.by !== by;

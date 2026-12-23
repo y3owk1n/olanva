@@ -65,7 +65,7 @@ export const statusWord = (label: string) => STATUS[label] ?? label;
 // Why something was held back, as it reads after because.
 export const heldBecause = (why: string) => why.replace(/^consent not granted for (.+)$/, (_, p: string) => `the visitor hadn't said yes to ${p.split(/, ?/).map((x) => purposeLabel(x).toLowerCase()).join(" and ")}`);
 // A file's source as people know it.
-export const sourceName = (s: string) => (s === "csv-import" ? "A file" : s.startsWith("ad-costs-") ? "Ad costs you added" : s);
+export const sourceName = (s: string) => (s === "csv-import" ? "A file" : s === "marked-leads" ? "Leads you marked" : s.startsWith("ad-costs-") ? "Ad costs you added" : s);
 // A status as it heads a badge or a legend: Sent, Failed.
 export const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 

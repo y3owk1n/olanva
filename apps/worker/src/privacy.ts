@@ -28,6 +28,7 @@ import {
   traits,
   violations,
   visits,
+  leadMarks,
   type Db,
   type Tx,
 } from "@olanva/db";
@@ -148,6 +149,7 @@ async function erase(deps: PrivacyDeps, job: Request) {
       await tx.delete(profiles).where(and(eq(profiles.workspaceId, ws), inArray(profiles.id, p)));
     }
     await tx.delete(visits).where(and(eq(visits.workspaceId, ws), inArray(visits.person, [...who.profiles, ...who.ids.filter((i) => i.type === "anonymous_id").map((i) => i.value)])));
+    await tx.delete(leadMarks).where(and(eq(leadMarks.workspaceId, ws), inArray(leadMarks.person, [...who.profiles, ...who.ids.filter((i) => i.type === "anonymous_id").map((i) => i.value)])));
     // Wherever else an identifier is kept in the clear.
     for (const i of who.ids) {
       await tx.delete(refusedLinks).where(and(eq(refusedLinks.workspaceId, ws), or(and(eq(refusedLinks.aType, i.type), eq(refusedLinks.aValue, i.value)), and(eq(refusedLinks.bType, i.type), eq(refusedLinks.bValue, i.value)))));

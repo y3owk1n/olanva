@@ -9,6 +9,7 @@ import { manifestSchema } from "@olanva/plugins";
 import { goalRoutes } from "./goals.js";
 import { landingRoutes } from "./landing.js";
 import { pageTestRoutes } from "./page-tests.js";
+import { leadRoutes } from "./leads.js";
 import { linkRoutes } from "./links.js";
 import { shareRoutes } from "./shares.js";
 import { snippet } from "@olanva/recipes";
@@ -584,6 +585,7 @@ export function routes(deps: ApiDeps) {
   w.route("/", shareRoutes(deps));
   w.route("/", linkRoutes(deps));
   w.route("/", landingRoutes(deps));
+  w.route("/", leadRoutes(deps));
   w.route("/", pageTestRoutes(deps));
   w.route("/", goalRoutes(deps));
   api.route("/w/:ws", w);

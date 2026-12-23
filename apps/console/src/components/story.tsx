@@ -58,7 +58,7 @@ const day = (at: string) => new Intl.DateTimeFormat("en", { weekday: "long", day
 const clock = (at: string) => new Intl.DateTimeFormat("en", { timeStyle: "short" }).format(new Date(at));
 
 // Where a visit was, or what told of it.
-const PLACE: Record<string, string> = { store: "In a store", phone: "By phone", other: "Off your site", file: "From a file" };
+const PLACE: Record<string, string> = { store: "In a store", phone: "By phone", other: "Off your site", file: "From a file", marked: "Marked by your team" };
 // B249: how someone came, what they did and what they bought, a visit at a time.
 export function Story({ profileId }: { profileId: string }) {
   const { path } = useWorkspace();

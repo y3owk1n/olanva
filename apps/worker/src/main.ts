@@ -4,6 +4,7 @@ import { connect } from "@olanva/db";
 import { catalogue } from "@olanva/destinations";
 import { Plugins } from "@olanva/plugins";
 import { checkAlerts } from "./alerts.js";
+import { sendMarks } from "./lead-marks.js";
 import { sendSummaries } from "./summaries.js";
 import { evaluateAudiences } from "./audiences/evaluate.js";
 import { syncAudiences } from "./audiences/sync.js";
@@ -58,6 +59,7 @@ const loops = [
   every("alerts", 60_000, () => checkAlerts({ db, now: systemClock, secretKey: key, publicUrl: process.env["OLANVA_PUBLIC_URL"] ?? "", ...(mail ? { mail } : {}) })),
   every("exchange rates", 5 * 60_000, rateReader({ db, now: systemClock, url: process.env["OLANVA_RATES_URL"] || undefined })),
   every("security log", 5000, () => streamLog({ db, now: systemClock, secretKey: key })),
+  every("marked leads", 15_000, () => sendMarks({ db, now: systemClock })),
   every("weekly summaries", 5000, async () => void (await sendSummaries({ db, now: systemClock, secretKey: key, publicUrl: process.env["OLANVA_PUBLIC_URL"] ?? "", ...(mail ? { mail } : {}) }))),
   every("dedup prune", 3_600_000, async () => void (await pruneIngestDedup(db))),
   every("event prune", 3_600_000, () => pruneEvents(db, retentionDays)),

@@ -58,6 +58,8 @@ them. It runs on your own server.
 - **One sale, every tool.** `Order Completed` becomes Meta's `Purchase`, GA4's
   `purchase` and a row in your warehouse, with the same id on every copy so
   nothing is counted twice.
+- **No CRM? Mark your leads.** Good, won or not a fit, with a tap. Ad tools then look for
+  more like the good ones, and not for more form fills.
 - **Closed deals and store sales go back** to the ad tools that take them, as what
   they were.
 - **See that it got there.** Every event against every tool, with how many
