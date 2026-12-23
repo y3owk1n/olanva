@@ -264,6 +264,7 @@ export const ANSWERS: Record<string, z.ZodType> = {
         currency: z.string().regex(/^[A-Z]{3}$/),
         clicks: whole.optional(),
         impressions: whole.optional(),
+        whole: z.literal(true).optional(),
       }),
     )
     .max(200_000),
