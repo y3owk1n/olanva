@@ -20,6 +20,7 @@
     "@olanva/callrail": "workspace:*",
     "@olanva/chatgpt": "workspace:*",
     "@olanva/consent-banner": "workspace:*",
+    "@olanva/gohighlevel": "workspace:*",
     "@olanva/google": "workspace:*",
     "@olanva/how-heard": "workspace:*",
     "@olanva/hubspot": "workspace:*",

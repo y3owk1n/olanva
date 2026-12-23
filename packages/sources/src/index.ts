@@ -6,6 +6,7 @@ import { olanva as calendly } from "@olanva/calendly";
 import { olanva as callrail } from "@olanva/callrail";
 import { olanva as chatgpt } from "@olanva/chatgpt";
 import { olanva as consentBanner } from "@olanva/consent-banner";
+import { olanva as gohighlevel } from "@olanva/gohighlevel";
 import { olanva as google } from "@olanva/google";
 import { olanva as howHeard } from "@olanva/how-heard";
 import { olanva as hubspot } from "@olanva/hubspot";
@@ -36,6 +37,7 @@ export const sourcePlugins: Record<string, Plugin> = {
   "@olanva/hubspot": hubspot,
   "@olanva/salesforce": salesforce,
   "@olanva/pipedrive": pipedrive,
+  "@olanva/gohighlevel": gohighlevel,
   "@olanva/meta": meta,
   "@olanva/google": google,
   "@olanva/linkedin": linkedin,

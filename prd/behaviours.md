@@ -871,6 +871,7 @@ payload a destination module produces. The tag is the build order step in
   order number, the campaign and the ad click are found by what the fields are called, or where a
   marketer says they are. The same thing sent twice is one event, nothing else in it is kept, and
   one that names nobody is refused.
+- B379 [12] A deal won in GoHighLevel after connecting is one sale, with the ad click GoHighLevel kept.
 - B342 [12] An owner can remove any source. From then on nothing comes in from it, whatever still
   sends, its saved key is deleted and an alert on it going quiet goes too. Everything it brought
   stays in every report. A website, a server or a tool on the site can be put back as it was, and

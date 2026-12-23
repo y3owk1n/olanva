@@ -2721,3 +2721,48 @@ test("B376 a lead from the form in a Facebook or Instagram ad is read from Meta 
     .map((u) => JSON.parse(u.searchParams.get("filtering")!)[0].value as number);
   expect(since.at(-1)!).toBeGreaterThan(since[0]!);
 });
+
+test("B379 a deal won in GoHighLevel after connecting is one sale, with the ad click it kept for the person", async () => {
+  clock = new Date();
+  const w = await app("gohighlevel", { token: "pit-1" }, { locationId: "ve9EPM428h8vShlRW1KT", currency: "usd" });
+  const at = (minutes: number) => new Date(clock.getTime() + minutes * 60_000).toISOString();
+  const deal = (id: string, won: number, more: object = {}) => ({
+    id,
+    name: "Roof",
+    status: "won",
+    monetaryValue: 4800,
+    createdAt: at(-3 * 24 * 60),
+    lastStatusChangeAt: at(won),
+    contactId: "c1",
+    contact: { id: "c1", name: "Ann Lee", email: "ann@shop.example" },
+    sort: [1, id],
+    ...more,
+  });
+  const deals = [deal("d1", 1), deal("d0", -90)];
+  let busy = true;
+  const vendor = (async (input: string | URL, init?: RequestInit) => {
+    const u = new URL(String(input));
+    expect(init?.headers).toMatchObject({ authorization: "Bearer pit-1", version: "v3" });
+    // Too busy the first time, so the sale waits for the next read and keeps its click.
+    if (u.pathname === "/contacts/c1" && busy) {
+      busy = false;
+      return Response.json({}, { status: 429 });
+    }
+    if (u.pathname === "/contacts/c1")
+      return Response.json({ contact: { attributionSource: { gclid: "G-9", utmSource: "google" } } });
+    expect(u.pathname).toBe("/opportunities/search");
+    expect(u.searchParams.get("status")).toBe("won");
+    return Response.json({ opportunities: deals });
+  }) as unknown as typeof fetch;
+  for (const minutes of [2, 10, 60]) {
+    clock = new Date(clock.getTime() + minutes * 60_000);
+    await pullSources({ db: h.t.db, now: () => clock, secretKey: h.secretKey, fetch: vendor });
+  }
+  await route();
+  const events = await w.events("Deal Won");
+  expect(events).toHaveLength(1);
+  expect((await w.body(events[0].eventId)).copies[0].body).toMatchObject({
+    properties: { deal_id: "d1", order_id: "d1", value: 4800, currency: "USD" },
+    context: { traits: { email: "ann@shop.example" }, clickIds: { gclid: "G-9" }, deal: { gohighlevel_id: "d1" } },
+  });
+});
