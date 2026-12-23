@@ -1,4 +1,4 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { landingPages, sources, type Tx } from "@olanva/db";
@@ -78,7 +78,7 @@ export function landingRoutes(deps: ApiDeps) {
     need(m, "edit");
     const [p, s] = await c.get("ws")(async (tx) => {
       const found = await one(tx, m.workspaceId, c.req.param("id"));
-      const sites = await tx.select().from(sources).where(and(eq(sources.workspaceId, m.workspaceId), eq(sources.type, "browser")));
+      const sites = await tx.select().from(sources).where(and(eq(sources.workspaceId, m.workspaceId), isNull(sources.removedAt), eq(sources.type, "browser")));
       return [found, sites.find((x) => x.origins.includes(new URL(found.url).origin))] as const;
     });
     if (!s) throw new ApiError(400, `${new URL(p.url).host} isn't one of your sites yet. An owner adds it under Sources`);

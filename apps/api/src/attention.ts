@@ -33,12 +33,12 @@ async function attention(tx: Tx, ws: string, deps: ApiDeps): Promise<Attention[]
   const { config } = await published(tx, ws);
   const title = (d: string) => deps.catalogue[config.destinations[d]?.module ?? ""]?.title ?? d;
   const open = await tx.select({ message: alerts.message, at: alerts.openedAt, kind: alertRules.kind, destination: alertRules.destination, source: alertRules.source }).from(alerts).innerJoin(alertRules, eq(alertRules.id, alerts.ruleId)).where(and(eq(alerts.workspaceId, ws), isNull(alerts.closedAt))).orderBy(desc(alerts.openedAt)).limit(10);
-  const broken = (await tx.execute<{ id: string; name: string; module: string; error: string }>(sql`select s.id, s.name, s.module, st.last_error as error from source_state st join sources s on s.id = st.source_id where st.workspace_id = ${ws} and st.last_error is not null order by s.name`)).rows;
+  const broken = (await tx.execute<{ id: string; name: string; module: string; error: string }>(sql`select s.id, s.name, s.module, st.last_error as error from source_state st join sources s on s.id = st.source_id where st.workspace_id = ${ws} and s.removed_at is null and st.last_error is not null order by s.name`)).rows;
   // An event counts once a tool, however many of its copies failed. What was sent again and got there has.
   const failed = (await tx.execute<{ destination: string; n: number }>(sql`select destination, count(distinct event_id)::int as n from deliveries where workspace_id = ${ws} and status = 'dead' and updated_at > ${new Date(now - DAY).toISOString()}::timestamptz group by 1 order by 2 desc`)).rows;
   const syncs = await tx.select().from(audienceSyncs).where(and(eq(audienceSyncs.workspaceId, ws), isNotNull(audienceSyncs.lastError)));
   // Only an address that looks like theirs, as a key is public and anyone can put it on a site (B276).
-  const away = (await tx.execute<{ id: string; name: string; origins: string[]; reason: string }>(sql`select s.id, s.name, s.origins, r.reason from source_rejections r join sources s on s.id = r.source_id where r.workspace_id = ${ws} and s.type = 'browser' and r.reason like 'site %' and r.last_seen_at > ${new Date(now - DAY).toISOString()}::timestamptz order by r.last_seen_at desc`)).rows
+  const away = (await tx.execute<{ id: string; name: string; origins: string[]; reason: string }>(sql`select s.id, s.name, s.origins, r.reason from source_rejections r join sources s on s.id = r.source_id where r.workspace_id = ${ws} and s.removed_at is null and s.type = 'browser' and r.reason like 'site %' and r.last_seen_at > ${new Date(now - DAY).toISOString()}::timestamptz order by r.last_seen_at desc`)).rows
     .map((r) => ({ kind: "site" as const, id: r.id, name: r.name, origin: r.reason.slice(5), known: r.origins }))
     .filter((r) => !r.known.includes(r.origin) && r.known.some((o) => domainOf(o) === domainOf(r.origin)))
     .map(({ known: _, ...r }) => r);

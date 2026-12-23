@@ -63,7 +63,7 @@ export function adCostRoutes(deps: ApiDeps) {
         from ad_costs a join sources s on s.id = a.source_id where a.workspace_id = ${ws}
           and not (${fromFile} and exists (select 1 from ad_costs b join sources t on t.id = b.source_id where b.workspace_id = a.workspace_id and b.platform = a.platform and b.day = a.day and t.module <> 'csv'))
         group by 1, 2, 3, 4`)).rows;
-      const connected = (await tx.execute<{ id: string; name: string; module: string; at: string | null; error: string | null }>(sql`select s.id, s.name, s.module, st.last_ok_at as at, st.last_error as error from sources s left join source_state st on st.source_id = s.id where s.workspace_id = ${ws} and s.type = 'connector' and s.module <> 'csv'`)).rows;
+      const connected = (await tx.execute<{ id: string; name: string; module: string; at: string | null; error: string | null }>(sql`select s.id, s.name, s.module, st.last_ok_at as at, st.last_error as error from sources s left join source_state st on st.source_id = s.id where s.workspace_id = ${ws} and s.removed_at is null and s.type = 'connector' and s.module <> 'csv'`)).rows;
       const added = (await tx.execute<{ source: string; platform: string; id: string; campaign: string; currency: string; amount: number; from: string; to: string }>(sql`
         select a.source_id as source, a.platform, a.campaign_id as id, (array_agg(a.campaign order by a.day desc))[1] as campaign, a.currency, sum(a.spend)::float8 as amount, min(a.day)::text as from, max(a.day)::text as to
         from ad_costs a join sources s on s.id = a.source_id where a.workspace_id = ${ws} and ${fromFile} group by 1, 2, 3, 5 order by max(a.day) desc, sum(a.spend) desc limit 100`)).rows;

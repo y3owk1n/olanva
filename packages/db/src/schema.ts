@@ -75,6 +75,8 @@ export const sources = pgTable("sources", {
   connection: text(),
   settings: jsonb().notNull().default({}),
   createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  // Nothing comes in from it since. The row stays, as what it brought is read with it (B342).
+  removedAt: timestamp({ withTimezone: true }),
 });
 
 // A connector's last good run or webhook, its cursor, and its last error (B183, B189).

@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { configSchema } from "@olanva/config";
@@ -222,7 +222,7 @@ export function checklistRoutes(deps: ApiDeps) {
     const m = c.get("member");
     need(m, "edit");
     const b = await body(c.req.raw, z.object({ platform: z.enum(Object.keys(PLATFORMS) as [Platform, ...Platform[]]).optional() }));
-    const site = await c.get("ws")((tx) => tx.select({ origins: sources.origins }).from(sources).where(and(eq(sources.workspaceId, m.workspaceId), eq(sources.type, "browser"))));
+    const site = await c.get("ws")((tx) => tx.select({ origins: sources.origins }).from(sources).where(and(eq(sources.workspaceId, m.workspaceId), isNull(sources.removedAt), eq(sources.type, "browser"))));
     const platform = b.platform ?? (await detect(site[0]?.origins[0]));
     const token = randomBytes(24).toString("base64url");
     const now = deps.now();
@@ -271,7 +271,7 @@ export function installPage(deps: ApiDeps) {
       const [link] = await tx.select().from(installLinks).where(eq(installLinks.hash, hashSecret(c.req.param("token"))));
       if (!link) return undefined;
       const [ws] = await tx.select({ name: workspaces.name }).from(workspaces).where(eq(workspaces.id, link.workspaceId));
-      const srcs = await tx.select({ name: sources.name, type: sources.type, writeKey: sources.writeKey, origins: sources.origins, auth: sources.auth, collectHost: sources.collectHost }).from(sources).where(eq(sources.workspaceId, link.workspaceId));
+      const srcs = await tx.select({ name: sources.name, type: sources.type, writeKey: sources.writeKey, origins: sources.origins, auth: sources.auth, collectHost: sources.collectHost }).from(sources).where(and(eq(sources.workspaceId, link.workspaceId), isNull(sources.removedAt)));
       const list = await evaluate(tx, link.workspaceId, now, deps.catalogue);
       return { link, name: ws!.name, srcs, list };
     });

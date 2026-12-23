@@ -75,7 +75,7 @@ async function sourceOf(deps: Deps, writeKey: string): Promise<Source | undefine
   const now = performance.now();
   const hit = deps.sources.get(writeKey);
   if (hit && now - hit.at < deps.cacheMs) return hit.source;
-  const source = await shared(deps, `source ${writeKey}`, async () => (await asSystem(deps.db, (tx) => tx.select().from(sources).where(eq(sources.writeKey, writeKey))))[0]);
+  const source = await shared(deps, `source ${writeKey}`, async () => (await asSystem(deps.db, (tx) => tx.select().from(sources).where(and(eq(sources.writeKey, writeKey), isNull(sources.removedAt)))))[0]);
   // Made up keys never push out the real ones for long.
   if (deps.sources.size >= 10_000) deps.sources.clear();
   deps.sources.set(writeKey, { source, at: now });
@@ -132,7 +132,7 @@ async function readPublished(deps: Deps, workspaceId: string): Promise<Published
     const where = eq(configVersions.workspaceId, workspaceId);
     const [v] = await tx.select({ version: configVersions.version }).from(configVersions).where(where).orderBy(desc(configVersions.version)).limit(1);
     const version = v?.version ?? 0;
-    const all = await tx.select({ id: sources.id, type: sources.type, origins: sources.origins, module: sources.module, settings: sources.settings }).from(sources).where(and(eq(sources.workspaceId, workspaceId), inArray(sources.type, ["browser", "connector"]))).orderBy(sources.id);
+    const all = await tx.select({ id: sources.id, type: sources.type, origins: sources.origins, module: sources.module, settings: sources.settings }).from(sources).where(and(eq(sources.workspaceId, workspaceId), isNull(sources.removedAt), inArray(sources.type, ["browser", "connector"]))).orderBy(sources.id);
     const families = familiesOf(all.flatMap((s) => (s.type === "browser" ? s.origins : [])));
     const pages = all.flatMap(pageSource);
     const hit = deps.configs.get(workspaceId);
@@ -371,7 +371,7 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
   let hosts: { at: number; origins: Map<string, string[]> } | undefined;
   const viaHost = async (host: string) => {
     if (!hosts || deps.now().getTime() - hosts.at >= 30_000) {
-      const rows = await asSystem(db, (tx) => tx.select({ host: sources.collectHost, origins: sources.origins }).from(sources).where(and(isNotNull(sources.collectHost), eq(sources.type, "browser"))));
+      const rows = await asSystem(db, (tx) => tx.select({ host: sources.collectHost, origins: sources.origins }).from(sources).where(and(isNotNull(sources.collectHost), isNull(sources.removedAt), eq(sources.type, "browser"))));
       hosts = { at: deps.now().getTime(), origins: new Map(rows.map((r) => [r.host!, r.origins])) };
     }
     return hosts.origins.get(host);
@@ -466,7 +466,7 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
   // counted received or rejected, with the reason, for the source's health (B189).
   app.post("/v1/hooks/:source", bodyLimit({ maxSize: 1024 * 1024, onError: (c) => c.json({ error: "body too large" }, 413) }), async (c) => {
     const id = c.req.param("source");
-    const [source] = z.uuid().safeParse(id).success ? await asSystem(db, (tx) => tx.select().from(sources).where(eq(sources.id, id))) : [];
+    const [source] = z.uuid().safeParse(id).success ? await asSystem(db, (tx) => tx.select().from(sources).where(and(eq(sources.id, id), isNull(sources.removedAt)))) : [];
     const module = source?.type === "connector" ? connectors[source.module ?? ""] : undefined;
     if (!source || module?.kind !== "webhook") return c.json({ error: "no such webhook" }, 404);
     const now = deps.now();
@@ -598,7 +598,7 @@ export function createIngest(db: Db, opts: IngestOptions = {}): Hono {
     if (c.req.header("origin") !== row.origin) return c.json({ error: "this tagger session belongs to another site" }, 403);
     const [source, member] = await asSystem(db, (tx) =>
       Promise.all([
-        tx.select({ origins: sources.origins }).from(sources).where(eq(sources.id, row.sourceId)),
+        tx.select({ origins: sources.origins }).from(sources).where(and(eq(sources.id, row.sourceId), isNull(sources.removedAt))),
         tx.select({ role: access.role }).from(access).where(and(eq(access.workspaceId, row.workspaceId), eq(access.userId, row.userId))),
       ]),
     );
@@ -737,7 +737,7 @@ export function connectorQueue(db: Db, opts: { now?: () => Date } = {}) {
 // B202: the hidden form fields the workspace's CRM sources read the visitor's id from. A HubSpot
 // form names its input by the property. A Salesforce form may name it otherwise (formField).
 async function visitorFields(db: Db, workspaceId: string): Promise<string[]> {
-  const rows = await inWorkspace(db, workspaceId, (tx) => tx.select({ settings: sources.settings }).from(sources).where(and(eq(sources.workspaceId, workspaceId), eq(sources.type, "connector"))));
+  const rows = await inWorkspace(db, workspaceId, (tx) => tx.select({ settings: sources.settings }).from(sources).where(and(eq(sources.workspaceId, workspaceId), isNull(sources.removedAt), eq(sources.type, "connector"))));
   const named = rows.map((r) => {
     const s = (r.settings ?? {}) as Record<string, unknown>;
     return s["visitorProperty"] ?? s["formField"] ?? s["visitorField"];

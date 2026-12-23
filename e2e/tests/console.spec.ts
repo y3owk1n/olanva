@@ -1273,6 +1273,11 @@ test("B340 a booking tool is connected with no key, counts as an event picked fr
   await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
   await page.waitForURL(/\/sources$/);
   expect(await sdk()).not.toContain(via);
+  // B342: with no key to lose, it can be put back as it was.
+  await page.getByRole("button", { name: "Removed (1)" }).click();
+  await page.getByRole("list", { name: "Removed sources" }).getByRole("button", { name: "Put it back" }).click();
+  await expect(page.getByRole("list", { name: "Sources", exact: true })).toContainText("calendly");
+  expect(await sdk()).toContain(via);
 });
 
 test("B189 a CRM read on a schedule shows its last good read and why the last one failed", async ({ page }) => {

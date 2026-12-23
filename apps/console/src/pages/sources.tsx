@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearchParams } from "react-router";
+import { toast } from "sonner";
 import { ChevronRight, FileSpreadsheet, Globe, Plus, Server, Webhook, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
@@ -10,13 +11,14 @@ import { FieldGroup } from "@/components/ui/field";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemSeparator, ItemTitle } from "@/components/ui/item";
 import { TextField } from "@/components/text-field";
 import { PageHeader } from "@/app/shell";
-import { call, get, mayUse, type Connector, type Source } from "@/lib/api";
+import { call, get, mayUse, type Connector, type RemovedSource, type Source } from "@/lib/api";
 import { ago, count, sourceName } from "@/lib/format";
 import { money } from "@/lib/insights";
 import { useAsked } from "@/lib/asked";
 import { Logo } from "@/components/logo";
 import { cn } from "@/lib/utils";
 import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
+import { Reveal } from "@/components/reveal";
 import { AppForm, NAME, useConnectors } from "./source";
 
 export const useSources = (refetchInterval?: number) => {
@@ -90,7 +92,51 @@ export function Sources() {
           })}
         </ItemGroup>
       )}
+      <Removed connectors={connectors.data} />
     </>
+  );
+}
+
+// B342: what brings nothing in any more. What it brought is still in every report.
+function Removed({ connectors }: { connectors: Connector[] | undefined }) {
+  const { ws, path } = useWorkspace();
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ["sources", path, "removed"], queryFn: () => get<{ removed: RemovedSource[] }>(`${path}/sources`).then((r) => r.removed) });
+  const [busy, setBusy] = useState(false);
+  if (!q.data?.length) return null;
+  async function back(s: RemovedSource) {
+    setBusy(true);
+    try {
+      await call("POST", `${path}/sources/${s.id}/back`);
+      await qc.invalidateQueries({ queryKey: ["sources", path] });
+      toast.success(`${sourceName(s.name)} is back`);
+    } catch (err) {
+      showError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Reveal label={`Removed (${q.data.length})`} className="mt-6">
+      <ul aria-label="Removed sources" className="mt-2 divide-y rounded-xl border bg-card">
+        {q.data.map((s) => (
+          <li key={s.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+            <SourceLogo s={s} title={connectors?.find((c) => c.name === s.module)?.title} />
+            <div className="min-w-0 flex-1">
+              <p className="font-medium">{sourceName(s.name)}</p>
+              <p className="text-sm text-muted-foreground">
+                Removed {ago(s.removedAt)}. What it brought stays in your reports.{!s.canReturn && " Its key was deleted, so connect it again to go on."}
+              </p>
+            </div>
+            {s.canReturn && can(ws, "manage") && (
+              <Button variant="outline" size="sm" disabled={busy} onClick={() => void back(s)}>
+                Put it back
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </Reveal>
   );
 }
 

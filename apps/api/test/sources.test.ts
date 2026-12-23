@@ -1,6 +1,6 @@
 import { createHash, createHmac, generateKeyPairSync } from "node:crypto";
 import { sql } from "drizzle-orm";
-import { asSystem } from "@olanva/db";
+import { adCosts, asSystem } from "@olanva/db";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { catalogue } from "@olanva/destinations";
 import { createIngest } from "@olanva/ingest";
@@ -99,6 +99,58 @@ test("B189 a source shows its last good webhook, what it received and rejected a
   clock = new Date(clock.getTime() + 7 * 3_600_000);
   await checkAlerts(alerting);
   expect((await s.mia.get(`${s.path}/alerts`)).body.alerts.map((a: any) => a.message)).toEqual(["Nothing has come from forms in the last 6 hours"]);
+});
+
+test("B342 a removed source brings nothing in, keeps what it brought, loses its key, and only one with no key can be put back", async () => {
+  const s = await forms();
+  const names = async () => (await s.mia.get(`${s.path}/sources`)).body.sources.map((x: any) => x.name);
+  const lead = (id: string) => ({ event_id: id, form_response: { answers: { email: "di@shop.example" } } });
+  expect((await s.signed(lead("ev-3"))).status).toBe(200);
+  await route();
+  const kept = () => asSystem(h.t.db, (tx) => tx.execute<{ name: string }>(sql`select name from events where workspace_id = ${s.ws} and source_id = ${s.id} and type = 'track'`)).then((r) => r.rows.length);
+  expect(await kept()).toBe(1);
+  expect((await s.mia.post(`${s.path}/alert-rules`, { name: "Forms quiet", kind: "silence", source: "forms", window: "6h" })).status).toBe(201);
+
+  // An event that waits for its copy holds it.
+  const plan = (body: object) => s.mia.put(`${s.path}/draft`, { config: { v: 1, plan: body } });
+  await plan({ "Form Submitted": { routeFrom: "forms" } });
+  expect((await s.mia.del(`${s.path}/sources/${s.id}`)).body.error.message).toBe("Form Submitted is taken from forms. Pick another source for it under Tracking and publish, then remove this one");
+  await plan({});
+  expect((await s.mia.del(`${s.path}/sources/${s.id}`)).status).toBe(204);
+
+  expect(await names()).toEqual([]);
+  expect((await s.signed(lead("ev-4"))).status).toBe(404);
+  expect(await kept()).toBe(1);
+  expect((await s.mia.get(`${s.path}/connections`)).body.connections).toEqual([]);
+  expect((await s.mia.get(`${s.path}/alerts`)).body.rules).toEqual([]);
+  expect((await s.mia.get(`${s.path}/sources`)).body.removed).toMatchObject([{ id: s.id, name: "forms", canReturn: false }]);
+  expect((await s.mia.post(`${s.path}/sources/${s.id}/back`)).status).toBe(409);
+
+  // A website has no key to lose.
+  const web = await seedSource(h.t.db, "browser", ["https://shop.example"], s.ws, "web");
+  const visit = () => createIngest(h.t.db, { now: () => clock }).request("/v1/batch", { method: "POST", headers: { origin: "https://shop.example" }, body: JSON.stringify({ writeKey: web.writeKey, batch: [{ type: "page", anonymousId: "a1" }] }) });
+  expect((await visit()).status).toBe(200);
+  expect((await s.mia.del(`${s.path}/sources/${web.sourceId}`)).status).toBe(204);
+  expect((await visit()).status).toBe(401);
+  expect((await s.mia.post(`${s.path}/sources/${web.sourceId}/back`)).status).toBe(204);
+  expect((await visit()).status).toBe(200);
+  expect(await names()).toEqual(["web"]);
+});
+
+test("B342 an ad account's costs stay when it is removed, unless it was the wrong one", async () => {
+  const w = await h.workspace({ mia: { role: "owner" } });
+  const mia = w.users.mia!;
+  const account = async (name: string) => {
+    expect((await mia.put(`${w.path}/connections/${name}`, { module: "tiktok-ads-spend", secrets: { accessToken: "tt-token" } })).status).toBe(200);
+    const { body } = await mia.post(`${w.path}/sources`, { name, type: "connector", module: "tiktok-ads-spend", connection: name, settings: { advertiserId: "1234567890" } });
+    await asSystem(h.t.db, (tx) => tx.insert(adCosts).values({ workspaceId: w.ws, sourceId: body.source.id, platform: "tiktok", channel: "Paid social", day: clock.toISOString().slice(0, 10), campaignId: name, campaign: name, spend: 5, currency: "USD" }));
+    return body.source.id as string;
+  };
+  const [right, wrong] = [await account("right"), await account("wrong")];
+  expect((await mia.del(`${w.path}/sources/${right}`)).status).toBe(204);
+  expect((await mia.del(`${w.path}/sources/${wrong}?costs=remove`)).status).toBe(204);
+  const left = await asSystem(h.t.db, (tx) => tx.select({ campaign: adCosts.campaign }).from(adCosts).where(sql`${adCosts.workspaceId} = ${w.ws}`));
+  expect(left).toEqual([{ campaign: "right" }]);
 });
 
 test("B210 two connector sources with the same record id make two events, and a person known only by email reaches a vendor keyed by id", async () => {

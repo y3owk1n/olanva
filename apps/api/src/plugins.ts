@@ -270,7 +270,7 @@ export function pluginRoutes(deps: ApiDeps) {
     const rows = await asSystem(deps.db, (tx) =>
       tx.execute<{ id: string; name: string }>(sql`
         select w.id, w.name from workspaces w
-        where exists (select 1 from sources s where s.workspace_id = w.id and s.module in (${list}))
+        where exists (select 1 from sources s where s.workspace_id = w.id and s.removed_at is null and s.module in (${list}))
            or exists (select 1 from drafts d where d.workspace_id = w.id and ${uses(sql`d.body`)})
            or exists (select 1 from config_versions v where v.workspace_id = w.id and v.version = (select max(version) from config_versions x where x.workspace_id = w.id) and ${uses(sql`v.body`)})
         order by w.name`),

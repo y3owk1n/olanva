@@ -1228,3 +1228,15 @@ to show that the plugin works.
 Its settings are on the page for anyone to read, so it can hold no secret. Calendly, Cal.com and
 Typeform say that something was sent and not by whom. Asking them would take a key and a call to
 their servers for each, so for now the console says what they leave out.
+
+## D61. Removing a source keeps what it brought
+
+A sale is credited to a visit, a person is joined from several sources, and an ad tool has been told.
+Taking one source's events back out would change last month's numbers and leave the ad tools
+disagreeing with them. So removing a source stops it and hides it, and its row stays, since reports
+read its currency and kind to make sense of old events.
+
+Its key is deleted, as a key nobody uses is only a risk. That is why an app is connected again and
+not put back. Costs are the one thing that can go too, as nothing else is made from them and
+connecting the wrong ad account is an easy slip. What must be gone for good, a person's data, is
+Privacy's to erase, and old events go when the workspace stops keeping them.

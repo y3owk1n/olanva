@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { hashSecret, sources, taggerSessions } from "@olanva/db";
@@ -18,7 +18,7 @@ export function taggerRoutes(deps: ApiDeps) {
     need(m, "edit");
     const b = await body(c.req.raw, z.object({ mode: z.enum(["test", "tag"]), url: z.url({ protocol: /^https?$/ }), event: z.string().min(1).max(200).optional() }));
     const page = new URL(b.url);
-    const site = await c.get("ws")((tx) => tx.select().from(sources).where(and(eq(sources.workspaceId, m.workspaceId), eq(sources.type, "browser"))));
+    const site = await c.get("ws")((tx) => tx.select().from(sources).where(and(eq(sources.workspaceId, m.workspaceId), isNull(sources.removedAt), eq(sources.type, "browser"))));
     const match = site.find((s) => s.origins.includes(page.origin));
     if (!match) throw new ApiError(422, `${page.origin} is not one of your site's addresses. Add it to the browser source first`);
     const token = randomBytes(24).toString("base64url");

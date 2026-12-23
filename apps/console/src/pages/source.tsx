@@ -23,7 +23,7 @@ import { call, get, type Connector, type JsonSchema, type Source, type SourceHea
 import { EventPicker } from "@/components/event-picker";
 import { DayCounts } from "@/lib/day-counts";
 import { NotCounted } from "@/components/not-counted";
-import { ago, count } from "@/lib/format";
+import { ago, count, sourceName } from "@/lib/format";
 import { money } from "@/lib/insights";
 import { cn } from "@/lib/utils";
 import { SendToEngineer } from "./home";
@@ -241,8 +241,57 @@ export function SourcePage() {
           </>
         ) : source.type === "server" ? <ServerSetup source={source} /> : <AppBody source={source} module={module} />}
         {!source.page && <PhoneCountry source={source} />}
+        {source.module !== "csv" && <Remove source={source} title={module?.title} keyed={!!module?.secrets.length} />}
       </div>
     </>
+  );
+}
+
+// B342: stops it, and keeps what it brought.
+function Remove({ source, title, keyed }: { source: Source; title: string | undefined; keyed: boolean }) {
+  const { ws, path } = useWorkspace();
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const [costs, setCosts] = useState(false);
+  if (!can(ws, "manage")) return null;
+  async function remove() {
+    try {
+      await call("DELETE", `${path}/sources/${source.id}${costs ? "?costs=remove" : ""}`);
+      await qc.invalidateQueries({ queryKey: ["sources", path] });
+      if (costs) await qc.invalidateQueries({ queryKey: ["performance", path] });
+      navigate("../../sources", { relative: "path" });
+      toast.success(`${sourceName(source.name)} removed`);
+    } catch (err) {
+      showError(err);
+    }
+  }
+  const stops = source.type === "browser" ? "Visits stop counting at once, even with the tag still on your site." : source.type === "server" ? "What your server sends is turned away from now on." : source.page ? "It stops counting on your site at once." : "Nothing new comes in from it.";
+  const kept = source.cost ? "The costs it read stay in your reports." : "Everything it brought stays in your reports.";
+  return (
+    <Panel id="remove" title="Remove this source" lede={`${stops} ${kept}`}>
+      <Confirm
+        title={`Remove ${title ?? sourceName(source.name)}?`}
+        description={
+          <span className="grid gap-3">
+            <span>
+              {stops} {costs ? "The costs it read go too." : kept} {keyed ? "Its saved key is deleted, so to use it again you connect it again." : "You can put it back at any time."}
+            </span>
+            {source.cost && (
+              <span className="flex items-center gap-2 text-foreground">
+                <Checkbox id="costs-too" checked={costs} onCheckedChange={(v) => setCosts(v === true)} />
+                <label htmlFor="costs-too">Take its costs out of my reports too, as it was the wrong account</label>
+              </span>
+            )}
+          </span>
+        }
+        action="Remove"
+        onConfirm={() => void remove()}
+      >
+        <Button variant="outline" size="sm">
+          Remove it
+        </Button>
+      </Confirm>
+    </Panel>
   );
 }
 
@@ -250,7 +299,6 @@ export function SourcePage() {
 function AppBody({ source, module }: { source: Source; module: Connector | undefined }) {
   const { ws, path } = useWorkspace();
   const qc = useQueryClient();
-  const navigate = useNavigate();
   const health = useQuery({ queryKey: ["source-health", path, source.id], queryFn: () => get<SourceHealth>(`${path}/sources/${source.id}/health`), refetchInterval: 30_000 });
   const [editing, setEditing] = useState(false);
 
@@ -261,17 +309,6 @@ function AppBody({ source, module }: { source: Source; module: Connector | undef
       await call("PATCH", `${path}/sources/${source.id}`, { settings: readSettings(module.settings, new FormData(e.currentTarget)) });
       await qc.invalidateQueries({ queryKey: ["sources", path] });
       setEditing(false);
-    } catch (err) {
-      showError(err);
-    }
-  }
-
-  async function remove() {
-    try {
-      await call("DELETE", `${path}/sources/${source.id}`);
-      await qc.invalidateQueries({ queryKey: ["sources", path] });
-      navigate("../../sources", { relative: "path" });
-      toast.success(`${source.name} removed`);
     } catch (err) {
       showError(err);
     }
@@ -411,14 +448,6 @@ function AppBody({ source, module }: { source: Source; module: Connector | undef
               </dl>
             )}
           </Panel>
-        )}
-        {/* One that sent something stays, to say where that came from. */}
-        {can(ws, "manage") && !source.everSent && !source.cost && (
-          <Confirm title={`Remove ${module?.title ?? source.name}?`} description={source.page ? "It stops counting on your site at once. What it counted stays." : "Nothing has come from it yet."} action="Remove" onConfirm={() => void remove()}>
-            <Button variant="ghost" size="sm" className="justify-self-start text-muted-foreground">
-              Remove it
-            </Button>
-          </Confirm>
         )}
     </>
   );

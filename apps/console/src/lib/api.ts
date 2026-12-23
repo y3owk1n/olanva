@@ -379,6 +379,8 @@ export type Source = {
   ignore: string[];
   collector?: string | null;
 };
+// B342: one that brings nothing in any more. canReturn: whether it can go on as it was.
+export type RemovedSource = { id: string; name: string; type: Source["type"]; module: string | null; removedAt: string; canReturn: boolean };
 // A source connector in the catalogue, its settings as JSON Schema.
 export type Connector = { plugin: PluginOf | null; name: string; title: string; kind: "webhook" | "pull" | "costs" | "page"; about: string | null; secrets: string[]; guide: string[]; settings: JsonSchema };
 // B189

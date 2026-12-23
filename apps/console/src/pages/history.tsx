@@ -52,6 +52,7 @@ const DID: Record<string, string> = {
   "source.create": "Added a source",
   "source.update": "Changed a source",
   "source.remove": "Removed a source",
+  "source.back": "Put a source back",
   "tagger.open": "Picked on the site",
   "tagger.test": "Tested something caught on the site",
   "warehouse.reload": "Loaded a warehouse again",

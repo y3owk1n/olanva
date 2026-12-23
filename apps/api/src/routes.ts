@@ -1,10 +1,10 @@
 import { randomBytes } from "node:crypto";
-import { and, asc, desc, eq, isNull, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { isRange } from "@olanva/cookies";
 import { decryptSecrets, encryptSecrets, hint } from "@olanva/config";
-import { access, apiKeys, asSystem, auditLog, configVersions, connections, hashSecret, members, newApiKey, newSecret, newWriteKey, plugins, ROLES, sourceRejections, sources, workspaceGroups, workspaces, type Tx } from "@olanva/db";
+import { access, adCosts, alertRules, apiKeys, asSystem, auditLog, configVersions, connections, hashSecret, members, newApiKey, newSecret, newWriteKey, plugins, ROLES, sourceRejections, sources, workspaceGroups, workspaces, type Tx } from "@olanva/db";
 import { manifestSchema } from "@olanva/plugins";
 import { goalRoutes } from "./goals.js";
 import { landingRoutes } from "./landing.js";
@@ -44,7 +44,7 @@ import { privacyRoutes } from "./privacy.js";
 import { warehouseRoutes } from "./warehouse.js";
 import { audienceRoutes } from "./audiences.js";
 import { pluginRoutes } from "./plugins.js";
-import { connectionFor, parseSettings, sourceRoutes } from "./sources.js";
+import { canReturn, connectionFor, forget, parseSettings, sourceRoutes } from "./sources.js";
 import { connectors } from "@olanva/sources";
 
 
@@ -387,7 +387,7 @@ export function routes(deps: ApiDeps) {
       tx
         .select({ id: sources.id, name: sources.name, type: sources.type, writeKey: sources.writeKey, origins: sources.origins, auth: sources.auth, country: sources.country, currency: sources.currency, collectHost: sources.collectHost, ignore: sources.ignore, module: sources.module, connection: sources.connection, settings: sources.settings })
         .from(sources)
-        .where(eq(sources.workspaceId, c.get("member").workspaceId))
+        .where(and(eq(sources.workspaceId, c.get("member").workspaceId), isNull(sources.removedAt)))
         .orderBy(asc(sources.name)),
     );
     // B224: when each last sent something, and how much in the last day. Bounded to a week so it reads the time index.
@@ -427,7 +427,9 @@ export function routes(deps: ApiDeps) {
     );
     // A website's collector address is what its collect host's DNS points at (B229).
     const collector = deps.collectorUrl ? new URL(deps.collectorUrl).hostname : null;
+    const removed = await c.get("ws")((tx) => tx.select().from(sources).where(and(eq(sources.workspaceId, c.get("member").workspaceId), isNotNull(sources.removedAt))).orderBy(desc(sources.removedAt)));
     return c.json({
+      removed: removed.map((s) => ({ id: s.id, name: s.name, type: s.type, module: s.module, removedAt: s.removedAt, canReturn: canReturn(s) })),
       sources: rows.map((s) => ({
         ...s,
         lastEventAt: by.has(s.id) ? new Date(by.get(s.id)!.at).toISOString() : null,
@@ -498,7 +500,7 @@ export function routes(deps: ApiDeps) {
     );
     if (!z.uuid().safeParse(c.req.param("id")).success) throw new ApiError(404, "no such source");
     const [s] = await c.get("ws")(async (tx) => {
-      const [cur] = await tx.select().from(sources).where(and(eq(sources.workspaceId, m.workspaceId), eq(sources.id, c.req.param("id"))));
+      const [cur] = await tx.select().from(sources).where(and(eq(sources.workspaceId, m.workspaceId), eq(sources.id, c.req.param("id")), isNull(sources.removedAt)));
       if (!cur) return [];
       const connector = connectors[cur.module ?? ""];
       if (!connector && (b.connection !== undefined || b.settings !== undefined)) throw new ApiError(400, "only a connector source has a connection or settings");
@@ -529,26 +531,47 @@ export function routes(deps: ApiDeps) {
     if (!s) throw new ApiError(404, "no such source");
     return c.json({ origins: s.origins, country: s.country, currency: s.currency, collectHost: s.collectHost, ignore: s.ignore, connection: s.connection, settings: s.settings });
   });
-  // B340: only one nothing is kept from, as what came in names where it came from. What runs on the
-  // sites always can be, as its events are the website's.
+  // B342: nothing comes in from it any more. What it brought stays, as reports are made of it.
   w.delete("/sources/:id", async (c) => {
     const m = c.get("member");
     need(m, "manage");
     const id = c.req.param("id");
     if (!z.uuid().safeParse(id).success) throw new ApiError(404, "no such source");
-    const gone = await c.get("ws")(async (tx) => {
-      const [cur] = await tx.select({ name: sources.name }).from(sources).where(and(eq(sources.workspaceId, m.workspaceId), eq(sources.id, id)));
-      if (!cur) return undefined;
-      const { rows } = await tx.execute(sql`select 1 where exists (select 1 from events where workspace_id = ${m.workspaceId} and source_id = ${id}) or exists (select 1 from ad_costs where source_id = ${id})
-        or exists (select 1 from ingest_queue where source_id = ${id}) or exists (select 1 from raw_outbox where source_id = ${id})`);
-      if (rows.length) throw new ApiError(409, `${cur.name} has sent something, so it stays to say where that came from`);
-      await tx.execute(sql`delete from ingest_dedup where source_id = ${id}`);
-      await tx.delete(sources).where(eq(sources.id, id));
-      await audit(tx, m.workspaceId, c.get("actor"), deps.now(), "source.remove", cur.name, {});
-      return cur;
+    const { costs } = z.object({ costs: z.enum(["keep", "remove"]).catch("keep") }).parse(c.req.query());
+    await c.get("ws")(async (tx) => {
+      const [cur] = await tx.select().from(sources).where(and(eq(sources.workspaceId, m.workspaceId), eq(sources.id, id), isNull(sources.removedAt))).for("update");
+      if (!cur) throw new ApiError(404, "no such source");
+      if (cur.module === "csv") throw new ApiError(400, "nothing is connected here, as this is what a file or a person brought in");
+      // An event told to wait for this source's copy would wait for nothing.
+      const { config } = await published(tx, m.workspaceId);
+      const draft = await draftView(deps, tx, m.workspaceId);
+      const waits = [config, draft.config].flatMap((x) => Object.entries(x.plan)).find(([, p]) => p.routeFrom === cur.name);
+      if (waits) throw new ApiError(409, `${waits[0]} is taken from ${cur.name}. Pick another source for it under Tracking and publish, then remove this one`);
+      await tx.update(sources).set({ removedAt: deps.now(), connection: null, collectHost: null }).where(eq(sources.id, id));
+      if (cur.connection) await forget(deps, tx, m.workspaceId, cur.connection, [config, draft.config]);
+      await tx.delete(alertRules).where(and(eq(alertRules.workspaceId, m.workspaceId), eq(alertRules.kind, "silence"), eq(alertRules.source, cur.name)));
+      if (costs === "remove") await tx.delete(adCosts).where(and(eq(adCosts.workspaceId, m.workspaceId), eq(adCosts.sourceId, id)));
+      await audit(tx, m.workspaceId, c.get("actor"), deps.now(), "source.remove", cur.name, { costs });
     });
-    if (!gone) throw new ApiError(404, "no such source");
-    return c.json({ ok: true });
+    return c.body(null, 204);
+  });
+
+  // B342: put back as it was. One that needed a key is connected anew, as its key is gone.
+  w.post("/sources/:id/back", async (c) => {
+    const m = c.get("member");
+    need(m, "manage");
+    const id = c.req.param("id");
+    if (!z.uuid().safeParse(id).success) throw new ApiError(404, "no such source");
+    await c.get("ws")(async (tx) => {
+      const [cur] = await tx.select().from(sources).where(and(eq(sources.workspaceId, m.workspaceId), eq(sources.id, id), isNotNull(sources.removedAt))).for("update");
+      if (!cur) throw new ApiError(404, "no such removed source");
+      if (!canReturn(cur)) throw new ApiError(409, `the key ${cur.name} used was deleted with it. Connect it again as a new source`);
+      const [taken] = await tx.select({ id: sources.id }).from(sources).where(and(eq(sources.workspaceId, m.workspaceId), eq(sources.name, cur.name), isNull(sources.removedAt)));
+      if (taken) throw new ApiError(409, `another source is called ${cur.name} now`);
+      await tx.update(sources).set({ removedAt: null }).where(eq(sources.id, id));
+      await audit(tx, m.workspaceId, c.get("actor"), deps.now(), "source.back", cur.name);
+    });
+    return c.body(null, 204);
   });
 
   // An API key acts as its user, with their role in this workspace.

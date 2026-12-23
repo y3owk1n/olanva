@@ -64,7 +64,7 @@ export function alertRoutes(deps: ApiDeps) {
     const values = { ...b, tz: b.tz ?? null, nextAt: null, threshold: b.threshold ?? 0, destination: b.destination ?? null, source: b.source ?? null, event: b.event ?? null, ...slack };
     const [saved] = await c.get("ws")(async (tx) => {
       // A silence rule naming no source would never fire.
-      if (b.source && !(await tx.select({ id: sources.id }).from(sources).where(and(eq(sources.workspaceId, m.workspaceId), eq(sources.name, b.source)))).length) throw new ApiError(400, `no source named ${b.source}`);
+      if (b.source && !(await tx.select({ id: sources.id }).from(sources).where(and(eq(sources.workspaceId, m.workspaceId), eq(sources.name, b.source), isNull(sources.removedAt)))).length) throw new ApiError(400, `no source named ${b.source}`);
       const { currency } = b.kind === "waste" ? await reportingCurrency(tx, m.workspaceId) : { currency: null };
       const r = id
         ? await tx.update(alertRules).set({ ...values, currency }).where(and(eq(alertRules.workspaceId, m.workspaceId), eq(alertRules.id, id))).returning(shown)

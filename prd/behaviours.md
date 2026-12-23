@@ -824,7 +824,12 @@ payload a destination module produces. The tag is the build order step in
   workspace's sites counts once as the event picked for it, with the visit that brought it, and
   nothing is added to the site. Who sent it is kept only for a visitor who allows an id, from the
   tools that say. A message that isn't the tool's counts nothing. Its page shows how many came in
-  30 days, and it can be removed at any time, which keeps what it counted.
+  30 days.
+- B342 [12] An owner can remove any source. From then on nothing comes in from it, whatever still
+  sends, its saved key is deleted and an alert on it going quiet goes too. Everything it brought
+  stays in every report. A website, a server or a tool on the site can be put back as it was, and
+  an app is connected again. An ad account's costs can go with it, for when it was the wrong one.
+  One an event is set to be taken from is refused until the event is changed.
 - B321 [12] Performance says how many people did something on the site in the last five minutes,
   what they look at, how they came and from which countries.
 - B322 [12] Someone who may edit notes what happened on a day, and it stands on Performance's

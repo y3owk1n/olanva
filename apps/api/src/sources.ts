@@ -1,6 +1,7 @@
 import { and, desc, eq, gte, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
+import { encryptSecrets, type Config } from "@olanva/config";
 import { connections, sourceDays, sourceRejections, sources, sourceState, type Tx } from "@olanva/db";
 import { connectors, type SourceModule } from "@olanva/sources";
 import { ApiError, need, type ApiDeps, type Env } from "./context.js";
@@ -22,6 +23,17 @@ export async function connectionFor(tx: Tx, ws: string, module: SourceModule<any
   if (!conn || conn.module !== module.name) throw new ApiError(400, `no ${module.title} connection named ${name}`);
   return name;
 }
+
+// Deletes the key a removed source used, unless a tool still sends with it (B342).
+export async function forget(deps: ApiDeps, tx: Tx, ws: string, name: string, configs: Config[]): Promise<void> {
+  if (configs.some((c) => Object.values(c.destinations).some((d) => d.connection === name))) return;
+  const [other] = await tx.select({ id: sources.id }).from(sources).where(and(eq(sources.workspaceId, ws), eq(sources.connection, name)));
+  if (other) return;
+  await tx.update(connections).set({ secrets: encryptSecrets(deps.secretKey, {}), hints: {}, deletedAt: deps.now() }).where(and(eq(connections.workspaceId, ws), eq(connections.name, name), isNull(connections.deletedAt)));
+}
+
+// Whether a removed source can go on as it was. One with a key can't, as that is gone.
+export const canReturn = (s: { type: string; module: string | null }) => s.type !== "connector" || connectors[s.module ?? ""]?.secrets.length === 0;
 
 // Whether a page loads, carries the tag, and reaches the collector the way its source does. Only asked of
 // an address the source saved, and only yes or no comes back.

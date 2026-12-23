@@ -1,5 +1,5 @@
 import { randomInt } from "node:crypto";
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { shortLinkDays, shortLinks, sources, type Tx } from "@olanva/db";
@@ -14,7 +14,7 @@ const page = z.url({ protocol: /^https?$/ }).max(4000);
 
 // The address a short link is on: the site it opens, or the first one there is.
 export async function baseFor(deps: ApiDeps, tx: Tx, ws: string, to: string): Promise<string> {
-  const sites = await tx.select({ origins: sources.origins, host: sources.collectHost }).from(sources).where(and(eq(sources.workspaceId, ws), eq(sources.type, "browser"))).orderBy(asc(sources.createdAt));
+  const sites = await tx.select({ origins: sources.origins, host: sources.collectHost }).from(sources).where(and(eq(sources.workspaceId, ws), isNull(sources.removedAt), eq(sources.type, "browser"))).orderBy(asc(sources.createdAt));
   const origin = new URL(to).origin;
   const s = sites.find((x) => x.origins.includes(origin)) ?? sites.find((x) => x.host || x.origins.length);
   if (s) return s.host ? `https://${s.host}` : `${s.origins.includes(origin) ? origin : s.origins[0]}/_e`;
