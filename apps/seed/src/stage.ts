@@ -35,10 +35,17 @@ import { and, eq, max } from "drizzle-orm";
 import pg from "pg";
 
 const { values: args } = parseArgs({
-  options: { workspace: { type: "string" }, days: { type: "string", default: "60" }, add: { type: "string" } },
+  options: {
+    workspace: { type: "string" },
+    days: { type: "string", default: "60" },
+    add: { type: "string" },
+    empty: { type: "boolean" },
+  },
 });
 const workspace = args.workspace;
-const asked = Number(args.days);
+// Set up and with no traffic, as pnpm dev makes the first one.
+export const empty = args.empty === true;
+const asked = empty ? 1 : Number(args.days);
 if (!workspace || !Number.isInteger(asked) || asked < 1 || asked > 85)
   fail("usage: seed --workspace <id> [--days 1-85] [--add leads|spend|ads|offline|refunds|recent|more|features]");
 if (
@@ -77,13 +84,14 @@ const s3 = new S3Client({
 });
 const bucket = env("S3_BUCKET");
 
-const published = await asSystem(db, (tx) =>
-  tx.select({ v: configVersions.version }).from(configVersions).where(eq(configVersions.workspaceId, ws)).limit(1),
+const [version] = await asSystem(db, (tx) =>
+  tx
+    .select({ n: max(configVersions.version) })
+    .from(configVersions)
+    .where(eq(configVersions.workspaceId, ws)),
 );
-if (published.length && !adding)
-  fail(
-    `workspace ${ws} already has a published config. Seed a new workspace, or give it a leads side with --add leads`,
-  );
+// How many times its config was published. Once and no more is as pnpm dev left it.
+export const versionsBefore = version?.n ?? 0;
 const [owner] = await asSystem(db, (tx) =>
   tx
     .select({ userId: access.userId })
@@ -122,6 +130,7 @@ const [last] = await asSystem(db, (tx) =>
     .where(and(eq(adCosts.workspaceId, ws), eq(sources.name, "ads"))),
 );
 const since = last?.day ? day(realNow) - day(Date.parse(last.day)) : asked;
+if (last?.day && !adding) fail(`workspace ${ws} has traffic already. Add to it with --add recent or --add more`);
 export const days = add === "recent" ? Math.min(85, since) : asked;
 export const start = (day(realNow) - days) * DAY;
 // Other people than the runs before had.
@@ -248,4 +257,14 @@ export async function countPeople() {
 export async function close() {
   await asSystem(db, (tx) => tx.delete(apiKeys).where(eq(apiKeys.id, k!.id)));
   await db.$client.end();
+}
+
+// What was published today counts from the first day, or the days before it would have no config.
+export async function liveFromTheStart() {
+  await asSystem(db, (tx) =>
+    tx
+      .update(configVersions)
+      .set({ publishedAt: new Date(start) })
+      .where(and(eq(configVersions.workspaceId, ws), eq(configVersions.version, 1))),
+  );
 }

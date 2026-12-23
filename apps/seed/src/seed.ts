@@ -3,7 +3,7 @@
 // by day, so history lands where it would have. For development only. Stop pnpm dev first, or
 // its worker takes the events and stamps them today.
 //
-//   node apps/seed/src/seed.ts --workspace <id> [--days 60] [--add leads|spend|ads|offline|refunds|recent|more|features]
+//   node apps/seed/src/seed.ts --workspace <id> [--days 60 | --empty] [--add leads|spend|ads|offline|refunds|recent|more|features]
 //
 // --add leads gives a workspace that already has its traffic a leads side: visitors from companies,
 // and a CRM that closes deals. Its config and draft stay as they are.
@@ -36,14 +36,17 @@ import {
   countPeople,
   DAY,
   days,
+  empty,
   kind,
   leads,
+  liveFromTheStart,
   online,
   publicUrl,
   publish,
   realNow,
   site,
   start,
+  versionsBefore,
   warehouseUrl,
   work,
   ws,
@@ -73,7 +76,7 @@ try {
   const only = alone[add ?? ""];
   if (only) await only.run();
   const said = only ? only.said : await fill();
-  process.stdout.write(`seeded ${said}.\n`);
+  process.stdout.write(empty ? "set up, with nobody in it yet.\n" : `seeded ${said}.\n`);
 } finally {
   await close();
 }
@@ -81,25 +84,10 @@ try {
 // Its sources and plan, then every day's visitors in the order they came.
 async function fill(): Promise<string> {
   if (days < 1) return "nothing, as it is up to date";
-  const { sources: had } = await call<{ sources: { name: string; type: string; writeKey: string }[] }>(
-    "GET",
-    "/sources",
-  );
-  // The demo sites, by name and by the host the console is opened at.
-  const origins = [...new Set([site, "http://localhost:8070", `http://${new URL(publicUrl).hostname}:8070`])];
-  const web =
-    had.find((s) => s.type === "browser") ??
-    (await call<{ source: { writeKey: string } }>("POST", "/sources", { name: "web", type: "browser", origins }))
-      .source;
+  const web = await setUp();
+  if (empty) return "";
+  if (!adding && versionsBefore) await liveFromTheStart();
   const backend = await backendOf(kind !== "leads" && add !== "leads" ? "backend" : "crm");
-  if (!adding) {
-    await call("PUT", "/connections/warehouse", { module: "postgres", secrets: { url: warehouseUrl } });
-    // What runs on the site itself.
-    for (const [module, settings] of ON_SITE)
-      await call("POST", "/sources", { name: module, type: "connector", module, settings });
-    if (online) await publish(shopPlan, "The shop's first plan, its webhook and warehouse, and five audiences");
-    else await publish(leadsPlan, "The first plan, a webhook, and two audiences");
-  }
   // The warehouse loads from the hour it is first seen (B106).
   await work();
 
@@ -116,7 +104,7 @@ async function fill(): Promise<string> {
       clock.at = day + DAY - 1;
       await work();
       day += DAY;
-      if (online && !adding && !later && day >= start + Math.floor(days / 2) * DAY) {
+      if (online && !adding && versionsBefore < 2 && !later && day >= start + Math.floor(days / 2) * DAY) {
         later = true;
         clock.at = day + 9 * 3_600_000;
         await publish(laterPlan, "Spenders and VIPs, with lifetime value from the warehouse");
@@ -155,4 +143,25 @@ async function fill(): Promise<string> {
     kind === "leads" ? (buyers === "people" ? "school" : "company") : "shop",
   );
   return `${people.length} people over ${days} days, ${actions.length} calls to the collector`;
+}
+
+// Its website, the tools that work on it, and its first plan. What is there already stays as it is.
+async function setUp(): Promise<{ writeKey: string }> {
+  const { sources: had } = await call<{ sources: { name: string; type: string; writeKey: string }[] }>(
+    "GET",
+    "/sources",
+  );
+  // The demo sites, by name and by the host the console is opened at.
+  const origins = [...new Set([site, "http://localhost:8070", `http://${new URL(publicUrl).hostname}:8070`])];
+  const web =
+    had.find((s) => s.type === "browser") ??
+    (await call<{ source: { writeKey: string } }>("POST", "/sources", { name: "web", type: "browser", origins }))
+      .source;
+  if (adding || versionsBefore) return web;
+  await call("PUT", "/connections/warehouse", { module: "postgres", secrets: { url: warehouseUrl } });
+  for (const [module, settings] of ON_SITE)
+    await call("POST", "/sources", { name: module, type: "connector", module, settings });
+  if (online) await publish(shopPlan, "The shop's first plan, its webhook and warehouse, and five audiences");
+  else await publish(leadsPlan, "The first plan, a webhook, and two audiences");
+  return web;
 }

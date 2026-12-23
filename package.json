@@ -11,12 +11,13 @@
     "lint": "oxlint",
     "format": "oxfmt",
     "check": "oxfmt --check && oxlint",
-    "test": "turbo run test",
+    "test": "sh scripts/ready.sh test && docker compose up -d --wait --quiet-pull && turbo run test",
+    "test:quick": "sh scripts/test.sh",
     "dev": "sh scripts/dev.sh",
     "bench": "node scripts/bench.mjs",
     "readmes": "node scripts/readmes.mjs",
     "new-tool": "node scripts/new-tool.mjs",
-    "demos": "sh -c 'set -a; . ./dev.env; set +a; exec node apps/seed/src/demos.ts \"$@\"' demos",
+    "demos": "sh scripts/demos.sh",
     "seed": "sh -c 'set -a; . ./dev.env; set +a; exec node apps/seed/src/seed.ts \"$@\"' seed"
   },
   "devDependencies": {
