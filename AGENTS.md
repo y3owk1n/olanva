@@ -29,6 +29,8 @@ marketer (D41).
   `pg`.
 - After changing what an integration declares, run `pnpm readmes`. It rewrites its
   README below the mark.
+- What a marketer would notice also gets a line at the top of
+  `apps/console/src/lib/whats-new.ts`, in their words (D77).
 - Each thing is said once (D72): an ad platform in `packages/platforms`, a built-in tool in
   `packages/catalogue/package.json`, an API answer in `packages/api-types`. `docs/development.md`
   says where anything new goes.

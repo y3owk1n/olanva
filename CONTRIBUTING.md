@@ -72,6 +72,8 @@ pnpm --filter @olanva/e2e exec playwright test --project=chromium -g "a word fro
 Each promise in `prd/behaviours.md` has a number, and its test starts with it. If yours changes what
 Olanva does, change that line and its test together. Nothing else needs a test.
 
+Would a marketer notice it? Tell them, with a line at the top of `apps/console/src/lib/whats-new.ts`.
+
 ## 4. Send it
 
 Open a pull request against `main` that says what changed and why. One change each, with commits

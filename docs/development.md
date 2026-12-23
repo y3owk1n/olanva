@@ -28,15 +28,16 @@ An app is used by no other app. What two need goes in a package. In the console,
 
 ## Add something
 
-|                           |                                                                                                     |
-| ------------------------- | --------------------------------------------------------------------------------------------------- |
-| A built-in tool           | `pnpm new-tool acme "Acme"`, then fill in its folder as [plugins](plugins.md) says                  |
-| An ad platform            | One entry in `packages/platforms/src/index.ts`. Its click ids, link tags and channel follow from it |
-| A page in the console     | A file or folder in `apps/console/src/pages`, a route in `main.tsx`, a line in `app/nav.ts`         |
-| Something the API serves  | A file in `apps/api/src`, added in `routes.ts`. Its answer's shape goes in `packages/api-types`     |
-| Something the worker does | A file in `apps/worker/src`, and how often it runs in `main.ts`                                     |
-| A table                   | Its area's file in `packages/db/src/schema`, then `SELECT ol_isolate('its_name');` in its migration |
-| A route on the collector  | A file in `apps/ingest/src`, added in `app.ts`                                                      |
+|                              |                                                                                                     |
+| ---------------------------- | --------------------------------------------------------------------------------------------------- |
+| A built-in tool              | `pnpm new-tool acme "Acme"`, then fill in its folder as [plugins](plugins.md) says                  |
+| An ad platform               | One entry in `packages/platforms/src/index.ts`. Its click ids, link tags and channel follow from it |
+| A page in the console        | A file or folder in `apps/console/src/pages`, a route in `main.tsx`, a line in `app/nav.ts`         |
+| Something the API serves     | A file in `apps/api/src`, added in `routes.ts`. Its answer's shape goes in `packages/api-types`     |
+| Something the worker does    | A file in `apps/worker/src`, and how often it runs in `main.ts`                                     |
+| Something a marketer notices | A line at the top of `apps/console/src/lib/whats-new.ts`, in their words                            |
+| A table                      | Its area's file in `packages/db/src/schema`, then `SELECT ol_isolate('its_name');` in its migration |
+| A route on the collector     | A file in `apps/ingest/src`, added in `app.ts`                                                      |
 
 ## An integration's page
 

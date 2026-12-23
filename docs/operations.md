@@ -6,7 +6,8 @@ Run these in `deploy/`.
 
 Olanva is in alpha, so any upgrade can break something, and a database can't
 go back to an older version. [Back up](#back-up) first, and read what changed in the
-[releases](https://github.com/y3owk1n/olanva/releases).
+[releases](https://github.com/y3owk1n/olanva/releases). Your marketers find what is new for them
+under **What's new** in the account menu.
 
 ```sh
 git pull
