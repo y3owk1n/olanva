@@ -155,6 +155,8 @@ function at(o: Props, key: string): unknown {
 // GTM's model: each push merges into what came before.
 function merge(into: Props, from: Props): void {
   for (const [k, v] of Object.entries(from)) {
+    // Merging into this would change every object on the page.
+    if (k === "__proto__") continue;
     if (plain(v) && plain(into[k])) merge(into[k] as Props, v);
     else into[k] = plain(v) ? structuredClone(v) : v;
   }
