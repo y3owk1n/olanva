@@ -70,7 +70,7 @@ type CspReport = { destination: string; host: string; directive: string };
 // A declared host matches itself, and *.x matches any subdomain of x.
 const hostMatches = (declared: string, host: string) =>
   declared.startsWith("*.") ? host.endsWith(declared.slice(1)) : declared === host;
-// As @olanva/destinations' BrowserPart defines it.
+// As the plugin kit's BrowserPart defines it.
 type Part = {
   load?(settings: unknown, purposes: readonly string[]): void | Promise<void>;
   consent?(allowed: boolean, settings: unknown, purposes: readonly string[]): void;

@@ -5,9 +5,8 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
-import { catalogue } from "@olanva/destinations";
+import { catalogue, connectors } from "@olanva/catalogue";
 import { asksFor, checkUpdates, inspectFile, Plugins, type Permission } from "@olanva/plugins";
-import { connectors } from "@olanva/sources";
 import { harness, type Client } from "./harness.js";
 import { adding, integrityOf, pack } from "./pack.js";
 

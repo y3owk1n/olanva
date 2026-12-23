@@ -19,13 +19,13 @@
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1194.0",
+    "@olanva/catalogue": "workspace:*",
     "@olanva/config": "workspace:*",
     "@olanva/db": "workspace:*",
-    "@olanva/destinations": "workspace:*",
     "@olanva/ingest": "workspace:*",
     "@olanva/insights": "workspace:*",
+    "@olanva/plugin-kit": "workspace:*",
     "@olanva/plugins": "workspace:*",
-    "@olanva/sources": "workspace:*",
     "@olanva/spec": "workspace:*",
     "drizzle-orm": "0.45.4",
     "nodemailer": "10.6.8"

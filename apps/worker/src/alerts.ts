@@ -1,9 +1,9 @@
 import { and, eq, gte, isNull, sql } from "drizzle-orm";
 import { decryptSecrets } from "@olanva/config";
-import { parseDuration } from "@olanva/destinations";
+import { parseDuration } from "@olanva/plugin-kit";
+import { connectors } from "@olanva/catalogue";
 import { alertRules, alerts, asSystem, deliveries, events, sources, sourceState, type Db } from "@olanva/db";
 import { falls, nextDaily, postChat, short, wasted } from "@olanva/insights";
-import { connectors } from "@olanva/sources";
 
 export type Mailer = (to: string[], subject: string, text: string, html?: string) => Promise<void>;
 

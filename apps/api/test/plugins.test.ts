@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { asSystem, pluginFiles, plugins } from "@olanva/db";
-import { browserParts, catalogue } from "@olanva/destinations";
+import { browserParts, catalogue } from "@olanva/catalogue";
 import { createIngest } from "@olanva/ingest";
 import { applyBlocks, PluginIndex, Plugins } from "@olanva/plugins";
 import { seedSource } from "@olanva/testkit";

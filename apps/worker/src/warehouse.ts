@@ -13,7 +13,7 @@ import {
   type SendContext,
   type TableRow,
   type Warehouse,
-} from "@olanva/destinations";
+} from "@olanva/plugin-kit";
 import {
   identifiers,
   inWorkspace,

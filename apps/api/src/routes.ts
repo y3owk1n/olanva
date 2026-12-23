@@ -66,7 +66,7 @@ import { warehouseRoutes } from "./warehouse.js";
 import { audienceRoutes } from "./audiences.js";
 import { pluginRoutes } from "./plugins.js";
 import { canReturn, connectionFor, forget, parseSettings, removal, sourceRoutes, waitsFor } from "./sources.js";
-import { connectors } from "@olanva/sources";
+import { connectors } from "@olanva/catalogue";
 
 const COUNTRY = z
   .string()

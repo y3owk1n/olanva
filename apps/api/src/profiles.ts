@@ -2,7 +2,7 @@ import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { Hono } from "hono";
 import { z } from "zod";
-import { e164, normalise } from "@olanva/destinations";
+import { e164, normalise } from "@olanva/plugin-kit";
 import {
   audienceMembers,
   events,

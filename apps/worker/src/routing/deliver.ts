@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { decryptSecrets, payloadFor } from "@olanva/config";
-import { maxAge, type DestinationModule, type Result, type RoutedEvent, type SendContext } from "@olanva/destinations";
+import { maxAge, type DestinationModule, type Result, type RoutedEvent, type SendContext } from "@olanva/plugin-kit";
 import {
   asSystem,
   connections,

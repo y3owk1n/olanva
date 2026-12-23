@@ -16,7 +16,7 @@ import {
 } from "@olanva/db";
 import { configSchema, route, type Config, type Unrouted } from "@olanva/config";
 import { commerce, STANDARD_EVENTS } from "@olanva/spec";
-import type { DestinationModule } from "@olanva/destinations";
+import type { DestinationModule } from "@olanva/plugin-kit";
 import { cameBy, roomy, sitesOf } from "@olanva/insights";
 import { stillIn } from "./actor.js";
 import { audit } from "./audit.js";

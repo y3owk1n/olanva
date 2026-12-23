@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { DestinationModule } from "@olanva/destinations";
+import type { DestinationModule } from "@olanva/plugin-kit";
 import type { Config } from "./schema.js";
 
 // Keys sorted at every level, so equal configs are equal strings (D23 hashes).

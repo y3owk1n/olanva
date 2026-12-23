@@ -23,7 +23,7 @@ await admin.connect();
 const url = Object.assign(new URL(ADMIN), { pathname: `/${name}` }).toString();
 const { connect } = await import("../packages/db/dist/index.js");
 const { createApi, Tail } = await import("../apps/api/dist/index.js");
-const { catalogue } = await import("../packages/destinations/dist/index.js");
+const { catalogue } = await import("../packages/catalogue/dist/index.js");
 const { fillVisits } = await import("../packages/insights/dist/index.js");
 const ws = "00000000-0000-4000-8000-000000000001";
 const src = "00000000-0000-4000-8000-000000000002";

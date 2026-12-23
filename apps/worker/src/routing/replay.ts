@@ -2,7 +2,7 @@ import { gunzipSync } from "node:zlib";
 import { GetObjectCommand, ListObjectsV2Command, type S3Client } from "@aws-sdk/client-s3";
 import { and, asc, eq, gte, inArray, lt, ne, sql } from "drizzle-orm";
 import { comesFrom, eventKey, ruleFor, type DestinationConfig } from "@olanva/config";
-import { maxAge, type DestinationModule } from "@olanva/destinations";
+import { maxAge, type DestinationModule } from "@olanva/plugin-kit";
 import { asSystem, deliveries, events, inWorkspace, replays, sources, type Db, type Tx } from "@olanva/db";
 import type { RawLogLine } from "@olanva/spec";
 import type { Clock } from "./clock.js";

@@ -5,15 +5,8 @@ import { check } from "@olanva/config";
 import { imports, newWriteKey, sources, type Tx } from "@olanva/db";
 import { reportingCurrency } from "@olanva/insights";
 import { connectorQueue } from "@olanva/ingest";
-import {
-  importSpec,
-  parseCsv,
-  readingOf,
-  rowEvent,
-  type ImportSpec,
-  type RowIssue,
-  type SourceEvent,
-} from "@olanva/sources";
+import { importSpec, parseCsv, readingOf, rowEvent, type ImportSpec, type RowIssue } from "@olanva/files";
+import type { SourceEvent } from "@olanva/plugin-kit";
 import { audit } from "./audit.js";
 import { body } from "./body.js";
 import { ApiError, need, type ApiDeps, type Env } from "./context.js";

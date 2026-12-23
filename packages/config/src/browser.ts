@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { DestinationModule } from "@olanva/destinations";
+import type { DestinationModule } from "@olanva/plugin-kit";
 import { eventsOf } from "./rules.js";
 import type { CodelessRule, Condition, Config } from "./schema.js";
 

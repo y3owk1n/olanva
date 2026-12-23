@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { createAuth } from "@olanva/auth";
-import { catalogue } from "@olanva/destinations";
+import { catalogue } from "@olanva/catalogue";
 import { freshDatabase, type TestDatabase } from "@olanva/testkit";
 import { createApi, Tail } from "../src/index.js";
 import type { ApiDeps } from "../src/context.js";

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
-import { catalogue } from "@olanva/destinations";
+import { catalogue } from "@olanva/catalogue";
 import { asSystem, events, profileClickIds, profiles, sources, visits } from "@olanva/db";
 import { createIngest } from "@olanva/ingest";
 import { seedConfig } from "@olanva/testkit";

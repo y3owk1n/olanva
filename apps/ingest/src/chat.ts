@@ -1,7 +1,8 @@
 import { and, asc, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import { decryptSecrets } from "@olanva/config";
 import { adCosts, connections, events, inWorkspace, sources, type Db, type Tx } from "@olanva/db";
-import { connectors, type SourceEvent } from "@olanva/sources";
+import { connectors } from "@olanva/catalogue";
+import type { SourceEvent } from "@olanva/plugin-kit";
 
 // How long a code someone passed on still finds their visit (B346).
 export const CODE_DAYS = 90;

@@ -1,4 +1,4 @@
-import { prepare, type DestinationModule, type Prepared, type RoutedEvent } from "@olanva/destinations";
+import { prepare, type DestinationModule, type Prepared, type RoutedEvent } from "@olanva/plugin-kit";
 import { commerce } from "@olanva/spec/standard";
 import { applyFields, sendable } from "./overrides.js";
 import type { Config, DestinationConfig, EventRule } from "./schema.js";

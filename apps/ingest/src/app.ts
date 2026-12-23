@@ -21,8 +21,8 @@ import { granted, type Policy } from "@olanva/consent";
 import { clickParams } from "@olanva/platforms";
 import { clientIp, within, parseCookies, PRIVATE_RANGES, vendorCookies, type IpOptions } from "@olanva/cookies";
 import { cleanEvent, deriveEventId, uuidv7 } from "@olanva/ids";
-import { connectors, pageParts, type SourceEvent } from "@olanva/sources";
-import { browserParts, catalogue } from "@olanva/destinations";
+import { browserParts, catalogue, connectors } from "@olanva/catalogue";
+import type { SourceEvent } from "@olanva/plugin-kit";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { auth as basicAuth } from "hono/utils/basic-auth";
@@ -540,7 +540,7 @@ const tagger = readFileSync(fileURLToPath(import.meta.resolve("@olanva/browser/t
 // path of its version, so an upgrade reads the new file (D30).
 const partCache = new Map<string, string>();
 function part(module: string): string {
-  const path = browserParts.get(module) ?? pageParts.get(module);
+  const path = browserParts.get(module);
   if (!path) throw new Error(`${module} has no browser part`);
   let js = partCache.get(path);
   if (js === undefined) {

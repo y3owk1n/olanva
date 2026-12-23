@@ -221,6 +221,9 @@ importers:
       '@olanva/auth':
         specifier: workspace:*
         version: link:../../packages/auth
+      '@olanva/catalogue':
+        specifier: workspace:*
+        version: link:../../packages/catalogue
       '@olanva/config':
         specifier: workspace:*
         version: link:../../packages/config
@@ -233,9 +236,9 @@ importers:
       '@olanva/db':
         specifier: workspace:*
         version: link:../../packages/db
-      '@olanva/destinations':
+      '@olanva/files':
         specifier: workspace:*
-        version: link:../../packages/destinations
+        version: link:../../packages/files
       '@olanva/ids':
         specifier: workspace:*
         version: link:../../packages/ids
@@ -248,15 +251,15 @@ importers:
       '@olanva/platforms':
         specifier: workspace:*
         version: link:../../packages/platforms
+      '@olanva/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
       '@olanva/plugins':
         specifier: workspace:*
         version: link:../../packages/plugins
       '@olanva/recipes':
         specifier: workspace:*
         version: link:../../packages/recipes
-      '@olanva/sources':
-        specifier: workspace:*
-        version: link:../../packages/sources
       '@olanva/spec':
         specifier: workspace:*
         version: link:../../packages/spec
@@ -391,6 +394,9 @@ importers:
       '@olanva/browser':
         specifier: workspace:*
         version: link:../../packages/browser
+      '@olanva/catalogue':
+        specifier: workspace:*
+        version: link:../../packages/catalogue
       '@olanva/config':
         specifier: workspace:*
         version: link:../../packages/config
@@ -403,21 +409,18 @@ importers:
       '@olanva/db':
         specifier: workspace:*
         version: link:../../packages/db
-      '@olanva/destinations':
-        specifier: workspace:*
-        version: link:../../packages/destinations
       '@olanva/ids':
         specifier: workspace:*
         version: link:../../packages/ids
       '@olanva/platforms':
         specifier: workspace:*
         version: link:../../packages/platforms
+      '@olanva/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
       '@olanva/plugins':
         specifier: workspace:*
         version: link:../../packages/plugins
-      '@olanva/sources':
-        specifier: workspace:*
-        version: link:../../packages/sources
       '@olanva/spec':
         specifier: workspace:*
         version: link:../../packages/spec
@@ -458,15 +461,15 @@ importers:
       '@olanva/auth':
         specifier: workspace:*
         version: link:../../packages/auth
+      '@olanva/catalogue':
+        specifier: workspace:*
+        version: link:../../packages/catalogue
       '@olanva/config':
         specifier: workspace:*
         version: link:../../packages/config
       '@olanva/db':
         specifier: workspace:*
         version: link:../../packages/db
-      '@olanva/destinations':
-        specifier: workspace:*
-        version: link:../../packages/destinations
       '@olanva/ingest':
         specifier: workspace:*
         version: link:../ingest
@@ -494,27 +497,27 @@ importers:
       '@aws-sdk/client-s3':
         specifier: 3.1194.0
         version: 3.1194.0
+      '@olanva/catalogue':
+        specifier: workspace:*
+        version: link:../../packages/catalogue
       '@olanva/config':
         specifier: workspace:*
         version: link:../../packages/config
       '@olanva/db':
         specifier: workspace:*
         version: link:../../packages/db
-      '@olanva/destinations':
-        specifier: workspace:*
-        version: link:../../packages/destinations
       '@olanva/ingest':
         specifier: workspace:*
         version: link:../ingest
       '@olanva/insights':
         specifier: workspace:*
         version: link:../../packages/insights
+      '@olanva/plugin-kit':
+        specifier: workspace:*
+        version: link:../../packages/plugin-kit
       '@olanva/plugins':
         specifier: workspace:*
         version: link:../../packages/plugins
-      '@olanva/sources':
-        specifier: workspace:*
-        version: link:../../packages/sources
       '@olanva/spec':
         specifier: workspace:*
         version: link:../../packages/spec
@@ -549,15 +552,15 @@ importers:
       '@olanva/auth':
         specifier: workspace:*
         version: link:../packages/auth
+      '@olanva/catalogue':
+        specifier: workspace:*
+        version: link:../packages/catalogue
       '@olanva/console':
         specifier: workspace:*
         version: link:../apps/console
       '@olanva/db':
         specifier: workspace:*
         version: link:../packages/db
-      '@olanva/destinations':
-        specifier: workspace:*
-        version: link:../packages/destinations
       '@olanva/ids':
         specifier: workspace:*
         version: link:../packages/ids
@@ -1229,6 +1232,133 @@ importers:
         specifier: 0.23.11
         version: 0.23.11(tsx@4.23.16)(typescript@7.1.2)
 
+  packages/catalogue:
+    dependencies:
+      '@olanva/amplitude':
+        specifier: workspace:*
+        version: link:../../integrations/amplitude
+      '@olanva/bigquery':
+        specifier: workspace:*
+        version: link:../../integrations/bigquery
+      '@olanva/braze':
+        specifier: workspace:*
+        version: link:../../integrations/braze
+      '@olanva/brevo':
+        specifier: workspace:*
+        version: link:../../integrations/brevo
+      '@olanva/calcom':
+        specifier: workspace:*
+        version: link:../../integrations/calcom
+      '@olanva/calendly':
+        specifier: workspace:*
+        version: link:../../integrations/calendly
+      '@olanva/callrail':
+        specifier: workspace:*
+        version: link:../../integrations/callrail
+      '@olanva/chatgpt':
+        specifier: workspace:*
+        version: link:../../integrations/chatgpt
+      '@olanva/clickhouse':
+        specifier: workspace:*
+        version: link:../../integrations/clickhouse
+      '@olanva/consent-banner':
+        specifier: workspace:*
+        version: link:../../integrations/consent-banner
+      '@olanva/customerio':
+        specifier: workspace:*
+        version: link:../../integrations/customerio
+      '@olanva/dittofeed':
+        specifier: workspace:*
+        version: link:../../integrations/dittofeed
+      '@olanva/gohighlevel':
+        specifier: workspace:*
+        version: link:../../integrations/gohighlevel
+      '@olanva/google':
+        specifier: workspace:*
+        version: link:../../integrations/google
+      '@olanva/how-heard':
+        specifier: workspace:*
+        version: link:../../integrations/how-heard
+      '@olanva/hubspot':
+        specifier: workspace:*
+        version: link:../../integrations/hubspot
+      '@olanva/klaviyo':
+        specifier: workspace:*
+        version: link:../../integrations/klaviyo
+      '@olanva/linkedin':
+        specifier: workspace:*
+        version: link:../../integrations/linkedin
+      '@olanva/mailchimp':
+        specifier: workspace:*
+        version: link:../../integrations/mailchimp
+      '@olanva/meta':
+        specifier: workspace:*
+        version: link:../../integrations/meta
+      '@olanva/microsoft-ads':
+        specifier: workspace:*
+        version: link:../../integrations/microsoft-ads
+      '@olanva/mixpanel':
+        specifier: workspace:*
+        version: link:../../integrations/mixpanel
+      '@olanva/pinterest':
+        specifier: workspace:*
+        version: link:../../integrations/pinterest
+      '@olanva/pipedrive':
+        specifier: workspace:*
+        version: link:../../integrations/pipedrive
+      '@olanva/plugin-kit':
+        specifier: workspace:*
+        version: link:../plugin-kit
+      '@olanva/postgres':
+        specifier: workspace:*
+        version: link:../../integrations/postgres
+      '@olanva/posthog':
+        specifier: workspace:*
+        version: link:../../integrations/posthog
+      '@olanva/reddit':
+        specifier: workspace:*
+        version: link:../../integrations/reddit
+      '@olanva/salesforce':
+        specifier: workspace:*
+        version: link:../../integrations/salesforce
+      '@olanva/shopify':
+        specifier: workspace:*
+        version: link:../../integrations/shopify
+      '@olanva/snapchat':
+        specifier: workspace:*
+        version: link:../../integrations/snapchat
+      '@olanva/snowflake':
+        specifier: workspace:*
+        version: link:../../integrations/snowflake
+      '@olanva/stripe':
+        specifier: workspace:*
+        version: link:../../integrations/stripe
+      '@olanva/tally':
+        specifier: workspace:*
+        version: link:../../integrations/tally
+      '@olanva/tiktok':
+        specifier: workspace:*
+        version: link:../../integrations/tiktok
+      '@olanva/typeform':
+        specifier: workspace:*
+        version: link:../../integrations/typeform
+      '@olanva/webhook':
+        specifier: workspace:*
+        version: link:../../integrations/webhook
+      '@olanva/whatsapp':
+        specifier: workspace:*
+        version: link:../../integrations/whatsapp
+      '@olanva/woocommerce':
+        specifier: workspace:*
+        version: link:../../integrations/woocommerce
+      '@olanva/wordpress-forms':
+        specifier: workspace:*
+        version: link:../../integrations/wordpress-forms
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+
   packages/cli:
     dependencies:
       '@olanva/auth':
@@ -1250,9 +1380,9 @@ importers:
       '@olanva/api':
         specifier: workspace:*
         version: link:../../apps/api
-      '@olanva/destinations':
+      '@olanva/catalogue':
         specifier: workspace:*
-        version: link:../destinations
+        version: link:../catalogue
       '@olanva/ingest':
         specifier: workspace:*
         version: link:../../apps/ingest
@@ -1274,9 +1404,9 @@ importers:
       '@olanva/consent':
         specifier: workspace:*
         version: link:../consent
-      '@olanva/destinations':
+      '@olanva/plugin-kit':
         specifier: workspace:*
-        version: link:../destinations
+        version: link:../plugin-kit
       '@olanva/spec':
         specifier: workspace:*
         version: link:../spec
@@ -1315,86 +1445,17 @@ importers:
         specifier: 0.31.11
         version: 0.31.11
 
-  packages/destinations:
+  packages/files:
     dependencies:
-      '@olanva/amplitude':
+      '@olanva/platforms':
         specifier: workspace:*
-        version: link:../../integrations/amplitude
-      '@olanva/bigquery':
-        specifier: workspace:*
-        version: link:../../integrations/bigquery
-      '@olanva/braze':
-        specifier: workspace:*
-        version: link:../../integrations/braze
-      '@olanva/brevo':
-        specifier: workspace:*
-        version: link:../../integrations/brevo
-      '@olanva/chatgpt':
-        specifier: workspace:*
-        version: link:../../integrations/chatgpt
-      '@olanva/clickhouse':
-        specifier: workspace:*
-        version: link:../../integrations/clickhouse
-      '@olanva/customerio':
-        specifier: workspace:*
-        version: link:../../integrations/customerio
-      '@olanva/dittofeed':
-        specifier: workspace:*
-        version: link:../../integrations/dittofeed
-      '@olanva/google':
-        specifier: workspace:*
-        version: link:../../integrations/google
-      '@olanva/hubspot':
-        specifier: workspace:*
-        version: link:../../integrations/hubspot
-      '@olanva/klaviyo':
-        specifier: workspace:*
-        version: link:../../integrations/klaviyo
-      '@olanva/linkedin':
-        specifier: workspace:*
-        version: link:../../integrations/linkedin
-      '@olanva/mailchimp':
-        specifier: workspace:*
-        version: link:../../integrations/mailchimp
-      '@olanva/meta':
-        specifier: workspace:*
-        version: link:../../integrations/meta
-      '@olanva/microsoft-ads':
-        specifier: workspace:*
-        version: link:../../integrations/microsoft-ads
-      '@olanva/mixpanel':
-        specifier: workspace:*
-        version: link:../../integrations/mixpanel
-      '@olanva/pinterest':
-        specifier: workspace:*
-        version: link:../../integrations/pinterest
+        version: link:../platforms
       '@olanva/plugin-kit':
         specifier: workspace:*
         version: link:../plugin-kit
-      '@olanva/postgres':
-        specifier: workspace:*
-        version: link:../../integrations/postgres
-      '@olanva/posthog':
-        specifier: workspace:*
-        version: link:../../integrations/posthog
-      '@olanva/reddit':
-        specifier: workspace:*
-        version: link:../../integrations/reddit
-      '@olanva/snapchat':
-        specifier: workspace:*
-        version: link:../../integrations/snapchat
-      '@olanva/snowflake':
-        specifier: workspace:*
-        version: link:../../integrations/snowflake
-      '@olanva/tiktok':
-        specifier: workspace:*
-        version: link:../../integrations/tiktok
-      '@olanva/webhook':
-        specifier: workspace:*
-        version: link:../../integrations/webhook
-      '@olanva/whatsapp':
-        specifier: workspace:*
-        version: link:../../integrations/whatsapp
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
     devDependencies:
       '@types/node':
         specifier: 26.6.12
@@ -1456,18 +1517,15 @@ importers:
       '@jitl/quickjs-wasmfile-release-sync':
         specifier: 0.32.0
         version: 0.32.0
+      '@olanva/catalogue':
+        specifier: workspace:*
+        version: link:../catalogue
       '@olanva/db':
         specifier: workspace:*
         version: link:../db
-      '@olanva/destinations':
-        specifier: workspace:*
-        version: link:../destinations
       '@olanva/plugin-kit':
         specifier: workspace:*
         version: link:../plugin-kit
-      '@olanva/sources':
-        specifier: workspace:*
-        version: link:../sources
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@cloudflare/workers-types@5.20261216.1)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(kysely@0.29.10)(pg@8.23.1)
@@ -1526,94 +1584,6 @@ importers:
       vitest:
         specifier: 5.1.2
         version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16))
-
-  packages/sources:
-    dependencies:
-      '@olanva/calcom':
-        specifier: workspace:*
-        version: link:../../integrations/calcom
-      '@olanva/calendly':
-        specifier: workspace:*
-        version: link:../../integrations/calendly
-      '@olanva/callrail':
-        specifier: workspace:*
-        version: link:../../integrations/callrail
-      '@olanva/chatgpt':
-        specifier: workspace:*
-        version: link:../../integrations/chatgpt
-      '@olanva/consent-banner':
-        specifier: workspace:*
-        version: link:../../integrations/consent-banner
-      '@olanva/gohighlevel':
-        specifier: workspace:*
-        version: link:../../integrations/gohighlevel
-      '@olanva/google':
-        specifier: workspace:*
-        version: link:../../integrations/google
-      '@olanva/how-heard':
-        specifier: workspace:*
-        version: link:../../integrations/how-heard
-      '@olanva/hubspot':
-        specifier: workspace:*
-        version: link:../../integrations/hubspot
-      '@olanva/linkedin':
-        specifier: workspace:*
-        version: link:../../integrations/linkedin
-      '@olanva/meta':
-        specifier: workspace:*
-        version: link:../../integrations/meta
-      '@olanva/pinterest':
-        specifier: workspace:*
-        version: link:../../integrations/pinterest
-      '@olanva/pipedrive':
-        specifier: workspace:*
-        version: link:../../integrations/pipedrive
-      '@olanva/platforms':
-        specifier: workspace:*
-        version: link:../platforms
-      '@olanva/plugin-kit':
-        specifier: workspace:*
-        version: link:../plugin-kit
-      '@olanva/salesforce':
-        specifier: workspace:*
-        version: link:../../integrations/salesforce
-      '@olanva/shopify':
-        specifier: workspace:*
-        version: link:../../integrations/shopify
-      '@olanva/snapchat':
-        specifier: workspace:*
-        version: link:../../integrations/snapchat
-      '@olanva/stripe':
-        specifier: workspace:*
-        version: link:../../integrations/stripe
-      '@olanva/tally':
-        specifier: workspace:*
-        version: link:../../integrations/tally
-      '@olanva/tiktok':
-        specifier: workspace:*
-        version: link:../../integrations/tiktok
-      '@olanva/typeform':
-        specifier: workspace:*
-        version: link:../../integrations/typeform
-      '@olanva/webhook':
-        specifier: workspace:*
-        version: link:../../integrations/webhook
-      '@olanva/whatsapp':
-        specifier: workspace:*
-        version: link:../../integrations/whatsapp
-      '@olanva/woocommerce':
-        specifier: workspace:*
-        version: link:../../integrations/woocommerce
-      '@olanva/wordpress-forms':
-        specifier: workspace:*
-        version: link:../../integrations/wordpress-forms
-      zod:
-        specifier: 4.6.7
-        version: 4.6.7
-    devDependencies:
-      '@types/node':
-        specifier: 26.6.12
-        version: 26.6.12
 
   packages/spec:
     dependencies:

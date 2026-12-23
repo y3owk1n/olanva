@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { catalogue } from "@olanva/destinations";
+import { catalogue } from "@olanva/catalogue";
 import { asSystem, events } from "@olanva/db";
 import { seedConfig } from "@olanva/testkit";
 import { routeBatch, VersionCache } from "@olanva/worker";

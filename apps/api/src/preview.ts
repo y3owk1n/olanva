@@ -11,7 +11,7 @@ import {
   type Config,
   type DestinationConfig,
 } from "@olanva/config";
-import type { Prepared } from "@olanva/destinations";
+import type { Prepared } from "@olanva/plugin-kit";
 import { drafts, events, sources, type Tx } from "@olanva/db";
 import { fromProfile } from "@olanva/worker";
 import type { ApiDeps } from "./context.js";

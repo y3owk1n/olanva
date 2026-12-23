@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { gzipSync } from "node:zlib";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
-import { catalogue } from "@olanva/destinations";
+import { catalogue } from "@olanva/catalogue";
 import { asksFor, Plugins } from "@olanva/plugins";
 import { deliverDue } from "@olanva/worker";
 import { harness, type Client } from "./harness.js";

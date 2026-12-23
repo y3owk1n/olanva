@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { catalogue } from "@olanva/destinations";
+import { catalogue } from "@olanva/catalogue";
 import { createIngest } from "@olanva/ingest";
 import { seedSource } from "@olanva/testkit";
 import { evaluateAudiences, routeBatch, syncAudiences, VersionCache } from "@olanva/worker";

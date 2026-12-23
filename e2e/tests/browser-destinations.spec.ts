@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { and, eq } from "drizzle-orm";
-import { catalogue } from "@olanva/destinations";
+import { catalogue } from "@olanva/catalogue";
 import { asSystem, deliveries } from "@olanva/db";
 import { fakeVendor, seedConfig, type FakeVendor } from "@olanva/testkit";
 import { applyReceipts, routeBatch, VersionCache } from "@olanva/worker";

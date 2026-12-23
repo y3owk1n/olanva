@@ -4,7 +4,7 @@
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { z } from "../packages/sources/node_modules/zod/index.js";
+import { z } from "../packages/files/node_modules/zod/index.js";
 
 const root = join(import.meta.dirname, "../integrations");
 const MARK = "<!-- From here on, made from the code by `pnpm readmes`. Change the code, not this. -->";

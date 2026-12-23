@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { deriveEventId } from "@olanva/ids";
 import { createIngest } from "@olanva/ingest";
-import { catalogue } from "@olanva/destinations";
+import { catalogue } from "@olanva/catalogue";
 import { fakeVendor, seedSource, via, type FakeVendor } from "@olanva/testkit";
 import { routeBatch, VersionCache } from "@olanva/worker";
 import { harness, hookConfig } from "./harness.js";

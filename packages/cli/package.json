@@ -19,12 +19,12 @@
     "drizzle-orm": "0.45.4"
   },
   "devDependencies": {
+    "@hono/node-server": "2.1.13",
     "@olanva/api": "workspace:*",
-    "@olanva/destinations": "workspace:*",
+    "@olanva/catalogue": "workspace:*",
     "@olanva/ingest": "workspace:*",
     "@olanva/testkit": "workspace:*",
     "@olanva/worker": "workspace:*",
-    "@hono/node-server": "2.1.13",
     "@types/node": "26.6.12",
     "vitest": "5.1.2"
   }

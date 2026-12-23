@@ -8,7 +8,7 @@ import { serve } from "@hono/node-server";
 import { createApi, Tail } from "@olanva/api";
 import { createAuth } from "@olanva/auth";
 import { asSystem, members, sourceState, workspaces, type Role } from "@olanva/db";
-import { catalogue } from "@olanva/destinations";
+import { catalogue } from "@olanva/catalogue";
 import { createIngest } from "@olanva/ingest";
 import { Plugins } from "@olanva/plugins";
 import { freshBucket, freshDatabase, seedSource, testS3 } from "@olanva/testkit";

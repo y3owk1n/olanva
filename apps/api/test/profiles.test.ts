@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { sql } from "drizzle-orm";
-import { catalogue } from "@olanva/destinations";
+import { catalogue } from "@olanva/catalogue";
 import { asSystem } from "@olanva/db";
 import { createIngest } from "@olanva/ingest";
 import { seedSource } from "@olanva/testkit";

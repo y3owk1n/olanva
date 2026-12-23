@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { DestinationModule } from "@olanva/destinations";
+import type { DestinationModule } from "@olanva/plugin-kit";
 import { policy, type Policy } from "@olanva/consent";
 import { schemaIssue } from "./plan.js";
 import { configSchema, type AudienceRule, type Config } from "./schema.js";

@@ -2,7 +2,7 @@ import { createHash, createVerify, generateKeyPairSync } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { asSystem } from "@olanva/db";
-import { catalogue } from "@olanva/destinations";
+import { catalogue } from "@olanva/catalogue";
 import { createIngest } from "@olanva/ingest";
 import {
   freshBucket,

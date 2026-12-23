@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
-import type { DestinationModule, RoutedEvent } from "@olanva/destinations";
+import type { DestinationModule, RoutedEvent } from "@olanva/plugin-kit";
 import { identifiers, profileClickIds, profiles, sources, type Tx } from "@olanva/db";
 import { offlineOf } from "@olanva/spec/standard";
 

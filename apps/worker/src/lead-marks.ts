@@ -3,7 +3,7 @@ import { siteOf } from "@olanva/config";
 import { asSystem, events, identifiers, leadMarks, profiles, sources, withdrawnEvents, type Db } from "@olanva/db";
 import { MARKED, markEvent, PASSING } from "@olanva/insights";
 import { connectorQueue } from "@olanva/ingest";
-import type { SourceEvent } from "@olanva/sources";
+import type { SourceEvent } from "@olanva/plugin-kit";
 
 const MOST = 100;
 // B339: tells of the leads someone marked, once they had time to change their mind. It goes the way a

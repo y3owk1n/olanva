@@ -2,7 +2,7 @@ import { createHmac } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { asSystem } from "@olanva/db";
-import { catalogue } from "@olanva/destinations";
+import { catalogue } from "@olanva/catalogue";
 import { createIngest } from "@olanva/ingest";
 import type { RawLogLine } from "@olanva/spec";
 import { bucketLines, fakeVendor, freshBucket, seedSource, testS3, via, type FakeVendor } from "@olanva/testkit";

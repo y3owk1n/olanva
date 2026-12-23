@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { decodeOlId } from "@olanva/cookies";
-import { browserParts, catalogue } from "@olanva/destinations";
+import { browserParts, catalogue } from "@olanva/catalogue";
 import { freshDatabase, seedConfig, seedSource, type TestDatabase } from "@olanva/testkit";
 import { createIngest } from "../src/app.js";
 

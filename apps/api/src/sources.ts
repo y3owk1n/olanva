@@ -3,7 +3,8 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { encryptSecrets, siteOf, type Config } from "@olanva/config";
 import { alertRules, connections, sourceDays, sourceRejections, sources, sourceState, type Tx } from "@olanva/db";
-import { connectors, type SourceModule } from "@olanva/sources";
+import { connectors } from "@olanva/catalogue";
+import type { SourceModule } from "@olanva/plugin-kit";
 import { draftView, published } from "./drafts.js";
 import { ApiError, need, type ApiDeps, type Env } from "./context.js";
 

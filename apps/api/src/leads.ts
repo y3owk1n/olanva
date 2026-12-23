@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { events, leadMarks, newWriteKey, profiles, sources, withdrawnEvents, type Tx } from "@olanva/db";
 import { CODE_DAYS, codeEvents, connectorQueue, tapOf } from "@olanva/ingest";
-import type { SourceEvent } from "@olanva/sources";
+import type { SourceEvent } from "@olanva/plugin-kit";
 import { deriveEventId } from "@olanva/spec";
 import { LEADS_SHOWN, leadsOf, MARKED, markEvent, PASSING, STATUSES } from "@olanva/insights";
 import { audit } from "./audit.js";

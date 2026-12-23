@@ -4,8 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { expect, test } from "vitest";
 import { check, checkFixtures, kitMismatch, type Plugin } from "@olanva/plugin-kit";
-import { catalogue } from "@olanva/destinations";
-import { connectors } from "@olanva/sources";
+import { catalogue, connectors } from "@olanva/catalogue";
 
 const root = fileURLToPath(new URL("../../../integrations/", import.meta.url));
 

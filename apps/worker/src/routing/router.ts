@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { EMPTY_CONFIG, eventKey, identifiersOf, identityRules, renamed, route, sendable } from "@olanva/config";
-import { parseDuration, type DestinationModule } from "@olanva/destinations";
+import { parseDuration, type DestinationModule, PAYMENT_KNOWN } from "@olanva/plugin-kit";
 import {
   asSystem,
   deliveries,
@@ -14,7 +14,6 @@ import {
 } from "@olanva/db";
 import { commerce } from "@olanva/spec/standard";
 import { keepVisits } from "@olanva/insights";
-import { PAYMENT_KNOWN } from "@olanva/sources";
 import { routeTogether, visitOf } from "./batch.js";
 import type { Clock } from "./clock.js";
 import { noBrowserConsent, profilePurposes, profileStep } from "./profile.js";

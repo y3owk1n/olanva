@@ -5,7 +5,7 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { createAuth, ssoFromEnv } from "@olanva/auth";
 import { asSystem, instanceSettings } from "@olanva/db";
-import { catalogue } from "@olanva/destinations";
+import { catalogue } from "@olanva/catalogue";
 import { createApi, Tail } from "../src/index.js";
 import { harness, ORIGIN, type Client } from "./harness.js";
 

@@ -3,9 +3,8 @@ import { Hono } from "hono";
 import { identifiersOf, identityRules, route, type Config } from "@olanva/config";
 import { adPlatforms, clickOf } from "@olanva/platforms";
 import { deliveries, identifiers, imports, profileClickIds, profiles, type Tx } from "@olanva/db";
-import { maxAge } from "@olanva/destinations";
+import { maxAge, type SourceEvent } from "@olanva/plugin-kit";
 import { paidIn, reportingCurrency, WHEN } from "@olanva/insights";
-import type { SourceEvent } from "@olanva/sources";
 import type { ApiDeps, Env } from "./context.js";
 import { published } from "./drafts.js";
 

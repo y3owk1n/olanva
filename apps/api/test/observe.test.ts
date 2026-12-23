@@ -1,6 +1,6 @@
 import { generateKeyPairSync } from "node:crypto";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { catalogue } from "@olanva/destinations";
+import { catalogue } from "@olanva/catalogue";
 import { createIngest } from "@olanva/ingest";
 import { fakeVendor, seedSource, type FakeVendor } from "@olanva/testkit";
 import { deliverDue, routeBatch, VersionCache } from "@olanva/worker";

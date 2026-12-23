@@ -1,6 +1,6 @@
 import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
-import { connectors } from "@olanva/sources";
+import { connectors } from "@olanva/catalogue";
 import { alertRules, alerts, audienceSyncs, connections, sources, warehouseState, type Tx } from "@olanva/db";
 import { fromFile } from "@olanva/insights";
 import type { ApiDeps, Env } from "./context.js";

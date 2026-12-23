@@ -13,7 +13,8 @@ import {
   type Tx,
 } from "@olanva/db";
 import { connectorQueue } from "@olanva/ingest";
-import { connectors, type Cost, type SourceEvent, type SourceModule } from "@olanva/sources";
+import { connectors } from "@olanva/catalogue";
+import type { Cost, SourceEvent, SourceModule } from "@olanva/plugin-kit";
 
 export type PullDeps = { db: Db; now: () => Date; secretKey: Buffer; fetch?: typeof fetch };
 

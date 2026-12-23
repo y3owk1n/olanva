@@ -2,7 +2,7 @@ import { createHash, createHmac, generateKeyPairSync } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { adCosts, asSystem } from "@olanva/db";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { catalogue } from "@olanva/destinations";
+import { catalogue } from "@olanva/catalogue";
 import { createIngest } from "@olanva/ingest";
 import { deriveEventId } from "@olanva/ids";
 import { fakeVendor, seedSource, via, type FakeVendor } from "@olanva/testkit";

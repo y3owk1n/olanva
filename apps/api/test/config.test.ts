@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { catalogue } from "@olanva/destinations";
+import { catalogue } from "@olanva/catalogue";
 import { asSystem, deliveries } from "@olanva/db";
 import { createIngest } from "@olanva/ingest";
 import { seedSource } from "@olanva/testkit";

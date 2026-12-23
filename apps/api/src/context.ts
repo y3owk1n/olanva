@@ -1,7 +1,7 @@
 import type { Auth, Sso } from "@olanva/auth";
 import type { IpOptions } from "@olanva/cookies";
 import { CAN, type Db, type Role, type Tx } from "@olanva/db";
-import type { DestinationModule } from "@olanva/destinations";
+import type { DestinationModule } from "@olanva/plugin-kit";
 import type { Loaded, PluginIndex } from "@olanva/plugins";
 import type { Remember } from "./remember.js";
 import type { Tail } from "./tail.js";

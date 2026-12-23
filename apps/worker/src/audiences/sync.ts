@@ -8,7 +8,7 @@ import {
   type Member,
   type MemberKey,
   type SendContext,
-} from "@olanva/destinations";
+} from "@olanva/plugin-kit";
 import { audienceSent, audienceSyncs, inWorkspace, traits, type Db } from "@olanva/db";
 import type { Clock } from "../routing/clock.js";
 import type { VersionCache } from "../routing/versions.js";

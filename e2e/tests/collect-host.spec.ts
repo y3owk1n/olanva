@@ -3,7 +3,7 @@ import { serve } from "@hono/node-server";
 import { expect, test, type Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { asSystem, events, sources } from "@olanva/db";
-import { catalogue } from "@olanva/destinations";
+import { catalogue } from "@olanva/catalogue";
 import { createIngest } from "@olanva/ingest";
 import { createOlanva } from "@olanva/server";
 import { seedConfig, seedSource } from "@olanva/testkit";

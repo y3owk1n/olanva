@@ -1,6 +1,6 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { decryptSecrets, type Config } from "@olanva/config";
-import type { DestinationModule } from "@olanva/destinations";
+import type { DestinationModule } from "@olanva/plugin-kit";
 import { connections, inWorkspace, type Db } from "@olanva/db";
 
 // A destination's settings with its connection's secrets.

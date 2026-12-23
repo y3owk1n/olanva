@@ -4,7 +4,7 @@ import { isIP } from "node:net";
 import { dirname, posix, resolve } from "node:path";
 import { and, eq } from "drizzle-orm";
 import { asSystem, pluginFiles, plugins, type Db } from "@olanva/db";
-import { browserParts, catalogue, type DestinationModule } from "@olanva/destinations";
+import { browserParts, catalogue, connectors } from "@olanva/catalogue";
 import {
   blockedBecause,
   check,
@@ -19,8 +19,10 @@ import {
   type Permission,
   type Plugin,
   type ToolFile,
+  type DestinationModule,
+  type SourceModule,
 } from "@olanva/plugin-kit";
-import { connectors, type SourceModule } from "@olanva/sources";
+
 import { unseeing } from "./personal.js";
 import { Box } from "./sealed/box.js";
 import { remotePlugin } from "./sealed/remote.js";

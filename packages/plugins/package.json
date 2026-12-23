@@ -17,10 +17,9 @@
   },
   "dependencies": {
     "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
+    "@olanva/catalogue": "workspace:*",
     "@olanva/db": "workspace:*",
-    "@olanva/destinations": "workspace:*",
     "@olanva/plugin-kit": "workspace:*",
-    "@olanva/sources": "workspace:*",
     "drizzle-orm": "0.45.4",
     "quickjs-emscripten-core": "0.32.0",
     "zod": "4.6.7"

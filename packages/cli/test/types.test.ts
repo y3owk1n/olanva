@@ -8,7 +8,7 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { createApi, Tail } from "@olanva/api";
 import { createAuth } from "@olanva/auth";
 import { apiKeys, asSystem, hashSecret, members, newApiKey, workspaces } from "@olanva/db";
-import { catalogue } from "@olanva/destinations";
+import { catalogue } from "@olanva/catalogue";
 import { freshDatabase, type TestDatabase } from "@olanva/testkit";
 
 const repo = fileURLToPath(new URL("../../../", import.meta.url));

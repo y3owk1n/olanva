@@ -46,8 +46,9 @@ packages/browser/       browser SDK                          @olanva/browser
 packages/server/        server SDK, request context bridge   @olanva/server
 packages/plugin-kit/    the module contract, helpers, manifest and contract check   @olanva/plugin-kit
 integrations/<vendor>/  one built-in plugin per vendor (D37)  @olanva/<vendor>
-packages/destinations/  the built-in destination catalogue    @olanva/destinations
-packages/sources/       the built-in source catalogue         @olanva/sources
+packages/catalogue/     every built-in tool, in and out      @olanva/catalogue
+packages/platforms/     what is known of each ad platform    @olanva/platforms
+packages/files/         customers, sales and costs from a file   @olanva/files
 packages/insights/      sales, channels and journeys (D38)      @olanva/insights
 packages/plugins/       installs and loads plugins (D30)      @olanva/plugins
 index/                  the plugin index, one file per plugin (D37)

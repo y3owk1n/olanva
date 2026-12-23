@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { and, eq } from "drizzle-orm";
-import { catalogue } from "@olanva/destinations";
+import { catalogue } from "@olanva/catalogue";
 import { asSystem, deliveries, events } from "@olanva/db";
 import { createOlanva } from "@olanva/server";
 import { fakeVendor, seedConfig, seedSource, type FakeVendor } from "@olanva/testkit";

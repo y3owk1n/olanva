@@ -2,7 +2,7 @@ import { gunzipSync } from "node:zlib";
 import { GetObjectCommand, ListObjectsV2Command, type S3Client } from "@aws-sdk/client-s3";
 import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { EMPTY_CONFIG, normaliseId, type Config, type Id } from "@olanva/config";
-import type { DestinationModule, ErasedId, Erasure } from "@olanva/destinations";
+import type { DestinationModule, ErasedId, Erasure } from "@olanva/plugin-kit";
 import {
   asSystem,
   auditLog,

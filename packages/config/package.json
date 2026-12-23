@@ -16,7 +16,7 @@
   },
   "dependencies": {
     "@olanva/consent": "workspace:*",
-    "@olanva/destinations": "workspace:*",
+    "@olanva/plugin-kit": "workspace:*",
     "@olanva/spec": "workspace:*",
     "zod": "4.6.7"
   },

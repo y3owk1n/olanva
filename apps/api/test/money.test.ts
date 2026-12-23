@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { adCosts, asSystem, events, fxRates } from "@olanva/db";
-import { catalogue } from "@olanva/destinations";
+import { catalogue } from "@olanva/catalogue";
 import { createIngest } from "@olanva/ingest";
 import { fakeVendor, seedSource, via } from "@olanva/testkit";
 import { deliverDue, evaluateAudiences, refreshRates, routeBatch, VersionCache } from "@olanva/worker";

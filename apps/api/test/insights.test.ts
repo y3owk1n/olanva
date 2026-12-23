@@ -5,7 +5,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { createHmac, generateKeyPairSync } from "node:crypto";
 import { createIngest } from "@olanva/ingest";
 import { route } from "@olanva/config";
-import { catalogue } from "@olanva/destinations";
+import { catalogue } from "@olanva/catalogue";
 import {
   checkAlerts,
   pullSources,

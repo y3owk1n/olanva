@@ -33,7 +33,7 @@ import {
   sources,
   workspaces,
 } from "@olanva/db";
-import { catalogue } from "@olanva/destinations";
+import { catalogue } from "@olanva/catalogue";
 import { createIngest } from "@olanva/ingest";
 import {
   deliverDue,

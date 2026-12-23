@@ -6,7 +6,7 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { createApi, Tail } from "@olanva/api";
 import { createAuth } from "@olanva/auth";
 import { apiKeys, asSystem, hashSecret, members, newApiKey } from "@olanva/db";
-import { catalogue } from "@olanva/destinations";
+import { catalogue } from "@olanva/catalogue";
 import { createIngest } from "@olanva/ingest";
 import { freshDatabase, seedSource, type TestDatabase } from "@olanva/testkit";
 import { routeBatch, VersionCache } from "@olanva/worker";

@@ -6,7 +6,7 @@ import { PRIVATE_RANGES } from "@olanva/cookies";
 import { secretKey } from "@olanva/config";
 import type { Server } from "node:http";
 import { connect, health, stopWell } from "@olanva/db";
-import { catalogue } from "@olanva/destinations";
+import { catalogue } from "@olanva/catalogue";
 import { applyBlocks, checkUpdates, PluginIndex, Plugins } from "@olanva/plugins";
 import { createApi } from "./app.js";
 import { Tail } from "./tail.js";
