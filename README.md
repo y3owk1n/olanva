@@ -34,6 +34,8 @@ them. It runs on your own server.
 - **Your numbers, in plain words.** Sales, visitors and what brought them, next to
   the week before, with the reason they moved. A summary comes to email, Slack or
   Discord each week.
+- **Goals, and a nudge.** Say what you want of the month and see where it is heading.
+  Be told when sales fall, or when an ad spends and brings nothing.
 - **Links that count.** Tag a link for a post, an ad or a poster, make it short,
   and see what it brought. A printed QR code can open another page later.
 - **Click to look closer.** Pick a country, a landing page, a device or an ad, and

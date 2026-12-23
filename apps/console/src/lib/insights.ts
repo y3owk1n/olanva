@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router";
-import type { Side, Spend, Totals } from "@olanva/insights/words";
+import type { Goal, Side, Spend, Totals } from "@olanva/insights/words";
 import { get } from "@/lib/api";
 import { useWorkspace } from "@/lib/workspace";
 
@@ -156,6 +156,11 @@ export type Hour = { day: number; hour: number; visits: number; orders: number; 
 export function useTimes(days: string, model: Model, view: Side, only: Only, enabled: boolean) {
   const { path } = useWorkspace();
   return useQuery({ queryKey: ["times", path, days, model, view, only], enabled, queryFn: () => get<{ currency: string | null; hours: Hour[] }>(`${path}/times?${new URLSearchParams({ ...asked(days), model, view, tz, ...only })}`), staleTime: 60_000 });
+}
+// B333
+export function useGoals() {
+  const { path } = useWorkspace();
+  return useQuery({ queryKey: ["goals", path], queryFn: () => get<{ goals: Goal[] }>(`${path}/goals`).then((r) => r.goals) });
 }
 // B331
 export type Bringer = { campaign: string; platform: string | null; visitors: number; orders: number; won: number; sales: number; spend: number | null; pages: number; costs: boolean };

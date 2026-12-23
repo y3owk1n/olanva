@@ -2319,6 +2319,40 @@ test("B331 a marketer adds a landing page on a new site, sees what it still need
   await expect(page.getByText("No pages yet")).toBeVisible();
 });
 
+test("B333 B334 a marketer sets a goal, sees how the month is going, and asks to be told when sales fall", async ({ page }) => {
+  const gil = await app.user("Gil");
+  const ws = await app.workspace("Gil's shop", [[gil, "owner"]]);
+  const { fromServer } = await app.sources(ws);
+  expect((await fromServer([{ type: "track", event: "Order Completed", messageId: "gil-1", userId: "gil-u", context: { consent: { purposes: ["analytics"] } }, properties: { order_id: "gil-1", value: 60, currency: "USD" } }])).status).toBe(200);
+  await app.work();
+  await signIn(page, gil);
+  await page.goto(`${app.url}/w/${ws}/performance`);
+  await page.getByRole("button", { name: "Set a goal" }).click();
+  await page.getByLabel("Sales, in USD").fill("50");
+  await page.getByLabel("Orders", { exact: true }).fill("400000");
+  await page.getByRole("button", { name: "Save goals" }).click();
+  const goals = page.getByRole("region", { name: "This month's goals" });
+  await expect(goals).toContainText("$60 of $50");
+  await expect(goals).toContainText("Reached.");
+  await expect(goals).toContainText("1 of 400,000");
+  if (process.env["SHOTS"]) await page.screenshot({ path: `${process.env["SHOTS"]}/goals.png` });
+  await page.setViewportSize({ width: 390, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await page.setViewportSize({ width: 1280, height: 900 });
+
+  await page.goto(`${app.url}/w/${ws}/health?do=alert`);
+  const form = page.getByRole("dialog");
+  await expect(form).toContainText("Orders or visitors fall");
+  if (process.env["SHOTS"]) await page.screenshot({ path: `${process.env["SHOTS"]}/tell-me.png` });
+  await form.getByRole("button", { name: "Add the alert" }).click();
+  await expect(page.getByText("Orders or visitors fall 30% or more below usual")).toBeVisible();
+  await page.getByRole("button", { name: "Add an alert" }).click();
+  await form.getByRole("radio", { name: "An ad costs money and brings nothing" }).click();
+  await form.getByLabel("How much").fill("200");
+  await form.getByRole("button", { name: "Add the alert" }).click();
+  await expect(page.getByText("An ad costs $200 in a week and brings nothing")).toBeVisible();
+});
+
 test("B322 B323 a marketer notes what happened, and sends a client a link that needs no account", async ({ page, browser }) => {
   const pip = await app.user("Pip");
   const ws = await app.workspace("Pip's shop", [[pip, "owner"]]);

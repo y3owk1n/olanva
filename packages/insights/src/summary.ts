@@ -1,7 +1,8 @@
 import { eq } from "drizzle-orm";
 import { workspaces, type Tx } from "@olanva/db";
+import { goalsOf } from "./goals.js";
 import { journeys, performance, usual, windowOf } from "./insights.js";
-import { leak, leakLine, money, percent, productName, spendLine, whatChanged, type Side } from "./words.js";
+import { goalLine, leak, leakLine, money, percent, productName, sideOf, spendLine, whatChanged, type Side } from "./words.js";
 
 export type Figure = { label: string; value: string; moved: string | null };
 export type Section = { side: Side; title: string | null; headline: string | null; figures: Figure[]; notes: string[]; days: { day: string; value: number }[]; link: string };
@@ -23,6 +24,7 @@ export async function summaryOf(tx: Tx, ws: string, at: { now: number; tz: strin
   const end = today.from + 6 * 86_400_000 - 1;
   const base = `${at.publicUrl.replace(/\/$/, "")}/w/${ws}`;
   const sections: Section[] = [];
+  const goals = await goalsOf(tx, ws, at.now);
   let period = "";
   for (const side of today.views) {
     const win = await windowOf(tx, ws, { days: 7, tz: at.tz, view: side }, end);
@@ -53,6 +55,7 @@ export async function summaryOf(tx: Tx, ws: string, at: { now: number; tz: strin
               { label: "Won", value: t.sales ? money(t.sales, p.currency) : n(t.won), moved: moved(t.sales || t.won, was ? (t.sales ? was.sales : was.won) : undefined) },
             ],
       notes: [
+        ...goals.filter((g) => sideOf(g.measure) === side && g.state !== "early").map(goalLine),
         ...(p.refunds.count ? [`${money(p.refunds.amount, p.currency)} was refunded, and is off these sales.`] : []),
         ...(p.spend ? [spendLine(side, p.spend)] : []),
         ...(best ? [`${best.channel} brought the most, ${best.sales ? money(best.sales, p.currency) : `${n(best.orders)} ${side === "leads" ? "leads" : "orders"}`}.`] : []),
@@ -135,6 +138,12 @@ function zoned(y: number, m: number, d: number, hour: number, tz: string): numbe
   // Twice, as the first guess can land across a clock change.
   const guess = wall - offset(wall);
   return wall - offset(guess);
+}
+// The next time it is this hour there, after now.
+export function nextDaily(now: number, hour: number, tz: string): Date {
+  const [y, m, d] = new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date(now)).split("-").map(Number) as [number, number, number];
+  const today = zoned(y, m - 1, d, hour, tz);
+  return new Date(today > now ? today : zoned(y, m - 1, d + 1, hour, tz));
 }
 // The next time it is this weekday (1 is Monday) and hour there, after now.
 export function nextWeekly(now: number, at: { day: number; hour: number; tz: string }): Date {

@@ -1,9 +1,9 @@
-import { adCosts, asSystem, events, fxRates } from "@olanva/db";
+import { adCosts, asSystem, events, fxRates, sources } from "@olanva/db";
 import { channelOf, workOut } from "@olanva/insights";
 import { seedSource } from "@olanva/testkit";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { generateKeyPairSync } from "node:crypto";
-import { pullSources, runPrivacy, sendSummaries } from "@olanva/worker";
+import { checkAlerts, pullSources, runPrivacy, sendSummaries } from "@olanva/worker";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { harness } from "./harness.js";
 import { ads, DAY, shop } from "./shop.js";
@@ -586,6 +586,87 @@ test("B331 a landing page says who it brought, what they did and what its ads co
   expect((await s.mia.del(`${s.path}/landing-pages/${other.id}`)).status).toBe(204);
   expect((await s.mia.patch(`${s.path}/landing-pages/${autumn.id}`, { name: "Autumn" })).status).toBe(200);
   expect((await s.mia.get(`${s.path}/landing-pages`)).body.pages.map((p: any) => p.name)).toEqual(["Spring", "Autumn"]);
+});
+
+// n orders on a day, each by someone new who came that day.
+async function orders(s: Awaited<ReturnType<typeof setup>>, daysAgo: number, n: number, value = 10) {
+  const [src] = await asSystem(h.t.db, (tx) => tx.select({ id: sources.id }).from(sources).where(and(eq(sources.workspaceId, s.ws), eq(sources.type, "browser"))));
+  const at = new Date(now - daysAgo * DAY).toISOString();
+  await asSystem(h.t.db, (tx) =>
+    tx.execute(sql`insert into events (workspace_id, source_id, event_id, received_at, type, name, anonymous_id, order_id, ephemeral, counted, body)
+      select ${s.ws}, ${src!.id}, 'x' || gen_random_uuid(), ${at}::timestamptz + make_interval(secs => i), 'track', 'Order Completed', 'v' || gen_random_uuid(), 'n' || gen_random_uuid(), false, true,
+        jsonb_build_object('type', 'track', 'event', 'Order Completed', 'properties', jsonb_build_object('value', ${value}::int, 'currency', 'USD'), 'context', jsonb_build_object('page', jsonb_build_object('url', 'https://shop.example/'))) from generate_series(1, ${n}::int) i`),
+  );
+}
+
+test("B333 a month's goals say how far along they are, in the currency reported in now, and a client sees no cost", async () => {
+  const s = await setup();
+  await asSystem(h.t.db, (tx) => tx.insert(fxRates).values(Array.from({ length: 34 }, (_, i) => new Date(now - i * DAY).toISOString().slice(0, 10)).flatMap((day) => [{ day, currency: "MYR", perEur: "4" }, { day, currency: "USD", perEur: "1" }])).onConflictDoNothing());
+  await s.mia.put(`${s.path}/settings`, { currency: "USD" });
+  const gone = new Date(now).getUTCDate() - 1;
+  // Ten dollars a day so far this month.
+  for (let d = 1; d <= gone; d++) await orders(s, d, 1);
+  await workOut(h.t.db, s.ws);
+  const month = new Date(Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth() + 1, 0)).getUTCDate();
+  const set = await s.mia.put(`${s.path}/goals`, { tz: "UTC", goals: { sales: 10 * month, orders: 10 * month, order_cost: 5 } });
+  expect(set.status).toBe(204);
+  const goals = async () => (await s.mia.get(`${s.path}/goals`)).body.goals;
+  const before = await goals();
+  expect(before.map((g: any) => [g.measure, g.now])).toEqual([["sales", 10 * gone], ["orders", gone], ["order_cost", null]]);
+  if (gone >= 3) expect(before.map((g: any) => g.state)).toEqual(["on", "behind", "early"]);
+  await s.mia.put(`${s.path}/goals`, { tz: "UTC", goals: { orders: null } });
+  await s.mia.put(`${s.path}/settings`, { currency: "MYR" });
+  const [sales] = await goals();
+  expect(sales.currency).toBe("MYR");
+  expect(sales.amount).toBeCloseTo(40 * month, 4);
+  expect(sales.now).toBeCloseTo(40 * gone, 4);
+
+  const { url } = (await s.mia.post(`${s.path}/shares`, { name: "Acme" })).body;
+  const shared = await h.app.request(`/api/v1/share/${url.split("/").pop()}/goals`);
+  expect(((await shared.json()) as any).goals.map((g: any) => g.measure)).toEqual(["sales"]);
+});
+
+test("B334 someone is told once when orders fall well under their usual, when an ad brings nothing, and when a goal slips", async () => {
+  const s = await setup();
+  await s.mia.put(`${s.path}/settings`, { currency: "USD" });
+  const mails: string[] = [];
+  let at = now;
+  const check = () => checkAlerts({ db: h.t.db, now: () => new Date(at), secretKey: h.secretKey, mail: async (_, __, text) => void mails.push(text) });
+  const rule = (b: object) => s.mia.post(`${s.path}/alert-rules`, { name: "n", tz: "UTC", emails: ["mia@shop.example"], ...b });
+  expect((await rule({ kind: "drop", threshold: 5 })).status).toBe(400);
+  expect((await rule({ kind: "drop", threshold: 30 })).status).toBe(201);
+  // About twenty a day for a month, then seven for three days.
+  for (let d = 1; d <= 31; d++) await orders(s, d, d <= 3 ? 7 : 19 + (d % 3));
+  await workOut(h.t.db, s.ws);
+  await check();
+  expect(mails).toHaveLength(1);
+  expect(mails[0]).toMatch(/^Orders are down 6\d%: 21 in the last 3 days, where (59|60|61) is usual\. Visitors are down 6\d%/);
+  // Later that day it isn't worked out again, and the day after it is the same news.
+  await check();
+  at += DAY;
+  await check();
+  expect(mails).toHaveLength(1);
+
+  const [src] = await asSystem(h.t.db, (tx) => tx.select({ id: sources.id }).from(sources).where(eq(sources.workspaceId, s.ws)));
+  const cost = { workspaceId: s.ws, sourceId: src!.id, clicks: 1, impressions: 1, channel: "Paid social", currency: "USD", day: new Date(now - 2 * DAY).toISOString().slice(0, 10) };
+  await asSystem(h.t.db, (tx) => tx.insert(adCosts).values([{ ...cost, platform: "meta", campaignId: "1", campaign: "Dud", spend: 60 }, { ...cost, platform: "meta", campaignId: "2", campaign: "Cheap", spend: 20 }]));
+  expect((await rule({ kind: "waste", threshold: 50 })).status).toBe(201);
+  await check();
+  expect(mails[1]).toBe("Dud on Meta cost $60 in the last 7 days and brought no orders. No visit carries its name, so check that its links are tagged.");
+  // Another one is news.
+  await asSystem(h.t.db, (tx) => tx.insert(adCosts).values([{ ...cost, platform: "google", campaignId: "3", campaign: "Dear", spend: 90 }]));
+  at += DAY;
+  await check();
+  expect(mails[2]).toContain("Dear on Google cost $90");
+  const open = (await s.mia.get(`${s.path}/alerts`)).body.alerts.filter((a: any) => !a.closedAt);
+  expect(open).toHaveLength(2);
+
+  await s.mia.put(`${s.path}/goals`, { tz: "UTC", goals: { orders: 1_000_000 } });
+  expect((await rule({ kind: "goal" })).status).toBe(201);
+  // Well into the month, whatever day this runs.
+  at = Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth() + 1, 20);
+  await check();
+  expect(mails.at(-1)).toMatch(/of 1,000,000 in orders this month\. At this pace it ends at .*, short of your goal\.$/);
 });
 
 test("B319 B321 any whole days can be asked for, where the viewer is, and who is here now", async () => {

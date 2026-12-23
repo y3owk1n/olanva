@@ -792,6 +792,14 @@ payload a destination module produces. The tag is the build order step in
   campaigns that brought them. An ad's cost is shown for a page only when it opens no other, and
   is never split. A new page says what it still needs: its site on the list, the tag, or a way to
   Olanva. Pages the workspace's links open and nobody added are offered.
+- B333 [12] A marketer sets what they want of each month: sales, orders, leads or won revenue at
+  least, and an ad cost for each order or lead at most. Performance, a client's link and the
+  weekly summary say how far along it is and where it ends at this pace. A client's link shows no
+  goal about costs unless it shows ad spend. A goal keeps its worth when the currency changes.
+- B334 [12] An alert can watch the numbers: orders, leads or visitors well under what those days of
+  the week usually bring, beyond chance, a campaign that cost a given amount in a week and brought
+  nothing, and a goal the month is heading short of. Each is looked at once a day, in the morning
+  where the business is, and told once while it lasts. Something new is told again.
 - B321 [12] Performance says how many people did something on the site in the last five minutes,
   what they look at, how they came and from which countries.
 - B322 [12] Someone who may edit notes what happened on a day, and it stands on Performance's

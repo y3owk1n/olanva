@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Activity, Bell, Building2, CalendarClock, Coins, FileSpreadsheet, Fingerprint, Layers, Link2, ListChecks, Megaphone, Moon, PencilLine, Plus, Search, Send, ShoppingBag, Sparkles, Sun, UserPlus, UserRound, Users, type LucideIcon, LayoutTemplate } from "lucide-react";
+import { Activity, Bell, Building2, CalendarClock, Coins, FileSpreadsheet, Fingerprint, Layers, Link2, ListChecks, Megaphone, Moon, PencilLine, Plus, Search, Send, ShoppingBag, Sparkles, Sun, UserPlus, UserRound, Users, type LucideIcon, LayoutTemplate, Target } from "lucide-react";
 import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useSidebar } from "@/components/ui/sidebar";
@@ -58,7 +58,8 @@ function actions(ws: Workspace): Entry[] {
     { id: "do cost", icon: PencilLine, label: "Write down what an ad cost", words: "spend budget influencer podcast billboard add", to: "spend?do=hand" },
     { id: "do sales", icon: FileSpreadsheet, label: "Upload offline sales or refunds", words: "import csv spreadsheet store pos till returns", to: "offline?do=file" },
     { id: "do sale", icon: ShoppingBag, label: "Write down a sale", words: "offline phone order add", to: "offline?do=hand" },
-    { id: "do alert", icon: Bell, label: "Get told when something breaks", words: "alert notify slack discord email warn add", to: "health?do=alert" },
+    { id: "do alert", icon: Bell, label: "Get told when something changes or breaks", words: "alert notify drop fall sales down wasted spend slack discord email warn add", to: "health?do=alert" },
+    { id: "do goals", icon: Target, label: "Set a goal for the month", words: "target budget kpi sales leads cost per lead", to: "performance?do=goals" },
     { id: "do weekly", icon: CalendarClock, label: "Get the numbers every week", words: "report summary schedule email slack discord", to: "performance?do=weekly" },
     ...Object.keys(PLATFORM)
       .filter((p) => p !== "other")

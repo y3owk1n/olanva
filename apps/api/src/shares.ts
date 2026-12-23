@@ -4,9 +4,11 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { decryptSecrets, encryptSecrets } from "@olanva/config";
 import { asSystem, hashSecret, inWorkspace, notes, shares, workspaces } from "@olanva/db";
+import { isCost, type Goal } from "@olanva/insights";
 import { audit } from "./audit.js";
 import { body } from "./body.js";
 import { ApiError, need, type ApiDeps, type Env } from "./context.js";
+import { goalList } from "./goals.js";
 import { ends } from "./groups.js";
 import { insightRoutes } from "./insights.js";
 import { remember } from "./remember.js";
@@ -80,7 +82,7 @@ export function shareRoutes(deps: ApiDeps) {
 
 // B323: what a link opens, for someone with no account: Performance, its splits and its notes, and
 // nothing else. It acts as the reports role (B307), so it never says who anyone is.
-const SHOWN = new Set(["", "performance", "breakdown", "returning", "times", "notes"]);
+const SHOWN = new Set(["", "performance", "breakdown", "returning", "times", "notes", "goals"]);
 export function openShare(deps: ApiDeps) {
   const app = new Hono<Env & { Variables: { spend: boolean; about: object } }>();
   app.use("/:token/*", async (c, next) => {
@@ -117,6 +119,14 @@ export function openShare(deps: ApiDeps) {
     for (const page of ["performance", "breakdown", "returning", "times"]) app.use(`/:token/${page}`, answers);
   }
   app.route("/:token", insightRoutes(deps));
+  // What ads cost for each sale says what they cost.
+  app.use("/:token/goals", async (c, next) => {
+    await next();
+    if (c.get("spend") || c.res.status !== 200) return;
+    const g = (await c.res.json()) as { goals: Goal[] };
+    c.res = c.json({ goals: g.goals.filter((x) => !isCost(x.measure)) });
+  });
+  app.route("/:token", goalList(deps));
   app.route("/:token", noteList());
   return app;
 }

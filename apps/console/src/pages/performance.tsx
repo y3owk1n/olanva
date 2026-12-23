@@ -19,6 +19,7 @@ import { examplePerformance } from "@/lib/example";
 import { money, percent, productName, share, spanOf, useNotes, usePerformance, useRange, whatChanged, type Fact, type Model, type Note, type Performance } from "@/lib/insights";
 import { ClientLinks } from "@/components/client-links";
 import { Closer } from "@/components/closer";
+import { Goals, SetGoals } from "@/components/goals";
 import { ComeBack } from "@/components/come-back";
 import { AddNote } from "@/components/notes";
 import { HereNow } from "@/components/here-now";
@@ -130,6 +131,7 @@ export function PerformancePage() {
       </div>
       {p && !narrowed && <AlsoSells also={p.also} />}
       {p && <CurrencyNote p={p} />}
+      {p && !narrowed && <Goals view={p.kind} />}
       {!p ? (
         <div className="grid gap-6">
           <Skeleton className="h-96 rounded-xl" />
@@ -156,7 +158,7 @@ function Report({ p, model, faded = false, onModel, narrow, notes, beside, child
   const campaigns = p.campaigns.filter((x) => x.orders || x.won);
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
-      <Numbers p={p} faded={faded} notes={notes ?? []} footer={<>{notes && <AddNote />}<HowCounted p={p} /></>} />
+      <Numbers p={p} faded={faded} notes={notes ?? []} footer={<>{notes && <AddNote />}{notes && !ws.shared && <SetGoals asked />}<HowCounted p={p} /></>} />
       {p.spend ? (
         <Card title="What your ads gave back" action={<AdCosts />}>
           <Ads p={p} />

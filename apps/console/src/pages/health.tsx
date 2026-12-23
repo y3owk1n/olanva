@@ -18,7 +18,8 @@ import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageHeader } from "@/app/shell";
-import { call, get, type Alert as AlertRow, type AlertRule, type Health, type MatchShares, type PathCounts, type Source, type Traffic } from "@/lib/api";
+import { call, get, type Alert as AlertRow, type AlertRule, type Health, type MatchShares, type PathCounts, type Source, type Traffic, type Workspace } from "@/lib/api";
+import { money, useGoals } from "@/lib/insights";
 import { DayCounts } from "@/lib/day-counts";
 import { tone, Week } from "@/components/week";
 import { ago, count, deliveries, heldBecause, plural, sentence, sourceName, statusWord } from "@/lib/format";
@@ -201,10 +202,16 @@ function ReplayDead({ destination, dead }: { destination: string; dead: number }
   );
 }
 
+// currency is what the workspace reports in, for an amount.
+function useAlerts() {
+  const { path } = useWorkspace();
+  return useQuery({ queryKey: ["alerts", path], queryFn: () => get<{ rules: AlertRule[]; alerts: AlertRow[]; currency: string | null }>(`${path}/alerts`) });
+}
+
 function Alerts() {
   const { ws, path } = useWorkspace();
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ["alerts", path], queryFn: () => get<{ rules: AlertRule[]; alerts: AlertRow[] }>(`${path}/alerts`) });
+  const q = useAlerts();
   const remove = useMutation({
     mutationFn: (id: string) => call("DELETE", `${path}/alert-rules/${id}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["alerts", path] }),
@@ -252,7 +259,7 @@ function Alerts() {
               <Bell />
             </EmptyMedia>
             <EmptyTitle>Nobody hears when something breaks</EmptyTitle>
-            <EmptyDescription>Be told when a tool stops taking your events, when orders slow down, or when your site goes quiet.</EmptyDescription>
+            <EmptyDescription>Be told when sales fall, when an ad spends and brings nothing, or when a tool stops taking your events.</EmptyDescription>
           </EmptyHeader>
         </Empty>
       ) : (
@@ -265,15 +272,15 @@ function Alerts() {
                   <Bell />
                 </ItemMedia>
                 <ItemContent>
-                  <ItemTitle>{watches(r)}</ItemTitle>
+                  <ItemTitle>{watches(r, ws.kind)}</ItemTitle>
                   <ItemDescription className="line-clamp-none">
 Tells {[...r.emails, ...(r.slackHint ? [`${r.chat === "discord" ? "Discord" : "Slack"} (…${r.slackHint})`] : [])].join(", ") || "no one, it only shows here"}
                   </ItemDescription>
                 </ItemContent>
                 {can(ws, "edit") && (
                   <ItemActions>
-                    <Confirm title="Remove this alert?" description={watches(r)} action="Remove" onConfirm={() => remove.mutate(r.id)}>
-                      <Button variant="ghost" size="sm" aria-label={`Remove ${watches(r)}`}>
+                    <Confirm title="Remove this alert?" description={watches(r, ws.kind)} action="Remove" onConfirm={() => remove.mutate(r.id)}>
+                      <Button variant="ghost" size="sm" aria-label={`Remove ${watches(r, ws.kind)}`}>
                         Remove
                       </Button>
                     </Confirm>
@@ -296,7 +303,10 @@ const SPANS: [window: string, words: string][] = [
 ];
 // 24h and 1d are one span, and one set over the API can be any.
 const spanWords = (w: string) => SPANS.find(([k]) => k === (w === "24h" ? "1d" : w))?.[1] ?? w;
-function watches(r: Pick<AlertRule, "kind" | "destination" | "source" | "event" | "direction" | "threshold" | "window">): string {
+function watches(r: Pick<AlertRule, "kind" | "destination" | "source" | "event" | "direction" | "threshold" | "window" | "currency">, kind: Workspace["kind"]): string {
+  if (r.kind === "drop") return `Orders, leads or visitors fall ${r.threshold}% or more below usual`.replace(/^Orders, leads/, kind === "both" ? "Orders, leads" : kind === "leads" ? "Leads" : "Orders");
+  if (r.kind === "waste") return `An ad costs ${money(r.threshold, r.currency)} in a week and brings nothing`;
+  if (r.kind === "goal") return "A goal won't be reached this month";
   if (r.kind === "silence") return `Nothing comes from ${sourceName(r.source ?? "")} for ${spanWords(r.window)}`;
   const tool = r.destination === "*" ? "any tool" : r.destination;
   if (r.kind === "dead") return r.threshold ? `More than ${count(r.threshold)} events don't reach ${tool} in ${spanWords(r.window)}` : `An event doesn't reach ${tool}`;
@@ -327,7 +337,11 @@ function AlertForm() {
   const qc = useQueryClient();
   const draft = useDraft();
   const [open, setOpen] = useAsked("alert");
-  const [kind, setKind] = useState<AlertRule["kind"]>("dead");
+  const [kind, setKind] = useState<AlertRule["kind"]>("drop");
+  const [fall, setFall] = useState("30");
+  const [cost, setCost] = useState("");
+  const goals = useGoals().data;
+  const currency = useAlerts().data?.currency ?? null;
   const all = useQuery({ queryKey: ["sources", path], queryFn: () => get<{ sources: Source[] }>(`${path}/sources`).then((r) => r.sources) });
   const known = useEventNames();
   const [destination, setDestination] = useState("*");
@@ -346,11 +360,12 @@ function AlertForm() {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     const text = (k: string) => String(f.get(k) ?? "").trim();
-    const rule = { kind, destination: kind === "dead" ? destination : null, source: kind === "silence" ? (source ?? null) : null, event: kind === "volume" ? event : null, window: kind === "dead" ? "1h" : span, threshold: kind === "volume" ? Math.max(0, Math.round(Number(times))) : 0, direction: kind === "volume" ? direction : ("above" as const) };
+    const threshold = kind === "volume" ? Math.max(0, Math.round(Number(times))) : kind === "drop" ? Number(fall) : kind === "waste" ? Math.max(1, Math.round(Number(cost))) : 0;
+    const rule = { kind, destination: kind === "dead" ? destination : null, source: kind === "silence" ? (source ?? null) : null, event: kind === "volume" ? event : null, window: kind === "dead" ? "1h" : span, threshold, direction: kind === "volume" ? direction : ("above" as const), tz: Intl.DateTimeFormat().resolvedOptions().timeZone };
     setBusy(true);
     try {
       await call("POST", `${path}/alert-rules`, {
-        name: watches(rule).slice(0, 100),
+        name: watches({ ...rule, currency }, ws.kind).slice(0, 100),
         ...Object.fromEntries(Object.entries(rule).filter(([, v]) => v !== null)),
         emails: text("emails").split(/[\s,]+/).filter(Boolean),
         ...(text("slack") ? { slackWebhook: text("slack") } : {}),
@@ -383,6 +398,73 @@ function AlertForm() {
         </DialogHeader>
         <form onSubmit={(e) => void submit(e)} className="grid gap-6">
           <RadioGroup value={kind} onValueChange={(v) => setKind(v as typeof kind)} aria-labelledby="tell-me" className="gap-2.5">
+            <div className={row}>
+              <RadioGroupItem value="drop" id="when-drop" className="mt-0.5" />
+              <div className="min-w-0 flex-1">
+                <Label htmlFor="when-drop" className="cursor-pointer text-base">
+                  My numbers fall
+                </Label>
+                {kind === "drop" && (
+                  <>
+                    <div className={blanks}>
+                      {{ shop: "Orders", leads: "Leads", both: "Orders, leads" }[ws.kind]} or visitors fall
+                      <Select value={fall} onValueChange={setFall}>
+                        <SelectTrigger aria-label="How far" className="bg-card">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {["20", "30", "50"].map((p) => (
+                            <SelectItem key={p} value={p}>
+                              {p}%
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      or more below usual
+                    </div>
+                    <p className="mt-2.5 text-sm text-muted-foreground">Compares the last 3 days with the same days of the 4 weeks before. A fall that happens by chance is left out.</p>
+                  </>
+                )}
+              </div>
+            </div>
+            <div className={row}>
+              <RadioGroupItem value="waste" id="when-waste" className="mt-0.5" />
+              <div className="min-w-0 flex-1">
+                <Label htmlFor="when-waste" className="cursor-pointer text-base">
+                  An ad costs money and brings nothing
+                </Label>
+                {kind === "waste" && (
+                  <div className={blanks}>
+                    A campaign costs {currency ?? ""}
+                    <Input aria-label="How much" type="number" min={1} step={1} required value={cost} onChange={(e) => setCost(e.target.value)} placeholder="200" className="w-28 bg-card" />
+                    or more in a week, with no {{ shop: "orders", leads: "leads", both: "orders or leads" }[ws.kind]}
+                  </div>
+                )}
+              </div>
+            </div>
+            <div className={row}>
+              <RadioGroupItem value="goal" id="when-goal" className="mt-0.5" />
+              <div className="min-w-0 flex-1">
+                <Label htmlFor="when-goal" className="cursor-pointer text-base">
+                  A goal won&apos;t be reached
+                </Label>
+                {kind === "goal" && (
+                  <p className="mt-2.5 text-sm text-muted-foreground">
+                    {goals?.length === 0 ? (
+                      <>
+                        You have none yet.{" "}
+                        <Link to="../performance?do=goals" relative="path" className="underline underline-offset-4">
+                          Set a goal
+                        </Link>{" "}
+                        first.
+                      </>
+                    ) : (
+                      "When this month is heading more than 10% short of one, or ads cost more than you wanted to pay."
+                    )}
+                  </p>
+                )}
+              </div>
+            </div>
             <div className={row}>
               <RadioGroupItem value="dead" id="when-dead" className="mt-0.5" />
               <div className="min-w-0 flex-1">
@@ -471,7 +553,7 @@ function AlertForm() {
           )}
           <TextField label="Slack or Discord" name="slack" type="url" placeholder="Paste a channel's webhook link" hint="Kept secret. Only its last four characters are shown again." />
           <DialogFooter>
-            <Button type="submit" disabled={busy || (kind === "silence" && !source)}>
+            <Button type="submit" disabled={busy || (kind === "silence" && !source) || (kind === "waste" && !currency)}>
               Add the alert
             </Button>
           </DialogFooter>

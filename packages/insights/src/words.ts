@@ -115,3 +115,27 @@ export function whatChanged(p: { kind: Side; days: number; totals: Totals; previ
   ].sort((a, b) => (up ? b.by - a.by : a.by - b.by));
   return `${things} ${up ? "up" : "down"} ${percent(Math.abs(change))} on ${before(p.days)}, mostly because ${up ? reasons[0]!.more : reasons[0]!.fewer}.`;
 }
+
+// B333: what a business wants of a month, and whether it is on its way there. The costs are the most
+// it wants to pay for each, and the rest the least it wants to bring in.
+export const MEASURES = ["sales", "orders", "leads", "won", "order_cost", "lead_cost"] as const;
+export type Measure = (typeof MEASURES)[number];
+export const isMoney = (m: Measure) => m !== "orders" && m !== "leads";
+export const isCost = (m: Measure) => m === "order_cost" || m === "lead_cost";
+export const sideOf = (m: Measure): Side => (m === "sales" || m === "orders" || m === "order_cost" ? "shop" : "leads");
+// early: too little of the month has gone to say.
+export type GoalState = "early" | "on" | "behind" | "met";
+// heading is what the month ends on at this pace. A cost has none, as it doesn't add up.
+export type Goal = { measure: Measure; amount: number; now: number | null; heading: number | null; state: GoalState; currency: string | null; daysLeft: number };
+
+const WORD: Record<Measure, string> = { sales: "sales", orders: "orders", leads: "leads", won: "won revenue", order_cost: "ad cost for each order", lead_cost: "ad cost for each lead" };
+export const goalValue = (g: Goal, n: number) => (g.currency ? money(n, g.currency) : Math.round(n).toLocaleString("en"));
+// Where it stands, in a sentence.
+export function goalLine(g: Goal): string {
+  const [want, has] = [goalValue(g, g.amount), g.now === null ? null : goalValue(g, g.now)];
+  const what = WORD[g.measure];
+  if (isCost(g.measure)) return has === null ? `Too few sales from ads this month to say what each costs, against your ${want}.` : `Each ${g.measure === "order_cost" ? "order" : "lead"} from ads cost ${has} this month, ${g.state === "behind" ? "over" : "within"} your ${want}.`;
+  if (g.state === "met") return `You reached this month's goal of ${want} in ${what}, with ${has} so far.`;
+  if (g.state === "early") return `${has} of ${want} in ${what} so far this month.`;
+  return `${has} of ${want} in ${what} this month. At this pace it ends at ${goalValue(g, g.heading!)}, ${g.state === "behind" ? "short of your goal" : "on track"}.`;
+}

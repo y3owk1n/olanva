@@ -54,7 +54,7 @@ export function setupRoutes(deps: ApiDeps) {
         const { config } = await published(tx, ws);
         const rules = await tx.select().from(alertRules).where(eq(alertRules.workspaceId, ws));
         // Who hears of an alert is this client's, and so is a source.
-        const alerts = rules.flatMap(({ name, kind, destination, event, window, threshold, direction }) => (kind === "silence" ? [] : [{ name, kind, window, threshold, direction, ...(destination && { destination }), ...(event && { event }) }]));
+        const alerts = rules.flatMap(({ name, kind, destination, event, window, threshold, direction }) => (kind !== "dead" && kind !== "volume" ? [] : [{ name, kind, window, threshold, direction, ...(destination && { destination }), ...(event && { event }) }]));
         return bareSetup({ olanva: "setup", version: 1, name: me!.name, kind: me!.kind, buyers: me!.buyers, config, alerts }, parts.data);
       }),
     );

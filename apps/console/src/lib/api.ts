@@ -333,7 +333,8 @@ export type AuditEntry = { id: number; actor: string; at: string; action: string
 export type AlertRule = {
   id: string;
   name: string;
-  kind: "dead" | "volume" | "silence";
+  kind: "dead" | "volume" | "silence" | "drop" | "waste" | "goal";
+  currency: string | null;
   destination: string | null;
   source: string | null;
   event: string | null;

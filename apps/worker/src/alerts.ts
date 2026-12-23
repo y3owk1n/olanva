@@ -2,7 +2,7 @@ import { and, eq, gte, isNull, sql } from "drizzle-orm";
 import { decryptSecrets } from "@olanva/config";
 import { parseDuration } from "@olanva/destinations";
 import { alertRules, alerts, asSystem, deliveries, events, sources, sourceState, type Db } from "@olanva/db";
-import { postChat } from "@olanva/insights";
+import { falls, nextDaily, postChat, short, wasted } from "@olanva/insights";
 import { connectors } from "@olanva/sources";
 
 export type Mailer = (to: string[], subject: string, text: string, html?: string) => Promise<void>;
@@ -22,6 +22,10 @@ export async function checkAlerts(deps: AlertDeps): Promise<void> {
   const now = deps.now();
   const rules = await asSystem(deps.db, (tx) => tx.select().from(alertRules).where(eq(alertRules.enabled, true)));
   for (const rule of rules) {
+    if (rule.kind === "drop" || rule.kind === "waste" || rule.kind === "goal") {
+      await checkNumbers(deps, rule, now);
+      continue;
+    }
     const since = new Date(now.getTime() - parseDuration(rule.window));
     // A pull source works when a read succeeds, whether or not anything changed in the app.
     let pulled = false;
@@ -78,9 +82,28 @@ export async function checkAlerts(deps: AlertDeps): Promise<void> {
   }
 }
 
-async function notify(deps: AlertDeps, rule: typeof alertRules.$inferSelect, message: string): Promise<Record<string, string>> {
+// B334: what the numbers say, once a day in the morning where the business is, and once at the start. One
+// alert for all it finds. Something new among them is told, as the first is not all there is.
+const MORNING = 7;
+async function checkNumbers(deps: AlertDeps, rule: typeof alertRules.$inferSelect, now: Date): Promise<void> {
+  if (rule.nextAt && rule.nextAt > now) return;
+  const tz = rule.tz ?? "UTC";
+  // Taken before it is worked out, so two workers never both do.
+  const [mine] = await asSystem(deps.db, (tx) => tx.update(alertRules).set({ nextAt: nextDaily(now.getTime(), MORNING, tz) }).where(and(eq(alertRules.id, rule.id), rule.nextAt ? eq(alertRules.nextAt, rule.nextAt) : isNull(alertRules.nextAt))).returning({ id: alertRules.id }));
+  if (!mine) return;
+  const news = await asSystem(deps.db, (tx) => (rule.kind === "drop" ? falls(tx, rule.workspaceId, now.getTime(), tz, rule.threshold) : rule.kind === "waste" ? wasted(tx, rule.workspaceId, now.getTime(), tz, rule.threshold, rule.currency) : short(tx, rule.workspaceId, now.getTime())));
+  const [open] = await asSystem(deps.db, (tx) => tx.select().from(alerts).where(and(eq(alerts.ruleId, rule.id), isNull(alerts.closedAt))));
+  const fresh = news.filter((n) => !open?.about.includes(n.id));
+  if (open && (!news.length || fresh.length)) await asSystem(deps.db, (tx) => tx.update(alerts).set({ closedAt: now }).where(eq(alerts.id, open.id)));
+  if (!fresh.length) return;
+  const message = news.slice(0, 5).map((n) => n.text).join(". ") + (news.length > 5 ? `. And ${news.length - 5} more` : "");
+  const [a] = await asSystem(deps.db, (tx) => tx.insert(alerts).values({ workspaceId: rule.workspaceId, ruleId: rule.id, openedAt: now, value: news.length, message, about: news.map((n) => n.id) }).onConflictDoNothing().returning());
+  if (a) await asSystem(deps.db, async (tx) => tx.update(alerts).set({ notified: await notify(deps, rule, message, "performance") }).where(eq(alerts.id, a.id)));
+}
+
+async function notify(deps: AlertDeps, rule: typeof alertRules.$inferSelect, message: string, page = "health"): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
-  const look = deps.publicUrl ? ` ${deps.publicUrl}/w/${rule.workspaceId}/health` : "";
+  const look = deps.publicUrl ? ` ${deps.publicUrl}/w/${rule.workspaceId}/${page}` : "";
   if (rule.slack) {
     const text = `Olanva alert. ${message}.${look}`;
     // Mentions are off in Discord, so an event's name can't ping a channel.

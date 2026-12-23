@@ -509,7 +509,8 @@ export const alertRules = pgTable(
     id: uuid().primaryKey().defaultRandom(),
     workspaceId: uuid().notNull().references(() => workspaces.id),
     name: text().notNull(),
-    kind: text({ enum: ["dead", "volume", "silence"] }).notNull(),
+    // drop, waste and goal watch the numbers, once a day (B334).
+    kind: text({ enum: ["dead", "volume", "silence", "drop", "waste", "goal"] }).notNull(),
     destination: text(),
     // A silence rule's source, by name (B189).
     source: text(),
@@ -524,9 +525,28 @@ export const alertRules = pgTable(
     // Which it is. Older rules have none, and are Slack's.
     chat: text({ enum: ["slack", "discord"] }),
     enabled: boolean().notNull().default(true),
+    // What a waste rule's threshold is in, where a day begins, and when the numbers are next looked at.
+    currency: text(),
+    tz: text(),
+    nextAt: timestamp({ withTimezone: true }),
     createdAt: timestamp({ withTimezone: true }).notNull(),
   },
   (t) => [index().on(t.workspaceId)],
+);
+
+// B333: what a business wants of each month. currency is what the amount was set in, for money.
+export const goals = pgTable(
+  "goals",
+  {
+    workspaceId: uuid().notNull().references(() => workspaces.id),
+    measure: text({ enum: ["sales", "orders", "leads", "won", "order_cost", "lead_cost"] }).notNull(),
+    amount: doublePrecision().notNull(),
+    currency: text(),
+    tz: text().notNull(),
+    setBy: text().notNull(),
+    setAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.workspaceId, t.measure] })],
 );
 
 // B254: a workspace's weekly summary: who gets it, and when. next_at is when the worker sends it.
@@ -559,6 +579,8 @@ export const alerts = pgTable(
     closedAt: timestamp({ withTimezone: true }),
     value: integer().notNull(),
     message: text().notNull(),
+    // What it told of, so another of the same kind is told too (B334).
+    about: text().array().notNull().default(sql`'{}'::text[]`),
     notified: jsonb(),
   },
   (t) => [index().on(t.workspaceId, t.openedAt), uniqueIndex("alerts_one_open").on(t.ruleId).where(sql`${t.closedAt} is null`)],
