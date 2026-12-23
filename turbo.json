@@ -2,6 +2,12 @@
   "$schema": "https://turbo.build/schema.json",
   "tasks": {
     "build": { "dependsOn": ["^build"], "outputs": ["dist/**"] },
+    // It shows the version, which is in the root's package.json.
+    "@olanva/console#build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/package.json"]
+    },
     "typecheck": { "dependsOn": ["^build"] },
     "test": { "dependsOn": ["build", "^build"], "cache": false },
     "watch": { "cache": false, "persistent": true },

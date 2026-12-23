@@ -1450,3 +1450,12 @@ The Compose file names its version instead of `latest`, so a server changes only
 installer downloads that image, and builds the code beside it when it can't.
 
 Everything shares one version. The packages aren't published yet, and get their own when they are.
+
+## D77. What changed is told twice, to two readers
+
+`CHANGELOG.md` is for whoever runs Olanva. It is made from the commits, so nothing is left out and nobody
+has to remember it. A marketer would find little in it, so what they would notice is written by hand, in
+`apps/console/src/lib/whats-new.ts`, by whoever makes the change.
+
+It comes with the image, so the console asks nobody what is new and shows only what that install has. It
+goes by date, as a version means nothing to a marketer and isn't known when the line is written.

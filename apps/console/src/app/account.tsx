@@ -9,11 +9,13 @@ import {
   LogOut,
   Monitor,
   Moon,
+  Newspaper,
   ShieldCheck,
   Sun,
   UsersRound,
 } from "lucide-react";
 import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -37,21 +39,38 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { call } from "@/lib/api";
+import { call, type Workspace } from "@/lib/api";
 import { LOOKS, setLook, useLook, type Look } from "@/lib/look";
+import { useNews } from "@/lib/whats-new";
 import { showError, useMe } from "@/lib/workspace";
 import { TurnOffTwoStep, TurnOnTwoStep } from "@/components/two-step";
 import { TextField } from "@/components/text-field";
+import { WhatsNew } from "@/components/whats-new";
 
 const LOOK_ICON = { system: Monitor, light: Sun, dark: Moon };
 const initials = (email: string) => email.slice(0, 2).toUpperCase();
 
 // The signed-in user: change password, sign out, and the pages outside a workspace.
-export function Account({ email, compact = false }: { email: string; compact?: boolean }) {
+// onGo: they followed a link from it to a page of the workspace.
+export function Account({
+  email,
+  compact = false,
+  ws,
+  onGo,
+}: {
+  email: string;
+  compact?: boolean;
+  ws?: Workspace;
+  onGo?: () => void;
+}) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [changing, setChanging] = useState(false);
   const [step, setStep] = useState(false);
+  const news = useNews();
+  // How many were new when it was opened, which stay marked while they are read.
+  const [reading, setReading] = useState(0);
+  const [newsOpen, setNewsOpen] = useState(false);
   const me = useMe().data;
   const look = useLook();
   const LookIcon = LOOK_ICON[look];
@@ -69,13 +88,18 @@ export function Account({ email, compact = false }: { email: string; compact?: b
           <Button
             variant="ghost"
             className={compact ? "h-auto gap-2 px-2 py-1.5" : "h-auto w-full justify-start gap-2.5 px-2 py-2"}
-            aria-label="Your account"
+            aria-label={news.fresh ? "Your account, with something new" : "Your account"}
           >
-            <Avatar className="size-7 rounded-md">
-              <AvatarFallback className="rounded-md bg-primary text-[11px] font-semibold text-primary-foreground">
-                {initials(email)}
-              </AvatarFallback>
-            </Avatar>
+            <span className="relative">
+              <Avatar className="size-7 rounded-md">
+                <AvatarFallback className="rounded-md bg-primary text-[11px] font-semibold text-primary-foreground">
+                  {initials(email)}
+                </AvatarFallback>
+              </Avatar>
+              {news.fresh > 0 && (
+                <span className="absolute -top-1 -right-1 size-2.5 rounded-full bg-flow ring-2 ring-background" />
+              )}
+            </span>
             <span
               className={
                 compact
@@ -129,6 +153,14 @@ export function Account({ email, compact = false }: { email: string; compact?: b
               </DropdownMenuRadioGroup>
             </DropdownMenuSubContent>
           </DropdownMenuSub>
+          <DropdownMenuItem onSelect={() => (setReading(news.fresh), setNewsOpen(true), news.read())}>
+            <Newspaper /> What's new
+            {news.fresh > 0 && (
+              <Badge variant="secondary" className="ml-auto">
+                {news.fresh}
+              </Badge>
+            )}
+          </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => setChanging(true)}>
             <KeyRound /> Change password
           </DropdownMenuItem>
@@ -141,6 +173,7 @@ export function Account({ email, compact = false }: { email: string; compact?: b
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      <WhatsNew open={newsOpen} fresh={reading} ws={ws} onOpenChange={setNewsOpen} onGo={onGo} />
       <ChangePassword open={changing} onOpenChange={setChanging} />
       <Dialog open={step} onOpenChange={setStep}>
         <DialogContent>

@@ -455,3 +455,36 @@ test("B314 an admin has the log sent to their own address, which has to take a t
     server.close();
   }
 });
+
+test("B383 a dot says something is new until What's new is opened, and it links only to pages someone has", async ({
+  page,
+}) => {
+  const mia = await app.user("Mia");
+  const own = await app.workspace("Mia's shop", [[mia, "owner"]]);
+  await signIn(page, mia);
+  await page.goto(`${app.url}/w/${own}`);
+  const account = page.getByRole("button", { name: /^Your account/ });
+  await expect(account).toHaveAccessibleName("Your account");
+
+  // As after an upgrade that brought them all.
+  await page.evaluate(() => localStorage.setItem("ol-news-seen", "0"));
+  await page.reload();
+  await expect(account).toHaveAccessibleName("Your account, with something new");
+  await account.click();
+  await page.getByRole("menuitem", { name: /What's new/ }).click();
+  const news = page.getByRole("dialog", { name: "What's new" });
+  await expect(news.getByRole("listitem").first()).toContainText("New");
+  await expect(news.getByText(/^Version \d+\.\d+\.\d+$/)).toBeVisible();
+  await news.getByRole("link", { name: "Open Performance" }).last().click();
+  await expect(page).toHaveURL(`${app.url}/w/${own}/performance`);
+  await expect(news).toHaveCount(0);
+  await page.reload();
+  await expect(account).toHaveAccessibleName("Your account");
+
+  // Outside a workspace there is no page to open.
+  await page.goto(`${app.url}/tools`);
+  await account.click();
+  await page.getByRole("menuitem", { name: /What's new/ }).click();
+  await expect(news.getByRole("listitem").first()).toBeVisible();
+  await expect(news.getByRole("link", { name: /^Open / })).toHaveCount(0);
+});

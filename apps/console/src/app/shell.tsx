@@ -106,7 +106,7 @@ export function Shell() {
             </nav>
           </SidebarContent>
           <SidebarFooter className="px-3 pb-4">
-            <Account email={me.data.email} />
+            <Me email={me.data.email} ws={ws} />
           </SidebarFooter>
         </Sidebar>
         <SidebarInset className="min-w-0">
@@ -132,6 +132,11 @@ export function Shell() {
       </SidebarProvider>
     </WorkspaceProvider>
   );
+}
+
+function Me({ email, ws }: { email: string; ws: Workspace }) {
+  const { setOpenMobile } = useSidebar();
+  return <Account email={email} ws={ws} onGo={() => setOpenMobile(false)} />;
 }
 
 // Open while one of its pages is, or once opened, which this browser remembers.

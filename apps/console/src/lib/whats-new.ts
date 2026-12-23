@@ -1,0 +1,40 @@
+import { useState } from "react";
+import { version } from "../../../../package.json";
+
+// B383: what changed, for the people who use the console. The newest is at the top. Add one when
+// something changes that a marketer would notice, in their words. Leave the old ones where they are,
+// as how many there are says which someone has seen.
+//   on: the day it was written
+//   to: the page it is on, as in app/nav.ts
+export type News = { on: string; title: string; says: string; to?: string };
+export const NEWS: News[] = [
+  {
+    on: "2026-12-24",
+    title: "See what changed",
+    says: "After an upgrade, what is new is listed here. A dot on your account says there is something you haven't read.",
+  },
+  {
+    on: "2026-12-23",
+    title: "The first release",
+    says: "See which marketing made each sale, weeks later too, and tell your ad tools so they look for more buyers like yours.",
+    to: "performance",
+  },
+];
+export const VERSION = version;
+export const NOTES = `https://github.com/y3owk1n/olanva/releases/tag/v${version}`;
+
+const KEPT = "ol-news-seen";
+// How many are new to this browser. Its first visit has nothing to catch up on.
+function unseen(): number {
+  const seen = localStorage.getItem(KEPT);
+  if (seen === null) localStorage.setItem(KEPT, String(NEWS.length));
+  return seen === null ? 0 : Math.max(0, NEWS.length - Number(seen));
+}
+export function useNews() {
+  const [fresh, setFresh] = useState(unseen);
+  const read = () => {
+    localStorage.setItem(KEPT, String(NEWS.length));
+    setFresh(0);
+  };
+  return { fresh, read };
+}

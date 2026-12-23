@@ -768,6 +768,10 @@ payload a destination module produces. The tag is the build order step in
 - B305 [12] The console is light or dark, as the person's computer is set until they pick one in
   the account menu or the command menu. Their pick is kept on that browser, and a page comes
   in it from the first moment. A printed page is always light.
+- B383 [12] What's new, in the account menu, lists what changed in Olanva in plain words, the
+  latest first, with a link to the page it is on for those who have that page. A dot on the
+  account says there is something this browser hasn't shown, until it is opened. The first
+  visit has none. It says which version runs and links to its release, and asks no other server.
 - B306 [12] An admin puts workspaces in a group, such as a brand, a region or a client. A
   role on the group is that role in each of its workspaces, and in one added later. A role
   given in a workspace itself wins there, save that a group's owner is an owner in all of it
