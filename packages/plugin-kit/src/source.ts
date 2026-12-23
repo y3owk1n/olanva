@@ -48,8 +48,9 @@ export type Page = { events: SourceEvent[]; rejected: { reason: string; sample: 
 export type PullInput<S> = { cursor: unknown; start: Date; settings: S; secrets: Record<string, string>; now: Date; fetch: typeof fetch };
 
 // What one campaign cost on one day, in the ad account's own time zone and currency (B257). channel is
-// where its clicks show in Performance.
-export type Cost = { day: string; campaignId: string; campaign: string; channel: "Paid search" | "Paid social" | "Display ads"; spend: number; currency: string; clicks?: number; impressions?: number };
+// where its clicks show in Performance. whole: the account's day in all, for a platform that no longer lists
+// campaigns put away. What the listed ones don't add up to is kept as one line (B366).
+export type Cost = { day: string; campaignId: string; campaign: string; channel: "Paid search" | "Paid social" | "Display ads"; spend: number; currency: string; clicks?: number; impressions?: number; whole?: true };
 // from and to are days, both included.
 export type CostInput<S> = { from: string; to: string; settings: S; secrets: Record<string, string>; now: Date; fetch: typeof fetch };
 

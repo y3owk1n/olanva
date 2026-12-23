@@ -343,6 +343,30 @@ test("B257 what ads cost is read from Meta and Google, set against the sales the
   expect(meta.cost).toMatchObject({ spend: 120, currency: "USD", error: expect.stringContaining("Make a new one and connect again") });
 });
 
+test("B366 what a campaign cost stays after it is archived, and what was archived before is one line", async () => {
+  const s = await setup();
+  const day = (ago: number) => new Date(now - ago * DAY).toISOString().slice(0, 10);
+  expect((await s.mia.put(`${s.path}/connections/meta-ads`, { module: "meta-ads-spend", secrets: { accessToken: "t".repeat(30) } })).status).toBe(200);
+  expect((await s.mia.post(`${s.path}/sources`, { name: "meta-ads", type: "connector", module: "meta-ads-spend", connection: "meta-ads", settings: { accountId: "1234567" } })).status).toBe(201);
+  let listed = [["m1", "Spring", 100], ["m2", "Brand", 20]] as [string, string, number][];
+  // 30 of it was archived before Olanva read any.
+  let whole = 150;
+  const vendor = (async (input: string | URL) => {
+    const row = (spend: number, more: object = {}) => ({ spend: spend.toFixed(2), account_currency: "USD", inline_link_clicks: "4", clicks: "9", impressions: "100", date_start: day(2), ...more });
+    return Response.json({ data: new URL(String(input)).searchParams.get("level") === "account" ? [row(whole)] : listed.map(([campaign_id, campaign_name, spend]) => row(spend, { campaign_id, campaign_name })) });
+  }) as unknown as typeof fetch;
+  const read = (at: number) => pullSources({ db: h.t.db, now: () => new Date(at), secretKey: h.secretKey, fetch: vendor });
+  const campaigns = async () => (await s.performance()).spend.campaigns.map((c: { campaign: string; spend: number }) => [c.campaign, c.spend]);
+  await read(now);
+  const before = [["Spring", 100], ["Archived or deleted campaigns", 30], ["Brand", 20]];
+  expect(await campaigns()).toEqual(before);
+
+  listed = [["m2", "Brand", 25]];
+  whole = 155;
+  await read(now + 2 * 3_600_000);
+  expect(await campaigns()).toEqual([["Spring", 100], ["Archived or deleted campaigns", 30], ["Brand", 25]]);
+});
+
 test("B271 LinkedIn's and TikTok's costs are read too, and a name two platforms share goes to the one that brought the sale", async () => {
   const s = await setup();
   const day = (ago: number) => new Date(now - ago * DAY).toISOString().slice(0, 10);

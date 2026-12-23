@@ -1,8 +1,8 @@
-import { and, eq, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, lt, or, sql, sum } from "drizzle-orm";
 import { decryptSecrets } from "@olanva/config";
 import { adCosts, asSystem, connections, sourceDays, sourceRecords, sourceRejections, sources, sourceState, type Db, type Tx } from "@olanva/db";
 import { connectorQueue } from "@olanva/ingest";
-import { connectors, type SourceEvent, type SourceModule } from "@olanva/sources";
+import { connectors, type Cost, type SourceEvent, type SourceModule } from "@olanva/sources";
 
 export type PullDeps = { db: Db; now: () => Date; secretKey: Buffer; fetch?: typeof fetch };
 
@@ -48,6 +48,9 @@ export async function pullSources(deps: PullDeps): Promise<number> {
   return ran;
 }
 
+// The line for what campaigns the platform no longer lists cost.
+const PUT_AWAY = "put-away";
+
 // B257: reads the last 30 days again each time, as platforms correct them, and 90 the first time.
 async function readCosts(deps: PullDeps, source: Source, module: Costs): Promise<void> {
   const now = deps.now();
@@ -59,10 +62,24 @@ async function readCosts(deps: PullDeps, source: Source, module: Costs): Promise
     const from = day(had ? 29 : 89);
     const rows = await module.costs({ from, to: day(0), settings: module.settings.parse(source.settings), secrets: decryptSecrets(deps.secretKey, conn.secrets), now, fetch: deps.fetch ?? fetch });
     await asSystem(deps.db, async (tx) => {
-      // What the platform no longer lists for these days is gone, so the days are written whole.
-      await tx.delete(adCosts).where(and(eq(adCosts.sourceId, source.id), gte(adCosts.day, from)));
-      const kept = rows.filter((r) => r.day >= from && Number.isFinite(r.spend)).map((r) => ({ ...r, workspaceId: source.workspaceId, sourceId: source.id, platform: module.platform }));
-      for (let i = 0; i < kept.length; i += 1000) await tx.insert(adCosts).values(kept.slice(i, i + 1000)).onConflictDoNothing();
+      const own = and(eq(adCosts.sourceId, source.id), gte(adCosts.day, from));
+      const good = rows.filter((r) => r.day >= from && Number.isFinite(r.spend));
+      const listed = good.filter((r) => !r.whole);
+      // A campaign listed is written whole, as days are corrected. One no longer listed was put away or
+      // deleted, and what it cost was still paid (B366).
+      const ids = [...new Set(listed.map((r) => r.campaignId)), PUT_AWAY];
+      await tx.delete(adCosts).where(and(own, inArray(adCosts.campaignId, ids)));
+      const save = async (list: Cost[]) => {
+        const values = list.map(({ whole: _, ...r }) => ({ ...r, workspaceId: source.workspaceId, sourceId: source.id, platform: module.platform }));
+        for (let i = 0; i < values.length; i += 1000) await tx.insert(adCosts).values(values.slice(i, i + 1000)).onConflictDoNothing();
+      };
+      await save(listed);
+      const whole = good.filter((r) => r.whole);
+      if (whole.length) {
+        const had = new Map((await tx.select({ day: adCosts.day, spend: sum(adCosts.spend).mapWith(Number), clicks: sum(adCosts.clicks).mapWith(Number), impressions: sum(adCosts.impressions).mapWith(Number) }).from(adCosts).where(own).groupBy(adCosts.day)).map((d) => [d.day, d]));
+        const rest = (all = 0, some = 0) => Math.max(0, all - some);
+        await save(whole.map((w) => ({ ...w, campaignId: PUT_AWAY, campaign: "Archived or deleted campaigns", spend: rest(w.spend, had.get(w.day)?.spend), clicks: rest(w.clicks, had.get(w.day)?.clicks), impressions: rest(w.impressions, had.get(w.day)?.impressions) })).filter((r) => r.spend >= 0.01));
+      }
       await tx.update(sourceState).set({ runningUntil: null, lastOkAt: now, lastError: null, lastErrorAt: null }).where(state);
     });
   } catch (err) {
