@@ -403,3 +403,27 @@ test("B362 a site can ask what visitors allow in its own design", async ({ page 
   await expect.poll(() => page.evaluate(() => !Array.isArray((window as any).olanva))).toBe(true);
   await expect(page.locator("#own")).toBeHidden();
 });
+
+test("B373 the visitor's id goes along on a Shopify cart and a Stripe payment link, once they allow one, and comes off the cart when they don't", async ({ page }) => {
+  await publish(asks());
+  await connect("shopify", {});
+  await connect("stripe", {});
+  const carts: any[] = [];
+  await page.route("**/cart/update.js", (r) => (carts.push(r.request().postDataJSON()), r.fulfill({ json: {} })));
+  await page.route("https://buy.stripe.com/**", (r) => r.fulfill({ contentType: "text/html", body: "<h1>Pay</h1>" }));
+  page_("/", '<script>window.Shopify = { routes: { root: "/en/" } };</script><a id="pay" href="https://buy.stripe.com/abc?prefilled_email=a">Pay</a><a id="own" href="https://buy.stripe.com/abc?client_reference_id=mine" target="_blank">Own</a>');
+  await page.goto(`${site.origin}/`);
+  const id = () => page.evaluate(() => (window as any).olanva.visitorId());
+  await expect.poll(() => page.evaluate(() => !Array.isArray((window as any).olanva))).toBe(true);
+  expect(await id()).toBeUndefined();
+  await page.evaluate(() => (window as any).olanva.consent(["analytics"]));
+  const visitor = await id();
+  expect(visitor).toMatch(/^[0-9a-f-]{36}$/);
+  await expect.poll(() => carts).toEqual([{ attributes: { __olanva: visitor } }]);
+  await page.evaluate(() => (window as any).olanva.consent([]));
+  await expect.poll(() => carts.at(-1)).toEqual({ attributes: { __olanva: "" } });
+  await page.evaluate(() => (window as any).olanva.consent(["analytics"]));
+  const again = await id();
+  await page.locator("#pay").click();
+  await expect(page).toHaveURL(`https://buy.stripe.com/abc?prefilled_email=a&client_reference_id=${again}`);
+});

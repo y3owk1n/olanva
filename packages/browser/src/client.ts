@@ -1,6 +1,7 @@
 import { allows, granted, policy, type Policy } from "@olanva/consent";
 import { cleanEvent, deriveEventId, uuidv7 } from "@olanva/ids";
 import { watchCmp } from "./cmp.js";
+import { carryInto } from "./carry.js";
 import { startCodeless, told, type CodelessRule } from "./codeless.js";
 import { onPage } from "./navigation.js";
 import { arrived, carry } from "./sites.js";
@@ -27,6 +28,8 @@ export type ClientOptions = {
   plugins?: { id: string; module: string; settings: unknown }[];
   // Hidden form fields to fill with the visitor's id (B202).
   formFields?: string[];
+  // Connected apps whose orders carry the visitor's id (B373).
+  carry?: string[];
   // Counts each page by itself (B328).
   pages?: boolean;
   // Every host of the business, by who can share a cookie, when there are several (B330).
@@ -402,6 +405,8 @@ export function createClient(opts: ClientOptions) {
 
   // The page's consent answer. The collector applies GPC, sets the cookies and returns the
   // id to use (D5). Unreachable, the page uses its own reading and stays ephemeral.
+  const visitorId = () => (!who.ephemeral && answer?.purposes.includes(rules.identity.purpose) ? who.anonymousId : undefined);
+  const alongOrders = carryInto(opts.carry ?? [], visitorId);
   let last = "";
   function decide(purposes: string[], signals: Props = {}): Promise<void> {
     if ((navigator as { globalPrivacyControl?: boolean }).globalPrivacyControl === true) signals = { ...signals, gpc: true };
@@ -443,6 +448,7 @@ export function createClient(opts: ClientOptions) {
       } catch {
         // storage full or blocked, later pages carry only their own campaign
       }
+      alongOrders();
       const waiting = held;
       held = [];
       for (const e of waiting) release(e);
@@ -495,7 +501,7 @@ export function createClient(opts: ClientOptions) {
       console.error(`olanva: ${p.module} could not start`, err);
     }
   }
-  fillVisitorFields(opts.formFields ?? [], () => (!who.ephemeral && answer?.purposes.includes(rules.identity.purpose) ? who.anonymousId : undefined));
+  fillVisitorFields(opts.formFields ?? [], visitorId);
 
   const page = (name?: unknown, properties?: Props): Props => ({ type: "page", ...(name === undefined ? {} : { name }), properties: { ...context().page, ...properties } });
   // B328: whether the site has counted the page it is on itself, which stands in for ours.
@@ -517,6 +523,8 @@ export function createClient(opts: ClientOptions) {
     group: (groupId: string, traits: Props = {}) => enqueue({ type: "group", groupId, traits }),
     // For the api adapter: the site's own banner gives the purposes granted.
     consent: (purposes: string[]) => (rules.adapter.adapter === "api" ? decide(purposes, { cmp: "api", answered: true }) : Promise.resolve()),
+    // The id this visitor is known by, for a server or a form of the site's own. None until they allow one.
+    visitorId: (): string | undefined => visitorId(),
     // B358: the person signed out. What was tracked before leaves as theirs, and what comes after is
     // someone new's, who came by no ad.
     reset: (): Promise<void> => {

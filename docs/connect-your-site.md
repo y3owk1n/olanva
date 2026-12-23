@@ -92,6 +92,28 @@ What people write isn't kept.
 WhatsApp's own short links (`wa.me/message/...`) can't carry a code, so use a link with
 your number, such as `https://wa.me/60123456789`.
 
+### Orders from a shop or a payment page
+
+With **Shopify** or **Stripe** connected under Sources, the tag sends the visitor's id along: on
+the Shopify cart, where buyers don't see it, and on Stripe Payment Links. The order is then credited
+to the visit that made it, even when the buyer never left an email on your site. It waits for the visitor's
+yes like everything else.
+
+If your server makes the Stripe checkout, pass the id yourself:
+
+```js
+const { anonymousId } = olanva.fromRequest(req);
+await stripe.checkout.sessions.create({
+  client_reference_id: anonymousId,
+  // For a subscription, so each invoice has it too:
+  subscription_data: { metadata: { olanva_id: anonymousId } },
+  // ...
+});
+```
+
+For anything else, `olanva.visitorId()` gives the id on the page, or nothing while the visitor hasn't
+allowed one.
+
 ### How they heard about you
 
 Connect **How did you hear about us?** under **Sources**, and a small card asks each buyer
