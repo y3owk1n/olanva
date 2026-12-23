@@ -532,7 +532,7 @@ function CollectHost({ source }: { source: Source }) {
       </Confirm>
     );
   const builder = BUILDERS.find((b) => base.endsWith(`.${b.suffix}`));
-  const others = [...new Set(source.origins.map((o) => new URL(o).hostname.replace(/^www\./, "")))].filter((h) => h !== base);
+  const others = [...new Set(source.origins.map((o) => new URL(o).hostname.replace(/^www\./, "")))].filter((h) => h !== base && !h.endsWith(`.${base}`));
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
