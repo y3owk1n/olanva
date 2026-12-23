@@ -34,12 +34,15 @@ export const chatgptSpend = defineSource<S>({
   async costs(input) {
     const { currency_code, timezone } = await read<{ currency_code?: string; timezone?: string }>(input, "/ad_account");
     if (!currency_code) throw new Error("OpenAI didn't say which currency the ad account is in");
+    // OpenAI refuses a day that hasn't come yet where the account is.
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: timezone ?? "UTC", dateStyle: "short" }).format(input.now);
+    const until = input.to < today ? input.to : today;
     const out: Cost[] = [];
     for (let after: string | undefined; ; ) {
       const query = new URLSearchParams([
         ["aggregation_level", "campaign"],
         ["time_granularity", "daily"],
-        ["time_ranges[]", JSON.stringify({ type: "date_range", since: input.from, until: input.to, ...(timezone && { timezone }) })],
+        ["time_ranges[]", JSON.stringify({ type: "date_range", since: input.from, until, ...(timezone && { timezone }) })],
         ...["campaign_id", "campaign_name", "readable_time", "impressions", "clicks", "spend"].map((f) => ["fields[]", f]),
         ["limit", String(PAGE)],
         ...(after ? [["after", after]] : []),

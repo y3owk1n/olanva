@@ -58,7 +58,6 @@ export const chatgpt = defineDestination<ChatGptSettings>({
   validate(payload) {
     const p = payload as ChatGptEvent;
     const issues: Issue[] = [];
-    if (p.type === "order_created" && (p.data["amount"] === undefined || !p.data["currency"])) issues.push({ field: "data.amount", message: "an order needs an amount and a currency" });
     if (p.data["currency"] !== undefined && !/^[A-Z]{3}$/.test(String(p.data["currency"]))) issues.push({ field: "data.currency", message: "a currency of three letters, such as USD" });
     return issues;
   },
@@ -70,6 +69,8 @@ export const chatgpt = defineDestination<ChatGptSettings>({
     { match: /pixel|\bpid\b/i, field: "pixelId", fix: "Check the pixel id in ChatGPT Ads Manager, under Conversions." },
   ],
   browser: true,
+  // Its pixel keeps the click from the page an ad opens.
+  everyPage: true,
   csp: () => ({ "script-src": ["bzrcdn.openai.com"], "connect-src": ["bzr.openai.com", "bzrcdn.openai.com"], "img-src": ["bzr.openai.com"] }),
   // OpenAI takes up to 1,000 a request. Fewer, as one bad event fails them all.
   server: { batchSize: 100, send: (payloads, s, ctx) => send(payloads as ChatGptEvent[], s, ctx) },
@@ -126,6 +127,12 @@ export const fixtures = [
     settings: s,
     event: { type: "track", event: "Quote Requested!", messageId: "m-4", ...at },
     expected: { id: "m-4", type: "custom", timestamp_ms: 1796119200000, custom_event_name: "quote_requested", action_source: "other", data: { type: "custom" } },
+  },
+  {
+    name: "B353 an event whose name is one of OpenAI's goes as that one, and an order needs no amount",
+    settings: s,
+    event: { type: "track", event: "Order Created", messageId: "m-6", ...at, properties: { order_id: "o-9" } },
+    expected: { id: "m-6", type: "order_created", timestamp_ms: 1796119200000, action_source: "other", data: { type: "contents" } },
   },
   { name: "an identify has nothing to send", settings: s, event: { type: "identify", messageId: "m-5" }, expected: null },
 ];

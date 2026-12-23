@@ -44,7 +44,7 @@ export const CHATGPT_TYPES: Record<string, "contents" | "customer_action" | "pla
   trial_started: "plan_enrollment",
 };
 
-const customName = (event: string) => event.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 64);
+const customName = (event: string) => event.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+/, "").slice(0, 64).replace(/_+$/, "");
 
 // 25.99 dollars is 2599, and 1200 yen is 1200.
 function minor(amount: number, currency: string): number {
@@ -60,7 +60,8 @@ function minor(amount: number, currency: string): number {
 // The type and data of an event, shared with the pixel.
 export function chatgptData(e: RoutedEvent): { type: string; custom?: string; data: Record<string, unknown> } | null {
   const own = String(e.event);
-  const type = e.type === "page" ? "page_viewed" : e.type === "track" ? (CHATGPT_EVENTS[own] ?? (CHATGPT_TYPES[own] ? own : "custom")) : undefined;
+  // A name that comes out as one of OpenAI's is that one, as a custom event may not have it.
+  const type = e.type === "page" ? "page_viewed" : e.type === "track" ? (CHATGPT_EVENTS[own] ?? (Object.hasOwn(CHATGPT_TYPES, customName(own)) ? customName(own) : "custom")) : undefined;
   if (!type) return null;
   const custom = type === "custom" ? customName(own) : undefined;
   if (custom === "") return null;
@@ -93,12 +94,19 @@ export function mapChatGpt(e: RoutedEvent): ChatGptEvent | null {
   const url = (props["url"] ?? ctx["page"]?.["url"]) as string | undefined;
   const offline = offlineOf(ev);
   const crm = ctx["connector"]?.["crm"] === true;
-  const click = (ctx["clickIds"]?.["oppref"] ?? ctx["cookies"]?.["__oppref"]) as string | undefined;
+  // OpenAI takes a click of the last 30 days.
+  const seen = ctx["clickSeen"]?.["oppref"];
+  const old = typeof seen === "number" && (Number.isNaN(at) ? Date.now() : at) - seen > 30 * 86_400_000;
+  const click = ((!old && ctx["clickIds"]?.["oppref"]) || ctx["cookies"]?.["__oppref"]) as string | undefined;
   const user: Record<string, unknown> = {
     ...(who.email && { emails_sha256: [who.email] }),
     ...(who.phone && { phone_numbers_sha256: [who.phone] }),
     ...(who.firstName && { first_names_sha256: [who.firstName] }),
     ...(who.lastName && { last_names_sha256: [who.lastName] }),
+    ...(who.city && { cities: [who.city.toLowerCase()] }),
+    ...(who.state && { regions: [who.state.toLowerCase()] }),
+    ...(who.zip && { postal_codes: [who.zip.toLowerCase()] }),
+    ...(who.country && { countries: [who.country.toUpperCase()] }),
     // A user id only. An anonymous id may be ephemeral and is never an external id (D14).
     ...(typeof ev["userId"] === "string" && { external_ids_sha256: [ev["userId"]] }),
     // Only the pixel's own cookie, never one made up here.
