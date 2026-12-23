@@ -11,9 +11,11 @@ import { olanva as howHeard } from "@olanva/how-heard";
 import { olanva as hubspot } from "@olanva/hubspot";
 import { olanva as linkedin } from "@olanva/linkedin";
 import { olanva as meta } from "@olanva/meta";
+import { olanva as pinterest } from "@olanva/pinterest";
 import { olanva as pipedrive } from "@olanva/pipedrive";
 import { olanva as salesforce } from "@olanva/salesforce";
 import { olanva as shopify } from "@olanva/shopify";
+import { olanva as snapchat } from "@olanva/snapchat";
 import { olanva as stripe } from "@olanva/stripe";
 import { olanva as tally } from "@olanva/tally";
 import { olanva as tiktok } from "@olanva/tiktok";
@@ -38,6 +40,8 @@ export const sourcePlugins: Record<string, Plugin> = {
   "@olanva/google": google,
   "@olanva/linkedin": linkedin,
   "@olanva/tiktok": tiktok,
+  "@olanva/snapchat": snapchat,
+  "@olanva/pinterest": pinterest,
   "@olanva/chatgpt": chatgpt,
   "@olanva/calendly": calendly,
   "@olanva/calcom": calcom,

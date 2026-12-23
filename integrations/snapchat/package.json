@@ -38,6 +38,16 @@
           "marketing"
         ],
         "personal": true
+      },
+      {
+        "kind": "source",
+        "name": "snapchat-ads-spend",
+        "title": "Snapchat Ads spend",
+        "hosts": [
+          "adsapi.snapchat.com",
+          "accounts.snapchat.com"
+        ],
+        "purposes": []
       }
     ]
   }

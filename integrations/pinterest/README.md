@@ -42,6 +42,22 @@ Tells Pinterest about sales and leads by its Conversions API.
 2. Generate a conversion access token for the Conversions API in Ads Manager. You need to own the ad account, or hold its Admin, Analyst, Audience or Campaign role.
 3. Paste both here, then send a test. Pinterest marks the test events so they don't count.
 
+## Pinterest Ads spend
+
+- **How:** What each campaign cost each day, read every hour.
+- **Reads from:** `api.pinterest.com`.
+
+| Setting | |
+| --- | --- |
+| Access token | Secret, kept encrypted. |
+| Ad account id | Your Pinterest ad account's id. Digits only. |
+
+**Setting it up**
+
+1. In Pinterest's developer site, open My apps, make an app and wait for its access.
+2. Generate a token for it with the scope ads:read, signed in as someone with a role on the ad account.
+3. Copy the ad account's id from Pinterest Ads Manager.
+
 ## Its code
 
-In [`src`](src): `index.ts` and `pinterest/`. It is made the same way as any [plugin](../../docs/plugins.md), so it is also an example to start from.
+In [`src`](src): `index.ts`, `pinterest-spend.ts`, and `pinterest/`. It is made the same way as any [plugin](../../docs/plugins.md), so it is also an example to start from.

@@ -1089,8 +1089,8 @@ payload a destination module produces. The tag is the build order step in
   A campaign no sale names is shown as such, with the tag that links it.
 - B366 [12] What a campaign cost stays in the numbers after it is archived or deleted.
   What Meta's account spent on campaigns put away before is one line.
-- B271 [12] LinkedIn's and TikTok's costs are read the same way as Meta's and
-  Google's. When campaigns on two platforms share a name, a sale goes to the
+- B271 [12] LinkedIn's, TikTok's, Snapchat's and Pinterest's costs are read the same way as Meta's
+  and Google's. When campaigns on two platforms share a name, a sale goes to the
   one its link says it came by, and to neither when the link can't say.
 - B272 [12] One page shows what each ad platform cost in 30 days and how that
   comes in, by a connected account, a file or by hand. An ad tool's export is

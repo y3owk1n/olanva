@@ -38,6 +38,15 @@
           "marketing"
         ],
         "personal": true
+      },
+      {
+        "kind": "source",
+        "name": "pinterest-ads-spend",
+        "title": "Pinterest Ads spend",
+        "hosts": [
+          "api.pinterest.com"
+        ],
+        "purposes": []
       }
     ]
   }

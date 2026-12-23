@@ -41,6 +41,24 @@ Tells Snapchat about sales and leads by its Conversions API. Snapchat takes only
 2. In Snap Ads Manager, open Business Details. Under Conversions API Tokens, choose Generate Token and copy it. This needs an organization admin.
 3. Paste both here, then send a test. Snap checks the test events without counting them.
 
+## Snapchat Ads spend
+
+- **How:** What each campaign cost each day, read every hour.
+- **Reads from:** `adsapi.snapchat.com` and `accounts.snapchat.com`.
+
+| Setting | |
+| --- | --- |
+| Client id | Secret, kept encrypted. |
+| Client secret | Secret, kept encrypted. |
+| Refresh token | Secret, kept encrypted. |
+| Ad account id | In Snapchat Ads Manager, under Ad accounts. |
+
+**Setting it up**
+
+1. In Snapchat Ads Manager, open Business details, and under Business API make an OAuth app. Copy its client id and secret.
+2. Sign in to it once with the scope snapchat-marketing-api, as Snapchat's Authentication page shows, and copy the refresh token it gives. It doesn't end by itself.
+3. Copy the ad account's id from Ad accounts.
+
 ## Its code
 
-In [`src`](src): `index.ts` and `snapchat/`. It is made the same way as any [plugin](../../docs/plugins.md), so it is also an example to start from.
+In [`src`](src): `index.ts`, `snapchat-spend.ts`, and `snapchat/`. It is made the same way as any [plugin](../../docs/plugins.md), so it is also an example to start from.
