@@ -130,18 +130,19 @@ its docs, or add a plugin.
 
 ## Try it
 
-You need Docker with Compose. This starts a local copy.
+You need Docker with Compose. This starts a copy on your own machine.
 
 ```sh
-git clone https://github.com/y3owk1n/olanva.git
-olanva/deploy/install.sh localhost --email you@example.com
+mkdir olanva && cd olanva
+curl -fsSLO https://github.com/y3owk1n/olanva/releases/latest/download/compose.yaml
+docker compose up -d
+docker compose logs setup
 ```
 
-Open `http://localhost:8081`, sign in with the password it prints, and create a
-workspace. The checklist on its home page takes you from there.
+Open the link at the end, make your account and create a workspace. The checklist on its
+home page takes you from there.
 
-On a server, give its address in place of `localhost`, and it comes with HTTPS. See
-[Install](docs/install.md).
+On a server it takes two lines more, and comes with HTTPS. See [Install](docs/install.md).
 
 ## Documentation
 

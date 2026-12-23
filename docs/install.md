@@ -1,6 +1,6 @@
 # Install
 
-This puts Olanva on one server, behind HTTPS, with one command.
+This puts Olanva on one server, behind HTTPS, from one Compose file.
 
 > Olanva is in alpha. Read [Upgrades](operations.md#upgrade) before you rely
 > on it.
@@ -14,30 +14,39 @@ This puts Olanva on one server, behind HTTPS, with one command.
 ## Install it
 
 ```sh
-git clone https://github.com/y3owk1n/olanva.git
-olanva/deploy/install.sh olanva.shop.example --email you@shop.example
+mkdir olanva && cd olanva
+curl -fsSLO https://github.com/y3owk1n/olanva/releases/latest/download/compose.yaml
+cat > .env <<'END'
+OLANVA_PUBLIC_URL=https://olanva.shop.example
+COMPOSE_PROFILES=https
+END
+docker compose up -d
 ```
 
-It makes the passwords and keys, downloads and starts everything, gets the certificate, and
-prints your password once. Then open the address, sign in and change the password from the account menu.
+It gets the certificate and makes its own passwords and keys. Then read where to begin:
 
-**Keep a copy of `deploy/.env` somewhere else.** Its `OLANVA_SECRET_KEY` encrypts the
-keys you save for your tools. Without it, every one has to be pasted in again.
+```sh
+docker compose logs setup
+```
 
-Running it again is safe. It keeps the settings and brings what runs up to the release there.
-To run code you changed, add `--build`.
+The link at the end makes the first account, which runs this Olanva. It works once, and only someone
+who can read these logs has it, so a stranger who finds the address first can't claim it.
+
+**Keep a copy of its keys somewhere else.** They encrypt what you save for your tools. Without
+them, every tool's key has to be pasted in again.
+
+```sh
+docker compose run --rm keys show
+```
 
 ### Try it on your own machine
 
-```sh
-olanva/deploy/install.sh localhost --email you@shop.example
-```
-
-It opens at `http://localhost:8081`, with no certificate and nothing on ports 80 or 443.
+Leave the `.env` file out. It opens at `http://localhost:8081`, with no certificate and nothing on
+ports 80 or 443. `docker compose down -v` removes it and **everything in it**.
 
 ### With a proxy of your own
 
-Add `--own-proxy`, and point your proxy at the two parts, which listen on this machine
+Leave `COMPOSE_PROFILES` out, and point your proxy at the two parts, which listen on this machine
 only. In Caddy:
 
 ```
@@ -48,12 +57,17 @@ olanva.shop.example {
 }
 ```
 
-To give the collector an address of its own, set `OLANVA_COLLECTOR_URL` to it in
-`deploy/.env`. With the proxy here, add it to `OLANVA_HOSTS` too, after a comma and a space.
-A subdomain a site sends to goes there as well.
+### An address for the collector
 
-Every other setting is in [Configuration](configuration.md). After a change, run
-`docker compose up -d` in `deploy/`.
+To give the collector an address of its own, set `OLANVA_COLLECTOR_URL` to it in `.env`. With the
+proxy here, set `OLANVA_HOSTS` to every address it answers on, with a comma and a space between. A
+subdomain a site sends to goes there as well.
+
+### Your own changes
+
+Every setting is in [Configuration](configuration.md). After a change, run `docker compose up -d`.
+An upgrade replaces `compose.yaml`, so what you change of it goes in a `compose.override.yaml`
+beside it, which Compose reads too.
 
 ## Make a workspace
 
@@ -64,10 +78,9 @@ Next, [connect your site](connect-your-site.md).
 
 ## Another admin
 
+Make their account under Accounts, then make them an admin there. When no admin can sign in, make
+one on the server:
+
 ```sh
-cd olanva/deploy
 docker compose run --rm setup cli admin create --email them@shop.example
 ```
-
-Only someone on the server can do this, so a stranger who finds the console first can't
-claim it.

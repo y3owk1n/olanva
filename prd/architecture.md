@@ -644,15 +644,11 @@ table, with `approver` as a flag beside the role (D19): Better Auth's
 organization roles do not combine, so "marketer and approver" could not pass
 one check. Workspace ids stay UUIDs for D8.
 
-The first instance admin comes from the CLI on the server, so a stranger who
-finds a new console first cannot claim it:
+The first instance admin is made in the browser, with a code printed in the logs of
+`setup`, so a stranger who finds a new console first cannot claim it (B384). `cli admin
+create` makes one on the server when none can sign in.
 
-```
-docker compose run --rm setup cli admin create --email me@shop.example
-```
-
-It prints a one-time password, which its user replaces under Change
-password. From then on an instance admin adds users from Accounts, or Settings, People,
+From then on an instance admin adds users from Accounts, or Settings, People,
 each with a one-time password shown once. API keys
 are made in the console by any member, carry that member's role, and are what
 `olanva pull`, `push`, `replay` and `doctor` use against the admin API
@@ -669,7 +665,7 @@ OLANVA_SECRET_KEY             32 random bytes, base64. Encrypts vendor credentia
 OLANVA_AUTH_SECRET            signs console sessions
 OLANVA_PUBLIC_URL             where the console is reached, for links in emails and install pages
 OLANVA_COLLECTOR_URL          optional. The collector's address, filled into the install page's recipes
-COMPOSE_PROFILES, OLANVA_HOSTS   the bundled Caddy and the addresses it serves both parts on (D67). deploy/install.sh writes them
+COMPOSE_PROFILES, OLANVA_HOSTS   the bundled Caddy and the addresses it serves both parts on (D67).
 OLANVA_SMTP_URL, OLANVA_MAIL_FROM optional. Alerts and invites by email. Without them the console says email is off
 OLANVA_EVENT_RETENTION_DAYS   default 90. Performance and Journeys go back this far (D38)
 OLANVA_RAW_RETENTION_DAYS     default 90, the raw log's day partitions (B95)
@@ -694,10 +690,10 @@ then be pasted again. Nothing else depends on it.
 ## Deployment
 
 ```
-deploy/compose.yaml   postgres, rustfs, setup, ingest, api, worker
+deploy/compose.yaml   keys, postgres, rustfs, setup, ingest, api, worker
 ```
 
-The image's entrypoint takes a role: `setup` (migrate the database, create
+The image's entrypoint takes a role: `keys` (make what isn't set, D78), `setup` (migrate the database, create
 the bucket, then exit), `ingest`, `api`, `worker`, or `cli <args>`. Upgrades
 run `setup` before the new roles start.
 

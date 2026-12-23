@@ -104,6 +104,25 @@ One test runs the server SDK in Bun and Deno too, and leaves out what you don't 
 Most editors format on save with the Oxc extension. To keep the big formatting commit out of
 `git blame`, run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once.
 
+## Change the database
+
+A migration runs by itself in `setup`, before the new version starts and while the version before still
+works. So it has to leave that one working:
+
+- Add first. A new column is nullable or has a default.
+- Take away a release later. First ship the code that no longer uses it, then the migration that drops it.
+- Renaming is adding, copying and later taking away.
+- An index or a rewrite of `events` or `deliveries` holds up collecting until it is done. Try it on 5 million
+  events, and fill old rows from `setup` in small steps, as `fillVisits` does.
+
+`scripts/try-install.sh` upgrades the last release to your code while orders come in, as the checks on GitHub do.
+
+## Run what a server runs
+
+```sh
+docker compose -f deploy/compose.yaml -f deploy/compose.build.yaml up -d --build
+```
+
 ## Measure its speed
 
 Against a Postgres of its own, held to a small server's size:
@@ -125,9 +144,8 @@ does. To compare two versions, run them in turn.
 
 Release Please keeps a pull request open with the next version and its notes, from the `feat` and
 `fix` commits since the last one. Merging it tags the version and builds its image for both kinds of
-processor, at `ghcr.io/y3owk1n/olanva`. `deploy/compose.yaml` names that version, so an install
-downloads the release it sits beside. No checks run on that pull request, so see
-that `main` passed first.
+processor, at `ghcr.io/y3owk1n/olanva`. `deploy/compose.yaml` names that version and is attached to the release, which stays hidden until its image
+is there. No checks run on that pull request, so see that `main` passed first.
 
 The notes in `CHANGELOG.md` are the commits as they were written. When an upgrade needs someone to do
 something, say what under that version there and on its release page, once it is merged. Release
@@ -135,5 +153,5 @@ Please only adds above what is there.
 
 While versions start with 0, a new feature or a breaking change raises the middle number, and a fix the last.
 
-If the image fails to build, run the **Release** workflow by hand with the tag. With no tag it
+If the image fails to build, run the **Release** workflow by hand with the tag, which shows the release too. With no tag it
 builds `main` as `edge`.

@@ -1,6 +1,6 @@
 # Operations
 
-Run these in `deploy/`.
+Run these in the folder that has your `compose.yaml`.
 
 ## Upgrade
 
@@ -10,23 +10,48 @@ go back to an older version. [Back up](#back-up) first, and read what changed in
 under **What's new** in the account menu.
 
 ```sh
-git pull
-./install.sh
+curl -fsSLO https://github.com/y3owk1n/olanva/releases/latest/download/compose.yaml
+docker compose up -d
 ```
 
-`setup` updates the database before the new version starts. To go back, check
-out the release you were on, such as `git checkout v0.1.0`, run `./install.sh` and restore the
-backup you took before upgrading.
+`setup` changes the database first, while the version before goes on collecting. It is all or
+nothing: when it can't, nothing has changed, the version before still runs, and
+`docker compose logs setup` says why. Then the rest restart, in a few seconds.
+
+To choose a version, put `download/v0.2.0` in place of `latest/download`.
+
+### Go back
+
+An older version refuses a database that a newer one has changed. So going back means putting the backup
+from before the upgrade in its place. **What the console was sent or told since is lost from it**, though the
+events are still in the raw log. Get the `compose.yaml` of the version you were on, then:
+
+```sh
+docker compose down
+docker volume rm olanva_postgres
+docker compose up -d --wait postgres rustfs
+docker compose run --rm setup
+docker compose exec -T postgres pg_restore -U olanva -d olanva --clean --if-exists < olanva.dump
+docker compose up -d
+```
+
+### From 0.1.0
+
+That was a clone, with its keys in `deploy/.env`. Back up that file and Postgres, run `git pull`, then `docker compose up -d` in `deploy/`. Your
+`.env` still works, and the keys in it are kept from then on. To leave the clone, move `.env` to a
+new folder and follow the steps above there.
 
 ## Back up
 
 Three things matter:
 
-1. **`.env`.** Without `OLANVA_SECRET_KEY`, the saved keys in a backup can't be read.
+1. **Its keys, and `.env`.** Without `OLANVA_SECRET_KEY`, the keys you saved for your tools can't be read.
 2. **Postgres**, which holds everything the console shows.
 3. **The raw log**, which holds every event for as long as you keep it.
 
 ```sh
+docker compose run --rm -T keys show > olanva.keys
+
 docker compose exec -T postgres pg_dump -U olanva -Fc olanva > olanva.dump
 
 docker compose stop rustfs
@@ -41,7 +66,8 @@ server. They hold personal data.
 
 ## Restore
 
-Onto a new install with the same `.env`. **This replaces everything in it.**
+Onto a new install. Put your old `.env` beside `compose.yaml` and add the lines of `olanva.keys` to it
+before you start. **This replaces everything in it.**
 
 ```sh
 docker compose up -d --wait postgres rustfs

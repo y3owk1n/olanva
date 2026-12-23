@@ -1,25 +1,32 @@
 # Configuration
 
-Settings are environment variables. With Compose, set them in `deploy/.env` and
-run `docker compose up -d` to apply them.
+Settings are environment variables. With Compose, set them in a file called `.env` beside
+`compose.yaml` and run `docker compose up -d` to apply them.
 
-## Required
+## Where it is
 
-| Setting                                        | What it is                                                                                                          |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `OLANVA_PUBLIC_URL`                            | Where people open the console, such as `https://olanva.shop.example`. Signing in from any other address is refused. |
-| `OLANVA_SECRET_KEY`                            | Encrypts the keys saved for your tools. 32 random bytes in base64. Keep a copy.                                     |
-| `OLANVA_AUTH_SECRET`                           | Signs console sessions. Changing it signs everyone out.                                                             |
-| `OLANVA_DB_PASSWORD`                           | The password for the bundled Postgres. Use only letters and digits.                                                 |
-| `OLANVA_S3_ACCESS_KEY`, `OLANVA_S3_SECRET_KEY` | The keys for the bundled object storage.                                                                            |
+`OLANVA_PUBLIC_URL` is where people open the console, such as `https://olanva.shop.example`. Signing in from any
+other address is refused. Without it, Olanva is at `http://localhost:8081`, for that machine only.
+
+## Its own keys
+
+With Compose, Olanva makes these on the first start and keeps them. `docker compose run --rm keys show` prints the
+first two for your backup. One you set is used and kept instead. Without Compose, set them yourself.
+
+| Setting                                        | What it is                                                                      |
+| ---------------------------------------------- | ------------------------------------------------------------------------------- |
+| `OLANVA_SECRET_KEY`                            | Encrypts the keys saved for your tools. 32 random bytes in base64. Keep a copy. |
+| `OLANVA_AUTH_SECRET`                           | Signs console sessions. Changing it signs everyone out.                         |
+| `OLANVA_DB_PASSWORD`                           | The password for the bundled Postgres, which it takes on the first start only.  |
+| `OLANVA_S3_ACCESS_KEY`, `OLANVA_S3_SECRET_KEY` | The keys for the bundled object storage.                                        |
 
 ## Optional
 
 | Setting                                                                 | Default                   | What it is                                                                                                                                                                                                                                                                               |
 | ----------------------------------------------------------------------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `OLANVA_COLLECTOR_URL`                                                  | none                      | Where sites reach the collector. Filled into the steps you send a developer.                                                                                                                                                                                                             |
-| `COMPOSE_PROFILES`                                                      | none                      | `https` starts the proxy that comes with Olanva. `install.sh` sets it.                                                                                                                                                                                                                   |
-| `OLANVA_HOSTS`                                                          | none                      | The addresses that proxy answers on and gets certificates for, such as `olanva.shop.example, collector.shop.example`.                                                                                                                                                                    |
+| `OLANVA_COLLECTOR_URL`                                                  | `OLANVA_PUBLIC_URL`       | Where sites reach the collector. Filled into the steps you send a developer.                                                                                                                                                                                                             |
+| `COMPOSE_PROFILES`                                                      | none                      | `https` starts the proxy that comes with Olanva.                                                                                                                                                                                                                                         |
+| `OLANVA_HOSTS`                                                          | `OLANVA_PUBLIC_URL`       | The addresses that proxy answers on and gets certificates for, such as `olanva.shop.example, collector.shop.example`.                                                                                                                                                                    |
 | `OLANVA_API_PORT`                                                       | `127.0.0.1:8081`          | The port for the console, on this machine only. `8081` opens it to the network.                                                                                                                                                                                                          |
 | `OLANVA_INGEST_PORT`                                                    | `127.0.0.1:8080`          | The port for the collector, in the same form.                                                                                                                                                                                                                                            |
 | `OLANVA_TRUSTED_PROXIES`                                                | private addresses         | Whose `X-Forwarded-For` to believe. A list of ranges, or `all` when a platform such as Vercel forwards to the collector. The console never believes `all`. If people reach it from a private network, list your proxy's own address here, or its limit on wrong passwords can be fooled. |
@@ -40,12 +47,12 @@ run `docker compose up -d` to apply them.
 | `OLANVA_DB_CACHE`                                                       | `512MB`                   | The bundled Postgres' cache. About a quarter of the server's memory.                                                                                                                                                                                                                     |
 | `OLANVA_DB_POOL`                                                        | `10`                      | The most connections each process opens to Postgres.                                                                                                                                                                                                                                     |
 | `OLANVA_PLUGIN_INDEX`                                                   | none                      | The URL of a [plugin index](plugins.md#the-plugin-index).                                                                                                                                                                                                                                |
-| `OLANVA_IMAGE`                                                          | `olanva:local`            | The image to run.                                                                                                                                                                                                                                                                        |
+| `OLANVA_IMAGE`                                                          | this release's            | The image to run.                                                                                                                                                                                                                                                                        |
 
 ## Your own Postgres or S3
 
-`deploy/compose.yaml` starts both and points Olanva at them. To use your own,
-change these in that file:
+`compose.yaml` starts both and points Olanva at them. To use your own, set these in a
+`compose.override.yaml` for `setup`, `ingest`, `api` and `worker`:
 
 | Setting                                      | What it is                                                                                       |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------ |
