@@ -92,3 +92,28 @@ test("B325 a short link goes on to its page with what was added to it, and count
   expect((await open("/l/nothere")).status).toBe(404);
   expect(await asSystem(t.db, (tx) => tx.select({ clicks: shortLinkDays.clicks }).from(shortLinkDays))).toEqual([{ clicks: 2 }]);
 });
+
+test("B332 an email, a phone or a password in a page's address is hidden, and what a report needs of it stays", async () => {
+  const { writeKey } = await seedSource(t.db, "browser", ["https://shop.example"]);
+  const app = createIngest(t.db);
+  const kept = async (url: string, more: object = {}) => {
+    const messageId = crypto.randomUUID();
+    expect((await post(app, { writeKey, batch: [{ type: "page", anonymousId: "a1", messageId, properties: { url, ...more }, context: { page: { url, search: url.slice(url.indexOf("?")) } } }] })).status).toBe(200);
+    const [row] = await asSystem(t.db, (tx) => tx.select().from(ingestQueue).where(eq(ingestQueue.eventId, messageId)));
+    const b = row!.body as { properties: Record<string, unknown>; context: { page: { url: string } } };
+    expect(b.properties["url"]).toBe(b.context.page.url);
+    return { url: b.context.page.url, properties: b.properties };
+  };
+  const shop = "https://shop.example";
+  const cases: [string, string][] = [
+    ["/thanks?email=ada%2Bx%40mail.example&order=12", "/thanks?email=hidden&order=12"],
+    ["/thanks?ref=ada@mail.example&utm_source=news&gclid=Cj0K", "/thanks?ref=hidden&utm_source=news&gclid=Cj0K"],
+    ["/stop/ada.b@mail.example/yes", "/stop/hidden/yes"],
+    ["/me?user%5Bemail%5D=ada&phone=%2B60123456789&password=s3cret", "/me?user%5Bemail%5D=hidden&phone=hidden&password=hidden"],
+    ["/?utm_medium=email&mobile=1&hotel=rex&size=42", "/?utm_medium=email&mobile=1&hotel=rex&size=42"],
+    ["/@ada.b/logo@2x.png", "/@ada.b/logo@2x.png"],
+  ];
+  for (const [sent, stays] of cases) expect((await kept(shop + sent)).url).toBe(shop + stays);
+  // Given on purpose, it is what the site meant to send.
+  expect((await kept(`${shop}/`, { email: "ada@mail.example", seen: `${shop}/?email=ada@mail.example` })).properties).toMatchObject({ email: "ada@mail.example", seen: `${shop}/?email=hidden` });
+});

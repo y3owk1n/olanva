@@ -1,5 +1,7 @@
 import { sha1 } from "./sha1.js";
 
+export { cleanAddress, cleanEvent } from "./address.js";
+
 function format(b: Uint8Array): string {
   const h = Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20, 32)}`;

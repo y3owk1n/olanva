@@ -7,7 +7,7 @@ import { z } from "zod";
 import { browserPlan, check, decryptSecrets, identifiersOf, identityRules, pageRules, personalPaths, configSchema, consentPolicy, EMPTY_CONFIG, type Config, type Verdict } from "@olanva/config";
 import { granted, type Policy } from "@olanva/consent";
 import { clientIp, within, parseCookies, PRIVATE_RANGES, vendorCookies, type IpOptions } from "@olanva/cookies";
-import { deriveEventId, uuidv7 } from "@olanva/ids";
+import { cleanEvent, deriveEventId, uuidv7 } from "@olanva/ids";
 import { connectors, type SourceEvent } from "@olanva/sources";
 import { browserParts, catalogue } from "@olanva/destinations";
 import { Hono, type Context } from "hono";
@@ -261,7 +261,7 @@ async function enqueue(deps: Deps, c: Context | undefined, source: Source, event
   // Repeats inside one batch count once.
   const byId = new Map<string, Event & { messageId: string }>();
   for (const e of events) {
-    const event = { ...e, messageId: e.messageId ?? newEventId() };
+    const event = { ...(cleanEvent(e as { context?: Record<string, unknown>; properties?: Record<string, unknown> }) as Event), messageId: e.messageId ?? newEventId() };
     // Only the collector says an event came from a connected app (B186, B187), or that two ids are one
     // visitor's (B330).
     if (source.type !== "connector" && event.context && ("connector" in event.context || "sameAs" in event.context)) {

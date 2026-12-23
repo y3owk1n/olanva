@@ -78,6 +78,10 @@ olanva.track(
 );
 ```
 
+An email, a phone number or a password in a page's address is hidden before Olanva keeps
+it or passes it on. An ad tool whose own script is on the page can still read the address by
+itself, so it is better to keep them out of links.
+
 ## 5. Connect consent
 
 Events wait on the page until the visitor answers. Under Consent, choose the

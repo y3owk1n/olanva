@@ -49,6 +49,17 @@ test("B30 a browser part runs on the page and its receipt marks the browser deli
   await expect.poll(statuses, { timeout: 15_000 }).toEqual({ ph: "fired", down: "failed" });
 });
 
+test("B332 a tool's own code on the page gets the address without the visitor's email", async ({ page }) => {
+  await page.goto(`${site.origin}/?email=ada%40mail.example&utm_source=news`);
+  await loaded(page);
+  const before = up.requests.length;
+  await page.evaluate(() => (window as unknown as { olanva: { track: (e: string, p: object) => string } }).olanva.track("Order Completed", { total: 7, url: location.href }));
+  await expect.poll(() => up.requests.length, { timeout: 10_000 }).toBeGreaterThan(before);
+  const sent = JSON.stringify(up.requests.at(-1)!.body);
+  expect(sent).toContain("email=hidden&utm_source=news");
+  expect(sent).not.toContain("mail.example");
+});
+
 test("B262 with every other event sent from the page, one kept to the server or switched off isn't", async ({ page }) => {
   const own = await fakeVendor();
   try {

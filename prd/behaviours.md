@@ -14,8 +14,8 @@ payload a destination module produces. The tag is the build order step in
 - B2 [1] The collector accepts Segment's single event paths (`/v1/t`,
   `/v1/i`, `/v1/p`, `/v1/s`, `/v1/g`, `/v1/a`) and an analytics.js client
   pointed at it sends events that arrive unchanged in the raw log, apart from
-  the request context the collector adds under `context` (`ip`, `userAgent`
-  and vendor cookies), which replay needs (D33).
+  what B332 hides and the request context the collector adds under `context`
+  (`ip`, `userAgent` and vendor cookies), which replay needs (D33).
 - B3 [1] A browser source rejects a request whose `Origin` is not in its
   `origins` list with 403.
 - B4 [1] Every accepted event appears in the raw log within 60 seconds,
@@ -67,6 +67,9 @@ payload a destination module produces. The tag is the build order step in
   that never reloads, a new path is a new page, and a sort, a filter or a jump down the page is
   not. A site that calls `page` for one itself isn't counted twice, and `data-pages="off"` on the
   tag leaves it to the site. A page the browser loads ahead counts once it is opened.
+- B332 [1] An email, a phone number, a name or a password in a page's address is hidden before
+  anything keeps it or a tool gets it, in the page and at the collector. The page, the campaign
+  and the ad click stay. An email a site sends on purpose is not touched.
 - B215 [1] An event from a page whose address carries `utm_` parameters has
   `context.campaign`, with `name` from `utm_campaign` and `source`,
   `medium`, `term` and `content` from the rest, as analytics.js sends it.

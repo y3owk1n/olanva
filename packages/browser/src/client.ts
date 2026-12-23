@@ -1,5 +1,5 @@
 import { allows, granted, policy, type Policy } from "@olanva/consent";
-import { deriveEventId, uuidv7 } from "@olanva/ids";
+import { cleanEvent, deriveEventId, uuidv7 } from "@olanva/ids";
 import { watchCmp } from "./cmp.js";
 import { startCodeless, type CodelessRule } from "./codeless.js";
 import { onPage } from "./navigation.js";
@@ -371,7 +371,7 @@ export function createClient(opts: ClientOptions) {
   }
 
   function enqueue(fields: Props, timestamp = new Date().toISOString(), messageId = uuidv7()): string {
-    const event: Queued = { ...fields, messageId, ...(userId === undefined ? {} : { userId }), timestamp, context: { ...context(), ...(fields["context"] as Props | undefined) } };
+    const event: Queued = cleanEvent({ ...fields, messageId, ...(userId === undefined ? {} : { userId }), timestamp, context: { ...context(), ...(fields["context"] as Props | undefined) } });
     // An event tracked while an answer is on its way leaves under that answer.
     if (answer && !answering) release(event);
     else held.push(event);
