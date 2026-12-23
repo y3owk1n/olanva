@@ -223,6 +223,7 @@ curl -u "$WRITE_KEY:$SECRET" https://collector.shop.example/v1/batch \
     "context": {
       "ip": "203.0.113.7",
       "userAgent": "Mozilla/5.0 ...",
+      "page": { "url": "https://shop.example/thanks" },
       "consent": { "purposes": ["analytics", "marketing"] }
     }
   }]}'

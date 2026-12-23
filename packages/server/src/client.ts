@@ -151,7 +151,7 @@ export function createOlanva(opts: OlanvaOptions) {
     return messageId;
   }
 
-  // The browser's identity, consent and cookies, read from a request (B20).
+  // The browser's identity, consent, cookies and page, read from a request (B20).
   function fromRequest(req: AnyRequest, ro: { remoteAddress?: string } = {}) {
     const get = headerGetter(req);
     const cookies = parseCookies(get("cookie"));
@@ -180,6 +180,8 @@ export function createOlanva(opts: OlanvaOptions) {
     if (Object.keys(vendor).length) context["cookies"] = vendor;
     if (ip) context["ip"] = ip;
     if (ua) context["userAgent"] = ua;
+    const page = pageOf(req, get);
+    if (page) context["page"] = { url: page };
 
     // The identity cookie's id. Without it, an event with no id of its own gets one shared
     // by this request's events and marked ephemeral, as the browser does (B5).
@@ -222,6 +224,19 @@ export function createOlanva(opts: OlanvaOptions) {
     alias: (previousId: string, o: EventOptions & { userId: string }) => enqueue("alias", { previousId }, o),
     flush,
   };
+}
+
+// The page the request came from, which ad tools ask for with a sale on a site. A Referer of another
+// site is where they were before, such as a checkout, so then it is the address asked for.
+function pageOf(req: AnyRequest, get: (name: string) => string | undefined): string | undefined {
+  const host = get("x-forwarded-host")?.split(",")[0]!.trim() || get("host");
+  const asked = (req as { url?: string }).url;
+  const at = asked && URL.canParse(asked) ? new URL(asked) : host && asked?.startsWith("/") && URL.canParse(`https://${host}${asked}`) ? new URL(`https://${host}${asked}`) : undefined;
+  const from = get("referer");
+  const own = new Set([host, at?.host]);
+  if (from && URL.canParse(from) && own.has(new URL(from).host)) return from;
+  // Its query can hold what only the server should see.
+  return at ? `${at.origin}${at.pathname}` : undefined;
 }
 
 export type Olanva = ReturnType<typeof createOlanva>;
