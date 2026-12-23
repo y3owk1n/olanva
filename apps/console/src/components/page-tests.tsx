@@ -24,7 +24,13 @@ import { money, percent, share, type LandingPage, type Side } from "@/lib/insigh
 import { cn } from "@/lib/utils";
 import { can, showError, useWorkspace } from "@/lib/workspace";
 
-const bare = (url: string) => url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
+// A page as someone says it. Its campaign tags are for counting, and say nothing of which page it is.
+const bare = (url: string) => {
+  const u = URL.parse(url);
+  const tags = [...(u?.searchParams.keys() ?? [])].filter((k) => k.startsWith("utm_"));
+  for (const k of tags) u!.searchParams.delete(k);
+  return (u?.href ?? url).replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
+};
 const rate = (x: Arm) => share(x.did, x.visitors);
 
 // What is known so far, in a sentence a person can act on.
