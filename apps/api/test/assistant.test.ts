@@ -25,7 +25,7 @@ test("B326 an assistant with a key reads the reports, and is told what went wron
   const client = new Client({ name: "test", version: "1.0.0" });
   await client.connect(new StreamableHTTPClientTransport(new URL(`${ORIGIN}/mcp`), { requestInit: { headers: headers(key) }, fetch: async (url, init) => h.app.request(String(url), init as RequestInit) }));
   const { tools } = await client.listTools();
-  expect(tools.map((t) => t.name).sort()).toEqual(["breakdown", "journeys", "notes", "performance", "returning_buyers", "times"]);
+  expect(tools.map((t) => t.name).sort()).toEqual(["breakdown", "goals", "journeys", "landing_pages", "notes", "performance", "returning_buyers", "times"]);
   expect(tools.every((t) => t.annotations?.readOnlyHint)).toBe(true);
   const ask = async (name: string, args: Record<string, unknown> = {}) => {
     const r = (await client.callTool({ name, arguments: args })) as { isError?: boolean; content: { text: string }[] };
@@ -35,7 +35,7 @@ test("B326 an assistant with a key reads the reports, and is told what went wron
   expect(JSON.parse(p.text).totals).toMatchObject({ sales: 40, orders: 1 });
   expect(p.text).not.toContain("jo@shop");
   expect(JSON.parse((await ask("performance", { days: 7, only: { country: "ZZ" } })).text).totals.sales).toBe(0);
-  for (const [name, args] of [["breakdown", { by: "country" }], ["returning_buyers", {}], ["journeys", {}], ["times", {}], ["notes", {}]] as const) expect(await ask(name, args), name).toMatchObject({ error: false });
+  for (const [name, args] of [["breakdown", { by: "country" }], ["returning_buyers", {}], ["journeys", {}], ["times", {}], ["notes", {}], ["goals", {}], ["landing_pages", {}]] as const) expect(await ask(name, args), name).toMatchObject({ error: false });
   expect(await ask("performance", { timezone: "Mars/One" })).toEqual({ error: true, text: "Mars/One is not a time zone" });
   await client.close();
 
