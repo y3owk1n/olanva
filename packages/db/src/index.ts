@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
+import { readMigrationFiles } from "drizzle-orm/migrator";
 import { migrate as runMigrations } from "drizzle-orm/node-postgres/migrator";
 import pg from "pg";
 import * as schema from "./schema/index.js";
@@ -37,13 +38,46 @@ export function connect(url: string): Db {
   return open(pool);
 }
 
-// Runs as the connecting user, which must be able to create tables and roles.
-export async function migrate(url: string): Promise<void> {
-  const pool = new pg.Pool({ connectionString: url, max: 1 });
+const FOLDER = fileURLToPath(new URL("../migrations", import.meta.url));
+const LOCK = "select pg_advisory_lock(hashtext('olanva migrate'))";
+const BUSY = "55P03";
+
+async function refuseNewer(client: pg.Client): Promise<void> {
+  const { rows } = await client.query("select 1 where to_regclass('drizzle.__drizzle_migrations') is not null");
+  if (!rows.length) return;
+  const last = await client.query<{ at: string | null }>(
+    "select max(created_at) as at from drizzle.__drizzle_migrations",
+  );
+  const ours = Math.max(...readMigrationFiles({ migrationsFolder: FOLDER }).map((m) => m.folderMillis));
+  if (Number(last.rows[0]!.at) > ours)
+    throw new Error(
+      "A newer Olanva has used this database, and this version can't. Start the newer one, or restore the backup from before that upgrade.",
+    );
+}
+
+// B386. Runs as the connecting user, which must be able to create tables and roles. What is new goes in as one
+// transaction, so it is all there or none of it. The version before is still running meanwhile.
+export async function migrate(url: string, opts: { tries?: number; waitMs?: number } = {}): Promise<void> {
+  // One connection, which holds the lock until it closes, so two at once take turns.
+  const client = new pg.Client({ connectionString: url });
+  await client.connect();
   try {
-    await runMigrations(open(pool), { migrationsFolder: fileURLToPath(new URL("../migrations", import.meta.url)) });
+    await client.query(LOCK);
+    // While a change waits for a table, everyone else waits behind it. So it gives up soon and tries again.
+    const wait = opts.waitMs ?? 5_000;
+    await client.query(`set lock_timeout = ${wait}`);
+    for (let left = opts.tries ?? 24; ; left--)
+      try {
+        await refuseNewer(client);
+        await runMigrations(drizzle({ client }), { migrationsFolder: FOLDER });
+        return;
+      } catch (err) {
+        const { code, cause } = err as { code?: string; cause?: { code?: string } };
+        if ((cause?.code ?? code) !== BUSY || left <= 1) throw err;
+        await new Promise((r) => setTimeout(r, wait));
+      }
   } finally {
-    await pool.end();
+    await client.end();
   }
 }
 
