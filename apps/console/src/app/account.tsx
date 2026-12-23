@@ -30,7 +30,7 @@ export function Account({ email, compact = false }: { email: string; compact?: b
   async function signOut() {
     await call("POST", "/api/auth/sign-out", {});
     qc.clear();
-    navigate("/sign-in");
+    void navigate("/sign-in");
   }
   return (
     <>

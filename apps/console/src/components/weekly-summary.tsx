@@ -26,7 +26,7 @@ const CHAT = { slack: "Slack", discord: "Discord" };
 const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const place = (zone: string) => zone.split("/").at(-1)!.replace(/_/g, " ");
 const hour = (h: number) => new Intl.DateTimeFormat("en", { hour: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(2026, 0, 1, h)));
-const chatOf = (url: string): keyof typeof CHAT | undefined => (/^https:\/\/(\w+\.)?discord(app)?\.com\/api\/webhooks\//.test(url) ? "discord" : /^https:\/\/hooks\.slack\.com\//.test(url) ? "slack" : undefined);
+const chatOf = (url: string): keyof typeof CHAT | undefined => (/^https:\/\/(\w+\.)?discord(app)?\.com\/api\/webhooks\//.test(url) ? "discord" : url.startsWith('https://hooks.slack.com/') ? "slack" : undefined);
 
 // Asked for, or taken by the worker and not answered yet.
 const onItsWay = (s: Saved | null | undefined) => !!s && (s.asked || (s.lastResult !== null && !Object.keys(s.lastResult).length));

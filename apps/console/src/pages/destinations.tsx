@@ -28,7 +28,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { PageHeader } from "@/app/shell";
 import { EventPicker, useEventNames } from "@/components/event-picker";
 import { TestEvents } from "@/components/test-events";
-import { call, get, mayUse, shortName, type AudienceStatus, type Condition, type Connection, type Destination, type FieldRule, type Health, type JsonSchema, type Listed, type Module, type StoppedTool, type Path, type Rule, type Scalar, type Transform } from "@/lib/api";
+import { call, get, mayUse, shortName, type AudienceStatus, type Condition, type Connection, type Destination, type FieldRule, type Health, type Listed, type Module, type StoppedTool, type Path, type Rule, type Scalar, type Transform } from "@/lib/api";
 import { ago, count, deliveries, keyLabel, purposeLabel, sourceName, when } from "@/lib/format";
 import { useSources } from "./sources";
 import { SavedInput } from "@/lib/saved-input";
@@ -201,7 +201,7 @@ function AddDestination() {
     setModule(asked);
     setOpen(true);
     setParams({}, { replace: true });
-  }, [asked, setParams]);
+  }, [asked, setOpen, setParams]);
 
   return (
     <Dialog
@@ -392,7 +392,7 @@ function DestinationForm({ module, name, current, onDone, onBack }: { module: Mo
       });
       toast.success(name ? "Saved to the draft. Nothing changes until it is published" : `${module.title} added to the draft. Publish to start sending`);
       onDone();
-      if (!name) navigate(key);
+      if (!name) void navigate(key);
       if (module.checks && Object.keys(secrets).length) await checkConnection(path, key);
     } catch {
       // useDraft has already said why.
@@ -547,7 +547,7 @@ export function DestinationView() {
           delete c.destinations[name];
           return c;
         });
-        navigate("..", { relative: "path" });
+        void navigate("..", { relative: "path" });
       }}
     >
       <Button variant="ghost" className="text-muted-foreground hover:text-destructive">

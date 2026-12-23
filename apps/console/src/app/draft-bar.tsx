@@ -193,8 +193,8 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
         setOpen(false);
         setNote("");
         setLeft(new Set());
-        qc.invalidateQueries({ queryKey: ["versions", path] });
-        qc.invalidateQueries({ queryKey: ["checklist", path] });
+        void qc.invalidateQueries({ queryKey: ["versions", path] });
+        void qc.invalidateQueries({ queryKey: ["checklist", path] });
       },
     );
   };
@@ -211,7 +211,7 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
         toast.success(items ? `Discarded ${title(items[0]!)}` : "Discarded every unpublished change");
         setLeft(new Set());
         if (!items) setOpen(false);
-        qc.invalidateQueries({ queryKey: ["preview", path] });
+        void qc.invalidateQueries({ queryKey: ["preview", path] });
       },
     );
   const rebase = () =>

@@ -71,6 +71,8 @@ export function Numbers({ p, faded = false, footer, height = "h-64", notes = [] 
   const weekly = p.days > 30;
   const days = useMemo(() => (weekly ? weeks(p.series) : p.series), [p, weekly]);
   // Kept the same between renders, as a new list makes the chart draw itself again.
+  // m is another object each time, and the same number by its key.
+  // oxlint-disable-next-line react-hooks/exhaustive-deps
   const data = useMemo(() => days.map((d) => ({ day: d.day, now: m.value(d), before: d.previous ? m.value(d.previous) : undefined })), [days, m.key]);
   // A note sits on its day, or on the week it falls in.
   const at = (n: Note) => days.findLast((d) => d.day <= n.day)?.day;

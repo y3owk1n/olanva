@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router";
-import { Plus, SlidersHorizontal, UsersRound, X } from "lucide-react";
+import { SlidersHorizontal, UsersRound, X } from "lucide-react";
 import { PageHeader } from "@/app/shell";
 import { EventPicker } from "@/components/event-picker";
 import { SidePicker } from "@/components/kind-picker";
@@ -232,7 +232,7 @@ function Flow({ j, channel, worst, onChannel }: { j: Journeys; channel: string |
       const m = (x1 + x2) / 2;
       return `M${x1} ${y1}C${m} ${y1} ${m} ${y2} ${x2} ${y2}V${y2 + h2}C${m} ${y2 + h2} ${m} ${y1 + h1} ${x1} ${y1 + h1}Z`;
     };
-    const tone = (c: string) => cn("fill-flow transition-opacity duration-200", !lit ? "opacity-25" : "opacity-[0.07]");
+    const tone = () => cn("fill-flow transition-opacity duration-200", !lit ? "opacity-25" : "opacity-[0.07]");
     const at = j.channels.findIndex((c) => c.channel === lit);
     return (
       <div className="relative" style={{ height }}>
@@ -249,10 +249,10 @@ function Flow({ j, channel, worst, onChannel }: { j: Journeys; channel: string |
             {j.channels.map((c, ci) => (
               <g key={c.channel}>
                 <rect x={LEFT} y={starts[ci]!.y} width={NODE} height={starts[ci]!.h} rx={2} className={cn("fill-flow transition-opacity duration-200", lit && lit !== c.channel && "opacity-25")} />
-                <path d={ribbon(LEFT + NODE, starts[ci]!.y, starts[ci]!.h, x(0), offsets[0]![ci]!, c.reached[0]! * k)} className={tone(c.channel)} />
+                <path d={ribbon(LEFT + NODE, starts[ci]!.y, starts[ci]!.h, x(0), offsets[0]![ci]!, c.reached[0]! * k)} className={tone()} />
                 {j.steps.map((s, i) => {
                   const h = c.reached[i + 1]! * k;
-                  return h ? <path key={s} d={ribbon(x(i) + NODE, offsets[i + 1]![ci]!, h, x(i + 1), offsets[i + 1]![ci]!, h)} className={tone(c.channel)} /> : null;
+                  return h ? <path key={s} d={ribbon(x(i) + NODE, offsets[i + 1]![ci]!, h, x(i + 1), offsets[i + 1]![ci]!, h)} className={tone()} /> : null;
                 })}
               </g>
             ))}

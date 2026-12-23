@@ -547,7 +547,7 @@ function fakeHubspot() {
   const fetch: typeof globalThis.fetch = async (input, init) => {
     const url = new URL(String(input));
     const body = JSON.parse(String(init?.body ?? "{}"));
-    const portal = portals[(init?.headers as Record<string, string>)["authorization"] ?? ""];
+    const portal = portals[(init!.headers as Record<string, string>)["authorization"] ?? ""];
     if (url.origin !== "https://api.hubapi.com" || !portal) return json({ message: "no" }, 401);
     if (fails.has(++calls)) return json({ message: "try again" }, 500);
     if (url.pathname === "/account-info/v3/details") return json({ portalId: portal });
@@ -833,10 +833,10 @@ function fakeSalesforce() {
   const fetch: typeof globalThis.fetch = async (input, init) => {
     const url = new URL(String(input));
     if (url.pathname === "/services/oauth2/token") {
-      const ok = (init?.headers as Record<string, string>)["authorization"] === `Basic ${btoa("ck-1:cs-1")}` && String(init?.body) === "grant_type=client_credentials";
+      const ok = (init!.headers as Record<string, string>)["authorization"] === `Basic ${btoa("ck-1:cs-1")}` && String(init?.body) === "grant_type=client_credentials";
       return ok ? json({ access_token: "sf-tok", instance_url: "https://acme.my.salesforce.com", id: "https://login.salesforce.com/id/00Dacme/005mia" }) : json({ error: "invalid_client", error_description: "invalid client credentials" }, 400);
     }
-    if ((init?.headers as Record<string, string>)["authorization"] !== "Bearer sf-tok") return json([{ message: "Session expired", errorCode: "INVALID_SESSION_ID" }], 401);
+    if ((init!.headers as Record<string, string>)["authorization"] !== "Bearer sf-tok") return json([{ message: "Session expired", errorCode: "INVALID_SESSION_ID" }], 401);
     if (fails.has(++queries)) return json([{ message: "try again" }], 503);
     const more = url.pathname.match(/\/query\/(.+)$/);
     const page = more ? pages.get(more[1]!) : undefined;
@@ -1072,7 +1072,7 @@ test("B221 a Pipedrive pull makes an identify per changed person and one Deal Wo
   const fetch: typeof globalThis.fetch = async (input, init) => {
     const url = new URL(String(input));
     const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
-    if (url.origin !== "https://acme.pipedrive.com" || (init?.headers as Record<string, string>)["x-api-token"] !== "pd-token") return json({ success: false, error: "unauthorized" }, 401);
+    if (url.origin !== "https://acme.pipedrive.com" || (init!.headers as Record<string, string>)["x-api-token"] !== "pd-token") return json({ success: false, error: "unauthorized" }, 401);
     if (url.searchParams.has("ids")) {
       asked.push(`${url.pathname} ids=${url.searchParams.get("ids")}`);
       const ids = url.searchParams.get("ids")!.split(",");

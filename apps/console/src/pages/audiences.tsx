@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { ShowMore } from "@/components/show-more";
 import { Link, useSearchParams } from "react-router";
@@ -130,7 +130,7 @@ export function AudiencesPage() {
     setEditing(null);
     setBuilding(true);
     setParams({}, { replace: true });
-  }, [did, params, setParams]);
+  }, [did, params, setBuilding, setParams]);
   const edit = can(ws, "edit");
   const reports = useMoney().data?.currency ?? null;
   if (draft.error) return <Failed error={draft.error} retry={() => draft.refetch()} />;

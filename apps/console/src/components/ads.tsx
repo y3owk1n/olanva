@@ -21,7 +21,7 @@ const TAGS = [
 ];
 
 type Row = Spend["campaigns"][number];
-const gave = (r: Row, s: Spend) => (r.sales > 0 && r.spend > 0 ? r.sales / r.spend : null);
+const gave = (r: Row) => (r.sales > 0 && r.spend > 0 ? r.sales / r.spend : null);
 
 // B257: each campaign's cost over what it brought, on one scale, so a short pale bar over a long
 // green one is money well spent.
@@ -44,7 +44,7 @@ export function Ads({ p }: { p: Performance }) {
       </div>
       <ol aria-label="Ad campaigns" className="grid gap-5">
         {s.campaigns.map((r) => {
-          const back = gave(r, s);
+          const back = gave(r);
           return (
             <li key={`${r.platform} ${r.campaign}`} className="grid items-start gap-x-6 gap-y-2 sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)_8.5rem]">
               <span className="min-w-0">

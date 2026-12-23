@@ -15,7 +15,7 @@ const settings = z.object({
   persons: z.boolean().default(true).meta({ title: "Read people" }),
   deals: z.boolean().default(true).meta({ title: "Read deals" }),
   visitorField: z.string().regex(/^[a-z0-9_]{1,60}$/).optional().meta({ title: "Visitor id field", description: "Optional. The API key of the person field your forms fill with the visitor's id. In Pipedrive under Company settings, Data fields, it is in the field's menu." }),
-  formField: z.string().regex(/^[A-Za-z0-9_\[\].-]{1,80}$/).optional().meta({ title: "Visitor id form field", description: "The hidden input's name in your forms, when it differs from the field's API key." }),
+  formField: z.string().regex(/^[A-Za-z0-9_[\].-]{1,80}$/).optional().meta({ title: "Visitor id form field", description: "The hidden input's name in your forms, when it differs from the field's API key." }),
   won: z.string().min(1).max(200).default("Deal Won").meta({ title: "Won deal event", description: "The event a deal won after connecting becomes." }),
 });
 type Settings = z.infer<typeof settings>;

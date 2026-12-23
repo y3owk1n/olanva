@@ -41,7 +41,7 @@ export function Times({ days, model, view, only }: { days: string; model: Model;
         <table aria-label={`${what} by day and hour`} className="w-full min-w-[34rem] table-fixed border-separate border-spacing-0.5 text-xs">
           <thead>
             <tr className="text-muted-foreground">
-              <th className="w-12" />
+              <th className="w-12" aria-label="Day" />
               {Array.from({ length: 24 }, (_, h) => (
                 <th key={h} scope="col" className="pb-1 text-left font-normal whitespace-nowrap">
                   {h % 6 === 0 ? clock(h) : <span className="sr-only">{clock(h)}</span>}

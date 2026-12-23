@@ -8,6 +8,9 @@
   "scripts": {
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
+    "lint": "oxlint",
+    "format": "oxfmt",
+    "check": "oxfmt --check && oxlint",
     "test": "turbo run test",
     "dev": "sh scripts/dev.sh",
     "bench": "node scripts/bench.mjs",
@@ -16,6 +19,9 @@
   },
   "devDependencies": {
     "@types/node": "26.6.12",
+    "oxfmt": "0.84.0",
+    "oxlint": "1.99.0",
+    "oxlint-tsgolint": "7.1.2000",
     "turbo": "2.11.17",
     "typescript": "7.1.2",
     "vitest": "5.1.2"

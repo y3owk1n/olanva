@@ -236,7 +236,7 @@ function Menu({ all, close }: { all: Workspace[]; close: () => void }) {
     if (elsewhere.current) window.open(to, "_blank", "noopener");
     else {
       close();
-      navigate(to);
+      void navigate(to);
     }
     elsewhere.current = false;
   }

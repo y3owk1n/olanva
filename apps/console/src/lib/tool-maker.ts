@@ -122,7 +122,7 @@ function guess(name: string, sample: unknown): Holds {
   const parent = name.toLowerCase();
   const v = (value: ValueId): Holds => ({ kind: "value", value });
   const hashed = typeof sample === "string" && /^[0-9a-f]{64}$/i.test(sample);
-  if (/^(email|mail|emailaddress|em)$/.test(last) || /email$/.test(last)) return v(hashed ? "person.emailHashed" : "person.email");
+  if (/^(email|mail|emailaddress|em)$/.test(last) || last.endsWith('email')) return v(hashed ? "person.emailHashed" : "person.email");
   if (/(phone|phonenumber|mobile|msisdn|tel|ph)$/.test(last)) return v(hashed ? "person.phoneHashed" : "person.phone");
   if (/^(firstname|fname|givenname)$/.test(last)) return v("person.firstName");
   if (/^(lastname|lname|surname|familyname)$/.test(last)) return v("person.lastName");

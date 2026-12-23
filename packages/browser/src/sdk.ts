@@ -8,7 +8,7 @@ const w = window as unknown as { olanva?: Stub | ReturnType<typeof createClient>
 const script = document.currentScript as HTMLScriptElement | null;
 // The collector puts the source's settings here when it serves the script.
 const injected = "%%OLANVA_CONFIG%%";
-const config = (/^%%/.test(injected) ? {} : JSON.parse(injected)) as Pick<ClientOptions, "workspaceId" | "destinations" | "consent" | "rules" | "plugins" | "formFields" | "sites">;
+const config = (injected.startsWith('%%') ? {} : JSON.parse(injected)) as Pick<ClientOptions, "workspaceId" | "destinations" | "consent" | "rules" | "plugins" | "formFields" | "sites">;
 
 const OWN = "ol_own";
 function get(key: string): string | null {

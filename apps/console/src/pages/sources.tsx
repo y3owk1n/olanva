@@ -198,7 +198,7 @@ export function AddSource() {
     setPicked({ kind: "app", module: asked });
     setOpen(true);
     setParams({}, { replace: true });
-  }, [asked, setParams]);
+  }, [asked, setOpen, setParams]);
   const row = (Icon: LucideIcon | string, title: string, what: string, value: string, onSelect: () => void, plugin = false) => (
     <CommandItem key={value} value={value} onSelect={onSelect} className="gap-3 py-2">
       {typeof Icon === "string" ? <Logo name={Icon} title={title} className="size-8" /> : <Logo name={undefined} icon={Icon} className="size-8" />}
@@ -289,7 +289,7 @@ function OwnForm({ kind, onBack, onDone }: { kind: "browser" | "server"; onBack:
       const r = await call<{ source: { id: string; secret?: string } }>("POST", `${path}/sources`, { name, type: kind, ...(kind === "browser" && { origins }) });
       await qc.invalidateQueries({ queryKey: ["sources", path] });
       onDone();
-      navigate(`../sources/${r.source.id}`, { relative: "path", state: r.source.secret ? { secret: r.source.secret } : null });
+      void navigate(`../sources/${r.source.id}`, { relative: "path", state: r.source.secret ? { secret: r.source.secret } : null });
     } catch (err) {
       showError(err);
     } finally {

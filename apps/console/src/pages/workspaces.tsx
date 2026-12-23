@@ -220,7 +220,7 @@ function NewGroup() {
         try {
           const { group } = await call<{ group: { id: string } }>("POST", "/groups", { name });
           await qc.invalidateQueries({ queryKey: ["groups"] });
-          navigate(`/groups/${group.id}`);
+          void navigate(`/groups/${group.id}`);
           return true;
         } catch (err) {
           showError(err);
@@ -268,7 +268,7 @@ function NewWorkspace() {
       const r = await call<{ workspace: { id: string }; left: SetupLeft[] }>("POST", "/workspaces", { name: new FormData(e.currentTarget).get("name"), kind, buyers, currency, ...(group && { group }), ...(setup && parts.length && { setup, parts }) });
       await qc.invalidateQueries({ queryKey: ["workspaces"] });
       if (setup && parts.length) toast.success("The setup is in your draft", { description: saidOf(r.left) ?? "Fill in each tool's own account, then publish." });
-      navigate(`/w/${r.workspace.id}`);
+      void navigate(`/w/${r.workspace.id}`);
     } catch (err) {
       showError(err);
     } finally {

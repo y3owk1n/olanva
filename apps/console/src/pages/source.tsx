@@ -175,7 +175,7 @@ export function AppForm({ module, onBack, onDone }: { module: Connector; onBack:
       const r = await call<{ source: { id: string } }>("POST", `${path}/sources`, { name, type: "connector", module: module.name, ...(module.kind !== "page" && { connection }), settings: readSettings(module.settings, f) });
       await qc.invalidateQueries({ queryKey: ["sources", path] });
       onDone();
-      navigate(`../sources/${r.source.id}`, { relative: "path" });
+      void navigate(`../sources/${r.source.id}`, { relative: "path" });
     } catch (err) {
       showError(err);
     } finally {
@@ -293,7 +293,7 @@ function Stop({ source, title, pull }: { source: Source; title: string | undefin
       await call("DELETE", `${path}/sources/${source.id}${costs ? "?costs=remove" : ""}`);
       await qc.invalidateQueries({ queryKey: ["sources", path] });
       if (costs) await qc.invalidateQueries({ queryKey: ["performance", path] });
-      navigate("../../sources", { relative: "path" });
+      void navigate("../../sources", { relative: "path" });
       toast.success(`${sourceName(source.name)} removed`);
     } catch (err) {
       showError(err);
@@ -996,7 +996,7 @@ function ServerSetup({ source }: { source: Source }) {
   // Kept in memory and taken out of history, so a reload or Back can't show it again.
   const [secret] = useState(() => (location.state as { secret?: string } | null)?.secret);
   useEffect(() => {
-    if (location.state) navigate(".", { replace: true, state: null });
+    if (location.state) void navigate(".", { replace: true, state: null });
   }, [location.state, navigate]);
   return (
     <>

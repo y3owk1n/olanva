@@ -361,7 +361,7 @@ export class Box {
       this.port.close();
       this.answers.close();
     }
-    for (const c of [...this.calls.values()]) c.no(err);
+    for (const c of this.calls.values()) c.no(err);
     for (const go of this.waiting.splice(0)) go();
   }
 }

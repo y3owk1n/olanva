@@ -55,7 +55,7 @@ export function useDraft() {
     },
     onSuccess: (d) => qc.setQueryData(key, d),
     onError: (err) => {
-      if (err instanceof ApiFailure && err.status === 409) qc.invalidateQueries({ queryKey: key });
+      if (err instanceof ApiFailure && err.status === 409) void qc.invalidateQueries({ queryKey: key });
       showError(err);
     },
   });

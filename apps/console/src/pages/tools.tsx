@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, Navigate, useSearchParams } from "react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { PackagePlus, Search, SquarePen, Upload, Webhook } from "lucide-react";
 import { Bare } from "@/app/bare";
 import { CopyButton } from "@/components/copy-button";

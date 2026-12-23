@@ -32,7 +32,7 @@ export function SignIn() {
         if (r.twoFactorRedirect) return setStep("code");
       } else await call("POST", step === "code" ? "/api/auth/two-factor/verify-totp" : "/api/auth/two-factor/verify-backup-code", { code: String(f.get("code")).trim().replace(step === "code" ? /\s/g : /^$/, "") });
       await qc.invalidateQueries();
-      navigate("/");
+      void navigate("/");
     } catch (err) {
       setError((err as Error).message);
     } finally {

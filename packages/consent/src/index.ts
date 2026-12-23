@@ -73,7 +73,7 @@ export function fromCmp(p: Policy, s: CmpState): string[] {
       if (s.gdprApplies === false) return p.purposes;
       return every((a as { map: Record<string, number[]> }).map, p.purposes, (id) => s.consents[String(id)] === true);
     case "gpp": {
-      const { map, optOut } = a as { map: Record<string, number[]>; optOut: string[] };
+      const { map } = a as { map: Record<string, number[]> };
       // [-1]: no section applies.
       if (s.applicable.includes(-1)) return p.purposes;
       // A section this does not read grants nothing, and so does no section at all.

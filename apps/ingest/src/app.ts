@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
-import { browserPlan, check, decryptSecrets, identifiersOf, identityRules, pageRules, personalPaths, configSchema, consentPolicy, EMPTY_CONFIG, type Config, type Verdict } from "@olanva/config";
+import { browserPlan, check, decryptSecrets, identifiersOf, identityRules, pageRules, personalPaths, configSchema, consentPolicy, EMPTY_CONFIG, type Config } from "@olanva/config";
 import { granted, type Policy } from "@olanva/consent";
 import { clientIp, within, parseCookies, PRIVATE_RANGES, vendorCookies, type IpOptions } from "@olanva/cookies";
 import { cleanEvent, deriveEventId, uuidv7 } from "@olanva/ids";
@@ -13,8 +13,8 @@ import { browserParts, catalogue } from "@olanva/destinations";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { auth as basicAuth } from "hono/utils/basic-auth";
-import { access, anchorKeys, asSystem, CAN, configVersions, idHash, seal, suppressed, connections, cspReports, sourceDays, sourceRejections, sourceState, drafts, hashSecret, inWorkspace, ingestDedup, ingestQueue, rawOutbox, receipts, shortLinkDays, shortLinks, sources, taggerSessions, violations, type Db, type Tx } from "@olanva/db";
-import { batchSchema, connectorEventSchema, eventSchema, lineAad, newEventId, pathTypes, TAIL_CHANNEL, toRawLogLine, type Event, type TailSummary } from "@olanva/spec";
+import { access, asSystem, CAN, configVersions, idHash, connections, cspReports, sourceDays, sourceRejections, sourceState, drafts, hashSecret, inWorkspace, ingestQueue, receipts, shortLinkDays, shortLinks, sources, taggerSessions, type Db, type Tx } from "@olanva/db";
+import { batchSchema, connectorEventSchema, eventSchema, newEventId, pathTypes, type Event } from "@olanva/spec";
 import { isbot } from "isbot";
 import { fromCodes, withCampaigns } from "./chat.js";
 import { countryOf } from "./country.js";
@@ -293,7 +293,6 @@ function mended(v: unknown): unknown {
 // Connector events come here already mapped (D27). also: more work in the same transaction, as a
 // pull's cursor, kept only if the events are (B183).
 async function enqueue(deps: Deps, c: Context | undefined, source: Source, events: Event[], also?: (tx: Tx, fresh: number) => Promise<void>): Promise<void> {
-  const db = deps.db;
   const receivedAt = deps.now();
   const rcv = receivedAt.toISOString();
   // Repeats inside one batch count once.

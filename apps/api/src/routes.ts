@@ -4,7 +4,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { isRange } from "@olanva/cookies";
 import { decryptSecrets, encryptSecrets, hint } from "@olanva/config";
-import { access, adCosts, alertRules, apiKeys, asSystem, auditLog, configVersions, connections, hashSecret, members, newApiKey, newSecret, newWriteKey, plugins, ROLES, sourceRejections, sources, workspaceGroups, workspaces, type Tx } from "@olanva/db";
+import { access, adCosts, alertRules, apiKeys, asSystem, auditLog, configVersions, connections, hashSecret, members, newApiKey, newSecret, newWriteKey, plugins, ROLES, sourceRejections, sources, workspaceGroups, workspaces } from "@olanva/db";
 import { manifestSchema, toolId, toolsOf } from "@olanva/plugins";
 import { goalRoutes } from "./goals.js";
 import { landingRoutes } from "./landing.js";

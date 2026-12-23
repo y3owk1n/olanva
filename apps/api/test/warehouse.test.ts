@@ -290,7 +290,7 @@ test("B100 B101 B105 BigQuery and Snowflake get each table through their APIs, s
     await s.load();
     expect(Object.keys(cloud.tables[module]!).sort()).toEqual(["identifies", "order_completed", "pages", "profiles", "tracks"]);
     expect(cloud.tables[module]!["order_completed"]).toMatchObject(module === "bigquery" ? { total: "FLOAT64", total_text: "STRING" } : { total: "FLOAT", total_text: "VARCHAR" });
-    const merges = cloud.statements.filter((x) => x.vendor === module && /^MERGE/.test(x.sql));
+    const merges = cloud.statements.filter((x) => x.vendor === module && x.sql.startsWith('MERGE'));
     const into = (t: string) => merges.find((m) => new RegExp(`^MERGE (INTO )?[\`"]([\\w-]+\\.)*${module === "bigquery" ? t : t.toUpperCase()}[\`"]`).test(m.sql))!;
     // Events are kept once by id. Profiles are replaced.
     expect(into("order_completed").sql).not.toMatch(/WHEN MATCHED/);
@@ -301,12 +301,12 @@ test("B100 B101 B105 BigQuery and Snowflake get each table through their APIs, s
       // B105: BigQuery is down for the erasure, and is asked again from the hashes alone.
       cloud.down.bigquery = 1;
       await s.erase("email", "jo@shop.example");
-      expect(cloud.statements.filter((x) => x.vendor === module && /^DELETE/.test(x.sql))).toEqual([]);
+      expect(cloud.statements.filter((x) => x.vendor === module && x.sql.startsWith('DELETE'))).toEqual([]);
       expect((await s.lastErasure()).destinations).toEqual([expect.objectContaining({ destination: "dw", status: "failed" })]);
       await s.pollErasures();
       expect((await s.lastErasure()).destinations).toEqual([expect.objectContaining({ destination: "dw", status: "confirmed" })]);
     } else await s.erase("email", "jo@shop.example");
-    const deletes = cloud.statements.filter((x) => x.vendor === module && /^DELETE/.test(x.sql)).map((x) => x.sql);
+    const deletes = cloud.statements.filter((x) => x.vendor === module && x.sql.startsWith('DELETE')).map((x) => x.sql);
     expect(deletes.filter((d) => /person_key|PERSON_KEY/.test(d))).toHaveLength(4);
     expect(deletes.filter((d) => /profiles|PROFILES/.test(d))).toHaveLength(1);
   }

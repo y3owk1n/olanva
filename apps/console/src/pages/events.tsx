@@ -18,7 +18,6 @@ import { cn } from "@/lib/utils";
 import { CopyButton } from "@/components/copy-button";
 import { ApiFailure, get, type Delivery, type EventDetail, type EventRow, type Module, type NotSent, type Source } from "@/lib/api";
 import { ago, eventLabel, sentence, statusWord, when, heldBecause, sourceName } from "@/lib/format";
-import { money, productName } from "@/lib/insights";
 import { Failed, useDraft, useWorkspace } from "@/lib/workspace";
 import { useEventNames } from "@/components/event-picker";
 import { ShowMore } from "@/components/show-more";
