@@ -205,7 +205,8 @@ These are permanent edges of the product, not deferrals.
   one person's story (D38). It has no report builder, no SQL and no custom
   charts. The analytics tools and the warehouse it feeds do that.
 - **Not a CMP.** It reads consent from the user's CMP, TCF and GPP strings,
-  and browser signals. It ships no banner.
+  and browser signals. It ships no banner, and draws nothing else on a
+  customer's site. A plugin an owner connects may ask one thing (D65).
 - **Deterministic identity only.** No fingerprinting, no probabilistic
   matching, no IP plus user agent joins. Two records merge only on a shared
   identifier.

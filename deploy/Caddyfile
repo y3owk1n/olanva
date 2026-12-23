@@ -1,0 +1,7 @@
+# HTTPS for the console and the collector on the same address. Certificates come by themselves.
+# The collector answers /v1 and /l, which the console never uses.
+{$OLANVA_HOSTS} {
+	@collector path /v1/* /l/*
+	reverse_proxy @collector ingest:8080
+	reverse_proxy api:8080
+}

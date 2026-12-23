@@ -854,6 +854,9 @@ payload a destination module produces. The tag is the build order step in
   id, with its click id and what identifies the person hashed. One event it refuses holds back no
   other. Its ads' costs are read as the other platforms' are, and a click on one is a paid visit,
   where a link in an answer isn't.
+- B352 [12] One command installs Olanva on a server with Docker: it makes the keys, starts everything
+  behind HTTPS on one address and makes the first admin. Run again it keeps every setting and brings
+  what runs up to date. It touches nothing of another project's, and says what to fix when it stops.
 - B343 [12] A tool can take events only from the sites and sources ticked for it, on the page and
   from the server, so each site can have its own pixel. An event it leaves out says why.
 - B344 [12] A workspace can have two of the same app or ad account, each under its own name. Two

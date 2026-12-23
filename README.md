@@ -24,13 +24,19 @@ them. It runs on your own server.
 
 ### The ad that brought them gets the credit
 
-- **What your ads gave back.** Costs from Google, Meta, LinkedIn and TikTok by
+- **What your ads gave back.** Costs from Google, Meta, LinkedIn, TikTok and ChatGPT by
   themselves, from any other tool's export, or written down, next to the orders
   or leads each campaign brought.
+- **What was left after them.** Say what you keep of each sale, and see which campaigns
+  made money, which lost it, and what a new buyer cost.
 - **Weeks later, too.** A lead that your team closes next month still counts for
   the ad that brought them.
 - **Off your site, too.** Upload what a store or a phone sold, or write one down,
   and see which ads came before it.
+- **Bookings, forms and chats.** Calendly, Cal.com, Typeform, Tally and HubSpot forms
+  count by themselves. A WhatsApp chat is tied to its ad by a short code.
+- **What buyers say, too.** Ask how they heard about you, and read it beside what their
+  clicks say. Clicks miss a podcast or a friend.
 - **Your numbers, in plain words.** Sales, visitors and what brought them, next to
   the week before, with the reason they moved. A summary comes to email, Slack or
   Discord each week.
@@ -44,8 +50,10 @@ them. It runs on your own server.
   even on another domain, and the ad still gets the credit. See what each page brought.
 - **Which page sells more?** Put two behind one link. Olanva says when one is truly
   better, and one tap sends everyone there.
-- **Do they come back?** See what first orders brought, what later ones did, and how
-  many buyers return.
+- **Do they come back?** See what first orders brought, how many buyers return, and which
+  channel brings the ones who go on to spend most.
+- **Who else helped.** See the channels that had a part in a sale and got no credit for it.
+  A count, and never a guess at whose share it was.
 - **A link for your client.** They see the numbers live, with no account. Never who
   your customers are.
 - **Ask your AI assistant.** Connect Claude or another one. It reads the reports and
@@ -62,6 +70,7 @@ them. It runs on your own server.
   more like the good ones, and not for more form fills.
 - **Closed deals and store sales go back** to the ad tools that take them, as what
   they were.
+- **A pixel for each site.** Give a tool only the sites or sources it should hear from.
 - **See that it got there.** Every event against every tool, with how many
   arrived, and why the rest didn't.
 - **Audiences that keep themselves up to date.** Turn the people who left a cart,
@@ -121,17 +130,14 @@ You need Docker with Compose. This starts a local copy.
 
 ```sh
 git clone git@github.com:y3owk1n/olanva.git
-cd olanva/deploy
-cp .env.example .env    # set every value that isn't commented out
-docker compose up -d --build
-docker compose run --rm setup cli admin create --email you@example.com
+olanva/deploy/install.sh localhost --email you@example.com
 ```
 
-For `OLANVA_PUBLIC_URL`, use `http://localhost:8081`. Sign in there with the
-password the last command prints, and create a workspace. The checklist on its
-home page takes you from there.
+Open `http://localhost:8081`, sign in with the password it prints, and create a
+workspace. The checklist on its home page takes you from there.
 
-For a real server, follow [Install](docs/install.md).
+On a server, give its address in place of `localhost`, and it comes with HTTPS. See
+[Install](docs/install.md).
 
 ## Documentation
 

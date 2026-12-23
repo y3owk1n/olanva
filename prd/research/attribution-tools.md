@@ -34,6 +34,10 @@ move of offline conversions to the Data Manager API in June 2026 is done here al
 
 ## Gaps worth closing, in order
 
+All are built as of 2026-12-23 but 7, an agency's own name and logo, which the owner chose to leave
+out. 8 is built from the docs and has not met a real ChatGPT Ads account. Jotform was left out of 2, as
+nothing says what its forms post. 10 still builds on the server, as no image is published.
+
 | # | Gap | Who has it | Why it matters | Needs an outside account |
 | --- | --- | --- | --- | --- |
 | 1 | A list of leads to mark as good, not a fit or won, with a value | WhatConverts, and CallRail scores them | A clinic or a contractor has no CRM. Without a mark, the ad tools learn from form fills, good and bad | No |

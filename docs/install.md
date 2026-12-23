@@ -1,91 +1,73 @@
 # Install
 
-This puts Olanva on one server with Docker, behind HTTPS.
+This puts Olanva on one server, behind HTTPS, with one command.
 
 > Olanva is in alpha. Read [Upgrades](operations.md#upgrade) before you rely
 > on it.
 
 ## Before you start
 
-- A Linux server with Docker and Compose.
-- Two hostnames pointing at it, one for the console and one for the collector.
-  These docs use `olanva.shop.example` and `collector.shop.example`.
-- A reverse proxy that handles HTTPS. The example uses Caddy.
+- A Linux server with [Docker](https://docs.docker.com/engine/install/) and its Compose
+  plugin, and ports 80 and 443 open.
+- An address whose DNS points at it, such as `olanva.shop.example`.
 
-## 1. Get the code
-
-There is no published image yet, so the server builds one.
+## Install it
 
 ```sh
 git clone git@github.com:y3owk1n/olanva.git
-cd olanva/deploy
-cp .env.example .env
+olanva/deploy/install.sh olanva.shop.example --email you@shop.example
 ```
 
-## 2. Fill in `.env`
+It makes the passwords and keys, builds and starts everything, gets the certificate, and
+prints your password once. The first build takes several minutes, as there is no published
+image yet. Then open the address, sign in and change the password from the account menu.
+
+**Keep a copy of `deploy/.env` somewhere else.** Its `OLANVA_SECRET_KEY` encrypts the
+keys you save for your tools. Without it, every one has to be pasted in again.
+
+Running it again is safe. It keeps the settings and brings what runs up to the code there.
+
+### Try it on your own machine
 
 ```sh
-openssl rand -base64 32   # OLANVA_SECRET_KEY
-openssl rand -base64 32   # OLANVA_AUTH_SECRET
-openssl rand -hex 24      # OLANVA_DB_PASSWORD
-openssl rand -hex 10      # OLANVA_S3_ACCESS_KEY
-openssl rand -hex 20      # OLANVA_S3_SECRET_KEY
+olanva/deploy/install.sh localhost --email you@shop.example
 ```
 
-Use hex for the database password. It goes into a URL, and base64 can hold
-characters that break one.
+It opens at `http://localhost:8081`, with no certificate and nothing on ports 80 or 443.
 
-Then set where people and sites reach it:
+### With a proxy of your own
 
-```sh
-OLANVA_PUBLIC_URL=https://olanva.shop.example
-OLANVA_COLLECTOR_URL=https://collector.shop.example
-```
-
-Both listen on this machine only, for your proxy to reach.
-
-**Keep a copy of `OLANVA_SECRET_KEY` somewhere else.** It encrypts the keys you save
-for your tools. Without it, every one has to be pasted in again.
-
-Every other setting is in [Configuration](configuration.md).
-
-## 3. Start it
-
-```sh
-docker compose up -d --build
-docker compose ps
-```
-
-`setup` runs first, prepares the database and exits. `ingest`, `api`, `worker`,
-`postgres` and `rustfs` keep running.
-
-## 4. Put HTTPS in front
-
-With Caddy, which gets the certificates itself:
+Add `--own-proxy`, and point your proxy at the two parts, which listen on this machine
+only. In Caddy:
 
 ```
 olanva.shop.example {
+  @collector path /v1/* /l/*
+  reverse_proxy @collector 127.0.0.1:8080
   reverse_proxy 127.0.0.1:8081
 }
-
-collector.shop.example {
-  reverse_proxy 127.0.0.1:8080
-}
 ```
 
-## 5. Create the first admin
+To give the collector an address of its own, set `OLANVA_COLLECTOR_URL` to it in
+`deploy/.env`. With the proxy here, add it to `OLANVA_HOSTS` too, after a comma and a space.
+A subdomain a site sends to goes there as well.
 
-```sh
-docker compose run --rm setup cli admin create --email you@shop.example
-```
+Every other setting is in [Configuration](configuration.md). After a change, run
+`docker compose up -d` in `deploy/`.
 
-It prints a password once. Sign in at your console's address, then change it
-from the account menu. Only someone on the server can do this, so a stranger who
-finds the console first can't claim it.
-
-## 6. Make a workspace
+## Make a workspace
 
 Choose **New workspace** on the first page. Use one for each brand or shop. Add
 people under Settings, or connect [your company's sign-in](accounts.md).
 
 Next, [connect your site](connect-your-site.md).
+
+## Another admin
+
+```sh
+cd olanva/deploy
+docker compose run --rm setup cli admin create --email them@shop.example
+```
+
+Only someone on the server can do this, so a stranger who finds the console first can't
+claim it.

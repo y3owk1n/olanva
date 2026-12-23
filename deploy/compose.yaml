@@ -1,5 +1,5 @@
-# Self-hosted Olanva. Copy .env.example to .env, set every value, then:
-#   docker compose up -d
+# Self-hosted Olanva. install.sh writes .env and starts this. By hand, copy .env.example to .env, then:
+#   docker compose up -d --build
 #   docker compose run --rm setup cli admin create --email you@example.com
 # then sign in at OLANVA_PUBLIC_URL.
 name: olanva
@@ -120,6 +120,18 @@ services:
     depends_on:
       setup: { condition: service_completed_successfully }
 
+  # Only with COMPOSE_PROFILES=https, for a server with no proxy of its own.
+  https:
+    image: caddy:2.11
+    profiles: [https]
+    restart: unless-stopped
+    environment:
+      OLANVA_HOSTS: ${OLANVA_HOSTS:-}
+    ports: ["${OLANVA_HTTP_PORT:-80}:80", "${OLANVA_HTTPS_PORT:-443}:443", "${OLANVA_HTTPS_PORT:-443}:443/udp"]
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy:/data"]
+    depends_on: [ingest, api]
+
 volumes:
   postgres:
   rustfs:
+  caddy:

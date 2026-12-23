@@ -660,6 +660,7 @@ OLANVA_SECRET_KEY             32 random bytes, base64. Encrypts vendor credentia
 OLANVA_AUTH_SECRET            signs console sessions
 OLANVA_PUBLIC_URL             where the console is reached, for links in emails and install pages
 OLANVA_COLLECTOR_URL          optional. The collector's address, filled into the install page's recipes
+COMPOSE_PROFILES, OLANVA_HOSTS   the bundled Caddy and the addresses it serves both parts on (D67). deploy/install.sh writes them
 OLANVA_SMTP_URL, OLANVA_MAIL_FROM optional. Alerts and invites by email. Without them the console says email is off
 OLANVA_EVENT_RETENTION_DAYS   default 90. Performance and Journeys go back this far (D38)
 OLANVA_RAW_RETENTION_DAYS     default 90, the raw log's day partitions (B95)

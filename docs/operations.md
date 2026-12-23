@@ -11,7 +11,7 @@ go back to an older version. [Back up](#back-up) first, and read what changed.
 git fetch
 git log --oneline HEAD..origin/main
 git pull
-docker compose up -d --build
+./install.sh
 ```
 
 `setup` updates the database before the new version starts. To go back, check

@@ -1295,3 +1295,14 @@ it would be another thing to look after and is wrong the day a supplier changes 
 
 Money given back takes back the same share of it, so a refund never makes a campaign look worse than
 the sale made it look good.
+
+## D67. One address, and one command to install
+
+The console and the collector had an address each, a proxy to set up and five keys to make by hand. An
+agency's one technical person has an hour, and the easiest tool to install wins that hour. The two parts
+share no path, so one address serves both and Caddy comes along to get its certificate. Either can still
+have its own address or proxy.
+
+The installer is a shell script that writes one file and starts Compose, so what it does can be read
+in a minute and undone by hand. It is run from the code beside it. A line that pipes a script from the web
+waits until there is a published image and a public repo to point at.
