@@ -1,10 +1,11 @@
-import { createHash } from "node:crypto";
 import { z } from "zod";
+import type { Member } from "@olanva/plugin-kit";
 import { body, defineAudience } from "@olanva/plugin-kit/engagement";
 
-// TikTok customer file audiences. Paths and request fields are from TikTok's Business API SDK, read
-// 2026-12-21. Its docs did not load, so the response fields (file_path, custom_audience_id), the
-// EMAIL_SHA256 type and the file format are unverified (prd/research.md).
+// TikTok custom audiences, kept person by person by its segment API, as both big vendors of this do
+// (segment/mapping in Segment's action-destinations and RudderStack's transformer, read 2026-12-23). A list
+// sent as a file can only be replaced whole, and TikTok refuses a file of under 1,000 people, so nobody
+// could leave a small one. Not verified against a live account.
 const API = "https://business-api.tiktok.com/open_api/v1.3";
 
 type Settings = { advertiserId: string; accessToken: string };
@@ -22,6 +23,13 @@ async function call(path: string, init: RequestInit, s: Settings, fetcher: typeo
 }
 const json = (v: unknown): RequestInit => ({ method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(v) });
 
+// Each row is one person, with an empty place where they have no email or no phone.
+async function mapping(action: "add" | "delete", list: string, members: Member[], s: Settings, fetcher: typeof fetch): Promise<void> {
+  const cell = (id: string | undefined) => (id ? { id, audience_ids: [list] } : {});
+  const rows = members.flatMap(({ email = [], phone = [] }) => Array.from({ length: Math.max(email.length, phone.length) }, (_, i) => [cell(email[i]), cell(phone[i])]));
+  if (rows.length) await call("segment/mapping/", json({ advertiser_ids: [s.advertiserId], action, id_schema: ["EMAIL_SHA256", "PHONE_SHA256"], batch_data: rows }), s, fetcher);
+}
+
 export const tiktokAudiences = defineAudience<Settings>({
   name: "tiktok-audiences",
   title: "TikTok custom audiences",
@@ -29,32 +37,32 @@ export const tiktokAudiences = defineAudience<Settings>({
   secrets: ["accessToken"],
   guide: [
     "In the TikTok API for Business portal, make an app with audience management, and authorise it for your advertiser.",
-    "Paste its access token and the advertiser id here. TikTok refuses a list under 1,000 people.",
+    "Paste its access token and the advertiser id here. TikTok shows ads to a list once 1,000 of its people are on TikTok.",
   ],
   async check(s, ctx) {
     await call(`dmp/custom_audience/list/?advertiser_id=${s.advertiserId}&page_size=1`, {}, s, ctx.fetch);
     return { ok: true, message: `Connected to the advertiser ${s.advertiserId}` };
   },
   audience: {
-    // TikTok takes files, so each sync replaces the whole list (D25).
-    mode: "replace",
-    batchSize: 1_000_000,
-    keys: [{ type: "email", kind: "email" }],
-    async replace(list, name, members, s, ctx) {
-      const file = `${[...new Set(members.flatMap((m) => m.email ?? []))].join("\n")}\n`;
-      const upload = new FormData();
-      upload.set("advertiser_id", s.advertiserId);
-      upload.set("calculate_type", "EMAIL_SHA256");
-      upload.set("file_signature", createHash("md5").update(file).digest("hex"));
-      upload.set("file", new Blob([file], { type: "text/plain" }), "audience.txt");
-      const { file_path } = await call("dmp/custom_audience/file/upload/", { method: "POST", body: upload }, s, ctx.fetch);
-      if (list) {
-        await call("dmp/custom_audience/update/", json({ advertiser_id: s.advertiserId, custom_audience_id: list, action: "REPLACE", file_paths: [file_path] }), s, ctx.fetch);
-        return list;
+    mode: "delta",
+    batchSize: 1_000,
+    keys: [
+      { type: "email", kind: "email" },
+      { type: "phone", kind: "phone" },
+    ],
+    async create(name, s, ctx) {
+      for (let page = 1; ; page++) {
+        const d = await call(`dmp/custom_audience/list/?advertiser_id=${s.advertiserId}&page=${page}&page_size=100`, {}, s, ctx.fetch);
+        const hit = (d.list ?? []).find((a: { name?: string }) => a.name === name.slice(0, 128));
+        if (hit) return String(hit.audience_id);
+        if (page >= (d.page_info?.total_page ?? 1)) break;
       }
-      const made = await call("dmp/custom_audience/create/", json({ advertiser_id: s.advertiserId, custom_audience_name: name.slice(0, 128), calculate_type: "EMAIL_SHA256", file_paths: [file_path] }), s, ctx.fetch);
-      return String(made.custom_audience_id);
+      const made = await call("segment/audience/", json({ advertiser_id: s.advertiserId, custom_audience_name: name.slice(0, 128), action: "create" }), s, ctx.fetch);
+      if (!made.audience_id) throw new Error("TikTok made the list and didn't say its id");
+      return String(made.audience_id);
     },
+    add: (list, members, s, ctx) => mapping("add", list, members, s, ctx.fetch),
+    remove: (list, members, s, ctx) => mapping("delete", list, members, s, ctx.fetch),
     async status(list, s, ctx) {
       const d = await call(`dmp/custom_audience/get/?advertiser_id=${s.advertiserId}&custom_audience_ids=${encodeURIComponent(JSON.stringify([list]))}`, {}, s, ctx.fetch);
       const a = d?.list?.[0]?.audience_details ?? d?.list?.[0] ?? {};

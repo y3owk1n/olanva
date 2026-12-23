@@ -22,7 +22,7 @@ async function graph(url: string, init: RequestInit, s: Settings, fetcher: typeo
   const b = await body(res);
   if (res.ok && !b?.error) return b;
   const e = b?.error ?? {};
-  if (e.error_subcode === 1870090)
+  if (e.error_subcode === 1870090 || e.error_subcode === 1870034)
     throw new Error(`Meta's Custom Audience terms are not accepted for this ad account. Accept them at https://business.facebook.com/ads/manage/customaudiences/tos/?act=${s.adAccountId}`);
   throw new Error(`Meta: ${e.error_user_msg ?? e.message ?? `HTTP ${res.status}`}`);
 }
@@ -89,8 +89,12 @@ export const metaAudiences = defineAudience<Settings>({
     async add(list, members, s, ctx) {
       const id = nextSession();
       const all = parts(members);
-      for (const [i, payload] of all.entries())
-        await graph(`${GRAPH}/${list}/users`, { method: "POST", body: form(s, { payload, session: { session_id: id, batch_seq: i + 1, last_batch_flag: i === all.length - 1 } }) }, s, ctx.fetch);
+      let skipped = 0;
+      for (const [i, payload] of all.entries()) {
+        const r = await graph(`${GRAPH}/${list}/users`, { method: "POST", body: form(s, { payload, session: { session_id: id, batch_seq: i + 1, last_batch_flag: i === all.length - 1 } }) }, s, ctx.fetch);
+        skipped += Number(r?.num_invalid_entries ?? 0);
+      }
+      return { skipped };
     },
     async remove(list, members, s, ctx) {
       for (const payload of parts(members)) await graph(`${GRAPH}/${list}/users`, { method: "DELETE", body: form(s, { payload }) }, s, ctx.fetch);

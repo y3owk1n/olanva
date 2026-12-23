@@ -201,6 +201,7 @@ async function syncOne(deps: SyncDeps, t: Target, settings: unknown, ctx: SendCo
   const gone = [...held.keys()].filter((p) => !want.has(p) || !same(held.get(p)!, keysOf.get(p)!));
   let list = state?.listId ?? null;
   let skipped = 0;
+  let stuck: unknown;
   const write = (fn: Parameters<typeof inWorkspace>[2]) => inWorkspace(deps.db, t.ws, fn);
   const pk = (p: string) => ({ workspaceId: t.ws, audience: t.audience, destination: t.destination, profileId: p });
 
@@ -232,15 +233,21 @@ async function syncOne(deps: SyncDeps, t: Target, settings: unknown, ctx: SendCo
         return [p, m];
       })
       .filter(([, m]) => Object.keys(m).length);
-    for (const c of chunks(removals, t.a.batchSize)) await t.a.remove!(list, c.map(([, m]) => m), settings, ctx);
-    const left = gone.filter((p) => !want.has(p));
+    // Meta, for one, takes nobody off a list that would get too small. Those who joined still go on, and it
+    // is tried again with the reason shown.
+    try {
+      for (const c of chunks(removals, t.a.batchSize)) await t.a.remove!(list, c.map(([, m]) => m), settings, ctx);
+    } catch (err) {
+      stuck = err;
+    }
+    const left = stuck ? [] : gone.filter((p) => !want.has(p));
     for (const c of chunks(left, 1000)) await write((tx) => tx.delete(audienceSent).where(and(eq(audienceSent.workspaceId, t.ws), eq(audienceSent.audience, t.audience), eq(audienceSent.destination, t.destination), inArray(audienceSent.profileId, c))));
     for (const c of chunks(adds, t.a.batchSize)) {
       const r = await t.a.add!(list, c.map(([, m]) => m), settings, ctx);
       const refused = new Set(r?.refused ?? []);
       skipped += refused.size + (r?.skipped ?? 0);
       await write(async (tx) => {
-        for (const [p] of c.filter((_, i) => !refused.has(i))) {
+        for (const [p] of c.filter(([p], i) => !refused.has(i) && !(stuck && held.has(p)))) {
           const keys = keysOf.get(p)!;
           await tx.insert(audienceSent).values({ ...pk(p), keys }).onConflictDoUpdate({ target: [audienceSent.workspaceId, audienceSent.audience, audienceSent.destination, audienceSent.profileId], set: { keys } });
         }
@@ -248,6 +255,7 @@ async function syncOne(deps: SyncDeps, t: Target, settings: unknown, ctx: SendCo
     }
   }
   if (reconcile) await write((tx) => tx.update(audienceSyncs).set({ reconciledAt: now }).where(where(t)));
+  if (stuck) throw stuck;
   // B115: what the vendor reports, hourly or after a change. A tool with no figures to report
   // shows how many people it did not have (D29).
   const last = (state?.vendorStatus as { at?: string } | null)?.at;

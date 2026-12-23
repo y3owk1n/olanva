@@ -1,4 +1,4 @@
-import { createHash, createVerify, generateKeyPairSync } from "node:crypto";
+import { createVerify, generateKeyPairSync } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { asSystem } from "@olanva/db";
@@ -242,8 +242,7 @@ function fakeGoogleAndTikTok() {
   const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
   const serviceAccount = JSON.stringify({ client_email: "sync@shop.iam.gserviceaccount.com", private_key: privateKey.export({ type: "pkcs8", format: "pem" }) });
   const google: { path: string; body: any }[] = [];
-  const tiktok: { path: string; fields?: Record<string, string>; file?: string; body?: any }[] = [];
-  let uploads = 0;
+  const tiktok: { path: string; body?: any }[] = [];
   const fetch: typeof globalThis.fetch = async (input, init) => {
     const url = new URL(String(input));
     if (url.host === "oauth2.googleapis.com") {
@@ -265,15 +264,9 @@ function fakeGoogleAndTikTok() {
     }
     if (url.host === "business-api.tiktok.com") {
       expect(new Headers(init!.headers).get("access-token")).toBe("tt-token-0123456789abcdef");
-      if (init?.body instanceof FormData) {
-        const f = init.body;
-        const file = await (f.get("file") as Blob).text();
-        tiktok.push({ path: url.pathname, fields: { advertiser_id: String(f.get("advertiser_id")), calculate_type: String(f.get("calculate_type")), file_signature: String(f.get("file_signature")) }, file });
-        return Response.json({ code: 0, message: "OK", data: { file_path: `path-${++uploads}` } });
-      }
       const body = init?.body ? JSON.parse(String(init.body)) : undefined;
       tiktok.push({ path: url.pathname, body });
-      if (url.pathname.endsWith("/create/")) return Response.json({ code: 0, message: "OK", data: { custom_audience_id: "tt-aud-1" } });
+      if (url.pathname.endsWith("/segment/audience/")) return Response.json({ code: 0, message: "OK", data: { audience_id: "tt-aud-1" } });
       if (url.pathname.endsWith("/get/")) return Response.json({ code: 0, message: "OK", data: { list: [{ audience_details: { is_valid: true, cover_num: 1200 } }] } });
       return Response.json({ code: 0, message: "OK", data: {} });
     }
@@ -282,7 +275,7 @@ function fakeGoogleAndTikTok() {
   return { fetch, serviceAccount, google, tiktok };
 }
 
-test("B111 Google Customer Match takes deltas with its terms and consent, and TikTok the whole list as a file", async () => {
+test("B111 Google Customer Match takes deltas with its terms and consent, and TikTok too, by email and phone", async () => {
   const v = fakeGoogleAndTikTok();
   const s = await shop(h, 
     {
@@ -318,24 +311,23 @@ test("B111 Google Customer Match takes deltas with its terms and consent, and Ti
       { userData: { userIdentifiers: [{ emailAddress: sha("bo@shop.example") }] } },
     ]),
   );
-  // TikTok: one file of hashed emails, signed by its MD5, made into a list.
-  const upload = v.tiktok.find((c) => c.file !== undefined)!;
-  expect(upload.fields).toEqual({ advertiser_id: "7000000001", calculate_type: "EMAIL_SHA256", file_signature: createHash("md5").update(upload.file!).digest("hex") });
-  expect(upload.file!.trim().split("\n").sort()).toEqual([sha("jo.smith+shop@gmail.com"), sha("bo@shop.example")].sort());
-  expect(v.tiktok.find((c) => c.path.endsWith("/create/"))!.body).toMatchObject({ advertiser_id: "7000000001", custom_audience_name: "Buyers", calculate_type: "EMAIL_SHA256", file_paths: ["path-1"] });
+  // TikTok: each row has a place for the email and one for the phone.
+  const mapped = (action: string) => v.tiktok.filter((c) => c.path.endsWith("/segment/mapping/") && c.body.action === action).map((c) => c.body);
+  const cell = (id: string) => ({ id, audience_ids: ["tt-aud-1"] });
+  expect(v.tiktok.find((c) => c.path.endsWith("/segment/audience/"))!.body).toEqual({ advertiser_id: "7000000001", custom_audience_name: "Buyers", action: "create" });
+  expect(mapped("add")).toEqual([{ advertiser_ids: ["7000000001"], action: "add", id_schema: ["EMAIL_SHA256", "PHONE_SHA256"], batch_data: expect.arrayContaining([[cell(sha("jo.smith+shop@gmail.com")), cell(sha("+447700900123"))], [cell(sha("bo@shop.example")), {}]]) }]);
   const shown = (await s.audiences())[0].destinations;
   expect(shown).toEqual([
     expect.objectContaining({ destination: "google", vendor: expect.objectContaining({ status: "OPEN", matchRate: "50%" }), lastError: null }),
     expect.objectContaining({ destination: "tiktok", vendor: expect.objectContaining({ status: "valid", size: "1,200" }), lastError: null }),
   ]);
 
-  // Bo withdraws marketing: Google removes his hash, TikTok gets the list again without him.
+  // Bo withdraws marketing: Google removes his hash, and so does TikTok.
   s.clock.now += 20 * 60_000;
   await s.collect([{ type: "identify", messageId: "bo-no", userId: "u-bo", context: consent("analytics") }]);
   await s.run();
   expect(v.google.find((c) => c.path === "/v1/audienceMembers:remove")!.body).toMatchObject({ audienceMembers: [{ userData: { userIdentifiers: [{ emailAddress: sha("bo@shop.example") }] } }], encoding: "HEX" });
-  expect(v.tiktok.filter((c) => c.file !== undefined).at(-1)!.file!.trim().split("\n")).toEqual([sha("jo.smith+shop@gmail.com")]);
-  expect(v.tiktok.find((c) => c.path.endsWith("/update/"))!.body).toMatchObject({ custom_audience_id: "tt-aud-1", action: "REPLACE", file_paths: ["path-2"] });
+  expect(mapped("delete")).toMatchObject([{ batch_data: [[cell(sha("bo@shop.example")), {}]] }]);
 });
 
 test("B113 a warehouse query sets traits on the profiles it matches, read-only, and an audience uses them", async () => {
@@ -369,4 +361,38 @@ test("B113 a warehouse query sets traits on the profiles it matches, read-only, 
   } finally {
     drops.push(pg.drop);
   }
+});
+
+test("B111 people still join a list when the tool won't let someone leave it, and what it said is shown until it does", async () => {
+  const lists: { method: string; rows: string[][] }[] = [];
+  let small = true;
+  const vendor: typeof fetch = async (input, init) => {
+    const url = new URL(String(input));
+    if (url.pathname.endsWith("/users")) {
+      const { data } = JSON.parse(new URLSearchParams(String(init!.body)).get("payload")!);
+      if (init!.method === "DELETE" && small) return Response.json({ error: { message: "Invalid", error_user_msg: "You cannot remove users from this audience because it will result in a low audience size", code: 200, error_subcode: 1870047 } }, { status: 400 });
+      lists.push({ method: init!.method!, rows: data });
+      return Response.json({ num_received: data.length, num_invalid_entries: 0 });
+    }
+    if (init?.method === "POST") return Response.json({ id: "77" });
+    return Response.json(url.pathname.endsWith("/customaudiences") ? { data: [] } : { operation_status: { description: "Normal" } });
+  };
+  const s = await shop(h, { destinations: { meta: { module: "meta-audiences", settings: { adAccountId: "1234567" }, connection: "meta", purposes: ["marketing"] } }, audiences: { buyers: { name: "Buyers", rule: { event: "Order Completed", days: 30 }, destinations: ["meta"] } } }, { meta: { module: "meta-audiences", secrets: { accessToken: "EAAB".padEnd(30, "x") } } }, vendor);
+  expect((await s.publish()).status).toBe(200);
+  await s.collect(s.shopper("jo", "jo@shop.example", ads, [1]));
+  await s.run();
+  const status = async () => (await s.audiences())[0].destinations[0].lastError;
+  expect(await status()).toBeNull();
+
+  s.clock.now += 20 * 60_000;
+  await s.collect([{ type: "identify", messageId: "jo-no", userId: "u-jo", context: consent("analytics") }, ...s.shopper("bo", "bo@shop.example", ads, [1])]);
+  await s.run();
+  expect(lists.map((l) => [l.method, l.rows[0]![0]])).toEqual([["POST", sha("jo@shop.example")], ["POST", sha("bo@shop.example")]]);
+  expect(await status()).toContain("low audience size");
+
+  small = false;
+  s.clock.now += 20 * 60_000;
+  await s.run();
+  expect(lists.at(-1)).toEqual({ method: "DELETE", rows: [[sha("jo@shop.example"), ""]] });
+  expect(await status()).toBeNull();
 });
