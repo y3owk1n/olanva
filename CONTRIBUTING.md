@@ -130,7 +130,7 @@ An app is used by no other app. What two need goes in a package. In the console,
 | A page in the console     | A file or folder in `apps/console/src/pages`, a route in `main.tsx`, a line in `app/nav.ts`         |
 | Something the API serves  | A file in `apps/api/src`, added in `routes.ts`. Its answer's shape goes in `packages/api-types`     |
 | Something the worker does | A file in `apps/worker/src`, and how often it runs in `main.ts`                                     |
-| A table                   | Its area's file in `packages/db/src/schema`, then a migration with row-level security by hand       |
+| A table                   | Its area's file in `packages/db/src/schema`, then `SELECT ol_isolate('its_name');` in its migration |
 | A route on the collector  | A file in `apps/ingest/src`, added in `app.ts`                                                      |
 
 ## An integration's page

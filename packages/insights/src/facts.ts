@@ -25,9 +25,7 @@ export const NOT_KNOWN = "Not known";
 export const iso = (ms: number) => sql`${new Date(ms).toISOString()}::timestamptz`;
 
 // A number sent as a number or as text. Anything else is no value.
-export const num = (e: SQL) => sql`(case when ${e} ~ '^-?[0-9]{1,15}([.][0-9]{1,30})?$' then (${e})::numeric end)`;
-
-const prop = (k: string) => sql`(e.body->'properties'->>${sql.raw(`'${k}'`)})`;
+export const num = (e: SQL) => sql`ol_number(${e})`;
 
 // One person whichever device or id the event had, or null for someone who allowed no id.
 export const person = sql`coalesce(p.merged_into::text, p.id::text, case when not e.ephemeral then e.anonymous_id end)`;
@@ -41,15 +39,9 @@ export const visits = (ws: string, from: number, to: number) => sql`
     from visits where workspace_id = ${ws} and until >= ${iso(from)} and at < ${iso(to)}
   )`;
 
-// A time Postgres can read. It knows no year 0 and no place 16 hours from London, and JavaScript does,
-// so one event with either would break every page that reads it.
-export const WHEN = sql.raw(
-  "'^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}([.][0-9]{1,9})?)?(Z|[+-](0[0-9]|1[0-4]):[0-5][0-9])$'",
-);
-
-// When something happened. What an app or a file brings, or a till sends, can come long after, so its own time counts
-// (B264). A site's or a server's counts when it arrives, as a clock out there may be wrong.
-export const happened = sql`(case when (e.body->'context'->'connector' is not null or e.body->'context'->>'offline' in ('store', 'phone', 'other')) and e.body->>'timestamp' ~ ${WHEN} then least((e.body->>'timestamp')::timestamptz, e.received_at) else e.received_at end)`;
+// When something happened, what was paid and in what, and what the goods cost are kept beside each event
+// (packages/db/migrations/0072_event_facts.sql), so no report opens an event to find out.
+export const happened = sql`e.happened`;
 
 // Nothing happens after it arrives, so the first check lets the index leave out the rest.
 export const within = (from: number, to: number) =>
@@ -57,14 +49,7 @@ export const within = (from: number, to: number) =>
 
 // What an event was paid in: its own word, else what its source charges in, else what the workspace
 // reports in (D39). A word no bank knows, such as RM, stays as it is, and is shown as having no rate.
-const said = sql`nullif(upper(left(btrim(${prop("currency")}), 10)), '')`;
-
-export const paidIn = (target: string | null) => sql`coalesce(${said}, s.currency, ${target}::text)`;
-
-// What the goods in an order cost the business, when it says: the whole, or each product's (B348).
-const cost = sql`coalesce(${num(prop("cost"))}, case when e.body->'properties'->'products'->0 ? 'cost' then (select case when bool_and(${num(sql`(i->>'cost')`)} is not null) then sum(${num(sql`(i->>'cost')`)} * coalesce(${num(sql`(i->>'quantity')`)}, 1)) end from jsonb_array_elements(e.body->'properties'->'products') i) end)`;
-
-export const amount = sql`coalesce(${num(prop("value"))}, ${num(prop("revenue"))}, ${num(prop("total"))})`;
+export const paidIn = (target: string | null) => sql`coalesce(e.paid_in, s.currency, ${target}::text)`;
 
 // The conversions, once each however many copies came (D8). A copy's amount and currency are taken
 // together, as a page may show one currency and the server charge another. The best copy has both,
@@ -81,7 +66,7 @@ export const sales = (
   as = "sales",
 ) => sql`
   ${sql.raw(as)}_copies as materialized (
-    select e.event_id as id, e.name, ${happened} as at, ${person} as person, ${amount} as paid, ${cost} as cost, ${paidIn(target)} as currency, ${said} is null and s.currency is null as bare, ${said} is null as unsaid, s.type = 'browser' as browser, e.id as row
+    select e.event_id as id, e.name, ${happened} as at, ${person} as person, e.paid, e.cost, ${paidIn(target)} as currency, e.paid_in is null and s.currency is null as bare, e.paid_in is null as unsaid, s.type = 'browser' as browser, e.id as row
     from events e join sources s on s.id = e.source_id ${known}
     where e.workspace_id = ${ws} and e.name in (${sql.join(
       [name].flat().map((n) => sql`${n}`),
@@ -102,12 +87,12 @@ export const sales = (
 // amount is the whole order, and one with no rate known is left out, as its sale is. bought is when the order was, or the refund when no order is known.
 const refunded = (ws: string, from: number, to: number, target: string | null) => sql`
   refunds as materialized (
-    select distinct on (e.event_id) e.event_id as id, e.order_id, ${happened} as at, ${person} as person, abs(${amount}) as amount, ${paidIn(target)} as currency
+    select distinct on (e.event_id) e.event_id as id, e.order_id, ${happened} as at, ${person} as person, abs(e.paid) as amount, ${paidIn(target)} as currency
     from events e join sources s on s.id = e.source_id ${known}
-    where e.workspace_id = ${ws} and e.name = 'Order Refunded' and (${within(from, to)} or e.order_id in (select order_id from events e where e.workspace_id = ${ws} and e.name = 'Order Refunded' and ${within(from, to)})) order by e.event_id, ${amount} is null, ${said} is null, e.id
+    where e.workspace_id = ${ws} and e.name = 'Order Refunded' and (${within(from, to)} or e.order_id in (select order_id from events e where e.workspace_id = ${ws} and e.name = 'Order Refunded' and ${within(from, to)})) order by e.event_id, e.paid is null, e.paid_in is null, e.id
   ), ordered as materialized (
     select order_id, min(at) as at, max(person) as person, (array_agg(paid order by rank))[1] as paid, (array_agg(currency order by rank))[1] as currency from (
-      select e.order_id, ${happened} as at, ${person} as person, ${amount} as paid, ${paidIn(target)} as currency, row_number() over (partition by e.order_id order by ${amount} is null, ${said} is null, s.type = 'browser', e.id) as rank
+      select e.order_id, ${happened} as at, ${person} as person, e.paid as paid, ${paidIn(target)} as currency, row_number() over (partition by e.order_id order by e.paid is null, e.paid_in is null, s.type = 'browser', e.id) as rank
       from events e join sources s on s.id = e.source_id ${known}
       where e.workspace_id = ${ws} and e.name = 'Order Completed' and e.order_id in (select order_id from refunds)
     ) c group by order_id

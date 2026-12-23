@@ -20,7 +20,7 @@ export * from "./summary.js";
 export { fillVisits, pathOf, keepVisits, visitsAgain, workOut, type Seen } from "./visits.js";
 export { helped, worth, type Worth } from "./worth.js";
 export * from "./words.js";
-export { happened, MARKED, paidIn, WHEN } from "./facts.js";
+export { happened, MARKED, paidIn } from "./facts.js";
 export { roomy } from "./window.js";
 export { fromFile, reportingCurrency, type Reporting } from "./currency.js";
 export { sendLog, type LogEntry } from "./log.js";

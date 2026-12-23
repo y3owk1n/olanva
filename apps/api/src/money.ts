@@ -35,7 +35,7 @@ const silentOrders = async (tx: Tx, ws: string) =>
   (
     await tx.execute<{ id: string; name: string; set: boolean; orders: number }>(sql`
       select s.id, s.name, s.currency is not null as set, count(distinct e.event_id)::int as orders from events e join sources s on s.id = e.source_id where e.workspace_id = ${ws} and e.name in ('Order Completed', 'Deal Won')
-        and coalesce(btrim(e.body->'properties'->>'currency'), '') = '' and coalesce(e.body->'properties'->>'value', e.body->'properties'->>'revenue', e.body->'properties'->>'total') is not null group by 1, 2, 3`)
+        and e.paid_in is null and coalesce(e.body->'properties'->>'value', e.body->'properties'->>'revenue', e.body->'properties'->>'total') is not null group by 1, 2, 3`)
   ).rows;
 
 // The counts audiences read, whose amounts came with no currency, written down as one.
@@ -95,8 +95,8 @@ export function moneyRoutes(deps: ApiDeps) {
               }>(sql`
               with used as (
                 select currency, sum(orders)::int as orders, bool_or(ads) as ads from (
-                  select upper(left(btrim(e.body->'properties'->>'currency'), 10)) as currency, count(distinct e.event_id) as orders, false as ads from events e
-                    where e.workspace_id = ${ws} and e.name in ('Order Completed', 'Deal Won') and e.received_at >= ${since}::timestamptz and btrim(e.body->'properties'->>'currency') <> '' group by 1
+                  select e.paid_in as currency, count(distinct e.event_id) as orders, false as ads from events e
+                    where e.workspace_id = ${ws} and e.name in ('Order Completed', 'Deal Won') and e.received_at >= ${since}::timestamptz and e.paid_in is not null group by 1
                   union all select currency, 0, true from ad_costs where workspace_id = ${ws} and day >= ${since.slice(0, 10)}::date group by 1
                   union all select currency, 0, false from sources where workspace_id = ${ws} and currency is not null group by 1
                   union all select currency, 0, false from workspace_rates where workspace_id = ${ws} group by 1

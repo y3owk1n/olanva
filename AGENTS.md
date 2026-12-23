@@ -21,8 +21,10 @@ marketer (D41).
 - A marketer picks an event from a list and never types its name.
 - Amounts are kept as paid and changed to another currency only when read (D39).
 - Never add amounts in two currencies.
-- A new workspace table needs row-level security, written by hand in its
-  migration. Copy `packages/db/migrations/0002_rls.sql`.
+- A new workspace table needs row-level security. Add `SELECT ol_isolate('its_name');` to its
+  migration by hand.
+- A report never reads an event's `body` for a time, an amount or a currency. `happened`, `paid`,
+  `paid_in` and `cost` are columns of it (D74).
 - Queries in one transaction run one after another. `Promise.all` on a `tx` breaks with the next
   `pg`.
 - After changing what an integration declares, run `pnpm readmes`. It rewrites its

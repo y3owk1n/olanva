@@ -92,16 +92,16 @@ held to 2 processors and 4 GB, one collector and one worker:
 1,000 a second is far more than most need. 50 million events a month is 19 a
 second on average.
 
-Pages, with 5 million events and 500,000 people in one workspace:
+Pages, with 5 million events and 500,000 people in one workspace, on 2026-12-23:
 
 | Page                     | First time                     | For the next 5 minutes |
 | ------------------------ | ------------------------------ | ---------------------- |
-| Performance, 30 days     | 6 seconds                      | at once                |
-| Performance, 90 days     | 14 seconds                     | at once                |
-| Journeys, Companies      | 4 seconds                      | at once                |
-| Landing pages, 30 days   | 3 seconds                      | at once                |
-| What goes where, 30 days | 8 seconds                      | at once                |
-| Everything else          | under 3 seconds, most far less |                        |
+| Performance, 30 days     | 3 seconds                      | at once                |
+| Performance, 90 days     | 6 seconds                      | at once                |
+| Journeys, Companies      | 1 to 2 seconds                 | at once                |
+| Landing pages, 30 days   | 1 second                       | at once                |
+| What goes where, 30 days | 5 to 7 seconds                 | at once                |
+| Everything else          | under 2 seconds, most far less |                        |
 
 A small shop's pages open in well under half a second. To measure a machine of your
 own, see [Contributing](../CONTRIBUTING.md#measure-its-speed).

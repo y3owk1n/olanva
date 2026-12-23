@@ -12,7 +12,7 @@ export async function reportingCurrency(tx: Tx, ws: string): Promise<Reporting> 
   const [r] = (
     await tx.execute<{ chosen: string | null; paid: string | null; spent: string | null }>(sql`
       select w.currency as chosen,
-        case when w.currency is null then (select upper(btrim(e.body->'properties'->>'currency')) from events e where e.workspace_id = w.id and e.name in ('Order Completed', 'Deal Won') and btrim(e.body->'properties'->>'currency') ~ '^[A-Za-z]{3}$' group by 1 order by count(*) desc, 1 limit 1) end as paid,
+        case when w.currency is null then (select e.paid_in from events e where e.workspace_id = w.id and e.name in ('Order Completed', 'Deal Won') and e.paid_in ~ '^[A-Z]{3}$' group by 1 order by count(*) desc, 1 limit 1) end as paid,
         case when w.currency is null then (select a.currency from ad_costs a where a.workspace_id = w.id group by 1 order by sum(a.spend) desc, 1 limit 1) end as spent
       from workspaces w where w.id = ${ws}`)
   ).rows;

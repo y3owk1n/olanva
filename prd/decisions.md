@@ -1400,3 +1400,30 @@ A link should carry the ad's id. A name can be shared by two ads, and Meta keeps
 first published with. Names still count, as many links already have them, unless two ads share one.
 
 Asking by ad is far more than asking by campaign, so it goes a week at a time and picks up where it stopped.
+
+## D74. An event's facts are kept beside it, and the workspace is asked for once
+
+With five million events, Performance took over five seconds and Journeys nearly eight. Now they take three
+and one, and most other reports half what they did. Two things made nearly every
+report slow, and neither was the counting.
+
+Reports opened each event's whole body to read when it happened, what was paid and in what. Postgres now
+works those out as an event is written, into columns of its own, and one index holds all a chart needs. They
+are generated columns, so no code fills them, they can't disagree with the event, and erasing it erases them.
+A rule for a time or an amount is one SQL function (`0072_event_facts.sql`), where it was written out in
+several reports.
+
+Row-level security asked which workspace this is for every row it passed. It is now asked once for each
+query. `ol_isolate` puts that rule on a table, so a new one takes a line and not five.
+
+The first change needs the events table written once more as an install is upgraded, about a minute and a half
+for five million events, with everything stopped.
+
+Why not a table of facts filled by the router, as visits are (D47): a visit is made of many events, and these
+are each about one. A second table would have to be kept in step when people are joined, erased or replayed.
+
+Storing an event takes Postgres about 30 microseconds more. All its work for one takes about 15% less, as
+the workspace is asked for less there too.
+
+Tried and left out: reading the visits once into a table for the page, which took as long as it saved, and
+letting Postgres use a second processor, which gave nothing on a small server.

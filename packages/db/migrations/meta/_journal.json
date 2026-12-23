@@ -505,6 +505,13 @@
       "when": 1798022942958,
       "tag": "0071_ad_splits",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1798025163106,
+      "tag": "0072_event_facts",
+      "breakpoints": true
     }
   ]
 }

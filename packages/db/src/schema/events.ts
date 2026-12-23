@@ -8,6 +8,7 @@ import {
   index,
   integer,
   jsonb,
+  numeric,
   pgTable,
   primaryKey,
   text,
@@ -101,6 +102,13 @@ export const events = pgTable(
     // D25: this copy is the one of its event id a rollup counted (B176 pairs send two).
     counted: boolean().notNull().default(false),
     body: jsonb().$type<Record<string, unknown>>().notNull(),
+    // What reports ask of an event, worked out by Postgres from the body as it is written, so a report never
+    // opens the body and the two can't disagree (D74). When it happened, what was paid and in which currency
+    // by its own word, and what the goods cost.
+    happened: timestamp({ withTimezone: true }).generatedAlwaysAs(sql`ol_happened(body, received_at)`),
+    paid: numeric().generatedAlwaysAs(sql`ol_paid(body->'properties')`),
+    paidIn: text().generatedAlwaysAs(sql`ol_paid_in(body->'properties')`),
+    cost: numeric().generatedAlwaysAs(sql`ol_cost(body->'properties')`),
   },
   (t) => [
     uniqueIndex().on(t.workspaceId, t.sourceId, t.eventId),
@@ -108,8 +116,11 @@ export const events = pgTable(
     index().on(t.workspaceId, t.eventId),
     index().on(t.workspaceId, t.anonymousId),
     index().on(t.workspaceId, t.userId),
-    // One event's over some days, as every chart reads.
-    index().on(t.workspaceId, t.name, t.receivedAt),
+    // One event's over some days, as every chart reads. Its migration adds the facts above to it (INCLUDE,
+    // which Drizzle can't say), so a chart needs nothing but this index.
+    index()
+      .on(t.workspaceId, t.name, t.receivedAt)
+      .where(sql`${t.name} is not null`),
     index().on(t.workspaceId, t.receivedAt),
     // Pruning, across workspaces.
     index().on(t.receivedAt),

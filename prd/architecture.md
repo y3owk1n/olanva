@@ -707,5 +707,5 @@ the long term record. Both index `anonymous_id` and `user_id` so erasure
 (step 9) can find a person's rows.
 
 Every table above carries `workspace_id` and has a row-level security
-policy (D22), save those marked as the whole instance's. Ingest, api and worker scale horizontally. Workers coordinate
+policy (D22), put there by `ol_isolate`, save those marked as the whole instance's. Ingest, api and worker scale horizontally. Workers coordinate
 only through Postgres locks and leases (D45).
