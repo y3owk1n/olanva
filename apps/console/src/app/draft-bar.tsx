@@ -1,3 +1,4 @@
+import type { DraftPreview as Preview, PreviewSide as Side } from "@olanva/api-types";
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
@@ -526,16 +527,6 @@ function Bar({ onPublished }: { onPublished: (version: number, items: string[]) 
     </section>
   );
 }
-
-type Side = { skip: string } | { payload: unknown; issues: { field: string; message: string }[] } | null;
-type Preview = {
-  destinations: {
-    name: string;
-    module: string;
-    issues: number;
-    events: { eventId: string; event: string; published: Side; draft: Side }[];
-  }[];
-};
 
 const shown = (s: Side) =>
   s === null ? "Not sent" : "skip" in s ? `Held back, ${heldBecause(s.skip)}` : JSON.stringify(s.payload, null, 2);

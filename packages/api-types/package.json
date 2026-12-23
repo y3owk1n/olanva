@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@olanva/config": "workspace:*",
+    "@olanva/insights": "workspace:*",
     "@olanva/plugin-kit": "workspace:*"
   }
 }

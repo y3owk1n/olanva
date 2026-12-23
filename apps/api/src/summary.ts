@@ -1,3 +1,4 @@
+import type { WeeklySummary } from "@olanva/api-types";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -6,7 +7,7 @@ import { summaries } from "@olanva/db";
 import { chatOf, nextWeekly, summaryOf } from "@olanva/insights";
 import { audit } from "./audit.js";
 import { body } from "./body.js";
-import { ApiError, need, type ApiDeps, type Env } from "./context.js";
+import { answer, ApiError, need, type ApiDeps, type Env } from "./context.js";
 import { timeZone } from "./insights.js";
 
 const shown = {
@@ -29,13 +30,19 @@ export function summaryRoutes(deps: ApiDeps) {
     const ws = c.get("member").workspaceId;
     const tz = timeZone(c.req.query("tz") ?? "UTC");
     return c.json(
-      await c.get("ws")(async (tx) => {
-        const [row] = await tx.select(shown).from(summaries).where(eq(summaries.workspaceId, ws));
-        return {
-          summary: row ?? null,
-          preview: await summaryOf(tx, ws, { now: deps.now().getTime(), tz: row?.tz ?? tz, publicUrl: deps.publicUrl }),
-        };
-      }),
+      answer<WeeklySummary>(
+        await c.get("ws")(async (tx) => {
+          const [row] = await tx.select(shown).from(summaries).where(eq(summaries.workspaceId, ws));
+          return {
+            summary: row ?? null,
+            preview: await summaryOf(tx, ws, {
+              now: deps.now().getTime(),
+              tz: row?.tz ?? tz,
+              publicUrl: deps.publicUrl,
+            }),
+          };
+        }),
+      ),
     );
   });
   w.put("/summary", async (c) => {

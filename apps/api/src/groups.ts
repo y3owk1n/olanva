@@ -45,8 +45,13 @@ export function groupRoutes(deps: ApiDeps) {
   const admin = (c: Context<Env>) => {
     if (!c.get("actor").instanceAdmin) throw new ApiError(403, "only an instance admin changes groups");
   };
-  const note = (c: Context<Env>, tx: Tx, action: string, target: string, detail?: unknown) =>
-    logged(tx, { at: deps.now(), actor: c.get("actor").email, action, target, detail });
+  const note = (
+    c: Context<Env>,
+    tx: Tx,
+    action: string,
+    target: string,
+    detail?: Record<string, unknown> | undefined,
+  ) => logged(tx, { at: deps.now(), actor: c.get("actor").email, action, target, detail });
   // Held, so two changes at once can't leave a workspace with no owner.
   const find = async (c: Context<Env>, tx: Tx) => {
     const id = c.req.param("id") ?? "";

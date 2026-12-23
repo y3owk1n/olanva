@@ -1,3 +1,4 @@
+import type { MatchPair as Pair, Tie, Matched, PersonId as Id } from "@olanva/api-types";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -22,24 +23,7 @@ import { money } from "@/lib/insights";
 import { cn } from "@/lib/utils";
 import { showError, useWorkspace } from "@/lib/workspace";
 
-export type Id = { type: string; value: string };
-export type Matched = {
-  id: string;
-  name: string | null;
-  email: string | null;
-  phone: string | null;
-  userId: string | null;
-  emails: string[];
-  browsers: number;
-  spent: number;
-  orders: number;
-  lastSeenAt: string | null;
-};
-type Pair = { currency: string | null; a?: Matched; b?: Matched };
-export type Tie = Id & {
-  at: string;
-  by: { eventId: string; type: string; name: string | null; source: string } | null;
-};
+export type { Tie, Matched, PersonId as Id } from "@olanva/api-types";
 
 export const called = (p: Pick<Matched, "name" | "email" | "phone" | "userId">) =>
   p.name ?? p.email ?? p.phone ?? p.userId ?? "Someone";

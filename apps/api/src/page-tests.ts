@@ -1,3 +1,4 @@
+import type { PageTest } from "@olanva/api-types";
 import { and, desc, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -5,7 +6,7 @@ import { pageTests, shortLinks, workspaces, type Tx } from "@olanva/db";
 import { testOf } from "@olanva/insights";
 import { audit } from "./audit.js";
 import { body } from "./body.js";
-import { ApiError, need, type ApiDeps, type Env } from "./context.js";
+import { answer, ApiError, need, type ApiDeps, type Env } from "./context.js";
 import { addLink } from "./links.js";
 
 const page = z.url({ protocol: /^https?$/ }).max(2000);
@@ -26,39 +27,41 @@ export function pageTestRoutes(deps: ApiDeps) {
   w.get("/page-tests", async (c) => {
     const ws = c.get("member").workspaceId;
     return c.json(
-      await c.get("ws")(async (tx) => {
-        const rows = await tx
-          .select({ t: pageTests, code: shortLinks.code, base: shortLinks.base })
-          .from(pageTests)
-          .innerJoin(shortLinks, eq(shortLinks.id, pageTests.linkId))
-          .where(eq(pageTests.workspaceId, ws))
-          .orderBy(desc(pageTests.startedAt))
-          .limit(20);
-        const tests = [];
-        for (const { t, code, base } of rows) {
-          const r = await testOf(tx, ws, {
-            code,
-            side: t.side,
-            from: t.startedAt.getTime(),
-            to: (t.endedAt ?? deps.now()).getTime(),
-          });
-          tests.push({
-            id: t.id,
-            name: t.name,
-            url: `${base}/l/${code}`,
-            side: t.side,
-            startedAt: t.startedAt,
-            endedAt: t.endedAt,
-            kept: t.kept,
-            state: r.state,
-            chance: r.chance,
-            currency: r.currency,
-            a: { url: t.a, ...r.a },
-            b: { url: t.b, ...r.b },
-          });
-        }
-        return { tests };
-      }),
+      answer<{ tests: PageTest[] }>(
+        await c.get("ws")(async (tx) => {
+          const rows = await tx
+            .select({ t: pageTests, code: shortLinks.code, base: shortLinks.base })
+            .from(pageTests)
+            .innerJoin(shortLinks, eq(shortLinks.id, pageTests.linkId))
+            .where(eq(pageTests.workspaceId, ws))
+            .orderBy(desc(pageTests.startedAt))
+            .limit(20);
+          const tests = [];
+          for (const { t, code, base } of rows) {
+            const r = await testOf(tx, ws, {
+              code,
+              side: t.side,
+              from: t.startedAt.getTime(),
+              to: (t.endedAt ?? deps.now()).getTime(),
+            });
+            tests.push({
+              id: t.id,
+              name: t.name,
+              url: `${base}/l/${code}`,
+              side: t.side,
+              startedAt: t.startedAt,
+              endedAt: t.endedAt,
+              kept: t.kept,
+              state: r.state,
+              chance: r.chance,
+              currency: r.currency,
+              a: { url: t.a, ...r.a },
+              b: { url: t.b, ...r.b },
+            });
+          }
+          return { tests };
+        }),
+      ),
     );
   });
   w.post("/page-tests", async (c) => {

@@ -1,3 +1,4 @@
+import type { ImportDone, ImportPreview } from "@olanva/api-types";
 import { and, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -9,7 +10,7 @@ import { importSpec, parseCsv, readingOf, rowEvent, type ImportSpec, type RowIss
 import type { SourceEvent } from "@olanva/plugin-kit";
 import { audit } from "./audit.js";
 import { body } from "./body.js";
-import { ApiError, need, type ApiDeps, type Env } from "./context.js";
+import { answer, ApiError, need, type ApiDeps, type Env } from "./context.js";
 import { published } from "./drafts.js";
 import { adTools, knownPeople } from "./offline.js";
 
@@ -119,25 +120,27 @@ export function importRoutes(deps: ApiDeps) {
     const match = await matched(c.get("ws"), m.workspaceId, config, rows, deps.now());
     const events = rows.flatMap((r) => (r.blocked ? [] : [r.event!]));
     const times = events.flatMap((e) => (e.timestamp ? [e.timestamp] : [])).sort();
-    return c.json({
-      // B264: how many are about someone known, whose ads they clicked, and which ad tools would
-      // refuse them as too old.
-      match: {
-        known: match.filter((k) => k.profile).length,
-        clicked: match.filter((k) => k.clicks.length).length,
-        clicks: tally(match.flatMap((k) => k.clicks)),
-      },
-      tools: adTools(deps, config, events, deps.now(), b.spec.source),
-      from: times[0] ?? null,
-      to: times.at(-1) ?? null,
-      ...(await c.get("ws")((tx) => worthOf(tx, m.workspaceId, events, deps.now()))),
-      columns: header,
-      // A date that reads two ways, for a person to settle before it goes in (B270).
-      ask,
-      total: rows.length,
-      blocked: rows.filter((r) => r.blocked).length,
-      rows: rows.slice(0, SHOWN).map((r) => ({ line: r.line, event: r.event ?? null, issues: r.issues })),
-    });
+    return c.json(
+      answer<ImportPreview>({
+        // B264: how many are about someone known, whose ads they clicked, and which ad tools would
+        // refuse them as too old.
+        match: {
+          known: match.filter((k) => k.profile).length,
+          clicked: match.filter((k) => k.clicks.length).length,
+          clicks: tally(match.flatMap((k) => k.clicks)),
+        },
+        tools: adTools(deps, config, events, deps.now(), b.spec.source),
+        from: times[0] ?? null,
+        to: times.at(-1) ?? null,
+        ...(await c.get("ws")((tx) => worthOf(tx, m.workspaceId, events, deps.now()))),
+        columns: header,
+        // A date that reads two ways, for a person to settle before it goes in (B270).
+        ask,
+        total: rows.length,
+        blocked: rows.filter((r) => r.blocked).length,
+        rows: rows.slice(0, SHOWN).map((r) => ({ line: r.line, event: r.event ?? null, issues: r.issues })),
+      }),
+    );
   });
 
   w.post("/imports", async (c) => {
@@ -206,14 +209,16 @@ export function importRoutes(deps: ApiDeps) {
         basis: b.spec.basis ?? null,
       });
     });
-    return c.json({
-      imported: rows.length - skipped,
-      skipped,
-      problems: rows
-        .filter((r) => r.blocked)
-        .slice(0, 20)
-        .map((r) => ({ line: r.line, issues: r.issues })),
-    });
+    return c.json(
+      answer<ImportDone>({
+        imported: rows.length - skipped,
+        skipped,
+        problems: rows
+          .filter((r) => r.blocked)
+          .slice(0, 20)
+          .map((r) => ({ line: r.line, issues: r.issues })),
+      }),
+    );
   });
 
   return w;

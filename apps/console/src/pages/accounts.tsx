@@ -1,3 +1,4 @@
+import type { Account, LogEntry as Entry } from "@olanva/api-types";
 import { useState, type FormEvent } from "react";
 import { Navigate } from "react-router";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -34,29 +35,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { call, get } from "@/lib/api";
 import { ago, plural, when } from "@/lib/format";
 import { Failed, showError, useMe } from "@/lib/workspace";
-
-type Account = {
-  id: string;
-  email: string;
-  name: string;
-  admin: boolean;
-  enabled: boolean;
-  twoStep: boolean;
-  password: boolean;
-  company: boolean;
-  lastSeenAt: string | null;
-  sessions: number;
-  workspaces: { id: string; name: string; role: string }[];
-};
-type Entry = {
-  id: number;
-  at: string;
-  actor: string | null;
-  action: string;
-  target: string | null;
-  ip: string | null;
-  detail: Record<string, unknown> | null;
-};
 
 // B299, B300: who can use this Olanva, and what was done to it. For whoever runs it.
 export function Accounts() {

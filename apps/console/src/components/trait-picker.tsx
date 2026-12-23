@@ -1,3 +1,4 @@
+import type { KnownTrait } from "@olanva/api-types";
 import { useState } from "react";
 import { Check, ChevronsUpDown } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
@@ -10,8 +11,6 @@ import { traitName } from "@/lib/rule-words";
 import { cn } from "@/lib/utils";
 import { useWorkspace } from "@/lib/workspace";
 
-// values: the few a trait has, when it has only a few.
-type KnownTrait = { name: string; people: number; values: string[] | null };
 export function useTraits() {
   const { path } = useWorkspace();
   return useQuery({

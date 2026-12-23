@@ -1,3 +1,5 @@
+import { answer, type Unsent } from "./context.js";
+import type { Attention } from "@olanva/api-types";
 import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { connectors } from "@olanva/catalogue";
@@ -11,17 +13,6 @@ const DAY = 86_400_000;
 const WARN = 10 * DAY;
 
 // B274: what someone has to do something about, worst first. Each is gone once it is put right.
-export type Attention =
-  | { kind: "alert"; message: string; at: Date }
-  | { kind: "source"; id: string; name: string; title: string; costs: boolean; error: string }
-  | { kind: "failed"; destination: string; title: string; events: number }
-  | { kind: "warehouse"; destination: string; title: string; error: string }
-  | { kind: "audience"; audience: string; title: string; error: string }
-  | { kind: "site"; id: string; name: string; origin: string }
-  | { kind: "costs"; platform: string; day: string }
-  // Its key ends by itself on this day. Where to renew it: a source by its id, or a destination by its name.
-  | { kind: "expiring"; title: string; day: string; days: number; source?: string; destination?: string };
-
 // shop.example.com and www.example.com are example.com's. A country's own endings count as one word more.
 const domainOf = (origin: string) => {
   const words = new URL(origin).hostname.split(".");
@@ -30,7 +21,7 @@ const domainOf = (origin: string) => {
     .join(".");
 };
 
-async function attention(tx: Tx, ws: string, deps: ApiDeps): Promise<Attention[]> {
+async function attention(tx: Tx, ws: string, deps: ApiDeps): Promise<Unsent<Attention>[]> {
   const now = deps.now().getTime();
   const { config } = await published(tx, ws);
   const title = (d: string) => deps.catalogue[config.destinations[d]?.module ?? ""]?.title ?? d;
@@ -92,7 +83,7 @@ async function attention(tx: Tx, ws: string, deps: ApiDeps): Promise<Attention[]
     .select({ id: sources.id, module: sources.module, connection: sources.connection })
     .from(sources)
     .where(and(eq(sources.workspaceId, ws), isNotNull(sources.connection)));
-  const expiring: Attention[] = [
+  const expiring: Unsent<Attention>[] = [
     ...apps.flatMap((s) => {
       const m = connectors[s.module ?? ""];
       const e = ends(s.connection, m?.secretDays);
@@ -146,7 +137,11 @@ async function attention(tx: Tx, ws: string, deps: ApiDeps): Promise<Attention[]
 export function attentionRoutes(deps: ApiDeps) {
   const w = new Hono<Env>();
   w.get("/attention", async (c) =>
-    c.json({ items: await c.get("ws")((tx) => attention(tx, c.get("member").workspaceId, deps)) }),
+    c.json(
+      answer<{ items: Attention[] }>({
+        items: await c.get("ws")((tx) => attention(tx, c.get("member").workspaceId, deps)),
+      }),
+    ),
   );
   return w;
 }

@@ -1,3 +1,4 @@
+import type { AdCosts, CostPreview } from "@olanva/api-types";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -7,7 +8,7 @@ import { amountOf, channelOfAds, costSpec, PLATFORMS, readCosts, spread, type Co
 import { connectors } from "@olanva/catalogue";
 import { audit } from "./audit.js";
 import { body } from "./body.js";
-import { ApiError, need, type ApiDeps, type Env } from "./context.js";
+import { answer, ApiError, need, type ApiDeps, type Env } from "./context.js";
 
 const DAY = 86_400_000;
 const iso = (at: number) => new Date(at).toISOString().slice(0, 10);
@@ -135,38 +136,40 @@ export function adCostRoutes(deps: ApiDeps) {
       ).rows;
       return { currency, spent, connected, added };
     });
-    return c.json({
-      currency: out.currency,
-      platforms: PLATFORMS.map((platform) => {
-        const mine = out.spent.filter((r) => r.platform === platform);
-        const module = Object.values(connectors).find((m) => m.kind === "costs" && m.platform === platform);
-        const last = (rows: typeof mine) =>
-          rows
-            .map((r) => r.to)
-            .sort()
-            .at(-1) ?? null;
-        return {
-          platform,
-          // The connector that reads it hourly, when there is one.
-          module: module?.name ?? null,
-          accounts: out.connected
-            .filter((s) => s.module === module?.name)
-            .map((s) => ({
-              id: s.id,
-              name: s.name,
-              readAt: s.at ? new Date(s.at).toISOString() : null,
-              error: s.error,
-            })),
-          spend: mine.reduce((n, r) => n + (r.value ?? 0), 0),
-          unrated: mine
-            .filter((r) => r.amount && r.value === null)
-            .map((r) => ({ currency: r.currency, amount: r.amount })),
-          // The last day a file or a person gave a cost for.
-          added: last(mine.filter((r) => r.file)),
-        };
+    return c.json(
+      answer<AdCosts>({
+        currency: out.currency,
+        platforms: PLATFORMS.map((platform) => {
+          const mine = out.spent.filter((r) => r.platform === platform);
+          const module = Object.values(connectors).find((m) => m.kind === "costs" && m.platform === platform);
+          const last = (rows: typeof mine) =>
+            rows
+              .map((r) => r.to)
+              .sort()
+              .at(-1) ?? null;
+          return {
+            platform,
+            // The connector that reads it hourly, when there is one.
+            module: module?.name ?? null,
+            accounts: out.connected
+              .filter((s) => s.module === module?.name)
+              .map((s) => ({
+                id: s.id,
+                name: s.name,
+                readAt: s.at ? new Date(s.at).toISOString() : null,
+                error: s.error,
+              })),
+            spend: mine.reduce((n, r) => n + (r.value ?? 0), 0),
+            unrated: mine
+              .filter((r) => r.amount && r.value === null)
+              .map((r) => ({ currency: r.currency, amount: r.amount })),
+            // The last day a file or a person gave a cost for.
+            added: last(mine.filter((r) => r.file)),
+          };
+        }),
+        added: out.added,
       }),
-      added: out.added,
-    });
+    );
   });
 
   w.post("/spend/preview", async (c) => {
@@ -174,50 +177,52 @@ export function adCostRoutes(deps: ApiDeps) {
     need(m, "edit");
     const b = await body(c.req.raw, request);
     return c.json(
-      await c.get("ws")(async (tx) => {
-        const { currency } = await reportingCurrency(tx, m.workspaceId);
-        // A file that names no currency is likely in the workspace's own, and the page says so.
-        const f = readCosts(b.csv, { ...b.spec, currency: b.spec.currency ?? currency ?? undefined });
-        const ready = !f.needs.length;
-        const rows = ready ? f.rows : [];
-        const days = [...new Set(rows.map((r) => r.day))].sort();
-        const sums = ready ? await worth(tx, m.workspaceId, rows, currency) : [];
-        const by = new Map<string, { campaign: string; amounts: Record<string, number>; clicks: number }>();
-        for (const r of f.rows) {
-          const x =
-            by.get(r.campaignId) ??
-            by.set(r.campaignId, { campaign: r.campaign, amounts: {}, clicks: 0 }).get(r.campaignId)!;
-          x.amounts[r.currency] = (x.amounts[r.currency] ?? 0) + r.spend;
-          x.clicks += r.clicks;
-        }
-        const total: Record<string, number> = {};
-        for (const r of f.rows) total[r.currency] = (total[r.currency] ?? 0) + r.spend;
-        const most = (x: { amounts: Record<string, number> }) => Math.max(...Object.values(x.amounts));
-        return {
-          header: f.header,
-          columns: f.columns,
-          needs: f.needs,
-          ask: f.ask,
-          currency: f.currency,
-          said: f.said,
-          total: Object.entries(total).map(([cur, amount]) => ({ currency: cur, amount })),
-          campaigns: [...by.values()]
-            .sort((a, z_) => most(z_) - most(a))
-            .slice(0, 5)
-            .map((x) => ({
-              campaign: x.campaign,
-              amount: most(x),
-              clicks: Math.round(x.clicks),
-              currency: Object.entries(x.amounts).sort((p, q) => q[1] - p[1])[0]![0],
-            })),
-          campaignCount: by.size,
-          series: sums.map((s) => ({ day: s.day, amount: s.value ?? s.amount })),
-          unrated: [...new Set(sums.filter((s) => s.value === null && s.amount).map((s) => s.currency))],
-          skipped: f.skipped.slice(0, 20),
-          skippedCount: f.skipped.length,
-          covered: (await covered(tx, m.workspaceId, b.spec.platform, days)).length,
-        };
-      }),
+      answer<CostPreview>(
+        await c.get("ws")(async (tx) => {
+          const { currency } = await reportingCurrency(tx, m.workspaceId);
+          // A file that names no currency is likely in the workspace's own, and the page says so.
+          const f = readCosts(b.csv, { ...b.spec, currency: b.spec.currency ?? currency ?? undefined });
+          const ready = !f.needs.length;
+          const rows = ready ? f.rows : [];
+          const days = [...new Set(rows.map((r) => r.day))].sort();
+          const sums = ready ? await worth(tx, m.workspaceId, rows, currency) : [];
+          const by = new Map<string, { campaign: string; amounts: Record<string, number>; clicks: number }>();
+          for (const r of f.rows) {
+            const x =
+              by.get(r.campaignId) ??
+              by.set(r.campaignId, { campaign: r.campaign, amounts: {}, clicks: 0 }).get(r.campaignId)!;
+            x.amounts[r.currency] = (x.amounts[r.currency] ?? 0) + r.spend;
+            x.clicks += r.clicks;
+          }
+          const total: Record<string, number> = {};
+          for (const r of f.rows) total[r.currency] = (total[r.currency] ?? 0) + r.spend;
+          const most = (x: { amounts: Record<string, number> }) => Math.max(...Object.values(x.amounts));
+          return {
+            header: f.header,
+            columns: f.columns,
+            needs: f.needs,
+            ask: f.ask,
+            currency: f.currency,
+            said: f.said,
+            total: Object.entries(total).map(([cur, amount]) => ({ currency: cur, amount })),
+            campaigns: [...by.values()]
+              .sort((a, z_) => most(z_) - most(a))
+              .slice(0, 5)
+              .map((x) => ({
+                campaign: x.campaign,
+                amount: most(x),
+                clicks: Math.round(x.clicks),
+                currency: Object.entries(x.amounts).sort((p, q) => q[1] - p[1])[0]![0],
+              })),
+            campaignCount: by.size,
+            series: sums.map((s) => ({ day: s.day, amount: s.value ?? s.amount })),
+            unrated: [...new Set(sums.filter((s) => s.value === null && s.amount).map((s) => s.currency))],
+            skipped: f.skipped.slice(0, 20),
+            skippedCount: f.skipped.length,
+            covered: (await covered(tx, m.workspaceId, b.spec.platform, days)).length,
+          };
+        }),
+      ),
     );
   });
 

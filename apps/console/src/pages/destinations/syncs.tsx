@@ -1,3 +1,4 @@
+import type { WarehouseHealth } from "@olanva/api-types";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { Link } from "react-router";
@@ -9,14 +10,6 @@ import { Label } from "@/components/ui/label";
 import { type AudienceStatus, call, get } from "@/lib/api";
 import { count, when } from "@/lib/format";
 import { showError, useWorkspace } from "@/lib/workspace";
-
-type WarehouseHealth = {
-  newestHour: string | null;
-  waiting: number;
-  failed: number;
-  loaded: { events: number; erased: number; blocked: number; noConsent: number };
-  lastError: string | null;
-};
 
 // B115: the audiences synced here, with what the vendor last reported.
 export function SyncedAudiences({ name }: { name: string }) {

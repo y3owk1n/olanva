@@ -1,3 +1,5 @@
+import { answer } from "./context.js";
+import type { Offline } from "@olanva/api-types";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { identifiersOf, identityRules, route, type Config } from "@olanva/config";
@@ -186,21 +188,23 @@ export function offlineRoutes(deps: ApiDeps) {
     const sum = (k: "n" | "known" | "clicked") => rows.rows.reduce((n, r) => n + r[k], 0);
     const places = new Map<string, number>();
     for (const r of rows.rows) places.set(r.place, (places.get(r.place) ?? 0) + r.n);
-    return c.json({
-      days: CLICK_DAYS,
-      sales: sum("n"),
-      known: sum("known"),
-      clicked: sum("clicked"),
-      // In what the workspace reports in, each at the rate of its day. unrated has none (D39).
-      currency,
-      value: rows.rows.reduce((n, r) => n + (r.worth ?? 0), 0),
-      unrated: rows.rows
-        .filter((r) => r.value && r.worth === null)
-        .map((r) => ({ currency: r.currency, amount: r.value })),
-      places: [...places].map(([place, n]) => ({ place, n })),
-      tools,
-      files,
-    });
+    return c.json(
+      answer<Offline>({
+        days: CLICK_DAYS,
+        sales: sum("n"),
+        known: sum("known"),
+        clicked: sum("clicked"),
+        // In what the workspace reports in, each at the rate of its day. unrated has none (D39).
+        currency,
+        value: rows.rows.reduce((n, r) => n + (r.worth ?? 0), 0),
+        unrated: rows.rows
+          .filter((r) => r.value && r.worth === null)
+          .map((r) => ({ currency: r.currency, amount: r.value })),
+        places: [...places].map(([place, n]) => ({ place, n })),
+        tools,
+        files,
+      }),
+    );
   });
   return w;
 }

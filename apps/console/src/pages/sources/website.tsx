@@ -1,3 +1,4 @@
+import type { SiteCheck } from "@olanva/api-types";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, RefreshCw, TriangleAlert, X } from "lucide-react";
 import { type FormEvent, useState } from "react";
@@ -143,8 +144,6 @@ export function Addresses({ source }: { source: Source }) {
     </Panel>
   );
 }
-
-type SiteCheck = { origins: { origin: string; loads: boolean; tag: boolean; forward: boolean }[] };
 
 const hostOf = (o: string) => o.replace(/^https?:\/\//, "");
 

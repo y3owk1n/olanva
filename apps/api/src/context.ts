@@ -88,7 +88,7 @@ export function need(m: Member, action: keyof typeof CAN): void {
 
 // What a route answers with, held to the shape the console reads it as (D72). A date becomes text on its
 // way, and what is undefined is left out.
-type Unsent<T> = T extends string
+export type Unsent<T> = T extends string
   ? string extends T
     ? string | Date
     : T

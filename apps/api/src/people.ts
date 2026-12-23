@@ -1,3 +1,4 @@
+import type { MatchPair, Matching, Tie } from "@olanva/api-types";
 import { joinPeople, keepApart, splitPerson, type Split } from "@olanva/people";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
@@ -6,7 +7,7 @@ import { ID_TYPE } from "@olanva/config";
 import { events, sources, type Tx } from "@olanva/db";
 import { reportingCurrency } from "@olanva/insights";
 import { audit } from "./audit.js";
-import { ApiError, need, type ApiDeps, type Env } from "./context.js";
+import { answer, ApiError, need, type ApiDeps, type Env } from "./context.js";
 import { published } from "./drafts.js";
 import { body } from "./body.js";
 import { kept, labels, MONEY } from "./profiles.js";
@@ -154,7 +155,7 @@ export function peopleRoutes(deps: ApiDeps) {
         alike: shown.map((p) => ({ why: p.why, a: people.get(p.a)!, b: people.get(p.b)! })),
       };
     });
-    return c.json(out);
+    return c.json(answer<Matching>(out));
   });
 
   // Two people side by side, before joining them.
@@ -164,7 +165,7 @@ export function peopleRoutes(deps: ApiDeps) {
     const q = pair.safeParse(c.req.query());
     if (!q.success) throw new ApiError(400, "give two profiles, as ?a= and ?b=");
     const { currency, people } = await c.get("ws")((tx) => cards(tx, ws, [q.data.a, q.data.b]));
-    return c.json({ currency, a: people.get(q.data.a), b: people.get(q.data.b) });
+    return c.json(answer<MatchPair>({ currency, a: people.get(q.data.a), b: people.get(q.data.b) }));
   });
 
   w.post("/matching/join", async (c) => {
@@ -287,7 +288,7 @@ export function peopleRoutes(deps: ApiDeps) {
         by: found.find((e) => e.eventId === i.event_id) ?? null,
       }));
     });
-    return c.json({ ties: rows });
+    return c.json(answer<{ ties: Tie[] }>({ ties: rows }));
   });
   return w;
 }

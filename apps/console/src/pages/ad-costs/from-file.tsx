@@ -1,3 +1,4 @@
+import type { CostPreview as Preview, CostRole as Role } from "@olanva/api-types";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, CircleCheck, FileSpreadsheet, TriangleAlert, Upload } from "lucide-react";
 import { useRef, useState } from "react";
@@ -15,26 +16,9 @@ import { money } from "@/lib/insights";
 import { cn } from "@/lib/utils";
 import { showError, useWorkspace } from "@/lib/workspace";
 import { Period } from "@/pages/ad-costs/period";
-import { type Amount, Bars, days, lastMonth, named, textOf } from "@/pages/ad-costs/shared";
+import { Bars, days, lastMonth, named, textOf } from "@/pages/ad-costs/shared";
 
-type Role = "campaign" | "cost" | "day" | "until" | "id" | "currency" | "clicks" | "impressions";
-
-export type Preview = {
-  header: string[];
-  columns: Partial<Record<Role, string>>;
-  needs: ("campaign" | "cost" | "period" | "currency" | "dates")[];
-  ask: string | null;
-  currency: string | null;
-  said: boolean;
-  total: Amount[];
-  campaigns: { campaign: string; amount: number; clicks: number; currency: string }[];
-  campaignCount: number;
-  series: { day: string; amount: number }[];
-  unrated: string[];
-  skipped: { line: number; why: string }[];
-  skippedCount: number;
-  covered: number;
-};
+export type { CostPreview as Preview } from "@olanva/api-types";
 
 const COLUMNS: { id: Role; label: string }[] = [
   { id: "campaign", label: "Campaign" },

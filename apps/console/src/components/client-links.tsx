@@ -1,3 +1,4 @@
+import type { Share } from "@olanva/api-types";
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link as LinkIcon } from "lucide-react";
@@ -19,18 +20,6 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { call, get } from "@/lib/api";
 import { ago } from "@/lib/format";
 import { showError, useWorkspace } from "@/lib/workspace";
-
-type Share = {
-  id: string;
-  name: string;
-  url: string;
-  spend: boolean;
-  site: string | null;
-  until: string | null;
-  createdBy: string;
-  seenAt: string | null;
-  over: boolean;
-};
 
 // B323: Performance for a client or a boss who has no account, by a link that can be turned off.
 export function ClientLinks() {

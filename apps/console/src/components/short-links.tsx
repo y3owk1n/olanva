@@ -1,3 +1,4 @@
+import type { ShortLink } from "@olanva/api-types";
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { MoreHorizontal } from "lucide-react";
@@ -17,15 +18,6 @@ import { call, get } from "@/lib/api";
 import { count } from "@/lib/format";
 import { can, showError, useWorkspace } from "@/lib/workspace";
 
-type ShortLink = {
-  id: string;
-  url: string;
-  name: string;
-  to: string;
-  createdAt: string;
-  clicks: number;
-  recent: number;
-};
 export function useShortLinks() {
   const { path } = useWorkspace();
   return useQuery({

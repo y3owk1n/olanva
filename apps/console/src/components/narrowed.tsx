@@ -1,3 +1,4 @@
+import type { SavedFilter as Saved } from "@olanva/api-types";
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bookmark, Check, ListFilter, X } from "lucide-react";
@@ -14,7 +15,6 @@ import { call, get } from "@/lib/api";
 import { FACTS, factName, type Fact, type Only } from "@/lib/insights";
 import { can, showError, useWorkspace } from "@/lib/workspace";
 
-type Saved = { id: string; name: string; only: Only };
 const same = (a: Only, b: Only) =>
   JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
 

@@ -1,3 +1,4 @@
+import type { PageTest, TestArm as Arm } from "@olanva/api-types";
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Hourglass, Trophy, X } from "lucide-react";
@@ -22,22 +23,6 @@ import { ago, count, plural } from "@/lib/format";
 import { money, percent, share, type LandingPage, type Side } from "@/lib/insights";
 import { cn } from "@/lib/utils";
 import { can, showError, useWorkspace } from "@/lib/workspace";
-
-type Arm = { url: string; visitors: number; did: number; sales: number };
-type PageTest = {
-  id: string;
-  name: string;
-  url: string;
-  side: Side;
-  startedAt: string;
-  endedAt: string | null;
-  kept: "a" | "b" | null;
-  state: "early" | "close" | "a" | "b";
-  chance: number | null;
-  currency: string | null;
-  a: Arm;
-  b: Arm;
-};
 
 const bare = (url: string) => url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
 const rate = (x: Arm) => share(x.did, x.visitors);

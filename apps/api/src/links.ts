@@ -1,3 +1,4 @@
+import type { ShortLink } from "@olanva/api-types";
 import { randomInt } from "node:crypto";
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
@@ -5,7 +6,7 @@ import { z } from "zod";
 import { shortLinkDays, shortLinks, sources, type Tx } from "@olanva/db";
 import { audit } from "./audit.js";
 import { body } from "./body.js";
-import { ApiError, need, type ApiDeps, type Env } from "./context.js";
+import { answer, ApiError, need, type ApiDeps, type Env } from "./context.js";
 
 // No letters or digits that look alike, as people type them off a poster.
 const LETTERS = "abcdefghjkmnpqrstuvwxyz23456789";
@@ -75,7 +76,11 @@ export function linkRoutes(deps: ApiDeps) {
         .orderBy(desc(shortLinks.createdAt))
         .limit(500),
     );
-    return c.json({ links: rows.map(({ code: k, base, ...x }) => ({ ...x, url: `${base}/l/${k}` })) });
+    return c.json(
+      answer<{ links: ShortLink[] }>({
+        links: rows.map(({ code: k, base, ...x }) => ({ ...x, url: `${base}/l/${k}` })),
+      }),
+    );
   });
   w.post("/short-links", async (c) => {
     const m = c.get("member");

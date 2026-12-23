@@ -1,3 +1,4 @@
+import type { WeeklySummary as Answer, SummarySettings as Saved } from "@olanva/api-types";
 import { useState, type FormEvent } from "react";
 import { CalendarClock, Check, Send } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -23,28 +24,6 @@ import { ago } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useAsked } from "@/lib/asked";
 import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
-
-type Saved = {
-  emails: string[];
-  webhookHint: string | null;
-  chat: "slack" | "discord" | null;
-  day: number;
-  hour: number;
-  tz: string;
-  nextAt: string;
-  asked: boolean;
-  lastSentAt: string | null;
-  lastResult: Record<string, string> | null;
-};
-type Section = {
-  side: string;
-  title: string | null;
-  headline: string | null;
-  figures: { label: string; value: string; moved: string | null }[];
-  notes: string[];
-  days: { day: string; value: number }[];
-};
-type Answer = { summary: Saved | null; preview: { workspace: string; period: string; sections: Section[] } };
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const CHAT = { slack: "Slack", discord: "Discord" };

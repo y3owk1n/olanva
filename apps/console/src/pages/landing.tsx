@@ -1,3 +1,4 @@
+import type { LandingChecked as Checked } from "@olanva/api-types";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { CircleAlert, CircleCheck, LayoutTemplate, Link2, MoreHorizontal, Plus, SearchCheck } from "lucide-react";
@@ -401,7 +402,6 @@ function Brought({ c, did, currency }: { c: Bringer; did: string; currency: stri
   );
 }
 
-type Checked = { loads: boolean; tag: boolean; forward: boolean };
 // What stands between a new page and its first visit, one thing at a time.
 function Setup({ p, again }: { p: LandingPage; again: () => Promise<unknown> }) {
   const { ws, path } = useWorkspace();

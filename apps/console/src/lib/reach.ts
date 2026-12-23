@@ -1,26 +1,9 @@
+import type { Reach, ReachCell as Cell } from "@olanva/api-types";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { get, type Destination, type Draft, type Module } from "@/lib/api";
 import { purposeLabel } from "@/lib/format";
 import { arrival, type Arrival } from "@/lib/tracking";
 import { useWorkspace } from "@/lib/workspace";
-
-// B263: what came in, and how much of it reached each destination.
-type Cell = {
-  event: string;
-  destination: string;
-  sent: number;
-  failed: number;
-  waiting: number;
-  unsure: number;
-  held: { purposes: string[] | null; why: string; n: number }[];
-  problem: { eventId: string; message: string | null; fix: string | null; at: string } | null;
-};
-type Reach = {
-  days: number;
-  events: { name: string; count: number; lastSeenAt: string }[];
-  cells: Cell[];
-  batches: { destination: string; through: string | null; error: string | null }[];
-};
 
 export const SPANS = { "1": "24 hours", "7": "7 days", "30": "30 days" };
 export function useReach(days: string = "7") {

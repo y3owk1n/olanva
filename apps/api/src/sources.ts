@@ -1,4 +1,4 @@
-import type { SourceHealth } from "@olanva/api-types";
+import type { SiteCheck, SourceHealth } from "@olanva/api-types";
 import { and, desc, eq, gte, isNull, ne, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -199,7 +199,7 @@ export function sourceRoutes(deps: ApiDeps) {
     const origins = await Promise.all(
       s.origins.slice(0, 20).map(async (origin) => ({ origin, ...(await look(deps, m.workspaceId, s, origin)) })),
     );
-    return c.json({ origins });
+    return c.json(answer<SiteCheck>({ origins }));
   });
   return w;
 }

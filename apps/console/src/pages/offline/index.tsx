@@ -1,3 +1,4 @@
+import type { Offline } from "@olanva/api-types";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, BadgeCheck, FileSpreadsheet, type LucideIcon, PencilLine, Plug } from "lucide-react";
 import { Link } from "react-router";
@@ -14,27 +15,6 @@ import { Failed, can, useWorkspace } from "@/lib/workspace";
 import { ByHand } from "@/pages/offline/by-hand";
 import { FromFile } from "@/pages/offline/from-file";
 import { PLACE } from "@/pages/offline/told";
-
-type Offline = {
-  days: number;
-  sales: number;
-  known: number;
-  clicked: number;
-  currency: string | null;
-  value: number;
-  unrated: { currency: string; amount: number }[];
-  places: { place: string; n: number }[];
-  tools: { destination: string; title: string; sent: number; failed: number; waiting: number; held: number }[];
-  files: {
-    id: string;
-    file: string | null;
-    event: string | null;
-    actor: string;
-    imported: number;
-    skipped: number;
-    createdAt: string;
-  }[];
-};
 
 // B264: what was sold off the site, from bringing it in to the ad tools that learned of it.
 export function OfflinePage() {

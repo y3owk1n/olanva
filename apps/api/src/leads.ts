@@ -1,3 +1,4 @@
+import type { Leads } from "@olanva/api-types";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -8,7 +9,7 @@ import { deriveEventId } from "@olanva/spec";
 import { LEADS_SHOWN, leadsOf, MARKED, markEvent, PASSING, STATUSES } from "@olanva/insights";
 import { audit } from "./audit.js";
 import { body } from "./body.js";
-import { ApiError, need, type ApiDeps, type Env } from "./context.js";
+import { answer, ApiError, need, type ApiDeps, type Env } from "./context.js";
 import { model, windowFor } from "./insights.js";
 import { CURRENCY } from "./money.js";
 import { labels } from "./profiles.js";
@@ -28,24 +29,26 @@ export function leadRoutes(deps: ApiDeps) {
     const status = z.enum(STATUSES).optional().catch(undefined).parse(q["status"]);
     const skip = Math.max(0, Math.min(100_000, Math.floor(Number(q["skip"] ?? 0)) || 0));
     return c.json(
-      await c.get("ws")(async (tx) => {
-        const r = await leadsOf(
-          tx,
-          await window(tx, ws, { days: q["days"], from: q["from"], to: q["to"], tz: q["tz"], view: "leads" }),
-          model(q),
-          { status, skip },
-        );
-        const ids = [
-          ...new Set(r.leads.flatMap((l) => (l.person && z.uuid().safeParse(l.person).success ? [l.person] : []))),
-        ];
-        const named = new Map((await labels(tx, ws, ids)).map((p) => [p.id, p]));
-        return {
-          ...r,
-          codes: (await codeEvents(tx, ws)).length > 0,
-          shown: LEADS_SHOWN,
-          leads: r.leads.map((l) => ({ ...l, person: (l.person && named.get(l.person)) || null })),
-        };
-      }),
+      answer<Leads>(
+        await c.get("ws")(async (tx) => {
+          const r = await leadsOf(
+            tx,
+            await window(tx, ws, { days: q["days"], from: q["from"], to: q["to"], tz: q["tz"], view: "leads" }),
+            model(q),
+            { status, skip },
+          );
+          const ids = [
+            ...new Set(r.leads.flatMap((l) => (l.person && z.uuid().safeParse(l.person).success ? [l.person] : []))),
+          ];
+          const named = new Map((await labels(tx, ws, ids)).map((p) => [p.id, p]));
+          return {
+            ...r,
+            codes: (await codeEvents(tx, ws)).length > 0,
+            shown: LEADS_SHOWN,
+            leads: r.leads.map((l) => ({ ...l, person: (l.person && named.get(l.person)) || null })),
+          };
+        }),
+      ),
     );
   });
 

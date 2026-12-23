@@ -1,3 +1,15 @@
+import type {
+  Broken,
+  Company,
+  Heard,
+  Here,
+  Hour,
+  Journeys,
+  Performance,
+  Returning,
+  Visit,
+  Worth,
+} from "@olanva/api-types";
 import { Hono } from "hono";
 import type { Tx } from "@olanva/db";
 import {
@@ -19,7 +31,7 @@ import {
   type By,
   type Only,
 } from "@olanva/insights";
-import { ApiError, type ApiDeps, type Env } from "./context.js";
+import { answer, ApiError, type ApiDeps, type Env } from "./context.js";
 import { CURRENCY } from "./money.js";
 
 const MOST = 366;
@@ -81,7 +93,9 @@ export function insightRoutes(deps: ApiDeps) {
   w.get("/performance", async (c) => {
     const ws = c.get("member").workspaceId;
     const q = c.req.query();
-    return c.json(await c.get("ws")(async (tx) => performance(tx, await window(tx, ws, q), model(q))));
+    return c.json(
+      answer<Performance>(await c.get("ws")(async (tx) => performance(tx, await window(tx, ws, q), model(q)))),
+    );
   });
   w.get("/journeys", async (c) => {
     const ws = c.get("member").workspaceId;
@@ -93,21 +107,25 @@ export function insightRoutes(deps: ApiDeps) {
       const win = await window(tx, ws, q);
       return journeys(tx, win, model(q), chosen.length ? chosen : await usual(tx, win));
     });
-    return c.json(out);
+    return c.json(answer<Journeys>(out));
   });
   w.get("/breakdown", async (c) => {
     const q = c.req.query();
     if (!BY.includes(q["by"] as By)) throw new ApiError(400, `by is one of ${BY.join(", ")}`);
     return c.json(
-      await c.get("ws")(async (tx) =>
-        breakdown(tx, await window(tx, c.get("member").workspaceId, q), model(q), q["by"] as By),
+      answer<{ currency: string | null; rows: Broken[] }>(
+        await c.get("ws")(async (tx) =>
+          breakdown(tx, await window(tx, c.get("member").workspaceId, q), model(q), q["by"] as By),
+        ),
       ),
     );
   });
   w.get("/returning", async (c) => {
     const q = c.req.query();
     return c.json(
-      await c.get("ws")(async (tx) => returning(tx, await window(tx, c.get("member").workspaceId, q), model(q))),
+      answer<Returning>(
+        await c.get("ws")(async (tx) => returning(tx, await window(tx, c.get("member").workspaceId, q), model(q))),
+      ),
     );
   });
   w.get("/helped", async (c) => {
@@ -119,31 +137,39 @@ export function insightRoutes(deps: ApiDeps) {
   w.get("/worth", async (c) => {
     const q = c.req.query();
     return c.json(
-      await c.get("ws")(async (tx) => worth(tx, await window(tx, c.get("member").workspaceId, q), model(q))),
+      answer<Worth>(
+        await c.get("ws")(async (tx) => worth(tx, await window(tx, c.get("member").workspaceId, q), model(q))),
+      ),
     );
   });
   w.get("/heard", async (c) => {
     const q = c.req.query();
     return c.json(
-      await c.get("ws")(async (tx) => heard(tx, await window(tx, c.get("member").workspaceId, q), model(q))),
+      answer<Heard>(
+        await c.get("ws")(async (tx) => heard(tx, await window(tx, c.get("member").workspaceId, q), model(q))),
+      ),
     );
   });
   w.get("/times", async (c) => {
     const q = c.req.query();
     return c.json(
-      await c.get("ws")(async (tx) => times(tx, await window(tx, c.get("member").workspaceId, q), model(q))),
+      answer<{ currency: string | null; hours: Hour[] }>(
+        await c.get("ws")(async (tx) => times(tx, await window(tx, c.get("member").workspaceId, q), model(q))),
+      ),
     );
   });
   w.get("/here", async (c) =>
-    c.json(await c.get("ws")((tx) => here(tx, c.get("member").workspaceId, deps.now().getTime()))),
+    c.json(answer<Here>(await c.get("ws")((tx) => here(tx, c.get("member").workspaceId, deps.now().getTime())))),
   );
   w.get("/companies", async (c) =>
     c.json(
-      await c.get("ws")(async (tx) =>
-        companies(
-          tx,
-          await window(tx, c.get("member").workspaceId, c.req.query()),
-          (c.req.query("q") ?? "").slice(0, 100),
+      answer<{ days: number; total: number; companies: Company[] }>(
+        await c.get("ws")(async (tx) =>
+          companies(
+            tx,
+            await window(tx, c.get("member").workspaceId, c.req.query()),
+            (c.req.query("q") ?? "").slice(0, 100),
+          ),
         ),
       ),
     ),
@@ -154,7 +180,7 @@ export function insightRoutes(deps: ApiDeps) {
       ? await c.get("ws")((tx) => story(tx, c.get("member").workspaceId, id))
       : null;
     if (!found) throw new ApiError(404, "no such profile");
-    return c.json(found);
+    return c.json(answer<{ visits: Visit[]; more: boolean }>(found));
   });
   return w;
 }

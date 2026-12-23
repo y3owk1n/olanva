@@ -1,3 +1,4 @@
+import type { Money } from "@olanva/api-types";
 import { and, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -6,7 +7,7 @@ import { rollups, sources, workspaceRates, workspaces, type Tx } from "@olanva/d
 import { reportingCurrency } from "@olanva/insights";
 import { audit } from "./audit.js";
 import { body } from "./body.js";
-import { ApiError, need, type ApiDeps, type Env } from "./context.js";
+import { answer, ApiError, need, type ApiDeps, type Env } from "./context.js";
 import { published } from "./drafts.js";
 
 const KNOWN = new Set(Intl.supportedValuesOf("currency"));
@@ -80,17 +81,18 @@ export function moneyRoutes(deps: ApiDeps) {
     const today = now.toISOString().slice(0, 10);
     const since = new Date(now.getTime() - 90 * 86_400_000).toISOString();
     return c.json(
-      await c.get("ws")(async (tx) => {
-        const { currency, chosen } = await reportingCurrency(tx, ws);
-        const [used, list, own, [bank], { config }] = [
-          (
-            await tx.execute<{
-              currency: string;
-              orders: number;
-              ads: boolean;
-              bank: number | null;
-              now: number | null;
-            }>(sql`
+      answer<Money>(
+        await c.get("ws")(async (tx) => {
+          const { currency, chosen } = await reportingCurrency(tx, ws);
+          const [used, list, own, [bank], { config }] = [
+            (
+              await tx.execute<{
+                currency: string;
+                orders: number;
+                ads: boolean;
+                bank: number | null;
+                now: number | null;
+              }>(sql`
               with used as (
                 select currency, sum(orders)::int as orders, bool_or(ads) as ads from (
                   select upper(left(btrim(e.body->'properties'->>'currency'), 10)) as currency, count(distinct e.event_id) as orders, false as ads from events e
@@ -102,46 +104,47 @@ export function moneyRoutes(deps: ApiDeps) {
               )
               select currency, orders, ads, (ol_per_eur(${currency}, ${today}::date) / ol_per_eur(currency, ${today}::date))::float8 as bank, ol_convert(${ws}, 1, currency, ${currency}, ${today}::date)::float8 as now
               from used where currency is distinct from ${currency} order by orders desc, currency`)
-          ).rows,
-          await tx
-            .select({
-              id: sources.id,
-              name: sources.name,
-              type: sources.type,
-              module: sources.module,
-              currency: sources.currency,
-            })
-            .from(sources)
-            .where(eq(sources.workspaceId, ws))
-            .orderBy(sources.name),
-          await tx
-            .select()
-            .from(workspaceRates)
-            .where(eq(workspaceRates.workspaceId, ws))
-            .orderBy(workspaceRates.since),
-          (await tx.execute<{ day: string | null }>(sql`select max(day)::text as day from fx_rates`)).rows,
-          await published(tx, ws),
-        ] as const;
-        const silent = await silentOrders(tx, ws);
-        const [kept] = await tx.select({ margin: workspaces.margin }).from(workspaces).where(eq(workspaces.id, ws));
-        return {
-          currency,
-          chosen,
-          margin: kept?.margin ? Number(kept.margin) : null,
-          ratesOf: bank?.day ?? null,
-          used: used.map((u) => ({
-            ...u,
-            own: own
-              .filter((r) => r.currency === u.currency)
-              .map((r) => ({ since: r.since === ALWAYS ? null : r.since, worth: Number(r.worth), in: r.inCurrency })),
-          })),
-          sources: list.map((s) => ({ ...s, silent: silent.find((x) => x.id === s.id)?.orders ?? 0 })),
-          // Live audiences whose amounts would now mean another currency.
-          audiences: Object.values(config.audiences)
-            .filter((a) => bare(a.rule))
-            .map((a) => a.name),
-        };
-      }),
+            ).rows,
+            await tx
+              .select({
+                id: sources.id,
+                name: sources.name,
+                type: sources.type,
+                module: sources.module,
+                currency: sources.currency,
+              })
+              .from(sources)
+              .where(eq(sources.workspaceId, ws))
+              .orderBy(sources.name),
+            await tx
+              .select()
+              .from(workspaceRates)
+              .where(eq(workspaceRates.workspaceId, ws))
+              .orderBy(workspaceRates.since),
+            (await tx.execute<{ day: string | null }>(sql`select max(day)::text as day from fx_rates`)).rows,
+            await published(tx, ws),
+          ] as const;
+          const silent = await silentOrders(tx, ws);
+          const [kept] = await tx.select({ margin: workspaces.margin }).from(workspaces).where(eq(workspaces.id, ws));
+          return {
+            currency,
+            chosen,
+            margin: kept?.margin ? Number(kept.margin) : null,
+            ratesOf: bank?.day ?? null,
+            used: used.map((u) => ({
+              ...u,
+              own: own
+                .filter((r) => r.currency === u.currency)
+                .map((r) => ({ since: r.since === ALWAYS ? null : r.since, worth: Number(r.worth), in: r.inCurrency })),
+            })),
+            sources: list.map((s) => ({ ...s, silent: silent.find((x) => x.id === s.id)?.orders ?? 0 })),
+            // Live audiences whose amounts would now mean another currency.
+            audiences: Object.values(config.audiences)
+              .filter((a) => bare(a.rule))
+              .map((a) => a.name),
+          };
+        }),
+      ),
     );
   });
 

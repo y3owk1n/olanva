@@ -93,7 +93,7 @@ export const securityLog = pgTable(
     action: text().notNull(),
     target: text(),
     ip: text(),
-    detail: jsonb(),
+    detail: jsonb().$type<Record<string, unknown>>(),
   },
   (t) => [index().on(t.at)],
 );

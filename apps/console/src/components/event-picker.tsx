@@ -1,3 +1,4 @@
+import type { KnownEvent } from "@olanva/api-types";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Check, ChevronsUpDown } from "lucide-react";
@@ -9,15 +10,7 @@ import { CALLS, count, keyLabel } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useWorkspace } from "@/lib/workspace";
 
-export type KnownEvent = {
-  name: string;
-  count: number;
-  lastSeenAt: string | null;
-  planned: boolean;
-  codeless: boolean;
-  standard: boolean;
-  sources: string[];
-};
+export type { KnownEvent } from "@olanva/api-types";
 
 // B226: what arrived in the last 30 days, and what the plan and codeless rules name.
 export function useEventNames(refetchInterval?: number) {

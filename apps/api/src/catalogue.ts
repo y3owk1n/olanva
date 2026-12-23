@@ -1,6 +1,6 @@
 // The tools a workspace can add, and what each needs.
+import type { Connector, JsonSchema, Listed, Module, StoppedTool } from "@olanva/api-types";
 import { answer } from "./context.js";
-import type { JsonSchema, Connector, Listed, Module, StoppedTool } from "@olanva/api-types";
 import { connectors } from "@olanva/catalogue";
 import { access, asSystem, plugins } from "@olanva/db";
 import { manifestSchema, toolId, toolsOf } from "@olanva/plugins";

@@ -1,3 +1,4 @@
+import type { Account, LogEntry, LogStream } from "@olanva/api-types";
 import { randomBytes } from "node:crypto";
 import { desc, eq, lt, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
@@ -8,7 +9,7 @@ import { encryptSecrets } from "@olanva/config";
 import { apiKeys, asSystem, instanceSettings, logStream, securityLog, type Db, type Tx } from "@olanva/db";
 import { sendLog } from "@olanva/insights";
 import { body } from "./body.js";
-import { ApiError, type ApiDeps, type Env } from "./context.js";
+import { answer, ApiError, type ApiDeps, type Env } from "./context.js";
 import { fromDirectory } from "./directory.js";
 import { counted, ipOf, tries, type Counted } from "./guard.js";
 
@@ -22,7 +23,7 @@ export async function logged(
     action: string;
     target?: string | null;
     ip?: string | undefined;
-    detail?: unknown;
+    detail?: Record<string, unknown> | undefined;
   },
 ): Promise<void> {
   await tx.insert(securityLog).values({
@@ -143,7 +144,7 @@ export function signIn(deps: ApiDeps) {
         { "retry-after": String(wait * 60) },
       );
     const res = await deps.auth.handler(c.req.raw);
-    const say = (action: string, actor: string | null, detail?: unknown) =>
+    const say = (action: string, actor: string | null, detail?: Record<string, unknown> | undefined) =>
       asSystem(deps.db, (tx) => logged(tx, { at: deps.now(), actor, action, ip: from, detail }));
     if (by && (res.ok || res.status >= 500)) await guard.right(by);
     else if (by && before) await say("password.wrong", before);
@@ -174,27 +175,18 @@ export function signIn(deps: ApiDeps) {
   };
 }
 
-type Account = {
-  id: string;
-  email: string;
-  name: string;
-  admin: boolean;
-  enabled: boolean;
-  twoStep: boolean;
-  password: boolean;
-  company: boolean;
-  createdAt: Date;
-  lastSeenAt: Date | null;
-  sessions: number;
-  workspaces: { id: string; name: string; role: string }[];
-};
-
 export function accountRoutes(deps: ApiDeps) {
   const api = new Hono<Env>();
   const admin = (c: Context<Env>) => {
     if (!c.get("actor").instanceAdmin) throw new ApiError(403, "only an instance admin manages accounts");
   };
-  const note = (c: Context<Env>, tx: Tx, action: string, target: string | null, detail?: unknown) =>
+  const note = (
+    c: Context<Env>,
+    tx: Tx,
+    action: string,
+    target: string | null,
+    detail?: Record<string, unknown> | undefined,
+  ) =>
     logged(tx, {
       at: deps.now(),
       actor: c.get("actor").email,
@@ -224,7 +216,12 @@ export function accountRoutes(deps: ApiDeps) {
           coalesce((select jsonb_agg(jsonb_build_object('id', w.id, 'name', w.name, 'role', m.role) order by w.name) from access m join workspaces w on w.id = m.workspace_id where m.user_id = u.id), '[]') as workspaces
         from auth."user" u order by u.email`),
     );
-    return c.json({ accounts: rows.rows, requireTwoStep: await twoStepRequired(deps.db) });
+    return c.json(
+      answer<{ accounts: Account[]; requireTwoStep: boolean }>({
+        accounts: rows.rows,
+        requireTwoStep: await twoStepRequired(deps.db),
+      }),
+    );
   });
 
   // B298: everyone who signs in with a password adds a second step before anything else.
@@ -335,7 +332,12 @@ export function accountRoutes(deps: ApiDeps) {
         .orderBy(desc(securityLog.id))
         .limit(PAGE),
     );
-    return c.json({ entries: rows, next: rows.length === PAGE ? String(rows.at(-1)!.id) : null });
+    return c.json(
+      answer<{ entries: LogEntry[]; next: string | null }>({
+        entries: rows,
+        next: rows.length === PAGE ? String(rows.at(-1)!.id) : null,
+      }),
+    );
   });
   // B300: all of it, for the company's own records.
   api.get("/security-log.csv", async (c) => {
@@ -367,9 +369,11 @@ export function accountRoutes(deps: ApiDeps) {
         ),
       )
     ).rows;
-    return c.json({
-      stream: st ? { ...st, lastSentAt: st.lastSentAt && new Date(st.lastSentAt).toISOString() } : null,
-    });
+    return c.json(
+      answer<{ stream: LogStream | null }>({
+        stream: st ? { ...st, lastSentAt: st.lastSentAt && new Date(st.lastSentAt).toISOString() } : null,
+      }),
+    );
   });
   api.put("/security-log/stream", async (c) => {
     admin(c);

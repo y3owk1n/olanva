@@ -1,3 +1,4 @@
+import type { ImportDone as Done, ImportPreview as Preview } from "@olanva/api-types";
 import { useState } from "react";
 import { Link } from "react-router";
 import { DEFAULT_CONSENT, type ConsentItem } from "@olanva/consent";
@@ -52,15 +53,6 @@ const BASES: [string, string][] = [
   ["legitimate_interest", "Legitimate interest"],
   ["consent_elsewhere", "Consent given elsewhere"],
 ];
-
-type Preview = {
-  ask: string | null;
-  columns: string[];
-  total: number;
-  blocked: number;
-  rows: { line: number; event: Record<string, any> | null; issues: { column?: string; message: string }[] }[];
-};
-type Done = { imported: number; skipped: number; problems: { line: number; issues: { message: string }[] }[] };
 
 // The header line only, quotes and all, to offer a choice per column. The server reads the rest.
 function header(text: string): string[] {

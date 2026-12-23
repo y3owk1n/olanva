@@ -1,5 +1,5 @@
 // The draft, from an edit to what is live and back.
-import type { Draft, Version } from "@olanva/api-types";
+import type { Draft, DraftPreview, TestResult, Version } from "@olanva/api-types";
 import { configVersions } from "@olanva/db";
 import { and, desc, eq } from "drizzle-orm";
 import { Hono } from "hono";
@@ -16,7 +16,9 @@ export function publishRoutes(deps: ApiDeps) {
     c.json(answer<Draft>(await c.get("ws")((tx) => draftView(deps, tx, c.get("member").workspaceId)))),
   );
 
-  w.get("/preview", async (c) => c.json(await c.get("ws")((tx) => preview(deps, tx, c.get("member").workspaceId))));
+  w.get("/preview", async (c) =>
+    c.json(answer<DraftPreview>(await c.get("ws")((tx) => preview(deps, tx, c.get("member").workspaceId)))),
+  );
 
   w.post("/destinations/:name/check", async (c) => {
     need(c.get("member"), "edit");
@@ -27,8 +29,10 @@ export function publishRoutes(deps: ApiDeps) {
     need(c.get("member"), "edit");
     const b = await body(c.req.raw, testSchema);
     return c.json(
-      await c.get("ws")((tx) =>
-        vendorTest(deps, tx, c.get("member").workspaceId, c.get("actor"), c.req.param("name"), b),
+      answer<TestResult>(
+        await c.get("ws")((tx) =>
+          vendorTest(deps, tx, c.get("member").workspaceId, c.get("actor"), c.req.param("name"), b),
+        ),
       ),
     );
   });

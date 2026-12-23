@@ -1224,6 +1224,9 @@ importers:
       '@olanva/config':
         specifier: workspace:*
         version: link:../config
+      '@olanva/insights':
+        specifier: workspace:*
+        version: link:../insights
       '@olanva/plugin-kit':
         specifier: workspace:*
         version: link:../plugin-kit

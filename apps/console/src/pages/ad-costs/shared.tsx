@@ -2,31 +2,7 @@ import { PLATFORM } from "@/lib/insights";
 import { cn } from "@/lib/utils";
 import type { Preview } from "@/pages/ad-costs/from-file";
 
-export type Amount = { currency: string; amount: number };
-
-export type Platform = {
-  platform: string;
-  module: string | null;
-  accounts: { id: string; name: string; readAt: string | null; error: string | null }[];
-  spend: number;
-  unrated: Amount[];
-  added: string | null;
-};
-
-export type Costs = {
-  currency: string | null;
-  platforms: Platform[];
-  added: {
-    source: string;
-    platform: string;
-    id: string;
-    campaign: string;
-    currency: string;
-    amount: number;
-    from: string;
-    to: string;
-  }[];
-};
+export type { AdCosts as Costs, CostPlatform as Platform, Amount } from "@olanva/api-types";
 
 export const local = (at: number) =>
   new Date(at - new Date(at).getTimezoneOffset() * 60_000).toISOString().slice(0, 10);

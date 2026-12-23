@@ -1,3 +1,4 @@
+import type { Note, SavedFilter, Share } from "@olanva/api-types";
 import { randomBytes } from "node:crypto";
 import { and, asc, desc, eq, gte, isNull, lt, or } from "drizzle-orm";
 import { Hono } from "hono";
@@ -7,7 +8,7 @@ import { asSystem, hashSecret, inWorkspace, notes, savedFilters, shares, workspa
 import { FACTS, isCost, type Goal, type Spend, type Totals } from "@olanva/insights";
 import { audit } from "./audit.js";
 import { body } from "./body.js";
-import { ApiError, need, type ApiDeps, type Env } from "./context.js";
+import { answer, ApiError, need, type ApiDeps, type Env } from "./context.js";
 import { goalList } from "./goals.js";
 import { ends } from "./groups.js";
 import { insightRoutes } from "./insights.js";
@@ -30,7 +31,7 @@ export function noteList() {
         .orderBy(asc(notes.day), asc(notes.createdAt))
         .limit(500),
     );
-    return c.json({ notes: rows });
+    return c.json(answer<{ notes: Note[] }>({ notes: rows }));
   });
   return w;
 }
@@ -40,15 +41,17 @@ export function shareRoutes(deps: ApiDeps) {
   w.route("/", noteList());
   // B338: filters someone named, to pick again.
   w.get("/filters", async (c) =>
-    c.json({
-      filters: await c.get("ws")((tx) =>
-        tx
-          .select({ id: savedFilters.id, name: savedFilters.name, only: savedFilters.only })
-          .from(savedFilters)
-          .where(eq(savedFilters.workspaceId, c.get("member").workspaceId))
-          .orderBy(asc(savedFilters.name)),
-      ),
-    }),
+    c.json(
+      answer<{ filters: SavedFilter[] }>({
+        filters: await c.get("ws")((tx) =>
+          tx
+            .select({ id: savedFilters.id, name: savedFilters.name, only: savedFilters.only })
+            .from(savedFilters)
+            .where(eq(savedFilters.workspaceId, c.get("member").workspaceId))
+            .orderBy(asc(savedFilters.name)),
+        ),
+      }),
+    ),
   );
   w.post("/filters", async (c) => {
     const m = c.get("member");
@@ -127,19 +130,21 @@ export function shareRoutes(deps: ApiDeps) {
         .where(eq(shares.workspaceId, c.get("member").workspaceId))
         .orderBy(desc(shares.createdAt)),
     );
-    return c.json({
-      shares: rows.map((s) => ({
-        id: s.id,
-        name: s.name,
-        url: link(decryptSecrets(deps.secretKey, s.sealed)["token"]!),
-        spend: s.spend,
-        site: s.site,
-        until: s.until,
-        createdBy: s.createdBy,
-        seenAt: s.seenAt,
-        over: !!s.until && s.until <= deps.now(),
-      })),
-    });
+    return c.json(
+      answer<{ shares: Share[] }>({
+        shares: rows.map((s) => ({
+          id: s.id,
+          name: s.name,
+          url: link(decryptSecrets(deps.secretKey, s.sealed)["token"]!),
+          spend: s.spend,
+          site: s.site,
+          until: s.until,
+          createdBy: s.createdBy,
+          seenAt: s.seenAt,
+          over: !!s.until && s.until <= deps.now(),
+        })),
+      }),
+    );
   });
   w.post("/shares", async (c) => {
     const m = c.get("member");

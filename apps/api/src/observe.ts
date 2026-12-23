@@ -1,4 +1,13 @@
-import type { EventDetail, EventRow, Health, Replay, ViolationRule } from "@olanva/api-types";
+import type {
+  EventDetail,
+  EventRow,
+  Health,
+  KnownEvent,
+  KnownTrait,
+  Reach,
+  Replay,
+  ViolationRule,
+} from "@olanva/api-types";
 import { and, asc, desc, eq, gte, lt, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
@@ -178,7 +187,7 @@ export function observe(deps: ApiDeps) {
         standard: (STANDARD_EVENTS as readonly string[]).includes(e.name),
       }));
     });
-    return c.json({ events: out });
+    return c.json(answer<{ events: KnownEvent[] }>({ events: out }));
   });
 
   // B226: what is known about people, to pick from. Values only where there are few, such as a
@@ -189,7 +198,7 @@ export function observe(deps: ApiDeps) {
         select name, count(*)::int as people, case when count(distinct value) <= 12 and count(*) > count(distinct value) then array_agg(distinct value#>>'{}' order by value#>>'{}') end as values
         from traits where workspace_id = ${c.get("member").workspaceId} and jsonb_typeof(value) in ('string', 'number', 'boolean') group by name order by people desc, name limit 300`),
     );
-    return c.json({ traits: rows.rows });
+    return c.json(answer<{ traits: KnownTrait[] }>({ traits: rows.rows }));
   });
 
   // B34: one event, each copy received, and each destination's delivery with payload and answer.
@@ -356,12 +365,14 @@ export function observe(deps: ApiDeps) {
         fix: r.error?.fix ?? null,
         at: new Date(r.at).toISOString(),
       };
-    return c.json({
-      days,
-      events: came.rows.map((r) => ({ name: r.event, count: r.n, lastSeenAt: new Date(r.at).toISOString() })),
-      cells: [...cells.values()],
-      batches,
-    });
+    return c.json(
+      answer<Reach>({
+        days,
+        events: came.rows.map((r) => ({ name: r.event, count: r.n, lastSeenAt: new Date(r.at).toISOString() })),
+        cells: [...cells.values()],
+        batches,
+      }),
+    );
   });
 
   // B129: delivery counts per destination and path for 24 hours and 7 days.

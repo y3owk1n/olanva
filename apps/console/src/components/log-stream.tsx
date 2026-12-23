@@ -1,3 +1,4 @@
+import type { LogStream as Stream } from "@olanva/api-types";
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -16,14 +17,6 @@ import {
 import { call, get } from "@/lib/api";
 import { ago, plural } from "@/lib/format";
 import { showError } from "@/lib/workspace";
-
-type Stream = {
-  url: string;
-  header: string | null;
-  lastSentAt: string | null;
-  lastError: string | null;
-  waiting: number;
-};
 
 // B314: for a company that keeps its logs in one place already.
 export function LogStream() {

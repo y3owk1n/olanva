@@ -1,3 +1,4 @@
+import type { TestResult } from "@olanva/api-types";
 import { useQueryClient } from "@tanstack/react-query";
 import { Check, Minus, Send, X } from "lucide-react";
 import { type FormEvent, useState } from "react";
@@ -10,20 +11,6 @@ import { Spinner } from "@/components/ui/spinner";
 import { type Module, call } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { showError, useWorkspace } from "@/lib/workspace";
-
-type TestResult = {
-  ok: boolean;
-  results: {
-    from: string;
-    event: string;
-    eventId: string;
-    payload: unknown;
-    ok: boolean;
-    response?: unknown;
-    error?: { message: string };
-  }[];
-  skipped: { from: string; event: string; reason: string }[];
-};
 
 // B127: recent or chosen events through the vendor's test facility, as the draft has them.
 export function VendorTest({ name, module }: { name: string; module: Module }) {

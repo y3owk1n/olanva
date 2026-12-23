@@ -1,3 +1,4 @@
+import type { Landing, LandingChecked } from "@olanva/api-types";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -5,7 +6,7 @@ import { landingPages, sources, type Tx } from "@olanva/db";
 import { hostOf, landings, pathOf } from "@olanva/insights";
 import { audit } from "./audit.js";
 import { body } from "./body.js";
-import { ApiError, need, type ApiDeps, type Env } from "./context.js";
+import { answer, ApiError, need, type ApiDeps, type Env } from "./context.js";
 import { model, windowFor } from "./insights.js";
 import { look } from "./sources.js";
 
@@ -31,39 +32,41 @@ export function landingRoutes(deps: ApiDeps) {
     const ws = c.get("member").workspaceId;
     const q = c.req.query();
     return c.json(
-      await c.get("ws")(async (tx) => {
-        const list = await tx
-          .select()
-          .from(landingPages)
-          .where(eq(landingPages.workspaceId, ws))
-          .orderBy(asc(landingPages.createdAt))
-          .limit(MOST);
-        const own = new Set(
-          (
-            await tx
-              .select({ origins: sources.origins })
-              .from(sources)
-              .where(and(eq(sources.workspaceId, ws), eq(sources.type, "browser")))
-          ).flatMap((s) => s.origins),
-        );
-        const { pages, ...r } = await landings(
-          tx,
-          await window(tx, ws, { days: q["days"], from: q["from"], to: q["to"], tz: q["tz"], view: q["view"] }),
-          model(q),
-          list,
-        );
-        return {
-          ...r,
-          pages: pages.map((p, i) => ({
-            ...p,
-            name: list[i]!.name,
-            url: list[i]!.url,
-            site: list[i]!.site,
-            path: list[i]!.path,
-            covered: own.has(new URL(list[i]!.url).origin),
-          })),
-        };
-      }),
+      answer<Landing>(
+        await c.get("ws")(async (tx) => {
+          const list = await tx
+            .select()
+            .from(landingPages)
+            .where(eq(landingPages.workspaceId, ws))
+            .orderBy(asc(landingPages.createdAt))
+            .limit(MOST);
+          const own = new Set(
+            (
+              await tx
+                .select({ origins: sources.origins })
+                .from(sources)
+                .where(and(eq(sources.workspaceId, ws), eq(sources.type, "browser")))
+            ).flatMap((s) => s.origins),
+          );
+          const { pages, ...r } = await landings(
+            tx,
+            await window(tx, ws, { days: q["days"], from: q["from"], to: q["to"], tz: q["tz"], view: q["view"] }),
+            model(q),
+            list,
+          );
+          return {
+            ...r,
+            pages: pages.map((p, i) => ({
+              ...p,
+              name: list[i]!.name,
+              url: list[i]!.url,
+              site: list[i]!.site,
+              path: list[i]!.path,
+              covered: own.has(new URL(list[i]!.url).origin),
+            })),
+          };
+        }),
+      ),
     );
   });
   w.post("/landing-pages", async (c) => {
@@ -134,7 +137,7 @@ export function landingRoutes(deps: ApiDeps) {
     });
     if (!s)
       throw new ApiError(400, `${new URL(p.url).host} isn't one of your sites yet. An owner adds it under Sources`);
-    return c.json(await look(deps, m.workspaceId, s, p.url));
+    return c.json(answer<LandingChecked>(await look(deps, m.workspaceId, s, p.url)));
   });
   return w;
 }

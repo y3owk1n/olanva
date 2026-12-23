@@ -9,24 +9,9 @@ import { count } from "@/lib/format";
 import { useMoney } from "@/lib/money";
 import { useDraft, useWorkspace } from "@/lib/workspace";
 
+export type { ImportPreview as Preview, ImportDone as Done } from "@olanva/api-types";
+
 export type Place = "store" | "phone" | "other";
-
-export type Preview = {
-  // A date that reads two ways.
-  ask: string | null;
-  total: number;
-  blocked: number;
-  value: number;
-  currency: string | null;
-  unrated: string[];
-  from: string | null;
-  to: string | null;
-  match: { known: number; clicked: number; clicks: Record<string, number> };
-  tools: { destination: string; title: string; going: number; tooOld: number; needs: string[] }[];
-  rows: { line: number; event: Record<string, any> | null; issues: { column?: string; message: string }[] }[];
-};
-
-export type Done = { imported: number; skipped: number };
 
 const PLACES: { id: Place; label: string; icon: LucideIcon }[] = [
   { id: "store", label: "In a store", icon: Store },

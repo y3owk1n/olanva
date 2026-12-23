@@ -1,10 +1,11 @@
+import type { WarehouseHealth } from "@olanva/api-types";
 import { and, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { warehouseFiles, warehouseState } from "@olanva/db";
 import { audit } from "./audit.js";
 import { body } from "./body.js";
-import { ApiError, need, type ApiDeps, type Env } from "./context.js";
+import { answer, ApiError, need, type ApiDeps, type Env } from "./context.js";
 
 const range = z
   .object({ from: z.iso.datetime(), to: z.iso.datetime() })
@@ -17,22 +18,23 @@ export function warehouseRoutes(deps: ApiDeps) {
     const ws = c.get("member").workspaceId;
     const name = c.req.param("name");
     return c.json(
-      await c.get("ws")(async (tx) => {
-        const [state] = await tx
-          .select()
-          .from(warehouseState)
-          .where(and(eq(warehouseState.workspaceId, ws), eq(warehouseState.destination, name)));
-        if (!state) throw new ApiError(404, `${name} has not loaded anything yet`);
-        const [f] = (
-          await tx.execute<{
-            newest: Date | null;
-            waiting: number;
-            failed: number;
-            events: number;
-            erased: number;
-            blocked: number;
-            no_consent: number;
-          }>(sql`
+      answer<WarehouseHealth>(
+        await c.get("ws")(async (tx) => {
+          const [state] = await tx
+            .select()
+            .from(warehouseState)
+            .where(and(eq(warehouseState.workspaceId, ws), eq(warehouseState.destination, name)));
+          if (!state) throw new ApiError(404, `${name} has not loaded anything yet`);
+          const [f] = (
+            await tx.execute<{
+              newest: Date | null;
+              waiting: number;
+              failed: number;
+              events: number;
+              erased: number;
+              blocked: number;
+              no_consent: number;
+            }>(sql`
             select max(hour) filter (where status = 'done') as newest,
               count(*) filter (where status = 'queued')::int as waiting,
               count(*) filter (where status = 'failed')::int as failed,
@@ -41,21 +43,22 @@ export function warehouseRoutes(deps: ApiDeps) {
               coalesce(sum((report->>'blocked')::int), 0)::int as blocked,
               coalesce(sum((report->>'noConsent')::int), 0)::int as no_consent
             from ${warehouseFiles} where workspace_id = ${ws} and destination = ${name}`)
-        ).rows;
-        // The newest file error explains a failed or retrying file.
-        const [last] = (
-          await tx.execute<{ error: string }>(
-            sql`select error from ${warehouseFiles} where workspace_id = ${ws} and destination = ${name} and error is not null order by updated_at desc limit 1`,
-          )
-        ).rows;
-        return {
-          newestHour: f!.newest ? new Date(f!.newest).toISOString() : null,
-          waiting: f!.waiting,
-          failed: f!.failed,
-          loaded: { events: f!.events, erased: f!.erased, blocked: f!.blocked, noConsent: f!.no_consent },
-          lastError: last?.error ?? state.lastError ?? null,
-        };
-      }),
+          ).rows;
+          // The newest file error explains a failed or retrying file.
+          const [last] = (
+            await tx.execute<{ error: string }>(
+              sql`select error from ${warehouseFiles} where workspace_id = ${ws} and destination = ${name} and error is not null order by updated_at desc limit 1`,
+            )
+          ).rows;
+          return {
+            newestHour: f!.newest ? new Date(f!.newest).toISOString() : null,
+            waiting: f!.waiting,
+            failed: f!.failed,
+            loaded: { events: f!.events, erased: f!.erased, blocked: f!.blocked, noConsent: f!.no_consent },
+            lastError: last?.error ?? state.lastError ?? null,
+          };
+        }),
+      ),
     );
   });
   w.post("/destinations/:name/warehouse/reload", async (c) => {

@@ -64,7 +64,9 @@ What it is for, and what is particular about it.
 const list = join(root, "packages/catalogue/package.json");
 const catalogue = await json(list);
 catalogue.dependencies = Object.fromEntries(
-  Object.entries({ ...catalogue.dependencies, [`@olanva/${name}`]: "workspace:*" }).sort(([a], [b]) => (a < b ? -1 : 1)),
+  Object.entries({ ...catalogue.dependencies, [`@olanva/${name}`]: "workspace:*" }).sort(([a], [b]) =>
+    a < b ? -1 : 1,
+  ),
 );
 await write(list, catalogue);
 spawnSync("pnpm", ["install"], { cwd: root, stdio: "inherit" });

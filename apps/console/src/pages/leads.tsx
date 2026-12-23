@@ -1,3 +1,4 @@
+import type { Leads as Answer, Lead, LeadStatus as Status } from "@olanva/api-types";
 import { useState, type FormEvent } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BadgeCheck, CircleDollarSign, CircleSlash, Inbox, MessageCircle, type LucideIcon } from "lucide-react";
@@ -29,33 +30,6 @@ import { ago, count, when } from "@/lib/format";
 import { asked, money, spanOf, useRange } from "@/lib/insights";
 import { cn } from "@/lib/utils";
 import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
-
-type Status = "new" | "good" | "bad" | "won";
-type Lead = {
-  eventId: string;
-  at: string;
-  person: { id: string; name: string | null; email: string | null; phone: string | null; userId: string | null } | null;
-  status: Status;
-  crm: boolean;
-  value: number | null;
-  currency: string | null;
-  by: string | null;
-  sendAt: string | null;
-  told: boolean;
-  came: { channel: string; campaign: string | null; site: string | null; page: string | null } | null;
-  said: [string, string][];
-};
-type Answer = {
-  codes: boolean;
-  counts: Record<Status, number>;
-  leads: Lead[];
-  more: boolean;
-  shown: number;
-  currency: string | null;
-  days: number;
-  from: string;
-  to: string;
-};
 
 const TABS: [Status | "all", string][] = [
   ["new", "New"],

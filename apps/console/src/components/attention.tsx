@@ -1,3 +1,4 @@
+import type { Attention as Item } from "@olanva/api-types";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -9,15 +10,6 @@ import { money, PLATFORM, type Performance } from "@/lib/insights";
 import { cn } from "@/lib/utils";
 import { useWorkspace } from "@/lib/workspace";
 
-type Item =
-  | { kind: "alert"; message: string; at: string }
-  | { kind: "source"; id: string; name: string; title: string; costs: boolean; error: string }
-  | { kind: "failed"; destination: string; title: string; events: number }
-  | { kind: "warehouse"; destination: string; title: string; error: string }
-  | { kind: "audience"; audience: string; title: string; error: string }
-  | { kind: "site"; id: string; name: string; origin: string }
-  | { kind: "costs"; platform: string; day: string }
-  | { kind: "expiring"; title: string; day: string; days: number; source?: string; destination?: string };
 type Line = { key: string; bad?: boolean; title: string; text: ReactNode; to?: string; action?: string };
 
 const day = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("en", { month: "short", day: "numeric" });
