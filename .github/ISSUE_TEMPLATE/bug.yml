@@ -1,0 +1,33 @@
+name: Something is wrong
+description: It broke, or a number doesn't look right.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Leave out keys, passwords and real people's details, in pictures too.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How can we see it too?
+      placeholder: The page you were on and what you clicked, or the command you ran.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Which version?
+      description: "`docker compose images api` in `deploy/` shows it. From source, give the commit."
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: What did the logs say?
+      description: "`docker compose logs --tail 100 api ingest worker` in `deploy/`. They can hold personal details, so read them first."
+      render: text

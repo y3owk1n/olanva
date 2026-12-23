@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: A security problem
+    url: https://github.com/y3owk1n/olanva/security/advisories/new
+    about: Tell us in private, never in an issue.

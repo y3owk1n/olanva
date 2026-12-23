@@ -1,0 +1,22 @@
+name: An idea, or a tool to add
+description: Something Olanva should do, or connect to.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What are you trying to do?
+      description: The job, more than the feature. For a tool, say what you use it for.
+    validations:
+      required: true
+  - type: textarea
+    id: now
+    attributes:
+      label: How do you do it today?
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Could you help?
+      options:
+        - label: I have an account with the tool and can try it
+        - label: I'd like to build it
