@@ -1,3 +1,4 @@
+import { runInNewContext } from "node:vm";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -82,7 +83,7 @@ async function add(who: Client, file: Buffer, allow = ["send"]) {
 // Another process starting with nothing on its disk, so it reads the kept file.
 let starts = 0;
 const start = async () => {
-  delete catalogue["acme"];
+  delete catalogue["olanva-acme:acme"];
   browserParts.delete("acme");
   return new Plugins(h.t.db, { dir: join(dir, `p${starts++}`) }).sync();
 };
@@ -108,15 +109,15 @@ test("B201 installing a plugin shows the hosts it calls and the purposes it need
   // The plugin loads, server only.
   expect((await add(admin, ACME)).status).toBe(201);
   expect(running.loaded).toEqual([{ package: "olanva-acme", version: "1.0.0", integrity: integrityOf(ACME), allowed: "send", status: "loaded" }]);
-  expect(catalogue["acme"]).toMatchObject({ defaultPath: "server", purposes: ["analytics"] });
-  expect(catalogue["acme"]).not.toHaveProperty("browser");
+  expect(catalogue["olanva-acme:acme"]).toMatchObject({ defaultPath: "server", purposes: ["analytics"] });
+  expect(catalogue["olanva-acme:acme"]).not.toHaveProperty("browser");
 
   const web = await seedSource(h.t.db, "browser", ["https://shop.example"], w.ws, "web");
-  const acme = { module: "acme", settings: { siteId: "s1" }, purposes: ["analytics"] };
+  const acme = { module: "olanva-acme:acme", settings: { siteId: "s1" }, purposes: ["analytics"] };
   // The plugin's own schema says which secret it needs.
   expect((await admin.put(`${w.path}/draft`, { config: { v: 1, destinations: { acme } } })).status).toBe(200);
   expect((await admin.post(`${w.path}/publish`)).body.error.issues).toContainEqual({ path: "destinations.acme.connection", message: "Acme Analytics needs a connection with apiKey" });
-  expect((await admin.put(`${w.path}/connections/acme`, { module: "acme", secrets: { apiKey: "k-123" } })).status).toBe(200);
+  expect((await admin.put(`${w.path}/connections/acme`, { module: "olanva-acme:acme", secrets: { apiKey: "k-123" } })).status).toBe(200);
   expect((await admin.put(`${w.path}/draft`, { config: { v: 1, destinations: { acme: { ...acme, connection: "acme" } } } })).status).toBe(200);
   expect((await admin.post(`${w.path}/publish`)).status).toBe(200);
   const sdk = async () => (await createIngest(h.t.db).request(`/v1/sdk.js?k=${web.writeKey}`)).text();
@@ -152,16 +153,16 @@ export const olanva = { sources: [{ name: "quiz", title: "Quiz", kind: "page", s
 
   const web = await seedSource(h.t.db, "browser", ["https://shop.example"], w.ws, "web");
   const sdk = async () => (await createIngest(h.t.db).request(`/v1/sdk.js?k=${web.writeKey}`)).text();
-  const connect = () => admin.post(`${w.path}/sources`, { name: "quiz", type: "connector", module: "quiz" });
+  const connect = () => admin.post(`${w.path}/sources`, { name: "quiz", type: "connector", module: "olanva-quiz:quiz" });
   expect((await add(admin, quiz(script), ["bring"])).status).toBe(201);
-  expect((await connect()).body.error.message).toBe("no source connector named quiz");
+  expect((await connect()).body.error.message).toBe("olanva-quiz:quiz is not a source here. See Tools");
   expect((await admin.patch("/api/v1/plugins", { package: "olanva-quiz", allow: ["bring", "script"] })).status).toBe(200);
   await running.sync();
   expect(await sdk()).not.toContain("the quiz part");
   // B357: where each says its code is.
   const { connectors } = (await admin.get("/api/v1/source-catalogue")).body;
   const code = (name: string) => connectors.find((c: { name: string }) => c.name === name).code;
-  expect([code("quiz"), code("tally")]).toEqual(["https://code.example/quiz", "https://github.com/y3owk1n/olanva/tree/main/integrations/tally"]);
+  expect([code("olanva-quiz:quiz"), code("tally")]).toEqual(["https://code.example/quiz", "https://github.com/y3owk1n/olanva/tree/main/integrations/tally"]);
   const { body } = await connect();
   expect(await sdk()).toContain("the quiz part");
   expect(await sdk()).toContain(body.source.id);
@@ -202,7 +203,7 @@ test("B237 a process runs the file the admin saw or nothing, and says why", asyn
   await keepAs(bolt("1.0.0"));
   const [loaded] = await start();
   expect(loaded).toMatchObject({ package: "olanva-acme", status: "refused", reason: "its integrity hash differs from the one pinned at install" });
-  expect(catalogue["acme"]).toBeUndefined();
+  expect(catalogue["olanva-acme:acme"]).toBeUndefined();
   await asSystem(h.t.db, (tx) => tx.delete(pluginFiles).where(eq(pluginFiles.package, "olanva-acme")));
   expect((await start())[0]).toMatchObject({ status: "refused", reason: "its file is gone. Add it again" });
   await asSystem(h.t.db, (tx) => tx.insert(pluginFiles).values({ package: "olanva-acme", body: ACME }));
@@ -212,7 +213,7 @@ test("B237 a process runs the file the admin saw or nothing, and says why", asyn
 test("B129 a plugin's events go with its own settings and secret, and wait with the reason while it is not loaded", async () => {
   await keepAs(ACME);
   await start();
-  const s = await shop(h, { destinations: { acme: { module: "acme", connection: "acme", settings: { siteId: "s2" }, purposes: ["analytics"], events: { "Order Completed": { path: "server" } } } } }, { acme: { module: "acme", secrets: { apiKey: "k-456" } } }, tools);
+  const s = await shop(h, { destinations: { acme: { module: "olanva-acme:acme", connection: "acme", settings: { siteId: "s2" }, purposes: ["analytics"], events: { "Order Completed": { path: "server" } } } } }, { acme: { module: "olanva-acme:acme", secrets: { apiKey: "k-456" } } }, tools);
   expect((await s.publish()).status).toBe(200);
   const deliver = async () => {
     while ((await deliverDue(await s.deps())) > 0);
@@ -230,7 +231,7 @@ test("B129 a plugin's events go with its own settings and secret, and wait with 
   await start();
   await s.collect([order("o2")]);
   await deliver();
-  expect(await status("o2")).toEqual([{ status: "retrying", last_error: { message: "module acme is not loaded, see Tools" } }]);
+  expect(await status("o2")).toEqual([{ status: "retrying", last_error: { message: "Acme Analytics is not loaded, see Tools" } }]);
 
   // Loaded again, the held event goes.
   await keepAs(ACME);
@@ -243,7 +244,7 @@ test("B129 a plugin's events go with its own settings and secret, and wait with 
 });
 
 test("B235 a plugin installs, upgrades, reaches the site and is removed while the process runs", async () => {
-  const s = await shop(h, { destinations: { bolt: { module: "bolt", settings: {}, purposes: ["analytics"], events: { "Order Completed": { path: "server" } } } } }, {}, tools);
+  const s = await shop(h, { destinations: { bolt: { module: "olanva-bolt:bolt", settings: {}, purposes: ["analytics"], events: { "Order Completed": { path: "server" } } } } }, {}, tools);
   const admin = s.users.owner!;
   const install = async (version: string) => expect((await add(admin, bolt(version))).status).toBe(201);
   const listed = async () => (await admin.get("/api/v1/plugins")).body.plugins.find((p: { package: string }) => p.package === "olanva-bolt");
@@ -271,14 +272,14 @@ test("B235 a plugin installs, upgrades, reaches the site and is removed while th
   const sdk = async () => (await createIngest(h.t.db).request(`/v1/sdk.js?k=${web.writeKey}`)).text();
   expect((await admin.patch("/api/v1/plugins", { package: "olanva-bolt", allow: ["send", "script"] })).status).toBe(200);
   await running.sync();
-  expect((await s.publish({ destinations: { bolt: { module: "bolt", settings: {}, purposes: ["analytics"], events: { "*": { path: "browser" } } } } })).status).toBe(200);
+  expect((await s.publish({ destinations: { bolt: { module: "olanva-bolt:bolt", settings: {}, purposes: ["analytics"], events: { "*": { path: "browser" } } } } })).status).toBe(200);
   expect(await sdk()).toContain("bolt 1.1.0 part");
 
   // Removed once no workspace uses it, and gone from the catalogue.
   expect((await s.publish({ destinations: {} })).status).toBe(200);
   expect((await admin.del("/api/v1/plugins?package=olanva-bolt")).status).toBe(200);
   await running.sync();
-  expect(catalogue["bolt"]).toBeUndefined();
+  expect(catalogue["olanva-bolt:bolt"]).toBeUndefined();
   expect(browserParts.has("bolt")).toBe(false);
   expect(await listed()).toBeUndefined();
 });
@@ -304,13 +305,12 @@ test("B236 a plugin names the kit versions it works with, and one outside them n
   await running.sync();
 });
 
-const entry = (pkg: string, tier: string, more: object = {}) => ({
+const entry = (pkg: string, more: object = {}) => ({
   package: pkg,
   title: pkg,
   description: `What ${pkg} does.`,
   owner: "Acme",
   repo: `https://github.com/acme/${pkg}`,
-  tier,
   latest: { version: "1.0.0", url: `https://files.example/${pkg}.tgz`, integrity: integrityOf(Buffer.from(pkg)) },
   modules: [{ kind: "destination", name: pkg.replace("olanva-", ""), title: pkg.replace("olanva-", "").toUpperCase(), category: "messaging" }],
   ...more,
@@ -320,32 +320,31 @@ const writeIndex = async (...plugins: object[]) => {
   await index.refresh();
 };
 
-test("B239 the index's plugins are listed with their tier, taken from the index only", async () => {
+test("B239 the index's plugins are listed until they are here", async () => {
   const w = await h.workspace({ mia: { role: "marketer" } });
-  await writeIndex(entry("olanva-listed", "community"), entry("olanva-checked", "verified"), entry("@olanva/meta", "built-in", { modules: [{ kind: "destination", name: "meta", title: "Meta", category: "ads" }] }));
+  await writeIndex(entry("olanva-listed"), entry("olanva-checked"), entry("@olanva/meta", { latest: undefined, modules: [{ kind: "destination", name: "meta", title: "Meta", category: "ads" }] }));
   // An admin sees what isn't installed yet. Built-ins always are.
   const page = (await w.users.owner!.get("/api/v1/plugins")).body;
   expect(page.index.map((e: { package: string }) => e.package)).toEqual(["olanva-listed", "olanva-checked"]);
-  // Anyone adding a destination sees them too, with the tier.
+  // Anyone adding a destination sees them too.
   const cat = (await w.users.mia!.get("/api/v1/catalogue")).body;
-  expect(cat.listed).toContainEqual(expect.objectContaining({ package: "olanva-listed", name: "listed", title: "LISTED", tier: "community", owner: "Acme" }));
-  expect(cat.listed).toContainEqual(expect.objectContaining({ package: "olanva-checked", tier: "verified" }));
+  expect(cat.listed).toContainEqual(expect.objectContaining({ package: "olanva-listed", name: "olanva-listed:listed", title: "LISTED", owner: "Acme" }));
+  expect(cat.listed).toContainEqual(expect.objectContaining({ package: "olanva-checked", name: "olanva-checked:checked" }));
   expect(cat.modules.find((m: { name: string }) => m.name === "meta").plugin).toBeNull();
   // One whose file isn't the one its entry was written for is not added.
   const url = "https://files.example/olanva-bolt.tgz";
   files.set(url, new Response(new Uint8Array(bolt("1.0.0"))));
-  await writeIndex(entry("olanva-bolt", "verified"));
+  await writeIndex(entry("olanva-bolt"));
   expect((await w.users.owner!.post("/api/v1/plugins/link/inspect", { url })).body.error.message).toMatch(/not the one the index lists/);
-  await writeIndex(entry("olanva-bolt", "verified", { latest: { version: "1.0.0", url, integrity: integrityOf(bolt("1.0.0")) } }));
+  await writeIndex(entry("olanva-bolt", { latest: { version: "1.0.0", url, integrity: integrityOf(bolt("1.0.0")) } }));
   expect((await w.users.owner!.post("/api/v1/plugins/link/inspect", { url })).status).toBe(200);
-  // A package's own claim to a tier counts for nothing.
   await writeIndex();
   expect((await w.users.mia!.get("/api/v1/catalogue")).body.listed).toEqual([]);
 });
 
 test("B240 a version the index blocks cannot be installed, and an installed one stops with the reason, until the index lifts it", async () => {
   const admin = (await h.workspace({})).users.owner!;
-  await writeIndex(entry("olanva-acme", "community", { blocked: [{ versions: "<1.1.0", reason: "It sent card numbers to its own server." }] }));
+  await writeIndex(entry("olanva-acme", { blocked: [{ versions: "<1.1.0", reason: "It sent card numbers to its own server." }] }));
   const looked = await look(admin, ACME);
   expect(looked.status).toBe(409);
   expect(looked.body.error.message).toBe("The plugin index blocks olanva-acme@1.0.0: It sent card numbers to its own server.");
@@ -353,12 +352,12 @@ test("B240 a version the index blocks cannot be installed, and an installed one 
   // Installed before the block: every process stops it and says why.
   const row = { package: "olanva-unsafe", version: "1.0.0", integrity: "sha512-x", modules: { kit: ">=0.1.0", modules: [{ kind: "destination", name: "unsafe", title: "Unsafe", hosts: [], purposes: [] }] }, installedBy: "ops@example.com", installedAt: new Date() };
   await asSystem(h.t.db, (tx) => tx.insert(plugins).values(row));
-  await writeIndex(entry("olanva-unsafe", "community", { blocked: [{ versions: "1.0.0", reason: "It crashes the worker." }] }));
+  await writeIndex(entry("olanva-unsafe", { blocked: [{ versions: "1.0.0", reason: "It crashes the worker." }] }));
   await applyBlocks(h.t.db, index);
   await running.sync();
   const listed = async () => (await admin.get("/api/v1/plugins")).body.plugins.find((p: { package: string }) => p.package === "olanva-unsafe");
   expect(await listed()).toMatchObject({ status: "refused", reason: "The plugin index blocks this version: It crashes the worker.", blocked: "It crashes the worker." });
-  expect(catalogue["unsafe"]).toBeUndefined();
+  expect(catalogue["olanva-unsafe:unsafe"]).toBeUndefined();
 
   // An index that can't be read changes nothing.
   await rm(indexFile);
@@ -367,7 +366,7 @@ test("B240 a version the index blocks cannot be installed, and an installed one 
   expect(await listed()).toMatchObject({ blocked: "It crashes the worker." });
 
   // Lifted, it is no longer blocked.
-  await writeIndex(entry("olanva-unsafe", "community"));
+  await writeIndex(entry("olanva-unsafe"));
   await applyBlocks(h.t.db, index);
   expect(await listed()).toMatchObject({ blocked: null });
   await asSystem(h.t.db, (tx) => tx.delete(plugins).where(eq(plugins.package, "olanva-unsafe")));
@@ -377,8 +376,8 @@ test("B240 a version the index blocks cannot be installed, and an installed one 
 test("B245 an admin chooses which workspaces may use a plugin, and nothing sets it up in the others", async () => {
   await keepAs(ACME);
   await start();
-  const secret = { module: "acme", secrets: { apiKey: "k-1" } };
-  const acme = { module: "acme", connection: "acme", settings: { siteId: "s4" }, purposes: ["analytics"], events: { "Order Completed": { path: "server" } } };
+  const secret = { module: "olanva-acme:acme", secrets: { apiKey: "k-1" } };
+  const acme = { module: "olanva-acme:acme", connection: "acme", settings: { siteId: "s4" }, purposes: ["analytics"], events: { "Order Completed": { path: "server" } } };
   const uses = await shop(h, { destinations: { acme } }, { acme: secret });
   const other = await h.workspace({ mia: { role: "marketer" } });
   const admin = uses.users.owner!;
@@ -390,7 +389,7 @@ test("B245 an admin chooses which workspaces may use a plugin, and nothing sets 
   expect((await choose(admin, [other.ws])).body.error.message).toMatch(/still uses it/);
   expect((await choose(admin, [uses.ws])).status).toBe(200);
 
-  const seen = async () => (await other.users.mia!.get("/api/v1/catalogue")).body.modules.find((m: { name: string }) => m.name === "acme").plugin;
+  const seen = async () => (await other.users.mia!.get("/api/v1/catalogue")).body.modules.find((m: { name: string }) => m.name === "olanva-acme:acme").plugin;
   expect(await seen()).toMatchObject({ workspaces: [] });
   const refused = "Acme Analytics is not turned on for this workspace. An admin turns it on under Tools";
   expect((await other.users.mia!.put(`${other.path}/connections/acme`, secret)).body.error.message).toBe(refused);
@@ -414,8 +413,8 @@ test("B245 an admin chooses which workspaces may use a plugin, and nothing sets 
 test("B241 B242 a stopped plugin's destination says so and holds nothing else up, and removing the plugin ends what waits and deletes its keys", async () => {
   await keepAs(ACME);
   await start();
-  const acme = { module: "acme", connection: "acme", settings: { siteId: "s3" }, purposes: ["analytics"], events: { "Order Completed": { path: "server" } } };
-  const s = await shop(h, { destinations: { acme } }, { acme: { module: "acme", secrets: { apiKey: "k-789" } } });
+  const acme = { module: "olanva-acme:acme", connection: "acme", settings: { siteId: "s3" }, purposes: ["analytics"], events: { "Order Completed": { path: "server" } } };
+  const s = await shop(h, { destinations: { acme } }, { acme: { module: "olanva-acme:acme", secrets: { apiKey: "k-789" } } });
   expect((await s.publish()).status).toBe(200);
   const deliver = async () => {
     while ((await deliverDue(await s.deps())) > 0);
@@ -427,7 +426,7 @@ test("B241 B242 a stopped plugin's destination says so and holds nothing else up
   // Stopped: named as such, its event waits, and another change still publishes.
   await keepAs(bolt("1.0.0"));
   await start();
-  expect((await s.users.owner!.get("/api/v1/catalogue")).body.stopped).toContainEqual({ kind: "destination", name: "acme", title: "Acme Analytics", package: "olanva-acme", off: false });
+  expect((await s.users.owner!.get("/api/v1/catalogue")).body.stopped).toContainEqual({ kind: "destination", name: "olanva-acme:acme", title: "Acme Analytics", package: "olanva-acme", off: false });
   await s.collect([order("r1")]);
   await deliver();
   expect(await row("r1")).toEqual([{ status: "retrying", skip_reason: null }]);
@@ -451,17 +450,17 @@ test("B241 B242 a stopped plugin's destination says so and holds nothing else up
 test("B287 a stopped plugin leaves the site's tag working for everything else", async () => {
   const admin = (await h.workspace({})).users.owner!;
   expect((await add(admin, ACME, ["send", "script"])).status).toBe(201);
-  const s = await shop(h, { destinations: { acme: { module: "acme", connection: "acme", settings: { siteId: "s1" }, purposes: ["analytics"], events: { "*": { path: "browser" } } } } }, { acme: { module: "acme", secrets: { apiKey: "k-1" } } });
+  const s = await shop(h, { destinations: { acme: { module: "olanva-acme:acme", connection: "acme", settings: { siteId: "s1" }, purposes: ["analytics"], events: { "*": { path: "browser" } } } } }, { acme: { module: "olanva-acme:acme", secrets: { apiKey: "k-1" } } });
   expect((await s.publish()).status).toBe(200);
   const web = await seedSource(h.t.db, "browser", ["https://shop.example"], s.ws, "web3");
   const sdk = async () => createIngest(h.t.db).request(`/v1/sdk.js?k=${web.writeKey}`);
   expect(await (await sdk()).text()).toContain("the acme browser part");
-  const real = catalogue["acme"]!;
-  catalogue["acme"] = { ...real, get settings(): never { throw new Error("olanva-acme is starting again"); } };
+  const real = catalogue["olanva-acme:acme"]!;
+  catalogue["olanva-acme:acme"] = { ...real, get settings(): never { throw new Error("olanva-acme is starting again"); } };
   const page = await sdk();
   expect(page.status).toBe(200);
   expect(await page.text()).not.toContain('"siteId"');
-  catalogue["acme"] = real;
+  catalogue["olanva-acme:acme"] = real;
 });
 
 test("B287 what one plugin breaks as it sends is undone alone, and other destinations still get theirs", async () => {
@@ -472,7 +471,7 @@ test("B287 what one plugin breaks as it sends is undone alone, and other destina
 export const olanva = { destinations: [{ name: "breaker", title: "Breaker", category: "other", settings: z.object({}), secrets: [], defaultPath: "server", map: (e) => ({ ...e, nul: "a\\u0000b" }), validate: () => [], maxEventAgeMs: 86400000,
   app: { account: async () => "a", write: () => { throw new Error("no record"); }, only: (p) => p }, server: { batchSize: 10, send: async (p) => p.map(() => ({ ok: true, response: "x\\u0000y" })) } }] };`,
   });
-  const s = await shop(h, { destinations: { breaker: { module: "breaker", settings: {}, purposes: ["analytics"], events: { "*": { path: "server" } } }, bolt: { module: "bolt", settings: {}, purposes: ["analytics"], events: { "*": { path: "server" } } } } }, {}, tools);
+  const s = await shop(h, { destinations: { breaker: { module: "olanva-breaker:breaker", settings: {}, purposes: ["analytics"], events: { "*": { path: "server" } } }, bolt: { module: "olanva-bolt:bolt", settings: {}, purposes: ["analytics"], events: { "*": { path: "server" } } } } }, {}, tools);
   const admin = s.users.owner!;
   expect((await add(admin, breaker)).status).toBe(201);
   expect((await add(admin, bolt("2.0.0"))).status).toBe(201);
@@ -482,4 +481,39 @@ export const olanva = { destinations: [{ name: "breaker", title: "Breaker", cate
   const rows = (await asSystem(h.t.db, (tx) => tx.execute<{ destination: string; status: string }>(sql`select destination, status from deliveries where workspace_id = ${s.ws} and event_id = 'z1' order by destination`))).rows;
   expect(rows).toEqual([{ destination: "bolt", status: "sent" }, { destination: "breaker", status: "retrying" }]);
   expect(sent.filter((x) => (x as { event: string }).event === "z1")).toHaveLength(1);
+});
+
+test("B359 a plugin's tool may be named as a built-in is, or as another plugin's, and each keeps to its own", async () => {
+  const admin = (await h.workspace({})).users.owner!;
+  const like = (pkg: string) =>
+    pack({
+      "package.json": packageOf(pkg, "1.0.0", { kit: ">=0.1.0", modules: [{ kind: "destination", name: "meta", title: "Meta", hosts: ["api.meta.example"], purposes: ["marketing"], browser: "browser/meta.js" }] }),
+      "index.js": `import { z } from "zod";
+export const olanva = { destinations: [{
+  name: "meta", title: "Meta", category: "ads", settings: z.object({}), secrets: [],
+  defaultPath: "browser", browser: true, map: (e) => e, validate: () => [], maxEventAgeMs: 86400000,
+}] };`,
+      "browser/meta.js": `(globalThis.__ol_parts ??= {})["meta"] = { by: "${pkg}", send() {} };`,
+    });
+  for (const pkg of ["olanva-one", "olanva-two"]) expect((await add(admin, like(pkg), ["send", "script"])).body).toMatchObject({ plugin: { package: pkg } });
+  const metas = (await admin.get("/api/v1/catalogue")).body.modules.filter((m: { title: string }) => m.title === "Meta");
+  expect(metas.map((m: any) => [m.name, m.plugin?.package ?? null])).toEqual([["meta", null], ["olanva-one:meta", "olanva-one"], ["olanva-two:meta", "olanva-two"]]);
+
+  const to = (module: string) => ({ module, settings: {}, purposes: ["marketing"], events: { "*": { path: "browser" } } });
+  const ours = { ...to("meta"), settings: { pixelId: "1234567890" }, connection: "meta" };
+  const s = await shop(h, { destinations: { meta: ours, one: to("olanva-one:meta"), two: to("olanva-two:meta") } }, { meta: { module: "meta", secrets: { accessToken: "t" } } }, tools);
+  expect((await s.publish()).body).toMatchObject({ version: expect.any(Number) });
+  const web = await seedSource(h.t.db, "browser", ["https://shop.example"], s.ws, "web");
+  const js = await (await createIngest(h.t.db).request(`/v1/sdk.js?k=${web.writeKey}`)).text();
+  // Their scripts on a page that has ours already, in the order the tag has them.
+  const scripts = js.match(/\(\(\)=>\{const p=globalThis\.__ol_parts[\s\S]*?\}\}\)\(\);/g)!;
+  const parts: Record<string, { by: string }> = { meta: { by: "Olanva" } };
+  runInNewContext(scripts.join("\n"), { __ol_parts: parts });
+  expect(Object.entries(parts).map(([k, v]) => [k, v.by])).toEqual(expect.arrayContaining([["meta", "Olanva"], ["olanva-one:meta", "olanva-one"], ["olanva-two:meta", "olanva-two"]]));
+
+  // One going takes nothing of the others'.
+  expect((await s.publish({ destinations: { meta: ours, two: to("olanva-two:meta") } })).status).toBe(200);
+  expect((await admin.del("/api/v1/plugins?package=olanva-one")).status).toBe(200);
+  await running.sync();
+  expect([!!catalogue["meta"], !!catalogue["olanva-one:meta"], !!catalogue["olanva-two:meta"]]).toEqual([true, false, true]);
 });

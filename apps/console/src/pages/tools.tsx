@@ -6,6 +6,7 @@ import { Bare } from "@/app/bare";
 import { CopyButton } from "@/components/copy-button";
 import { TextField } from "@/components/text-field";
 import { Logo } from "@/components/logo";
+import { MakerBadge } from "@/components/maker-badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
@@ -14,7 +15,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { Permission } from "@olanva/plugin-kit/permissions";
 import { AllowTool } from "@/components/allow-tool";
-import { ApiFailure, type Connector, type InstalledPlugin, type Listed, type Module, type Overview, type StoppedTool, type Tier, type Workspace } from "@/lib/api";
+import { ApiFailure, type Connector, type InstalledPlugin, type Listed, type Module, type Overview, type StoppedTool, type Workspace } from "@/lib/api";
 import { plural } from "@/lib/format";
 import { useOverview } from "@/lib/overview";
 import { addFile, addLink, openFile, openLink, usePlugins, type Opened } from "@/lib/plugin-file";
@@ -40,7 +41,8 @@ export type Tool = {
   newer?: string;
   // The plugin it comes from. A built-in has none.
   package?: string;
-  tier: Tier | null;
+  // Another tool here has the same title, so its package tells them apart (B359).
+  twin?: boolean;
   listed?: Listed;
   uses: Use[];
 };
@@ -63,20 +65,24 @@ function build(q: { modules: Module[]; connectors: Connector[]; listed: Listed[]
       return (hits ?? []).map((h) => ({ ws, to: `/w/${ws.id}/${kind}/${h}` }));
     });
   const tools = new Map<string, Tool>();
-  for (const m of q.modules) tools.set(m.title, { id: m.name, title: m.title, about: m.plugin ? (m.plugin.description ?? "Added by an admin") : does(m), sends: m, categories: [m.category], state: "ready", tier: m.plugin ? m.plugin.tier : "built-in", uses: uses(m.name, "destinations"), ...(m.plugin && { package: m.plugin.package }) });
+  // By maker as well as title, as anyone can call theirs what a built-in is called (B359).
+  const key = (title: string, pkg: string | undefined) => `${pkg ?? ""} ${title}`;
+  for (const m of q.modules) tools.set(key(m.title, m.plugin?.package), { id: m.name, title: m.title, about: m.plugin ? (m.plugin.description ?? "Added by an admin") : does(m), sends: m, categories: [m.category], state: "ready", uses: uses(m.name, "destinations"), ...(m.plugin && { package: m.plugin.package }) });
   for (const c of q.connectors) {
-    const plugin = q.plugins.find((p) => p.modules.modules.some((m) => m.kind === "source" && m.name === c.name));
-    const both = tools.get(c.title);
+    const plugin = c.plugin;
+    const both = tools.get(key(c.title, plugin?.package));
     // Some tools take events and give them, such as HubSpot.
-    if (both && both.package === plugin?.package) {
+    if (both) {
       Object.assign(both, { brings: c, about: "Events go out, records come in", categories: [...both.categories, "sources"], uses: [...both.uses, ...uses(c.name, "sources")] });
       continue;
     }
-    tools.set(`source:${c.title}`, { id: c.name, title: c.title, about: c.about ?? (c.kind === "pull" ? "Brings its records in, every five minutes" : c.kind === "costs" ? "Brings in what your ads cost, to set against what they sold" : "Brings its events in, as they happen"), brings: c, categories: ["sources"], state: "ready", tier: plugin ? plugin.tier : "built-in", uses: uses(c.name, "sources"), ...(plugin && { package: plugin.package }) });
+    tools.set(key(c.title, plugin?.package), { id: c.name, title: c.title, about: c.about ?? (c.kind === "pull" ? "Brings its records in, every five minutes" : c.kind === "costs" ? "Brings in what your ads cost, to set against what they sold" : "Brings its events in, as they happen"), brings: c, categories: ["sources"], state: "ready", uses: uses(c.name, "sources"), ...(plugin && { package: plugin.package }) });
   }
-  for (const s of q.stopped) tools.set(`stopped:${s.name}`, { id: s.name, title: s.title, about: s.off ? "Turned off" : s.kind === "source" ? "It brings nothing in" : "Its events wait for up to a day", categories: [s.kind === "source" ? "sources" : "other"], state: s.off ? "off" : "stopped", package: s.package, tier: q.plugins.find((p) => p.package === s.package)?.tier ?? null, uses: uses(s.name, s.kind === "source" ? "sources" : "destinations") });
-  for (const l of q.listed) tools.set(`listed:${l.package}:${l.name}`, { id: l.name, title: l.title, about: l.description, categories: [l.kind === "source" ? "sources" : l.category], state: "missing", package: l.package, tier: l.tier, listed: l, uses: [] });
+  for (const s of q.stopped) tools.set(`stopped:${s.name}`, { id: s.name, title: s.title, about: s.off ? "Turned off" : s.kind === "source" ? "It brings nothing in" : "Its events wait for up to a day", categories: [s.kind === "source" ? "sources" : "other"], state: s.off ? "off" : "stopped", package: s.package, uses: uses(s.name, s.kind === "source" ? "sources" : "destinations") });
+  for (const l of q.listed) tools.set(`listed:${l.package}:${l.name}`, { id: l.name, title: l.title, about: l.description, categories: [l.kind === "source" ? "sources" : l.category], state: "missing", package: l.package, listed: l, uses: [] });
+  const titles = [...tools.values()].map((t) => t.title);
   for (const t of tools.values()) {
+    if (titles.indexOf(t.title) !== titles.lastIndexOf(t.title)) t.twin = true;
     const newer = q.plugins.find((p) => p.package === t.package)?.newer;
     if (newer) t.newer = newer.version;
   }
@@ -228,6 +234,12 @@ function Tile({ tool, brief, onOpen }: { tool: Tool; brief: boolean; onOpen: () 
       <Logo name={tool.id} title={tool.title} icon={/webhook/.test(tool.id) ? Webhook : undefined} className={brief ? "size-8 max-sm:hidden" : "mt-0.5"} />
       <span className="min-w-0 flex-1">
         <span className={cn("block", brief ? "leading-snug font-medium" : "font-semibold")}>{tool.title}</span>
+        {tool.package && (
+          <span className="mt-1 mb-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+            <MakerBadge plugin />
+            {tool.twin && <span className="min-w-0 truncate text-xs text-muted-foreground">{tool.package}</span>}
+          </span>
+        )}
         {tool.newer && <span className="mt-0.5 block text-sm text-muted-foreground">Version {tool.newer} is out</span>}
         {!brief && !tool.newer && <span className="mt-0.5 line-clamp-2 block text-sm text-muted-foreground">{tool.state === "ready" && tool.uses.length ? `Used by ${usedBy(tool.uses)}` : tool.about}</span>}
       </span>

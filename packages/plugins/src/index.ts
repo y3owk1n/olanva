@@ -26,9 +26,11 @@ export { checkUpdates } from "./updates.js";
 // A refusal the admin can act on.
 export class PluginError extends Error {}
 
-// The core modules, before any plugin adds to the catalogue. A plugin never takes one's name.
-const CORE = new Set([...Object.keys(catalogue), ...Object.keys(connectors)]);
-export const coreName = (name: string) => CORE.has(name);
+// B359, D70: what a plugin's tool is known by here. Its maker picks the name, so the package goes in
+// front, and it is never taken for a built-in or another plugin's of that name, now or after an upgrade.
+export const toolId = (pkg: string, name: string) => `${pkg}:${name}`;
+// An installed plugin's modules, each named by its id.
+export const toolsOf = (r: { package: string; modules: unknown }) => manifestSchema.parse(r.modules).modules.map((m) => ({ ...m, name: toolId(r.package, m.name) }));
 
 // What a package.json says it adds, refused when it says too little or can't run here.
 function declared(pkg: string, version: string, field: unknown): Manifest {
@@ -44,11 +46,7 @@ function declared(pkg: string, version: string, field: unknown): Manifest {
   if (mismatch) throw new PluginError(`${pkg}@${version} can't run here: ${mismatch}`);
   // A host is a name an admin can judge. "*.com" or an address inside the network isn't.
   for (const h of parsed.data.modules.flatMap((m) => m.hosts)) if (!isPublic(h.replace(/^\*\./, ""))) throw new PluginError(`${pkg} asks to reach ${h}, which is too wide or inside a network`);
-  notCore(pkg, parsed.data);
   return parsed.data;
-}
-function notCore(pkg: string, manifest: Manifest): void {
-  for (const m of manifest.modules) if (coreName(m.name)) throw new PluginError(`${pkg} has a module named ${m.name}, which is a built-in module's name`);
 }
 
 // D40: a packed package (.tgz) is code, and JSON is a tool file, which has none.
@@ -77,9 +75,7 @@ export function inspectFile(file: Buffer): Inspected {
   const integrity = integrityOf(file);
   if (file[0] !== 0x1f || file[1] !== 0x8b) {
     const tool = readTool(file);
-    const manifest = toolManifest(tool);
-    notCore(tool.name, manifest);
-    return { kind: "tool", package: tool.name, version: tool.version, integrity, manifest };
+    return { kind: "tool", package: tool.name, version: tool.version, integrity, manifest: toolManifest(tool) };
   }
   const pj = packageOf(unpacked(file));
   const needs = Object.keys({ ...pj.dependencies, ...pj.peerDependencies }).filter((d) => !GIVEN.includes(d));
@@ -270,9 +266,8 @@ type Given = { package: string; kind: "file" | "tool"; modules: unknown; allowed
 async function opened(p: Given, file: Buffer, onStopped?: (reason: string) => void): Promise<Added> {
   const approved = manifestSchema.parse(p.modules);
   if (p.kind === "tool") {
-    const module = toolModule(readTool(file));
-    if (coreName(module.name)) throw new Error(`${module.name} is a built-in module's name`);
-    return modules(p, { destinations: [module] }, toolManifest(readTool(file)), new Map());
+    const tool = readTool(file);
+    return modules(p, { destinations: [toolModule(tool)] }, toolManifest(tool), new Map());
   }
   const files = unpacked(file);
   const box = await Box.open(p.package, entryOf(packageOf(files)), files, [...new Set(approved.modules.flatMap((m) => m.hosts))], onStopped);
@@ -294,26 +289,27 @@ function modules(p: Given, plugin: Plugin, manifest: Manifest, files: Map<string
   const src = new Map((plugin.sources ?? []).map((m) => [m.name, m]));
   const added: Added = { destinations: new Map(), sources: new Map(), parts: new Map() };
   for (const spec of manifest.modules) {
-    if (coreName(spec.name)) throw new Error(`${spec.name} is a built-in module's name`);
-    const script = spec.browser && files.get(posix.normalize(spec.browser));
+    const id = toolId(p.package, spec.name);
+    const code = spec.browser && files.get(posix.normalize(spec.browser));
+    const script = code && known(code, spec.name, id);
     if (spec.browser && !script) throw new Error(`its script ${spec.browser} isn't inside its file`);
     if (spec.kind === "source") {
       // One that runs on the page is nothing without its script (B341).
       if (!may("bring") || (script && !may("script"))) continue;
-      added.sources.set(spec.name, src.get(spec.name)!);
-      if (script) added.parts.set(spec.name, script);
+      added.sources.set(id, { ...src.get(spec.name)!, name: id });
+      if (script) added.parts.set(id, script);
       continue;
     }
     if (!may("send")) continue;
-    const whole = { ...dest.get(spec.name)!, purposes: spec.purposes };
+    const whole = { ...dest.get(spec.name)!, name: id, purposes: spec.purposes };
     const module = spec.personal && may("personal") ? whole : unseeing(whole);
     if (script && may("script")) {
-      added.parts.set(spec.name, script);
-      added.destinations.set(spec.name, module);
+      added.parts.set(id, script);
+      added.destinations.set(id, module);
     } else if (module.server) {
       // Its script stays off the site, so it works from the server only.
       const { browser: _, ...server } = module;
-      added.destinations.set(spec.name, { ...server, defaultPath: "server" });
+      added.destinations.set(id, { ...server, defaultPath: "server" });
     }
   }
   return added;
@@ -327,6 +323,15 @@ export async function tryFile(p: Inspected, file: Buffer, allowed: readonly Perm
     throw new PluginError(`${p.package}@${p.version} doesn't start, so nothing was changed: ${err instanceof Error ? err.message : String(err)}`);
   }
 }
+
+// Its script announces itself by its own name on the page. This puts it under its id, and leaves
+// whoever else has that name there alone.
+const known = (script: Buffer, name: string, id: string) =>
+  Buffer.concat([
+    Buffer.from(`(()=>{const p=globalThis.__ol_parts??={},n=${JSON.stringify(name)},had=p[n];delete p[n];try{\n`),
+    script,
+    Buffer.from(`\n}finally{if(p[n])p[${JSON.stringify(id)}]=p[n];if(had)p[n]=had;else delete p[n]}})();\n`),
+  ]);
 
 // Its script, as a file the collector can put on a site.
 async function partOf(body: Buffer, dir: string): Promise<string> {
@@ -374,6 +379,12 @@ export class PluginIndex {
 
   entry(pkg: string): IndexEntry | undefined {
     return this.entries.find((e) => e.package === pkg);
+  }
+
+  // What it says of this very file, as anyone can give theirs a listed plugin's name (B359).
+  entryOf(pkg: string, integrity: string): IndexEntry | undefined {
+    const e = this.entry(pkg);
+    return e?.latest?.integrity === integrity ? e : undefined;
   }
 
   blocked(pkg: string, version: string): string | undefined {

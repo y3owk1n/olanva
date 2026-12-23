@@ -480,7 +480,8 @@ export function createClient(opts: ClientOptions) {
         },
         p.settings,
       );
-      if (own !== undefined && !offered.has(p.module)) offered.set(p.module, own);
+      // By its name as its maker says it, or in full where two share one (B359).
+      for (const n of [p.module, p.module.split(":").at(-1)!]) if (own !== undefined && !offered.has(n)) offered.set(n, own);
     } catch (err) {
       console.error(`olanva: ${p.module} could not start`, err);
     }

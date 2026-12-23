@@ -198,9 +198,8 @@ export type JsonSchema = {
   required?: string[];
 };
 // D37: where a plugin stands in the plugin index. Built-ins come with Olanva.
-export type Tier = "built-in" | "verified" | "community";
 // A plugin the index lists that isn't installed here yet (B239).
-export type Listed = { package: string; kind: "destination" | "source"; name: string; title: string; category: Module["category"]; tier: Tier; description: string; owner: string; repo: string; latest: Latest | null };
+export type Listed = { package: string; kind: "destination" | "source"; name: string; title: string; category: Module["category"]; description: string; owner: string; repo: string; latest: Latest | null };
 export const mayUse = (t: { plugin: PluginOf | null }, workspace: string) => !t.plugin?.workspaces || t.plugin.workspaces.includes(workspace);
 // What a plugin says one of its tools does (B201).
 export type Declared = { kind: "destination" | "source"; name: string; title: string; hosts: string[]; purposes: string[]; personal?: boolean; hostSettings?: string[]; browser?: string };
@@ -228,7 +227,8 @@ export type InstalledPlugin = {
   earlier: { version: string; integrity: string; modules: Asked; allowed: Permission[]; installedAt: string; replacedAt: string }[];
   // The last time its code was stopped for running too long.
   trouble: { reason: string; at: string } | null;
-  tier: Tier | null;
+  // The ids of its tools.
+  tools: string[];
   // Every workspace that uses it, which removing it waits on.
   usedBy: { id: string; name: string }[];
   // The ids that may use it, or null for every workspace.
@@ -239,7 +239,9 @@ export type InstalledPlugin = {
 // A tool of an installed plugin that isn't running. off: an admin turned it off.
 export type StoppedTool = { kind: "destination" | "source"; name: string; title: string; package: string; off: boolean };
 // workspaces: the user's own that may use it, or null for every one (B245).
-export type PluginOf = { package: string; tier: Tier | null; description: string | null; workspaces: string[] | null };
+// A plugin's tool is known as package:name. Its name alone is what people see (B359).
+export const shortName = (id: string) => id.slice(id.lastIndexOf(":") + 1);
+export type PluginOf = { package: string; description: string | null; workspaces: string[] | null };
 export type Module = {
   // The plugin that adds it, unless it comes with Olanva.
   plugin: PluginOf | null;

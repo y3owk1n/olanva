@@ -773,10 +773,8 @@ a field alone.
 
 An index lists plugins. It is one file per plugin in `index/`, compiled to
 one JSON file the API fetches from `OLANVA_PLUGIN_INDEX` (unset, no index). An
-entry gives the package, title, category, description, owner, repo, where its
-newest file is with its hash, and a tier: built-in, verified (that very file was
-reviewed by the Olanva team) or community (listed, not reviewed). The tier comes only
-from the index, never from a package, so a lookalike can't claim one. The
+entry gives the package, title, category, description, owner, repo and where its
+newest file is with its hash. It once gave a tier too, which D70 took away. The
 index also blocks versions. A blocked version cannot be installed, and an
 installed one stops loading on every process with the index's reason. An
 index that cannot be reached keeps the last copy and blocks nothing new.
@@ -1338,3 +1336,14 @@ tag's stub can keep one until the script is there. It is never called for a plug
 What we draw is built on those same functions, so the two can't come to differ. A site's own code wins over
 ours without a setting. The setting is for the marketer who wants nothing shown until the site's is ready.
 Any plugin that draws has to offer this. One that draws nothing may, as WhatsApp does for a QR code.
+
+## D70. A tool is ours or a third party's, and nothing in between
+
+There were three words for how far a plugin could be trusted: verified, community and plugin. Nobody here
+reviews other people's code, so "verified" promised what we don't do. What we do know is who made a tool:
+it came with Olanva, or an admin added it from a file. That is what it says now, and what it may do is the
+admin's to allow either way (D42).
+
+Its maker picks a plugin's name and title, so neither tells two apart. A tool is known here by its package
+and its name, such as `olanva-acme:acme`. So an agency can add its own Mailchimp beside ours, and a
+built-in of the same name in a later version stops nobody's plugin. People are shown the title.

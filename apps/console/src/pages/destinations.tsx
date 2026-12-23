@@ -28,13 +28,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { PageHeader } from "@/app/shell";
 import { EventPicker, useEventNames } from "@/components/event-picker";
 import { TestEvents } from "@/components/test-events";
-import { call, get, mayUse, type AudienceStatus, type Condition, type Connection, type Destination, type FieldRule, type Health, type JsonSchema, type Listed, type Module, type StoppedTool, type Path, type Rule, type Scalar, type Tier, type Transform } from "@/lib/api";
+import { call, get, mayUse, shortName, type AudienceStatus, type Condition, type Connection, type Destination, type FieldRule, type Health, type JsonSchema, type Listed, type Module, type StoppedTool, type Path, type Rule, type Scalar, type Transform } from "@/lib/api";
 import { ago, count, deliveries, keyLabel, purposeLabel, sourceName, when } from "@/lib/format";
 import { useSources } from "./sources";
 import { SavedInput } from "@/lib/saved-input";
 import { Week } from "@/components/week";
 import { arrival, listed } from "@/lib/tracking";
-import { TIER, TierBadge } from "@/components/tier-badge";
+import { MakerBadge } from "@/components/maker-badge";
 import { can, Failed, showError, useDraft, useMe, useWorkspace } from "@/lib/workspace";
 
 export const CATEGORY: Record<Module["category"], string> = { ads: "Ad platforms", analytics: "Analytics", messaging: "Messaging", warehouse: "Warehouses", other: "CRM and other" };
@@ -176,7 +176,7 @@ export function Destinations() {
 }
 
 // A tool of the index that isn't installed, or of a plugin this workspace may not use yet.
-type Wanted = { package: string; name: string; title: string; category: Module["category"]; tier: Tier | null; description: string; installed: boolean };
+type Wanted = { package: string; name: string; title: string; category: Module["category"]; description: string; installed: boolean };
 
 function AddDestination() {
   const { ws } = useWorkspace();
@@ -184,7 +184,7 @@ function AddDestination() {
   const catalogue = { data: all.data?.filter((m) => mayUse(m, ws.id)) };
   const listed = useListed().data?.filter((l) => l.kind === "destination");
   const wants: Wanted[] = [
-    ...(all.data ?? []).filter((m) => !mayUse(m, ws.id)).map((m) => ({ package: m.plugin!.package, name: m.name, title: m.title, category: m.category, tier: m.plugin!.tier, description: m.plugin!.description ?? does(m), installed: true })),
+    ...(all.data ?? []).filter((m) => !mayUse(m, ws.id)).map((m) => ({ package: m.plugin!.package, name: m.name, title: m.title, category: m.category, description: m.plugin!.description ?? does(m), installed: true })),
     ...(listed ?? []).map((l) => ({ ...l, installed: false })),
   ];
   const [module, setModule] = useState<Module>();
@@ -254,13 +254,13 @@ function AddDestination() {
                   return ms.length === 0 ? null : (
                     <CommandGroup key={k} heading={title}>
                       {ms.map((m) => (
-                        <CommandItem key={m.name} value={`${m.title} ${title}`} onSelect={() => setModule(m)} className="gap-3 py-2">
+                        <CommandItem key={m.name} value={`${m.title} ${title} ${m.name}`} onSelect={() => setModule(m)} className="gap-3 py-2">
                           <KindIcon module={m} className="ml-1 size-8" />
                           <span className="min-w-0 flex-1">
                             <span className="block truncate font-medium">{m.title}</span>
                             <span className="block truncate text-xs text-muted-foreground">{does(m)}</span>
                           </span>
-                          {m.plugin && <TierBadge tier={m.plugin.tier} />}
+                          {m.plugin && <MakerBadge plugin />}
                         </CommandItem>
                       ))}
                     </CommandGroup>
@@ -274,7 +274,7 @@ function AddDestination() {
                           <span className="block truncate font-medium">{l.title}</span>
                           <span className="block truncate text-xs text-muted-foreground">{l.description}</span>
                         </span>
-                        <TierBadge tier={l.tier} />
+                        <MakerBadge plugin />
                       </CommandItem>
                     ))}
                   </CommandGroup>
@@ -297,7 +297,7 @@ function NotInstalled({ plugin, onBack }: { plugin: Wanted; onBack: () => void }
     <div className="grid gap-4 p-5">
       <DialogHeader>
         <DialogTitle className="flex items-center gap-2">
-          {plugin.title} <TierBadge tier={plugin.tier} />
+          {plugin.title} <MakerBadge plugin />
         </DialogTitle>
         <DialogDescription>{plugin.description}</DialogDescription>
       </DialogHeader>
@@ -306,7 +306,7 @@ function NotInstalled({ plugin, onBack }: { plugin: Wanted; onBack: () => void }
           ? admin
             ? "It's installed, but not turned on for this workspace."
             : "An admin turns it on for this workspace first. Then you can set it up here."
-          : `${TIER[plugin.tier ?? "unlisted"].says} ${admin ? "See what it does, then install it." : "An admin adds it to Olanva first. Then it shows up here."}`}
+          : `A third party made it. ${admin ? "See what it does, then install it." : "An admin adds it to Olanva first. Then it shows up here."}`}
       </p>
       <DialogFooter className="items-center">
         <Button variant="ghost" onClick={onBack}>
@@ -342,7 +342,8 @@ function DestinationForm({ module, name, current, onDone, onBack }: { module: Mo
   // The tool's own name, or the next free one. Only a second of the same tool needs a better one.
   const [typed, setTyped] = useState<string>();
   const taken = draft.data?.config.destinations ?? {};
-  const free = [module.name, ...Array.from({ length: 50 }, (_, i) => `${module.name}-${i + 2}`)].find((n) => !taken[n]) ?? module.name;
+  const own = shortName(module.name);
+  const free = [own, ...Array.from({ length: 50 }, (_, i) => `${own}-${i + 2}`)].find((n) => !taken[n]) ?? own;
   const called = typed ?? free;
 
   async function submit(e: FormEvent<HTMLFormElement>) {
@@ -486,7 +487,7 @@ function DestinationForm({ module, name, current, onDone, onBack }: { module: Mo
           <div className="mt-2 grid gap-2">
             <Label htmlFor="d-name">Name</Label>
             <Input id="d-name" value={called} onChange={(e) => setTyped(e.target.value)} required autoComplete="off" />
-            <p className="text-sm text-muted-foreground">How you tell two of the same tool apart, such as {module.name}-eu. Small letters, digits and dashes.</p>
+            <p className="text-sm text-muted-foreground">How you tell two of the same tool apart, such as {shortName(module.name)}-eu. Small letters, digits and dashes.</p>
           </div>
         </Reveal>
       )}

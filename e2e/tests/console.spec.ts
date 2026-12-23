@@ -1853,6 +1853,36 @@ test("B284 B285 an admin makes a tool from the example in its docs, sets it up, 
   await expect(page.getByRole("dialog", { name: /^Acme Linked/ }).getByRole("link", { name: "Set up" })).toBeVisible();
 });
 
+test("B359 a tool a third party made is told apart from ours of the same name", async ({ page }) => {
+  const root = await app.user("Tess", { admin: true });
+  const ws = await app.workspace("Lookalike shop", [[root, "owner"]]);
+  await signIn(page, root);
+  const file = { olanva: "tool", version: "1.0.0", name: "acme-klaviyo", title: "Klaviyo", request: { url: "https://api.acme.example/in", body: { id: "{{event.id}}" } } };
+  await page.goto(`${app.url}/tools`);
+  await page.getByRole("button", { name: "Add your own" }).click();
+  await page.getByLabel(/^Use a file/).setInputFiles({ name: "klaviyo.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(file)) });
+  await page.getByLabel("Send data to api.acme.example").click();
+  await page.getByRole("button", { name: "Add it", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: /^Klaviyo/ });
+  await expect(sheet.getByRole("link", { name: "Set up" })).toBeVisible();
+  await expect(sheet).toContainText("Third party");
+  await sheet.getByRole("button", { name: "Close" }).click();
+  await expect(sheet).toHaveCount(0);
+  const theirs = page.getByRole("button", { name: /^Klaviyo.*Third party.*acme-klaviyo/ });
+  const ours = page.getByRole("button", { name: /^Klaviyo$/ });
+  await expect(theirs).toHaveCount(1);
+  await ours.click();
+  await expect(sheet).toContainText("By Olanva");
+
+  // Picked in a workspace, theirs is set up under its short name.
+  await page.goto(`${app.url}/w/${ws}/destinations`);
+  await page.getByRole("button", { name: "Add destination" }).click();
+  await expect(page.getByRole("option", { name: /^Klaviyo/ })).toHaveCount(2);
+  await page.getByRole("option", { name: /^Klaviyo.*Third party/ }).click();
+  await page.getByRole("button", { name: "Add to draft" }).click();
+  await page.waitForURL(/\/destinations\/acme-klaviyo$/);
+});
+
 test("B287 B289 B290 an admin allows each thing a tool asks for, is asked again for an update, and can go back or turn it off", async ({ page }) => {
   const root = await app.user("Root", { admin: true });
   await app.workspace("Points shop", [[root, "owner"]]);

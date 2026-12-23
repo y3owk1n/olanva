@@ -96,7 +96,7 @@ export function AllowTool({ seen, heading, action, back, busy, wrong, onAllow }:
         <DialogTitle>{heading ?? (here ? `Replace ${title}?` : `Add ${title}?`)}</DialogTitle>
         <DialogDescription>
           Version {plugin.version}
-          {here && `, in place of ${here}`}. Turn on what you allow{here ? ". You are asked again for each version." : "."}
+          {here ? `, in place of ${here}, as both are called ${plugin.package}` : ""}. Turn on what you allow{here ? ". You are asked again for each version." : "."}
         </DialogDescription>
       </DialogHeader>
       <Permissions asked={plugin.manifest} before={before} had={allowed} value={on} busy={busy} onChange={(p, yes) => setOn(yes ? [...on, p] : on.filter((x) => x !== p))} />

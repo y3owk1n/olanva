@@ -20,7 +20,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/in
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { PageHeader } from "@/app/shell";
-import { call, get, type Connector, type JsonSchema, type Removal, type Source, type SourceHealth } from "@/lib/api";
+import { call, get, shortName, type Connector, type JsonSchema, type Removal, type Source, type SourceHealth } from "@/lib/api";
 import { EventPicker } from "@/components/event-picker";
 import { DayCounts } from "@/lib/day-counts";
 import { NotCounted } from "@/components/not-counted";
@@ -157,7 +157,8 @@ export function AppForm({ module, onBack, onDone }: { module: Connector; onBack:
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const taken = new Set((useSources().data ?? []).map((s) => s.name));
-  const free = [module.name, ...Array.from({ length: 50 }, (_, i) => `${module.name}-${i + 2}`)].find((n) => !taken.has(n)) ?? module.name;
+  const own = shortName(module.name);
+  const free = [own, ...Array.from({ length: 50 }, (_, i) => `${own}-${i + 2}`)].find((n) => !taken.has(n)) ?? own;
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -197,7 +198,7 @@ export function AppForm({ module, onBack, onDone }: { module: Connector; onBack:
             ))}
           </ol>
         )}
-        <TextField key={free} label="Name" name="__name" required defaultValue={free} hint={free === module.name ? "Lowercase, as it shows in your lists." : `You have a ${module.title} already, so give this one a name you'll know it by.`} />
+        <TextField key={free} label="Name" name="__name" required defaultValue={free} hint={free === own ? "Lowercase, as it shows in your lists." : `You have a ${module.title} already, so give this one a name you'll know it by.`} />
         {module.secrets.map((k) => (
           <TextField key={k} label={words(k)} name={`__secret_${k}`} type="password" required hint="Stored sealed. Only its last four characters are shown again." />
         ))}

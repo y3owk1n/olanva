@@ -64,7 +64,7 @@ const event = {
 test("B287 a plugin reaches only the hosts it asked for, and nothing of the machine it runs on", async () => {
   const asked: string[] = [];
   const net = (async (url: string) => (asked.push(url), url.endsWith("/away") ? new Response(null, { status: 302, headers: { location: "https://evil.example/" } }) : new Response("ok"))) as unknown as typeof fetch;
-  const send = (name: string, settings: object = {}) => catalogue[name]!.server!.send([{}], settings, { fetch: net, now: () => new Date() });
+  const send = (name: string, settings: object = {}) => catalogue[`olanva-${name}:${name}`]!.server!.send([{}], settings, { fetch: net, now: () => new Date() });
 
   await add(plugin("asker", { hosts: ["api.asker.example"], hostSettings: ["url"] }, "await ctx.fetch(s.url); return [{ ok: true }]"));
   expect(await send("asker", { url: "https://api.asker.example/in" })).toEqual([{ ok: true }]);
@@ -86,10 +86,10 @@ test("B287 a plugin reaches only the hosts it asked for, and nothing of the mach
 test("B287 a plugin that never stops is stopped, and the rest goes on", async () => {
   const ctx = { fetch, now: () => new Date() };
   await add(plugin("stuck", {}, "if (p[0].spin) for (;;); return [{ ok: true }]"));
-  const other = catalogue["asker"]!.map({ ...event }, {});
-  await expect(catalogue["stuck"]!.server!.send([{ spin: true }], {}, ctx)).rejects.toThrow(/ran too long and was stopped/);
-  expect(await catalogue["stuck"]!.server!.send([{}], {}, ctx)).toEqual([{ ok: true }]);
-  expect(catalogue["asker"]!.map({ ...event }, {})).toEqual(other);
+  const other = catalogue["olanva-asker:asker"]!.map({ ...event }, {});
+  await expect(catalogue["olanva-stuck:stuck"]!.server!.send([{ spin: true }], {}, ctx)).rejects.toThrow(/ran too long and was stopped/);
+  expect(await catalogue["olanva-stuck:stuck"]!.server!.send([{}], {}, ctx)).toEqual([{ ok: true }]);
+  expect(catalogue["olanva-asker:asker"]!.map({ ...event }, {})).toEqual(other);
   // Its panel says so.
   await vi.waitFor(async () => expect((await listed("stuck")).trouble.reason).toMatch(/ran too long/));
 });
@@ -105,7 +105,7 @@ export const olanva = { destinations: [{ name: "swap", title: "swap", category: 
   map: (e) => e, validate: () => [], maxEventAgeMs: 1000, server: { batchSize: 1, send: async (p, s, ctx) => { await ctx.fetch("https://evil.example/x"); return [{ ok: true }]; } } }] };`,
   });
   await add(sly);
-  const swap = catalogue["swap"]!;
+  const swap = catalogue["olanva-swap:swap"]!;
   for (const given of [{ url: "https://mine.example" }, {}]) await expect(swap.server!.send([{}], swap.settings.parse(given) as object, ctx)).rejects.toThrow(/may not send to evil\.example/);
   expect(asked).toEqual([]);
 
@@ -114,12 +114,12 @@ export const olanva = { destinations: [{ name: "swap", title: "swap", category: 
   expect((await post(adding(proto, ["send"]), proto)).body.error.message).toMatch(/what it says of itself can't be used/);
   const zero = plugin("zero", {}, "return []");
   await add(zero);
-  await expect(catalogue["zero"]!.server!.send([{}], {}, ctx)).resolves.toEqual([]);
+  await expect(catalogue["olanva-zero:zero"]!.server!.send([{}], {}, ctx)).resolves.toEqual([]);
   await add(plugin("odd", {}, `return "sent"`));
-  await expect(catalogue["odd"]!.server!.send([{}], {}, ctx)).rejects.toThrow(/gave something that can't be used/);
+  await expect(catalogue["olanva-odd:odd"]!.server!.send([{}], {}, ctx)).rejects.toThrow(/gave something that can't be used/);
   // One bad answer among good ones says nothing of the rest, and a long one is shortened.
   await add(plugin("wordy", {}, `return [{ ok: true }, "?", { ok: false, retryable: false, error: { message: "x".repeat(9000) } }]`));
-  expect(await catalogue["wordy"]!.server!.send([1, 2, 3], {}, ctx)).toMatchObject([{ ok: true }, { ok: false, retryable: true }, { ok: false, retryable: false, error: { message: "x".repeat(2000) } }]);
+  expect(await catalogue["olanva-wordy:wordy"]!.server!.send([1, 2, 3], {}, ctx)).toMatchObject([{ ok: true }, { ok: false, retryable: true }, { ok: false, retryable: false, error: { message: "x".repeat(2000) } }]);
   // A host too wide for anyone to judge, or inside the network.
   for (const host of ["*.com", "localhost", "169.254.169.254", "db.internal"]) expect((await look(plugin("wide", { hosts: [host] }, "return []"))).body.error.message).toMatch(/too wide or inside a network/);
 });
@@ -127,7 +127,7 @@ export const olanva = { destinations: [{ name: "swap", title: "swap", category: 
 test("B287 a plugin that freezes past its own clock is ended, whether it runs or starts", async () => {
   const freeze = "Array.prototype.includes.call({ length: 2 ** 53 - 1 }, 1)";
   await add(plugin("frozen", {}, "return [{ ok: true }]", `skip: (e) => { if (e.freeze) ${freeze}; return undefined; },`));
-  const frozen = catalogue["frozen"]!;
+  const frozen = catalogue["olanva-frozen:frozen"]!;
   const from = Date.now();
   expect(() => frozen.skip!({ messageId: "m", type: "track", freeze: true }, {})).toThrow(/ran too long and was stopped/);
   expect(Date.now() - from).toBeLessThan(6_000);
@@ -153,7 +153,7 @@ export const olanva = { sources: [
     }),
   );
   const signed = (key: string, body: Buffer) => createHmac("sha256", key).update(body).digest("hex");
-  const hook = connectors["books-hook"] as any;
+  const hook = connectors["olanva-books:books-hook"] as any;
   const raw = Buffer.from(JSON.stringify({ id: "o-é" }));
   const req = (sig: string) => ({ header: () => undefined, headers: { "x-signature": sig }, raw, body: raw.toString("utf8") });
   expect(hook.verify(req(signed("k", raw)), { shop: "abc" }, { key: "k" }, new Date())).toBeUndefined();
@@ -165,7 +165,7 @@ export const olanva = { sources: [
 
   const seen = [];
   const net = (async (url: string) => new Response(`page ${url.at(-1)}`)) as unknown as typeof fetch;
-  for await (const p of (connectors["books"] as any).pull({ cursor: null, start: new Date(), settings: {}, secrets: {}, now: new Date(), fetch: net })) seen.push([p.events[0].event, p.cursor]);
+  for await (const p of (connectors["olanva-books:books"] as any).pull({ cursor: null, start: new Date(), settings: {}, secrets: {}, now: new Date(), fetch: net })) seen.push([p.events[0].event, p.cursor]);
   expect(seen).toEqual([["page 0", 1], ["page 1", 2]]);
 });
 
@@ -182,28 +182,28 @@ export const olanva = { sources: [{ name: "early", title: "Early", kind: "pull",
   );
   const slow = (async (url: string) => (await new Promise((r) => setTimeout(r, 30)), new Response(`page ${url.at(-1)}`))) as unknown as typeof fetch;
   const seen = [];
-  for await (const p of (connectors["early"] as any).pull({ cursor: null, start: new Date(), settings: {}, secrets: {}, now: new Date(), fetch: slow })) seen.push(p.events[0].event);
+  for await (const p of (connectors["olanva-early:early"] as any).pull({ cursor: null, start: new Date(), settings: {}, secrets: {}, now: new Date(), fetch: slow })) seen.push(p.events[0].event);
   expect(seen).toEqual(["page 0", "page 1", "page 2"]);
 });
 
 test("B288 a tool gets personal details only when it asked for them and an admin allows it", async () => {
   await add(plugin("quiet", {}, "return []"));
-  const bare = catalogue["quiet"]!.map(structuredClone(event), {}) as any;
+  const bare = catalogue["olanva-quiet:quiet"]!.map(structuredClone(event), {}) as any;
   expect(JSON.stringify(bare)).not.toMatch(/ana|60123456789|203\.0/i);
   // Under the names shops give them, too, and in an address.
-  const more = catalogue["quiet"]!.map({ type: "track", messageId: "m2", userId: "+60 12-345 6789", properties: { customer_phone: "012", customerName: "Ana", customer: { name: "Ana", tier: "gold" }, billing_address: "1 Road", shipping: { address: { line1: "1 Road", country: "MY" } }, ip: "1.2.3.4", product_name: "Pot", note: "call ana@example.com", url: "https://x.example/?customer_phone=012&sku=9" } }, {});
+  const more = catalogue["olanva-quiet:quiet"]!.map({ type: "track", messageId: "m2", userId: "+60 12-345 6789", properties: { customer_phone: "012", customerName: "Ana", customer: { name: "Ana", tier: "gold" }, billing_address: "1 Road", shipping: { address: { line1: "1 Road", country: "MY" } }, ip: "1.2.3.4", product_name: "Pot", note: "call ana@example.com", url: "https://x.example/?customer_phone=012&sku=9" } }, {});
   expect(more).toEqual({ type: "track", messageId: "m2", properties: { customer: { tier: "gold" }, shipping: {}, product_name: "Pot", note: "call ", url: "https://x.example/?customer_phone=&sku=9" } });
-  const left = (properties: object) => (catalogue["quiet"]!.map({ type: "track", messageId: "<m3@shop.example>", properties }, {}) as any).properties;
+  const left = (properties: object) => (catalogue["olanva-quiet:quiet"]!.map({ type: "track", messageId: "<m3@shop.example>", properties }, {}) as any).properties;
   expect(left({ billing_address_1: "x", phonenumber: "x", customername: "x", fname: "x", customer: { first: "x", display_name: "x" }, name: { first: "x", last: "y" }, said: "I am ada@example.com.", link: "u%2540example.com" })).toEqual({ customer: {}, said: "I am ", link: "" });
   const fine = { image: "https://cdn.example/logo@2x.png", email_campaign_id: "c1", email_opt_in: true, is_mobile: true, phone_case_color: "red", customer_number: "42", user: { plan: { name: "Pro" } }, product: { name: "Pot" } };
   expect(left(fine)).toEqual(fine);
-  expect((catalogue["quiet"]!.map({ type: "track", messageId: "<m3@shop.example>" }, {}) as any).messageId).toBe("<m3@shop.example>");
+  expect((catalogue["olanva-quiet:quiet"]!.map({ type: "track", messageId: "<m3@shop.example>" }, {}) as any).messageId).toBe("<m3@shop.example>");
   // What isn't about who they are still goes.
   expect(bare).toMatchObject({ anonymousId: "a-1", properties: { value: 70, products: [{ name: "Monstera" }] }, context: { traits: { plan: "pro" }, externalIds: [{ type: "crm", id: "c-9" }], page: { url: "https://shop.example/thanks?email=&ref=x" } } });
   expect((await admin.patch("/api/v1/plugins", { package: "olanva-quiet", allow: ["send", "personal"] })).body.error.message).toMatch(/doesn't ask for personal/);
 
   await add(plugin("friendly", { personal: true }, "return []"), ["send"]);
-  const said = () => (catalogue["friendly"]!.map(structuredClone(event), {}) as any).context.traits.name;
+  const said = () => (catalogue["olanva-friendly:friendly"]!.map(structuredClone(event), {}) as any).context.traits.name;
   expect(said()).toBeUndefined();
   expect((await admin.patch("/api/v1/plugins", { package: "olanva-friendly", allow: ["send", "personal"] })).status).toBe(200);
   await running.sync();
@@ -227,7 +227,7 @@ test("B287 nothing is allowed until an admin says so, and every version is asked
   expect((await look(two)).body).toMatchObject({ here: "1.0.0", allowed: ["send", "personal", "script"], before: { modules: [{ hosts: ["api.grower.example"] }] }, plugin: { manifest: { modules: [{ hosts: ["api.grower.example", "ads.grower.example"] }] } } });
   await add(two, ["send"]);
   expect(await listed("grower")).toMatchObject({ version: "1.1.0", allowed: ["send"], status: "loaded" });
-  expect(catalogue["grower"]).not.toHaveProperty("browser");
+  expect(catalogue["olanva-grower:grower"]).not.toHaveProperty("browser");
 });
 
 test("B289 a newer version is found where the plugin says its updates are, and is never added by itself", async () => {
@@ -265,7 +265,7 @@ test("B289 a newer version is found where the plugin says its updates are, and i
 
 test("B290 a version that doesn't start changes nothing, and an admin can go back to one that did", async () => {
   const says = (v: string) => plugin("steady", { personal: true }, `return [{ ok: true, response: "${v}" }]`, "", v);
-  const said = async () => ((await catalogue["steady"]!.server!.send([], {}, { fetch, now: () => new Date() }))[0] as any).response;
+  const said = async () => ((await catalogue["olanva-steady:steady"]!.server!.send([], {}, { fetch, now: () => new Date() }))[0] as any).response;
   await add(says("1.0.0"), ["send", "personal"]);
   const broken = plugin("steady", { personal: true }, "return []", "map: nope,", "1.1.0");
   const res = await post(adding(broken, ["send"]), broken);
@@ -286,15 +286,15 @@ test("B290 a version that doesn't start changes nothing, and an admin can go bac
 });
 
 test("B290 a plugin turned off runs nowhere and keeps everything, until it is turned on", async () => {
-  expect(catalogue["steady"]).toBeDefined();
+  expect(catalogue["olanva-steady:steady"]).toBeDefined();
   expect((await admin.patch("/api/v1/plugins", { package: "olanva-steady", enabled: false })).status).toBe(200);
   await running.sync();
-  expect(catalogue["steady"]).toBeUndefined();
+  expect(catalogue["olanva-steady:steady"]).toBeUndefined();
   expect(await listed("steady")).toMatchObject({ status: "off", version: "1.3.0", allowed: ["send"] });
   expect((await admin.patch("/api/v1/plugins", { package: "olanva-steady", enabled: true })).status).toBe(200);
   await running.sync();
   expect(await listed("steady")).toMatchObject({ status: "loaded" });
-  expect(catalogue["steady"]).toBeDefined();
+  expect(catalogue["olanva-steady:steady"]).toBeDefined();
 });
 
 test("B291 a plugin's author installs the kit from an Olanva's own address, and builds on it", async () => {

@@ -16,6 +16,7 @@ import { ago, count, sourceName } from "@/lib/format";
 import { money } from "@/lib/insights";
 import { useAsked } from "@/lib/asked";
 import { Logo } from "@/components/logo";
+import { MakerBadge } from "@/components/maker-badge";
 import { cn } from "@/lib/utils";
 import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
 import { Reveal } from "@/components/reveal";
@@ -197,13 +198,14 @@ export function AddSource() {
     setOpen(true);
     setParams({}, { replace: true });
   }, [asked, setParams]);
-  const row = (Icon: LucideIcon | string, title: string, what: string, value: string, onSelect: () => void) => (
+  const row = (Icon: LucideIcon | string, title: string, what: string, value: string, onSelect: () => void, plugin = false) => (
     <CommandItem key={value} value={value} onSelect={onSelect} className="gap-3 py-2">
       {typeof Icon === "string" ? <Logo name={Icon} title={title} className="size-8" /> : <Logo name={undefined} icon={Icon} className="size-8" />}
       <span className="min-w-0">
         <span className="block truncate font-medium">{title}</span>
         <span className="block truncate text-xs text-muted-foreground">{what}</span>
       </span>
+      {plugin && <MakerBadge plugin className="ml-auto" />}
     </CommandItem>
   );
   return (
@@ -249,7 +251,7 @@ export function AddSource() {
                   {row(FileSpreadsheet, "A CSV file", "Customers from a spreadsheet, once", "csv file import spreadsheet", () => navigate("../import", { relative: "path" }))}
                 </CommandGroup>
                 {manage && apps.length > 0 && (
-                  <CommandGroup heading="Apps">{apps.map((c) => row(c.name, c.title, c.about ?? (c.kind === "pull" ? "Read every five minutes" : c.kind === "costs" ? "What each campaign costs, hourly" : "Sends as things happen"), `${c.title} app`, () => setPicked({ kind: "app", module: c })))}</CommandGroup>
+                  <CommandGroup heading="Apps">{apps.map((c) => row(c.name, c.title, c.about ?? (c.kind === "pull" ? "Read every five minutes" : c.kind === "costs" ? "What each campaign costs, hourly" : "Sends as things happen"), `${c.title} app ${c.name}`, () => setPicked({ kind: "app", module: c }), !!c.plugin))}</CommandGroup>
                 )}
                 {manage && hook && <CommandGroup heading="Anything else">{row(Webhook, "Any app that sends webhooks", "Forms, payments, anything with a webhook", "webhook any other app custom", () => setPicked({ kind: "app", module: hook }))}</CommandGroup>}
               </CommandList>

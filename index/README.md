@@ -14,7 +14,6 @@ Built-ins are listed from their packages in `integrations/`. Any other plugin is
   "description": "Posts a line to a chat webhook for each order.",
   "owner": "Acme",
   "repo": "https://github.com/acme/olanva-order-alerts",
-  "tier": "community",
   "latest": {
     "version": "1.2.0",
     "url": "https://github.com/acme/olanva-order-alerts/releases/download/v1.2.0/olanva-order-alerts-1.2.0.tgz",
@@ -29,5 +28,7 @@ Built-ins are listed from their packages in `integrations/`. Any other plugin is
 a new version needs a new entry. For the hash, run
 `echo "sha512-$(openssl dgst -sha512 -binary FILE | openssl base64 -A)"`.
 
-`tier` is `community` (listed, not reviewed) or `verified` (the Olanva team reviewed that very file). `blocked` is optional. Each range there stops that
+Being listed doesn't mean anyone at Olanva has reviewed the code, and nothing in the console says so.
+
+`blocked` is optional. Each range there stops that
 version on every Olanva within a minute, with its reason on the plugins page.

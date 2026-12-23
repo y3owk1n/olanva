@@ -5,7 +5,7 @@ import { z } from "zod";
 import { isRange } from "@olanva/cookies";
 import { decryptSecrets, encryptSecrets, hint } from "@olanva/config";
 import { access, adCosts, alertRules, apiKeys, asSystem, auditLog, configVersions, connections, hashSecret, members, newApiKey, newSecret, newWriteKey, plugins, ROLES, sourceRejections, sources, workspaceGroups, workspaces, type Tx } from "@olanva/db";
-import { manifestSchema } from "@olanva/plugins";
+import { manifestSchema, toolId, toolsOf } from "@olanva/plugins";
 import { goalRoutes } from "./goals.js";
 import { landingRoutes } from "./landing.js";
 import { pageTestRoutes } from "./page-tests.js";
@@ -76,30 +76,30 @@ export function routes(deps: ApiDeps) {
   // The plugin a module comes from, and which of the user's workspaces may use it (B245, B142).
   async function installedPlugins(a: Actor) {
     const [rows, mine] = await asSystem(deps.db, async (tx) => [
-      await tx.select({ package: plugins.package, modules: plugins.modules, workspaces: plugins.workspaces, enabled: plugins.enabled, allowed: plugins.allowed }).from(plugins),
+      await tx.select({ package: plugins.package, modules: plugins.modules, integrity: plugins.integrity, workspaces: plugins.workspaces, enabled: plugins.enabled, allowed: plugins.allowed }).from(plugins),
       (await tx.select({ id: access.workspaceId }).from(access).where(eq(access.userId, a.userId))).map((m) => m.id),
     ] as const);
-    const from = new Map(rows.flatMap((r) => manifestSchema.parse(r.modules).modules.map((m) => [`${m.kind}:${m.name}`, r] as const)));
+    const from = new Map(rows.flatMap((r) => toolsOf(r).map((m) => [`${m.kind}:${m.name}`, r] as const)));
     const pluginOf = (kind: "destination" | "source", name: string) => {
       const r = from.get(`${kind}:${name}`);
-      const entry = r ? deps.index?.entry(r.package) : undefined;
-      return r ? { package: r.package, code: manifestSchema.parse(r.modules).source ?? entry?.repo ?? null, tier: entry?.tier ?? null, description: entry?.description ?? null, workspaces: r.workspaces?.filter((id) => mine.includes(id)) ?? null } : null;
+      const entry = r && deps.index?.entryOf(r.package, r.integrity);
+      return r ? { package: r.package, code: manifestSchema.parse(r.modules).source ?? entry?.repo ?? null, description: entry?.description ?? null, workspaces: r.workspaces?.filter((id) => mine.includes(id)) ?? null } : null;
     };
     return { rows, pluginOf };
   }
 
   // What the console offers under Add destination, with each module's settings as JSON Schema.
-  // A plugin's module says which plugin and its index tier, and the index's plugins not yet
+  // A plugin's module says which plugin, and the index's plugins not yet
   // installed are listed too (B239).
   api.get("/catalogue", async (c) => {
     const { rows, pluginOf } = await installedPlugins(c.get("actor"));
     const installed = new Set(rows.map((r) => r.package));
     return c.json({
       // B242: tools of an installed plugin that isn't running.
-      stopped: rows.flatMap((r) => manifestSchema.parse(r.modules).modules.filter((m) => !(m.kind === "destination" ? deps.catalogue : connectors)[m.name]).map((m) => ({ kind: m.kind, name: m.name, title: m.title, package: r.package, off: !r.enabled || !r.allowed.includes(m.kind === "destination" ? "send" : "bring") || (m.kind === "source" && !!m.browser && !r.allowed.includes("script")) }))),
+      stopped: rows.flatMap((r) => toolsOf(r).filter((m) => !(m.kind === "destination" ? deps.catalogue : connectors)[m.name]).map((m) => ({ kind: m.kind, name: m.name, title: m.title, package: r.package, off: !r.enabled || !r.allowed.includes(m.kind === "destination" ? "send" : "bring") || (m.kind === "source" && !!m.browser && !r.allowed.includes("script")) }))),
       listed: (deps.index?.entries ?? [])
-        .filter((e) => e.tier !== "built-in" && e.latest && !installed.has(e.package))
-        .flatMap((e) => e.modules.map((m) => ({ package: e.package, kind: m.kind, name: m.name, title: m.title, category: m.category ?? "other", tier: e.tier, description: e.description, owner: e.owner, repo: e.repo, latest: e.latest ?? null }))),
+        .filter((e) => e.latest && !installed.has(e.package))
+        .flatMap((e) => e.modules.map((m) => ({ package: e.package, kind: m.kind, name: toolId(e.package, m.name), title: m.title, category: m.category ?? "other", description: e.description, owner: e.owner, repo: e.repo, latest: e.latest ?? null }))),
       modules: Object.values(deps.catalogue).map((m) => ({
         plugin: pluginOf("destination", m.name),
         code: codeOf("destination", m.name) ?? pluginOf("destination", m.name)?.code ?? null,
@@ -465,7 +465,7 @@ export function routes(deps: ApiDeps) {
     );
     if (b.type === "browser" && b.origins.length === 0) throw new ApiError(400, "a browser source needs the origins of its sites");
     const connector = b.type === "connector" ? connectors[b.module ?? ""] : undefined;
-    if (b.type === "connector" && !connector) throw new ApiError(400, `no source connector named ${b.module}`);
+    if (b.type === "connector" && !connector) throw new ApiError(400, `${b.module} is not a source here. See Tools`);
     const settings = connector ? parseSettings(connector, b.settings) : {};
     const writeKey = newWriteKey();
     const secret = b.type === "server" && b.auth === "secret" ? newSecret() : undefined;

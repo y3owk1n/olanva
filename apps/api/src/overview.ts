@@ -1,7 +1,7 @@
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { access, alerts, asSystem, plugins, sources } from "@olanva/db";
-import { manifestSchema } from "@olanva/plugins";
+import { toolsOf } from "@olanva/plugins";
 import type { ApiDeps, Env } from "./context.js";
 import { draftView, published } from "./drafts.js";
 
@@ -36,7 +36,7 @@ export function overviewRoutes(deps: ApiDeps) {
       ).rows;
       const open = await tx.select({ ws: alerts.workspaceId, message: alerts.message }).from(alerts).where(and(inArray(alerts.workspaceId, ids), isNull(alerts.closedAt)));
       const from = await tx.select({ ws: sources.workspaceId, id: sources.id, name: sources.name, module: sources.module }).from(sources).where(and(inArray(sources.workspaceId, ids), isNull(sources.removedAt)));
-      const titles = new Map((await tx.select({ modules: plugins.modules }).from(plugins)).flatMap((r) => manifestSchema.parse(r.modules).modules.map((m) => [m.name, m.title] as const)));
+      const titles = new Map((await tx.select({ package: plugins.package, modules: plugins.modules }).from(plugins)).flatMap((r) => toolsOf(r).map((m) => [m.name, m.title] as const)));
 
       const list = [];
       for (const id of ids) {

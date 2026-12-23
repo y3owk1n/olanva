@@ -70,7 +70,7 @@ test("B284 a tool file sends each event it names, filled in from the event and t
   const plugin = await add(admin, json(rewards));
   expect(plugin).toMatchObject({ kind: "tool", package: "acme-rewards", version: "1.0.0", manifest: { modules: [{ kind: "destination", name: "acme-rewards", hosts: ["api.acme.example"], purposes: ["marketing"] }] } });
 
-  const s = await shop(h, { destinations: { club: { module: "acme-rewards", connection: "club", settings: { shop: "a/b" }, purposes: ["marketing"] } } }, { club: { module: "acme-rewards", secrets: { apiKey: "k-1" } } });
+  const s = await shop(h, { destinations: { club: { module: "acme-rewards:acme-rewards", connection: "club", settings: { shop: "a/b" }, purposes: ["marketing"] } } }, { club: { module: "acme-rewards:acme-rewards", secrets: { apiKey: "k-1" } } });
   expect((await s.publish()).status).toBe(200);
   const context = { consent: { purposes: ["analytics", "marketing"], signals: { answered: true } } };
   const order = (id: string, email?: string) => ({ type: "track", event: "Order Completed", messageId: id, anonymousId: id, properties: { order_id: "S1", value: 64, currency: "USD" }, context: { ...context, ...(email && { traits: { email } }) } });
@@ -104,13 +104,12 @@ test("B284 a tool file that could reach past what it shows is refused, and says 
   expect(await bad((f) => (f.request.url = "https://api.acme.example/{{person.email}}"))).toMatch(/\{\{person\.email\}\} is not one of its settings/);
   expect(await bad((f) => (f.request.body.x = "{{secrets.other}}"))).toMatch(/request\.body\.x, \{\{secrets\.other\}\} is not something an event has/);
   expect(await bad((f) => (f.request.body.x = "id {{person.emailHashed}}"))).toMatch(/stands alone/);
-  expect(await bad((f) => (f.name = "meta"))).toMatch(/built-in module's name/);
   expect((await look(admin, "hello")).body.error.message).toMatch(/neither a plugin packed as .tgz nor a tool file/);
 
   // A region in the host is one word and no more.
   const region = { ...structuredClone(rewards), name: "acme-region", request: { ...rewards.request, url: "https://{{settings.shop}}.acme.example/in" } };
   expect((await add(admin, json(region))).manifest.modules[0].hosts).toEqual(["*.acme.example"]);
-  const module = catalogue["acme-region"]!;
+  const module = catalogue["acme-region:acme-region"]!;
   let calls = 0;
   const go = (shopId: string) => module.server!.send([{}], { apiKey: "k", shop: shopId }, { now: () => new Date(), fetch: (async (url: string) => (calls++, expect(url).toBe("https://eu.acme.example/in"), new Response("ok"))) as unknown as typeof fetch });
   expect(await go("evil.example/x#")).toMatchObject([{ ok: false, retryable: false }]);
@@ -138,7 +137,7 @@ test("B284 a plugin packed with npm pack runs from its file, with Olanva's own k
   const plugin = await add(admin, await packed("1.0.0"));
   expect(plugin).toMatchObject({ kind: "file", package: "olanva-order-alerts", version: "1.0.0" });
   expect(running.loaded.find((l) => l.package === "olanva-order-alerts")).toMatchObject({ status: "loaded" });
-  const said = () => catalogue["order-alerts"]!.map({ type: "track", event: "Order Completed", messageId: "m1", properties: { value: 70, currency: "USD", order_id: "1001" } }, {});
+  const said = () => catalogue["olanva-order-alerts:order-alerts"]!.map({ type: "track", event: "Order Completed", messageId: "m1", properties: { value: 70, currency: "USD", order_id: "1001" } }, {});
   expect(said()).toEqual({ text: "New order 1001: 70 USD" });
 
   // The same version packed again with other code takes its place.
@@ -149,7 +148,7 @@ test("B284 a plugin packed with npm pack runs from its file, with Olanva's own k
   expect(listed).toMatchObject({ kind: "file", status: "loaded" });
   expect((await admin.del("/api/v1/plugins?package=olanva-order-alerts")).status).toBe(200);
   await running.sync();
-  expect(catalogue["order-alerts"]).toBeUndefined();
+  expect(catalogue["olanva-order-alerts:order-alerts"]).toBeUndefined();
 });
 
 test("B284 a plugin file that needs something not in it, or holds a path outside it, is refused before it is kept", async () => {

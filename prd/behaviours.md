@@ -664,8 +664,7 @@ payload a destination module produces. The tag is the build order step in
   a plugin has and passes the same contract check, and a plugin built only
   on the published kit runs like a built-in.
 - B239 [12] With an index set, the tools page and Add destination list its
-  plugins with their tier, built-in, verified or community, taken from the
-  index only. From either, an admin is one click from what a listed plugin
+  plugins, marked as a third party's like any other (B359). From either, an admin is one click from what a listed plugin
   declares (B201) and adding it, with no link to paste. A file that isn't the one
   its entry was written for is refused. Anyone else is told an admin adds it.
 - B240 [12] A version the index blocks cannot be installed, and an installed
@@ -876,6 +875,9 @@ payload a destination module produces. The tag is the build order step in
 - B358 [4] A site says when someone signs out. What they did before is theirs, and what is done after
   is by someone new, with a new id, no user id and no ad, on this page and the next. Their answer on
   consent stands.
+- B359 [12] A tool from a plugin says a third party made it, wherever tools are picked, and one of ours
+  says so when opened. One may have the name and title of a built-in or of another plugin's. Each keeps
+  its own settings, keys and events, and its script on a site. Two with one title show their packages too.
 - B343 [12] A tool can take events only from the sites and sources ticked for it, on the page and
   from the server, so each site can have its own pixel. An event it leaves out says why.
 - B344 [12] A workspace can have two of the same app or ad account, each under its own name. Two

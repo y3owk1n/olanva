@@ -3,6 +3,7 @@ import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { decryptSecrets, payloadFor } from "@olanva/config";
 import { maxAge, type DestinationModule, type Result, type RoutedEvent, type SendContext } from "@olanva/destinations";
 import { asSystem, connections, deliveries, destinationState, destinationValues, events, plugins, sources, type Db, type Tx } from "@olanva/db";
+import { toolsOf } from "@olanva/plugins";
 import type { Clock } from "./clock.js";
 import { eventTime, fromProfiles } from "./enrich.js";
 import type { VersionCache } from "./versions.js";
@@ -200,9 +201,10 @@ async function sendAll(deps: DeliverDeps, group: Due[], now: Date): Promise<{ ou
   const module = dest ? deps.catalogue[dest.module] : undefined;
   if (dest && !module) {
     // Routed just before its plugin was removed (B241).
-    const [declared] = await asSystem(deps.db, (tx) => tx.select({ package: plugins.package }).from(plugins).where(sql`${plugins.modules}->'modules' @> ${JSON.stringify([{ name: dest.module }])}::jsonb`));
-    // A plugin that did not load on this worker (D30). Held until one loads.
-    return all((d) => (declared ? again(d, `module ${dest.module} is not loaded, see Tools`) : say(d, { status: "skipped", skipReason: "plugin removed" })));
+    // Whether a plugin that is here still has it, as one stopped may start again (B129).
+    const rows = await asSystem(deps.db, (tx) => tx.select({ package: plugins.package, modules: plugins.modules }).from(plugins));
+    const declared = rows.flatMap((r) => toolsOf(r)).find((m) => m.kind === "destination" && m.name === dest.module);
+    return all((d) => (declared ? again(d, `${declared.title} is not loaded, see Tools`) : say(d, { status: "skipped", skipReason: "plugin removed" })));
   }
   if (!dest || !module?.server) return all((d) => say(d, { status: "dead", lastError: { message: "destination or its config version is gone" } }));
   let settings: unknown;

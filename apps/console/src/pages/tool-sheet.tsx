@@ -8,7 +8,7 @@ import { AllowTool, names, Permissions, titleOf } from "@/components/allow-tool"
 import { CodeLink } from "@/components/code-link";
 import { Confirm } from "@/components/confirm";
 import { CopyButton } from "@/components/copy-button";
-import { TIER, TierBadge } from "@/components/tier-badge";
+import { MakerBadge } from "@/components/maker-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -101,7 +101,7 @@ function Body({ target, admin, workspaces, plugins, everywhere, onClose }: Shown
       <SheetHeader className="gap-1 px-6 pt-7 pb-5">
         <SheetTitle className="flex flex-wrap items-center gap-x-2.5 gap-y-1 pr-8 text-2xl tracking-[-0.015em]">
           {title}
-          {pkg && <TierBadge tier={tool?.tier ?? null} />}
+          <MakerBadge plugin={!!pkg} />
         </SheetTitle>
         <SheetDescription className="text-base">{plugin?.kind === "tool" ? "A tool with no code in it" : (tool?.about ?? "A plugin added from a file.")}</SheetDescription>
       </SheetHeader>
@@ -203,7 +203,7 @@ function Body({ target, admin, workspaces, plugins, everywhere, onClose }: Shown
               <>
                 <div className="grid gap-4">
                   <p className="text-sm">
-                    <span className="font-medium">{TIER[tool?.tier ?? "unlisted"].says}</span> You choose what it may do before it is added.
+                    <span className="font-medium">A third party made it.</span> You choose what it may do before it is added.
                   </p>
                   <div>
                     <Button onClick={() => ask({ seen: seen.data, heading: `Install ${title}?`, action: "Install", go: (a) => addLink(link!, seen.data, a) })}>Install</Button>

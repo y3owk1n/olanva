@@ -3,7 +3,7 @@ import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { encryptSecrets } from "@olanva/config";
 import { asSystem, connections, pluginFiles, plugins, pluginVersions, workspaces } from "@olanva/db";
-import { allowedKey, asksFor, checkUpdates, coreName, fetchFile, inspectFile, manifestSchema, MOST_BYTES, PERMISSIONS, PluginError, tryFile, type Inspected, type Manifest, type Permission } from "@olanva/plugins";
+import { allowedKey, asksFor, checkUpdates, fetchFile, inspectFile, manifestSchema, MOST_BYTES, PERMISSIONS, PluginError, tryFile, type Inspected, toolsOf, type Manifest, type Permission } from "@olanva/plugins";
 import { logged } from "./accounts.js";
 import { audit } from "./audit.js";
 import { body } from "./body.js";
@@ -26,7 +26,7 @@ export function pluginRoutes(deps: ApiDeps) {
     const installed = new Set(rows.map((r) => r.package));
     // B244: removal waits on these, so the page names them all.
     const users = new Map<string, { id: string; name: string }[]>();
-    for (const r of rows) users.set(r.package, await usedBy(manifestSchema.parse(r.modules).modules.map((m) => m.name).filter((n) => !coreName(n))));
+    for (const r of rows) users.set(r.package, await usedBy(toolsOf(r).map((m) => m.name)));
     const earlier = await asSystem(deps.db, (tx) =>
       tx.select({ package: pluginVersions.package, version: pluginVersions.version, integrity: pluginVersions.integrity, modules: pluginVersions.modules, allowed: pluginVersions.allowed, installedAt: pluginVersions.installedAt, replacedAt: pluginVersions.replacedAt }).from(pluginVersions).orderBy(desc(pluginVersions.replacedAt)),
     );
@@ -35,12 +35,12 @@ export function pluginRoutes(deps: ApiDeps) {
         const loaded = deps.plugins?.loaded.find((p) => p.package === r.package);
         // Loaded as another version or switch, or not yet: the next sync loads this (B235).
         const status = loaded && loaded.integrity === r.integrity && loaded.allowed === allowedKey(r) && (loaded.status === "off") === !r.enabled ? loaded.status : "loading";
-        return { ...r, earlier: earlier.filter((e) => e.package === r.package), usedBy: users.get(r.package), tier: deps.index?.entry(r.package)?.tier ?? null, status, ...(status === "refused" && loaded?.reason && { reason: loaded.reason }) };
+        return { ...r, earlier: earlier.filter((e) => e.package === r.package), usedBy: users.get(r.package), tools: toolsOf(r).map((m) => m.name), status, ...(status === "refused" && loaded?.reason && { reason: loaded.reason }) };
       }),
       // B245: every workspace here, for the admin to choose from.
       workspaces: await asSystem(deps.db, (tx) => tx.select({ id: workspaces.id, name: workspaces.name }).from(workspaces).orderBy(asc(workspaces.name))),
       // B239: what the index lists that isn't here yet. Built-ins always are.
-      index: (deps.index?.entries ?? []).filter((e) => e.tier !== "built-in" && !installed.has(e.package)),
+      index: (deps.index?.entries ?? []).filter((e) => e.latest && !installed.has(e.package)),
     });
   });
 
@@ -87,7 +87,7 @@ export function pluginRoutes(deps: ApiDeps) {
     if (!row) throw new ApiError(404, `${b.package} is not installed`);
     const chosen = b.workspaces && [...new Set(b.workspaces)];
     if (chosen) {
-      const left = (await usedBy(manifestSchema.parse(row.modules).modules.map((m) => m.name))).filter((u) => !chosen.includes(u.id));
+      const left = (await usedBy(toolsOf(row).map((m) => m.name))).filter((u) => !chosen.includes(u.id));
       if (left.length) throw new ApiError(409, `${left.map((u) => u.name).join(", ")} still ${left.length === 1 ? "uses" : "use"} it. Remove it there first`);
       const known = chosen.length ? await asSystem(deps.db, (tx) => tx.select({ id: workspaces.id }).from(workspaces).where(inArray(workspaces.id, chosen))) : [];
       if (known.length !== chosen.length) throw new ApiError(400, "one of these workspaces does not exist");
@@ -134,11 +134,9 @@ export function pluginRoutes(deps: ApiDeps) {
     const pkg = c.req.query("package") ?? "";
     const [row] = await asSystem(deps.db, (tx) => tx.select().from(plugins).where(eq(plugins.package, pkg)));
     if (!row) throw new ApiError(404, `${pkg} is not installed`);
-    // A plugin refused for taking a built-in's name never had that name's connections.
-    const modules = manifestSchema.parse(row.modules).modules.filter((m) => !coreName(m.name));
-    const users = await usedBy(modules.map((m) => m.name));
+    const names = toolsOf(row).map((m) => m.name);
+    const users = await usedBy(names);
     if (users.length) throw new ApiError(409, `${users.map((u) => u.name).join(", ")} still ${users.length === 1 ? "uses" : "use"} ${row.package}. Remove it there first`);
-    const names = modules.map((m) => m.name);
     const now = deps.now();
     const ended = await asSystem(deps.db, async (tx) => {
       await tx.delete(plugins).where(eq(plugins.package, pkg));
@@ -254,7 +252,7 @@ export function pluginRoutes(deps: ApiDeps) {
     const [here] = await asSystem(deps.db, (tx) => tx.select({ kind: plugins.kind, version: plugins.version, modules: plugins.modules, allowed: plugins.allowed }).from(plugins).where(eq(plugins.package, plugin.package)));
     const other = here && (here.kind === "tool") !== (plugin.kind === "tool");
     // What the version here was allowed, so the console can say what this one asks for on top (B287).
-    return { plugin, here: here && { ...here, modules: manifestSchema.parse(here.modules) }, taken: other ? `There is already another plugin named ${plugin.package}` : await takenBy(plugin.package, plugin.manifest) };
+    return { plugin, here: here && { ...here, modules: manifestSchema.parse(here.modules) }, taken: other ? `There is already another plugin named ${plugin.package}` : undefined };
   }
 
   // This process picks a change up now, without holding the request. The others do on their next sync.
@@ -276,17 +274,6 @@ export function pluginRoutes(deps: ApiDeps) {
         order by w.name`),
     );
     return rows.rows;
-  }
-
-  // Another installed plugin with a module of the same name.
-  async function takenBy(pkg: string, manifest: Manifest): Promise<string | undefined> {
-    const rows = await asSystem(deps.db, (tx) => tx.select().from(plugins));
-    for (const r of rows) {
-      if (r.package === pkg) continue;
-      const clash = manifestSchema.parse(r.modules).modules.find((m) => manifest.modules.some((x) => x.name === m.name));
-      if (clash) return `${r.package} already has a module named ${clash.name}`;
-    }
-    return undefined;
   }
 
   return api;
