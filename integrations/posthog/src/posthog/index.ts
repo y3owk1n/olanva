@@ -26,6 +26,7 @@ export const posthog = defineDestination<PostHogSettings>({
   secrets: ["personalApiKey"],
   defaultPath: "server",
   map: mapPostHog,
+  match: { clickIds: [], cookies: [], profile: { ids: ["user_id", "anonymous_id"] } },
   // Each person with one of the distinct ids this module sends, deleted with their events.
   // PostHog removes the person at once and the events later (prd/research.md).
   async erase(ids, s, ctx) {
@@ -34,7 +35,7 @@ export const posthog = defineDestination<PostHogSettings>({
     const auth = { authorization: `Bearer ${s.personalApiKey}` };
     const opt = ctx.signal ? { signal: ctx.signal } : {};
     const people = new Set<string>();
-    for (const id of ids.filter((i) => i.type === "user_id" || i.type === "anonymous_id")) {
+    for (const id of ids.filter((i) => i.type === "user_id" || i.type === "anonymous_id" || i.type === "profile")) {
       const res = await ctx.fetch(`${base}/?distinct_id=${encodeURIComponent(id.value)}`, { headers: auth, ...opt });
       if (!res.ok) return { status: "failed", message: `PostHog answered ${res.status} finding the person` };
       for (const p of ((await res.json()) as { results?: { id: string }[] }).results ?? []) people.add(p.id);
@@ -77,7 +78,8 @@ export const posthog = defineDestination<PostHogSettings>({
         const res = await ctx.fetch(`${s.host.replace(/\/$/, "")}/batch/`, {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ api_key: s.apiKey, batch: payloads }),
+          // With no IP address of theirs, PostHog would put them where this server is.
+          body: JSON.stringify({ api_key: s.apiKey, batch: (payloads as PostHogEvent[]).map((p) => (p.properties["$ip"] ? p : { ...p, properties: { ...p.properties, $geoip_disable: true } })) }),
           ...(ctx.signal ? { signal: ctx.signal } : {}),
         });
         result = await resultFromResponse(res, ctx.now);
@@ -100,7 +102,7 @@ export const fixtures = [
     name: "a page is a $pageview with the page url",
     settings: { apiKey: "phc_test" },
     event: { type: "page", messageId: "m-2", anonymousId: "a1", receivedAt: "2026-12-01T10:00:01.000Z", properties: { url: "https://shop.example/p/1", path: "/p/1", title: "Shoe" } },
-    expected: { event: "$pageview", distinct_id: "a1", timestamp: "2026-12-01T10:00:01.000Z", properties: { $lib: "olanva", url: "https://shop.example/p/1", path: "/p/1", title: "Shoe", $current_url: "https://shop.example/p/1", $pathname: "/p/1", $referrer: undefined, $title: "Shoe" } },
+    expected: { event: "$pageview", distinct_id: "a1", timestamp: "2026-12-01T10:00:01.000Z", properties: { $lib: "olanva", $process_person_profile: false, url: "https://shop.example/p/1", path: "/p/1", title: "Shoe", $current_url: "https://shop.example/p/1", $pathname: "/p/1", $referrer: undefined, $title: "Shoe" } },
   },
   {
     name: "identify sets person properties and links the visitor",
@@ -113,5 +115,17 @@ export const fixtures = [
     settings: { apiKey: "phc_test", groupType: "account" },
     event: { type: "group", messageId: "m-4", userId: "u1", groupId: "acme", traits: { plan: "pro" } },
     expected: { event: "$groupidentify", distinct_id: "u1", properties: { $lib: "olanva", $group_type: "account", $group_key: "acme", $group_set: { plan: "pro" } } },
+  },
+  {
+    name: "B369 an event says which campaign, click and session its visit is",
+    settings: { apiKey: "phc_test" },
+    event: { type: "track", event: "Lead Created", messageId: "m-5", userId: "u1", context: { session: { id: "0192f0c4-7d3e-7b1a-9c2d-3e4f5a6b7c8d", startedAt: "2026-12-01T09:55:00.000Z" }, clickIds: { gclid: "G1", oppref: "x" }, campaign: { source: "google", name: "Spring" }, page: { url: "https://shop.example/", referrer: "https://www.google.com/" } } },
+    expected: { event: "Lead Created", distinct_id: "u1", properties: { $lib: "olanva", utm_source: "google", utm_campaign: "Spring", gclid: "G1", $host: "shop.example", $referrer: "https://www.google.com/", $referring_domain: "www.google.com", $session_id: "0192f0c4-7d3e-7b1a-9c2d-3e4f5a6b7c8d" } },
+  },
+  {
+    name: "an alias joins the earlier id to the person who is known",
+    settings: { apiKey: "phc_test" },
+    event: { type: "alias", messageId: "m-6", userId: "u1", previousId: "old-1" },
+    expected: { event: "$create_alias", distinct_id: "u1", properties: { $lib: "olanva", alias: "old-1" } },
   },
 ];

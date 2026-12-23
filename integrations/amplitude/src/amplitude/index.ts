@@ -1,11 +1,11 @@
 import { z } from "zod";
-import { commerce } from "@olanva/plugin-kit/standard";
+import { commerce, visitOf } from "@olanva/plugin-kit/standard";
 import { defineDestination, dropBlamed, resultFromResponse, type Issue, type Result, type RoutedEvent, type SendContext } from "@olanva/plugin-kit";
 
 // Field names from Amplitude's HTTP V2 API docs, read 2026-12-21 (last updated 2026-11-04).
 // Not verified against a live Amplitude project.
 
-export type AmplitudeSettings = { apiKey: string; region: "us" | "eu"; pageEventName: string };
+export type AmplitudeSettings = { apiKey: string; region: "us" | "eu"; pageEventName: string; secretKey?: string | undefined };
 
 export type AmplitudeEvent = {
   event_type: string;
@@ -18,6 +18,8 @@ export type AmplitudeEvent = {
   ip?: string;
   language?: string;
   user_agent?: string;
+  platform?: string;
+  session_id?: number;
   price?: number;
   quantity?: number;
   revenue?: number;
@@ -31,6 +33,7 @@ const HOST = { us: "https://api2.amplitude.com", eu: "https://api.eu.amplitude.c
 const settings: z.ZodType<AmplitudeSettings> = z.object({
   apiKey: z.string().regex(/^[0-9a-f]{32}$/i, "the project API key, 32 hex digits").meta({ title: "API key", description: "In Amplitude under Settings, then Projects, then your project's General tab." }),
   region: z.enum(["us", "eu"]).default("us").meta({ title: "Data center", description: "eu for a project in Amplitude's EU data center." }),
+  secretKey: z.string().min(10).optional().meta({ title: "Secret key", description: "Optional, for erasure. Beside the API key, on the project's General tab." }),
   pageEventName: z.string().min(1).default("[Amplitude] Page Viewed").meta({ title: "Page view event", description: "The event name page views arrive as. Amplitude's own browser tag uses [Amplitude] Page Viewed." }),
 });
 
@@ -44,6 +47,8 @@ export function mapAmplitude(e: RoutedEvent, s: AmplitudeSettings): AmplitudeEve
   const at = Date.parse(String(ev["timestamp"] ?? ev["receivedAt"] ?? ""));
   const page = (ctx["page"] ?? {}) as Record<string, unknown>;
   const c = commerce(props);
+  const visit = visitOf(ev);
+  const utm = Object.keys(visit.utm).length ? { $set: visit.utm, $setOnce: Object.fromEntries(Object.entries(visit.utm).map(([k, v]) => [`initial_${k}`, v])) } : undefined;
   const base = {
     ...(str(ev["userId"]) && { user_id: ev["userId"] }),
     ...(str(ev["anonymousId"]) && { device_id: ev["anonymousId"] }),
@@ -52,20 +57,35 @@ export function mapAmplitude(e: RoutedEvent, s: AmplitudeSettings): AmplitudeEve
     ...(str(ctx["ip"]) && { ip: ctx["ip"] }),
     ...(str(ctx["locale"]) && { language: ctx["locale"] }),
     ...(str(ctx["userAgent"]) && { user_agent: ctx["userAgent"] }),
+    ...(str(page["url"]) && { platform: "Web" }),
+    // Without one Amplitude leaves the event out of every session number.
+    ...(visit.session && { session_id: visit.session.startedAt }),
+    ...(utm && { user_properties: utm }),
   };
-  if (e.type === "identify") return { event_type: "$identify", ...base, user_properties: { $set: ev["traits"] ?? {} } };
+  if (e.type === "identify") return { event_type: "$identify", ...base, user_properties: { ...utm, $set: { ...utm?.$set, ...(ev["traits"] ?? {}) } } };
   if (e.type === "page") {
-    const pageProps = { ...props, ...(str(page["url"]) && { url: page["url"] }), ...(str(page["path"]) && { path: page["path"] }), ...(str(page["title"]) && { title: page["title"] }), ...(str(page["referrer"]) && { referrer: page["referrer"] }) };
+    const pageProps = { ...props, ...(str(page["url"]) && { url: page["url"] }), ...(str(page["path"]) && { path: page["path"] }), ...(str(page["title"]) && { title: page["title"] }), ...(str(page["referrer"]) && { referrer: page["referrer"] }), ...pageNames(props, page) };
     return { event_type: s.pageEventName, ...base, ...(Object.keys(pageProps).length && { event_properties: pageProps }) };
   }
   // An order carries its revenue, so Amplitude's revenue charts count it.
-  const order = e.event === "Order Completed" && c.value !== undefined;
+  // Money given back is less of it.
+  const refund = e.event === "Order Refunded";
+  const order = (refund || e.event === "Order Completed") && c.value !== undefined;
   return {
     event_type: String(e.event),
     ...base,
     ...(Object.keys(props).length && { event_properties: props }),
-    ...(order && { revenue: c.value, revenueType: "purchase", ...(c.currency && { currency: c.currency }) }),
+    ...(order && { revenue: refund ? -Math.abs(c.value!) : c.value, revenueType: refund ? "refund" : "purchase", ...(c.currency && { currency: c.currency }) }),
   };
+}
+
+// A page by the names Amplitude's own tag gives it, which its web reports read. URL is the address without its query.
+function pageNames(props: Record<string, unknown>, page: Record<string, unknown>): Record<string, string> {
+  const location = str(props["url"]) ?? str(page["url"]);
+  if (!location || !URL.canParse(location)) return {};
+  const u = new URL(location);
+  const title = str(props["title"]) ?? str(page["title"]);
+  return { "[Amplitude] Page Location": location, "[Amplitude] Page URL": `${u.origin}${u.pathname}`, "[Amplitude] Page Path": u.pathname, "[Amplitude] Page Domain": u.hostname, ...(title && { "[Amplitude] Page Title": title }) };
 }
 
 // Amplitude refuses the whole request when some events are bad, and names them by index.
@@ -102,9 +122,28 @@ export const amplitude = defineDestination<AmplitudeSettings>({
   title: "Amplitude",
   category: "analytics",
   settings,
-  secrets: ["apiKey"],
+  secrets: ["apiKey", "secretKey"],
   defaultPath: "server",
   map: mapAmplitude,
+  match: { clickIds: [], cookies: [], profile: { ids: ["user_id", "anonymous_id"] } },
+  // By user id, the only one of ours it deletes by. Its v2 deletes across every project of the organization, so
+  // this is v1 (User Privacy API, read 2026-12-23).
+  async erase(ids, s, ctx) {
+    if (!s.secretKey) return { status: "failed", message: "add the secret key to the Amplitude connection, then erase again" };
+    const users = [...new Set(ids.filter((i) => i.type === "user_id" && i.value).map((i) => i.value))];
+    if (!users.length) return { status: "confirmed", message: "Amplitude deletes people by user id, and this person had none" };
+    const host = s.region === "eu" ? "https://analytics.eu.amplitude.com" : "https://amplitude.com";
+    for (let i = 0; i < users.length; i += 100) {
+      const res = await ctx.fetch(`${host}/api/2/deletions/users`, {
+        method: "POST",
+        headers: { authorization: `Basic ${Buffer.from(`${s.apiKey}:${s.secretKey}`).toString("base64")}`, "content-type": "application/json" },
+        body: JSON.stringify({ user_ids: users.slice(i, i + 100), requester: "olanva", ignore_invalid_id: "True" }),
+        ...(ctx.signal ? { signal: ctx.signal } : {}),
+      });
+      if (!res.ok) return { status: "failed", message: `Amplitude answered ${res.status}` };
+    }
+    return { status: "requested", message: "Amplitude deletes the person within 30 days" };
+  },
   guide: [
     "In Amplitude, open Settings, then Projects, and pick your project.",
     "Copy the API key from its General tab. Choose eu as the data center if the project is in Amplitude's EU region.",
@@ -175,6 +214,12 @@ export const fixtures = [
     name: "a page view goes under the page event name with its address",
     settings: s,
     event: { type: "page", messageId: "m-3", anonymousId: "a-1", ...at, context: { page: { url: "https://shop.example/", path: "/", title: "Shop" } } },
-    expected: { event_type: "[Amplitude] Page Viewed", device_id: "a-1", time: 1796119200000, insert_id: "m-3", event_properties: { url: "https://shop.example/", path: "/", title: "Shop" } },
+    expected: { event_type: "[Amplitude] Page Viewed", device_id: "a-1", time: 1796119200000, insert_id: "m-3", platform: "Web", event_properties: { url: "https://shop.example/", path: "/", title: "Shop", "[Amplitude] Page Location": "https://shop.example/", "[Amplitude] Page URL": "https://shop.example/", "[Amplitude] Page Path": "/", "[Amplitude] Page Domain": "shop.example", "[Amplitude] Page Title": "Shop" } },
+  },
+  {
+    name: "B369 a refund takes its money off, and an event is of its session and campaign",
+    settings: s,
+    event: { type: "track", event: "Order Refunded", messageId: "m-4", userId: "u1", ...at, properties: { order_id: "o-1", value: 5, currency: "USD" }, context: { session: { id: "s1", startedAt: "2026-12-01T09:55:00.000Z" }, campaign: { source: "google" } } },
+    expected: { event_type: "Order Refunded", user_id: "u1", time: 1796119200000, insert_id: "m-4", session_id: 1796118900000, user_properties: { $set: { utm_source: "google" }, $setOnce: { initial_utm_source: "google" } }, event_properties: { order_id: "o-1", value: 5, currency: "USD" }, revenue: -5, revenueType: "refund", currency: "USD" },
   },
 ];

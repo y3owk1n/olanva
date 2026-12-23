@@ -28,11 +28,13 @@ export const mixpanel = defineDestination<MixpanelSettings>({
   secrets: ["gdprToken"],
   defaultPath: "server",
   map: mapMixpanel,
+  match: { clickIds: [], cookies: [], profile: { ids: ["user_id", "anonymous_id"] } },
   // A deletion task for the person's distinct ids, as this module sends them. Mixpanel takes up
   // to 30 days. From the GDPR API overview, not verified against a live project.
   async erase(ids, s, ctx) {
     if (!s.gdprToken) return { status: "failed", message: "add a GDPR API token to the Mixpanel connection, then erase again" };
-    const distinct = [...ids.filter((i) => i.type === "user_id").map((i) => i.value), ...ids.filter((i) => i.type === "anonymous_id").map((i) => `$device:${i.value}`)].slice(0, 1999);
+    const distinct = [...ids.filter((i) => i.type === "user_id").map((i) => i.value), // A sale from a connected app went by the profile when the person had no other id (B210).
+      ...ids.filter((i) => i.type === "anonymous_id" || i.type === "profile").map((i) => `$device:${i.value}`)].slice(0, 1999);
     if (distinct.length === 0) return { status: "confirmed", message: "holds nothing for this person, who had no user or anonymous id" };
     const res = await ctx.fetch(`${gdprHost(s.host)}/api/app/data-deletions/v3.0/?token=${encodeURIComponent(s.token)}`, {
       method: "POST",
@@ -106,9 +108,12 @@ async function call(url: string, init: RequestInit, ctx: SendContext): Promise<R
   }
 }
 
+// Mixpanel takes an event with no IP address for one from where the request came, which is this server.
+const placed = (e: MixpanelEvent) => (e.properties["ip"] ? e : { ...e, properties: { ...e.properties, ip: "0" } });
+
 // strict=1 names each failed record by index, and the rest are kept.
 async function importEvents(base: string, token: string, events: MixpanelEvent[], ctx: SendContext): Promise<Result[]> {
-  const res = await call(`${base}/import?strict=1`, { method: "POST", headers: { "content-type": "application/json", authorization: `Basic ${btoa(`${token}:`)}` }, body: JSON.stringify(events) }, ctx);
+  const res = await call(`${base}/import?strict=1`, { method: "POST", headers: { "content-type": "application/json", authorization: `Basic ${btoa(`${token}:`)}` }, body: JSON.stringify(events.map(placed)) }, ctx);
   if (!(res instanceof Response)) return events.map(() => res);
   if (res.status === 400) {
     const body = (await res.clone().json().catch(() => undefined)) as { failed_records?: { index: number; field?: string; message?: string }[] } | undefined;
@@ -150,13 +155,19 @@ export const fixtures = [
     event: { type: "page", messageId: "not/an_insert id", anonymousId: "a1", receivedAt: "2026-12-01T10:00:01.000Z", properties: { url: "https://shop.example/", title: "Home" } },
     expected: {
       event: "$mp_web_page_view",
-      properties: { url: "https://shop.example/", title: "Home", current_url: "https://shop.example/", current_page_title: "Home", time: 1796119201000, distinct_id: "$device:a1", $insert_id: "cfa55ac3-5585-51d3-bf73-8c4b79e9c361", $device_id: "a1", mp_lib: "olanva" },
+      properties: { url: "https://shop.example/", title: "Home", $current_url: "https://shop.example/", current_page_title: "Home", time: 1796119201000, distinct_id: "$device:a1", $insert_id: "cfa55ac3-5585-51d3-bf73-8c4b79e9c361", $device_id: "a1", mp_lib: "olanva" },
     },
   },
   {
     name: "identify sets the profile",
     settings: { token: "tok" },
-    event: { type: "identify", messageId: "m3", anonymousId: "a1", userId: "u1", traits: { email: "ann@shop.example" } },
-    expected: { $engage: { $distinct_id: "u1", $set: { email: "ann@shop.example" } } },
+    event: { type: "identify", messageId: "m3", anonymousId: "a1", userId: "u1", traits: { email: "ann@shop.example", firstName: "Ann", plan: "pro" } },
+    expected: { $engage: { $distinct_id: "u1", $set: { $email: "ann@shop.example", $first_name: "Ann", plan: "pro" } } },
+  },
+  {
+    name: "B369 an event says which campaign, site and browser its visit came by",
+    settings: { token: "tok" },
+    event: { type: "track", event: "Lead Created", messageId: "m-4", anonymousId: "a1", timestamp: "2026-12-01T10:00:00.000Z", context: { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 Version/19.0 Mobile/15E148 Safari/604.1", campaign: { source: "google", medium: "cpc", name: "Spring" }, page: { url: "https://shop.example/", referrer: "https://www.google.com/" } } },
+    expected: { event: "Lead Created", properties: { utm_source: "google", utm_medium: "cpc", utm_campaign: "Spring", $referrer: "https://www.google.com/", $referring_domain: "www.google.com", $browser: "Mobile Safari", $os: "iOS", time: 1796119200000, distinct_id: "$device:a1", $insert_id: "m-4", $device_id: "a1", mp_lib: "olanva" } },
   },
 ];
