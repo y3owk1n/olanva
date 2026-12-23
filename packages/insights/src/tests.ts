@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import type { Tx } from "@olanva/db";
-import { gather, iso, roomy } from "./insights.js";
+import { gather, iso } from "./facts.js";
+import { roomy } from "./window.js";
 import { reportingCurrency } from "./currency.js";
 import type { Side } from "./words.js";
 

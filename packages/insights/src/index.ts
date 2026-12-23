@@ -3,25 +3,11 @@
 export * from "./channels.js";
 export * from "./chat.js";
 export * from "./companies.js";
-export {
-  BY,
-  breakdown,
-  FACTS,
-  here,
-  journeys,
-  performance,
-  returning,
-  story,
-  times,
-  usual,
-  windowOf,
-  type Broken,
-  type By,
-  type Fact,
-  type Model,
-  type Only,
-  type Window,
-} from "./insights.js";
+export { BY, breakdown, here, returning, times, type Broken, type By } from "./breakdown.js";
+export { journeys, usual } from "./journeys.js";
+export { performance } from "./performance.js";
+export { story } from "./story.js";
+export { FACTS, windowOf, type Fact, type Model, type Only, type Window } from "./window.js";
 export * from "./goals.js";
 export { HEARD, heard, type Heard } from "./heard.js";
 export { falls, short, wasted, type News } from "./news.js";
@@ -33,6 +19,7 @@ export * from "./summary.js";
 export { fillVisits, pathOf, keepVisits, visitsAgain, workOut, type Seen } from "./visits.js";
 export { helped, worth, type Worth } from "./worth.js";
 export * from "./words.js";
-export { happened, MARKED, paidIn, roomy, WHEN } from "./insights.js";
+export { happened, MARKED, paidIn, WHEN } from "./facts.js";
+export { roomy } from "./window.js";
 export { fromFile, reportingCurrency, type Reporting } from "./currency.js";
 export { sendLog, type LogEntry } from "./log.js";

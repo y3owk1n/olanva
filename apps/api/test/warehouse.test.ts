@@ -1,6 +1,6 @@
 import { createHash, createVerify, generateKeyPairSync } from "node:crypto";
 import { sql } from "drizzle-orm";
-import { afterAll, beforeAll, expect, test, vi } from "vitest";
+import { afterAll, beforeAll, expect, test } from "vitest";
 import { asSystem } from "@olanva/db";
 import { catalogue } from "@olanva/catalogue";
 import { createIngest } from "@olanva/ingest";
@@ -23,7 +23,6 @@ import {
 import { harness } from "./harness.js";
 
 // Each test loads a warehouse several times over, slower under the whole suite.
-vi.setConfig({ testTimeout: 30_000 });
 
 let h: Awaited<ReturnType<typeof harness>>;
 const s3 = testS3();

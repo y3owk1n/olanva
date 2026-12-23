@@ -1,7 +1,9 @@
 import { sql } from "drizzle-orm";
 import type { Tx } from "@olanva/db";
 import { goalsOf } from "./goals.js";
-import { gather, iso, performance, roomy, who, windowOf } from "./insights.js";
+import { gather, iso, who } from "./facts.js";
+import { performance } from "./performance.js";
+import { roomy, windowOf } from "./window.js";
 import { goalLine, money, PLATFORM } from "./words.js";
 
 // B334: what a person would want to be told of their numbers. Each thing has a name that stays the

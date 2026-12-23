@@ -1,7 +1,10 @@
 import { sql } from "drizzle-orm";
 import type { Tx } from "@olanva/db";
 import { platformOf, siteOf, type Touch } from "./channels.js";
-import { costsOf, credit, gather, iso, plain, roomy, who, type Model, type Window } from "./insights.js";
+import { credit } from "./credit.js";
+import { gather, iso, who } from "./facts.js";
+import { costsOf, plain } from "./spend.js";
+import { roomy, type Model, type Window } from "./window.js";
 import { homesOf } from "./sites.js";
 
 // B331: the pages a business sends people to, each with who began there and what they went on to do.

@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import type { Tx } from "@olanva/db";
-import { gather, iso, roomy, type Window } from "./insights.js";
+import { gather, iso } from "./facts.js";
+import { roomy, type Window } from "./window.js";
 
 // Mailboxes anyone can open say nothing about where someone works.
 const FREE =

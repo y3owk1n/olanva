@@ -1,7 +1,9 @@
 import { sql } from "drizzle-orm";
 import type { Tx } from "@olanva/db";
 import { channelOf, type Touch } from "./channels.js";
-import { credit, gather, happened, iso, kept, known, person, roomy, type Model, type Window } from "./insights.js";
+import { credit, kept } from "./credit.js";
+import { gather, happened, iso, known, person } from "./facts.js";
+import { roomy, type Model, type Window } from "./window.js";
 
 export const HEARD = "Heard About Us";
 export type Heard = { answer: string; people: number; sales: number; clicks: { channel: string; people: number }[] };

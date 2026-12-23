@@ -2,7 +2,9 @@ import { sql } from "drizzle-orm";
 import type { Tx } from "@olanva/db";
 import { deriveEventId } from "@olanva/spec";
 import { channelOf, type Touch } from "./channels.js";
-import { credit, gather, iso, roomy, type Model, type Window } from "./insights.js";
+import { credit } from "./credit.js";
+import { gather, iso } from "./facts.js";
+import { roomy, type Model, type Window } from "./window.js";
 
 // B339: each lead with what brought it and how it turned out.
 export const STATUSES = ["new", "good", "bad", "won"] as const;

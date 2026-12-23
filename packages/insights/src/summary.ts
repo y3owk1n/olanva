@@ -1,7 +1,9 @@
 import { eq } from "drizzle-orm";
 import { workspaces, type Tx } from "@olanva/db";
 import { goalsOf } from "./goals.js";
-import { journeys, performance, usual, windowOf } from "./insights.js";
+import { journeys, usual } from "./journeys.js";
+import { performance } from "./performance.js";
+import { windowOf } from "./window.js";
 import {
   goalLine,
   leak,

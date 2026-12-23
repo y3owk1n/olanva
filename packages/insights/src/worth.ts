@@ -1,7 +1,9 @@
 import { sql } from "drizzle-orm";
 import type { Tx } from "@olanva/db";
 import { channelOf, type Touch } from "./channels.js";
-import { credit, gather, iso, kept, LOOKBACK, roomy, type Model, type Window } from "./insights.js";
+import { credit, kept } from "./credit.js";
+import { gather, iso, LOOKBACK } from "./facts.js";
+import { roomy, type Model, type Window } from "./window.js";
 
 const DAY = 86_400_000;
 

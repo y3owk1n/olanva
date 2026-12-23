@@ -1,6 +1,8 @@
 import { eq, sql } from "drizzle-orm";
 import { goals, type Tx } from "@olanva/db";
-import { gather, performance, windowOf } from "./insights.js";
+import { gather } from "./facts.js";
+import { performance } from "./performance.js";
+import { windowOf } from "./window.js";
 import { isCost, isMoney, MEASURES, sideOf, type Goal, type GoalState, type Measure } from "./words.js";
 
 const DAY = 86_400_000;
