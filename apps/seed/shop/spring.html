@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Spring at Fernhollow</title>
+    <link rel="stylesheet" href="/demo.css" />
+    <script src="/demo.js"></script>
+    <script>const POSTER = "{{poster}}";</script>
+    <script src="/shop.js"></script>
+    <script src="/_e/v1/sdk.js?k={{writeKey}}"></script>
+    <style>
+  :root { --ink: #4a2414; --ground: #f7dfcd; --accent: #2f8a5e; --on-accent: #fff; --line: #d9a987; --round: 99px; --display: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; --body: "Avenir Next", Avenir, "Segoe UI", system-ui, sans-serif; }
+  .top strong { font: 600 1.5rem var(--display); }
+  .offer { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); align-items: center; gap: 2rem 3rem; margin-top: 2.4rem; }
+  h1 { font-size: clamp(2.3rem, 5vw, 3.8rem); letter-spacing: -.02em; }
+  .offer p { margin: 1rem 0 1.5rem; font-size: 1.15rem; max-width: 40ch; }
+  .offer svg { width: 100%; display: block; }
+  .acts { display: flex; flex-wrap: wrap; gap: .6rem; }
+  .why { margin-top: 3rem; max-width: 46rem; padding-top: 1.2rem; border-top: 1.5px solid var(--line); }
+</style>
+  </head>
+  <body>
+    <div class="stage">
+      <div class="site">
+        <header class="top"><strong>Fernhollow</strong></header>
+        <main>
+          <section class="offer">
+            <div id="words"></div>
+            <svg viewBox="0 0 320 220" aria-hidden="true">
+              <g fill="#2f7d4d">
+                <path d="M66 96c-30-20-34-54-20-78 26 12 34 44 20 78z" />
+                <path d="M70 96c-6-34 14-62 42-68 6 30-10 58-42 68z" fill="#4c9a5f" />
+                <path d="M168 74c-34-6-48-34-46-60 30 0 50 26 46 60z" fill="#4c9a5f" />
+                <path d="M172 74c2-34 26-56 54-56 2 30-20 54-54 56z" />
+                <path d="M262 118c-22-10-30-32-24-52 22 6 32 28 24 52z" />
+                <path d="M266 118c0-24 16-40 36-42 2 22-12 40-36 42z" fill="#4c9a5f" />
+              </g>
+              <g fill="#c8683f">
+                <path d="M36 108h64l-8 78H44z" />
+                <path d="M130 88h84l-10 100h-64z" />
+                <path d="M236 130h54l-7 58h-40z" />
+              </g>
+              <g fill="#da7a4e">
+                <rect x="30" y="94" width="76" height="18" rx="4" />
+                <rect x="122" y="72" width="100" height="21" rx="5" />
+                <rect x="230" y="117" width="66" height="15" rx="4" />
+              </g>
+              <path d="M14 190h292" stroke="#d9a987" stroke-width="4" stroke-linecap="round" />
+            </svg>
+          </section>
+          <section class="why">
+            <h2>Why you see this page</h2>
+            <p>
+              The poster in the shop's window has one code and opens one of two pages. Half of those who scan it get
+              each, and you always get this one. <a href="{{console}}/landing" target="olanva">Landing pages</a> says
+              which of the two sells more.
+            </p>
+          </section>
+        </main>
+      </div>
+    </div>
+    <script>
+  // Two ways to say the same thing. The second says what it costs, and takes one press.
+  const ARMS = {
+    a: `<h1>Spring is for repotting</h1><p>New roots need new room. Come and see the pots we fired this winter.</p><div class="acts"><a class="btn chat" href="/">See the shop</a><button class="btn quiet" type="button" data-buy>Buy the terracotta set</button></div>`,
+    b: `<h1>Three clay pots, $36, here by Friday</h1><p>Enough for every plant that has outgrown its own. Send them back if they don't suit.</p><div class="acts"><button class="btn" type="button" data-buy>Buy the set for $36</button><a class="btn quiet chat" href="/">See the shop</a></div>`,
+  };
+  const words = document.getElementById("words");
+  words.innerHTML = ARMS["{{arm}}"];
+  words.querySelector("[data-buy]").onclick = (e) => {
+    const pots = { product_id: "terracotta-set", name: "Terracotta set", category: "pots", price: 36, quantity: 1 };
+    olanva.track("Order Completed", { order_id: `FH-${Date.now().toString(36).toUpperCase()}`, value: 36, currency: "USD", products: [pots] });
+    demo.said(e.currentTarget, "Bought, and no card was charged");
+  };
+  demo.start({
+    console: "{{console}}",
+    ...SHOP,
+    words: {
+      page: () => "Opened the spring page",
+      "Order Completed": (p) => `Bought for $${p.value}`,
+      "Heard About Us": (p) => `Heard of the shop from: ${p.answer}`,
+    },
+  });
+  demo.did("poster");
+</script>
+  </body>
+</html>

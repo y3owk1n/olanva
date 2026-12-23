@@ -6,6 +6,10 @@
     <title>Fernhollow</title>
     <link rel="stylesheet" href="/demo.css" />
     <script src="/demo.js"></script>
+    <script>const POSTER = "{{poster}}";</script>
+    <script src="/shop.js"></script>
+    <!-- Any other script a site has, such as a chat. Olanva's banner holds it back until the visitor says yes. -->
+    <script type="text/plain" data-olanva-needs="marketing">demo.note("The shop's chat script ran")</script>
     <script src="/_e/v1/sdk.js?k={{writeKey}}"></script>
     <style>
   :root { --ink: #17362b; --ground: #eef4ec; --accent: #f2b33d; --on-accent: #17362b; --line: #b9cbb8; --round: 99px; --display: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; --body: "Avenir Next", Avenir, "Segoe UI", system-ui, sans-serif; }
@@ -47,7 +51,10 @@
         </header>
         <section class="hero">
           <h1>Plants that forgive you</h1>
-          <p>A demo shop. Look around, fill a cart and buy. The panel shows what your marketing tools would learn.</p>
+          <p>
+            A demo shop. Look around, fill a cart and buy. The panel says what to try, and what your marketing tools
+            would learn.
+          </p>
           <p>
             <a
               class="btn quiet chat"
@@ -79,7 +86,8 @@
       <h2 id="a-title">Sign in</h2>
       <p id="a-text">Any email works. From then on, you're a person in Olanva and not only a visit.</p>
       <div class="acts" id="a-out" hidden>
-        <button class="btn" type="button" id="leave">Sign out</button
+        <button class="btn" type="button" id="till">Buy a $24 pot in the store</button
+        ><button class="btn quiet" type="button" id="leave">Sign out</button
         ><button class="btn quiet" type="button" data-close>Close</button>
       </div>
       <form method="dialog" id="a-form">
@@ -162,8 +170,15 @@
       $("buy").onclick = () => {
         const order_id = `FH-${Date.now().toString(36).toUpperCase()}`;
         olanva.track("Order Completed", { order_id, value: worth(), currency: "USD", products: cart.map((p) => facts(p, 1)) });
-        body.innerHTML = `<p>Thank you. Order ${order_id} for $${worth()} is placed, and no card was charged.</p><div class="acts"><button class="btn" type="button">Keep looking</button></div>`;
+        const value = worth();
+        body.innerHTML = `<p>Thank you. Order ${order_id} for $${value} is placed, and no card was charged.</p><div class="acts"><button class="btn" type="button">Keep looking</button><button class="btn quiet" type="button" id="back">Send it back</button></div>`;
         body.querySelector("button").onclick = () => $("basket").close();
+        // The shop's own system gives the money back, so its server says so and not this page.
+        $("back").onclick = (e) => {
+          e.currentTarget.disabled = true;
+          e.currentTarget.textContent = "On its way back";
+          void demo.desk("refund", { order: order_id, value, currency: "USD" }, `Gave back $${value} for ${order_id}`);
+        };
         cart.length = 0; $("count").textContent = 0;
       };
     }
@@ -175,9 +190,13 @@
   $("who").onclick = () => {
     const email = localStorage.getItem("demo-email");
     $("a-title").textContent = email ? "Your account" : "Sign in";
-    $("a-text").textContent = email ? `You're signed in as ${email}.` : "Any email works. From then on, you're a person in Olanva and not only a visit.";
+    $("a-text").textContent = email ? `You're signed in as ${email}. Say you also buy something in the store and give the same email at the till. Olanva ties it to you, and to the ad that first brought you.` : "Any email works. From then on, you're a person in Olanva and not only a visit.";
     $("a-out").hidden = !email; $("a-form").hidden = !!email;
     $("account").showModal();
+  };
+  $("till").onclick = (e) => {
+    demo.said(e.currentTarget, "Bought");
+    void demo.desk("store", { email: localStorage.getItem("demo-email"), user: `web-${localStorage.getItem("demo-email")}`, value: 24, currency: "USD" }, "Bought a pot in the store, $24");
   };
   $("leave").onclick = () => {
     localStorage.removeItem("demo-email"); $("email").value = "";
@@ -192,7 +211,7 @@
   known();
   demo.start({
     console: "{{console}}",
-    wins: "Buy something",
+    ...SHOP,
     words: {
       "WhatsApp Opened": (p) => `Opened WhatsApp. The message ends with Ref ${p.code}`,
       "Product Viewed": (p) => `Looked at ${byId[p.product_id].name}`,
@@ -200,12 +219,8 @@
       "Wishlist Added": (p) => `Saved ${byId[p.product_id].name}`,
       "Checkout Started": (p) => `Opened the cart, $${p.value}`,
       "Order Completed": (p) => `Bought for $${p.value}`,
+      "Heard About Us": (p) => `Heard of the shop from: ${p.answer}`,
     },
-    from: [
-      ["A Google ad", { utm_source: "google", utm_medium: "cpc", utm_campaign: "houseplants" }],
-      ["Instagram", { utm_source: "instagram", utm_medium: "social", utm_campaign: "spring-repot" }],
-      ["The newsletter", { utm_source: "newsletter", utm_medium: "email", utm_campaign: "weekly-greens" }],
-    ],
   });
 </script>
   </body>

@@ -45,7 +45,7 @@
     </div>
     <script>
   const PAGES = {
-    home: ["Home", `<h1>Work moves on without the meeting</h1><p class="lede">A demo company that sells to other companies. Read a few pages, then book a demo. The panel shows how a visit becomes a lead.</p><button class="btn" type="button" data-go="demo">Book a demo</button> <button class="btn quiet" type="button" data-go="tour">Take the tour</button>${board()}`],
+    home: ["Home", `<h1>Work moves on without the meeting</h1><p class="lede">A demo company that sells to other companies. Read a few pages, then book a demo. The panel says what to try, and shows a visit become a lead and a customer.</p><button class="btn" type="button" data-go="demo">Book a demo</button> <button class="btn quiet" type="button" data-go="tour">Take the tour</button>${board()}`],
     tour: ["Product tour", `<h1>One list from request to done</h1><p class="lede">Each step hands itself to the next person, with what they need already in it.</p>${board()}`],
     stories: ["Customer stories", `<h1>Teams that got their afternoons back</h1><div class="stories"><blockquote>We closed the month in four days and nobody stayed late.<p>Head of operations, Alder Freight</p></blockquote><blockquote>New people know what to do on their first morning.<p>Practice lead, Granite Insurance</p></blockquote></div>`],
     pricing: ["Pricing", `<h1>Priced by team, not by seat</h1><div class="plans"><div>Starter<b>$400</b>a month, for one team<button class="btn quiet" type="button" data-go="demo">Talk to us</button></div><div>Company<b>$2,400</b>a month, for every team<button class="btn" type="button" data-go="demo">Talk to us</button></div></div>`],
@@ -65,10 +65,12 @@
     const form = document.getElementById("form");
     if (form) form.onsubmit = (e) => { e.preventDefault(); lead(); };
   }
-  function go(id) { show(id); history.pushState({ id }, "", `/company${id === "home" ? "" : `#${id}`}`); olanva.page(PAGES[id][0], { title: PAGES[id][0] }); }
+  // Each page has an address of its own, by its title.
+  const pathOf = (id) => `/company${id === "home" ? "" : `/${PAGES[id][0].toLowerCase().replaceAll(" ", "-")}`}`;
+  function go(id) { show(id); history.pushState({ id }, "", pathOf(id)); olanva.page(PAGES[id][0], { title: PAGES[id][0] }); }
   document.addEventListener("click", (e) => { const b = e.target.closest("[data-go]"); if (b) go(b.dataset.go); });
   addEventListener("popstate", () => show(at()));
-  const at = () => (PAGES[location.hash.slice(1)] ? location.hash.slice(1) : "home");
+  const at = () => Object.keys(PAGES).find((id) => pathOf(id) === location.pathname) ?? "home";
 
   // Who they are first, so the lead is theirs and their company's.
   function lead() {
@@ -77,19 +79,44 @@
     const [first_name, ...rest] = v("name").split(/\s+/);
     olanva.identify(`lead-${email}`, { email, first_name, ...(rest.length && { last_name: rest.join(" ") }), company: v("company") });
     olanva.track("Lead Created", { form: "Book a demo" });
-    main.innerHTML = `<h1>Thanks, ${first_name.replace(/[<&]/g, "")}. We'll be in touch</h1><p class="lede">You're a lead now. In a real company, the CRM says next that the lead is qualified, and later that the deal is won. Olanva credits both to what brought you here.</p><button class="btn quiet" type="button" data-go="home">Back to the start</button>`;
+    const name = first_name.replace(/[<&]/g, "");
+    main.innerHTML = `<h1>Thanks, ${name}. We'll be in touch</h1><p class="lede">You're a lead now. What happens next is up to the sales team, and their CRM tells Olanva.</p>
+      <div class="desk"><h2>Now be the sales team</h2><p>You called ${name}. Is ${name}'s company worth your time?</p><button class="btn" type="button" id="good">Yes, a good lead</button></div>`;
+    const desk = main.querySelector(".desk");
+    document.getElementById("good").onclick = () => {
+      void demo.desk("qualified", { email, user: `lead-${email}` }, `Sales called ${name} a good lead`);
+      desk.innerHTML = `<h2>Weeks later</h2><p>${name}'s company signs for a year.</p><button class="btn" type="button" id="won">They signed, $28,800</button>`;
+      document.getElementById("won").onclick = () => {
+        void demo.desk("won", { email, user: `lead-${email}`, value: 28800, currency: "USD" }, `${name}'s company signed, $28,800`);
+        desk.innerHTML = `<h2>A customer</h2><p>Your ad tools can now learn which ad brings customers, and not only forms.</p><a href="{{console}}/performance?days=7" target="olanva">See it in Performance</a>`;
+      };
+    };
   }
   show(at());
   demo.start({
     console: "{{console}}",
+    site: "/company",
     wins: "Book a demo",
+    tries: [
+      { say: "Arrive from an ad", on: "arrive", see: "performance?days=7" },
+      { say: "Answer the cookie question", on: "cookies", see: "consent" },
+      { say: "Read the prices", on: "page", when: () => location.pathname.endsWith("/pricing"), see: "events" },
+      { say: "Book a demo", on: "Lead Created", see: "leads" },
+      { say: "Say how you heard of them", on: "Heard About Us", see: "performance?days=7" },
+      { say: "Be sales, and call it a good lead", on: "qualified", see: "performance?days=7" },
+      { say: "Win the deal", on: "won", see: "performance?days=7" },
+      { say: "See which companies are looking", see: "companies" },
+      { say: "See how long a deal takes", see: "journeys" },
+      { say: "Compare all your clients", see: "../../results?side=leads" },
+    ],
     words: {
       page: () => `Read ${document.title.split(",")[0]}`,
       "Lead Created": () => "Became a lead",
+      "Heard About Us": (p) => `Heard of them from: ${p.answer}`,
     },
     from: [
-      ["A LinkedIn ad", { utm_source: "linkedin", utm_medium: "paid_social", utm_campaign: "ops-leaders" }],
-      ["A Google ad", { utm_source: "google", utm_medium: "cpc", utm_campaign: "workflow-software" }],
+      ["A LinkedIn ad", { utm_source: "linkedin", utm_medium: "paid_social", utm_campaign: "ops-leaders", utm_content: "checklist", li_fat_id: "demo-click" }],
+      ["A Google ad", { utm_source: "google", utm_medium: "cpc", utm_campaign: "workflow-software", utm_content: "demo-short", utm_term: "approval workflow software", gclid: "demo-click" }],
       ["A webinar email", { utm_source: "webinar", utm_medium: "email", utm_campaign: "audit-ready" }],
     ],
   });

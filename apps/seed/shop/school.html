@@ -6,6 +6,8 @@
     <title>Saltmarsh Swimming</title>
     <link rel="stylesheet" href="/demo.css" />
     <script src="/demo.js"></script>
+    <!-- Any other script a site has. Olanva's banner holds it back until the visitor says yes. -->
+    <script type="text/plain" data-olanva-needs="marketing">demo.note("The school's video player ran")</script>
     <script src="/_e/v1/sdk.js?k={{writeKey}}"></script>
     <style>
   :root { --ink: #07405a; --ground: #e6f6f7; --accent: #ffc83d; --on-accent: #07405a; --line: #9fd0d8; --round: 99px; --display: Futura, "Century Gothic", "Avenir Next", sans-serif; --body: "Avenir Next", Avenir, "Segoe UI", sans-serif; }
@@ -39,7 +41,6 @@
   .slots label:has(:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px; }
   .slots input { position: absolute; opacity: 0; pointer-events: none; }
   form .btn { justify-self: start; }
-  .desk { margin-top: 2rem; max-width: 34rem; padding: 1.5rem; background: #fff; border-radius: 22px; display: grid; gap: .8rem; justify-items: start; }
 </style>
   </head>
   <body>
@@ -56,9 +57,9 @@
     <script>
   const SLOTS = [["Adults, from scratch", "Tuesday 7pm"], ["Adults, stronger strokes", "Thursday 7pm"], ["Children, 4 to 7", "Saturday 9am"], ["Children, 8 to 12", "Saturday 10am"]];
   const PAGES = {
-    home: ["Home", `<h1>It's never too late to swim</h1><p class="lede">A demo school that sells to people, not companies. Look around, then ask for a free lesson. The panel shows how a visit becomes a lead, and a lead a customer.</p><button class="btn" type="button" data-go="trial">Try a lesson free</button> <a class="btn quiet chat" href="https://wa.me/{{whatsapp}}?text=Hi!%20Is%20there%20a%20place%20for%20a%20beginner%3F" target="_blank" rel="noopener">Ask us on WhatsApp</a>${pool()}`],
+    home: ["Home", `<h1>It's never too late to swim</h1><p class="lede">A demo school that sells to people, not companies. Look around, then ask for a free lesson. The panel says what to try, and shows a visit become a lead and a customer.</p><button class="btn" type="button" data-go="trial">Try a lesson free</button> <a class="btn quiet chat" href="https://wa.me/{{whatsapp}}?text=Hi!%20Is%20there%20a%20place%20for%20a%20beginner%3F" target="_blank" rel="noopener">Ask us on WhatsApp</a>${pool()}`],
     classes: ["Classes", `<h1>Six in a lane, never more</h1><ul class="classes">${SLOTS.map(([who, when]) => `<li><h2>${who}</h2><button class="btn quiet" type="button" data-go="trial" data-slot="${who}">Try it free</button><span>${when}, 45 minutes</span></li>`).join("")}</ul>`],
-    prices: ["Prices", `<h1>Pay by the term</h1><div class="terms"><div>One term<b>$180</b><span>Ten lessons, same time each week</span></div><div>The year<b>$480</b><span>Three terms, and open swims on Sundays</span></div></div><p class="lede"><button class="btn" type="button" data-go="trial" style="margin-top:1.4rem">Try a lesson free first</button></p>`],
+    prices: ["Prices", `<h1>Pay by the term</h1><div class="terms"><div>One term<b>£180</b><span>Ten lessons, same time each week</span></div><div>The year<b>£480</b><span>Three terms, and open swims on Sundays</span></div></div><p class="lede"><button class="btn" type="button" data-go="trial" style="margin-top:1.4rem">Try a lesson free first</button></p>`],
     trial: ["Free lesson", `<h1>Come and get wet once, free</h1><form id="form"><fieldset><legend>Which class?</legend><div class="slots">${SLOTS.map(([who], i) => `<label><input type="radio" name="slot" value="${who}"${i ? "" : " checked"}>${who}</label>`).join("")}</div></fieldset><label>Your name<input id="name" required autocomplete="off" placeholder="Nadia Rahman"></label><label>Email<input id="email" type="email" required autocomplete="off" placeholder="nadia@example.com"></label><label>Phone, if you'd like a call<input id="phone" type="tel" autocomplete="off" placeholder="+60 12 345 6789"></label><button class="btn">Ask for my free lesson</button></form>`],
   };
   function pool() {
@@ -79,10 +80,12 @@
     for (const r of form.elements.slot) if (r.value === slot) r.checked = true;
     form.onsubmit = (e) => { e.preventDefault(); lead(form); };
   }
-  function go(id, slot) { show(id, slot); history.pushState({ id }, "", `/school${id === "home" ? "" : `#${id}`}`); olanva.page(PAGES[id][0], { title: PAGES[id][0] }); }
+  // Each page has an address of its own, by its title.
+  const pathOf = (id) => `/school${id === "home" ? "" : `/${PAGES[id][0].toLowerCase().replaceAll(" ", "-")}`}`;
+  function go(id, slot) { show(id, slot); history.pushState({ id }, "", pathOf(id)); olanva.page(PAGES[id][0], { title: PAGES[id][0] }); }
   document.addEventListener("click", (e) => { const b = e.target.closest("[data-go]"); if (b) go(b.dataset.go, b.dataset.slot); });
   addEventListener("popstate", () => show(at()));
-  const at = () => (PAGES[location.hash.slice(1)] ? location.hash.slice(1) : "home");
+  const at = () => Object.keys(PAGES).find((id) => pathOf(id) === location.pathname) ?? "home";
 
   // Who they are first, so the lead is theirs.
   function lead(form) {
@@ -95,25 +98,36 @@
     olanva.track("Lead Created", { form: "Free lesson", class: slot });
     const name = first_name.replace(/[<&]/g, "");
     main.innerHTML = `<h1>See you at the pool, ${name}</h1><p class="lede">You're a lead now. Nothing is sold until you've had your lesson.</p>
-      <div class="desk"><h2>Now be the school</h2><p>Two weeks on, ${name} has had the lesson and paid for a term at the front desk. A real school's booking tool says so, or a spreadsheet does.</p><button class="btn" type="button" id="joined">${name} joined, $180</button></div>`;
+      <div class="desk"><h2>Now be the school</h2><p>Two weeks on, ${name} has had the lesson and paid for a term at the front desk. A real school's booking tool says so, or a spreadsheet does.</p><button class="btn" type="button" id="joined">${name} joined, £180</button></div>`;
     document.getElementById("joined").onclick = (e) => {
-      olanva.track("Deal Won", { value: 180, currency: "USD", class: slot });
-      e.target.closest(".desk").innerHTML = `<h2>${name} is a customer</h2><p>Paid at the desk, and still credited to what first brought ${name} here.</p><a href="{{console}}/performance?days=7&side=leads" target="olanva">See it in Performance</a>`;
+      void demo.desk("won", { email, user: `student-${email}`, value: 180, currency: "GBP" }, `${name} joined at the desk, £180`);
+      e.target.closest(".desk").innerHTML = `<h2>${name} is a customer</h2><p>Paid at the desk, and still credited to what first brought ${name} here.</p><a href="{{console}}/performance?days=7" target="olanva">See it in Performance</a>`;
     };
   }
   show(at());
   demo.start({
     console: "{{console}}",
+    site: "/school",
     wins: "Ask for a free lesson",
+    tries: [
+      { say: "Arrive from an ad", on: "arrive", see: "performance?days=7" },
+      { say: "Answer Olanva's own cookie banner", on: "cookies", see: "consent" },
+      { say: "Ask on WhatsApp", on: "WhatsApp Opened", see: "leads" },
+      { say: "Ask for a free lesson", on: "Lead Created", see: "leads" },
+      { say: "Say how you heard of the school", on: "Heard About Us", see: "performance?days=7" },
+      { say: "Be the school, and sign them up", on: "won", see: "performance?days=7" },
+      { say: "Mark each lead good, bad or won", see: "leads" },
+      { say: "Compare all your clients", see: "../../results?side=leads" },
+    ],
     words: {
       page: () => `Read ${document.title.split(",")[0]}`,
       "WhatsApp Opened": (p) => `Opened WhatsApp. The message ends with Ref ${p.code}`,
       "Lead Created": () => "Became a lead",
-      "Deal Won": (p) => `Became a customer, $${p.value}`,
+      "Heard About Us": (p) => `Heard of the school from: ${p.answer}`,
     },
     from: [
-      ["An Instagram ad", { utm_source: "instagram", utm_medium: "paid_social", utm_campaign: "learn-to-swim" }],
-      ["A Google ad", { utm_source: "google", utm_medium: "cpc", utm_campaign: "swimming-lessons" }],
+      ["An Instagram ad", { utm_source: "instagram", utm_medium: "paid_social", utm_campaign: "learn-to-swim", utm_content: "never-too-late" }],
+      ["A Google ad", { utm_source: "google", utm_medium: "cpc", utm_campaign: "swimming-lessons", utm_content: "first-lesson-free", utm_term: "adult swimming lessons", gclid: "demo-click" }],
       ["A leaflet's QR code", { utm_source: "leaflet", utm_medium: "qr", utm_campaign: "library-leaflet" }],
     ],
   });
