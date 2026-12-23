@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { adCosts, asSystem, pageTests, shortLinks, sources } from "@olanva/db";
+import { adCosts, adSplits, asSystem, pageTests, shortLinks, sources } from "@olanva/db";
 import { expect, test } from "@playwright/test";
 import { and, eq, sql } from "drizzle-orm";
 import { app, signIn, trackNew, useConsole } from "../../fixtures/steps.js";
@@ -738,4 +738,71 @@ test("B348 an owner says what a sale leaves, and Performance shows what was made
   await page.goto(`${app.url}/w/${ws}/performance`);
   await expect(ads).toContainText("Lost $20");
   await expect(page.getByRole("tab", { name: /^Profit after ads/ })).toContainText("-$20");
+});
+
+test("B382 a marketer opens a campaign to see which ad pays for itself", async ({ page }) => {
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("Each ad", [[mia, "owner"]]);
+  const { fromWeb, consent, web } = await app.sources(ws);
+  const from = (content?: string) => ({
+    campaign: { source: "facebook", medium: "paid_social", name: "spring", ...(content && { content }) },
+    page: { url: "https://shop.example/", referrer: "" },
+  });
+  for (const [who, ad, value] of [
+    ["x1", "901", 240],
+    ["x2", undefined, 30],
+  ] as const) {
+    const { cookie, anonymousId, context } = await consent(["analytics"]);
+    const event = { anonymousId, context: { ...context, ...from(ad) } };
+    expect(
+      (
+        await fromWeb(
+          [
+            { type: "page", messageId: `p-${who}`, ...event },
+            {
+              type: "track",
+              event: "Order Completed",
+              messageId: `o-${who}`,
+              ...event,
+              properties: { order_id: who, value, currency: "USD" },
+            },
+          ],
+          cookie,
+        )
+      ).status,
+    ).toBe(200);
+  }
+  await app.work();
+  const cost = {
+    workspaceId: ws,
+    sourceId: web.sourceId,
+    platform: "meta",
+    day: new Date().toISOString().slice(0, 10),
+    campaignId: "1",
+    currency: "USD",
+  };
+  const ad = { ...cost, groupId: "s1", group: "Broad", clicks: 12 };
+  await asSystem(app.t.db, async (tx) => {
+    await tx.insert(adCosts).values({ ...cost, channel: "Paid social", campaign: "spring", spend: 100 });
+    await tx.insert(adSplits).values([
+      { ...ad, adId: "901", ad: "Carousel", spend: 60 },
+      { ...ad, adId: "902", ad: "Old video", spend: 40, groupId: "s2", group: "Women 25 to 40" },
+    ]);
+  });
+  await signIn(page, mia);
+  await page.goto(`${app.url}/w/${ws}/performance`);
+  await page.getByRole("button", { name: "Ads in spring" }).click();
+  const ads = page.getByRole("list", { name: "spring, by ad" }).getByRole("listitem");
+  await expect(ads.nth(0)).toContainText("Carousel");
+  await expect(ads.nth(0)).toContainText("4.0x");
+  // Half the orders don't say which ad, so neither ad is judged.
+  await expect(ads.nth(0)).toContainText("at least, 1 order");
+  await expect(ads.nth(1)).toContainText("Can't tell");
+  await expect(page.getByText("1 order, $30, came from this campaign")).toBeVisible();
+  await expect(page.getByText("utm_content={{ad.id}}")).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  if (process.env["SHOTS"]) await page.screenshot({ path: `${process.env["SHOTS"]}/each-ad.png`, fullPage: true });
+  await page.getByRole("radio", { name: "Ad sets" }).click();
+  await expect(page.getByRole("list", { name: "spring, by ad set" })).toContainText("Women 25 to 40");
 });

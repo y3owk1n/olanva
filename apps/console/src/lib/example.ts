@@ -86,6 +86,8 @@ export function examplePerformance(side: Side, currency: string | null): Perform
       : ["Weekly picks", "Summer launch", "Best sellers"];
   const campaigns = names.map((campaign, i) => ({ ...channels[i]!, campaign }));
   const ads = campaigns.slice(1).map((c, i) => ({
+    id: c.campaign,
+    split: false,
     campaign: c.campaign,
     platform: i ? "google" : "meta",
     channel: c.channel,

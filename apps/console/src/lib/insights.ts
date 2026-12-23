@@ -3,6 +3,7 @@ import type {
   Journeys,
   Company,
   Broken,
+  EachAds,
   Returning,
   Heard,
   Worth,
@@ -165,6 +166,18 @@ export function useBreakdown(by: By, days: string, model: Model, view: Side, onl
     queryFn: () =>
       get<{ currency: string | null; rows: Broken[] }>(
         `${path}/breakdown?${new URLSearchParams({ by, ...asked(days), model, view, tz, ...only })}`,
+      ),
+    staleTime: 60_000,
+  });
+}
+// B382
+export function useEachAd(r: { platform: string; id: string }, days: string, model: Model, view: Side) {
+  const { path } = useWorkspace();
+  return useQuery({
+    queryKey: ["campaign", path, r.platform, r.id, days, model, view],
+    queryFn: () =>
+      get<EachAds>(
+        `${path}/campaign?${new URLSearchParams({ platform: r.platform, of: r.id, ...asked(days), model, view, tz })}`,
       ),
     staleTime: 60_000,
   });

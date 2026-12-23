@@ -273,6 +273,14 @@ export async function performance(tx: Tx, w: Window, model: Model) {
   );
   if (spend) {
     spend.ended = ended;
+    const split = new Set(
+      (
+        await tx.execute<{ of: string }>(
+          sql`select distinct concat_ws(chr(31), platform, campaign_id) as of from ad_splits where workspace_id = ${ws} and day between ${list[0]!}::date and ${list.at(-1)!}::date`,
+        )
+      ).rows.map((r) => r.of),
+    );
+    for (const c of spend.campaigns) c.split = split.has(`${c.platform}\u001f${c.id}`);
     if (!profit.known) [spend.made, spend.campaigns] = [null, spend.campaigns.map((c) => ({ ...c, made: null }))];
     now.totals.spend = spend.total;
     if (then) then.totals.spend = spend.previous ?? 0;

@@ -1099,6 +1099,12 @@ payload a destination module produces. The tag is the build order step in
 - B271 [12] LinkedIn's, TikTok's, Snapchat's and Pinterest's costs are read the same way as Meta's
   and Google's. When campaigns on two platforms share a name, a sale goes to the
   one its link says it came by, and to neither when the link can't say.
+- B382 [12] A campaign on Performance opens to what each of its ads cost and brought, or each ad set or ad
+  group, for Meta and Google. A sale goes to the ad whose id its link carries, else the ad with that name.
+  Sales whose link names no ad are said apart, with the tag that fixes it. When they are more than one in
+  ten, each ad's own number is the least it brought, and none is called a loss. A cost no ad accounts for
+  is said too, as with Google's Performance Max. When the ads can't be read, the campaigns still are, and
+  the source says so. A client's link shows campaigns only.
 - B272 [12] One page shows what each ad platform cost in 30 days and how that
   comes in, by a connected account, a file or by hand. An ad tool's export is
   read as it is, with lines above the column names, a total below, tabs, and a

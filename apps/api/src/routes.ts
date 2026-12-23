@@ -75,6 +75,7 @@ export function routes(deps: ApiDeps) {
     for (const page of [
       "performance",
       "breakdown",
+      "campaign",
       "returning",
       "heard",
       "helped",

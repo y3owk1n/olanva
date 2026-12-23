@@ -13,6 +13,7 @@ import { CurrencyNote } from "@/components/currency-note";
 import { Goals, SetGoals } from "@/components/goals";
 import { HowTheyHeard } from "@/components/heard";
 import { HereNow } from "@/components/here-now";
+import type { Asked } from "@/components/inside-campaign";
 import { AlsoSells, SidePicker } from "@/components/kind-picker";
 import { Narrowed } from "@/components/narrowed";
 import { AddNote } from "@/components/notes";
@@ -113,6 +114,7 @@ export function PerformancePage() {
           narrow={narrow}
           helped={helped.data}
           notes={notes}
+          inside={ws.shared ? undefined : { days, model }}
           beside={
             p.kind === "shop" && (
               <>
@@ -140,6 +142,7 @@ function Report({
   helped,
   notes,
   beside,
+  inside,
   children,
 }: {
   helped?: Helped | undefined;
@@ -150,6 +153,7 @@ function Report({
   narrow?: (f: Fact, v: string) => void;
   notes?: Note[];
   beside?: ReactNode;
+  inside?: Asked | undefined;
   children?: ReactNode;
 }) {
   const { ws } = useWorkspace();
@@ -170,7 +174,7 @@ function Report({
       />
       {p.spend ? (
         <Card title="What your ads gave back" action={<AdCosts />}>
-          <Ads p={p} />
+          <Ads p={p} inside={inside} />
         </Card>
       ) : (
         !ws.shared && !p.only && p.channels.some((c) => /^(Paid|Display)/.test(c.channel)) && <ConnectAds />

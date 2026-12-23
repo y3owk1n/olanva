@@ -129,7 +129,7 @@ export function Closer({
             </TableHeader>
             <TableBody>
               {rows.slice(0, all ? undefined : FEW).map((r) => {
-                const name = factName(by, r.name);
+                const name = r.title ?? factName(by, r.name);
                 return (
                   <TableRow key={`${r.name} ${r.note}`}>
                     <TableCell className="max-w-[22rem] pl-5 md:pl-6">

@@ -540,6 +540,7 @@ test("B257 what ads cost is read from Meta and Google, set against the sales the
     if (url.includes("oauth2")) return Response.json({ access_token: "g", expires_in: 3600 });
     expect(url).toBe("https://googleads.googleapis.com/v26/customers/1234567890/googleAds:searchStream");
     expect(JSON.stringify(init?.headers)).not.toContain("developer-token");
+    const byAd = String(init?.body).includes("FROM ad_group_ad");
     return Response.json([
       {
         results: [
@@ -548,6 +549,11 @@ test("B257 what ads cost is read from Meta and Google, set against the sales the
             customer: { currencyCode: "USD" },
             segments: { date: day(1) },
             metrics: { costMicros: "30000000", clicks: "5", impressions: "50" },
+            // A search ad has no name of its own.
+            ...(byAd && {
+              adGroup: { id: "5", name: "Pots" },
+              adGroupAd: { ad: { id: "55", responsiveSearchAd: { headlines: [{ text: "Clay pots" }] } } },
+            }),
           },
         ],
       },
@@ -566,6 +572,12 @@ test("B257 what ads cost is read from Meta and Google, set against the sales the
     { campaign: "Search", channel: "Paid search", spend: 30, matched: false },
     { campaign: "Brand", spend: 20, matched: false },
   ]);
+
+  // B382: Google's by ad too.
+  expect((await s.mia.get(`${s.path}/campaign?platform=google&of=77`)).body).toMatchObject({
+    ads: [{ id: "55", ad: "Clay pots", group: "Pots", spend: 30, orders: 0 }],
+    rest: 0,
+  });
 
   // Selling both ways, a campaign that only brings leads costs the leads side, not the shop.
   await s.visit("e", 1, { campaign: { source: "facebook", medium: "paid_social", name: "Brand" } }, [
@@ -658,6 +670,112 @@ test("B366 what a campaign cost stays after it is archived, and what was archive
     ["Archived or deleted campaigns", 30],
     ["Brand", 25],
   ]);
+});
+
+test("B382 a campaign opens to what each ad cost and brought, by the ad its link names, and says what no ad accounts for", async () => {
+  const s = await setup();
+  const day = (ago: number) => new Date(now - ago * DAY).toISOString().slice(0, 10);
+  expect(
+    (
+      await s.mia.put(`${s.path}/connections/meta-ads`, {
+        module: "meta-ads-spend",
+        secrets: { accessToken: "t".repeat(30) },
+      })
+    ).status,
+  ).toBe(200);
+  expect(
+    (
+      await s.mia.post(`${s.path}/sources`, {
+        name: "meta-ads",
+        type: "connector",
+        module: "meta-ads-spend",
+        connection: "meta-ads",
+        settings: { accountId: "1234567" },
+      })
+    ).status,
+  ).toBe(201);
+  const sale = (person: string, value: number, content?: string) =>
+    s.visit(
+      person,
+      2,
+      { campaign: { source: "facebook", medium: "paid_social", name: "Spring", ...(content && { content }) } },
+      [order(value, `${person}1`)],
+    );
+  await sale("a", 300, "901");
+  await sale("b", 40, "Old video");
+  await sale("c", 70, "Twin");
+  await sale("d", 25);
+
+  // Each week asked for by ad, and one that is refused the first time.
+  const weeks: { since: string; until: string }[] = [];
+  let refuse = true;
+  const vendor = (async (input: string | URL) => {
+    const q = new URL(String(input)).searchParams;
+    const row = (spend: number, more: object) => ({
+      spend: String(spend),
+      account_currency: "USD",
+      inline_link_clicks: "4",
+      impressions: "100",
+      date_start: day(2),
+      ...more,
+    });
+    const campaign = { campaign_id: "m1", campaign_name: "Spring" };
+    if (q.get("level") === "account") return Response.json({ data: [row(200, {})] });
+    if (q.get("level") === "campaign") return Response.json({ data: [row(200, campaign)] });
+    const week = JSON.parse(q.get("time_range")!) as { since: string; until: string };
+    if (refuse && week.until >= day(40))
+      return Response.json({ error: { message: "Request Timed Out", code: 2 } }, { status: 500 });
+    weeks.push(week);
+    if (week.since > day(2) || week.until < day(2))
+      return Response.json({
+        data: [{ ...row(5, campaign), date_start: week.since, adset_id: "s1", ad_id: "900", ad_name: "Long gone" }],
+      });
+    const ad = (ad_id: string, ad_name: string, adset_id: string, adset_name: string, spend: number) =>
+      row(spend, { ...campaign, ad_id, ad_name, adset_id, adset_name });
+    return Response.json({
+      data: [
+        ad("901", "Carousel", "s1", "Broad", 90),
+        ad("902", "Old video", "s1", "Broad", 50),
+        ad("903", "Twin", "s1", "Broad", 20),
+        ad("904", "Twin", "s2", "Women 25 to 40", 10),
+      ],
+    });
+  }) as unknown as typeof fetch;
+  const read = (at: number) =>
+    pullSources({ db: h.t.db, now: () => new Date(at), secretKey: h.secretKey, fetch: vendor });
+  const source = async () =>
+    (await s.mia.get(`${s.path}/sources`)).body.sources.find((x: { name: string }) => x.name === "meta-ads");
+
+  await read(now);
+  expect((await source()).cost.error).toContain("What each campaign cost is up to date, but not each ad");
+  expect((await s.performance("days=7")).spend).toMatchObject({ total: 200, campaigns: [{ id: "m1", split: false }] });
+
+  // It goes on from the last week it has.
+  const reached = weeks.at(-1)!;
+  refuse = false;
+  weeks.length = 0;
+  await read(now + 61 * 60_000);
+  expect((await source()).cost.error).toBeNull();
+  expect(weeks[0]!.since).toBe(reached.since);
+  expect(weeks.at(-1)!.until).toBe(day(0));
+  weeks.length = 0;
+  await read(now + 122 * 60_000);
+  expect(weeks).toHaveLength(1);
+
+  expect((await s.performance("days=7")).spend.campaigns).toMatchObject([{ id: "m1", split: true, sales: 435 }]);
+  const { body } = await s.mia.get(`${s.path}/campaign?platform=meta&of=m1&days=7`);
+  expect(body.ads.map((x: any) => [x.ad, x.group, x.spend, x.orders, x.sales])).toEqual([
+    ["Carousel", "Broad", 90, 1, 300],
+    ["Old video", "Broad", 50, 1, 40],
+    ["Twin", "Broad", 20, 0, 0],
+    ["Twin", "Women 25 to 40", 10, 0, 0],
+  ]);
+  // Two ads are called Twin, so neither is given its sale. 30 went on no ad.
+  expect(body).toMatchObject({ currency: "USD", rest: 30, untold: { orders: 2, sales: 95 } });
+
+  // The split by ad calls an id by its name.
+  const { rows } = (await s.mia.get(`${s.path}/breakdown?by=content&days=7`)).body;
+  expect(rows.find((r: { name: string }) => r.name === "901")).toMatchObject({ title: "Carousel", sales: 300 });
 });
 
 test("B271 LinkedIn's and TikTok's costs are read too, and a name two platforms share goes to the one that brought the sale", async () => {

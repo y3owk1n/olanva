@@ -4,6 +4,7 @@ export * from "./channels.js";
 export * from "./chat.js";
 export * from "./companies.js";
 export { BY, breakdown, here, returning, times, type Broken, type By } from "./breakdown.js";
+export { eachAd, type EachAd, type EachAds } from "./each-ad.js";
 export { journeys, usual } from "./journeys.js";
 export { performance } from "./performance.js";
 export { story } from "./story.js";

@@ -142,7 +142,7 @@ export const sourceShape = z
         .regex(/^[a-z][a-z0-9_-]{0,40}$/)
         .optional(),
     }),
-    has: has("verify", "greet", "hook", "pull", "campaignOf", "costs"),
+    has: has("verify", "greet", "hook", "pull", "campaignOf", "costs", "adCosts"),
     fields,
     refined: z.boolean(),
   })
@@ -265,6 +265,22 @@ export const ANSWERS: Record<string, z.ZodType> = {
         clicks: whole.optional(),
         impressions: whole.optional(),
         whole: z.literal(true).optional(),
+      }),
+    )
+    .max(200_000),
+  adCosts: z
+    .array(
+      z.object({
+        day: z.iso.date(),
+        campaignId: z.string().max(500),
+        groupId: z.string().max(500),
+        group: z.string().max(1000),
+        adId: z.string().max(500),
+        ad: z.string().max(1000),
+        spend: z.number(),
+        currency: z.string().regex(/^[A-Z]{3}$/),
+        clicks: whole.optional(),
+        impressions: whole.optional(),
       }),
     )
     .max(200_000),

@@ -28,6 +28,9 @@ export type AdPlatform = {
   link: { source: string; medium: string };
   // Where in its own screens that goes for every ad, with the campaign filled in by it. No tag when it writes its own.
   tag: { where: string; campaign: string | null };
+  // For one whose costs are read by ad (B382): how a link says which ad it is, what it calls the thing ads are in,
+  // and what to know before a running ad's link is changed.
+  each?: { ad: string; group: string; careful?: string };
 };
 
 const known: AdPlatform[] = [
@@ -44,6 +47,7 @@ const known: AdPlatform[] = [
     ],
     link: { source: "google", medium: "cpc" },
     tag: { where: "In Account settings, under Tracking, Final URL suffix", campaign: "{campaignid}" },
+    each: { ad: "{creative}", group: "ad group" },
   },
   {
     id: "meta",
@@ -58,6 +62,11 @@ const known: AdPlatform[] = [
     ],
     link: { source: "facebook", medium: "paid_social" },
     tag: { where: "In each ad, under Tracking, URL parameters", campaign: "{{campaign.name}}" },
+    each: {
+      ad: "{{ad.id}}",
+      group: "ad set",
+      careful: "Start with new ads, as a change to a running one can make Meta start learning it again.",
+    },
   },
   {
     id: "linkedin",

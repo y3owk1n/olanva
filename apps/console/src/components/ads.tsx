@@ -1,30 +1,17 @@
-import { adPlatforms } from "@olanva/platforms";
 import { Link } from "react-router";
 import { Megaphone } from "lucide-react";
-import { CopyButton } from "@/components/copy-button";
+import { InsideCampaign, type Asked } from "@/components/inside-campaign";
 import { Mark } from "@/components/logo";
+import { LinkTag, SpendLine, TAGS } from "@/components/spend-line";
 import { Reveal } from "@/components/reveal";
 import { Button } from "@/components/ui/button";
-import { count, plural } from "@/lib/format";
-import { money, PLATFORM, spendLine, type Performance, type Spend } from "@/lib/insights";
-import { cn } from "@/lib/utils";
+import { plural } from "@/lib/format";
+import { money, PLATFORM, spendLine, type Performance } from "@/lib/insights";
 import { can, useWorkspace } from "@/lib/workspace";
-
-// The tag that lets a sale name the ad that brought it, for each platform's own link settings.
-const TAGS = adPlatforms.map((p) => ({
-  platform: p.id,
-  name: p.ads,
-  where: p.tag.where,
-  // One that has none writes its own.
-  tag: p.tag.campaign && `utm_source=${p.link.source}&utm_medium=${p.link.medium}&utm_campaign=${p.tag.campaign}`,
-}));
-
-type Row = Spend["campaigns"][number];
-const gave = (r: Row) => (r.sales > 0 && r.spend > 0 ? r.sales / r.spend : null);
 
 // B257: each campaign's cost over what it brought, on one scale, so a short pale bar over a long
 // green one is money well spent.
-export function Ads({ p }: { p: Performance }) {
+export function Ads({ p, inside }: { p: Performance; inside?: Asked | undefined }) {
   const s = p.spend!;
   const top = Math.max(...s.campaigns.flatMap((r) => [r.spend, r.sales]), 1);
   const lost = s.campaigns.filter((r) => !r.matched && r.clicks > 0);
@@ -42,75 +29,25 @@ export function Ads({ p }: { p: Performance }) {
         </span>
       </div>
       <ol aria-label="Ad campaigns" className="grid gap-5">
-        {s.campaigns.map((r) => {
-          const back = gave(r);
-          return (
-            <li
-              key={`${r.platform} ${r.campaign}`}
-              className="grid items-start gap-x-6 gap-y-2 sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)_8.5rem]"
-            >
-              <span className="min-w-0">
-                <span className="block truncate font-medium" title={r.campaign}>
-                  {r.campaign}
-                </span>
-                <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        {s.campaigns.map((r) => (
+          <li key={`${r.platform} ${r.id}`} className="grid grid-cols-[minmax(0,1fr)] gap-3">
+            <SpendLine
+              name={r.campaign}
+              note={
+                <>
                   <Mark name={r.platform} className="size-3" />
                   {[r.platform === "other" ? "" : PLATFORM[r.platform], r.clicks > 0 && plural(r.clicks, "click")]
                     .filter(Boolean)
                     .join(", ")}
-                </span>
-              </span>
-              <span className="grid gap-1 pt-1.5">
-                <Bar size={r.spend / top} tone="bg-muted-foreground/35" label={money(r.spend, s.currency)} />
-                <Bar
-                  size={r.sales / top}
-                  tone="bg-flow"
-                  label={r.sales ? money(r.sales, s.currency) : r.matched ? "Nothing yet" : "Not known"}
-                />
-              </span>
-              <span className="sm:text-right">
-                {back !== null ? (
-                  <>
-                    <span
-                      className={cn(
-                        "block text-lg leading-tight font-semibold",
-                        (r.made !== null ? r.made < r.spend : back < 1) && "text-fault",
-                      )}
-                    >
-                      {back.toFixed(1)}x
-                    </span>
-                    <span className="block text-xs text-muted-foreground">
-                      back, {plural(p.kind === "leads" ? r.won : r.orders, p.kind === "leads" ? "sale" : "order")}
-                    </span>
-                    {r.made !== null && (
-                      <span className={cn("block text-xs font-medium", r.made < r.spend ? "text-fault" : "text-flow")}>
-                        {r.made < r.spend ? "Lost" : "Kept"} {money(Math.abs(r.made - r.spend), s.currency)}
-                      </span>
-                    )}
-                    {p.kind === "shop" && r.orders > 0 && (
-                      <span className="block text-xs text-muted-foreground">
-                        {r.fresh ? `${count(r.fresh)} new, ${money(r.spend / r.fresh, s.currency)} each` : "Nobody new"}
-                      </span>
-                    )}
-                  </>
-                ) : r.orders > 0 ? (
-                  <>
-                    <span className="block text-lg leading-tight font-semibold">
-                      {money(r.spend / r.orders, s.currency)}
-                    </span>
-                    <span className="block text-xs text-muted-foreground">
-                      a {thing}, {count(r.orders)} in all
-                    </span>
-                  </>
-                ) : (
-                  <span className="block pt-0.5 text-sm text-muted-foreground">
-                    {r.matched ? `No ${thing} yet` : "Can't tell"}
-                  </span>
-                )}
-              </span>
-            </li>
-          );
-        })}
+                </>
+              }
+              r={r}
+              p={p}
+              top={top}
+            />
+            {inside && r.split && <InsideCampaign r={r} p={p} asked={inside} />}
+          </li>
+        ))}
       </ol>
       <Keep p={p} />
       {s.ended.length > 0 && (
@@ -158,15 +95,7 @@ export function Ads({ p }: { p: Performance }) {
               <ul className="mt-3 grid gap-4 text-sm">
                 {tags.map((t) => (
                   <li key={t.name}>
-                    <p>
-                      <span className="font-medium">{t.name}.</span> {t.where}.
-                    </p>
-                    {t.tag && (
-                      <div className="mt-1.5 flex items-center gap-2 rounded-md border bg-card py-1 pr-1 pl-3">
-                        <code className="min-w-0 flex-1 truncate text-xs">{t.tag}</code>
-                        <CopyButton value={t.tag} label={`Copy the ${t.name} tag`} />
-                      </div>
-                    )}
+                    <LinkTag t={t} />
                   </li>
                 ))}
               </ul>
@@ -201,19 +130,6 @@ function Keep({ p }: { p: Performance }) {
       </Link>{" "}
       to see which campaigns make money.
     </p>
-  );
-}
-
-function Bar({ size, tone, label }: { size: number; tone: string; label: string }) {
-  return (
-    <span className="flex items-center gap-2.5">
-      <span
-        aria-hidden
-        className={cn("h-3 shrink-0 rounded-r-sm transition-[width] duration-500 ease-out", tone)}
-        style={{ width: `${Math.max(size ? 0.5 : 0, size * 78)}%` }}
-      />
-      <span className="text-xs whitespace-nowrap">{label}</span>
-    </span>
   );
 }
 

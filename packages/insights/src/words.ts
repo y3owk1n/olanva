@@ -65,6 +65,9 @@ export type Spend = {
   // which is left out here.
   elsewhere: { campaigns: string[]; spend: number } | null;
   campaigns: {
+    id: string;
+    // Whether what each of its ads cost is known (B382).
+    split: boolean;
     campaign: string;
     platform: string;
     channel: string;

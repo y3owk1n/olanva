@@ -82,6 +82,8 @@ export type Visit = {
 
 export type Broken = {
   name: string | null;
+  // What an ad's id is called (B382).
+  title?: string;
   note: string | null;
   visitors: number;
   visits: number;
@@ -89,6 +91,26 @@ export type Broken = {
   orders: number;
   won: number;
   sales: number;
+};
+
+// B382: the ads of one campaign.
+export type EachAds = {
+  currency: string | null;
+  ads: {
+    id: string;
+    ad: string;
+    groupId: string;
+    group: string;
+    spend: number;
+    clicks: number;
+    orders: number;
+    won: number;
+    sales: number;
+  }[];
+  // What the campaign cost that no ad of it accounts for.
+  rest: number;
+  // What it brought by links that don't say which ad.
+  untold: { orders: number; won: number; sales: number };
 };
 
 export type Returning = {

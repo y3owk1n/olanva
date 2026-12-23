@@ -5,6 +5,7 @@ import { decryptSecrets } from "@olanva/config";
 import { isRange } from "@olanva/cookies";
 import {
   adCosts,
+  adSplits,
   alertRules,
   asSystem,
   connections,
@@ -419,7 +420,8 @@ export function sourceSetupRoutes(deps: ApiDeps) {
           ),
         );
       if (costs === "remove")
-        await tx.delete(adCosts).where(and(eq(adCosts.workspaceId, m.workspaceId), eq(adCosts.sourceId, id)));
+        for (const t of [adCosts, adSplits])
+          await tx.delete(t).where(and(eq(t.workspaceId, m.workspaceId), eq(t.sourceId, id)));
       await audit(tx, m.workspaceId, c.get("actor"), deps.now(), "source.remove", cur.name, { costs });
     });
     return c.body(null, 204);

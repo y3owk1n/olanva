@@ -92,6 +92,36 @@ export const adCosts = pgTable(
   (t) => [primaryKey({ columns: [t.sourceId, t.day, t.campaignId] }), index().on(t.workspaceId, t.day)],
 );
 
+// B382: what each ad in those campaigns cost each day, for a platform that says. ad_costs is what is added up.
+export const adSplits = pgTable(
+  "ad_splits",
+  {
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id),
+    sourceId: uuid()
+      .notNull()
+      .references(() => sources.id, { onDelete: "cascade" }),
+    day: date().notNull(),
+    platform: text().notNull(),
+    campaignId: text().notNull(),
+    // An ad set or an ad group.
+    groupId: text().notNull(),
+    group: text().notNull(),
+    adId: text().notNull(),
+    ad: text().notNull(),
+    spend: doublePrecision().notNull(),
+    currency: text().notNull(),
+    clicks: bigint({ mode: "number" }).notNull().default(0),
+    impressions: bigint({ mode: "number" }).notNull().default(0),
+  },
+  (t) => [
+    primaryKey({ columns: [t.sourceId, t.day, t.groupId, t.adId] }),
+    index().on(t.workspaceId, t.platform, t.campaignId, t.day),
+    index().on(t.workspaceId, t.adId),
+  ],
+);
+
 // A CSV import, with the consent it declared (B188, B59).
 export const imports = pgTable("imports", {
   id: uuid().primaryKey().defaultRandom(),

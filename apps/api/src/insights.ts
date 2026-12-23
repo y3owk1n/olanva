@@ -1,6 +1,7 @@
 import type {
   Broken,
   Company,
+  EachAds,
   Heard,
   Here,
   Hour,
@@ -16,6 +17,7 @@ import {
   breakdown,
   BY,
   companies,
+  eachAd,
   FACTS,
   heard,
   helped,
@@ -116,6 +118,19 @@ export function insightRoutes(deps: ApiDeps) {
       answer<{ currency: string | null; rows: Broken[] }>(
         await c.get("ws")(async (tx) =>
           breakdown(tx, await window(tx, c.get("member").workspaceId, q), model(q), q["by"] as By),
+        ),
+      ),
+    );
+  });
+  // B382: of and platform say which campaign, as campaign is a filter.
+  w.get("/campaign", async (c) => {
+    const q = c.req.query();
+    const { of, platform } = q;
+    if (!of || !platform) throw new ApiError(400, "of is a campaign's id, and platform whose it is");
+    return c.json(
+      answer<EachAds>(
+        await c.get("ws")(async (tx) =>
+          eachAd(tx, await window(tx, c.get("member").workspaceId, q), model(q), { platform, campaign: of }),
         ),
       ),
     );

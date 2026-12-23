@@ -78,6 +78,20 @@ export type Cost = {
   impressions?: number;
   whole?: true;
 };
+// What one ad cost on one day, in a campaign costs() has too (B382). group is what the platform keeps ads in,
+// such as an ad set. An ad is found by its id on a link's utm_content, else by its name.
+export type AdCost = {
+  day: string;
+  campaignId: string;
+  groupId: string;
+  group: string;
+  adId: string;
+  ad: string;
+  spend: number;
+  currency: string;
+  clicks?: number;
+  impressions?: number;
+};
 // from and to are days, both included.
 export type CostInput<S> = {
   from: string;
@@ -147,6 +161,9 @@ export type SourceModule<S = Record<string, unknown>> = Common<S> &
         platform: string;
         // Every campaign's cost for each day asked. Read again hourly, as platforms correct past days.
         costs(input: CostInput<S>): Promise<Cost[]>;
+        // Every ad's cost for each day asked, a week at most, for a platform that says. What its ads don't add up
+        // to stays with the campaign.
+        adCosts?(input: CostInput<S>): Promise<AdCost[]>;
         // The campaign an ad is in, or undefined when it can't be read.
         campaignOf?(ad: string, input: AdInput<S>): Promise<{ id: string; name: string } | undefined>;
       }

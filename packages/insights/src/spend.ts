@@ -42,6 +42,21 @@ export const plain = (n: string) =>
     .replace(/[\s_+-]+/g, " ")
     .trim();
 
+const names = (x: { names: Set<string> }, campaign: string) => x.names.has(campaign) || x.names.has(plain(campaign));
+// The campaign a link means by what it names and whose ad it says it is. With nothing to tell two platforms'
+// campaigns apart, neither is given the sale.
+export function campaignOf<T extends { platform: string; names: Set<string> }>(
+  rows: T[],
+  campaign: string,
+  platform: string | null,
+): T | undefined {
+  const named = rows.filter((r) => names(r, campaign));
+  const other = named.find((r) => r.platform === "other");
+  return platform
+    ? (named.find((r) => r.platform === platform) ?? other)
+    : (other ?? (named.length === 1 ? named[0] : undefined));
+}
+
 // Each ad campaign next to the sales that carry its name, or its id, on their link, and came by its
 // own platform when the link says which (B271). A cost no rate is known for is named apart (D39).
 // mine says which costs the total holds.
@@ -64,6 +79,8 @@ export function spendOf(
       rows.get(key) ??
       rows
         .set(key, {
+          id: c.id,
+          split: false,
           campaign: c.campaign,
           platform: c.platform,
           channel: c.channel,
@@ -82,16 +99,11 @@ export function spendOf(
     x.clicks += c.clicks;
     x.names.add(plain(c.campaign));
   }
-  const names = (x: { names: Set<string> }, campaign: string) => x.names.has(campaign) || x.names.has(plain(campaign));
   // Sales a campaign's name ties to an ad whose platform the link doesn't say, such as a podcast's.
   const beside: Brought[] = [];
   const costly = new Set(costs.map((c) => c.platform));
   for (const c of campaigns) {
-    const named = [...rows.values()].filter((r) => names(r, c.campaign));
-    // With nothing to tell two platforms' campaigns apart, neither is given the sale.
-    const x = c.platform
-      ? (named.find((r) => r.platform === c.platform) ?? named.find((r) => r.platform === "other"))
-      : (named.find((r) => r.platform === "other") ?? (named.length === 1 ? named[0] : undefined));
+    const x = campaignOf([...rows.values()], c.campaign, c.platform);
     if (!x) continue;
     if (!c.paid || !costly.has(c.platform!)) beside.push(c);
     x.matched = true;

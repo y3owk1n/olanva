@@ -1388,3 +1388,15 @@ So each kind of thing is said once, and the rest is worked out from it:
 Use goes one way: apps use packages, pages use components, a built-in uses the kit. The linter refuses the
 rest, as a rule nobody checks is gone in a month. Folders follow what a thing is about, and a file is split
 when two people would change it for two reasons, not at a length.
+
+## D73. An ad's cost stands beside its campaign's, and is never the total
+
+A marketer turns ads on and off, not campaigns, so a campaign opens to its ads. What they cost is kept in a
+table of its own, and the campaign's own number stays the one that is added up. Some costs belong to no ad,
+as with Google's Performance Max, and platforms leave deleted ads out of one list and not the other. If the
+ads were the source, those costs would vanish without a word. Now the difference is shown.
+
+A link should carry the ad's id. A name can be shared by two ads, and Meta keeps sending the one an ad was
+first published with. Names still count, as many links already have them, unless two ads share one.
+
+Asking by ad is far more than asking by campaign, so it goes a week at a time and picks up where it stopped.

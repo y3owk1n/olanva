@@ -533,6 +533,7 @@ log_stream(id, url, header, secret, security_id, audit_id, last_sent_at, last_er
 sign_in_tries(key, count, started_at)                                # B297, by address and account, hashed
 instance_settings(key, value, updated_by, updated_at)                # B298, such as asking everyone for a second step
 ad_costs(workspace_id, source_id, day, campaign_id, campaign, platform, channel, spend, currency, clicks, impressions)  # B257
+ad_splits(workspace_id, source_id, day, platform, campaign_id, group_id, group, ad_id, ad, spend, currency, clicks, impressions)  # B382, within ad_costs and never added up for it
 fx_rates(currency, day, per_eur) # D39, the same for everyone, never changed once written
 workspace_rates(workspace_id, currency, since, worth, in_currency) # D39, wins over fx_rates
 summaries(workspace_id, emails, webhook, chat, day, hour, tz, next_at, asked, last_sent_at, last_result)  # B254, one per workspace. webhook is sealed

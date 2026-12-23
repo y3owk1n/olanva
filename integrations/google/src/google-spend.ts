@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { defineSource, type Cost } from "@olanva/plugin-kit";
+import { defineSource, type AdCost, type Cost, type CostInput } from "@olanva/plugin-kit";
 import { accessToken } from "./google/token.js";
 
 // What Google ads cost, a campaign a day, from the Google Ads API. A service account added as a user
@@ -21,6 +21,10 @@ const settings = z.object({
 type Batch = {
   results?: {
     campaign?: { id?: string | number; name?: string; advertisingChannelType?: string };
+    adGroup?: { id?: string | number; name?: string };
+    adGroupAd?: {
+      ad?: { id?: string | number; name?: string; responsiveSearchAd?: { headlines?: { text?: string }[] } };
+    };
     customer?: { currencyCode?: string };
     segments?: { date?: string };
     metrics?: { costMicros?: string | number; clicks?: string | number; impressions?: string | number };
@@ -52,6 +56,40 @@ function refusal(body: unknown, status: number): string {
   return `Google answered: ${said}`;
 }
 
+type Found = NonNullable<Batch["results"]>[number];
+async function ask(
+  { settings: s, secrets, now, fetch }: CostInput<z.infer<typeof settings>>,
+  query: string,
+): Promise<(Found & { day: string; currency: string })[]> {
+  const token = await accessToken(secrets["serviceAccountKey"] ?? "", SCOPE, fetch, now);
+  const res = await fetch(`${API}/customers/${s.customerId}/googleAds:searchStream`, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${token}`,
+      "content-type": "application/json",
+      ...(s.managerId && { "login-customer-id": s.managerId }),
+    },
+    body: JSON.stringify({ query }),
+  });
+  const body = (await res.json().catch(() => undefined)) as Batch[] | undefined;
+  if (!res.ok || !Array.isArray(body)) throw new Error(refusal(body, res.status));
+  return body
+    .flatMap((x) => x.results ?? [])
+    .flatMap((r) =>
+      r.segments?.date && r.customer?.currencyCode
+        ? [{ ...r, day: r.segments.date, currency: r.customer.currencyCode }]
+        : [],
+    );
+}
+const METRICS = "customer.currency_code, segments.date, metrics.cost_micros, metrics.clicks, metrics.impressions";
+const during = ({ from, to }: { from: string; to: string }) =>
+  `segments.date BETWEEN '${from}' AND '${to}' AND metrics.cost_micros > 0`;
+const numbers = (r: Found) => ({
+  spend: Number(r.metrics?.costMicros ?? 0) / 1_000_000,
+  clicks: Number(r.metrics?.clicks ?? 0),
+  impressions: Number(r.metrics?.impressions ?? 0),
+});
+
 // Not verified against a live ad account. Built from the docs read 2026-12-22.
 export const googleSpend = defineSource({
   name: "google-ads-spend",
@@ -66,34 +104,48 @@ export const googleSpend = defineSource({
     "In Google Ads, open Admin, then Access and security, and add the service account's email as a user. Read only is enough.",
     "Paste the whole JSON key here, with your account number from the top right.",
   ],
-  async costs({ from, to, settings: s, secrets, now, fetch }) {
-    const token = await accessToken(secrets["serviceAccountKey"] ?? "", SCOPE, fetch, now);
-    const res = await fetch(`${API}/customers/${s.customerId}/googleAds:searchStream`, {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${token}`,
-        "content-type": "application/json",
-        ...(s.managerId && { "login-customer-id": s.managerId }),
-      },
-      body: JSON.stringify({
-        query: `SELECT campaign.id, campaign.name, campaign.advertising_channel_type, customer.currency_code, segments.date, metrics.cost_micros, metrics.clicks, metrics.impressions FROM campaign WHERE segments.date BETWEEN '${from}' AND '${to}' AND metrics.cost_micros > 0`,
-      }),
-    });
-    const body = (await res.json().catch(() => undefined)) as Batch[] | undefined;
-    if (!res.ok || !Array.isArray(body)) throw new Error(refusal(body, res.status));
-    const out: Cost[] = [];
-    for (const r of body.flatMap((x) => x.results ?? []))
-      if (r.campaign?.id && r.segments?.date && r.customer?.currencyCode)
-        out.push({
-          day: r.segments.date,
+  async costs(input) {
+    const found = await ask(
+      input,
+      `SELECT campaign.id, campaign.name, campaign.advertising_channel_type, ${METRICS} FROM campaign WHERE ${during(input)}`,
+    );
+    return found.flatMap((r): Cost[] =>
+      r.campaign?.id
+        ? [
+            {
+              day: r.day,
+              campaignId: String(r.campaign.id),
+              campaign: r.campaign.name ?? String(r.campaign.id),
+              channel: SEEN.has(r.campaign.advertisingChannelType ?? "") ? "Display ads" : "Paid search",
+              currency: r.currency,
+              ...numbers(r),
+            },
+          ]
+        : [],
+    );
+  },
+  // Performance Max has no ads to tell apart, so its cost stays with the campaign. A search ad seldom has a
+  // name, so it goes by its first headline, as it does in Google Ads. Removed ones cost money too.
+  async adCosts(input) {
+    const found = await ask(
+      input,
+      `SELECT campaign.id, ad_group.id, ad_group.name, ad_group_ad.ad.id, ad_group_ad.ad.name, ad_group_ad.ad.responsive_search_ad.headlines, ${METRICS} FROM ad_group_ad WHERE ${during(input)} AND ad_group_ad.status IN ('ENABLED', 'PAUSED', 'REMOVED')`,
+    );
+    return found.flatMap((r): AdCost[] => {
+      const ad = r.adGroupAd?.ad;
+      if (!ad?.id || !r.campaign?.id) return [];
+      return [
+        {
+          day: r.day,
           campaignId: String(r.campaign.id),
-          campaign: r.campaign.name ?? String(r.campaign.id),
-          channel: SEEN.has(r.campaign.advertisingChannelType ?? "") ? "Display ads" : "Paid search",
-          spend: Number(r.metrics?.costMicros ?? 0) / 1_000_000,
-          currency: r.customer.currencyCode,
-          clicks: Number(r.metrics?.clicks ?? 0),
-          impressions: Number(r.metrics?.impressions ?? 0),
-        });
-    return out;
+          groupId: String(r.adGroup?.id ?? ""),
+          group: r.adGroup?.name ?? "",
+          adId: String(ad.id),
+          ad: ad.name || ad.responsiveSearchAd?.headlines?.[0]?.text || `Ad ${ad.id}`,
+          currency: r.currency,
+          ...numbers(r),
+        },
+      ];
+    });
   },
 });

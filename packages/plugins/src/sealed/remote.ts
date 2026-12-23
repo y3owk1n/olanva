@@ -104,7 +104,7 @@ function at(box: Box, kind: Kind, name: string, spec: Spec | undefined): Ask {
     later: async (path, args) => {
       // A source's input holds its own fetch and time. A destination's come last, as its context.
       const last = args.at(-1) as SendContext & { settings?: unknown };
-      const source = path === "costs" || path === "campaignOf";
+      const source = path === "costs" || path === "adCosts" || path === "campaignOf";
       const out: Outside = {
         fetch: last.fetch,
         now: source ? () => new Date() : last.now,

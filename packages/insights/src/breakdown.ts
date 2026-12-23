@@ -13,6 +13,8 @@ export type By = (typeof BY)[number];
 
 export type Broken = {
   name: string | null;
+  // What an ad's id is called, when its platform's costs say (B382).
+  title?: string;
   note: string | null;
   visitors: number;
   visits: number;
@@ -62,6 +64,17 @@ export async function breakdown(
       from came c full join sold s on (coalesce(c.name, chr(31)), coalesce(c.note, chr(31))) = (coalesce(s.name, chr(31)), coalesce(s.note, chr(31)))
       order by sales desc, orders desc, visitors desc, 1 limit 100`)
   ).rows;
+  const ids = by === "content" ? rows.flatMap((r) => (r.name ? [r.name] : [])) : [];
+  if (ids.length) {
+    const named = new Map(
+      (
+        await tx.execute<{ id: string; ad: string }>(
+          sql`select distinct on (ad_id) ad_id as id, ad from ad_splits where workspace_id = ${ws} and ad_id = any(${sql.param(ids)}::text[]) order by ad_id, day desc`,
+        )
+      ).rows.map((r) => [r.id, r.ad]),
+    );
+    for (const r of rows) if (r.name && named.has(r.name)) r.title = named.get(r.name)!;
+  }
   return { days: w.days, kind: w.kind, currency, rows };
 }
 

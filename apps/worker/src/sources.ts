@@ -1,7 +1,8 @@
-import { and, eq, gte, inArray, isNull, lt, or, sql, sum } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, lt, lte, max, or, sql, sum } from "drizzle-orm";
 import { decryptSecrets } from "@olanva/config";
 import {
   adCosts,
+  adSplits,
   asSystem,
   connections,
   sourceDays,
@@ -14,7 +15,7 @@ import {
 } from "@olanva/db";
 import { connectorQueue } from "@olanva/intake";
 import { connectors } from "@olanva/catalogue";
-import type { Cost, SourceEvent, SourceModule } from "@olanva/plugin-kit";
+import type { AdCost, Cost, SourceEvent, SourceModule } from "@olanva/plugin-kit";
 
 export type PullDeps = { db: Db; now: () => Date; secretKey: Buffer; fetch?: typeof fetch };
 
@@ -62,7 +63,7 @@ export async function pullSources(deps: PullDeps): Promise<number> {
     });
     if (!claimed) continue;
     ran++;
-    if (module.kind === "costs") await readCosts(deps, source, module);
+    if (module.kind === "costs") await readCosts(deps, source, module, claimed.lastOkAt);
     else await run(deps, source, module, claimed.cursor);
   }
   return ran;
@@ -72,7 +73,7 @@ export async function pullSources(deps: PullDeps): Promise<number> {
 const PUT_AWAY = "put-away";
 
 // B257: reads the last 30 days again each time, as platforms correct them, and 90 the first time.
-async function readCosts(deps: PullDeps, source: Source, module: Costs): Promise<void> {
+async function readCosts(deps: PullDeps, source: Source, module: Costs, lastOk: Date | null): Promise<void> {
   const now = deps.now();
   const state = eq(sourceState.sourceId, source.id);
   const day = (ago: number) => new Date(now.getTime() - ago * DAY).toISOString().slice(0, 10);
@@ -82,14 +83,13 @@ async function readCosts(deps: PullDeps, source: Source, module: Costs): Promise
       tx.select({ day: adCosts.day }).from(adCosts).where(eq(adCosts.sourceId, source.id)).limit(1),
     );
     const from = day(had ? 29 : 89);
-    const rows = await module.costs({
-      from,
-      to: day(0),
+    const input = {
       settings: module.settings.parse(source.settings),
       secrets: decryptSecrets(deps.secretKey, conn.secrets),
       now,
       fetch: deps.fetch ?? fetch,
-    });
+    };
+    const rows = await module.costs({ ...input, from, to: day(0) });
     await asSystem(deps.db, async (tx) => {
       const own = and(eq(adCosts.sourceId, source.id), gte(adCosts.day, from));
       const good = rows.filter((r) => r.day >= from && Number.isFinite(r.spend));
@@ -142,11 +142,15 @@ async function readCosts(deps: PullDeps, source: Source, module: Costs): Promise
             .filter((r) => r.spend >= 0.01),
         );
       }
-      await tx
+    });
+    if (module.adCosts)
+      await readAds(deps, source, module.platform, (span) => module.adCosts!({ ...input, ...span }), lastOk);
+    await asSystem(deps.db, (tx) =>
+      tx
         .update(sourceState)
         .set({ runningUntil: null, lastOkAt: now, lastError: null, lastErrorAt: null })
-        .where(state);
-    });
+        .where(state),
+    );
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     await asSystem(deps.db, (tx) =>
@@ -155,6 +159,62 @@ async function readCosts(deps: PullDeps, source: Source, module: Costs): Promise
         .set({ runningUntil: null, lastError: message.slice(0, 1000), lastErrorAt: now })
         .where(state),
     );
+  }
+}
+
+// B382: the same by ad, which is far more to ask for. So a week at a time, oldest first, and one that stops
+// halfway goes on from there. The month is read again once a day, and the last two days each time.
+async function readAds(
+  deps: PullDeps,
+  source: Source,
+  platform: string,
+  read: (span: { from: string; to: string }) => Promise<AdCost[]>,
+  lastOk: Date | null,
+): Promise<void> {
+  const today = Math.floor(deps.now().getTime() / DAY);
+  const [had] = await asSystem(deps.db, (tx) =>
+    tx
+      .select({ day: max(adSplits.day) })
+      .from(adSplits)
+      .where(eq(adSplits.sourceId, source.id)),
+  );
+  const again = lastOk && Math.floor(lastOk.getTime() / DAY) === today ? 1 : 29;
+  const reached = had?.day ? today - Date.parse(had.day) / DAY : 89;
+  const iso = (d: number) => new Date(d * DAY).toISOString().slice(0, 10);
+  for (let from = today - Math.min(89, Math.max(again, reached)); from <= today; from += 7) {
+    const span = { from: iso(from), to: iso(Math.min(today, from + 6)) };
+    let rows: AdCost[];
+    try {
+      rows = await read(span);
+    } catch (err) {
+      throw new Error(`What each campaign cost is up to date, but not each ad. ${(err as Error).message}`, {
+        cause: err,
+      });
+    }
+    const good = rows.filter((r) => r.day >= span.from && r.day <= span.to && Number.isFinite(r.spend) && r.spend > 0);
+    const ids = [...new Set(good.map((r) => r.adId))];
+    if (!ids.length) continue;
+    await asSystem(deps.db, async (tx) => {
+      await tx
+        .delete(adSplits)
+        .where(
+          and(
+            eq(adSplits.sourceId, source.id),
+            gte(adSplits.day, span.from),
+            lte(adSplits.day, span.to),
+            sql`${adSplits.adId} = any(${sql.param(ids)}::text[])`,
+          ),
+        );
+      for (let i = 0; i < good.length; i += 1000)
+        await tx
+          .insert(adSplits)
+          .values(
+            good
+              .slice(i, i + 1000)
+              .map((r) => ({ ...r, workspaceId: source.workspaceId, sourceId: source.id, platform })),
+          )
+          .onConflictDoNothing();
+    });
   }
 }
 
