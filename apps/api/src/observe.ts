@@ -459,12 +459,20 @@ export function observe(deps: ApiDeps) {
   // B63: plan violations by rule over the last 7 days, a count per day and the latest payload.
   w.get("/violations", async (c) => {
     const since = new Date(deps.now().getTime() - WEEK + 86_400_000).toISOString().slice(0, 10);
-    const rows = await c.get("ws")((tx) =>
-      tx
+    const ws = c.get("member").workspaceId;
+    const [all, plan] = await c.get("ws")(async (tx) => [
+      await tx
         .select()
         .from(violations)
-        .where(and(eq(violations.workspaceId, c.get("member").workspaceId), gte(violations.day, since)))
+        .where(and(eq(violations.workspaceId, ws), gte(violations.day, since)))
         .orderBy(asc(violations.event), asc(violations.rule), asc(violations.day)),
+      (await published(tx, ws)).config.plan,
+    ]);
+    // One the published plan has settled since is no longer a problem.
+    const rows = all.filter((r) =>
+      r.rule === "unplanned"
+        ? !(r.event in plan) && (plan["*"]?.unplanned ?? "allow") !== "allow"
+        : plan[r.event]?.properties,
     );
     const rules = new Map<
       string,

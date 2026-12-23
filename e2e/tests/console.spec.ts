@@ -1435,6 +1435,31 @@ test("B63 an event's page says what it should carry, and tracking lists what bro
   await expect(item.getByRole("list", { name: "Per day" }).getByRole("listitem").last()).toContainText("2");
   await item.getByText("Latest event").click();
   await expect(item.locator("pre")).toContainText(ids[1]!);
+
+  // Events that aren't on the list are added from here.
+  await page.getByRole("tab", { name: "Settings" }).click();
+  await page.getByRole("combobox", { name: "Events not on your list" }).click();
+  await page.getByRole("option", { name: /list them under Problems/ }).click();
+  await publish(page);
+  await s.fromServer(
+    ["Coupon Applied", "Quote Sent"].map((event) => ({
+      type: "track",
+      event,
+      messageId: crypto.randomUUID(),
+      userId: "u-1",
+    })),
+  );
+  await page.reload();
+  await page.goto(`${app.url}/w/${ws}/tracking?tab=problems`);
+  await expect(page.getByRole("heading", { name: "2 events come in that aren't on your list" })).toBeVisible();
+  await page.getByRole("button", { name: "Add Quote Sent to your list" }).click();
+  await expect(list.getByRole("listitem").filter({ hasText: "Quote Sent" })).toContainText("Solved when you publish");
+  await page.getByRole("button", { name: "Add it", exact: true }).click();
+  await expect(page.getByRole("heading", { name: /on your list$/ })).toHaveCount(0);
+  await publish(page);
+  await page.reload();
+  await expect(list.getByRole("listitem").filter({ hasText: "revenue" })).toBeVisible();
+  await expect(list).not.toContainText("Quote Sent");
 });
 
 // The draft as an engineer's script would set it, through the signed-in console's session.

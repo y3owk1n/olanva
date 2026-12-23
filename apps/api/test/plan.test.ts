@@ -128,6 +128,11 @@ test("B61 a track event the plan does not name follows the unplanned rule, and o
   const got = await s.deliver();
   expect(got).not.toContain(`${s.ws}-b1`);
   expect(got).toEqual(expect.arrayContaining([`${s.ws}-b2`, `${s.ws}-p1`, `${s.ws}-i1`]));
+
+  // B63: adding it to the plan settles it.
+  expect(await s.violations()).toHaveLength(1);
+  await s.publish({ "Order Completed": {}, "Coupon Applied": {}, "*": { unplanned: "block" } });
+  expect(await s.violations()).toEqual([]);
 });
 
 test("B63 violations list by rule with a count per day and a sample payload without personal fields", async () => {

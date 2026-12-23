@@ -1,19 +1,28 @@
 import { useState, type FormEvent } from "react";
+import { Link } from "react-router";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
-import { Trash2 } from "lucide-react";
+import { Check, Plus, Trash2 } from "lucide-react";
 import { Json, Reveal } from "@/components/reveal";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
-import { Item, ItemContent, ItemDescription, ItemGroup, ItemSeparator, ItemTitle } from "@/components/ui/item";
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemSeparator,
+  ItemTitle,
+} from "@/components/ui/item";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { get, type PlanEntry, type PropertySchema, type ViolationRule } from "@/lib/api";
 import { DayCounts } from "@/lib/day-counts";
-import { ago } from "@/lib/format";
-import { Failed, useWorkspace } from "@/lib/workspace";
+import { ago, plural } from "@/lib/format";
+import { can, Failed, useDraft, useWorkspace } from "@/lib/workspace";
 
 export type Plan = Record<string, PlanEntry>;
 
@@ -298,9 +307,21 @@ export function Problems({
   v: UseQueryResult<{ since: string; rules: ViolationRule[] }>;
   event?: string;
 }) {
+  const { ws } = useWorkspace();
+  const draft = useDraft();
   if (v.error) return <Failed error={v.error} retry={() => v.refetch()} />;
   if (!v.data) return null;
   const rules = v.data.rules.filter((r) => !event || r.event === event);
+  const plan = draft.data?.config.plan;
+  const edit = can(ws, "edit") && !!plan;
+  const told = (plan?.["*"]?.unplanned ?? "allow") !== "allow";
+  const off = (name: string) => !!plan && !(name in plan) && told;
+  const left = rules.filter((r) => r.rule === "unplanned" && off(r.event));
+  const change = (fn: (p: Plan) => void) =>
+    draft.save.mutate((cfg) => {
+      fn(cfg.plan);
+      return cfg;
+    });
   if (rules.length === 0)
     return (
       <Empty className="border">
@@ -311,30 +332,98 @@ export function Problems({
       </Empty>
     );
   return (
-    <ItemGroup aria-label="Problems" className="rounded-xl border bg-card">
-      {rules.map((r, i) => (
-        <div role="listitem" key={`${r.event}\n${r.rule}`}>
-          {i > 0 && <ItemSeparator />}
-          <Item className="flex-nowrap items-start rounded-none max-sm:flex-wrap">
-            <ItemContent className="min-w-0">
-              <ItemTitle className="text-base">
-                {r.event}: {r.rule === "unplanned" ? "not on your list" : r.message}
-              </ItemTitle>
-              <ItemDescription>
-                {r.total} in 7 days, last {ago(r.lastSeenAt)}.{" "}
-                <span className={r.action === "block" ? "text-fault" : "text-caution"}>
-                  {r.action === "block" ? "Held back" : "Sent on"}
-                </span>
-              </ItemDescription>
-              <PerDay since={v.data.since} days={r.days} />
-              <Reveal label="Latest event" className="mt-1">
-                <Json value={r.sample} />
-              </Reveal>
-            </ItemContent>
-          </Item>
-        </div>
-      ))}
-    </ItemGroup>
+    <div className="grid gap-4">
+      {edit && !event && left.length > 0 && (
+        <section
+          aria-labelledby="off-list"
+          className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl border bg-card p-5"
+        >
+          <div className="min-w-0 flex-1 basis-80">
+            <h2 id="off-list" className="font-semibold">
+              {left.length === 1 ? "An event comes in that isn't" : `${left.length} events come in that aren't`} on your
+              list
+            </h2>
+            <p className="max-w-[62ch] text-sm text-muted-foreground">
+              {left.some((r) => r.action === "block")
+                ? "They are held back from your tools until you add them."
+                : "Nothing is broken, and they still reach your tools."}{" "}
+              Add the ones you know. One you don&apos;t recognise may be a typing mistake in your site&apos;s code.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              disabled={draft.save.isPending}
+              onClick={() =>
+                change((p) => {
+                  const all = { ...p["*"] };
+                  delete all.unplanned;
+                  if (Object.keys(all).length) p["*"] = all;
+                  else delete p["*"];
+                })
+              }
+            >
+              Allow any event
+            </Button>
+            <Button
+              disabled={draft.save.isPending}
+              onClick={() => change((p) => left.forEach((r) => void (p[r.event] ??= {})))}
+            >
+              <Plus /> {left.length === 1 ? "Add it" : `Add all ${left.length}`}
+            </Button>
+          </div>
+        </section>
+      )}
+      <ItemGroup aria-label="Problems" className="rounded-xl border bg-card">
+        {rules.map((r, i) => (
+          <div role="listitem" key={`${r.event}\n${r.rule}`}>
+            {i > 0 && <ItemSeparator />}
+            <Item className="flex-nowrap items-start rounded-none max-sm:flex-wrap">
+              <ItemContent className="min-w-0">
+                <ItemTitle className="text-base">
+                  {r.event}: {r.rule === "unplanned" ? "not on your list" : r.message}
+                </ItemTitle>
+                <ItemDescription>
+                  {r.total} in 7 days, last {ago(r.lastSeenAt)}.{" "}
+                  <span className={r.action === "block" ? "text-fault" : "text-caution"}>
+                    {r.action === "block" ? "Held back" : "Sent on"}
+                  </span>
+                </ItemDescription>
+                <PerDay since={v.data.since} days={r.days} />
+                <Reveal label="Latest event" className="mt-1">
+                  <Json value={r.sample} />
+                </Reveal>
+              </ItemContent>
+              {edit && (
+                <ItemActions>
+                  {r.rule !== "unplanned" ? (
+                    !event && (
+                      <Button variant="outline" size="sm" asChild>
+                        <Link to={encodeURIComponent(r.event)}>See what it should carry</Link>
+                      </Button>
+                    )
+                  ) : off(r.event) ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={draft.save.isPending}
+                      aria-label={`Add ${r.event} to your list`}
+                      onClick={() => change((p) => void (p[r.event] ??= {}))}
+                    >
+                      <Plus /> Add to your list
+                    </Button>
+                  ) : (
+                    <span className="flex items-center gap-1.5 text-sm text-draft">
+                      <Check className="size-4" aria-hidden /> Solved when you publish
+                    </span>
+                  )}
+                </ItemActions>
+              )}
+            </Item>
+          </div>
+        ))}
+      </ItemGroup>
+    </div>
   );
 }
 

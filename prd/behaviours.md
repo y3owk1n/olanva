@@ -260,7 +260,8 @@ payload a destination module produces. The tag is the build order step in
   `track` reject an unknown event name or a wrong property type at compile
   time.
 - B63 [6] The console lists violations by rule with a sample payload and a
-  count per day.
+  count per day. An event that isn't on the list is added there and then, one or
+  all of them, or any event is allowed. One the published plan has settled is gone.
 
 ## Identity and profiles
 
