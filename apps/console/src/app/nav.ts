@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { Activity, Building2, Cable, ChartLine, Fingerprint, HeartPulse, History, House, Link2, ListChecks, Megaphone, Merge, Send, Settings, ShieldCheck, Split, Store, UserRound, Users, Waypoints } from "lucide-react";
+import { Activity, Building2, Cable, ChartLine, Fingerprint, HeartPulse, History, House, Link2, LayoutTemplate, ListChecks, Megaphone, Merge, Send, Settings, ShieldCheck, Split, Store, UserRound, Users, Waypoints } from "lucide-react";
 import type { Workspace } from "@/lib/api";
 import { REPORT_PAGES } from "@/lib/roles";
 
@@ -15,6 +15,7 @@ export const NAV: { label?: string; folded?: true; items: Item[] }[] = [
     items: [
       { to: "performance", words: "sales revenue roas roi numbers report analytics channels campaigns best sellers attribution", label: "Performance", icon: ChartLine },
       { to: "journeys", words: "funnel drop off conversion rate steps leave abandon", label: "Journeys", icon: Waypoints },
+      { to: "landing", words: "lp microsite unbounce instapage leadpages webflow page builder campaign conversion rate cost per lead", label: "Landing pages", icon: LayoutTemplate },
     ],
   },
   {

@@ -15,10 +15,9 @@ export function timeZone(tz: string): string {
   }
 }
 
-// D38: the numbers for one workspace, over 7, 30 or 90 days where the viewer is.
-export function insightRoutes(deps: ApiDeps) {
-  const w = new Hono<Env>();
-  const window = async (tx: Tx, ws: string, q: Record<string, string | undefined>) => {
+// The days, the side and the filter a report is asked for.
+export function windowFor(deps: ApiDeps) {
+  return async (tx: Tx, ws: string, q: Record<string, string | undefined>) => {
     // B319: some days up to now, or any whole days, as far back as a year.
     const between = q["from"] || q["to"] ? { from: q["from"] ?? "", to: q["to"] ?? "" } : undefined;
     const days = between ? 1 : Number(q["days"] ?? 30);
@@ -38,7 +37,13 @@ export function insightRoutes(deps: ApiDeps) {
     if (!currency.success) throw new ApiError(400, "currency is a code such as USD");
     return { ...win, money: { ...win.money, currency: currency.data } };
   };
-  const model = (q: Record<string, string | undefined>) => (q["model"] === "first" ? "first" : "last");
+}
+export const model = (q: Record<string, string | undefined>) => (q["model"] === "first" ? "first" : "last");
+
+// D38: the numbers for one workspace, over 7, 30 or 90 days where the viewer is.
+export function insightRoutes(deps: ApiDeps) {
+  const w = new Hono<Env>();
+  const window = windowFor(deps);
   w.get("/performance", async (c) => {
     const ws = c.get("member").workspaceId;
     const q = c.req.query();

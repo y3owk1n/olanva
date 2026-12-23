@@ -1,4 +1,4 @@
-import { asSystem, events, fxRates } from "@olanva/db";
+import { adCosts, asSystem, events, fxRates } from "@olanva/db";
 import { channelOf, workOut } from "@olanva/insights";
 import { seedSource } from "@olanva/testkit";
 import { and, eq } from "drizzle-orm";
@@ -550,6 +550,42 @@ test("B329 several sites in one business are told apart, and going from one to a
   expect(await rows("host")).toEqual([[null, null, 1, 107], ["blog.example", null, 1, 40]]);
   const p = await s.performance("days=7&site=lp.example");
   expect([p.sites, p.totals.sales, p.totals.visitors]).toEqual([2, 107, 1]);
+});
+
+test("B331 a landing page says who it brought, what they did and what its ads cost, and never splits a cost between pages", async () => {
+  const s = await setup();
+  await s.mia.put(`${s.path}/settings`, { currency: "USD" });
+  const lp = await seedSource(h.t.db, "browser", ["https://lp.example"], s.ws, "landing");
+  const add = async (url: string, name = "") => (await s.mia.post(`${s.path}/landing-pages`, { url, name })).body;
+  expect(await add("https://lp.example/spring/?utm_source=x#top", "Spring")).toMatchObject({ name: "Spring" });
+  expect((await add("https://lp.example/autumn")).name).toBe("lp.example/autumn");
+  expect((await s.mia.post(`${s.path}/landing-pages`, { url: "https://lp.example/spring" })).status).toBe(409);
+  await add("https://elsewhere.example/");
+  const ad = (name: string) => ({ source: "facebook", medium: "paid_social", name });
+  await s.visit("a", 3, { url: "https://lp.example/spring", campaign: ad("Spring Sale") }, [order(100, "l1")]);
+  await s.visit("b", 2, { url: "https://lp.example/spring", campaign: ad("Everything") });
+  await s.visit("c", 2, { url: "https://lp.example/autumn", campaign: ad("Everything") }, [order(20, "l2")]);
+  await s.visit("d", 1, { url: "https://shop.example/gift", campaign: ad("Gifts") });
+  await s.visit("e", 1, { url: "https://lp.example/spring" });
+  const cost = { workspaceId: s.ws, sourceId: lp.sourceId, clicks: 1, impressions: 1, platform: "meta", channel: "Paid social", currency: "USD", day: new Date(now - 2 * DAY).toISOString().slice(0, 10) };
+  await asSystem(h.t.db, (tx) => tx.insert(adCosts).values([{ ...cost, campaignId: "1", campaign: "spring-sale", spend: 30 }, { ...cost, campaignId: "2", campaign: "Everything", spend: 50 }]));
+
+  const r = (await s.mia.get(`${s.path}/landing-pages?days=7`)).body;
+  const [spring, autumn, other] = r.pages;
+  expect(spring).toMatchObject({ name: "Spring", url: "https://lp.example/spring/", covered: true, visitors: 3, quick: 3, orders: 1, sales: 100, spend: 30 });
+  expect(spring.seenAt).not.toBeNull();
+  expect(spring.campaigns).toMatchObject([
+    { campaign: "Spring Sale", platform: "meta", visitors: 1, sales: 100, spend: 30, pages: 1 },
+    { campaign: "Everything", visitors: 1, sales: 0, spend: null, pages: 2, costs: true },
+  ]);
+  expect(autumn).toMatchObject({ visitors: 1, sales: 20, spend: null });
+  expect(other).toMatchObject({ covered: false, visitors: 0, seenAt: null, campaigns: [] });
+  expect(r.ideas).toEqual([{ url: "https://shop.example/gift", site: "shop.example", path: "/gift", visitors: 1 }]);
+
+  expect((await s.mia.post(`${s.path}/landing-pages/${other.id}/check`)).status).toBe(400);
+  expect((await s.mia.del(`${s.path}/landing-pages/${other.id}`)).status).toBe(204);
+  expect((await s.mia.patch(`${s.path}/landing-pages/${autumn.id}`, { name: "Autumn" })).status).toBe(200);
+  expect((await s.mia.get(`${s.path}/landing-pages`)).body.pages.map((p: any) => p.name)).toEqual(["Spring", "Autumn"]);
 });
 
 test("B319 B321 any whole days can be asked for, where the viewer is, and who is here now", async () => {

@@ -109,6 +109,13 @@ then compares them, and an ad that opens one gets the credit for a sale on anoth
 
 Every site's script lists the addresses of the others.
 
+### Landing pages
+
+Under **Landing pages** a marketer adds a page made with any tool. It says what the page
+still needs, checks it, and then shows who it brought, what they went on to do and what its
+ads cost. If a page builder can't forward `/_e/`, give the website a subdomain to collect on
+under Sources. The other sites keep the tag they have.
+
 ## Events from your server
 
 Add a server source. You get a write key and a secret, shown once.

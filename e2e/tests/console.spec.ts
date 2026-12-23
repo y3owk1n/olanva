@@ -2021,7 +2021,7 @@ test("B306 B307 B308 an admin groups workspaces and gives one person all of them
   await hers.goto(`${app.url}/`);
   await hers.getByRole("link", { name: "Acme North" }).first().click();
   await expect(hers.getByRole("heading", { name: "Performance", level: 1 })).toBeVisible();
-  await expect(hers.getByRole("navigation", { name: "Workspace" }).getByRole("link")).toHaveText(["Performance", "Journeys", "Ad costs"]);
+  await expect(hers.getByRole("navigation", { name: "Workspace" }).getByRole("link")).toHaveText(["Performance", "Journeys", "Landing pages", "Ad costs"]);
   await hers.goto(hers.url().replace("performance", "profiles"));
   await expect(hers).toHaveURL(/performance/);
   await hers.getByRole("link", { name: "Journeys" }).click();
@@ -2272,6 +2272,51 @@ test("B329 a marketer compares the shop with its landing pages, and catches an e
   if (process.env["SHOTS"]) await page.screenshot({ path: `${process.env["SHOTS"]}/sites-rule.png` });
   await dialog.getByRole("button", { name: "Add it" }).click();
   await expect(page.getByRole("list", { name: "Where it is" })).toContainText("When someone opens a page whose address contains /thanks on lp.example");
+});
+
+test("B331 a marketer adds a landing page on a new site, sees what it still needs, and then what it did", async ({ page }) => {
+  const ana = await app.user("Ana");
+  const ws = await app.workspace("Ana's shop", [[ana, "owner"]]);
+  const { fromWeb, consent } = await app.sources(ws);
+  const shot = (name: string) => (process.env["SHOTS"] ? page.screenshot({ path: `${process.env["SHOTS"]}/${name}.png` }) : undefined);
+  await signIn(page, ana);
+  await page.goto(`${app.url}/w/${ws}/landing`);
+  await page.getByRole("button", { name: "Add a page" }).click();
+  await page.getByLabel("Its address").fill("lp.shop.example/spring?utm_source=x");
+  await page.getByLabel("What you call it").fill("Spring");
+  await page.getByRole("button", { name: "Add it" }).click();
+  const row = page.getByRole("listitem", { name: "Spring", exact: true });
+  await expect(row).toContainText("lp.shop.example isn't one of your sites yet");
+  await shot("landing-new");
+  await row.getByRole("button", { name: "Add lp.shop.example" }).click();
+  await expect(row).toContainText("Waiting for its first visit");
+  await row.getByRole("button", { name: "Copy the tag" }).click();
+  await shot("landing-waiting");
+
+  const me = await consent(["analytics", "marketing"]);
+  const base = { anonymousId: me.anonymousId, context: { ...me.context, campaign: { source: "facebook", medium: "paid_social", name: "spring" }, page: { url: "https://lp.shop.example/spring/", referrer: "" } } };
+  expect((await fromWeb([{ type: "page", messageId: "ana-p", ...base }, { type: "track", event: "Order Completed", messageId: "ana-o", properties: { order_id: "ana-1", value: 90, currency: "USD" }, ...base }], me.cookie)).status).toBe(200);
+  await app.work();
+  await page.reload();
+  await expect(row).toContainText("$90");
+  await expect(row.getByRole("list", { name: "What brought people to Spring" })).toContainText("spring1 visitor, 1 order");
+  await shot("landing-live");
+  await row.getByRole("link", { name: "Make a link to it" }).click();
+  await expect(page.getByLabel("Which page should it open?")).toHaveValue("https://lp.shop.example/spring");
+  await page.goBack();
+  await row.getByRole("button", { name: "More for Spring" }).click();
+  await page.getByRole("menuitem", { name: "Look closer" }).click();
+  await expect(page.getByRole("list", { name: "Only showing" })).toContainText("/spring");
+  await expect(page.getByRole("region", { name: "Your numbers" })).toContainText("$90");
+  await page.goBack();
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expect(row).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await shot("landing-phone");
+  await row.getByRole("button", { name: "More for Spring" }).click();
+  await page.getByRole("menuitem", { name: "Remove" }).click();
+  await page.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(page.getByText("No pages yet")).toBeVisible();
 });
 
 test("B322 B323 a marketer notes what happened, and sends a client a link that needs no account", async ({ page, browser }) => {

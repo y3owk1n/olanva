@@ -673,6 +673,22 @@ export const shares = pgTable(
   (t) => [uniqueIndex().on(t.hash), index().on(t.workspaceId)],
 );
 
+// B331: a page the business sends people to. site and path are as a visit names them.
+export const landingPages = pgTable(
+  "landing_pages",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    workspaceId: uuid().notNull().references(() => workspaces.id),
+    name: text().notNull(),
+    url: text().notNull(),
+    site: text().notNull(),
+    path: text().notNull(),
+    createdBy: text().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (t) => [uniqueIndex().on(t.workspaceId, t.site, t.path)],
+);
+
 // B325: a short link the collector sends on. base is the address it was made on, as it may be in print.
 export const shortLinks = pgTable(
   "short_links",

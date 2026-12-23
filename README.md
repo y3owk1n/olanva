@@ -38,6 +38,8 @@ them. It runs on your own server.
   and see what it brought. A printed QR code can open another page later.
 - **Click to look closer.** Pick a country, a landing page, a device or an ad, and
   every number is of just that. For any days you like.
+- **Every site, one customer.** An ad opens a landing page, the sale is on your shop,
+  even on another domain, and the ad still gets the credit. See what each page brought.
 - **Do they come back?** See what first orders brought, what later ones did, and how
   many buyers return.
 - **A link for your client.** They see the numbers live, with no account. Never who

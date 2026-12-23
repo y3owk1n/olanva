@@ -157,6 +157,14 @@ export function useTimes(days: string, model: Model, view: Side, only: Only, ena
   const { path } = useWorkspace();
   return useQuery({ queryKey: ["times", path, days, model, view, only], enabled, queryFn: () => get<{ currency: string | null; hours: Hour[] }>(`${path}/times?${new URLSearchParams({ ...asked(days), model, view, tz, ...only })}`), staleTime: 60_000 });
 }
+// B331
+export type Bringer = { campaign: string; platform: string | null; visitors: number; orders: number; won: number; sales: number; spend: number | null; pages: number; costs: boolean };
+export type LandingPage = { id: string; name: string; url: string; site: string; path: string; covered: boolean; seenAt: string | null; visitors: number; visits: number; quick: number; orders: number; won: number; sales: number; spend: number | null; campaigns: Bringer[] };
+export type Landing = { days: number; from: string; to: string; kind: Side; views: Side[]; currency: string | null; pages: LandingPage[]; ideas: { url: string; site: string; path: string; visitors: number }[] };
+export function useLanding(days: string, view: Side) {
+  const { path } = useWorkspace();
+  return useQuery({ queryKey: ["landing", path, days, view], queryFn: () => get<Landing>(`${path}/landing-pages?${new URLSearchParams({ ...asked(days), view, tz })}`), placeholderData: keepPreviousData, refetchInterval: 60_000 });
+}
 // B322
 export type Note = { id: string; day: string; text: string; by: string };
 export function useNotes(from: string | undefined) {

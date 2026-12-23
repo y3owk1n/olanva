@@ -784,6 +784,11 @@ payload a destination module produces. The tag is the build order step in
   splits and narrows by site, a page says which site it is on, and a visitor who goes from one to
   another isn't counted as sent by someone else. An event caught with no code can count on one
   site alone.
+- B331 [12] Landing pages lists the pages a marketer sends people to, on any of the workspace's
+  sites, with who began there, how many left at once, what they went on to buy or ask for, and the
+  campaigns that brought them. An ad's cost is shown for a page only when it opens no other, and
+  is never split. A new page says what it still needs: its site on the list, the tag, or a way to
+  Olanva. Pages the workspace's links open and nobody added are offered.
 - B321 [12] Performance says how many people did something on the site in the last five minutes,
   what they look at, how they came and from which countries.
 - B322 [12] Someone who may edit notes what happened on a day, and it stands on Performance's

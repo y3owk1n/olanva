@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Activity, Bell, Building2, CalendarClock, Coins, FileSpreadsheet, Fingerprint, Layers, Link2, ListChecks, Megaphone, Moon, PencilLine, Plus, Search, Send, ShoppingBag, Sparkles, Sun, UserPlus, UserRound, Users, type LucideIcon } from "lucide-react";
+import { Activity, Bell, Building2, CalendarClock, Coins, FileSpreadsheet, Fingerprint, Layers, Link2, ListChecks, Megaphone, Moon, PencilLine, Plus, Search, Send, ShoppingBag, Sparkles, Sun, UserPlus, UserRound, Users, type LucideIcon, LayoutTemplate } from "lucide-react";
 import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useSidebar } from "@/components/ui/sidebar";
@@ -51,6 +51,7 @@ function actions(ws: Workspace): Entry[] {
   const manage = can(ws, "manage");
   return [
     { id: "do link", icon: Link2, label: "Make a campaign link", words: "utm tag qr code url share new short", to: "links" },
+    { id: "do landing", icon: LayoutTemplate, label: "Add a landing page", words: "lp microsite unbounce page site new", to: "landing?do=add" },
     { id: "do track", icon: ListChecks, label: "Track something new", words: "event conversion button form page add tag", to: "tracking?do=track" },
     { id: "do audience", icon: Users, label: "Build an audience", words: "new segment list retargeting create", to: "audiences?do=new" },
     { id: "do tool", icon: Send, label: "Add a tool to send to", words: "destination connect integration pixel meta google ads ga4 klaviyo new", to: "destinations?do=add" },

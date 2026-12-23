@@ -41,7 +41,7 @@ export function cameWith(body: Body, own: ReadonlySet<string> = new Set()): Came
 type On = { site: string | null; page: string | null; exitSite: string | null; exit: string | null; pages: number; device: string | null; country: string | null };
 
 // A page by its path alone, as a query can hold anything. One slash at the end is the same page.
-const pathOf = (url: unknown) => {
+export const pathOf = (url: unknown) => {
   const path = typeof url === "string" ? URL.parse(url)?.pathname : undefined;
   return path ? (path.length > 1 ? path.replace(/\/$/, "") : path).replaceAll("%00", "").slice(0, 500) : null;
 };

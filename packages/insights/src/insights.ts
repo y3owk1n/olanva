@@ -126,7 +126,7 @@ async function kept(tx: Tx, w: Window, from: number): Promise<SQL> {
 // Each thing in ol_sold with the visit that brought it (B247). A lead's later stages belong to what
 // brought them before they became one (B251). With a filter, what another visit brought is taken out
 // of ol_sold too, so every number after it is of the same visits.
-async function credit(tx: Tx, w: Window, model: Model, keep: SQL) {
+export async function credit(tx: Tx, w: Window, model: Model, keep: SQL) {
   const { ws } = w;
   const look = LOOKBACK[w.kind];
   const leads = w.kind === "leads";
@@ -315,19 +315,13 @@ export async function performance(tx: Tx, w: Window, model: Model) {
 
   // B257: what the ads cost on these days, by the ad accounts' own days.
   const local = (at: number) => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date(at));
-  const costs = async (from: string, to: string) =>
-    (await tx.execute<{ day: string; id: string; platform: string; campaign: string; channel: string; currency: string; amount: number; spend: number | null; clicks: number }>(sql`
-      select a.day::text as day, a.campaign_id as id, a.platform, (array_agg(a.campaign order by a.day desc))[1] as campaign, (array_agg(a.channel order by a.day desc))[1] as channel, a.currency, sum(a.spend)::float8 as amount, ol_convert(${ws}, sum(a.spend)::numeric, a.currency, ${currency}, a.day)::float8 as spend, sum(a.clicks)::int as clicks
-      from ad_costs a join sources s on s.id = a.source_id where a.workspace_id = ${ws} and a.day >= ${from}::date and a.day <= ${to}::date
-        and not (${fromFile} and exists (select 1 from ad_costs b join sources t on t.id = b.source_id where b.workspace_id = a.workspace_id and b.platform = a.platform and b.day = a.day and t.module <> 'csv'))
-      group by a.day, a.campaign_id, a.platform, a.currency`)).rows;
   // A platform only files tell of, whose last cost is days before the period's end. Its sales go on
   // counting, so what it gave back would look better than it is (B272).
   const ended = (await tx.execute<{ platform: string; day: string }>(sql`
     select a.platform, max(a.day)::text as day from ad_costs a join sources s on s.id = a.source_id where a.workspace_id = ${ws} and a.platform <> 'other' group by 1
     having bool_and(${fromFile}) and max(a.day) >= ${list[0]!}::date and max(a.day) < ${list.at(-1)!}::date - 2 order by 1`)).rows;
-  const paidNow = await costs(list[0]!, list.at(-1)!);
-  const paidThen = then ? await costs(local(before + DAY / 2), local(w.from - DAY / 2)) : [];
+  const paidNow = await costsOf(tx, ws, currency, list[0]!, list.at(-1)!);
+  const paidThen = then ? await costsOf(tx, ws, currency, local(before + DAY / 2), local(w.from - DAY / 2)) : [];
   // What the other side of the business got from each campaign, by name.
   const other_ = new Set(earned.flatMap((r) => (r.campaign && w.views.length > 1 && (leads ? r.kind === "order" : r.kind === "lead" || r.kind === "won") ? [r.campaign] : [])));
   // What an ad cost can't be split by page or country, so with a filter none is said.
@@ -485,9 +479,17 @@ type Brought = { orders: number; won: number; sales: number };
 // paid says the link calls it an ad, so its platform's own sum has it already.
 type Tagged = Brought & { campaign: string; platform: string | null; paid: boolean };
 type Cost = { id: string; platform: string; campaign: string; channel: string; currency: string; amount: number; spend: number | null; clicks: number };
+// What each ad campaign cost, by the ad accounts' own days. A file is passed over on a day the
+// platform itself told of.
+export const costsOf = async (tx: Tx, ws: string, currency: string | null, from: string, to: string): Promise<(Cost & { day: string })[]> =>
+  (await tx.execute<Cost & { day: string }>(sql`
+    select a.day::text as day, a.campaign_id as id, a.platform, (array_agg(a.campaign order by a.day desc))[1] as campaign, (array_agg(a.channel order by a.day desc))[1] as channel, a.currency, sum(a.spend)::float8 as amount, ol_convert(${ws}, sum(a.spend)::numeric, a.currency, ${currency}, a.day)::float8 as spend, sum(a.clicks)::int as clicks
+    from ad_costs a join sources s on s.id = a.source_id where a.workspace_id = ${ws} and a.day >= ${from}::date and a.day <= ${to}::date
+      and not (${fromFile} and exists (select 1 from ad_costs b join sources t on t.id = b.source_id where b.workspace_id = a.workspace_id and b.platform = a.platform and b.day = a.day and t.module <> 'csv'))
+    group by a.day, a.campaign_id, a.platform, a.currency`)).rows;
 const keyOf = (c: Cost) => `${c.platform}\n${c.id}`;
 // A campaign's name as a link and an ad account might each write it.
-const plain = (n: string) => n.toLowerCase().replace(/[\s_+-]+/g, " ").trim();
+export const plain = (n: string) => n.toLowerCase().replace(/[\s_+-]+/g, " ").trim();
 
 // Each ad campaign next to the sales that carry its name, or its id, on their link, and came by its
 // own platform when the link says which (B271). A cost no rate is known for is named apart (D39).

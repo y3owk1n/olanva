@@ -9,4 +9,4 @@ export const ROLE_MAY: Record<Role, string> = {
   reports: "Reads the reports, never who anyone is",
 };
 // B307: the pages of the reports role. The api refuses it every other one.
-export const REPORT_PAGES = ["performance", "journeys", "spend"];
+export const REPORT_PAGES = ["performance", "journeys", "landing", "spend"];

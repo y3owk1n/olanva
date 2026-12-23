@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { BookOpen, Download, Handshake, Mail, Megaphone, MessageCircle, MessageSquareText, MonitorPlay, QrCode, Scissors, Search, TriangleAlert, type LucideIcon } from "lucide-react";
 import { channelOf } from "@olanva/insights/channels";
 import { encode } from "uqr";
+import { useSearchParams } from "react-router";
 import { PageHeader } from "@/app/shell";
 import { CopyButton } from "@/components/copy-button";
 import { Button } from "@/components/ui/button";
@@ -69,7 +70,9 @@ export function LinksPage() {
   const seen = usePerformance("90", "last", ws.kind === "leads" ? "leads" : "shop").data?.campaigns.map((c) => c.campaign) ?? [];
   const origins = (sources.data ?? []).filter((s) => s.type === "browser").flatMap((s) => s.origins);
   // Theirs from the moment they are in the field, so their own site's address never lands on top.
-  const [typed, setTyped] = useState<string>();
+  // A landing page sends its own address here (B331).
+  const [params] = useSearchParams();
+  const [typed, setTyped] = useState<string | undefined>(params.get("page") ?? undefined);
   const [placeId, setPlace] = useState("email");
   const [site, setSite] = useState("");
   const [name, setName] = useState("");

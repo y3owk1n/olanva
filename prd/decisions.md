@@ -1190,3 +1190,13 @@ the business's own sites, and within two minutes. A site that tells the browser 
 goes without. The id is asked for in the address and not after a `#`, as an app that routes by `#`
 would open the wrong page. The script names the business's sites to do this, so a site nobody
 should hear of belongs in a workspace of its own.
+
+## D58. Olanva watches landing pages and doesn't make them
+
+Marketers have page builders and like them. What those can't say is whether a page led to a sale
+on another site weeks later, so that is what Landing pages is for. It lists only the pages someone
+added, as a shop has thousands that visits begin on.
+
+An ad account says what a campaign cost, not what a page did. A cost is shown for a page only when
+everyone the campaign brought began there. Shared with other pages, it says so and leaves the sum
+out, for the same reason a filter hides ad spend (D54).

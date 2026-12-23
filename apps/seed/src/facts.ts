@@ -1,6 +1,29 @@
 import { sql } from "drizzle-orm";
 import { asSystem, connect } from "@olanva/db";
+import { landingPages, sources } from "@olanva/db";
+import { and, eq } from "drizzle-orm";
 import { workOut } from "@olanva/insights";
+
+// A landing site beside the shop, with pages a campaign opens alone and one that shares its campaign.
+const SITE = "https://go.fernhollow.example";
+const PAGES = [
+  { name: "Repotting sale", path: "/repotting", campaign: "spring-repot", of: 1 },
+  { name: "Houseplants for beginners", path: "/beginners", campaign: "houseplants", of: 1 },
+  { name: "Approvals guide", path: "/approvals", campaign: "workflow-software", of: 2 },
+];
+async function addLanding(db: ReturnType<typeof connect>, ws: string): Promise<void> {
+  await asSystem(db, async (tx) => {
+    const [web] = await tx.select().from(sources).where(and(eq(sources.workspaceId, ws), eq(sources.type, "browser")));
+    if (!web) return;
+    if (!web.origins.includes(SITE)) await tx.update(sources).set({ origins: [...web.origins, SITE] }).where(eq(sources.id, web.id));
+    for (const p of PAGES) {
+      await tx.insert(landingPages).values({ workspaceId: ws, name: p.name, url: `${SITE}${p.path}`, site: new URL(SITE).hostname, path: p.path, createdBy: "seed", createdAt: new Date() }).onConflictDoNothing();
+      await tx.execute(sql`update events e set body = jsonb_set(e.body, '{context,page,url}', to_jsonb(${`${SITE}${p.path}`} || coalesce('?' || nullif(split_part(e.body->'context'->'page'->>'url', '?', 2), ''), '')))
+        where e.workspace_id = ${ws} and e.source_id = ${web.id} and e.body->'context'->'campaign'->>'name' = ${p.campaign} and e.body->'context'->'page'->>'url' is not null
+          and (hashtextextended(coalesce(e.profile_id::text, e.anonymous_id, e.id::text), 17) & 1023) % ${p.of} = 0`);
+    }
+  });
+}
 
 // Gives a seeded workspace's visits what a real one's would say: a phone or a computer, a country, the
 // page they began on and which ad it was. The same person always gets the same, and an event that
@@ -29,6 +52,7 @@ export async function addFacts(url: string, ws: string): Promise<number> {
         || case when e.body->'context' ? 'campaign' then jsonb_build_object('campaign', (e.body->'context'->'campaign') || jsonb_strip_nulls(jsonb_build_object('content', ad, 'term', words))) else '{}'::jsonb end)
       from said where said.id = e.id`),
   );
+  await addLanding(db, ws);
   await workOut(db, ws);
   await db.$client.end();
   return done.rowCount ?? 0;

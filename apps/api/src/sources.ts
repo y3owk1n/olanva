@@ -23,6 +23,22 @@ export async function connectionFor(tx: Tx, ws: string, module: SourceModule<any
   return name;
 }
 
+// Whether a page loads, carries the tag, and reaches the collector the way its source does. Only asked of
+// an address the source saved, and only yes or no comes back.
+export async function look(deps: ApiDeps, ws: string, s: { writeKey: string; collectHost: string | null }, url: string): Promise<{ loads: boolean; tag: boolean; forward: boolean }> {
+  const get = async (at: string) => {
+    try {
+      const r = await (deps.fetch ?? fetch)(at, { redirect: "follow", signal: AbortSignal.timeout(5000), headers: { accept: "text/html,*/*" } });
+      return r.ok ? (await r.text()).slice(0, 2_000_000) : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  const base = s.collectHost ? `https://${s.collectHost}` : `${new URL(url).origin}/_e`;
+  const [page, sdk] = await Promise.all([get(url), get(`${base}/v1/sdk.js?k=${encodeURIComponent(s.writeKey)}`)]);
+  return { loads: page !== undefined, tag: !!page && page.includes("/v1/sdk.js") && page.includes(s.writeKey), forward: !!sdk && sdk.includes(ws) };
+}
+
 // B189: what a connector received and rejected, and when it last worked.
 export function sourceRoutes(deps: ApiDeps) {
   const w = new Hono<Env>();
@@ -60,21 +76,7 @@ export function sourceRoutes(deps: ApiDeps) {
     const [s] = await c.get("ws")((tx) => tx.select().from(sources).where(and(eq(sources.workspaceId, m.workspaceId), eq(sources.id, id))));
     if (!s) throw new ApiError(404, "no such source");
     if (s.type !== "browser") throw new ApiError(400, "only a website source has a site to check");
-    const get = async (url: string) => {
-      try {
-        const r = await (deps.fetch ?? fetch)(url, { redirect: "follow", signal: AbortSignal.timeout(5000), headers: { accept: "text/html,*/*" } });
-        return r.ok ? (await r.text()).slice(0, 2_000_000) : undefined;
-      } catch {
-        return undefined;
-      }
-    };
-    const origins = await Promise.all(
-      s.origins.slice(0, 20).map(async (origin) => {
-        const base = s.collectHost ? `https://${s.collectHost}` : `${origin}/_e`;
-        const [page, sdk] = await Promise.all([get(origin), get(`${base}/v1/sdk.js?k=${encodeURIComponent(s.writeKey)}`)]);
-        return { origin, loads: page !== undefined, tag: !!page && page.includes("/v1/sdk.js") && page.includes(s.writeKey), forward: !!sdk && sdk.includes(m.workspaceId) };
-      }),
-    );
+    const origins = await Promise.all(s.origins.slice(0, 20).map(async (origin) => ({ origin, ...(await look(deps, m.workspaceId, s, origin)) })));
     return c.json({ origins });
   });
   return w;

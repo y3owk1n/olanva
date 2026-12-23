@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { AppWindow, ArrowLeft, ChevronRight, CodeXml, MousePointerClick, Plug, Tags, type LucideIcon } from "lucide-react";
 import { CopyButton } from "@/components/copy-button";
 import { useEventNames } from "@/components/event-picker";
@@ -182,7 +182,9 @@ function How({ event, pick, later }: { event: string; pick: (w: Way) => void; la
 export function SitePage({ action, onOpen, hint }: { action: string; onOpen: (url: string) => Promise<unknown>; hint: string }) {
   const sources = useSources();
   const origins = (sources.data ?? []).filter((s) => s.type === "browser").flatMap((s) => s.origins);
-  const [url, setUrl] = useState<string>();
+  // The page it was opened for, when a landing page sent them (B331).
+  const [params] = useSearchParams();
+  const [url, setUrl] = useState<string | undefined>(params.get("page") ?? undefined);
   if (sources.data && !origins.length)
     return (
       <p>

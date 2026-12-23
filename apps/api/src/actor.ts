@@ -7,7 +7,7 @@ import { lasts } from "./directory.js";
 import { ApiError, type Actor, type ApiDeps, type Env } from "./context.js";
 
 const SAFE = new Set(["GET", "HEAD", "OPTIONS"]);
-const REPORTS = new Set(["performance", "breakdown", "returning", "times", "here", "notes", "journeys", "spend", "event-names"]);
+const REPORTS = new Set(["performance", "breakdown", "returning", "times", "here", "notes", "journeys", "spend", "event-names", "landing-pages"]);
 
 // Who is asking: an API key (Bearer fwk_...) or a console session.
 export async function who(deps: ApiDeps, headers: Headers): Promise<{ actor: Actor; session?: NonNullable<Awaited<ReturnType<ApiDeps["auth"]["api"]["getSession"]>>> }> {

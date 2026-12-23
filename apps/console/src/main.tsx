@@ -79,6 +79,7 @@ const router = createBrowserRouter([
                   { index: true, ...page(() => import("@/pages/home"), "Home") },
                   { path: "performance", ...page(() => import("@/pages/performance"), "PerformancePage") },
                   { path: "journeys", ...page(() => import("@/pages/journeys"), "JourneysPage") },
+                  { path: "landing", ...page(() => import("@/pages/landing"), "LandingPages") },
                   { path: "links", ...page(() => import("@/pages/links"), "LinksPage") },
                   { path: "offline", ...page(() => import("@/pages/offline"), "OfflinePage") },
                   { path: "spend", ...page(() => import("@/pages/ad-costs"), "AdCostsPage") },
