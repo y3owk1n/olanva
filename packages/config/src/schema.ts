@@ -61,6 +61,8 @@ const destination = z.strictObject({
   purposes: z.array(z.string().min(1)).default([]),
   enabled: z.boolean().default(true),
   events: z.record(z.string().min(1), eventRule).optional(),
+  // Only what comes from these, as site:shop.example or source:<name>. Absent is everywhere (D62).
+  from: z.array(z.string().regex(/^(site|source):.+$/).max(300)).min(1).max(200).optional(),
 });
 
 // The JSON Schema keywords a plan accepts. No $ref, and no pattern, since a

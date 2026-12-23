@@ -28,10 +28,30 @@ export function eventsOf(d: DestinationConfig, module: Pick<DestinationModule<an
 export const system = (body: Body) => (body["context"] as { library?: { name?: string } } | undefined)?.library?.name === "olanva";
 
 // Why a destination takes no copy of an event (B234).
-export type Unrouted = "off" | "warehouse" | "audiences" | "not listed";
+export type Unrouted = "off" | "warehouse" | "audiences" | "not listed" | "elsewhere";
+// The source an event came by.
+export type From = { name: string; type: string };
+
+// A site as config names it: its host, without www.
+export function siteOf(url: unknown): string | undefined {
+  try {
+    return new URL(String(url)).hostname.replace(/^www\./, "");
+  } catch {
+    return undefined;
+  }
+}
+
+// B343: whether an event is from where a destination takes them. A page's site counts, and a server's
+// or an app's own name, or the site it says it is about. What the platform made is about a person and from nowhere.
+export function comesFrom(d: DestinationConfig, body: Body, source: From): boolean {
+  if (!d.from || system(body)) return true;
+  const ctx = body["context"] as { site?: unknown; page?: { url?: unknown } } | undefined;
+  const site = (typeof ctx?.site === "string" && ctx.site) || siteOf(ctx?.page?.url);
+  return (!!site && d.from.includes(`site:${site}`)) || (source.type !== "browser" && d.from.includes(`source:${source.name}`));
+}
 
 // The rule routing an event to a destination, or why there is none.
-export function route(d: DestinationConfig, module: DestinationModule<any> | undefined, body: Body): { rule: EventRule } | { skip: Unrouted } {
+export function route(d: DestinationConfig, module: DestinationModule<any> | undefined, body: Body, source: From): { rule: EventRule } | { skip: Unrouted } {
   if (!d.enabled) return { skip: "off" };
   // A warehouse loads from the raw log instead (D34), and an audience destination syncs audiences (D25).
   if (module?.warehouse) return { skip: "warehouse" };
@@ -41,7 +61,8 @@ export function route(d: DestinationConfig, module: DestinationModule<any> | und
   // to an engagement tool, which takes only the events chosen for it (D29).
   const own = { ...d, events: eventsOf(d, module) };
   const rule = system(body) ? own.events?.[key] && ruleFor(own, key) : module?.audience ? own.events && ruleFor(own, key) : ruleFor(own, key);
-  return rule ? { rule } : { skip: "not listed" };
+  if (!rule) return { skip: "not listed" };
+  return comesFrom(d, body, source) ? { rule } : { skip: "elsewhere" };
 }
 
 // B166: the ad destinations that get this event as their purchase.

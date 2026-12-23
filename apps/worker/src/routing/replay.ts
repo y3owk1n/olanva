@@ -1,9 +1,9 @@
 import { gunzipSync } from "node:zlib";
 import { GetObjectCommand, ListObjectsV2Command, type S3Client } from "@aws-sdk/client-s3";
 import { and, asc, eq, gte, inArray, lt, ne, sql } from "drizzle-orm";
-import { eventKey, ruleFor, type DestinationConfig } from "@olanva/config";
+import { comesFrom, eventKey, ruleFor, type DestinationConfig } from "@olanva/config";
 import { maxAge, type DestinationModule } from "@olanva/destinations";
-import { asSystem, deliveries, events, inWorkspace, replays, type Db, type Tx } from "@olanva/db";
+import { asSystem, deliveries, events, inWorkspace, replays, sources, type Db, type Tx } from "@olanva/db";
 import type { RawLogLine } from "@olanva/spec";
 import type { Clock } from "./clock.js";
 import { gate } from "./gate.js";
@@ -104,6 +104,7 @@ async function range(deps: ReplayDeps, job: Job): Promise<Report> {
   if (!job.from || !job.to) throw new Error("a range replay needs from and to");
   const from = job.from;
   const to = job.to;
+  const names = new Map((await inWorkspace(deps.db, job.workspaceId, (tx) => tx.select({ id: sources.id, name: sources.name, type: sources.type }).from(sources).where(eq(sources.workspaceId, job.workspaceId)))).map((s) => [s.id, s]));
   for (const key of await rawKeys(deps.s3, deps.bucket, job.workspaceId, from, to)) {
     const obj = await deps.s3.send(new GetObjectCommand({ Bucket: deps.bucket, Key: key }));
     const text = gunzipSync(Buffer.from(await obj.Body!.transformToByteArray())).toString("utf8");
@@ -125,7 +126,8 @@ async function range(deps: ReplayDeps, job: Job): Promise<Report> {
         for (const [dest, t] of targets) {
           // Only events the destination's rules send on the server path (B36).
           const rule = ruleFor(t.config, eventKey(body));
-          if (!rule || (rule.path ?? t.module.defaultPath) === "browser") {
+          const came = names.get(line.src);
+          if (!rule || (came && !comesFrom(t.config, body, came)) || (rule.path ?? t.module.defaultPath) === "browser") {
             report.notRouted++;
             continue;
           }

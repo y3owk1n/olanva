@@ -15,6 +15,8 @@ export type BrowserDestination = {
   events: Record<string, { as?: string; when?: Condition } | false>;
   // Hosts the part uses, so the SDK can report a CSP violation on them (B133).
   hosts: string[];
+  // The only sites it runs on (B343).
+  sites?: string[];
 };
 
 export function browserPlan(config: Config, catalogue: Record<string, DestinationModule<any>>): BrowserDestination[] {
@@ -22,6 +24,8 @@ export function browserPlan(config: Config, catalogue: Record<string, Destinatio
   for (const [name, d] of Object.entries(config.destinations)) {
     const module = catalogue[d.module];
     if (!d.enabled || !module?.browser) continue;
+    const sites = d.from?.flatMap((f) => (f.startsWith("site:") ? [f.slice(5)] : []));
+    if (sites && !sites.length) continue;
     const onPage = (path: string | undefined) => (path ?? module.defaultPath) !== "server";
     const events: BrowserDestination["events"] = {};
     const chosen = eventsOf(d, module);
@@ -38,7 +42,7 @@ export function browserPlan(config: Config, catalogue: Record<string, Destinatio
     // Publish checks settings (B38), so a failure here is an older version. Leave it off the page.
     if (!settings.success) continue;
     const hosts = [...new Set(Object.values(cspOf(module, settings.data)).flat())];
-    out.push({ name, module: d.module, settings: settings.data, purposes: d.purposes, all, events, hosts });
+    out.push({ name, module: d.module, settings: settings.data, purposes: d.purposes, all, events, hosts, ...(sites && { sites }) });
   }
   return out;
 }

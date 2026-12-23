@@ -36,7 +36,7 @@ export type ClientOptions = {
 // As @olanva/config's browserPlan gives it.
 // when: a mapping override's condition (D21), as @olanva/config checks it on the server.
 type Condition = { path: string; op: "equals" | "in" | "exists" | "missing"; value?: unknown; values?: unknown[] };
-export type BrowserDestination = { name: string; module: string; settings: unknown; purposes: string[]; all: boolean; events: Record<string, { as?: string; when?: Condition } | false>; hosts?: string[] };
+export type BrowserDestination = { name: string; module: string; settings: unknown; purposes: string[]; all: boolean; events: Record<string, { as?: string; when?: Condition } | false>; hosts?: string[]; sites?: string[] };
 
 function holds(c: Condition, event: Props): boolean {
   let v: unknown = event;
@@ -121,6 +121,9 @@ function adopt(store: Storage | undefined): Queued[] {
 }
 
 export function createClient(opts: ClientOptions) {
+  // What runs on this site (B343).
+  const here = location.hostname.replace(/^www\./, "");
+  opts = { ...opts, destinations: (opts.destinations ?? []).filter((d) => !d.sites || d.sites.includes(here)) };
   const opts_ = opts;
   // Before anything reads the address.
   let from = arrived(opts.sites);

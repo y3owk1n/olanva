@@ -90,7 +90,7 @@ export function importRoutes(deps: ApiDeps) {
       // B264: how many are about someone known, whose ads they clicked, and which ad tools would
       // refuse them as too old.
       match: { known: match.filter((k) => k.profile).length, clicked: match.filter((k) => k.clicks.length).length, clicks: tally(match.flatMap((k) => k.clicks)) },
-      tools: adTools(deps, config, events, deps.now()),
+      tools: adTools(deps, config, events, deps.now(), b.spec.source),
       from: times[0] ?? null,
       to: times.at(-1) ?? null,
       ...(await c.get("ws")((tx) => worthOf(tx, m.workspaceId, events, deps.now()))),

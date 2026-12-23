@@ -29,6 +29,7 @@ const SKIP_WORDS: Record<string, string> = {
 const UNROUTED_WORDS: Record<Unrouted | "later", string> = {
   off: "It was turned off.",
   "not listed": "This event isn't one it sends.",
+  elsewhere: "It takes events from other sites or sources only.",
   warehouse: "It loads events in batches, only those its purposes allow.",
   audiences: "It syncs audiences, not events.",
   later: "It was published after this event arrived.",
@@ -157,7 +158,7 @@ export function observe(deps: ApiDeps) {
     const [copies, rows] = await c.get("ws")((tx) =>
       Promise.all([
         tx
-          .select({ source: sources.name, receivedAt: events.receivedAt, configVersion: events.configVersion, profileId: events.profileId, body: events.body })
+          .select({ source: sources.name, type: sources.type, receivedAt: events.receivedAt, configVersion: events.configVersion, profileId: events.profileId, body: events.body })
           .from(events)
           .innerJoin(sources, eq(sources.id, events.sourceId))
           .where(and(eq(events.workspaceId, ws), eq(events.eventId, id)))
@@ -175,13 +176,13 @@ export function observe(deps: ApiDeps) {
     // A consent record only updates the person, so no destination is meant to take it.
     const routes = routedBody["type"] === "consent" ? {} : (routedBy?.destinations ?? {});
     for (const [name, d] of Object.entries(routes)) {
-      const r = route(d, deps.catalogue[d.module], routedBody);
+      const r = route(d, deps.catalogue[d.module], routedBody, { name: first.source, type: first.type });
       if (!taken.has(name) && "skip" in r) notSent.push({ destination: name, module: d.module, why: r.skip, reason: UNROUTED_WORDS[r.skip] });
     }
     if (routedBody["type"] !== "consent") for (const [name, d] of Object.entries(config.destinations)) if (!taken.has(name) && !routedBy?.destinations[name]) notSent.push({ destination: name, module: d.module, why: "later", reason: UNROUTED_WORDS.later });
     return c.json({
       eventId: id,
-      copies,
+      copies: copies.map(({ type: _, ...x }) => x),
       notSent,
       deliveries: rows.map((d) => ({
         destination: d.destination,

@@ -199,7 +199,7 @@ async function routeOne(deps: RouterDeps, tx: Tx, row: Row, source: RouterSource
   for (const [dest, d] of Object.entries(v.config.destinations)) {
     // Undefined when a plugin did not load (D30). Its events still route and wait at delivery.
     const module = deps.catalogue[d.module] as (typeof deps.catalogue)[string] | undefined;
-    const routed = route(d, module, body);
+    const routed = route(d, module, body, source);
     if ("skip" in routed) continue;
     const { rule } = routed;
     const path = rule.path ?? module?.defaultPath ?? "server";

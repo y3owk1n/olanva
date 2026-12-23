@@ -1,5 +1,6 @@
-import { and, eq, inArray, lte } from "drizzle-orm";
-import { asSystem, identifiers, leadMarks, profiles, sources, withdrawnEvents, type Db } from "@olanva/db";
+import { and, eq, inArray, lte, sql } from "drizzle-orm";
+import { siteOf } from "@olanva/config";
+import { asSystem, events, identifiers, leadMarks, profiles, sources, withdrawnEvents, type Db } from "@olanva/db";
 import { MARKED, markEvent, PASSING } from "@olanva/insights";
 import { connectorQueue } from "@olanva/ingest";
 import type { SourceEvent } from "@olanva/sources";
@@ -15,12 +16,13 @@ export async function sendMarks(deps: { db: Db; now: () => Date }): Promise<numb
     const mine = and(eq(leadMarks.workspaceId, m.workspaceId), eq(leadMarks.eventId, m.eventId), eq(leadMarks.at, m.at));
     // It counts here, and as they allowed nothing, no tool that needs a yes gets it.
     const passing = m.person.startsWith(PASSING);
-    const [source, who] = await asSystem(deps.db, async (tx) => {
+    const [source, who, site] = await asSystem(deps.db, async (tx) => {
       const [s] = await tx.select().from(sources).where(and(eq(sources.workspaceId, m.workspaceId), eq(sources.name, MARKED)));
+      const [lead] = await tx.select({ url: sql<string | null>`${events.body}->'context'->'page'->>'url'` }).from(events).where(and(eq(events.workspaceId, m.workspaceId), eq(events.eventId, m.eventId))).orderBy(events.id).limit(1);
       const uuid = /^[0-9a-f-]{36}$/.test(m.person);
       const [p] = uuid ? await tx.select().from(profiles).where(and(eq(profiles.workspaceId, m.workspaceId), eq(profiles.id, m.person))) : [];
       const ids = p ? await tx.select().from(identifiers).where(and(eq(identifiers.workspaceId, m.workspaceId), eq(identifiers.profileId, p.mergedInto ?? p.id), inArray(identifiers.type, ["user_id", "email", "phone", "anonymous_id"]))) : m.person.length > (passing ? PASSING.length : 0) ? [{ type: "anonymous_id", value: passing ? m.person.slice(PASSING.length) : m.person }] : [];
-      return [s, new Map(ids.map((i) => [i.type, i.value]))] as const;
+      return [s, new Map(ids.map((i) => [i.type, i.value])), siteOf(lead?.url)] as const;
     });
     const settle = (sent: string | null) => asSystem(deps.db, (tx) => tx.update(leadMarks).set({ sendAt: null, ...(sent && { sent }) }).where(mine));
     // Erased since, so there is nobody to tell of.
@@ -33,7 +35,7 @@ export async function sendMarks(deps: { db: Db; now: () => Date }): Promise<numb
     const timestamp = m.at.toISOString();
     const list: SourceEvent[] = passing ? [] : [{ type: "identify", dedupKey: `lead-status:${m.eventId}:${timestamp}`, timestamp, ...about, traits: { ...traits, lead_status: m.status } }];
     const told = !m.sent && (m.status === "good" || m.status === "won") ? markEvent(m.workspaceId, source.id, m.eventId, m) : undefined;
-    if (told) list.push({ type: "track", event: told.event, dedupKey: told.dedupKey, timestamp, ...about, context: { traits, ...(passing && { ephemeral: true }) }, properties: { lead_id: m.eventId, ...(m.value !== null && { value: m.value, currency: m.currency }) } });
+    if (told) list.push({ type: "track", event: told.event, dedupKey: told.dedupKey, timestamp, ...about, context: { traits, ...(site && { site }), ...(passing && { ephemeral: true }) }, properties: { lead_id: m.eventId, ...(m.value !== null && { value: m.value, currency: m.currency }) } });
     // Told of and settled together, so a stop between the two never tells twice or not at all.
     await queue(source, list, async (tx) => {
       const [kept] = await tx.update(leadMarks).set({ sendAt: null, ...(told && { sent: told.id }) }).where(mine).returning({ id: leadMarks.eventId });

@@ -249,7 +249,7 @@ function deliveriesOf(deps: RouterDeps, i: Item, now: Date, choices: () => strin
   for (const [destination, d] of Object.entries(version.config.destinations)) {
     // Undefined when a plugin did not load (D30). Its events still route and wait at delivery.
     const module = deps.catalogue[d.module] as (typeof deps.catalogue)[string] | undefined;
-    const routed = route(d, module, body);
+    const routed = route(d, module, body, source);
     if ("skip" in routed) continue;
     const { rule } = routed;
     const path = rule.path ?? module?.defaultPath ?? "server";

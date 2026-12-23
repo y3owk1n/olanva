@@ -28,7 +28,8 @@ import { PageHeader } from "@/app/shell";
 import { EventPicker, useEventNames } from "@/components/event-picker";
 import { TestEvents } from "@/components/test-events";
 import { call, get, mayUse, type AudienceStatus, type Condition, type Connection, type Destination, type FieldRule, type Health, type JsonSchema, type Listed, type Module, type StoppedTool, type Path, type Rule, type Scalar, type Tier, type Transform } from "@/lib/api";
-import { ago, count, deliveries, keyLabel, purposeLabel, when } from "@/lib/format";
+import { ago, count, deliveries, keyLabel, purposeLabel, sourceName, when } from "@/lib/format";
+import { useSources } from "./sources";
 import { SavedInput } from "@/lib/saved-input";
 import { Week } from "@/components/week";
 import { arrival, listed } from "@/lib/tracking";
@@ -527,8 +528,18 @@ export function DestinationView() {
   const remove = (title: string) => (
     <Confirm
       title={`Remove ${title}?`}
-      description="It keeps receiving events until you publish."
+      description={`It keeps receiving events until you publish, and its settings go with it.${d?.enabled ? " Only want it to stop for a while? Turn it off instead, and all of it is kept." : ""}`}
       action="Remove"
+      {...(d?.enabled && {
+        instead: {
+          label: "Turn it off instead",
+          onClick: () =>
+            draft.save.mutate((c) => {
+              c.destinations[name]!.enabled = false;
+              return c;
+            }),
+        },
+      })}
       onConfirm={() => {
         draft.save.mutate((c) => {
           delete c.destinations[name];
@@ -685,6 +696,7 @@ export function DestinationView() {
               ))}
             </dl>
           </section>
+          {module.category !== "warehouse" && (!module.audience || module.events) && <Places d={d} edit={edit} update={update} />}
           <Purposes d={d} edit={edit} update={update} />
           {edit && module.category !== "warehouse" && !module.audience && <VendorTest name={name} module={module} />}
         </aside>
@@ -951,6 +963,42 @@ function ChosenEvents({ d, module, edit, update }: { d: Destination; module: Mod
         </Table>
       )}
       {edit && <EventPicker label="Event to send" placeholder="Add an event" value="" onChange={(k) => set(k, {})} exclude={chosen.map(([k]) => k)} className="w-full max-w-md" />}
+    </section>
+  );
+}
+
+// B343: which sites and sources it takes events from, for a business with a pixel for each site.
+function Places({ d, edit, update }: { d: Destination; edit: boolean; update: (fn: (x: Destination) => void) => void }) {
+  const list = useSources().data;
+  if (!list) return null;
+  const sites = [...new Set(list.filter((s) => s.type === "browser").flatMap((s) => s.origins.map((o) => new URL(o).hostname.replace(/^www\./, ""))))];
+  const others = list.filter((s) => s.type !== "browser" && !s.cost && !s.page);
+  const here: [string, string][] = [...sites.map((s): [string, string] => [`site:${s}`, s]), ...others.map((s): [string, string] => [`source:${s.name}`, sourceName(s.name)])];
+  const gone = (d.from ?? []).filter((f) => !here.some(([k]) => k === f)).map((f): [string, string] => [f, f.replace(/^\w+:/, "")]);
+  if (here.length + gone.length < 2) return null;
+  const all = here.map(([k]) => k);
+  const on = d.from ?? all;
+  const set = (k: string, yes: boolean) =>
+    update((x) => {
+      const next = yes ? [...on, k] : on.filter((y) => y !== k);
+      if (all.every((y) => next.includes(y))) delete x.from;
+      else x.from = next;
+    });
+  return (
+    <section className="px-5 py-4">
+      <h2 className="font-semibold">Where from</h2>
+      <p className="mt-0.5 mb-3 text-sm text-muted-foreground">{d.from ? "Only what comes from these. A site or source you add later isn't ticked by itself." : "Everywhere. Untick what it shouldn't get, such as another site with its own account."}</p>
+      <ul className="grid gap-2" aria-label="Where from">
+        {[...here, ...gone].map(([k, label]) => (
+          <li key={k}>
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox checked={on.includes(k)} disabled={!edit || (on.length === 1 && on[0] === k)} onCheckedChange={(v) => set(k, v === true)} />
+              <span className="min-w-0 truncate">{label}</span>
+              {!here.some(([x]) => x === k) && <span className="text-muted-foreground">not here any more</span>}
+            </label>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

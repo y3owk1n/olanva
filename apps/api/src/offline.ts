@@ -54,11 +54,11 @@ export async function knownPeople(tx: Tx, ws: string, config: Config, events: So
 }
 
 // The ad tools that get an event like these, and how many are too old for each.
-export function adTools(deps: ApiDeps, config: Config, events: SourceEvent[], now: Date) {
+export function adTools(deps: ApiDeps, config: Config, events: SourceEvent[], now: Date, source: string) {
   return Object.entries(config.destinations).flatMap(([name, d]) => {
     const module = deps.catalogue[d.module];
     if (module?.category !== "ads" || !module.server) return [];
-    const going = events.filter((e) => "rule" in route(d, module, e));
+    const going = events.filter((e) => "rule" in route(d, module, e, { name: source, type: "connector" }));
     const old = going.filter((e) => e.timestamp && now.getTime() - Date.parse(e.timestamp) > maxAge(module, { ...e, context: { ...e.context } })).length;
     return going.length ? [{ destination: name, title: module.title, going: going.length, tooOld: old, needs: d.purposes }] : [];
   });

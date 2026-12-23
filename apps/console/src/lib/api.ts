@@ -94,6 +94,8 @@ export type Destination = {
   purposes: string[];
   enabled: boolean;
   events?: Record<string, Rule>;
+  // Only what comes from these, as site:shop.example or source:<name> (B343).
+  from?: string[];
 };
 // A property schema as the plan editor reads it. Other JSON Schema keywords are kept as they are.
 export type PropertySchema = { type?: string | string[]; [k: string]: unknown };
@@ -290,7 +292,7 @@ export type Delivery = {
 };
 export type EventDetail = { eventId: string; copies: { source: string; receivedAt: string; configVersion: number; profileId: string | null; body: Record<string, unknown> }[]; deliveries: Delivery[]; notSent: NotSent[] };
 // B234: a destination that took no copy, and why.
-export type NotSent = { destination: string; module: string; why: "off" | "not listed" | "warehouse" | "audiences" | "later"; reason: string };
+export type NotSent = { destination: string; module: string; why: "off" | "not listed" | "elsewhere" | "warehouse" | "audiences" | "later"; reason: string };
 
 export type Profile = {
   id: string;
@@ -367,6 +369,10 @@ export type Source = {
   module: string | null;
   connection: string | null;
   settings: Record<string, unknown>;
+  // What its order and customer ids begin with, when an earlier source numbers its own the same (B344).
+  apart: string | null;
+  // Nothing comes in from it since then, until it goes on (B345).
+  pausedAt: string | null;
   // B224: its last event in the past week, and how many in the last day.
   lastEventAt: string | null;
   lastDay: number;
@@ -379,6 +385,8 @@ export type Source = {
   ignore: string[];
   collector?: string | null;
 };
+// B342: what would change without a source.
+export type Removal = { lastDay: number; alone: string[]; alerts: string[]; tools: string[]; onPage: string[]; waits: string | null; keyed: boolean };
 // B342: one that brings nothing in any more. canReturn: whether it can go on as it was.
 export type RemovedSource = { id: string; name: string; type: Source["type"]; module: string | null; removedAt: string; canReturn: boolean };
 // A source connector in the catalogue, its settings as JSON Schema.
