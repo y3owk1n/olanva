@@ -1,10 +1,10 @@
+import { joinPeople, keepApart, splitPerson, type Split } from "@olanva/people";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { ID_TYPE } from "@olanva/config";
 import { events, sources, type Tx } from "@olanva/db";
 import { reportingCurrency } from "@olanva/insights";
-import { joinPeople, keepApart, splitPerson, type Split } from "@olanva/worker";
 import { audit } from "./audit.js";
 import { ApiError, need, type ApiDeps, type Env } from "./context.js";
 import { published } from "./drafts.js";

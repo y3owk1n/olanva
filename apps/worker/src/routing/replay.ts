@@ -1,3 +1,4 @@
+import { eventTime } from "@olanva/people";
 import { gunzipSync } from "node:zlib";
 import { GetObjectCommand, ListObjectsV2Command, type S3Client } from "@aws-sdk/client-s3";
 import { and, asc, eq, gte, inArray, lt, ne, sql } from "drizzle-orm";
@@ -8,7 +9,6 @@ import type { RawLogLine } from "@olanva/spec";
 import type { Clock } from "./clock.js";
 import { gate } from "./gate.js";
 import type { VersionCache } from "./versions.js";
-import { eventTime } from "./enrich.js";
 
 export type ReplayDeps = {
   db: Db;

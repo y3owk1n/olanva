@@ -24,6 +24,7 @@
     "@olanva/db": "workspace:*",
     "@olanva/insights": "workspace:*",
     "@olanva/intake": "workspace:*",
+    "@olanva/people": "workspace:*",
     "@olanva/plugin-kit": "workspace:*",
     "@olanva/plugins": "workspace:*",
     "@olanva/spec": "workspace:*",

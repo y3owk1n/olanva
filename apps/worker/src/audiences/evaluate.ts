@@ -1,9 +1,9 @@
+import { membersSql } from "@olanva/people";
 import { and, eq, notInArray, sql } from "drizzle-orm";
 import { audienceMembers, audienceState, inWorkspace, type Db } from "@olanva/db";
 import { reportingCurrency } from "@olanva/insights";
 import type { Clock } from "../routing/clock.js";
 import type { VersionCache } from "../routing/versions.js";
-import { membersSql } from "./rule.js";
 
 export type EvaluateDeps = { db: Db; versions: VersionCache; now: Clock };
 

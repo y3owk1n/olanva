@@ -1,3 +1,4 @@
+import { eventTime, fromProfiles, noBrowserConsent } from "@olanva/people";
 import { createHash } from "node:crypto";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { decryptSecrets, payloadFor } from "@olanva/config";
@@ -16,8 +17,6 @@ import {
 } from "@olanva/db";
 import { toolsOf } from "@olanva/plugins";
 import type { Clock } from "./clock.js";
-import { eventTime, fromProfiles } from "./enrich.js";
-import { noBrowserConsent } from "./profile.js";
 import type { VersionCache } from "./versions.js";
 
 const RETRY_FOR_MS = 24 * 3_600_000;

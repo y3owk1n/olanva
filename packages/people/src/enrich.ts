@@ -2,12 +2,7 @@ import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { DestinationModule, RoutedEvent } from "@olanva/plugin-kit";
 import { identifiers, profileClickIds, profiles, sources, type Tx } from "@olanva/db";
 import { offlineOf } from "@olanva/spec/standard";
-
-// When an event happened: its own time, else when it arrived.
-export function eventTime(body: Record<string, unknown>, receivedAt: Date): Date {
-  const at = Date.parse(String(body["timestamp"] ?? ""));
-  return Number.isNaN(at) ? receivedAt : new Date(at);
-}
+import { eventTime } from "./profile.js";
 
 // B185, B186, B363: what an event lacks and its profile knows, for the modules that ask. The
 // identifiers the vendor matches on, as a shopper gives an email once and buys later. The click id

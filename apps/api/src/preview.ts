@@ -1,3 +1,4 @@
+import { fromProfile } from "@olanva/people";
 import { desc, eq } from "drizzle-orm";
 import {
   comesFrom,
@@ -13,7 +14,6 @@ import {
 } from "@olanva/config";
 import type { Prepared } from "@olanva/plugin-kit";
 import { drafts, events, sources, type Tx } from "@olanva/db";
-import { fromProfile } from "@olanva/worker";
 import type { ApiDeps } from "./context.js";
 import { published } from "./drafts.js";
 

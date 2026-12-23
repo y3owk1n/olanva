@@ -1,3 +1,4 @@
+import { eventTime } from "@olanva/people";
 import { gunzipSync } from "node:zlib";
 import { GetObjectCommand, ListObjectsV2Command, type S3Client } from "@aws-sdk/client-s3";
 import { and, asc, eq, inArray, lte, sql } from "drizzle-orm";
@@ -28,7 +29,6 @@ import {
 import type { RawLogLine } from "@olanva/spec";
 import { children } from "./rawlog.js";
 import type { Clock } from "./routing/clock.js";
-import { eventTime } from "./routing/enrich.js";
 import { gate } from "./routing/gate.js";
 import type { VersionCache } from "./routing/versions.js";
 import { destinationSettings } from "./settings.js";

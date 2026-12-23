@@ -1,3 +1,4 @@
+import { Known, countable, eventTime, learn, links, noBrowserConsent, rowOf, traitsIn } from "@olanva/people";
 import { randomUUID } from "node:crypto";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import {
@@ -13,8 +14,6 @@ import {
 } from "@olanva/config";
 import { deliveries, events, idHash, identifiers, sourceDays, suppressed, type Tx } from "@olanva/db";
 import { keepVisits, type Seen } from "@olanva/insights";
-import { Known } from "./known.js";
-import { countable, eventTime, learn, links, noBrowserConsent, rowOf, traitsIn } from "./profile.js";
 import { orderId, type Body, type NewDelivery, type RouterDeps, type Row, type RouterSource } from "./router.js";
 
 // Routes many events of one workspace with a few statements, where each needs no more than its own
