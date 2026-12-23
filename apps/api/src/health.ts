@@ -4,7 +4,7 @@ import { type Tx, cspReports, deliveries, events, violations, workspaces } from 
 import { and, asc, eq, gte, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { type ApiDeps, type Env, answer } from "./context.js";
-import { published } from "./drafts.js";
+import { published } from "./published.js";
 import { timeZone } from "./insights.js";
 import { SKIP_WORDS, statusLabel } from "./status-words.js";
 

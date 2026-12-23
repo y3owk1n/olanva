@@ -8,7 +8,7 @@ import { audienceMembers, audienceState, audienceSyncs, drafts, traitQueryState 
 import { body } from "./body.js";
 import { answer, ApiError, need, type ApiDeps, type Env } from "./context.js";
 import { reportingCurrency } from "@olanva/insights";
-import { published } from "./drafts.js";
+import { published } from "./published.js";
 import { labels } from "./profiles.js";
 
 // The longest window a rule names, anywhere in it.

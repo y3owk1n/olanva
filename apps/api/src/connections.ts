@@ -2,7 +2,7 @@
 import type { Connection } from "@olanva/api-types";
 import { connectors } from "@olanva/catalogue";
 import { decryptSecrets, encryptSecrets, hint } from "@olanva/config";
-import { connections, sources } from "@olanva/db";
+import { connections, sources, savedConnection } from "@olanva/db";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -10,7 +10,8 @@ import { audit } from "./audit.js";
 import { needTool } from "./availability.js";
 import { body } from "./body.js";
 import { answer, type ApiDeps, ApiError, type Env, need } from "./context.js";
-import { draftView, published } from "./drafts.js";
+import { draftView } from "./drafts.js";
+import { published } from "./published.js";
 
 export function connectionRoutes(deps: ApiDeps) {
   const w = new Hono<Env>();
@@ -74,16 +75,7 @@ export function connectionRoutes(deps: ApiDeps) {
         );
       let secrets = b.secrets;
       if (b.copyFrom) {
-        const [from] = await tx
-          .select()
-          .from(connections)
-          .where(
-            and(
-              eq(connections.workspaceId, m.workspaceId),
-              eq(connections.name, b.copyFrom),
-              isNull(connections.deletedAt),
-            ),
-          );
+        const from = await savedConnection(tx, m.workspaceId, b.copyFrom);
         if (!from || from.module !== b.module)
           throw new ApiError(400, `no ${module.title} connection named ${b.copyFrom}`);
         secrets = { ...decryptSecrets(deps.secretKey, from.secrets), ...b.secrets };

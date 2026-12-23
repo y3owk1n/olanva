@@ -1,3 +1,4 @@
+import { logged } from "./security-log.js";
 import type { Account, LogEntry, LogStream } from "@olanva/api-types";
 import { randomBytes } from "node:crypto";
 import { desc, eq, lt, sql } from "drizzle-orm";
@@ -14,27 +15,6 @@ import { fromDirectory } from "./directory.js";
 import { counted, ipOf, tries, type Counted } from "./guard.js";
 
 // Who may use this install, and what was done to it (B296 to B300).
-
-export async function logged(
-  tx: Tx,
-  e: {
-    at: Date;
-    actor: string | null;
-    action: string;
-    target?: string | null;
-    ip?: string | undefined;
-    detail?: Record<string, unknown> | undefined;
-  },
-): Promise<void> {
-  await tx.insert(securityLog).values({
-    at: e.at,
-    actor: e.actor,
-    action: e.action,
-    target: e.target ?? null,
-    ip: e.ip ?? null,
-    detail: e.detail ?? null,
-  });
-}
 
 const PASSWORD = "credential";
 const PENDING = /(?:^|;\s*)[^=;]*two_factor=([^;]+)/;

@@ -1,4 +1,5 @@
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { published, versionConfig } from "./published.js";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   applyItems,
@@ -20,27 +21,6 @@ import { audit } from "./audit.js";
 import { keptFrom, notHere } from "./availability.js";
 import { asks, rulesFor, stricter, unasked } from "./rules.js";
 import { ApiError, type Actor, type ApiDeps } from "./context.js";
-
-type Published = { version: number; config: Config };
-
-export async function published(tx: Tx, ws: string): Promise<Published> {
-  const [v] = await tx
-    .select()
-    .from(configVersions)
-    .where(eq(configVersions.workspaceId, ws))
-    .orderBy(desc(configVersions.version))
-    .limit(1);
-  return v ? { version: v.version, config: configSchema.parse(v.body) } : { version: 0, config: EMPTY_CONFIG };
-}
-
-export async function versionConfig(tx: Tx, ws: string, version: number): Promise<Config | undefined> {
-  if (version === 0) return EMPTY_CONFIG;
-  const [v] = await tx
-    .select()
-    .from(configVersions)
-    .where(and(eq(configVersions.workspaceId, ws), eq(configVersions.version, version)));
-  return v ? configSchema.parse(v.body) : undefined;
-}
 
 async function emails(tx: Tx, ids: string[]): Promise<Map<string, string>> {
   if (ids.length === 0) return new Map();

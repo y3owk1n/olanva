@@ -15,7 +15,7 @@ import {
 import type { Prepared } from "@olanva/plugin-kit";
 import { drafts, events, sources, type Tx } from "@olanva/db";
 import type { ApiDeps } from "./context.js";
-import { published } from "./drafts.js";
+import { published } from "./published.js";
 
 const SHOWN = 100;
 // The recent events searched for matches, newest first.

@@ -8,7 +8,7 @@ import { reportingCurrency } from "@olanva/insights";
 import { audit } from "./audit.js";
 import { body } from "./body.js";
 import { answer, ApiError, need, type ApiDeps, type Env } from "./context.js";
-import { published } from "./drafts.js";
+import { published } from "./published.js";
 
 const KNOWN = new Set(Intl.supportedValuesOf("currency"));
 export const CURRENCY = z

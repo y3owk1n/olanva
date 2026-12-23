@@ -8,12 +8,12 @@ import {
   adSplits,
   alertRules,
   asSystem,
-  connections,
   hashSecret,
   newSecret,
   newWriteKey,
   sourceRejections,
   sources,
+  savedConnection,
 } from "@olanva/db";
 import { snippet } from "@olanva/recipes";
 import { and, asc, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
@@ -23,7 +23,8 @@ import { audit } from "./audit.js";
 import { needTool } from "./availability.js";
 import { body } from "./body.js";
 import { answer, type ApiDeps, ApiError, type Env, need } from "./context.js";
-import { draftView, published } from "./drafts.js";
+import { draftView } from "./drafts.js";
+import { published } from "./published.js";
 import { CURRENCY, chargesIn } from "./money.js";
 import { canReturn, connectionFor, forget, parseSettings, removal, waitsFor } from "./sources.js";
 
@@ -244,16 +245,7 @@ export function sourceSetupRoutes(deps: ApiDeps) {
             400,
             `${connector.title} has to be told this Olanva's address, and it doesn't know its own. Ask whoever runs it to set OLANVA_COLLECTOR_URL`,
           );
-        const [conn] = await tx
-          .select()
-          .from(connections)
-          .where(
-            and(
-              eq(connections.workspaceId, m.workspaceId),
-              eq(connections.name, b.connection ?? ""),
-              isNull(connections.deletedAt),
-            ),
-          );
+        const conn = await savedConnection(tx, m.workspaceId, b.connection);
         try {
           await connector.subscribe({
             url: `${deps.collectorUrl.replace(/\/$/, "")}/v1/hooks/${r[0]!.id}`,

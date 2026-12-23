@@ -3,7 +3,8 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { asSystem, groupDirectory, groupMembers, ROLES, workspaceGroups, workspaces, type Tx } from "@olanva/db";
-import { csv, logged } from "./accounts.js";
+import { csv } from "./accounts.js";
+import { logged } from "./security-log.js";
 import { body } from "./body.js";
 import { answer, ApiError, type ApiDeps, type Env } from "./context.js";
 

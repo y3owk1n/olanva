@@ -6,7 +6,7 @@ import { connectors } from "@olanva/catalogue";
 import { alertRules, alerts, audienceSyncs, connections, sources, warehouseState, type Tx } from "@olanva/db";
 import { fromFile } from "@olanva/insights";
 import type { ApiDeps, Env } from "./context.js";
-import { published } from "./drafts.js";
+import { published } from "./published.js";
 
 const DAY = 86_400_000;
 // Time enough to make a new key, and close enough to act on.

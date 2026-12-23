@@ -6,7 +6,7 @@ import { z } from "zod";
 import { audit } from "./audit.js";
 import { body } from "./body.js";
 import { type ApiDeps, ApiError, type Env, answer, need } from "./context.js";
-import { published } from "./drafts.js";
+import { published } from "./published.js";
 
 // Sending again what failed, or what came in a range of time.
 export function replayRoutes(deps: ApiDeps) {

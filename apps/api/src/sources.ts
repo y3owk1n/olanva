@@ -3,10 +3,20 @@ import { and, desc, eq, gte, isNull, ne, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { encryptSecrets, siteOf, type Config } from "@olanva/config";
-import { alertRules, connections, sourceDays, sourceRejections, sources, sourceState, type Tx } from "@olanva/db";
+import {
+  alertRules,
+  connections,
+  sourceDays,
+  sourceRejections,
+  sources,
+  sourceState,
+  type Tx,
+  savedConnection,
+} from "@olanva/db";
 import { connectors } from "@olanva/catalogue";
 import type { SourceModule } from "@olanva/plugin-kit";
-import { draftView, published } from "./drafts.js";
+import { draftView } from "./drafts.js";
+import { published } from "./published.js";
 import { answer, ApiError, need, type ApiDeps, type Env } from "./context.js";
 
 // A connector's settings, with the first problem in words.
@@ -29,10 +39,7 @@ export async function connectionFor(
   if (!module.secrets.length) return null;
   if (!name)
     throw new ApiError(400, `a ${module.title} source needs a connection with its ${module.secrets.join(", ")}`);
-  const [conn] = await tx
-    .select({ module: connections.module })
-    .from(connections)
-    .where(and(eq(connections.workspaceId, ws), eq(connections.name, name), isNull(connections.deletedAt)));
+  const conn = await savedConnection(tx, ws, name);
   if (!conn || conn.module !== module.name) throw new ApiError(400, `no ${module.title} connection named ${name}`);
   return name;
 }

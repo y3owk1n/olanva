@@ -10,7 +10,7 @@ import { STANDARD_EVENTS } from "@olanva/spec";
 import { audit } from "./audit.js";
 import { body } from "./body.js";
 import { answer, need, type ApiDeps, type Env } from "./context.js";
-import { published } from "./drafts.js";
+import { published } from "./published.js";
 
 const HOUR = 3_600_000;
 const LINK_DAYS = 7;

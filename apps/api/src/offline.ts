@@ -8,7 +8,7 @@ import { deliveries, identifiers, imports, profileClickIds, profiles, type Tx } 
 import { maxAge, type SourceEvent } from "@olanva/plugin-kit";
 import { paidIn, reportingCurrency, WHEN } from "@olanva/insights";
 import type { ApiDeps, Env } from "./context.js";
-import { published } from "./drafts.js";
+import { published } from "./published.js";
 
 const DAY = 86_400_000;
 // How long ad platforms remember a click.

@@ -3,10 +3,10 @@ import { Hono, type Context } from "hono";
 import { z } from "zod";
 import type { Config, ConfigIssue } from "@olanva/config";
 import { asSystem, instanceSettings, workspaceGroups, workspaces, type Rules, type Tx } from "@olanva/db";
-import { logged } from "./accounts.js";
+import { logged } from "./security-log.js";
 import { body } from "./body.js";
 import { ApiError, type ApiDeps, type Env } from "./context.js";
-import { published } from "./drafts.js";
+import { published } from "./published.js";
 
 // B312: what a company asks of every workspace, or of a group's. Where both say something, the
 // stricter counts, and a workspace may always be stricter itself.

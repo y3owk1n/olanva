@@ -20,7 +20,7 @@ import {
   type Manifest,
   type Permission,
 } from "@olanva/plugins";
-import { logged } from "./accounts.js";
+import { logged } from "./security-log.js";
 import { audit } from "./audit.js";
 import { body } from "./body.js";
 import { answer, ApiError, type ApiDeps, type Env } from "./context.js";

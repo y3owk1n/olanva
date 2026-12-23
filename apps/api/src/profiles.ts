@@ -19,7 +19,7 @@ import {
 } from "@olanva/db";
 import { answer, ApiError, need, type ApiDeps, type Env } from "./context.js";
 import { channelOf, happened, reportingCurrency } from "@olanva/insights";
-import { published } from "./drafts.js";
+import { published } from "./published.js";
 
 // What to call each profile: its name trait, email, phone and user id, in the order given.
 export async function labels(tx: Tx, ws: string, ids: string[]) {

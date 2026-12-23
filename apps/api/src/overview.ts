@@ -5,7 +5,8 @@ import { Hono } from "hono";
 import { access, alerts, asSystem, plugins, sources } from "@olanva/db";
 import { toolsOf } from "@olanva/plugins";
 import type { ApiDeps, Env } from "./context.js";
-import { draftView, published } from "./drafts.js";
+import { draftView } from "./drafts.js";
+import { published } from "./published.js";
 
 const HOUR = 3_600_000;
 

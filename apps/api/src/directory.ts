@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { SSO } from "@olanva/auth";
 import { asSystem, directoryPeople } from "@olanva/db";
 import type { ApiDeps } from "./context.js";
-import { logged } from "./accounts.js";
+import { logged } from "./security-log.js";
 
 export const lasts = (deps: ApiDeps) => (deps.sessionHours ?? 168) * 3_600_000;
 

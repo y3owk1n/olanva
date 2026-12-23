@@ -8,7 +8,7 @@ import { events, sources, type Tx } from "@olanva/db";
 import { reportingCurrency } from "@olanva/insights";
 import { audit } from "./audit.js";
 import { answer, ApiError, need, type ApiDeps, type Env } from "./context.js";
-import { published } from "./drafts.js";
+import { published } from "./published.js";
 import { body } from "./body.js";
 import { kept, labels, MONEY } from "./profiles.js";
 

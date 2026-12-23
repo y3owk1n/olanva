@@ -1,12 +1,12 @@
 import { fromProfile } from "@olanva/people";
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { configSchema, decryptSecrets, payloadFor } from "@olanva/config";
-import { connections, drafts, events, sources, type Tx } from "@olanva/db";
+import { drafts, events, sources, type Tx, savedConnection } from "@olanva/db";
 import { uuidv7 } from "@olanva/ids";
 import { audit } from "./audit.js";
 import { ApiError, type Actor, type ApiDeps } from "./context.js";
-import { published } from "./drafts.js";
+import { published } from "./published.js";
 
 export const testSchema = z.object({
   // Events to send again. Without them, the five most recent the destination takes.
@@ -25,12 +25,7 @@ async function draftDestination(deps: ApiDeps, tx: Tx, ws: string, name: string)
   if (!module?.server) throw new ApiError(400, `no destination module ${dest.module}`);
   let secrets: Record<string, string> = {};
   if (dest.connection) {
-    const [conn] = await tx
-      .select()
-      .from(connections)
-      .where(
-        and(eq(connections.workspaceId, ws), eq(connections.name, dest.connection), isNull(connections.deletedAt)),
-      );
+    const conn = await savedConnection(tx, ws, dest.connection);
     if (!conn) throw new ApiError(400, `connection ${dest.connection} is missing`);
     secrets = decryptSecrets(deps.secretKey, conn.secrets);
   }

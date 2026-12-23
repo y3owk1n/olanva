@@ -9,7 +9,7 @@ import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import { stillIn } from "./actor.js";
 import { type ApiDeps, ApiError, type Env, answer } from "./context.js";
-import { published, versionConfig } from "./drafts.js";
+import { published, versionConfig } from "./published.js";
 import { labels } from "./profiles.js";
 import { SKIP_WORDS, statusLabel } from "./status-words.js";
 

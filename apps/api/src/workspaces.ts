@@ -5,7 +5,8 @@ import { access, asSystem, members, workspaceGroups, workspaces } from "@olanva/
 import { asc, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
-import { logged, owesTwoStep } from "./accounts.js";
+import { owesTwoStep } from "./accounts.js";
+import { logged } from "./security-log.js";
 import { body } from "./body.js";
 import { answer, type ApiDeps, ApiError, type Env } from "./context.js";
 import { CURRENCY } from "./money.js";
