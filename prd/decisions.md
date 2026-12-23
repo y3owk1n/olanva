@@ -1306,9 +1306,7 @@ agency's one technical person has an hour, and the easiest tool to install wins 
 share no path, so one address serves both and Caddy comes along to get its certificate. Either can still
 have its own address or proxy.
 
-The installer is a shell script that writes one file and starts Compose, so what it does can be read
-in a minute and undone by hand. It is run from the code beside it. A line that pipes a script from the web
-waits until there is a published image and a public repo to point at.
+How it is installed is D78 now.
 
 ## D68. A chat can be how someone arrived
 
@@ -1459,3 +1457,32 @@ has to remember it. A marketer would find little in it, so what they would notic
 
 It comes with the image, so the console asks nobody what is new and shows only what that install has. It
 goes by date, as a version means nothing to a marketer and isn't known when the line is written.
+
+## D78. It installs from a Compose file, with no script
+
+A script was there because Olanva left five keys, a proxy's file and the first admin to whoever installed
+it. Now it does those itself, so nothing is left for a script to do. A Compose file is also what people know how
+to read, change and hand to Portainer or Coolify. Immich, Authentik, Plausible and Umami do the same.
+
+The keys live in a volume of their own, apart from the data they open, and a command prints them for a
+backup. Bundled databases often come with a fixed password, as they have no open port. This one holds
+customers, so it gets its own.
+
+The first account is made in the browser, as that is where people expect it. A page open to whoever comes
+first could be claimed by a stranger, so it wants a code from the server's logs. The code is worked out from the
+install's own secret. Nothing has to be stored or cleaned up.
+
+A release is a draft until its image is built, so the newest one can always be installed.
+
+## D79. The database changes in a step of its own, before the new version
+
+Medusa and most others run migrations as a step before the start, never as each process boots, and so did we.
+What was missing is what happens when it goes wrong. Everything new goes in as one transaction. Compose
+starts the rest only after it, so a failure leaves the old version running on the old database.
+
+The old version works on the new database for a moment on every upgrade. So a migration only adds, and what
+the code stopped using goes a release later. The checks upgrade the last release while orders come in, as a rule
+nobody tries is not kept.
+
+There is no way down. Undoing a change loses what was written since, so going back is a restored backup, and an
+older version says so instead of starting.

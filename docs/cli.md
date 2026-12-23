@@ -1,6 +1,6 @@
 # Command line
 
-`olanva` comes with the image. Run it from `deploy/`:
+`olanva` comes with the image. Run it where your `compose.yaml` is:
 
 ```sh
 docker compose run --rm setup cli <command>
@@ -10,11 +10,11 @@ Add `--json` for output a script can read.
 
 ## On the server
 
-These talk to the database, so they work only where `deploy/.env` is.
+These talk to the database, so they work only where Olanva runs.
 
 | Command                                                                                                                    | What it does                                                                                                                                                                        |
 | -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `admin create --email <email>`                                                                                             | Makes an admin and prints a password once                                                                                                                                           |
+| `admin create --email <email>`                                                                                             | Makes an admin and prints a password once. The first one is made in the browser                                                                                                     |
 | `workspace create <name> [--owner <email>] [--kind shop\|leads\|both] [--buyers people\|companies\|both] [--currency USD]` | Makes a workspace. Name an owner, or nobody can see it. The kind is how it sells: online, through leads, or both. The buyers are who buys. The currency is what its reports are in. |
 | `source create --workspace <id> --name <name> --type browser --origin <url>`                                               | Adds a site and prints its key. Use `--type server` for a server.                                                                                                                   |
 | `tail [--workspace <id>] [--event <name>]`                                                                                 | Prints events as they arrive                                                                                                                                                        |

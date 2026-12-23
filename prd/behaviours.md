@@ -772,6 +772,14 @@ payload a destination module produces. The tag is the build order step in
   latest first, with a link to the page it is on for those who have that page. A dot on the
   account says there is something this browser hasn't shown, until it is opened. The first
   visit has none. It says which version runs and links to its release, and asks no other server.
+- B384 [12] While nobody has an account, a new install shows a page that makes the first one, an
+  admin. It asks for a code that only the server's logs have, counts wrong tries, and closes
+  for good once an account exists.
+- B385 [12] An install makes its own passwords and keys on the first start and keeps them. One that is
+  set is used, and kept from then on. When a key can't open what is saved, the start stops and says so.
+- B386 [12] An upgrade changes the database in one step, all or nothing, before the new version starts and
+  while the one before still collects. When it can't, the one before goes on. Two at once take turns,
+  a busy table is waited for without holding others up, and an older version refuses a newer database.
 - B306 [12] An admin puts workspaces in a group, such as a brand, a region or a client. A
   role on the group is that role in each of its workspaces, and in one added later. A role
   given in a workspace itself wins there, save that a group's owner is an owner in all of it
@@ -908,9 +916,8 @@ payload a destination module produces. The tag is the build order step in
   id, with its click id and what identifies the person hashed. One event it refuses holds back no
   other. Its ads' costs are read as the other platforms' are, and a click on one is a paid visit,
   where a link in an answer isn't.
-- B352 [12] One command installs Olanva on a server with Docker: it makes the keys, starts everything
-  behind HTTPS on one address and makes the first admin. Run again it keeps every setting and brings
-  what runs up to date. It touches nothing of another project's, and says what to fix when it stops.
+- B352 [12] One Compose file installs Olanva on a server with Docker, behind HTTPS on one address, and
+  a newer one in its place upgrades it. With no settings it runs for that machine only.
 - B354 [12] With WhatsApp Business connected, a message carrying a site's code becomes that visit's lead
   by itself, once, whether it is also added by hand or sent twice. Its address answers Meta's check only
   with the right word, and takes only what Meta signed. What people write is never kept, and a chat

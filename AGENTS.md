@@ -23,6 +23,8 @@ marketer (D41).
 - Never add amounts in two currencies.
 - A new workspace table needs row-level security. Add `SELECT ol_isolate('its_name');` to its
   migration by hand.
+- A migration must leave the version before it working, as that one runs until the new one starts. Take a
+  column away a release after the code stops using it (D79).
 - A report never reads an event's `body` for a time, an amount or a currency. `happened`, `paid`,
   `paid_in` and `cost` are columns of it (D74).
 - Queries in one transaction run one after another. `Promise.all` on a `tx` breaks with the next

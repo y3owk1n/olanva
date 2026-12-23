@@ -22,12 +22,12 @@ body:
     id: version
     attributes:
       label: Which version?
-      description: "`docker compose images api` in `deploy/` shows it. From source, give the commit."
+      description: "It is under What's new in the account menu, and `docker compose images api` shows it. From source, give the commit."
     validations:
       required: true
   - type: textarea
     id: logs
     attributes:
       label: What did the logs say?
-      description: "`docker compose logs --tail 100 api ingest worker` in `deploy/`. They can hold personal details, so read them first."
+      description: "`docker compose logs --tail 100 setup api ingest worker`. They can hold personal details, so read them first."
       render: text
