@@ -38,11 +38,21 @@ test("B26 the server SDK runs unchanged in Node, Bun, Deno and Cloudflare Worker
   const dir = await mkdtemp(join(tmpdir(), "ol-runtimes-"));
   const ids: Record<string, string[]> = {};
 
+  // Not everyone has the others, so on a machine of one's own they are left out and said to be.
+  const here = async (cmd: string) =>
+    run(cmd, ["--version"]).then(
+      () => true,
+      () => false,
+    );
   for (const [runtime, cmd] of [
     ["node", ["node"]],
     ["bun", ["bun", "run"]],
     ["deno", ["deno", "run", "--allow-net", "--allow-read"]],
   ] as const) {
+    if (!process.env["CI"] && !(await here(cmd[0]))) {
+      console.warn(`${runtime} isn't installed, so the server SDK was not tried in it`);
+      continue;
+    }
     const file = join(dir, `${runtime}.mjs`);
     await writeFile(file, `${probe(runtime, dist)}\nconsole.log(JSON.stringify(await main()));\n`);
     const { stdout } = await run(cmd[0], [...cmd.slice(1), file]);
