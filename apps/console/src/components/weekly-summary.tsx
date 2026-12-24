@@ -24,6 +24,7 @@ import { ago } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useAsked } from "@/lib/asked";
 import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
+import { lost } from "@/lib/missing";
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const CHAT = { slack: "Slack", discord: "Discord" };
@@ -74,7 +75,7 @@ export function WeeklySummary() {
               <DialogTitle>Weekly summary</DialogTitle>
               <DialogDescription>Last week&apos;s numbers, sent to where you already are.</DialogDescription>
             </DialogHeader>
-            {q.error ? (
+            {lost(q) ? (
               <Failed error={q.error} retry={() => q.refetch()} />
             ) : q.data ? (
               <Setup key={String(!!on)} saved={on ?? null} />

@@ -44,6 +44,7 @@ import { Wordmark } from "./brand";
 import { DraftBar } from "./draft-bar";
 import { Find, FindButton } from "./find";
 import { NAV, pagesOf, type Item } from "./nav";
+import { lost } from "@/lib/missing";
 
 export function Shell() {
   const { ws: id } = useParams();
@@ -54,7 +55,7 @@ export function Shell() {
   const [finding, setFinding] = useState(false);
 
   if (me.error instanceof ApiFailure && me.error.status === 401) return <Navigate to="/sign-in" replace />;
-  const failed = me.error ?? list.error;
+  const failed = lost(me, list);
   if (failed)
     return (
       <main className="p-10">

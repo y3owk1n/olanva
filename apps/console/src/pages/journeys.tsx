@@ -29,6 +29,7 @@ import { Card } from "@/components/card";
 import { CreditPicker } from "@/components/credit-picker";
 import { NothingYet } from "@/components/nothing-yet";
 import { RangePicker } from "@/components/range-picker";
+import { lost } from "@/lib/missing";
 
 // B248: the way from arriving to buying, and where people leave it.
 export function JourneysPage() {
@@ -36,7 +37,7 @@ export function JourneysPage() {
   const { days, model, steps, view, set } = useRange(ws.kind === "leads" ? "90" : "30");
   const q = useJourneys(days, model, steps, view);
   const [channel, setChannel] = useState<string>();
-  if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
+  if (lost(q)) return <Failed error={q.error} retry={() => q.refetch()} />;
   const j = q.data;
 
   return (

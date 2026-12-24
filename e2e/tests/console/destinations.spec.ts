@@ -704,3 +704,32 @@ test("B402 a page claims nothing before it is read, and says when a part of it c
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(said).toBeHidden();
 });
+
+test("B402 an open page and what is typed in it stay when a later read fails", async ({ page }) => {
+  const mia = await app.user("Mia");
+  const ws = await app.workspace("Blip shop", [[mia, "owner"]]);
+  await signIn(page, mia);
+  await page.clock.install();
+  await page.goto(`${app.url}/w/${ws}/settings`);
+  const name = page.getByRole("main").getByLabel("Name");
+  await name.fill("Half ty");
+
+  // Coming back to the tab reads everything again, and the server is away.
+  let failed = 0;
+  await page.route("**/api/v1/**", async (route) => {
+    if (route.request().url().endsWith("/workspaces")) failed++;
+    await route.fulfill({ status: 500, json: {} });
+  });
+  await page.clock.fastForward(10_000);
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange", { bubbles: true })));
+  // The first try and two more.
+  await expect
+    .poll(async () => {
+      await page.clock.fastForward(3_000);
+      return failed;
+    })
+    .toBeGreaterThan(2);
+  await page.clock.fastForward(1_000);
+  await expect(page.getByText(/couldn't load/)).toBeHidden();
+  await expect(name).toHaveValue("Half ty");
+});

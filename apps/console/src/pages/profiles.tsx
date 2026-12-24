@@ -21,6 +21,7 @@ import { did, money } from "@/lib/insights";
 import { cn } from "@/lib/utils";
 import { can, Failed, FailedPart, showError, useWorkspace } from "@/lib/workspace";
 import { useMatchingPage } from "@/lib/matching";
+import { lost } from "@/lib/missing";
 
 const ID_ORDER = ["email", "phone", "user_id"];
 const words = (k: string) =>
@@ -164,7 +165,7 @@ export function Profiles() {
         )}
       </div>
       {!q && <Twice />}
-      {people.error ? (
+      {lost(people) ? (
         <Failed error={people.error} retry={() => people.refetch()} />
       ) : !list ? (
         <Skeleton className="h-96 rounded-xl" />
@@ -296,7 +297,7 @@ export function ProfileView() {
         </Link>
       </>
     );
-  if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
+  if (lost(q)) return <Failed error={q.error} retry={() => q.refetch()} />;
   const p = q.data;
   if (!p) return null;
   const name = nameOf(p);

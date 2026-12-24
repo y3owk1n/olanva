@@ -31,6 +31,7 @@ import { type Stage, type Tracked, means, ruleId, track } from "@/lib/tracking";
 import { ruleName } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Failed, can, useDraft, useWorkspace } from "@/lib/workspace";
+import { lost } from "@/lib/missing";
 
 const STAGE: Record<Stage, { icon: LucideIcon; tone: string; text: (t: Tracked) => string; next?: string }> = {
   missing: {
@@ -59,8 +60,8 @@ export function TrackingPage() {
   const [params, setParams] = useSearchParams();
   const [adding, setAdding] = useAsked("track");
   const edit = can(ws, "edit");
-  if (draft.error) return <Failed error={draft.error} retry={() => draft.refetch()} />;
-  if (known.error) return <Failed error={known.error} retry={() => known.refetch()} />;
+  if (lost(draft)) return <Failed error={draft.error} retry={() => draft.refetch()} />;
+  if (lost(known)) return <Failed error={known.error} retry={() => known.refetch()} />;
   if (!draft.data || !known.data) return null;
   const d = draft.data;
   const plan = d.config.plan;

@@ -35,6 +35,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { call, get } from "@/lib/api";
 import { ago, plural, when } from "@/lib/format";
 import { Failed, showError, useMe } from "@/lib/workspace";
+import { lost } from "@/lib/missing";
 
 // B299, B300: who can use this Olanva, and what was done to it. For whoever runs it.
 export function Accounts() {
@@ -88,7 +89,7 @@ function People({ me }: { me: string }) {
     }
     await qc.invalidateQueries({ queryKey: ["accounts"] });
   };
-  if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
+  if (lost(q)) return <Failed error={q.error} retry={() => q.refetch()} />;
   if (!q.data) return null;
   const without = q.data.accounts.filter((a) => a.enabled && a.password && !a.twoStep).length;
   return (
@@ -381,7 +382,7 @@ function Log() {
       get<{ entries: Entry[]; next: string | null }>(`/security-log${pageParam && `?before=${pageParam}`}`),
     getNextPageParam: (p) => p.next,
   });
-  if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
+  if (lost(q)) return <Failed error={q.error} retry={() => q.refetch()} />;
   const entries = q.data?.pages.flatMap((p) => p.entries) ?? [];
   return (
     <div className="grid gap-4">

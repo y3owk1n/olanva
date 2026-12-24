@@ -10,6 +10,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { plural } from "@/lib/format";
 import { money, useEachAd, type Model, type Performance, type Spend } from "@/lib/insights";
 import { FailedPart } from "@/lib/workspace";
+import { lost } from "@/lib/missing";
 
 // The days and the credit the page is showing.
 export type Asked = { days: string; model: Model };
@@ -38,7 +39,7 @@ function Ads({ r, p, asked }: { r: Campaign; p: Performance; asked: Asked }) {
   const q = useEachAd(r, asked.days, asked.model, p.kind);
   const [by, setBy] = useState<"ad" | "group">("ad");
   const [all, setAll] = useState(false);
-  if (q.error)
+  if (lost(q))
     return (
       <p className="mt-3">
         <FailedPart error={q.error}>Its ads couldn&apos;t be counted just now.</FailedPart>

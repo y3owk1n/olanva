@@ -47,6 +47,7 @@ import {
 } from "@/lib/insights";
 import { cn } from "@/lib/utils";
 import { Failed, can, useWorkspace } from "@/lib/workspace";
+import { lost } from "@/lib/missing";
 
 // B246, B247: how sales are doing and where they come from.
 export function PerformancePage() {
@@ -56,7 +57,7 @@ export function PerformancePage() {
   const narrowed = Object.keys(only).length > 0;
   const helped = useHelped(days, model, view, only);
   const notes = useNotes(q.data?.from).data ?? [];
-  if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
+  if (lost(q)) return <Failed error={q.error} retry={() => q.refetch()} />;
   const p = q.data;
   return (
     <>

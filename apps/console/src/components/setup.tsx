@@ -19,6 +19,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { call, get, type Setup, type SetupLeft, type SetupPart } from "@/lib/api";
 import { itemLabel, plural } from "@/lib/format";
 import { can, useWorkspace } from "@/lib/workspace";
+import { SAYS_IT } from "@/lib/missing";
 
 // B292: one client's setup, to start another from.
 
@@ -177,6 +178,7 @@ function SaveSetup() {
   const [parts, setParts] = useState<SetupPart[]>();
   const [busy, setBusy] = useState(false);
   const q = useQuery({
+    ...SAYS_IT,
     queryKey: ["setup", path],
     queryFn: () => get<{ setup: Setup; left: SetupLeft[] }>(`${path}/setup`),
     enabled: open,

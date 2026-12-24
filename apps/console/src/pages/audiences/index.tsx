@@ -37,6 +37,7 @@ import { toLines } from "@/pages/audiences/lines";
 import { Members } from "@/pages/audiences/members";
 import { Properties } from "@/pages/audiences/properties";
 import { TraitQueries } from "@/pages/audiences/trait-queries";
+import { lost } from "@/lib/missing";
 
 export function AudiencesPage() {
   const { ws, path } = useWorkspace();
@@ -62,7 +63,7 @@ export function AudiencesPage() {
   }, [did, params, setBuilding, setParams]);
   const edit = can(ws, "edit");
   const reports = useMoney().data?.currency ?? null;
-  if (draft.error) return <Failed error={draft.error} retry={() => draft.refetch()} />;
+  if (lost(draft)) return <Failed error={draft.error} retry={() => draft.refetch()} />;
   if (!draft.data) return null;
   const { config } = draft.data;
   const audiences = config.audiences ?? {};

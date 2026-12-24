@@ -30,6 +30,7 @@ import { BLANK, type Draft, type FieldRow, type Holds, fromExample, fromFile, na
 import { CATEGORY } from "@/lib/tools";
 import { cn } from "@/lib/utils";
 import { showError, useMe } from "@/lib/workspace";
+import { SAYS_IT } from "@/lib/missing";
 
 const GROUPS = [...new Set(VALUES.map((v) => v.group))];
 
@@ -42,6 +43,7 @@ export function ToolMaker() {
   const [params] = useSearchParams();
   const editing = params.get("edit");
   const file = useQuery({
+    ...SAYS_IT,
     queryKey: ["tool-file", editing],
     queryFn: async () => toolFileSchema.parse(JSON.parse(await readFile(editing!))),
     enabled: !!editing,

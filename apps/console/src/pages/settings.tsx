@@ -31,6 +31,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { type ApiKey, type MemberRow, type Workspace, call, get } from "@/lib/api";
 import { ago } from "@/lib/format";
 import { Failed, can, showError, useWorkspace } from "@/lib/workspace";
+import { lost } from "@/lib/missing";
 
 export function Settings() {
   const [params, setParams] = useSearchParams();
@@ -160,7 +161,7 @@ function Members() {
   const save = (g: Given) => tell(() => call("PUT", `${path}/members`, g));
   return (
     <Section id="people" title="People" action={owner && <AddPerson place="this workspace" save={save} />}>
-      {q.error && <Failed error={q.error} retry={() => q.refetch()} />}
+      {lost(q) && <Failed error={q.error} retry={() => q.refetch()} />}
       <AccessList
         people={q.data ?? []}
         edit={owner}
@@ -222,7 +223,7 @@ function Keys() {
           Create key
         </Button>
       </form>
-      {q.error && <Failed error={q.error} retry={() => q.refetch()} />}
+      {lost(q) && <Failed error={q.error} retry={() => q.refetch()} />}
       {q.data && q.data.length > 0 && (
         <ItemGroup aria-label="API keys" className="rounded-xl border bg-card">
           {q.data.map((k, i) => (

@@ -23,6 +23,7 @@ import { get, type Kind, type PlanEntry, type PropertySchema, type ViolationRule
 import { DayCounts } from "@/lib/day-counts";
 import { ago } from "@/lib/format";
 import { can, Failed, useDraft, useWorkspace } from "@/lib/workspace";
+import { lost } from "@/lib/missing";
 
 export type Plan = Record<string, PlanEntry>;
 
@@ -309,7 +310,7 @@ export function Problems({
 }) {
   const { ws } = useWorkspace();
   const draft = useDraft();
-  if (v.error) return <Failed error={v.error} retry={() => v.refetch()} />;
+  if (lost(v)) return <Failed error={v.error} retry={() => v.refetch()} />;
   if (!v.data) return null;
   const rules = v.data.rules.filter((r) => !event || r.event === event);
   const plan = draft.data?.config.plan;

@@ -4,8 +4,9 @@ import { Link2Off } from "lucide-react";
 import { Wordmark } from "@/app/brand";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { ApiFailure, get, type Workspace } from "@/lib/api";
-import { WorkspaceProvider } from "@/lib/workspace";
+import { Failed, WorkspaceProvider } from "@/lib/workspace";
 import { PerformancePage } from "@/pages/performance";
+import { lost } from "@/lib/missing";
 
 // B323: what a client's link opens. The same page as inside, with nowhere else to go.
 export function Shared() {
@@ -16,7 +17,14 @@ export function Shared() {
     queryFn: () => get<Pick<Workspace, "name" | "kind" | "buyers" | "currency">>(`${path}/`),
     retry: (n, err) => !(err instanceof ApiFailure && err.status === 404) && n < 2,
   });
-  if (q.error)
+  const failed = lost(q);
+  if (failed && !(failed instanceof ApiFailure && failed.status < 500 && failed.status > 0))
+    return (
+      <main className="mx-auto grid min-h-svh max-w-xl content-center px-6">
+        <Failed error={failed} retry={() => q.refetch()} />
+      </main>
+    );
+  if (failed)
     return (
       <main className="mx-auto grid min-h-svh max-w-xl content-center px-6">
         <Empty className="border">
@@ -25,7 +33,7 @@ export function Shared() {
               <Link2Off />
             </EmptyMedia>
             <EmptyTitle>Nothing to see here now</EmptyTitle>
-            <EmptyDescription>{(q.error as Error).message}.</EmptyDescription>
+            <EmptyDescription>{failed.message}.</EmptyDescription>
           </EmptyHeader>
         </Empty>
       </main>

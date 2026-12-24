@@ -1197,7 +1197,8 @@ payload a destination module produces. The tag is the build order step in
   as people who left a cart, whose events arrive and that nobody made yet.
   Each opens filled in and counted.
 - B402 [12] A page says a number or a state only once it has been read. While it waits it shows that it waits, and a
-  part that couldn't load is said, with a way to try again, and never shown as nothing there.
+  part that couldn't load is said, with a way to try again, and never shown as nothing there. What was read before,
+  and what someone is typing, stays when a later read fails.
 - B403 [12] Pressing a button twice makes one thing, such as one note, one link or one key.
 - B250 [12] A workspace whose events have started leads its home page with its
   numbers, with the setup steps still left beside them.

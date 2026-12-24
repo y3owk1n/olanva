@@ -23,6 +23,7 @@ import { ChosenEvents, Rules } from "@/pages/destinations/events";
 import { DestinationForm, checkConnection } from "@/pages/destinations/form";
 import { SyncedAudiences, WarehouseLoads } from "@/pages/destinations/syncs";
 import { VendorTest } from "@/pages/destinations/test-send";
+import { lost } from "@/lib/missing";
 
 export function DestinationView() {
   const { ws, path } = useWorkspace();
@@ -36,7 +37,7 @@ export function DestinationView() {
   const module = catalogue.data?.find((m) => m.name === d?.module);
   const stopped = useStopped().data?.find((m) => m.kind === "destination" && m.name === d?.module);
   const admin = useMe().data?.instanceAdmin ?? false;
-  const failed = draft.error ?? catalogue.error;
+  const failed = lost(draft, catalogue);
   if (failed) return <Failed error={failed} retry={() => void Promise.all([draft.refetch(), catalogue.refetch()])} />;
   if (!draft.data || !catalogue.data) return null;
   const edit = can(ws, "edit");

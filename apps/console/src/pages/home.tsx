@@ -17,6 +17,7 @@ import { useSources } from "@/lib/sources";
 import { cn } from "@/lib/utils";
 import { Failed, can, useDraft, useWorkspace } from "@/lib/workspace";
 import { RouteMap } from "@/components/route-map";
+import { lost } from "@/lib/missing";
 
 export function Home() {
   const { ws, path } = useWorkspace();
@@ -62,7 +63,7 @@ export function Home() {
   useEffect(() => {
     if (c && !c.complete) unfinished.current = true;
   }, [c]);
-  if (list.error) return <Failed error={list.error} retry={() => list.refetch()} />;
+  if (lost(list)) return <Failed error={list.error} retry={() => list.refetch()} />;
   if (!c) return null;
 
   // B174: once complete the checklist leaves the home screen. What stops being true comes back as a warning.

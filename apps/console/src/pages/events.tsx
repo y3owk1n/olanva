@@ -32,6 +32,7 @@ import { useEventNames } from "@/components/event-picker";
 import { ShowMore } from "@/components/show-more";
 import { KindIcon } from "@/components/tool-icon";
 import { useCatalogue } from "@/lib/tools";
+import { lost } from "@/lib/missing";
 
 type Tailed = {
   src: string;
@@ -184,7 +185,7 @@ export function Events() {
           </button>
         </p>
       )}
-      {recent.error ? (
+      {lost(recent) ? (
         <Failed error={recent.error} retry={() => recent.refetch()} />
       ) : rows.length === 0 ? (
         <Empty className="border">
@@ -344,7 +345,7 @@ export function EventView() {
         </Link>
       </>
     );
-  if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
+  if (lost(q)) return <Failed error={q.error} retry={() => q.refetch()} />;
   const e = q.data;
   if (!e) return null;
   const first = e.copies[0]!;

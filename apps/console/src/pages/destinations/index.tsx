@@ -21,6 +21,7 @@ import { count, deliveries } from "@/lib/format";
 import { useCatalogue, useStopped } from "@/lib/tools";
 import { Failed, FailedPart, can, useDraft, useWorkspace } from "@/lib/workspace";
 import { AddDestination } from "@/pages/destinations/add";
+import { lost } from "@/lib/missing";
 
 export function Destinations() {
   const { ws, path } = useWorkspace();
@@ -43,7 +44,7 @@ export function Destinations() {
     .map(([i]) => i.slice("destinations.".length));
   // The key only helps when two destinations share a tool.
   const shared = new Set(entries.map(([, d]) => d.module).filter((m, i, all) => all.indexOf(m) !== i));
-  const error = draft.error ?? catalogue.error;
+  const error = lost(draft, catalogue);
   if (error) return <Failed error={error} retry={() => void Promise.all([draft.refetch(), catalogue.refetch()])} />;
 
   return (
@@ -107,7 +108,7 @@ export function Destinations() {
                         <span className="text-muted-foreground">Off</span>
                       ) : stopped.has(d.module) ? (
                         <Badge variant="destructive">Stopped</Badge>
-                      ) : change === "added" || quiet ? null : health.error && !health.data ? (
+                      ) : change === "added" || quiet ? null : lost(health) ? (
                         <FailedPart error={health.error}>Couldn&apos;t be counted just now</FailedPart>
                       ) : !health.data ? (
                         <Skeleton className="h-5 w-40" />

@@ -33,6 +33,7 @@ import { call } from "@/lib/api";
 import { plural } from "@/lib/format";
 import { currencyName, currencyWords, rate, useMoney, type Money } from "@/lib/money";
 import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
+import { lost } from "@/lib/missing";
 
 const ICON = { browser: Globe, server: Server, connector: Plug };
 
@@ -94,7 +95,7 @@ export function MoneySettings() {
   const [next, setNext] = useState<string>();
   const [editing, setEditing] = useState<Money["used"][number]>();
   const owner = can(ws, "manage");
-  if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
+  if (lost(q)) return <Failed error={q.error} retry={() => q.refetch()} />;
   if (!q.data) return <Skeleton className="h-96 max-w-3xl rounded-xl" />;
   const m = q.data;
   const save = async (fn: () => Promise<unknown>, said: string) => {

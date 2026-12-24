@@ -25,6 +25,7 @@ import { call, get, type Action, type AuditEntry, type Replay, type Version } fr
 import { ago, count, itemLabel, sourceName, when } from "@/lib/format";
 import { useItemNames } from "@/lib/item-names";
 import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
+import { lost } from "@/lib/missing";
 
 // What a person did, in words.
 const DID: Record<Action, string> = {
@@ -120,7 +121,7 @@ function Versions() {
     queryKey: ["versions", path],
     queryFn: () => get<{ versions: Version[] }>(`${path}/versions`).then((r) => r.versions),
   });
-  if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
+  if (lost(q)) return <Failed error={q.error} retry={() => q.refetch()} />;
   if (!q.data) return null;
   const versions = q.data;
   if (versions.length === 0)
@@ -270,7 +271,7 @@ function Audit() {
       else all.push({ ...e, times: 1 });
       return all;
     }, []);
-  if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
+  if (lost(q)) return <Failed error={q.error} retry={() => q.refetch()} />;
   if (!entries) return null;
   if (entries.length === 0)
     return <Nothing icon={<ScrollText />} title="Nothing logged yet" text="What each person changes shows here." />;
@@ -329,7 +330,7 @@ function Replays() {
     queryFn: () => get<{ replays: Replay[] }>(`${path}/replays`).then((r) => r.replays),
     refetchInterval: 5_000,
   });
-  if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
+  if (lost(q)) return <Failed error={q.error} retry={() => q.refetch()} />;
   if (!q.data) return null;
   const rows = q.data;
   if (rows.length === 0)

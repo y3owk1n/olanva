@@ -42,6 +42,7 @@ import { cn } from "@/lib/utils";
 import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
 import { SendToEngineer } from "@/components/send-to-engineer";
 import { useSources } from "@/lib/sources";
+import { lost } from "@/lib/missing";
 
 const address = (p: Pick<LandingPage, "site" | "path">) => `${p.site}${p.path === "/" ? "" : p.path}`;
 
@@ -54,7 +55,7 @@ export function LandingPages() {
   const [adding, setAdding] = useAsked("add");
   const [testing, setTesting] = useState<string>();
   const edit = can(ws, "edit");
-  if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
+  if (lost(q)) return <Failed error={q.error} retry={() => q.refetch()} />;
   const r = q.data;
   const again = () => qc.invalidateQueries({ queryKey: ["landing", path] });
   const add = (url: string, name: string) =>

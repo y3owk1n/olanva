@@ -16,6 +16,7 @@ import { ago, count, deliveries, heldBecause, plural, sentence, statusWord } fro
 import { ruleName } from "@/lib/format";
 import { Failed, can, showError, useWorkspace } from "@/lib/workspace";
 import { Alerts } from "@/pages/health/alerts";
+import { lost } from "@/lib/missing";
 
 // How it went, in a sentence. What a visitor's consent held back is not a failure.
 function verdict(h: Health, win: "24h" | "7d"): string | undefined {
@@ -56,7 +57,7 @@ export function HealthPage() {
           onChange={setWin}
         />
       </PageHeader>
-      {h.error && <Failed error={h.error} retry={() => h.refetch()} />}
+      {lost(h) && <Failed error={h.error} retry={() => h.refetch()} />}
       {h.data && <TrafficLine t={h.data.traffic[win]} />}
       {h.data && rows.length === 0 && (
         <Empty className="border">

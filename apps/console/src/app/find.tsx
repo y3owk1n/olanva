@@ -40,6 +40,7 @@ import { setLook, useDark } from "@/lib/look";
 import { fit, SLIP } from "@/lib/match";
 import { Mark, markOf } from "@/components/logo";
 import { can, useDraft, useWorkspace } from "@/lib/workspace";
+import { SAYS_IT } from "@/lib/missing";
 import { useCatalogue } from "@/lib/tools";
 import { useSources } from "@/lib/sources";
 import { NAV, pagesOf } from "./nav";
@@ -341,6 +342,7 @@ function Menu({ all, close }: { all: Workspace[]; close: () => void }) {
       get<{ currency: string | null; people: RecentPerson[] }>(
         `${path}/profiles/recent?${new URLSearchParams({ q: settled })}`,
       ),
+    ...SAYS_IT,
     enabled: asking,
     staleTime: 30_000,
     retry: false,
@@ -352,6 +354,7 @@ function Menu({ all, close }: { all: Workspace[]; close: () => void }) {
       get<{ events: Order[] }>(`${path}/events?${new URLSearchParams({ q: settled, limit: "10" })}`).then(
         (r) => r.events,
       ),
+    ...SAYS_IT,
     enabled: asking && /\d/.test(settled) && !settled.includes("@"),
     staleTime: 30_000,
     retry: false,

@@ -14,6 +14,7 @@ import { PageHeader } from "@/app/shell";
 import { call, get, type PrivacyRequest } from "@/lib/api";
 import { plural, when } from "@/lib/format";
 import { Failed, showError, useWorkspace } from "@/lib/workspace";
+import { lost } from "@/lib/missing";
 
 const TYPES: [string, string][] = [
   ["email", "Email"],
@@ -135,7 +136,7 @@ export function PrivacyPage() {
 
       <h2 className="text-lg font-semibold">Requests</h2>
       <p className="mt-0.5 mb-4 text-sm text-muted-foreground">Kept without the identifier they were made with.</p>
-      {list.error ? (
+      {lost(list) ? (
         <Failed error={list.error} retry={() => void list.refetch()} />
       ) : list.data?.length === 0 ? (
         <Empty className="border">

@@ -24,6 +24,7 @@ import { useSources } from "@/lib/sources";
 import { useConnectors } from "@/lib/tools";
 import { Failed, can, showError, useWorkspace } from "@/lib/workspace";
 import { AddSource } from "@/pages/sources/add";
+import { lost } from "@/lib/missing";
 
 const host = (o: string) => o.replace(/^https?:\/\//, "");
 
@@ -40,7 +41,7 @@ export function Sources() {
   const { ws } = useWorkspace();
   const q = useSources(30_000);
   const connectors = useConnectors();
-  if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
+  if (lost(q)) return <Failed error={q.error} retry={() => q.refetch()} />;
   const list = q.data ?? [];
   return (
     <>

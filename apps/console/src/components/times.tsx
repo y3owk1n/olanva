@@ -4,6 +4,7 @@ import { Choice } from "@/components/choice";
 import { count, plural } from "@/lib/format";
 import { money, useTimes, type Hour, type Model, type Only, type Side } from "@/lib/insights";
 import { FailedPart } from "@/lib/workspace";
+import { lost } from "@/lib/missing";
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const clock = (h: number) => new Intl.DateTimeFormat("en", { hour: "numeric" }).format(new Date(2026, 0, 1, h));
@@ -16,7 +17,7 @@ export function Times({ days, model, view, only }: { days: string; model: Model;
   if (!q.data)
     return (
       <div className="p-5 md:p-6">
-        {q.error ? (
+        {lost(q) ? (
           <FailedPart error={q.error}>This couldn&apos;t be counted just now.</FailedPart>
         ) : (
           <Skeleton className="h-64 rounded-lg" />

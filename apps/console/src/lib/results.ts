@@ -1,5 +1,6 @@
 import { useQueries } from "@tanstack/react-query";
 import { get, type Workspace } from "@/lib/api";
+import { SAYS_IT } from "@/lib/missing";
 import { asked, type Performance, type Side, type Totals } from "@/lib/insights";
 
 // B311: several workspaces' numbers as one. Each comes from its own Performance, so the two never
@@ -19,6 +20,7 @@ export function useBrands(list: Workspace[], side: Side, days: string, currency:
         ),
       enabled: !!currency,
       staleTime: 60_000,
+      ...SAYS_IT,
     })),
   }).map((q, i) => ({ w: list[i]!, p: q.data, error: q.error }));
 }

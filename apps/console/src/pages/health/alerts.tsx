@@ -20,6 +20,7 @@ import { ago } from "@/lib/format";
 import { Failed, can, showError, useWorkspace } from "@/lib/workspace";
 import { AlertForm } from "@/pages/health/alert-form";
 import { useAlerts, watches } from "@/pages/health/watch";
+import { lost } from "@/lib/missing";
 
 export function Alerts() {
   const { ws, path } = useWorkspace();
@@ -63,7 +64,7 @@ export function Alerts() {
           ))}
         </div>
       )}
-      {q.error ? (
+      {lost(q) ? (
         <Failed error={q.error} retry={() => q.refetch()} />
       ) : !q.data ? null : rules.length === 0 ? (
         <Empty className="border">

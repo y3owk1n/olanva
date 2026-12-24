@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils";
 import { showError, useWorkspace } from "@/lib/workspace";
 import { type Seed } from "@/pages/audiences/ideas";
 import { KEY, type Line, MEASURES, TRAIT_OPS, blank, slug, toLines, toRule } from "@/pages/audiences/lines";
+import { SAYS_IT } from "@/lib/missing";
 
 // A value once it has stopped changing.
 function useSettled<T>(value: T, ms: number): T {
@@ -67,6 +68,7 @@ export function Builder({
     queryKey: ["audience-size", path, settled],
     queryFn: () =>
       call<{ size: number; reachable: number }>("POST", `${path}/audiences/size`, { rule: JSON.parse(settled!) }),
+    ...SAYS_IT,
     enabled: settled !== null,
     placeholderData: keepPreviousData,
     retry: false,

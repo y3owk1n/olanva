@@ -19,6 +19,7 @@ import { Failed, useMe, useWorkspaces } from "@/lib/workspace";
 import { AddYourOwn } from "@/pages/tools/add";
 import { ToolSheet } from "@/pages/tools/sheet";
 import { FOR, Port, type Tool, build, usedBy } from "@/pages/tools/tool";
+import { lost } from "@/lib/missing";
 
 const FILTERS: Record<string, string> = { ...CATEGORY, sources: "Sources" };
 
@@ -77,7 +78,7 @@ export function Tools() {
 
   if (me.error instanceof ApiFailure && me.error.status === 401) return <Navigate to="/sign-in" replace />;
   if (!me.data) return null;
-  const failed = catalogue.error ?? connectors.error ?? workspaces.error;
+  const failed = lost(catalogue, connectors, workspaces);
 
   const text = search.trim().toLowerCase();
   const shown = (tools ?? []).filter(

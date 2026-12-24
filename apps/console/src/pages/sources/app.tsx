@@ -18,6 +18,7 @@ import { money } from "@/lib/insights";
 import { useSources } from "@/lib/sources";
 import { Failed, can, showError, useDraft, useWorkspace } from "@/lib/workspace";
 import { Panel } from "@/pages/sources/panel";
+import { lost } from "@/lib/missing";
 
 // B189: a connected app's address or schedule, what arrived, what was turned away, and its settings.
 export function AppBody({ source, module }: { source: Source; module: Connector | undefined }) {
@@ -50,7 +51,7 @@ export function AppBody({ source, module }: { source: Source; module: Connector 
   const page = module?.kind === "page";
   return (
     <>
-      {health.error && <Failed error={health.error} retry={() => health.refetch()} />}
+      {lost(health) && <Failed error={health.error} retry={() => health.refetch()} />}
       {h && (
         <>
           {page ? (

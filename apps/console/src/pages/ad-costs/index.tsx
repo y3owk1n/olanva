@@ -17,6 +17,7 @@ import { Failed, can, showError, useWorkspace } from "@/lib/workspace";
 import { ByHand } from "@/pages/ad-costs/by-hand";
 import { FromFile } from "@/pages/ad-costs/from-file";
 import { type Costs, type Platform, day, days, local, named } from "@/pages/ad-costs/shared";
+import { lost } from "@/lib/missing";
 
 // B272: what each platform's ads cost and how that comes in, connected, by file or written down.
 export function AdCostsPage() {
@@ -31,7 +32,7 @@ export function AdCostsPage() {
   const [hand, setHand] = useAsked("hand");
   const open = (p: string | null) => setParams(p ? { upload: p } : {}, { replace: true });
   const edit = can(ws, "edit");
-  if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
+  if (lost(q)) return <Failed error={q.error} retry={() => q.refetch()} />;
   const a = q.data;
   const most = Math.max(1, ...(a?.platforms.map((p) => p.spend) ?? []));
   const using = (p: Platform) => p.accounts.length > 0 || p.added !== null;

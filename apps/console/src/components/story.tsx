@@ -22,6 +22,7 @@ import { ago, eventLabel, plural, when } from "@/lib/format";
 import { money, productName, type Did, type Visit } from "@/lib/insights";
 import { cn } from "@/lib/utils";
 import { Failed, useWorkspace } from "@/lib/workspace";
+import { lost } from "@/lib/missing";
 
 type Line = { key: string; icon: LucideIcon; text: string; what?: string; paid?: string; eventId: string };
 
@@ -108,7 +109,7 @@ export function Story({ profileId }: { profileId: string }) {
     queryKey: ["story", path, profileId],
     queryFn: () => get<{ visits: Visit[]; more: boolean }>(`${path}/profiles/${profileId}/story`),
   });
-  if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
+  if (lost(q)) return <Failed error={q.error} retry={() => q.refetch()} />;
   if (!q.data) return <Skeleton className="h-64 rounded-xl" />;
   const visits = q.data.visits.map((v) => ({ v, did: lines(v.did) })).filter((x) => x.did.length);
   if (!visits.length)

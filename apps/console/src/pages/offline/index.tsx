@@ -15,6 +15,7 @@ import { Failed, can, useWorkspace } from "@/lib/workspace";
 import { ByHand } from "@/pages/offline/by-hand";
 import { FromFile } from "@/pages/offline/from-file";
 import { PLACE } from "@/pages/offline/told";
+import { lost } from "@/lib/missing";
 
 // B264: what was sold off the site, from bringing it in to the ad tools that learned of it.
 export function OfflinePage() {
@@ -29,7 +30,7 @@ export function OfflinePage() {
   const way = file ? "file" : hand ? "hand" : undefined;
   const setWay = (w?: "file" | "hand") => (setFile(w === "file"), setHand(w === "hand"));
   const edit = can(ws, "edit");
-  if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
+  if (lost(q)) return <Failed error={q.error} retry={() => q.refetch()} />;
   const o = q.data;
   return (
     <>

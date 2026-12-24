@@ -21,6 +21,7 @@ import { cn } from "@/lib/utils";
 import { can, Failed, showError, useDraft, useWorkspace } from "@/lib/workspace";
 import { KindIcon } from "@/components/tool-icon";
 import { useCatalogue } from "@/lib/tools";
+import { lost } from "@/lib/missing";
 
 // B263: every event against every tool, with how many got there and why the rest didn't.
 export function FlowPage() {
@@ -30,7 +31,7 @@ export function FlowPage() {
   const draft = useDraft();
   const reach = useReach(days);
   const catalogue = useCatalogue();
-  const failed = draft.error ?? reach.error ?? catalogue.error;
+  const failed = lost(draft, reach, catalogue);
   if (failed)
     return (
       <Failed error={failed} retry={() => void Promise.all([draft.refetch(), reach.refetch(), catalogue.refetch()])} />

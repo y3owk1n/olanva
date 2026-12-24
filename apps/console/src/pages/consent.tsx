@@ -19,6 +19,7 @@ import { useItemNames } from "@/lib/item-names";
 import { SavedInput } from "@/lib/saved-input";
 import { useSources } from "@/lib/sources";
 import { Failed, can, useDraft, useWorkspace } from "@/lib/workspace";
+import { lost } from "@/lib/missing";
 
 const PURPOSE = /^[a-z][a-z0-9_]{0,39}$/;
 
@@ -44,7 +45,7 @@ export function ConsentPage() {
   const draft = useDraft();
   const names = useItemNames();
   const edit = can(ws, "edit");
-  if (draft.error) return <Failed error={draft.error} retry={() => draft.refetch()} />;
+  if (lost(draft)) return <Failed error={draft.error} retry={() => draft.refetch()} />;
   if (!draft.data) return null;
   const config = draft.data.config;
   const consent = (config.consent as ConsentItem | undefined) ?? DEFAULT_CONSENT;

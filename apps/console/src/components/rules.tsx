@@ -7,6 +7,7 @@ import { Switch } from "@/components/ui/switch";
 import { call, get, type Rules } from "@/lib/api";
 import { plural } from "@/lib/format";
 import { Failed, showError } from "@/lib/workspace";
+import { lost } from "@/lib/missing";
 
 type Answer = {
   rules: Rules;
@@ -27,7 +28,7 @@ const list = (xs: string[]) => new Intl.ListFormat("en", { type: "conjunction" }
 export function RulesCard({ at }: { at: string }) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["rules", at], queryFn: () => get<Answer>(at) });
-  if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
+  if (lost(q)) return <Failed error={q.error} retry={() => q.refetch()} />;
   if (!q.data) return <Skeleton className="h-44 rounded-xl" />;
   const { rules, everywhere, behind } = q.data;
   const set = async (change: Partial<Rules>) => {

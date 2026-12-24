@@ -17,7 +17,7 @@ export const NEWS: News[] = [
   {
     on: "2026-12-24",
     title: "A page says when it couldn't load something",
-    says: "When a part of a page didn't load, it was gone without a word, or said something untrue, such as None sent in the last day or Tool not installed. That also flashed by while a page was loading. Now it waits for the answer, and tells you if none came, with a button to try again.",
+    says: "When a part of a page didn't load, it was gone without a word, or said something untrue, such as None sent in the last day or Tool not installed. That also flashed by while a page was loading. Now it waits for the answer, and tells you if none came, with a button to try again. A page you have open also stays, with what you were typing, when the connection drops for a moment.",
     to: "destinations",
   },
   {

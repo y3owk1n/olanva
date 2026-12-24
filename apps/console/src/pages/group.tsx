@@ -14,6 +14,7 @@ import { call } from "@/lib/api";
 import { plural } from "@/lib/format";
 import { useGroups } from "@/lib/groups";
 import { Failed, showError, useMe } from "@/lib/workspace";
+import { lost } from "@/lib/missing";
 
 // B306: one group: what is in it, and who is in all of it.
 export function GroupPage() {
@@ -24,7 +25,7 @@ export function GroupPage() {
   const navigate = useNavigate();
   const g = q.data?.groups.find((x) => x.id === id);
   if (!me.data) return null;
-  if (q.error)
+  if (lost(q))
     return (
       <Bare email={me.data.email} title="Group">
         <Failed error={q.error} retry={() => q.refetch()} />

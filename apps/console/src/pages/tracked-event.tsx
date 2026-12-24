@@ -23,6 +23,7 @@ import { can, Failed, useDraft, useWorkspace } from "@/lib/workspace";
 import { useCatalogue } from "@/lib/tools";
 import { useSources } from "@/lib/sources";
 import { TryIt } from "@/components/try-it";
+import { lost } from "@/lib/missing";
 
 // B261: one event's whole way, from what a person does to the tools that hear of it.
 export function TrackedEventPage() {
@@ -35,8 +36,8 @@ export function TrackedEventPage() {
   const problems = useProblems();
   const edit = can(ws, "edit");
   const setup = params.has("setup");
-  if (draft.error) return <Failed error={draft.error} retry={() => draft.refetch()} />;
-  if (known.error) return <Failed error={known.error} retry={() => known.refetch()} />;
+  if (lost(draft)) return <Failed error={draft.error} retry={() => draft.refetch()} />;
+  if (lost(known)) return <Failed error={known.error} retry={() => known.refetch()} />;
   if (!draft.data || !known.data) return null;
   const d = draft.data;
   const t = track(event, d, known.data);

@@ -18,6 +18,7 @@ import { call } from "@/lib/api";
 import { count, plural } from "@/lib/format";
 import { chosen, type Sheet, sheetOf } from "@/lib/spreadsheet";
 import { Failed, showError, useDraft, useWorkspace } from "@/lib/workspace";
+import { lost } from "@/lib/missing";
 
 type Kind =
   | "skip"
@@ -107,7 +108,7 @@ export function ImportPage() {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
 
-  if (draft.error) return <Failed error={draft.error} retry={() => draft.refetch()} />;
+  if (lost(draft)) return <Failed error={draft.error} retry={() => draft.refetch()} />;
   const known = ((draft.data?.config.consent as ConsentItem | undefined) ?? DEFAULT_CONSENT).purposes;
 
   // Any change makes the preview stale, so the import always matches what was shown.

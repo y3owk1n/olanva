@@ -15,6 +15,7 @@ import { PhoneCountry } from "@/pages/sources/phone-country";
 import { ServerSetup } from "@/pages/sources/server";
 import { Stop } from "@/pages/sources/stop";
 import { Addresses, WebsiteSetup } from "@/pages/sources/website";
+import { lost } from "@/lib/missing";
 
 // B189, B224: a source's page. A website's is its setup, with a check of the site.
 export function SourcePage() {
@@ -32,7 +33,7 @@ export function SourcePage() {
   const connectors = useConnectors();
   const source = sources.data?.find((s) => s.id === id);
   const module = connectors.data?.find((c) => c.name === source?.module);
-  const failed = sources.error ?? connectors.error;
+  const failed = lost(sources, connectors);
   if (failed)
     return <Failed error={failed} retry={() => void Promise.all([sources.refetch(), connectors.refetch()])} />;
   if (!sources.data || !connectors.data) return null;

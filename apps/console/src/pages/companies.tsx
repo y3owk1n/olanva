@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import { Failed } from "@/lib/workspace";
 import { RangePicker } from "@/components/range-picker";
 import { Face } from "@/components/face";
+import { lost } from "@/lib/missing";
 
 const STAGE: Record<NonNullable<Company["stage"]>, { label: string; tone: string }> = {
   lead: { label: "Lead", tone: "bg-flow/12 text-foreground" },
@@ -36,7 +37,7 @@ export function CompaniesPage() {
     return () => clearTimeout(t);
   }, [text, wide]);
   const q = useCompanies(days, asked, wide ? stage : "all");
-  if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
+  if (lost(q)) return <Failed error={q.error} retry={() => q.refetch()} />;
   const all = q.data?.companies ?? [];
   const found = q.data?.found ?? 0;
   const find = text.trim().toLowerCase();

@@ -18,6 +18,7 @@ import { traitName } from "@/lib/rule-words";
 import { useSources } from "@/lib/sources";
 import { cn } from "@/lib/utils";
 import { Failed, can, showError, useDraft, useWorkspace } from "@/lib/workspace";
+import { lost } from "@/lib/missing";
 
 const WHY: Record<Why["kind"], (v: string) => string> = {
   email: (v) => `Both used ${v}`,
@@ -31,7 +32,7 @@ const WHY: Record<Why["kind"], (v: string) => string> = {
 export function MatchingPage() {
   const { ws } = useWorkspace();
   const q = useMatchingPage();
-  if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
+  if (lost(q)) return <Failed error={q.error} retry={() => q.refetch()} />;
   const m = q.data;
   const edit = can(ws, "edit");
   return (

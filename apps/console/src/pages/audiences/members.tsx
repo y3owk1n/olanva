@@ -10,6 +10,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { type AudienceMembers, get } from "@/lib/api";
 import { ago, count } from "@/lib/format";
 import { Failed, useWorkspace } from "@/lib/workspace";
+import { lost } from "@/lib/missing";
 
 // B222: who is in an audience now, newest joiners first, each opening their profile.
 export function Members({ audience, name, children }: { audience: string; name: string; children: ReactNode }) {
@@ -39,7 +40,7 @@ export function Members({ audience, name, children }: { audience: string; name: 
               : "Who is in it now."}
           </SheetDescription>
         </SheetHeader>
-        {q.error ? (
+        {lost(q) ? (
           <Failed error={q.error} retry={() => q.refetch()} />
         ) : !q.data ? (
           <div className="grid place-items-center py-10">

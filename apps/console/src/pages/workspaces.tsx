@@ -40,6 +40,7 @@ import { useOverview } from "@/lib/overview";
 import { ROLE } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 import { Failed, showError, useMe, useWorkspaces } from "@/lib/workspace";
+import { lost } from "@/lib/missing";
 
 type State = { tone: "fault" | "quiet" | "new" | "flow"; says: string; fix?: { label: string; to: string } };
 
@@ -131,7 +132,7 @@ export function Workspaces() {
         </Empty>
       </Bare>
     );
-  if (overview.error)
+  if (lost(overview))
     return (
       <Bare email={me.data.email} title="Workspaces">
         <Failed error={overview.error} retry={() => overview.refetch()} />

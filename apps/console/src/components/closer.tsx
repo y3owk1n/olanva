@@ -19,6 +19,7 @@ import {
 import { Times } from "@/components/times";
 import { cn } from "@/lib/utils";
 import { FailedPart } from "@/lib/workspace";
+import { lost } from "@/lib/missing";
 
 const TABS: Record<By, { label: string; column: string; says: string }> = {
   site: {
@@ -98,7 +99,7 @@ export function Closer({
         <Times days={days} model={model} view={view} only={only} />
       ) : !q.data ? (
         <div className="p-5 md:p-6">
-          {q.error ? (
+          {lost(q) ? (
             <FailedPart error={q.error}>This couldn&apos;t be counted just now.</FailedPart>
           ) : (
             <Skeleton className="h-48 rounded-lg" />

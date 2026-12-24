@@ -30,6 +30,7 @@ import { ago, count, when } from "@/lib/format";
 import { asked, money, spanOf, useRange } from "@/lib/insights";
 import { cn } from "@/lib/utils";
 import { can, Failed, showError, useWorkspace } from "@/lib/workspace";
+import { lost } from "@/lib/missing";
 
 const TABS: [Status | "all", string][] = [
   ["new", "New"],
@@ -66,7 +67,7 @@ export function LeadsPage() {
     placeholderData: keepPreviousData,
     refetchInterval: 60_000,
   });
-  if (q.error) return <Failed error={q.error} retry={() => q.refetch()} />;
+  if (lost(q)) return <Failed error={q.error} retry={() => q.refetch()} />;
   const r = q.data;
   const all = r ? Object.values(r.counts).reduce((a, b) => a + b, 0) : 0;
   const span = r ? spanOf(r) : "";

@@ -30,6 +30,7 @@ import { when } from "@/lib/format";
 import { type Opened, addLink, fileUrl, openLink } from "@/lib/plugin-file";
 import { can, showError } from "@/lib/workspace";
 import { Port, type Tool } from "@/pages/tools/tool";
+import { SAYS_IT } from "@/lib/missing";
 
 type Target = { tool: Tool; package?: undefined } | { tool?: undefined; package: string };
 
@@ -79,6 +80,7 @@ function Body({ target, admin, workspaces, plugins, everywhere, onClose }: Shown
   // What the listed file does, or the newer one that is out.
   const link = plugin ? plugin.newer?.url : tool?.listed?.latest?.url;
   const seen = useQuery({
+    ...SAYS_IT,
     queryKey: ["plugin-link", link],
     queryFn: () => openLink(link!),
     enabled: admin && !!link,
