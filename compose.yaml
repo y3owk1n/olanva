@@ -1,4 +1,4 @@
-# Local services for development and tests.
+# Local services for development and tests. Their passwords are no secret, so only this machine reaches them.
 name: olanva
 
 services:
@@ -11,7 +11,7 @@ services:
       POSTGRES_USER: olanva
       POSTGRES_PASSWORD: olanva
       POSTGRES_DB: olanva
-    ports: ["5433:5432"]
+    ports: ["127.0.0.1:5433:5432"]
     volumes: [postgres:/var/lib/postgresql]
     healthcheck:
       # By its address, as the first start has a server for itself that answers only without one.
@@ -25,7 +25,7 @@ services:
       RUSTFS_ADDRESS: 0.0.0.0:9000
       RUSTFS_ACCESS_KEY: olanva
       RUSTFS_SECRET_KEY: olanva-secret
-    ports: ["9010:9000"]
+    ports: ["127.0.0.1:9010:9000"]
     volumes: [rustfs:/data]
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health"]
@@ -39,7 +39,7 @@ services:
       CLICKHOUSE_USER: olanva
       CLICKHOUSE_PASSWORD: olanva
       CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
-    ports: ["8124:8123"]
+    ports: ["127.0.0.1:8124:8123"]
     ulimits:
       nofile: { soft: 262144, hard: 262144 }
     healthcheck:
