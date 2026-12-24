@@ -1494,3 +1494,14 @@ nobody tries is not kept.
 
 There is no way down. Undoing a change loses what was written since, so going back is a restored backup, and an
 older version says so instead of starting.
+
+## D80. What is typed in the console doesn't reach inside the server's network
+
+A marketer types where a webhook goes, and sees what it answered. That made Olanva a way to read whatever is beside it:
+its own storage, a router, a cloud's keys. Checking the address when it is saved isn't enough, as a name can lead elsewhere
+later and a page can send on. So it is checked as each connection is made, in `packages/outgoing`, for whatever a workspace
+or an admin typed.
+
+It is blocked until allowed, as most who install it won't read of it. Allowing is a setting on the server and not in the
+console, as whoever runs the server knows what is beside it. What the server's own settings name, such as its storage, isn't
+held to it.
