@@ -274,7 +274,7 @@ async function sendAll(
     return all((d) => again(d, `settings: ${why(err)}`));
   }
 
-  // B187: an app that is also a source. Its account, and what this run has written to each record.
+  // B187: an app that is also a source. Its account, and the records this run writes to.
   let account: string | undefined;
   if (module.app) {
     try {
@@ -287,7 +287,9 @@ async function sendAll(
       return all((d) => again(d, why(err)));
     }
   }
-  const written = new Map<string, Record<string, unknown>>();
+  const writing = new Set<string>();
+  // Those that wait for one before them on the same record, as what they change hangs on how it goes.
+  const held: Due[] = [];
 
   const bodies = await asSystem(deps.db, (tx) =>
     fromProfiles(
@@ -297,7 +299,7 @@ async function sendAll(
       group.map((d) => ({ ...d, body: d.body as RoutedEvent })),
     ),
   );
-  const ready: { d: Due; payload: unknown; write?: { key: string; values: Record<string, unknown> } }[] = [];
+  const ready: { d: Due; payload: unknown; write?: Write }[] = [];
   for (const [n, d] of group.entries()) {
     // receivedAt as Segment names it, for vendors that need a time when the event has none.
     // A connector's event may name the person only by email or a CRM id. Vendors that key on an
@@ -348,16 +350,24 @@ async function sendAll(
         continue;
       }
       const w = module.app.write(p.payload);
-      const before = written.get(w.key) ?? (await asSystem(deps.db, (tx) => lastWritten(tx, d, w.key)));
-      const changed = Object.fromEntries(
-        Object.entries(w.values).filter(([k, v]) => !before || JSON.stringify(before[k]) !== JSON.stringify(v)),
+      if (writing.has(w.key)) {
+        held.push(d);
+        continue;
+      }
+      const before = await asSystem(deps.db, (tx) => lastWritten(tx, d, w.key));
+      const at: [number, number] = [d.receivedAt.getTime(), d.eventRow];
+      const own = Object.entries(w.values).filter(([k]) => !isLater(before?.said[k], at));
+      const said = Object.fromEntries(own.map(([k]) => [k, at]));
+      const values = Object.fromEntries(
+        own.filter(([k, v]) => !before || JSON.stringify(before.values[k]) !== JSON.stringify(v)),
       );
-      if (before && Object.keys(changed).length === 0) {
+      if (before && Object.keys(values).length === 0) {
+        if (own.length) await asSystem(deps.db, (tx) => remember(tx, d, { key: w.key, values, said }, now));
         say(d, { status: "skipped", skipReason: "unchanged" });
         continue;
       }
-      written.set(w.key, { ...before, ...changed });
-      ready.push({ d, payload: module.app.only(p.payload, changed), write: { key: w.key, values: changed } });
+      writing.add(w.key);
+      ready.push({ d, payload: module.app.only(p.payload, values), write: { key: w.key, values, said } });
     } catch (err) {
       // A plugin's own fault. Its events wait for a version that works, and nothing else does.
       again(d, why(err));
@@ -378,7 +388,7 @@ async function sendAll(
     }
   };
   for (let i = 0; i < ready.length; i += module.server.batchSize) {
-    if (late()) return { outcomes, back: ready.slice(i).map((x) => x.d) };
+    if (late()) return { outcomes, back: [...held, ...ready.slice(i).map((x) => x.d)] };
     const chunk = ready.slice(i, i + module.server.batchSize);
     const from = Date.now();
     let results: (Result | undefined)[] = await send(chunk.map((c) => c.payload));
@@ -416,11 +426,11 @@ async function sendAll(
     }
     // One that gave no answer in time gets a minute's rest. The others stay due until the pause ends.
     if (!until && Date.now() - from >= SEND_TIMEOUT_MS) until = new Date(now.getTime() + 60_000);
-    const rest = [...back, ...ready.slice(i + chunk.length).map((x) => x.d)];
+    const rest = [...held, ...back, ...ready.slice(i + chunk.length).map((x) => x.d)];
     if (until) return { outcomes, back: rest, pause: until };
     if (back.length) return { outcomes, back: rest };
   }
-  return { outcomes };
+  return { outcomes, back: held };
 }
 
 // The id a tool that keeps people by one knows someone by, for an event that came with none, such as a
@@ -527,10 +537,17 @@ async function appAccount(module: DestinationModule<any>, settings: unknown, ctx
   return value;
 }
 
+// What goes to an app's record: the values, and when each one it names was said.
+type Said = Record<string, [at: number, row: number]>;
+type Write = { key: string; values: Record<string, unknown>; said: Said };
+
+const isLater = (a: [number, number] | undefined, b: [number, number]) =>
+  !!a && (a[0] > b[0] || (a[0] === b[0] && a[1] > b[1]));
+
 // What was last written to an app's record, or undefined when nothing was.
-async function lastWritten(tx: Tx, d: Due, key: string): Promise<Record<string, unknown> | undefined> {
+async function lastWritten(tx: Tx, d: Due, key: string): Promise<Omit<Write, "key"> | undefined> {
   const [row] = await tx
-    .select({ values: destinationValues.values })
+    .select({ values: destinationValues.values, said: destinationValues.said })
     .from(destinationValues)
     .where(
       and(
@@ -539,21 +556,19 @@ async function lastWritten(tx: Tx, d: Due, key: string): Promise<Record<string, 
         eq(destinationValues.key, key),
       ),
     );
-  return row?.values as Record<string, unknown> | undefined;
+  return row as Omit<Write, "key"> | undefined;
 }
 
-async function remember(tx: Tx, d: Due, write: { key: string; values: Record<string, unknown> }, now: Date) {
+async function remember(tx: Tx, d: Due, write: Write, now: Date) {
   await tx
     .insert(destinationValues)
-    .values({
-      workspaceId: d.workspaceId,
-      destination: d.destination,
-      key: write.key,
-      values: write.values,
-      updatedAt: now,
-    })
+    .values({ workspaceId: d.workspaceId, destination: d.destination, ...write, updatedAt: now })
     .onConflictDoUpdate({
       target: [destinationValues.workspaceId, destinationValues.destination, destinationValues.key],
-      set: { values: sql`${destinationValues.values} || excluded.values`, updatedAt: now },
+      set: {
+        values: sql`${destinationValues.values} || excluded.values`,
+        said: sql`${destinationValues.said} || excluded.said`,
+        updatedAt: now,
+      },
     });
 }

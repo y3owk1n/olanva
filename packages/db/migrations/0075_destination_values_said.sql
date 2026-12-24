@@ -1,0 +1,1 @@
+ALTER TABLE "destination_values" ADD COLUMN "said" jsonb DEFAULT '{}'::jsonb NOT NULL;

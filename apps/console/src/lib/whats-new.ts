@@ -10,6 +10,12 @@ export type News = { on: string; title: string; says: string; to?: string };
 export const NEWS: News[] = [
   {
     on: "2026-12-24",
+    title: "HubSpot keeps the newest details",
+    says: "When HubSpot was down for a moment, a change that had to be sent again could put an old value back over a newer one, such as a plan someone had already moved on from. The newest one stays now.",
+    to: "destinations",
+  },
+  {
+    on: "2026-12-24",
     title: "Short links work with any letters",
     says: "A short link to a page with letters such as Chinese, Arabic or é in its address could show an error instead of the page. It opens the page now, and links you have already shared work too.",
     to: "links",

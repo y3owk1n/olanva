@@ -225,6 +225,9 @@ export const destinationValues = pgTable(
     destination: text().notNull(),
     key: text().notNull(),
     values: jsonb().notNull(),
+    // When the newest event that named each value came, and its row, so an older one tried again never
+    // puts an old value back.
+    said: jsonb().$type<Record<string, [at: number, row: number]>>().notNull().default({}),
     updatedAt: timestamp({ withTimezone: true }).notNull(),
   },
   (t) => [primaryKey({ columns: [t.workspaceId, t.destination, t.key] })],

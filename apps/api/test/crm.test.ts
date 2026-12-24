@@ -436,6 +436,84 @@ test("B187 a contact read from a HubSpot account is never written back to it, an
   ]);
 });
 
+test("B187 a write tried again never puts an old value back over a newer one", async () => {
+  const s = await crmShop({
+    name: "crm",
+    module: "hubspot",
+    settings: { properties: { plan: "plan_name", city: "city" } },
+    secrets: { accessToken: "pat-1" },
+  });
+  let down = false;
+  const fetch: typeof globalThis.fetch = (input, init) =>
+    down && String(input).includes("upsert")
+      ? Promise.resolve(new Response("{}", { status: 500 }))
+      : s.fetch(input, init);
+  const say = async (id: string, traits: object) =>
+    expect(
+      (
+        await s.visited([
+          { type: "identify", messageId: id, userId: "u-max", traits: { email: "max@shop.example", ...traits } },
+        ])
+      ).status,
+    ).toBe(200);
+  const later = (seconds: number) => setClock(new Date(clock.getTime() + seconds * 1000));
+  // What HubSpot has after it all, and what it was asked.
+  const asked = () => s.hs.upserts.splice(0).flatMap((u) => u.inputs.map((i) => i.properties));
+
+  // The first one fails, and a newer one that says less gets there before it is tried again.
+  down = true;
+  await say("w1", { plan: "gold", city: "Ipoh" });
+  await route(fetch);
+  down = false;
+  later(5);
+  await say("w2", { plan: "platinum" });
+  await route(fetch);
+  later(120);
+  await route(fetch);
+  expect(asked()).toEqual([
+    { email: "max@shop.example", plan_name: "platinum" },
+    { email: "max@shop.example", city: "Ipoh" },
+  ]);
+
+  // One that fails, and then they are back on what HubSpot has already.
+  down = true;
+  later(5);
+  await say("w3", { plan: "silver" });
+  await route(fetch);
+  down = false;
+  later(5);
+  await say("w4", { plan: "platinum" });
+  await route(fetch);
+  later(120);
+  await route(fetch);
+  expect(asked()).toEqual([]);
+
+  // Two at once. The second waits for how the first goes, so it isn't left out as the same.
+  down = true;
+  later(5);
+  await say("w5", { plan: "bronze" });
+  await say("w6", { plan: "bronze" });
+  await route(fetch);
+  down = false;
+  later(120);
+  await route(fetch);
+  expect(asked()).toEqual([{ email: "max@shop.example", plan_name: "bronze" }]);
+
+  // Many at once for one person each get there, in turn, and none counts as tried more than once.
+  later(5);
+  const plans = Array.from({ length: 30 }, (_, i) => `plan ${i}`);
+  for (const [i, plan] of plans.entries()) await say(`m${i}`, { plan });
+  await route(fetch);
+  expect(asked().map((p) => p["plan_name"])).toEqual(plans);
+  const tries = await asSystem(h.t.db, (tx) =>
+    tx.execute<{ went: string }>(
+      sql`select d.status || ' ' || d.attempts as went from deliveries d join events e on e.id = d.event_row
+        where e.event_id like 'm%' and d.workspace_id = ${s.ws}`,
+    ),
+  );
+  expect(tries.rows.map((d) => d.went)).toEqual(plans.map(() => "sent 1"));
+});
+
 test("B187 a contact read from one HubSpot account is written to another", async () => {
   const s = await crmShop({ name: "crm", module: "hubspot", settings: {}, secrets: { accessToken: "pat-2" } });
   s.hs.contacts.push({

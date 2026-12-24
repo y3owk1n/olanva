@@ -636,7 +636,8 @@ payload a destination module produces. The tag is the build order step in
   happened, where TikTok's web events stop at 7.
 - B187 [8] An event that came from a connected app is never delivered back
   to the same app account, and a trait write that would not change the
-  destination's value is skipped with reason `unchanged`.
+  destination's value is skipped with reason `unchanged`. One tried again
+  leaves out each value a newer event has said since.
 - B264 [8] A sale made off the site, by phone, in a store or elsewhere, is
   marked with where it happened (`context.offline`), from a file, by hand or
   by a server. It counts on the day it happened, is credited to the visit
