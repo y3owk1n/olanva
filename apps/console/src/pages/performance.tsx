@@ -327,7 +327,7 @@ function HowCounted({ p }: { p: Performance }) {
           <CircleHelp className="size-3.5" /> How this is counted
         </button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-80 text-sm">
+      <PopoverContent aria-label="How this is counted" align="end" className="w-80 text-sm">
         <ul className="grid gap-3">
           <li>
             <span className="font-medium">Each {p.kind === "leads" ? "lead and sale" : "order"} counts once</span>, even

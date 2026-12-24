@@ -121,7 +121,7 @@ function Save({ only }: { only: Only }) {
           <Bookmark /> Save this filter
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-72">
+      <PopoverContent aria-label="Save this filter" align="start" className="w-72">
         <form onSubmit={submit} className="grid gap-3">
           <TextField
             label="What you call it"

@@ -38,7 +38,7 @@ export function AddNote() {
           <StickyNote className="size-3.5" /> Add a note
         </button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-72">
+      <PopoverContent aria-label="Add a note" align="end" className="w-72">
         <form onSubmit={submit} className="grid gap-3">
           <TextField label="What happened" name="text" placeholder="Sale started" required maxLength={200} autoFocus />
           <TextField label="On" name="day" type="date" defaultValue={today} required />

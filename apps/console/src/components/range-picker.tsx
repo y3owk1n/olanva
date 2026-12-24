@@ -54,7 +54,7 @@ export function RangePicker({
             <CalendarDays /> {own && name}
           </Button>
         </PopoverTrigger>
-        <PopoverContent align="end" className="w-72">
+        <PopoverContent aria-label="Other dates" align="end" className="w-72">
           <div className="grid grid-cols-2 gap-1.5">
             {Object.entries(NAMED).map(([k, label]) => (
               <Button key={k} variant={days === k ? "secondary" : "outline"} size="sm" onClick={() => pick(k)}>

@@ -60,7 +60,7 @@ export function CurrencyPicker({
           <ChevronsUpDown className="opacity-50" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-80 p-0" align="start">
+      <PopoverContent aria-label="Currencies" className="w-80 p-0" align="start">
         <Command label="Search currencies">
           <CommandInput placeholder="Search currencies" />
           <CommandList>

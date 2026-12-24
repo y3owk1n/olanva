@@ -33,7 +33,7 @@ export function HereNow() {
           {plural(h.people, "person", "people")} on your site now
         </button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="grid w-72 gap-4 text-sm">
+      <PopoverContent aria-label="On your site now" align="start" className="grid w-72 gap-4 text-sm">
         {list("Looking at", h.pages, (v) => factName("page", v))}
         {list("Came by", h.channels, (v) => factName("channel", v))}
         {list("From", h.countries, (v) => factName("country", v))}

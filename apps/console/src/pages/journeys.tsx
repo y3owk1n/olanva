@@ -213,7 +213,7 @@ function Steps({
           <SlidersHorizontal /> Steps
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="grid w-80 gap-3">
+      <PopoverContent aria-label="Steps" align="end" className="grid w-80 gap-3">
         <p className="text-sm text-muted-foreground">What counts as each step, in order.</p>
         <ol className="grid gap-2">
           {steps.map((s, i) => (

@@ -92,7 +92,7 @@ export function Ads({ p, inside }: { p: Performance; inside?: Asked | undefined 
           </p>
           {tags.length > 0 && (
             <Reveal label="The tag to add" className="mt-2">
-              <ul className="mt-3 grid gap-4 text-sm">
+              <ul className="mt-3 grid grid-cols-[minmax(0,1fr)] gap-4 text-sm">
                 {tags.map((t) => (
                   <li key={t.name}>
                     <LinkTag t={t} />

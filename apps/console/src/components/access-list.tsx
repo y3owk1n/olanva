@@ -145,7 +145,7 @@ function Ends({
           <CalendarClock /> {m.until ? `Until ${shown(m.until)}` : "No end"}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-64">
+      <PopoverContent aria-label="When access ends" align="end" className="w-64">
         <form
           className="grid gap-3"
           onSubmit={(e) => {

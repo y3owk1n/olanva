@@ -74,7 +74,7 @@ export function PhoneCountry({ source }: { source: Source }) {
               <ChevronsUpDown className="opacity-50" />
             </Button>
           </PopoverTrigger>
-          <PopoverContent className="w-(--radix-popover-trigger-width) p-0" align="start">
+          <PopoverContent aria-label="Countries" className="w-(--radix-popover-trigger-width) p-0" align="start">
             <Command label="Search countries">
               <CommandInput placeholder="Search countries" />
               <CommandList>

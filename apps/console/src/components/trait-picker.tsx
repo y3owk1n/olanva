@@ -52,7 +52,7 @@ export function TraitPicker({
           <ChevronsUpDown className="opacity-50" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-80 p-0" align="start">
+      <PopoverContent aria-label="Details" className="w-80 p-0" align="start">
         <Command label="Search details">
           <CommandInput placeholder="Search what you know" />
           <CommandList>

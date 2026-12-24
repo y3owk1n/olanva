@@ -66,7 +66,7 @@ export function EventPicker({
           <ChevronsUpDown className="opacity-50" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-80 p-0" align="start">
+      <PopoverContent aria-label="Events" className="w-80 p-0" align="start">
         <Command label="Search events">
           <CommandInput placeholder="Search events" />
           <CommandList>

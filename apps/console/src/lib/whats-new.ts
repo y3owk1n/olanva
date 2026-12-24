@@ -28,7 +28,7 @@ export const NEWS: News[] = [
   {
     on: "2026-12-24",
     title: "Every page fits a tablet and a phone",
-    says: "On a tablet the menu took so much room that Home, Consent, Leads and Landing pages were cut off at the side. It folds away there now, as on a phone. A test of two long page addresses fits a phone too.",
+    says: "On a tablet the menu took so much room that Home, Consent, Leads and Landing pages were cut off at the side. It folds away there now, as on a phone. On a phone, a test of two long page addresses, the tag to add to an ad and small pop-ups fit too.",
   },
   {
     on: "2026-12-24",
